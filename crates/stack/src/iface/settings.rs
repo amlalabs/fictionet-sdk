@@ -6,7 +6,7 @@ use fictionet_layer_link::{Medium, Memory as LinkMemory};
 
 use super::InterfaceOf;
 use crate::sockets::{SocketSet, TcpMemory, UdpMemory};
-use crate::time::Duration;
+use core::time::Duration;
 
 impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     /// The link's medium, that of the device the interface was made on.
@@ -47,8 +47,9 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         self.stack.reassembly_timeout()
     }
 
-    /// Sets the packet reassembly timeout to the whole milliseconds of
-    /// `timeout`: `false`, and the timeout kept, when that is zero.
+    /// Sets the packet reassembly timeout to the milliseconds of `timeout`, a
+    /// part of one as a whole one: `false`, and the timeout kept, when that is
+    /// zero.
     #[must_use]
     pub const fn set_reassembly_timeout(&mut self, timeout: Duration) -> bool {
         self.stack.set_reassembly_timeout(timeout)

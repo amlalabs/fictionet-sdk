@@ -528,8 +528,8 @@ mod tests {
         let mut a = Over::<End, Buf>::new(End::A, 8);
         let mut b = Over::<End, Buf>::new(End::B, 8);
         for now in 0..4 {
-            poll(&mut a, &mut writer, &mut slow, Time(now));
-            poll(&mut b, &mut reader, &mut slow, Time(now));
+            poll(&mut a, &mut writer, &mut slow, Time::from_micros(now));
+            poll(&mut b, &mut reader, &mut slow, Time::from_micros(now));
         }
         assert_eq!(reader.data, b"abc");
         assert!(reader.ended);
@@ -544,8 +544,8 @@ mod tests {
         let mut reader = user(Vec::new());
         let mut a = Over::<End, Buf>::new(End::A, 8);
         let mut b = Over::<End, Buf>::new(End::B, 8);
-        poll(&mut a, &mut writer, &mut pipe, Time(0));
-        poll(&mut b, &mut reader, &mut pipe, Time(0));
+        poll(&mut a, &mut writer, &mut pipe, Time::ZERO);
+        poll(&mut b, &mut reader, &mut pipe, Time::ZERO);
         assert_eq!(reader.data, b"x");
         assert!(reader.ended);
     }

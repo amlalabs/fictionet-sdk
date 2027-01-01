@@ -2,124 +2,76 @@
 //! and delays), the choice of the transports' wake, and the flags in a
 //! configuration's generation.
 
+use fictionet_core::Time;
+
 use crate::AUX_GEN_BIT;
 
-/// Maximum millisecond timestamp representable in an `i64` microsecond instant.
-pub const MAX_INSTANT_MS: u64 = 9_223_372_036_854_775;
-
-/// Maximum microsecond timestamp corresponding to [`MAX_INSTANT_MS`].
-pub const MAX_INSTANT_MICROS: i64 = 9_223_372_036_854_775_000;
-
-/// Converts signed microseconds to whole non-negative milliseconds.
-pub use fictionet_core::micros_to_ms;
-
-/// Converts whole milliseconds to microseconds, saturating at [`MAX_INSTANT_MICROS`].
-#[must_use]
-#[inline]
-pub const fn ms_to_micros(ms: u64) -> i64 {
-    if ms > MAX_INSTANT_MS {
-        MAX_INSTANT_MICROS
-    } else {
-        (ms as i64) * 1000
-    }
-}
-
-/// Result of clamping an incoming microsecond timestamp against the facade's
-/// previous microsecond instant and the stack's millisecond watermark.
+/// Result of clamping an incoming moment against the facade's previous one and the stack's millisecond watermark.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClampedTime {
-    /// Effective microsecond timestamp (monotonically non-decreasing).
-    pub micros: i64,
-    /// Effective millisecond watermark (`max(micros_to_ms(raw), last_now_ms)`).
+    /// The effective moment (monotonically non-decreasing).
+    pub at: Time,
+    /// Effective millisecond watermark (`max(raw.as_millis(), last_now_ms)`).
     pub ms: u64,
     /// Whether the millisecond watermark strictly advanced.
     pub ms_advanced: bool,
 }
 
-/// Clamps `raw_micros` monotonically against both `prev_micros` and
-/// `last_now_ms`, preventing both millisecond and sub-millisecond regressions.
+/// Clamps `raw` monotonically against both `prev` and `last_now_ms`,
+/// preventing both millisecond and sub-millisecond regressions.
 #[must_use]
 #[allow(
     clippy::inline_always,
     reason = "single-point clock clamp stays inline in poll entry points"
 )]
 #[cfg_attr(not(feature = "small"), inline(always))]
-pub const fn clamp_micros(prev_micros: i64, last_now_ms: u64, raw_micros: i64) -> ClampedTime {
-    let raw_ms = micros_to_ms(raw_micros);
+pub const fn clamp(prev: Time, last_now_ms: u64, raw: Time) -> ClampedTime {
+    let raw_ms = raw.as_millis();
     if raw_ms > last_now_ms {
         ClampedTime {
-            micros: raw_micros,
+            at: raw,
             ms: raw_ms,
             ms_advanced: true,
         }
     } else if raw_ms == last_now_ms {
-        let eff = if raw_micros < prev_micros {
-            prev_micros
-        } else {
-            raw_micros
-        };
         ClampedTime {
-            micros: eff,
+            at: later(prev, raw),
             ms: last_now_ms,
             ms_advanced: false,
         }
     } else {
-        let floor = ms_to_micros(last_now_ms);
-        let eff = if floor < prev_micros {
-            prev_micros
-        } else {
-            floor
-        };
         ClampedTime {
-            micros: eff,
+            at: later(prev, Time::from_millis(last_now_ms)),
             ms: last_now_ms,
             ms_advanced: false,
         }
     }
 }
 
-/// Non-mutating clamped microsecond instant for `poll_at` / `poll_delay`.
+/// The later of two moments, the second of two equal ones.
+const fn later(a: Time, b: Time) -> Time {
+    if b.as_micros() < a.as_micros() { a } else { b }
+}
+
+/// Non-mutating clamped moment for `poll_at` / `poll_delay`.
 #[must_use]
 #[inline]
-pub const fn effective_micros(last_now_ms: u64, raw_micros: i64) -> i64 {
-    let raw_ms = micros_to_ms(raw_micros);
-    if (raw_micros < 0) | (raw_ms < last_now_ms) {
-        ms_to_micros(last_now_ms)
+pub const fn effective(last_now_ms: u64, raw: Time) -> Time {
+    if raw.as_millis() < last_now_ms {
+        Time::from_millis(last_now_ms)
     } else {
-        raw_micros
+        raw
     }
 }
 
-/// Converts an optional millisecond wake deadline into a microsecond instant
-/// clamped to be at least `base_micros`.
+/// The moment of an optional millisecond wake deadline, `base` at the
+/// earliest.
 #[must_use]
 #[inline]
-pub const fn poll_at_micros(base_micros: i64, next_ms: Option<u64>) -> Option<i64> {
+pub const fn poll_at(base: Time, next_ms: Option<u64>) -> Option<Time> {
     match next_ms {
-        Some(at) => {
-            let w = ms_to_micros(at);
-            if w < base_micros {
-                Some(base_micros)
-            } else {
-                Some(w)
-            }
-        }
+        Some(at) => Some(later(base, Time::from_millis(at))),
         None => None,
-    }
-}
-
-/// Computes `max(0, wake_micros - base_micros)` in microseconds without `i64`
-/// overflow across the full `i64::MIN..=i64::MAX` range.
-#[must_use]
-#[inline]
-pub const fn poll_delay_micros(base_micros: i64, wake_micros: i64) -> u64 {
-    if wake_micros <= base_micros {
-        0
-    } else if (base_micros >= 0) | (wake_micros < 0) {
-        (wake_micros - base_micros) as u64
-    } else {
-        let neg_part = (-1 - base_micros) as u64;
-        (wake_micros as u64) + neg_part + 1
     }
 }
 

@@ -1,8 +1,7 @@
 //! The memory of a router: room for a packet, with what the router knows of
 //! the one in it.
 
-use fictionet_core::Address;
-use fictionet_net::time::Instant;
+use fictionet_core::{Address, Time};
 
 use crate::flows::{self, Flow};
 use crate::queue::END;
@@ -26,7 +25,7 @@ pub struct Slot<const MTU: usize> {
     /// Where the packet came from, or the one it is about.
     pub(crate) origin: Origin,
     /// When it came in or was written.
-    pub(crate) time: Instant,
+    pub(crate) time: Time,
     /// Whether no error may go about it, for what it was before a rule
     /// changed it.
     pub(crate) is_silent: bool,
@@ -69,7 +68,7 @@ impl<const MTU: usize> Slot<MTU> {
         octets: [0; MTU],
         len: 0,
         origin: Origin::Host,
-        time: Instant::from_micros(0),
+        time: Time::from_micros(0),
         is_silent: false,
         held: Held {
             is_made: false,
@@ -83,7 +82,7 @@ impl<const MTU: usize> Slot<MTU> {
     };
 
     /// Notes that the packet to be put in it is from `origin`, at `now`.
-    pub(crate) const fn begin(&mut self, origin: Origin, now: Instant) {
+    pub(crate) const fn begin(&mut self, origin: Origin, now: Time) {
         self.origin = origin;
         self.time = now;
         self.is_silent = false;

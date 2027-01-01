@@ -60,14 +60,15 @@ pub enum Refusal {
 /// second, and a few at once:
 ///
 /// ```
-/// use fictionet_net::time::{Duration, Instant};
+/// use core::time::Duration;
+/// use fictionet_core::Time;
 /// use fictionet_router::{Origin, Packet, Refusal, Rule};
 ///
 /// struct Limit {
 ///     port: usize,
 ///     each: Duration,
 ///     burst: Duration,
-///     next: Instant,
+///     next: Time,
 /// }
 ///
 /// impl Rule for Limit {
@@ -76,7 +77,7 @@ pub enum Refusal {
 ///             return Ok(());
 ///         }
 ///         let turn = self.next.max(packet.time());
-///         if turn - packet.time() > self.burst {
+///         if turn > packet.time() + self.burst {
 ///             return Err(Refusal::Drop);
 ///         }
 ///         self.next = turn + self.each;
@@ -89,7 +90,7 @@ pub enum Refusal {
 ///     port: 1,
 ///     each: Duration::from_millis(5),
 ///     burst: Duration::from_millis(100),
-///     next: Instant::ZERO,
+///     next: Time::ZERO,
 /// };
 /// # let _ = rule;
 /// ```

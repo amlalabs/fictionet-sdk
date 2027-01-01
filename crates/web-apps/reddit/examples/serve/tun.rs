@@ -4,8 +4,9 @@ use std::io;
 use std::os::fd::AsFd;
 use std::path::Path;
 
+use core::time::Duration;
+use fictionet_core::Time;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::time::{Duration, Instant};
 use nix::errno::Errno;
 use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use tappers::Interface;
@@ -44,7 +45,7 @@ impl Tun {
     /// Waits until a packet arrives, at most `delay`.
     pub fn wait(&self, delay: Option<Duration>) -> io::Result<()> {
         let timeout = delay.map_or(PollTimeout::NONE, |delay| {
-            let millis = delay.total_micros().div_ceil(1000);
+            let millis = delay.as_micros().div_ceil(1000);
             PollTimeout::try_from(millis).unwrap_or(PollTimeout::MAX)
         });
         match poll(
@@ -66,7 +67,7 @@ impl Device for Tun {
         }
     }
 
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         if self.length.is_none() {
             self.length = self.device.recv(&mut self.received).ok();
         }
@@ -77,7 +78,7 @@ impl Device for Tun {
         self.length = None;
     }
 
-    fn transmit(&mut self, _: Instant, length: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, length: usize) -> Option<&mut [u8]> {
         self.sent_length = length;
         self.sent.get_mut(..length)
     }

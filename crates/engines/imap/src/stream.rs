@@ -27,7 +27,7 @@ impl Imap {
         if !self.room_below() {
             return Err(event);
         }
-        self.now = self.now.max(now.0);
+        self.now = self.now.max(now.as_micros());
         match event {
             Read::Data { span } if span.len() <= self.config.segment => {
                 self.input = span.bytes().to_vec();
@@ -61,7 +61,7 @@ impl Imap {
         if !self.room_above() {
             return Err(Error::Busy);
         }
-        self.now = self.now.max(now.0);
+        self.now = self.now.max(now.as_micros());
         match cmd {
             Command::Close => self.close(),
             Command::Tls(ok) if self.state == State::Tls => {
@@ -127,7 +127,7 @@ impl Imap {
 
     /// Consume buffered input to the next output or apply an idle deadline.
     pub fn step(&mut self, now: Time) -> bool {
-        self.now = self.now.max(now.0);
+        self.now = self.now.max(now.as_micros());
         if !self.reading() {
             return false;
         }
@@ -167,9 +167,9 @@ impl Imap {
             return None;
         }
         if self.at < self.input.len() {
-            return Some(Time(0));
+            return Some(Time::ZERO);
         }
-        self.deadline().map(Time)
+        self.deadline().map(Time::from_micros)
     }
 
     pub(super) fn close(&mut self) {

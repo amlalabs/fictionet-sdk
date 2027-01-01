@@ -1,9 +1,8 @@
 // The hidden first line of the examples in the documentation includes this
 // file: a router to try one call on.
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::phy::{Loopback, Medium};
-use fictionet_net::time::Instant;
 use fictionet_net::address::HardwareAddress;
 use fictionet_router::{Error, LinkSecrets, OwnedRouter, Port, Router, Slot};
 

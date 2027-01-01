@@ -5,12 +5,11 @@
 //! cargo run -p fictionet-net --example udp_request_reply
 //! ```
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Error, Net, Secrets};
 
 fn main() -> Result<(), Error> {
@@ -28,7 +27,7 @@ fn main() -> Result<(), Error> {
     // Two UDP sockets: the server and the client.
     let mut net = Net::builder(HardwareAddress::Ip, secrets)
         .udp_capacity(2)
-        .build(&mut device, Instant::ZERO)?;
+        .build(&mut device, Time::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
@@ -43,8 +42,8 @@ fn main() -> Result<(), Error> {
             room.copy_from_slice(request);
             Some(())
         })?;
-    net.poll(Instant::ZERO, &mut device); // The request goes out.
-    net.poll(Instant::ZERO, &mut device); // The loopback hands it back.
+    net.poll(Time::ZERO, &mut device); // The request goes out.
+    net.poll(Time::ZERO, &mut device); // The loopback hands it back.
 
     // Server: read the request where it lies, then write the reply.
     let mut reply = [0; 64];
@@ -59,8 +58,8 @@ fn main() -> Result<(), Error> {
         room.copy_from_slice(&reply[..len]);
         Some(())
     })?;
-    net.poll(Instant::ZERO, &mut device);
-    net.poll(Instant::ZERO, &mut device);
+    net.poll(Time::ZERO, &mut device);
+    net.poll(Time::ZERO, &mut device);
 
     // Client: read the reply.
     net.udp_mut(&client).recv_from_with(|data, from| {

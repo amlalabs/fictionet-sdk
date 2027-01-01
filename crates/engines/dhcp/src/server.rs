@@ -38,9 +38,8 @@
 
 use core::net::Ipv4Addr;
 
+use fictionet_core::Time;
 use fictionet_proto_dhcp::dhcp;
-
-use crate::LIMIT;
 
 mod acknowledge;
 mod budget;
@@ -453,9 +452,9 @@ where
 }
 
 impl<M: Memory> Server<M> {
-    /// The clock, in milliseconds.
-    pub const fn now_ms(&self) -> u64 {
-        self.state.now_ms
+    /// The last reading accepted on the caller's clock, in whole milliseconds.
+    pub const fn now(&self) -> Time {
+        Time::from_millis(self.state.now_ms)
     }
 
     /// The bindings, live and kept (RFC 2131 sections 3.1 and 4.3.4).
@@ -473,14 +472,14 @@ impl<M: Memory> Server<M> {
         &self.state.declined.as_ref()[..self.state.declined_len]
     }
 
-    /// `ServerTickStep`: `elapsed_ms` have passed. Offers past their hold
+    /// `ServerTickStep`: the time is `now`. Offers past their hold
     /// are let go; a declined address whose probation is over may be used
     /// again (RFC 2131 section 4.3.3). Bindings are kept: a lease past its
     /// expiry is no longer live, and is kept as the client's previous
     /// address (RFC 2131 section 4.3.1). `false`, with nothing changed,
-    /// when the clock would pass [`LIMIT`].
-    pub fn tick(&mut self, elapsed_ms: u64) -> bool {
-        self.state.tick(self.kept.view(), elapsed_ms)
+    /// when `now` is before the last reading.
+    pub fn step(&mut self, now: Time) -> bool {
+        self.state.step(self.kept.view(), now.as_millis())
     }
 
     /// RFC 2131 section 4.3: the server receives `payload`, a UDP payload
@@ -533,12 +532,11 @@ impl<M: Memory> State<M> {
         Ok(())
     }
 
-    fn tick(&mut self, config: Config<'_>, elapsed_ms: u64) -> bool {
-        if elapsed_ms > LIMIT - self.now_ms {
+    fn step(&mut self, config: Config<'_>, now: u64) -> bool {
+        if now < self.now_ms {
             return false;
         }
         let before_s = self.now_ms / 1000;
-        let now = self.now_ms + elapsed_ms;
         self.now_ms = now;
         self.unmark_expired(config, before_s, now / 1000);
         self.unmark_ended_offers(config, now);

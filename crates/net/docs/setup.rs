@@ -19,7 +19,7 @@ fn secrets() -> Result<fictionet_net::Secrets, fictionet_net::Error> {
 fn network() -> Result<(fictionet_net::OwnedNet, fictionet_net::phy::Loopback), fictionet_net::Error> {
     let mut device = fictionet_net::phy::Loopback::new(fictionet_net::phy::Medium::Ip);
     let mut net = fictionet_net::Net::builder(fictionet_net::address::HardwareAddress::Ip, secrets()?)
-        .build(&mut device, fictionet_net::time::Instant::ZERO)?;
+        .build(&mut device, fictionet_core::Time::ZERO)?;
     net.set_ip_addrs(&[fictionet_core::Cidr::new(ADDRESS, 24)?])?;
     Ok((net, device))
 }
@@ -34,7 +34,7 @@ fn connection() -> Result<
     let mut listener = net.listen(80, 1, buffers, options)?;
     let client = net.connect((ADDRESS, 80), fictionet_net::socket::LocalPort::Any, buffers, options)?;
     for ms in 0..5 {
-        net.poll(fictionet_net::time::Instant::from_millis(ms), &mut device);
+        net.poll(fictionet_core::Time::from_millis(ms), &mut device);
     }
     let server = net.accept(&mut listener)?.ok_or("no connection")?;
     Ok((net, device, client, server))

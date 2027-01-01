@@ -85,11 +85,11 @@
 //!
 //! ```compile_fail,E0599
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
-//! # use fictionet_net::time::Instant;
+//! # use fictionet_core::Time;
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! # let (mut net, mut device) = network()?;
 //! # let (mut other, _) = network()?;
-//! let _ = net.iface_mut().poll(Instant::ZERO, &mut device, other.split().1);
+//! let _ = net.iface_mut().poll(Time::ZERO, &mut device, other.split().1);
 //! # Ok(())
 //! # }
 //! ```

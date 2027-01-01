@@ -85,7 +85,7 @@ const fn milliseconds(span: Duration) -> u64 {
 /// let limits = Limits { lookups: 4, servers: 2, work: 8, connections: 2 };
 /// let resolver = Resolver::builder(limits, &[address])
 ///     .sends_per_server(2)
-///     .build(Time(0))?;
+///     .build(Time::ZERO)?;
 /// # Ok(())
 /// # }
 /// ```
@@ -190,7 +190,7 @@ impl<'a, A> Builder<'a, A> {
         }
     }
 
-    /// Makes the resolver. `now` is the time in milliseconds, on the clock of
+    /// Makes the resolver. `now` is the time, on the clock of
     /// all later calls. It takes all its memory here, and none later.
     ///
     /// # Errors
@@ -282,7 +282,7 @@ impl<'a, A> Builder<'a, A> {
     /// }
     ///
     /// # fn main() -> Result<(), fictionet_engine_dns::BuildError> {
-    /// let resolver = RESOLVER.build_in(Time(0), Arenas::<Arrays> {
+    /// let resolver = RESOLVER.build_in(Time::ZERO, Arenas::<Arrays> {
     ///     lookups: [LookupRow::EMPTY; SIZE.lookups],
     ///     servers: [ServerRow::EMPTY; SIZE.servers],
     ///     attempts: [Attempt::EMPTY; SIZE.attempts],

@@ -68,7 +68,7 @@ pub struct Layout {
 /// let limits = Limits { offers: 2, outputs: 8 };
 /// let client: Client<Vec<u8>, Owned> = Client::builder(hardware, limits)
 ///     .request_list(&[1, 3, 6]) // subnet mask, routers, DNS servers
-///     .build(fictionet_core::Time(0))?;
+///     .build(fictionet_core::Time::ZERO)?;
 /// # Ok(())
 /// # }
 /// ```
@@ -300,8 +300,7 @@ impl<'a, A> Builder<'a, A> {
     }
 
     /// Makes the client, stopped until [`Command::Boot`](crate::Command::Boot).
-    /// Give the opening time in milliseconds on the clock used for steps
-    /// and packet arrivals. The client takes all its memory here, and none later.
+    /// Give the opening time on the clock used for steps and packet arrivals. The client takes all its memory here, and none later.
     ///
     /// # Errors
     ///
@@ -359,7 +358,7 @@ impl<'a, A> Builder<'a, A> {
     /// }
     ///
     /// # fn main() -> Result<(), fictionet_engine_dhcp::BuildError> {
-    /// let client = CLIENT.build_in(fictionet_core::Time(0), Arenas::<&[u8], Arrays> {
+    /// let client = CLIENT.build_in(fictionet_core::Time::ZERO, Arenas::<&[u8], Arrays> {
     ///     offers: [const { None }; SIZE.offers],
     ///     outputs: [const { None }; SIZE.outputs],
     ///     values: [0; SIZE.values],

@@ -20,7 +20,7 @@
 //! use fictionet_net::phy::{FixedLoopback, Medium};
 //! use fictionet_net::socket::LocalPort;
 //! use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-//! use fictionet_net::time::Instant;
+//! use fictionet_core::Time;
 //! use fictionet_net::address::HardwareAddress;
 //! use fictionet_net::{Error, Limits, Net, Secrets};
 //!
@@ -35,7 +35,7 @@
 //!     let mut memory = [MaybeUninit::uninit(); MAX.memory_bytes()];
 //!     let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
 //!     let mut net = Net::builder_in(HardwareAddress::Ip, secrets(), MAX)
-//!         .build_in(&mut memory, &mut device, Instant::ZERO)?;
+//!         .build_in(&mut memory, &mut device, Time::ZERO)?;
 //!
 //!     let address = Address::V4([10, 0, 0, 1]);
 //!     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
@@ -44,8 +44,8 @@
 //!     net.tcp_mut(&client).send(b"hello")?;
 //!
 //!     let mut server = None;
-//!     for ms in 0..100 {
-//!         net.poll(Instant::from_millis(ms), &mut device);
+//!     for ms in 0..100_u64 {
+//!         net.poll(Time::from_millis(ms), &mut device);
 //!         if let Some(stream) = net.accept(&mut listener)? {
 //!             server = Some(stream);
 //!         }
@@ -122,7 +122,7 @@
 //! ```
 //! # use core::mem::MaybeUninit;
 //! # use fictionet_net::phy::{FixedLoopback, Medium};
-//! # use fictionet_net::time::Instant;
+//! # use fictionet_core::Time;
 //! # use fictionet_net::address::HardwareAddress;
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! use fictionet_net::socket::udp::UdpBuffers;
@@ -139,9 +139,9 @@
 //! # let mut device = FixedLoopback::<4, 1500>::new(Medium::Ip);
 //! let net = NET.init(
 //!     Net::builder_in(HardwareAddress::Ip, secrets()?, MAX)
-//!         .build_in(MEMORY.take(), &mut device, Instant::ZERO)?,
+//!         .build_in(MEMORY.take(), &mut device, Time::ZERO)?,
 //! );
-//! net.poll(Instant::ZERO, &mut device);
+//! net.poll(Time::ZERO, &mut device);
 //! # Ok(())
 //! # }
 //! ```
@@ -158,7 +158,7 @@
 //! ```
 //! # use core::mem::MaybeUninit;
 //! # use fictionet_net::phy::{FixedLoopback, Medium};
-//! # use fictionet_net::time::Instant;
+//! # use fictionet_core::Time;
 //! # use fictionet_net::address::HardwareAddress;
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! use fictionet_net::error::BuildError;
@@ -173,7 +173,7 @@
 //! for sockets in [4, 8] {
 //!     let groups = [(sockets, small)];
 //!     let made = Net::builder_in(HardwareAddress::Ip, secrets()?, Limits::new().tcp(&groups))
-//!         .build_in(&mut memory, &mut device, Instant::ZERO);
+//!         .build_in(&mut memory, &mut device, Time::ZERO);
 //!     match made {
 //!         Ok(_net) => println!("{sockets} sockets fit"),
 //!         Err(BuildError::TooSmall { needed }) => println!("{sockets} sockets need {needed} bytes"),

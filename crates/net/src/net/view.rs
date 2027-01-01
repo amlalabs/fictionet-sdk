@@ -34,14 +34,14 @@ use crate::socket::udp::{UdpError, UdpOptions, UdpStatus};
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # let (mut net, mut device) = network()?;
 /// use fictionet_net::socket::LocalPort;
-/// # use fictionet_net::time::Instant;
+/// # use fictionet_core::Time;
 /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 ///
 /// let server = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
 /// let client = net.bind_udp(LocalPort::Any, UdpBuffers::new(), UdpOptions::new())?;
 /// net.udp_mut(&client).send_to(b"ping", (ADDRESS, 7000))?;
-/// # net.poll(Instant::ZERO, &mut device);
-/// net.poll(Instant::ZERO, &mut device);
+/// # net.poll(Time::ZERO, &mut device);
+/// net.poll(Time::ZERO, &mut device);
 ///
 /// let mut buffer = [0; 1500];
 /// let (n, from) = net.udp_mut(&server).recv_from(&mut buffer)?;
@@ -131,10 +131,10 @@ impl core::fmt::Display for UdpMetadata {
 /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// # let (mut net, mut device, client, server) = connection()?;
-/// # use fictionet_net::time::Instant;
+/// # use fictionet_core::Time;
 /// net.tcp_mut(&client).send(b"hello")?;
-/// # net.poll(Instant::from_millis(5), &mut device);
-/// net.poll(Instant::from_millis(6), &mut device);
+/// # net.poll(Time::from_millis(5), &mut device);
+/// net.poll(Time::from_millis(6), &mut device);
 ///
 /// let mut buffer = [0; 1024];
 /// let n = net.tcp_mut(&server).recv(&mut buffer)?;
@@ -221,7 +221,7 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     /// # let (mut net, mut device, client, server) = connection()?;
     /// net.tcp_mut(&client).send(b"GET /")?;
     /// # for ms in 5..9 {
-    /// net.poll(fictionet_net::time::Instant::from_millis(ms), &mut device);
+    /// net.poll(fictionet_core::Time::from_millis(ms), &mut device);
     /// # }
     /// let mut tcp = net.tcp_mut(&server);
     /// let data = tcp.peek(usize::MAX)?;
@@ -332,13 +332,13 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device, client, server) = connection()?;
     /// use fictionet_net::error::RecvError;
-    /// use fictionet_net::time::Instant;
+    /// use fictionet_core::Time;
     ///
     /// let mut tcp = net.tcp_mut(&client);
     /// tcp.send(b"bye")?;
     /// tcp.shutdown()?;
     /// # for ms in 5..9 {
-    /// net.poll(Instant::from_millis(ms), &mut device);
+    /// net.poll(Time::from_millis(ms), &mut device);
     /// # }
     ///
     /// let mut buffer = [0; 64];
@@ -539,10 +539,10 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device, client, server) = connection()?;
-    /// # use fictionet_net::time::Instant;
+    /// # use fictionet_core::Time;
     /// # net.tcp_mut(&client).send(b"hello")?;
-    /// # net.poll(Instant::from_millis(5), &mut device);
-    /// # net.poll(Instant::from_millis(6), &mut device);
+    /// # net.poll(Time::from_millis(5), &mut device);
+    /// # net.poll(Time::from_millis(6), &mut device);
     /// let first = net.tcp_mut(&server).recv_with(|data| (1, data[0]))?;
     /// assert_eq!(first, b'h');
     /// # Ok(())
@@ -623,10 +623,10 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device, client, server) = connection()?;
-    /// # use fictionet_net::time::Instant;
+    /// # use fictionet_core::Time;
     /// # net.tcp_mut(&client).send(b"hello")?;
-    /// # net.poll(Instant::from_millis(5), &mut device);
-    /// # net.poll(Instant::from_millis(6), &mut device);
+    /// # net.poll(Time::from_millis(5), &mut device);
+    /// # net.poll(Time::from_millis(6), &mut device);
     /// let mut buffer = [0; 1024];
     /// let mut tcp = net.tcp_mut(&server);
     /// assert_eq!(tcp.peek_slice(&mut buffer)?, 5);
@@ -730,13 +730,13 @@ impl<UM: UdpMemory, T: Deref<Target = UdpSockets<UM>>> Udp<T> {
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// # use fictionet_net::time::Instant;
+    /// # use fictionet_core::Time;
     /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
     ///
     /// let socket = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
     /// net.udp_mut(&socket).send_to(b"hello", (ADDRESS, 7000))?;
     /// # for ms in 0..3 {
-    /// net.poll(Instant::from_millis(ms), &mut device);
+    /// net.poll(Time::from_millis(ms), &mut device);
     /// # }
     /// let (data, from) = net.udp(&socket).peek().map(|(data, from)| (data.len(), from))?;
     /// println!("{data} bytes wait from {}", from.endpoint());
@@ -828,13 +828,13 @@ impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCa
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// use fictionet_net::time::Instant;
+    /// use fictionet_core::Time;
     /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
     ///
     /// let socket = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
     /// net.udp_mut(&socket).send_to(b"hello", (ADDRESS, 9999))?; // a closed port
     /// # for ms in 0..5 {
-    /// net.poll(Instant::from_millis(ms), &mut device);
+    /// net.poll(Time::from_millis(ms), &mut device);
     /// # }
     /// if let Some(error) = net.udp_mut(&socket).take_error()? {
     ///     println!("lost: {error}");
@@ -903,13 +903,13 @@ impl<UM: UdpMemory, S: DerefMut<Target = UdpSockets<UM>>, K> Udp<SocketsOn<UdpCa
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// # use fictionet_net::time::Instant;
+    /// # use fictionet_core::Time;
     /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
     ///
     /// let socket = net.bind_udp(7000, UdpBuffers::new(), UdpOptions::new())?;
     /// net.udp_mut(&socket).send_to(b"hello", (ADDRESS, 7000))?; // to itself
-    /// # net.poll(Instant::ZERO, &mut device);
-    /// net.poll(Instant::ZERO, &mut device);
+    /// # net.poll(Time::ZERO, &mut device);
+    /// net.poll(Time::ZERO, &mut device);
     ///
     /// let length = net.udp_mut(&socket).recv_from_with(|data, _from| data.len())?;
     /// assert_eq!(length, 5);

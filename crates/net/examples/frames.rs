@@ -14,12 +14,11 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, Secrets};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(2048).send_bytes(2048);
@@ -36,7 +35,7 @@ impl Device for Tap {
         self.inner.capabilities()
     }
 
-    fn receive(&mut self, now: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, now: Time) -> Option<&[u8]> {
         let packet = self.inner.receive(now)?;
         print_packet(now, packet);
         if let Err(e) = write_record(&mut self.capture, now, packet) {
@@ -49,7 +48,7 @@ impl Device for Tap {
         self.inner.release();
     }
 
-    fn transmit(&mut self, now: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, now: Time, len: usize) -> Option<&mut [u8]> {
         self.inner.transmit(now, len)
     }
 
@@ -69,8 +68,8 @@ fn write_header(out: &mut File) -> std::io::Result<()> {
 }
 
 /// One pcap record: the time, the length twice, the packet.
-fn write_record(out: &mut File, now: Instant, packet: &[u8]) -> std::io::Result<()> {
-    let micros = now.total_micros();
+fn write_record(out: &mut File, now: Time, packet: &[u8]) -> std::io::Result<()> {
+    let micros = now.as_micros();
     let len = packet.len() as u32;
     out.write_all(&((micros / 1_000_000) as u32).to_le_bytes())?;
     out.write_all(&((micros % 1_000_000) as u32).to_le_bytes())?;
@@ -80,8 +79,8 @@ fn write_record(out: &mut File, now: Instant, packet: &[u8]) -> std::io::Result<
 }
 
 /// One line for an IPv4 TCP packet: ports, flags and payload length.
-fn print_packet(now: Instant, packet: &[u8]) {
-    let ms = now.total_micros() / 1000;
+fn print_packet(now: Time, packet: &[u8]) {
+    let ms = now.as_micros() / 1000;
     let ip_header = usize::from(packet[0] & 0x0f) * 4;
     let tcp = &packet[ip_header..];
     let port = |at: usize| u16::from_be_bytes([tcp[at], tcp[at + 1]]);
@@ -134,7 +133,7 @@ fn run(device: &mut Tap) -> Result<(), fictionet_net::Error> {
     };
     let mut net = Net::builder(HardwareAddress::Ip, secrets)
         .tcp_capacity(3)
-        .build(device, Instant::ZERO)?;
+        .build(device, Time::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
@@ -146,8 +145,8 @@ fn run(device: &mut Tap) -> Result<(), fictionet_net::Error> {
         TcpOptions::new(),
     )?;
     let (mut server, mut sent, mut closed) = (None, false, false);
-    for ms in 0..1000 {
-        net.poll(Instant::from_millis(ms), device);
+    for ms in 0..1000_u64 {
+        net.poll(Time::from_millis(ms), device);
         if server.is_none() {
             server = net.accept(&mut listener)?;
         }

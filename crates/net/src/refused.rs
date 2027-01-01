@@ -104,13 +104,13 @@
 //! # use fictionet_core::{Address, Endpoint};
 //! # use fictionet_net::socket::LocalPort;
 //! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-//! # use fictionet_net::time::Instant;
+//! # use fictionet_core::Time;
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! # let (mut net, mut device) = network()?;
 //! let s = net.connect(Endpoint::new(Address::V4([10, 0, 0, 2]), 80), LocalPort::Any, TcpBuffers::new(), TcpOptions::new()).unwrap();
 //! let tcp = net.tcp(&s);
 //! let data = tcp.peek(64).unwrap();
-//! net.poll(Instant::ZERO, &mut device); // refused: `data` borrows the network
+//! net.poll(Time::ZERO, &mut device); // refused: `data` borrows the network
 //! let _ = data.len();
 //! # Ok(())
 //! # }

@@ -27,7 +27,7 @@
 //!
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
 //!     let mut network = network()?;
-//!     let mut now = Time(0);
+//!     let mut now = Time::ZERO;
 //!
 //!     // Host 0 sends three packets to host 1.
 //!     let mut packets = vec![packet(1, 2), packet(1, 2), packet(1, 2)].into_iter();
@@ -43,14 +43,14 @@
 //!             // From here on, the calls are for this host.
 //!             network.at(host).step(now, &mut empty(), &mut |_| {});
 //!             while let Some(delivery) = network.delivery() {
-//!                 arrived.push((now.0, delivery.source, host));
+//!                 arrived.push((now.as_micros(), delivery.source, host));
 //!                 // An answer would go out here, with `step`.
 //!             }
 //!         }
 //!         // Every host has taken its packets. When does the next one arrive?
 //!         let (_, next) = network.step(now, &mut empty(), &mut |_| {});
 //!         match next {
-//!             Some(time) => now = Time(u64::try_from(time)?),
+//!             Some(time) => now = Time::from_micros(u64::try_from(time)?),
 //!             None => break,
 //!         }
 //!     }
@@ -304,7 +304,7 @@ where
 
 /// The later of a due time and now.
 const fn later(due: u128, now: Time) -> u128 {
-    let now = now.0 as u128;
+    let now = now.as_micros() as u128;
     if due < now { now } else { due }
 }
 
@@ -344,7 +344,7 @@ impl<M: Memory> Network<M> {
                 ranked: 0,
                 routing,
                 at: 0,
-                now: Time(0),
+                now: Time::ZERO,
                 held: 0,
                 taken: 0,
                 delivered: 0,
@@ -442,14 +442,14 @@ impl<M: Memory> Network<M> {
         if far.rows.as_ref().len() <= far.scheduled {
             return Fate::Drop(Reason::Full);
         }
-        let due = u128::from(self.now.0) + u128::from(near.delay) + u128::from(far.delay);
+        let due = u128::from(self.now.as_micros()) + u128::from(near.delay) + u128::from(far.delay);
         Fate::Due { target, due }
     }
 
     /// Hands the host on `port` its earliest due packet, first taken among
     /// equals.
     fn deliver(&mut self, port: usize) -> Option<Delivery<M::Packet>> {
-        let now = u128::from(self.now.0);
+        let now = u128::from(self.now.as_micros());
         let links: &mut [Link<M::Rows>] = self.links.as_mut();
         if port >= links.len() {
             return None;
@@ -523,7 +523,7 @@ impl<M: Memory> Network<M> {
         inputs: &mut I,
         notes: &mut F,
     ) -> (bool, Option<u128>) {
-        if self.now.0 < now.0 {
+        if self.now.as_micros() < now.as_micros() {
             self.now = now;
         }
         let attached = self.at < self.links().len();

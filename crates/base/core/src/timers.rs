@@ -51,7 +51,7 @@ impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
         Self {
             heap: [0; N],
             slot_of: [N; N],
-            deadlines: [Time(0); N],
+            deadlines: [Time::ZERO; N],
             len: 0,
         }
     }
@@ -100,7 +100,7 @@ impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
         }
         let at = self.slot_of[row];
         if at < self.len {
-            let earlier = deadline.0 < self.deadlines[row].0;
+            let earlier = deadline.micros < self.deadlines[row].micros;
             self.deadlines[row] = deadline;
             if earlier {
                 self.sift_up(at);
@@ -137,7 +137,7 @@ impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
         }
         let row = self.heap[0];
         let deadline = self.deadlines[row];
-        if deadline.0 > now.0 {
+        if deadline.micros > now.micros {
             return None;
         }
         self.remove(0);
@@ -223,8 +223,8 @@ impl<const N: usize, const CAPACITY: usize> TimerTable<N, CAPACITY> {
     /// Whether the timer of row `a` fires before the timer of row `b`: the
     /// earlier deadline first, then the smaller row.
     const fn fires_before(&self, a: usize, b: usize) -> bool {
-        let first = self.deadlines[a].0;
-        let second = self.deadlines[b].0;
+        let first = self.deadlines[a].micros;
+        let second = self.deadlines[b].micros;
         if first != second {
             return first < second;
         }

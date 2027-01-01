@@ -390,7 +390,7 @@ mod tests {
         room[..octets.len()].copy_from_slice(octets);
         let count = octets.len() as u64;
         matches!(
-            pipe.call(Time(0), &end, Call::Send { count, params: () }),
+            pipe.call(Time::ZERO, &end, Call::Send { count, params: () }),
             Called::Taken
         )
     }
@@ -404,7 +404,7 @@ mod tests {
         let taken = count.min(ready);
         out[..taken].copy_from_slice(&all[..taken]);
         let answer = pipe.call(
-            Time(0),
+            Time::ZERO,
             &end,
             Call::Receive {
                 count: taken as u64,
@@ -437,12 +437,12 @@ mod tests {
     fn refuses_what_breaks_the_stream() {
         let mut pipe = Pipe::<8>::new();
         assert!(matches!(
-            pipe.call(Time(0), &End::B, Call::Receive { count: 1 }),
+            pipe.call(Time::ZERO, &End::B, Call::Receive { count: 1 }),
             Called::Refused(super::Error::Ready)
         ));
         assert!(matches!(
             pipe.call(
-                Time(0),
+                Time::ZERO,
                 &End::A,
                 Call::Send {
                     count: 9,
@@ -453,19 +453,19 @@ mod tests {
         ));
         assert!(write(&mut pipe, End::A, b"x"));
         assert!(matches!(
-            pipe.call(Time(0), &End::A, Call::Close),
+            pipe.call(Time::ZERO, &End::A, Call::Close),
             Called::Taken
         ));
         assert!(!write(&mut pipe, End::A, b"y"));
         let status = InPlace::status(&pipe, &End::B).map(|s| s.ending);
         assert!(matches!(status, Some(Ending::Ended)));
         assert!(matches!(
-            pipe.call(Time(0), &End::B, Call::Abort),
+            pipe.call(Time::ZERO, &End::B, Call::Abort),
             Called::Taken
         ));
         assert!(InPlace::status(&pipe, &End::A).is_none());
         assert!(matches!(
-            pipe.call(Time(0), &End::A, Call::Receive { count: 0 }),
+            pipe.call(Time::ZERO, &End::A, Call::Receive { count: 0 }),
             Called::Gone(super::Error::Gone)
         ));
     }

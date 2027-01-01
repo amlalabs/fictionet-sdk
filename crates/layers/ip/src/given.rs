@@ -1,7 +1,7 @@
 //! The addresses and routes an interface is given, kept as given, and what
 //! IP takes from them: its addresses of each family and its routing.
 
-use fictionet_core::{Address, Cidr, micros_to_ms};
+use fictionet_core::{Address, Cidr, Time};
 
 use crate::routes::is_unicast6;
 use crate::{
@@ -16,8 +16,7 @@ pub const IFACE_MAX_ADDR_COUNT: usize = 2 * ADDRESSES;
 /// routes of one family.
 pub const IFACE_MAX_ROUTE_COUNT: usize = ROUTES;
 
-/// A prefix reached through a router, as given. The times are in
-/// microseconds of the interface's clock.
+/// A prefix reached through a router, as given.
 #[derive(Clone, Copy, Debug)]
 pub struct GivenRoute {
     /// The prefix.
@@ -25,7 +24,7 @@ pub struct GivenRoute {
     /// The router it is reached through.
     pub via_router: Address,
     /// When the route expires; `None` for never.
-    pub expires_at: Option<i64>,
+    pub expires_at: Option<Time>,
 }
 
 /// An empty place in a list of routes.
@@ -270,7 +269,7 @@ impl GivenRoutes {
             let route = list[i];
             let held = own.holds(route.via_router);
             let expires_at = match route.expires_at {
-                Some(t) => micros_to_ms(t).saturating_add(1),
+                Some(t) => t.as_millis() + 1,
                 None => u64::MAX,
             };
             let gateway = !held

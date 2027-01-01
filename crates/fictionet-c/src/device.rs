@@ -1,8 +1,8 @@
 //! `fnet_device_t` as the stack's [`Device`]: each call of the trait is
 //! one callback.
 
+use fictionet_core::Time;
 use fictionet_net::phy::{Device as RustDevice, DeviceCapabilities, Medium};
-use fictionet_net::time::Instant;
 
 use crate::error::Code;
 use crate::types::{DoneFn, MEDIUM_ETHERNET, MEDIUM_IP, ReceiveFn, TransmitFn};
@@ -65,11 +65,11 @@ impl RustDevice for Device {
         self.capabilities
     }
 
-    fn receive(&mut self, timestamp: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, timestamp: Time) -> Option<&[u8]> {
         let mut len = 0;
         // SAFETY: the callback is the C program's, called with its own
         // `user` and a place for the length, as `new`'s contract says.
-        let frame = unsafe { (self.receive)(self.user, timestamp.total_micros(), &raw mut len) };
+        let frame = unsafe { (self.receive)(self.user, timestamp.as_micros(), &raw mut len) };
         if frame.is_null() {
             return None;
         }
@@ -88,12 +88,12 @@ impl RustDevice for Device {
         unsafe { (self.release)(self.user) }
     }
 
-    fn transmit(&mut self, timestamp: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, timestamp: Time, len: usize) -> Option<&mut [u8]> {
         if !crate::args::fits::<u8>(len) {
             return None;
         }
         // SAFETY: the C program's callback with its own `user`.
-        let room = unsafe { (self.transmit)(self.user, timestamp.total_micros(), len) };
+        let room = unsafe { (self.transmit)(self.user, timestamp.as_micros(), len) };
         if room.is_null() {
             return None;
         }

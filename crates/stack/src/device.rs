@@ -1,6 +1,6 @@
 //! The device under an interface.
 
-use crate::time::Instant;
+use fictionet_core::Time;
 
 /// What kind of packets a device carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -63,8 +63,8 @@ impl DeviceCapabilities {
 /// use std::io::{Read, Write};
 ///
 /// # use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
-/// # use fictionet_stack::time::Instant;
-/// // `Device`, `DeviceCapabilities` and `Medium` are in `phy`, `Instant` is in `time`.
+/// # use fictionet_core::Time;
+/// // `Device`, `DeviceCapabilities` and `Medium` are in `phy`, `Time` is in `time`.
 ///
 /// const MTU: usize = 1500;
 ///
@@ -87,7 +87,7 @@ impl DeviceCapabilities {
 ///         }
 ///     }
 ///
-///     fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+///     fn receive(&mut self, _: Time) -> Option<&[u8]> {
 ///         if self.arrived_len == 0 {
 ///             self.arrived_len = self.file.read(&mut self.arrived).unwrap_or(0);
 ///         }
@@ -101,7 +101,7 @@ impl DeviceCapabilities {
 ///         self.arrived_len = 0;
 ///     }
 ///
-///     fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+///     fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
 ///         self.leaving_len = len;
 ///         self.leaving.get_mut(..len)
 ///     }
@@ -113,10 +113,10 @@ impl DeviceCapabilities {
 /// }
 /// # let packets = std::io::Cursor::new(vec![7; 20]);
 /// # let mut tun = Tun { file: packets, arrived: [0; MTU], arrived_len: 0, leaving: [0; MTU], leaving_len: 0 };
-/// # assert_eq!(tun.receive(Instant::ZERO), Some(&[7; 20][..]));
+/// # assert_eq!(tun.receive(Time::ZERO), Some(&[7; 20][..]));
 /// # tun.release();
-/// # assert_eq!(tun.receive(Instant::ZERO), None);
-/// # tun.transmit(Instant::ZERO, 3).unwrap().fill(1);
+/// # assert_eq!(tun.receive(Time::ZERO), None);
+/// # tun.transmit(Time::ZERO, 3).unwrap().fill(1);
 /// # tun.send();
 /// # assert_eq!(tun.file.get_ref()[20..], [1; 3]);
 /// ```
@@ -127,7 +127,7 @@ pub trait Device {
 
     /// Lends the oldest packet that has arrived, or answers `None`. It gives the
     /// same packet until [`release`](Self::release).
-    fn receive(&mut self, timestamp: Instant) -> Option<&[u8]>;
+    fn receive(&mut self, timestamp: Time) -> Option<&[u8]>;
 
     /// Forgets the packet that the last [`receive`](Self::receive) lent.
     fn release(&mut self);
@@ -137,7 +137,7 @@ pub trait Device {
     /// Answer `None` when the device can't take a packet now: the network tries
     /// again at a later poll. After `Some`, the device has to be able to send
     /// the packet. If [`send`](Self::send) does not follow, nothing is sent.
-    fn transmit(&mut self, timestamp: Instant, len: usize) -> Option<&mut [u8]>;
+    fn transmit(&mut self, timestamp: Time, len: usize) -> Option<&mut [u8]>;
 
     /// Sends the packet written into the buffer that the last
     /// [`transmit`](Self::transmit) lent.

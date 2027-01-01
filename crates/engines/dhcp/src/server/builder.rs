@@ -15,7 +15,7 @@ use super::{
     owned,
 };
 use crate::setup::TimeSpan;
-use crate::{HostContext, LIMIT, LeaseTime};
+use crate::{HostContext, LeaseTime};
 
 /// How long each part of the [`Arenas`] is, from [`Builder::layout`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,7 +59,7 @@ pub struct Layout {
 /// let router = SubnetParam { pool: 0, code: 3, value: &[192, 0, 2, 1] };
 /// let server = Server::builder(limits, &pools)
 ///     .subnet_parameters(&[router])
-///     .build(Time(0))?;
+///     .build(Time::ZERO)?;
 /// # Ok(())
 /// # }
 /// ```
@@ -304,7 +304,7 @@ impl<'a, A> Builder<'a, A> {
         }
     }
 
-    /// Makes the server, its clock at `now`, in milliseconds. The server takes
+    /// Makes the server, its clock at `now`. The server takes
     /// all its memory here, and none later.
     ///
     /// After a restart, give a `now` on the clock of the stored
@@ -413,7 +413,7 @@ impl<'a, A> Builder<'a, A> {
     /// }
     ///
     /// # fn main() -> Result<(), BuildError> {
-    /// let server = SERVER.build_in(Time(0), Arenas::<Arrays> {
+    /// let server = SERVER.build_in(Time::ZERO, Arenas::<Arrays> {
     ///     bindings: [Binding::EMPTY; SIZE.bindings],
     ///     offers: [Offer::EMPTY; SIZE.offers],
     ///     declined: [Declined::EMPTY; SIZE.declined],
@@ -440,12 +440,6 @@ impl<'a, A> Builder<'a, A> {
         arenas: Arenas<M>,
     ) -> Result<Server<M>, BuildError> {
         let needed = self.layout()?;
-        if now.0 > LIMIT {
-            return Err(BuildError::Now {
-                milliseconds: now.0,
-                most: LIMIT,
-            });
-        }
         let settings = &self.settings;
         let rules = settings.rules()?;
         fits(&needed, &arenas)?;
@@ -469,7 +463,7 @@ impl<'a, A> Builder<'a, A> {
         let config = kept.view();
         config::sound(config)?;
         let mut state = State {
-            now_ms: now.0,
+            now_ms: now.as_millis(),
             bindings_len: 0,
             offers_len: 0,
             declined_len: 0,
@@ -546,8 +540,6 @@ pub enum BuildError {
     /// The [`Limits`], the pools and the lists need more places than a `usize`
     /// counts.
     TooLarge,
-    /// The time is past the server's clock.
-    Now { milliseconds: u64, most: u64 },
     /// The pool at this index is wrong.
     Pool { pool: usize, error: PoolError },
     /// [`Builder::default_lease`] is too short or too long for a lease that
@@ -723,10 +715,6 @@ impl fmt::Display for BuildError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::TooLarge => f.write_str("more places than this machine can count"),
-            Self::Now { milliseconds, most } => write!(
-                f,
-                "a clock at {milliseconds} milliseconds, where {most} is the most"
-            ),
             Self::Pool { pool, error } => write!(f, "pool {pool}: {error}"),
             Self::DefaultLease {
                 seconds,

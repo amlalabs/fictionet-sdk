@@ -1,10 +1,9 @@
 //! Virtual machines that start and stop, each on its own port and network,
 //! with one router between them.
 
-use fictionet_core::Cidr;
+use fictionet_core::{Cidr, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::Device;
-use fictionet_net::time::Instant;
 use fictionet_router::{Error, LinkSecrets, OwnedRouter, Port, Router, Slot};
 
 /// The router, with the machines' devices in its ports.
@@ -46,7 +45,7 @@ impl<D: Device> Machines<D> {
     }
 
     /// One turn for every machine that runs: when to come back.
-    pub fn poll(&mut self, now: Instant) -> Option<Instant> {
+    pub fn poll(&mut self, now: Time) -> Option<Time> {
         self.router.poll(now);
         self.router.poll_at(now)
     }

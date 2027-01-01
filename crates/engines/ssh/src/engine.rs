@@ -14,8 +14,8 @@ use crate::types::{
 use crate::world::{Accounts, Bytes, Field, Forward, World};
 
 fn deadline(start: Time, micros: u64) -> Option<Time> {
-    match start.0.checked_add(micros) {
-        Some(at) => Some(Time(at)),
+    match start.as_micros().checked_add(micros) {
+        Some(due) => Some(Time::from_micros(due)),
         None => None,
     }
 }
@@ -868,7 +868,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
             || self.sent_under_keys >= REKEY_PACKETS
             || self.receive_sequence.wrapping_sub(self.receive_keys_at) > REKEY_RECEIVED
         {
-            return Some(Time(0));
+            return Some(Time::ZERO);
         }
         deadline(self.key_since, REKEY_MICROSECONDS)
     }

@@ -20,7 +20,6 @@ use fictionet_engine_dns::{
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, Secrets};
 use fictionet_proto_dns::dns_message::Scratch;
 
@@ -76,7 +75,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let mut net = Net::builder(HardwareAddress::Ip, secrets)
         .udp_capacity(2)
-        .build(&mut device, Instant::ZERO)?;
+        .build(&mut device, Time::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
     let listening = net.bind_udp(53, UdpBuffers::new(), UdpOptions::new())?;
@@ -88,7 +87,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         work: 8,
         connections: 1,
     };
-    let mut resolver = Resolver::builder(limits, &[address]).build(Time(0))?;
+    let mut resolver = Resolver::builder(limits, &[address]).build(Time::ZERO)?;
     resolver.take_above(Application::Lookup(Lookup {
         handle: 1,
         question: Question {
@@ -100,7 +99,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             remote: Endpoint::new(address, 53),
             local: None,
         }],
-        deadline: Time(10_000),
+        deadline: Time::from_millis(10_000),
         tcp_first: false,
         edns: EdnsMode::Optional,
     }));
@@ -127,8 +126,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .ok_or("query not written")?;
     let asking = net.bind_udp(local, UdpBuffers::new(), UdpOptions::new())?;
     net.udp_mut(&asking).send_to(&query[..len], remote)?;
-    net.poll(Instant::ZERO, &mut device);
-    net.poll(Instant::ZERO, &mut device);
+    net.poll(Time::ZERO, &mut device);
+    net.poll(Time::ZERO, &mut device);
 
     // The server answers where it read the query from.
     let mut reply = [0; 1232];
@@ -142,8 +141,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         return Err(format!("no reply: {outcome:?}").into());
     };
     net.udp_mut(&listening).send_to(&reply[..length], from)?;
-    net.poll(Instant::ZERO, &mut device);
-    net.poll(Instant::ZERO, &mut device);
+    net.poll(Time::ZERO, &mut device);
+    net.poll(Time::ZERO, &mut device);
 
     // The resolver takes the reply, and names where its data is.
     let (data, from) = net
@@ -155,7 +154,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let mut records = [RecordAt::EMPTY; 64];
     let reply = Message::read(&data, &mut records)?;
-    let Taken::Answer { name, .. } = resolver.take_below(Time(1), route, reply)? else {
+    let Taken::Answer { name, .. } = resolver.take_below(Time::from_millis(1), route, reply)?
+    else {
         return Err("no answer".into());
     };
     for record in reply.answers() {

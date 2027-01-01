@@ -73,7 +73,7 @@
 //! ```
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! # use fictionet_net::phy::{Loopback, Medium};
-//! # use fictionet_net::time::Instant;
+//! # use fictionet_core::Time;
 //! # use fictionet_net::address::HardwareAddress;
 //! # use fictionet_net::Net;
 //! # fn main() -> Result<(), fictionet_net::Error> {
@@ -81,7 +81,7 @@
 //! # let hardware = HardwareAddress::Ip;
 //! let net = Net::builder(hardware, secrets()?)
 //!     .packet_bytes(9000)
-//!     .build(&mut device, Instant::ZERO)?;
+//!     .build(&mut device, Time::ZERO)?;
 //! # Ok(())
 //! # }
 //! ```

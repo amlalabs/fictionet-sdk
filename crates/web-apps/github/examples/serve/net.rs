@@ -1,5 +1,5 @@
 //! A private network for the client stream and the HTTP server.
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::{
     Net, OwnedNet, Secrets, TcpStream,
     address::HardwareAddress,
@@ -8,7 +8,6 @@ use fictionet_net::{
         LocalPort,
         tcp::{TcpBuffers, TcpOptions},
     },
-    time::Instant,
 };
 use fictionet_web::{Limits, Server, Site};
 
@@ -24,7 +23,7 @@ pub fn open<S: Site>() -> (OwnedNet, Loopback, TcpStream, Server<S>) {
     };
     let mut net = Net::builder(HardwareAddress::Ip, secrets)
         .tcp_capacity(3)
-        .build(&mut device, Instant::ZERO)
+        .build(&mut device, Time::ZERO)
         .unwrap();
     let ip = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(ip, 24).unwrap()]).unwrap();

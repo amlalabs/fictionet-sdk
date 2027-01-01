@@ -39,8 +39,8 @@ pub mod base {
     pub use fictionet_core::{
         ChaCha20, CookieKey, DadSource, Deque, DhcpSource, DnsSource, Fold, Generator, Ipv4IdKey,
         IsnKey, Matches, NdSource, Piece, PortSource, Queue, Ring, Stream, Table, TimerArmError,
-        TimerTable, UdpPortSource, byte_stream, clone_option, endpoints, layer, micros_to_ms, rtt,
-        sat_mul_usize, serial, siphash,
+        TimerTable, UdpPortSource, byte_stream, clone_option, endpoints, layer, rtt, sat_mul_usize,
+        serial, siphash,
     };
 }
 

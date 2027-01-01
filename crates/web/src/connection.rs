@@ -20,7 +20,7 @@ type Http = Http1<Shared, Head, 12544, 4096, 1, 12, 12, proto::Known, Calendar>;
 pub struct Calendar(pub Option<i64>);
 impl Clock for Calendar {
     fn date(&self, now: Time) -> Option<[u8; 29]> {
-        http_date(self.0?.checked_add((now.0 / 1_000_000) as i64)?)
+        http_date(self.0?.checked_add((now.as_micros() / 1_000_000) as i64)?)
     }
 }
 
@@ -199,7 +199,7 @@ impl Connection {
         // deadline even then, and protects its parked head and trailer spans.
         if self.first.is_none()
             && ((read && !self.engine.holds_up())
-                || self.engine.wake().is_some_and(|due| due.0 <= now.0))
+                || self.engine.wake().is_some_and(|due| due <= now))
         {
             changed |= self.engine.step(now);
         }

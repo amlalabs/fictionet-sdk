@@ -5,7 +5,7 @@
 //! moment, and TCP's own clock moves only with its segments.
 
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
-use fictionet_core::{Address, Endpoint};
+use fictionet_core::{Address, Endpoint, Time};
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_streams::Notice;
 use fictionet_interface_streams::tcp::{
@@ -18,7 +18,7 @@ use super::{
     Full, InvalidHandle, ListenEndpoint, TcpBuffers, TcpEntry, TcpHandle, TcpMemory, TcpPlaces,
     Use, row_u32, tag_of,
 };
-use crate::time::Duration;
+use core::time::Duration;
 
 /// Where a connection is in its life, in the names of RFC 9293 section 3.3.2.
 ///
@@ -137,7 +137,7 @@ pub struct TcpStatus {
 ///
 /// ```
 /// # use fictionet_stack::sockets::TcpOptions;
-/// # use fictionet_stack::time::Duration;
+/// # use core::time::Duration;
 ///
 /// let options = TcpOptions::new()
 ///     .timeout(Some(Duration::from_secs(20)))
@@ -179,7 +179,7 @@ impl TcpOptions {
     /// ends after about three minutes all the same.
     ///
     /// This is the user timeout of RFC 9293 section 3.9.1.1. It is read back in whole
-    /// milliseconds, rounded down.
+    /// milliseconds. A part of one counts as a whole one.
     pub const fn timeout(mut self, timeout: Option<Duration>) -> Self {
         self.timeout = timeout;
         self
@@ -189,8 +189,8 @@ impl TcpOptions {
     /// the same time if it does not answer. After nine questions without an answer the
     /// connection ends. By default it is off.
     ///
-    /// It counts in whole milliseconds. RFC 9293 section 3.8.4 calls the question a
-    /// keep-alive.
+    /// It counts in whole milliseconds, and a part of one counts as a whole one. RFC 9293
+    /// section 3.8.4 calls the question a keep-alive.
     pub const fn keep_alive(mut self, interval: Option<Duration>) -> Self {
         self.keep_alive = interval;
         self
@@ -199,7 +199,8 @@ impl TcpOptions {
     /// How long the connection may wait before it confirms data that has arrived, so that one
     /// packet confirms more, or carries your answer too. `None`: not at all.
     ///
-    /// The default is 10 milliseconds, and the most is 200. It counts in whole milliseconds.
+    /// The default is 10 milliseconds, and the most is 200. It counts in whole milliseconds,
+    /// and a part of one counts as a whole one.
     pub const fn ack_delay(mut self, delay: Option<Duration>) -> Self {
         self.ack_delay = delay;
         self
@@ -456,10 +457,10 @@ impl Settings {
     }
 }
 
-/// A duration in whole milliseconds, `FAR` for none.
+/// A duration in milliseconds, a part of one as a whole one, `FAR` for none.
 const fn millis_or_far(duration: Option<Duration>) -> u64 {
     match duration {
-        Some(d) => d.total_millis(),
+        Some(d) => Time::micros_of(d).div_ceil(1000),
         None => FAR,
     }
 }
@@ -477,7 +478,7 @@ const fn duration_or_none(ms: u64) -> Option<Duration> {
 const fn user_timeout_us(timeout: Option<Duration>) -> u64 {
     match timeout {
         Some(d) => {
-            let us = d.total_micros();
+            let us = Time::micros_of(d);
             if us == FAR { FAR - 1 } else { us }
         }
         None => FAR,
@@ -489,7 +490,7 @@ const fn user_timeout(us: u64) -> Option<Duration> {
     if us == FAR {
         None
     } else {
-        Some(Duration::from_millis(us / 1000))
+        Some(Duration::from_millis(us.div_ceil(1000)))
     }
 }
 
@@ -506,7 +507,7 @@ const fn counted_user_timeout(us: u64) -> u64 {
 /// [`MAX_ACK_DELAY_MS`]; zero for none.
 const fn ack_delay_ms(duration: Option<Duration>) -> u64 {
     let ms = match duration {
-        Some(d) => d.total_millis(),
+        Some(d) => Time::micros_of(d).div_ceil(1000),
         None => 0,
     };
     if ms > MAX_ACK_DELAY_MS {

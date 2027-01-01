@@ -6,7 +6,6 @@ mod local;
 mod net;
 
 use fictionet_core::Time;
-use fictionet_net::time::Instant as Tick;
 use fictionet_web::{Turn, Visit};
 use fictionet_web_app_github::GitHub;
 use local::Local;
@@ -99,11 +98,10 @@ fn relay(
     let (mut net, mut device, peer, mut server) = net::open();
     let budget = NonZeroUsize::new(32).unwrap();
     loop {
-        let now = clock.elapsed().as_micros() as u64;
-        let tick = Tick::from_micros(now.cast_signed());
-        net.poll(tick, &mut device);
+        let now = Time::ZERO + clock.elapsed();
+        net.poll(now, &mut device);
         match server
-            .drive(Time(now), &mut net, site, budget)
+            .drive(now, &mut net, site, budget)
             .map_err(io::Error::other)?
         {
             Turn::Request(ready) => {
@@ -133,14 +131,14 @@ fn relay(
             continue;
         }
         // Only block on local input when both the server and network are idle.
-        let wake = server.wake().map_or(u64::MAX, |t| t.0.saturating_sub(now));
-        let delay = net
-            .poll_delay(tick)
-            .map_or(wake, |d| wake.min(d.total_micros()));
-        if delay == 0 {
+        let wake = server.wake().map_or(Duration::MAX, |t| {
+            Duration::from_micros(t.as_micros().saturating_sub(now.as_micros()))
+        });
+        let delay = net.poll_delay(now).map_or(wake, |d| wake.min(d));
+        if delay.is_zero() {
             continue;
         }
-        socket.set_read_timeout(Some(Duration::from_micros(delay)))?;
+        socket.set_read_timeout(Some(delay))?;
         let mut tcp = net.tcp_mut(&peer);
         match stream.read(tcp.reserve().map_err(io::Error::other)?) {
             Ok(0) => tcp.shutdown().map_err(io::Error::other)?,

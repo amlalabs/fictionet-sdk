@@ -23,11 +23,11 @@ pub mod device;
 mod facade;
 pub mod iface;
 pub mod sockets;
-pub mod time;
 mod tx;
 
+use core::time::Duration;
 use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Takes, Turn};
-use fictionet_core::sat_mul_usize;
+use fictionet_core::{Time, sat_mul_usize};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Address4Request, AddressRequest};
 use fictionet_layer_ip::{
@@ -39,7 +39,6 @@ use fictionet_layer_link::{
     Arenas as LinkArenas, Config as LinkConfig, Link, Medium as LinkMedium, Memory as LinkMemory,
 };
 use fictionet_layer_udp::{ADDRESSES as UDP_ADDRESSES, Addresses as UdpAddresses};
-use time::Duration;
 
 pub(crate) use tx::{EthPlan, IpPlan, LowerStep, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep};
 
@@ -629,8 +628,7 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         self.config_gen
     }
 
-    /// The packet reassembly timeout, or the longest duration when its
-    /// milliseconds do not fit one.
+    /// The packet reassembly timeout.
     #[must_use]
     pub const fn reassembly_timeout(&self) -> Duration {
         Duration::from_millis(self.ip.reassembly_timeout_ms())
@@ -673,12 +671,13 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
         self.link.set_receive_limit(limit);
     }
 
-    /// Sets the packet reassembly timeout to the whole milliseconds of
-    /// `timeout` ([`Ip::set_reassembly_timeout_ms`]): `false`, and the
+    /// Sets the packet reassembly timeout to the milliseconds of `timeout`, a
+    /// part of one as a whole one ([`Ip::set_reassembly_timeout_ms`]): `false`, and the
     /// timeout kept, when that is zero.
     #[must_use]
     pub const fn set_reassembly_timeout(&mut self, timeout: Duration) -> bool {
-        self.ip.set_reassembly_timeout_ms(timeout.total_millis())
+        self.ip
+            .set_reassembly_timeout_ms(Time::micros_of(timeout).div_ceil(1000))
     }
 
     /// Sets the hardware address: on Ethernet one neither all-zero nor a

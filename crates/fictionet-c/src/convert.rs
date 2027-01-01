@@ -1,5 +1,6 @@
 //! The header's structs to the Rust API's types and back.
 
+use core::time::Duration;
 use fictionet_core::{Address, Cidr as RustCidr, Endpoint as RustEndpoint};
 use fictionet_net::socket::tcp::{
     Algorithm, IcmpMessage, State, TcpBuffers as RustTcpBuffers, TcpOptions as RustTcpOptions,
@@ -10,7 +11,6 @@ use fictionet_net::socket::udp::{
     UdpOptions as RustUdpOptions, UdpStatus as RustUdpStatus,
 };
 use fictionet_net::socket::{ListenEndpoint, LocalEndpoint, LocalPort};
-use fictionet_net::time::Duration;
 
 use crate::error::Code;
 use crate::types::{
@@ -141,7 +141,7 @@ const fn duration(us: i64) -> Option<Duration> {
 /// `d` in microseconds, -1 for none.
 fn micros(d: Option<Duration>) -> i64 {
     match d {
-        Some(d) => i64::try_from(d.total_micros()).unwrap_or(i64::MAX),
+        Some(d) => i64::try_from(d.as_micros()).unwrap_or(i64::MAX),
         None => -1,
     }
 }

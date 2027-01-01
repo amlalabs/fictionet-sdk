@@ -5,17 +5,17 @@
 //! cargo run -p fictionet --example fork
 //! ```
 
+use fictionet::Time;
 use fictionet::net::address::HardwareAddress;
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::socket::LocalPort;
 use fictionet::net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet::net::time::Instant;
 use fictionet::net::{Error, Net, OwnedNet, Secrets, TcpStream};
 use fictionet::{Address, Cidr, Endpoint};
 
-fn poll(net: &mut OwnedNet, wire: &mut Loopback, start: i64) {
+fn poll(net: &mut OwnedNet, wire: &mut Loopback, start: u64) {
     for ms in start..start + 100 {
-        net.poll(Instant::from_millis(ms), wire);
+        net.poll(Time::from_millis(ms), wire);
     }
 }
 
@@ -38,7 +38,7 @@ fn main() -> Result<(), Error> {
     let mut wire = Loopback::new(Medium::Ip);
     let mut net = Net::builder(HardwareAddress::Ip, secrets)
         .tcp_capacity(3)
-        .build(&mut wire, Instant::ZERO)?;
+        .build(&mut wire, Time::ZERO)?;
     let host = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(host, 24)?])?;
 

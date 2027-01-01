@@ -5,7 +5,7 @@ use alloc::collections::VecDeque;
 use alloc::vec::Vec;
 
 use super::{Device, DeviceCapabilities, Medium};
-use crate::time::Instant;
+use fictionet_core::Time;
 
 /// A device that hands back every packet it is given. Two sockets of one network
 /// can talk to each other over it, so a program can be tried without a network
@@ -72,7 +72,7 @@ impl Device for Loopback {
         }
     }
 
-    fn receive(&mut self, _timestamp: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _timestamp: Time) -> Option<&[u8]> {
         let (bytes, len) = self.queue.front()?;
         bytes.get(..*len)
     }
@@ -83,7 +83,7 @@ impl Device for Loopback {
         }
     }
 
-    fn transmit(&mut self, _timestamp: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _timestamp: Time, len: usize) -> Option<&mut [u8]> {
         if self.out.len() < len {
             self.out.resize(len, 0);
         }

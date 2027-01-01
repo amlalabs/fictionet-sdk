@@ -28,7 +28,7 @@ struct wire {
     size_t out; /* the slot transmit gave */
 };
 
-static const uint8_t *wire_receive(void *user, int64_t now_us, size_t *len) {
+static const uint8_t *wire_receive(void *user, uint64_t now_us, size_t *len) {
     struct wire *w = user;
     (void)now_us;
     if (w->rx->count == 0) {
@@ -44,7 +44,7 @@ static void wire_release(void *user) {
     w->rx->count--;
 }
 
-static uint8_t *wire_transmit(void *user, int64_t now_us, size_t len) {
+static uint8_t *wire_transmit(void *user, uint64_t now_us, size_t len) {
     struct wire *w = user;
     (void)now_us;
     if (w->tx->count == RING_FRAMES || len > RING_MTU) {

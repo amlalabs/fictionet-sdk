@@ -1,8 +1,7 @@
 //! A packet as a rule sees it.
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Time};
 use fictionet_net::address::IpProtocol;
-use fictionet_net::time::Instant;
 
 use crate::flows::{self, Flow};
 use crate::memory::Slot;
@@ -14,7 +13,7 @@ use crate::{Origin, Refusal};
 pub struct Packet<'a> {
     octets: &'a [u8],
     origin: Origin,
-    time: Instant,
+    time: Time,
     /// The flow a rule gave it.
     changed: Option<Flow>,
 }
@@ -46,7 +45,7 @@ impl<'a> Packet<'a> {
 
     /// When it came in: the time given to [`Router::poll`](crate::Router::poll).
     #[must_use]
-    pub const fn time(&self) -> Instant {
+    pub const fn time(&self) -> Time {
         self.time
     }
 

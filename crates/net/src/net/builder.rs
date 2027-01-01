@@ -5,7 +5,7 @@ use core::mem::MaybeUninit;
 
 use fictionet_block::{Borrowed, DEFAULT_ALLOCATOR, Region};
 use fictionet_core::{
-    CookieKey, DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, UdpPortSource,
+    CookieKey, DadSource, Ipv4IdKey, IsnKey, NdSource, PortSource, Time, UdpPortSource,
 };
 use fictionet_layer_ip::{Arenas as IpArenas, Memory as IpMemory};
 use fictionet_layer_link::{Arenas as LinkArenas, Sources};
@@ -16,7 +16,6 @@ use super::{Layout, Limits, Net, Secrets};
 use crate::address::HardwareAddress;
 use crate::error::BuildError;
 use crate::phy::Device;
-use crate::time::Instant;
 use crate::{
     iface::{
         self, Config, DeviceRefused, Heap, HeapOf, InterfaceOf, NoHeap, SetKeys, SetMemory,
@@ -42,7 +41,7 @@ type Owned<const ACQUIRE: bool, A, G = HeapOf<A>> =
 /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 /// use fictionet_net::Net;
 /// use fictionet_net::phy::{Loopback, Medium};
-/// use fictionet_net::time::Instant;
+/// use fictionet_core::Time;
 /// use fictionet_net::address::HardwareAddress;
 ///
 /// # fn main() -> Result<(), fictionet_net::Error> {
@@ -51,7 +50,7 @@ type Owned<const ACQUIRE: bool, A, G = HeapOf<A>> =
 /// let net = Net::builder(HardwareAddress::Ip, secrets)
 ///     .tcp_capacity(3)
 ///     .syn_cookies(cookie_secret)
-///     .build(&mut device, Instant::ZERO)?;
+///     .build(&mut device, Time::ZERO)?;
 /// # Ok(())
 /// # }
 /// ```
@@ -125,7 +124,7 @@ impl<const ACQUIRE: bool, M> Builder<ACQUIRE, M> {
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # use fictionet_net::phy::{Loopback, Medium};
-    /// # use fictionet_net::time::Instant;
+    /// # use fictionet_core::Time;
     /// # use fictionet_net::address::HardwareAddress;
     /// # use fictionet_net::Net;
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -134,7 +133,7 @@ impl<const ACQUIRE: bool, M> Builder<ACQUIRE, M> {
     /// getrandom::fill(&mut key)?;
     /// let net = Net::builder(HardwareAddress::Ip, secrets()?)
     ///     .syn_cookies(key)
-    ///     .build(&mut device, Instant::ZERO)?;
+    ///     .build(&mut device, Time::ZERO)?;
     /// # Ok(())
     /// # }
     /// ```
@@ -185,7 +184,7 @@ impl<const ACQUIRE: bool, M> Builder<ACQUIRE, M> {
         packet_bytes: usize,
         (link, ip): (LinkArenas<LM>, IpArenas<IM>),
         device: &mut D,
-        now: Instant,
+        now: Time,
     ) -> Result<(InterfaceOf<LM, IM>, SetKeys), BuildError> {
         let keys = SetKeys {
             isn: IsnKey::new(self.secrets.tcp_sequence_numbers),
@@ -232,7 +231,7 @@ impl<const ACQUIRE: bool, M> Builder<ACQUIRE, M> {
         (link, ip): (LinkArenas<OwnedLink<B>>, IpArenas<OwnedIp<B>>),
         sockets: SetMemory<OwnedTcp<B, G>, OwnedUdp<ACQUIRE, B, G>>,
         device: &mut D,
-        now: Instant,
+        now: Time,
     ) -> Result<Owned<ACQUIRE, B, G>, BuildError> {
         let (interface, keys) = self.interface(limits.packet_bytes, (link, ip), device, now)?;
         match set_of(&limits.config(), &need.sockets, sockets, keys) {
@@ -254,7 +253,7 @@ impl<const ACQUIRE: bool, M> Builder<ACQUIRE, M> {
         heap: &mut H,
         later: (G, G),
         device: &mut D,
-        now: Instant,
+        now: Time,
     ) -> Result<Owned<ACQUIRE, B, G>, BuildError> {
         let need = self.layout(limits, device)?;
         let config = limits.config();
@@ -352,7 +351,7 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, Capacity<A>> {
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// use fictionet_net::{Net, OwnedNet};
     /// # use fictionet_net::phy::{Loopback, Medium};
-    /// # use fictionet_net::time::Instant;
+    /// # use fictionet_core::Time;
     /// # use fictionet_net::address::HardwareAddress;
     /// use std::alloc::System;
     ///
@@ -360,7 +359,7 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, Capacity<A>> {
     /// # let mut device = Loopback::new(Medium::Ip);
     /// let net: OwnedNet<System> = Net::builder(HardwareAddress::Ip, secrets()?)
     ///     .allocator(System)
-    ///     .build(&mut device, Instant::ZERO)?;
+    ///     .build(&mut device, Time::ZERO)?;
     /// # Ok(())
     /// # }
     /// ```
@@ -418,7 +417,7 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, Capacity<A>> {
     pub fn build<D: Device + ?Sized>(
         self,
         device: &mut D,
-        now: Instant,
+        now: Time,
     ) -> Result<Owned<ACQUIRE, A>, BuildError>
     where
         A: Allocator + Clone,
@@ -438,7 +437,7 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, Capacity<A>> {
         heap: &mut H,
         later: (G, G),
         device: &mut D,
-        now: Instant,
+        now: Time,
     ) -> Result<Owned<ACQUIRE, B, G>, BuildError> {
         let tcp = [(self.memory.tcp, TcpBuffers::new())];
         let udp = [(self.memory.udp, UdpBuffers::new())];
@@ -475,7 +474,7 @@ impl<const ACQUIRE: bool> Builder<ACQUIRE, Limits<'_>> {
         self,
         memory: &'a mut [MaybeUninit<u8>],
         device: &mut D,
-        now: Instant,
+        now: Time,
     ) -> Result<Owned<ACQUIRE, Borrowed<'a>, NoHeap>, BuildError> {
         let limits = self.memory;
         self.build_on(

@@ -8,12 +8,12 @@
     reason = "a refused close hands the listener back to its record"
 )]
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use core::time::Duration;
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::memory::{IpMemory, LinkMemory, TcpMemory, UdpMemory};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions, TcpStatus};
 use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions, UdpStatus};
 use fictionet_net::socket::{ListenEndpoint, LocalEndpoint};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{
     BootstrapSocket, BoundUdp, Net, PollResult, Route, RouteList, SocketError, TcpListener,
     TcpStream, UdpSocket,
@@ -47,8 +47,8 @@ macro_rules! network {
 }
 
 network! {
-    fn poll(net, now: Instant, device: &mut Device) -> PollResult { net.poll(now, device) }
-    fn poll_delay(net, now: Instant) -> Option<Duration> { net.poll_delay(now) }
+    fn poll(net, now: Time, device: &mut Device) -> PollResult { net.poll(now, device) }
+    fn poll_delay(net, now: Time) -> Option<Duration> { Net::poll_delay(net, now) }
     fn set_addresses(net, list: &[Cidr]) -> Result<(), Code> {
         net.set_ip_addrs(list).map_err(|_| Code::Address)
     }

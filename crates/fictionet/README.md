@@ -15,7 +15,7 @@ network inside the program, so it runs anywhere:
 
 ```rust
 use fictionet::net::phy::{Loopback, Medium};
-use fictionet::net::time::Instant;
+use fictionet::Time;
 use fictionet::net::socket::LocalPort;
 use fictionet::net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet::net::{Error, Net, Secrets};
@@ -34,7 +34,7 @@ fn main() -> Result<(), Error> {
         neighbor_times: [5; 32],
         duplicate_address_nonces: [6; 32],
     };
-    let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO)?;
+    let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Time::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
@@ -42,8 +42,8 @@ fn main() -> Result<(), Error> {
     let server = net.bind_udp(7000, buffers, options)?;
     let client = net.bind_udp(LocalPort::Any, buffers, options)?;
     net.udp_mut(&client).send_to(b"hello", (address, 7000))?;
-    net.poll(Instant::ZERO, &mut device); // sends it
-    net.poll(Instant::ZERO, &mut device); // receives it
+    net.poll(Time::ZERO, &mut device); // sends it
+    net.poll(Time::ZERO, &mut device); // receives it
 
     let mut data = [0; 64];
     let (n, from) = net.udp_mut(&server).recv_from(&mut data)?;

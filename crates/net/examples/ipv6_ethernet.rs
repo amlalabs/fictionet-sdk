@@ -9,14 +9,14 @@
 //! cargo run -p fictionet-net --example ipv6_ethernet
 //! ```
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress};
 use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{Net, OwnedNet, Secrets};
 use std::error::Error;
+use std::time::{Duration, Instant};
 
 fn main() -> Result<(), Box<dyn Error>> {
     let mut cable = Cable::new();
@@ -27,9 +27,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut sending = None;
     let mut receiving = None;
 
-    let start = std::time::Instant::now();
+    let start = Instant::now();
     loop {
-        let now = Instant::from_micros(i64::try_from(start.elapsed().as_micros())?);
+        let now = Time::ZERO + start.elapsed();
         client.poll(now, &mut cable);
         cable.turn();
         server.poll(now, &mut cable);
@@ -37,7 +37,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
         // The client's address can be used from here on.
         if sending.is_none() && client.source_address(address(2)).is_some() {
-            println!("connecting after {} ms", now.total_millis());
+            println!("connecting after {} ms", now.as_millis());
             let stream = client.connect((address(2), 80), LocalPort::Any, buffers, options)?;
             client.tcp_mut(&stream).send(b"hello over Ethernet")?;
             sending = Some(stream);
@@ -57,8 +57,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         if cable.is_empty() {
             let delays = [client.poll_delay(now), server.poll_delay(now)];
             let next = delays.into_iter().flatten().min();
-            let sleep = next.unwrap_or(Duration::from_secs(1));
-            std::thread::sleep(std::time::Duration::from_micros(sleep.total_micros()));
+            std::thread::sleep(next.unwrap_or(Duration::from_secs(1)));
         }
     }
 }
@@ -78,7 +77,7 @@ fn host(number: u8, cable: &mut Cable) -> Result<OwnedNet, Box<dyn Error>> {
         duplicate_address_nonces: random()?,
     };
     let hardware = HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, number]));
-    let mut net = Net::builder(hardware, secrets).build(cable, Instant::ZERO)?;
+    let mut net = Net::builder(hardware, secrets).build(cable, Time::ZERO)?;
     net.set_ip_addrs(&[Cidr::new(address(number), 64)?])?;
     Ok(net)
 }
@@ -123,13 +122,13 @@ impl Device for Cable {
             loopback: false,
         }
     }
-    fn receive(&mut self, now: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, now: Time) -> Option<&[u8]> {
         self.arriving.receive(now)
     }
     fn release(&mut self) {
         self.arriving.release();
     }
-    fn transmit(&mut self, now: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, now: Time, len: usize) -> Option<&mut [u8]> {
         self.leaving.transmit(now, len)
     }
     fn send(&mut self) {

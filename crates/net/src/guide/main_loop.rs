@@ -12,7 +12,8 @@
 //! ```
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! use fictionet_net::phy::Device;
-//! use fictionet_net::time::{Duration, Instant};
+//! use core::time::Duration;
+//! use fictionet_core::Time;
 //! use fictionet_net::{Error, OwnedNet};
 //!
 //! /// Runs `net` until `work` says that it is done.
@@ -27,7 +28,7 @@
 //! ) -> Result<(), Error> {
 //!     let start = std::time::Instant::now();
 //!     loop {
-//!         let now = Instant::from_micros(start.elapsed().as_micros() as i64);
+//!         let now = Time::ZERO + start.elapsed();
 //!         net.poll(now, device);
 //!         if work(net)? {
 //!             return Ok(());
@@ -92,11 +93,11 @@
 //!
 //! ```
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
-//! # use fictionet_net::time::Instant;
+//! # use fictionet_core::Time;
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let (mut net, mut device) = network()?;
-//! for ms in 0..100 {
-//!     net.poll(Instant::from_millis(ms), &mut device);
+//! for ms in 0..100_u64 {
+//!     net.poll(Time::from_millis(ms), &mut device);
 //!     // Work on the sockets here.
 //! }
 //! # Ok(())
@@ -111,10 +112,11 @@
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! use fictionet_net::OwnedNet;
 //! use fictionet_net::phy::Loopback;
-//! use fictionet_net::time::{Duration, Instant};
+//! use core::time::Duration;
+//! use fictionet_core::Time;
 //!
 //! /// How long to sleep. `None`: nothing will happen until you use a socket.
-//! fn delay(net: &mut OwnedNet, device: &Loopback, now: Instant) -> Option<Duration> {
+//! fn delay(net: &mut OwnedNet, device: &Loopback, now: Time) -> Option<Duration> {
 //!     if device.queued() > 0 {
 //!         return Some(Duration::ZERO);
 //!     }
@@ -122,7 +124,7 @@
 //! }
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let (mut net, mut device) = network()?;
-//! # let now = Instant::ZERO;
+//! # let now = Time::ZERO;
 //! # use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 //! # let server = net.bind_udp(9, UdpBuffers::new(), UdpOptions::new())?;
 //! # net.poll(now, &mut device);
@@ -138,7 +140,7 @@
 //!
 //! # The clock
 //!
-//! An [`Instant`](crate::time::Instant) counts microseconds from a start you
+//! A [`Time`](fictionet_core::Time) counts microseconds from a start you
 //! choose, such as the start of your program. Take it from a clock that never
 //! goes back, as `std::time::Instant` does. The network counts in whole
-//! milliseconds. [`time`](crate::time) shows how to go from one to the other.
+//! milliseconds.

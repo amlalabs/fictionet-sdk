@@ -29,10 +29,12 @@
 #[cfg(test)]
 extern crate alloc;
 
+use core::ops::Add;
+use core::time::Duration;
+
 mod addresses;
 mod byte_ring;
 pub mod byte_stream;
-mod clock;
 mod deque;
 pub mod endpoints;
 mod entropy;
@@ -48,7 +50,6 @@ mod timers;
 
 pub use addresses::{Address, Cidr, Endpoint, PrefixTooLong};
 pub use byte_ring::ByteRing;
-pub use clock::micros_to_ms;
 pub use deque::Deque;
 pub use entropy::{
     ChaCha20, CookieKey, DadSource, DhcpSource, DnsSource, Generator, Ipv4IdKey, IsnKey, NdSource,
@@ -71,13 +72,72 @@ pub fn clone_option<T: Clone>(value: &Option<T>) -> Option<T> {
     }
 }
 
-/// A moment on the caller's clock. Each engine says in its docs in which unit
-/// it counts.
+/// A moment, in microseconds since a start the program picks.
+///
+/// Every call that needs the time takes it as a `Time`. Read your clock, take
+/// the microseconds since the start, and leave out a part of one:
+///
+/// ```
+/// use fictionet_core::Time;
+///
+/// let start = std::time::Instant::now();
+/// let now = Time::from_micros(start.elapsed().as_micros() as u64);
+/// ```
+///
+/// A deadline after the last moment, [`Time::LAST`], is the last moment.
+///
+/// Networks and most engines count whole milliseconds inside. They round the
+/// time you give down, and a span or a deadline you give up. So a wait they
+/// count from the present time can end less than a millisecond early.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Time(pub u64);
+pub struct Time {
+    micros: u64,
+}
 
-/// How wakes combine. A wake is `Some` moment, or `None` for never.
 impl Time {
+    /// The start.
+    pub const ZERO: Self = Self::from_micros(0);
+    /// The last moment, about 584,000 years after the start.
+    pub const LAST: Self = Self { micros: u64::MAX };
+
+    /// The moment `micros` microseconds after the start.
+    #[must_use]
+    pub const fn from_micros(micros: u64) -> Self {
+        Self { micros }
+    }
+
+    /// The moment `millis` milliseconds after the start, or the last one.
+    #[must_use]
+    pub const fn from_millis(millis: u64) -> Self {
+        if millis > u64::MAX / 1000 {
+            Self::LAST
+        } else {
+            Self::from_micros(millis * 1000)
+        }
+    }
+
+    /// The microseconds since the start.
+    #[must_use]
+    pub const fn as_micros(self) -> u64 {
+        self.micros
+    }
+
+    /// The whole milliseconds since the start.
+    #[must_use]
+    pub const fn as_millis(self) -> u64 {
+        self.micros / 1000
+    }
+
+    /// The microseconds of `span`, a part of one as a whole one, or `u64::MAX`.
+    #[must_use]
+    pub const fn micros_of(span: Duration) -> u64 {
+        let part = (span.subsec_nanos() as u64).div_ceil(1000);
+        match span.as_secs().checked_mul(1_000_000) {
+            Some(whole) => whole.saturating_add(part),
+            None => u64::MAX,
+        }
+    }
+
     /// The earlier of two wakes; `None` is never.
     #[must_use]
     pub const fn earliest(a: Option<Self>, b: Option<Self>) -> Option<Self> {
@@ -87,15 +147,26 @@ impl Time {
         let Some(y) = b else {
             return a;
         };
-        if x.0 <= y.0 { a } else { b }
+        if x.micros <= y.micros { a } else { b }
     }
 
     /// Whether `wake` has come at `now`: it is `now` or an earlier moment.
     #[must_use]
     pub const fn due(wake: Option<Self>, now: Self) -> bool {
         match wake {
-            Some(at) => at.0 <= now.0,
+            Some(at) => at.micros <= now.micros,
             None => false,
         }
+    }
+}
+
+impl Add<Duration> for Time {
+    type Output = Self;
+
+    /// The moment `wait` later. Unlike the standard library's `Instant`, it is
+    /// [`Time::LAST`] past the end of the clock and never a panic, and a part
+    /// of a microsecond counts as a whole one.
+    fn add(self, wait: Duration) -> Self {
+        Self::from_micros(self.micros.saturating_add(Self::micros_of(wait)))
     }
 }

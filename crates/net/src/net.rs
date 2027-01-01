@@ -20,7 +20,7 @@ mod secrets;
 mod view;
 
 use fictionet_block::Borrowed;
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_layer_ip::Memory as IpMemory;
 use fictionet_stack::sockets::{
     self, ListenEndpoint, OpenError, SocketSet, TcpCalls, TcpMemory, TcpSockets, UdpMemory,
@@ -46,12 +46,12 @@ use crate::phy::Device;
 use crate::socket::LocalEndpoint;
 use crate::socket::tcp::{TcpBuffers, TcpOptions};
 use crate::socket::udp::{UdpBuffers, UdpOptions};
-use crate::time::{Duration, Instant};
 use crate::{
     PollIngressSingleResult, PollResult, Route,
     iface::InterfaceOf,
     memory::{DefaultAllocator, LinkMemory, NoHeap, OwnedIp, OwnedLink, OwnedTcp, OwnedUdp},
 };
+use core::time::Duration;
 
 /// A network of your own: its addresses, its routes and all its sockets.
 ///
@@ -162,11 +162,11 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// use fictionet_net::time::Instant;
+    /// use fictionet_core::Time;
     ///
     /// let start = std::time::Instant::now();
     /// # for _ in 0..2 {
-    /// let now = Instant::from_micros(start.elapsed().as_micros() as i64);
+    /// let now = Time::ZERO + start.elapsed();
     /// net.poll(now, &mut device);
     /// // Work on the sockets here.
     /// # }
@@ -174,7 +174,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # }
     /// ```
     #[inline]
-    pub fn poll<D: Device + ?Sized>(&mut self, now: Instant, device: &mut D) -> PollResult {
+    pub fn poll<D: Device + ?Sized>(&mut self, now: Time, device: &mut D) -> PollResult {
         self.iface.poll(now, device, &mut self.sockets)
     }
 
@@ -198,9 +198,9 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # let (mut net, mut device) = network()?;
     /// use fictionet_net::socket::LocalPort;
     /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-    /// use fictionet_net::time::Instant;
+    /// use fictionet_core::Time;
     ///
-    /// let now = Instant::ZERO;
+    /// let now = Time::ZERO;
     /// net.poll(now, &mut device);
     /// assert_eq!(net.poll_at(now), None);
     ///
@@ -210,7 +210,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # Ok(())
     /// # }
     /// ```
-    pub fn poll_at(&mut self, now: Instant) -> Option<Instant> {
+    pub fn poll_at(&self, now: Time) -> Option<Time> {
         self.iface.poll_at(now, &self.sockets)
     }
 
@@ -224,16 +224,17 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// use fictionet_net::time::{Duration, Instant};
+    /// use core::time::Duration;
+    /// use fictionet_core::Time;
     ///
-    /// let now = Instant::from_millis(500);
+    /// let now = Time::from_millis(500);
     /// net.poll(now, &mut device);
     /// let sleep = net.poll_delay(now).unwrap_or(Duration::from_secs(60));
     /// # assert_eq!(sleep, Duration::from_secs(60));
     /// # Ok(())
     /// # }
     /// ```
-    pub fn poll_delay(&mut self, now: Instant) -> Option<Duration> {
+    pub fn poll_delay(&self, now: Time) -> Option<Duration> {
         self.iface.poll_delay(now, &self.sockets)
     }
 
@@ -245,7 +246,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// [`poll_egress`](Self::poll_egress) to send, each time round.
     pub fn poll_ingress_single<D: Device + ?Sized>(
         &mut self,
-        now: Instant,
+        now: Time,
         device: &mut D,
     ) -> PollIngressSingleResult {
         self.iface
@@ -255,7 +256,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// Sends the packets that are due, and takes none.
     ///
     /// The other half of [`poll_ingress_single`](Self::poll_ingress_single).
-    pub fn poll_egress<D: Device + ?Sized>(&mut self, now: Instant, device: &mut D) -> PollResult {
+    pub fn poll_egress<D: Device + ?Sized>(&mut self, now: Time, device: &mut D) -> PollResult {
         self.iface.poll_egress(now, device, &mut self.sockets)
     }
 
@@ -491,14 +492,15 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// Sets how long this network waits for the missing pieces of a packet that was cut.
     /// After that it drops the pieces it has. The default is 60 seconds.
     ///
-    /// This is for IPv4. For IPv6 it is always 60 seconds (RFC 8200 section 4.5). A time
-    /// under a millisecond changes nothing.
+    /// This is for IPv4. For IPv6 it is always 60 seconds (RFC 8200 section 4.5). It
+    /// counts in whole milliseconds, and a part of one counts as a whole one. A time of zero
+    /// changes nothing.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
-    /// use fictionet_net::time::Duration;
+    /// use core::time::Duration;
     ///
     /// net.set_reassembly_timeout(Duration::from_secs(5));
     /// assert_eq!(net.reassembly_timeout(), Duration::from_secs(5));
@@ -579,7 +581,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
     /// use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-    /// use fictionet_net::time::Duration;
+    /// use core::time::Duration;
     ///
     /// let mut http = net.listen(80, 16, TcpBuffers::new(), TcpOptions::new())?;
     ///
@@ -635,7 +637,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # let (mut net, mut device) = network()?;
     /// use fictionet_net::socket::LocalPort;
     /// use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-    /// use fictionet_net::time::Duration;
+    /// use core::time::Duration;
     ///
     /// let server = ADDRESS;
     /// let options = TcpOptions::new().timeout(Some(Duration::from_secs(5)));
@@ -714,15 +716,15 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # let (mut net, mut device) = network()?;
     /// use fictionet_net::socket::LocalPort;
     /// use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-    /// # use fictionet_net::time::Instant;
+    /// # use fictionet_core::Time;
     ///
     /// let many = UdpBuffers::new().datagrams(64);
     /// let server = net.bind_udp(7000, many, UdpOptions::new())?;
     /// let neighbors_only = UdpOptions::new().hop_limit(Some(1));
     /// let client = net.bind_udp(LocalPort::Any, UdpBuffers::new(), neighbors_only)?;
     /// net.udp_mut(&client).send_to(b"hello", (ADDRESS, 7000))?;
-    /// # net.poll(Instant::ZERO, &mut device);
-    /// # net.poll(Instant::ZERO, &mut device);
+    /// # net.poll(Time::ZERO, &mut device);
+    /// # net.poll(Time::ZERO, &mut device);
     /// # assert_eq!(net.udp_mut(&server).recv_from(&mut [0; 9])?.0, 5);
     /// # Ok(())
     /// # }
@@ -783,12 +785,12 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
     /// # use fictionet_net::socket::LocalPort;
-    /// # use fictionet_net::time::Instant;
+    /// # use fictionet_core::Time;
     /// # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
     /// # let (buffers, options) = (TcpBuffers::new(), TcpOptions::new());
     /// let mut listener = net.listen(80, 1, buffers, options)?;
     /// # let client = net.connect((ADDRESS, 80), LocalPort::Any, buffers, options)?;
-    /// # for ms in 0..5 { net.poll(Instant::from_millis(ms), &mut device); }
+    /// # for ms in 0..5 { net.poll(Time::from_millis(ms), &mut device); }
     ///
     /// // After each poll:
     /// if let Some(stream) = net.accept(&mut listener)? {
@@ -933,7 +935,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device) = network()?;
     /// use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-    /// use fictionet_net::time::Duration;
+    /// use core::time::Duration;
     ///
     /// let mut listener = net.listen(80, 1, TcpBuffers::new(), TcpOptions::new())?;
     /// // Each connection made to this port ends when its client is silent for too long.
@@ -1013,11 +1015,11 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let (mut net, mut device, client, server) = connection()?;
     /// use fictionet_net::error::RecvError;
-    /// use fictionet_net::time::Instant;
     ///
     /// net.abort(client)?;
     /// # for ms in 5..9 {
-    /// net.poll(Instant::from_millis(ms), &mut device);
+    /// # let now = fictionet_core::Time::from_millis(ms);
+    /// net.poll(now, &mut device);
     /// # }
     ///
     /// let mut buffer = [0; 64];
@@ -1056,7 +1058,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # use fictionet_net::phy::{Loopback, Medium};
-    /// # use fictionet_net::time::Instant;
+    /// # use fictionet_core::Time;
     /// # use fictionet_net::address::{EthernetAddress, HardwareAddress};
     /// # use fictionet_net::Net;
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -1066,7 +1068,7 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     ///
     /// let mut net = Net::builder(hardware, secrets()?)
     ///     .acquiring()
-    ///     .build(&mut device, Instant::ZERO)?;
+    ///     .build(&mut device, Time::ZERO)?;
     ///
     /// let socket = net.bind_udp(68, UdpBuffers::new(), UdpOptions::new())?;
     /// let socket = net.start_bootstrap(socket)?;

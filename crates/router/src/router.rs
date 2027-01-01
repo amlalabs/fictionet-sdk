@@ -1,13 +1,12 @@
 //! The router: its public calls, and a packet's way through it.
 
 use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, ToIp, UnreachableReason};
 use fictionet_layer_ip::Limit;
 use fictionet_net::Route;
 use fictionet_net::phy::Device;
-use fictionet_net::time::Instant;
 
 use crate::cuts;
 use crate::flows::Flow;
@@ -87,9 +86,6 @@ pub type OwnedRouter<D, R = (), const MTU: usize = 1500> = Router<
     R,
 >;
 
-/// The last millisecond an [`Instant`] can say.
-const LAST_MS: u64 = (i64::MAX / 1000) as u64;
-
 /// What came in with a frame.
 enum Came {
     /// The device has no frame.
@@ -168,8 +164,8 @@ where
             ports,
             routes,
             index: RouteIndex::EMPTY,
-            now: Instant::from_micros(0),
-            expiry: i64::MAX,
+            now: Time::from_micros(0),
+            expiry: u64::MAX,
             has_net: false,
             waiting: 0,
             limit: Limit::new(),
@@ -192,7 +188,7 @@ where
     /// One call takes at most as many packets of a port as there are slots, so that a busy
     /// network can't hold up the others. [`poll_at`](Self::poll_at) then says to call again at
     /// once.
-    pub fn poll(&mut self, now: Instant) {
+    pub fn poll(&mut self, now: Time) {
         self.is_lent = false;
         self.free_read();
         self.advance(now);
@@ -221,7 +217,7 @@ where
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// # let mut router = router()?;
-    /// let now = Instant::from_millis(20);
+    /// let now = Time::from_millis(20);
     /// router.poll(now);
     /// let sleep_until = router.poll_at(now);
     /// assert!(sleep_until.is_none_or(|t| t >= now));
@@ -229,7 +225,7 @@ where
     /// # }
     /// ```
     #[must_use]
-    pub fn poll_at(&self, now: Instant) -> Option<Instant> {
+    pub fn poll_at(&self, now: Time) -> Option<Time> {
         let ports = self.table.ports.all();
         let mut earliest = u64::MAX;
         let mut at = 0;
@@ -239,13 +235,14 @@ where
             }
             at += 1;
         }
-        if earliest > LAST_MS {
-            return None;
-        }
-        if earliest <= fictionet_core::micros_to_ms(now.total_micros()) {
+        if earliest <= now.as_millis() {
             return Some(now);
         }
-        Some(Instant::from_millis(earliest as i64))
+        // No poll comes after the last moment.
+        if (earliest == u64::MAX) | (now == Time::LAST) {
+            return None;
+        }
+        Some(Time::from_millis(earliest))
     }
 
     /// Puts a new port in the place of an old one, for a network that comes or goes while the
@@ -402,7 +399,7 @@ where
     }
 
     /// Moves the clock to `now`. An expired route is a change of the routes.
-    pub(crate) fn advance(&mut self, now: Instant) {
+    pub(crate) fn advance(&mut self, now: Time) {
         if self.table.advance(now) {
             self.table.find_expiry();
             self.drop_changed();
@@ -948,9 +945,7 @@ where
                 }
                 Sending::Never(_) => {
                     if !held.is_asked
-                        && ms
-                            < fictionet_core::micros_to_ms(came.total_micros())
-                                .saturating_add(1_000)
+                        && ms < came.as_millis().saturating_add(1_000)
                         && used.link.resolution_failed(next_hop)
                     {
                         // The next lookup starts a millisecond after the last.

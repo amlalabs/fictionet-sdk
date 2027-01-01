@@ -590,7 +590,8 @@ pub enum ClientId<'a> {
 /// either way (RFC 2131 section 4.1).
 #[derive(Clone, Copy, Debug)]
 struct ClientConfig {
-    opened: Time,
+    /// When the client was made, in milliseconds on the caller's clock.
+    opened_ms: u64,
     htype: u8,
     /// The length of the hardware address, at most 16 (RFC 2131 section
     /// 2, 'hlen').
@@ -1098,9 +1099,9 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
         self.phase
     }
 
-    /// The last reading accepted on the caller's millisecond clock.
+    /// The last reading accepted on the caller's clock, in whole milliseconds.
     pub fn now(&self) -> Time {
-        Time(self.config.opened.0 + self.now)
+        Time::from_millis(self.config.opened_ms + self.now)
     }
 
     /// The address of the lease in use, if any.
@@ -1138,37 +1139,31 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     }
 
     /// The earliest moment, on the caller's clock, at which a timer is due
-    /// with no new input (`timerKind` has a value). `None` when no timer
-    /// can become due on that clock. The guards are those of `timerKind`.
+    /// with no new input (`timerKind` has a value), `None` when none is
+    /// running. The guards are those of `timerKind`.
     /// T1 counts only while BOUND, T2 only while BOUND or RENEWING
     /// (RFC 2131 section 4.4.5), the retransmission and choice moments only
     /// with no candidate lease being checked.
     pub fn wake(&self) -> Option<Time> {
         let w = self.lease_wake();
         let at = match &self.candidate {
-            Some(l) => Time::earliest(w, moment(l.expires)),
-            None => Time::earliest(w, self.idle_wake()),
+            Some(l) => earlier(w, l.expires),
+            None => earlier(w, self.idle_wake()),
         };
         match at {
-            Some(Time(t)) => match self.config.opened.0.checked_add(t) {
-                Some(when) => Some(Time(when)),
-                None => None,
-            },
+            Some(t) => Some(Time::from_millis(self.config.opened_ms.saturating_add(t))),
             None => None,
         }
     }
 
     /// The lease's deadlines `timerKind` acts on in the current phase:
     /// expiry always, T2 while BOUND or RENEWING, T1 while BOUND.
-    fn lease_wake(&self) -> Option<Time> {
+    fn lease_wake(&self) -> Option<u64> {
         match &self.lease {
             Some(l) => match self.phase {
-                Phase::Bound => Time::earliest(
-                    Time::earliest(moment(l.expires), moment(l.t2)),
-                    moment(l.t1),
-                ),
-                Phase::Renewing => Time::earliest(moment(l.expires), moment(l.t2)),
-                _ => moment(l.expires),
+                Phase::Bound => earlier(earlier(l.expires, l.t2), l.t1),
+                Phase::Renewing => earlier(l.expires, l.t2),
+                _ => l.expires,
             },
             None => None,
         }
@@ -1177,19 +1172,19 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     /// The choice and retransmission moments `timerKind` acts on with no
     /// candidate lease: the choice only while SELECTING with an offer, the
     /// retransmission moment in every phase that has a timer for it.
-    fn idle_wake(&self) -> Option<Time> {
+    fn idle_wake(&self) -> Option<u64> {
         match self.phase {
             Phase::Selecting => {
                 if self.offer_count > 0 {
-                    Time::earliest(moment(self.choose_at), moment(self.next_at))
+                    earlier(self.choose_at, self.next_at)
                 } else {
-                    moment(self.next_at)
+                    self.next_at
                 }
             }
             Phase::Bound => None,
             Phase::Informed => None,
             Phase::Stopped => None,
-            _ => moment(self.next_at),
+            _ => self.next_at,
         }
     }
 
@@ -2561,17 +2556,18 @@ impl<B: AsRef<[u8]> + Clone, M: Memory<B>> Client<B, M> {
     /// Elapsed milliseconds from the last accepted reading. Checking the
     /// origin first also handles readings from before the client was made.
     fn elapsed_to(&self, now: Time) -> Option<u64> {
-        if now.0 < self.config.opened.0 {
+        let now_ms = now.as_millis();
+        if now_ms < self.config.opened_ms {
             return None;
         }
-        let at = now.0 - self.config.opened.0;
+        let at = now_ms - self.config.opened_ms;
         if at < self.now {
             return None;
         }
         Some(at - self.now)
     }
 
-    /// Run the timers due at `now`, in milliseconds. A repeated reading
+    /// Run the timers due at `now`. A repeated reading
     /// is valid. A backwards reading or a move past [`LIMIT`] returns
     /// false and leaves the client untouched.
     pub fn step<E: Entropy>(&mut self, now: Time, entropy: &E) -> bool {
@@ -2969,12 +2965,15 @@ fn usable(a: u32, mask: Option<u32>) -> bool {
     !reserved_network(a, m)
 }
 
-/// A moment on the client's clock as a wake, `None` being never.
-const fn moment(at: Option<u64>) -> Option<Time> {
-    match at {
-        Some(t) => Some(Time(t)),
-        None => None,
-    }
+/// The earlier of two moments on the client's clock, `None` being never.
+const fn earlier(a: Option<u64>, b: Option<u64>) -> Option<u64> {
+    let Some(x) = a else {
+        return b;
+    };
+    let Some(y) = b else {
+        return a;
+    };
+    if x <= y { a } else { b }
 }
 
 /// Encodes a 32-bit unsigned integer into 4 big-endian octets.

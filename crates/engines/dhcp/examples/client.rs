@@ -12,14 +12,13 @@ use std::collections::VecDeque;
 use std::error::Error;
 use std::rc::Rc;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_engine_dhcp as dhcp;
 use fictionet_engine_dhcp::server;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use fictionet_net::error::{BuildError, UdpRecvError};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{AcquiringOwnedNet, BootstrapSocket, Net, Secrets, UdpSocket};
 use fictionet_proto_dhcp::dhcp as wire;
 
@@ -61,12 +60,12 @@ impl Device for Cable {
             loopback: false,
         }
     }
-    fn receive(&mut self, _now: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _now: Time) -> Option<&[u8]> {
         self.received = self.incoming.borrow_mut().pop_front()?;
         Some(&self.received)
     }
     fn release(&mut self) {}
-    fn transmit(&mut self, _now: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _now: Time, len: usize) -> Option<&mut [u8]> {
         self.sending = vec![0; len];
         Some(&mut self.sending)
     }
@@ -95,7 +94,7 @@ fn network(
     Net::builder(HardwareAddress::Ethernet(mac), secrets)
         .udp_capacity(1)
         .acquiring()
-        .build(cable, Instant::ZERO)
+        .build(cable, Time::ZERO)
 }
 
 /// The client's random numbers. Fixed so the output repeats.
@@ -219,7 +218,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let mut server = server::Server::builder(limits, &pools)
         .unicasts_unconfigured(true)
-        .build(fictionet_core::Time(0))?;
+        .build(fictionet_core::Time::ZERO)?;
     let limits = dhcp::Limits {
         offers: 2,
         outputs: 8,
@@ -227,15 +226,15 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut client = dhcp::Client::builder(dhcp::Hardware::Ethernet(CLIENT_MAC.0), limits)
         .hears_unicast_unconfigured(true)
         .request_list(&[1]) // the subnet mask
-        .build(fictionet_core::Time(0))?;
+        .build(fictionet_core::Time::ZERO)?;
     client.take_above(&Draw, dhcp::Application::Command(dhcp::Command::Boot(None)));
 
     // Each turn is 100 ms of the program's clock, 10 s in all.
     for turn in 1..=100 {
-        let time = fictionet_core::Time(turn * 100);
-        let now = Instant::from_millis(time.0 as i64);
+        let time = fictionet_core::Time::from_millis(turn * 100);
+        let now = Time::from_millis(time.as_millis());
         assert!(client.step(time, &Draw));
-        server.tick(100);
+        server.step(time);
         drive_client(&mut client, &mut client_net, &client_socket)?;
         client_net.poll(now, &mut client_cable);
         server_net.poll(now, &mut server_cable);

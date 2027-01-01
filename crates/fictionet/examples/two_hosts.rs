@@ -9,7 +9,6 @@ use fictionet::net::address::HardwareAddress;
 use fictionet::net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet::net::socket::LocalPort;
 use fictionet::net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet::net::time::Instant;
 use fictionet::net::{Error, Net, OwnedNet, Secrets};
 use fictionet::wire::{Due, Link, Memory, Network, Node, Setup, Size};
 use fictionet::{Address, Cidr, Time};
@@ -76,10 +75,10 @@ impl World {
         for ms in time {
             for (n, host) in self.hosts.iter_mut().enumerate() {
                 host.net
-                    .poll(Instant::from_millis(ms.into()), &mut host.device);
+                    .poll(Time::from_millis(ms.into()), &mut host.device);
                 let link = self.wire.at(n);
                 link.step(
-                    Time(ms.into()),
+                    Time::from_micros(ms.into()),
                     &mut host.device.leaving.drain(..),
                     &mut |_| {},
                 );
@@ -105,8 +104,7 @@ impl Host {
             neighbor_times: secret(5),
             duplicate_address_nonces: secret(6),
         };
-        let mut net =
-            Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO)?;
+        let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Time::ZERO)?;
         net.set_ip_addrs(&[Cidr::new(address(host), 24)?])?;
         Ok(Self { net, device })
     }
@@ -128,13 +126,13 @@ impl Device for Queues {
             loopback: false,
         }
     }
-    fn receive(&mut self, _: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _: Time) -> Option<&[u8]> {
         self.arriving.front().map(Vec::as_slice)
     }
     fn release(&mut self) {
         self.arriving.pop_front();
     }
-    fn transmit(&mut self, _: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _: Time, len: usize) -> Option<&mut [u8]> {
         self.writing = vec![0; len];
         Some(&mut self.writing)
     }

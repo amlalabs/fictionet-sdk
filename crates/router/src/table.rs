@@ -1,9 +1,8 @@
 //! Where packets go: by the ports' addresses and the routes.
 
-use fictionet_core::{Address, Cidr, micros_to_ms};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_layer_ip::{Limit, mask4, mask6};
 use fictionet_net::Route;
-use fictionet_net::time::Instant;
 
 use crate::cuts;
 use crate::header::{self, Seen};
@@ -27,10 +26,10 @@ pub struct Table<Ports, Routes> {
     /// Prefix-length index over the sorted `routes`.
     pub index: RouteIndex,
     /// The latest time given.
-    pub now: Instant,
+    pub now: Time,
     /// When the first of the routes in force expires, in microseconds;
-    /// `i64::MAX` when none does.
-    pub expiry: i64,
+    /// `u64::MAX` when none does.
+    pub expiry: u64,
     /// Whether a `Net` asked for packets.
     pub has_net: bool,
     /// How many of the `Net`'s packets wait.
@@ -152,9 +151,9 @@ const fn out_of(port: usize, address: Address) -> Way {
 }
 
 /// Whether `route` is in force at `now`: through the moment it expires.
-const fn is_live(route: &Route, now: Instant) -> bool {
+const fn is_live(route: &Route, now: Time) -> bool {
     match route.expires_at {
-        Some(end) => now.total_micros() <= end.total_micros(),
+        Some(end) => now.as_micros() <= end.as_micros(),
         None => true,
     }
 }
@@ -189,15 +188,15 @@ where
 {
     /// The time in whole milliseconds, as the links count it.
     pub const fn now_ms(&self) -> u64 {
-        micros_to_ms(self.now.total_micros())
+        self.now.as_millis()
     }
 
     /// Moves the clock to `now`, never back. Whether a route expired.
-    pub const fn advance(&mut self, now: Instant) -> bool {
-        if now.total_micros() > self.now.total_micros() {
+    pub const fn advance(&mut self, now: Time) -> bool {
+        if now.as_micros() > self.now.as_micros() {
             self.now = now;
         }
-        self.expiry < self.now.total_micros()
+        self.expiry < self.now.as_micros()
     }
 
     /// Stably sorts the routes in place and rebuilds the lookup index.
@@ -208,15 +207,15 @@ where
     /// Finds the first time a route in force expires.
     pub fn find_expiry(&mut self) {
         let routes = self.routes.all();
-        let mut first = i64::MAX;
+        let mut first = u64::MAX;
         let mut at = 0;
         while at < routes.len() {
             let route = &routes[at].1;
             if let Some(end) = route.expires_at
                 && is_live(route, self.now)
-                && end.total_micros() < first
+                && end.as_micros() < first
             {
-                first = end.total_micros();
+                first = end.as_micros();
             }
             at += 1;
         }

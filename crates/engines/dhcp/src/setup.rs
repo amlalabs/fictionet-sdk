@@ -172,7 +172,7 @@ impl Settings<'_> {
         let (defaults, at) = write_codes(self.defaults, values, at);
         write_each(self.recognized_vendors, vendors, values, at);
         ClientConfig {
-            opened,
+            opened_ms: opened.as_millis(),
             htype,
             hlen,
             chaddr,

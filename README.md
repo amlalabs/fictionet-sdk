@@ -29,7 +29,7 @@ use fictionet::net::address::HardwareAddress;
 use fictionet::net::phy::{Loopback, Medium};
 use fictionet::net::socket::LocalPort;
 use fictionet::net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet::net::time::Instant;
+use fictionet::Time;
 use fictionet::net::{Error, Net, Secrets};
 use fictionet::{Address, Cidr, Endpoint};
 
@@ -44,7 +44,7 @@ fn main() -> Result<(), Error> {
         neighbor_times: [5; 32],
         duplicate_address_nonces: [6; 32],
     };
-    let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO)?;
+    let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Time::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
@@ -54,7 +54,7 @@ fn main() -> Result<(), Error> {
     let client = net.connect(Endpoint::new(address, 80), LocalPort::Any, buffers, options)?;
     let mut server = None;
     for ms in 0..100 {
-        net.poll(Instant::from_millis(ms), &mut device);
+        net.poll(Time::from_millis(ms), &mut device);
         if let Some(stream) = net.accept(&mut listener)? {
             net.tcp_mut(&stream).send(b"hello")?;
             server = Some(stream);
@@ -83,13 +83,13 @@ lines go before the `Ok(())` above:
     // The client answers. One poll puts the packet in the device.
     let server = server.expect("the client connected");
     net.tcp_mut(&client).send(b"hello yourself")?;
-    net.poll(Instant::from_millis(100), &mut device);
+    net.poll(Time::from_millis(100), &mut device);
 
     // Copy both while it is on its way.
     let (mut copy, mut copied_device) = (net.clone(), device.clone());
     for ms in 101..200 {
-        net.poll(Instant::from_millis(ms), &mut device);
-        copy.poll(Instant::from_millis(ms), &mut copied_device);
+        net.poll(Time::from_millis(ms), &mut device);
+        copy.poll(Time::from_millis(ms), &mut copied_device);
     }
     let mut copied = [0; 64];
     let n = net.tcp_mut(&server).recv(&mut text)?;

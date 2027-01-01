@@ -8,13 +8,12 @@
 //! cargo run -p fictionet-net --example tcp_echo
 //! ```
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Error, Net, OwnedNet, Secrets, TcpStream};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(4096).send_bytes(4096);
@@ -36,7 +35,7 @@ fn main() -> Result<(), Error> {
     // Three TCP sockets: the listener, the connection it takes, the client.
     let mut net = Net::builder(HardwareAddress::Ip, secrets)
         .tcp_capacity(3)
-        .build(&mut device, Instant::ZERO)?;
+        .build(&mut device, Time::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
@@ -50,8 +49,10 @@ fn main() -> Result<(), Error> {
     let mut server = None;
     let (mut sent, mut echoed) = (0, 0);
 
-    for ms in 0..60_000 {
-        net.poll(Instant::from_millis(ms), &mut device);
+    let start = std::time::Instant::now();
+    for _ in 0..60_000 {
+        let now = Time::ZERO + start.elapsed();
+        net.poll(now, &mut device);
         if server.is_none() {
             server = net.accept(&mut listener)?;
         }
@@ -64,15 +65,15 @@ fn main() -> Result<(), Error> {
         }
         if echoed == TOTAL {
             println!("client sent {sent} bytes and read the same {echoed} back");
-            println!("done after {ms} ms of the program's clock");
+            println!("done after {} ms", now.as_millis());
             net.close(client)?;
             net.close(listener)?;
             if let Some(stream) = server {
                 net.close(stream)?;
             }
             // Close does not send by itself: poll to send each side FIN.
-            for later in ms + 1..ms + 100 {
-                net.poll(Instant::from_millis(later), &mut device);
+            for _ in 0..100 {
+                net.poll(Time::ZERO + start.elapsed(), &mut device);
             }
             return Ok(());
         }

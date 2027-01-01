@@ -4,7 +4,7 @@
 //! [`FixedLoopback`] to try a program without one.
 //! [The guide](crate::guide::devices) says which kind of device to choose.
 
-use crate::time::Instant;
+use fictionet_core::Time;
 
 pub use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 
@@ -69,7 +69,7 @@ impl<const PACKETS: usize, const MTU: usize> Device for FixedLoopback<PACKETS, M
         }
     }
 
-    fn receive(&mut self, _timestamp: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, _timestamp: Time) -> Option<&[u8]> {
         if self.len == 0 {
             return None;
         }
@@ -88,7 +88,7 @@ impl<const PACKETS: usize, const MTU: usize> Device for FixedLoopback<PACKETS, M
     /// # Panics
     ///
     /// Panics if `len > MTU`.
-    fn transmit(&mut self, _timestamp: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, _timestamp: Time, len: usize) -> Option<&mut [u8]> {
         if self.len >= PACKETS {
             return None;
         }

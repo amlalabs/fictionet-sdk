@@ -11,7 +11,7 @@
 use crate::{Clock, RequestContext, RequestFacts, ResponseContext};
 use alloc::vec::Vec;
 use fictionet_codec::parse::Span;
-use fictionet_core::Piece;
+use fictionet_core::{Piece, Time};
 use fictionet_proto_http1::http1 as proto;
 use fictionet_proto_http1::http1::{After, Asked, BodyKind, Version};
 
@@ -24,7 +24,6 @@ use crate::{
     Receiving, Refusal, SendClose, Sending, Wire, Write,
 };
 use crate::{Octets, Short, StreamCommand, StreamEvent};
-use fictionet_core::Time;
 use fictionet_interface_byte_stream::ReceiveEnd;
 
 /// The most writes one rule queues: four. A generated error with a Date
@@ -836,8 +835,8 @@ impl<
     /// The clock reached `now` (`Move.time`). The wait for 100 is released
     /// by `tick`.
     pub(crate) const fn time(&mut self, now: Time) {
-        if now.0 > self.now {
-            self.now = now.0;
+        if now.as_micros() > self.now {
+            self.now = now.as_micros();
         }
     }
 
@@ -2456,7 +2455,7 @@ impl<
 
     /// The date now, if the clock gives one that a Date field may hold.
     fn date(&self) -> Option<[u8; 29]> {
-        match self.clock.date(Time(self.now)) {
+        match self.clock.date(Time::from_micros(self.now)) {
             Some(date) if proto::imf_fixdate(&date) => Some(date),
             _ => None,
         }
@@ -2694,7 +2693,7 @@ impl<
     /// Check again after giving or taking an item, which can free room.
     pub const fn wake(&self) -> Option<Time> {
         if self.enabled() {
-            return Some(Time(0));
+            return Some(Time::ZERO);
         }
         if !self.connection.live {
             return None;
@@ -2705,9 +2704,9 @@ impl<
         };
         let idle = self.idle_deadline();
         match (waiting, idle) {
-            (Some(a), Some(b)) => Some(Time(if a <= b { a } else { b })),
-            (Some(a), None) => Some(Time(a)),
-            (None, Some(b)) => Some(Time(b)),
+            (Some(a), Some(b)) => Some(Time::from_micros(if a <= b { a } else { b })),
+            (Some(a), None) => Some(Time::from_micros(a)),
+            (None, Some(b)) => Some(Time::from_micros(b)),
             (None, None) => None,
         }
     }

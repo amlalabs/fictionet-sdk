@@ -10,8 +10,8 @@ use crate::lookup::{self, Attempt, LookupRow, ServerRow, State};
 use crate::message::{Found, Message};
 use crate::round_trips::{self, RoundTrip};
 use crate::{
-    Answer, Application, Draw, EdnsMode, Failure, LIMIT, Lookup, NO_ENDPOINT, Name, Output,
-    Question, Refused, Route, Taken,
+    Answer, Application, Draw, EdnsMode, Failure, Lookup, NO_ENDPOINT, Name, Output, Question,
+    Refused, Route, Taken,
 };
 
 /// The longest wait for a reply over UDP, in milliseconds. RFC 1123 section
@@ -201,7 +201,7 @@ impl<M: Memory> Resolver<M> {
         arenas.addresses.as_mut().copy_from_slice(addresses);
         arenas.ports.as_mut().copy_from_slice(ports);
         Self {
-            opened: now.0,
+            opened: now.as_millis(),
             now: 0,
             draw: None,
             oldest: 0,
@@ -216,9 +216,9 @@ impl<M: Memory> Resolver<M> {
         }
     }
 
-    /// The last reading of the clock.
+    /// The last reading of the clock, in whole milliseconds.
     pub fn now(&self) -> Time {
-        Time(self.opened + self.now)
+        Time::from_millis(self.opened + self.now)
     }
 
     /// When [`step`](Self::step) has something to do with no new input, or
@@ -231,11 +231,11 @@ impl<M: Memory> Resolver<M> {
         let mut at = 0;
         while at < rows.len() {
             if matches!(rows[at].state, State::Live) {
-                wake = Time::earliest(wake, Some(Time(rows[at].deadline)));
+                wake = earlier(wake, rows[at].deadline);
                 if rows[at].next > self.now {
-                    wake = Time::earliest(wake, Some(Time(rows[at].next)));
+                    wake = earlier(wake, rows[at].next);
                 } else if self.draw.is_none() {
-                    wake = Time::earliest(wake, Some(Time(self.now)));
+                    wake = earlier(wake, self.now);
                 }
             }
             at += 1;
@@ -245,28 +245,25 @@ impl<M: Memory> Resolver<M> {
         while at < links.len() {
             let link = links[at].link;
             if let Link::Opening { deadline } = link {
-                wake = Time::earliest(wake, Some(Time(deadline)));
+                wake = earlier(wake, deadline);
             }
             at += 1;
         }
         match wake {
-            Some(Time(at)) => match self.opened.checked_add(at) {
-                Some(at) => Some(Time(at)),
-                None => None,
-            },
+            Some(at) => Some(Time::from_millis(self.opened.saturating_add(at))),
             None => None,
         }
     }
 
-    /// Moves the clock on to `now`, in milliseconds, and ends the lookups whose
-    /// time or work is over. A reading before the last one, or more than
-    /// [`LIMIT`] after the first, gives false and changes nothing.
+    /// Moves the clock on to `now`, and ends the lookups whose time or work is
+    /// over. A reading before the last one gives false and changes nothing.
     pub fn step(&mut self, now: Time) -> bool {
-        if now.0 < self.opened {
+        let now_ms = now.as_millis();
+        if now_ms < self.opened {
             return false;
         }
-        let at = now.0 - self.opened;
-        if (at < self.now) | (at > LIMIT) {
+        let at = now_ms - self.opened;
+        if at < self.now {
             return false;
         }
         self.now = at;
@@ -483,7 +480,11 @@ impl<M: Memory> Resolver<M> {
     /// fits starts out removed.
     fn begin(&mut self, slot: usize, asked: Lookup<'_>) {
         let first = slot * self.settings.servers;
-        let deadline = asked.deadline.0.saturating_sub(self.opened);
+        let deadline = asked
+            .deadline
+            .as_micros()
+            .div_ceil(1000)
+            .saturating_sub(self.opened);
         let most = self.now.saturating_add(self.settings.lookup_most_ms());
         let servers = asked.servers;
         let mut at = 0;
@@ -957,5 +958,13 @@ impl<M: Memory> Resolver<M> {
         lookup::leave(row, attempts, at);
         self.spend(slot);
         Taken::Again
+    }
+}
+
+/// The earlier of a wake and a moment, `None` being never.
+const fn earlier(wake: Option<u64>, at: u64) -> Option<u64> {
+    match wake {
+        Some(first) if first <= at => wake,
+        _ => Some(at),
     }
 }

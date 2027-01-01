@@ -30,8 +30,8 @@ impl Smtp {
         Ok(Self {
             role,
             phase,
-            deadline: now.0.saturating_add(config.timeout),
-            now: now.0,
+            deadline: now.as_micros().saturating_add(config.timeout),
+            now: now.as_micros(),
             config,
             input: Vec::new(),
             pos: 0,
@@ -213,9 +213,9 @@ impl Smtp {
             return None;
         }
         if self.enabled() {
-            return Some(Time(0));
+            return Some(Time::ZERO);
         }
-        Some(Time(self.deadline))
+        Some(Time::from_micros(self.deadline))
     }
 
     fn enabled(&self) -> bool {
@@ -236,7 +236,7 @@ impl Smtp {
     }
 
     fn advance(&mut self, now: Time) {
-        self.now = self.now.max(now.0);
+        self.now = self.now.max(now.as_micros());
         if self.phase != Phase::Closed && self.now >= self.deadline {
             self.finish(End::Timeout);
         }

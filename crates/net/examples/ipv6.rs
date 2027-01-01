@@ -6,12 +6,11 @@
 //! cargo run -p fictionet-net --example ipv6
 //! ```
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{HardwareAddress, Ipv6Address};
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Error, Net, Secrets};
 
 fn main() -> Result<(), Error> {
@@ -28,7 +27,7 @@ fn main() -> Result<(), Error> {
     };
     let mut net = Net::builder(HardwareAddress::Ip, secrets)
         .tcp_capacity(3)
-        .build(&mut device, Instant::ZERO)?;
+        .build(&mut device, Time::ZERO)?;
     // A unique local address (RFC 4193).
     let address = Address::from(Ipv6Address::new(0xfd00, 0, 0, 0, 0, 0, 0, 1));
     net.set_ip_addrs(&[Cidr::new(address, 64)?])?;
@@ -43,8 +42,9 @@ fn main() -> Result<(), Error> {
     // It goes out once the connection is open.
     net.tcp_mut(&client).send(b"hello over IPv6")?;
     let mut server = None;
-    for ms in 0..1000 {
-        net.poll(Instant::from_millis(ms), &mut device);
+    let start = std::time::Instant::now();
+    for _ in 0..1000 {
+        net.poll(Time::ZERO + start.elapsed(), &mut device);
         if server.is_none() {
             server = net.accept(&mut listener)?;
         }

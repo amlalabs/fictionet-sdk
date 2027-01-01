@@ -9,7 +9,7 @@
 //! use fictionet_net::error::UdpRecvError;
 //! use fictionet_net::socket::LocalPort;
 //! use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-//! # use fictionet_net::time::Instant;
+//! # use fictionet_core::Time;
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let (mut net, mut device) = network()?;
 //! # let address = ADDRESS;
@@ -18,8 +18,9 @@
 //! net.udp_mut(&client).send_to(b"time?", (address, 9000))?;
 //!
 //! let mut buffer = [0; 1500];
-//! for ms in 0..10 {
-//!     net.poll(Instant::from_millis(ms), &mut device);
+//! let start = std::time::Instant::now();
+//! for _ in 0..10 {
+//!     net.poll(Time::ZERO + start.elapsed(), &mut device);
 //!     match net.udp_mut(&server).recv_from(&mut buffer) {
 //!         Ok((_, from)) => net.udp_mut(&server).send_to(b"12:00", from)?,
 //!         Err(UdpRecvError::WouldBlock) => {} // nothing has arrived
@@ -45,12 +46,12 @@
 //! [`poll_at`](crate::Net::poll_at), whichever is earlier:
 //!
 //! ```
-//! use fictionet_net::time::Instant;
+//! use fictionet_core::Time;
 //!
-//! fn wake_at(ask_again_at: Instant, poll_at: Option<Instant>) -> Instant {
+//! fn wake_at(ask_again_at: Time, poll_at: Option<Time>) -> Time {
 //!     poll_at.map_or(ask_again_at, |at| at.min(ask_again_at))
 //! }
-//! # let (early, late) = (Instant::ZERO, Instant::from_secs(1));
+//! # let (early, late) = (Time::ZERO, Time::from_millis(1_000));
 //! # assert_eq!(wake_at(late, Some(early)), early);
 //! # assert_eq!(wake_at(late, None), late);
 //! ```

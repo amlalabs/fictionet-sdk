@@ -4,11 +4,10 @@
 use std::error::Error;
 use std::io;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::Route;
 use fictionet_net::address::{HardwareAddress, IpProtocol, Ipv4Address};
 use fictionet_net::phy::Device;
-use fictionet_net::time::Instant;
 use fictionet_router::{Hop, LinkSecrets, Packet, Port, Refusal, Router, Rule, Slot};
 
 const WAN: usize = 1;
@@ -19,7 +18,7 @@ const WAN: usize = 1;
 struct Entry {
     protocol: IpProtocol,
     inside: Endpoint,
-    last: Instant,
+    last: Time,
 }
 
 /// A rule that gives the machines inside the address `outside`, for what goes
@@ -114,7 +113,7 @@ impl<const N: usize> Rule for Translate<N> {
 pub fn translation<D: Device>(
     (lan, lan_mac, lan_secrets): (D, HardwareAddress, LinkSecrets),
     (wan, wan_mac, wan_secrets): (D, HardwareAddress, LinkSecrets),
-    mut wait: impl FnMut(Option<Instant>) -> io::Result<Instant>,
+    mut wait: impl FnMut(Option<Time>) -> io::Result<Time>,
 ) -> Result<(), Box<dyn Error>> {
     let inside = Cidr::new(Address::V4([10, 0, 0, 1]), 24)?;
     let outside = Cidr::new(Address::V4([192, 0, 2, 2]), 24)?;
@@ -130,7 +129,7 @@ pub fn translation<D: Device>(
         .rule(translate)
         .build()?;
 
-    let mut now = Instant::ZERO;
+    let mut now = Time::ZERO;
     loop {
         router.poll(now);
         now = wait(router.poll_at(now))?;

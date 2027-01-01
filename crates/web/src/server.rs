@@ -121,10 +121,7 @@ impl<S: Site, T: Channel> Server<S, T> {
     /// Earliest engine deadline. Also drive after network or site progress.
     #[must_use]
     pub fn wake(&self) -> Option<Time> {
-        self.rows
-            .iter()
-            .filter_map(|r| r.wire.engine.wake())
-            .min_by_key(|t| t.0)
+        self.rows.iter().filter_map(|r| r.wire.engine.wake()).min()
     }
 
     /// Release this listener and abort any remaining connections and uploads.

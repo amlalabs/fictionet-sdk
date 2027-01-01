@@ -280,14 +280,13 @@ pub enum Taken {
     Answer { handle: u64, name: Name },
 }
 
-/// The reading of the clock is before the last one, or past [`LIMIT`]. Nothing
-/// changed.
+/// The reading of the clock is before the last one. Nothing changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Refused;
 
 impl fmt::Display for Refused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("a time before the last one, or past the limit")
+        f.write_str("a time before the last one")
     }
 }
 

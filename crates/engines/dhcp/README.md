@@ -3,7 +3,7 @@
 The DHCP engine models one interface's DHCP client state and message exchange, sitting above DHCP protocol encoding and the network stack without doing device I/O.
 
 Give the builder the current `fictionet_core::Time` when calling `build` or
-`build_in`. Use the same millisecond clock for `step` and `take_below`.
+`build_in`. Use the same clock for `step` and `take_below`.
 Call `step` by the instant returned by `wake`. A reply at a deadline runs
 the due timers first. Commands and address probe results go to `take_above`
 at the last accepted time.

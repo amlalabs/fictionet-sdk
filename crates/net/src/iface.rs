@@ -27,7 +27,7 @@ mod heap;
 mod owned;
 mod types;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_layer_ip::Memory as IpMemory;
 use fictionet_layer_link::{Arenas as LinkArenas, Memory as LinkMemory};
 use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
@@ -42,8 +42,8 @@ pub use types::{
 
 use crate::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::phy::Device;
-use crate::time::{Duration, Instant};
 use crate::{PollIngressSingleResult, PollResult};
+use core::time::Duration;
 use fictionet_stack::GivenRoute;
 
 /// The stack refused the device [`InterfaceOf::new`] was given: its IP MTU
@@ -92,28 +92,12 @@ impl<LM: LinkMemory, IM: IpMemory> core::fmt::Debug for InterfaceOf<LM, IM> {
     }
 }
 
-/// The microseconds of an optional instant.
-const fn micros_of(t: Option<Instant>) -> Option<i64> {
-    match t {
-        Some(t) => Some(t.total_micros()),
-        None => None,
-    }
-}
-
-/// The instant of optional microseconds.
-const fn instant_of(micros: Option<i64>) -> Option<Instant> {
-    match micros {
-        Some(m) => Some(Instant::from_micros(m)),
-        None => None,
-    }
-}
-
 /// A route as the stack keeps it.
 const fn given_route_of(route: Route) -> GivenRoute {
     GivenRoute {
         cidr: route.cidr,
         via_router: route.via_router,
-        expires_at: micros_of(route.expires_at),
+        expires_at: route.expires_at,
     }
 }
 
@@ -122,7 +106,7 @@ const fn route_of(route: GivenRoute) -> Route {
     Route {
         cidr: route.cidr,
         via_router: route.via_router,
-        expires_at: instant_of(route.expires_at),
+        expires_at: route.expires_at,
     }
 }
 
@@ -164,7 +148,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         ip_arenas: fictionet_layer_ip::Arenas<IM>,
         config: Config,
         device: &mut D,
-        now: Instant,
+        now: Time,
     ) -> Result<Self, DeviceRefused> {
         let Some(mut below) = fictionet_stack::iface::InterfaceOf::new(
             link_arenas,
@@ -189,7 +173,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline]
     pub fn poll<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         sockets: &mut SocketSet<TM, UM>,
     ) -> PollResult {
@@ -199,7 +183,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     /// Takes at most one frame the device received.
     pub fn poll_ingress_single<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         sockets: &mut SocketSet<TM, UM>,
     ) -> PollIngressSingleResult {
@@ -210,7 +194,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     /// `sockets` owe, receiving none.
     pub fn poll_egress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         sockets: &mut SocketSet<TM, UM>,
     ) -> PollResult {
@@ -219,17 +203,17 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
 
     /// When the interface next needs a poll, `None` for never.
     pub fn poll_at<TM: TcpMemory, UM: UdpMemory>(
-        &mut self,
-        timestamp: Instant,
+        &self,
+        timestamp: Time,
         sockets: &SocketSet<TM, UM>,
-    ) -> Option<Instant> {
+    ) -> Option<Time> {
         self.core.poll_at(timestamp, sockets)
     }
 
     /// How long until the interface next needs a poll, `None` for never.
     pub fn poll_delay<TM: TcpMemory, UM: UdpMemory>(
-        &mut self,
-        timestamp: Instant,
+        &self,
+        timestamp: Time,
         sockets: &SocketSet<TM, UM>,
     ) -> Option<Duration> {
         self.core.poll_delay(timestamp, sockets)
@@ -388,8 +372,8 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         self.core.reassembly_timeout()
     }
 
-    /// Sets the packet reassembly timeout. IP refuses zero and timeouts
-    /// above `u64::MAX / 2` milliseconds; then the timeout stays as it was.
+    /// Sets the packet reassembly timeout, in whole milliseconds: a part of
+    /// one counts as a whole one. Zero changes nothing.
     pub const fn set_reassembly_timeout(&mut self, timeout: Duration) {
         let _ = self.core.set_reassembly_timeout(timeout);
     }

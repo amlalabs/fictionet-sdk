@@ -1,11 +1,10 @@
 //! The router as the device of its own `Net`.
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_layer_ip::Memory as IpMemory;
 use fictionet_net::Net;
 use fictionet_net::memory::LinkMemory;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
-use fictionet_net::time::Instant;
 use fictionet_net::{IFACE_MAX_ADDR_COUNT, Route};
 use fictionet_stack::sockets::{TcpMemory, UdpMemory};
 
@@ -102,12 +101,12 @@ where
     /// #     duplicate_address_nonces: [6; 32],
     /// # };
     ///
-    /// let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut router, Instant::ZERO)?;
+    /// let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut router, Time::ZERO)?;
     /// router.attach(&mut net)?;
     /// let mut listener = net.listen(80, 16, TcpBuffers::new(), TcpOptions::new())?;
     ///
     /// # for ms in 0..3 {
-    /// # let now = Instant::from_millis(ms);
+    /// # let now = Time::from_millis(ms);
     /// // One turn of the loop:
     /// router.poll(now);
     /// net.poll(now, &mut router);
@@ -202,7 +201,7 @@ where
         }
     }
 
-    fn receive(&mut self, timestamp: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, timestamp: Time) -> Option<&[u8]> {
         self.table.has_net = true;
         self.free_read();
         self.advance(timestamp);
@@ -223,7 +222,7 @@ where
 
     /// `None` when every slot is taken and the `Net` has the most: it is told
     /// to wait.
-    fn transmit(&mut self, timestamp: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, timestamp: Time, len: usize) -> Option<&mut [u8]> {
         self.advance(timestamp);
         let has_room =
             self.queue.has_free() || matches!(self.table.busiest(Origin::Host), Origin::Port(_));

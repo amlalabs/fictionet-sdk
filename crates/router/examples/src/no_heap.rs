@@ -4,12 +4,11 @@
 
 use core::mem::MaybeUninit;
 
-use fictionet_core::{Address, Cidr, PrefixTooLong};
+use fictionet_core::{Address, Cidr, PrefixTooLong, Time};
 use fictionet_net::Route;
 use fictionet_net::address::{HardwareAddress, IpProtocol, Ipv4Address};
 use fictionet_net::phy::{Device, DeviceCapabilities};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{BorrowedNet, Limits, Net, Secrets, TcpListener};
 use fictionet_router::{Hop, LinkSecrets, Origin, Packet, Port, Refusal, Router, Slot};
 
@@ -48,7 +47,7 @@ impl<T: Device, U: Device> Device for Side<T, U> {
         }
     }
 
-    fn receive(&mut self, now: Instant) -> Option<&[u8]> {
+    fn receive(&mut self, now: Time) -> Option<&[u8]> {
         self.device().receive(now)
     }
 
@@ -56,7 +55,7 @@ impl<T: Device, U: Device> Device for Side<T, U> {
         self.device().release();
     }
 
-    fn transmit(&mut self, now: Instant, len: usize) -> Option<&mut [u8]> {
+    fn transmit(&mut self, now: Time, len: usize) -> Option<&mut [u8]> {
         self.device().transmit(now, len)
     }
 
@@ -105,7 +104,7 @@ pub fn no_heap<T: Device, U: Device, E>(
     (tunnel, tunnel_secrets): (U, LinkSecrets),
     slots: &mut [Slot<1500>],
     secrets: Secrets,
-    mut wait: impl FnMut(Option<Instant>) -> Result<Instant, E>,
+    mut wait: impl FnMut(Option<Time>) -> Result<Time, E>,
 ) -> Result<(), E>
 where
     E: From<fictionet_router::Error> + From<fictionet_net::Error> + From<PrefixTooLong>,
@@ -113,7 +112,7 @@ where
     let machines = Cidr::new(Address::V4([198, 51, 100, 1]), 24)?;
     let near_end = Cidr::new(Address::V4([192, 0, 2, 2]), 24)?;
     let far_end = Ipv4Address::new(192, 0, 2, 1);
-    let mut now = Instant::ZERO;
+    let mut now = Time::ZERO;
 
     let ports = [
         Port::new(Side::Tap(tap), tap_mac, tap_secrets, &[machines])?,

@@ -6,12 +6,11 @@ use std::fs;
 use std::io::{self, Read};
 use std::num::NonZeroUsize;
 use std::path::Path;
-use std::time::{self, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::{Duration, Instant};
 use fictionet_net::{
     Net, OwnedNet, Secrets,
     phy::{Device, Loopback, Medium},
@@ -143,7 +142,7 @@ fn serve<D: Device>(
         neighbor_times: random()?,
         duplicate_address_nonces: random()?,
     };
-    let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO)?;
+    let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Time::ZERO)?;
     net.set_ip_addrs(&[Cidr::new(ADDRESS, 24)?])?;
     let listener = net.listen(port, BACKLOG, BUFFERS, TcpOptions::new())?;
     let epoch = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())?;
@@ -159,12 +158,11 @@ fn serve<D: Device>(
     };
     let budget = NonZeroUsize::new(128).unwrap();
     println!("http://{NAME}:{port}/");
-    let start = time::Instant::now();
+    let start = Instant::now();
     loop {
         let elapsed = start.elapsed();
-        let at = Instant::from_micros(i64::try_from(elapsed.as_micros())?);
-        let now = Time(u64::try_from(elapsed.as_micros())?);
-        net.poll(at, &mut device);
+        let now = Time::ZERO + elapsed;
+        net.poll(now, &mut device);
         match server.drive(now, &mut net, &demo, budget) {
             Ok(Turn::Request(call)) => {
                 let visit = Visit {
@@ -176,11 +174,11 @@ fn serve<D: Device>(
             }
             Ok(Turn::More) => {}
             Ok(Turn::Idle) => {
-                net.poll_egress(at, &mut device);
-                let delay = server
-                    .wake()
-                    .map(|time| Duration::from_micros(time.0.saturating_sub(now.0)));
-                let delay = delay.into_iter().chain(net.poll_delay(at)).min();
+                net.poll_egress(now, &mut device);
+                let delay = server.wake().map(|time| {
+                    Duration::from_micros(time.as_micros().saturating_sub(now.as_micros()))
+                });
+                let delay = delay.into_iter().chain(net.poll_delay(now)).min();
                 idle(&device, &mut net, delay)?;
             }
             Err(error @ fictionet_web::Error::Transport) => return Err(error.into()),

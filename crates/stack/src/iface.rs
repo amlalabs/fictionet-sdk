@@ -7,7 +7,7 @@
 //! other when it has nothing, in the order core's
 //! `Chain<Chain<Link, Ip>, Pair<Tcp, Udp>>` prepares its frames.
 
-use fictionet_core::Cidr;
+use fictionet_core::{Cidr, Time};
 use fictionet_layer_ip::{ADDRESSES, Cidr4, Cidr6, LENGTH_MAX, Memory as IpMemory};
 use fictionet_layer_link::{
     Arenas as LinkArenas, MIN_DEVICE_MTU, Medium as LinkMedium, Memory as LinkMemory,
@@ -16,15 +16,12 @@ use fictionet_layer_link::{
 use fictionet_layer_udp::Addresses;
 
 use crate::device::{Device, Medium};
-use crate::facade::{
-    aux_gen_set, clamp_micros, effective_micros, micros_to_ms, needs_config_sync, poll_at_micros,
-    poll_delay_micros,
-};
+use crate::facade::{aux_gen_set, clamp, effective, needs_config_sync, poll_at};
 use crate::sockets::{
     BindError, ListenEndpoint, SocketSet, TcpMemory, UdpHandle, UdpMemory, UdpSockets,
 };
-use crate::time::{Duration, Instant};
 use crate::{GivenAddrs, GivenRoute, GivenRoutes, IFACE_MAX_ADDR_COUNT, Routing, Stack};
+use core::time::Duration;
 
 mod context;
 mod egress;
@@ -94,7 +91,7 @@ impl Addressing {
 /// datagrams are then refused. `fictionet_net::Net` owns the two together.
 pub struct InterfaceOf<LM: LinkMemory, IM: IpMemory> {
     /// The moment of the last poll.
-    pub(crate) now: Instant,
+    pub(crate) now: Time,
     /// The addresses, the device's IP MTU and the ephemeral ports.
     pub(crate) cx: Context,
     /// The addresses changed since the stack last took them.
@@ -142,10 +139,6 @@ pub(crate) const fn poll_result_of(changed: bool) -> PollResult {
 }
 
 #[inline]
-const fn instant_to_ms(timestamp: Instant) -> u64 {
-    micros_to_ms(timestamp.total_micros())
-}
-
 /// The medium, hardware address and IP MTU the stack takes for a device
 /// that can do `caps`, from the hardware address `address`. None for an
 /// Ethernet device without one: there IP datagrams go in Ethernet frames
@@ -210,7 +203,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         ipv4_ids: fictionet_core::Ipv4IdKey,
         packet_bytes: usize,
         device: &mut D,
-        now: Instant,
+        now: Time,
     ) -> Option<Self> {
         let caps = device.capabilities();
         let Some((medium, address, mtu)) = link_of(caps, address) else {
@@ -225,7 +218,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
             mtu,
             link_sources,
             ipv4_ids,
-            instant_to_ms(now),
+            now.as_millis(),
         ) else {
             return None;
         };
@@ -246,7 +239,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
 
     /// The moment of the last poll, as the interface clamped it.
     #[must_use]
-    pub const fn now(&self) -> Instant {
+    pub const fn now(&self) -> Time {
         self.now
     }
 
@@ -381,21 +374,16 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         reason = "keeps the poll fused in each medium's body"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub(crate) const fn advance_time(&mut self, timestamp: Instant) -> Instant {
-        if timestamp.total_micros() == self.now.total_micros() {
+    pub(crate) const fn advance_time(&mut self, timestamp: Time) -> Time {
+        if timestamp.as_micros() == self.now.as_micros() {
             return timestamp;
         }
-        let clamped = clamp_micros(
-            self.now.total_micros(),
-            self.stack.last_now(),
-            timestamp.total_micros(),
-        );
+        let clamped = clamp(self.now, self.stack.last_now(), timestamp);
         if clamped.ms_advanced {
             let _ = self.stack.advance_clock(clamped.ms);
         }
-        let eff = Instant::from_micros(clamped.micros);
-        self.now = eff;
-        eff
+        self.now = clamped.at;
+        clamped.at
     }
 
     /// Moves the interface's clock to `timestamp` and the socket table's with
@@ -404,15 +392,12 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline]
     pub(crate) const fn advance_clocks<TM: TcpMemory, UM: UdpMemory>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         socket_set: &mut SocketSet<TM, UM>,
-    ) -> Instant {
+    ) -> Time {
         let eff = self.advance_time(timestamp);
         socket_set.tcp.now = self.stack.last_now();
-        // Before zero the milliseconds stand at zero, and so do these.
-        let micros = eff.total_micros();
-        let micros = if micros < 0 { 0 } else { micros as u64 };
-        socket_set.tcp.host.set_micros(micros);
+        socket_set.tcp.host.set_micros(eff.as_micros());
         eff
     }
 
@@ -531,7 +516,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline]
     pub fn poll<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
@@ -546,7 +531,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline(never)]
     fn poll_medium<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
@@ -580,7 +565,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline(never)]
     fn acquisition_poll<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
@@ -610,7 +595,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn finish_frame_cycle<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
         received: bool,
@@ -628,32 +613,26 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
 
     /// When the interface next needs a poll, `None` for never.
     pub fn poll_at<TM: TcpMemory, UM: UdpMemory>(
-        &mut self,
-        timestamp: Instant,
+        &self,
+        timestamp: Time,
         socket_set: &SocketSet<TM, UM>,
-    ) -> Option<Instant> {
-        let base = effective_micros(self.stack.last_now(), timestamp.total_micros());
-        let raw_ms = instant_to_ms(timestamp);
+    ) -> Option<Time> {
+        let base = effective(self.stack.last_now(), timestamp);
+        let raw_ms = timestamp.as_millis();
         let wake = socket_set.wake();
         let next_ms = self.stack.next_poll_ms(raw_ms, wake);
-        match poll_at_micros(base, next_ms) {
-            Some(at) => Some(Instant::from_micros(at)),
-            None => None,
-        }
+        poll_at(base, next_ms)
     }
 
     /// How long until the interface next needs a poll, `None` for never.
     pub fn poll_delay<TM: TcpMemory, UM: UdpMemory>(
-        &mut self,
-        timestamp: Instant,
+        &self,
+        timestamp: Time,
         socket_set: &SocketSet<TM, UM>,
     ) -> Option<Duration> {
-        let base = effective_micros(self.stack.last_now(), timestamp.total_micros());
+        let base = effective(self.stack.last_now(), timestamp);
         match self.poll_at(timestamp, socket_set) {
-            Some(at) => Some(Duration::from_micros(poll_delay_micros(
-                base,
-                at.total_micros(),
-            ))),
+            Some(at) => Some(Duration::from_micros(at.as_micros() - base.as_micros())),
             None => None,
         }
     }

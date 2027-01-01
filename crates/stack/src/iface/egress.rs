@@ -7,10 +7,10 @@ use fictionet_layer_ip::Memory as IpMemory;
 use super::{InterfaceOf, PollResult, Went, poll_result_of};
 use crate::device::Device;
 use crate::sockets::{SocketSet, TcpMemory, UdpMemory};
-use crate::time::Instant;
 use crate::{
     EthPlan, IpPlan, LinkMemory, LowerStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
 };
+use fictionet_core::Time;
 
 /// Maximum local transport packets turned back in one egress cycle.
 const LOCAL_TURN_LIMIT: u8 = 64;
@@ -18,7 +18,7 @@ const LOCAL_TURN_LIMIT: u8 = 64;
 /// The `len` octets the device lends for a frame, or `None` when it lends
 /// none or fewer: a frame not sent.
 #[inline]
-fn lent<D: Device + ?Sized>(device: &mut D, timestamp: Instant, len: usize) -> Option<&mut [u8]> {
+fn lent<D: Device + ?Sized>(device: &mut D, timestamp: Time, len: usize) -> Option<&mut [u8]> {
     match device.transmit(timestamp, len) {
         Some(buf) if buf.len() >= len => Some(buf),
         _ => None,
@@ -34,7 +34,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn lower_step<D: Device + ?Sized>(
         stack: &mut Stack<LM, IM>,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
     ) -> Went {
         let Some(step) = stack.prepare_lower() else {
@@ -48,7 +48,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline(never)]
     fn lower_send<D: Device + ?Sized>(
         stack: &mut Stack<LM, IM>,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         step: &LowerStep,
     ) -> Went {
@@ -71,7 +71,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         stack: &mut Stack<LM, IM>,
         socket_set: &mut SocketSet<TM, UM>,
         plan: &IpPlan,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
     ) -> bool {
         let Some(buf) = lent(device, timestamp, plan.total) else {
@@ -93,7 +93,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         stack: &mut Stack<LM, IM>,
         socket_set: &mut SocketSet<TM, UM>,
         plan: &EthPlan,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
     ) -> bool {
         let Some(buf) = lent(device, timestamp, plan.frame_len) else {
@@ -112,7 +112,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         stack: &mut Stack<LM, IM>,
         socket_set: &mut SocketSet<TM, UM>,
         plan: &IpPlan,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
     ) -> bool {
         let Some(buf) = lent(device, timestamp, plan.total) else {
@@ -131,7 +131,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         stack: &mut Stack<LM, IM>,
         socket_set: &mut SocketSet<TM, UM>,
         plan: &EthPlan,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
     ) -> bool {
         let Some(buf) = lent(device, timestamp, plan.frame_len) else {
@@ -161,7 +161,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     )]
     fn tcp_step<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) -> Went {
@@ -205,7 +205,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn tcp_turn<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
         udp_may: bool,
@@ -241,7 +241,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn udp_step<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) -> Went {
@@ -282,7 +282,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline(never)]
     pub(crate) fn udp_turn<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
         tcp_due: bool,
@@ -323,7 +323,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     )]
     pub(crate) fn lower_drain<D: Device + ?Sized>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         changed: &mut bool,
     ) -> bool {
@@ -409,7 +409,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         const IS_IP: bool,
     >(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
         already_changed: bool,
@@ -443,7 +443,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline(never)]
     fn egress_with_udp<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
         already_changed: bool,
@@ -474,7 +474,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         const TCP_IDLE: bool,
     >(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
         already_changed: bool,
@@ -500,7 +500,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn turn<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
         (tcp_due, udp_may): (bool, bool),
@@ -552,7 +552,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         const TCP_IDLE: bool,
     >(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
         already_changed: bool,
@@ -683,7 +683,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline(never)]
     fn resume_egress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const IS_IP: bool>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) {
@@ -702,7 +702,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline]
     fn ready_egress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const ACQUIRING: bool>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
@@ -721,7 +721,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline(never)]
     fn acquisition_egress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {
@@ -734,7 +734,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     /// `sockets` owe, receiving none.
     pub fn poll_egress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) -> PollResult {

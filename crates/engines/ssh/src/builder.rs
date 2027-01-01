@@ -51,16 +51,6 @@ pub struct Builder<B, W, A> {
     buffer: PhantomData<B>,
 }
 
-/// A span of time, in microseconds: a part of one counts as a whole one. One
-/// that does not fit ends at the largest number.
-const fn microseconds(span: Duration) -> u64 {
-    let part = (span.subsec_nanos() as u64).div_ceil(1_000);
-    match span.as_secs().checked_mul(1_000_000) {
-        Some(whole) => whole.saturating_add(part),
-        None => u64::MAX,
-    }
-}
-
 impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
     /// Starts a server of one connection, with the default of every optional
     /// setting. `services` does its cryptography and decides what a user may
@@ -100,7 +90,7 @@ impl<B, W, A> Builder<B, W, A> {
     /// of the clock. The connection ends then. A part of a microsecond counts
     /// as a whole one. By default 10 minutes (RFC 4252 section 4).
     pub const fn login_time(mut self, time: Duration) -> Self {
-        self.login_us = microseconds(time);
+        self.login_us = Time::micros_of(time);
         self
     }
 
@@ -275,7 +265,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Builder<B, W, A> {
     /// The setting that is out of its bounds, before it asks for memory.
     pub fn build(self, now: Time) -> Result<Server<B, W, A>, BuildError> {
         // The login ends before the clock's last moment.
-        let most = (u64::MAX - 1).saturating_sub(now.0);
+        let most = (u64::MAX - 1).saturating_sub(now.as_micros());
         if (self.login_us == 0) | (self.login_us > most) {
             return Err(BuildError::LoginTime {
                 microseconds: self.login_us,
@@ -284,7 +274,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Builder<B, W, A> {
             });
         }
         checked(&self.settings)?;
-        let login_ends = Time(now.0 + self.login_us);
+        let login_ends = Time::from_micros(now.as_micros() + self.login_us);
         Ok(Server::new(
             now,
             login_ends,

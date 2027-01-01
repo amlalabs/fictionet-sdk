@@ -29,14 +29,14 @@
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::socket::LocalPort;
 //! use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-//! use fictionet_net::time::Instant;
+//! use fictionet_core::Time;
 //! use fictionet_net::address::HardwareAddress;
 //! use fictionet_net::{Net, Secrets};
 //!
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
 //!     let mut device = Loopback::new(Medium::Ip);
 //!     let mut net = Net::builder(HardwareAddress::Ip, secrets()?)
-//!         .build(&mut device, Instant::ZERO)?;
+//!         .build(&mut device, Time::ZERO)?;
 //!     let address = Address::V4([10, 0, 0, 1]);
 //!     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 //!
@@ -49,8 +49,9 @@
 //!     // Nothing has moved yet. Each poll takes the packets that have arrived
 //!     // and sends those that are due.
 //!     let mut server = None;
-//!     for ms in 0..100 {
-//!         net.poll(Instant::from_millis(ms), &mut device);
+//!     let start = std::time::Instant::now();
+//!     for _ in 0..100 {
+//!         net.poll(Time::ZERO + start.elapsed(), &mut device);
 //!         if let Some(stream) = net.accept(&mut listener)? {
 //!             server = Some(stream);
 //!         }
@@ -145,7 +146,6 @@ mod refused;
 #[cfg(all(test, feature = "std"))]
 mod set_tests;
 pub mod socket;
-pub mod time;
 
 pub use fictionet_stack::iface::{PollIngressSingleResult, PollResult};
 pub use iface::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route, RouteList};

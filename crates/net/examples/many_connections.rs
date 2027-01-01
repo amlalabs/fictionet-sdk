@@ -9,12 +9,11 @@
 //! cargo run -p fictionet-net --example many_connections
 //! ```
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Error, Net, OwnedNet, Secrets, TcpStream};
 
 const TCP: TcpBuffers = TcpBuffers::new().receive_bytes(1024).send_bytes(1024);
@@ -37,7 +36,7 @@ fn main() -> Result<(), Error> {
     // connection takes one: here four, the four it hands over, and four clients.
     let mut net = Net::builder(HardwareAddress::Ip, secrets)
         .tcp_capacity(12)
-        .build(&mut device, Instant::ZERO)?;
+        .build(&mut device, Time::ZERO)?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 
@@ -55,8 +54,10 @@ fn main() -> Result<(), Error> {
     }
     let mut served = Vec::new();
 
-    for ms in 0..1000 {
-        net.poll(Instant::from_millis(ms), &mut device);
+    let start = std::time::Instant::now();
+    for _ in 0..1000 {
+        let now = Time::ZERO + start.elapsed();
+        net.poll(now, &mut device);
         while let Some(stream) = net.accept(&mut listener)? {
             served.push(stream);
         }
@@ -81,8 +82,9 @@ fn main() -> Result<(), Error> {
         }
         if clients.iter().all(|c| c.3) {
             println!(
-                "{} connections served on port 7, after {ms} ms",
-                served.len()
+                "{} connections served on port 7, after {} ms",
+                served.len(),
+                now.as_millis()
             );
             return Ok(());
         }

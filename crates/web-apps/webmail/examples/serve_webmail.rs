@@ -22,7 +22,6 @@ use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Net, OwnedNet, Secrets, TcpStream};
 use fictionet_web::{Https, Limits, Server, Turn, Visit};
 use fictionet_web_app_webmail::Webmail;
@@ -306,7 +305,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
     let mut net = Net::builder(HardwareAddress::Ip, secrets)
         .tcp_capacity(64)
-        .build(&mut device, Instant::ZERO)?;
+        .build(&mut device, Time::ZERO)?;
     net.set_ip_addrs(&[Cidr::new(ADDRESS, 24)?])?;
     let listener = net.listen(http_port, BACKLOG, BUFFERS, TcpOptions::new())?;
     let epoch = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())?;
@@ -365,8 +364,7 @@ impl Runner {
 
         loop {
             let elapsed = start.elapsed();
-            let at = Instant::from_micros(i64::try_from(elapsed.as_micros())?);
-            let now = Time(u64::try_from(elapsed.as_micros())?);
+            let now = Time::ZERO + elapsed;
 
             self.accept(&mut http_pairs, &mut smtp_peers, now)?;
             for i in (0..http_pairs.len()).rev() {
@@ -382,7 +380,7 @@ impl Runner {
             }
             deliver_local_outbox(&mut self.site, now);
 
-            self.net.poll(at, &mut self.device);
+            self.net.poll(now, &mut self.device);
             match self.server.drive(now, &mut self.net, &self.site, budget) {
                 Ok(Turn::Request(call)) => {
                     let offset = self.clock_offset.load(Ordering::Relaxed);
@@ -399,7 +397,7 @@ impl Runner {
                 }
                 Ok(Turn::More) => {}
                 Ok(Turn::Idle) => {
-                    self.net.poll_egress(at, &mut self.device);
+                    self.net.poll_egress(now, &mut self.device);
                     thread::sleep(Duration::from_millis(1));
                 }
                 Err(error @ fictionet_web::Error::Transport) => return Err(error.into()),

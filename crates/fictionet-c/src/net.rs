@@ -4,9 +4,8 @@
 use core::alloc::{Allocator, Layout};
 use core::ptr::NonNull;
 
-use fictionet_core::Address;
+use fictionet_core::{Address, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address};
-use fictionet_net::time::Instant;
 use fictionet_net::{
     AcquiringOwnedNet, Builder, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Limits as RustLimits,
     Net as RustNet, PollResult, Route, Secrets,
@@ -87,7 +86,7 @@ pub unsafe extern "C" fn fnet_new(
     config: *const Config,
     limits: *const Limits,
     device: *const CDevice,
-    now_us: i64,
+    now_us: u64,
     net: *mut *mut Net,
 ) -> i32 {
     // SAFETY: the caller's contract.
@@ -115,7 +114,7 @@ pub unsafe extern "C" fn fnet_new(
             .as_ref()
             .map_or(RustLimits::new(), |own| own.limits(&limits));
         let builder = RustNet::builder_in(hardware(&config, &device), secrets(&config), rust);
-        match set(builder, &config).build_in(sockets, &mut device, Instant::from_micros(now_us)) {
+        match set(builder, &config).build_in(sockets, &mut device, Time::from_micros(now_us)) {
             Ok(rust) => {
                 let Own {
                     place, tcp, udp, ..
@@ -154,7 +153,7 @@ pub unsafe extern "C" fn fnet_create(
     config: *const Config,
     capacity: *const Capacity,
     device: *const CDevice,
-    now_us: i64,
+    now_us: u64,
     net: *mut *mut Net,
 ) -> i32 {
     // SAFETY: the caller's contract.
@@ -190,7 +189,7 @@ pub unsafe extern "C" fn fnet_create(
             builder = builder.icmp_messages(capacity.icmp_messages);
         }
         let builder = set(builder, &config).allocator(allocator);
-        match builder.build(&mut device, Instant::from_micros(now_us)) {
+        match builder.build(&mut device, Time::from_micros(now_us)) {
             Ok(rust) => {
                 let records = tcp_records(capacity.tcp_sockets).ok_or(Code::Layout)?;
                 let tcp = Records::from_allocator(records, allocator)?;
@@ -259,7 +258,7 @@ pub unsafe extern "C" fn fnet_destroy(net: *mut *mut Net) -> i32 {
 pub unsafe extern "C" fn fnet_poll(
     net: *mut Net,
     device: *const CDevice,
-    now_us: i64,
+    now_us: u64,
     changed: *mut u8,
 ) -> i32 {
     // SAFETY: the caller's contract.
@@ -273,7 +272,7 @@ pub unsafe extern "C" fn fnet_poll(
         // SAFETY: `net` is live (`run` checked it). Only `polling` is
         // written here, apart from `state`, which `s` borrows.
         unsafe { (&raw mut (*net).polling).write(true) };
-        let result = s.net().poll(Instant::from_micros(now_us), &mut device);
+        let result = s.net().poll(Time::from_micros(now_us), &mut device);
         // SAFETY: as above.
         unsafe { (&raw mut (*net).polling).write(false) };
         put_optional(
@@ -292,7 +291,7 @@ pub unsafe extern "C" fn fnet_poll(
 /// Each pointer is null or valid for its type; `net` is what `fnet_new`
 /// gave.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn fnet_poll_delay(net: *mut Net, now_us: i64, delay_us: *mut i64) -> i32 {
+pub unsafe extern "C" fn fnet_poll_delay(net: *mut Net, now_us: u64, delay_us: *mut i64) -> i32 {
     // SAFETY: the caller's contract.
     let out = unsafe { Put::new(delay_us) };
     // SAFETY: the caller's contract.
@@ -300,8 +299,8 @@ pub unsafe extern "C" fn fnet_poll_delay(net: *mut Net, now_us: i64, delay_us: *
     run(state, |s| {
         let out = out?;
         s.nothing_out()?;
-        let delay = s.net().poll_delay(Instant::from_micros(now_us));
-        out.put(delay.map_or(-1, |d| i64::try_from(d.total_micros()).unwrap_or(i64::MAX)));
+        let delay = s.net().poll_delay(Time::from_micros(now_us));
+        out.put(delay.map_or(-1, |d| i64::try_from(d.as_micros()).unwrap_or(i64::MAX)));
         Ok(())
     })
 }

@@ -14,14 +14,14 @@
 //! use fictionet_net::error::RecvError;
 //! use fictionet_net::socket::LocalPort;
 //! use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-//! # use fictionet_net::time::Instant;
+//! # use fictionet_core::Time;
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let (mut net, mut device) = network()?;
 //! # let server = ADDRESS;
 //! let stream = net.connect((server, 80), LocalPort::Any, TcpBuffers::new(), TcpOptions::new())?;
 //! net.tcp_mut(&stream).send(b"hello")?;
 //! # // Nothing listens there, so the answer is a refusal.
-//! # for ms in 0..10 { net.poll(Instant::from_millis(ms), &mut device); }
+//! # for ms in 0..10 { net.poll(Time::from_millis(ms), &mut device); }
 //!
 //! // After each poll:
 //! let mut buffer = [0; 1024];
@@ -67,7 +67,7 @@
 //! use fictionet_net::phy::{Loopback, Medium};
 //! use fictionet_net::socket::LocalPort;
 //! use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-//! use fictionet_net::time::Instant;
+//! use fictionet_core::Time;
 //! use fictionet_net::address::HardwareAddress;
 //! use fictionet_net::{Error, Net, OwnedNet, TcpStream};
 //!
@@ -76,7 +76,7 @@
 //! fn main() -> Result<(), Box<dyn std::error::Error>> {
 //!     let mut device = Loopback::new(Medium::Ip);
 //!     let mut net = Net::builder(HardwareAddress::Ip, secrets()?)
-//!         .build(&mut device, Instant::ZERO)?;
+//!         .build(&mut device, Time::ZERO)?;
 //!     let address = Address::V4([10, 0, 0, 1]);
 //!     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
 //!
@@ -92,8 +92,9 @@
 //!     }
 //!
 //!     let mut echoed = 0;
-//!     for ms in 0..100 {
-//!         net.poll(Instant::from_millis(ms), &mut device);
+//!     let start = std::time::Instant::now();
+//!     for _ in 0..100 {
+//!         net.poll(Time::ZERO + start.elapsed(), &mut device);
 //!
 //!         while let Some(stream) = net.accept(&mut listener)? {
 //!             connections.push(stream);
@@ -219,7 +220,7 @@
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! use fictionet_net::socket::LocalPort;
 //! use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-//! use fictionet_net::time::Duration;
+//! use core::time::Duration;
 //!
 //! # fn main() -> Result<(), fictionet_net::Error> {
 //! # let (mut net, _) = network()?;
@@ -255,18 +256,19 @@
 //! ```
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! # use fictionet_net::error::RecvError;
-//! use fictionet_net::time::{Duration, Instant};
+//! use core::time::Duration;
+//! use fictionet_core::Time;
 //! use fictionet_net::{Error, OwnedNet, TcpStream};
 //!
 //! const LONGEST_SILENCE: Duration = Duration::from_secs(60);
 //!
 //! struct Client {
 //!     stream: TcpStream,
-//!     last_heard: Instant,
+//!     last_heard: Time,
 //! }
 //!
 //! /// Reads from a client. `None`: it is gone, or we let it go.
-//! fn serve(net: &mut OwnedNet, mut client: Client, now: Instant) -> Result<Option<Client>, Error> {
+//! fn serve(net: &mut OwnedNet, mut client: Client, now: Time) -> Result<Option<Client>, Error> {
 //!     let mut buffer = [0; 1024];
 //!     match net.tcp_mut(&client.stream).recv(&mut buffer) {
 //!         Ok(_) => client.last_heard = now,
@@ -284,10 +286,10 @@
 //! }
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! # let (mut net, mut device, stream, server) = connection()?;
-//! # let client = Client { stream: server, last_heard: Instant::ZERO };
-//! # let client = serve(&mut net, client, Instant::from_secs(59))?.ok_or("too early")?;
-//! # assert!(serve(&mut net, client, Instant::from_secs(60))?.is_none());
-//! # for _ in 0..2 { net.poll(Instant::from_secs(60), &mut device); }
+//! # let client = Client { stream: server, last_heard: Time::ZERO };
+//! # let client = serve(&mut net, client, Time::from_millis(59_000))?.ok_or("too early")?;
+//! # assert!(serve(&mut net, client, Time::from_millis(60_000))?.is_none());
+//! # for _ in 0..2 { net.poll(Time::from_millis(60_000), &mut device); }
 //! # assert_eq!(net.tcp(&stream).peek(1), Err(RecvError::Reset));
 //! # Ok(())
 //! # }

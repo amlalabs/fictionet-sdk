@@ -30,7 +30,7 @@
 //! use fictionet_core::{Address, Cidr};
 //! use fictionet_net::Route;
 //! use fictionet_net::phy::Device;
-//! use fictionet_net::time::Instant;
+//! use fictionet_core::Time;
 //! use fictionet_net::address::HardwareAddress;
 //! use fictionet_router::{LinkSecrets, Port, Router, Slot};
 //!
@@ -39,7 +39,7 @@
 //! fn run<D: Device>(
 //!     (lan, lan_address, lan_secrets): (D, HardwareAddress, LinkSecrets),
 //!     (wan, wan_address, wan_secrets): (D, HardwareAddress, LinkSecrets),
-//!     mut wait_until: impl FnMut(Option<Instant>) -> Instant,
+//!     mut wait_until: impl FnMut(Option<Time>) -> Time,
 //! ) -> Result<(), Box<dyn std::error::Error>> {
 //!     // The router's own address on each network.
 //!     let inside = Cidr::new(Address::V4([198, 51, 100, 1]), 24)?;
@@ -54,7 +54,7 @@
 //!         .routes([(WAN, Route::new_ipv4_gateway([192, 0, 2, 1].into()))])
 //!         .build()?;
 //!
-//!     let mut now = Instant::ZERO;
+//!     let mut now = Time::ZERO;
 //!     loop {
 //!         router.poll(now);
 //!         // Sleep until a card has a packet, or until this time.
@@ -148,7 +148,7 @@
 //! use fictionet_net::phy::{Device, DeviceCapabilities, Loopback, Medium};
 //! use fictionet_net::socket::LocalPort;
 //! use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-//! use fictionet_net::time::Instant;
+//! use fictionet_core::Time;
 //! use fictionet_net::address::{HardwareAddress, IpProtocol};
 //! use fictionet_net::{Net, OwnedNet, Route, Secrets};
 //! use fictionet_router::{Hop, LinkSecrets, Packet, Port, Refusal, Router, Slot};
@@ -184,7 +184,7 @@
 //!
 //!     let mut stream = None;
 //!     for ms in 0..100 {
-//!         let now = Instant::from_millis(ms);
+//!         let now = Time::from_millis(ms);
 //!         for (port, computer) in [(OFFICE, &mut office), (GUESTS, &mut guest)] {
 //!             let cable = router.device_mut(port).ok_or("no such port")?;
 //!             // The computer is at the other end of the router's cable.
@@ -228,7 +228,7 @@
 //!         duplicate_address_nonces: random()?,
 //!     };
 //!     let mut net = Net::builder(HardwareAddress::Ip, secrets)
-//!         .build(&mut Cable::new(), Instant::ZERO)?;
+//!         .build(&mut Cable::new(), Time::ZERO)?;
 //!     net.set_ip_addrs(&[Cidr::new(Address::V4(address), 24)?])?;
 //!     net.set_routes(&[Route::new_ipv4_gateway(router.into())])?;
 //!     Ok(net)
@@ -262,13 +262,13 @@
 //!     fn capabilities(&self) -> DeviceCapabilities {
 //!         DeviceCapabilities { medium: Medium::Ip, max_transmission_unit: 1500, loopback: false }
 //!     }
-//!     fn receive(&mut self, now: Instant) -> Option<&[u8]> {
+//!     fn receive(&mut self, now: Time) -> Option<&[u8]> {
 //!         self.arriving.receive(now)
 //!     }
 //!     fn release(&mut self) {
 //!         self.arriving.release();
 //!     }
-//!     fn transmit(&mut self, now: Instant, len: usize) -> Option<&mut [u8]> {
+//!     fn transmit(&mut self, now: Time, len: usize) -> Option<&mut [u8]> {
 //!         self.leaving.transmit(now, len)
 //!     }
 //!     fn send(&mut self) {
@@ -301,7 +301,7 @@
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! use fictionet_net::Route;
 //! use fictionet_net::phy::Device;
-//! use fictionet_net::time::Duration;
+//! use std::time::Duration;
 //!
 //! const WAN: usize = 1;
 //! /// The router's link-local address on the provider's network. Draw the second half at random,
@@ -321,7 +321,7 @@
 //!
 //! fn advertised<D: Device>(
 //!     router: &mut OwnedRouter<D>,
-//!     now: Instant,
+//!     now: Time,
 //!     read: &Advertisement,
 //! ) -> Result<(), Box<dyn std::error::Error>> {
 //!     // The second half is that of the link-local address.
@@ -347,7 +347,7 @@
 //! # let from = [0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9];
 //! # let prefix = [0x20, 0x01, 0x0d, 0xb8, 0, 7, 0, 0];
 //! # let read = Advertisement { from, lifetime: Duration::from_secs(1800), prefix };
-//! # advertised(&mut router, Instant::ZERO, &read)?;
+//! # advertised(&mut router, Time::ZERO, &read)?;
 //! # Ok(())
 //! # }
 //! ```

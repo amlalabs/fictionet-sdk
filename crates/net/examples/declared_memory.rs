@@ -10,11 +10,10 @@
 
 use core::mem::MaybeUninit;
 
-use fictionet_core::{Address, Cidr, Endpoint};
+use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::phy::{FixedLoopback, Medium};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::time::Instant;
 use fictionet_net::{Error, Limits, Net, Secrets};
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(2).bytes(1500);
@@ -51,7 +50,7 @@ fn main() -> Result<(), Error> {
     let mut net = Net::builder_in(HardwareAddress::Ip, secrets, MAX).build_in(
         &mut memory,
         &mut device,
-        Instant::ZERO,
+        Time::ZERO,
     )?;
     let address = Address::V4([10, 0, 0, 1]);
     net.set_ip_addrs(&[Cidr::new(address, 24)?])?;
@@ -65,8 +64,8 @@ fn main() -> Result<(), Error> {
             room.copy_from_slice(message);
             Some(())
         })?;
-    net.poll(Instant::ZERO, &mut device);
-    net.poll(Instant::ZERO, &mut device);
+    net.poll(Time::ZERO, &mut device);
+    net.poll(Time::ZERO, &mut device);
     net.udp_mut(&receiver).recv_from_with(|data, from| {
         println!("got {:?} from {from}", core::str::from_utf8(data));
         assert_eq!(data, message);

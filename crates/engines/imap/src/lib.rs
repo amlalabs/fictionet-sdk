@@ -277,8 +277,8 @@ impl Imap {
             event: None,
             close_sent: false,
             closed_sent: false,
-            now: now.0,
-            last: now.0,
+            now: now.as_micros(),
+            last: now.as_micros(),
             mailbox: Mailbox::default(),
             changes: Changes::default(),
         };

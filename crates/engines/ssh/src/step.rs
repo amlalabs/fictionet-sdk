@@ -751,7 +751,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Server<B, W, A> {
         }
         let adjusts = self.ready_room() && self.next_adjust().is_some();
         if adjusts || self.next_process().is_some() || self.flush_plan().is_some() {
-            return Some(Time(0));
+            return Some(Time::ZERO);
         }
         Time::earliest(self.auth_deadline(), self.rekey_deadline())
     }

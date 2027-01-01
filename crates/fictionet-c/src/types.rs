@@ -176,12 +176,12 @@ impl Default for Limits {
 /// The receive callback: the oldest received frame and its length, or
 /// null for none.
 pub type ReceiveFn =
-    unsafe extern "C" fn(user: *mut c_void, now_us: i64, len: *mut usize) -> *const u8;
+    unsafe extern "C" fn(user: *mut c_void, now_us: u64, len: *mut usize) -> *const u8;
 /// The release and send callbacks.
 pub type DoneFn = unsafe extern "C" fn(user: *mut c_void);
 /// The transmit callback: `len` octets to fill, or null when the device
 /// cannot take a frame now.
-pub type TransmitFn = unsafe extern "C" fn(user: *mut c_void, now_us: i64, len: usize) -> *mut u8;
+pub type TransmitFn = unsafe extern "C" fn(user: *mut c_void, now_us: u64, len: usize) -> *mut u8;
 
 /// `fnet_allocator_t`: where a network made by `fnet_create` takes its
 /// memory from.

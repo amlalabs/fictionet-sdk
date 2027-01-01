@@ -159,7 +159,7 @@ loopback device, sending it one line:
 ```rust
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
+use fictionet_core::Time;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::RecvError;
 use fictionet_net::socket::LocalPort;
@@ -177,7 +177,7 @@ fn main() -> Result<(), Error> {
         neighbor_times: [5; 32],
         duplicate_address_nonces: [6; 32],
     };
-    let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO)?;
+    let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Time::ZERO)?;
     let address = Cidr::new(Address::V4([10, 0, 0, 1]), 24)?;
     net.set_ip_addrs(&[address])?;
 
@@ -188,8 +188,9 @@ fn main() -> Result<(), Error> {
     let client = net.connect(server, LocalPort::Any, buffers, options)?;
     let mut buffer = [0; 1024];
     let (mut sent, mut echoed) = (false, Vec::new());
-    for ms in 0..100 {
-        net.poll(Instant::from_millis(ms), &mut device);
+    let start = std::time::Instant::now();
+    for _ in 0..100 {
+        net.poll(Time::ZERO + start.elapsed(), &mut device);
 
         // The server: the socket smoltcp's program holds is `conn` here.
         if let Some(c) = net.accept(&mut listener)? {
@@ -296,7 +297,7 @@ connects after the first is accepted.
 
 ```rust
 use fictionet_net::phy::{Loopback, Medium};
-use fictionet_net::time::Instant;
+use fictionet_core::Time;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::error::RecvError;
 use fictionet_net::socket::LocalPort;
@@ -314,7 +315,7 @@ fn main() -> Result<(), Error> {
         neighbor_times: [5; 32],
         duplicate_address_nonces: [6; 32],
     };
-    let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO)?;
+    let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Time::ZERO)?;
     let address = Cidr::new(Address::V4([10, 0, 0, 1]), 24)?;
     net.set_ip_addrs(&[address])?;
 
@@ -328,9 +329,10 @@ fn main() -> Result<(), Error> {
     let mut echoed = vec![Vec::new(), Vec::new()];
     let mut sent = [false; 2];
 
-    for ms in 0..300 {
+    let start = std::time::Instant::now();
+    for _ in 0..300 {
         // ethernetif_input and sys_check_timeouts.
-        net.poll(Instant::from_millis(ms), &mut device);
+        net.poll(Time::ZERO + start.elapsed(), &mut device);
 
         // on_accept.
         if let Some(conn) = net.accept(&mut listener)? {

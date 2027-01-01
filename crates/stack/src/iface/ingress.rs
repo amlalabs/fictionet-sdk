@@ -5,7 +5,7 @@ use super::{InterfaceOf, PollIngressSingleResult};
 use crate::LinkMemory;
 use crate::device::Device;
 use crate::sockets::{SocketSet, TcpMemory, UdpMemory};
-use crate::time::Instant;
+use fictionet_core::Time;
 use fictionet_layer_ip::Memory as IpMemory;
 
 impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
@@ -23,7 +23,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         const ACQUIRING: bool,
     >(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) -> bool {
@@ -47,7 +47,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline]
     fn receive_frame<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const ACQUIRING: bool>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
         acquiring: bool,
@@ -73,7 +73,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline]
     fn socket_ingress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory, const ACQUIRING: bool>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) -> PollIngressSingleResult {
@@ -97,7 +97,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     #[inline(never)]
     fn acquisition_ingress<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) -> PollIngressSingleResult {
@@ -109,7 +109,7 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     /// Takes at most one frame the device received.
     pub fn poll_ingress_single<D: Device + ?Sized, TM: TcpMemory, UM: UdpMemory>(
         &mut self,
-        timestamp: Instant,
+        timestamp: Time,
         device: &mut D,
         socket_set: &mut SocketSet<TM, UM>,
     ) -> PollIngressSingleResult {

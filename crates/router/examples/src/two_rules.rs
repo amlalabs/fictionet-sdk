@@ -4,11 +4,10 @@
 use std::error::Error;
 use std::io;
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::Route;
 use fictionet_net::address::{HardwareAddress, IpProtocol, Ipv4Address};
 use fictionet_net::phy::Device;
-use fictionet_net::time::Instant;
 use fictionet_router::{Hop, LinkSecrets, Origin, Packet, Port, Refusal, Router, Slot};
 
 const LAN: usize = 0;
@@ -37,7 +36,7 @@ pub fn two_rules<D: Device>(
     (lan, lan_mac, lan_secrets): (D, HardwareAddress, LinkSecrets),
     (guests, guests_mac, guests_secrets): (D, HardwareAddress, LinkSecrets),
     (wan, wan_mac, wan_secrets): (D, HardwareAddress, LinkSecrets),
-    mut wait: impl FnMut(Option<Instant>) -> io::Result<Instant>,
+    mut wait: impl FnMut(Option<Time>) -> io::Result<Time>,
 ) -> Result<(), Box<dyn Error>> {
     let inside = Cidr::new(Address::V4([198, 51, 100, 1]), 24)?;
     let visitors = Cidr::new(Address::V4([203, 0, 113, 1]), 24)?;
@@ -54,7 +53,7 @@ pub fn two_rules<D: Device>(
         .rule((guests_stay_out, no_ssh_for_guests))
         .build()?;
 
-    let mut now = Instant::ZERO;
+    let mut now = Time::ZERO;
     loop {
         router.poll(now);
         now = wait(router.poll_at(now))?;

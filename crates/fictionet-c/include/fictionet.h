@@ -235,9 +235,9 @@ typedef struct {
     uint8_t medium;  /* FNET_MEDIUM_* */
     uint8_t loopback; /* 1: the device carries this host's frames back to it */
     size_t mtu;      /* the largest frame, link header included */
-    const uint8_t *(*receive)(void *user, int64_t now_us, size_t *len);
+    const uint8_t *(*receive)(void *user, uint64_t now_us, size_t *len);
     void (*release)(void *user);
-    uint8_t *(*transmit)(void *user, int64_t now_us, size_t len);
+    uint8_t *(*transmit)(void *user, uint64_t now_us, size_t len);
     void (*send)(void *user);
 } fnet_device_t;
 
@@ -277,7 +277,7 @@ typedef struct {
  * on the compiler's flags: give the thread that makes it as much. */
 fnet_err_t fnet_new(void *memory, size_t size, const fnet_config_t *config,
                     const fnet_limits_t *limits, const fnet_device_t *device,
-                    int64_t now_us, fnet_net_t **net);
+                    uint64_t now_us, fnet_net_t **net);
 
 /* A network on memory from *allocator, writing it in *net. It has places for
  * the sockets of *capacity (NULL: none yet) and makes more when they are
@@ -296,7 +296,7 @@ fnet_err_t fnet_new(void *memory, size_t size, const fnet_config_t *config,
  * another allocator avoid that. */
 fnet_err_t fnet_create(const fnet_allocator_t *allocator, const fnet_config_t *config,
                        const fnet_capacity_t *capacity, const fnet_device_t *device,
-                       int64_t now_us, fnet_net_t **net);
+                       uint64_t now_us, fnet_net_t **net);
 
 /* Sets *net to NULL before freeing any memory. The memory fnet_new was given is the
  * program's again; every block fnet_create took goes back through free.
@@ -305,11 +305,11 @@ fnet_err_t fnet_destroy(fnet_net_t **net);
 
 /* Brings the network to now_us (microseconds, any fixed start). *changed,
  * when not NULL, is 1 if a socket may have changed. */
-fnet_err_t fnet_poll(fnet_net_t *net, const fnet_device_t *device, int64_t now_us,
+fnet_err_t fnet_poll(fnet_net_t *net, const fnet_device_t *device, uint64_t now_us,
                      uint8_t *changed);
 
 /* How long until the network needs a poll; -1 for no deadline. */
-fnet_err_t fnet_poll_delay(fnet_net_t *net, int64_t now_us, int64_t *delay_us);
+fnet_err_t fnet_poll_delay(fnet_net_t *net, uint64_t now_us, int64_t *delay_us);
 
 /* Replaces the interface's addresses (lwIP's netif_set_addr).
  * More than four addresses of either family gives FNET_ERR_ADDRESS.

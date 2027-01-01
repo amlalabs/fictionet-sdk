@@ -8,7 +8,7 @@
 //! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! use fictionet_net::socket::LocalPort;
 //! use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-//! # use fictionet_net::time::Instant;
+//! # use fictionet_core::Time;
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! # let (mut net, mut device) = network()?;
 //! # let address = ADDRESS;
@@ -21,9 +21,11 @@
 //! let (mut other_net, mut other_device) = (net.clone(), device.clone());
 //! other_net.tcp_mut(&client).send(b" again")?;
 //!
-//! for ms in 0..10 {
-//!     net.poll(Instant::from_millis(ms), &mut device);
-//!     other_net.poll(Instant::from_millis(ms), &mut other_device);
+//! let start = std::time::Instant::now();
+//! for _ in 0..10 {
+//!     let now = Time::ZERO + start.elapsed();
+//!     net.poll(now, &mut device);
+//!     other_net.poll(now, &mut other_device);
 //! }
 //! let mut other_listener = listener.clone();
 //! let server = net.accept(&mut listener)?.ok_or("no client")?;
