@@ -98,9 +98,9 @@ def keeps (wait : Nat) : TcpEntries :=
 theorem keeps_stands : ∃ steps, keeps 2000 3100 1100 = logOf steps ∧ Stands steps :=
   ⟨heldSteps ++ [.goes 3100 1001 5001 16 (List.replicate 300 0)], rfl, by stands⟩
 
-/-- **A host that keeps the text longer is refused**: some poll finds it late. -/
+/-- **A host that keeps the text longer is refused**: a poll 1,002 ms after the one that found it finds it late. -/
 theorem keepsLong_refuted (is : c.agreed = agreed) (wait : Nat) (long : 1002 < wait) :
-    ∃ now, TcpLate (pollsAt first) c (keeps first now wait) now :=
+    TcpLate (pollsAt first) c (keeps first (first + 1002) wait) (first + 1002) :=
   ⟨first + 1002, by unfold keeps; rw [ite_eq_left (by omega)]; exact held_late c first _ is (by omega)⟩
 
 /-- **A host that never sends it is refused** at every poll from then on. -/
