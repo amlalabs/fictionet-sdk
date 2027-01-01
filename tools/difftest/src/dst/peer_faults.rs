@@ -1596,7 +1596,10 @@ const ADDRESS_UNANSWERED: &str = "RFC 4861 7.2.4 (\"A node sends a Neighbor Adve
 /// of the node's assigned addresses" (RFC 4861 7.2.4), and ARP's reply is
 /// RFC 826's. 1901177 (ours>netbsd): `NetBSD`, after a Fragmentation Needed
 /// from a host on its link, sends that host nothing ("vioif0: can't handle
-/// af18"). In 1901276 that guest sent no frame in the whole run.
+/// af18"). In 1901276 that guest sent no frame in the whole run. Asks are
+/// counted from its last answer: in 300230000447 (ours>freertos) `FreeRTOS`
+/// answered at first, and from 1.084 s on sent no frame at all, for a SYN or
+/// for an ask.
 fn address_unanswered(s: &Scenario, out: &Outcome, i: usize) -> Option<String> {
     let peer = crate::scenarios::peer_ip(s.conns[i].v6);
     let target = |body: &[u8]| {
@@ -1605,6 +1608,10 @@ fn address_unanswered(s: &Scenario, out: &Outcome, i: usize) -> Option<String> {
             .is_some_and(|a| std::net::IpAddr::from(a) == peer)
     };
     let (mut asks, mut answered, mut other) = (Vec::new(), false, false);
+    let mut answer = |asks: &mut Vec<i64>| {
+        asks.clear();
+        answered = true;
+    };
     // What reached the peer, and what it sent.
     for e in out
         .events
@@ -1619,7 +1626,7 @@ fn address_unanswered(s: &Scenario, out: &Outcome, i: usize) -> Option<String> {
                 asks.push(e.time_us);
             }
             Some(Packet::Arp { op: 2, sender, .. }) if from_peer && sender == peer => {
-                answered = true;
+                answer(&mut asks);
             }
             Some(Packet::Ip(ip)) => match ip.transport {
                 Transport::Icmp {
@@ -1630,7 +1637,7 @@ fn address_unanswered(s: &Scenario, out: &Outcome, i: usize) -> Option<String> {
                 Transport::Icmp {
                     kind: 136, body, ..
                 } if from_peer && target(&body) => {
-                    answered = true;
+                    answer(&mut asks);
                 }
                 _ if from_peer && !asks.is_empty() => other = true,
                 _ => {}
@@ -1639,15 +1646,21 @@ fn address_unanswered(s: &Scenario, out: &Outcome, i: usize) -> Option<String> {
         }
     }
     let span = asks.last()? - asks.first()?;
-    let up = other || out.real_time;
-    (asks.len() >= 3 && span >= 2_000_000 && !answered && up).then(
+    let up = other || answered || out.real_time;
+    (asks.len() >= 3 && span >= 2_000_000 && up).then(
         || {
             format!(
-                "the stack under test asked {} times for {peer} from {} to {} us; the peer {} and never answered for it",
+                "the stack under test asked {} times for {peer} from {} to {} us; the peer {} and answered none of them",
                 asks.len(),
                 asks[0],
                 asks[asks.len() - 1],
-                if other { "sent other frames" } else { "sent nothing in the run" }
+                if other {
+                    "sent other frames"
+                } else if answered {
+                    "had answered before"
+                } else {
+                    "sent nothing in the run"
+                }
             )
         },
     )
@@ -3181,6 +3194,10 @@ mod tests {
         let mut answered = asked.clone();
         answered.push(reply(3_100_000));
         assert!(super::address_unanswered(&s, &outcome(answered), 0).is_none());
+        // 300230000447: answered once, and then never again.
+        let mut once = vec![ask(100), reply(200)];
+        once.extend(asked.clone());
+        assert!(super::address_unanswered(&s, &outcome(once), 0).is_some());
         let silent = vec![ask(1_000_000), ask(2_000_000), ask(3_000_000)];
         assert!(super::address_unanswered(&s, &outcome(silent.clone()), 0).is_none());
         // A guest is up without a frame: its program answered the harness.
