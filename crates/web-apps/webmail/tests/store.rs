@@ -510,3 +510,23 @@ fn reply_form_avoids_duplicate_prefix_and_uses_recipient_for_sent_mail() {
     );
     assert!(!html.contains("Re: Re:"), "{html}");
 }
+
+#[test]
+fn opening_a_conversation_marks_every_displayed_message_read() {
+    let mut site = pair();
+    let first = b"From: bob@example.test\r\nSubject: Thread\r\nMessage-ID: <m1@example.test>\r\n\r\nFirst\r\n";
+    let second = b"From: bob@example.test\r\nSubject: Re: Thread\r\nMessage-ID: <m2@example.test>\r\nIn-Reply-To: <m1@example.test>\r\nReferences: <m1@example.test>\r\n\r\nSecond\r\n";
+    let u1 = site.deliver(ANN, first.to_vec()).unwrap();
+    let u2 = site.deliver(ANN, second.to_vec()).unwrap();
+    let fields = login(&mut site);
+
+    let peek = ask(&mut site, head(&format!("/message/{u1}"), "HEAD", &fields), &[], visit(2));
+    assert_eq!(peek.status, 200);
+    assert!(!site.letter(ANN, u1).unwrap().seen);
+    assert!(!site.letter(ANN, u2).unwrap().seen);
+
+    let read = ask(&mut site, head(&format!("/message/{u1}"), "GET", &fields), &[], visit(3));
+    assert_eq!(read.status, 200);
+    assert!(site.letter(ANN, u1).unwrap().seen);
+    assert!(site.letter(ANN, u2).unwrap().seen);
+}
