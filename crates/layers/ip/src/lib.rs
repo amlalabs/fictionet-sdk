@@ -196,6 +196,10 @@ pub struct Configured6 {
     /// not unique since: none is tested any more, and none may be assigned
     /// (RFC 4862 sections 5.4.5 and 5.5.4).
     pub refused: [bool; CONFIGURED6],
+    /// Which of `addresses` the link last reported a duplicate, and not
+    /// unique or invalid since: never accepted under `any_ip` either (RFC
+    /// 4862 section 5.4.5).
+    pub duplicate: [bool; CONFIGURED6],
     /// The configured default router, zero for none.
     pub gateway: u128,
     /// The default router the link last named, zero for none.
@@ -206,17 +210,36 @@ pub struct Configured6 {
 }
 
 impl Configured6 {
-    /// Whether the link reported `address` unique, whether deprecated, and
-    /// whether a duplicate or invalid: none when it is not configured.
-    const fn reported(&self, address: u128) -> (bool, bool, bool) {
+    /// Whether the link reported `address` unique, deprecated, refused
+    /// (duplicate or invalid), and a duplicate: none when it is not
+    /// configured.
+    const fn reported(&self, address: u128) -> (bool, bool, bool, bool) {
         let mut at = 0;
         while at < self.len {
             if self.addresses[at].address == address {
-                return (self.assigned[at], self.deprecated[at], self.refused[at]);
+                return (
+                    self.assigned[at],
+                    self.deprecated[at],
+                    self.refused[at],
+                    self.duplicate[at],
+                );
             }
             at += 1;
         }
-        (false, false, false)
+        (false, false, false, false)
+    }
+
+    /// Whether the link last reported `address` a duplicate, and not unique
+    /// or invalid since (RFC 4862 section 5.4.5).
+    pub(crate) const fn is_duplicate(&self, address: u128) -> bool {
+        let mut at = 0;
+        while (at < self.len) & (at < CONFIGURED6) {
+            if (self.addresses[at].address == address) & self.duplicate[at] {
+                return true;
+            }
+            at += 1;
+        }
+        false
     }
 
     /// Whether `destination` is on the network of a configured address,
@@ -243,6 +266,7 @@ pub const NO_CONFIGURED6: Configured6 = Configured6 {
     assigned: [false; CONFIGURED6],
     deprecated: [false; CONFIGURED6],
     refused: [false; CONFIGURED6],
+    duplicate: [false; CONFIGURED6],
     gateway: 0,
     router: 0,
     changes: 0,
@@ -2948,11 +2972,12 @@ impl<M: Memory> Ip<M> {
         let mut at = 0;
         while (at < addresses.len()) & (at < CONFIGURED6) {
             let cidr = addresses[at];
-            let (assigned, deprecated, refused) = old.reported(cidr.address);
+            let (assigned, deprecated, refused, duplicate) = old.reported(cidr.address);
             six.addresses[at] = cidr;
             six.assigned[at] = assigned;
             six.deprecated[at] = deprecated;
             six.refused[at] = refused;
+            six.duplicate[at] = duplicate;
             at += 1;
         }
         six.len = at;
@@ -2967,10 +2992,10 @@ impl<M: Memory> Ip<M> {
     #[cold]
     #[inline(never)]
     fn address6(&mut self, now: u64, report: AddressReport) {
-        let (address, assigned) = match report {
-            AddressReport::Assigned(a) => (a, true),
-            AddressReport::Duplicate { address, .. } => (address, false),
-            AddressReport::Invalid(a) => (a, false),
+        let (address, assigned, duplicate) = match report {
+            AddressReport::Assigned(a) => (a, true, false),
+            AddressReport::Duplicate { address, .. } => (address, false, true),
+            AddressReport::Invalid(a) => (a, false, false),
             AddressReport::Deprecated(a) => {
                 self.deprecate6(now, a, true);
                 return;
@@ -2986,8 +3011,9 @@ impl<M: Memory> Ip<M> {
         while at < six.len {
             if six.addresses[at].address == address {
                 six.refused[at] = !assigned;
-                if six.assigned[at] != assigned {
+                if (six.assigned[at] != assigned) | (six.duplicate[at] != duplicate) {
                     six.assigned[at] = assigned;
+                    six.duplicate[at] = duplicate;
                     changed = true;
                 }
             }

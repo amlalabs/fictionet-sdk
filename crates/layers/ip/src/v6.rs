@@ -103,8 +103,9 @@ const ALL_NODES_2: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
 
 impl<M: Memory> Host<M> {
     /// Whether `destination` is accepted via `any_ip`: `any_ip` is enabled,
-    /// `destination` is a valid IPv6 unicast address, and its longest-prefix
-    /// unexpired static route points to one of this node's own IPv6 addresses.
+    /// `destination` is a valid IPv6 unicast address not reported as a
+    /// duplicate (RFC 4862 section 5.4.5), and its longest-prefix unexpired
+    /// static route points to one of this node's own IPv6 addresses.
     #[cold]
     #[inline(never)]
     pub(crate) fn any_ip_ours6(&self, destination: u128) -> bool {
@@ -116,7 +117,7 @@ impl<M: Memory> Host<M> {
         if !self.config.any_ip {
             return false;
         }
-        if !is_unicast6(destination) {
+        if !is_unicast6(destination) || self.six.is_duplicate(destination) {
             return false;
         }
         let Some(gw) = lookup6(
