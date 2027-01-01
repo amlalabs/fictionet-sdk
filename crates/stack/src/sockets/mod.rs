@@ -387,10 +387,8 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
     /// with, else its timers run late by the difference until the polls pass
     /// that time.
     ///
-    /// The rows of a layer come with memory or without it, as
-    /// [`TcpMemory::AT_OPEN`] and [`UdpMemory::AT_OPEN`] say. Neither this nor the
-    /// `new` of a layer looks whether they do: a set on other rows is made too,
-    /// and what the stack promises of its sockets does not hold for it.
+    /// The rows of a layer must come with memory or without it, as
+    /// [`TcpMemory::AT_OPEN`] and [`UdpMemory::AT_OPEN`] say.
     ///
     /// # Errors
     ///

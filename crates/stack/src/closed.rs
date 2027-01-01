@@ -95,6 +95,7 @@
 //! The stack, to read (`stack`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_layer_ip::Memory as IpMemory;
 //! # use fictionet_layer_link::Memory;
 //! # use fictionet_stack::iface::InterfaceOf;
 //! fn reach<LM: Memory, IM: IpMemory>(iface: &mut InterfaceOf<LM, IM>) {
@@ -105,6 +106,7 @@
 //! The stack, to change (`stack_mut`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_layer_ip::Memory as IpMemory;
 //! # use fictionet_layer_link::Memory;
 //! # use fictionet_stack::iface::InterfaceOf;
 //! fn reach<LM: Memory, IM: IpMemory>(iface: &mut InterfaceOf<LM, IM>) {
@@ -115,6 +117,7 @@
 //! The context, to change (`context`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_layer_ip::Memory as IpMemory;
 //! # use fictionet_layer_link::Memory;
 //! # use fictionet_stack::iface::InterfaceOf;
 //! fn reach<LM: Memory, IM: IpMemory>(iface: &mut InterfaceOf<LM, IM>) {
@@ -125,6 +128,7 @@
 //! The context, to read (`context_ref`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_layer_ip::Memory as IpMemory;
 //! # use fictionet_layer_link::Memory;
 //! # use fictionet_stack::iface::InterfaceOf;
 //! fn reach<LM: Memory, IM: IpMemory>(iface: &mut InterfaceOf<LM, IM>) {
@@ -135,6 +139,7 @@
 //! Both (`context_and_stack`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_layer_ip::Memory as IpMemory;
 //! # use fictionet_layer_link::Memory;
 //! # use fictionet_stack::iface::InterfaceOf;
 //! fn reach<LM: Memory, IM: IpMemory>(iface: &mut InterfaceOf<LM, IM>) {
@@ -145,6 +150,7 @@
 //! A part of a poll's work (`poll_maintenance`):
 //!
 //! ```compile_fail,E0599
+//! # use fictionet_layer_ip::Memory as IpMemory;
 //! # use fictionet_layer_link::Memory;
 //! # use fictionet_stack::iface::InterfaceOf;
 //! fn reach<LM: Memory, IM: IpMemory>(iface: &mut InterfaceOf<LM, IM>) {
@@ -155,6 +161,7 @@
 //! Another part (`sync_sockets`):
 //!
 //! ```compile_fail,E0624
+//! # use fictionet_layer_ip::Memory as IpMemory;
 //! # use fictionet_layer_link::Memory;
 //! # use fictionet_stack::iface::InterfaceOf;
 //! # use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};

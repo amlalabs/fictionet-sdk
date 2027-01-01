@@ -361,8 +361,7 @@ pub enum RecvError {
     InvalidHandle,
     /// You closed this side before the connection was open.
     InvalidState,
-    /// Nothing has arrived. Try again after a later poll. Only the calls without a copy
-    /// give this: the others answer with 0 bytes.
+    /// Nothing has arrived. Try again after a later poll.
     WouldBlock,
     /// The other side sends no more, and you have read everything.
     Finished,
