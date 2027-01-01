@@ -867,7 +867,7 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             link,
             self.last_now,
             fictionet_layer_link::Insert::Yes,
-            fictionet_layer_link::Announced::No,
+            fictionet_layer_link::Heard::Told,
         );
         self.sync_link_due();
         self.link_took(upper);

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_call_time
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.Announced
+public import FictionetLayerLink.Groups.Heard
 public import FictionetLayerLink.Groups.Insert
 public import FictionetLayerLink.Groups.Link_merge
 public section
@@ -37,12 +37,12 @@ def Link.learn
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (address : Std.U32) (link : Array Std.U8 6#usize)
-  (now : Std.U64) (insert : Insert) (announced : Announced) :
+  (now : Std.U64) (insert : Insert) (heard : Heard) :
   Result (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp))
   := do
   let i ← fictionet_core.layer.call_time now
-  Link.merge memoryMemoryInst self address link i insert announced
+  Link.merge memoryMemoryInst self address link i insert heard
 
 end fictionet_layer_link

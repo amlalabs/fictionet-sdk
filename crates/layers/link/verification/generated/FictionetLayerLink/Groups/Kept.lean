@@ -49,6 +49,8 @@ structure Neighbour where
   link : Array Std.U8 6#usize
   «until» : Std.U64
   updated : Std.U64
+  changed : Std.U64
+  confirmed : Bool
   sent : Std.U8
   want : Want
   asked : When

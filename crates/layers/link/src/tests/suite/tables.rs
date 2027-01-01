@@ -7,7 +7,7 @@ use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest, Frame};
 use fictionet_layer_link::nd::OwnState;
 use fictionet_layer_link::{
-    Announced, Config, Insert, Kept, Link, Medium, Neighbour, Origin, OwedUp, OwnedLink, When,
+    Config, Heard, Insert, Kept, Link, Medium, Neighbour, Origin, OwedUp, OwnedLink, When,
 };
 use std::alloc::Global;
 
@@ -41,12 +41,18 @@ fn rows(l: &Net) -> Vec<Neighbour> {
     l.neighbours().to_vec()
 }
 
-/// The pairs in date at `t`, with the time of their last update.
-fn table(l: &Net, t: u64) -> Vec<(u32, Mac, u64)> {
-    let held = |n: &Neighbour| n.kept == Kept::Resolved && t < n.until;
-    let rows = l.neighbours();
-    let live = rows.iter().filter(|n| held(n));
-    live.map(|n| (n.address, n.link, n.updated)).collect()
+/// A pair of the table: its address and link address, when it was last merged
+/// and last changed, and whether it is confirmed (`Link.Arp.Times`).
+type Pair = (u32, Mac, u64, u64, bool);
+
+fn pair(n: &Neighbour) -> Pair {
+    (n.address, n.link, n.updated, n.changed, n.confirmed)
+}
+
+/// The pairs in date at `t`.
+fn table(l: &Net, t: u64) -> Vec<Pair> {
+    let held = |n: &&Neighbour| n.kept == Kept::Resolved && t < n.until;
+    l.neighbours().iter().filter(held).map(pair).collect()
 }
 
 /// The addresses a request went for, with its time.
@@ -60,14 +66,14 @@ fn asked(l: &Net) -> Vec<(u32, u64)> {
 }
 
 /// `Link.Arp.learned` with Linux's lock of a second.
-fn learned(before: &[(u32, Mac, u64)], a: u32, mac: Mac, t: u64) -> Vec<(u32, Mac, u64)> {
+fn learned(before: &[Pair], a: u32, mac: Mac, t: u64) -> Vec<Pair> {
     let mut after = before.to_vec();
     if !before.iter().any(|x| x.0 == a) {
-        after.push((a, mac, t));
+        after.push((a, mac, t, t, true));
     }
     for x in &mut after {
-        if x.0 == a && (x.1 == mac || x.2 + 1000 <= t) {
-            *x = (a, mac, t);
+        if x.0 == a && (x.1 == mac || x.3 + 1000 <= t) {
+            *x = (a, mac, t, t, true);
         }
     }
     after
@@ -91,13 +97,13 @@ fn has_room(l: &Net, a: u32, t: u64) -> bool {
 }
 
 /// The pairs in date at `t` that a peer made and that no request went for within the last second.
-fn give_way(l: &Net, t: u64) -> Vec<(u32, Mac, u64)> {
+fn give_way(l: &Net, t: u64) -> Vec<Pair> {
     let gives = |n: &&Neighbour| {
         n.kept == Kept::Resolved && t < n.until && n.origin == Origin::Peer && spaced(n, t)
     };
     let rows = rows(l);
     let live = rows.iter().filter(gives);
-    live.map(|n| (n.address, n.link, n.updated)).collect()
+    live.map(pair).collect()
 }
 
 fn arp_from(a: u32, mac: Mac, op: u8) -> Vec<u8> {
@@ -165,7 +171,7 @@ fn a_taught_pair_is_merged_as_rfc_826_says() {
                 _ => {
                     assert!(l.now <= t);
                     let (before, old) = (l.clone(), table(&l, t));
-                    let flag = l.learn(a, mac, t, Insert::Yes, Announced::No);
+                    let flag = l.learn(a, mac, t, Insert::Yes, Heard::Told);
                     let new = table(&l, t);
                     for x in asked(&before) {
                         assert!(
@@ -178,8 +184,8 @@ fn a_taught_pair_is_merged_as_rfc_826_says() {
                         for x in &then {
                             assert!(x.0 == a || table(&before, later).contains(x));
                         }
-                        if new.contains(&(a, mac, t)) {
-                            assert_eq!(then.contains(&(a, mac, t)), later < t + 60_000);
+                        for x in new.iter().filter(|x| (x.0, x.1, x.2) == (a, mac, t)) {
+                            assert_eq!(then.contains(x), later < t + 60_000);
                         }
                     }
                     for b in (0x0a00_0000..0x0a00_0020).chain([a]) {
@@ -206,12 +212,12 @@ fn a_taught_pair_is_merged_as_rfc_826_says() {
                         assert_eq!(lost[0].2, oldest);
                         seen[8] += usize::from(rows(&before).iter().any(|n| {
                             n.origin == Origin::Ours
-                                && old.contains(&(n.address, n.link, n.updated))
+                                && old.contains(&pair(n))
                                 && spaced(n, t)
                                 && n.updated < oldest
                         }));
                     } else {
-                        assert_eq!(lost, [&(a, mac, t)]);
+                        assert_eq!(lost, [&(a, mac, t, t, true)]);
                     }
                     seen[1] += usize::from(!flag && room);
                     seen[2] += usize::from(flag && want == old);
@@ -354,8 +360,8 @@ fn a_pair_updated_within_the_second_stays_at_the_last_number_of_the_clock() {
         (u64::MAX - 1001, u64::MAX, new),
     ] {
         let mut l = made(Medium::Ethernet, 1500, 1);
-        l.learn(0x0a00_0002, old, updated, Insert::Yes, Announced::No);
-        assert!(l.learn(0x0a00_0002, new, now, Insert::Yes, Announced::No));
+        l.learn(0x0a00_0002, old, updated, Insert::Yes, Heard::Told);
+        assert!(l.learn(0x0a00_0002, new, now, Insert::Yes, Heard::Told));
         assert_eq!(l.lookup(0x0a00_0002, u64::MAX - 1), Some(kept));
     }
 }

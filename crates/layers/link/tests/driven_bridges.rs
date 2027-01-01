@@ -12,7 +12,7 @@ use fictionet_interface_frames::{Device, Wire};
 use fictionet_interface_packets::{
     Address4Request, AddressRequest, Frame, IpInput, LinkAnswer, LinkCall, LinkCast, ToIp,
 };
-use fictionet_layer_link::{Announced, BROADCAST, Config, Insert, Link, Medium, OwnedLink};
+use fictionet_layer_link::{BROADCAST, Config, Heard, Insert, Link, Medium, OwnedLink};
 use std::alloc::Global;
 
 /// The arenas of a host's link with places for eight IPv4 and eight IPv6
@@ -312,7 +312,7 @@ fn the_configuration_calls_are_link_calls() {
 fn learn_resolves_a_hop_with_nothing_crossed() {
     let mut l = configured(Medium::Ethernet, 1500, 100);
     assert!(matches!(l.header(&hop4(YOU, 40)), Sending::Later));
-    let _ = l.learn(YOU, PEER, l.now, Insert::Yes, Announced::No);
+    let _ = l.learn(YOU, PEER, l.now, Insert::Yes, Heard::Told);
     assert!(matches!(l.header(&hop4(YOU, 40)), Sending::Now(_)));
     let mut out = [0u8; 60];
     l.wrap(l.now, &hop4(YOU, 40), &mut out);
@@ -394,7 +394,7 @@ fn state(k: u8) -> Link<OwnedLink<Global>> {
         // The peer learned.
         1 => {
             let mut l = configured(Medium::Ethernet, 1500, 100);
-            let _ = l.learn(YOU, PEER, l.now, Insert::Yes, Announced::No);
+            let _ = l.learn(YOU, PEER, l.now, Insert::Yes, Heard::Told);
             l
         }
         // The peer's resolution asked for and failed.
@@ -423,7 +423,7 @@ fn state(k: u8) -> Link<OwnedLink<Global>> {
             let mut l = configured(Medium::Ethernet, 1500, 100);
             l.request(l.now, install);
             l.set_ipv4_broadcasts(&[DIRECTED]);
-            let _ = l.learn(YOU, PEER, l.now, Insert::Yes, Announced::No);
+            let _ = l.learn(YOU, PEER, l.now, Insert::Yes, Heard::Told);
             l.advance(5_000);
             l
         }

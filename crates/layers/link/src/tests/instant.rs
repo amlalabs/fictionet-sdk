@@ -625,7 +625,7 @@ fn the_plan_is_settled_from_the_first_pull_up_to_the_clocks_end() {
 
 #[test]
 fn resolved_ethernet_prepare_matches_layer_header_state() {
-    use crate::{Announced, Insert, SendTo};
+    use crate::{Heard, Insert, SendTo};
 
     let first = 0x0a00_0002;
     let second = 0x0a00_0003;
@@ -641,8 +641,8 @@ fn resolved_ethernet_prepare_matches_layer_header_state() {
     )
     .unwrap();
     fast.address4(Address4Request::Install(ME4));
-    fast.learn(first, first_mac, 0, Insert::Yes, Announced::No);
-    fast.learn(second, second_mac, 0, Insert::Yes, Announced::No);
+    fast.learn(first, first_mac, 0, Insert::Yes, Heard::Told);
+    fast.learn(second, second_mac, 0, Insert::Yes, Heard::Told);
     let mut joined = fast.clone();
     let request = Frame {
         next_hop: Address::v4(first),

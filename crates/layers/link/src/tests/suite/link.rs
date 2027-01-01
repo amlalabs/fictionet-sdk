@@ -10,8 +10,8 @@ use fictionet_interface_packets::{
     Address4Request, Frame, IpInput, LinkAnswer, LinkCall, LinkCast, ToIp,
 };
 use fictionet_layer_link::{
-    Announced, Arenas, BROADCAST, Config, HEADER, Insert, KEEP_MS, Link, MIN_FRAME, Medium,
-    NEIGHBOURS, OWED, OwnedLink, RETRY_MS,
+    Arenas, BROADCAST, Config, HEADER, Heard, Insert, KEEP_MS, Link, MIN_FRAME, Medium, NEIGHBOURS,
+    OWED, OwnedLink, RETRY_MS,
 };
 use std::alloc::Global;
 
@@ -42,8 +42,8 @@ fn a_cached_arp_slot_is_checked_after_the_address_becomes_a_broadcast() {
     let broadcast = 0x0a00_0003;
     let replacement = 0x0a00_0004;
     let second = [2, 0, 0, 0, 0, 3];
-    assert!(!link.learn(YOU, PEER, 1, Insert::Yes, Announced::No));
-    assert!(!link.learn(broadcast, second, 1, Insert::Yes, Announced::No));
+    assert!(!link.learn(YOU, PEER, 1, Insert::Yes, Heard::Told));
+    assert!(!link.learn(broadcast, second, 1, Insert::Yes, Heard::Told));
     assert_eq!(
         link.destination_for_send(&Address::v4(broadcast)),
         Some(second)
@@ -54,7 +54,7 @@ fn a_cached_arp_slot_is_checked_after_the_address_becomes_a_broadcast() {
         link.destination_for_send(&Address::v4(broadcast)),
         Some(BROADCAST)
     );
-    assert!(!link.learn(replacement, second, 1, Insert::Yes, Announced::No));
+    assert!(!link.learn(replacement, second, 1, Insert::Yes, Heard::Told));
     assert_eq!(link.destination_for_send(&Address::v4(YOU)), Some(PEER));
     assert_eq!(
         link.destination_for_send(&Address::v4(replacement)),
@@ -68,15 +68,15 @@ fn a_cached_arp_slot_follows_expiry_resolution_and_mutable_access() {
     let other = 0x0a00_0004;
     let second = [2, 0, 0, 0, 0, 3];
     let updated = [2, 0, 0, 0, 0, 4];
-    assert!(!link.learn(YOU, PEER, 1, Insert::Yes, Announced::No));
-    assert!(!link.learn(other, second, 1, Insert::Yes, Announced::No));
+    assert!(!link.learn(YOU, PEER, 1, Insert::Yes, Heard::Told));
+    assert!(!link.learn(other, second, 1, Insert::Yes, Heard::Told));
     assert_eq!(link.destination_for_send(&Address::v4(YOU)), Some(PEER));
 
     link.advance(1 + KEEP_MS);
     assert_eq!(link.destination_for_send(&Address::v4(YOU)), None);
     link.resolve4(1 + KEEP_MS, YOU);
     assert_eq!(link.destination(&Address::v4(YOU)), None);
-    assert!(!link.learn(YOU, updated, 1 + KEEP_MS, Insert::Yes, Announced::No));
+    assert!(!link.learn(YOU, updated, 1 + KEEP_MS, Insert::Yes, Heard::Told));
     assert_eq!(link.destination_for_send(&Address::v4(YOU)), Some(updated));
 
     let slot = link.neighbours_len() - 1;
@@ -88,6 +88,8 @@ fn a_cached_arp_slot_follows_expiry_resolution_and_mutable_access() {
         link: manual_mac,
         until: 1 + 2 * KEEP_MS,
         updated: 1 + KEEP_MS,
+        changed: 1 + KEEP_MS,
+        confirmed: true,
         sent: 0,
         want: fictionet_layer_link::Want::No,
         asked: fictionet_layer_link::When::Never,
@@ -345,7 +347,7 @@ fn group_and_broadcast_hops_need_no_resolution() {
         Some([0x33, 0x33, 0, 0, 0, 1])
     );
     for address in [directed, u32::MAX, 0xe000_00fb] {
-        assert!(!l.learn(address, PEER, 0, Insert::Yes, Announced::No));
+        assert!(!l.learn(address, PEER, 0, Insert::Yes, Heard::Told));
         assert_eq!(l.lookup(address, 0), None);
         l.resolve4(0, address);
     }
@@ -886,7 +888,7 @@ fn directed_broadcasts_follow_the_configured_address_count() {
     )
     .expect("configured layout");
     let broadcasts = [0x0a00_00ff, 0x0a00_01ff, 0x0a00_02ff, 0, 0];
-    assert!(!l.learn(broadcasts[0], PEER, 0, Insert::Yes, Announced::No));
+    assert!(!l.learn(broadcasts[0], PEER, 0, Insert::Yes, Heard::Told));
     assert_eq!(l.lookup(broadcasts[0], 0), Some(PEER));
     l.set_ipv4_broadcasts(&broadcasts);
     assert_eq!(l.lookup(broadcasts[0], 0), None);
@@ -1200,7 +1202,7 @@ fn an_arp_sender_with_no_individual_or_with_our_address_is_not_learned() {
     }
 }
 
-/// Within a second of its last update a held link address is not replaced
+/// Within a second of its last change a held link address is not replaced
 /// by another (call 7, Linux `neigh/default/locktime`).
 #[test]
 fn within_a_second_a_learned_link_address_is_not_replaced() {
@@ -1302,18 +1304,19 @@ fn a_repeated_pair_starts_the_timeout_again() {
 }
 
 /// A gratuitous ARP announcement (sender protocol address equal to target
-/// protocol address, request or reply) replaces a held neighbour's link
-/// address at once, even within the lock time, as Linux does for failover
-/// announcements (call 7). One for an address not in the cache is not added.
+/// protocol address; of a reply the link addresses too) replaces a held
+/// neighbour's link address at once, even within the lock time, as Linux does
+/// for failover announcements (call 7). One for an address not in the cache is
+/// not added.
 #[test]
 fn a_gratuitous_arp_replaces_a_learned_link_address_within_a_second() {
     let other = [2, 0, 0, 0, 0, 7];
-    for op in [1u16, 2u16] {
+    for (op, target) in [(1, [0; 6]), (2, other)] {
         let mut l = link();
         let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
         let _ = l.arrive(0, Wire { bytes: &reply });
         assert_eq!(l.lookup(YOU, 0), Some(PEER));
-        let garp = padded(BROADCAST, other, 0x0806, &arp(op, other, YOU, [0; 6], YOU));
+        let garp = padded(BROADCAST, other, 0x0806, &arp(op, other, YOU, target, YOU));
         let _ = l.arrive(500, Wire { bytes: &garp });
         assert_eq!(
             l.lookup(YOU, 500),
@@ -1326,7 +1329,7 @@ fn a_gratuitous_arp_replaces_a_learned_link_address_within_a_second() {
             BROADCAST,
             other,
             0x0806,
-            &arp(op, other, unknown, [0; 6], unknown),
+            &arp(op, other, unknown, target, unknown),
         );
         let _ = l.arrive(
             500,
@@ -1358,6 +1361,31 @@ fn a_gratuitous_arp_with_a_bad_sender_hardware_address_is_still_ignored() {
                 drain(&mut l, 10).is_empty(),
                 "op {op}, sender {bad:?}: answered"
             );
+        }
+    }
+}
+
+/// An announcement of a multicast or broadcast protocol address changes
+/// nothing, even for one whose pair was held before it became a broadcast
+/// address (Linux `arp_is_garp` wants a unicast address too).
+#[test]
+fn a_gratuitous_arp_for_a_group_or_broadcast_address_is_ignored() {
+    let other = [2, 0, 0, 0, 0, 7];
+    let broadcast = 0x0a00_0003;
+    for address in [0xe000_0005, u32::MAX, broadcast] {
+        for (op, target) in [(1, [0; 6]), (2, other)] {
+            let mut l = link();
+            let _ = l.learn(address, PEER, 0, Insert::Yes, Heard::Told);
+            l.set_ipv4_broadcasts(&[broadcast]);
+            let garp = padded(
+                BROADCAST,
+                other,
+                0x0806,
+                &arp(op, other, address, target, address),
+            );
+            let _ = l.arrive(500, Wire { bytes: &garp });
+            l.set_ipv4_broadcasts(&[]);
+            assert_eq!(l.lookup(address, 500), None, "op {op}, {address:#x}");
         }
     }
 }
@@ -1489,7 +1517,7 @@ fn a_learned_pair_lets_the_failure_that_waited_for_its_hold_be_told() {
     }
     assert_eq!(link.wake(), 3000 + config.unreachable_ms);
     let now = 7000;
-    assert!(!link.learn(YOU, PEER, now, Insert::Yes, Announced::No));
+    assert!(!link.learn(YOU, PEER, now, Insert::Yes, Heard::Told));
     assert!(link.wake() <= now, "due at {}", link.wake());
     assert!(drain(&mut link, now).is_empty());
     assert!(link.resolution_failed(Address::v4(other)));
@@ -1544,7 +1572,7 @@ fn failed_arp_link() -> (Link<OwnedLink<Global>>, usize, u64) {
 #[test]
 fn teaching_a_neighbour_reuses_its_failed_arp_slot() {
     let (mut link, slot, failed) = failed_arp_link();
-    let _ = link.learn(YOU, PEER, failed, Insert::Yes, Announced::No);
+    let _ = link.learn(YOU, PEER, failed, Insert::Yes, Heard::Told);
     assert_eq!(link.place_of(YOU), slot);
     assert!(!link.resolution_failed(Address::v4(YOU)));
     assert_eq!(link.lookup(YOU, failed), Some(PEER));

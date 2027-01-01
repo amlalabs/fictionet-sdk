@@ -47,7 +47,7 @@ fn a_prepare_at_far_reads_the_clock_at_far_minus_one() {
     assert_eq!(l.now, FAR - 1);
 }
 
-/// The one-second lock (call 7) runs from the time of the last update, also
+/// The one-second lock (call 7) runs from the time of the last change, also
 /// when the entry's timeout lies past the clock's end: within the second
 /// another link address does not replace it, and from the second on it does.
 #[test]

@@ -6,6 +6,7 @@ public import FictionetLayerLinkCounted.Link_arp_group4
 public import FictionetLayerLinkCounted.Link_merge
 public import FictionetLayerLinkCounted.Link_ours_loop
 public import FictionetLayerLinkCounted.Link_owe
+public import FictionetLayerLinkCounted.arp_heard
 public import FictionetLayerLinkCounted.be32
 public import FictionetLayerLinkCounted.six
 public import FictionetProtoLinkCounted.arp_decode
@@ -73,15 +74,19 @@ def Link.arp
             if b3
             then _root_.Counted.C.pure self
             else
-              let announced ←
-                if sender = target
-                then _root_.Counted.C.pure Announced.Yes
-                else _root_.Counted.C.pure Announced.No
+              let operation ←
+                fictionet_pz.Counted.byteorder.U16.get decoded.header.operation
+              let for_us ← Link.ours memoryMemoryInst self target
+              let a1 ← six p decoded.target_hardware.start
+              let same_link ←
+                _root_.Counted.lift (core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 a1
+                  sender_link)
+              let heard ←
+                arp_heard operation for_us (sender = target) same_link
               let (merged, self1) ←
                 Link.merge memoryMemoryInst self sender sender_link now
-                  Insert.No announced
-              let b4 ← Link.ours memoryMemoryInst self1 target
-              if b4
+                  Insert.No heard
+              if for_us
               then
                 let self2 ←
                   if merged
@@ -90,11 +95,9 @@ def Link.arp
                     counted_do
                     let (_, self3) ←
                       Link.merge memoryMemoryInst self1 sender sender_link now
-                        Insert.Peer announced
+                        Insert.Peer heard
                     _root_.Counted.C.pure self3
-                let i4 ←
-                  fictionet_pz.Counted.byteorder.U16.get decoded.header.operation
-                if i4 = 1#u16
+                if operation = 1#u16
                 then
                   let (_, self3) ←
                     Link.owe memoryMemoryInst self2 (Owed.Arp
@@ -125,8 +128,9 @@ theorem Link.arp.up
   have := @fictionet_layer_link.Counted.six.up
   have := @fictionet_layer_link.Counted.be32.up
   have := @fictionet_layer_link.Counted.Link.arp_group4.up
-  have := @fictionet_layer_link.Counted.Link.merge.up
   have := @fictionet_layer_link.Counted.Link.ours.up
+  have := @fictionet_layer_link.Counted.arp_heard.up
+  have := @fictionet_layer_link.Counted.Link.merge.up
   have := @fictionet_layer_link.Counted.Link.owe.up
   unfold fictionet_layer_link.Link.arp Link.arp
   count_walk
@@ -147,8 +151,9 @@ theorem Link.arp.down
   have := @fictionet_layer_link.Counted.six.down
   have := @fictionet_layer_link.Counted.be32.down
   have := @fictionet_layer_link.Counted.Link.arp_group4.down
-  have := @fictionet_layer_link.Counted.Link.merge.down
   have := @fictionet_layer_link.Counted.Link.ours.down
+  have := @fictionet_layer_link.Counted.arp_heard.down
+  have := @fictionet_layer_link.Counted.Link.merge.down
   have := @fictionet_layer_link.Counted.Link.owe.down
   unfold fictionet_layer_link.Link.arp Link.arp
   count_walk

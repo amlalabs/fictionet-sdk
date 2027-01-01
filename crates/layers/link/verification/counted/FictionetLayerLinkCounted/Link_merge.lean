@@ -2,6 +2,9 @@
 module
 public import FictionetLayerLink.Groups.Link_merge
 import all FictionetLayerLink.Groups.Link_merge
+public import FictionetLayerLinkCounted.Heard_claims
+public import FictionetLayerLinkCounted.Heard_confirms
+public import FictionetLayerLinkCounted.Heard_restarts
 public import FictionetLayerLinkCounted.Link_arp_group4
 public import FictionetLayerLinkCounted.Link_forget_failure_loop
 public import FictionetLayerLinkCounted.Link_held
@@ -32,7 +35,7 @@ def Link.merge
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (address : Std.U32) (link : Array Std.U8 6#usize)
-  (now : Std.U64) (insert : Insert) (announced : Announced) :
+  (now : Std.U64) (insert : Insert) (heard : Heard) :
   C (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp))
@@ -43,6 +46,7 @@ def Link.merge
   then _root_.Counted.C.pure (false, self)
   else
     let «until» ← _root_.Counted.lift (lift (core.num.U64.saturating_add now self.keep_ms))
+    let confirms ← Heard.confirms heard
     let count ← Link.neighbours_len memoryMemoryInst self
     let «at» ← Link.place_of memoryMemoryInst self address
     let b1 ← Link.held memoryMemoryInst self «at» now
@@ -52,22 +56,29 @@ def Link.merge
         _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
           self.neighbours)
       let held ← _root_.Counted.lift (Slice.index_usize s «at»)
-      let b2 ←
-        match announced with
-        | Announced.No => _root_.Counted.C.pure true
-        | Announced.Yes => _root_.Counted.C.pure false
+      let b2 ← Heard.claims heard
       let b3 ←
         _root_.Counted.lift (core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 held.link
           link)
-      let i ← _root_.Counted.lift (lift (core.num.U64.saturating_add held.updated LOCK_MS))
-      if (b2 && b3) && (now < i)
+      let i ← _root_.Counted.lift (lift (core.num.U64.saturating_add held.changed LOCK_MS))
+      if ((¬ b2) && b3) && (now < i)
       then _root_.Counted.C.pure (true, self)
       else
         let (s1, as_mut_back) ←
           _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
             self.neighbours)
         let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 «at»)
-        let s2 := index_mut_back { n with link, «until», updated := now }
+        let b4 ← Heard.restarts heard
+        let b5 ←
+          _root_.Counted.lift (core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 
+            n.link link)
+        let (changed, confirmed) ←
+          if (b4 || b5) || (confirms && (¬ n.confirmed))
+          then _root_.Counted.C.pure (now, confirms)
+          else _root_.Counted.C.pure (n.changed, n.confirmed)
+        let s2 :=
+          index_mut_back
+            { n with link, «until», updated := now, changed, confirmed }
         let t := as_mut_back s2
         let self1 ←
           Link.remember_neighbour memoryMemoryInst
@@ -124,6 +135,8 @@ def Link.merge
                   link,
                   «until»,
                   updated := now,
+                  changed := now,
+                  confirmed := confirms,
                   sent := 0#u8,
                   want := Want.No,
                   asked,
@@ -145,12 +158,15 @@ theorem Link.merge.up
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (address : Std.U32) (link : Array Std.U8 6#usize)
-  (now : Std.U64) (insert : Insert) (announced : Announced)  :
-    Up (fictionet_layer_link.Link.merge memoryMemoryInst self address link now insert announced) (Link.merge memoryMemoryInst self address link now insert announced) := by
+  (now : Std.U64) (insert : Insert) (heard : Heard)  :
+    Up (fictionet_layer_link.Link.merge memoryMemoryInst self address link now insert heard) (Link.merge memoryMemoryInst self address link now insert heard) := by
   have := @fictionet_layer_link.Counted.Link.arp_group4.up
+  have := @fictionet_layer_link.Counted.Heard.confirms.up
   have := @fictionet_layer_link.Counted.Link.neighbours_len.up
   have := @fictionet_layer_link.Counted.Link.place_of.up
   have := @fictionet_layer_link.Counted.Link.held.up
+  have := @fictionet_layer_link.Counted.Heard.claims.up
+  have := @fictionet_layer_link.Counted.Heard.restarts.up
   have := @fictionet_layer_link.Counted.Link.remember_neighbour.up
   have := @fictionet_layer_link.Counted.Link.forget_failure.up
   have := @fictionet_layer_link.Counted.Link.place_to_add.up
@@ -168,12 +184,15 @@ theorem Link.merge.down
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (address : Std.U32) (link : Array Std.U8 6#usize)
-  (now : Std.U64) (insert : Insert) (announced : Announced)  :
-    Down (fictionet_layer_link.Link.merge memoryMemoryInst self address link now insert announced) (Link.merge memoryMemoryInst self address link now insert announced) := by
+  (now : Std.U64) (insert : Insert) (heard : Heard)  :
+    Down (fictionet_layer_link.Link.merge memoryMemoryInst self address link now insert heard) (Link.merge memoryMemoryInst self address link now insert heard) := by
   have := @fictionet_layer_link.Counted.Link.arp_group4.down
+  have := @fictionet_layer_link.Counted.Heard.confirms.down
   have := @fictionet_layer_link.Counted.Link.neighbours_len.down
   have := @fictionet_layer_link.Counted.Link.place_of.down
   have := @fictionet_layer_link.Counted.Link.held.down
+  have := @fictionet_layer_link.Counted.Heard.claims.down
+  have := @fictionet_layer_link.Counted.Heard.restarts.down
   have := @fictionet_layer_link.Counted.Link.remember_neighbour.down
   have := @fictionet_layer_link.Counted.Link.forget_failure.down
   have := @fictionet_layer_link.Counted.Link.place_to_add.down
@@ -191,8 +210,8 @@ theorem Link.merge.erase
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (address : Std.U32) (link : Array Std.U8 6#usize)
-  (now : Std.U64) (insert : Insert) (announced : Announced)  :
-    Erases (fictionet_layer_link.Link.merge memoryMemoryInst self address link now insert announced) (Link.merge memoryMemoryInst self address link now insert announced) :=
-  Erases.of (Link.merge.up memoryMemoryInst self address link now insert announced) (Link.merge.down memoryMemoryInst self address link now insert announced)
+  (now : Std.U64) (insert : Insert) (heard : Heard)  :
+    Erases (fictionet_layer_link.Link.merge memoryMemoryInst self address link now insert heard) (Link.merge memoryMemoryInst self address link now insert heard) :=
+  Erases.of (Link.merge.up memoryMemoryInst self address link now insert heard) (Link.merge.down memoryMemoryInst self address link now insert heard)
 
 end fictionet_layer_link.Counted

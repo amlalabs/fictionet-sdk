@@ -12,9 +12,9 @@ public import FictionetLayerLink.Groups.be32
 public import FictionetLayerLink.Groups.six
 public import FictionetLayerLink.Groups.Link_arp_group4
 public import FictionetLayerLink.Groups.Link_ours_loop
-public import FictionetLayerLink.Groups.Announced
 public import FictionetLayerLink.Groups.Insert
 public import FictionetLayerLink.Groups.Link_merge
+public import FictionetLayerLink.Groups.arp_heard
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -84,15 +84,19 @@ def Link.arp
             if b3
             then ok self
             else
-              let announced ←
-                if sender = target
-                then ok Announced.Yes
-                else ok Announced.No
+              let operation ←
+                fictionet_pz.byteorder.U16.get decoded.header.operation
+              let for_us ← Link.ours memoryMemoryInst self target
+              let a1 ← six p decoded.target_hardware.start
+              let same_link ←
+                core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 a1
+                  sender_link
+              let heard ←
+                arp_heard operation for_us (sender = target) same_link
               let (merged, self1) ←
                 Link.merge memoryMemoryInst self sender sender_link now
-                  Insert.No announced
-              let b4 ← Link.ours memoryMemoryInst self1 target
-              if b4
+                  Insert.No heard
+              if for_us
               then
                 let self2 ←
                   if merged
@@ -101,11 +105,9 @@ def Link.arp
                     do
                     let (_, self3) ←
                       Link.merge memoryMemoryInst self1 sender sender_link now
-                        Insert.Peer announced
+                        Insert.Peer heard
                     ok self3
-                let i4 ←
-                  fictionet_pz.byteorder.U16.get decoded.header.operation
-                if i4 = 1#u16
+                if operation = 1#u16
                 then
                   let (_, self3) ←
                     Link.owe memoryMemoryInst self2 (Owed.Arp

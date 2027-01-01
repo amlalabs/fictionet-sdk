@@ -82,7 +82,7 @@ pub const NEIGHBOURS: usize = 8;
 /// minute" (RFC 1122 section 2.3.2.1). [`Link::keep_ms`] sets it.
 pub const KEEP_MS: u64 = 60_000;
 /// How long a held neighbour's link address is kept from being replaced by
-/// another after its last update, in milliseconds (Linux
+/// another after its last change, in milliseconds (Linux
 /// `neigh/default/locktime`, one second).
 pub const LOCK_MS: u64 = 1_000;
 /// The least time between two ARP requests for one address (RFC 1122
@@ -220,9 +220,14 @@ pub struct Neighbour {
     pub link: [u8; 6],
     /// When the resolved address expires.
     pub until: u64,
-    /// When the link address was last learned or updated: the start of
-    /// its one-second lock ([`LOCK_MS`]).
+    /// When the link address was last learned or heard again: its timeout
+    /// runs from then.
     pub updated: u64,
+    /// When the link address last changed or was first confirmed: the start
+    /// of its one-second lock ([`LOCK_MS`]).
+    pub changed: u64,
+    /// Whether a reply to this host gave the link address.
+    pub confirmed: bool,
     /// Requests already made in this round of resolution.
     pub sent: u8,
     /// Whether an ARP request is to go for the address.
@@ -471,6 +476,8 @@ pub const NO_NEIGHBOUR: Neighbour = Neighbour {
     link: [0; 6],
     until: 0,
     updated: 0,
+    changed: 0,
+    confirmed: false,
     sent: 0,
     want: Want::No,
     asked: When::Never,
@@ -1240,16 +1247,16 @@ impl<M: Memory> Link<M> {
         link: [u8; 6],
         now: u64,
         insert: Insert,
-        announced: Announced,
+        heard: Heard,
     ) -> bool {
-        self.merge(address, link, call_time(now), insert, announced)
+        self.merge(address, link, call_time(now), insert, heard)
     }
 
     /// RFC 826's merge at `now`: when `address` is held, its link address
     /// becomes `link` and its timeout restarts (RFC 1122 section 2.3.2.1),
-    /// unless it was updated less than [`LOCK_MS`] ago and `link` is
-    /// another, from a packet that is not an announcement (call 7,
-    /// rfc/link DEVIATIONS.md); otherwise, when `insert`, the hold after a
+    /// unless `link` is another and the held one changed, or was first
+    /// confirmed, less than [`LOCK_MS`] ago, and `heard` is not a claim (call
+    /// 7, rfc/link DEVIATIONS.md); otherwise, when `insert`, the hold after a
     /// failed lookup of `address` ends, and the triplet is added, in the
     /// address's own place, a free one, for a pair this host is taught that
     /// of a lookup not asked yet ([`Link::place_to_teach`]), or a peer's
@@ -1262,29 +1269,38 @@ impl<M: Memory> Link<M> {
         link: [u8; 6],
         now: u64,
         insert: Insert,
-        announced: Announced,
+        heard: Heard,
     ) -> bool {
         if self.arp_group4(address) {
             return false;
         }
         let until = now.saturating_add(self.keep_ms);
+        let confirms = heard.confirms();
         let count = self.neighbours_len();
         let mut at = self.place_of(address);
         if self.held(at, now) {
             let held = self.neighbours.as_ref()[at];
-            // Within a second of its last update a held link address is not
-            // replaced by another, except by an announcement (Linux
-            // `arp_process`: locktime and `is_garp`).
-            if matches!(announced, Announced::No)
-                & (held.link != link)
-                & (now < held.updated.saturating_add(LOCK_MS))
+            // Within a second of its last change a held link address is not
+            // replaced by another, except by a claim (Linux `arp_process`:
+            // locktime, `is_garp` and `neigh_event_ns`).
+            if !heard.claims() & (held.link != link) & (now < held.changed.saturating_add(LOCK_MS))
             {
                 return true;
             }
             let n = &mut self.neighbours.as_mut()[at];
+            // A packet that changes nothing does not start the second again
+            // (Linux `__neigh_update`).
+            let starts = heard.restarts() | (n.link != link);
+            let (changed, confirmed) = if starts | (confirms & !n.confirmed) {
+                (now, confirms)
+            } else {
+                (n.changed, n.confirmed)
+            };
             n.link = link;
             n.until = until;
             n.updated = now;
+            n.changed = changed;
+            n.confirmed = confirmed;
             self.remember_neighbour(at);
             return true;
         }
@@ -1317,6 +1333,8 @@ impl<M: Memory> Link<M> {
             link,
             until,
             updated: now,
+            changed: now,
+            confirmed: confirms,
             sent: 0,
             want: Want::No,
             asked,
@@ -1413,19 +1431,18 @@ impl<M: Memory> Link<M> {
         if self.arp_group4(sender) || self.arp_group4(target) {
             return;
         }
-        let announced = if sender == target {
-            Announced::Yes
-        } else {
-            Announced::No
-        };
-        let merged = self.merge(sender, sender_link, now, Insert::No, announced);
-        if !self.ours(target) {
+        let operation = decoded.header.operation.get();
+        let for_us = self.ours(target);
+        let same_link = six(p, decoded.target_hardware.start) == sender_link;
+        let heard = arp_heard(operation, for_us, sender == target, same_link);
+        let merged = self.merge(sender, sender_link, now, Insert::No, heard);
+        if !for_us {
             return;
         }
         if !merged {
-            let _ = self.merge(sender, sender_link, now, Insert::Peer, announced);
+            let _ = self.merge(sender, sender_link, now, Insert::Peer, heard);
         }
-        if decoded.header.operation.get() == 1 {
+        if operation == 1 {
             let _ = self.owe(Owed::Arp(ArpOut {
                 operation: 2,
                 target_link: sender_link,
@@ -2374,17 +2391,57 @@ pub enum Insert {
     Yes,
 }
 
-/// Whether the ARP packet `learn` merges is an announcement (a gratuitous
-/// ARP, RFC 5227 section 2.3).
-///
-/// An announcement's sender and target protocol addresses are equal. It
-/// replaces a held link address within [`LOCK_MS`].
+/// What gives the pair [`Link::learn`] merges: how soon it replaces a held
+/// link address ([`LOCK_MS`]), and whether it confirms one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Announced {
-    /// Not an announcement.
-    No,
-    /// An announcement.
-    Yes,
+pub enum Heard {
+    /// The program. Its pair waits out the lock, is a confirmed one, and
+    /// starts the second again each time.
+    Told,
+    /// A reply to this host. It waits out the lock and confirms the pair.
+    Answer,
+    /// An announcement (a gratuitous ARP, RFC 5227 section 2.3), or a request
+    /// for this host. It replaces a held link address at once.
+    Claim,
+    /// Any other packet. It waits out the lock.
+    Aside,
+}
+
+impl Heard {
+    /// Whether it confirms the pair.
+    const fn confirms(self) -> bool {
+        matches!(self, Self::Told | Self::Answer)
+    }
+
+    /// Whether it replaces a held link address at once.
+    const fn claims(self) -> bool {
+        matches!(self, Self::Claim)
+    }
+
+    /// Whether it starts the second again each time.
+    const fn restarts(self) -> bool {
+        matches!(self, Self::Told)
+    }
+}
+
+/// What an ARP packet is to this host: its operation, whether its target
+/// protocol address is this host's, and whether its sender and target have
+/// the same protocol address and the same link address (Linux `arp_process`
+/// and `arp_is_garp`).
+const fn arp_heard(operation: u16, for_us: bool, same_address: bool, same_link: bool) -> Heard {
+    if same_address {
+        if (operation != 2) | same_link {
+            Heard::Claim
+        } else {
+            Heard::Aside
+        }
+    } else if for_us & (operation == 1) {
+        Heard::Claim
+    } else if for_us & (operation == 2) {
+        Heard::Answer
+    } else {
+        Heard::Aside
+    }
 }
 
 /// Shifts the elements after `at`, up to `len`, down by one.

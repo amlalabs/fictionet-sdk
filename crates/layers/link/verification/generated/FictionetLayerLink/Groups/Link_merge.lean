@@ -14,8 +14,11 @@ public import FictionetLayerLink.Groups.Link_place_of_loop0
 public import FictionetLayerLink.Groups.Link_held
 public import FictionetLayerLink.Groups.Link_place_to_teach
 public import FictionetLayerLink.Groups.Link_place_to_add
-public import FictionetLayerLink.Groups.Announced
+public import FictionetLayerLink.Groups.Heard
 public import FictionetLayerLink.Groups.Insert
+public import FictionetLayerLink.Groups.Heard_restarts
+public import FictionetLayerLink.Groups.Heard_claims
+public import FictionetLayerLink.Groups.Heard_confirms
 public import FictionetLayerLink.Groups.Link_forget_failure_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -46,7 +49,7 @@ def Link.merge
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (address : Std.U32) (link : Array Std.U8 6#usize)
-  (now : Std.U64) (insert : Insert) (announced : Announced) :
+  (now : Std.U64) (insert : Insert) (heard : Heard) :
   Result (Bool × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp))
@@ -56,6 +59,7 @@ def Link.merge
   then ok (false, self)
   else
     let «until» ← lift (core.num.U64.saturating_add now self.keep_ms)
+    let confirms ← Heard.confirms heard
     let count ← Link.neighbours_len memoryMemoryInst self
     let «at» ← Link.place_of memoryMemoryInst self address
     let b1 ← Link.held memoryMemoryInst self «at» now
@@ -65,22 +69,29 @@ def Link.merge
         memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
           self.neighbours
       let held ← Slice.index_usize s «at»
-      let b2 ←
-        match announced with
-        | Announced.No => ok true
-        | Announced.Yes => ok false
+      let b2 ← Heard.claims heard
       let b3 ←
         core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 held.link
           link
-      let i ← lift (core.num.U64.saturating_add held.updated LOCK_MS)
-      if (b2 && b3) && (now < i)
+      let i ← lift (core.num.U64.saturating_add held.changed LOCK_MS)
+      if ((¬ b2) && b3) && (now < i)
       then ok (true, self)
       else
         let (s1, as_mut_back) ←
           memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
             self.neighbours
         let (n, index_mut_back) ← Slice.index_mut_usize s1 «at»
-        let s2 := index_mut_back { n with link, «until», updated := now }
+        let b4 ← Heard.restarts heard
+        let b5 ←
+          core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 
+            n.link link
+        let (changed, confirmed) ←
+          if (b4 || b5) || (confirms && (¬ n.confirmed))
+          then ok (now, confirms)
+          else ok (n.changed, n.confirmed)
+        let s2 :=
+          index_mut_back
+            { n with link, «until», updated := now, changed, confirmed }
         let t := as_mut_back s2
         let self1 ←
           Link.remember_neighbour memoryMemoryInst
@@ -137,6 +148,8 @@ def Link.merge
                   link,
                   «until»,
                   updated := now,
+                  changed := now,
+                  confirmed := confirms,
                   sent := 0#u8,
                   want := Want.No,
                   asked,

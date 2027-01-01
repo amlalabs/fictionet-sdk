@@ -27,7 +27,7 @@ use fictionet_interface_packets::{Address4Request, AddressRequest, Frame};
 use crate::nd::{DELAY_FIRST_PROBE_TIME_MS, Neighbour6, OwnState, Reach, Solicit};
 use crate::tests::instant::{ME4, ME6, OURS, Rng, frame, peer_mac, peer6};
 use crate::tests::suite::{icmp6, link_sources};
-use crate::{ARP_ATTEMPTS, Announced, Config, Insert, Kept, Link, Medium, OwnedLink, RETRY_MS};
+use crate::{ARP_ATTEMPTS, Config, Heard, Insert, Kept, Link, Medium, OwnedLink, RETRY_MS};
 
 pub(super) fn notices_left(l: &Link<OwnedLink<Global>>) -> usize {
     let pending_router = l.upward_notices != 0
@@ -198,7 +198,7 @@ fn configure(l: &mut Link<OwnedLink<Global>>, now: u64, rng: &mut Rng, seen: &mu
         }
         5 => {
             let clock = l.now;
-            l.learn(address4, peer_mac(k), clock, Insert::Yes, Announced::No);
+            l.learn(address4, peer_mac(k), clock, Insert::Yes, Heard::Told);
         }
         6 => l.request(now, AddressRequest::Withdraw(ME6)),
         _ => l.request(

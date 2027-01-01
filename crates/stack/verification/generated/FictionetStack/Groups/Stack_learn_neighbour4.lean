@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerLink.Groups.Announced
+public import FictionetLayerLink.Groups.Heard
 public import FictionetLayerLink.Groups.Insert
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_learn
@@ -61,7 +61,7 @@ def Stack.learn_neighbour4
   let (_, l) ←
     fictionet_layer_link.Link.learn fictionet_layer_linkmemoryMemoryInst
       self.link address link self.last_now fictionet_layer_link.Insert.Yes
-      fictionet_layer_link.Announced.No
+      fictionet_layer_link.Heard.Told
   let self1 ←
     Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst
       fictionet_layer_ipmemoryMemoryInst { self with link := l }
