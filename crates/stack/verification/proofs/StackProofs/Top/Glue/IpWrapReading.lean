@@ -32,12 +32,6 @@ theorem ip_wrap_clock_le {bound : Nat} (run : (ipLayer im).wrap ip now send out 
   rw [clock, Machines.callNow_val]
   omega
 
-/-- A wrap from an IPv4 source leaves the IPv6 hop last chosen. -/
-theorem ip_wrap4_keeps_last6 {source : Array U8 4#usize} (from4 : send.source = .V4 source)
-    (run : (ipLayer im).wrap ip now send out = ok (next, out')) :
-    next.host.last6 = ip.host.last6 ∧ next.host.last6_until = ip.host.last6_until :=
-  Prod.mk.inj ((ip_wrap_reads run).lastHop6 source from4)
-
 /-- A wrap leaves whether an IPv4 address is being acquired. -/
 theorem ip_wrap_preserves_acquiring4 (run : (ipLayer im).wrap ip now send out = ok (next, out')) :
     next.host.acquiring4 = ip.host.acquiring4 := by
@@ -47,7 +41,6 @@ theorem ip_wrap_preserves_acquiring4 (run : (ipLayer im).wrap ip now send out = 
   cases next.host.acquiring4 <;> cases ip.host.acquiring4 <;> simp
 
 #print axioms ip_wrap_clock_le
-#print axioms ip_wrap4_keeps_last6
 #print axioms ip_wrap_preserves_acquiring4
 
 end StackGlue.Poll

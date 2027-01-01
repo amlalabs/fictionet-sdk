@@ -7,7 +7,6 @@ import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollIpIdle
 import StackProofs.Top.Glue.PollNativeUnifiedIpOrigin
 import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 import StackProofs.Top.Glue.PollNativeErrorsCounted4

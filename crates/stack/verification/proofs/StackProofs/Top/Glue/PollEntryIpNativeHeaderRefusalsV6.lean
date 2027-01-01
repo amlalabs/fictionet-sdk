@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsAux
 import IpLayer.Top.Routed.PathsHop
 import StackProofs.Top.Glue.PollAnyIpSend6Event
 

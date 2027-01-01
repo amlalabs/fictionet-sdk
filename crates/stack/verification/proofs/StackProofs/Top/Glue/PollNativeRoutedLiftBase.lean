@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollNativeStaticRoutes6Clean
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
 import StackProofs.Lemmas.IpLessons
-import StackProofs.Top.Glue.PollStaticRouteCacheIsolation
+import StackProofs.Top.Glue.PollEntryIpConfiguredState
 import StackProofs.Top.Glue.PollEntryIpTimeoutRuns
 import IpLayer.Top.Runs.EndOwes4
 import IpLayer.Top.Runs.OwnClock

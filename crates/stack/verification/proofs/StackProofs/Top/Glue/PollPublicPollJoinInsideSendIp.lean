@@ -1,7 +1,6 @@
 import StackProofs.Effect.Tx.TxIpHeader
 import StackProofs.Top.Glue.InsideSettled
-import StackProofs.Top.Glue.PollNativeSendInside4
-import StackProofs.Top.Glue.PollNativeSendInside6
+import StackProofs.Top.Glue.PollNativeSendInside
 import StackProofs.Top.Glue.PollPublicPollJoinGave
 import StackProofs.Top.Glue.PollPublicPollJoinInsideIp
 
@@ -137,9 +136,8 @@ theorem publicIp_crosses_inside (within : callNow T = T) {s : stackOn! p.link p.
       ∃ host packet, Host.wrap_inside (ipMem p.ip) s.ip.host T rq room = ok (host, packet) ∧ packet.length = room.length ∧
         packet.val.drop hd.len.val = room.val.drop hd.len.val ∧
           CrossesInside (but := fun b => st.ToSelf m.base.ipCfg T.val (aimOf b)) .. := by
-    cases to_ : rq.destination with
-    | V4 => exact atSt.crosses_inside4 (quiet.mono (·.mono fun _ => trivial)) nofun within ready to_ header self not4 (fun _ => id) length
-    | V6 => exact atSt.crosses_inside6 (quiet.mono (·.mono fun _ => trivial)) nofun within ready to_ header self not6 (fun _ => id) length
+    exact atSt.crosses_inside (quiet.mono (·.mono fun _ => trivial)) nofun within ready header (ipAddrOf_eq _ ▸ self) not4 not6
+      (fun _ => id) length
   have clock : m.ipClockRules.clock (m.ipLog ++ l) T = T.val := by
     rw [Rfc.clock, time, ← atSt.now_eq]; exact Nat.max_eq_left (ready.ceiling.trans_eq time)
   have aims {b} := (atSt.same_self record table (t := T.val) (address := aimOf b)).mpr

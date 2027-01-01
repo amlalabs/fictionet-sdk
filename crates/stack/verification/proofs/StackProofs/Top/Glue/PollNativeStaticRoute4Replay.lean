@@ -1,7 +1,10 @@
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtu
-import StackProofs.Top.Glue.PollStaticRouteCacheIsolation
+import StackProofs.Top.Glue.PollEntryIpConfiguredState
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedSpec
+import IpLayer.Lemmas.SpecFields.StepSend
 import IpLayer.Lemmas.Host.StaticRouteSelection
-import StackProofs.Top.Glue.PollAnyIpSender4First
+import StackProofs.Top.Glue.PollAnyIpSender4Native
+import StackProofs.Top.Glue.PollNativeRoutedRedirectInv
 import IpLayer.Top.Routed.PathsHop
 
 open Aeneas Aeneas.Std Result

@@ -137,33 +137,6 @@ theorem earliest_expiry6_readback (table : Slice routes.Route6) (len : Usize) (n
       change table.val.take table.val.length = _
       rw [List.take_length, List.take_of_length_le takeAll])
 
-/-- Before the deadline every installed IPv6 row has the same expiry
-status. Thus a cached longest-prefix choice remains an RFC choice
-while the installed rows and connected configuration are unchanged. -/
-theorem longestPrefixRoute6_before_deadline
-    (rows : List routes.Route6) (dst : U128) (now later deadline : U64)
-    (monotone : now.val ≤ later.val) (valid : later.val < deadline.val)
-    (safe : ∀ row ∈ rows, now.val < row.expires_at.val → deadline.val ≤ row.expires_at.val)
-    (gateway : Option (BitVec 128))
-    (choice : LongestPrefixRoute6 (rows.map fun row =>
-      ⟨row.«prefix».bv, row.prefix_len.val, row.gateway.bv, row.expires_at.val⟩) dst.bv now.val gateway) :
-    LongestPrefixRoute6 (rows.map fun row =>
-      ⟨row.«prefix».bv, row.prefix_len.val, row.gateway.bv, row.expires_at.val⟩) dst.bv later.val gateway := by
-  have same (r : StaticRoute6) (member : r ∈ rows.map (fun row =>
-      ⟨row.«prefix».bv, row.prefix_len.val, row.gateway.bv, row.expires_at.val⟩)) :
-      routeMatches6 now.val dst.bv r ↔ routeMatches6 later.val dst.bv r := by
-    obtain ⟨row, listed, rfl⟩ := List.mem_map.mp member
-    unfold routeMatches6
-    exact and_congr
-      ⟨fun future => Nat.lt_of_lt_of_le valid (safe row listed future), Nat.lt_of_le_of_lt monotone⟩ Iff.rfl
-  cases gateway with
-  | none =>
-    exact fun r member new => choice r member ((same r member).mpr new)
-  | some gateway =>
-    obtain ⟨r, member, matched, value, best⟩ := choice
-    exact ⟨r, member, (same r member).mp matched, value, fun r' member' new =>
-      best r' member' ((same r' member').mpr new)⟩
-
 /-- A static IPv6 cache entry is refreshed on either address change or
 when the installed table's expiry deadline is reached. -/
 def refreshStaticRoute6 (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (src dst : U128) : Prop :=
@@ -231,7 +204,6 @@ theorem wrap6_static_route_cache_eq
 #print axioms set_now_route_cache_eq
 #print axioms earliest_expiry6_readback
 #print axioms wrap6_static_route_cache_eq
-#print axioms longestPrefixRoute6_before_deadline
 
 end IpLayerHost
 

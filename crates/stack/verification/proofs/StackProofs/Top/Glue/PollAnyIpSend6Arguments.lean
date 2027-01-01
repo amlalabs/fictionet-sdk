@@ -24,16 +24,6 @@ structure SendArguments6 (c : Config) (e6 : Addresses6) (r6 : List routes.Route6
     (rq : IpSend U32 Unit) (sa da : Std.Array U8 16#usize) : Prop extends IpLayerTop.Arguments6 c.loopback rq sa da where
   from_ : SendSource6 c e6 r6 clock rq (core.num.U128.from_be_bytes sa)
 
-/-- A hop for an IPv6 send says the checks passed, from an address held or only taken in. -/
-theorem IpNativeEvolvedInv.sendArguments6 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    {da : Std.Array U8 16#usize} (destination : rq.destination = .V6 da) {hop : Option addresses.Address}
-    (route : Host.route6_for (ipMem im) s.host rq (core.num.U128.from_be_bytes da) = ok (.Ok hop)) :
-    ∃ sa, SendArguments6 c e6 r6 s.host.now rq sa da := by
-  obtain ⟨sa, args, from_ | ⟨set, next, stored⟩⟩ := inv.sender_reads.1.route6_arguments destination route <;> rw [inv.cfgEq] at args
-  · exact ⟨sa, { args with from_ := inv.sendSource6 destination from_ }⟩
-  · exact ⟨sa, { args with from_ := .inr ⟨fun zero => set (UScalar.eq_of_val_eq (by rw [zero]; rfl)),
-      .inl (by simpa [beq_iff_eq] using (inv.routeCache.last6_valid _ _ next stored).1)⟩ }⟩
-
 namespace SendArguments6
 
 variable {sa da : Std.Array U8 16#usize} (args : SendArguments6 c e6 r6 clock rq sa da)
@@ -74,7 +64,6 @@ theorem key (pay : List UInt8) : sendKey (sendOf rq pay) =
 
 end SendArguments6
 
-#print axioms IpNativeEvolvedInv.sendArguments6
 #print axioms SendArguments6.write
 #print axioms SendArguments6.packet
 

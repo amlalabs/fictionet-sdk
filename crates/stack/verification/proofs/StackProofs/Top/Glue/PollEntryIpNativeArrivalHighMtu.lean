@@ -37,7 +37,6 @@ import IpLayer.Lemmas.SpecFields.StepArrive
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import IpLayer.Top.Join.RoomMade
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
 
 /-! The MTU that a host on record was configured with, and when it has no IPv4 route. -/

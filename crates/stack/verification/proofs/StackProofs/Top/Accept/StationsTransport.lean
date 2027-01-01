@@ -1,5 +1,6 @@
+import StackProofs.Top.Glue.PollNativeRoutedLiftWrap4HeaderReplay
 import StackProofs.Top.Accept.StationsNextHop
-import StackProofs.Top.Glue.PollNativeTransportRouteReceipt
+import StackProofs.Top.Glue.PollNativeTransportRouteHistory
 
 /-! # The hop of a TCP segment or a UDP datagram
 

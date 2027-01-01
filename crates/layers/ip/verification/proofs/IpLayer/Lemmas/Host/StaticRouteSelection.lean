@@ -394,54 +394,7 @@ theorem next_hop4_for_at_total
     readAddresses addressBound readTable src dst tos now ours
   exact (ok_of_spec spec).imp fun _ found => found.1
 
-/-- The native table scan supplies the exact gateway used by the next-hop
-selection, including its order among equal-length prefixes. -/
-theorem next_hop4_for_at_static_lookup_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (addresses : Slice Cidr4) (table : Slice routes.Route4)
-    (readAddresses : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok addresses)
-    (addressBound : h.v4_len.val ≤ addresses.length)
-    (readTable : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table)
-    (src dst : U32) (tos : U8) (now : U64) (own : OwnSource4 mem h src) :
-    ∃ staticGateway : Option U32,
-      routes.lookup4 table h.routes4_len h.default4 dst now = ok staticGateway ∧
-      LongestPrefixRoute4
-        ((table.val.take h.routes4_len.val).map fun r =>
-          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
-        dst.bv now.val (staticGateway.map UScalar.bv) ∧
-      Host.next_hop4_for_at mem h src dst tos now ⦃ r =>
-        r = hop4Routed h.config (addresses.val.take h.v4_len.val) h.redirect4_router
-          (redirOf h) staticGateway src dst tos ⦄ := by
-  obtain ⟨staticGateway, lookup, longest, route⟩ := route4_at_static mem h readAddresses addressBound readTable dst now
-  exact ⟨staticGateway, lookup, longest,
-    next_hop4_for_at_own mem h readAddresses addressBound src dst tos now own route⟩
-
-/-- Selection uses the RFC longest-prefix result at the native clock,
-including its expiration check. A matching Redirect outranks the router in whose place it stands. -/
-theorem next_hop4_for_at_static_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (addresses : Slice Cidr4) (table : Slice routes.Route4)
-    (readAddresses : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok addresses)
-    (addressBound : h.v4_len.val ≤ addresses.length)
-    (readTable : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref h.routes4 = ok table)
-    (src dst : U32) (tos : U8) (now : U64) (own : OwnSource4 mem h src) :
-    ∃ staticGateway : Option U32,
-      LongestPrefixRoute4
-        ((table.val.take h.routes4_len.val).map fun r =>
-          ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
-        dst.bv now.val (staticGateway.map UScalar.bv) ∧
-      Host.next_hop4_for_at mem h src dst tos now ⦃ r =>
-        r = hop4Routed h.config (addresses.val.take h.v4_len.val) h.redirect4_router
-          (redirOf h) staticGateway src dst tos ⦄ := by
-  obtain ⟨gateway, _, longest, spec⟩ := next_hop4_for_at_static_lookup_spec mem h addresses table
-    readAddresses addressBound readTable src dst tos now own
-  exact ⟨gateway, longest, spec⟩
-
 #print axioms next_hop4_for_at_static_taken_spec
-#print axioms next_hop4_for_at_static_lookup_spec
-#print axioms next_hop4_for_at_static_spec
 
 /-- The loop over the addresses with the router `selected` of a static route, if there is one, is the one of a host
 whose default router it is. -/

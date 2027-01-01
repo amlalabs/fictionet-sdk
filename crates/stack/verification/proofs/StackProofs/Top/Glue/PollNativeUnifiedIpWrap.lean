@@ -1,7 +1,7 @@
 import IpLayer.Top.HeaderReady
 import IpLayer.Top.Inside.SameHost
 import IpLayer.Top.Runs.SentTwice
-import StackProofs.Top.Glue.PollIpCallWrap
+import IpLayer.Top.Settings.Wrap
 import StackProofs.Top.Glue.PollIpCallsLog
 import StackProofs.Top.Glue.PollPublicPollJoinIpLog
 
@@ -24,15 +24,15 @@ variable {im : IpMemory} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g
   {ctor : Whole.State → Prop} {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {rq : IpSend U32 Unit}
 
 /-- The two events that IP's record gets when IP wraps `payload` for the request `rq` and has `written`: the send, by the
-header that IP gives for it, with the source as the host counts it, and the age of that moment. -/
+header that IP gives for it, from an address of the host or one it takes in, and the age of that moment. -/
 def NativeTransportEvents
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
     (rq : IpSend U32 Unit) (payload written : List U8) (es : List IpNativeRoutedEv) : Prop :=
-  ∃ c e4 e6 r4 r6 st after hd event now k4 k6,
+  ∃ c e4 e6 r4 r6 st after hd at_ event now k4 k6,
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st ∧
     Host.header_for (ipMem im) s.host rq = ok (.Now hd) ∧
-    WroteEvent c₀ st (redirOf s.host) (senderOf c e4 e6 r4 r6 s.host.now rq) now (sendOf rq (wire payload))
+    at_.val = st.q.aged ∧ WroteEvent c₀ st (redirOf s.host) (st.takenFrom c₀ at_ rq) now (sendOf rq (wire payload))
       ⟨addrOf hd.requested.next_hop, wire written, hd.requested.tos.val⟩ event ∧
     IpNativeRoutedStep c₀ st event after ∧ es = [event, .evolved (.normal (.age now k4 k6))]
 
@@ -40,7 +40,7 @@ def NativeTransportEvents
 theorem NativeTransportEvents.quiet {apart : Prop} {payload written : List U8} {es : List IpNativeRoutedEv}
     (sends : NativeTransportEvents c₀ e4₀ g4 g6 six₀ ctor s l h rq payload written es) :
     (∀ e ∈ es, IpEvQuiet apart e) ∧ es.any StackAccept.insideOnly = false ∧ ipOffTurn es = [] := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, -, -, event, -, rfl⟩ := sends
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, -, -, -, event, -, rfl⟩ := sends
   cases event <;> exact ⟨by simp [IpEvQuiet, IpNativeRoutedEv.refusedInside, StackAccept.insideOnly], rfl, rfl⟩
 
 private theorem runs_none {S E : Type} {st last : S} {step : S → E → S → Prop} (run : Machines.Rfc.Runs (· = st) step [] last) :
@@ -64,9 +64,8 @@ theorem IpNativeUnifiedRel.wraps (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six�
   intro r
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
   obtain ⟨_, k, here, counted⟩ := atSt.calls
-  obtain ⟨s', out', ev, keep4, keep6, q, _, _, run, length, payload, same, wrote, steps, after, aged, -, -, reasm, -⟩ :=
+  obtain ⟨s', out', at_, ev, keep4, keep6, q, _, run, length, payload, then_, wrote, steps, after, aged, -, -, reasm, -⟩ :=
     here.wrap (header_ready.mpr ⟨header, rfl⟩) now size
-  obtain rfl := UScalar.eq_of_val_eq (same.trans here.aged)
   obtain ⟨mid, start, second⟩ := SentTwice.runs_last (log := [ev]) steps.runs
   obtain ⟨_, none_, first⟩ := SentTwice.runs_last (log := []) start
   obtain rfl := runs_none none_
@@ -94,7 +93,7 @@ theorem IpNativeUnifiedRel.wraps (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six�
       (by cases wrote <;> rfl))
     (atSt.passed.append (by simp)) (by cases wrote <;> rfl) (by cases wrote <;> rfl)
     (loopback := runs_same_loopback steps.runs (by cases wrote <;> rfl))
-  exact ⟨s', out', _, run, ⟨c, e4, e6, r4, r6, st, _, hd, ev, _, keep4, keep6, atSt, header, wrote, first, rfl⟩,
+  exact ⟨s', out', _, run, ⟨c, e4, e6, r4, r6, st, _, hd, at_, ev, _, keep4, keep6, atSt, header, then_, wrote, first, rfl⟩,
     length, payload, ⟨_, _, _, _, _, _, reached⟩, ipOwnClock_at timed, fun _ => atSt.onTime_from reached timed reasm⟩
 
 #print axioms IpNativeUnifiedRel.wraps

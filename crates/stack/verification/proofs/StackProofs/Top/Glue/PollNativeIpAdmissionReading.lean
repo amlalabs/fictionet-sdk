@@ -30,13 +30,4 @@ def ipAdmissionView (host : StackDifftest.StackHost im) : IpAdmissionView where
   router4 := host.redirect4_router
   stored := host.now
 
-/-- The addresses the view has, by the host's own tables. -/
-theorem ipAdmissionView_addresses6 {host : StackDifftest.StackHost im} {e6 : Addresses6}
-    (held : host.v6.to_slice.val.take host.v6_len.val = e6.held)
-    (networks : e6.configured = configuredCidrs host.six)
-    (duplicates : e6.duplicates = duplicateCidrs host.six) : (ipAdmissionView host).addresses6 = e6 := by
-  cases e6
-  simp only [ipAdmissionView, Addresses6.mk.injEq]
-  exact ⟨by simpa only [Array.val_to_slice] using held, networks.symm, duplicates.symm⟩
-
 end StackGlue.Poll

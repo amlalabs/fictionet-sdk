@@ -48,20 +48,21 @@ structure Sends4 (c₀ : Config) (st : IpEvolvedState) (clock : U64) (rq : ficti
     Ipv4Built (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) selected none) address) 0 (sendOf rq payload) dg
       floorHeld ∧ dg.header.totalLength.toNat = 20 + payload.length
 
-/-- IP answers such a send by that hop. -/
-theorem RoutedAt.sends4 (at_ : RoutedAt mem c₀ h s st) (to_ : rq.destination = .V4 da) {answer}
-    (run : Host.header_for mem s.host rq = ok answer) (legal : answer ≠ .Never .Arguments) :
-    ∃ selected address hop, Sends4 c₀ st s.host.now rq selected address hop ∧ AnswersHop4 hop answer := by
-  obtain ⟨view, reads⟩ := IpReads.exists at_.inv.memLaws s
-  obtain ⟨sa, args, from_, answers⟩ := at_.inv.header_arguments4 reads to_ run legal
+/-- From the source `sa` the rules say of such a send what IP reads of its host. -/
+theorem RoutedAt.sends_at4 (at_ : RoutedAt mem c₀ h s st) (reads : IpReads mem s view) {sa da : Std.Array U8 4#usize}
+    (args : Arguments4 h.config.hop_limit rq sa da)
+    (from_ : SendsFrom4 view.toIpAdmissionView rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da)) :
+    Sends4 c₀ st s.host.now rq (selectRoute4 view.tried4 (core.num.U32.from_be_bytes da) s.host.now)
+      (view.takenFrom4 (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
+      (view.nextHop4 s.host.now (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da) rq.tos) := by
+  have to_ := args.destination
   obtain ⟨config, addresses, tried⟩ := at_.inv.reads4 reads
   have order := selectRoute4_ordered view.tried4 (core.num.U32.from_be_bytes da) s.host.now
   have to4 : addr4 (RfcFormIpReading.ipAddrOf rq.destination) = (core.num.U32.from_be_bytes da).bv := by
     rw [to_, RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, ← u32_from_be_bytes_wire, addr4_natBytes]
   rw [← config] at args
-  refine ⟨selectRoute4 view.tried4 (core.num.U32.from_be_bytes da) s.host.now, _, _,
-    ⟨at_.taking4 reads (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da), ?_, fun payload next => ?_,
-    fun floorHeld payload fits => ?_⟩, answers⟩
+  refine ⟨at_.taking4 reads (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da), ?_, fun payload next => ?_,
+    fun floorHeld payload fits => ?_⟩
   · rw [to4]
     exact longest4_set (first := st.default4) ((at_.routes4.trans tried.symm) ▸ order.toLongestPrefixRoute4)
   · have key : sendKey (sendOf rq payload) = ⟨false, natBytes 4 (core.num.U32.from_be_bytes sa).val,
@@ -80,5 +81,13 @@ theorem RoutedAt.sends4 (at_ : RoutedAt mem c₀ h s st) (to_ : rq.destination =
     have := args.built (addresses ▸ at_.inv.cfgOk.addrs4_ok) from_ h.addresses6 h.groups4 h.groups6 floorHeld payload fits
     rw [config, addresses] at this
     exact this
+
+/-- IP answers such a send by that hop. -/
+theorem RoutedAt.sends4 (at_ : RoutedAt mem c₀ h s st) (to_ : rq.destination = .V4 da) {answer}
+    (run : Host.header_for mem s.host rq = ok answer) (legal : answer ≠ .Never .Arguments) :
+    ∃ selected address hop, Sends4 c₀ st s.host.now rq selected address hop ∧ AnswersHop4 hop answer := by
+  obtain ⟨view, reads⟩ := IpReads.exists at_.inv.memLaws s
+  obtain ⟨sa, args, from_, answers⟩ := at_.inv.header_arguments4 reads to_ run legal
+  exact ⟨_, _, _, at_.sends_at4 reads args from_, answers⟩
 
 end IpLayerTop

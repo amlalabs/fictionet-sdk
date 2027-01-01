@@ -28,19 +28,6 @@ def SenderHop4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
     LongestPrefixRoute4 (staticRoutes4Of r4) dst.bv now.val (staticGateway.map UScalar.bv) ∧
     hop = senderHop4 c e4 r4 router redir now staticGateway src dst tos
 
-/-- A source the host does not only take in: the next hop is the configured one. -/
-theorem senderHop4_configured {router : U32} {redir : Option (U32 × U32 × U8 × U32)} {now : U64} {src dst : U32} {tos : U8}
-    {hop : Option U32} (no : takenSender4 c e4 r4 now src = false) :
-    SenderHop4 c e4 r4 router redir now src dst tos hop ↔ ConfiguredHop4 c e4 r4 router redir now src dst tos hop := by
-  unfold SenderHop4 ConfiguredHop4
-  simp only [senderHop4_of_no no]
-
-/-- Without static routes the next hop is the configured one. -/
-theorem senderHop4_empty {router : U32} {redir : Option (U32 × U32 × U8 × U32)} {now : U64} {src dst : U32} {tos : U8}
-    {hop : Option U32} (routed : redir = none ∨ staticOrDefault4 c e4 none = some router) :
-    SenderHop4 c e4 [] router redir now src dst tos hop ↔ hop = hop4For c e4 redir src dst tos :=
-  (senderHop4_configured takenSender4_nil).trans (configuredHop4_empty routed)
-
 /-- From an address held the next hop has no special case. -/
 theorem own_source4_of_any {host : StackDifftest.StackHost im}
     (addr4 : ∃ addresses,
@@ -133,42 +120,6 @@ theorem IpNativeEvolvedInv.sender_lookup4 (inv : IpNativeEvolvedInv c e4 e6 r4 r
         rw [far]; simp
   exact ⟨tableRun, ⟨_, selectRoute4_longest r4 dst s.host.now, rfl⟩, by rw [hopRun, same]⟩
 
-/-- With an IPv4 static route nothing is cached, so the header from an address only taken in
-takes the way of a held one. -/
-theorem IpNativeEvolvedInv.header_taken4 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {top : U32}
-    (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
-    (ttl : IpEffect.ttl4 s.host rq ≠ 0#u8)
-    (shift : core.num.U32.from_be_bytes sa >>> 24#i32 = ok top) (assigned : top ≠ 0#u32)
-    (is : takenSender4 c e4 r4 s.host.now (core.num.U32.from_be_bytes sa) = true)
-    {r : layer.Sending (Frame U32) SendRefusal}
-    (route : IpEffect.Route4 (ipMem im) s.host rq top (core.num.U32.from_be_bytes sa)
-      (core.num.U32.from_be_bytes da) r) :
-    Host.header_for (ipMem im) s.host rq = ok r := by
-  obtain ⟨takes, holds, takesRun, holdsRun, wideRun, holdsIs, same⟩ :=
-    inv.takenSender4_run (core.num.U32.from_be_bytes sa)
-  rw [is] at same
-  have parts : takes = true ∧ holds = false ∧ bcast4 e4 (core.num.U32.from_be_bytes sa) = false := by
-    generalize bcast4 e4 (core.num.U32.from_be_bytes sa) = wide at same ⊢
-    revert same
-    cases takes <;> cases holds <;> cases wide <;> decide
-  obtain ⟨rfl, rfl, narrow⟩ := parts
-  rw [narrow] at wideRun
-  have rows : r4 ≠ [] := by rintro rfl; rw [takenSender4_nil] at is; cases is
-  have noCache : IpEffect.cachedHop4 s.host.last4 (core.num.U32.from_be_bytes da) = none := by
-    have empty := inv.routeCache.last4_empty rows
-    rcases h : s.host.last4 with ⟨_, hop⟩
-    rw [h] at empty
-    simp [IpEffect.cachedHop4, show hop = none from empty]
-  refine (IpEffect.header_for_effect (ipMem im) _ _ _).mpr
-    (.anyIp destination source ttl shift assigned holdsRun takesRun
-      ((IpEffect.header_any_ip4_effect (ipMem im) _ _ _ _ _).mpr ?_))
-  cases route with
-  | badDestination first bad => exact .refused first bad
-  | routed first notZero notLoopback found made header =>
-    cases found with
-    | lookup _ hop => exact .routed first notZero notLoopback hop made header wideRun
-    | cached _ cache => rw [noCache] at cache; cases cache
-
 /-- An answer for an address taken in, other than a refusal of the arguments, took that way, and
 the host sends from that address. -/
 theorem IpNativeEvolvedInv.taken_of_anyIp (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {top src dst : U32}
@@ -194,34 +145,7 @@ theorem IpNativeEvolvedInv.taken_of_anyIp (inv : IpNativeEvolvedInv c e4 e6 r4 r
       simp [IpEffect.cachedHop4, show hop = none from empty]
     exact ⟨is, .routed first notZero notLoopback (.lookup (.inr noCache) hop) made answer⟩
 
-/-- From an address the host neither holds nor sends from, the arguments are refused. -/
-theorem IpNativeEvolvedInv.header_unsent4 (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) {top : U32}
-    (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
-    (ttl : IpEffect.ttl4 s.host rq ≠ 0#u8)
-    (shift : core.num.U32.from_be_bytes sa >>> 24#i32 = ok top) (assigned : top ≠ 0#u32)
-    (holdsRun : Host.holds4 (ipMem im) s.host (core.num.U32.from_be_bytes sa) = ok false)
-    (no : takenSender4 c e4 r4 s.host.now (core.num.U32.from_be_bytes sa) = false) :
-    Host.header_for (ipMem im) s.host rq = ok (.Never .Arguments) := by
-  obtain ⟨takes, holds, takesRun, holdsRun', wideRun, _, same⟩ :=
-    inv.takenSender4_run (core.num.U32.from_be_bytes sa)
-  cases Library.ok_inj (holdsRun'.symm.trans holdsRun)
-  refine (IpEffect.header_for_effect (ipMem im) _ _ _).mpr ?_
-  cases takes with
-  | false => exact .unowned destination source ttl shift assigned holdsRun takesRun
-  | true =>
-    have wide : bcast4 e4 (core.num.U32.from_be_bytes sa) = true := by simpa [no] using same
-    rw [wide] at wideRun
-    refine .anyIp destination source ttl shift assigned holdsRun takesRun
-      ((IpEffect.header_any_ip4_effect (ipMem im) _ _ _ _ _).mpr ?_)
-    obtain ⟨first, firstRun, _⟩ := ok_of_spec
-      (U32.ShiftRight_IScalar_spec (core.num.U32.from_be_bytes da) 24#i32 (by decide) (by decide))
-    by_cases bad : first = 0#u32 ∨ first = 127#u32
-    · exact .refused firstRun bad
-    · exact .broadcast firstRun (fun h => bad (.inl h)) (fun h => bad (.inr h)) wideRun
-
 #print axioms IpNativeEvolvedInv.sender_lookup4
-#print axioms IpNativeEvolvedInv.header_taken4
 #print axioms IpNativeEvolvedInv.taken_of_anyIp
-#print axioms IpNativeEvolvedInv.header_unsent4
 
 end StackGlue.Poll

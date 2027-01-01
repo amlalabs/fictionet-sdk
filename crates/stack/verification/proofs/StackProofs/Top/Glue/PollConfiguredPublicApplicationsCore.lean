@@ -6,7 +6,6 @@ import IpLayer.Lemmas.V6.Send.V6ReportInnerSpec3
 import IpLayer.Top.Join.HostParts
 import StackProofs.Top.Glue.PollIpExpireStep
 import StackProofs.Top.Glue.PollAdmittedClockNativeConcrete
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
 
 /-! # Empty route tables and the Link relation of each medium

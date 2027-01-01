@@ -32,18 +32,17 @@ private theorem PublicPollAt.lower_refused (at_ : PublicPollAt p before m) (read
         (publicView before control).lower [.above (.request rq), .up (.never why)] ∧
       ∀ most, why = .TooLarge most → OverMost m.base.ipCfg.mtu.val rq most := by
   obtain ⟨_, _, _, _, _, st, atSt⟩ := ready.lower.ip
-  obtain ⟨ev, taken, record, onTime⟩ := atSt.refuses_inside nofun
-    (callNow_eq_of_le_max_instant_ms at_.lower.maxTime).2 clock headed (turns_back_self atSt.routedAt home)
+  obtain ⟨⟨ev, taken, record, onTime⟩, most⟩ := atSt.refuses_inside nofun
+    (callNow_eq_of_le_max_instant_ms at_.lower.maxTime).2 clock headed (ipAddrOf_eq _ ▸ turns_back_self atSt.routedAt home)
   have time := (callTime_eq_val_of_le_max_instant at_.lower.maxTime).2.2
   have timed : PublicIpAt m before.ifaceState.stack.last_now
       (m.ipLog ++ [.inHost before.ifaceState.stack.last_now.val ev taken]) := .call (time ▸ at_inHost) (time ▸ onTime)
   refine ⟨⟨[.above (.request rq), .up (.never why)], ⟨[], _, link_start at_ ready,
     ⟨⟨_, ⟨⟨⟨_, _, _, _, _, _, record⟩, .snoc .refl (by simp)⟩, ?_⟩, timed,
       fun was => was.still at_.ip_at timed (fun _ _ _ => ⟨at_.takes_inside home, fun _ here => ?_⟩) (by simp), trivial⟩, clock⟩,
-    ⟨rfl, rfl, rfl, List.nil_subset _⟩, rfl, rfl, rfl, rfl, rfl, .inl rfl, by simp⟩, rfl⟩, ?_⟩
+    ⟨rfl, rfl, rfl, List.nil_subset _⟩, rfl, rfl, rfl, rfl, rfl, .inl rfl, by simp⟩, rfl⟩, most⟩
   · rw [ipOffTurn_append]; exact List.append_nil _
   · cases List.mem_singleton.mp here; exact .inl rfl
-  · rintro most rfl; exact atSt.refused_most headed
 
 /-- What passed in the turn: the request and its refusal. -/
 theorem PublicPollAt.refused_passed (at_ : PublicPollAt p before m) (udpLaws : PublicUdpLawfulSince p)

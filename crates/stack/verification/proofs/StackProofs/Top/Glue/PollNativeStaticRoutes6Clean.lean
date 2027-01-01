@@ -1,15 +1,16 @@
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderWrap
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollNativeOwedHop6
 import IpLayer.Lemmas.V6.EndSlot
 import IpLayer.Lemmas.V6.Reasm.V6Held
 import StackProofs.Top.Glue.PollEntryIpRedirectRoutes
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsAux
-import StackProofs.Top.Glue.PollAnyIpSender4First
+import StackProofs.Top.Glue.PollAnyIpSender4Native
+import StackProofs.Top.Glue.PollNativeRoutedRedirectInv
 import StackProofs.Top.Glue.PollStaticRouteSendReplay
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
 import IpLayer.Top.Error4.Key
-import StackProofs.Top.Glue.PollNativeRoute4WrapStep
+import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import IpLayer.Lemmas.V4.Refused
@@ -138,29 +139,6 @@ theorem IpNativeStaticRoutes6Clean.route_v6_none {r6 : List routes.Route6} {path
   have is4 := clean nonempty entry member
   rw [keyEq, is6] at is4
   cases is4
-
-theorem routedWrap6PathView_eq_staticRoutePathView
-    (st : HostPaths) (redir : Option (U32 × U32 × U8 × U32)) :
-    routedWrap6PathView st = staticRoutePathView st redir true := by
-  cases st with
-  | mk routes failed positive pmtu =>
-    simp only [routedWrap6PathView, staticRoutePathView, HostPaths.mk.injEq, and_true]
-    apply List.filter_congr
-    intro entry _
-    by_cases is4 : entry.key.ipv6 = false
-    · simp [is4]
-    · have is6 : entry.key.ipv6 = true := by cases h : entry.key.ipv6 <;> simp_all
-      have notRedir : activeRedirect redir ≠ some (entry.key, entry.gateway) := by
-        intro found
-        cases redir with
-        | none => simp [activeRedirect] at found
-        | some fields =>
-          obtain ⟨rs, rd, rt, rg⟩ := fields
-          simp only [activeRedirect, Option.map_some, Option.some.injEq] at found
-          have key4 : entry.key.ipv6 = false := (congrArg (·.1.ipv6) found).symm
-          rw [is6] at key4
-          cases key4
-      simp [is6, notRedir]
 
 /-! ### Trace-level preservation of `IpNativeStaticRoutes6Clean` -/
 

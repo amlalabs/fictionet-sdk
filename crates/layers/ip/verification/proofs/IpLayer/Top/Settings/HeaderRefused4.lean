@@ -18,8 +18,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {rq : fictionet_interface_datagrams.IpSend U32 Unit} {da : Std.Array U8 4#usize}
 
 /-- A path takes no more than the device. -/
-private theorem limit_le (cache : Whole.Pmtu4Cache) (link : Nat) (destination : BitVec 32) :
-    cache.limit link destination ≤ link := by
+theorem limit_le (cache : Whole.Pmtu4Cache) (link : Nat) (destination : BitVec 32) : cache.limit link destination ≤ link := by
   unfold Whole.Pmtu4Cache.limit
   grind
 

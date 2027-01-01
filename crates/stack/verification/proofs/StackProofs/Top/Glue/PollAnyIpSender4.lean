@@ -56,11 +56,6 @@ theorem takenSender4_of_held (held : e4.any (fun e => e.address == src) = true) 
 theorem takenSender4_nil : takenSender4 c e4 [] clock src = false := by
   simp [takenSender4, selectRoute4_nil]
 
-/-- An address of `0/8` is never taken in. -/
-theorem takenSender4_of_zero (zero : src.val / 2 ^ 24 = 0) : takenSender4 c e4 r4 clock src = false := by
-  have no : unicastSource4 src = false := by unfold unicastSource4; rw [zero]; rfl
-  simp [takenSender4, no]
-
 theorem senderAddress4_of_no (no : takenSender4 c e4 r4 clock src = false) :
     senderAddress4 c e4 r4 clock src dst = {} := by simp [senderAddress4, no]
 
@@ -88,28 +83,6 @@ theorem TakenSender4.notLocal (taken : TakenSender4 c e4 r4 clock src) :
   intro cidr inside same
   rw [beq_iff_eq, natBytes4_eq] at same
   exact List.any_eq_false.mp taken.notHeld cidr inside (decide_eq_true same.symm)
-
-/-- From an address only taken in, itself and the host's networks are on-link. -/
-theorem firstHop4_sender_near {paths : HostPaths} {hop : List UInt8}
-    (near : (takenSender4 c e4 r4 clock src && takenDirect4 e4 src dst) = true) :
-    FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
-        (senderAddress4 c e4 r4 clock src dst)) paths
-      ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop ↔ hop = natBytes 4 dst.val := by
-  obtain ⟨is, near⟩ := Bool.and_eq_true_iff.mp near
-  simp only [senderAddress4, is, ↓reduceIte]
-  set cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none
-  have onLink := direct4_takingSource cfg (source := src) (destination := dst) (takenDirect4 e4 src dst)
-  rw [near] at onLink ⊢
-  have here : direct4 (hostConfigTaking cfg { v4 := some src, connected := true })
-      (natBytes 4 src.val) (natBytes 4 dst.val) = true := by rw [onLink]; simp
-  constructor
-  · intro first
-    cases first with
-    | onLink _ => rfl
-    | cached _ remote => exact absurd (here.symm.trans remote) (by simp)
-    | byDefault _ remote => exact absurd (here.symm.trans remote) (by simp)
-  · rintro rfl
-    exact .onLink here
 
 /-- Every other send has the first hops it has from an address the host holds. -/
 theorem firstHop4_sender_far {paths : HostPaths} {hop : List UInt8}
@@ -140,21 +113,6 @@ theorem firstHop4_sender_far {paths : HostPaths} {hop : List UInt8}
   rw [notOwn]
   simp [other]
 
-/-- The first hop of a send at the host with its source among its own is the hop
-`senderHop4`. `asIs` is the same for the host as it is, which its invariant gives. -/
-theorem firstHop4_sender {paths : HostPaths} {hop : List UInt8}
-    (asIs : FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none) paths
-        ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop ↔
-      ∃ next, hop4Routed c e4 router redir selected src dst tos = some next ∧ hop = natBytes 4 next.val) :
-    FirstHop (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) selected none)
-        (senderAddress4 c e4 r4 clock src dst)) paths
-      ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩ hop ↔
-    ∃ next, senderHop4 c e4 r4 router redir clock selected src dst tos = some next ∧ hop = natBytes 4 next.val := by
-  unfold senderHop4
-  cases near : takenSender4 c e4 r4 clock src && takenDirect4 e4 src dst with
-  | true => simpa using firstHop4_sender_near near
-  | false => simpa using (firstHop4_sender_far near).trans asIs
-
 /-- The address is one the step may count as the host's own. -/
 theorem senderAddress4_taking {c₀ : Config} {st : IpEvolvedState}
     (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (rows : st.tried4 = r4)
@@ -175,7 +133,6 @@ theorem senderAddress4_taking {c₀ : Config} {st : IpEvolvedState}
       rfl
     · simp [senderAddress4, is] at h
 
-#print axioms firstHop4_sender
 #print axioms senderAddress4_taking
 
 end StackGlue.Poll

@@ -18,7 +18,6 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Top.Error4.Key
 import IpLayer.Top.Error4.TimeExceeded
-import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollStaticRouteSendReplay
 import IpLayer.Top.LaterClock

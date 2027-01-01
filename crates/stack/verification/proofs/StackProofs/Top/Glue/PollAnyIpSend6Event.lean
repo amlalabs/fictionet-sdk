@@ -30,12 +30,6 @@ structure SendView (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : L
   duplicates : ∀ a : U128, (st.q.six.configured.any fun e => decide (e.cidr.1 = natBytes 16 a.val) && e.duplicate) =
     e6.duplicates.any fun d => decide (d = a)
 
-/-- Between two calls the host is that one. -/
-theorem _root_.IpLayerTop.RoutedAt.sendView {h : Hosted} {s : StackDriven.IpState im}
-    (at_ : RoutedAt (StackEffect.Tx.ipMem im) c₀ h s st) :
-    SendView c₀ h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6 st :=
-  ⟨at_.host, at_.anyIp, at_.addresses4, at_.routes4, at_.routes6, at_.inv.six.held, at_.marked_duplicate⟩
-
 namespace SendView
 
 variable (view : SendView c₀ c e4 e6 r4 r6 g4 g6 st)

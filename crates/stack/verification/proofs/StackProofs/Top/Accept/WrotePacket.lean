@@ -56,7 +56,8 @@ private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} 
     have size : room.length = head.requested.bytes.val := by
       rw [sized, (gives unit asked).1]
       exact (IpLayerPads.header_shape (ipMem p.ip) _ _ _ ready).2.2.symm
-    obtain ⟨_, packet, _, wrapped, ⟨_, _, _, _, _, _, _, _, _, _, _, _, -, same, event, step, -⟩, -⟩ := live.wraps ready _ size
+    obtain ⟨_, packet, _, wrapped, ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, -, same, -, event, step, -⟩, -⟩ :=
+      live.wraps ready _ size
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (wrapped.symm.trans ran)
     cases Library.ok_inj (same.symm.trans ready)
     exact ⟨_, head, room, packet, ipCallUnit_wrap header, (gives unit asked).2, ready, size, ran,

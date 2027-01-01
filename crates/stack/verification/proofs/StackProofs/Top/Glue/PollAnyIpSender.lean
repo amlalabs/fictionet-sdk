@@ -39,23 +39,11 @@ def sendHost (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g
 variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
   {g4 : List U32} {g6 : List U128} {clock : U64} {rq : IpSend U32 Unit}
 
-theorem senderOf_v4 {s d : Std.Array U8 4#usize} (source : rq.source = .V4 s) (destination : rq.destination = .V4 d) :
-    senderOf c e4 e6 r4 r6 clock rq =
-      senderAddress4 c e4 r4 clock (core.num.U32.from_be_bytes s) (core.num.U32.from_be_bytes d) := by
-  simp [senderOf, source, destination]
-
 theorem senderOf_v6 {s d : Std.Array U8 16#usize} (source : rq.source = .V6 s) (destination : rq.destination = .V6 d) :
     senderOf c e4 e6 r4 r6 clock rq =
       if takenSender6 c e6 r6 clock (core.num.U128.from_be_bytes s) then
         { v6 := some (core.num.U128.from_be_bytes s) } else {} := by
   simp [senderOf, source, destination]
-
-/-- Without an IPv4 static route no IPv4 source is only taken in. -/
-theorem senderOf_nil4 {d : Std.Array U8 4#usize} (destination : rq.destination = .V4 d) :
-    senderOf c e4 e6 [] r6 clock rq = {} := by
-  cases source : rq.source with
-  | V4 s => rw [senderOf_v4 source destination, senderAddress4_of_no takenSender4_nil]
-  | V6 s => simp [senderOf, source, destination]
 
 /-- Without an IPv6 static route no IPv6 source is only taken in. -/
 theorem senderOf_nil6 {d : Std.Array U8 16#usize} (destination : rq.destination = .V6 d) :

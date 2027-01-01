@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollNativeRoutedLiftWrap4HeaderReplay
 import IpLayer.Top.HeaderDestination4
 import StackProofs.Top.Accept.StationsAway
 import StackProofs.Top.Accept.StationsRest
@@ -105,9 +106,10 @@ theorem TransportFrame.station (made : TransportFrame turn request head room pac
     | V4 da => exact ⟨da, rfl⟩
     | V6 => rw [to_] at typed; cases ipv4.symm.trans typed
   obtain ⟨live, -⟩ := reached.ipRel
-  obtain ⟨c, e4, e6, r4, r6, _, _, _, selected, _, at_, chosen, -⟩ :=
-    live.transport_wrap_v4 to_ made.header made.size made.ran
+  obtain ⟨c, e4, e6, r4, r6, _, at_⟩ := live
   have inv := at_.inv
+  obtain ⟨_, _, sent, -⟩ := inv.header4_source to_ made.header
+  obtain ⟨-, -, -, -, -, selected, chosen⟩ := ipNativeRouted_header4_now inv sent to_ made.header
   obtain rfl : liveAddrs4 turn.iface.stack.ip = e4 := inv.live.1
   obtain rfl : triedRoutes4 turn.iface.stack.ip = r4 := inv.routes4Take
   obtain rfl : turn.iface.stack.ip.host.config = c := inv.cfgEq

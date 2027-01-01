@@ -27,54 +27,6 @@ variable {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
   {ip : StackDriven.IpState im} {g₂ : List IpConfigEv} {h₂ : List IpControlEv} {q : Whole.State}
 
-/-- Effective IPv4 next-hop lookup on a recovered state, honoring current IPv4
-addresses, default router, and nonempty installed IPv4 static routes. -/
-theorem next_hop4_lookup
-    (live : IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 ip g₂ h₂ q)
-    (src dst : U32) (tos : U8) (now : U64) :
-    ∃ staticGateway : Option U32,
-      LongestPrefixRoute4
-        (r4.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
-        dst.bv now.val (staticGateway.map UScalar.bv) ∧
-      Host.next_hop4_for_at (StackEffect.Tx.ipMem im) ip.host src dst tos now =
-        ok (hop4Routed c e4 ip.host.redirect4_router (redirOf ip.host) staticGateway src dst tos) := by
-  obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup live.inv.bounds src dst tos now
-    (.of_off _ (by rw [live.inv.cfgEq]; exact live.inv.anyIpOff) _)
-  have he4 : liveAddrs4 ip = e4 := by
-    obtain ⟨s4, hs4, _, ht4⟩ := live.inv.addr4
-    have : s4 = ip.host.v4.to_slice := Result.ok_injective hs4.symm
-    subst this; simpa only [Array.val_to_slice, liveAddrs4] using ht4
-  replace hlpm := longest4_tried hlpm
-  rw [live.inv.routes4Take] at hlpm
-  rw [live.inv.cfgEq, he4] at hrun
-  exact ⟨sg, hlpm, hrun⟩
-
-/-- Effective IPv6 next-hop lookup on a recovered state, honoring current IPv6
-addresses, default router, and nonempty installed IPv6 static routes. -/
-theorem next_hop6_lookup
-    (live : IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 ip g₂ h₂ q)
-    (dst : U128) (now : U64) :
-    ∃ staticGateway : Option U128,
-      LongestPrefixRoute6
-        (r6.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
-        dst.bv now.val (staticGateway.map UScalar.bv) ∧
-      Host.next_hop6_at (StackEffect.Tx.ipMem im) ip.host dst now =
-        ok ((hop6Of (staticGateway.getD c.gateway6) e6 dst).map
-          (fun gateway => .V6 (core.num.U128.to_be_bytes gateway))) := by
-  obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop6_live_lookup live.inv.bounds dst now
-  have he6 : liveAddresses6 ip = e6 := by
-    obtain ⟨s6, hs6, _, ht6⟩ := live.inv.addr6
-    have : s6 = ip.host.v6.to_slice := Result.ok_injective hs6.symm
-    subst this
-    cases e6
-    simp only [liveAddresses6, Addresses6.mk.injEq]
-    exact ⟨by simpa only [Array.val_to_slice, liveAddrs6] using ht6,
-      live.inv.six.networks.symm, live.inv.six.duplicates.symm⟩
-  replace hlpm := longest6_tried hlpm
-  rw [live.inv.routes6Take] at hlpm
-  rw [show liveGateway6 ip = c.gateway6 from congrArg Config.gateway6 live.inv.cfgEq, he6] at hrun
-  exact ⟨sg, hlpm, hrun⟩
-
 /-- Native `ipTakes.pull` step on `IpConfiguredControlAt`. -/
 theorem pull_step
     (live : IpConfiguredControlAt hosts ctor c e4 e6 r4 r6 g4 g6 ip g₂ h₂ q) (now : U64) :
@@ -112,8 +64,6 @@ end IpConfiguredControlAt
 
 end OrdinaryOperations
 
-#print axioms IpConfiguredControlAt.next_hop4_lookup
-#print axioms IpConfiguredControlAt.next_hop6_lookup
 #print axioms IpConfiguredControlAt.pull_step
 #print axioms IpConfiguredControlAt.wake_step
 end StackGlue.Poll

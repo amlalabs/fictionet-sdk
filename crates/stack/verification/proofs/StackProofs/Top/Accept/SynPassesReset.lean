@@ -2,12 +2,12 @@ import IpLayer.Top.PutOff
 import IpLayer.Top.Runs.OneRoute4
 import IpLayer.Top.Runs.OwedFamily
 import IpLayer.Top.SameHop
+import IpLayer.Top.Settings.NextHop4
 import StackProofs.Acceptance.ResetsFirst
 import StackProofs.Top.Accept.PacketOf
 import StackProofs.Top.Accept.ReadsStored
 import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Control.PublicRecord
-import StackProofs.Top.Glue.PollNetTraceSentHop4
 import StackProofs.Top.Glue.PollNetTraceStepsMade
 import StackProofs.Top.Glue.StillPutOff
 
@@ -65,7 +65,8 @@ theorem hops_apart (sends : PublicIpSends m start unit es)
       (ipRules s).above e = [.send (sendOf unit.1 (wire unit.2))] ∧ (ipRules s).above age = [] ∧ (ipRules s).down age = [] ∧
       (∃ st, ControlRun s.ip (ipStart s) m.ipLog st) ∧
       ∀ st, ControlRun s.ip (ipStart s) m.ipLog st → HopsPart s st e frame { pathIn frame with tos := reset.tos.val } := by
-  obtain ⟨⟨packet, c, e4, e6, r4, r6, st, after, head, e, now, k4, k6, at_, goes, event, step, rfl⟩, _, _, _, goes', took⟩ := sends
+  obtain ⟨⟨packet, _, _, _, _, _, st, after, head, clock, e, now, k4, k6, at_, goes, then_, event, step, rfl⟩,
+    _, _, _, goes', took⟩ := sends
   cases Library.ok_inj (goes.symm.trans goes')
   have host {rq answer} (run : (ipTakes p.ip).LayerInst.header start.ip rq = ok (answer, start.ip)) :
       fictionet_layer_ip.Host.header_for (ipMem p.ip) start.ip.host rq = ok answer := by
@@ -99,28 +100,31 @@ theorem hops_apart (sends : PublicIpSends m start unit es)
   have path : pathIn ⟨addrOf head.requested.next_hop, wire packet, head.requested.tos.val⟩ =
       sendKey (sendOf unit.1 (wire unit.2)) :=
     (ite_eq_right fun six => absurd (six.symm.trans (encodes4_packet encodes).2) (by decide)).trans (event.path4 to4 step)
-  have sender : sentFrom e = senderOf c e4 e6 r4 r6 start.ip.host.now unit.1 := by cases event <;> rfl
+  have sender : sentFrom e = st.takenFrom s.ip clock unit.1 := by cases event <;> rfl
   replace own_ := runs_any_start own_.runs
   replace run := runs_any_start run.runs
-  have aged := (ipNativeRoutedRuns_places_det run own_).aged.trans at_.aged
+  have aged := (ipNativeRoutedRuns_places_det run own_).aged
   have goes_iff {address k hop} :
       OrderedFirstHopWithStatic (hostConfigTaking (other.hostConfig s.ip) address) other.tried4 other.routes6 other.q.paths
-        start.ip.host.now.val k hop ↔
-      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig s.ip) address) st.tried4 st.routes6 st.q.paths
-        start.ip.host.now.val k hop :=
-    ⟨fun first => orderedFirstHop_tried6.mp (same_hops run own_ quiet told (orderedFirstHop_tried6.mpr first)),
-      fun first => orderedFirstHop_tried6.mp (same_hops own_ run quiet told (orderedFirstHop_tried6.mpr first))⟩
-  have own {hop} := at_.first_hop4 from_ to_ goes (hop := hop)
-  have its {hop} := at_.first_hop4 (source.trans from_) (destination.trans to_) goes' (hop := hop)
-  rw [senderOf_v4 from_ to_] at sender own
-  rw [senderOf_v4 (source.trans from_) (destination.trans to_)] at its
+        clock.val k hop ↔
+      OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig s.ip) address) st.tried4 st.tried6 st.q.paths clock.val k hop :=
+    ⟨fun first => same_hops run own_ quiet told (orderedFirstHop_tried6.mpr first),
+      fun first => orderedFirstHop_tried6.mp (same_hops own_ run quiet told first)⟩
+  obtain ⟨_, _, here, -⟩ := at_.calls
+  obtain ⟨_, now1, own⟩ := here.next_hop4 to_ (header_ready.mpr ⟨goes, rfl⟩)
+  obtain ⟨_, now2, its⟩ := here.next_hop4 (destination.trans to_) (header_ready.mpr ⟨goes', rfl⟩)
+  obtain rfl := UScalar.eq_of_val_eq (now1.trans then_.symm)
+  obtain rfl := UScalar.eq_of_val_eq (now2.trans now1.symm)
+  have taken at_ : st.takenFrom s.ip at_ reset = st.takenFrom s.ip at_ unit.1 := by
+    simp only [IpEvolvedState.takenFrom, source, destination]
+  rw [taken] at its
   have same : { pathIn ⟨addrOf head.requested.next_hop, wire packet, head.requested.tos.val⟩ with tos := reset.tos.val }
       = sendKey (sendOf reset []) := by
     rw [path, key (source.trans from_) (destination.trans to_)]
     exact congrArg (fun k : PathKey => { k with tos := reset.tos.val }) (key from_ to_)
-  refine ⟨start.ip.host.now.val, .inl aged.symm, ?_⟩
+  refine ⟨_, .inl (then_.trans aged.symm), ?_⟩
   rw [same, path, sender]
-  exact ⟨goes_iff.mpr (own.mpr rfl), ⟨_, goes_iff.mpr (its.mpr rfl)⟩,
-    fun first => apart lacks (addrOf_inj (its.mp (goes_iff.mp first)))⟩
+  exact ⟨goes_iff.mpr ((own ..).mpr rfl), ⟨_, goes_iff.mpr ((its [] _).mpr rfl)⟩,
+    fun first => apart lacks (addrOf_inj ((its [] _).mp (goes_iff.mp first)))⟩
 
 end StackAccept

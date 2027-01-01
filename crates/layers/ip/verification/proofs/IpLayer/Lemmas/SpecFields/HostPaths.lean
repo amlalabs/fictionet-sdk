@@ -263,4 +263,15 @@ theorem ReplaceableFields.spec {cfg : HostConfig} {st : HostPaths} {ipv6 : Bool}
   obtain ⟨x_ipv4, x_gateway_failed, x_alternative_listed, x_alternative_live⟩ := hview
   exact ⟨x_ipv4, x_gateway_failed, d, x_alternative_listed, x_alternative_live⟩
 
+/-- A route cache may take up any path that was sent on. -/
+theorem cacheAfterSend_exists (cfg : HostConfig) (st : HostPaths) (k : PathKey) (hop : List UInt8) :
+    ∃ entries, CacheAfterSend cfg st k hop { st with routes := entries } := by
+  cases found : (st.route k).filter (decide <| ·.gateway = hop) with
+  | none =>
+    exact ⟨⟨k, hop, none⟩ :: st.routes, rfl, rfl, rfl, fun _ member => (List.mem_cons.mp member).symm, fun _ => by
+      rw [found]; simp [HostPaths.route]⟩
+  | some e =>
+    exact ⟨st.routes, rfl, rfl, rfl, fun _ => .inl, fun _ => by
+      rw [found]; exact (Option.filter_eq_some_iff.mp found).1⟩
+
 end FictionetSpec.Ip.Host

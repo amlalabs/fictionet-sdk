@@ -113,19 +113,6 @@ theorem longest6_tried {ip : StackDriven.IpState im} {to_ : BitVec 128} {now : N
     LongestPrefixRoute6 ((triedRoutes6 ip).map toSpecRoute6) to_ now gateway :=
   longest6_same_rows (fun _ => mem_triedOrder.symm) best
 
-theorem ip_next_hop4_live_lookup {ip : StackDriven.IpState im} (hb : IpLiveBounds ip) (src dst : U32) (tos : U8) (now : U64)
-    (own : OwnSource4 (StackEffect.Tx.ipMem im) ip.host src) :
-    ∃ staticGateway : Option U32,
-      LongestPrefixRoute4 ((liveRoutes4 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
-        dst.bv now.val (staticGateway.map UScalar.bv) ∧
-      Host.next_hop4_for_at (StackEffect.Tx.ipMem im) ip.host src dst tos now =
-        ok (hop4Routed ip.host.config (liveAddrs4 ip) ip.host.redirect4_router (redirOf ip.host) staticGateway src dst tos) := by
-  obtain ⟨sg, hlpm, hspec⟩ := next_hop4_for_at_static_spec (StackEffect.Tx.ipMem im) ip.host
-    ip.host.v4.to_slice ip.host.routes4.to_slice rfl (by simpa [Array.to_slice, Slice.length] using hb.v4Len) rfl src dst tos now own
-  obtain ⟨res, hrun, heq⟩ := Library.ok_of_spec hspec
-  refine ⟨sg, by simpa only [Array.val_to_slice, liveRoutes4] using hlpm, ?_⟩
-  rw [hrun, heq]; simp only [Array.val_to_slice, liveAddrs4]
-
 theorem ip_next_hop6_live_lookup {ip : StackDriven.IpState im} (hb : IpLiveBounds ip) (dst : U128) (now : U64) :
     ∃ staticGateway : Option U128,
       LongestPrefixRoute6 ((liveRoutes6 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
@@ -398,7 +385,6 @@ end NativeFrames
 /-! ## A replaced IPv4 address and its gateway -/
 
 #print axioms IpLiveBounds.of_ipInv
-#print axioms ip_next_hop4_live_lookup
 #print axioms ip_next_hop6_live_lookup
 #print axioms apply_clearAddrs4_exact
 #print axioms apply_add4_exact

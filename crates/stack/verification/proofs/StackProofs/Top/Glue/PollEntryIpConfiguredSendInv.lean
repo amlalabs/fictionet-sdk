@@ -40,17 +40,6 @@ def staticRoutes4Of (r4 : List routes.Route4) : List StaticRoute4 :=
 def staticRoutes6Of (r6 : List routes.Route6) : List StaticRoute6 :=
   r6.map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩
 
-/-- Exact live IPv4 next-hop selection against installed static routes `r4` at
-clock `now` (direct, longest-prefix unexpired static route, then configured default
-gateway, with broadcast-gateway rejection; the matching Redirect in the place of the
-`router` these give). -/
-def ConfiguredHop4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
-    (router : U32) (redir : Option (U32 × U32 × U8 × U32)) (now : U64) (src dst : U32) (tos : U8)
-    (hop : Option U32) : Prop :=
-  ∃ staticGateway : Option U32,
-    LongestPrefixRoute4 (staticRoutes4Of r4) dst.bv now.val (staticGateway.map UScalar.bv) ∧
-    hop = hop4Routed c e4 router redir staticGateway src dst tos
-
 /-- Exact live IPv6 next-hop selection against installed static routes `r6` at
 clock `now` (multicast, link-local, connected prefix, longest-prefix unexpired
 static route, then configured default gateway). -/
@@ -59,29 +48,6 @@ def ConfiguredHop6 (c : Config) (e6 : Addresses6) (r6 : List routes.Route6)
   ∃ staticGateway : Option U128,
     LongestPrefixRoute6 (staticRoutes6Of r6) dst.bv now.val (staticGateway.map UScalar.bv) ∧
     hop = hop6Of (staticGateway.getD c.gateway6) e6 dst
-
-theorem configuredHop4_empty {c : Config} {e4 : List Cidr4} {router : U32}
-    {redir : Option (U32 × U32 × U8 × U32)} {now : U64} {src dst : U32} {tos : U8}
-    {hop : Option U32} (routed : redir = none ∨ staticOrDefault4 c e4 none = some router) :
-    ConfiguredHop4 c e4 [] router redir now src dst tos hop ↔ hop = hop4For c e4 redir src dst tos := by
-  constructor
-  · rintro ⟨sg, hlpm, rfl⟩
-    cases sg with
-    | none => exact hop4Routed_of_routed routed
-    | some g => simp [staticRoutes4Of, LongestPrefixRoute4] at hlpm
-  · intro heq
-    exact ⟨none, by simp [staticRoutes4Of, LongestPrefixRoute4], heq.trans (hop4Routed_of_routed routed).symm⟩
-
-theorem configuredHop6_empty {c : Config} {e6 : Addresses6} {now : U64} {dst : U128}
-    {hop : Option U128} :
-    ConfiguredHop6 c e6 [] now dst hop ↔ hop = hop6Of c.gateway6 e6 dst := by
-  constructor
-  · rintro ⟨sg, hlpm, rfl⟩
-    cases sg with
-    | none => rfl
-    | some g => simp [staticRoutes6Of, LongestPrefixRoute6] at hlpm
-  · intro heq
-    exact ⟨none, by simp [staticRoutes6Of, LongestPrefixRoute6], heq⟩
 
 /-- Exact cache coherence for `last4`, `last6`, and `last6_until` with nonempty
 static routes. `last4` is populated only when `r4 = []`; a cached `last6` entry
@@ -108,27 +74,6 @@ selection: vacuously true when `r6 = []` or `last6` is empty, and established
 automatically by `Host.set_now` whenever `r6 ≠ []`. -/
 def IpSendLast6Fresh (r6 : List routes.Route6) (s : StackDriven.IpState im) : Prop :=
   r6 ≠ [] → s.host.last6.2.2 = none ∨ s.host.now.val < s.host.last6_until.val
-
-theorem IpSendRouteCache.last6_hop_at_now
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState im}
-    (hc : IpSendRouteCache c e4 e6 r4 r6 s)
-    (hFresh : IpSendLast6Fresh r6 s)
-    {src dst nh : U128} (hHit : s.host.last6 = (src, dst, some nh)) :
-    e6.held.any (fun e => decide (e.address = src)) = true ∧
-    ConfiguredHop6 c e6 r6 s.host.now dst (some nh) := by
-  obtain ⟨hHeld, hEmpty, hNonEmpty⟩ := hc.last6Cache src dst nh hHit
-  refine ⟨hHeld, ?_⟩
-  by_cases hr6 : r6 = []
-  · subst hr6; exact configuredHop6_empty.mpr (hEmpty rfl).symm
-  · obtain ⟨t₀, hle, _, ⟨sg, hlpm, hhop⟩, hsafe⟩ := hNonEmpty hr6
-    have hlt : s.host.now.val < s.host.last6_until.val := by
-      rcases hFresh hr6 with hnone | hlt
-      · rw [hHit] at hnone; cases hnone
-      · exact hlt
-    exact ⟨sg, longestPrefixRoute6_before_deadline r6 dst t₀ s.host.now s.host.last6_until
-      hle hlt hsafe (sg.map (fun x : U128 => x.bv)) hlpm, hhop⟩
 
 /-- Evolved send-ready configured IP invariant: all fields of `IpConfiguredInv`
 with `last4`/`last6` upgraded to `IpSendRouteCache` so live static IPv4
@@ -266,10 +211,6 @@ theorem routes4_empty_iff (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q) :
     s.host.routes4_len = 0#usize ↔ r4 = [] :=
   h.routes4Take ▸ triedRoutes4_empty
 
-theorem routes6_empty_iff (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q) :
-    s.host.routes6_len = 0#usize ↔ r6 = [] :=
-  h.routes6Take ▸ triedRoutes6_empty
-
 /-- Updating `deferred_at` and `retry` preserves `IpConfiguredSendInv` verbatim. -/
 theorem with_retry (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
     (d : U64) (retry : Option (addresses.Address × layer.Retry)) :
@@ -295,44 +236,6 @@ theorem with_now (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
     limitLeNow := h.limitLeNow.trans hge
     nowBelowMax := hlt
     agedLe := h.agedLe.trans hge }
-
-/-- Exact live IPv4 next-hop readback on `IpConfiguredSendInv`. -/
-theorem next_hop4_lookup (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
-    (src dst : U32) (tos : U8) (now : U64) :
-    ∃ hop : Option U32,
-      ConfiguredHop4 c e4 r4 s.host.redirect4_router (redirOf s.host) now src dst tos hop ∧
-      Host.next_hop4_for_at (ipMem im) s.host src dst tos now = ok hop := by
-  obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop4_live_lookup h.bounds src dst tos now
-    (.of_off _ (by rw [h.cfgEq]; exact h.anyIpOff) _)
-  have he4 : liveAddrs4 s = e4 := by
-    obtain ⟨s4, hs4, _, ht4⟩ := h.addr4
-    have : s4 = s.host.v4.to_slice := Result.ok_injective hs4.symm
-    subst this; simpa only [Array.val_to_slice, liveAddrs4] using ht4
-  replace hlpm := longest4_tried hlpm
-  rw [h.routes4Take] at hlpm
-  rw [h.cfgEq, he4] at hrun
-  exact ⟨_, ⟨sg, hlpm, rfl⟩, hrun⟩
-
-/-- Exact live IPv6 next-hop readback on `IpConfiguredSendInv`. -/
-theorem next_hop6_lookup (h : IpConfiguredSendInv c e4 e6 r4 r6 g4 g6 s q)
-    (dst : U128) (now : U64) :
-    ∃ hop : Option U128,
-      ConfiguredHop6 c e6 r6 now dst hop ∧
-      Host.next_hop6_at (ipMem im) s.host dst now =
-        ok (hop.map fun gateway => .V6 (core.num.U128.to_be_bytes gateway)) := by
-  obtain ⟨sg, hlpm, hrun⟩ := ip_next_hop6_live_lookup h.bounds dst now
-  have he6 : liveAddresses6 s = e6 := by
-    obtain ⟨s6, hs6, _, ht6⟩ := h.addr6
-    have : s6 = s.host.v6.to_slice := Result.ok_injective hs6.symm
-    subst this
-    cases e6
-    simp only [liveAddresses6, Addresses6.mk.injEq]
-    exact ⟨by simpa only [Array.val_to_slice, liveAddrs6] using ht6,
-      h.six.networks.symm, h.six.duplicates.symm⟩
-  replace hlpm := longest6_tried hlpm
-  rw [h.routes6Take] at hlpm
-  rw [show liveGateway6 s = c.gateway6 from congrArg Config.gateway6 h.cfgEq, he6] at hrun
-  exact ⟨hop6Of (sg.getD c.gateway6) e6 dst, ⟨sg, hlpm, rfl⟩, hrun⟩
 
 end IpConfiguredSendInv
 
@@ -482,19 +385,13 @@ theorem ipConfiguredSendInv_payload_max6_at
 
 end Pmtu6
 
-#print axioms configuredHop4_empty
-#print axioms configuredHop6_empty
-#print axioms IpSendRouteCache.last6_hop_at_now
 #print axioms IpConfiguredSendInv.of_configured
 #print axioms IpConfiguredSendInv.of_ipInv
 #print axioms IpConfiguredSendInv.to_ipConfiguredInv
 #print axioms IpConfiguredSendInv.bounds
 #print axioms IpConfiguredSendInv.routes4_empty_iff
-#print axioms IpConfiguredSendInv.routes6_empty_iff
 #print axioms IpConfiguredSendInv.with_retry
 #print axioms IpConfiguredSendInv.with_now
-#print axioms IpConfiguredSendInv.next_hop4_lookup
-#print axioms IpConfiguredSendInv.next_hop6_lookup
 #print axioms bare_ip_offer_fits_link_configured
 #print axioms bare_ip_offer_fits_link_of_ipConfiguredInv
 #print axioms ipConfiguredSendInv_payload_max6_at

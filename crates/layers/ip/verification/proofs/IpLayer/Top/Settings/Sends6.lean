@@ -56,12 +56,13 @@ structure Sends6 (c₀ : Config) (st : IpEvolvedState) (clock : U64) (rq : ficti
     Ipv6Built (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) none selected) address) (sendOf rq payload) f ∧
       f.bytes.length = 40 + payload.length
 
-/-- IP answers such a send by that hop. -/
-theorem RoutedAt.sends6 (at_ : RoutedAt mem c₀ h s st) (to_ : rq.destination = .V6 da) {answer}
-    (run : Host.header_for mem s.host rq = ok answer) (legal : answer ≠ .Never .Arguments) (now : answer ≠ .Later) :
-    ∃ selected address hop, Sends6 c₀ st s.host.now rq selected address hop ∧ AnswersHop6 hop answer := by
-  obtain ⟨view, reads⟩ := IpReads.exists at_.inv.memLaws s
-  obtain ⟨sa, args, from_, answers⟩ := at_.inv.header_arguments6 reads to_ run legal now
+/-- From the source `sa` the rules say of such a send what IP reads of its host. -/
+theorem RoutedAt.sends_at6 (at_ : RoutedAt mem c₀ h s st) (reads : IpReads mem s view) {sa da : Std.Array U8 16#usize}
+    (args : Arguments6 h.config.loopback rq sa da)
+    (from_ : SendsFrom6 view.toIpAdmissionView rq (core.num.U128.from_be_bytes sa) (core.num.U128.from_be_bytes da)) :
+    Sends6 c₀ st s.host.now rq (selectRoute6 view.tried6 (core.num.U128.from_be_bytes da) s.host.now)
+      (view.takenFrom6 (core.num.U128.from_be_bytes sa)) (view.nextHop6 s.host.now (core.num.U128.from_be_bytes da)) := by
+  have to_ := args.destination
   obtain ⟨config, addresses, tried⟩ := at_.inv.reads6 reads
   have to6 : addr6 (RfcFormIpReading.ipAddrOf rq.destination) = (core.num.U128.from_be_bytes da).bv := by
     rw [to_, RfcFormIpReading.ipAddrOf, IpLayerSend.ipWire_eq_wire, ← u128_from_be_bytes_wire, addr6_natBytes]
@@ -75,9 +76,8 @@ theorem RoutedAt.sends6 (at_ : RoutedAt mem c₀ h s st) (to_ : rq.destination =
       hop6Of (router6 h.config h.routes6 (core.num.U128.from_be_bytes da) s.host.now) h.addresses6
         (core.num.U128.from_be_bytes da) := by
     unfold IpAdmissionView.nextHop6; rw [config, addresses, tried]
-  refine ⟨selectRoute6 view.tried6 (core.num.U128.from_be_bytes da) s.host.now, _, _,
-    ⟨at_.taking6 reads (core.num.U128.from_be_bytes sa), ?_, fun payload _ some_ => ?_, fun payload none_ => ?_,
-      fun payload fits => ?_⟩, answers⟩
+  refine ⟨at_.taking6 reads (core.num.U128.from_be_bytes sa), ?_, fun payload _ some_ => ?_, fun payload none_ => ?_,
+      fun payload fits => ?_⟩
   · rw [to6]
     exact longest6_set (first := st.default6) ((at_.routes6.trans tried.symm) ▸ selectRoute6_longest _ _ _)
   · rw [← next, some_] at hops
@@ -90,5 +90,13 @@ theorem RoutedAt.sends6 (at_ : RoutedAt mem c₀ h s st) (to_ : rq.destination =
     rw [at_.host]
     rw [addresses] at built
     exact ⟨_, built, length⟩
+
+/-- IP answers such a send by that hop. -/
+theorem RoutedAt.sends6 (at_ : RoutedAt mem c₀ h s st) (to_ : rq.destination = .V6 da) {answer}
+    (run : Host.header_for mem s.host rq = ok answer) (legal : answer ≠ .Never .Arguments) (now : answer ≠ .Later) :
+    ∃ selected address hop, Sends6 c₀ st s.host.now rq selected address hop ∧ AnswersHop6 hop answer := by
+  obtain ⟨view, reads⟩ := IpReads.exists at_.inv.memLaws s
+  obtain ⟨sa, args, from_, answers⟩ := at_.inv.header_arguments6 reads to_ run legal now
+  exact ⟨_, _, _, at_.sends_at6 reads args from_, answers⟩
 
 end IpLayerTop
