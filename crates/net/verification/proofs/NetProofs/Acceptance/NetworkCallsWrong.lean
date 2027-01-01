@@ -27,6 +27,7 @@ import StackProofs.Top.Glue.PollWakeInTime
 * `refuses`: `set_ip_addrs` refuses every list.
 * `cuts`: `set_routes` answers Ok to a list of nine, and keeps the old one.
 * `takesNoRoute`: `set_routes` refuses every list, one route by 0.0.0.0 too.
+* `blamesTheTable`: `set_routes` says of one route by 127.0.0.1 that they are too many.
 * `forgets`: `ip_addrs` shows no address, whatever was set.
 * `denies`: `any_ip` reads the other way round.
 * `deaf`: `set_receive_limit` changes nothing.
@@ -66,7 +67,8 @@ def refuses : NetworkCalls := { nativeNetwork with setIpAddrs := fun _ n _ => ok
 def cuts : NetworkCalls :=
   { nativeNetwork with
     setRoutes := fun p n routes => if 8 < routes.length then ok (.Ok (), n) else nativeNetwork.setRoutes p n routes }
-def takesNoRoute : NetworkCalls := { nativeNetwork with setRoutes := fun _ n _ => ok (.Err (), n) }
+def takesNoRoute : NetworkCalls := { nativeNetwork with setRoutes := fun _ n _ => ok (.Err .Router, n) }
+def blamesTheTable : NetworkCalls := { nativeNetwork with setRoutes := fun _ n _ => ok (.Err .TooMany, n) }
 def forgets : NetworkCalls := { nativeNetwork with ipAddrs := fun _ _ => ok (Slice.from [] (by scalar_tac)) }
 def denies : NetworkCalls :=
   { nativeNetwork with anyIp := fun p n => do let on ← iface.settings.InterfaceOf.any_ip p.link.mem p.ip.mem n.iface.core; ok (!on) }

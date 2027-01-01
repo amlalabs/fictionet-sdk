@@ -35,6 +35,7 @@ run, `NetAccept.NetworkCallsAreTheStacks`, with its six parts. Each theorem here
   NetAccept.NetworkWrong.refuses_refuted
   NetAccept.NetworkWrong.cuts_refuted
   NetAccept.NetworkWrong.takesNoRoute_refuted
+  NetAccept.NetworkWrong.blamesTheTable_refuted
   NetAccept.NetworkWrong.forgets_refuted
   NetAccept.NetworkWrong.denies_refuted
   NetAccept.NetworkWrong.deaf_refuted

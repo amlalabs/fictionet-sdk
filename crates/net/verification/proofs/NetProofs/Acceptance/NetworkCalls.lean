@@ -11,7 +11,7 @@ import NetProofs.Lemmas.Calls.ShownList
 or reads the interface: it is the call of the stack its documentation names, on this network, with the
 program's arguments; the program gets the stack's answer; and nothing else of the network changes.
 A clause written as an equation says too that the call returns whenever the stack's does. Two clauses on the
-lists say that the read returns, and three say only what a refusal means. What the stack's calls do on the
+lists say that the read returns, four say only what a refusal means, and one which time is refused. What the stack's calls do on the
 wire is `ProgramMeetsRfc`.
 
 `set_routes` is two calls of the stack, the second for a list that is taken: the routes count at once, and what waits to be
@@ -37,10 +37,7 @@ a defect, "IP is not told of an address with 16 records waiting" in `rfc/link/DE
 the queue, so a program of `Net` never fills it on a link with no test; one that calls the interface alone can, and
 `Tells` leaves that out.
 
-Left out: `set_reassembly_timeout` keeps the old
-timeout for one of zero and does not tell the program, which is an open question; the clause here says
-what the stack does with the value, and changes when the call tells. That a network is what the builder
-makes is not said here. -/
+Left out: that a network is what the builder makes. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls
@@ -54,11 +51,12 @@ abbrev Instant := fictionet_core.Time
 abbrev Cidr := addresses.Cidr
 abbrev Route := fictionet_net.iface.types.Route
 abbrev Hardware := fictionet_net.address.HardwareAddress
-/-- The refusals of a setting. Each is one value: the call that gives it says why. -/
+/-- The refusals of a setting. Each but that of the routes is one value: the call that gives it says why. -/
 abbrev AddressRefused := fictionet_net.iface.AddressRefused
-abbrev RouteTableFull := fictionet_net.iface.types.RouteTableFull
+abbrev RoutesRefused := fictionet_net.iface.types.RoutesRefused
 abbrev HardwareAddrRefused := fictionet_net.iface.HardwareAddrRefused
-abbrev GroupError := fictionet_net.error.GroupError
+abbrev ReassemblyTimeoutRefused := fictionet_net.iface.ReassemblyTimeoutRefused
+abbrev GroupRefused := fictionet_net.error.GroupRefused
 /-- A group is named by any value that turns into an address. -/
 abbrev NamesGroup (A : Type) := core.convert.Into A addresses.Address
 
@@ -71,15 +69,16 @@ structure NetworkCalls where
   pollAt : ∀ p : PublicProfile, NetOf p → Instant → Result (Option Instant)
   pollDelay : ∀ p : PublicProfile, NetOf p → Instant → Result (Option core.time.Duration)
   setIpAddrs : ∀ p : PublicProfile, NetOf p → Slice Cidr → Result (Refusable Unit AddressRefused × NetOf p)
-  setRoutes : ∀ p : PublicProfile, NetOf p → Slice Route → Result (Refusable Unit RouteTableFull × NetOf p)
+  setRoutes : ∀ p : PublicProfile, NetOf p → Slice Route → Result (Refusable Unit RoutesRefused × NetOf p)
   setHardwareAddr : ∀ p : PublicProfile, NetOf p → Hardware → Result (Refusable Unit HardwareAddrRefused × NetOf p)
   setAnyIp : ∀ p : PublicProfile, NetOf p → Bool → Result (NetOf p)
   setReceiveLimit : ∀ p : PublicProfile, NetOf p → Usize → Result (NetOf p)
-  setReassemblyTimeout : ∀ p : PublicProfile, NetOf p → core.time.Duration → Result (NetOf p)
+  setReassemblyTimeout : ∀ p : PublicProfile, NetOf p → core.time.Duration →
+    Result (Refusable Unit ReassemblyTimeoutRefused × NetOf p)
   learnNeighbor : ∀ p : PublicProfile, NetOf p → fictionet_net.core.net.ip_addr.Ipv4Addr →
     fictionet_net.address.EthernetAddress → Result (NetOf p)
-  joinGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result (Refusable Unit GroupError × NetOf p)
-  leaveGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result (Refusable Unit GroupError × NetOf p)
+  joinGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result (Refusable Unit GroupRefused × NetOf p)
+  leaveGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result (Refusable Unit GroupRefused × NetOf p)
   hasGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result Bool
   ipAddrs : ∀ p : PublicProfile, NetOf p → Result (Slice Cidr)
   routes : ∀ p : PublicProfile, NetOf p → Result (Slice Route)
@@ -135,6 +134,10 @@ abbrev ofSockets (p : PublicProfile) := sockets.SocketSet.Insts.Fictionet_stackU
 /-- The answer of a call that may refuse. The stack tells whether it took what it was given. -/
 def accepted (taken : Bool) : Refusable Unit Unit := if taken then .Ok () else .Err ()
 
+/-- The answer of `set_routes` to a list of `count` routes. More than eight are too many, whatever they are. -/
+def routesAccepted (count : Nat) (taken : Bool) : Refusable Unit RoutesRefused :=
+  if taken then .Ok () else .Err (if 8 < count then .TooMany else .Router)
+
 /-- An address as one number, its first octet the highest (RFC 791 appendix B, RFC 4291 2.2). -/
 def number4 (octets : Std.Array U8 4#usize) : U32 := core.num.U32.from_be_bytes octets
 def number6 (octets : Std.Array U8 16#usize) : U128 := core.num.U128.from_be_bytes octets
@@ -167,7 +170,7 @@ structure PollsMeet (calls : NetworkCalls) : Prop where
 of the stack that give it none. -/
 inductive MadeByNet (calls : NetworkCalls) {p : PublicProfile} : p.State → Prop
   | start {state : p.State} (first : PublicNetStart p state) : MadeByNet calls state
-  | setRoutes {n next : NetOf p} {dev : p.D} {routes : Slice Route} {answer : Refusable Unit RouteTableFull}
+  | setRoutes {n next : NetOf p} {dev : p.D} {routes : Slice Route} {answer : Refusable Unit RoutesRefused}
       (before : MadeByNet calls (stateOf n dev)) (ran : calls.setRoutes p n routes = ok (answer, next)) :
       MadeByNet calls (stateOf next dev)
   | other {state next : p.State} (before : MadeByNet calls state) (call : PublicCall p state next)
@@ -187,7 +190,7 @@ structure ListsMeet (calls : NetworkCalls) : Prop where
     routes.length ≤ 8 → list.val = routes.val.map givenRoute → calls.setRoutes p n routes = do
       let (taken, core) ← iface.InterfaceOf.set_routes p.link.mem p.ip.mem n.iface.core list
       let next ← if taken then routed (withInterface n core) else ok (withInterface n core)
-      ok (accepted taken, next)
+      ok (routesAccepted routes.length taken, next)
   /-- "The routes count at once, also for what already waits to be sent: it stays". -/
   routesPut : ∀ {p : PublicProfile} {n next : NetOf p} {routes : Slice Route}, Reached n →
     calls.setRoutes p n routes = ok (.Ok (), next) →
@@ -200,12 +203,14 @@ structure ListsMeet (calls : NetworkCalls) : Prop where
     ∃ answer, calls.setRoutes p n routes = ok answer
   /-- "with the routes as they were" -/
   tooManyRoutes : ∀ (p : PublicProfile) (n : NetOf p) (routes : Slice Route), 8 < routes.length →
-    calls.setRoutes p n routes = ok (.Err (), n)
+    calls.setRoutes p n routes = ok (.Err .TooMany, n)
   /-- Eight routes fit, "for more than IFACE_MAX_ROUTE_COUNT" it refuses. A list with a route by an address
-  that no router has may be refused too: the two reasons that the whole-stack statement has (`SettingsAsked.noRoutes`). -/
-  routesFit : ∀ (p : PublicProfile) (n next : NetOf p) (routes : Slice Route),
-    calls.setRoutes p n routes = ok (.Err (), next) → 8 < routes.length ∨
-      ∃ route ∈ routes.val, StackAccept.NotForRouters route.via_router
+  that no router has may be refused too: the two reasons that the whole-stack statement has (`SettingsAsked.noRoutes`).
+  The answer says which of the two it was. -/
+  routesFit : ∀ (p : PublicProfile) (n next : NetOf p) (routes : Slice Route) (why : RoutesRefused),
+    calls.setRoutes p n routes = ok (.Err why, next) → match why with
+      | .TooMany => 8 < routes.length
+      | .Router => ∃ route ∈ routes.val, StackAccept.NotForRouters route.via_router
   /-- Both reads return on any network, and the program is shown the stack's list. -/
   ipAddrs : ∀ (p : PublicProfile) (n : NetOf p), ∃ held, iface.InterfaceOf.ip_addrs p.link.mem p.ip.mem n.iface.core = ok held ∧
     calls.ipAddrs p n = ok held
@@ -382,8 +387,15 @@ structure SettingsMeet (calls : NetworkCalls) : Prop where
     ok (withInterface n core)
   setReassemblyTimeout : ∀ (p : PublicProfile) (n : NetOf p) (timeout : core.time.Duration),
     calls.setReassemblyTimeout p n timeout = do
-      let (_, core) ← iface.settings.InterfaceOf.set_reassembly_timeout p.link.mem p.ip.mem n.iface.core timeout
-      ok (withInterface n core)
+      let (taken, core) ← iface.settings.InterfaceOf.set_reassembly_timeout p.link.mem p.ip.mem n.iface.core timeout
+      ok (accepted taken, withInterface n core)
+  /-- "the time is zero": that time is refused, and no other. -/
+  refusesZero : ∀ (p : PublicProfile) (n next : NetOf p) (timeout : core.time.Duration) (answer),
+    calls.setReassemblyTimeout p n timeout = ok (answer, next) →
+      (answer = .Err () ↔ timeout.secs.val = 0 ∧ timeout.nanos.val = 0)
+  /-- "The old time stays." -/
+  refusedTimeout : ∀ (p : PublicProfile) (n next : NetOf p) (timeout : core.time.Duration),
+    calls.setReassemblyTimeout p n timeout = ok (.Err (), next) → next = n
   learnNeighbor : ∀ (p : PublicProfile) (n : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
     (link : fictionet_net.address.EthernetAddress), calls.learnNeighbor p n address link = do
       let (core, sockets) ← iface.settings.InterfaceOf.learn_neighbour4 p.link.mem p.ip.mem p.tcp p.udp n.iface.core n.sockets (number4 address.octets) link
