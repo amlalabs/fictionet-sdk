@@ -159,6 +159,14 @@ impl Pastes {
                     include_str!("pages/style.css"),
                 ));
             }
+            ["favicon.ico"] => {
+                return Ok(Reply {
+                    status: 204,
+                    reason: "No Content",
+                    headers: alloc::vec![],
+                    body: alloc::vec![],
+                });
+            }
             ["login"] => page.enter(false),
             ["signup"] => page.enter(true),
             ["doc_api"] => page.api(),

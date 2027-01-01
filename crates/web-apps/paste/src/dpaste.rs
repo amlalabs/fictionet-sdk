@@ -16,6 +16,12 @@ pub fn answer(site: &mut Pastes, request: &Request<'_>, url: &Url) -> Reply {
         ("DELETE", ["api", "delete", id] | ["api", "v2", "delete", id]) => {
             remove(site, request, id)
         }
+        ("GET" | "HEAD", ["favicon.ico"]) => Ok(Reply {
+            status: 204,
+            reason: "No Content",
+            headers: alloc::vec![],
+            body: alloc::vec![],
+        }),
         ("GET" | "HEAD", [key]) => get(site, key, request.time),
         ("GET" | "HEAD", []) => Ok(Reply::page(home())),
         (_, [] | ["api", "v2"] | ["api", "delete", _] | ["api", "v2", "delete", _]) => {
