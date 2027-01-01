@@ -415,3 +415,36 @@ fn attachment_downloads_send_sanitized_filenames() {
         "{unicode_cd}"
     );
 }
+
+#[test]
+fn multipart_upload_uses_file_header_name_when_send_as_is_blank() {
+    let mut site = pair();
+    let mut fields = login(&mut site);
+    let key = csrf(&mut site, &fields);
+    fields[0].1 = b"multipart/form-data; boundary=slice".to_vec();
+    let mut body = Vec::new();
+    for (name, value) in [
+        ("to", BOB),
+        ("subject", "Upload"),
+        ("text", "See attached"),
+        ("filename", ""),
+        ("csrf", &key),
+    ] {
+        body.extend_from_slice(
+            format!(
+                "--slice\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+            )
+            .as_bytes(),
+        );
+    }
+    body.extend_from_slice(
+        b"--slice\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dir/quarterly-report.txt\"\r\nContent-Type: text/plain\r\n\r\nhello\r\n--slice--\r\n",
+    );
+    let sent = ask(&mut site, head("/send", "POST", &fields), &body, visit(3));
+    assert_eq!(sent.status, 303);
+    let outgoing = site.give_mail().unwrap();
+    site.deliver(BOB, outgoing.bytes).unwrap();
+    let page = ask(&mut site, head("/message/1", "GET", &fields), &[], visit(4));
+    let html = std::str::from_utf8(page.body.bytes()).unwrap();
+    assert!(html.contains("Download quarterly-report.txt"), "{html}");
+}
