@@ -2684,6 +2684,8 @@ impl Monitor {
 /// DST round 513, 300002910943 (smol>linux, Linux 7.3.9): ten segments of
 /// 1440 by 6.47 ms, both ACKs dropped, an eleventh at 13.74 ms.
 fn tail_loss_probe(flight: &[Sent], rtt: Option<i64>, smss: u64) -> Option<usize> {
+    // The sender's clock may count whole milliseconds.
+    const CLOCK_US: i64 = 1_000;
     let k = flight.len().checked_sub(1).filter(|&k| k > 0)?;
     let Sent {
         at,
@@ -2694,7 +2696,8 @@ fn tail_loss_probe(flight: &[Sent], rtt: Option<i64>, smss: u64) -> Option<usize
     } = flight[k];
     let before = flight[k - 1].at;
     let pto = rtt.map_or(1_000_000, |r| 2 * r + 2_000);
-    (!from_first && !resend && new <= smss && at > before && at - before >= pto).then_some(k)
+    (!from_first && !resend && new <= smss && at > before && at - before + CLOCK_US > pto)
+        .then_some(k)
 }
 
 /// The segments and octets of an initial flight in the network when its
@@ -6084,6 +6087,11 @@ mod tests {
         };
         assert_eq!(
             tail_loss_probe(&flight(13_738, 1440), Some(943), 1440),
+            Some(10)
+        );
+        // A clock of whole milliseconds reads 6.472 as 6 and has 3.886 over at 10.
+        assert_eq!(
+            tail_loss_probe(&flight(10_000, 1440), Some(943), 1440),
             Some(10)
         );
         assert_eq!(
