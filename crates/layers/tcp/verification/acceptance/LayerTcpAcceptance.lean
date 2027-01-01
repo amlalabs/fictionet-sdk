@@ -152,7 +152,7 @@ namespace TcpLayerAcceptance
     rw [hcr _ (hst0 _), ite_self] at h2
     have := congrArg conn.Conn.owes (TcpLayerArrive.ok_inj h2)
     simp [row] at this)
-  (pin := 2744812701223659827)
+  (pin := 18249251852751727306)
 
 
 /-! ## The segment out -/
@@ -341,7 +341,7 @@ namespace TcpLayerAcceptance
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 5175162987527084604)
+  (pin := 376460166366504929)
 
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/

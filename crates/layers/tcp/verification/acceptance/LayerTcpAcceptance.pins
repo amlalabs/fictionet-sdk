@@ -33,7 +33,7 @@ spec TcpWireSpec TcpProtoSpec.TcpOption.unknown 3393029884017589129
 spec TcpWireSpec TcpProtoSpec.TcpOption.windowScale 80931561279594232
 
 theorem TcpLayerArrive.arrive_rfc
-statement 3437599847
+statement 4089022119
 spec SerialArithmetic SerialArithmetic.Comparison 16143433015946422129
 spec SerialArithmetic SerialArithmetic.Valid 16578348737108389969
 spec SerialArithmetic SerialArithmetic.classify 15415133448961051440
@@ -108,9 +108,9 @@ spec SerialArithmetic SerialArithmetic.Comparison.undefined 1861511009040481288
 spec SerialArithmetic SerialArithmetic.instDecidableEqComparison._proof_1 1245532254351268923
 spec SerialArithmetic SerialArithmetic.instDecidableEqComparison._proof_2 15489482057487887516
 spec SerialArithmetic SerialArithmetic.instDecidableValid._proof_1 8810752923046106251
-own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.arrive_open_general_rfc._sparseCasesOn_3 8210573803949140531
+own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.arrive_open_general_rfc._sparseCasesOn_3 15315406724018552676
 own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.arrive_open_general_rfc.match_1 338948398118166160
-own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.arrive_open_general_rfc.match_3 5282252790783871677
+own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.arrive_open_general_rfc.match_3 10758348374319482015
 own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.decode_facts.match_1 10863771222097001621
 own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.resetStateAfter._sparseCasesOn_1 8276053865310025266
 own TcpLayer.Lemmas.Arrive.ArriveRfc TcpLayerArrive.resetStateAfter.match_1 12522928033762771316
@@ -1741,7 +1741,7 @@ spec SerialArithmetic SerialArithmetic.instDecidableValid 9076233473406060398
 spec SerialArithmetic SerialArithmetic.modulus 2549772936384884675
 spec SerialArithmetic SerialArithmetic.tcpBits 1210962411058730897
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
-spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.ActionOk 5612858304486138581
+spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.ActionOk 13763321577745787535
 spec TcpProtoSpec.Core.Config TcpProtoSpec.Agreed 13097902797279966748
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.Arrival 16480120939635424168
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
@@ -1797,7 +1797,7 @@ spec TcpWireSpec TcpProtoSpec.instDecidableEqSackBlock 17097656377204410499
 spec TcpWireSpec TcpProtoSpec.instDecidableEqTcpOption 669092372576133098
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckAt 9171376639245310996
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckAtStep 2082217526494668476
-spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckPaceEligible 18302085066771638401
+spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckPaceEligible 15227669726891822854
 spec TcpProtoSpec.Core.RecvOk TcpProtoSpec.invalidAckPaced 3078728628032283171
 spec TcpProtoSpec.Core.Log TcpProtoSpec.isHandshakeSyn 4110666102355988034
 spec TcpProtoSpec.Core.Log TcpProtoSpec.keepAliveForm 552796911466544530
