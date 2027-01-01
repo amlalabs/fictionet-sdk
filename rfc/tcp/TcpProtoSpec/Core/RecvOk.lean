@@ -288,8 +288,8 @@ invalid-ACK or challenge-ACK check under `LocalConfig.invalidAckPaceMs` (Linux
 `tcp_invalid_ratelimit`):
 - in-window non-exact `<RST>` challenge attempt (RFC 5961 §3.2),
 - PAWS-rejected or out-of-window segment without zero-window allowance that
-  occupies no sequence space, or any `<SYN>` in a synchronized non-TIME-WAIT
-  state (Linux `syn_challenge`),
+  occupies no sequence space, or any `<SYN>` outside TIME-WAIT (Linux
+  `tcp_check_req` in SYN-RECEIVED, `syn_challenge` later),
 - segment processed under the zero-window allowance that occupies no sequence
   space (`zeroWindowEmptyAck`),
 - acceptable `<SYN>` challenge attempt outside passive-open SYN-RECEIVED
@@ -319,8 +319,7 @@ def invalidAckPaceEligible (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
       !rfc6191Honor x.d.timestampOffer a p s &&
       x.d.action == .dropSilent && !x.d.throttled then false
   else if x.d.verdict == .rejectSendAck || (!x.d.inWindow && !zeroWindowAllowed x) then
-    let synced := ph == .synchronized && !timeWait a p
-    (f.syn && synced) || (s.data.isEmpty && !f.syn && !f.fin)
+    (f.syn && !timeWait a p) || (s.data.isEmpty && !f.syn && !f.fin)
   else if f.syn then
     let passiveRcvd := relistens a p
     !passiveRcvd && cfg.rfc5961Syn
@@ -492,7 +491,7 @@ def ActionOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (
       else x.d.action = .dropSilent
     | .synReceived | .synchronized =>
       let oowPaceable : Bool :=
-        (f.syn && phase a p == .synchronized && !timeWait a p) ||
+        (f.syn && !timeWait a p) ||
           (s.data.isEmpty && !f.syn && !f.fin)
       let retry := passiveSynRetry a p x
       let oowReplyAction : RxAction :=

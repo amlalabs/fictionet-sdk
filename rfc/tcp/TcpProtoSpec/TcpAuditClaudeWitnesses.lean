@@ -482,6 +482,37 @@ theorem crossing_synAck_retransmit_neg :
       crossingAckSeen crossFirstCopy = false := by
   decide +kernel
 
+/-- With the 500 ms pace of the answers outside the window (Linux `tcp_invalid_ratelimit`). -/
+private def crossPaced : LocalConfig := { exWireConfig with invalidAckPaceMs := some 500 }
+
+/-- The peer's crossing SYN,ACK at `t`, outside the window as RCV.NXT is past IRS, and what was done. -/
+private def crossOutside (t : Nat) (action : RxAction) : Rx :=
+  mkRx t 5000 1001 fSynAck 5001 (action := action) (verdict := .outsideWindow) (inWindow := false)
+
+/-- An old copy of the peer's SYN, answered just before the crossing SYN,ACK. -/
+private def crossOldSyn : List Event := crossSynRcvd ++
+  [.received (mkRx 6 5000 0 fSyn 5001 (action := .replyAck) (verdict := .outsideWindow) (inWindow := false))]
+
+/-- **Negative:** a stack cannot keep a crossing SYN,ACK from counting by not answering it. With
+no answer in the last 500 ms, silence is refused, and the answered SYN,ACK counts. -/
+theorem crossing_synAck_silence_neg :
+    ¬ ActionOk TcpProtoSpec.exNet crossPaced agreed crossSynRcvd (crossOutside 6 .dropSilent) ∧
+      ActionOk TcpProtoSpec.exNet crossPaced agreed crossSynRcvd (crossOutside 6 .replyAck) ∧
+      crossingSynAck crossSynRcvd (crossOutside 6 .replyAck) = true := by
+  decide +kernel
+
+/-- **Positive:** a crossing SYN,ACK less than 500 ms after the answer to an old SYN gets no answer
+and does not count; the copy the peer sends later is answered and counts. -/
+theorem crossing_synAck_held_back_pos :
+    ActionOk TcpProtoSpec.exNet crossPaced agreed crossOldSyn (crossOutside 7 .dropSilent) ∧
+      ¬ ActionOk TcpProtoSpec.exNet crossPaced agreed crossOldSyn (crossOutside 7 .replyAck) ∧
+      crossingSynAck crossOldSyn (crossOutside 7 .dropSilent) = false ∧
+      ¬ ActionOk TcpProtoSpec.exNet crossPaced agreed
+        (crossOldSyn ++ [.received (crossOutside 7 .dropSilent)]) (crossOutside 506 .dropSilent) ∧
+      crossingSynAck (crossOldSyn ++ [.received (crossOutside 7 .dropSilent)])
+        (crossOutside 506 .replyAck) = true := by
+  decide +kernel
+
 /-! ## One re-entry guard after a SACK episode
 
 A SACK loss entry at SND.UNA = 1001 with SND.NXT = 1009 opens an episode with

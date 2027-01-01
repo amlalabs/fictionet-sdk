@@ -965,8 +965,13 @@ Kinds:
   layer), ACKs owed for PAWS-rejected, out-of-window, or unacceptable-ACK
   segments that occupy no sequence space go at most once per 500 ms per
   connection incarnation (`ActionOk`, `SyncedActionOk`, `invalidAckPaced`).
-  A SYN on a synchronized non-TIME-WAIT connection counts as occupying no
-  sequence space even if it carries text or FIN (Linux `syn_challenge`).
+  A SYN outside TIME-WAIT counts as occupying no sequence space even if it
+  carries text or FIN (Linux `tcp_check_req` in SYN-RECEIVED, `syn_challenge`
+  on a synchronized connection). That holds for the SYN,ACK crossing our SYN
+  in a simultaneous open too: it counts (`crossingSynAck`) when it is
+  answered, and one that the pace holds back is answered when the peer sends
+  it again. Linux takes the exact one (SEG.SEQ = IRS, SEG.ACK = SND.NXT, no
+  text) without the pace (`tcp_validate_incoming`, 6.12).
   Ordinary unacceptable segments that carry payload text or FIN are always
   answered. Every rejected segment is still discarded. The same pace holds
   for an empty segment whose ACK field a closed window lets through (RFC 9293

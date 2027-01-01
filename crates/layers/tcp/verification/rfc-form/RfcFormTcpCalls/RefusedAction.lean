@@ -19,7 +19,7 @@ theorem action_of_refused {net : Network} {cfg : LocalConfig} {a : Agreed} {p : 
     (recv : RecvOk net cfg a p x) (refused : x.d.verdict = .rejectSendAck)
     (heard : (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = false) :
     x.d.action = .replyAck ∨ x.d.action = .reopen ∨
-      (x.d.action = .dropSilent ∧ ((((x.seg.header.flags.syn && phase a p == .synchronized && !timeWait a p) ||
+      (x.d.action = .dropSilent ∧ ((((x.seg.header.flags.syn && !timeWait a p) ||
             (x.seg.data.isEmpty && !x.seg.header.flags.syn && !x.seg.header.flags.fin)) = true ∧
           invalidAckPaced cfg a p x.t = true) ∨
         (timeWait a p = true ∧ x.seg.isInitialSyn = true ∧
@@ -39,11 +39,11 @@ theorem action_of_refused {net : Network} {cfg : LocalConfig} {a : Agreed} {p : 
   simp only [Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at ok
   have replies : (if x.d.verdict = .rejectSendAck then x.d.action =
       (if (passiveSynRetry a p x && (ourSyns p).isEmpty) || ((passiveSynRetry a p x ||
-        ((x.seg.header.flags.syn && phase a p == .synchronized && !timeWait a p) ||
+        ((x.seg.header.flags.syn && !timeWait a p) ||
           (x.seg.data.isEmpty && !x.seg.header.flags.syn && !x.seg.header.flags.fin))) &&
             invalidAckPaced cfg a p x.t) then .dropSilent else .replyAck) else True) →
       x.d.action = .replyAck ∨ x.d.action = .reopen ∨
-      (x.d.action = .dropSilent ∧ ((((x.seg.header.flags.syn && phase a p == .synchronized && !timeWait a p) ||
+      (x.d.action = .dropSilent ∧ ((((x.seg.header.flags.syn && !timeWait a p) ||
             (x.seg.data.isEmpty && !x.seg.header.flags.syn && !x.seg.header.flags.fin)) = true ∧
           invalidAckPaced cfg a p x.t = true) ∨
         (timeWait a p = true ∧ x.seg.isInitialSyn = true ∧
@@ -55,7 +55,7 @@ theorem action_of_refused {net : Network} {cfg : LocalConfig} {a : Agreed} {p : 
     · rename_i paced
       exact .inr (.inr ⟨reply, .inl (Bool.and_eq_true _ _ |>.mp paced)⟩)
     · exact .inl reply
-  rcases later with at_ | at_ <;> rw [at_] at ok replies ⊢ <;>
+  rcases later with at_ | at_ <;> rw [at_] at ok <;>
   · dsimp only at ok
     rcases ok with ⟨wait, initial, -, ⟨fresh, -⟩ | ⟨-, honor⟩⟩ | reply
     · exact absurd refused fresh
@@ -75,8 +75,7 @@ theorem refused_action (reads : HostReads cfgOf secret tolPpm cfg log cs cookies
     (named : nm ∈ names log) {c : Inc Message} (member : c ∈ cs nm) {i : Nat} {x : Rx}
     (found : c.proto[i]? = some (.received x)) (refused : x.d.verdict = .rejectSendAck) :
     x.d.action = .replyAck ∨ x.d.action = .reopen ∨
-      (x.d.action = .dropSilent ∧ ((((x.seg.header.flags.syn && phase c.agreed (c.proto.take i) == .synchronized &&
-              !timeWait c.agreed (c.proto.take i)) ||
+      (x.d.action = .dropSilent ∧ ((((x.seg.header.flags.syn && !timeWait c.agreed (c.proto.take i)) ||
             (x.seg.data.isEmpty && !x.seg.header.flags.syn && !x.seg.header.flags.fin)) = true ∧
           invalidAckPaced ((cfgOf secret).of nm) c.agreed (c.proto.take i) x.t = true) ∨
         (timeWait c.agreed (c.proto.take i) = true ∧

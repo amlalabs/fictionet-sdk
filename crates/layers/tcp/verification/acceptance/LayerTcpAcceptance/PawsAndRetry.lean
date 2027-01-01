@@ -56,10 +56,10 @@ def PawsExact (a : Agreed) (tr : List Event) : Prop :=
 def OldSynDropped (a : Agreed) (p : List Event) (x : Rx) : Prop :=
   timeWait a p = true ∧ x.seg.isInitialSyn = true ∧ rfc6191Honor x.d.timestampOffer a p x.seg = false
 
-/-- The answer to `x` after `p` counts for the pace: a <SYN> on a synchronized connection outside
-TIME-WAIT, or a segment without text, <SYN> or <FIN>. -/
+/-- The answer to `x` after `p` counts for the pace: a <SYN> outside TIME-WAIT,
+or a segment without text, <SYN> or <FIN>. -/
 def Paceable (a : Agreed) (p : List Event) (x : Rx) : Prop :=
-  ((x.seg.header.flags.syn && phase a p == .synchronized && !timeWait a p) ||
+  ((x.seg.header.flags.syn && !timeWait a p) ||
     (x.seg.data.isEmpty && !x.seg.header.flags.syn && !x.seg.header.flags.fin)) = true
 
 /-- Every segment PAWS refused got an ACK of all octets received in order in less than 500 ms, or the
