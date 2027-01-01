@@ -782,6 +782,22 @@
   (`Ipv6IdentificationUnique`). The host rules ask `Ipv6IdentificationCounted`,
   which counts every packet the host sent in fragments.
 
+## Identifications may repeat over a restart
+
+- **Does** A host keeps no count of its Identifications over a restart. One
+  that starts again with new keys takes its IPv4 counters and its IPv6 offsets
+  at other values, which may by chance be ones it gave shortly before. One that
+  starts again with its old keys gives each pair of addresses the same IPv6
+  Identifications from the first on.
+- **RFC 8200 section 4.5** "The Identification must be different than that of
+  any other fragmented packet sent recently* with the same Source Address and
+  Destination Address." RFC 6864 section 4.3 says the same of IPv4 for one
+  maximum datagram lifetime.
+- **Kind** Departs, for fragments sent shortly before and after a restart.
+- **Why** The host has no storage that outlives it, and sends at once.
+  The documentation of `Secrets` asks for new keys at every start.
+- **Goes away** No.
+
 ## No rate limit for IPv4 Identification uniqueness
 
 - **Does** The host does not limit how fast it sends datagrams with DF clear.
