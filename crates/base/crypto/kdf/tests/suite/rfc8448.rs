@@ -3,7 +3,7 @@
 //! bounds over SHA-256 and SHA-384.
 
 use fictionet_kdf::{
-    IncrementalHash, Refused, expand_label, hkdf_expand,
+    IncrementalHash, Refused, Sha256, Sha384, expand_label, hkdf_expand,
     tls13::{
         ScheduleLabel, derive_secret, derived_salt, early_secret, exporter, finished_key,
         handshake_secret, master_secret, next_traffic_secret, schedule_secret, traffic_iv,
@@ -11,47 +11,6 @@ use fictionet_kdf::{
     },
     xor_nonce,
 };
-use sha2::Digest;
-
-struct Sha256;
-
-impl IncrementalHash for Sha256 {
-    const OUT: usize = 32;
-    const BLOCK: usize = 64;
-    type State = sha2::Sha256;
-
-    fn start() -> Self::State {
-        sha2::Sha256::new()
-    }
-
-    fn update(state: &mut Self::State, data: &[u8]) {
-        state.update(data);
-    }
-
-    fn finish(state: Self::State, out: &mut [u8]) {
-        out.copy_from_slice(&state.finalize());
-    }
-}
-
-struct Sha384;
-
-impl IncrementalHash for Sha384 {
-    const OUT: usize = 48;
-    const BLOCK: usize = 128;
-    type State = sha2::Sha384;
-
-    fn start() -> Self::State {
-        sha2::Sha384::new()
-    }
-
-    fn update(state: &mut Self::State, data: &[u8]) {
-        state.update(data);
-    }
-
-    fn finish(state: Self::State, out: &mut [u8]) {
-        out.copy_from_slice(&state.finalize());
-    }
-}
 
 fn hex(text: &str) -> Vec<u8> {
     let digits: Vec<u8> = text
