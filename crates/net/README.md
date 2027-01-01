@@ -90,7 +90,7 @@ builds for targets such as `thumbv7em-none-eabihf`. It has no `unsafe` code.
 
 Measured beside smoltcp 0.14.0 and lwIP 2.1.3, with Rust 1.101.0: the goodput
 on 2026-12-30 with the network code of commit `108e9676ad7`, Fictionet's sizes
-and instructions on 2027-01-01 with that of commit `418cca7181f`.
+and instructions on 2027-01-01 with that of commit `5ce2d46e970`.
 
 **Size.** One small program: a TCP echo and a UDP echo on Ethernet, IPv4 and
 IPv6, 2 KiB TCP buffers, no heap, and tables of about the same size. Bytes on a
@@ -98,9 +98,9 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 
 | | Fictionet | with `small` | smoltcp | lwIP |
 |---|---|---|---|---|
-| Flash | 242,865 | 207,485 | 51,625 | 38,230 |
-| Flash, `opt-level = 3` | 412,949 | 346,037 | 81,636 | 60,178 |
-| Flash, Cortex-M33 | 242,863 | 207,391 | 51,647 | 38,352 |
+| Flash | 242,861 | 207,481 | 51,625 | 38,230 |
+| Flash, `opt-level = 3` | 412,953 | 346,041 | 81,636 | 60,178 |
+| Flash, Cortex-M33 | 242,859 | 207,387 | 51,647 | 38,352 |
 | Code and constants, x86-64, `opt-level = 3` | 507,258 | 369,162 | 90,078 | 76,848 |
 | RAM the stack keeps | 67,664 | 67,664 | 18,312 | 13,764 |
 | Call stack of a poll | 3,876 | 3,092 | 4,724 | 532 |
@@ -111,7 +111,7 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 Fictionet takes about four to seven times the flash of the other two, four to five
 times the RAM, and far more call stack to make the network. The call stack is the
 deepest seen in one test run, not a bound. Only Fictionet has CUBIC in this program
-(`small` without it takes 200,261 bytes of flash) and SYN cookies. smoltcp and lwIP
+(`small` without it takes 200,257 bytes of flash) and SYN cookies. smoltcp and lwIP
 send selective acknowledgments, but their senders do not use the ones they get.
 smoltcp does no path MTU discovery, lwIP only for IPv6. How much of the difference
 each of these takes was not measured.
