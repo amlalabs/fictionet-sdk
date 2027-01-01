@@ -254,7 +254,7 @@ private theorem places_learn_upClean {s s' : PLink} {addr : U32} {link : Std.Arr
         n.sent = ARP_ATTEMPTS → ∃ t, n.asked = .At t ∧ ms < t.val + 1000) := by
   cases (LinkEffect.merge_effect placesMem s addr link now ins ann b s').mp h with
   | group _ | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact ⟨rfl, rfl, rfl, rfl, rfl, id⟩
-  | full _ _ _ _ _ hforg _ _ => exact places_forget_failure_upClean hforg
+  | full _ _ _ _ _ _ hforg _ _ => exact places_forget_failure_upClean hforg
   | @merged _ _ _ _ _ _ n put _ _ _ _ _ _ _ _ asMut write hrem =>
     change Array.Insts.CoreConvertAsMutSlice.as_mut s.neighbours = ok (_, _) at asMut
     rw [LinkLayerState.array_as_mut_eq] at asMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj asMut
@@ -267,7 +267,7 @@ private theorem places_learn_upClean {s s' : PLink} {addr : U32} {link : Std.Arr
     rcases List.mem_or_eq_of_mem_set hnb1 with hm | rfl
     · exact hfn nb hm hp h3
     · exact hfn n (List.mem_of_getElem? hget) hp h3
-  | @added _ _ _ _ before _ _ n put s1 _ _ _ _ _ _ hforg _ _ _ _ asMut write hrem =>
+  | @added _ _ _ _ _ before _ _ n put s1 _ _ _ _ _ _ _ hforg _ _ _ _ asMut write hrem =>
     obtain ⟨hou, host, hol, hc, had, hfn1⟩ := places_forget_failure_upClean (ms := ms) hforg
     change Array.Insts.CoreConvertAsMutSlice.as_mut s1.neighbours = ok (_, _) at asMut
     rw [LinkLayerState.array_as_mut_eq] at asMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj asMut

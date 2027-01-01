@@ -36,7 +36,7 @@ theorem idle_after_learn {s out : lm.State} {address : U32} {mac : Std.Array U8 
     RowsIdle out ∧ out.neighbours_used.val ≤ out.neighbours.val.length := by
   cases (merge_effect lm.mem _ _ _ _ _ _ _ _).mp (merge_of_learn ran) with
   | group | refused | locked => exact ⟨idle, used⟩
-  | full _ _ _ _ _ forget _ _ =>
+  | full _ _ _ _ _ _ forget _ _ =>
     have forgotten := FailureForgotten.of_run forget
     exact ⟨forgotten.idle idle, by rw [forgotten.size, forgotten.rest]; exact used⟩
   | merged _ _ _ _ _ _ _ asMut write remember =>
@@ -51,7 +51,7 @@ theorem idle_after_learn {s out : lm.State} {address : U32} {mac : Std.Array U8 
     · exact idle n old
     · have row := idle _ (List.mem_of_getElem? read)
       exact row
-  | @added _ _ at1 used1 before _ _ _ _ s₁ _ _ _ _ _ _ forget kept _ _ next asMut write remember =>
+  | @added _ _ at1 used1 _ before _ _ _ _ s₁ _ _ _ _ _ _ _ forget kept _ _ next asMut write remember =>
     have forgotten := FailureForgotten.of_run forget
     have idle₁ : RowsIdle s₁ := forgotten.idle idle
     rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
@@ -91,9 +91,9 @@ private theorem arp_due_after_learn {s out : lm.State} {address : U32} {mac : St
       cases Result.ok_injective ((next_arp_idle (s := { s with neighbours := _ }) left).symm.trans next)
       exact ite_eq_right (Nat.not_lt.mpr (by rw [u64_max_val]; scalar_tac))
   cases (merge_effect lm.mem _ _ _ _ _ _ _ _).mp (merge_of_learn ran) with
-  | full _ _ _ _ _ forget _ _ => exact forgets forget
+  | full _ _ _ _ _ _ forget _ _ => exact forgets forget
   | merged _ _ _ _ _ _ _ _ _ remember => rw [((remember_neighbour_effect lm.mem _ _ _).mp remember).frame]
-  | added _ _ _ _ _ forget _ _ _ _ _ _ remember =>
+  | added _ _ _ _ _ _ forget _ _ _ _ _ _ remember =>
     rw [((remember_neighbour_effect lm.mem _ _ _).mp remember).frame]
     exact (forgets forget :)
   | _ => rfl

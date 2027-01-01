@@ -165,8 +165,8 @@ private theorem places_merge_extra_inv {s s' : PLink} {address : U32} {link : St
     exact places_remember_neighbour_extra_inv
       (hupd (LinkEffect.heldRow n link (LinkEffect.mergeUntil now s.keep_ms) now ann)
         rfl rfl rfl rfl rfl) hrem
-  | full _ _ _ _ _ hff => exact places_forget_failure_extra_inv hextra hff
-  | @added _ _ at1 used1 before _ _ n put s1 _ _ _ _ _ _ hff _ _ _ _ hmut himut hrem =>
+  | full _ _ _ _ _ _ hff => exact places_forget_failure_extra_inv hextra hff
+  | @added _ _ at1 used1 _ before _ _ n put s1 _ _ _ _ _ _ _ hff _ _ _ _ hmut himut hrem =>
     have hx1 := places_forget_failure_extra_inv hextra hff
     change Array.Insts.CoreConvertAsMutSlice.as_mut s1.neighbours = ok _ at hmut
     rw [LinkLayerState.array_as_mut_eq] at hmut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hmut

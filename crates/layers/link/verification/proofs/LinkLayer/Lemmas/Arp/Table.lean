@@ -127,14 +127,14 @@ private theorem merge_distinct {l out : lm.State} {address : U32} {mac : Std.Arr
   have apart : Distinct l := ready.2
   cases (merge_effect lm.mem l address mac now insert heard merged out).mp ran with
   | group _ | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact apart
-  | full _ _ _ _ _ forget _ _ => exact apart.forgotten (.of_run forget)
+  | full _ _ _ _ _ _ forget _ _ => exact apart.forgotten (.of_run forget)
   | @merged _ i _ _ _ _ n put _ _ _ _ _ _ _ _ asMut write remember =>
     rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
     obtain ⟨_, here, written⟩ := nb_index_mut_bounds l.neighbours i n put write
     exact apart.renamed (row := (heldRow n mac (mergeUntil now l.keep_ms) now heard)) here
       (by rw [remember_rows remember]; exact written _) rfl id
-  | @added count i at1 used1 before rows back n put s₁ _ _ len place _ _ forget _ taken _ _ asMut write remember =>
+  | @added count i at1 used1 _ before rows back n put s₁ _ _ len place _ _ _ forget _ taken _ _ asMut write remember =>
     obtain rfl := Library.ok_inj (len.symm.trans (neighbours_len_eq l))
     rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
@@ -287,14 +287,14 @@ theorem UnresolvedRequestsSent.learn {l out : lm.State} {address mac now insert 
     (ran : Link.merge lm.mem l address mac now insert heard = ok (merged, out)) : UnresolvedRequestsSent out := by
   cases (merge_effect lm.mem l address mac now insert heard merged out).mp ran with
   | group _ | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact sent
-  | full _ _ _ _ _ forget _ _ => exact sent.forgotten (.of_run forget)
+  | full _ _ _ _ _ _ forget _ _ => exact sent.forgotten (.of_run forget)
   | @merged _ i _ _ _ _ n put _ _ _ _ _ _ _ _ asMut write remember =>
     rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
     obtain ⟨_, here, rows⟩ := nb_index_mut_bounds l.neighbours i n put write
     refine sent.written (row := heldRow n mac (mergeUntil now l.keep_ms) now heard)
       (by rw [remember_rows remember]; exact rows _) (sent n (List.mem_of_getElem? here))
-  | @added count i at1 used1 before rows back n put s₁ _ _ _ _ _ _ forget _ _ _ _ asMut write remember =>
+  | @added count i at1 used1 _ before rows back n put s₁ _ _ _ _ _ _ _ forget _ _ _ _ asMut write remember =>
     rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
     obtain ⟨_, _, written⟩ := nb_index_mut_bounds s₁.neighbours at1 n put write

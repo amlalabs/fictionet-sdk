@@ -285,6 +285,16 @@ theorem request_header_after_scan_spec
                                                 header_none := (fun h => by cases h) }⟩
     exact .ready hidx (neighbours_len_eq s) h8
 
+/-- Whether the packet answers a lookup that just failed is read without an error. -/
+theorem answersLate_returns (s : lm.State) (address : U32) (now : U64) (insert : Insert) :
+    ∃ late, answersLate lm.mem s address now insert = ok late := by
+  cases insert with
+  | Peer =>
+    obtain ⟨late, read, _⟩ := failed4_read_at s
+      (core.num.U64.saturating_sub (core.num.U64.saturating_add now s.unreachable_ms) 1#u64) address
+    exact ⟨late, by simpa only [answersLate, Link.just_failed, lift, Std.bind_ok] using read⟩
+  | _ => exact ⟨false, rfl⟩
+
 theorem merge_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usize)
     (insert : Insert) (heard : Heard) (adds : insert ≠ .No)
     (ordinary : fictionet_layer_link.Link.arp_group4 lm.mem s addr = ok false) (few : s.addresses_len.val ≤ 4)
@@ -320,7 +330,7 @@ theorem merge_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
             ((isPending old.kept → insert = .Yes ∧ old.kept = .Wanted) ∧
               (match old.asked with | .Never => True | .At t => t.val + 1000 ≤ s₁.now.val))) ∧
           (old.kept ≠ .Empty ∧ old.address = addr → asked = old.asked ∧ origin = old.origin) ∧
-          (¬ (old.kept ≠ .Empty ∧ old.address = addr) → asked = .Never ∧ origin = .Peer ∧
+          (¬ (old.kept ≠ .Empty ∧ old.address = addr) → asked = .Never ∧
             ∀ m ∈ s₁.neighbours.val, m.kept ≠ .Empty → m.address ≠ addr) ∧
           s'.neighbours.val = s₁.neighbours.val.set idx
             (mergedRow old addr link (mergeUntil s₁.now s₁.keep_ms) s₁.now heard asked origin))) := by
@@ -343,6 +353,7 @@ theorem merge_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
       obtain ⟨n', hn', -, haddr⟩ := hidx_ok hlt8
       rw [hget] at hn'; cases hn'
       simp [hnot_held n (List.mem_of_getElem? hget) haddr]
+  obtain ⟨late, answers⟩ := answersLate_returns s addr s.now insert
   obtain ⟨s₁, forget, forgotten⟩ := forget_failure_spec s addr
   have now₁ : s₁.now = s.now := by rw [forgotten.rest]
   have keep₁ : s₁.keep_ms = s.keep_ms := by rw [forgotten.rest]
@@ -462,7 +473,7 @@ theorem merge_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
     simp only [now₁, keep₁] at hframe
     refine ⟨s',
       (merge_effect lm.mem s addr link s.now insert heard false s').mpr
-        (.added ordinary hlen hidx notHeld adds forget (.own hlt_u (mem_nb_ref s₁.neighbours) hn0) (.own hne_u)
+        (.added ordinary hlen hidx notHeld adds answers forget (.own hlt_u (mem_nb_ref s₁.neighbours) hn0) (.own hne_u)
           hne_u hused1 asMut write hrem), hframe, hused', hhint',
       Or.inr ⟨idx.val, hlt8, n0, n0.asked, n0.origin, hold_get, Or.inr (Or.inl hold_addr),
         fun _ => ⟨rfl, rfl⟩,
@@ -522,19 +533,19 @@ theorem merge_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
           exact .inl taken
     rcases picks with none_ | ⟨at1, old, low, taken, hold_get, goes⟩
     · exact ⟨s₁, (merge_effect lm.mem s addr link s.now insert heard false _).mpr
-          (.full ordinary hlen hidx notHeld adds forget (.none hnot_lt) none_),
+          (.full ordinary hlen hidx notHeld adds answers forget (.none hnot_lt) none_),
         by rw [← now₁, ← keep₁], hused, hhint, Or.inl ⟨rfl, hall_ne⟩⟩
     · obtain ⟨used1, put, s', hused1, write, hrem, hframe, hnb_val, hused', hhint'⟩ :=
-        hwrite at1 old .Never .Peer low hold_get
+        hwrite at1 old .Never (if late then .Ours else .Peer) low hold_get
       simp only [now₁, keep₁] at hframe
       exact ⟨s',
         (merge_effect lm.mem s addr link s.now insert heard false s').mpr
-          (.added ordinary hlen hidx notHeld adds forget (.none hnot_lt) taken
+          (.added ordinary hlen hidx notHeld adds answers forget (.none hnot_lt) taken
             (fun eq => by rw [eq, nb_slice_len] at low; omega) hused1 asMut write hrem),
         hframe, hused', hhint',
-        Or.inr ⟨at1.val, low, old, .Never, .Peer, hold_get, goes.imp id Or.inr,
+        Or.inr ⟨at1.val, low, old, .Never, _, hold_get, goes.imp id Or.inr,
           fun ⟨hne, heq⟩ => absurd heq (hall_ne old (List.mem_of_getElem? hold_get) hne),
-          fun _ => ⟨rfl, rfl, hall_ne⟩, hnb_val⟩⟩
+          fun _ => ⟨rfl, hall_ne⟩, hnb_val⟩⟩
 
 theorem destination_v4_none_group_spec (s : lm.State) (a : Std.Array U8 4#usize)
     (hnodup : ∀ i j, i < s.neighbours.val.length → j < s.neighbours.val.length → i ≠ j →

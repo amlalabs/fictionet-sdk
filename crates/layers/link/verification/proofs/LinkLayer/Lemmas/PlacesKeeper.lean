@@ -32,14 +32,14 @@ theorem merge_places {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {i
     tablePlaces b = tablePlaces a := by
   cases (merge_effect lm.mem _ _ _ _ _ _ _ _).mp run with
   | group | refused | locked => rfl
-  | full _ _ _ _ _ forget =>
+  | full _ _ _ _ _ _ forget =>
     have forgotten := FailureForgotten.of_run forget
     exact tablePlaces_eq.mpr ⟨forgotten.size, by rw [forgotten.rest], by rw [forgotten.rest]⟩
   | merged _ _ _ _ _ _ _ asMut write remember =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((mem_nb_mut _).symm.trans asMut)
     rw [((remember_neighbour_effect lm.mem _ _ _).mp remember).frame]
     exact row_written_places write _
-  | added _ _ _ _ _ forget _ _ _ _ asMut write remember =>
+  | added _ _ _ _ _ _ forget _ _ _ _ asMut write remember =>
     have forgotten := FailureForgotten.of_run forget
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((mem_nb_mut _).symm.trans asMut)
     rw [((remember_neighbour_effect lm.mem _ _ _).mp remember).frame]

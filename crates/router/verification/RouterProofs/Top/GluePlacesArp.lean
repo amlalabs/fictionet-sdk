@@ -244,13 +244,13 @@ theorem places_merge_ok_inv_now (s : PLink) (addr : U32) (link : Std.Array U8 6#
             hmut, hrem, Std.bind_ok, Std.uncurry_apply_pair],
             by rw [hfr]; exact { h1inv with neighbours_used_le := hi1le },
             by rw [hfr]; exact h1now, h3hint⟩
-      have hprep_s1 : ∃ s1 asked orig,
+      have hprep_s1 (o : Origin) : ∃ s1 asked orig,
           Link.forget_failure Effect.Places.placesMem s addr = ok s1 ∧
           (if at_ < 8#usize then do
             let sl ← Array.Insts.CoreConvertAsRefSlice.as_ref s1.neighbours
             let bef ← Slice.index_usize sl at_
             ok (s1, bef.asked, bef.origin)
-          else ok (s1, When.Never, Origin.Peer)) = ok (s1, asked, orig) ∧
+          else ok (s1, When.Never, o)) = ok (s1, asked, orig) ∧
           PlacesLinkInv s1 ∧ s1.now = s.now ∧ s1.neighbour_hint.at.val < 8 := by
         obtain ⟨s1, hfg, h1inv, h1now⟩ := places_forget_failure_ok_inv_now s addr hinv
         have h81 : s1.neighbours.to_slice.length = 8 := by simp [Slice.length, Array.val_to_slice, s1.neighbours.property]
@@ -265,12 +265,25 @@ theorem places_merge_ok_inv_now (s : PLink) (addr : U32) (link : Std.Array U8 6#
           exact ⟨s1, bef.asked, bef.origin, hfg,
             by simp only [hlt, ↓reduceIte, LinkLayerState.array_as_ref_eq, hbef, Std.bind_ok],
             h1inv, h1now, h1hint⟩
-        · exact ⟨s1, When.Never, Origin.Peer, hfg, by rw [ite_eq_right hlt], h1inv, h1now, h1hint⟩
+        · exact ⟨s1, When.Never, o, hfg, by rw [ite_eq_right hlt], h1inv, h1now, h1hint⟩
       cases ins with
       | No => exact ⟨false, s, by simp only [Std.bind_ok, ↓reduceIte], hinv, rfl, hhint⟩
       | Peer =>
-        obtain ⟨s1, asked, orig, hfg, hpre, h1inv, h1now, h1hint⟩ := hprep_s1
-        simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hfg, hpre, Std.uncurry_apply_pair]
+        obtain ⟨late, hlate⟩ : ∃ late, Link.just_failed Effect.Places.placesMem s now addr = ok late := by
+          obtain ⟨late, read, _⟩ := LinkLayerState.failed4_loop_read s.neighbours.to_slice
+            (core.num.U64.saturating_sub (core.num.U64.saturating_add now s.unreachable_ms) 1#u64) addr _ 0#usize rfl
+          refine ⟨late, ?_⟩
+          unfold Link.just_failed Link.failed4
+          simp only [lift, Std.bind_ok]
+          change (do
+            let nbs ← Array.Insts.CoreConvertAsRefSlice.as_ref s.neighbours
+            Link.failed4_loop _ addr nbs 0#usize) = ok late
+          rw [LinkLayerState.array_as_ref_eq, Std.bind_ok]
+          exact read
+        have made : (if late = true then ok Origin.Ours else ok Origin.Peer) = ok (if late then Origin.Ours else Origin.Peer) := by
+          cases late <;> rfl
+        obtain ⟨s1, asked, orig, hfg, hpre, h1inv, h1now, h1hint⟩ := hprep_s1 (if late then .Ours else .Peer)
+        simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hlate, made, hfg, hpre, Std.uncurry_apply_pair]
         by_cases he : at_ = 8#usize
         · obtain ⟨at1, hat1, hat1le⟩ := places_place_to_add_ok s1 addr now h1inv
           rw [ite_eq_left he, hat1, Std.bind_ok]
@@ -278,7 +291,7 @@ theorem places_merge_ok_inv_now (s : PLink) (addr : U32) (link : Std.Array U8 6#
         · rw [ite_eq_right he, Std.bind_ok]
           exact hnot_no at_ s1 asked orig h1inv h1now h1hint hatle
       | Yes =>
-        obtain ⟨s1, asked, orig, hfg, hpre, h1inv, h1now, h1hint⟩ := hprep_s1
+        obtain ⟨s1, asked, orig, hfg, hpre, h1inv, h1now, h1hint⟩ := hprep_s1 .Peer
         simp only [Std.bind_ok, Bool.false_eq_true, ↓reduceIte, hfg, hpre, Std.uncurry_apply_pair]
         by_cases he : at_ = 8#usize
         · obtain ⟨at1, hat1, hat1le⟩ := places_place_to_teach_ok s1 now

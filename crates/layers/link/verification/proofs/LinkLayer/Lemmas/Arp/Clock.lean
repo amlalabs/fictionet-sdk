@@ -57,9 +57,9 @@ theorem merge_clockParts {address : U32} {mac : Std.Array U8 6#usize} {now : U64
     (ran : Link.merge lm.mem a address mac now insert heard = ok (merged, b)) : clockParts b = clockParts a := by
   cases (merge_effect lm.mem a address mac now insert heard merged b).mp ran with
   | group _ | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => rfl
-  | full _ _ _ _ _ forget _ _ => rw [((forget_failure_effect lm.mem _ _ _).mp forget).frame]; rfl
+  | full _ _ _ _ _ _ forget _ _ => rw [((forget_failure_effect lm.mem _ _ _).mp forget).frame]; rfl
   | merged _ _ _ _ _ _ _ _ _ remember => exact (remember_clockParts remember :)
-  | added _ _ _ _ _ forget _ _ _ _ _ _ remember =>
+  | added _ _ _ _ _ _ forget _ _ _ _ _ _ remember =>
     refine (remember_clockParts remember :).trans ?_
     rw [((forget_failure_effect lm.mem _ _ _).mp forget).frame]
     rfl

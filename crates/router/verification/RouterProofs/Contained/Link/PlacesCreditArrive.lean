@@ -98,7 +98,7 @@ private theorem placesCreditBound_learn {s s' : PLink} {addr : U32} {link : Std.
     PlacesCreditBound s' := by
   cases (LinkEffect.merge_effect Effect.Places.placesMem s addr link now ins ann b s').mp h with
   | group _ | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact hcb
-  | full _ _ _ _ _ hforg _ _ => exact placesCreditBound_forget_failure hcb hforg
+  | full _ _ _ _ _ _ hforg _ _ => exact placesCreditBound_forget_failure hcb hforg
   | @merged _ at_ _ _ _ _ n put _ _ _ _ _ _ _ _ asMut write hrem =>
     change Array.Insts.CoreConvertAsMutSlice.as_mut s.neighbours = ok (_, _) at asMut
     rw [LinkLayerState.array_as_mut_eq] at asMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj asMut
@@ -111,7 +111,7 @@ private theorem placesCreditBound_learn {s s' : PLink} {addr : U32} {link : Std.
       have hle := countP_set_of_imp s.neighbours.val at_.val n' n (fun r => LinkEffect.isPending r.kept) hget id
       rw [hback]; omega
     exact placesCreditBound_frame hcb1 (by rw [hfr]) (by rw [hfr]) (by rw [hfr])
-  | @added _ _ at1 used1 before _ _ n put s1 _ _ _ _ _ _ hforg _ _ _ _ asMut write hrem =>
+  | @added _ _ at1 used1 _ before _ _ n put s1 _ _ _ _ _ _ _ hforg _ _ _ _ asMut write hrem =>
     have hcb1 := placesCreditBound_forget_failure hcb hforg
     change Array.Insts.CoreConvertAsMutSlice.as_mut s1.neighbours = ok (_, _) at asMut
     rw [LinkLayerState.array_as_mut_eq] at asMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj asMut

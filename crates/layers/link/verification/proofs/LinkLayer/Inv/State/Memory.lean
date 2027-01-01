@@ -288,7 +288,7 @@ abbrev ArpFailureDue (row : Neighbour) (now : U64) : Prop :=
   LinkEffect.isPending row.kept ∧ row.sent = ARP_ATTEMPTS ∧ spaced row.asked now = ok true ∧
     row.failed.until ≤ now
 
-private theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (address : U32) :
+theorem failed4_loop_read (neighbours : Slice Neighbour) (now : U64) (address : U32) :
     ∀ (fuel : Nat) (index : Usize), neighbours.length - index.val = fuel →
       ∃ result, fictionet_layer_link.Link.failed4_loop now address neighbours index = ok result ∧
         (result = true ↔ ∃ n ∈ neighbours.val.drop index.val,

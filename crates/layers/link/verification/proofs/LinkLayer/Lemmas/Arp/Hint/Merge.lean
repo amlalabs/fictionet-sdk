@@ -69,7 +69,7 @@ theorem merge_preserves_coherent {s s' : lm.State} {address : U32}
   cases (merge_effect lm.mem s address link now insert heard merged s').mp h with
   | group _ => exact coh
   | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact coh
-  | full _ _ _ _ _ forget _ _ => exact (FailureForgotten.of_run forget).coherent coh
+  | full _ _ _ _ _ _ forget _ _ => exact (FailureForgotten.of_run forget).coherent coh
   | @merged _ at_ _ _ _ _ n put _ _ _ _ held _ _ _ asMut write rem =>
     rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
@@ -94,7 +94,7 @@ theorem merge_preserves_coherent {s s' : lm.State} {address : U32}
       rw [hback n_upd, List.getElem?_set_self hlt8] at hm
       cases hm
       exact held.1
-  | @added count at_ at1 used1 before rows back n put s₁ _ _ _ _ _ _ forget _ _ _ nextUsed asMut write rem =>
+  | @added count at_ at1 used1 _ before rows back n put s₁ _ _ _ _ _ _ _ forget _ _ _ nextUsed asMut write rem =>
     have coh₁ := (FailureForgotten.of_run forget).coherent coh
     have hused_le : s₁.neighbours_used.val ≤ s₁.neighbours.val.length := by simpa using coh₁.used_le
     rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut

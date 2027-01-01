@@ -159,7 +159,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q :
         by_cases same : old.kept ≠ .Empty ∧ old.address = sender
         · exact fun named => inv₁.nb_nodup j idx oldInside hidx8 sameIndex _ old
             (List.getElem?_eq_getElem oldInside) hold_get notEmpty same.1 (named.trans same.2.symm)
-        · exact (hask_new same).2.2 _ there notEmpty
+        · exact (hask_new same).2 _ there notEmpty
     have written : StateInv c s3 { withoutHold q sender s₁.now with
         arp := { q.arp with table := q.arp.table ++ [pair], unanswered := asks } } :=
       LinkStateFrame.inv_frame inv₁ [.neighbours, .neighboursUsed, .neighbourHint] [.arpTable, .arpUnanswered]
@@ -180,7 +180,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q :
                   by_cases hsame : old.kept ≠ .Empty ∧ old.address = sender
                   · rw [← hsame.2]
                     exact inv₁.nb_nodup i j hi hj hij old m2 hold_get hm2 hsame.1 hne2
-                  · obtain ⟨-, -, othersDiffer⟩ := hask_new hsame
+                  · obtain ⟨-, othersDiffer⟩ := hask_new hsame
                     exact (othersDiffer m2 (List.mem_of_getElem? hm2) hne2).symm
                 · by_cases hj_eq : j = idx
                   · subst hj_eq
@@ -189,7 +189,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q :
                     by_cases hsame : old.kept ≠ .Empty ∧ old.address = sender
                     · rw [← hsame.2]
                       exact inv₁.nb_nodup i j hi hj hij m1 old hm1 hold_get hne1 hsame.1
-                    · obtain ⟨-, -, othersDiffer⟩ := hask_new hsame
+                    · obtain ⟨-, othersDiffer⟩ := hask_new hsame
                       exact othersDiffer m1 (List.mem_of_getElem? hm1) hne1
                   · rw [List.getElem?_set_ne (Ne.symm hi_eq)] at hm1
                     rw [List.getElem?_set_ne (Ne.symm hj_eq)] at hm2

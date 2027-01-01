@@ -161,14 +161,14 @@ theorem neighbourLearned_of_run {l out : lm.State} {now : U64} {address : U32}
       rw [resolved] at empty; cases empty
     exact .merged ordinary at_ resolved named until_
       (written_of_remember remember inside (written _) (by dsimp only; omega) rfl)
-  | @full count i before l₁ ordinary len place held _ forget _ noPlace =>
+  | @full count i _ before l₁ ordinary len place held _ _ forget _ noPlace =>
     cases Result.ok_injective (len.symm.trans (neighbours_len_eq l))
     cases Result.ok_injective (place.symm.trans foundAt.run)
     cases noPlace with
     | own has => exact absurd rfl has
     | peer _ untaught _ => exact absurd rfl untaught
     | taught lacks _ none => exact .full ordinary (unknown lacks) (.of_run forget) none
-  | @added count i at1 used1 before rows back n put l₁ _ ordinary len place held _ forget kept taken room nextUsed asMut write remember =>
+  | @added count i at1 used1 _ before rows back n put l₁ _ ordinary len place held _ answers forget kept taken room nextUsed asMut write remember =>
     cases Result.ok_injective (len.symm.trans (neighbours_len_eq l))
     obtain ⟨same, -, stale⟩ := live place held
     subst same
@@ -205,7 +205,7 @@ theorem neighbourLearned_of_run {l out : lm.State} {now : U64} {address : U32}
     | taught lacks _ given =>
       cases kept with
       | own inside' _ _ => rw [lacks] at inside'; exact absurd inside' (lt_irrefl _)
-      | none _ => exact .added ordinary (unknown lacks) forgotten there given row
+      | none _ => cases Result.ok_injective answers; exact .added ordinary (unknown lacks) forgotten there given row
 
 private theorem remember_returns (l : lm.State) (i : Usize) (low : i.val < l.neighbours.val.length) :
     ∃ out, Link.remember_neighbour lm.mem l i = ok out := by
@@ -230,7 +230,7 @@ theorem neighbour_learn_returns {l : lm.State} (ready : LinkCoherent l ∧ Disti
   obtain ⟨l₁, forget, forgotten⟩ := forget_failure_spec l address
   have length₁ : l₁.neighbours.to_slice.length = l.neighbours.val.length := (table_len l₁).trans forgotten.size
   have write : ∀ (at1 : Usize) (before : When × Origin), at1.val < l.neighbours.val.length →
-      MergeBefore lm.mem l₁ found l.neighbours.to_slice.len before → MergePlace lm.mem l₁ address now .Yes found l.neighbours.to_slice.len at1 →
+      MergeBefore lm.mem l₁ found l.neighbours.to_slice.len false before → MergePlace lm.mem l₁ address now .Yes found l.neighbours.to_slice.len at1 →
       isHeld = false → ∃ merged out, Link.merge lm.mem l address mac now .Yes .Told = ok (merged, out) := by
     rintro at1 before low kept taken rfl
     obtain ⟨used, next, _⟩ := LinkStationSend.ok_of_spec
@@ -243,7 +243,7 @@ theorem neighbour_learn_returns {l : lm.State} (ready : LinkCoherent l ∧ Disti
                 neighbours_used := grownUsed l₁.neighbours_used used } at1
       (by rw [(nb_index_mut_bounds _ _ _ _ index).2.2, List.length_set, forgotten.size]; exact low)
     exact ⟨_, out, (merge_effect lm.mem l address mac now .Yes .Told _ _).mpr
-      (.added group len foundAt.run held nofun forget kept taken
+      (.added group len foundAt.run held nofun rfl forget kept taken
         (fun eq => by subst eq; simp at low) next (by rw [mem_nb_mut]) index remember)⟩
   by_cases low : found.val < l.neighbours.val.length
   · have notEnd : found ≠ l.neighbours.to_slice.len := fun eq => by subst eq; simp at low
@@ -281,7 +281,7 @@ theorem neighbour_learn_returns {l : lm.State} (ready : LinkCoherent l ∧ Disti
         rw [nb_slice_len]
         omega)
       exact ⟨_, _, (merge_effect lm.mem l address mac now .Yes .Told _ _).mpr
-        (.full group len foundAt.run held nofun forget (.none past) taken)⟩
+        (.full group len foundAt.run held nofun rfl forget (.none past) taken)⟩
 
 /-- Every outcome changes the ARP table, its used prefix, its hint and when its next work is due alone. -/
 theorem NeighbourLearned.frame {l out : lm.State} {now : U64} {address : U32}

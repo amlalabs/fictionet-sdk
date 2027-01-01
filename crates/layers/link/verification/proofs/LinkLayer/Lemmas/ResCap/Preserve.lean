@@ -235,8 +235,8 @@ private theorem merge_preserves_resCapInv {s s' : lm.State} {addr : U32}
     exact ⟨hr.1.replace_arp hread (hback _) rfl (Nat.le_of_eq rfl), hr.2.1,
       hr.2.2.same (tablePlaces_eq.mpr ⟨by rw [hback, List.length_set], rfl, rfl⟩)⟩
   | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact hr
-  | full _ _ _ _ _ forget _ _ => exact forgotten_preserves_resCapInv hr (.of_run forget)
-  | @added count at_ at1 used1 before rows back n put s₁ s2 group len place held add forget kept taken room
+  | full _ _ _ _ _ _ forget _ _ => exact forgotten_preserves_resCapInv hr (.of_run forget)
+  | @added count at_ at1 used1 _ before rows back n put s₁ s2 group len place held add _ forget kept taken room
       nextUsed asMut write rem =>
     rw [mem_nb_mut] at asMut
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective asMut)

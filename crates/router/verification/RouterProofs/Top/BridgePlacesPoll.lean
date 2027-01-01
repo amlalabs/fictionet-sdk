@@ -296,29 +296,6 @@ theorem places_resolving_ok (s : PLink) (hop : fictionet_core.addresses.Address)
         simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
         cases en.entry.reach <;> exact ⟨_, rfl⟩
 
-private theorem places_failed4_loop_ok (now : U64) (addr : U32) (nbs : Slice Neighbour) :
-    ∀ (k : Nat) (at_ : Usize), nbs.length - at_.val = k → at_.val ≤ nbs.length →
-      ∃ b, Link.failed4_loop now addr nbs at_ = ok b := by
-  intro k
-  induction k with
-  | zero =>
-    intro at_ hk hle
-    have hnot : ¬ at_ < Slice.len nbs := by scalar_tac
-    exact ⟨false, by rw [Link.failed4_loop.eq_1, ite_eq_right hnot]⟩
-  | succ k ih =>
-    intro at_ hk hle
-    have hlt : at_ < Slice.len nbs := by scalar_tac
-    obtain ⟨n, hn, _⟩ := LinkStationSend.ok_of_spec (Slice.index_usize_spec nbs at_ (by omega))
-    obtain ⟨nxt, hnxt, hnxtv⟩ := LinkStationSend.ok_of_spec
-      (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-    rw [Link.failed4_loop.eq_1, ite_eq_left hlt, hn, Std.bind_ok]
-    by_cases heq : n.failed.address = addr
-    · simp only [heq, ↓reduceIte]
-      by_cases hnow : now < n.failed.until
-      · exact ⟨true, by simp [hnow]⟩
-      · simp only [hnow, ↓reduceIte, hnxt, Std.bind_ok]; exact ih nxt (by scalar_tac) (by scalar_tac)
-    · simp only [heq, ↓reduceIte, hnxt, Std.bind_ok]; exact ih nxt (by scalar_tac) (by scalar_tac)
-
 /-- `Link::resolution_failed` is total on `RouterLink`. -/
 theorem places_resolution_failed_ok (s : PLink) (hop : fictionet_core.addresses.Address) :
     ∃ b, Link.resolution_failed Effect.Places.placesMem s hop = ok b := by
@@ -331,8 +308,8 @@ theorem places_resolution_failed_ok (s : PLink) (hop : fictionet_core.addresses.
       let nbs ← Array.Insts.CoreConvertAsRefSlice.as_ref s.neighbours
       Link.failed4_loop s.now (core.num.U32.from_be_bytes a) nbs 0#usize) = ok b
     simp only [LinkLayerState.array_as_ref_eq, Std.bind_ok]
-    exact places_failed4_loop_ok s.now (core.num.U32.from_be_bytes a) s.neighbours.to_slice
-      s.neighbours.to_slice.length 0#usize (by scalar_tac) (by scalar_tac)
+    obtain ⟨b, read, _⟩ := LinkLayerState.failed4_loop_read s.neighbours.to_slice s.now (core.num.U32.from_be_bytes a) _ 0#usize rfl
+    exact ⟨b, read⟩
   | V6 a =>
     obtain ⟨idx, hidx, _⟩ := places_nd_place_ok s.nd (core.num.U128.from_be_bytes a)
     have hget : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice nd.Neighbour6)

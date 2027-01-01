@@ -28,6 +28,6 @@ theorem merge_withLimit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A
   have taught (t : Link M A N O N6 R6 D6 Ow OU) := place_to_teach_same mem (s := t) (t := withLimit limit t) rfl now
   unfold withLimit at forgets offered taught
   limit_free_lite [Link.merge, Link.arp_group4, Link.broadcast4, Link.neighbours_len, Link.place_of, Link.held,
-    Link.remember_neighbour, forgets, offered, taught]
+    Link.just_failed, Link.failed4, Link.remember_neighbour, forgets, offered, taught]
 
 end LinkReceiveLimit

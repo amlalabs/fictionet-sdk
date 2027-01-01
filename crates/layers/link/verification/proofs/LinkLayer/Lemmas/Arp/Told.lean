@@ -78,7 +78,7 @@ theorem ToldRows.learn {address : U32} {mac : Std.Array U8 6#usize} {now : U64} 
   have parts := merge_clockParts ran
   cases (merge_effect lm.mem a address mac now insert heard merged b).mp ran with
   | group _ | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact h
-  | full _ _ _ _ _ forget _ _ => exact h.forgotten (.of_run forget)
+  | full _ _ _ _ _ _ forget _ _ => exact h.forgotten (.of_run forget)
   | @merged _ i _ _ _ _ n put _ ordinary _ place held _ _ _ asMut write remember =>
     rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
@@ -90,7 +90,7 @@ theorem ToldRows.learn {address : U32} {mac : Std.Array U8 6#usize} {now : U64} 
     refine h.written (row := (heldRow m mac (mergeUntil now a.keep_ms) now heard)) parts
       (by rw [remember_rows remember]; exact wrote _) fun _ => ?_
     exact ⟨is ▸ not_group ordinary, is ▸ named⟩
-  | @added count i at1 used1 before rows back n put s₁ _ ordinary _ _ _ _ forget _ _ _ _ asMut write remember =>
+  | @added count i at1 used1 _ before rows back n put s₁ _ ordinary _ _ _ _ _ forget _ _ _ _ asMut write remember =>
     rw [mem_nb_mut, ok.injEq, Prod.mk.injEq] at asMut
     obtain ⟨rfl, rfl⟩ := asMut
     obtain ⟨_, _, wrote⟩ := nb_index_mut_bounds s₁.neighbours at1 n put write

@@ -300,10 +300,10 @@ private theorem places_learn_eth_preserves {R : Type} {p : Nat} {set : PortSet} 
         rcases List.mem_or_eq_of_mem_set hr with hm | rfl
         · exact hl_inv.v4_lookups r hm hp
         · rw [resolved] at hp; rcases hp with hc | hc <;> cases hc)
-  | full _ _ _ _ _ hfg _ _ =>
+  | full _ _ _ _ _ _ hfg _ _ =>
     obtain ⟨hs1, hs1_eth, hs1_now, _⟩ := places_forget_failure_eth_preserves h heth hfg
     exact ⟨hs1, hs1_eth, hs1_now⟩
-  | @added count at_ at1 used1 before rows back n put s₁ s' _ hlen hplace _ _ hfg hkept htaken hroom hnextU hasMut himut hrem =>
+  | @added count at_ at1 used1 _ before rows back n put s₁ s' _ hlen hplace _ _ _ hfg hkept htaken hroom hnextU hasMut himut hrem =>
     rw [Effect.Interface.places_neighbours_len_eq] at hlen; obtain rfl := Library.ok_inj hlen
     obtain ⟨hs1, hs1_eth, hs1_now, hunf⟩ := places_forget_failure_eth_preserves h heth hfg
     change Array.Insts.CoreConvertAsMutSlice.as_mut s₁.neighbours = ok (rows, back) at hasMut

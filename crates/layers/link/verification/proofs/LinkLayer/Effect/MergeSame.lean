@@ -28,13 +28,14 @@ private theorem forget_failure_same {s t s₁ : lm.State} {address : U32} (rows 
     rw [← due]
     exact .ran (by rw [rows]; exact asMut) forgets (by rw [← next]; exact LinkLayerArp.next_arp_same rfl count)
 
-/-- `merge` reads the ARP cache, its usage and hint, how long a pair is kept, which addresses are a
+/-- `merge` reads the ARP cache, its usage and hint, how long a pair is kept and a failure held, which addresses are a
 group's, the link's own addresses, and when its next ARP work is due: where these are the same it does the
 same. -/
 theorem merge_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#usize}
     {now : U64} {insert : Insert} {heard : Heard} {merged : Bool}
     (rows : t.neighbours = s.neighbours) (used : t.neighbours_used = s.neighbours_used)
     (hint : t.neighbour_hint = s.neighbour_hint) (keep : t.keep_ms = s.keep_ms)
+    (hold : t.unreachable_ms = s.unreachable_ms)
     (table : t.addresses = s.addresses) (count : t.addresses_len = s.addresses_len) (due : t.arp_due = s.arp_due)
     (group : Link.arp_group4 lm.mem t address = Link.arp_group4 lm.mem s address)
     (ran : Link.merge lm.mem s address link now insert heard = ok (merged, s')) :
@@ -48,8 +49,8 @@ theorem merge_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#us
     unfold Link.place_of; rw [rows, used, hint]
   have held : ∀ i, Link.held lm.mem t i now = Link.held lm.mem s i now := fun i => by
     unfold Link.held; rw [rows]
-  have before {s t : lm.State} {i count : Usize} {b : When × Origin} (rows : t.neighbours = s.neighbours)
-      (h : MergeBefore lm.mem s i count b) : MergeBefore lm.mem t i count b := by
+  have before {s t : lm.State} {i count : Usize} {late : Bool} {b : When × Origin} (rows : t.neighbours = s.neighbours)
+      (h : MergeBefore lm.mem s i count late b) : MergeBefore lm.mem t i count late b := by
     cases h with
     | own inside asRef read => exact .own inside (by rw [rows]; exact asRef) read
     | none outside => exact .none outside
@@ -69,17 +70,19 @@ theorem merge_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#us
     cases (remember_neighbour_effect lm.mem a x i).mp h with
     | ok asRef read =>
       exact ⟨rfl, rfl, rfl, (remember_neighbour_effect lm.mem b _ i).mpr (.ok (by rw [same]; exact asRef) read)⟩
+  have late : answersLate lm.mem t address now insert = answersLate lm.mem s address now insert := by
+    cases insert <;> simp only [answersLate, Link.just_failed, Link.failed4, rows, hold]
   refine (merge_effect lm.mem t address link now insert heard merged _).mpr ?_
   cases (merge_effect lm.mem s address link now insert heard merged s').mp ran with
   | group isGroup => rw [← rows, ← used, ← hint, ← due]; exact .group (group.trans isGroup)
   | refused ordinary count at_ none refuse =>
     rw [← rows, ← used, ← hint, ← due]
     exact .refused (group.trans ordinary) (len.trans count) (place.trans at_) ((held _).trans none) refuse
-  | full ordinary count' at_ none add forget kept noPlace =>
+  | full ordinary count' at_ none add answers forget kept noPlace =>
     have frame := ((forget_failure_effect lm.mem s s' address).mp forget).frame
     rw [show s'.neighbours_used = t.neighbours_used by rw [frame, used],
       show s'.neighbour_hint = t.neighbour_hint by rw [frame, hint]]
-    exact .full (group.trans ordinary) (len.trans count') (place.trans at_) ((held _).trans none) add
+    exact .full (group.trans ordinary) (len.trans count') (place.trans at_) ((held _).trans none) add (late.trans answers)
       (forget_failure_same rows count due forget) (before (by rfl) kept) (takes (by rfl) (by rw [frame]; exact table) (by rw [frame]; exact count) noPlace)
   | locked ordinary count at_ live asRef look lock =>
     rw [← rows, ← used, ← hint, ← due]
@@ -94,7 +97,7 @@ theorem merge_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#us
     rw [← used, ← keep, ← due]
     exact .merged (group.trans ordinary) (len.trans count) (place.trans at_) ((held _).trans live)
       (by rw [rows]; exact asRef) look unlocked (by rw [rows]; exact asMut) write ran
-  | @added _ _ at1 used1 pair _ back n put s₁ _ ordinary count' at_ none add forget kept taken room nextUsed asMut write
+  | @added _ _ at1 used1 _ pair _ back n put s₁ _ ordinary count' at_ none add answers forget kept taken room nextUsed asMut write
       remember =>
     have frame := ((forget_failure_effect lm.mem s s₁ address).mp forget).frame
     obtain ⟨sameRows, sameUsed, sameDue, ran⟩ := remembers (b := { t with
@@ -104,7 +107,7 @@ theorem merge_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#us
     rw [sameRows, sameUsed, sameDue]
     dsimp only
     rw [show s₁.neighbours_used = t.neighbours_used by rw [frame, used], ← keep]
-    exact .added (group.trans ordinary) (len.trans count') (place.trans at_) ((held _).trans none) add
+    exact .added (group.trans ordinary) (len.trans count') (place.trans at_) ((held _).trans none) add (late.trans answers)
       (forget_failure_same rows count due forget) (before (by rfl) kept) (takes (by rfl) (by rw [frame]; exact table) (by rw [frame]; exact count) taken) room nextUsed asMut
       write ran
 
