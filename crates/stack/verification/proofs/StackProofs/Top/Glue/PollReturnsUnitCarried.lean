@@ -4,7 +4,6 @@ import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 import StackProofs.Top.Glue.PollNativeUnifiedIpHeaderDecision
 import StackProofs.Top.Glue.PollPublicPollJoinState
-import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressEthernetLowerLink
 import StackProofs.Top.Glue.PollReturnsSteps
 import StackProofs.Top.Glue.TcpBareRetry
 import LinkLayer.Effect.Wrap

@@ -4,7 +4,6 @@ import StackProofs.Acceptance.OnMemory
 import CoreProofs.Lemmas.Loop.Admissible
 import StackProofs.Top.Driven.Own
 import StackProofs.Top.Glue.TcpBareRetry
-import IpLayer.Inv.IpInv
 import StackProofs.Top.Driven.States
 import StackProofs.Top.Driven.IfaceChain
 import IpLayer.Top.Pads
@@ -150,25 +149,6 @@ def IpPayloadFitsMtu (ip : StackDriven.IpState im) : Prop :=
   20 + ip.host.payload_max.1.val ≤ ip.host.config.mtu.val ∧
   40 + ip.host.payload_max.2.val ≤ ip.host.config.mtu.val
 
-theorem IpPayloadFitsMtu.of_payloadMax
-    {ip : StackDriven.IpState im} {cfg e4 e6 g4 g6 q}
-    (cfgEq : ip.host.config = cfg) (floor : 576 ≤ cfg.mtu.val)
-    (pmax : IpLayerSend.PayloadMax cfg e4 e6 g4 g6 ip q) :
-    IpPayloadFitsMtu ip := by
-  unfold IpPayloadFitsMtu
-  rw [cfgEq, pmax.payload4, pmax.payload6]
-  have low := pmax.mtu6_floor
-  have high := pmax.mtu6_le
-  omega
-
-theorem IpPayloadFitsMtu.of_ipInv
-    {ip : StackDriven.IpState im} {cfg e4 e6 g4 g6 q}
-    (live : IpLayerSend.IpInv (ipMem im) cfg e4 e6 g4 g6 ip q) :
-    IpPayloadFitsMtu ip := by
-  refine IpPayloadFitsMtu.of_payloadMax live.cfgEq ?_ live.pmax
-  have configFloor := live.cfgOk.mtu_ge
-  split at configFloor <;> omega
-
 /-- The outgoing payload and the native header fit the Link MTU on bare IP. -/
 theorem bare_ip_offer_fits_link_of_payload_bounds
     {T B G C O X U P Rows Addr : Type}
@@ -189,17 +169,6 @@ theorem bare_ip_offer_fits_link_of_payload_bounds
   cases request.destination
   · exact payload.1
   · exact payload.2
-
-/-- A full static IP relation supplies the payload bounds for a bare-IP offer. -/
-theorem bare_ip_offer_fits_link
-    {T B G C O X U P Rows Addr : Type}
-    {s : StackDriven.State lm im T B G C O X U P Rows Addr}
-    {cfg e4 e6 g4 g6 q} {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
-    (own : StackDriven.Own s) (medium : s.stack.link.medium = .Ip)
-    (ip : IpLayerSend.IpInv (ipMem im) cfg e4 e6 g4 g6 s.stack.ip q)
-    (ready : (ipLayer im).header s.stack.ip request = ok (.Now header, s.stack.ip)) :
-    ¬ header.requested.bytes > LinkEffect.sendMtu s.stack.link header.requested.next_hop :=
-  bare_ip_offer_fits_link_of_payload_bounds own medium (IpPayloadFitsMtu.of_ipInv ip) ready
 
 /-- The live IP header law supplies the length of the wrap returned on
 the transport's borrowed packet. -/

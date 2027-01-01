@@ -102,30 +102,4 @@ theorem TransportRetryCrossed.no_device_frames {isIp : Bool} {s s' : stackOn! lm
   | ipWait _ _ _ | ipRefused _ _ | bareDisabled _ _ _ _ | linkRefused _ _ _ _ _ => rfl
   | @linkWait _ token _ _ _ _ _ _ | @linkPutOff _ token _ _ _ _ _ _ => cases token <;> rfl
 
-/-- The lookup the transport waits for is the one in Link's IPv6 neighbour table
-for the next hop IP chose for this SEND. -/
-theorem TransportRetryCrossed.token_names_next_hop {isIp : Bool} {s s' : stackOn! lm im} {rq : IpSend U32 Unit}
-    {hop : U128} {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
-    (crossed : TransportRetryCrossed isIp s s' rq (.later (some hop)) linkCrossed ipCrossed) :
-    isIp = false ∧ linkCrossed = [.resolving hop.val] ∧ ipCrossed = [] ∧
-    ∃ (hd : layer.Header (Frame U32)) (address : Std.Array U8 16#usize) (index : Usize)
-      (row : fictionet_layer_link.nd.Neighbour6),
-      (ipLayer im).header s.ip rq = ok (.Now hd, s.ip) ∧ hd.requested.next_hop = .V6 address ∧
-      index.val < s'.link.nd.cache.val.length ∧ s'.link.nd.cache.val[index.val]? = some row ∧
-      row.address = core.num.U128.from_be_bytes address ∧ row.failed = false ∧
-      row.entry.reach = .Incomplete ∧ core.num.U128.from_be_bytes address = hop ∧ hop ≠ 0#u128 := by
-  cases crossed with
-  | linkWait ethernet header _ _ resolving _ =>
-    obtain ⟨_, read, found⟩ := LinkEffect.resolving_v6_read s'.link _
-    obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj (read.symm.trans resolving))
-    obtain ⟨address, index, row, next, _, inside, there, named, live, waits, same, nonzero⟩ := found hop rfl
-    exact ⟨ethernet, rfl, rfl, _, address, index, row, header, next, inside, there, named, live, waits, same, nonzero⟩
-  | linkPutOff ethernet header _ resolving stack _ =>
-    have linkEq : s'.link = s.link := by rw [stack]
-    obtain ⟨_, read, found⟩ := LinkEffect.resolving_v6_read s.link _
-    obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj (read.symm.trans resolving))
-    obtain ⟨address, index, row, next, _, inside, there, named, live, waits, same, nonzero⟩ := found hop rfl
-    rw [← linkEq] at inside there
-    exact ⟨ethernet, rfl, rfl, _, address, index, row, header, next, inside, there, named, live, waits, same, nonzero⟩
-
 end StackGlue.Poll
