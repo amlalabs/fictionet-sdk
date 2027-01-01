@@ -51,7 +51,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 87048152798398530)
+  (pin := 10267232454064088017)
 
 /-! ## Send -/
 
@@ -104,7 +104,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
       obtain ⟨-, rfl⟩ := hem
       rw [Slice.from_val, bare, List.take_zero, List.map_nil, List.nil_append] at hlay
       exact no_zeros _ _ _ hlay (by rw [← hsp]; rfl))
-  (pin := 14000122484176709922)
+  (pin := 11924990915650271055)
 
 /-! ## The UDP layer in the call form (`UdpLayerTop.udp_meets_rfc`) -/
 
@@ -326,7 +326,7 @@ theorem net_default_8192_meets_rfc :
       cases ev1 <;> simp [Udp.Host.Ev.above] at hae1
       cases r1 <;> simp [Udp.Host.Ev.up] at hue1
     | _ => simp [Udp.Host.Ev.above] at hae1)
-  (pin := 3710301484008801561)
+  (pin := 16098097700707249726)
 
 end UdpLayerAcceptance
 

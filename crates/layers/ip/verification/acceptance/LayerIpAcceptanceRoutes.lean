@@ -403,7 +403,7 @@ private theorem fixturePath
       change 1 ≤ 28 ∧ (0 : Nat) ≠ 4
       decide
     exact encoded.1 .badVersion bad)
-  (pin := 18307832937990591722)
+  (pin := 7809997784278034315)
 
 #rfc_acceptance IpLayerTop.prepared_size_refusal_rfc
   (witness := by
@@ -424,6 +424,6 @@ private theorem fixturePath
     subst limit
     change (1280 : Nat) = 1280 - 40 at policy
     omega)
-  (pin := 16311478944654698039)
+  (pin := 10303715143896722072)
 
 end IpLayerAcceptance

@@ -48,7 +48,7 @@ spec Link.Spec.NdHost Link.Nd.Host.Variables.mk 5616508655692787105
 spec Link.Spec.NdHost Link.Nd.Host.Variables.parameters 17135496736742689620
 
 theorem StackDifftest.needs_ip_drain_complete_rfc
-statement 2183938775
+statement 589706403
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6MinMtu 17587227853999984808
 framework RfcFormIpCalls.Memory Ip.Calls.IpMemory 6953737323310755343
 framework RfcFormLinkCalls.Memory Link.Calls.LinkMemory 1173560914014073913

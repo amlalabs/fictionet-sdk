@@ -1,5 +1,5 @@
 theorem TcpTop.tcp_meets_rfc
-statement 1857210077
+statement 1837584644
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec AddressesRoutes AddressesRoutes.instDecidableEqAddress 16256738074133310122
 spec AddressesRoutes AddressesRoutes.thisNetwork4 269072063244187191
@@ -23,7 +23,7 @@ framework RfcFormTcpCookieTag TcpLayerCookieTag.keyWords 16616361906007534485
 framework RfcFormTcpCookieTag TcpLayerCookieTag.nativeEnds 1789479834720617135
 framework RfcFormTcpCookieTag TcpLayerCookieTag.nativeNet 12375741537871439874
 framework RfcFormTcpCookieTag TcpLayerCookieTag.sipOf 17473308013097597621
-framework RfcFormTcpSettle.Events TcpLayerTopJoin.LayerEvSettle 5172883740968737405
+framework RfcFormTcpSettle.Events TcpLayerTopJoin.LayerEvSettle 2507262309798441990
 framework RfcFormTcpSettle.Events TcpLayerTopJoin.SettleFlushTimeOk 1979148570996748566
 framework RfcFormTcpSettle.Events TcpLayerTopJoin.SettleFlushTimeOkFrom 4899464304915192791
 framework RfcFormTcpSettle.Events TcpLayerTopJoin.SettledBefore 796489396703326131
@@ -35,7 +35,7 @@ framework RfcFormTcpSettle.Events TcpLayerTopJoin.TcpSettleUp 487271957167019703
 framework RfcFormTcpSettle.Form TcpLayerTopJoin.formWithSettle 12123743907552105301
 framework RfcFormTcpSettle.Events TcpLayerTopJoin.placesAfter 17714668611649919421
 framework RfcFormTcpSettle.Events TcpLayerTopJoin.project 10276065942669634289
-framework RfcFormTcpSettle.Form TcpLayerTopJoin.tcpReadingWithSettle 16898684588597324952
+framework RfcFormTcpSettle.Form TcpLayerTopJoin.tcpReadingWithSettle 9334753295236518127
 spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.AbortCallOk 17765690477098532802
 spec TcpProtoSpec.Endpoint.AbortAndOpen TcpProtoSpec.AbortCloseOk 7899145053670306570
 spec TcpProtoSpec.Core.Trace TcpProtoSpec.AckCountOk 18266590507201015984
@@ -616,7 +616,7 @@ framework LayerRfc.Form Machines.Calls.HeldBack 12993677440608277813
 framework LayerRfc.Form Machines.Calls.HeldThen 5273190593350620527
 framework LayerRfc.Items Machines.Calls.Item 13417356289431185667
 framework LayerRfc.Form Machines.Calls.Kept 16526038805844481001
-framework LayerRfc.Form Machines.Calls.MeetsRfc 7569508748192266486
+framework LayerRfc.Form Machines.Calls.MeetsRfc 3157775716680949961
 framework LayerRfc.Form Machines.Calls.OnTime 3954051736058431660
 framework LayerRfc.Form Machines.Calls.OwesPrepare 8104226431427845606
 framework LayerRfc.Form Machines.Calls.QuietEnd 9211307959310191141
@@ -1039,7 +1039,7 @@ framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpNameId 1404541104108925672
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpNamedConfigOf 5983486973877290463
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpOcts 13928514671933687438
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpOpenRefusalMatches 13877589562016994717
-framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading 15033798791898309788
+framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading 16643520855185196639
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpRefusalOf 252441217758217428
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReportOf 8974312787603966454
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpSettingAsk 17915530595545461538
@@ -1971,7 +1971,7 @@ framework LayerRfc.Items Machines.Calls.Item.refusal 4975609927708891514
 framework LayerRfc.Items Machines.Calls.Item.request 11817158536376487900
 framework LayerRfc.Items Machines.Calls.Item.unit 4262491621438438660
 framework LayerRfc.Form Machines.Calls.Kept.mk 9869145329844050032
-framework LayerRfc.Form Machines.Calls.MeetsRfc.mk 3460653317138962671
+framework LayerRfc.Form Machines.Calls.MeetsRfc.mk 14444187961149634916
 framework LayerRfc.Items Machines.Calls.Told.answer 10709739396350893237
 framework LayerRfc.Items Machines.Calls.Told.casesOn 3422697478160238333
 framework LayerRfc.Items Machines.Calls.Told.ctorIdx 16025310854800194122
@@ -2248,6 +2248,7 @@ framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpOpenRefusalMatches._sparse
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpOpenRefusalMatches._sparseCasesOn_3 2765208843565846674
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpOpenRefusalMatches.match_1 10155530718508522700
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading._proof_1 10292168382484304050
+framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading._proof_2 11076144593489447570
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading._sparseCasesOn_1 8087116807040831365
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading._sparseCasesOn_17 16727497910605412777
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading._sparseCasesOn_18 1057975467322914227
@@ -2256,7 +2257,7 @@ framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading.match_1 1047627511
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading.match_11 4607697438885632331
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading.match_13 18297377935790158702
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading.match_15 1431483636912091367
-framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading.match_17 14602287039276147574
+framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading.match_17 16223665686915880425
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading.match_4 16872954768069285888
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading.match_7 16949166003134041765
 framework RfcFormTcpReading TcpProtoSpec.HostCalls.tcpReading.match_9 15579888354989911141

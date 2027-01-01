@@ -392,7 +392,7 @@ spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.IcmpError.soft 11388808950305814526
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.IcmpError.type 13231997468147133928
 
 theorem TcpLayerTier1.ip_fields_rfc
-statement 954966127
+statement 1814901647
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec.Core.Segment TcpProtoSpec.Arrival 16480120939635424168
@@ -1054,7 +1054,7 @@ spec TcpWireSpec TcpProtoSpec.Flags.syn 10190794488152031331
 spec TcpWireSpec TcpProtoSpec.Flags.urg 15467541201668657659
 
 theorem TcpLayerTier1.upward_reports_and_urgent_rfc
-statement 2999373684
+statement 1625467937
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 framework RfcRefines Machines.callTime 4795810085234508592
 spec TcpWireSpec TcpProtoSpec.Flags 7229718005569620015

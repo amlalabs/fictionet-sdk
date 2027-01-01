@@ -198,7 +198,7 @@ spec TcpWireSpec TcpProtoSpec.Segment.tsValues.match_1 16787543653841008590
 spec TcpWireSpec TcpProtoSpec.instReprNetwork.repr.match_1 12326392417445592968
 
 theorem TcpLayerCalls.prepare_emit_reset_rfc
-statement 4079927997
+statement 3076961784
 framework Pool PoolProofs.Lawful 18166132196017193502
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
 spec TcpWireSpec TcpProtoSpec.DecodeError 10876452431020615036

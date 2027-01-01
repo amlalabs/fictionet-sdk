@@ -59,6 +59,7 @@ import StackProofs.Acceptance.WrongRoutes
 import StackProofs.Acceptance.WrongSilentHosts
 import StackProofs.Acceptance.WrongSocket
 import StackProofs.Acceptance.WrongTaught
+import StackProofs.Acceptance.WrongUnit
 import StackProofs.Acceptance.WrongUnreachable
 import StackProofs.Acceptance.WrongUdpSizes
 import StackProofs.Acceptance.WrongUnsent
@@ -282,6 +283,9 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.OnePair.lost_and_again
   StackAccept.OnePair.refuses
   StackAccept.OnePair.wrongOctets_refuted
+
+#rests_on_foundations
+  StackGlue.Poll.spoiled_unit_refuted
 
 #rests_on_foundations
   StackAccept.takes_other_refuted

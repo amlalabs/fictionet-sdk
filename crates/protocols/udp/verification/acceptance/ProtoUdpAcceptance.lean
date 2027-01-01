@@ -225,7 +225,7 @@ theorem exSend_checksumAddrs : exSend.checksumAddrs = exAddrs := Udp.sourceRoute
     rw [hd] at h0
     revert h0
     decide +kernel)
-  (pin := 16164524389526459644)
+  (pin := 6136426731318606362)
 
 /-- IPv6 addresses ::1 -> ::2, translated. -/
 def exNet6 : datagram.Addresses :=
@@ -377,7 +377,7 @@ example (destination : Std.Array U8 16#usize) :
     rcases hdisj with ⟨-, hoff⟩ | ⟨hv6, -⟩
     · cases hoff
     · cases hv6)
-  (pin := 12969175501082592574)
+  (pin := 1327476422906526137)
 
 #rfc_acceptance UdpContext.write_recommended_rfc
   (witness := ⟨Unit, noSendTunnels, (), exSendCtx4, slOf [], 0#usize,
@@ -401,7 +401,7 @@ example (destination : Std.Array U8 16#usize) :
       ⟨by decide +kernel, ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩,
         by decide +kernel, fun h => by cases h⟩
     exact Bool.false_ne_true (hiff.2 hok))
-  (pin := 5857555418329763479)
+  (pin := 13915059640392537726)
 
 #rfc_acceptance UdpContext.quote_originated_rfc
   (witness := ⟨Unit, noLocalPorts, (), exQuote6, slOf [], exSpecQuote6, [], (fun _ => False),
@@ -590,7 +590,7 @@ theorem exTunnelPorts6080_inj (m₁ m₂ : Udp.TunnelMode)
       (fun p => congrArg ok (exSendTunnels6080_mode p)) exTunnelPorts6080_inj
     rw [Result.ok.injEq, Prod.mk.injEq] at hw0
     exact Bool.false_ne_true hw0.1)
-  (pin := 15002596780368587233)
+  (pin := 12814444096915109933)
 
 #rfc_acceptance UdpTunnelCodec.tunnel_recommendations_fallback_rfc
   (witness := ⟨Unit, exSendTunnels6080, (), exSendCtx6, slOf [], 0#usize, 1234#u16, 6080#u16,
@@ -611,7 +611,7 @@ theorem exTunnelPorts6080_inj (m₁ m₂ : Udp.TunnelMode)
       (fun p => congrArg ok (exSendTunnels6080_mode p)) exTunnelPorts6080_inj
     rw [Result.ok.injEq, Prod.mk.injEq] at hw1
     exact Bool.false_ne_true hw1.1)
-  (pin := 1638825267741292755)
+  (pin := 7510946077366965378)
 
 /-! The tunnel protocol's own requirements and keepalive recommendations
 (`UdpTunnelExtSpec`), covered over `datagram::zero_checksum_permitted`,

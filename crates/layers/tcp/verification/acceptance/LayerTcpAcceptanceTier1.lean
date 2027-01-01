@@ -107,7 +107,7 @@ namespace TcpLayerAcceptance
       { row with settings := { row.settings with hop_limit := some 0#u8 } } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 18152068219633046472)
+  (pin := 1431555975799444921)
 
 
 #rfc_acceptance TcpLayerTier1.send_urgent_rfc
@@ -179,7 +179,7 @@ namespace TcpLayerAcceptance
       4294967296#u64 .Kept quenchErr rfl hup hnote hrem hwr hout rfl rfl rfl hpos hicmp).2.1.1
       rfl rfl
     cases h.1)
-  (pin := 18168601467419481889)
+  (pin := 3680964078897591506)
 
 
 /-! ## Several passive OPENs on one port -/

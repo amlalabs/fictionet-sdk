@@ -437,7 +437,7 @@ namespace TcpLayerAcceptance
     revert hdec
     simp [testHost, lawfulOwed, sl1, owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
       TcpProtoSpec.byteAt, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 5700070880023325359)
+  (pin := 11432912430606329762)
 
 
 end TcpLayerAcceptance

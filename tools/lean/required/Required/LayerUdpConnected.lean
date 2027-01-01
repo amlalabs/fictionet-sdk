@@ -9,13 +9,13 @@ has a part of a statement: the hash of the definitions it rests on there, outsid
 them fails this file, and the new pin goes in with the commit that changes the text. -/
 
 /--
-info: RfcFormUdpReading 7661163397361409012
-StackBoundary 16289154249694795970
+info: RfcFormUdpReading 2222739368437463417
+StackBoundary 7903875675504821744
 Udp.Spec.HostSpec 2488107930000382524
 Udp.Spec.ProtoSpec 9723383108547579617
 Udp.Spec.TunnelExt 17070188785321459417
 UdpLayer.Top.Connected.Made 3846568110495007368
-UdpLayer.Top.Connected.Receives 9335460183674157594
+UdpLayer.Top.Connected.Receives 7313910022327472841
 UdpLayer.Top.HostAddress 12678284127571105842
 WirePrelude 18155608018880453873
 -/
@@ -23,14 +23,14 @@ WirePrelude 18155608018880453873
 #statement_pin UdpLayerRfc.connected_receive_rfc
 
 /--
-info: RfcFormUdpReading 7661163397361409012
+info: RfcFormUdpReading 2222739368437463417
 StackBoundary 7903875675504821744
 Udp.Spec.HostSpec 2488107930000382524
 Udp.Spec.ProtoSpec 9723383108547579617
 Udp.Spec.TunnelExt 17070188785321459417
-UdpLayer.Top.Connected.Arrives 11580514790337092490
+UdpLayer.Top.Connected.Arrives 5216923685565589337
 UdpLayer.Top.Connected.Made 3846568110495007368
-UdpLayer.Top.Connected.Receives 15783099907972557805
+UdpLayer.Top.Connected.Receives 891117794751179579
 UdpLayer.Top.HostAddress 12678284127571105842
 WirePrelude 18155608018880453873
 -/
@@ -47,7 +47,7 @@ Udp.Spec.ProtoSpec 3125887135964435707
 Udp.Spec.TunnelExt 17070188785321459417
 UdpLayer.Top.Connected.Carried 5116918808589081022
 UdpLayer.Top.Connected.Made 3846568110495007368
-UdpLayer.Top.Connected.Tells 5717402999916026934
+UdpLayer.Top.Connected.Tells 8801886555141161145
 UdpLayer.Top.HostAddress 2484448897780178333
 WirePrelude 7917758524314585276
 -/
@@ -55,11 +55,12 @@ WirePrelude 7917758524314585276
 #statement_pin UdpLayerRfc.connected_icmp_rfc
 
 /--
-info: Udp.Spec.ProtoSpec 14186179689846844083
+info: Ip.Spec.WireSpec 2996829959150394220
+Udp.Spec.ProtoSpec 18282249166773016651
 Udp.Spec.TunnelExt 17512423768250747231
-UdpLayer.Top.Connected.Forwards 13971318576604637430
+UdpLayer.Top.Connected.Forwards 5154869611497144241
 UdpLayer.Top.Connected.Made 10219585996642785960
-UdpLayer.Top.Connected.Sends 13050731174649485331
+UdpLayer.Top.Connected.Sends 5935767561138662751
 UdpLayer.Top.HostAddress 15257203920938093596
 WirePrelude 9000412577617542486
 -/
@@ -67,11 +68,12 @@ WirePrelude 9000412577617542486
 #statement_pin UdpLayerRfc.connected_send_rfc
 
 /--
-info: Udp.Spec.ProtoSpec 14186179689846844083
+info: Ip.Spec.WireSpec 2996829959150394220
+Udp.Spec.ProtoSpec 18282249166773016651
 Udp.Spec.TunnelExt 17512423768250747231
-UdpLayer.Top.Connected.Forwards 5855663996714340201
+UdpLayer.Top.Connected.Forwards 2558392834980413698
 UdpLayer.Top.Connected.Made 10219585996642785960
-UdpLayer.Top.Connected.Wraps 6671266106808663910
+UdpLayer.Top.Connected.Wraps 16907088744172914743
 UdpLayer.Top.HostAddress 15257203920938093596
 WirePrelude 9000412577617542486
 -/

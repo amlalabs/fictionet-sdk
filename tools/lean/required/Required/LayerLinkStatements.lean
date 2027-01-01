@@ -10,9 +10,9 @@ pin goes in with the commit that changes the text. -/
 /--
 info: CallTime 11396238558034782148
 LayerLinkAcceptance.Calls 2178879319145858319
-LayerLinkAcceptance.InUse 14026244117003272826
+LayerLinkAcceptance.InUse 9741982752453006025
 LayerLinkAcceptance.InUseShipped 13310611126485842633
-LayerRfc.Form 8369752706388573354
+LayerRfc.Form 260823845483205396
 LayerRfc.Items 14464241584339073237
 Link.Spec.ArpStation 15592879743822271548
 Link.Spec.ArpTable 3025662461657327260
