@@ -561,6 +561,7 @@ const fn outbound(source_port: u16) -> Entry {
         hop_limit: None,
         df_mode: fictionet_interface_datagrams::DfMode::Want,
         source: fictionet_layer_udp::SourceCheck::Unchecked,
+        options: fictionet_interface_datagrams::Leading::NONE,
     }
 }
 
@@ -576,6 +577,7 @@ fn udp_send(
         Address::V4(to.0),
         to.1,
         outbound(from.1),
+        &[],
         data,
     ));
 }
@@ -868,6 +870,7 @@ impl Vtep {
                     Address::V4(self.peer),
                     VXLAN_PORT,
                     outbound(VXLAN_PORT),
+                    &[],
                     &vxlan(&frame),
                 ),
                 "the outer socket's send queue is full"

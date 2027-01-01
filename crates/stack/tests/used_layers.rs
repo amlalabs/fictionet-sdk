@@ -404,6 +404,8 @@ fn arrive<M: TcpLayerMemory>(
         source_directed_broadcast: false,
         from_outside: true,
         source_anycast: false,
+        options_start: 20,
+        options_apart: 0,
     };
     let _ = Takes::arrive(tcp, now, Up::Upward(Upward::Transport { protocol: 6, d }));
 }

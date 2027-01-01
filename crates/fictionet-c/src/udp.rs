@@ -88,10 +88,11 @@ pub unsafe extern "C" fn fnet_bind_udp(
     })
 }
 
-/// Queues the `len` octets at `data` as one datagram to `*to`.
+/// Queues the `len` octets at `data` as one datagram to `*to`: lwIP's `udp_sendto`.
+///
 /// `FNET_ERR_WOULD_BLOCK` when the send queue has no room, and
-/// `FNET_ERR_UNADDRESSABLE` when no route leads to `*to`. lwIP's
-/// `udp_sendto`.
+/// `FNET_ERR_UNADDRESSABLE` when no route leads to `*to`, or it is an IPv6
+/// address and the socket has IPv4 options.
 ///
 /// # Safety
 ///
@@ -154,6 +155,40 @@ pub unsafe extern "C" fn fnet_udp_recv_from(
     })
 }
 
+/// Copies the IPv4 options of the oldest datagram, padding included, into
+/// the `cap` at `buf` and leaves the datagram.
+///
+/// Writes their length in `*len`: 0 for most datagrams and for all of IPv6.
+/// They go with the datagram, so look before you take it; 40 octets hold
+/// any. `FNET_ERR_WOULD_BLOCK` when no datagram waits; `FNET_ERR_TRUNCATED`
+/// when they are longer than `cap`. On success the octets of the buffer past
+/// them become zero.
+///
+/// # Safety
+///
+/// Each pointer is null or valid for its type and length; `net` is what
+/// `fnet_new` gave.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fnet_udp_peek_options(
+    net: *mut Net,
+    socket: UdpSocket,
+    buf: *mut u8,
+    cap: usize,
+    len: *mut usize,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    let (buf, len_out) = unsafe { (Buffer::new(buf, cap), Put::new(len)) };
+    // SAFETY: the caller's contract.
+    let state = unsafe { enter(net) };
+    run(state, |s| {
+        s.nothing_out()?;
+        let (buf, len_out) = (buf?, len_out?);
+        let (net, u) = s.udp_socket(socket)?;
+        len_out.put(net.udp_peek_options(u, buf)?);
+        Ok(())
+    })
+}
+
 /// Writes the socket's status in `*status`.
 ///
 /// # Safety
@@ -176,6 +211,57 @@ pub unsafe extern "C" fn fnet_udp_status(
         let (net, u) = s.udp_socket(socket)?;
         out.put(UdpStatus::of(&net.udp_status(u)?));
         Ok(())
+    })
+}
+
+/// Writes the socket's settings in `*options`.
+///
+/// # Safety
+///
+/// Each pointer is null or valid for its type; `net` is what `fnet_new`
+/// gave.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fnet_udp_options(
+    net: *mut Net,
+    socket: UdpSocket,
+    options: *mut UdpOptions,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    let out = unsafe { Put::new(options) };
+    // SAFETY: the caller's contract.
+    let state = unsafe { enter(net) };
+    run(state, |s| {
+        s.nothing_out()?;
+        let out = out?;
+        let (net, u) = s.udp_socket(socket)?;
+        out.put(UdpOptions::of(&net.udp_options(u)?));
+        Ok(())
+    })
+}
+
+/// Sets the socket's settings to `*options`. `FNET_ERR_INVALID_OPTION`, and
+/// the settings stay, when no datagram may carry its IP options. They go with
+/// datagrams to IPv4 addresses only.
+///
+/// # Safety
+///
+/// Each pointer is null or valid for its type; `net` is what `fnet_new`
+/// gave.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn fnet_udp_set_options(
+    net: *mut Net,
+    socket: UdpSocket,
+    options: *const UdpOptions,
+) -> i32 {
+    // SAFETY: the caller's contract.
+    let given = unsafe { value(options) };
+    // SAFETY: the caller's contract.
+    let state = unsafe { enter(net) };
+    run(state, |s| {
+        s.nothing_out()?;
+        let o = given?.rust()?;
+        let (net, u) = s.udp_socket(socket)?;
+        net.set_udp_options(u, o)
     })
 }
 

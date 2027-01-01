@@ -466,6 +466,8 @@ fn datagram<'a, M: Memory>(
         source_directed_broadcast: false,
         from_outside: true,
         source_anycast: false,
+        options_start: HEADER as u8,
+        options_apart: 0,
     }
 }
 

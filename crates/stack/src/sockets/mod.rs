@@ -270,6 +270,7 @@ pub struct UdpEntry {
     pub(crate) error: Option<UdpError>,
     pub(crate) hop_limit: Option<u8>,
     pub(crate) df_mode: fictionet_interface_datagrams::DfMode,
+    pub(crate) ip_options: fictionet_layer_ip::SendOptions,
     /// The datagram `send_room` last placed and the poll count it placed
     /// it at; `len` is `usize::MAX` when none waits.
     pub(crate) pending: udp::Pending,
@@ -284,6 +285,7 @@ impl UdpEntry {
         error: None,
         hop_limit: None,
         df_mode: fictionet_interface_datagrams::DfMode::Want,
+        ip_options: fictionet_layer_ip::SendOptions::NONE,
         pending: udp::Pending::NONE,
     };
 }

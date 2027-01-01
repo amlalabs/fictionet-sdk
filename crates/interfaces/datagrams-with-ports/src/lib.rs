@@ -31,7 +31,7 @@
 
 use fictionet_core::Address;
 use fictionet_interface_datagrams::{
-    Datagram, HostView, IpSend, Query, Reply, SendResult, TransportError,
+    Datagram, HostView, IpSend, Options4, Query, Reply, SendResult, TransportError,
 };
 
 /// A receive port: a port at one local address, or at every local address when
@@ -277,7 +277,7 @@ pub enum SendOutcome<B> {
     /// application when IP chose it.
     Sent {
         /// `o`: the SEND.
-        o: IpSend<B>,
+        o: IpSend<B, Options4>,
         /// `reportedSource`: the source IP chose, when the request named none.
         reported_source: Option<Address>,
     },

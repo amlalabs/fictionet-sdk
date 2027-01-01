@@ -72,7 +72,13 @@ pub struct Ipv4 {
     pub options: Span,
 }
 
-fn check_v4_options(bytes: &[u8]) -> Result<(), Error> {
+/// RFC 791 3.1, the options area `bytes` of a header to send: each option is whole, and the octets
+/// behind End of Option List are zero ("The padding is zero").
+///
+/// # Errors
+///
+/// `Option` when they are not.
+pub fn check_v4_options(bytes: &[u8]) -> Result<(), Error> {
     let mut at = 0usize;
     let mut left = 0usize;
     let mut state = 0u8;

@@ -38,8 +38,8 @@ use fictionet_core::layer::{
 };
 use fictionet_interface_datagrams::{
     Control, Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, DfMode, Errored,
-    IcmpMessage, IpSend, PortUnreachable, Query, Reply, SendRefusal, SendResult, Specific, TooBig,
-    TransportError, Up, Upward, length,
+    IcmpMessage, IpSend, Leading, Options4, PortUnreachable, Query, Reply, SendRefusal, SendResult,
+    Specific, TooBig, TransportError, Up, Upward, length, route_end,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, BootstrapOutcome, Delivered, FromUdp, Held, IpAddrs,
@@ -51,8 +51,9 @@ use fictionet_interface_datagrams_with_ports::{
 pub type FromIp<'a> = Up<Datagram<&'a [u8]>, Errored<&'a [u8]>>;
 
 /// UDP's SEND to IP, the datagram written in place behind IP's header: the
-/// record carries the datagram's length (RFC 1122 3.4 SEND's `len`).
-pub type ToIp = IpSend<u32, ()>;
+/// record carries the datagram's length (RFC 1122 3.4 SEND's `len`), with
+/// the IP options in front of it.
+pub type ToIp = IpSend<u32, Leading>;
 
 /// What UDP gives the layer above (`crates/interfaces/datagrams-with-ports`),
 /// each port named by its row. An ICMP error goes up through the trait as
@@ -123,7 +124,8 @@ pub enum Entry {
     /// A datagram to send, with what the application's send asked of it
     /// beyond its addresses and data (RFC 768 User Interface; RFC 1122
     /// 4.1.4: "An application-layer program MUST be able to set the TTL and
-    /// TOS values as well as IP options for sending a UDP datagram").
+    /// TOS values as well as IP options for sending a UDP datagram"), its IP
+    /// options (`options` octets) in front of its data in the run.
     Outbound {
         /// Its Source Port, as the send named it.
         source_port: u16,
@@ -140,6 +142,8 @@ pub enum Entry {
         hop_limit: Option<u8>,
         /// The IPv4 Don't Fragment policy (RFC 1122 3.4, 4.1.4).
         df_mode: DfMode,
+        /// The octets of IP options in front of the data (RFC 1122 4.1.3.2).
+        options: Leading,
     },
     /// A received datagram, its IP options (`options` octets) in front of
     /// its data in the run: what RECV passes up with it (RFC 1122 3.4,
@@ -202,6 +206,7 @@ impl Meta {
             hop_limit: None,
             df_mode: DfMode::Want,
             source: SourceCheck::Unchecked,
+            options: Leading::NONE,
         },
         wait_v6: WaitV6::None,
     };
@@ -209,9 +214,17 @@ impl Meta {
     /// The octets of IP options in front of its data.
     #[must_use]
     pub const fn options(&self) -> usize {
-        match self.entry {
-            Entry::Datagram { options, .. } => options,
-            Entry::Outbound { .. } => 0,
+        self.entry.options()
+    }
+}
+
+impl Entry {
+    /// The octets of IP options in front of the data.
+    #[must_use]
+    pub const fn options(&self) -> usize {
+        match *self {
+            Self::Datagram { options, .. } => options,
+            Self::Outbound { options, .. } => options.octets(),
         }
     }
 }
@@ -358,8 +371,9 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         }
     }
 
-    /// Appends a datagram whose data is `data`. Answers whether there was
-    /// room, and it was no longer than a datagram to `remote` can be.
+    /// Appends a datagram with the IP options `options`, as many as `entry`
+    /// counts, and the data `data`. Answers whether there was room, and it was
+    /// no longer than a datagram to `remote` can be.
     #[inline]
     pub fn push(
         &mut self,
@@ -367,19 +381,23 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
         remote: Address,
         port: u16,
         entry: Entry,
+        options: &[u8],
         data: &[u8],
     ) -> bool {
-        let Some(at) = self.reserve(local, remote, port, entry, data.len()) else {
+        let len = options.len() + data.len();
+        let Some(at) = self.reserve(local, remote, port, entry, len) else {
             return false;
         };
-        self.payload.as_mut()[at..at + data.len()].copy_from_slice(data);
+        let at = self.put(at, options);
+        self.put(at, data);
         true
     }
 
     /// Appends a datagram of `len` octets whose data is written in place
     /// after: answers where it lies, or `None` when there is no room, or when
     /// it is longer than a datagram to `remote` can be.
-    #[inline]
+    #[allow(clippy::inline_always, reason = "`push` stays one with the send call")]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn reserve(
         &mut self,
         local: Address,
@@ -429,7 +447,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
     }
 
     /// The data of the entry `m`: where it lies in the queue's octets,
-    /// past a received datagram's IP options.
+    /// past its IP options.
     #[inline]
     #[must_use]
     pub fn data(&self, m: &Meta) -> &[u8] {
@@ -691,6 +709,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
                 hop_limit,
                 df_mode,
                 source: SourceCheck::Unspecified,
+                options,
             } = m.entry
                 && source_port == port
             {
@@ -700,6 +719,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
                     hop_limit,
                     df_mode,
                     source: SourceCheck::Revoked,
+                    options,
                 };
             }
             seen += 1;
@@ -720,6 +740,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
                 hop_limit,
                 df_mode,
                 source,
+                options,
             } = m.entry
             {
                 self.meta.as_mut()[slot].entry = Entry::Outbound {
@@ -752,6 +773,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
                     } else {
                         SourceCheck::Unchecked
                     },
+                    options,
                 };
             }
             seen += 1;
@@ -1686,7 +1708,39 @@ const fn matches_remote(remote: Option<(Address, u16)>, dest: &Address, dst_port
     }
 }
 
-/// The SEND of a datagram of `len` octets from `local` to `remote` with
+/// The address that a datagram to `remote` with the IP options `options` arrives at, which its
+/// checksum covers: over IPv4 the end of a source route (RFC 791 3.1).
+#[cold]
+#[inline(never)]
+const fn arrives_at(remote: Address, options: &[u8]) -> Address {
+    match (remote, route_end(options)) {
+        (Address::V4(_), Some(end)) => Address::V4(end),
+        (remote, _) => remote,
+    }
+}
+
+/// Writes the datagram with the entry `m` and the data `data`, from `local` and `port`, behind its
+/// IP options `options`.
+#[cold]
+#[inline(never)]
+fn write_behind(options: &[u8], local: &Address, m: &Meta, port: u16, data: &[u8], out: &mut [u8]) {
+    let (front, out) = out.split_at_mut(options.len());
+    front.copy_from_slice(options);
+    let (header, payload) = out.split_at_mut(HEADER);
+    payload.copy_from_slice(data);
+    if let Some(addresses) = udp_addresses(local, &arrives_at(m.remote, options)) {
+        let _ = datagram::write_header(
+            &addresses,
+            port,
+            m.port,
+            Checksum::Computed,
+            header,
+            payload,
+        );
+    }
+}
+
+/// The SEND of a datagram of `len` octets, IP options in front, from `local` to `remote` with
 /// the TOS, TTL and DF choice its entry carries, and `initializing` when it
 /// goes from the unspecified address as its socket's address acquisition
 /// allows (`bootstrap_send`; RFC 1122 3.2.1.3 (a), 3.4, 4.1.4).
@@ -1702,6 +1756,7 @@ const fn send_of(
             tos,
             hop_limit,
             df_mode,
+            options,
             ..
         } => IpSend {
             source: local,
@@ -1710,7 +1765,7 @@ const fn send_of(
             tos,
             hop_limit,
             df_mode,
-            options: (),
+            options,
             payload: length(len),
             receiver_limit: None,
             initializing,
@@ -1722,7 +1777,7 @@ const fn send_of(
             tos: 0,
             hop_limit: None,
             df_mode: DfMode::Want,
-            options: (),
+            options: Leading::NONE,
             payload: length(len),
             receiver_limit: None,
             initializing: false,
@@ -2639,26 +2694,49 @@ impl<M: Memory> Udp<M> {
         false
     }
 
-    /// Queues a datagram on the first socket with room for it.
+    /// Queues a datagram with the IP options `options` on the first socket with room for it.
     fn queue_anywhere(
         &mut self,
         local: Address,
         remote: Address,
         port: u16,
         entry: Entry,
+        options: &[u8],
         data: &[u8],
     ) -> bool {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {
             if let Some(s) = self.rows.row_mut(at)
-                && s.tx.push(local, remote, port, entry, data)
+                && s.tx.push(local, remote, port, entry, options, data)
             {
                 return true;
             }
             at += 1;
         }
         false
+    }
+
+    /// Queues the datagram of `req` with the IP options `options` on the socket at `at`.
+    fn queue_at(
+        &mut self,
+        at: usize,
+        local: Address,
+        req: &SendRequest<&[u8]>,
+        entry: Entry,
+        options: &[u8],
+    ) -> bool {
+        match self.rows.row_mut(at) {
+            Some(s) => s.tx.push(
+                local,
+                req.destination,
+                req.dst_port,
+                entry,
+                options,
+                req.data,
+            ),
+            None => false,
+        }
     }
 
     /// The socket bound to `port` that is acquiring its address, when a
@@ -2773,10 +2851,19 @@ impl<M: Memory> Udp<M> {
     /// the SEND UDP will give IP and the chosen source (`reported_source`, RFC
     /// 1122 4.1.3.5).
     fn send(&mut self, req: SendRequest<&[u8]>) -> ToUserCopied {
-        if !req.options.is_empty() {
+        // IPv6 has extension headers, and none of the options of RFC 791.
+        let unsupported = match req.destination {
+            Address::V4(_) => false,
+            Address::V6(_) => !req.options.is_empty(),
+        };
+        if unsupported {
             return FromUdp::Sent(SendOutcome::Refused(UdpSendRefusal::OptionsUnsupported));
         }
-        if !fits(&req.destination, req.data.len()) {
+        let Some((options, count)) = Options4::padded(req.options) else {
+            return FromUdp::Sent(SendOutcome::Refused(UdpSendRefusal::DoesNotFit));
+        };
+        let octets = count.octets().saturating_add(req.data.len());
+        if !fits(&req.destination, octets) {
             return FromUdp::Sent(SendOutcome::Refused(UdpSendRefusal::DoesNotFit));
         }
         let acquiring = self.acquiring_of(req.source, req.src_port, &req.destination);
@@ -2805,15 +2892,14 @@ impl<M: Memory> Udp<M> {
                 Some(_) => SourceCheck::Unspecified,
                 None => check(self.source4, self.source6, &self.addresses, &local),
             },
+            options: count,
         };
+        let front = options.bytes();
         let queued = match acquiring {
-            Some(at) => match self.rows.row_mut(at) {
-                Some(s) => {
-                    s.tx.push(local, req.destination, req.dst_port, entry, req.data)
-                }
-                None => false,
-            },
-            None => self.queue_anywhere(local, req.destination, req.dst_port, entry, req.data),
+            Some(at) => self.queue_at(at, local, &req, entry, front),
+            None => {
+                self.queue_anywhere(local, req.destination, req.dst_port, entry, front, req.data)
+            }
         };
         if !queued {
             return FromUdp::Sent(SendOutcome::Refused(UdpSendRefusal::BufferFull));
@@ -2826,7 +2912,7 @@ impl<M: Memory> Udp<M> {
                 tos,
                 hop_limit: req.ttl,
                 df_mode,
-                options: (),
+                options,
                 payload: (),
                 receiver_limit: None,
                 initializing,
@@ -3083,6 +3169,12 @@ impl<M: Memory> Layer for Udp<M> {
             resolved(m.local, source4, source6)
         };
         let data = s.tx.data(m);
+        if m.options() != 0 {
+            write_behind(s.tx.options(m), &local, m, port, data, out);
+            s.tx.remove(s.waiting);
+            self.turn = at + 1;
+            return;
+        }
         let addresses = match (local, m.remote) {
             (Address::V4(source), Address::V4(destination)) => Some(datagram::Addresses::V4 {
                 source,
@@ -3111,9 +3203,19 @@ impl<M: Memory> Layer for Udp<M> {
     fn unsent(&mut self, _now: u64, why: SendRefusal) {
         let at = self.chosen;
         self.chosen = usize::MAX;
+        // What goes on its way holds the IP options too.
+        let options = match self.first_copy(at) {
+            Some(m) => m.options(),
+            None => 0,
+        };
         self.refuse(at);
         self.turn = at + 1;
-        self.send_error = Some(why);
+        self.send_error = Some(match why {
+            SendRefusal::TooLarge(most) => {
+                SendRefusal::TooLarge(most.saturating_sub(options as u32))
+            }
+            why => why,
+        });
         self.send_error_at = at;
     }
 

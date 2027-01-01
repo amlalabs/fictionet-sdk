@@ -151,6 +151,8 @@ fn up(h: &mut Host, now: u64, p: &[u8], mtu: Option<u32>) -> usize {
         source_directed_broadcast: false,
         from_outside: true,
         source_anycast: false,
+        options_start: 20,
+        options_apart: 0,
     };
     let below = Up::Upward(Upward::Transport {
         protocol: PROTOCOL,

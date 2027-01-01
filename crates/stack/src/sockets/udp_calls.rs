@@ -3,16 +3,16 @@
 
 use fictionet_core::layer::Rows;
 use fictionet_core::{Address, Endpoint};
-use fictionet_interface_datagrams::DfMode;
+use fictionet_interface_datagrams::{DfMode, Leading};
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest};
-use fictionet_layer_ip::Memory as IpMemory;
+use fictionet_layer_ip::{Memory as IpMemory, SendOptions};
 use fictionet_layer_udp::{Bootstrap, Entry, Meta, SourceCheck, bootstrap_send};
 
 use super::udp::{
     BindError, Pending, UdpError, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError,
     UdpStatus, UdpTo, payload_max,
 };
-use super::{InvalidHandle, ListenEndpoint, UdpHandle, UdpMemory, UdpSockets};
+use super::{InvalidHandle, ListenEndpoint, UdpEntry, UdpHandle, UdpMemory, UdpSockets};
 use crate::iface::InterfaceOf;
 use crate::{LinkMemory, Stack};
 
@@ -97,6 +97,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             Some(e) => Ok(UdpOptions {
                 hop_limit: e.hop_limit,
                 df_mode: e.df_mode,
+                ip_options: e.ip_options,
             }),
             None => Err(InvalidHandle),
         }
@@ -117,6 +118,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         if let Some(e) = self.entries.as_mut().get_mut(at) {
             e.hop_limit = options.hop_limit;
             e.df_mode = options.df_mode;
+            e.ip_options = options.ip_options;
         }
         Ok(())
     }
@@ -162,8 +164,9 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
     }
 
-    /// The entry a datagram the socket at `at` queues carries.
-    fn outbound(&self, at: usize, source: SourceCheck) -> Entry {
+    /// The entry a datagram the socket at `at` queues with `options` octets of
+    /// IP options carries.
+    fn outbound(&self, at: usize, source: SourceCheck, options: Leading) -> Entry {
         let (port, hop_limit, df_mode) =
             match (self.udp.rows.row(at), self.entries.as_ref().get(at)) {
                 (Some(row), Some(e)) => (row.port, e.hop_limit, e.df_mode),
@@ -175,11 +178,12 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             hop_limit,
             df_mode,
             source,
+            options,
         }
     }
 
     /// The local and remote addresses and the source check a datagram of
-    /// `len` octets to `to` from the socket at `at`, in mode `df_mode`, is
+    /// `len` octets, IP options in front, to `to` from the socket at `at`, in mode `df_mode`, is
     /// queued with now (`ends_of`, under the limits now in force). A
     /// source the host does not hold now, or one left to a host with no
     /// address of its family now, is refused (`unheld`), and so is 0.0.0.0
@@ -237,14 +241,17 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        let (hop_limit, df_mode) = match self.entries.as_mut().get_mut(at) {
+        let (hop_limit, df_mode, options) = match self.entries.as_mut().get_mut(at) {
             Some(e) => {
                 // The place `send_room` gave, if any, is given up.
                 e.pending.len = usize::MAX;
-                (e.hop_limit, e.df_mode)
+                (e.hop_limit, e.df_mode, e.ip_options.count())
             }
             None => return Err(UdpSendError::InvalidHandle),
         };
+        if options.octets() != 0 {
+            return self.send_through_room(interface, h, data, to);
+        }
         let (local, source) = self.ends_now(&interface.stack, at, df_mode, to, data.len())?;
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
@@ -255,15 +262,33 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             hop_limit,
             df_mode,
             source,
+            options: Leading::NONE,
         };
         if row
             .tx
-            .push(local, to.remote.address, to.remote.port, entry, data)
+            .push(local, to.remote.address, to.remote.port, entry, &[], data)
         {
             Ok(())
         } else {
             Err(UdpSendError::WouldBlock)
         }
+    }
+
+    /// `send_slice` on a socket with IP options, which `send_room` puts in front of the data.
+    #[cold]
+    #[inline(never)]
+    fn send_through_room<LM: LinkMemory, IM: IpMemory>(
+        &mut self,
+        interface: &InterfaceOf<LM, IM>,
+        h: UdpHandle,
+        data: &[u8],
+        to: &UdpTo,
+    ) -> Result<(), UdpSendError> {
+        match self.send_room(interface, h, data.len(), to) {
+            Ok(room) => room.copy_from_slice(data),
+            Err(why) => return Err(why),
+        }
+        self.send_written(interface, h)
     }
 
     /// [`UdpCalls::send_room`](super::UdpCalls::send_room).
@@ -277,10 +302,14 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         let Ok(at) = self.row_of(h) else {
             return Err(UdpSendError::InvalidHandle);
         };
-        let df_mode = match self.entries.as_ref().get(at) {
-            Some(e) => e.df_mode,
+        let (df_mode, options) = match self.entries.as_ref().get(at) {
+            Some(e) => (e.df_mode, options_to(&e.ip_options, &to.remote.address)),
             None => return Err(UdpSendError::InvalidHandle),
         };
+        let Some(options) = options else {
+            return Err(UdpSendError::Unaddressable);
+        };
+        let len = len.saturating_add(options.octets());
         // `?` has no translation in a function that lends a place.
         if let Err(e) = self.ends_now(&interface.stack, at, df_mode, to, len) {
             return Err(e);
@@ -291,15 +320,22 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         let Some(place) = row.tx.place(len) else {
             return Err(UdpSendError::WouldBlock);
         };
+        let data = place + options.octets();
+        row.tx.payload.as_mut()[place..data].copy_from_slice(options_of(
+            &self.entries,
+            at,
+            options,
+        ));
         if let Some(e) = self.entries.as_mut().get_mut(at) {
             e.pending = Pending {
                 to: *to,
                 place,
                 len,
+                options,
             };
         }
         let end = place + len;
-        Ok(&mut row.tx.payload.as_mut()[place..end])
+        Ok(&mut row.tx.payload.as_mut()[data..end])
     }
 
     /// [`UdpCalls::send_written`](super::UdpCalls::send_written).
@@ -335,7 +371,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         }
         let (local, source) =
             self.ends_now(&interface.stack, at, df_mode, &pending.to, pending.len)?;
-        let entry = self.outbound(at, source);
+        let entry = self.outbound(at, source, pending.options);
         let Some(row) = self.udp.rows.row_mut(at) else {
             return Err(UdpSendError::InvalidHandle);
         };
@@ -545,6 +581,28 @@ fn sourced<LM: LinkMemory, IM: IpMemory>(
     match stack.source_for(to.remote.address) {
         Some(source) => Some(source),
         None => named,
+    }
+}
+
+/// How many octets of IP options a datagram to `remote` has from a socket set to
+/// `options`, or `None` when it can't go with them: they are those of RFC 791, for
+/// which IPv6's header has no place.
+const fn options_to(options: &SendOptions, remote: &Address) -> Option<Leading> {
+    let count = options.count();
+    match remote {
+        Address::V6(_) if count.octets() != 0 => None,
+        _ => Some(count),
+    }
+}
+
+/// The IP options that a datagram with `count` octets of them has from the socket at `at`.
+fn options_of<E: AsRef<[UdpEntry]>>(entries: &E, at: usize, count: Leading) -> &[u8] {
+    if count.octets() == 0 {
+        return &[];
+    }
+    match entries.as_ref().get(at) {
+        Some(e) => e.ip_options.bytes(),
+        None => &[],
     }
 }
 

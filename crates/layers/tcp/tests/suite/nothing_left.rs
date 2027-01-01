@@ -57,6 +57,8 @@ pub(super) fn arrive_bytes(a: &mut Host, now: u64, bytes: &[u8]) {
         source_directed_broadcast: false,
         from_outside: true,
         source_anycast: false,
+        options_start: 20,
+        options_apart: 0,
     };
     let up = Up::Upward(Upward::Transport { protocol: 6, d });
     let _ = Takes::arrive(a, now, up);

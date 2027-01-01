@@ -8,7 +8,7 @@
 use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
 use fictionet_core::layer::{Holds, Layer, Pulled, Takes};
-use fictionet_interface_datagrams::{DfMode, IpSend, SendRefusal};
+use fictionet_interface_datagrams::{DfMode, IpSend, Leading, SendRefusal};
 use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
@@ -125,7 +125,7 @@ fn echo4(data: &[u8]) -> Vec<u8> {
 
 /// A send IP answers "later" for: from an IPv6 address the host does not
 /// hold.
-fn later6() -> IpSend<u32, ()> {
+fn later6() -> IpSend<u32, Leading> {
     IpSend {
         source: Address::v6(OTHER6),
         destination: Address::v6(YOU6),
@@ -133,7 +133,7 @@ fn later6() -> IpSend<u32, ()> {
         tos: 0,
         hop_limit: None,
         df_mode: DfMode::Dont,
-        options: (),
+        options: Leading::NONE,
         payload: 20,
         receiver_limit: None,
         initializing: false,

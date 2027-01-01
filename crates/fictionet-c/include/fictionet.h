@@ -142,7 +142,7 @@ typedef struct {
 
 /* The sizes of each of a UDP socket's two queues, one for each direction.
  * NULL for the defaults: 16 and 65536. The least is 1 datagram and 1452
- * octets. */
+ * octets. A datagram's IP options take their room among the octets too. */
 typedef struct {
     size_t datagrams;
     size_t bytes;
@@ -466,11 +466,13 @@ fnet_err_t fnet_tcp_abort(fnet_net_t *net, fnet_tcp_stream_t *stream);
 #define FNET_DF_DONT 1 /* routers may cut a datagram */
 #define FNET_DF_DO 2   /* routers may never cut a datagram, and one that is too long is refused */
 
-/* A UDP socket's settings, given at fnet_bind_udp. A zeroed struct is the
- * defaults, as NULL is. */
+/* A UDP socket's settings, given at fnet_bind_udp or fnet_udp_set_options. A
+ * zeroed struct is the defaults, as NULL is. */
 typedef struct {
-    uint8_t hop_limit; /* 0: the interface's */
-    uint8_t df_mode;   /* FNET_DF_*: Linux's IP_MTU_DISCOVER */
+    uint8_t hop_limit;      /* 0: the interface's */
+    uint8_t df_mode;        /* FNET_DF_*: Linux's IP_MTU_DISCOVER */
+    uint8_t ip_options_len; /* octets of ip_options, at most 40 */
+    uint8_t ip_options[40]; /* in the IPv4 header of every datagram (RFC 791 3.1) */
 } fnet_udp_options_t;
 
 /* A UDP socket as its user reads it, a copy. */
@@ -513,14 +515,29 @@ fnet_err_t fnet_bind_udp(fnet_net_t *net, const fnet_endpoint_t *local,
                          fnet_udp_t *socket);
 /* udp_sendto: one datagram, sent at the next poll. FNET_ERR_UNADDRESSABLE:
  * the port is 0, the address names no other machine (0.0.0.0, 127.0.0.1,
- * ::1), the network has no address of its family, or no route leads there (ERR_RTE). */
+ * ::1), the network has no address of its family, no route leads there (ERR_RTE),
+ * or it is an IPv6 address and the socket has ip_options. */
 fnet_err_t fnet_udp_send_to(fnet_net_t *net, fnet_udp_t socket, const uint8_t *data, size_t len,
                             const fnet_endpoint_t *to);
 /* udp_recv: copies and takes the oldest datagram; from may be NULL.
  * FNET_ERR_TRUNCATED: longer than cap, and kept. Taken, buf past it becomes zero. */
 fnet_err_t fnet_udp_recv_from(fnet_net_t *net, fnet_udp_t socket, uint8_t *buf, size_t cap,
                               size_t *len, fnet_endpoint_t *from);
+/* Copies the IPv4 options of the oldest datagram, padding included, and leaves
+ * it. *len is 0 without options and for IPv6; 40 octets hold any. They go with
+ * the datagram, so look before you take it. FNET_ERR_TRUNCATED: longer than
+ * cap. Read, buf past them becomes zero. */
+fnet_err_t fnet_udp_peek_options(fnet_net_t *net, fnet_udp_t socket, uint8_t *buf, size_t cap,
+                                 size_t *len);
 fnet_err_t fnet_udp_status(fnet_net_t *net, fnet_udp_t socket, fnet_udp_status_t *status);
+fnet_err_t fnet_udp_options(fnet_net_t *net, fnet_udp_t socket, fnet_udp_options_t *options);
+/* FNET_ERR_INVALID_OPTION, and the settings stay: no datagram may carry those
+ * ip_options. They are padded with zeros to a multiple of four, and take their
+ * room from the data and in the send buffer. They go with datagrams to IPv4
+ * addresses only: until they are taken away, a send to an IPv6 address answers
+ * FNET_ERR_UNADDRESSABLE. */
+fnet_err_t fnet_udp_set_options(fnet_net_t *net, fnet_udp_t socket,
+                                const fnet_udp_options_t *options);
 /* Why a datagram that fnet_udp_send_to or fnet_udp_commit took did not
  * arrive, if the network has learned of it: the last such news, given once.
  * FNET_UDP_ERROR_NONE does not mean that all arrived. */

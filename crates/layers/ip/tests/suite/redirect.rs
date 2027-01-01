@@ -5,7 +5,7 @@
 use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
-use fictionet_interface_datagrams::{DfMode, IpSend};
+use fictionet_interface_datagrams::{DfMode, IpSend, Leading};
 use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr4, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE,
@@ -162,7 +162,7 @@ fn hops(l: &mut Ip<Heap>) -> Vec<Address> {
 }
 
 /// A UDP send of 20 octets from `ME` to `to`.
-fn send(to: u32) -> IpSend<u32, ()> {
+fn send(to: u32) -> IpSend<u32, Leading> {
     IpSend {
         source: Address::v4(ME),
         destination: Address::v4(to),
@@ -170,7 +170,7 @@ fn send(to: u32) -> IpSend<u32, ()> {
         tos: 0,
         hop_limit: None,
         df_mode: DfMode::Want,
-        options: (),
+        options: Leading::NONE,
         payload: 20,
         receiver_limit: None,
         initializing: false,

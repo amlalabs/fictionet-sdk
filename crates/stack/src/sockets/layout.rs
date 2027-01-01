@@ -121,7 +121,8 @@ impl UdpBuffers {
 
     /// How many bytes of data the socket holds to be read, and how many to be
     /// sent. The default is 65,536, which has room for any datagram. It must be
-    /// at least 1,452.
+    /// at least 1,452. A datagram's [IP options](super::UdpOptions::ip_options) take their
+    /// room here too.
     ///
     /// A datagram is held in one piece. So when more than half of the queue is in
     /// use, a datagram may be dropped or refused though it would fit by the

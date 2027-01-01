@@ -6,7 +6,7 @@
 use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Takes};
-use fictionet_interface_datagrams::{DfMode, IpSend, Up, Upward};
+use fictionet_interface_datagrams::{DfMode, IpSend, Leading, Up, Upward};
 use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr4, Cidr6, Config, FREE, GroupReport, Ip, Limits, Memory, Message, NO_CIDR4,
@@ -306,7 +306,7 @@ fn rfc6864_atomic_wrap_uses_df1_id0() {
         tos: 0,
         hop_limit: None,
         df_mode: DfMode::Do,
-        options: (),
+        options: Leading::NONE,
         payload: 12,
         receiver_limit: None,
         initializing: false,

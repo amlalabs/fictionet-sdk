@@ -7,7 +7,9 @@ use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
 use fictionet_core::endpoints::{ipv4_id_bucket, ipv4_id_start};
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, PairRefusal, Retry, Sending, Takes};
-use fictionet_interface_datagrams::{DfMode, IpSend, PortUnreachable, SendRefusal, Up, Upward};
+use fictionet_interface_datagrams::{
+    DfMode, IpSend, Leading, PortUnreachable, SendRefusal, Up, Upward,
+};
 use fictionet_interface_packets::{
     AddressUnreachable, Frame, IpInput, LinkCast, ToIp, UnreachableReason,
 };
@@ -40,7 +42,7 @@ const YOU: u32 = 0x0a00_0002;
 const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
 const YOU6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
 
-fn send(from: u32, to: u32) -> IpSend<u32, ()> {
+fn send(from: u32, to: u32) -> IpSend<u32, Leading> {
     IpSend {
         source: Address::v4(from),
         destination: Address::v4(to),
@@ -48,7 +50,7 @@ fn send(from: u32, to: u32) -> IpSend<u32, ()> {
         tos: 0,
         hop_limit: None,
         df_mode: DfMode::Want,
-        options: (),
+        options: Leading::NONE,
         payload: 20,
         receiver_limit: None,
         initializing: false,
@@ -4279,4 +4281,62 @@ fn a_datagram_inside_the_host_keeps_df_after_a_notice_about_it() {
     assert!(ip.host.add4(own));
     a_narrow_link_on_the_way(&mut ip);
     assert!(df_inside(&mut ip));
+}
+
+/// IP takes the first octets of the unit into its header when the send says that they are
+/// options. When no datagram may carry them, zeros stand there, the End of Option List: the
+/// header is whole.
+#[test]
+fn options_in_front_of_the_unit_go_into_the_header_or_leave_it_whole() {
+    let mut l = layer();
+    let unit = |options: &[u8]| [options, &[7; 16]].concat();
+    for (given, on_the_wire) in [
+        ([148, 4, 0, 0], [148, 4, 0, 0]), // Router Alert (RFC 2113)
+        ([148, 5, 0, 0], [0, 0, 0, 0]),   // one of five octets, past the header's end
+        ([148, 1, 0, 0], [0, 0, 0, 0]),   // one shorter than its own length octet
+    ] {
+        let request = IpSend {
+            options: Leading::new(4).unwrap(),
+            ..send(ME, YOU)
+        };
+        let Sending::Now(head) = l.header(&request) else {
+            panic!("the unit goes");
+        };
+        let mut packet = [vec![0; head.len], unit(&given)].concat();
+        l.wrap(0, &request, &mut packet);
+        let header = header4(&packet).expect("a whole header");
+        assert_eq!((header.header_len, header.total_len), (24, 40));
+        assert_eq!(packet[20..24], on_the_wire);
+        assert_eq!(internet(&packet[..24]), 0, "the header checksum");
+        assert_eq!(packet[24..], [7; 16]);
+    }
+
+    // A unit shorter than its options has none.
+    let request = IpSend {
+        options: Leading::new(4).unwrap(),
+        payload: 2,
+        ..send(ME, YOU)
+    };
+    let mut packet = [&[0; 20][..], &[148, 4]].concat();
+    l.wrap(0, &request, &mut packet);
+    let header = header4(&packet).expect("a whole header");
+    assert_eq!((header.header_len, header.total_len), (20, 22));
+    assert_eq!(packet[20..], [148, 4]);
+}
+
+/// The options of RFC 791 have no place in an IPv6 header.
+#[test]
+fn a_send_with_options_toward_ipv6_is_refused() {
+    let mut l = layer();
+    let mut request = IpSend {
+        source: Address::v6(ME6),
+        destination: Address::v6(YOU6),
+        ..send(ME, YOU)
+    };
+    assert!(matches!(l.header(&request), Sending::Now(_)));
+    request.options = Leading::new(4).unwrap();
+    assert!(matches!(
+        l.header(&request),
+        Sending::Never(SendRefusal::Arguments)
+    ));
 }

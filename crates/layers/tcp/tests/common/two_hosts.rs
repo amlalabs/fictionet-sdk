@@ -135,6 +135,8 @@ impl World {
             source_directed_broadcast: false,
             from_outside: true,
             source_anycast: false,
+            options_start: 20,
+            options_apart: 0,
         };
         let _ = Takes::arrive(
             &mut self.hosts[h],

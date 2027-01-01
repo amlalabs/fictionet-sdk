@@ -332,9 +332,10 @@ fn tcp_layouts(c: &mut String) {
 
 /// Static assertions of UDP's structs and handles.
 fn udp_layouts(c: &mut String) {
+    layout!(c, "fnet_udp_t", UdpSocket { index, serial });
+    layout!(c, "fnet_bootstrap_t", BootstrapSocket { index, serial });
     layout!(c, "fnet_udp_buffers_t", UdpBuffers { datagrams, bytes });
     layout!(c, "fnet_udp_group_t", UdpGroup { count, buffers });
-    layout!(c, "fnet_udp_options_t", UdpOptions { hop_limit, df_mode });
     layout!(
         c,
         "fnet_udp_status_t",
@@ -353,6 +354,16 @@ fn udp_layouts(c: &mut String) {
     );
     layout!(
         c,
+        "fnet_udp_options_t",
+        UdpOptions {
+            hop_limit,
+            df_mode,
+            ip_options_len,
+            ip_options
+        }
+    );
+    layout!(
+        c,
         "fnet_udp_error_t",
         UdpError {
             kind,
@@ -362,8 +373,6 @@ fn udp_layouts(c: &mut String) {
             most
         }
     );
-    layout!(c, "fnet_udp_t", UdpSocket { index, serial });
-    layout!(c, "fnet_bootstrap_t", BootstrapSocket { index, serial });
 }
 
 /// Static assertions of every constant's value.

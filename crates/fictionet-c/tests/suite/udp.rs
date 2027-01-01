@@ -4,7 +4,8 @@ use std::ptr;
 
 use super::common::{Host, OK, Queue, Shared, UDP, any, c, endpoint, ipv4, limits, loopback, pair};
 use fictionet_c::types::{
-    BootstrapSocket, Endpoint, FAMILY_IPV4, FAMILY_IPV6, Ip, UdpError, UdpSocket, UdpStatus,
+    BootstrapSocket, DF_DONT, Endpoint, FAMILY_IPV4, FAMILY_IPV6, Ip, UdpError, UdpOptions,
+    UdpSocket, UdpStatus,
 };
 use fictionet_c::*;
 
@@ -41,7 +42,7 @@ struct Two {
     b: Host,
     ua: UdpSocket,
     ub: UdpSocket,
-    _queues: (Shared<Queue>, Shared<Queue>),
+    queues: (Shared<Queue>, Shared<Queue>),
 }
 
 fn two() -> Two {
@@ -54,7 +55,7 @@ fn two() -> Two {
         b,
         ua,
         ub,
-        _queues: (ab, ba),
+        queues: (ab, ba),
     }
 }
 
@@ -574,6 +575,93 @@ fn a_refused_receive_leaves_the_buffer() {
         fnet_bootstrap_recv_from(b.net, boot, to, 4, count, sender) == c(Code::Truncated)
     });
     assert_eq!((buf, len, from), ([0xa5; 4], 23, TO_B));
+}
+
+/// The settings of a socket: read as they were set, sent with its datagrams, and unchanged when
+/// no datagram may carry the IP options given.
+#[test]
+fn options_of_a_socket_go_with_its_datagrams() {
+    let mut t = two();
+    let mut o = UdpOptions::default();
+    let mut back = UdpOptions::default();
+    o.hop_limit = 9;
+    o.df_mode = DF_DONT;
+    o.ip_options_len = 4;
+    o.ip_options[..4].copy_from_slice(&[148, 4, 0, 0]); // Router Alert (RFC 2113)
+    let to = endpoint(ipv4(10, 0, 0, 2), 7);
+    unsafe {
+        assert_eq!(fnet_udp_options(t.a.net, t.ua, &raw mut back), OK);
+        assert_eq!(back, UdpOptions::default());
+        assert_eq!(fnet_udp_set_options(t.a.net, t.ua, &raw const o), OK);
+        let mut bad = o;
+        bad.ip_options[1] = 5; // past the options' end
+        for (ip_options_len, df_mode, why) in [
+            (4, DF_DONT, Code::InvalidOption),
+            (41, DF_DONT, Code::InvalidOption),
+            (0, 3, Code::Argument),
+        ] {
+            bad.ip_options_len = ip_options_len;
+            bad.df_mode = df_mode;
+            assert_eq!(fnet_udp_set_options(t.a.net, t.ua, &raw const bad), c(why));
+        }
+        assert_eq!(fnet_udp_options(t.a.net, t.ua, &raw mut back), OK);
+        assert_eq!(back, o);
+        assert_eq!(
+            fnet_udp_send_to(t.a.net, t.ua, b"ping".as_ptr(), 4, &raw const to),
+            OK
+        );
+    }
+    // The options, and the UDP header's ports right behind them.
+    let sent = [148, 4, 0, 0, 0x0f, 0xa0, 0, 7];
+    let on_the_wire = (0..200).any(|ms| {
+        assert_eq!(t.a.poll(ms), OK);
+        let mut frames = t.queues.0.frames.iter();
+        let seen = frames.any(|f| f.windows(sent.len()).any(|w| w == sent));
+        assert_eq!(t.b.poll(ms), OK);
+        seen
+    });
+    assert!(on_the_wire);
+    assert!(waiting(&t.b, t.ub));
+    received_options(&t, &[148, 4, 0, 0]);
+}
+
+/// The oldest datagram at port 7 has the IP options `options`: a read shows them, a buffer too
+/// short for them stays as it was, and they go with the datagram.
+fn received_options(t: &Two, options: &[u8]) {
+    let (net, socket) = (t.b.net, t.ub);
+    let (mut buf, mut len) = ([0xa5_u8; 40], 23);
+    unsafe {
+        let r = fnet_udp_peek_options(
+            net,
+            socket,
+            buf.as_mut_ptr(),
+            options.len() - 1,
+            &raw mut len,
+        );
+        assert_eq!((r, len, buf), (c(Code::Truncated), 23, [0xa5; 40]));
+        for _ in 0..2 {
+            let r = fnet_udp_peek_options(net, socket, buf.as_mut_ptr(), 40, &raw mut len);
+            assert_eq!((r, &buf[..len]), (OK, options));
+            assert_eq!(buf[len..], [0; 40][len..], "the rest of the buffer");
+        }
+        assert_eq!(fnet_udp_consume(net, socket), OK);
+        let r = fnet_udp_peek_options(net, socket, buf.as_mut_ptr(), 40, &raw mut len);
+        assert_eq!(r, c(Code::WouldBlock));
+    }
+}
+
+/// Most datagrams have no IP options: there are none to read, and that takes no buffer.
+#[test]
+fn a_datagram_without_options_has_none_to_read() {
+    let mut t = two();
+    let to = endpoint(ipv4(10, 0, 0, 2), 7);
+    let r = unsafe { fnet_udp_send_to(t.a.net, t.ua, b"ping".as_ptr(), 4, &raw const to) };
+    assert_eq!(r, OK);
+    let ub = t.ub;
+    until(&mut t.a, &mut t.b, |_, b| waiting(b, ub));
+    let mut len = 23;
+    let r = unsafe { fnet_udp_peek_options(t.b.net, ub, ptr::null_mut(), 0, &raw mut len) };
+    assert_eq!((r, len), (OK, 0));
 }
 
 #[test]

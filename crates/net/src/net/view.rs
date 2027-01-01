@@ -995,7 +995,9 @@ where
     ///   [the sizes](crate::guide::udp#sizes).
     /// - [`UdpSendError::Unaddressable`]: the port is 0, the address names no other
     ///   machine (`0.0.0.0`, `127.0.0.1`, `::1`), this network can't send from the address (it
-    ///   has none of that kind, or not the one you named), or no route leads there.
+    ///   has none of that kind, or not the one you named), no route leads there, or it is an
+    ///   IPv6 address and the socket has
+    ///   [IPv4 options](crate::socket::udp::UdpOptions::ip_options).
     /// - [`UdpSendError::InvalidHandle`]: the socket was closed.
     ///
     /// With [`DfMode::Do`](crate::socket::udp::DfMode::Do), `TooLarge` also counts what the

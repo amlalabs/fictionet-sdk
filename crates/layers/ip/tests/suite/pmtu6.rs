@@ -7,7 +7,7 @@
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Holds, Layer, Retry, Sending, Takes};
-use fictionet_interface_datagrams::{DfMode, IpSend, Up, Upward};
+use fictionet_interface_datagrams::{DfMode, IpSend, Leading, Up, Upward};
 use fictionet_interface_packets::{AddressUnreachable, IpInput, ToIp, UnreachableReason};
 use fictionet_layer_ip::{
     Arenas, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE,
@@ -79,7 +79,7 @@ fn build_with(limits: Limits) -> Ip<Heap> {
     .expect("IPv6 at MTU 1500 builds")
 }
 
-fn send(destination: u128, payload: u32) -> IpSend<u32, ()> {
+fn send(destination: u128, payload: u32) -> IpSend<u32, Leading> {
     IpSend {
         source: Address::V6(ME6.to_be_bytes()),
         destination: Address::V6(destination.to_be_bytes()),
@@ -87,7 +87,7 @@ fn send(destination: u128, payload: u32) -> IpSend<u32, ()> {
         tos: 0,
         hop_limit: None,
         df_mode: DfMode::Dont,
-        options: (),
+        options: Leading::NONE,
         payload,
         receiver_limit: None,
         initializing: false,

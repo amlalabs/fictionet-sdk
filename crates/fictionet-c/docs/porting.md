@@ -108,7 +108,9 @@ a block of memory or an allocator.
 | `udp_new` + `udp_bind` | `fnet_bind_udp(net, &local, buffers_or_NULL, options_or_NULL, &socket)` |
 | `udp_sendto` | `fnet_udp_send_to`, or `fnet_udp_reserve` and `fnet_udp_commit` to write in place |
 | `ERR_RTE` from `udp_sendto` | `FNET_ERR_UNADDRESSABLE` from `fnet_udp_send_to`; if the route goes away after the send, `fnet_udp_take_error` tells once the datagram's turn to go has come |
+| `pcb->ttl` of a UDP pcb | `fnet_udp_options`, change the field, `fnet_udp_set_options` |
 | `udp_recv` callback | after a poll, `fnet_udp_recv_from`, or `fnet_udp_peek` and `fnet_udp_consume` to read in place |
+| `ip_current_header()` in it, for the IP options | `fnet_udp_peek_options`, before the datagram is taken |
 | `udp_remove` | `fnet_udp_close(net, &socket)` |
 | a DHCP client's socket, sending from 0.0.0.0 | `fnet_start_bootstrap`, `fnet_bootstrap_send_broadcast`, `fnet_bootstrap_recv_from`, then `fnet_end_bootstrap` |
 | `lwip_strerr` | `fnet_error_message` |
@@ -214,9 +216,8 @@ crate's tests build both with the system's C compiler and run them.
   each send and check the sender of each datagram.
 - **The local address a datagram came to, or goes from**: the Rust API's
   `UdpMetadata` carries it; the C calls give and take the remote end only.
-- **Changing the settings of an open UDP socket** (`udp_pcb->ttl`, the Don't
-  Fragment mode) or reading them back, and the status of a bootstrap socket: in
-  the Rust API, no C call yet. `fnet_bind_udp` takes the settings.
+- **The settings and status of a bootstrap socket**: in the Rust API, no C
+  call yet.
 - **Changing the hardware address of a network**, `netif_set_link_up`
   and `netif_set_down`, the partial polls (`poll_ingress_single`,
   `poll_egress`), and the interface's other settings (`any_ip`, the

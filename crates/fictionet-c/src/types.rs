@@ -294,12 +294,17 @@ pub const DF_DO: u8 = 2;
 
 /// `fnet_udp_options_t`: a UDP socket's settings. All zero is the defaults.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UdpOptions {
     /// The hop limit; 0 for the interface's.
     pub hop_limit: u8,
     /// [`DF_WANT`], [`DF_DONT`] or [`DF_DO`].
     pub df_mode: u8,
+    /// How many octets of `ip_options` there are, at most 40.
+    pub ip_options_len: u8,
+    /// The options in the IPv4 header of every datagram (RFC 791 section 3.1). With any, no
+    /// datagram goes to an IPv6 address.
+    pub ip_options: [u8; 40],
 }
 
 /// `fnet_udp_status_t`: a UDP socket as its user reads it, a copy.

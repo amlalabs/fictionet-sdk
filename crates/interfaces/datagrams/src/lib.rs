@@ -81,6 +81,10 @@ pub struct Datagram<P> {
     /// message originator to be an IPv6 anycast address" (RFC 4443 2.4
     /// (e.6)).
     pub source_anycast: bool,
+    /// The first octet of the IP options that came with it.
+    pub options_start: u8,
+    /// How many octets lie between the IP options and `start`.
+    pub options_apart: u16,
 }
 
 /// Addressing class of a carrier delivery.
@@ -324,12 +328,6 @@ impl<P: AsRef<[u8]>> Datagram<P> {
 }
 
 impl<'a> Datagram<&'a [u8]> {
-    /// Whether the logical endpoints use IPv6.
-    #[must_use]
-    pub const fn has_ipv6_header(self) -> bool {
-        matches!(self.endpoints, DatagramEndpoints::V6 { .. })
-    }
-
     /// Its logical IPv4 endpoints when the transport selected IPv4.
     #[must_use]
     pub const fn ipv4_endpoints(self) -> (u32, u32) {
@@ -367,19 +365,11 @@ impl<'a> Datagram<&'a [u8]> {
         within(self.packet, self.start as usize, self.end as usize)
     }
 
-    /// The carrier's IP options with the lifetime of the borrowed packet.
+    /// The IP options that came with it, read in place in the packet.
     #[must_use]
     pub fn datagram_options(self) -> &'a [u8] {
-        let fixed = if self.has_ipv6_header() { 40 } else { 20 };
-        let start = self.start as usize;
-        let end = self.end as usize;
-        if (fixed > start) | (start > end) | (end > self.packet.len()) {
-            return &self.packet[..0];
-        }
-        if end - fixed > u16::MAX as usize {
-            return &self.packet[..0];
-        }
-        &self.packet[fixed..start]
+        let end = (self.start as usize).saturating_sub(self.options_apart as usize);
+        within(self.packet, self.options_start as usize, end)
     }
 }
 
@@ -746,6 +736,28 @@ impl Options4 {
         len: 0,
     };
 
+    /// These options with the padding "used to ensure that the internet header ends on a 32
+    /// bit boundary", which is zero (RFC 791 3.1), and how many octets they are then: `None`
+    /// for more than forty.
+    #[must_use]
+    pub const fn padded(options: &[u8]) -> Option<(Self, Leading)> {
+        let len = options.len();
+        if len > 40 {
+            return None;
+        }
+        let Some(leading) = Leading::new(len.div_ceil(4) * 4) else {
+            return None;
+        };
+        let mut out = Self::NONE;
+        let mut at = 0;
+        while at < len {
+            out.octets[at] = options[at];
+            at += 1;
+        }
+        out.len = leading.len;
+        Some((out, leading))
+    }
+
     /// The IPv4 options of the options area `area` of a header as IP passes
     /// them up: every option but No Operation and End of Option List, in
     /// order, each as received (RFC 1122 3.2.1.8: "All IP options (except
@@ -806,21 +818,65 @@ const fn option_end(area: &[u8], at: usize) -> usize {
     at + len
 }
 
+/// The last address of a source route among `options` that is not used up.
+///
+/// The header names the next one, and this one when the datagram is there: "the next address in the source route
+/// replaces the address in the destination address field" (RFC 791 3.1).
+#[must_use]
+pub const fn route_end(options: &[u8]) -> Option<[u8; 4]> {
+    let mut at = 0;
+    while at < options.len() {
+        let next = option_end(options, at);
+        if matches!(options[at], 131 | 137)
+            && (octet(options, at + 1) >= 7)
+            && (next <= options.len())
+        {
+            // The route is whole addresses; what is left behind them is none.
+            let end = next - (next - at + 1) % 4;
+            if options[at + 2] as usize <= end - at {
+                return Some([
+                    options[end - 4],
+                    options[end - 3],
+                    options[end - 2],
+                    options[end - 1],
+                ]);
+            }
+        }
+        at = next;
+    }
+    None
+}
+
 /// The IPv4 options of a SEND, carried in its own packet (RFC 1122 3.4,
 /// opt).
 ///
-/// They are the first `len` octets of the payload, ahead of the transport's
-/// datagram: at most 40 (RFC 791 3.1). A SEND with none carries a zero, and
-/// nothing is copied for them.
+/// They are the first octets of the payload, ahead of the transport's
+/// datagram: at most 40, on a 32-bit boundary (RFC 791 3.1). A SEND with none
+/// carries a zero, and nothing is copied for them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Leading {
     /// How many of the payload's first octets are options.
-    pub len: u8,
+    len: u8,
 }
 
 impl Leading {
     /// No options.
     pub const NONE: Self = Self { len: 0 };
+
+    /// `octets` octets of options: `None` when no header has as many.
+    #[must_use]
+    pub const fn new(octets: usize) -> Option<Self> {
+        if (octets > 40) | (octets % 4 != 0) {
+            return None;
+        }
+        Some(Self { len: octets as u8 })
+    }
+
+    /// How many octets.
+    #[must_use]
+    pub const fn octets(self) -> usize {
+        self.len as usize
+    }
 }
 
 /// An ICMP error IP hands a transport, in the packet it came in: the `e` of

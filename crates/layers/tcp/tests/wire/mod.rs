@@ -89,6 +89,8 @@ pub fn into<M: Memory>(host: &mut Tcp<M>, now: u64, packet: &[u8], start: usize)
         source_directed_broadcast: false,
         from_outside: true,
         source_anycast: false,
+        options_start: 20,
+        options_apart: 0,
     };
     let _ = Takes::arrive(
         host,

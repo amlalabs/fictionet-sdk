@@ -6,7 +6,7 @@ use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Learns, Sending, Takes};
 use fictionet_interface_datagrams::{
     Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, DfMode, Errored, IcmpMessage,
-    IpSend, SendRefusal, Specific, TooBig, Up, Upward,
+    IpSend, Leading, SendRefusal, Specific, TooBig, Up, Upward,
 };
 use fictionet_interface_packets::LinkCast;
 use fictionet_layer_udp::{ConnectedUdp, Peer};
@@ -32,7 +32,7 @@ fn pair(limit: u32) -> (ConnectedUdp, ConnectedUdp) {
     )
 }
 
-fn request(payload: u32) -> IpSend<u32, ()> {
+fn request(payload: u32) -> IpSend<u32, Leading> {
     IpSend {
         source: LEFT,
         destination: RIGHT,
@@ -40,7 +40,7 @@ fn request(payload: u32) -> IpSend<u32, ()> {
         tos: 0,
         hop_limit: None,
         df_mode: DfMode::Do,
-        options: (),
+        options: Leading::NONE,
         payload,
         receiver_limit: None,
         initializing: false,
@@ -88,6 +88,8 @@ fn outer(packet: &[u8]) -> Datagram<&[u8]> {
         source_directed_broadcast: false,
         from_outside: true,
         source_anycast: false,
+        options_start: 20,
+        options_apart: 0,
     }
 }
 
@@ -191,8 +193,8 @@ fn an_empty_datagram_fits_when_there_is_only_room_for_the_udp_header() {
     assert!(ConnectedUdp::new(OUTER_LEFT, OUTER_RIGHT, LEFT, RIGHT, INNER, 7).is_none());
     let (mut left, right) = pair(8);
     let mut frame = [0; 8];
-    assert!(left.write_header(&request(0), &mut frame, &[]));
-    let (received, _) = right.receive(outer(&frame)).unwrap();
+    assert!(left.write_header(&request(0), &[], &mut frame, &[]));
+    let received = right.receive(outer(&frame)).unwrap();
     assert!(received.datagram().is_empty());
     assert!(matches!(
         left.header(&request(1)),
@@ -410,7 +412,7 @@ fn a_datagram_from_a_loopback_address_outside_the_host_is_dropped() {
         let binding = ConnectedUdp::new(to, from, RIGHT, LEFT, INNER, 1_400).unwrap();
         let mut frame = [0; 9];
         let (header, payload) = frame.split_at_mut(8);
-        assert!(sender.write_header(&request(1), header, payload));
+        assert!(sender.write_header(&request(1), &[], header, payload));
         let takes = |from_outside| {
             let arrived = Datagram {
                 endpoints: ends(from.address, to.address),
@@ -424,16 +426,16 @@ fn a_datagram_from_a_loopback_address_outside_the_host_is_dropped() {
     }
 }
 
-/// The octets of the IPv4 header options stand beside the datagram as they came (RFC 1122
-/// 4.1.3.2). Extension headers of IPv6 are not among them.
+/// The transport inside gets the options of the IPv4 header with the datagram, as they came
+/// (RFC 1122 4.1.3.2).
 #[test]
-fn a_received_datagram_has_its_ip_options_beside_it() {
+fn a_received_datagram_has_its_ip_options() {
     let (left, right) = pair(1_000);
     let inner = *b"inner transport octets";
     let mut frame = vec![0u8; 8 + inner.len()];
     let (header, payload) = frame.split_at_mut(8);
     payload.copy_from_slice(&inner);
-    assert!(left.write_header(&request(inner.len() as u32), header, payload));
+    assert!(left.write_header(&request(inner.len() as u32), &[], header, payload));
 
     for options in [&[148, 4, 0, 0][..], &[7, 7, 8, 10, 0, 0, 9, 0], &[]] {
         let mut packet = vec![0u8; 20];
@@ -441,13 +443,85 @@ fn a_received_datagram_has_its_ip_options_beside_it() {
         packet.extend(options);
         let start = packet.len() as u32;
         packet.extend(&frame);
-        let (inside, received) = right
+        let inside = right
             .receive(Datagram {
                 start,
                 ..outer(&packet)
             })
             .unwrap();
         assert_eq!(inside.datagram(), &inner);
-        assert_eq!(received, options);
+        assert_eq!(inside.datagram_options(), options);
     }
+}
+
+/// The options that a SEND begins with go on to IP, still in front (RFC 1122 4.1.3.2), and the
+/// UDP header stands behind them.
+#[test]
+fn the_ip_options_of_a_send_stay_in_front_of_the_udp_header() {
+    let (mut left, right) = pair(1_000);
+    let options = [148, 4, 0, 0];
+    let sent = IpSend {
+        options: Leading::new(4).unwrap(),
+        ..request(4 + 8)
+    };
+    let Sending::Now(header) = Layer::header(&mut left, &sent) else {
+        panic!("the binding must admit the datagram");
+    };
+    assert_eq!(header.requested.options.octets(), 4);
+    assert_eq!(header.requested.payload, 8 + 4 + 8);
+
+    let mut unit = vec![0u8; 8];
+    unit.extend(options);
+    unit.extend(INSIDE);
+    Layer::wrap(&mut left, 1, &sent, &mut unit);
+    assert_eq!(unit[..4], options);
+    let inside = right.receive(outer(&unit[4..])).unwrap();
+    assert_eq!(inside.datagram(), INSIDE);
+}
+
+/// A unit that the binding refuses stays as it was, its IP options in their place, so the same
+/// unit can be given again.
+#[test]
+fn a_refused_wrap_leaves_the_unit_as_it_was() {
+    let sent = IpSend {
+        options: Leading::new(4).unwrap(),
+        ..request(4 + 8)
+    };
+    let refused = [
+        (1_000, IpSend { tos: 3, ..sent }),
+        (
+            1_000,
+            IpSend {
+                payload: 13,
+                ..sent
+            },
+        ),
+        (19, sent),
+    ];
+    let mut unit = vec![0u8; 8];
+    unit.extend([148, 4, 0, 0]);
+    unit.extend(INSIDE);
+    for (limit, sent) in refused {
+        let (mut left, _) = pair(limit);
+        let mut out = unit.clone();
+        Layer::wrap(&mut left, 1, &sent, &mut out);
+        assert_eq!(out, unit);
+    }
+}
+
+/// A source route changes where a datagram arrives over IPv4 alone (RFC 791 3.1): between two
+/// IPv6 endpoints the header is the one without it.
+#[test]
+fn a_source_route_is_none_of_ipv6() {
+    let sender =
+        ConnectedUdp::new(peer6(1, 10003), peer6(2, 10004), LEFT, RIGHT, INNER, 1480).unwrap();
+    let route = [131, 7, 4, 10, 9, 9, 2, 0];
+    let routed = IpSend {
+        options: Leading::new(8).unwrap(),
+        ..request(8 + INSIDE.len() as u32)
+    };
+    let (mut with, mut without) = ([0; 8], [0; 8]);
+    assert!(sender.write_header(&routed, &route, &mut with, &INSIDE));
+    assert!(sender.write_header(&request(INSIDE.len() as u32), &[], &mut without, &INSIDE));
+    assert_eq!(with, without);
 }

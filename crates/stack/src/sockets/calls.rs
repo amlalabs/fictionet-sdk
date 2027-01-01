@@ -349,7 +349,8 @@ impl<'a, UM: UdpMemory> UdpCalls<&'a mut UdpSockets<UM>> {
     /// fill. Nothing is queued until [`Self::send_written`] says the
     /// datagram is written; another send, a place given anew,
     /// [`Self::give_up_room`] or a close of the socket before then gives
-    /// the place up.
+    /// the place up. The datagram goes with the IP options the socket has
+    /// now.
     ///
     /// # Errors
     ///

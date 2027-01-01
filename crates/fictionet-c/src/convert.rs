@@ -7,7 +7,7 @@ use fictionet_net::socket::tcp::{
     TcpStatus as RustTcpStatus,
 };
 use fictionet_net::socket::udp::{
-    DfMode, SendRefusal, UdpBuffers as RustUdpBuffers, UdpError as RustUdpError,
+    DfMode, Ipv4Options, SendRefusal, UdpBuffers as RustUdpBuffers, UdpError as RustUdpError,
     UdpOptions as RustUdpOptions, UdpStatus as RustUdpStatus,
 };
 use fictionet_net::socket::{ListenEndpoint, LocalEndpoint, LocalPort};
@@ -169,18 +169,48 @@ impl UdpBuffers {
     }
 }
 
+impl Default for UdpOptions {
+    fn default() -> Self {
+        Self::of(&RustUdpOptions::new())
+    }
+}
+
 impl UdpOptions {
     /// The settings, checked.
-    pub(crate) const fn rust(self) -> Result<RustUdpOptions, Code> {
+    pub(crate) fn rust(&self) -> Result<RustUdpOptions, Code> {
         let df_mode = match self.df_mode {
             DF_WANT => DfMode::Want,
-            DF_DONT => DfMode::Dont,
             DF_DO => DfMode::Do,
+            DF_DONT => DfMode::Dont,
             _ => return Err(Code::Argument),
         };
+        let ip_options = self
+            .ip_options
+            .get(..self.ip_options_len.into())
+            .and_then(|octets| Ipv4Options::new(octets).ok())
+            .ok_or(Code::InvalidOption)?;
         Ok(RustUdpOptions::new()
             .hop_limit(hop_limit(self.hop_limit))
-            .df_mode(df_mode))
+            .df_mode(df_mode)
+            .ip_options(ip_options))
+    }
+
+    /// `o` as C holds it.
+    pub(crate) fn of(o: &RustUdpOptions) -> Self {
+        let given = o.get_ip_options();
+        let given = given.bytes();
+        let mut ip_options = [0; 40];
+        ip_options[..given.len()].copy_from_slice(given);
+        Self {
+            hop_limit: o.get_hop_limit().unwrap_or(0),
+            df_mode: match o.get_df_mode() {
+                DfMode::Want => DF_WANT,
+                DfMode::Do => DF_DO,
+                DfMode::Dont => DF_DONT,
+            },
+            ip_options_len: given.len() as u8,
+            ip_options,
+        }
     }
 }
 

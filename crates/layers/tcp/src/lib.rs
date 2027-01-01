@@ -100,7 +100,7 @@ use fictionet_core::layer::{
 use fictionet_core::{Address, CookieKey};
 use fictionet_interface_datagrams::{
     Datagram, DatagramDelivery, DatagramEndpoints, DatagramSource, DfMode, Errored, IpSend,
-    PortUnreachable, SendRefusal, TooBig, Up, Upward, length,
+    Leading, PortUnreachable, SendRefusal, TooBig, Up, Upward, length,
 };
 use fictionet_interface_streams::Notice;
 use fictionet_interface_streams::tcp::{
@@ -114,7 +114,7 @@ pub type FromIp<'a> = Up<Datagram<&'a [u8]>, Errored<&'a [u8]>>;
 
 /// TCP's SEND to IP, the segment written in place behind IP's header: the
 /// record carries the segment's length (RFC 1122 3.4 SEND's `len`).
-pub type ToIp = IpSend<u32, ()>;
+pub type ToIp = IpSend<u32, Leading>;
 
 /// What TCP tells the layer above of a stream (`crates/interfaces/streams`): its
 /// asynchronous reports (`Notice::Report`) and refused calls.
@@ -656,7 +656,7 @@ pub(crate) const fn send_of_with(
         tos,
         hop_limit,
         df_mode: DfMode::Want,
-        options: (),
+        options: Leading::NONE,
         payload: length(len),
         receiver_limit: None,
         initializing: false,

@@ -238,7 +238,7 @@ fn ip_medium_datagrams_over_the_link_mtu_are_refused_by_ip() {
             tos: 0,
             hop_limit: None,
             df_mode: DfMode::Dont,
-            options: (),
+            options: fictionet_interface_datagrams::Leading::NONE,
             payload,
             receiver_limit: None,
             initializing: false,

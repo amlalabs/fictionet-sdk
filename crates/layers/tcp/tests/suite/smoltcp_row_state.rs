@@ -269,6 +269,8 @@ impl TestSocket {
             source_directed_broadcast: false,
             from_outside: true,
             source_anycast: false,
+            options_start: 20,
+            options_apart: 0,
         };
         let protocol = fictionet_layer_tcp::PROTOCOL;
         let _ = crate::common::on_device(&mut self.host, mtu, |h| {

@@ -8,7 +8,7 @@
 use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Holds, Layer, PairRefusal, Sending, Takes, Told};
-use fictionet_interface_datagrams::{DfMode, IpSend, SendRefusal, TooBig};
+use fictionet_interface_datagrams::{DfMode, IpSend, Leading, SendRefusal, TooBig};
 use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
@@ -178,7 +178,7 @@ fn an_older_reassembly_expiry_does_not_revive_an_expired_route() {
 }
 
 /// A send of 20 octets from `source` to `destination`.
-fn send(source: Address, destination: Address) -> IpSend<u32, ()> {
+fn send(source: Address, destination: Address) -> IpSend<u32, Leading> {
     IpSend {
         source,
         destination,
@@ -186,18 +186,18 @@ fn send(source: Address, destination: Address) -> IpSend<u32, ()> {
         tos: 0,
         hop_limit: None,
         df_mode: DfMode::Want,
-        options: (),
+        options: Leading::NONE,
         payload: 20,
         receiver_limit: None,
         initializing: false,
     }
 }
 
-fn send4() -> IpSend<u32, ()> {
+fn send4() -> IpSend<u32, Leading> {
     send(Address::v4(ME), Address::v4(YOU))
 }
 
-fn send6() -> IpSend<u32, ()> {
+fn send6() -> IpSend<u32, Leading> {
     send(Address::v6(ME6), Address::v6(FAR6))
 }
 

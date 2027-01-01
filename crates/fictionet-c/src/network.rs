@@ -142,6 +142,12 @@ network! {
     fn udp_status(net, socket: &UdpSocket) -> Result<UdpStatus, Code> {
         Ok(net.udp(socket).status()?)
     }
+    fn udp_options(net, socket: &UdpSocket) -> Result<UdpOptions, Code> {
+        Ok(net.udp(socket).options()?)
+    }
+    fn set_udp_options(net, socket: &UdpSocket, options: UdpOptions) -> Result<(), Code> {
+        Ok(net.udp_mut(socket).set_options(options)?)
+    }
     fn udp_take_error(net, socket: &UdpSocket) -> Result<Option<UdpError>, Code> {
         Ok(net.udp_mut(socket).take_error()?)
     }
@@ -161,6 +167,16 @@ network! {
         let view = net.udp(socket);
         let (datagram, meta) = view.peek()?;
         Ok((datagram.as_ptr(), datagram.len(), meta.endpoint()))
+    }}
+    fn udp_peek_options(net, socket: &UdpSocket, buf: Buffer) -> Result<usize, Code> {{
+        let view = net.udp(socket);
+        let options = view.peek_options()?;
+        if options.len() > buf.len() {
+            return Err(Code::Truncated);
+        }
+        let mut buf = buf;
+        buf.open()[..options.len()].copy_from_slice(options);
+        Ok(options.len())
     }}
     fn udp_consume(net, socket: &UdpSocket) -> Result<(), Code> {
         Ok(net.udp_mut(socket).recv_from_with(|_, _| ())?)

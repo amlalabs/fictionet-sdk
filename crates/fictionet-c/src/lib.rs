@@ -142,8 +142,9 @@ pub use tcp::{
 pub use udp::{
     fnet_bind_udp, fnet_bootstrap_close, fnet_bootstrap_recv_from, fnet_bootstrap_send_broadcast,
     fnet_bootstrap_send_to, fnet_end_bootstrap, fnet_start_bootstrap, fnet_udp_close,
-    fnet_udp_commit, fnet_udp_consume, fnet_udp_peek, fnet_udp_recv_from, fnet_udp_reserve,
-    fnet_udp_send_to, fnet_udp_status, fnet_udp_take_error,
+    fnet_udp_commit, fnet_udp_consume, fnet_udp_options, fnet_udp_peek, fnet_udp_peek_options,
+    fnet_udp_recv_from, fnet_udp_reserve, fnet_udp_send_to, fnet_udp_set_options, fnet_udp_status,
+    fnet_udp_take_error,
 };
 
 #[cfg(kani)]

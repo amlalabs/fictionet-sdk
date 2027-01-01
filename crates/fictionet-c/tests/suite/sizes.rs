@@ -191,7 +191,11 @@ fn sent_with(options: *const UdpOptions) -> (u8, u8) {
 #[test]
 fn a_udp_socket_opens_with_its_settings() {
     const DONT_FRAGMENT: u8 = 0b010;
-    let options = |hop_limit, df_mode| UdpOptions { hop_limit, df_mode };
+    let options = |hop_limit, df_mode| UdpOptions {
+        hop_limit,
+        df_mode,
+        ..UdpOptions::default()
+    };
     assert_eq!(sent_with(ptr::null()), (64, DONT_FRAGMENT));
     assert_eq!(sent_with(&UdpOptions::default()), (64, DONT_FRAGMENT));
     assert_eq!(sent_with(&options(9, DF_DO)), (9, DONT_FRAGMENT));

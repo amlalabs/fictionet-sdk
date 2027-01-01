@@ -11,6 +11,7 @@ use std::collections::VecDeque;
 
 use fictionet_core::{Address, Cidr, DadSource, Endpoint, Ipv4IdKey, NdSource, PortSource, Time};
 use fictionet_interface_datagrams::SendRefusal;
+use fictionet_layer_ip::SendOptions;
 use fictionet_layer_tcp::{Conn, Run, Tcp};
 use fictionet_layer_udp::{
     Addresses, Bootstrap, HostConfig, Meta, Queue, Socket, SourceCheck, Udp,
@@ -19,7 +20,7 @@ use fictionet_stack::device::{Device, DeviceCapabilities, Medium};
 use fictionet_stack::iface::InterfaceOf;
 use fictionet_stack::sockets::{
     ListenEndpoint, SocketSet, TcpEntry, TcpMemory, UdpBuffers, UdpEntry, UdpError, UdpMemory,
-    UdpSendError, UdpTo,
+    UdpOptions, UdpSendError, UdpTo,
 };
 
 const UDP: UdpBuffers = UdpBuffers::new().datagrams(ENTRIES).bytes(PAYLOAD);
@@ -335,6 +336,83 @@ fn datagrams_too_long_for_the_new_link_tell_their_sockets_and_those_behind_them_
         );
         assert_eq!(set.udp_mut().take_error(h), Ok(due[i]), "socket {i}");
     }
+}
+
+/// A datagram with 4 octets of IP options waits when the link shrinks from 1500 to 1279. Its
+/// socket reads the size that goes with those options: 1279 less IPv4's 20 and their 4.
+#[test]
+fn the_size_that_goes_leaves_room_for_the_options_of_the_datagram() {
+    let mut set = sockets();
+    let (mut wide, mut wide_wire) = on_link_with(1500, &[LOCAL], 1);
+    wide.poll(Time::ZERO, &mut wide_wire, &mut set);
+    let h = set.add_udp(&UDP).expect("a free row");
+    let local = ListenEndpoint {
+        address: None,
+        port: 1000,
+    };
+    wide.bind_udp(&mut set, h, local).expect("bound");
+    let alert = SendOptions::new(&[148, 4, 0, 0]).expect("four octets");
+    let mut udp = set.udp_mut();
+    let options = UdpOptions::new().ip_options(alert);
+    assert_eq!(udp.by_ref().set_options(h, &options), Ok(()));
+    let to = UdpTo {
+        remote: Endpoint {
+            address: PEER,
+            port: 2000,
+        },
+        local: None,
+    };
+    assert_eq!(udp.by_ref().send_slice(&wide, h, &[7; 1400], &to), Ok(()));
+    assert_eq!(udp.by_ref().status(h).expect("live").send_queue, 1404);
+    // The options of what waits already stay as they were.
+    assert_eq!(udp.set_options(h, &UdpOptions::new()), Ok(()));
+
+    let (mut narrow, mut link) = on_link_with(1279, &[LOCAL], 2);
+    settle(&mut narrow, &mut link, &mut set, Time::ZERO);
+    assert_eq!(
+        set.udp_mut().take_error(h),
+        Ok(Some(UdpError::Refused(SendRefusal::TooLarge(1255))))
+    );
+}
+
+/// A datagram goes with the IP options its socket had when its place was given: setting others
+/// before it is written changes only those that come after.
+#[test]
+fn a_datagram_written_in_place_keeps_the_options_its_place_was_given_with() {
+    let mut set = sockets();
+    let (mut iface, mut link) = on_link_with(1500, &[LOCAL], 1);
+    iface.poll(Time::ZERO, &mut link, &mut set);
+    let h = set.add_udp(&UDP).expect("a free row");
+    let local = ListenEndpoint {
+        address: None,
+        port: 1000,
+    };
+    iface.bind_udp(&mut set, h, local).expect("bound");
+    let to = UdpTo {
+        remote: Endpoint {
+            address: PEER,
+            port: 2000,
+        },
+        local: None,
+    };
+    let alert = SendOptions::new(&[148, 4, 0, 0]).expect("four octets");
+    let mut udp = set.udp_mut();
+    let options = UdpOptions::new().ip_options(alert);
+    assert_eq!(udp.by_ref().set_options(h, &options), Ok(()));
+    let room = udp.by_ref().send_room(&iface, h, 5, &to).expect("room");
+    room.copy_from_slice(b"first");
+    assert_eq!(udp.by_ref().set_options(h, &UdpOptions::new()), Ok(()));
+    assert_eq!(udp.by_ref().send_written(&iface, h), Ok(()));
+    assert_eq!(udp.send_slice(&iface, h, b"second", &to), Ok(()));
+
+    settle(&mut iface, &mut link, &mut set, Time::ZERO);
+    let went: Vec<_> = link.sent.iter().map(|p| p[20..].to_vec()).collect();
+    assert_eq!(went.len(), 2);
+    assert_eq!(
+        (&went[0][..4], &went[0][12..]),
+        (&[148, 4, 0, 0][..], &b"first"[..])
+    );
+    assert_eq!(&went[1][8..], b"second");
 }
 
 /// On a link of 1500 whose host holds 10.0.0.1 and 10.0.0.9, one socket

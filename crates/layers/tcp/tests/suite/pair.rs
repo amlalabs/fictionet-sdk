@@ -943,6 +943,8 @@ fn syns_follow_ip_facts() {
         source_directed_broadcast: false,
         from_outside: true,
         source_anycast: false,
+        options_start: 20,
+        options_apart: 0,
     };
     let d = datagram(&header[..]);
     assert_eq!(syns_of(d), Syns::Taken);
@@ -1068,6 +1070,8 @@ fn a_tcp_datagram_to_a_group_has_no_reply() {
             source_directed_broadcast: false,
             from_outside: true,
             source_anycast: false,
+            options_start: 20,
+            options_apart: 0,
         };
         for listen in [false, true] {
             let mut receiver = host(1, 1000);
@@ -1171,6 +1175,8 @@ fn a_group_destination_has_no_reply_whatever_the_delivery_class() {
             source_directed_broadcast: false,
             from_outside: true,
             source_anycast: false,
+            options_start: 20,
+            options_apart: 0,
         };
         for listen in [false, true] {
             let mut receiver = host(1, 1000);

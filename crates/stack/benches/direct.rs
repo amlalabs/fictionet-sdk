@@ -711,12 +711,14 @@ mod direct {
                 hop_limit: None,
                 df_mode: DfMode::Want,
                 source: fictionet_layer_udp::SourceCheck::Unchecked,
+                options: fictionet_interface_datagrams::Leading::NONE,
             };
             assert!(udp_row_mut(&mut self.a).tx.push(
                 local,
                 remote,
                 5001,
                 entry,
+                &[],
                 &self.tx_buf[..len]
             ));
             self.poll_until_quiet();
@@ -739,15 +741,20 @@ mod direct {
                 hop_limit: None,
                 df_mode: DfMode::Want,
                 source: fictionet_layer_udp::SourceCheck::Unchecked,
+                options: fictionet_interface_datagrams::Leading::NONE,
             };
             {
                 let ua = udp_row_mut(&mut self.a);
                 for i in 0..count {
                     let off = i * len;
-                    assert!(
-                        ua.tx
-                            .push(local, remote, 5001, entry, &self.tx_buf[off..off + len])
-                    );
+                    assert!(ua.tx.push(
+                        local,
+                        remote,
+                        5001,
+                        entry,
+                        &[],
+                        &self.tx_buf[off..off + len]
+                    ));
                 }
             }
             self.poll_until_quiet();
@@ -864,15 +871,20 @@ mod direct {
                 hop_limit: None,
                 df_mode: DfMode::Want,
                 source: fictionet_layer_udp::SourceCheck::Unchecked,
+                options: fictionet_interface_datagrams::Leading::NONE,
             };
             {
                 let ua = udp_row_mut(&mut self.a);
                 for i in 0..4 {
                     let off = i * 256;
-                    assert!(
-                        ua.tx
-                            .push(local, remote, 5001, entry, &self.tx_buf[off..off + 256])
-                    );
+                    assert!(ua.tx.push(
+                        local,
+                        remote,
+                        5001,
+                        entry,
+                        &[],
+                        &self.tx_buf[off..off + 256]
+                    ));
                 }
             }
             let mut s0_sent = flow(&mut self.a, self.names_a[0], self.now)

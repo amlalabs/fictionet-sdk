@@ -28,6 +28,7 @@ pub mod igmp;
 mod memory;
 pub mod mld;
 pub mod multicast;
+mod options4;
 mod reasm;
 mod reports;
 mod routes;
@@ -48,6 +49,7 @@ pub use multicast::{
     GROUPS, NO_GROUP4, NO_GROUP6, has_group4, has_group6, is_link_local6, join_group4, join_group6,
     leave_group4, leave_group6, write_igmp_packet, write_mld_report_packet,
 };
+pub use options4::{OptionsError, SendOptions};
 pub use reasm::{FREE, Key, Phase, Reasm, SLOTS, Slot, Version, reassembly_bytes, slot_bytes};
 pub use reports::{GroupReport, GroupReports, REPORTED};
 pub use routes::{
@@ -64,7 +66,8 @@ use fictionet_core::layer::{
 };
 use fictionet_core::siphash::fold_key;
 use fictionet_interface_datagrams::{
-    Datagram, DfMode, Errored, IpSend, PortUnreachable, SendRefusal, TooBig, Up, Upward, length,
+    Datagram, DfMode, Errored, IpSend, Leading, PortUnreachable, SendRefusal, TooBig, Up, Upward,
+    length,
 };
 use fictionet_interface_packets::{
     AddressReport, Frame, IpInput, LinkCast, LinkParameters, Taken, ToIp, UnreachableReason,
@@ -110,8 +113,9 @@ const fn refusal_of(why: Refusal<'_>) -> Option<(Datagram<&[u8]>, Refused)> {
 }
 
 /// A transport's SEND, its payload written in place behind the header:
-/// the record carries the payload's length (RFC 1122 3.4 SEND's `len`).
-pub type Send = IpSend<u32, ()>;
+/// the record carries the payload's length (RFC 1122 3.4 SEND's `len`), and
+/// how many of its first octets are IP options.
+pub type Send = IpSend<u32, Leading>;
 
 /// UDP's protocol number (RFC 768).
 const UDP: u8 = 17;
@@ -1973,7 +1977,10 @@ impl<M: Memory> Host<M> {
         let Address::V6(s) = send.source else {
             return Err(Sending::Never(SendRefusal::Arguments));
         };
-        if matches!(send.protocol, 0 | 43 | 44 | 46 | 50 | 51 | 59 | 60) {
+        // The options of RFC 791 have no place in an IPv6 header.
+        if send.options.octets() != 0
+            || matches!(send.protocol, 0 | 43 | 44 | 46 | 50 | 51 | 59 | 60)
+        {
             return Err(Sending::Never(SendRefusal::Arguments));
         }
         let scope = ((destination >> 112) as u8) & 0x0f;
@@ -2302,13 +2309,42 @@ impl<M: Memory> Host<M> {
     }
 
     /// Writes the IP header of `request` into the front of `out`, whose rest
-    /// is the transport's unit.
+    /// is the transport's unit. The IP options that the unit begins with are
+    /// taken into the header.
+    ///
+    /// Options that no datagram may carry (one is not whole, say) do not go:
+    /// zeros, the End of Option List, stand in their place, and the datagram is
+    /// sent without them. [`SendOptions::new`] tells beforehand which those are. A unit shorter
+    /// than the options it is said to begin with has none, and goes as it is.
     #[allow(
         clippy::inline_always,
         reason = "`Ip::wrap` is this, for every unit sent"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn wrap(&mut self, now: u64, request: &Send, out: &mut [u8]) {
+        if request.options.octets() != 0 {
+            self.wrap_and_take_in(now, request, out);
+            return;
+        }
+        self.wrap_bare(now, request, out);
+    }
+
+    /// `wrap` where the unit begins with options: writes the header, then takes
+    /// them into it. Few units have some, so this stays out of the way of the rest.
+    #[cold]
+    #[inline(never)]
+    fn wrap_and_take_in(&mut self, now: u64, request: &Send, out: &mut [u8]) {
+        self.wrap_bare(now, request, out);
+        options4::take_in(out, request.options.octets(), self.now);
+    }
+
+    /// `wrap` for a request without IP options, as each of TCP is.
+    #[allow(
+        clippy::inline_always,
+        reason = "the header of every unit sent is written here"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    pub fn wrap_bare(&mut self, now: u64, request: &Send, out: &mut [u8]) {
         let now = call_time(now);
         if now > self.now {
             self.now = now;

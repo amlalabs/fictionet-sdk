@@ -11,7 +11,7 @@ use fictionet_interface_datagrams::{
 use fictionet_interface_packets::LinkCast;
 use fictionet_proto_udp::datagram::{self, Checksum};
 
-use crate::{HEADER, ToIp, checksum_ok, source_invalid, udp_addresses, zero_checksum};
+use crate::{HEADER, ToIp, arrives_at, checksum_ok, source_invalid, udp_addresses, zero_checksum};
 
 const UDP: u8 = 17;
 const HEADER_OCTETS: u32 = HEADER as u32;
@@ -151,16 +151,12 @@ impl ConnectedUdp {
         })
     }
 
-    /// Validates a datagram from the peer and lends its payload to the inner transport.
-    /// Beside it stand the octets of the IP options it came with, as they were
-    /// in its IPv4 header ("UDP MUST pass any IP option that it receives from
-    /// the IP layer transparently to the application layer", RFC 1122
-    /// 4.1.3.2): empty with none, and for IPv6, which has none.
+    /// Validates a datagram from the peer and lends its payload to the inner transport,
+    /// with the IP options it came with ("UDP MUST pass any IP option that it receives from
+    /// the IP layer transparently to the application layer", RFC 1122 4.1.3.2): none for IPv6,
+    /// which has none.
     #[must_use]
-    pub fn receive<'a>(
-        &self,
-        incoming: Datagram<&'a [u8]>,
-    ) -> Option<(Datagram<&'a [u8]>, &'a [u8])> {
+    pub fn receive<'a>(&self, incoming: Datagram<&'a [u8]>) -> Option<Datagram<&'a [u8]>> {
         let (source, destination) = incoming.endpoints.addresses();
         if source != self.remote.address
             || destination != self.local.address
@@ -182,14 +178,19 @@ impl ConnectedUdp {
         let Some(endpoints) = endpoints(self.inner_destination, self.inner_source) else {
             return None;
         };
-        let options = match source {
-            Address::V4(_) => incoming.datagram_options(),
-            Address::V6(_) => &[],
+        let (packet, start, options_start, options_apart) = match source {
+            Address::V4(_) => (
+                incoming.packet,
+                incoming.start + HEADER_OCTETS,
+                incoming.options_start,
+                incoming.options_apart.saturating_add(HEADER as u16),
+            ),
+            Address::V6(_) => (received.data, 0, 0, 0),
         };
-        let datagram = Datagram {
-            packet: received.data,
-            start: 0,
-            end: received.data.len() as u32,
+        Some(Datagram {
+            packet,
+            start,
+            end: start + received.data.len() as u32,
             endpoints,
             traffic_class: incoming.traffic_class,
             delivery: DatagramDelivery::Unicast,
@@ -201,8 +202,9 @@ impl ConnectedUdp {
             source_directed_broadcast: false,
             from_outside: incoming.from_outside,
             source_anycast: false,
-        };
-        Some((datagram, options))
+            options_start,
+            options_apart,
+        })
     }
 
     /// The UDP header in front of one forwarded datagram, without touching
@@ -238,7 +240,7 @@ impl ConnectedUdp {
                 tos: request.tos,
                 hop_limit: request.hop_limit,
                 df_mode: DfMode::Do,
-                options: (),
+                options: request.options,
                 payload: request.payload + HEADER_OCTETS,
                 receiver_limit: None,
                 initializing: false,
@@ -248,16 +250,26 @@ impl ConnectedUdp {
     }
 
     /// Writes the UDP header into `out` for the forwarded datagram in
-    /// `payload`. Returns false before any write if either slice has an
-    /// incorrect length.
-    pub fn write_header(&self, request: &ToIp, out: &mut [u8], payload: &[u8]) -> bool {
+    /// `payload`, which goes with the IP options `options`. Returns false
+    /// before any write if a slice has an incorrect length.
+    pub fn write_header(
+        &self,
+        request: &ToIp,
+        options: &[u8],
+        out: &mut [u8],
+        payload: &[u8],
+    ) -> bool {
         if !matches!(self.header_for(request), Sending::Now(_))
             || out.len() != HEADER
-            || payload.len() != request.payload as usize
+            || options.len() != request.options.octets()
+            || options.len().saturating_add(payload.len()) != request.payload as usize
         {
             return false;
         }
-        let Some(addresses) = udp_addresses(&self.local.address, &self.remote.address) else {
+        let Some(addresses) = udp_addresses(
+            &self.local.address,
+            &arrives_at(self.remote.address, options),
+        ) else {
             return false;
         };
         datagram::write_header(
@@ -308,9 +320,21 @@ impl Layer for ConnectedUdp {
     fn unsent(&mut self, _now: u64, _why: SendRefusal) {}
 
     fn wrap(&mut self, _now: u64, request: &ToIp, out: &mut [u8]) {
-        if out.len() >= HEADER {
-            let (prefix, payload) = out.split_at_mut(HEADER);
-            let _ = self.write_header(request, prefix, payload);
+        let options = request.options.octets();
+        // What is not forwarded stays as it was.
+        if out.len() >= options + HEADER
+            && out.len() - HEADER == request.payload as usize
+            && matches!(self.header_for(request), Sending::Now(_))
+        {
+            // The options stay in front of the datagram, the header goes behind them.
+            let mut at = 0;
+            while at < options {
+                out[at] = out[at + HEADER];
+                at += 1;
+            }
+            let (options, rest) = out.split_at_mut(options);
+            let (prefix, payload) = rest.split_at_mut(HEADER);
+            let _ = self.write_header(request, options, prefix, payload);
         }
     }
 
@@ -346,7 +370,7 @@ impl<'a> Takes<'a> for ConnectedUdp {
     fn arrive(&mut self, _now: u64, below: Self::Below) -> Arrival<Self::Above, Self::Refusal> {
         match below {
             Up::Upward(Upward::Transport { protocol: UDP, d }) => {
-                if let Some((d, _)) = self.receive(d) {
+                if let Some(d) = self.receive(d) {
                     return Arrival::Up(Up::Upward(Upward::Transport {
                         protocol: self.protocol,
                         d,

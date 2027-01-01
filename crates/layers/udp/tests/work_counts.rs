@@ -279,7 +279,7 @@ fn a_pull_after_a_failed_lookup_reads_each_queued_datagram_once() {
                 for _ in 0..ENTRIES {
                     let to = Address::V6((ME + 1).to_be_bytes());
                     let from = Address::V6(ME.to_be_bytes());
-                    assert!(r.tx.push(from, to, 9, Meta::EMPTY.entry, &[7; 8]));
+                    assert!(r.tx.push(from, to, 9, Meta::EMPTY.entry, &[], &[7; 8]));
                 }
             }
             for at in 0..n * ENTRIES {
@@ -364,6 +364,8 @@ fn arrive_scans_the_rows_once() {
                 source_directed_broadcast: false,
                 from_outside: true,
                 source_anycast: false,
+                options_start: 40,
+                options_apart: 0,
             };
             let below: FromIp<'_> = Up::Upward(Upward::Transport { protocol: 17, d });
             counted(&t, || {

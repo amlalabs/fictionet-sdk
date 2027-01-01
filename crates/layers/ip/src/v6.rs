@@ -325,6 +325,8 @@ fn transport<'a>(h: &V6, protocol: u8, at: usize, link: LinkCast, d: &'a [u8]) -
             source_directed_broadcast: false,
             from_outside: true,
             source_anycast: false,
+            options_start: HEADER as u8,
+            options_apart: 0,
         },
     })
 }

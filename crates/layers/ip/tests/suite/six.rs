@@ -4,7 +4,7 @@
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Sending, Takes};
-use fictionet_interface_datagrams::{DfMode, IpSend, SendRefusal};
+use fictionet_interface_datagrams::{DfMode, IpSend, Leading, SendRefusal};
 use fictionet_interface_packets::{AddressReport, ToIp};
 use fictionet_layer_ip::{
     Arenas, CONFIGURED6, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
@@ -204,7 +204,7 @@ fn any_ip_refuses_a_duplicate_but_still_takes_an_invalid_address() {
         tos: 0,
         hop_limit: None,
         df_mode: DfMode::Dont,
-        options: (),
+        options: Leading::NONE,
         payload: 4,
         receiver_limit: None,
         initializing: false,

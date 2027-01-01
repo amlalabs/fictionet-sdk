@@ -14,8 +14,8 @@ use fictionet_core::layer::{
 };
 use fictionet_core_examples::discard::{Call, Discard, Rfc6335};
 use fictionet_interface_datagrams::{
-    Datagram, DatagramEndpoints, Errored, IpSend, PortUnreachable, SendRefusal, Specific, TooBig,
-    Up, Upward,
+    Datagram, DatagramEndpoints, Errored, IpSend, Leading, PortUnreachable, SendRefusal, Specific,
+    TooBig, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
 use fictionet_interface_frames::{Device, Wire};
@@ -415,6 +415,7 @@ const fn outbound(source_port: u16) -> Entry {
         hop_limit: None,
         df_mode: fictionet_interface_datagrams::DfMode::Want,
         source: fictionet_layer_udp::SourceCheck::Unchecked,
+        options: Leading::NONE,
     }
 }
 
@@ -425,6 +426,7 @@ fn udp_send(row: &mut UdpRow<Vec<Meta>, Vec<u8>>, port: u16, data: &[u8]) {
         Address::V4(v4(2)),
         port,
         outbound(UDP_PORT_A),
+        &[],
         data,
     ));
 }
@@ -568,10 +570,10 @@ impl Learns for DiscardOverIp {
 
 impl Layer for DiscardOverIp {
     type Request = NoUnit;
-    type Requested = IpSend<u32, ()>;
+    type Requested = IpSend<u32, Leading>;
     type Unsendable = SendRefusal;
 
-    fn header(&mut self, request: &NoUnit) -> Sending<IpSend<u32, ()>, SendRefusal> {
+    fn header(&mut self, request: &NoUnit) -> Sending<IpSend<u32, Leading>, SendRefusal> {
         match self.service.header(request) {
             Sending::Now(head) => match head.requested {},
             Sending::Later => Sending::Later,
@@ -583,7 +585,7 @@ impl Layer for DiscardOverIp {
         self.service.want(now, request);
     }
 
-    fn prepare(&mut self, now: u64) -> Option<Header<IpSend<u32, ()>>> {
+    fn prepare(&mut self, now: u64) -> Option<Header<IpSend<u32, Leading>>> {
         match self.service.prepare(now) {
             Some(head) => match head.requested {},
             None => None,
@@ -862,11 +864,11 @@ fn put_address(out: &mut [u8], at: usize, address: Address) {
 }
 
 impl Layer for StubNet {
-    type Request = IpSend<u32, ()>;
+    type Request = IpSend<u32, Leading>;
     type Requested = ();
     type Unsendable = SendRefusal;
 
-    fn header(&mut self, request: &IpSend<u32, ()>) -> Sending<(), SendRefusal> {
+    fn header(&mut self, request: &IpSend<u32, Leading>) -> Sending<(), SendRefusal> {
         let both_v4 = matches!(request.source, Address::V4(_))
             && matches!(request.destination, Address::V4(_));
         if !both_v4 {
@@ -879,7 +881,7 @@ impl Layer for StubNet {
         })
     }
 
-    fn want(&mut self, _now: u64, _request: &IpSend<u32, ()>) {}
+    fn want(&mut self, _now: u64, _request: &IpSend<u32, Leading>) {}
 
     fn prepare(&mut self, _now: u64) -> Option<Header<()>> {
         None
@@ -889,7 +891,7 @@ impl Layer for StubNet {
 
     fn unsent(&mut self, _now: u64, _why: SendRefusal) {}
 
-    fn wrap(&mut self, _now: u64, request: &IpSend<u32, ()>, out: &mut [u8]) {
+    fn wrap(&mut self, _now: u64, request: &IpSend<u32, Leading>, out: &mut [u8]) {
         let total = u16::try_from(out.len()).expect("a stub packet fits 16 bits");
         out[..STUB_HEADER].fill(0);
         out[0] = 0x40;
@@ -949,6 +951,8 @@ impl<'a> Takes<'a> for StubNet {
                 source_directed_broadcast: false,
                 from_outside: true,
                 source_anycast: false,
+                options_start: 20,
+                options_apart: 0,
             },
         }))
     }

@@ -3,8 +3,9 @@
 
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
 use fictionet_core::{Address, Endpoint};
-use fictionet_interface_datagrams::{DfMode, IcmpMessage, SendRefusal, SendResult};
+use fictionet_interface_datagrams::{DfMode, IcmpMessage, Leading, SendRefusal, SendResult};
 use fictionet_interface_datagrams_with_ports::FromUdp;
+use fictionet_layer_ip::SendOptions;
 use fictionet_layer_udp::{Bootstrap, BootstrapRefusal, QueueSizes, Udp};
 
 use super::{
@@ -51,7 +52,7 @@ pub struct UdpStatus {
     pub payload_recv_capacity: usize,
     /// How many bytes can wait to be sent.
     pub payload_send_capacity: usize,
-    /// How many bytes wait to be sent.
+    /// How many bytes wait to be sent, with their IP options.
     pub send_queue: usize,
     /// How many bytes wait to be read.
     pub recv_queue: usize,
@@ -63,6 +64,7 @@ pub struct UdpStatus {
 pub struct UdpOptions {
     pub(crate) hop_limit: Option<u8>,
     pub(crate) df_mode: DfMode,
+    pub(crate) ip_options: SendOptions,
 }
 
 impl UdpOptions {
@@ -71,6 +73,7 @@ impl UdpOptions {
         Self {
             hop_limit: None,
             df_mode: DfMode::Want,
+            ip_options: SendOptions::NONE,
         }
     }
 
@@ -90,6 +93,24 @@ impl UdpOptions {
         self
     }
 
+    /// The options in the IPv4 header of every datagram. The default is none.
+    ///
+    /// They go with datagrams to IPv4 addresses only. While a socket has any, a send to an
+    /// IPv6 address is refused with [`UdpSendError::Unaddressable`].
+    ///
+    /// They take their room from the data, and wait with it in the socket's
+    /// [send buffer](super::UdpBuffers::bytes).
+    ///
+    /// # RFCs
+    ///
+    /// The options are those of RFC 791 section 3.1. This host records the time in a Timestamp
+    /// option that has no record yet (RFC 1122 section 3.2.1.8). RFC 1122 section 4.1.3.2 asks
+    /// UDP to pass options on.
+    pub const fn ip_options(mut self, options: SendOptions) -> Self {
+        self.ip_options = options;
+        self
+    }
+
     /// What [`hop_limit`](Self::hop_limit) is set to.
     #[must_use]
     pub const fn get_hop_limit(&self) -> Option<u8> {
@@ -100,6 +121,12 @@ impl UdpOptions {
     #[must_use]
     pub const fn get_df_mode(&self) -> DfMode {
         self.df_mode
+    }
+
+    /// What [`ip_options`](Self::ip_options) is set to.
+    #[must_use]
+    pub const fn get_ip_options(&self) -> SendOptions {
+        self.ip_options
     }
 }
 
@@ -137,6 +164,7 @@ pub enum UdpSendError {
     /// - The address names no other machine: the unspecified address, or a loopback one.
     /// - The network has no such address to send from.
     /// - No route leads there.
+    /// - It is an IPv6 address, and the socket has [IPv4 options](UdpOptions::ip_options).
     Unaddressable,
     /// Too many datagrams wait to be sent. Try again after a later poll.
     WouldBlock,
@@ -179,13 +207,15 @@ pub enum UdpOptionsError {
 }
 
 /// The datagram `send_room` placed and not yet said written: where it
-/// goes as the call asked, where it lies, and its length. `send_written`
+/// goes as the call asked, where it lies, its length and how many of those
+/// octets, the first, are IP options. `send_written`
 /// judges it as `send_slice` would at that time.
 #[derive(Clone, Copy, Debug)]
 pub struct Pending {
     pub(crate) to: UdpTo,
     pub(crate) place: usize,
     pub(crate) len: usize,
+    pub(crate) options: Leading,
 }
 
 impl Pending {
@@ -200,6 +230,7 @@ impl Pending {
         },
         place: 0,
         len: usize::MAX,
+        options: Leading::NONE,
     };
 }
 

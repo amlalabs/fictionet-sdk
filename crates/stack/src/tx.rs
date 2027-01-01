@@ -248,10 +248,9 @@ const fn can_wrap_local_len(request: &fictionet_layer_ip::Send, total: usize) ->
 
 /// Delivers one locally turned-back IP packet through `host` and `upper`.
 ///
-/// Whole TCP/UDP packets written by `Host::wrap` always reach `Arrival::Up`;
-/// `Arrival::Done` occurs for IP-handled ICMP (such as Echo Reply) and
-/// notifies `upper.unblocked()`. Whole non-fragmented packets never return
-/// `Held` or `Refused`.
+/// One that IP keeps or drops itself, such as an ICMP message or a datagram
+/// with a source route, lets nothing go that `upper` was told to wait for:
+/// that waits for the link, or for the test of an address on it.
 #[cold]
 #[inline(never)]
 fn deliver_local_packet<U: Upper, IM: IpMemory>(
@@ -260,16 +259,13 @@ fn deliver_local_packet<U: Upper, IM: IpMemory>(
     now: u64,
     packet: &[u8],
 ) {
-    match host.arrive_local(now, packet) {
-        Arrival::Up(handed) => {
-            let error = crate::is_error(&handed);
-            answer_local_refusal(host, now, upper.arrive(now, handed));
-            if error {
-                error_taken_local(host, upper, now);
-            }
-        }
-        Arrival::Done => upper.unblocked(),
-        Arrival::Held | Arrival::Refused(_) => {}
+    let Arrival::Up(handed) = host.arrive_local(now, packet) else {
+        return;
+    };
+    let error = crate::is_error(&handed);
+    answer_local_refusal(host, now, upper.arrive(now, handed));
+    if error {
+        error_taken_local(host, upper, now);
     }
 }
 
@@ -790,7 +786,9 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             let packet = &mut out[..plan.total];
             if plan.hdr_len <= packet.len() {
                 tcp.emit(now, &mut packet[plan.hdr_len..plan.total]);
-                self.ip.wrap(now, &plan.request, &mut out[..plan.total]);
+                self.ip
+                    .host
+                    .wrap_bare(now, &plan.request, &mut out[..plan.total]);
             }
         }
         self.turn = Turn::Second;
@@ -895,7 +893,8 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
             let out = &mut out[..frame_len];
             tcp.emit(now, &mut out[hdr_len..total]);
             self.ip
-                .wrap(now, &plan.ip_request, &mut out[link_len..total]);
+                .host
+                .wrap_bare(now, &plan.ip_request, &mut out[link_len..total]);
             let hop = plan.link_request.next_hop;
             match hop {
                 Address::V4(_) => {
