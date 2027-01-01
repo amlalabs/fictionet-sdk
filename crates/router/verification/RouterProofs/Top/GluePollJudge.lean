@@ -520,10 +520,18 @@ theorem glue_judge_step (hSlots : Keeps slotRoom slotsIn)
     (fun orig seen found p a h1 h2 h3 _ => hsetPort orig seen found p a h1 h2 h3)
     (fun orig seen found h1 h2 h3 _ => hsetHost orig seen found h1 h2 h3) hrun
 
+private theorem validSeen_dst_v4 {seen : header.Seen} {a4 : Array U8 4#usize}
+    (hvs : Effect.Header.ValidSeen seen) (hsrc : seen.source = .V4 a4) :
+    ∃ d4, seen.destination = .V4 d4 := by
+  rcases hvs with ⟨_, d4, _, hdst, _⟩ | ⟨_, _, hs6, _⟩
+  · exact ⟨d4, hdst⟩
+  · rw [hsrc] at hs6; cases hs6
+
 theorem glue_judge_made_plainV4_step (hPorts : Keeps portRoom portsIn)
     (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom slotsIn)
     {s s' : router.Router Ports Routes Slots R} {f : table.Fate} {c len : Nat}
     {w fr : List Nat} (hv : Queue.Valid slotsIn s.queue s.read_by_net w fr)
+    (hidx : Work.IndexBitsLe (routesIn s.table.routes).length s.table.index)
     (hmeta : AtHandMeta slotRoom s len 69#u8)
     (hpos : 0 < len) (hmtu : len ≤ MTU.val) (hmax : len ≤ 65575)
     (hrun : (Counted.router.Router.judge portRoom routeRoom slotRoom rule (recording driver) s true).run =
@@ -533,7 +541,7 @@ theorem glue_judge_made_plainV4_step (hPorts : Keeps portRoom portsIn)
     Queue.Valid slotsIn s'.queue s'.read_by_net w fr ∧
     (∀ g, waitingSum slotsIn g s' = waitingSum slotsIn g s) ∧
     AtHandMeta slotRoom s' len 69#u8 ∧
-    c ≤ 5700 + 2 * len + 484 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length := by
+    c ≤ 5770 + 2 * len + 484 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length := by
   have hb4 : (69#u8 : U8).val / 16 = 4 := by decide
   obtain ⟨ht, hl, hrbn, hslen, hv', hws, hmeta', _, _, hc⟩ :=
     glue_judge_step_aux driver portRoom routeRoom slotRoom slotsIn rule hSlots
@@ -543,7 +551,10 @@ theorem glue_judge_made_plainV4_step (hPorts : Keeps portRoom portsIn)
         obtain ⟨a4, ha4⟩ := hv4iff.mpr hb4
         exact glue_table_may_be_told_v4_work portRoom routeRoom portsIn hPorts s.table seen a4 ha4)
       (fun flow oct hol hob0 => (flows_write_v4_work oct flow (Or.inr (by rw [hob0]; exact hb4))).mono (by omega))
-      (fun orig seen _ _ _ _ => glue_table_find_made_work portRoom routeRoom portsIn routesIn hPorts hRoutes s.table orig seen)
+      (fun orig seen hvs _ _ hv4iff => by
+        obtain ⟨a4, ha4⟩ := hv4iff.mpr hb4
+        obtain ⟨d4, hd4⟩ := validSeen_dst_v4 hvs ha4
+        exact glue_table_find_made_v4_work portRoom routeRoom portsIn routesIn hPorts hRoutes s.table orig seen hidx d4 hd4)
       (fun orig seen found p a _ _ _ _ => glue_table_settle_made_work portRoom routeRoom portsIn hPorts s.table orig seen found (.Port p a))
       (fun orig seen found _ _ _ _ => glue_table_settle_made_work portRoom routeRoom portsIn hPorts s.table orig seen found .Host)
       hrun
@@ -556,6 +567,7 @@ theorem glue_judge_made_anyV4_step (hPorts : Keeps portRoom portsIn)
     (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom slotsIn)
     {s s' : router.Router Ports Routes Slots R} {f : table.Fate} {c len : Nat} {b0 : U8}
     {w fr : List Nat} (hv : Queue.Valid slotsIn s.queue s.read_by_net w fr)
+    (hidx : Work.IndexBitsLe (routesIn s.table.routes).length s.table.index)
     (hmeta : AtHandMeta slotRoom s len b0) (hv4 : b0.val / 16 = 4)
     (hpos : 0 < len) (hmtu : len ≤ MTU.val) (hmax : len ≤ 65575)
     (hrun : (Counted.router.Router.judge portRoom routeRoom slotRoom rule (recording driver) s true).run =
@@ -565,7 +577,7 @@ theorem glue_judge_made_anyV4_step (hPorts : Keeps portRoom portsIn)
     Queue.Valid slotsIn s'.queue s'.read_by_net w fr ∧
     (∀ g, waitingSum slotsIn g s' = waitingSum slotsIn g s) ∧
     AtHandMeta slotRoom s' len b0 ∧
-    c ≤ 32500 + 2 * len + 484 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length := by
+    c ≤ 32570 + 2 * len + 484 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length := by
   obtain ⟨ht, hl, hrbn, hslen, hv', hws, hmeta', _, _, hc⟩ :=
     glue_judge_step_aux driver portRoom routeRoom slotRoom slotsIn rule hSlots
       (Kflow := len + 2100) hv hmeta hpos hmtu hmax
@@ -574,7 +586,10 @@ theorem glue_judge_made_anyV4_step (hPorts : Keeps portRoom portsIn)
         obtain ⟨a4, ha4⟩ := hv4iff.mpr hv4
         exact glue_table_may_be_told_v4_work portRoom routeRoom portsIn hPorts s.table seen a4 ha4)
       (fun flow oct hol hob0 => (flows_write_v4_work oct flow (Or.inr (by rw [hob0]; exact hv4))).mono (by omega))
-      (fun orig seen _ _ _ _ => glue_table_find_made_work portRoom routeRoom portsIn routesIn hPorts hRoutes s.table orig seen)
+      (fun orig seen hvs _ _ hv4iff => by
+        obtain ⟨a4, ha4⟩ := hv4iff.mpr hv4
+        obtain ⟨d4, hd4⟩ := validSeen_dst_v4 hvs ha4
+        exact glue_table_find_made_v4_work portRoom routeRoom portsIn routesIn hPorts hRoutes s.table orig seen hidx d4 hd4)
       (fun orig seen found p a _ _ _ _ => glue_table_settle_made_work portRoom routeRoom portsIn hPorts s.table orig seen found (.Port p a))
       (fun orig seen found _ _ _ _ => glue_table_settle_made_work portRoom routeRoom portsIn hPorts s.table orig seen found .Host)
       hrun
@@ -587,6 +602,7 @@ theorem glue_judge_made_non4_step (hPorts : Keeps portRoom portsIn)
     (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom slotsIn)
     {s s' : router.Router Ports Routes Slots R} {f : table.Fate} {c len : Nat} {b0 : U8}
     {w fr : List Nat} (hv : Queue.Valid slotsIn s.queue s.read_by_net w fr)
+    (hidx : Work.IndexBitsLe (routesIn s.table.routes).length s.table.index)
     (hmeta : AtHandMeta slotRoom s len b0) (hne4 : b0.val / 16 ≠ 4)
     (hpos : 0 < len) (hmtu : len ≤ MTU.val) (hmax : len ≤ 65575)
     (hrun : (Counted.router.Router.judge portRoom routeRoom slotRoom rule (recording driver) s true).run =
@@ -596,7 +612,7 @@ theorem glue_judge_made_non4_step (hPorts : Keeps portRoom portsIn)
     Queue.Valid slotsIn s'.queue s'.read_by_net w fr ∧
     (∀ g, waitingSum slotsIn g s' = waitingSum slotsIn g s) ∧
     AtHandMeta slotRoom s' len b0 ∧
-    c ≤ 6500 + 28 * len + 484 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length := by
+    c ≤ 7828 + 28 * len + 484 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length := by
   obtain ⟨ht, hl, hrbn, hslen, hv', hws, hmeta', _, _, hc⟩ :=
     glue_judge_step_aux driver portRoom routeRoom slotRoom slotsIn rule hSlots
       (Ktold := 140 + 2 * len + 92 * (portsIn s.table.ports).length)
@@ -604,7 +620,7 @@ theorem glue_judge_made_non4_step (hPorts : Keeps portRoom portsIn)
       (fun oct _ hob0 => header_read_non4_work oct (Or.inr (hob0 ▸ hne4)))
       (fun seen _ hle _ _ => (glue_table_may_be_told_any_work portRoom routeRoom portsIn hPorts s.table seen).mono (by omega))
       (fun flow oct hol _ => (Counted.flows.write.work oct flow).mono (by omega))
-      (fun orig seen _ _ _ _ => glue_table_find_made_work portRoom routeRoom portsIn routesIn hPorts hRoutes s.table orig seen)
+      (fun orig seen _ _ _ _ => glue_table_find_made_work portRoom routeRoom portsIn routesIn hPorts hRoutes s.table orig seen hidx)
       (fun orig seen found p a _ _ _ _ => glue_table_settle_made_work portRoom routeRoom portsIn hPorts s.table orig seen found (.Port p a))
       (fun orig seen found _ _ _ _ => glue_table_settle_made_work portRoom routeRoom portsIn hPorts s.table orig seen found .Host)
       hrun
@@ -617,6 +633,7 @@ theorem glue_judge_v4_step (hPorts : Keeps portRoom portsIn)
     (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom slotsIn)
     {s s' : router.Router Ports Routes Slots R} {f : table.Fate} {c len : Nat} {b0 : U8}
     {w fr : List Nat} (hv : Queue.Valid slotsIn s.queue s.read_by_net w fr)
+    (hidx : Work.IndexBitsLe (routesIn s.table.routes).length s.table.index)
     (hmeta : AtHandMeta slotRoom s len b0) (hv4 : b0.val / 16 = 4)
     (hpos : 0 < len) (hmtu : len ≤ MTU.val) (hmax : len ≤ 65575)
     (hrun : (Counted.router.Router.judge portRoom routeRoom slotRoom rule (recording driver) s false).run =
@@ -630,27 +647,30 @@ theorem glue_judge_v4_step (hPorts : Keeps portRoom portsIn)
     (∀ me, f = .Answer me → ∃ a4, me = .V4 a4) ∧
     c ≤ match f with
       | .Tell _ _ =>
-        34770 + 2 * len + 1463 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length
+        34840 + 2 * len + 1463 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length
       | .Pass held =>
         match held.hop with
         | .Port _ _ =>
-          34770 + 2 * len + 1463 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length
+          34840 + 2 * len + 1463 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length
         | .Host =>
-          35140 + 3 * len + 1677 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length
+          35210 + 3 * len + 1677 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length
       | .Answer _ | .Drop _ =>
-        35140 + 3 * len + 1677 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length := by
+        35210 + 3 * len + 1677 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length := by
   obtain ⟨ht, hl, hrbn, hslen, hv', hws, hmeta', hp20, hans, hc⟩ :=
     glue_judge_step_aux driver portRoom routeRoom slotRoom slotsIn rule hSlots
       (Kflow := len + 2100)
-      (Kfind := 2550 + 1233 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length)
+      (Kfind := 2620 + 1233 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length)
       (KsetHost := 450 + len + 260 * (portsIn s.table.ports).length) hv hmeta hpos hmtu hmax
       (fun oct _ _ => header_read_tight_work oct)
       (fun seen _ _ _ hv4iff => by
         obtain ⟨a4, ha4⟩ := hv4iff.mpr hv4
         exact glue_table_may_be_told_v4_work portRoom routeRoom portsIn hPorts s.table seen a4 ha4)
       (fun flow oct hol hob0 => (flows_write_v4_work oct flow (Or.inr (by rw [hob0]; exact hv4))).mono (by omega))
-      (fun orig seen hvs _ _ _ => (glue_table_find_work portRoom routeRoom portsIn routesIn hPorts hRoutes s.table orig seen hvs).mono (by
-        split <;> omega))
+      (fun orig seen hvs _ _ hv4iff => by
+        obtain ⟨a4, ha4⟩ := hv4iff.mpr hv4
+        obtain ⟨d4, hd4⟩ := validSeen_dst_v4 hvs ha4
+        exact (glue_table_find_v4_work portRoom routeRoom portsIn routesIn hPorts hRoutes s.table orig seen hvs hidx d4 hd4).mono (by
+          split <;> omega))
       (fun orig seen found p a _ _ _ _ => glue_table_settle_port_work portRoom routeRoom portsIn hPorts s.table orig false seen found p a)
       (fun orig seen found _ hle _ hv4iff => by
         obtain ⟨a4, ha4⟩ := hv4iff.mpr hv4
@@ -665,6 +685,7 @@ theorem glue_judge_non4_step (hPorts : Keeps portRoom portsIn)
     (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom slotsIn)
     {s s' : router.Router Ports Routes Slots R} {f : table.Fate} {c len : Nat} {b0 : U8}
     {w fr : List Nat} (hv : Queue.Valid slotsIn s.queue s.read_by_net w fr)
+    (hidx : Work.IndexBitsLe (routesIn s.table.routes).length s.table.index)
     (hmeta : AtHandMeta slotRoom s len b0) (hne4 : b0.val / 16 ≠ 4)
     (hpos : 0 < len) (hmtu : len ≤ MTU.val) (hmax : len ≤ 65575)
     (hrun : (Counted.router.Router.judge portRoom routeRoom slotRoom rule (recording driver) s false).run =
@@ -678,20 +699,20 @@ theorem glue_judge_non4_step (hPorts : Keeps portRoom portsIn)
     (∀ me, f = .Answer me → ∃ a6, me = .V6 a6) ∧
     c ≤ match f with
       | .Tell _ _ =>
-        6600 + 28 * len + 573 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length
+        7928 + 28 * len + 573 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length
       | .Pass held =>
         match held.hop with
         | .Port _ _ =>
-          6600 + 28 * len + 573 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length
+          7928 + 28 * len + 573 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length
         | .Host =>
-          9120 + 29 * len + 2901 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length
+          10448 + 29 * len + 2901 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length
       | .Answer _ | .Drop _ =>
-        9120 + 29 * len + 2901 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length := by
+        10448 + 29 * len + 2901 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length := by
   obtain ⟨ht, hl, hrbn, hslen, hv', hws, hmeta', hp20, hans, hc⟩ :=
     glue_judge_step_aux driver portRoom routeRoom slotRoom slotsIn rule hSlots
       (Ktold := 140 + 2 * len + 92 * (portsIn s.table.ports).length)
       (Kflow := 12 * len + 2500)
-      (Kfind := 350 + 343 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length)
+      (Kfind := 1678 + 343 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length)
       (KsetHost := 2600 + len + 2374 * (portsIn s.table.ports).length) hv hmeta hpos hmtu hmax
       (fun oct _ hob0 => header_read_non4_work oct (Or.inr (hob0 ▸ hne4)))
       (fun seen _ hle _ _ => (glue_table_may_be_told_any_work portRoom routeRoom portsIn hPorts s.table seen).mono (by omega))
@@ -701,7 +722,7 @@ theorem glue_judge_non4_step (hPorts : Keeps portRoom portsIn)
           rcases hvs with ⟨a4, _, hsrc, _⟩ | ⟨_, _, _, _, _, _, hpl, _⟩
           · exact absurd (hv4iff.mp ⟨a4, hsrc⟩) hne4
           · exact hpl
-        exact (glue_table_find_work portRoom routeRoom portsIn routesIn hPorts hRoutes s.table orig seen hvs).mono (by
+        exact (glue_table_find_work portRoom routeRoom portsIn routesIn hPorts hRoutes s.table orig seen hvs hidx).mono (by
           rw [hpl]; simp only [↓reduceIte]; exact Nat.le_refl _))
       (fun orig seen found p a _ _ _ _ => glue_table_settle_port_work portRoom routeRoom portsIn hPorts s.table orig false seen found p a)
       (fun orig seen found _ hle _ _ => (glue_table_settle_any_work portRoom routeRoom portsIn hPorts s.table orig seen found .Host).mono (by omega))

@@ -1,10 +1,10 @@
 import FictionetRouterCounted.table_are_sound_loop
 import FictionetRouterCounted.table_Table_find_expiry_loop
 import FictionetRouterCounted.table_Table_busiest_loop
-import FictionetRouterCounted.table_Table_route_for_loop
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
 import RouterProofs.Inv.Room
+import RouterProofs.Work.TableRouteFor
 
 /-! # Counted work bounds for self-contained `table` loops
 
@@ -228,86 +228,5 @@ theorem table_busiest_bounded {Ports Routes D : Type}
   refine Bounded.storage_known_sub hall ?_ (by omega)
   exact (table_busiest_loop_bounded busiest most ports 0#usize).mono (by
     simp only [h0, Nat.sub_zero, hlen]; omega)
-
-/-- Per-round step bound of `Table::route_for_loop`. -/
-noncomputable abbrev routeForRoundCost : Nat :=
-  1 + fictionet_core.Counted.addresses.Cidr.impl.length.cost + Counted.table.Table.leads.cost
-
-/-- `Table::route_for_loop` takes at most `(routes.length - at_) * routeForRoundCost` steps. -/
-theorem table_route_for_loop_bounded {Ports Routes D : Type}
-    (portRoom : room.Room Ports (interface.Port D))
-    (routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route))
-    (p : Ports) (r : Routes) (now : fictionet_stack.time.Instant) (expiry : I64)
-    (has_net : Bool) (waiting : Usize) (limit : fictionet_layer_ip.icmp.Limit)
-    (ident : U16) (to_ : fictionet_core.addresses.Address)
-    (routes : Slice (Usize × fictionet_net.iface.types.Route))
-    (found : Usize) (longest : U8) (at_ : Usize) :
-    Bounded (Counted.table.Table.route_for_loop portRoom routeRoom p r now expiry has_net
-        waiting limit ident to_ routes found longest at_)
-      ((routes.length - at_.val) * routeForRoundCost) := by
-  generalize hk : routes.length - at_.val = k
-  induction k using Nat.strong_induction_on generalizing found longest at_ with
-  | _ k ih =>
-    subst hk
-    rw [Counted.table.Table.route_for_loop]
-    by_cases hlt : at_.val < routes.length
-    · have hlt_s : at_ < Slice.len routes := by
-        show at_.val < (Slice.len routes).val; rw [Slice.len_val]; exact hlt
-      simp only [hlt_s, ↓reduceIte]
-      have hrc : routeForRoundCost =
-          1 + fictionet_core.Counted.addresses.Cidr.impl.length.cost + Counted.table.Table.leads.cost := rfl
-      have hstep : routeForRoundCost + (routes.length - (at_.val + 1)) * routeForRoundCost ≤
-          (routes.length - at_.val) * routeForRoundCost := by
-        rw [Nat.add_comm, ← Nat.succ_mul]
-        exact Nat.mul_le_mul_right _ (by omega)
-      refine Bounded.mono ?_ hstep
-      refine Bounded.bind_tick_sub ?_ (by omega)
-      refine Bounded.bind_lift fun pr _ => ?_
-      rcases pr with ⟨port, route⟩
-      dsimp only
-      refine Bounded.bind_sub (fictionet_core.Counted.addresses.Cidr.impl.length.bounded route.cidr)
-        (fun length _ _ => ?_) (by omega)
-      refine Bounded.bind_sub (Counted.table.Table.leads.bounded portRoom routeRoom _ port route to_)
-        (fun b1 _ _ => ?_) (by omega)
-      have hupd : Bounded (if (((found = Slice.len routes) || (length > longest)) && b1)
-          then _root_.Counted.C.pure (at_, length)
-          else _root_.Counted.C.pure (found, longest)) 0 := by
-        by_cases hc : ((found = Slice.len routes) || (length > longest)) && b1 <;>
-          simp only [hc, ↓reduceIte] <;> exact Bounded.pure_le _ _
-      refine Bounded.bind_sub hupd (fun pair _ _ => ?_) (by omega)
-      rcases pair with ⟨found1, longest1⟩
-      dsimp only
-      refine Bounded.bind_lift fun at1 hat1 => ?_
-      have hat1v : at1.val = at_.val + 1 := Library.add_val hat1
-      exact (ih (routes.length - at1.val) (by omega) found1 longest1 at1 rfl).mono (by
-        rw [hat1v]; omega)
-    · have hlt_s : ¬ (at_ < Slice.len routes) := by
-        show ¬ (at_.val < (Slice.len routes).val); rw [Slice.len_val]; exact hlt
-      simp only [hlt_s, ↓reduceIte]
-      exact Bounded.pure_le _ _
-
-/-- `Table::route_for` takes at most `2 + (routesIn t.routes).length * routeForRoundCost` steps. -/
-theorem table_route_for_bounded {Ports Routes D : Type}
-    (portRoom : room.Room Ports (interface.Port D))
-    {routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route)}
-    {routesIn : Routes → List (Usize × fictionet_net.iface.types.Route)}
-    (hRoutes : Keeps routeRoom routesIn)
-    (t : table.Table Ports Routes) (to_ : fictionet_core.addresses.Address) :
-    Bounded (Counted.table.Table.route_for portRoom routeRoom t to_)
-      (2 + (routesIn t.routes).length * routeForRoundCost) := by
-  obtain ⟨routes, hall, _, hlen, _⟩ := Room.all_spec hRoutes t.routes
-  have h0 : (0#usize).val = 0 := by decide
-  unfold Counted.table.Table.route_for
-  refine Bounded.bind_tick_sub ?_ (by omega)
-  refine Bounded.storage_known_sub hall ?_ (by omega)
-  dsimp only
-  refine Bounded.bind_sub (table_route_for_loop_bounded portRoom routeRoom t.ports t.routes t.now
-      t.expiry t.has_net t.waiting t.limit t.identification to_ routes (Slice.len routes) 0#u8 0#usize)
-    (fun found1 _ _ => ?_) (by simp only [h0, Nat.sub_zero, hlen]; omega)
-  by_cases heq : found1 = Slice.len routes
-  · simp only [heq, ↓reduceIte]
-    exact Bounded.pure_le _ _
-  · simp only [heq, ↓reduceIte]
-    exact Bounded.bind_lift fun _ _ => Bounded.pure_le _ _
 
 end RouterProofs.Work

@@ -113,7 +113,7 @@ theorem send_from_loop_core
           rw [hp, Option.bind_some] at ho; rw [hp, Option.map_some, Option.bind_some] at hu'
           cases hpu : pt.used with | none => rw [hpu] at hu'; cases hu' | some _ => rw [hpu] at ho; cases ho
       exact ret_same rfl rfl rfl (by intro h; cases h)
-        ⟨portsSameOwn_of_onlyMeta hmeta, rfl, rfl, rfl, rfl, rfl, rfl⟩ (sendRecordDelta_of_onlyMeta hmeta)
+        ⟨portsSameOwn_of_onlyMeta hmeta, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (sendRecordDelta_of_onlyMeta hmeta)
         (fun h => by cases h) (hv_eq ▸ hlink.of_meta_and_held hinv (portsLinkEq_of_onlyMeta hmeta) (List.Sublist.refl _))
         hhb_none (fun _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
     | some used =>
@@ -155,7 +155,7 @@ theorem send_from_loop_core
       have mk_tf : ∀ {u' : interface.Used (Recorded D)} {l' : PLink},
           PortWriteAt (portsIn t.ports) (portsIn (all_back (at_back (some u')))) port used u' l' →
           SendTableFrame portsIn t { t with ports := all_back (at_back (some u')) } := fun hpw =>
-        ⟨portsRel_of_write (fun _ => ⟨rfl, rfl⟩) hget_port hpw.1 hpw.2.1 hpw.2.2.1 ⟨hpw.2.2.2.2.1, hpw.2.2.2.2.2⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        ⟨portsRel_of_write (fun _ => ⟨rfl, rfl⟩) hget_port hpw.1 hpw.2.1 hpw.2.2.1 ⟨hpw.2.2.2.2.1, hpw.2.2.2.2.2⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       have mk_hb_mono : ∀ (u' : interface.Used (Recorded D)) (l' : PLink),
           u'.link = l' → (∀ hop, Link.HopBacked placesMem used.link hop → Link.HopBacked placesMem l' hop) →
           ∀ hop, HopBackedAt (portsIn t.ports) port hop →
@@ -980,7 +980,7 @@ theorem send_waiting_moves
   | none =>
     dsimp only at hrun; rw [bind_ok] at hrun; obtain ⟨_, hlen, hne, heq⟩ := hback none
     have hmeta := Table.portsOnlyMeta_of_write ho hlen hne heq (Or.inl rfl)
-    exact hfinish { s.table with ports := all_back (at_back none) } ⟨portsSameOwn_of_onlyMeta hmeta, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact hfinish { s.table with ports := all_back (at_back none) } ⟨portsSameOwn_of_onlyMeta hmeta, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       (sendRecordDelta_of_onlyMeta hmeta) (hv_eq ▸ hlink.of_meta_and_held hinv (portsLinkEq_of_onlyMeta hmeta) (List.Sublist.refl _)) hrun
   | some used =>
     dsimp only at hrun; rw [bind_ok] at hrun; have hget := port_getElem?_of_bind_some ho.symm
@@ -988,7 +988,7 @@ theorem send_waiting_moves
     obtain ⟨_, hlen, hne, heq⟩ := hback (some u')
     have heq' : (portsIn (all_back (at_back (some u'))))[port.val]? = some ⟨some u'⟩ := by rw [heq, hget]; rfl
     exact hfinish { s.table with ports := all_back (at_back (some u')) }
-      ⟨portsRel_of_write (fun _ => ⟨rfl, rfl⟩) hget hlen hne heq' ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      ⟨portsRel_of_write (fun _ => ⟨rfl, rfl⟩) hget hlen hne heq' ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       (sendRecordDelta_of_write hget hne heq' rfl (by rw [framesBy_nil, List.append_nil]) (fun _ _ => rfl) (Nat.le_refl _))
       (hv_eq ▸ hlink.of_meta_and_held hinv (portsRel_of_write (fun _ => ⟨rfl, rfl, rfl⟩) hget hlen hne heq' ⟨rfl, rfl, rfl⟩) (List.Sublist.refl _)) hrun
 

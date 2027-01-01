@@ -565,11 +565,11 @@ theorem pollQuietStep_of_port_onlyMeta (rule : rules.Rule R)
     (hrel : PollStateRel portsIn routesIn slotsIn LinkInv s v)
     (hmeta : Table.PortsOnlyMeta (portsIn s.table.ports) (portsIn t'.ports))
     (hlimEq : PortsLimitEq (portsIn s.table.ports) (portsIn t'.ports))
-    (hrt : t'.routes = s.table.routes) (hnow : t'.now = s.table.now)
+    (hrt : t'.routes = s.table.routes) (hidx : t'.index = s.table.index) (hnow : t'.now = s.table.now)
     (hexp : t'.expiry = s.table.expiry) (hlim : t'.limit = s.table.limit)
     (hid : t'.identification = s.table.identification) :
     PollQuietStep rule portsIn routesIn slotsIn LinkInv s { s with table := t' } v v [] :=
-  ⟨⟨⟨corePortsRel_of_onlyMeta hrel.core.ports_rel hmeta, by rw [hrt]; exact hrel.core.routes_eq,
+  ⟨⟨⟨corePortsRel_of_onlyMeta hrel.core.ports_rel hmeta, by rw [hrt, hidx]; exact hrel.core.routes_eq,
      hnow.trans hrel.core.now_eq, by rw [hexp]; exact hrel.core.expiry_le, hrel.core.rule_eq,
      by rw [hid]; exact hrel.core.id_eq, hlim.symm ▸ hrel.core.host_limit,
      hrel.core.at_hand_lt, hrel.core.queue_rel, hrel.core.written_rel⟩,

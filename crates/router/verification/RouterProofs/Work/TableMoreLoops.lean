@@ -248,10 +248,10 @@ theorem table_default_port_bounded {Ports Routes D : Type}
     {routesIn : Routes → List (Usize × fictionet_net.iface.types.Route)}
     (hRoutes : Keeps routeRoom routesIn) (t : table.Table Ports Routes) :
     Bounded (Counted.table.Table.default_port portRoom routeRoom t)
-      (5 + fictionet_core.Counted.addresses.Address.v4.cost +
+      (1 + fictionet_core.Counted.addresses.Address.v4.cost +
         fictionet_core.Counted.addresses.Address.v6.cost +
         Counted.table.Table.port.cost +
-        2 * ((routesIn t.routes).length * routeForRoundCost)) := by
+        2 * (routeForBaseCost + (routesIn t.routes).length * routeForRoundCost)) := by
   unfold Counted.table.Table.default_port
   refine Bounded.bind_tick_sub ?_ (by omega)
   refine Bounded.bind_sub (fictionet_core.Counted.addresses.Address.v4.bounded 0#u32)
@@ -264,7 +264,7 @@ theorem table_default_port_bounded {Ports Routes D : Type}
           Counted.table.Table.route_for portRoom routeRoom t a1
       | some _ => _root_.Counted.C.pure o)
       (fictionet_core.Counted.addresses.Address.v6.cost +
-        (2 + (routesIn t.routes).length * routeForRoundCost)) := by
+        (routeForBaseCost + (routesIn t.routes).length * routeForRoundCost)) := by
     cases o with
     | none =>
       exact Bounded.bind (fictionet_core.Counted.addresses.Address.v6.bounded 0#u128) fun a1 =>

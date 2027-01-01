@@ -28,7 +28,7 @@ structure PassStateRel (portsIn : Ports → List (interface.Port (Recorded D)))
     (routesIn : Routes → List RouteBy) (slotsIn : Slots → List (memory.Slot MTU))
     (LinkInv : RouterLinkInv) (s : router.Router Ports Routes Slots R) (v : View R) (extra : List Kept) : Prop where
   ports_rel : CorePortsRel PollOwnRel (portsIn s.table.ports) v.ports
-  routes_eq : routesIn s.table.routes = v.routes
+  routes_eq : RouterProofs.Routes.RoutesIndexed v.routes (routesIn s.table.routes) s.table.index
   now_eq : s.table.now = v.now
   expiry_le : ∀ r ∈ v.routes, ∀ e : Instant, r.2.expires_at = some e → inForce v.now r = true → s.table.expiry.val ≤ e.micros.val
   rule_eq : s.rule = v.rule
@@ -129,14 +129,14 @@ private theorem passStateRel_repack {opts : RouterLinkOpts}
     (hc : Link.LinkContainedContract Effect.Places.placesMem LinkInv opts)
     {s s' : router.Router Ports Routes Slots R} {v v' : View R} {extra extra' : List Kept}
     (hrel : PassStateRel portsIn routesIn slotsIn LinkInv s v extra) (hmeta : Table.PortsOnlyMeta (portsIn s.table.ports) (portsIn s'.table.ports))
-    (hrt : s'.table.routes = s.table.routes) (hnw : s'.table.now = s.table.now) (hex : s'.table.expiry = s.table.expiry)
+    (hrt : s'.table.routes = s.table.routes) (hidx : s'.table.index = s.table.index) (hnw : s'.table.now = s.table.now) (hex : s'.table.expiry = s.table.expiry)
     (hru : s'.rule = v'.rule) (hid : s'.table.identification.val = v'.numbered % 65536) (hlim : IpLayerQueue.LimitInv s'.table.limit (Messages.pastTimes .Host v'.told))
     {w f : List Nat} {sil : Nat → Prop} {hq_held : List Kept} (hq' : QueueViewRel slotsIn s'.queue s'.read_by_net w f sil hq_held)
     (hheld : v'.held = hq_held ++ extra') (hlent : s'.is_lent = false) (hwr : v'.written = none) (hpve : ∀ p, Link.PortViewEq p v v')
     (hpl : PollPortLimits (portsIn s'.table.ports) s'.table.limit v'.now v'.told) (hgw : GoesAndWaitsReady v') (hsbr : PollSlotsBaseReady v')
     (hcore : v'.ports = v.ports ∧ v'.routes = v.routes ∧ v'.now = v.now ∧ v'.lookups = v.lookups := by exact ⟨rfl, rfl, rfl, rfl⟩) :
     PassStateRel portsIn routesIn slotsIn LinkInv s' v' extra' :=
-  ⟨hcore.1 ▸ corePortsRel_of_onlyMeta hrel.ports_rel hmeta, hcore.2.1 ▸ hrt ▸ hrel.routes_eq, hcore.2.2.1 ▸ hnw ▸ hrel.now_eq,
+  ⟨hcore.1 ▸ corePortsRel_of_onlyMeta hrel.ports_rel hmeta, hcore.2.1 ▸ hrt ▸ hidx ▸ hrel.routes_eq, hcore.2.2.1 ▸ hnw ▸ hrel.now_eq,
    hcore.2.1 ▸ hcore.2.2.1 ▸ hex ▸ hrel.expiry_le, hru, hid, hlim, hq'.valid.at_hand_lt, ⟨w, f, sil, hq_held, hq', hheld⟩,
    (by rw [hwr]; exact hlent), Link.portsLinkRel_of_frame hc (Link.portsLinkRel_of_onlyMeta (fun _ _ h => h) hrel.links hmeta) hpve,
    hcore.2.2.2 ▸ hrel.lookups_nodup, hcore.2.2.1 ▸ hrel.now_nonneg,
@@ -147,10 +147,10 @@ private theorem quiet_of_meta {s s' : router.Router Ports Routes Slots R} {v v' 
   ⟨hrel', hmv, rfl, hcom, fun p => congrArg Prod.fst (recordAt_of_onlyMeta hm p), (fun p => by rw [framesBy_nil, List.append_nil]; exact congrArg Prod.snd (recordAt_of_onlyMeta hm p))⟩
 private theorem passStateRel_of_onlyMeta {s : router.Router Ports Routes Slots R} {t' : table.Table Ports Routes} {v : View R} {extra : List Kept}
     (hrel : PassStateRel portsIn routesIn slotsIn LinkInv s v extra) (hm : Table.PortsOnlyMeta (portsIn s.table.ports) (portsIn t'.ports))
-    (hlimEq : PortsLimitEq (portsIn s.table.ports) (portsIn t'.ports)) (hrt : t'.routes = s.table.routes) (hnw : t'.now = s.table.now)
+    (hlimEq : PortsLimitEq (portsIn s.table.ports) (portsIn t'.ports)) (hrt : t'.routes = s.table.routes) (hidx : t'.index = s.table.index) (hnw : t'.now = s.table.now)
     (hex : t'.expiry = s.table.expiry) (hlim : t'.limit = s.table.limit) (hid : t'.identification = s.table.identification) :
     PassStateRel portsIn routesIn slotsIn LinkInv { s with table := t' } v extra :=
-  ⟨corePortsRel_of_onlyMeta hrel.ports_rel hm, hrt ▸ hrel.routes_eq, hnw ▸ hrel.now_eq, hex ▸ hrel.expiry_le, hrel.rule_eq, hid ▸ hrel.id_eq,
+  ⟨corePortsRel_of_onlyMeta hrel.ports_rel hm, hrt ▸ hidx ▸ hrel.routes_eq, hnw ▸ hrel.now_eq, hex ▸ hrel.expiry_le, hrel.rule_eq, hid ▸ hrel.id_eq,
    hlim ▸ hrel.host_limit, hrel.at_hand_lt, hrel.queue_rel, hrel.written_rel, Link.portsLinkRel_of_onlyMeta (fun _ _ h => h) hrel.links hm,
    hrel.lookups_nodup, hrel.now_nonneg, hrel.ports_v4_unicast, hlim.symm ▸ pollPortLimits_of_limitEq hrel.port_limits hlimEq le_rfl, hrel.goes_waits, hrel.slots_base_ready⟩
 private theorem passStateRel_at_hand_slot {s : router.Router Ports Routes Slots R} {q' : queue.Queue Slots} {v : View R} {extra : List Kept}
@@ -190,7 +190,7 @@ private theorem count_step (hPorts : Keeps portRoom portsIn) {s : router.Router 
     (hcnt : table.Table.count portRoom routeRoom s.table from_ end_ = ok t') : PassQuietStep rule portsIn routesIn slotsIn LinkInv s { s with table := t' } v v extra [] := by
   obtain ⟨_, hcnt0, hpm, hrt, hnw, hex, _, _, hlim, hid⟩ := Table.count_frame hPorts routeRoom s.table from_ end_ (fun ps p => interface_at_mut_frame ps p)
   obtain rfl := Library.ok_inj (hcnt.symm.trans hcnt0)
-  exact quiet_of_meta (passStateRel_of_onlyMeta hrel hpm (table_count_portsLimitEq hPorts routeRoom s.table from_ end_ hcnt) hrt hnw hex hlim hid) hpm (Moves.none v) rfl
+  exact quiet_of_meta (passStateRel_of_onlyMeta hrel hpm (table_count_portsLimitEq hPorts routeRoom s.table from_ end_ hcnt) hrt (Effect.Router.table_count_index hcnt) hnw hex hlim hid) hpm (Moves.none v) rfl
 private theorem judge_pass_step (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom slotsIn)
     (henv : PassEnv portRoom routeRoom slotRoom rule driver portsIn routesIn slotsIn LinkInv opts)
     {s s1 : router.Router Ports Routes Slots R} {v : View R} {k : Kept} {extra : List Kept} {w f : List Nat} {sil : Nat → Prop} {held_q : List Kept} {fate : table.Fate}
@@ -208,7 +208,7 @@ private theorem judge_pass_step (hPorts : Keeps portRoom portsIn) (hRoutes : Kee
     judge_rel portRoom routeRoom slotRoom rule (recording driver) hPorts hRoutes hSlots s s1 v k hq (hah hq.valid.at_hand_lt) hwhole
       (tableViewRel_of_pass henv hrel) hrel.rule_eq hheld hstage hjudge
   exact ⟨htab1, hlent1, hq1, held1, hmv1, hpost, fun ex hex hsbr1 => quiet_of_meta (passStateRel_repack (s' := s1) henv.link_contract hrel (htab1 ▸ Table.portsOnlyMeta_refl _)
-    (by rw [htab1]) (by rw [htab1]) (by rw [htab1]) rfl (htab1 ▸ hrel.id_eq) (htab1 ▸ hrel.host_limit) hq1 hex (hlent1.trans hlent) hwr
+    (by rw [htab1]) (by rw [htab1]) (by rw [htab1]) (by rw [htab1]) rfl (htab1 ▸ hrel.id_eq) (htab1 ▸ hrel.host_limit) hq1 hex (hlent1.trans hlent) hwr
     (fun p => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, moves_nil_asked_backed hmv1 p⟩) (htab1 ▸ hrel.port_limits) (moves_preserves_goesAndWaitsReady hmv1 hrel.goes_waits) hsbr1) (htab1 ▸ Table.portsOnlyMeta_refl _) hmv1 rfl⟩
 
 /-- `Router.may_go` mutates only `used.wake := 0#u64` on port `p`, preserving `PassStateRel`, `v`, and `recordAt`. -/
@@ -222,7 +222,7 @@ theorem may_go_preserves (hPorts : Keeps portRoom portsIn) {s after : router.Rou
   cases o with
   | none =>
     obtain rfl := Library.ok_inj hrun; obtain ⟨_, hlen, hne, heq⟩ := hback none; have hmeta := Table.portsOnlyMeta_of_write ho hlen hne heq (Or.inl rfl)
-    exact quiet_of_meta (passStateRel_of_onlyMeta hrel hmeta (portsLimitEq_of_write ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl) hmeta (Moves.none v) rfl
+    exact quiet_of_meta (passStateRel_of_onlyMeta hrel hmeta (portsLimitEq_of_write ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl rfl) hmeta (Moves.none v) rfl
   | some used =>
     obtain rfl := Library.ok_inj hrun; obtain ⟨_, hlen, hne, heq⟩ := hback (some { used with wake := 0#u64 })
     have heq' : (portsIn (all_back (at_back (some { used with wake := 0#u64 }))))[port.val]? =
@@ -265,7 +265,7 @@ private theorem enter_quiet_step (hPorts : Keeps portRoom portsIn) (hSlots : Kee
     obtain rfl := Library.ok_inj h1
     have hsub_none : (held_q' ++ extra).Sublist v.held := by rw [hheld]; simpa only [List.append_assoc, List.singleton_append] using (hsub.trans (List.sublist_append_left held_q [k])).append (List.Sublist.refl extra)
     have hmv := moves_drop_sublist rule v (kept := held_q' ++ extra) hsub_none
-    exact ⟨{ v with held := held_q' ++ extra }, quiet_of_meta (passStateRel_repack (s' := s1) hc hrel hf.ports_meta hf.routes hf.now hf.expiry (hf.rule.trans hrel.rule_eq)
+    exact ⟨{ v with held := held_q' ++ extra }, quiet_of_meta (passStateRel_repack (s' := s1) hc hrel hf.ports_meta hf.routes hf.index hf.now hf.expiry (hf.rule.trans hrel.rule_eq)
       (hf.identification ▸ hrel.id_eq) (hf.limit ▸ hrel.host_limit) (hnone rfl ▸ hq_pre) rfl (hf.is_lent.trans hlent) hwr (fun p => Link.portViewEq_with_held_sublist p v hsub_none)
       (hf.limit.symm ▸ pollPortLimits_of_limitEq hrel.port_limits hlim_mr le_rfl) (moves_preserves_goesAndWaitsReady hmv hrel.goes_waits)
       (pollSlotsBaseReady_of_subset hrel.slots_base_ready rfl rfl rfl (fun x hx => by
@@ -282,7 +282,7 @@ private theorem enter_quiet_step (hPorts : Keeps portRoom portsIn) (hSlots : Kee
     have hsub_some : ((held_q' ++ [k]) ++ extra).Sublist v.held := by rw [hheld]; simpa only [List.append_assoc, List.singleton_append] using (hsub.append (List.Sublist.refl [k])).append (List.Sublist.refl extra)
     have hmv := moves_drop_sublist rule v (kept := (held_q' ++ [k]) ++ extra) hsub_some
     exact ⟨{ v with held := (held_q' ++ [k]) ++ extra }, quiet_of_meta (passStateRel_repack (s' := { s1 with table := t2, queue := q2 }) hc hrel hmeta
-      (hrt0.trans hf.routes) (hnw0.trans hf.now) (hex0.trans hf.expiry) (hf.rule.trans hrel.rule_eq) ((hid0.trans hf.identification) ▸ hrel.id_eq)
+      (hrt0.trans hf.routes) ((Effect.Router.table_one_waits_index hwaits).trans hf.index) (hnw0.trans hf.now) (hex0.trans hf.expiry) (hf.rule.trans hrel.rule_eq) ((hid0.trans hf.identification) ▸ hrel.id_eq)
       ((hlim0.trans hf.limit) ▸ hrel.host_limit) hq2 rfl (hf.is_lent.trans hlent) hwr (fun p => Link.portViewEq_with_held_sublist p v hsub_some)
       ((hlim0.trans hf.limit).symm ▸ pollPortLimits_of_limitEq hrel.port_limits hlim_all le_rfl) (moves_preserves_goesAndWaitsReady hmv hrel.goes_waits)
       (pollSlotsBaseReady_of_subset hrel.slots_base_ready rfl rfl rfl (fun x hx => by
@@ -311,7 +311,7 @@ private theorem passQuietStep_of_sendWaiting {s after : router.Router Ports Rout
     (hq' : QueueViewRel slotsIn after.queue after.read_by_net waiting' free' silents held_q') (hv'_held : v'.held = held_q' ++ extra)
     (hready' : AllSlotsReady v' (slotsIn after.queue.slots) waiting') :
     PassQuietStep rule portsIn routesIn slotsIn LinkInv s after v v' extra sent :=
-  ⟨⟨hinv'.2.2.1, hvf.routes ▸ hrf.table.routes ▸ hrel.routes_eq, hvf.now ▸ hrf.table.now ▸ hrel.now_eq,
+  ⟨⟨hinv'.2.2.1, hvf.routes ▸ hrf.table.routes ▸ hrf.table.index ▸ hrel.routes_eq, hvf.now ▸ hrf.table.now ▸ hrel.now_eq,
     hvf.routes ▸ hvf.now ▸ hrf.table.expiry ▸ hrel.expiry_le, hvf.rule ▸ hrf.rule ▸ hrel.rule_eq,
     hvf.numbered ▸ hrf.table.identification ▸ hrel.id_eq, hvf.told ▸ hrf.table.limit ▸ hrel.host_limit,
     hq'.valid.at_hand_lt, ⟨waiting', free', silents, held_q', hq', hv'_held⟩, (by rw [hvf.written.trans hwr]; exact hrf.is_lent.trans hlent),
@@ -412,7 +412,7 @@ theorem send_at_hand_rel (hPorts : Keeps portRoom portsIn) (hSlots : Keeps slotR
     have hlim' : PollPortLimits (portsIn t'.ports) t'.limit v'.now v'.told := by
       rw [hvf.told, htf.limit]; exact pollPortLimits_of_limitEq hrel.port_limits (send_from_loop_portsLimitEq hPorts s.queue.at_hand held.is_asked allowFresh s.table.now ms port next_hop s.table s.queue held.sent _ hloop) (by rw [hvf.now])
     have mk_rel : ∀ (ex : List Kept), v'.held = held_q ++ ex → PollSlotsBaseReady v' → PassStateRel portsIn routesIn slotsIn LinkInv { s with table := t', queue := q' } v' ex := fun ex hex hsbr' =>
-      ⟨hcore', hvf.routes ▸ htf.routes ▸ hrel.routes_eq, hvf.now ▸ htf.now ▸ hrel.now_eq, hvf.routes ▸ hvf.now ▸ htf.expiry ▸ hrel.expiry_le,
+      ⟨hcore', hvf.routes ▸ htf.routes ▸ htf.index ▸ hrel.routes_eq, hvf.now ▸ htf.now ▸ hrel.now_eq, hvf.routes ▸ hvf.now ▸ htf.expiry ▸ hrel.expiry_le,
        hvf.rule ▸ hrel.rule_eq, hvf.numbered ▸ htf.identification ▸ hrel.id_eq, hvf.told ▸ htf.limit ▸ hrel.host_limit, hq'.valid.at_hand_lt,
        ⟨waiting, free, silents, held_q, hq', hex⟩, (by rw [hvf.written.trans hwr]; exact hlent), hlinks', hnd', hvf.now ▸ hrel.now_nonneg,
        pollPortsV4Unicast_of_ports_eq hvf.ports.symm hrel.ports_v4_unicast, hlim', moves_preserves_goesAndWaitsReady hmv hrel.goes_waits, hsbr'⟩
@@ -600,7 +600,7 @@ theorem leave_with_redir_rel (hPorts : Keeps portRoom portsIn) (hSlots : Keeps s
       · exact keptWaitBaseReady_congr (v1 := v_t) (v2 := v_mid) rfl rfl (fun _ _ => rfl)
           (hrel.slots_base_ready x (by rw [hheld_v, List.mem_append, List.mem_cons]; exact Or.inr (Or.inr hm)) s' f' hop' g' a' hst)
     have hrel_mid := passStateRel_repack (s' := s1) (v' := v_mid) (extra' := k_wait :: redir.toList.map (k.message v.now) ++ extra)
-      henv.link_contract hrel (htab1 ▸ Table.portsOnlyMeta_refl _) (by rw [htab1]) (by rw [htab1]) (by rw [htab1]) (hru1.trans hrel.rule_eq)
+      henv.link_contract hrel (htab1 ▸ Table.portsOnlyMeta_refl _) (by rw [htab1]) (by rw [htab1]) (by rw [htab1]) (by rw [htab1]) (hru1.trans hrel.rule_eq)
       (htab1 ▸ hrel.id_eq) (htab1 ▸ hrel.host_limit) hq1 (by simp only [v_mid, List.append_assoc, List.cons_append]) (hlent1.trans hlent) hwr
       (fun p => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, moves_nil_asked_backed hmv_w p⟩) (htab1 ▸ hrel.port_limits)
       (moves_preserves_goesAndWaitsReady hmv_w (goesAndWaitsReady_congr hrel.goes_waits rfl rfl rfl (fun _ hm => hm))) hsbr_mid
@@ -674,7 +674,7 @@ theorem send_made_rel (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRo
     let v2 : View R := { v1 with held := held_q ++ extra }
     have hmv2 : Moves rule v [] v2 := moves_trans rule hmv1 (moves_drop_packet rule hh1)
     have hrel2 := passStateRel_repack (s' := s1) (v' := v2) henv.link_contract hrel_t (htab1 ▸ Table.portsOnlyMeta_refl _)
-      (by rw [htab1]) (by rw [htab1]) (by rw [htab1]) rfl (htab1 ▸ hrel_t.id_eq) (htab1 ▸ hrel_t.host_limit) hq1 rfl (hlent1.trans hlent) hwr
+      (by rw [htab1]) (by rw [htab1]) (by rw [htab1]) (by rw [htab1]) rfl (htab1 ▸ hrel_t.id_eq) (htab1 ▸ hrel_t.host_limit) hq1 rfl (hlent1.trans hlent) hwr
       (fun p => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, moves_nil_asked_backed hmv2 p⟩) (htab1 ▸ hrel_t.port_limits) (moves_preserves_goesAndWaitsReady hmv2 hrel_t.goes_waits)
       (pollSlotsBaseReady_drop_head hrel.slots_base_ready rfl rfl rfl hheld rfl)
     exact ⟨v2, [], passQuietStep_of_same_ports (quiet_of_meta hrel2 (htab1 ▸ Table.portsOnlyMeta_refl _) hmv2 rfl) rfl, fun _ => ⟨rfl, rfl⟩⟩
@@ -698,7 +698,7 @@ theorem send_made_rel (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRo
         (view_way_congr (v1 := v1) (v2 := v_w) rfl rfl rfl ((hs1.rel.goes_waits k' (by rw [hh1]; exact List.mem_append.mpr (Or.inr (List.mem_cons_self ..)))).1 _ _ _ hstage_p)) rfl
         (fun p ip hp => ⟨(hport_c p ip hp).1, (hport_c p ip hp).2.2⟩)
     have hsbr_w := pollSlotsBaseReady_replace_head hrel.slots_base_ready (v' := v_w) rfl rfl rfl hheld rfl (fun _ _ _ _ _ hst => by cases hst; exact hkw_br)
-    have hrel_w := passStateRel_repack (s' := s1) (v' := v_w) henv.link_contract hrel_t (htab1 ▸ Table.portsOnlyMeta_refl _) (by rw [htab1]) (by rw [htab1]) (by rw [htab1]) rfl (htab1 ▸ hrel_t.id_eq) (htab1 ▸ hrel_t.host_limit) hq1 rfl (hlent1.trans hlent) hwr (fun p => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, moves_nil_asked_backed (moves_trans rule hmv1 hmv_w) p⟩) (htab1 ▸ hrel_t.port_limits) (moves_preserves_goesAndWaitsReady hmv_w hs1.rel.goes_waits) hsbr_w
+    have hrel_w := passStateRel_repack (s' := s1) (v' := v_w) henv.link_contract hrel_t (htab1 ▸ Table.portsOnlyMeta_refl _) (by rw [htab1]) (by rw [htab1]) (by rw [htab1]) (by rw [htab1]) rfl (htab1 ▸ hrel_t.id_eq) (htab1 ▸ hrel_t.host_limit) hq1 rfl (hlent1.trans hlent) hwr (fun p => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, moves_nil_asked_backed (moves_trans rule hmv1 hmv_w) p⟩) (htab1 ▸ hrel_t.port_limits) (moves_preserves_goesAndWaitsReady hmv_w hs1.rel.goes_waits) hsbr_w
     obtain ⟨v', sent, hst_go, hnf⟩ := go_rel hPorts hSlots henv (v := v_w) held at_once (hlent1.trans hlent) hwr hrel_w (fun _ => ⟨hah'.len_le, hah'.octets, hah'.origin, hah'.time, hah'.silent_imp⟩) rfl (by rw [hheld', hmade']) hextra h1
     exact ⟨v', ([] ++ []) ++ sent, passQuietStep_of_same_ports (passQuietStep_trans (passQuietStep_trans hs1 (quiet_of_meta hrel_w (Table.portsOnlyMeta_refl _) hmv_w rfl)) hst_go) rfl, (fun hf => ⟨by rw [(hnf hf).1]; rfl, (hnf hf).2⟩)⟩
 
@@ -738,7 +738,7 @@ theorem leave_and_tell_rel (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps ro
   have ⟨hmade, hwhole, _, _, _, _⟩ := hready; obtain ⟨w, f, sil, held_q, hq, hheld⟩ := hrel.queue_rel; unfold router.Router.leave_and_tell at hrun
   obtain ⟨⟨told, s1, out⟩, hrep, h1⟩ := Library.bind_ok_inv hrun; simp only [uncurry_apply_pair] at h1
   obtain ⟨s2, hleave, h2⟩ := Library.bind_ok_inv h1
-  obtain ⟨hq1_eq, hru1, hlent1, hrb1, ⟨hmeta1, hrt1, hnw1, hex1, _, _⟩, houtc⟩ :=
+  obtain ⟨hq1_eq, hru1, hlent1, hrb1, ⟨hmeta1, hrt1, hnw1, hex1, _, _, hidx1⟩, houtc⟩ :=
     report_redirect_rel portRoom routeRoom slotRoom rule (recording driver) hPorts hRoutes hSlots s s1 v k held.hop port better message.NOTHING out hq
       (hah hq.valid.at_hand_lt) hwhole hmade (tableViewRel_of_pass henv hrel) (tableLimitsInv_of_pollState hrel.host_limit hrel.port_limits) hrel.host_limit hsrc_port hout_hop hbet_len hmac_v6 (fun _ => wrapping_add_one_mod hrel.id_eq) hrep
   have hrun_redir : ∀ (msg : Octets), s1.table.identification = core.num.U16.wrapping_add s.table.identification 1#u16 →
@@ -748,14 +748,14 @@ theorem leave_and_tell_rel (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps ro
       ∃ v2 sent1, PassQuietStep rule portsIn routesIn slotsIn LinkInv s1 s2 v v2 (k.message v.now msg :: extra) sent1 ∧ (at_once = false → sent1 = []) :=
     fun msg hid1 hhl1 hlim1 hmay hredir_msg =>
       leave_with_redir_rel hPorts hSlots henv held at_once (some msg) (hlent1.trans hlent) hwr hready
-        (passStateRel_repack (s' := s1) (v' := { v with told := v.told ++ (some msg).toList.map (fun _ => (k.source, v.ms)), numbered := v.numbered + (some msg).toList.length }) henv.link_contract hrel hmeta1 hrt1 hnw1 hex1
+        (passStateRel_repack (s' := s1) (v' := { v with told := v.told ++ (some msg).toList.map (fun _ => (k.source, v.ms)), numbered := v.numbered + (some msg).toList.length }) henv.link_contract hrel hmeta1 hrt1 hidx1 hnw1 hex1
           (hru1.trans hrel.rule_eq) (by rw [hid1]; exact wrapping_add_one_mod hrel.id_eq) hhl1 (hq1_eq ▸ hrb1 ▸ hq) hheld (hlent1.trans hlent) hwr (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ h => Or.inl h⟩)
           ⟨hlim1.1.2, hlim1.2⟩ (goesAndWaitsReady_congr hrel.goes_waits rfl rfl rfl (fun _ hm => hm)) (pollSlotsBaseReady_congr (v1 := v) rfl rfl (fun _ _ => rfl) rfl hrel.slots_base_ready))
         (fun hat => by have h0 := hah (hq1_eq ▸ hat); simp only [hq1_eq]; exact h0) (fun o ho => by obtain rfl := Option.some.inj ho; exact ⟨hmay, hredir_msg⟩) hextra hleave
   cases houtc with
   | unchanged htold hid1 hhl1 hlim1 =>
     rw [htold] at h2; dsimp only at h2; obtain rfl := Library.ok_inj h2
-    have hrel1 := passStateRel_repack (s' := s1) (v' := { v with told := v.told ++ [], numbered := v.numbered + 0 }) henv.link_contract hrel hmeta1 hrt1 hnw1 hex1 (hru1.trans hrel.rule_eq)
+    have hrel1 := passStateRel_repack (s' := s1) (v' := { v with told := v.told ++ [], numbered := v.numbered + 0 }) henv.link_contract hrel hmeta1 hrt1 hidx1 hnw1 hex1 (hru1.trans hrel.rule_eq)
       (by rw [hid1, Nat.add_zero]; exact hrel.id_eq) (by simpa only [List.append_nil] using hhl1) (hq1_eq ▸ hrb1 ▸ hq) hheld (hlent1.trans hlent) hwr (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ h => Or.inl h⟩)
       (show PollPortLimits (portsIn s1.table.ports) s1.table.limit v.now (v.told ++ []) from by rw [List.append_nil]; exact ⟨hlim1.1.2, hlim1.2⟩) (goesAndWaitsReady_congr hrel.goes_waits rfl rfl rfl (fun _ hm => hm))
       (pollSlotsBaseReady_congr (v1 := v) rfl rfl (fun _ _ => rfl) rfl hrel.slots_base_ready)
@@ -806,17 +806,18 @@ theorem pass_rel (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom ro
     have hpm_c' : Table.PortsOnlyMeta (portsIn s.table.ports) (portsIn t1.ports) := htab1 ▸ hpm_c
     have hlimEq_c := table_count_portsLimitEq hPorts routeRoom s1.table _ end_ hcnt
     have htv1 : TableViewRel portsIn routesIn t1 v1 :=
-      ⟨corePortsRel_to_portsAddrsRel (corePortsRel_of_onlyMeta hrel.ports_rel hpm_c'), hrt_c ▸ htab1 ▸ hrel.routes_eq, hnw_c ▸ htab1 ▸ hrel.now_eq,
+      ⟨corePortsRel_to_portsAddrsRel (corePortsRel_of_onlyMeta hrel.ports_rel hpm_c'), hrt_c ▸ (Effect.Router.table_count_index hcnt) ▸ htab1 ▸ hrel.routes_eq, hnw_c ▸ htab1 ▸ hrel.now_eq,
        linkMtuSpec_of_links henv.link_contract (Link.portsLinkRel_of_frame henv.link_contract (Link.portsLinkRel_of_onlyMeta (fun _ _ h => h) hrel.links hpm_c') (fun p => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, moves_nil_asked_backed hmv1 p⟩))⟩
     have hpl1 : PollPortLimits (portsIn t1.ports) t1.limit v1.now v1.told := hlim_c.symm ▸ pollPortLimits_of_limitEq (htab1 ▸ hrel.port_limits) hlimEq_c le_rfl
     have hhl1 : IpLayerQueue.LimitInv t1.limit (Messages.pastTimes .Host v1.told) := hlim_c ▸ htab1 ▸ hrel.host_limit
     obtain ⟨⟨o, s2, out⟩, hrep, h3⟩ := Library.bind_ok_inv h2; simp only [uncurry_apply_pair] at h3
     have hrep' : router.Router.report portRoom routeRoom slotRoom rule (recording driver) { s1 with table := t1 } k'.source rep message.NOTHING = ok (o, s2, out) := by rw [hsrc', ← horig0]; exact hrep
-    obtain ⟨hq2_eq, hru2, hlent2, hrb2, ⟨hmeta2, hrt2, hnw2, hex2, _, _⟩, houtc⟩ :=
+    obtain ⟨hq2_eq, hru2, hlent2, hrb2, ⟨hmeta2, hrt2, hnw2, hex2, _, _, hidx2⟩, houtc⟩ :=
       report_error_rel portRoom routeRoom slotRoom rule (recording driver) hPorts hRoutes hSlots { s1 with table := t1 } s2 v1 k' rep message.NOTHING out hq1 hah' hwhole' (hmade'.trans hmade)
         htv1 (tableLimitsInv_of_pollState hhl1 hpl1) hhl1 (fun n hn => by subst hn; exact herr) herr (fun _ => wrapping_add_one_mod (hid_c ▸ htab1 ▸ hrel.id_eq)) hrep'
     have hmeta_all := portsOnlyMeta_trans hpm_c' hmeta2
     have hrt_all : s2.table.routes = s.table.routes := hrt2.trans (hrt_c.trans (congrArg table.Table.routes htab1))
+    have hidx_all : s2.table.index = s.table.index := hidx2.trans ((Effect.Router.table_count_index hcnt).trans (congrArg table.Table.index htab1))
     have hnw_all : s2.table.now = s.table.now := hnw2.trans (hnw_c.trans (congrArg table.Table.now htab1))
     have hex_all : s2.table.expiry = s.table.expiry := hex2.trans (hex_c.trans (congrArg table.Table.expiry htab1))
     cases houtc with
@@ -824,14 +825,14 @@ theorem pass_rel (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom ro
       rw [ho] at h3; dsimp only at h3; obtain rfl := Library.ok_inj h3
       let v2 : View R := { v1 with held := held_q ++ extra }
       have hmv2 : Moves rule v [] v2 := moves_trans rule hmv1 (moves_drop_packet rule hh1)
-      have hrel2 := passStateRel_repack (s' := s2) (v' := v2) henv.link_contract hrel hmeta_all hrt_all hnw_all hex_all hru2 (hid2 ▸ hid_c ▸ htab1 ▸ hrel.id_eq) hhl2
+      have hrel2 := passStateRel_repack (s' := s2) (v' := v2) henv.link_contract hrel hmeta_all hrt_all hidx_all hnw_all hex_all hru2 (hid2 ▸ hid_c ▸ htab1 ▸ hrel.id_eq) hhl2
         (hq2_eq ▸ hrb2 ▸ hq1) rfl (hlent2.trans (hlent1.trans hlent)) hwr (fun p => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, moves_nil_asked_backed hmv2 p⟩) ⟨hlim2.1.2, hlim2.2⟩ (moves_preserves_goesAndWaitsReady hmv2 hrel.goes_waits) (pollSlotsBaseReady_drop_head hrel.slots_base_ready rfl rfl rfl hheld rfl)
       exact ⟨v2, [], quiet_of_meta hrel2 hmeta_all hmv2 rfl, fun _ => rfl⟩
     | ghost ho hid2 hhl2 hlim2 hmay hghost =>
       rw [ho] at h3; dsimp only at h3; obtain rfl := Library.ok_inj h3; obtain ⟨ghostOut, herr_ghost⟩ := hghost
       let v2 : View R := { v1 with told := v1.told ++ [(k'.source, v1.ms)], numbered := v1.numbered + 1, held := held_q ++ extra }
       have hmv2 : Moves rule v [] v2 := moves_trans rule hmv1 (moves_ghost_tells rule hh1 hmay herr_ghost)
-      have hrel2 := passStateRel_repack (s' := s2) (v' := v2) henv.link_contract hrel hmeta_all hrt_all hnw_all hex_all hru2
+      have hrel2 := passStateRel_repack (s' := s2) (v' := v2) henv.link_contract hrel hmeta_all hrt_all hidx_all hnw_all hex_all hru2
         (by rw [hid2]; exact wrapping_add_one_mod (hid_c ▸ htab1 ▸ hrel.id_eq)) hhl2 (hq2_eq ▸ hrb2 ▸ hq1) rfl (hlent2.trans (hlent1.trans hlent)) hwr
         (fun p => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, moves_nil_asked_backed hmv2 p⟩) ⟨hlim2.1.2, hlim2.2⟩ (moves_preserves_goesAndWaitsReady hmv2 hrel.goes_waits) (pollSlotsBaseReady_drop_head hrel.slots_base_ready rfl rfl rfl hheld rfl)
       exact ⟨v2, [], quiet_of_meta hrel2 hmeta_all hmv2 rfl, fun _ => rfl⟩
@@ -839,7 +840,7 @@ theorem pass_rel (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom ro
       rw [ho] at h3; dsimp only at h3
       let k_err := k'.message v1.now (out.val.take len.val); let v2 : View R := { v1 with told := v1.told ++ [(k'.source, v1.ms)], numbered := v1.numbered + 1, held := held_q ++ k_err :: extra }
       have hmv2 : Moves rule v [] v2 := moves_trans rule hmv1 (by simpa only [List.append_assoc, List.singleton_append] using moves_of_packet rule hh1 (Step.tells hmay herr_out))
-      have hrel2 := passStateRel_repack (s' := s2) (v' := v2) henv.link_contract hrel hmeta_all hrt_all hnw_all hex_all hru2
+      have hrel2 := passStateRel_repack (s' := s2) (v' := v2) henv.link_contract hrel hmeta_all hrt_all hidx_all hnw_all hex_all hru2
         (by rw [hid2]; exact wrapping_add_one_mod (hid_c ▸ htab1 ▸ hrel.id_eq)) hhl2 (hq2_eq ▸ hrb2 ▸ hq1) rfl (hlent2.trans (hlent1.trans hlent)) hwr
         (fun p => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, moves_nil_asked_backed hmv2 p⟩) ⟨hlim2.1.2, hlim2.2⟩ (moves_preserves_goesAndWaitsReady hmv2 hrel.goes_waits) (pollSlotsBaseReady_replace_head hrel.slots_base_ready rfl rfl rfl hheld rfl (fun _ _ _ _ _ h => by cases h))
       obtain ⟨sl_msg, hsl_idx, hsl_val, hsl_len⟩ := array_slice_range_to_ok out len hlen_1280; rw [hsl_idx, bind_ok] at h3
@@ -859,7 +860,7 @@ theorem pass_rel (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom ro
     have hs1 := hstep1 (k' :: extra) hh1 (pollSlotsBaseReady_replace_head hrel.slots_base_ready rfl rfl rfl hheld hh1 (fun _ _ _ _ _ h => by rw [hstage'] at h; cases h))
     have hmv_rep : Moves rule v1 [] v2 := by simpa only [List.append_assoc, List.singleton_append] using moves_of_packet rule hh1 (Step.replies hmade' hstage' hreply)
     have hrel2 := passStateRel_repack (s' := s_rep) (v' := v2) henv.link_contract hrel (by dsimp only [s_rep]; rw [htab1]; exact Table.portsOnlyMeta_refl _)
-      (by dsimp only [s_rep]; rw [htab1]) (by dsimp only [s_rep]; rw [htab1]) (by dsimp only [s_rep]; rw [htab1]) rfl hid_val
+      (by dsimp only [s_rep]; rw [htab1]) (by dsimp only [s_rep]; rw [htab1]) (by dsimp only [s_rep]; rw [htab1]) (by dsimp only [s_rep]; rw [htab1]) rfl hid_val
       (by dsimp only [s_rep]; rw [htab1]; exact hrel.host_limit) hq2 rfl (hlent1.trans hlent) hwr (fun p => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, moves_nil_asked_backed (moves_trans rule hmv1 hmv_rep) p⟩)
       (by dsimp only [s_rep]; rw [htab1]; exact hrel.port_limits) (moves_preserves_goesAndWaitsReady hmv_rep hs1.rel.goes_waits)
       (pollSlotsBaseReady_replace_head hrel.slots_base_ready rfl rfl rfl hheld rfl (fun _ _ _ _ _ h => by cases h))

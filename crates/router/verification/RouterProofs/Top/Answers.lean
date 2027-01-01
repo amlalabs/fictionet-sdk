@@ -310,34 +310,34 @@ structure ReachableInv
     DoesSo driver portRoom routeRoom slotRoom portsIn routesIn rule s call seen s' →
     Within n [(call, seen)] → SizedInv n s'
 
-/-- Step bounds against a configurable step budget `budget : Sizes → Nat` for
-`MadeSo`, `DoesSo`, and `PollAt`. -/
+/-- Step bounds against configurable step budgets `budget` (normal calls and
+`poll_at`) and `routeBudget` (making a router and `set_routes`). -/
 structure StepBoundSuiteWith
-    (budget : Sizes → Nat)
+    (budget routeBudget : Sizes → Nat)
     (Inv : router.Router Ports Routes Slots R → Prop)
     (SizedInv : Sizes → router.Router Ports Routes Slots R → Prop) : Prop where
   madeLe : ∀ {ports routes program made taken n},
     MadeSo driver portRoom routeRoom slotRoom portsIn routesIn slots rule
       ports routes program made taken →
     Small n ports routes →
-    taken ≤ budget n
+    taken ≤ routeBudget n
   doesLe : ∀ {s call seen after n},
     Inv s → SizedInv n s →
     DoesSo driver portRoom routeRoom slotRoom portsIn routesIn rule s call seen after →
     Within n [(call, seen)] →
-    seen.steps ≤ budget n
+    seen.steps ≤ if call.setsRoutes then routeBudget n else budget n
   pollAtLe : ∀ {s now at_ took n},
     Inv s → SizedInv n s →
     Alone (fictionet_router.Counted.router.Router.poll_at portRoom routeRoom slotRoom rule · s now) at_ took →
     took ≤ budget n
 
-/-- Step bounds against `stepsOf (slotsIn slots).length MTU.val n` for `MadeSo`,
-`DoesSo`, and `PollAt`. -/
+/-- Step bounds against `stepsOf` and `routeStepsOf` for `MadeSo`, `DoesSo`,
+and `PollAt`. -/
 abbrev StepBoundSuite
     (Inv : router.Router Ports Routes Slots R → Prop)
     (SizedInv : Sizes → router.Router Ports Routes Slots R → Prop) : Prop :=
   StepBoundSuiteWith driver portRoom routeRoom slotRoom portsIn routesIn slots rule
-    (stepsOf (slotsIn slots).length MTU.val) Inv SizedInv
+    (stepsOf (slotsIn slots).length MTU.val) (routeStepsOf (slotsIn slots).length MTU.val) Inv SizedInv
 
 /-- Settling contract: `roundsOf (slotsIn slots).length` quiet polls leave the
 router with no immediate wakeup at `now`. -/
@@ -352,19 +352,19 @@ structure SettleContract (Inv : router.Router Ports Routes Slots R → Prop) : P
 
 /-! ## Top-level `Answers` theorem from modular contracts -/
 
-/-- Top-level `Answers` theorem parameterized over an arbitrary step budget
-`budget : Sizes → Nat`. -/
+/-- Top-level `Answers` theorem parameterized over arbitrary step budgets
+`budget` and `routeBudget`. -/
 theorem router_answers_of_contracts_budget
-    {budget : Sizes → Nat}
+    {budget routeBudget : Sizes → Nat}
     {Inv : router.Router Ports Routes Slots R → Prop}
     {SizedInv : Sizes → router.Router Ports Routes Slots R → Prop}
     (htot : CallTotality driver portRoom routeRoom slotRoom portsIn slots rule Inv)
     (hinv : ReachableInv driver portRoom routeRoom slotRoom portsIn routesIn slots rule Inv SizedInv)
     (hbnd : StepBoundSuiteWith driver portRoom routeRoom slotRoom portsIn routesIn slots rule
-      budget Inv SizedInv)
+      budget routeBudget Inv SizedInv)
     (hset : SettleContract driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule Inv) :
     Answers (native driver portRoom routeRoom slotRoom portsIn routesIn slots rule)
-      budget (roundsOf (slotsIn slots).length) where
+      budget routeBudget (roundsOf (slotsIn slots).length) where
   makes := by
     intro ports routes hfits program
     refine ⟨?_, fun made taken n hmade hsmall => hbnd.madeLe hmade hsmall⟩
@@ -522,7 +522,8 @@ theorem router_answers_of_contracts
     (hbnd : StepBoundSuite driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule Inv SizedInv)
     (hset : SettleContract driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule Inv) :
     Answers (native driver portRoom routeRoom slotRoom portsIn routesIn slots rule)
-      (stepsOf (slotsIn slots).length MTU.val) (roundsOf (slotsIn slots).length) :=
+      (stepsOf (slotsIn slots).length MTU.val) (routeStepsOf (slotsIn slots).length MTU.val)
+      (roundsOf (slotsIn slots).length) :=
   router_answers_of_contracts_budget driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
     htot hinv hbnd hset
 

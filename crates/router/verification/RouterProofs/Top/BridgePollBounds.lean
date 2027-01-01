@@ -47,7 +47,7 @@ theorem send_work_le_stepsOfWith
       portRoom routeRoom slotRoom rule (recording driver) s)
       (1 + Counted.queue.Queue.at_hand_mut.cost + Counted.memory.Slot.impl.octets.cost + 8192 +
         Counted.memory.Slot.room.cost +
-        (128 * (slotsIn slots).length + 4096 * n.ports + 96 * n.routes + 60 * MTU.val + 115000)) := by
+        (128 * (slotsIn slots).length + 4096 * n.ports + 126 * n.routes + 60 * MTU.val + 115000)) := by
     unfold Counted.router.Router.Insts.Fictionet_stackDeviceDevice.send
     refine Bounded.bind_tick_sub ?_ (by omega)
     cases hl : s.is_lent with
@@ -70,12 +70,12 @@ theorem send_work_le_stepsOfWith
         exact (hState.pass_false_bound { s with queue := back (pr.2 pr.1), is_lent := false }
           hs' rfl hfit' hsz).mono (by omega)
   have hstep : steps ≤ 8256 +
-      (128 * (slotsIn slots).length + 4096 * n.ports + 96 * n.routes + 60 * MTU.val + 115000) :=
+      (128 * (slotsIn slots).length + 4096 * n.ports + 126 * n.routes + 60 * MTU.val + 115000) :=
     Nat.le_trans (hsend.run_le (halone (recording driver)))
       (Nat.add_le_add_right (by cost_norm; omega) _)
   clear hsend
   have hleB : 8256 +
-      (128 * (slotsIn slots).length + 4096 * n.ports + 96 * n.routes + 60 * MTU.val + 115000) ≤
+      (128 * (slotsIn slots).length + 4096 * n.ports + 126 * n.routes + 60 * MTU.val + 115000) ≤
       innerBudgetOf pCoeff oCoeff cConst (slotsIn slots).length MTU.val n := by
     unfold innerBudgetOf; rw [← Nat.add_assoc 8256]
     have hmP := Nat.mul_le_mul_right n.ports hp
@@ -494,7 +494,7 @@ theorem poll_work_le_stepsOfWith
     (hInvExtra : ∀ s, Inv s → ∀ p ∈ portsIn s.table.ports, ∀ u, p.used = some u → ExtraSettleInv u.link)
     {pCoeff oCoeff cConst K_pull_total K_pull_exit K_own K_pot_c : Nat}
     (hp : 4096 ≤ pCoeff) (ho : 128 ≤ oCoeff) (hc : 131072 ≤ cConst)
-    (hPotC : 70640 + K_pot_c ≤ cConst)
+    (hPotC : 75000 + K_pot_c ≤ cConst)
     (hK : K_pull_total + K_pull_exit + K_own + 161147 ≤ 3 * cConst)
     (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom slotsIn)
     (hPlaces : PlacesPollWorkContract (Ports := Ports) (Routes := Routes) driver
@@ -551,15 +551,15 @@ theorem poll_work_le_stepsOfWith
     slotsIn slots rule hSlots hq0
   obtain rfl := Library.ok_inj (hFrNat.symm.trans hFr')
   obtain ⟨s2, cAdv, c3, hAdv, h3, rfl⟩ := _root_.Counted.run_bind_inv_explicit h2
-  have hcAdv : cAdv ≤ 128 + 16 * n.routes + (slotsIn slots).length * (640 + 32 * n.routes + 512 * n.ports) := by
+  have hcAdv : cAdv ≤ 128 + 16 * n.routes + (slotsIn slots).length * (4224 + 32 * n.routes + 512 * n.ports) := by
     have hcAdv0 := (advance_work_qinv driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
       hPorts hRoutes hSlots (fun t o m a h1 h2 => h1 ▸ h2 ▸ table_way_work hPorts hRoutes t o m a)
       s1 now hq1).run_le hAdv
     have hba := advanceBound_le (portsIn s.table.ports).length (routesIn s.table.routes).length (slotsIn slots).length
     have hSadv := Nat.mul_le_mul_left (slotsIn slots).length
-      (show 640 + 32 * (routesIn s.table.routes).length + 512 * (portsIn s.table.ports).length ≤
-        640 + 32 * n.routes + 512 * n.ports by have := hsz.1; have := hsz.2; omega)
-    have := hsz.2; omega
+      (show 4224 + 32 * (routesIn s.table.routes).length + 512 * (portsIn s.table.ports).length ≤
+        4224 + 32 * n.routes + 512 * n.ports by have := hsz.1; have := hsz.2.1; omega)
+    have := hsz.2.1; omega
   have hAdvNat := (Counted.router.Router.advance.erase portRoom routeRoom slotRoom rule
     (recording driver) s1 now s2).mpr ⟨cAdv, hAdv⟩
   have hExtAdv := Recording.advance_extends portRoom routeRoom slotRoom rule driver portsIn hRec hAdvNat
@@ -600,10 +600,10 @@ theorem poll_work_le_stepsOfWith
     Nat.mul_le_mul_right (MTU.val + n.length) ho
   have hdistO : 128 * (MTU.val + n.length) = 128 * MTU.val + 128 * n.length := Nat.mul_add _ _ _
   have hB1 : 160 + 16 * n.routes ≤ B := by dsimp only [B, innerBudgetOf]; omega
-  have hSB2 : S * (640 + 32 * n.routes + 512 * n.ports) +
+  have hSB2 : S * (4224 + 32 * n.routes + 512 * n.ports) +
       S * failCap n.ports n.routes S MTU.val + S * (96 * MTU.val + K_pot_c) ≤ S * B := by
     rw [← Nat.mul_add, ← Nat.mul_add]; refine Nat.mul_le_mul_left S ?_
-    unfold failCap; dsimp only [B, innerBudgetOf]; rw [← Nat.add_assoc (640 + 32 * n.routes + 512 * n.ports)]; omega
+    unfold failCap; dsimp only [B, innerBudgetOf]; rw [← Nat.add_assoc (4224 + 32 * n.routes + 512 * n.ports)]; omega
   have hHalf1 : cTick + cFr + cAdv + cSp +
       hState.asked s2 * failCap n.ports n.routes S MTU.val + hState.pot s3 ≤ (S + 1) * B := by
     have hAskS : hState.asked s2 * failCap n.ports n.routes S MTU.val ≤ S * failCap n.ports n.routes S MTU.val :=
@@ -619,17 +619,17 @@ theorem poll_work_le_stepsOfWith
       have h1 : S * (880 * S) + 1296 * S = S * (880 * S + 1296) := by rw [Nat.mul_add, Nat.mul_comm 1296 S]
       have h2 : (S + 1) * (1024 * S) = S * (1024 * S + 1024) := by rw [Nat.add_mul, Nat.one_mul, Nat.mul_add, Nat.mul_comm 1024 S]
       rw [h1, h2]; exact Nat.mul_le_mul_left S hSquad
-    have hRestB0 : S * (4096 * n.ports + 96 * n.routes + 124 * MTU.val + 128 * n.length) ≤
+    have hRestB0 : S * (4096 * n.ports + 126 * n.routes + 124 * MTU.val + 128 * n.length) ≤
         (S + 1) * (pCoeff * n.ports + 128 * n.routes + oCoeff * (MTU.val + n.length)) := by
       refine Nat.le_trans (Nat.mul_le_mul_left S ?_) (Nat.mul_le_mul_right _ (Nat.le_succ S)); omega
-    have hSB0 : S * (880 * S + 4096 * n.ports + 96 * n.routes + 124 * MTU.val + 128 * n.length) +
+    have hSB0 : S * (880 * S + 4096 * n.ports + 126 * n.routes + 124 * MTU.val + 128 * n.length) +
         1296 * S ≤ (S + 1) * B0 := by
       have hB0d : (S + 1) * B0 =
           (S + 1) * (1024 * S) + (S + 1) * (pCoeff * n.ports + 128 * n.routes + oCoeff * (MTU.val + n.length)) := by
         dsimp only [B0]; rw [← Nat.mul_add]; congr 1; omega
       rw [hB0d, Nat.mul_add, Nat.mul_add, Nat.mul_add, Nat.mul_add]
-      have hre : S * (4096 * n.ports) + S * (96 * n.routes) + S * (124 * MTU.val) + S * (128 * n.length) =
-          S * (4096 * n.ports + 96 * n.routes + 124 * MTU.val + 128 * n.length) := by rw [Nat.mul_add, Nat.mul_add, Nat.mul_add]
+      have hre : S * (4096 * n.ports) + S * (126 * n.routes) + S * (124 * MTU.val) + S * (128 * n.length) =
+          S * (4096 * n.ports + 126 * n.routes + 124 * MTU.val + 128 * n.length) := by rw [Nat.mul_add, Nat.mul_add, Nat.mul_add]
       omega
     have hSC : S * 77751 + (K_pull_total + K_pull_exit + K_own + 5645) ≤ (S + 1) * cConst := by
       have hTail : (S - 2) * 77751 ≤ (S - 2) * cConst := Nat.mul_le_mul_left (S - 2) (by omega)
@@ -640,13 +640,13 @@ theorem poll_work_le_stepsOfWith
           show 5645 + 2 * 77751 = 161147 from rfl]; exact hK
       rw [hMul1, hMul2, Nat.add_assoc]; exact Nat.add_le_add hTail hconst
     have hSsplit : 896 * S + S * (1 + takeAmortizedCap n.ports n.routes S MTU.val n.length) + 400 * S =
-        S * (880 * S + 4096 * n.ports + 96 * n.routes + 124 * MTU.val + 128 * n.length) +
+        S * (880 * S + 4096 * n.ports + 126 * n.routes + 124 * MTU.val + 128 * n.length) +
         1296 * S + S * 77751 := by
       have hcomm1 : 896 * S + 400 * S = 1296 * S := by omega
       have hdist : S * (1 + takeAmortizedCap n.ports n.routes S MTU.val n.length) =
-          S * (880 * S + 4096 * n.ports + 96 * n.routes + 124 * MTU.val + 128 * n.length) + S * 77751 := by
+          S * (880 * S + 4096 * n.ports + 126 * n.routes + 124 * MTU.val + 128 * n.length) + S * 77751 := by
         rw [← Nat.mul_add]; apply congrArg (S * ·); unfold takeAmortizedCap
-        rw [Nat.add_comm 1, Nat.add_assoc (880 * S + 4096 * n.ports + 96 * n.routes + 124 * MTU.val + 128 * n.length)]
+        rw [Nat.add_comm 1, Nat.add_assoc (880 * S + 4096 * n.ports + 126 * n.routes + 124 * MTU.val + 128 * n.length)]
       omega
     have hBsplit : (S + 1) * B = (S + 1) * B0 + (S + 1) * cConst := by rw [hBeq, Nat.mul_add]
     rw [← Nat.add_assoc 1 (896 * S + K_pull_total + K_pull_exit)]; omega
@@ -669,7 +669,7 @@ theorem remainingStepBounds_of_contracts
     {pCoeff oCoeff cConst KportNew Kset K_pull_total K_pull_exit K_own K_pot_c : Nat}
     (hp : 4096 ≤ pCoeff) (ho : 128 ≤ oCoeff) (hc : 131072 ≤ cConst)
     (hKp : KportNew + 128 ≤ cConst) (hKs : Kset + 128 ≤ cConst)
-    (hPotC : 70640 + K_pot_c ≤ cConst)
+    (hPotC : 75000 + K_pot_c ≤ cConst)
     (hK : K_pull_total + K_pull_exit + K_own + 161147 ≤ 3 * cConst)
     (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom slotsIn)
     (hSimplePlaces : SimplePlacesContract driver KportNew Kset)
@@ -701,7 +701,7 @@ theorem remainingStepBounds_default
     (hInvExtra : ∀ s, Inv s → ∀ p ∈ portsIn s.table.ports, ∀ u, p.used = some u → ExtraSettleInv u.link)
     {KportNew Kset K_pull_total K_pull_exit K_own K_pot_c : Nat}
     (hKp : KportNew + 128 ≤ 131072) (hKs : Kset + 128 ≤ 131072)
-    (hPotC : K_pot_c ≤ 60000)
+    (hPotC : K_pot_c ≤ 55000)
     (hK : K_pull_total + K_pull_exit + K_own ≤ 232000)
     (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom slotsIn)
     (hSimplePlaces : SimplePlacesContract driver KportNew Kset)

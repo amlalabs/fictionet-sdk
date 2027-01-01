@@ -1,5 +1,6 @@
 import RouterAcceptance.Native
 import RouterProofs.Contained.Top.Moves
+import RouterProofs.Effect.Routes.Sort
 import RouterProofs.Contained.Top.QueueRel
 import RouterProofs.Contained.Ways.TableReport
 import RouterProofs.Contained.Messages.MayReport
@@ -98,7 +99,7 @@ structure CoreViewRel {Ports Routes Slots R D : Type} {MTU : Usize}
     (OwnRel : fictionet_layer_ip.given.GivenAddrs → List IpCidr → Prop)
     (s : router.Router Ports Routes Slots R) (v : View R) : Prop where
   ports_rel : CorePortsRel OwnRel (portsIn s.table.ports) v.ports
-  routes_eq : routesIn s.table.routes = v.routes
+  routes_eq : RouterProofs.Routes.RoutesIndexed v.routes (routesIn s.table.routes) s.table.index
   now_eq : s.table.now = v.now
   expiry_le : ∀ r ∈ v.routes, ∀ e : Instant, r.2.expires_at = some e →
     inForce v.now r = true → s.table.expiry.val ≤ e.micros.val
@@ -403,14 +404,15 @@ private theorem router_new_fields {Ports Routes Slots R D : Type} {MTU : Usize}
     {made : router.Router Ports Routes Slots R}
     (h : router.Router.new portRoom routeRoom slotRoom rule dev ports routes program slots = ok (.Ok made)) :
     made.rule = program ∧ made.is_lent = false ∧ made.read_by_net = none ∧
-    ∃ sSlots lim0,
+    ∃ sSlots lim0 t1,
       slotRoom.all slots = ok sSlots ∧
       2 ≤ sSlots.length ∧
       fictionet_layer_ip.icmp.Limit.new = ok lim0 ∧
-      table.Table.find_expiry portRoom routeRoom
-        { ports, routes, now := ⟨0#i64⟩, expiry := core.num.I64.MAX,
+      table.Table.prepare_routes portRoom routeRoom
+        { ports, routes, index := order.RouteIndex.EMPTY, now := ⟨0#i64⟩, expiry := core.num.I64.MAX,
           has_net := false, waiting := 0#usize,
-          limit := lim0, identification := 0#u16 } = ok made.table ∧
+          limit := lim0, identification := 0#u16 } = ok t1 ∧
+      table.Table.find_expiry portRoom routeRoom t1 = ok made.table ∧
       queue.Queue.new slotRoom slots = ok made.queue := by
   unfold router.Router.new at h
   obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h
@@ -442,7 +444,8 @@ private theorem router_new_fields {Ports Routes Slots R D : Type} {MTU : Usize}
           unfold fictionet_stack.time.Instant.from_micros; rfl
         rw [hinst, bind_ok] at h6
         obtain ⟨lim0, hlim0, h6'⟩ := Library.bind_ok_inv h6
-        obtain ⟨t', ht', h7⟩ := Library.bind_ok_inv h6'
+        obtain ⟨t1, ht1, h6''⟩ := Library.bind_ok_inv h6'
+        obtain ⟨t', ht', h7⟩ := Library.bind_ok_inv h6''
         obtain ⟨q, hq, h8⟩ := Library.bind_ok_inv h7
         have hmade := core.result.Result.Ok.inj (Library.ok_inj h8)
         subst hmade
@@ -451,7 +454,7 @@ private theorem router_new_fields {Ports Routes Slots R D : Type} {MTU : Usize}
           have h2' : (Slice.len sSlots).val = sSlots.length := by simp [Slice.len]
           have h3' : (2#usize : Usize).val = 2 := rfl
           omega
-        exact ⟨rfl, rfl, rfl, sSlots, lim0, hSlots, hlen2, hlim0, ht', hq⟩
+        exact ⟨rfl, rfl, rfl, sSlots, lim0, t1, hSlots, hlen2, hlim0, ht1, ht', hq⟩
 
 /-- `MadeSo.new`: a successfully constructed `router.Router` satisfies `CoreViewRel`
 against `View.start ports routes program`. -/
@@ -474,16 +477,19 @@ theorem new_init {Ports Routes Slots R D : Type} {MTU : Usize}
     (hrun : router.Router.new portRoom routeRoom slotRoom rule (recording driver)
       held listed program slots = ok (.Ok made)) :
     CoreViewRel portsIn routesIn slotsIn OwnRel made (View.start ports routes program) := by
-  obtain ⟨hrule, hlent, hrb, sSlots, lim0, hSlotsAll, hlen2, hlim0, hfe, hqnew⟩ :=
+  obtain ⟨hrule, hlent, hrb, sSlots, lim0, t1, hSlotsAll, hlen2, hlim0, hprep, hfe, hqnew⟩ :=
     router_new_fields portRoom routeRoom slotRoom rule (recording driver) held listed program slots hrun
   obtain ⟨lim1, hlim1, hlimInv⟩ := Messages.limitInv_new
   obtain rfl := Library.ok_inj (hlim0.symm.trans hlim1)
   let t0 : table.Table Ports Routes :=
-    { ports := held, routes := listed, now := ⟨0#i64⟩, expiry := core.num.I64.MAX,
+    { ports := held, routes := listed, index := order.RouteIndex.EMPTY, now := ⟨0#i64⟩, expiry := core.num.I64.MAX,
       has_net := false, waiting := 0#usize,
       limit := lim0, identification := 0#u16 }
-  obtain ⟨first, hfe0, hmin, _⟩ := Ways.find_expiry_exact portRoom hRoutes t0
-  have htEq : made.table = { t0 with expiry := first } := Library.ok_inj (hfe.symm.trans hfe0)
+  obtain ⟨t1', ht1', hp1, hnow1, _, _, _, hlim1', hid1, hidx1⟩ :=
+    RouterProofs.Routes.table_prepare_routes_spec portRoom hRoutes t0
+  obtain rfl := Library.ok_inj (hprep.symm.trans ht1')
+  obtain ⟨first, hfe0, hmin, _⟩ := Ways.find_expiry_exact portRoom hRoutes t1
+  have htEq : made.table = { t1 with expiry := first } := Library.ok_inj (hfe.symm.trans hfe0)
   obtain ⟨sSlots0, hSlots0, hsSlotsVal⟩ := hSlots.all slots
   obtain rfl := Library.ok_inj (hSlotsAll.symm.trans hSlots0)
   have hlen2' : 2 ≤ (slotsIn slots).length := by
@@ -492,14 +498,14 @@ theorem new_init {Ports Routes Slots R D : Type} {MTU : Usize}
   obtain ⟨q0, free, hqnew0, _, hqrel0⟩ := queueViewRel_new hSlots slots hlen2'
   have hqEq : made.queue = q0 := Library.ok_inj (hqnew.symm.trans hqnew0)
   exact
-    { ports_rel := by rw [htEq]; exact portsMade_corePortsRel hlink hmade
-      routes_eq := by rw [htEq]; exact hsame
-      now_eq := by rw [htEq]; rfl
+    { ports_rel := by rw [htEq]; dsimp only; rw [hp1]; exact portsMade_corePortsRel hlink hmade
+      routes_eq := by rw [htEq]; dsimp only; rw [← hsame]; exact hidx1
+      now_eq := by rw [htEq]; exact hnow1
       expiry_le := fun r hr e he hinf => by
-        rw [htEq]; exact hmin r (hsame.symm ▸ hr) e he hinf
+        rw [htEq]; exact hmin r ((hidx1.mem_iff r).mpr (hsame.symm ▸ hr)) e he (by rw [hnow1]; exact hinf)
       rule_eq := hrule
-      id_eq := by rw [htEq]; rfl
-      host_limit := by rw [htEq]; exact hlimInv
+      id_eq := by rw [htEq]; dsimp only; rw [hid1]; rfl
+      host_limit := by rw [htEq]; dsimp only; rw [hlim1']; exact hlimInv
       at_hand_lt := by rw [hqEq]; exact hqrel0.valid.at_hand_lt
       queue_rel := ⟨[], free, (fun _ => False), by rw [hqEq, hrb]; exact hqrel0⟩
       written_rel := hlent }
@@ -567,7 +573,7 @@ private theorem drop_for_rel_exact (s : router.Router Ports Routes Slots R)
     rw [slotAtKept_of_lt hi2, slotAtKept_of_lt hi0]
     exact slotKept_of_metaEq (hmeta i hi2 hi0 hne)
   have htail : ∀ t0, Table.PortsOnlyMeta (portsIn s.table.ports) (portsIn t0.ports) →
-      t0.routes = s.table.routes → t0.now = s.table.now → t0.expiry = s.table.expiry →
+      t0.routes = s.table.routes → t0.index = s.table.index → t0.now = s.table.now → t0.expiry = s.table.expiry →
       t0.has_net = s.table.has_net → t0.limit = s.table.limit → t0.identification = s.table.identification →
       router.Router.drop_packet portRoom routeRoom slotRoom rule dev { s with table := t0 } place = ok (next', s') →
       RouterDropFrame portsIn slotsIn s s' ∧
@@ -576,14 +582,15 @@ private theorem drop_for_rel_exact (s : router.Router Ports Routes Slots R)
       WalkCursor (slotsIn s'.queue.slots) pre suf next' ∧
       heldOfChain (slotsIn s'.queue.slots) silents pre = heldOfChain (slotsIn s.queue.slots) silents pre ∧
       heldOfChain (slotsIn s'.queue.slots) silents suf = heldOfChain (slotsIn s.queue.slots) silents suf := by
-    intro t0 hpm0 hrt0 hnow0 hexp0 hnet0 hlim0 hid0 hdp
+    intro t0 hpm0 hrt0 hidx0 hnow0 hexp0 hnet0 hlim0 hid0 hdp
     obtain ⟨t1, hgoes, hpm1, hrt1, hnow1, hexp1, hnet1, hlim1, hid1⟩ :=
       Table.one_goes_frame hPorts routeRoom t0 ((slotsIn s.queue.slots)[place.at.val]'hat).origin
         (fun ps p => let ⟨n, hn, _⟩ := Effect.Interface.waiting_ok ps p; ⟨n, hn⟩)
         (fun ps p => interface_at_mut_frame ps p)
+    have hidx1 := Effect.Router.table_one_goes_index hgoes
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hdp.symm.trans (Effect.Router.drop_packet_ok
       portRoom routeRoom slotRoom rule dev { s with table := t0 } place hslot hgoes hrem hgb))
-    exact ⟨⟨portsOnlyMeta_trans hpm0 hpm1, hrt1.trans hrt0, hnow1.trans hnow0,
+    exact ⟨⟨portsOnlyMeta_trans hpm0 hpm1, hrt1.trans hrt0, hidx1.trans hidx0, hnow1.trans hnow0,
       hexp1.trans hexp0, hnet1.trans hnet0, hlim1.trans hlim0, hid1.trans hid0,
       rfl, rfl, rfl, hah2, hlen2, fun h1 h0 => by
         simpa only [hah2] using hmeta s.queue.at_hand.val (by simpa only [hah2] using h1) h0
@@ -592,13 +599,13 @@ private theorem drop_for_rel_exact (s : router.Router Ports Routes Slots R)
   cases hmade : ((slotsIn s.queue.slots)[place.at.val]'hat).held.is_made with
   | true =>
     simp only [hmade, ↓reduceIte, bind_ok] at hrun
-    exact htail s.table (Table.portsOnlyMeta_refl _) rfl rfl rfl rfl rfl rfl hrun
+    exact htail s.table (Table.portsOnlyMeta_refl _) rfl rfl rfl rfl rfl rfl rfl hrun
   | false =>
     simp only [hmade, Bool.false_eq_true, ↓reduceIte] at hrun
     obtain ⟨t0, hcnt, hpm0, hrt0, hnow0, hexp0, hnet0, _, hlim0, hid0⟩ :=
       Table.count_frame hPorts routeRoom s.table ((slotsIn s.queue.slots)[place.at.val]'hat).origin end_
         (fun ps p => interface_at_mut_frame ps p)
-    rw [hcnt, bind_ok] at hrun; exact htail t0 hpm0 hrt0 hnow0 hexp0 hnet0 hlim0 hid0 hrun
+    rw [hcnt, bind_ok] at hrun; exact htail t0 hpm0 hrt0 (Effect.Router.table_count_index hcnt) hnow0 hexp0 hnet0 hlim0 hid0 hrun
 
 private theorem empty_loop_rel :
     ∀ (k : Nat) (next : Option queue.Place) (s after : router.Router Ports Routes Slots R)

@@ -112,30 +112,29 @@ theorem table_stop_bounded {Ports Routes D : Type}
           refine Bounded.bind_sub (Counted.table.Stop.at.bounded seen.destination)
             (fun _ _ _ => Bounded.pure_le _ _) (by omega)
 
-/-- `Table::way` step bound. -/
-theorem table_way_bounded {Ports Routes D : Type}
+/-- Parametric `Table::way` step bound given any bound `Kroute` on `Table::route_for`. -/
+theorem table_way_bounded_with {Ports Routes D : Type}
     {portRoom : room.Room Ports (interface.Port D)}
     {portsIn : Ports → List (interface.Port D)}
     (hPorts : Keeps portRoom portsIn)
-    {routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route)}
-    {routesIn : Routes → List (Usize × fictionet_net.iface.types.Route)}
-    (hRoutes : Keeps routeRoom routesIn)
+    (routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route))
     (t : table.Table Ports Routes) (from_ : rules.Origin) (is_made : Bool)
-    (to_ : fictionet_core.addresses.Address) {U O B N : Nat}
+    (to_ : fictionet_core.addresses.Address) {U O B N Kroute : Nat}
     (hUni : ∀ a, Bounded (Counted.kinds.is_unicast a) U)
     (hOwns : ∀ (s : Slice (interface.Port D)), s.length = (portsIn t.ports).length →
       ∀ f a, Bounded (Counted.interface.owns s f a) O)
     (hBcast : ∀ (s : Slice (interface.Port D)) p, Bounded (Counted.interface.broadcasts s p to_) B)
-    (hNet : ∀ (s : Slice (interface.Port D)) p, Bounded (Counted.interface.network_of s p to_) N) :
+    (hNet : ∀ (s : Slice (interface.Port D)) p, Bounded (Counted.interface.network_of s p to_) N)
+    (hRoute : Bounded (Counted.table.Table.route_for portRoom routeRoom t to_) Kroute) :
     Bounded (Counted.table.Table.way portRoom routeRoom t from_ is_made to_)
-      (16 + Counted.kinds.is_link_local.cost + Counted.kinds.is_v4.cost +
+      (14 + Counted.kinds.is_link_local.cost + Counted.kinds.is_v4.cost +
         2 * Counted.kinds.is_group.cost +
         Counted.kinds.is_group_of_link.cost + U +
         Counted.table.out_of.cost +
         fictionet_core.Counted.addresses.Cidr.impl.address.cost +
         fictionet_core.Counted.addresses.Cidr.impl.length.cost +
         2 * O +
-        (routesIn t.routes).length * routeForRoundCost +
+        Kroute +
         (portsIn t.ports).length * (1 + B) +
         (portsIn t.ports).length * (1 + N)) := by
   obtain ⟨ports, hall, _, hlen, _⟩ := Room.all_spec hPorts t.ports
@@ -153,7 +152,7 @@ theorem table_way_bounded {Ports Routes D : Type}
   cases b1 with
   | true =>
     simp only [↓reduceIte]
-    refine Bounded.bind_sub (table_route_for_bounded portRoom hRoutes t to_)
+    refine Bounded.bind_sub hRoute
       (fun o _ _ => ?_) (by omega)
     cases o with
     | none => exact Bounded.pure_le _ _
@@ -199,7 +198,7 @@ theorem table_way_bounded {Ports Routes D : Type}
               exact Bounded.pure_le _ _
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte]
-          refine Bounded.bind_sub (table_route_for_bounded portRoom hRoutes t to_)
+          refine Bounded.bind_sub hRoute
             (fun route _ _ => ?_) (by omega)
           refine Bounded.bind_sub (table_broadcast_port_bounded hPorts routeRoom t to_ hBcast)
             (fun o _ _ => ?_) (by omega)
@@ -280,6 +279,35 @@ theorem table_way_bounded {Ports Routes D : Type}
                 | Host => exact Bounded.pure_le _ _
                 | Port port1 =>
                   by_cases h : port1 = network <;> simp only [h, ↓reduceIte] <;> exact Bounded.pure_le _ _
+
+/-- Unconditional `Table::way` step bound using `table_route_for_bounded`. -/
+theorem table_way_bounded {Ports Routes D : Type}
+    {portRoom : room.Room Ports (interface.Port D)}
+    {portsIn : Ports → List (interface.Port D)}
+    (hPorts : Keeps portRoom portsIn)
+    {routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route)}
+    {routesIn : Routes → List (Usize × fictionet_net.iface.types.Route)}
+    (hRoutes : Keeps routeRoom routesIn)
+    (t : table.Table Ports Routes) (from_ : rules.Origin) (is_made : Bool)
+    (to_ : fictionet_core.addresses.Address) {U O B N : Nat}
+    (hUni : ∀ a, Bounded (Counted.kinds.is_unicast a) U)
+    (hOwns : ∀ (s : Slice (interface.Port D)), s.length = (portsIn t.ports).length →
+      ∀ f a, Bounded (Counted.interface.owns s f a) O)
+    (hBcast : ∀ (s : Slice (interface.Port D)) p, Bounded (Counted.interface.broadcasts s p to_) B)
+    (hNet : ∀ (s : Slice (interface.Port D)) p, Bounded (Counted.interface.network_of s p to_) N) :
+    Bounded (Counted.table.Table.way portRoom routeRoom t from_ is_made to_)
+      (14 + Counted.kinds.is_link_local.cost + Counted.kinds.is_v4.cost +
+        2 * Counted.kinds.is_group.cost +
+        Counted.kinds.is_group_of_link.cost + U +
+        Counted.table.out_of.cost +
+        fictionet_core.Counted.addresses.Cidr.impl.address.cost +
+        fictionet_core.Counted.addresses.Cidr.impl.length.cost +
+        2 * O +
+        (routeForBaseCost + (routesIn t.routes).length * routeForRoundCost) +
+        (portsIn t.ports).length * (1 + B) +
+        (portsIn t.ports).length * (1 + N)) :=
+  table_way_bounded_with hPorts routeRoom t from_ is_made to_ hUni hOwns hBcast hNet
+    (table_route_for_bounded portRoom hRoutes t to_)
 
 /-- `Table::still_finds` step bound. -/
 theorem table_still_finds_bounded {Ports Routes D : Type}

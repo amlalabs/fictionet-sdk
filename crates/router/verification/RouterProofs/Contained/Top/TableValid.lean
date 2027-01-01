@@ -462,7 +462,7 @@ private theorem drop_changed_loop_ready_lim (hRoutes : Keeps routeRoom routesIn)
       (steps : Usize) (v : View R) (pre suf free : List Nat) (silents : Nat → Prop),
       suf.length = k → steps.val + suf.length < (slotsIn s.queue.slots).length →
       CorePortsRel PollOwnRel (portsIn s.table.ports) v.ports →
-      routesIn s.table.routes = v.routes → s.table.now = v.now →
+      RouterProofs.Routes.RoutesIndexed v.routes (routesIn s.table.routes) s.table.index → s.table.now = v.now →
       QueueViewRel slotsIn s.queue s.read_by_net (pre ++ suf) free silents v.held →
       WalkCursor (slotsIn s.queue.slots) pre suf next →
       (∀ kp ∈ heldOfChain (slotsIn s.queue.slots) silents pre, ∀ stop found hop gone asked,
@@ -532,7 +532,7 @@ private theorem drop_changed_loop_ready_lim (hRoutes : Keeps routeRoom routesIn)
           ih next2 s2 after steps1 { v with held := held1 } pre suf' _ silents
             (by simpa only [List.length_cons, Nat.succ.injEq] using hk)
             (by rw [hf1.slots_len]; simp only [List.length_cons] at hbound; omega)
-            (corePortsRel_of_onlyMeta hpRel hf1.ports_meta) ((congrArg routesIn hf1.routes).trans hrt)
+            (corePortsRel_of_onlyMeta hpRel hf1.ports_meta) (hf1.routes ▸ hf1.index ▸ hrt)
             (hf1.now.trans hnow) hr1 hw1
             (fun kp hkp stop found hop gone asked hst => by
               rw [hpre_eq] at hkp; exact pollWay_congr (v1 := v) (v2 := { v with held := held1 }) rfl rfl (fun _ _ => rfl)
@@ -547,7 +547,7 @@ of `v.held`, and establishes `PollWaitingReady` when `.Host` packets already hav
 theorem drop_changed_ready_lim (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom slotsIn)
     {s after : router.Router Ports Routes Slots R} {v : View R} {waiting free : List Nat} {silents : Nat → Prop}
     (hpRel : CorePortsRel PollOwnRel (portsIn s.table.ports) v.ports)
-    (hrt : routesIn s.table.routes = v.routes) (hnow : s.table.now = v.now)
+    (hrt : RouterProofs.Routes.RoutesIndexed v.routes (routesIn s.table.routes) s.table.index) (hnow : s.table.now = v.now)
     (hr : QueueViewRel slotsIn s.queue s.read_by_net waiting free silents v.held)
     (hgone : ∀ k ∈ v.held, ∀ stop found gone asked, k.stage = .waits stop found .Host gone asked → gone = 0)
     (hrun : router.Router.drop_changed portRoom routeRoom slotRoom rule (recording driver) s = ok after) :
@@ -606,8 +606,8 @@ theorem advance_poll_preserves (hRoutes : Keeps routeRoom routesIn) (hSlots : Ke
     rw [view_at_held] at hsub
     exact ⟨held', hsub, hf.ports_meta, hlimEq, hf.limit,
       ⟨by rw [view_at_ports]; exact corePortsRel_of_onlyMeta hrel.ports_rel hf.ports_meta,
-       by rw [hf.routes, view_at_routes]; exact hrel.routes_eq, hf.now,
-       fun r hr e he hinf => by rw [hf.expiry]; rw [view_at_routes] at hr; exact hmin r (hrel.routes_eq.symm ▸ hr) e he hinf,
+       by rw [hf.routes, hf.index, view_at_routes]; exact hrel.routes_eq, hf.now,
+       fun r hr e he hinf => by rw [hf.expiry]; rw [view_at_routes] at hr; exact hmin r ((hrel.routes_eq.mem_iff r).mpr hr) e he hinf,
        by rw [hf.rule, view_at_rule]; exact hrel.rule_eq,
        by rw [hf.identification, show (v.at now).numbered = v.numbered by unfold View.at; split <;> rfl]; exact hrel.id_eq,
        by rw [hf.limit, view_at_told]; exact hrel.host_limit, hr'.valid.at_hand_lt, ⟨waiting', free', silents, hr'⟩,
@@ -766,12 +766,12 @@ inductive ReportGhostOutcome {Ports Routes D R : Type}
 /-- Frame equalities preserved by `table.Table.report`. -/
 def TableReportFrame {Ports Routes D : Type} (portsIn : Ports → List (interface.Port D)) (t t' : table.Table Ports Routes) : Prop :=
   Table.PortsOnlyMeta (portsIn t.ports) (portsIn t'.ports) ∧ t'.routes = t.routes ∧ t'.now = t.now ∧
-  t'.expiry = t.expiry ∧ t'.has_net = t.has_net ∧ t'.waiting = t.waiting
+  t'.expiry = t.expiry ∧ t'.has_net = t.has_net ∧ t'.waiting = t.waiting ∧ t'.index = t.index
 /-- Table-level invariants required by `table_report_ghost_*_spec`. -/
 structure TableReportInv {Ports Routes D R : Type} (portsIn : Ports → List (interface.Port D))
     (routesIn : Routes → List RouteBy) (t : table.Table Ports Routes) (v : View R) : Prop where
   ports_rel : Ways.PortsAddrsRel (portsIn t.ports) v
-  routes_eq : routesIn t.routes = v.routes
+  routes_eq : RouterProofs.Routes.RoutesIndexed v.routes (routesIn t.routes) t.index
   now_eq : t.now = v.now
   link_mtu : Ways.LinkMtuSpec (portsIn t.ports) v
   limits : Ways.TableLimitsInv (portsIn t.ports) t.limit v.now v.told
@@ -826,7 +826,7 @@ private theorem table_report_ghost_core (hPorts : Keeps portRoom portsIn) (hRout
     ∃ (res : Option Usize) (t' : table.Table Ports Routes) (out' : Array U8 1280#usize),
       table.Table.report portRoom routeRoom t from_ seen report most out = ok (res, t', out') ∧
       TableReportFrame portsIn t t' ∧ ReportGhostOutcome portsIn t t' v k most res out' P := by
-  have hrefl : TableReportFrame portsIn t t := ⟨Table.portsOnlyMeta_refl _, rfl, rfl, rfl, rfl, rfl⟩
+  have hrefl : TableReportFrame portsIn t t := ⟨Table.portsOnlyMeta_refl _, rfl, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨bm, hbm⟩ := Table.may_be_told_ok hPorts routeRoom t seen
     (let ⟨b, hb, _⟩ := Library.ok_of_spec (Effect.Header.may_be_told_spec kindsPredTotal seen hs.valid); ⟨b, hb⟩)
     (fun s p a => Effect.Interface.broadcasts_ok Effect.Interface.kindsTotal s p a)
@@ -853,7 +853,7 @@ private theorem table_report_ghost_core (hPorts : Keeps portRoom portsIn) (hRout
         obtain ⟨bt, t1, hmt, hmeta, hrt, hnw, hex, hhn, hwt, hid1, hlim_stay, hlim_adv⟩ :=
           Ways.table_may_tell_spec (routeRoom := routeRoom) hPorts t hinv.now_eq hinv.limits from_
         obtain ⟨hhost_false, hhost_true⟩ := may_tell_host_limit hPorts hinv.now_eq hinv.host_limit hinv.limits.1.2 hmt
-        have hfr1 : TableReportFrame portsIn t t1 := ⟨hmeta, hrt, hnw, hex, hhn, hwt⟩
+        have hfr1 : TableReportFrame portsIn t t1 := ⟨hmeta, hrt, hnw, hex, hhn, hwt, Effect.Router.table_may_tell_index hmt⟩
         dsimp only; rw [hmtu, bind_ok, hmt, bind_ok, uncurry_apply_pair]
         cases bt with
         | false => exact ⟨none, t1, out, rfl, hfr1, .unchanged rfl hid1 (hhost_false rfl) hlim_stay⟩

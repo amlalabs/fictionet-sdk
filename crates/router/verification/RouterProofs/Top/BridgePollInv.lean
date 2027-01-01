@@ -415,6 +415,7 @@ theorem uncountedTotality_pollReachInv
       held listed program slots hR hP hS
       (Table.are_sound_ok sR (Slice.len sP) Effect.Kinds.same_family_ok
         Effect.Kinds.is_unicast_ok Effect.Kinds.is_group_ok)
+      (fun t => by obtain ⟨t', ht', _⟩ := RouterProofs.Routes.table_prepare_routes_spec portRoom hRoutes t; exact ⟨t', ht'⟩)
       (fun t => by obtain ⟨f, hf⟩ := Table.find_expiry_spec portRoom hRoutes t; exact ⟨_, hf⟩)
       (fun h2 => by obtain ⟨q, _, hq, _, _⟩ := Queue.new_spec hSlots slots (by simpa [Slice.length, hSval] using h2); exact ⟨q, hq⟩)
   setPort := fun s p port hs => by
@@ -496,7 +497,8 @@ theorem uncountedTotality_pollReachInv
     obtain ⟨sP, hP, _⟩ := hPorts.all s.table.ports
     refine Effect.Router.set_routes_ok portRoom routeRoom slotRoom rule (recording driver) s listed hR hP
       (Table.are_sound_ok sR (Slice.len sP) Effect.Kinds.same_family_ok Effect.Kinds.is_unicast_ok Effect.Kinds.is_group_ok)
-      (by obtain ⟨f, hf⟩ := Table.find_expiry_spec portRoom hRoutes { s.table with routes := listed }; exact ⟨_, hf⟩)
+      (by obtain ⟨t', ht', _⟩ := RouterProofs.Routes.table_prepare_routes_spec portRoom hRoutes { s.table with routes := listed }; exact ⟨t', ht'⟩)
+      (fun t => by obtain ⟨f, hf⟩ := Table.find_expiry_spec portRoom hRoutes t; exact ⟨_, hf⟩)
       (fun t => by
         obtain ⟨s1, hdc, _⟩ := drop_changed_qinv driver portRoom routeRoom slotRoom portsIn routesIn
           slotsIn slots rule hPorts hRoutes hSlots (s := { s with table := t })

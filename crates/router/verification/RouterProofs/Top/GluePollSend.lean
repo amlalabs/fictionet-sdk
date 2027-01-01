@@ -46,12 +46,13 @@ private theorem glue_send_made_false_anyV4
     (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom slotsIn)
     {s : router.Router Ports Routes Slots R} {len : Nat} {b0 : U8}
     {w fr : List Nat} (hv : Queue.Valid slotsIn s.queue s.read_by_net w fr)
+    (hidx : Work.IndexBitsLe (routesIn s.table.routes).length s.table.index)
     (hslen : (slotsIn s.queue.slots).length = (slotsIn slots).length)
     (hmeta : AtHandMeta slotRoom s len b0) (hv4 : b0.val / 16 = 4)
     (hpos : 0 < len) (hmtu : len ≤ MTU.val) (hmax : len ≤ 65575) :
     Bounded (Counted.router.Router.send_made portRoom routeRoom slotRoom rule (recording driver) s false)
-      (32600 + 2 * len + 40 * (slotsIn slots).length +
-        488 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length) := by
+      (32670 + 2 * len + 40 * (slotsIn slots).length +
+        488 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length) := by
   have hfix : 1 + Counted.queue.Queue.at_hand_mut.cost ≤ 20 := by cost_norm; omega
   unfold Bounded
   intro res ctot htot
@@ -82,7 +83,8 @@ private theorem glue_send_made_false_anyV4
   obtain ⟨⟨f, sJ⟩, cJ, cG, hJ, hG, rfl⟩ := _root_.Counted.run_bind_inv_explicit h2
   obtain ⟨htJ, _, _, hslenJ, hvJ, _, _, hcJ⟩ :=
     glue_judge_made_anyV4_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn rule
-      hPorts hRoutes hSlots hv1 hmeta1 hv4 hpos hmtu hmax hJ
+      hPorts hRoutes hSlots (s := { s with queue := back { sl with time := s.table.now } })
+      hv1 hidx hmeta1 hv4 hpos hmtu hmax hJ
   dsimp only at htJ hcJ
   cases f with
   | Answer _ | Tell _ _ | Drop _ => have hcG := (pollRunPureInv hG).2; omega
@@ -200,14 +202,14 @@ private theorem glue_pass_false_v4 (hPorts : Keeps portRoom portsIn) (hRoutes : 
     (hpos : 0 < sl0.len.val) (hlen0 : sl0.len.val ≤ MTU.val) (hmax0 : sl0.len.val ≤ 65575)
     (hv4 : sl0.octets.val[0]!.val / 16 = 4)
     (htot : (Counted.router.Router.pass portRoom routeRoom slotRoom rule (recording driver) s false).run = ok (sEnd, ctot)) :
-    ctot ≤ 128 * (slotsIn slots).length + 4096 * n.ports + 96 * n.routes + 60 * MTU.val + 115000 := by
+    ctot ≤ 128 * (slotsIn slots).length + 4096 * n.ports + 126 * n.routes + 60 * MTU.val + 115000 := by
   have hfixP : 1 + Counted.queue.Queue.impl.at_hand.cost + Counted.queue.Queue.at_hand_mut.cost +
       Counted.memory.Slot.octets_mut.cost + Counted.table.Table.count.cost + 1 + 1 ≤ 60 := by
     cost_norm; omega
   have haeFix : Counted.options.quad.cost + Counted.message.outgoing.cost + 350 ≤ 380 := by
     cost_norm; omega
   have hP : (portsIn s.table.ports).length ≤ n.ports := hsz.1
-  have hR : (routesIn s.table.routes).length ≤ n.routes := hsz.2
+  have hR : (routesIn s.table.routes).length ≤ n.routes := hsz.2.1
   unfold Counted.router.Router.pass at htot
   obtain ⟨_, c0, c1, h0, h1, rfl⟩ := _root_.Counted.run_bind_inv_explicit htot
   have hc0 := pollRunTickInv h0
@@ -222,7 +224,7 @@ private theorem glue_pass_false_v4 (hPorts : Keeps portRoom portsIn) (hRoutes : 
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hJnat.symm.trans hJ0))
   obtain ⟨ht1, _, _, hslen1, hv1, _, hmeta1, hp20, _, hcJ⟩ :=
     glue_judge_v4_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn rule
-      hPorts hRoutes hSlots hv0 hmeta0 hv4 hpos hlen0 hmax0 hJ
+      hPorts hRoutes hSlots hv0 hsz.2.2 hmeta0 hv4 hpos hlen0 hmax0 hJ
   cases f with
   | Drop e =>
     obtain ⟨_, c4, c5, h4, h5, rfl⟩ := _root_.Counted.run_bind_inv_explicit hRem
@@ -237,10 +239,12 @@ private theorem glue_pass_false_v4 (hPorts : Keeps portRoom portsIn) (hRoutes : 
     obtain rfl := Library.ok_inj (ht1Nat.symm.trans hcnt')
     have ht1P : (portsIn t1.ports).length = (portsIn s.table.ports).length := hinvT1.ports_len
     have ht1R : t1.routes = s.table.routes := hinvT1.routes_eq
+    have ht1Idx : Work.IndexBitsLe (routesIn t1.routes).length t1.index := by
+      rw [ht1R, Effect.Router.table_count_index ht1Nat, ht1]; exact hsz.2.2
     obtain ⟨⟨told, s2, out⟩, c6, c7, h6, h7, rfl⟩ := _root_.Counted.run_bind_inv_explicit h5
-    obtain ⟨_, _, _, hinv2, hfb2, hc6⟩ :=
+    obtain ⟨_, _, _, hidx2, hinv2, hfb2, hc6⟩ :=
       glue_report_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-        hPorts hRoutes hinvT1.reach hmeta1 hpos hlen0 h6
+        hPorts hRoutes hinvT1.reach ht1Idx hmeta1 hpos hlen0 h6
     simp only [hv4, ↓reduceIte, ht1P, ht1R] at hc6
     cases told with
     | none => have hc7 := (pollRunPureInv h7).2; dsimp only at hcJ; omega
@@ -250,8 +254,10 @@ private theorem glue_pass_false_v4 (hPorts : Keeps portRoom portsIn) (hRoutes : 
       obtain ⟨hrMtu, hr4, _⟩ := hfb2 rlen rfl
       obtain ⟨h28, h576, hb69⟩ := hr4 hv4
       obtain ⟨ho1l, ho1b0⟩ := glue_array1280_index_range_to_meta out rlen oct1 hidx (by omega)
+      have hs2Idx : Work.IndexBitsLe (routesIn s2.table.routes).length s2.table.index := by
+        rw [hinv2.routes_eq, hidx2]; exact ht1Idx
       have hc9 := (glue_pass_made_false_work driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-        hPorts hRoutes hSlots hinv2.reach.base (by omega) (by omega) (by omega)
+        hPorts hRoutes hSlots hinv2.reach.base hs2Idx (by omega) (by omega) (by omega)
         (Or.inl (ho1b0.trans hb69))).run_le h9
       simp only [ho1b0.trans hb69, ↓reduceIte, hinv2.ports_len, hinv2.routes_eq, ht1P, ht1R] at hc9
       dsimp only at hcJ; omega
@@ -294,14 +300,20 @@ private theorem glue_pass_false_v4 (hPorts : Keeps portRoom portsIn) (hRoutes : 
       rw [hget]; exact ⟨by rw [hobl, hsl1L], hobb0⟩
     have hlen2 : (slotsIn (back1 (obk1 oct2)).slots).length = (slotsIn slots).length := by
       rw [hset1, List.length_set, hslen1]; exact hs.base.slots_len
-    have hc11 : c11 ≤ 32600 + 28 * sl0.len.val + 40 * (slotsIn slots).length +
-        488 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length := by
+    have hc11 : c11 ≤ 32670 + 28 * sl0.len.val + 40 * (slotsIn slots).length +
+        488 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length := by
+      have hs1Idx : Work.IndexBitsLe (routesIn s1.table.routes).length s1.table.index := by
+        rw [ht1]; exact hsz.2.2
       by_cases ho2v4 : oct2.val[0]!.val / 16 = 4
       · have h1 := (glue_send_made_false_anyV4 driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-          hPorts hRoutes hSlots hv2 hlen2 hmeta2 ho2v4 hpos hlen0 hmax0).run_le h11
+          hPorts hRoutes hSlots
+          (s := { s1 with table := { s1.table with identification := id }, queue := back1 (obk1 oct2) })
+          hv2 hs1Idx hlen2 hmeta2 ho2v4 hpos hlen0 hmax0).run_le h11
         dsimp only at h1; rw [ht1] at h1; omega
       · have h1 := (glue_send_made_false_work driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-          hPorts hRoutes hSlots hv2 hlen2 hmeta2 hpos hlen0 hmax0 (Or.inr ho2v4)).run_le h11
+          hPorts hRoutes hSlots
+          (s := { s1 with table := { s1.table with identification := id }, queue := back1 (obk1 oct2) })
+          hv2 hs1Idx hlen2 hmeta2 hpos hlen0 hmax0 (Or.inr ho2v4)).run_le h11
         have hne69 : oct2.val[0]! ≠ 69#u8 := fun h => ho2v4 (by rw [h]; decide)
         simp only [hne69, ↓reduceIte, ht1] at h1; omega
     dsimp only at hcJ; omega
@@ -334,9 +346,9 @@ private theorem glue_pass_false_v4 (hPorts : Keeps portRoom portsIn) (hRoutes : 
       obtain ⟨_, t0, t1, ht0, ht1', rfl⟩ := _root_.Counted.run_bind_inv_explicit h5
       have hct0 := pollRunTickInv ht0
       obtain ⟨⟨told, s2, out⟩, t2, t3, ht2, ht3, rfl⟩ := _root_.Counted.run_bind_inv_explicit ht1'
-      obtain ⟨hq2, hl2, _, hinv2, hfb2, hct2⟩ :=
+      obtain ⟨hq2, hl2, _, hidx2, hinv2, hfb2, hct2⟩ :=
         glue_report_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-          hPorts hRoutes hinv1.reach hmeta1 hpos hlen0 ht2
+          hPorts hRoutes hinv1.reach (by rw [ht1]; exact hsz.2.2) hmeta1 hpos hlen0 ht2
       simp only [hv4, ↓reduceIte, ht1] at hct2
       rw [ht1] at hinv2
       obtain ⟨s3, t4, t5, ht4, ht5, rfl⟩ := _root_.Counted.run_bind_inv_explicit ht3
@@ -369,8 +381,10 @@ private theorem glue_pass_false_v4 (hPorts : Keeps portRoom portsIn) (hRoutes : 
         obtain ⟨hrMtu, hr4, _⟩ := hfb2 rlen rfl
         obtain ⟨h28, h576, hb69⟩ := hr4 hv4
         obtain ⟨ho1l, ho1b0⟩ := glue_array1280_index_range_to_meta out rlen oct1 hidx (by omega)
+        have hs3Idx : Work.IndexBitsLe (routesIn s3.table.routes).length s3.table.index := by
+          rw [hinv3.routes_eq, Effect.Router.leave_index hlt4, hidx2, ht1]; exact hsz.2.2
         have hc7 := (glue_pass_made_false_work driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-          hPorts hRoutes hSlots hinv3.reach.base (by omega) (by omega) (by omega)
+          hPorts hRoutes hSlots hinv3.reach.base hs3Idx (by omega) (by omega) (by omega)
           (Or.inl (ho1b0.trans hb69))).run_le ht7
         simp only [ho1b0.trans hb69, ↓reduceIte, hinv3.ports_len, hinv3.routes_eq] at hc7
         dsimp only at hcJ
@@ -388,14 +402,14 @@ private theorem glue_pass_false_non4 (hPorts : Keeps portRoom portsIn) (hRoutes 
     (hpos : 0 < sl0.len.val) (hlen0 : sl0.len.val ≤ MTU.val) (hmax0 : sl0.len.val ≤ 65575)
     (hv4 : sl0.octets.val[0]!.val / 16 ≠ 4)
     (htot : (Counted.router.Router.pass portRoom routeRoom slotRoom rule (recording driver) s false).run = ok (sEnd, ctot)) :
-    ctot ≤ 128 * (slotsIn slots).length + 4096 * n.ports + 96 * n.routes + 60 * MTU.val + 115000 := by
+    ctot ≤ 128 * (slotsIn slots).length + 4096 * n.ports + 126 * n.routes + 60 * MTU.val + 115000 := by
   have hfixP : 1 + Counted.queue.Queue.impl.at_hand.cost + Counted.queue.Queue.at_hand_mut.cost +
       Counted.memory.Slot.octets_mut.cost + Counted.table.Table.count.cost + 1 + 1 ≤ 60 := by
     cost_norm; omega
   have haeFix : Counted.options.quad.cost + Counted.message.outgoing.cost + 350 ≤ 380 := by
     cost_norm; omega
   have hP : (portsIn s.table.ports).length ≤ n.ports := hsz.1
-  have hR : (routesIn s.table.routes).length ≤ n.routes := hsz.2
+  have hR : (routesIn s.table.routes).length ≤ n.routes := hsz.2.1
   unfold Counted.router.Router.pass at htot
   obtain ⟨_, c0, c1, h0, h1, rfl⟩ := _root_.Counted.run_bind_inv_explicit htot
   have hc0 := pollRunTickInv h0
@@ -410,7 +424,7 @@ private theorem glue_pass_false_non4 (hPorts : Keeps portRoom portsIn) (hRoutes 
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (hJnat.symm.trans hJ0))
   obtain ⟨ht1, _, _, hslen1, hv1, _, hmeta1, hp20, hansFam1, hcJ⟩ :=
     glue_judge_non4_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn rule
-      hPorts hRoutes hSlots hv0 hmeta0 hv4 hpos hlen0 hmax0 hJ
+      hPorts hRoutes hSlots hv0 hsz.2.2 hmeta0 hv4 hpos hlen0 hmax0 hJ
   cases f with
   | Drop e =>
     obtain ⟨_, c4, c5, h4, h5, rfl⟩ := _root_.Counted.run_bind_inv_explicit hRem
@@ -425,13 +439,15 @@ private theorem glue_pass_false_non4 (hPorts : Keeps portRoom portsIn) (hRoutes 
     obtain rfl := Library.ok_inj (ht1Nat.symm.trans hcnt')
     have ht1P : (portsIn t1.ports).length = (portsIn s.table.ports).length := hinvT1.ports_len
     have ht1R : t1.routes = s.table.routes := hinvT1.routes_eq
+    have ht1Idx : Work.IndexBitsLe (routesIn t1.routes).length t1.index := by
+      rw [ht1R, Effect.Router.table_count_index ht1Nat, ht1]; exact hsz.2.2
     obtain ⟨⟨told, s2, out⟩, c6, c7, h6, h7, rfl⟩ := _root_.Counted.run_bind_inv_explicit h5
-    obtain ⟨_, _, _, hinv2, hfb2, hc6⟩ :=
+    obtain ⟨_, _, _, hidx2, hinv2, hfb2, hc6⟩ :=
       glue_report_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-        hPorts hRoutes hinvT1.reach hmeta1 hpos hlen0 h6
+        hPorts hRoutes hinvT1.reach ht1Idx hmeta1 hpos hlen0 h6
     simp only [hv4, ↓reduceIte, ht1P, ht1R] at hc6
-    have hc6' : c6 ≤ 6730 + 32 * sl0.len.val + 2549 * (portsIn s.table.ports).length +
-        32 * (routesIn s.table.routes).length := by
+    have hc6' : c6 ≤ 8058 + 32 * sl0.len.val + 2549 * (portsIn s.table.ports).length +
+        42 * (routesIn s.table.routes).length := by
       cases rep with
       | Redirect _ => dsimp only at hc6; split at hc6 <;> omega
       | _ => dsimp only at hc6; omega
@@ -445,8 +461,10 @@ private theorem glue_pass_false_non4 (hPorts : Keeps portRoom portsIn) (hRoutes 
       obtain ⟨ho1l, ho1b0⟩ := glue_array1280_index_range_to_meta out rlen oct1 hidx (by omega)
       have hne4' : oct1.val[0]!.val / 16 ≠ 4 := by rw [ho1b0]; omega
       have hne69' : oct1.val[0]! ≠ 69#u8 := fun h => hne4' (by rw [h]; decide)
+      have hs2Idx : Work.IndexBitsLe (routesIn s2.table.routes).length s2.table.index := by
+        rw [hinv2.routes_eq, hidx2]; exact ht1Idx
       have hc9 := (glue_pass_made_false_work driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-        hPorts hRoutes hSlots hinv2.reach.base (by omega) (by omega) (by omega)
+        hPorts hRoutes hSlots hinv2.reach.base hs2Idx (by omega) (by omega) (by omega)
         (Or.inr hne4')).run_le h9
       simp only [hne69', ↓reduceIte, hinv2.ports_len, hinv2.routes_eq, ht1P, ht1R] at hc9
       dsimp only at hcJ; omega
@@ -492,7 +510,7 @@ private theorem glue_pass_false_non4 (hPorts : Keeps portRoom portsIn) (hRoutes 
     have hlen2 : (slotsIn (back1 (obk1 oct2)).slots).length = (slotsIn slots).length := by
       rw [hset1, List.length_set, hslen1]; exact hs.base.slots_len
     have hc11 := (glue_send_made_false_work driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-      hPorts hRoutes hSlots hv2 hlen2 hmeta2 hpos hlen0 hmax0 (Or.inr hne4_2)).run_le h11
+      hPorts hRoutes hSlots hv2 (by rw [ht1]; exact hsz.2.2) hlen2 hmeta2 hpos hlen0 hmax0 (Or.inr hne4_2)).run_le h11
     simp only [hne69_2, ↓reduceIte, ht1] at hc11
     dsimp only at hcJ; omega
   | Pass held =>
@@ -512,9 +530,9 @@ private theorem glue_pass_false_non4 (hPorts : Keeps portRoom portsIn) (hRoutes 
       obtain ⟨_, t0, t1, ht0, ht1', rfl⟩ := _root_.Counted.run_bind_inv_explicit h5
       have hct0 := pollRunTickInv ht0
       obtain ⟨⟨told, s2, out⟩, t2, t3, ht2, ht3, rfl⟩ := _root_.Counted.run_bind_inv_explicit ht1'
-      obtain ⟨hq2, hl2, _, hinv2, hfb2, hct2⟩ :=
+      obtain ⟨hq2, hl2, _, hidx2, hinv2, hfb2, hct2⟩ :=
         glue_report_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-          hPorts hRoutes hinv1.reach hmeta1 hpos hlen0 ht2
+          hPorts hRoutes hinv1.reach (by rw [ht1]; exact hsz.2.2) hmeta1 hpos hlen0 ht2
       simp only [hv4, ↓reduceIte, show ∃ b6, better.address = .V6 b6 from ⟨b6, hb6eq⟩, ht1] at hct2
       rw [ht1] at hinv2
       obtain ⟨s3, t4, t5, ht4, ht5, rfl⟩ := _root_.Counted.run_bind_inv_explicit ht3
@@ -549,8 +567,10 @@ private theorem glue_pass_false_non4 (hPorts : Keeps portRoom portsIn) (hRoutes 
         obtain ⟨ho1l, ho1b0⟩ := glue_array1280_index_range_to_meta out rlen oct1 hidx (by omega)
         have hne4' : oct1.val[0]!.val / 16 ≠ 4 := by rw [ho1b0]; omega
         have hne69' : oct1.val[0]! ≠ 69#u8 := fun h => hne4' (by rw [h]; decide)
+        have hs3Idx : Work.IndexBitsLe (routesIn s3.table.routes).length s3.table.index := by
+          rw [hinv3.routes_eq, Effect.Router.leave_index hlt4, hidx2, ht1]; exact hsz.2.2
         have hc7 := (glue_pass_made_false_work driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-          hPorts hRoutes hSlots hinv3.reach.base (by omega) (by omega) (by omega)
+          hPorts hRoutes hSlots hinv3.reach.base hs3Idx (by omega) (by omega) (by omega)
           (Or.inr hne4')).run_le ht7
         simp only [hne69', ↓reduceIte, hinv3.ports_len, hinv3.routes_eq] at hc7
         dsimp only at hcJ
@@ -563,7 +583,7 @@ private theorem glue_pass_false_zero (hSlots : Keeps slotRoom slotsIn)
     (hv0 : Queue.Valid slotsIn s.queue s.read_by_net w0 fr0)
     (hzero : ((slotsIn s.queue.slots)[s.queue.at_hand.val]'hv0.at_hand_lt).len.val = 0)
     (htot : (Counted.router.Router.pass portRoom routeRoom slotRoom rule (recording driver) s false).run = ok (sEnd, ctot)) :
-    ctot ≤ 128 * (slotsIn slots).length + 4096 * n.ports + 96 * n.routes + 60 * MTU.val + 115000 := by
+    ctot ≤ 128 * (slotsIn slots).length + 4096 * n.ports + 126 * n.routes + 60 * MTU.val + 115000 := by
   have hfixZ : 10 + 3 * Counted.queue.Queue.impl.at_hand.cost + Counted.memory.Slot.impl.octets.cost +
       Counted.table.Table.count.cost + Counted.router.refused.cost ≤ 100 := by
     cost_norm; omega
@@ -755,7 +775,7 @@ theorem glue_pass_false_work
       sl.len.val ≤ MTU.val ∧ sl.len.val ≤ 65575)
     (hsz : RouterSizedInv portsIn routesIn n s) :
     Bounded (Counted.router.Router.pass portRoom routeRoom slotRoom rule (recording driver) s false)
-      (128 * (slotsIn slots).length + 4096 * n.ports + 96 * n.routes + 60 * MTU.val + 115000) := by
+      (128 * (slotsIn slots).length + 4096 * n.ports + 126 * n.routes + 60 * MTU.val + 115000) := by
   unfold Bounded
   intro sEnd ctot htot
   obtain ⟨w0, fr0, hv0, _⟩ := hs.base.queue_valid

@@ -275,7 +275,7 @@ private theorem poll_of_dropFrame {Ports Routes Slots R D : Type} {MTU : Usize}
     {s after : router.Router Ports Routes Slots R} {v0 : View R} {waiting' free' : List Nat} {silents : Nat → Prop} {held' : List Kept}
     (hf : RouterDropFrame portsIn slotsIn s after) (hlimEq : PortsLimitEq (portsIn s.table.ports) (portsIn after.table.ports))
     (hports : CorePortsRel PollOwnRel (portsIn s.table.ports) v0.ports) (hlinks : Link.PortsLinkRel LinkInv (fun u => u.link) (portsIn s.table.ports) v0)
-    (hroutes : routesIn s.table.routes = v0.routes) (hnow : s.table.now = v0.now)
+    (hroutes : RouterProofs.Routes.RoutesIndexed v0.routes (routesIn s.table.routes) s.table.index) (hnow : s.table.now = v0.now)
     (hexp : ∀ r ∈ v0.routes, ∀ e : Instant, r.2.expires_at = some e → inForce v0.now r = true → s.table.expiry.val ≤ e.micros.val)
     (hrule : s.rule = v0.rule) (hid : s.table.identification.val = v0.numbered % 65536)
     (hlim : IpLayerQueue.LimitInv s.table.limit (Messages.pastTimes .Host v0.told))
@@ -285,7 +285,7 @@ private theorem poll_of_dropFrame {Ports Routes Slots R D : Type} {MTU : Usize}
     (hpl : PollPortLimits (portsIn s.table.ports) s.table.limit v0.now v0.told) (hready : PollWaitingReady { v0 with held := held' })
     (hbase : PollSlotsBaseReady { v0 with held := held' }) :
     PollStateRel portsIn routesIn slotsIn LinkInv after { v0 with held := held' } :=
-  ⟨⟨corePortsRel_of_onlyMeta hports hf.ports_meta, by rw [hf.routes]; exact hroutes, hf.now.trans hnow,
+  ⟨⟨corePortsRel_of_onlyMeta hports hf.ports_meta, by rw [hf.routes, hf.index]; exact hroutes, hf.now.trans hnow,
     by rw [hf.expiry]; exact hexp, hf.rule.trans hrule, by rw [hf.identification]; exact hid,
     hf.limit.symm ▸ hlim, hqrel'.valid.at_hand_lt, ⟨waiting', free', silents, hqrel'⟩,
     writtenRel_transfer hah0 hqrel'.valid.at_hand_lt hf.is_lent (hf.at_hand_slot hqrel'.valid.at_hand_lt hah0) hwr⟩,
@@ -387,9 +387,11 @@ private theorem router_new_ports_limit {Ports Routes Slots R D : Type} {MTU : Us
       | false => simp only [Bool.false_eq_true, ↓reduceIte] at h6; cases Library.ok_inj h6
       | true =>
         simp only [↓reduceIte] at h6; obtain ⟨inst0, _, h7⟩ := Library.bind_ok_inv h6; obtain ⟨lim0, hlim0, h8⟩ := Library.bind_ok_inv h7
-        obtain ⟨t', ht', h9⟩ := Library.bind_ok_inv h8; obtain ⟨_, _, h10⟩ := Library.bind_ok_inv h9; obtain rfl := core.result.Result.Ok.inj (Library.ok_inj h10)
-        obtain ⟨_, hfe0, _, _⟩ := Ways.find_expiry_exact portRoom hRoutes { ports, routes, now := inst0, expiry := core.num.I64.MAX, has_net := false, waiting := 0#usize, limit := lim0, identification := 0#u16 }
-        rw [Library.ok_inj (ht'.symm.trans hfe0)]; unfold fictionet_layer_ip.icmp.Limit.new at hlim0; obtain rfl := Library.ok_inj hlim0; exact ⟨rfl, rfl⟩
+        obtain ⟨t1, ht1, h9⟩ := Library.bind_ok_inv h8; obtain ⟨t', ht', h10⟩ := Library.bind_ok_inv h9; obtain ⟨_, _, h11⟩ := Library.bind_ok_inv h10; obtain rfl := core.result.Result.Ok.inj (Library.ok_inj h11)
+        obtain ⟨t1', ht1', hp1, _, _, _, _, hlim1', _, _⟩ := RouterProofs.Routes.table_prepare_routes_spec portRoom hRoutes { ports, routes, index := order.RouteIndex.EMPTY, now := inst0, expiry := core.num.I64.MAX, has_net := false, waiting := 0#usize, limit := lim0, identification := 0#u16 }
+        obtain rfl := Library.ok_inj (ht1.symm.trans ht1')
+        obtain ⟨_, hfe0, _, _⟩ := Ways.find_expiry_exact portRoom hRoutes t1
+        rw [Library.ok_inj (ht'.symm.trans hfe0)]; dsimp only; rw [hp1, hlim1']; unfold fictionet_layer_ip.icmp.Limit.new at hlim0; obtain rfl := Library.ok_inj hlim0; exact ⟨rfl, rfl⟩
 
 private theorem portsMade_init_aux {D R : Type} {driver : fictionet_stack.device.Device D} {LinkInv : RouterLinkInv}
     (hcfg : PortConfigContract driver LinkInv) {v : View R} (hfresh : ∀ j, Link.PortFresh j v)
@@ -551,7 +553,7 @@ private theorem advance_pollStateRel (ctx : CallCtx driver portRoom routeRoom sl
         (fun k hk stop found gone asked hst => by rw [view_at_held] at hk; exact (hrel.waiting_ready k hk stop found .Host gone asked hst).1 rfl) hdrop
     exact ⟨hf.read_by_net, held', by rw [view_at_held] at hsub; exact hsub, moves_drop_sublist rule (v.at now) hsub,
       poll_of_dropFrame ctx.hc hf hlimEq (by rw [view_at_ports]; exact hrel.core.ports_rel) hlinks_at (by rw [view_at_routes]; exact hrel.core.routes_eq) rfl
-        (fun r hr e he hinf => by rw [view_at_routes] at hr; exact hmin r (hrel.core.routes_eq.symm ▸ hr) e he hinf)
+        (fun r hr e he hinf => by rw [view_at_routes] at hr; exact hmin r ((hrel.core.routes_eq.mem_iff r).mpr hr) e he hinf)
         (by rw [view_at_rule]; exact hrel.core.rule_eq) (by rw [hnum_at]; exact hrel.core.id_eq) (by rw [view_at_told]; exact hrel.core.host_limit)
         hrel.core.at_hand_lt (by rw [hwr_at]; exact hrel.core.written_rel) hr' hsub hnodup_at hnn_at hv4u_at hpl_at hready'
         (pollSlotsBaseReady_of_sublist_way (v1 := v) (v2 := { v.at now with held := held' }) (view_at_ports v now).symm (by rw [view_at_held] at hsub; exact hsub)
@@ -602,19 +604,21 @@ private theorem setRoutes_pollStateRel (ctx : CallCtx driver portRoom routeRoom 
     ∃ v', Allows rule v (.setRoutes (routesIn listed) : Call D R) (.of (wasTaken result) steps) v' ∧ PollStateRel portsIn routesIn slotsIn LinkInv after v' := by
   have hrun : router.Router.set_routes portRoom routeRoom slotRoom rule (recording driver) s listed = ok (result, after) :=
     (Counted.router.Router.set_routes.erase portRoom routeRoom slotRoom rule (recording driver) s listed (result, after)).mpr ⟨steps, hcalled (recording driver)⟩
-  rcases Effect.Router.set_routes_post portRoom routeRoom slotRoom rule (recording driver) s listed hrun with ⟨_, rfl, rfl⟩ | ⟨rfl, _, hfe, hdrop⟩
+  rcases Effect.Router.set_routes_post portRoom routeRoom slotRoom rule (recording driver) s listed hrun with ⟨_, rfl, rfl⟩ | ⟨rfl, t0, t, hprep, hfe, hdrop⟩
   · exact ⟨v, allows_untaken rule v (.setRoutes (routesIn listed) : Call D R) (.of false steps) rfl (fun _ => rfl) rfl, hrel⟩
-  · obtain ⟨first, hfe0, hmin, _⟩ := Ways.find_expiry_exact portRoom ctx.hRoutes { s.table with routes := listed }
+  · obtain ⟨t0', ht0', hp0, hnow0, _, _, _, hlim0, hid0, hidx0⟩ := RouterProofs.Routes.table_prepare_routes_spec portRoom ctx.hRoutes { s.table with routes := listed }
+    obtain rfl := Library.ok_inj (hprep.symm.trans ht0')
+    obtain ⟨first, hfe0, hmin, _⟩ := Ways.find_expiry_exact portRoom ctx.hRoutes t0
     obtain rfl := Library.ok_inj (hfe.symm.trans hfe0); let v0 : View R := { v with routes := routesIn listed }
     obtain ⟨_, _, _, hqrel⟩ := hrel.core.queue_rel
     obtain ⟨hf, hlimEq, _, _, held', hr', hsub, hready'⟩ :=
       drop_changed_ready_lim portRoom routeRoom slotRoom ctx.hPorts rule driver ctx.hRoutes ctx.hSlots
-        (s := { s with table := { s.table with routes := listed, expiry := first } }) (v := v0) hrel.core.ports_rel rfl hrel.core.now_eq hqrel
+        (s := { s with table := { t0 with expiry := first } }) (v := v0) (by dsimp only; rw [hp0]; exact hrel.core.ports_rel) hidx0 (hnow0.trans hrel.core.now_eq) hqrel
         (fun k hk stop found gone asked hst => (hrel.waiting_ready k hk stop found .Host gone asked hst).1 rfl) hdrop
     exact ⟨{ v0 with held := held' }, allows_of_moves_no_send rule rfl (fun _ => rfl) rfl (moves_drop_sublist rule v0 hsub) trivial,
-      poll_of_dropFrame ctx.hc hf hlimEq hrel.core.ports_rel (Link.portsLinkRel_of_frame ctx.hc hrel.links (fun p => Link.portViewEq_with_routes p v (routesIn listed)))
-        rfl hrel.core.now_eq (fun r hr e he hinf => hmin r hr e he (hrel.core.now_eq.symm ▸ hinf)) hrel.core.rule_eq hrel.core.id_eq hrel.core.host_limit
-        hrel.core.at_hand_lt hrel.core.written_rel hr' hsub hrel.lookups_nodup hrel.now_nonneg hrel.ports_v4_unicast hrel.port_limits hready'
+      poll_of_dropFrame ctx.hc hf hlimEq (by dsimp only; rw [hp0]; exact hrel.core.ports_rel) (by dsimp only; rw [hp0]; exact Link.portsLinkRel_of_frame ctx.hc hrel.links (fun p => Link.portViewEq_with_routes p v (routesIn listed)))
+        hidx0 (hnow0.trans hrel.core.now_eq) (fun r hr e he hinf => hmin r ((hidx0.mem_iff r).mpr hr) e he (by simpa only [hnow0, hrel.core.now_eq] using hinf)) hrel.core.rule_eq (by dsimp only; rw [hid0]; exact hrel.core.id_eq) (by dsimp only; rw [hlim0]; exact hrel.core.host_limit)
+        hrel.core.at_hand_lt hrel.core.written_rel hr' hsub hrel.lookups_nodup hrel.now_nonneg hrel.ports_v4_unicast (by dsimp only; rw [hp0, hlim0]; exact hrel.port_limits) hready'
         (pollSlotsBaseReady_of_sublist_way (v1 := v) (v2 := { v0 with held := held' }) rfl hsub
           (fun k hk stop found hop gone asked hst => (hready' k hk stop found hop gone asked hst).2) hrel.slots_base_ready)⟩
 
@@ -676,10 +680,10 @@ private theorem setPort_pollStateRel (ctx : CallCtx driver portRoom routeRoom sl
       · rw [ite_eq_right hj]; rw [hne' j.val (fun hv => hj (UScalar.eq_of_val_eq hv))] at hu; exact hpl1.2 j used hu
     obtain ⟨hf2, hlimEq2, _, _, held2, hqrel2, hsub2, hready2⟩ :=
       drop_changed_ready_lim portRoom routeRoom slotRoom ctx.hPorts rule driver ctx.hRoutes ctx.hSlots
-        (s := { self1 with table := { self1.table with ports := ports' } }) (v := v0) hports0 (by rw [hf1.routes]; exact hrel.core.routes_eq)
+        (s := { self1 with table := { self1.table with ports := ports' } }) (v := v0) hports0 (by rw [hf1.routes, hf1.index]; exact hrel.core.routes_eq)
         (hf1.now.trans hrel.core.now_eq) hqrel1 (fun k hk stop found gone asked hst => (hrel.waiting_ready k (List.mem_filter.mp hk).1 stop found .Host gone asked hst).1 rfl) hdrop
     exact ⟨{ v0 with held := held2 }, allows_of_moves_no_send rule rfl (fun _ => rfl) rfl (moves_drop_sublist rule v0 hsub2) trivial,
-      poll_of_dropFrame ctx.hc hf2 hlimEq2 hports0 hlinks0 (by rw [hf1.routes]; exact hrel.core.routes_eq) (hf1.now.trans hrel.core.now_eq)
+      poll_of_dropFrame ctx.hc hf2 hlimEq2 hports0 hlinks0 (by rw [hf1.routes, hf1.index]; exact hrel.core.routes_eq) (hf1.now.trans hrel.core.now_eq)
         (by rw [hf1.expiry]; exact hrel.core.expiry_le) (hf1.rule.trans hrel.core.rule_eq) (by rw [hf1.identification]; exact hrel.core.id_eq)
         (by dsimp only [v0, View.set, View.without]; rw [hf1.limit, pastTimes_host_filter_not_port p v.told]; exact hrel.core.host_limit)
         hqrel1.valid.at_hand_lt (writtenRel_transfer hrel.core.at_hand_lt hqrel1.valid.at_hand_lt hf1.is_lent (hf1.at_hand_slot hqrel1.valid.at_hand_lt hrel.core.at_hand_lt) hrel.core.written_rel)
@@ -886,7 +890,7 @@ private theorem receive_pollStateRel (ctx : CallCtx driver portRoom routeRoom sl
     obtain rfl := Library.ok_inj (hgoes.symm.trans hgoes0); have hsub3 : held3.Sublist v2.held := by rw [hsplit]; exact List.Sublist.append_left (List.sublist_cons_self _ _) _
     exact ⟨{ v2 with held := held3 }, allows_of_moves (sent := [.handed k.octets]) rule rfl (fun _ => rfl) (by change [octs.val] = [k.octets]; rw [hk_oct])
         (moves_trans rule hmv2 (by simpa only [List.append_nil] using moves_of_packet rule hsplit (Step.hands (hgone0_imp rfl ▸ hk_stage) hway))) trivial,
-      ⟨⟨corePortsRel_of_onlyMeta hrel2.core.ports_rel hpm, by rw [hrt]; exact hrel2.core.routes_eq, hnow.trans hrel2.core.now_eq, by rw [hexp]; exact hrel2.core.expiry_le, hrel2.core.rule_eq,
+      ⟨⟨corePortsRel_of_onlyMeta hrel2.core.ports_rel hpm, by rw [hrt, Effect.Router.table_one_goes_index hgoes]; exact hrel2.core.routes_eq, hnow.trans hrel2.core.now_eq, by rw [hexp]; exact hrel2.core.expiry_le, hrel2.core.rule_eq,
         by rw [hid]; exact hrel2.core.id_eq, hlim.symm ▸ hrel2.core.host_limit, hqrel3.valid.at_hand_lt, ⟨pre ++ suf, free2, silents2, hqrel3⟩,
         writtenRel_transfer hrel2.core.at_hand_lt hqrel3.valid.at_hand_lt rfl (by have hm := hmeta0 s2.queue.at_hand.val (by rw [← hah0]; exact hqrel3.valid.at_hand_lt) hrel2.core.at_hand_lt; simpa only [hah0] using hm) hrel2.core.written_rel⟩,
        Link.portsLinkRel_of_onlyMeta (fun _ _ h => h) (Link.portsLinkRel_of_frame ctx.hc hrel2.links (fun p => Link.portViewEq_with_held_sublist p v2 hsub3)) hpm,

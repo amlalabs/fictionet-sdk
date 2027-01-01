@@ -2,6 +2,7 @@ import RouterAcceptance
 import RouterAcceptance.Given
 import RouterProofs.Top.BridgePlaces
 import RouterProofs.Effect.Router.Basic
+import RouterProofs.Effect.Routes.Sort
 import RouterProofs.Effect.Queue.New
 import RouterProofs.Effect.Table.FindExpiry
 import FictionetRouter.Groups.router_Router_new
@@ -67,7 +68,8 @@ abbrev witnessRouter : Router (Option (Slice U8)) Unit :=
 
 /-- All five premises of `router_answers` met simultaneously on the witness router. -/
 theorem witness_answers :
-    Answers witnessRouter (stepsOf slots.val.length 1500) (roundsOf slots.val.length) :=
+    Answers witnessRouter (stepsOf slots.val.length 1500)
+      (routeStepsOf slots.val.length 1500) (roundsOf slots.val.length) :=
   RouterAccept.router_answers slots
     (wire_works facts) no_rule_replies
     (array_keeps (Port (Recorded (Option (Slice U8)))) 1#usize)
@@ -248,18 +250,19 @@ private theorem router_new_ok_of {Ports Routes Slots R D : Type} {MTU : Usize}
     (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
     (ports : Ports) (routes : Routes) (program : R) (slots : Slots)
     {sRoutes : Slice RouteBy} {sPorts : Slice (interface.Port D)} {sSlots : Slice (memory.Slot MTU)}
-    {t' : table.Table Ports Routes} {q : queue.Queue Slots}
+    {t1 t' : table.Table Ports Routes} {q : queue.Queue Slots}
     (hRoutes : routeRoom.all routes = ok sRoutes)
     (hPorts : portRoom.all ports = ok sPorts)
     (hsound : table.are_sound sRoutes (Slice.len sPorts) = ok (.Ok ()))
     (hSlots : slotRoom.all slots = ok sSlots)
     (hnlt : ¬ Slice.len sSlots < 2#usize)
     (hfit : router.all_fit sPorts MTU = ok true)
-    (hfind : table.Table.find_expiry portRoom routeRoom
-      { ports, routes, now := { micros := 0#i64 }, expiry := core.num.I64.MAX,
-        has_net := false, waiting := 0#usize,
+    (hprep : table.Table.prepare_routes portRoom routeRoom
+      { ports, routes, index := order.RouteIndex.EMPTY, now := { micros := 0#i64 },
+        expiry := core.num.I64.MAX, has_net := false, waiting := 0#usize,
         limit := { tokens := fictionet_layer_ip.icmp.BURST, last := 0#u64 },
-        identification := 0#u16 } = ok t')
+        identification := 0#u16 } = ok t1)
+    (hfind : table.Table.find_expiry portRoom routeRoom t1 = ok t')
     (hqnew : queue.Queue.new slotRoom slots = ok q) :
     router.Router.new portRoom routeRoom slotRoom rule dev ports routes program slots =
       ok (.Ok { table := t', queue := q, rule := program, is_lent := false, read_by_net := none }) := by
@@ -268,15 +271,15 @@ private theorem router_new_ok_of {Ports Routes Slots R D : Type} {MTU : Usize}
     core.result.Result.Insts.CoreOpsTry.branch, hSlots]
   rw [ite_eq_right hnlt]
   simp only [hfit, Std.bind_ok, ↓reduceIte, fictionet_stack.time.Instant.from_micros,
-    fictionet_layer_ip.icmp.Limit.new, hfind, hqnew]
+    fictionet_layer_ip.icmp.Limit.new, hprep, hfind, hqnew]
 
 /-- Non-empty construction witness: `Router::new` returns `some router` for one
 port (`10.0.0.1/24`), one route (`10.0.1.0/24` via `10.0.0.2`), and two
-1500-octet packet slots, within the `stepsOf` bound. -/
+1500-octet packet slots, within the `routeStepsOf` bound. -/
 theorem witness_makes_some :
     ports.length = 1 ∧ routes.length = 1 ∧ slots.val.length = 2 ∧
       ∃ router steps, witnessRouter.Made ports routes () (some router) steps ∧
-        steps ≤ stepsOf slots.val.length 1500 ⟨1, 1, 1⟩ := by
+        steps ≤ routeStepsOf slots.val.length 1500 ⟨1, 1, 1⟩ := by
   let pRoom := Array.Insts.Fictionet_routerRoomRoom (Port (Recorded (Option (Slice U8)))) 1#usize
   let rRoom := alloc.vec.Vec.Insts.Fictionet_routerRoomRoom RouteBy
   let sRoom := Array.Insts.Fictionet_routerRoomRoom (memory.Slot 1500#usize) 2#usize
@@ -308,25 +311,24 @@ theorem witness_makes_some :
     intro p hp u hu; rw [hsPorts_eq, List.mem_singleton] at hp; subst hp
     rw [hused] at hu; obtain rfl := Option.some.inj hu; rw [hmtu])
   rw [hbfit] at hfit
-  obtain ⟨first, hfind⟩ := RouterProofs.Table.find_expiry_spec
-    (Array.Insts.Fictionet_routerRoomRoom (Port (Recorded (Option (Slice U8)))) 1#usize) (vec_keeps RouteBy)
-    { ports := held, routes := listed, now := { micros := 0#i64 }, expiry := core.num.I64.MAX,
-      has_net := false, waiting := 0#usize,
+  obtain ⟨t1, hprep, _⟩ := RouterProofs.Routes.table_prepare_routes_spec pRoom (vec_keeps RouteBy)
+    { ports := held, routes := listed, index := order.RouteIndex.EMPTY, now := { micros := 0#i64 },
+      expiry := core.num.I64.MAX, has_net := false, waiting := 0#usize,
       limit := ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩, identification := 0#u16 }
+  obtain ⟨first, hfind⟩ := RouterProofs.Table.find_expiry_spec
+    (Array.Insts.Fictionet_routerRoomRoom (Port (Recorded (Option (Slice U8)))) 1#usize) (vec_keeps RouteBy) t1
   obtain ⟨q, _, hqnew, _, _⟩ :=
     RouterProofs.Queue.new_spec (array_keeps (memory.Slot 1500#usize) 2#usize) slots
       (by rw [slots.property]; decide)
   let t0 : table.Table (Std.Array (Port (Recorded (Option (Slice U8)))) 1#usize) (alloc.vec.Vec RouteBy) :=
-    { ports := held, routes := listed, now := { micros := 0#i64 }, expiry := first,
-      has_net := false, waiting := 0#usize,
-      limit := ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩, identification := 0#u16 }
+    { t1 with expiry := first }
   let r0 : witnessRouter.State :=
     { table := t0, queue := q, rule := (), is_lent := false, read_by_net := none }
   have hrnew : router.Router.new pRoom rRoom sRoom Tuple.Insts.Fictionet_routerRulesRule
       (recording (wire facts)) held listed () slots = ok (.Ok r0) :=
     router_new_ok_of pRoom rRoom sRoom Tuple.Insts.Fictionet_routerRulesRule
       (recording (wire facts)) held listed () slots
-      hsRoutes hsPorts hsound hsSlots hslots_nlt hfit hfind hqnew
+      hsRoutes hsPorts hsound hsSlots hslots_nlt hfit hprep hfind hqnew
   obtain ⟨taken, hmade⟩ := made_of_new (routesIn := (·.val)) (portsIn := (·.val)) hpms hrnew
   rw [hlisted_val] at hmade
   exact ⟨rfl, rfl, slots.property, r0, taken, hmade,
@@ -344,7 +346,7 @@ theorem witness_call_and_poll :
       seen1.steps ≤ stepsOf slots.val.length 1500 ⟨1, 1, 1⟩ ∧
       witnessRouter.Can after1 (.setRoutes routes) ∧
       witnessRouter.Does after1 (.setRoutes routes) seen2 after2 ∧
-      seen2.steps ≤ stepsOf slots.val.length 1500 ⟨1, 1, 1⟩ ∧
+      seen2.steps ≤ routeStepsOf slots.val.length 1500 ⟨1, 1, 1⟩ ∧
       witnessRouter.PollAt after2 ⟨0#i64⟩ at2 took2 ∧
       took2 ≤ stepsOf slots.val.length 1500 ⟨1, 1, 1⟩ ∧
       witnessRouter.Can after2 (.poll ⟨0#i64⟩) ∧

@@ -1,5 +1,6 @@
 import RouterProofs.Top.BridgeTable
 import RouterProofs.Top.BridgeSimple
+import RouterProofs.Effect.Router.IndexFrame
 
 /-! # Top-level invariant bridge for non-poll, non-send router calls
 
@@ -329,20 +330,23 @@ theorem made_new_rinv
     | Ok _ =>
       obtain rfl := Option.some.inj ho
       have hnat := new_of_built hset hcalled
-      obtain ⟨_, hlent, hread, _, sPorts, sSlots, q, t0, _, hP, hS, hlen2, hfitMtu,
-        ht0p, ht0r, hfe, hqnew, hmq⟩ :=
+      obtain ⟨_, hlent, hread, _, sPorts, sSlots, q, t0, t1, _, hP, hS, hlen2, hfitMtu,
+        ht0p, ht0r, hprep, hfe, hqnew, hmq⟩ :=
         Effect.Router.new_post portRoom routeRoom slotRoom rule (recording driver)
           held listed program slots hnat
       obtain ⟨_, hP0, hP0v⟩ := hPorts.all held; obtain rfl := Library.ok_inj (hP.symm.trans hP0)
       obtain ⟨_, hS0, hS0v⟩ := hSlots.all slots; obtain rfl := Library.ok_inj (hS.symm.trans hS0)
-      have hfr := Table.find_expiry_frame portRoom hRoutes t0 made.table hfe
-      have hmp : made.table.ports = held := hfr.1.trans ht0p
-      have hmr : made.table.routes = listed := hfr.2.1.trans ht0r
+      obtain ⟨t1', ht1', hp1, _, _, _, _, _, _, hidx1⟩ := RouterProofs.Routes.table_prepare_routes_spec portRoom hRoutes t0
+      obtain rfl := Library.ok_inj (hprep.symm.trans ht1')
+      have hfr := Table.find_expiry_frame portRoom hRoutes t1 made.table hfe
+      have hmp : made.table.ports = held := hfr.1.trans (hp1.trans ht0p)
+      have hmr_len : (routesIn made.table.routes).length = routes.length := by
+        rw [hfr.2.1, hidx1.stableSorted.length_eq, ht0r, hroutes]
       obtain ⟨q1, free, hq1, hq1len, hv1⟩ :=
         Queue.new_spec hSlots slots (by simpa only [Slice.length, hS0v] using hlen2)
       obtain rfl : q = q1 := Library.ok_inj (hqnew.symm.trans hq1)
       have hlinkAll := portsMade_link_inv hcall0 hpm
-      refine ⟨by rw [hmp]; exact portsMade_length hpm, by rw [hmr, hroutes],
+      refine ⟨by rw [hmp]; exact portsMade_length hpm, hmr_len,
         by rw [hmq]; exact hq1len, fun p hp used hused => by
           rw [hmp] at hp; exact ⟨hfitMtu p (by rw [hP0v]; exact hp) used hused, hlinkAll p hp used hused⟩,
         ⟨[], free, by rw [hmq, hread]; exact hv1,
@@ -440,12 +444,14 @@ theorem set_routes_rinv
       ((routesIn after.table.routes).length = numRoutes ∨
        (routesIn after.table.routes).length = (routesIn listed).length) := by
   rcases Effect.Router.set_routes_post portRoom routeRoom slotRoom rule (recording driver) s listed h with
-    ⟨_, _, rfl⟩ | ⟨_, t, hfe, hdc⟩
+    ⟨_, _, rfl⟩ | ⟨_, t0, t, hprep, hfe, hdc⟩
   · exact ⟨hs.routes_len.symm ▸ hs, Or.inl hs.routes_len⟩
-  · have hfr := Table.find_expiry_frame portRoom hRoutes { s.table with routes := listed } t hfe
+  · obtain ⟨t0', ht0', hp0, _, _, _, _, _, _, hidx0⟩ := RouterProofs.Routes.table_prepare_routes_spec portRoom hRoutes { s.table with routes := listed }
+    obtain rfl := Library.ok_inj (hprep.symm.trans ht0')
+    have hfr := Table.find_expiry_frame portRoom hRoutes t0 t hfe
     have htInv : RStateInv portsIn routesIn slotsIn slots numPorts (routesIn listed).length { s with table := t } :=
-      ⟨by rw [hfr.1]; exact hs.ports_len, by rw [hfr.2.1], hs.slots_len,
-       by rw [hfr.1]; exact hs.ports_inv, hs.queue_valid⟩
+      ⟨by rw [hfr.1, hp0]; exact hs.ports_len, by rw [hfr.2.1, hidx0.stableSorted.length_eq], hs.slots_len,
+       by rw [hfr.1, hp0]; exact hs.ports_inv, hs.queue_valid⟩
     have hafter := (drop_changed_rinv hPorts hRoutes hSlots htInv hdc).1
     exact ⟨hafter.routes_len.symm ▸ hafter, Or.inr hafter.routes_len⟩
 
@@ -692,9 +698,9 @@ private theorem doesSo_non_poll_send
   | deviceMut hc =>
     rename_i _ dev _ _ _
     let n0 : Sizes := ⟨(portsIn s.table.ports).length, (routesIn s.table.routes).length, 0⟩
-    have hr := RouterInv.preserves_deviceMut (device := dev)
+    have hr := RouterInv.preserves_deviceMut (device := dev) (n := n0)
       driver portRoom routeRoom slotRoom portsIn routesIn slotsIn rule
-      hPorts (toRouterInv portsIn routesIn slotsIn slots hs (n := n0) ⟨Nat.le_refl _, Nat.le_refl _⟩)
+      hPorts ⟨rfl, Nat.le_refl _, Nat.le_refl _, hs.slots_len, hs.ports_inv, hs.queue_valid⟩
       (fun sl _ _ hok next => by
         obtain ⟨_, _, hok0, _, hrest0⟩ := Effect.Interface.at_mut_ok sl _
         rw [(Library.ok_pair_inj (hok.symm.trans hok0)).2, (hrest0 next).2.1]
@@ -765,17 +771,100 @@ theorem reachableInv_of_poll_send
         (fun _ h => by rw [hc] at h; cases h) (fun h => by rw [hc] at h; cases h)).1
   madeSized hmade hsmall := by
     have hr := made_new_rinv hPorts hRoutes hSlots (hcall 0#u64) hmade
-    exact ⟨hr.ports_len ▸ hsmall.1, hr.routes_len ▸ hsmall.2.1⟩
-  doesSized := fun {_ call _ _ _} hb hs hdoes hwin => by
+    refine ⟨hr.ports_len ▸ hsmall.1, hr.routes_len ▸ hsmall.2.1, ?_⟩
+    generalize ho : (some _ : Option (router.Router Ports Routes Slots R)) = o at hmade
+    cases hmade with
+    | noPort _ => cases ho
+    | @new held listed _ result _ _ _ _ _ hset hcalled =>
+      cases result with
+      | Err _ => cases ho
+      | Ok _ =>
+        obtain rfl := Option.some.inj ho
+        have hnat := new_of_built hset hcalled
+        obtain ⟨_, _, _, _, _, _, _, t0, t1, _, _, _, _, _, _, _, hprep, hfe, _, _⟩ :=
+          Effect.Router.new_post portRoom routeRoom slotRoom rule (recording driver) held listed _ slots hnat
+        obtain ⟨t1', ht1', _, _, _, _, _, _, _, hidx1⟩ := RouterProofs.Routes.table_prepare_routes_spec portRoom hRoutes t0
+        obtain rfl := Library.ok_inj (hprep.symm.trans ht1')
+        have hfr := Table.find_expiry_frame portRoom hRoutes t1 _ hfe
+        have hfi := Effect.Router.table_find_expiry_index hfe
+        rw [hfr.2.1, hfi]
+        exact Work.indexBitsLe_of_indexMatches hidx1.indexMatches
+  doesSized := fun {s call seen s' n} hb hs hdoes hwin => by
     cases hc : call with
     | poll _ => rw [hc] at hdoes; cases hdoes with | poll hcalled _ => exact hpoll_sized hb hs hcalled
     | send => rw [hc] at hdoes; cases hdoes with | send hcalled => exact hsend_sized hb hs hcalled
     | _ =>
+      have hidxAfter : Work.IndexBitsLe (routesIn s'.table.routes).length s'.table.index := by
+        cases hdoes with
+        | noPort _ | counts _ | addresses _ => exact hs.2.2
+        | setPort hm hcalled =>
+          have hnat := ok_of_counted (Counted.router.Router.set_port.erase portRoom routeRoom slotRoom rule _ _ _ _) (hcalled (recording driver))
+          have hr := set_port_rinv hPorts hRoutes hSlots (hcall 0#u64) (RStateInv.ofBase (routesIn := routesIn) hb) hm hnat
+          rw [hr.routes_len, Effect.Router.set_port_index hnat]; exact hs.2.2
+        | setIpAddrs hcalled =>
+          have hnat := ok_of_counted (Counted.router.Router.set_ip_addrs.erase portRoom routeRoom slotRoom rule _ _ _ _) (hcalled (recording driver))
+          have hr := set_ip_addrs_rinv hPorts hRoutes hSlots hcall (RStateInv.ofBase (routesIn := routesIn) hb) hnat
+          rw [hr.routes_len, Effect.Router.set_ip_addrs_index hnat]; exact hs.2.2
+        | setRoutes hcalled =>
+          have hnat := ok_of_counted (Counted.router.Router.set_routes.erase portRoom routeRoom slotRoom rule _ _ _) (hcalled (recording driver))
+          rcases Effect.Router.set_routes_post portRoom routeRoom slotRoom rule (recording driver) _ _ hnat with
+            ⟨_, _, rfl⟩ | ⟨_, t0, t, hprep, hfe, hdc⟩
+          · exact hs.2.2
+          · obtain ⟨t0', ht0', hp0, _, _, _, _, _, _, hidx0⟩ := RouterProofs.Routes.table_prepare_routes_spec portRoom hRoutes _
+            obtain rfl := Library.ok_inj (hprep.symm.trans ht0')
+            have hfr := Table.find_expiry_frame portRoom hRoutes t0 t hfe
+            have hfi := Effect.Router.table_find_expiry_index hfe
+            have hdi := Effect.Router.drop_changed_index hdc
+            have htInv : RStateInv portsIn routesIn slotsIn slots (portsIn s.table.ports).length (routesIn t.routes).length { s with table := t } :=
+              ⟨by rw [hfr.1, hp0], rfl, hb.slots_len, by rw [hfr.1, hp0]; exact hb.ports_inv, hb.queue_valid⟩
+            have hd := (drop_changed_rinv hPorts hRoutes hSlots htInv hdc).1
+            rw [hd.routes_len, hfr.2.1, hdi, hfi]
+            exact Work.indexBitsLe_of_indexMatches hidx0.indexMatches
+        | setRule hcalled =>
+          have hnat := ok_of_counted (Counted.router.Router.set_rule.erase portRoom routeRoom slotRoom rule _ _ _) (hcalled (recording driver))
+          have hr := set_rule_rinv hPorts hSlots (RStateInv.ofBase (routesIn := routesIn) hb) hnat
+          rw [hr.routes_len, Effect.Router.set_rule_index hnat]; exact hs.2.2
+        | @deviceMut _ _ _ _ back hcalled =>
+          have hnat := ok_of_counted (Counted.router.Router.device_mut.erase portRoom routeRoom slotRoom rule _ _ _) (hcalled (recording driver))
+          have hri := Effect.Router.device_mut_index hnat
+          have hreq : ∀ d, (routesIn (back d).table.routes).length = (routesIn s.table.routes).length := by
+            intro d
+            unfold router.Router.device_mut at hnat
+            obtain ⟨⟨o1, pback⟩, hpm, h1⟩ := Library.bind_ok_inv hnat
+            have hpr : ∀ u, (pback u).routes = s.table.routes := by
+              unfold table.Table.port_mut at hpm
+              obtain ⟨⟨_, _⟩, _, hp1⟩ := Library.bind_ok_inv hpm
+              obtain ⟨⟨_, _⟩, _, hp2⟩ := Library.bind_ok_inv hp1
+              obtain ⟨_, rfl⟩ := Library.ok_pair_inj hp2; intro _; rfl
+            cases o1 <;> obtain ⟨_, rfl⟩ := Library.ok_pair_inj h1
+            · rw [hpr]
+            · cases d <;> rw [hpr]
+          rw [hreq _, hri _]; exact hs.2.2
+        | poll _ _ => cases hc
+        | receive hcalled =>
+          have hnat := ok_of_counted (Counted.router.Router.Insts.Fictionet_stackDeviceDevice.receive.erase portRoom routeRoom slotRoom rule _ _ _) (hcalled (recording driver))
+          have hr := receive_rinv hPorts hRoutes hSlots (RStateInv.ofBase (routesIn := routesIn) hb) hnat
+          rw [hr.routes_len, Effect.Router.receive_index hnat]; exact hs.2.2
+        | release hcalled =>
+          have hnat := ok_of_counted (Counted.router.Router.Insts.Fictionet_stackDeviceDevice.release.erase portRoom routeRoom slotRoom rule _ _) (hcalled (recording driver))
+          have hri := Effect.Router.release_index hnat
+          rw [Effect.Router.release_eq_free_read] at hnat
+          have hr := (free_read_rinv hSlots (RStateInv.ofBase (routesIn := routesIn) hb) hnat).1
+          rw [hr.routes_len, hri]; exact hs.2.2
+        | noRoom hcalled =>
+          have hnat := ok_of_counted (Counted.router.Router.Insts.Fictionet_stackDeviceDevice.transmit.erase portRoom routeRoom slotRoom rule _ _ _ _) (hcalled (recording driver))
+          have hr := no_room_rinv hPorts hRoutes hSlots (RStateInv.ofBase (routesIn := routesIn) hb) hnat
+          rw [hr.routes_len, Effect.Router.transmit_index hnat none]; exact hs.2.2
+        | transmit _ hcalled =>
+          have hnat := ok_of_counted (Counted.router.Router.Insts.Fictionet_stackDeviceDevice.transmit.erase portRoom routeRoom slotRoom rule _ _ _ _) (hcalled (recording driver))
+          have hr := transmit_rinv hPorts hRoutes hSlots (RStateInv.ofBase (routesIn := routesIn) hb) hnat
+          rw [hr.routes_len, Effect.Router.transmit_index hnat _]; exact hs.2.2
+        | send _ => cases hc
       obtain ⟨_, hplen, hrcases⟩ := doesSo_non_poll_send hPorts hRoutes hSlots hcall hb hdoes
         (fun _ h => by rw [hc] at h; cases h) (fun h => by rw [hc] at h; cases h)
-      refine ⟨hplen ▸ hs.1, ?_⟩
+      refine ⟨hplen ▸ hs.1, ?_, hidxAfter⟩
       rcases hrcases with hle | ⟨rs, hcallEq, hle⟩
-      · exact Nat.le_trans hle hs.2
+      · exact Nat.le_trans hle hs.2.1
       · have hsm := (hwin _ List.mem_cons_self).1; rw [hcallEq] at hsm; exact Nat.le_trans hle hsm
 
 end InvBridge

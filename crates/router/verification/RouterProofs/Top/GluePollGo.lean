@@ -1,4 +1,5 @@
 import RouterProofs.Top.GluePollJudge
+import RouterProofs.Effect.Router.IndexFrame
 
 /-! # Amortized `send_from`, `send_waiting`, `enter`, and `go`
 
@@ -165,7 +166,8 @@ theorem glue_send_from_waits_blocked
   have hsum := waitingSum_set_waiting_slot (slotPot K_wrap6 K_want4 K_want6) hv hv2 hmem hsl hget1
     (fun j _ hne => hothere j hne)
   have hsz1 : RouterSizedInv portsIn routesIn n s1 :=
-    ⟨by rw [hinv'.ports_len]; exact hsz.1, by rw [hinv'.routes_eq]; exact hsz.2⟩
+    ⟨by rw [hinv'.ports_len]; exact hsz.1, by rw [hinv'.routes_eq]; exact hsz.2.1,
+     by rw [hinv'.routes_eq, Effect.Router.send_from_index hnat]; exact hsz.2.2⟩
   have hnotBoth : ¬ (sl.held.is_asked = false ∧ allowFresh = false) := by
     rcases hcond with h1 | h2 <;> intro ⟨a, b⟩ <;> simp_all
   have hpot : slotPot K_wrap6 K_want4 K_want6 sl1 ≤ slotPot K_wrap6 K_want4 K_want6 sl ∧
@@ -265,7 +267,8 @@ theorem glue_send_from_ended
   have hsum2 := waitingSum_drop_for hSlots (slotPot K_wrap6 K_want4 K_want6)
     (glue_slotPot_next_eq K_wrap6 K_want4 K_want6) hvp1 hget1 hnat2
   have hsz2 : RouterSizedInv portsIn routesIn n s2 :=
-    ⟨by rw [hinv2'.ports_len]; exact hsz.1, by rw [hinv2'.routes_eq]; exact hsz.2⟩
+    ⟨by rw [hinv2'.ports_len]; exact hsz.1, by rw [hinv2'.routes_eq]; exact hsz.2.1,
+     by rw [hinv2'.routes_eq, (Effect.Router.drop_for_index hnat2).trans (Effect.Router.send_from_index hnat1)]; exact hsz.2.2⟩
   have hpotEq : gluePot K_wrap6 K_want4 K_want6 slotsIn s2 + slotPot K_wrap6 K_want4 K_want6 sl =
       gluePot K_wrap6 K_want4 K_want6 slotsIn s := by
     unfold gluePot; omega
@@ -458,22 +461,24 @@ theorem glue_send_waiting_amortized
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hpm.symm.trans hpm0)
   obtain ⟨t1, c4, c5, h4, h5, rfl⟩ := _root_.Counted.run_bind_inv_explicit h3
   have ht1 : PollInv portsIn slotsIn slots (portsIn s.table.ports).length s.table.routes { s with table := t1 } ∧
-      c4 = 0 := by
+      t1.index = s.table.index ∧ c4 = 0 := by
     cases o with
-    | none => obtain ⟨rfl, hc4⟩ := pollRunPureInv h4; exact ⟨hnone0 rfl, hc4⟩
+    | none => obtain ⟨rfl, hc4⟩ := pollRunPureInv h4; exact ⟨hnone0 rfl, Effect.Router.table_port_mut_index hpm none, hc4⟩
     | some u =>
       obtain ⟨rfl, hc4⟩ := pollRunPureInv h4
       obtain ⟨hm, hl, hex, hn, hli, hupd⟩ := hsome0 u rfl
-      exact ⟨hupd { u with wake := core.num.U64.MAX, is_blocked := false } hm hl hex hn hli, hc4⟩
+      exact ⟨hupd { u with wake := core.num.U64.MAX, is_blocked := false } hm hl hex hn hli,
+        Effect.Router.table_port_mut_index hpm _, hc4⟩
   have hsz1 : RouterSizedInv portsIn routesIn n { s with table := t1 } :=
-    ⟨by rw [ht1.1.ports_len]; exact hsz.1, by rw [ht1.1.routes_eq]; exact hsz.2⟩
+    ⟨by rw [ht1.1.ports_len]; exact hsz.1, by rw [ht1.1.routes_eq]; exact hsz.2.1,
+     by dsimp only; rw [ht1.1.routes_eq, ht1.2.1]; exact hsz.2.2⟩
   have hpotT1 : gluePot K_wrap6 K_want4 K_want6 slotsIn { s with table := t1 } =
       gluePot K_wrap6 K_want4 K_want6 slotsIn s := rfl
   obtain ⟨⟨b1, s1⟩, c6, c7, h6, h7, rfl⟩ := _root_.Counted.run_bind_inv_explicit h5
   obtain ⟨hs1, hl1, hsz1', hp1, hc6⟩ :=
     glue_send_waiting_for_amortized driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
       hPorts hSlots hWork hPlaces hFrame ht1.1.reach hlent hsz1 h6
-  have hc4 := ht1.2
+  have hc4 := ht1.2.2
   cases b1 with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at h7
@@ -631,7 +636,8 @@ theorem glue_go_true_amortized
       (fun sl' hsl' => by obtain rfl := Library.ok_inj (hslAh.symm.trans hsl'); exact ⟨hlen, hvalid⟩)
   obtain rfl := Library.ok_inj (hnatAll.symm.trans hgo0)
   have hsz' : RouterSizedInv portsIn routesIn n s' :=
-    ⟨by rw [hinv0.ports_len]; exact hsz.1, by rw [hinv0.routes_eq]; exact hsz.2⟩
+    ⟨by rw [hinv0.ports_len]; exact hsz.1, by rw [hinv0.routes_eq]; exact hsz.2.1,
+     by rw [hinv0.routes_eq, Effect.Router.go_index hnatAll]; exact hsz.2.2⟩
   refine ⟨hinv0.reach, hlent0, hsz', ?_⟩
   unfold Counted.router.Router.go at hrun
   obtain ⟨_, c0, c1, h0, h1, rfl⟩ := _root_.Counted.run_bind_inv_explicit hrun
@@ -745,7 +751,8 @@ theorem glue_go_true_amortized
         have hsl1_eq : sl1 = { sl with held } := hcostSF.1
         have hc6 : c6 ≤ 186 := by have := hcostSF.2.2; rw [hsl1_eq] at this; omega
         have hsz1 : RouterSizedInv portsIn routesIn n s1 :=
-          ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩
+          ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+           by rw [hinv1.routes_eq, Effect.Router.send_from_index hsfNat]; exact hsz.2.2⟩
         obtain ⟨⟨bSw, s2⟩, c8, c9, h8, h9, rfl⟩ := _root_.Counted.run_bind_inv_explicit h7
         obtain ⟨hs2, hl2, hsz2, hp2, hc8⟩ :=
           glue_send_waiting_for_amortized driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
@@ -857,7 +864,8 @@ theorem glue_go_true_amortized
           hinvQ0 hlent (fun sl' hsl' => by obtain rfl := Library.ok_inj (hathand0.symm.trans hsl'); exact ⟨hlen, hvalid⟩)
       obtain rfl := Library.ok_inj (hentNat.symm.trans hent')
       have hsz1 : RouterSizedInv portsIn routesIn n s1 :=
-        ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩
+        ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+         by rw [hinv1.routes_eq, Effect.Router.enter_index hentNat]; exact hsz.2.2⟩
       obtain ⟨_, _, _, _, hcSW⟩ :=
         glue_send_waiting_amortized driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
           hPorts hSlots hWork hPlaces hFrame hinv1.reach hlent1 hsz1 h7

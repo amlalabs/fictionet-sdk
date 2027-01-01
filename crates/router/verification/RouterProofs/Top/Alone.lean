@@ -447,8 +447,9 @@ theorem set_routes_alone
     | Break _ => exact DevSame.const _
     | Continue _ =>
       exact DevSame.bind (DevSame.const _) fun t =>
-        DevSame.bind (drop_changed_devSame portRoom routeRoom slotRoom rule { self with table := t })
-          fun _ => DevSame.const _
+        DevSame.bind (DevSame.const _) fun t1 =>
+          DevSame.bind (drop_changed_devSame portRoom routeRoom slotRoom rule { self with table := t1 })
+            fun _ => DevSame.const _
   exact hs.alone d0 h
 
 theorem set_port_alone

@@ -1,3 +1,4 @@
+import RouterProofs.Effect.Router.IndexFrameTable
 import RouterProofs.Contained.Top.Moves
 import RouterProofs.Contained.Packets.Kinds
 import RouterProofs.Inv.Queue
@@ -635,6 +636,7 @@ structure RouterDropFrame {Ports Routes Slots R D : Type} {MTU : Usize}
     (s s' : router.Router Ports Routes Slots R) : Prop where
   ports_meta : Table.PortsOnlyMeta (portsIn s.table.ports) (portsIn s'.table.ports)
   routes : s'.table.routes = s.table.routes
+  index : s'.table.index = s.table.index
   now : s'.table.now = s.table.now
   expiry : s'.table.expiry = s.table.expiry
   has_net : s'.table.has_net = s.table.has_net
@@ -653,14 +655,14 @@ structure RouterDropFrame {Ports Routes Slots R D : Type} {MTU : Usize}
 theorem routerDropFrame_refl {Ports Routes Slots R D : Type} {MTU : Usize}
     (portsIn : Ports → List (interface.Port D)) (slotsIn : Slots → List (memory.Slot MTU))
     (s : router.Router Ports Routes Slots R) : RouterDropFrame portsIn slotsIn s s :=
-  ⟨Table.portsOnlyMeta_refl _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => slotMetaEq_refl _⟩
+  ⟨Table.portsOnlyMeta_refl _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => slotMetaEq_refl _⟩
 
 theorem routerDropFrame_trans {Ports Routes Slots R D : Type} {MTU : Usize}
     {portsIn : Ports → List (interface.Port D)} {slotsIn : Slots → List (memory.Slot MTU)}
     {s0 s1 s2 : router.Router Ports Routes Slots R}
     (h1 : RouterDropFrame portsIn slotsIn s0 s1) (h2 : RouterDropFrame portsIn slotsIn s1 s2) :
     RouterDropFrame portsIn slotsIn s0 s2 :=
-  ⟨portsOnlyMeta_trans h1.ports_meta h2.ports_meta, h2.routes.trans h1.routes, h2.now.trans h1.now,
+  ⟨portsOnlyMeta_trans h1.ports_meta h2.ports_meta, h2.routes.trans h1.routes, h2.index.trans h1.index, h2.now.trans h1.now,
    h2.expiry.trans h1.expiry, h2.has_net.trans h1.has_net, h2.limit.trans h1.limit,
    h2.identification.trans h1.identification, h2.rule.trans h1.rule, h2.is_lent.trans h1.is_lent,
    h2.read_by_net.trans h1.read_by_net, h2.at_hand.trans h1.at_hand, h2.slots_len.trans h1.slots_len,
@@ -703,7 +705,7 @@ theorem drop_for_rel (s : router.Router Ports Routes Slots R) (v : View R)
   unfold router.Router.drop_for at hrun
   rw [hslot, bind_ok] at hrun
   have hdrop_tail : ∀ t0, Table.PortsOnlyMeta (portsIn s.table.ports) (portsIn t0.ports) →
-      t0.routes = s.table.routes → t0.now = s.table.now → t0.expiry = s.table.expiry →
+      t0.routes = s.table.routes → t0.index = s.table.index → t0.now = s.table.now → t0.expiry = s.table.expiry →
       t0.has_net = s.table.has_net → t0.limit = s.table.limit → t0.identification = s.table.identification →
       router.Router.drop_packet portRoom routeRoom slotRoom rule dev { s with table := t0 } place = ok (next', s') →
       RouterDropFrame portsIn slotsIn s s' ∧
@@ -712,14 +714,15 @@ theorem drop_for_rel (s : router.Router Ports Routes Slots R) (v : View R)
         WalkCursor (slotsIn s'.queue.slots) pre suf next' ∧
         held'.Sublist v.held ∧
         Moves rule v [] { v with held := held' } := by
-    intro t0 hpm0 hrt0 hnow0 hexp0 hnet0 hlim0 hid0 hdp
+    intro t0 hpm0 hrt0 hidx0 hnow0 hexp0 hnet0 hlim0 hid0 hdp
     obtain ⟨t1, hgoes, hpm1, hrt1, hnow1, hexp1, hnet1, hlim1, hid1⟩ :=
       Table.one_goes_frame hPorts routeRoom t0 ((slotsIn s.queue.slots)[place.at.val]'hat).origin
         (fun ps p => let ⟨n, hn, _⟩ := Effect.Interface.waiting_ok ps p; ⟨n, hn⟩)
         (fun ps p => interface_at_mut_frame ps p)
+    have hidx1 := Effect.Router.table_one_goes_index hgoes
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hdp.symm.trans (Effect.Router.drop_packet_ok
       portRoom routeRoom slotRoom rule dev { s with table := t0 } place hslot hgoes hrem hgb))
-    refine ⟨⟨portsOnlyMeta_trans hpm0 hpm1, hrt1.trans hrt0, hnow1.trans hnow0,
+    refine ⟨⟨portsOnlyMeta_trans hpm0 hpm1, hrt1.trans hrt0, hidx1.trans hidx0, hnow1.trans hnow0,
       hexp1.trans hexp0, hnet1.trans hnet0, hlim1.trans hlim0, hid1.trans hid0,
       rfl, rfl, rfl, hah2, hlen2, fun h1 h0 => by
         simpa only [hah2] using hmeta s.queue.at_hand.val (by simpa only [hah2] using h1) h0
@@ -729,13 +732,13 @@ theorem drop_for_rel (s : router.Router Ports Routes Slots R) (v : View R)
   cases hmade : ((slotsIn s.queue.slots)[place.at.val]'hat).held.is_made with
   | true =>
     simp only [hmade, ↓reduceIte, bind_ok] at hrun
-    exact hdrop_tail s.table (Table.portsOnlyMeta_refl _) rfl rfl rfl rfl rfl rfl hrun
+    exact hdrop_tail s.table (Table.portsOnlyMeta_refl _) rfl rfl rfl rfl rfl rfl rfl hrun
   | false =>
     simp only [hmade, Bool.false_eq_true, ↓reduceIte] at hrun
     obtain ⟨t0, hcnt, hpm0, hrt0, hnow0, hexp0, hnet0, _, hlim0, hid0⟩ :=
       Table.count_frame hPorts routeRoom s.table ((slotsIn s.queue.slots)[place.at.val]'hat).origin end_
         (fun ps p => interface_at_mut_frame ps p)
-    rw [hcnt, bind_ok] at hrun; exact hdrop_tail t0 hpm0 hrt0 hnow0 hexp0 hnet0 hlim0 hid0 hrun
+    rw [hcnt, bind_ok] at hrun; exact hdrop_tail t0 hpm0 hrt0 (Effect.Router.table_count_index hcnt) hnow0 hexp0 hnet0 hlim0 hid0 hrun
 
 private theorem set_rule_loop_rel :
     ∀ (k : Nat) (next : Option queue.Place) (s after : router.Router Ports Routes Slots R)

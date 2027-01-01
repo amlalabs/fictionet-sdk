@@ -370,12 +370,134 @@ theorem glue_table_stop_v4_work (hPorts : Keeps portRoom portsIn)
         (stop_v4_arith _ _ _ _ _ _ hcFix)
     · rw [hp] at hpl; cases hpl
 
-theorem glue_table_find_made_work (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
-    (t : table.Table Ports Routes) (from_ : rules.Origin) (seen : header.Seen) :
+private theorem table_next_stop_v4 {ports : Slice (interface.Port D)} {from_ : rules.Origin}
+    {p : Slice U8} {addr : fictionet_core.addresses.Address}
+    (h : table.next_stop ports from_ p = ok addr) :
+    ∃ b4, addr = .V4 b4 := by
+  unfold table.next_stop at h
+  obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h2⟩ := Library.bind_ok_inv h1
+  simp only [Std.uncurry_apply_pair] at h2
+  obtain ⟨_, _, h3⟩ := Library.bind_ok_inv h2
+  obtain ⟨⟨_, _⟩, _, h4⟩ := Library.bind_ok_inv h3
+  simp only [Std.uncurry_apply_pair] at h4
+  obtain ⟨_, _, h5⟩ := Library.bind_ok_inv h4
+  obtain ⟨_, _, h6⟩ := Library.bind_ok_inv h5
+  obtain ⟨_, _, h7⟩ := Library.bind_ok_inv h6
+  obtain ⟨_, _, h8⟩ := Library.bind_ok_inv h7
+  obtain ⟨_, _, h9⟩ := Library.bind_ok_inv h8
+  obtain rfl := Library.ok_inj h9
+  exact ⟨_, rfl⟩
+
+private theorem table_stop_v4 {t : table.Table Ports Routes} {from_ : rules.Origin}
+    {seen : header.Seen} {a4 : Array U8 4#usize} {st : table.Stop}
+    (hdst : seen.destination = .V4 a4)
+    (h : table.Table.stop portRoom routeRoom t from_ seen = ok (.Ok st)) :
+    ∃ b4, st.address = .V4 b4 := by
+  unfold table.Table.stop at h
+  obtain ⟨ports, _, h1⟩ := Library.bind_ok_inv h
+  cases hpl : seen.is_plain with
+  | true =>
+    rw [hpl] at h1; simp only [↓reduceIte] at h1
+    obtain ⟨s, hs, h2⟩ := Library.bind_ok_inv h1
+    obtain rfl := core.result.Result.Ok.inj (Library.ok_inj h2)
+    unfold table.Stop.at at hs; obtain rfl := Library.ok_inj hs
+    exact ⟨a4, hdst⟩
+  | false =>
+    rw [hpl] at h1; simp only [Bool.false_eq_true, ↓reduceIte] at h1
+    obtain ⟨hdr, _, h2⟩ := Library.bind_ok_inv h1
+    obtain ⟨hasR, _, h3⟩ := Library.bind_ok_inv h2
+    cases hasR with
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at h3
+      obtain ⟨s, hs, h4⟩ := Library.bind_ok_inv h3
+      obtain rfl := core.result.Result.Ok.inj (Library.ok_inj h4)
+      unfold table.Stop.at at hs; obtain rfl := Library.ok_inj hs
+      exact ⟨a4, hdst⟩
+    | true =>
+      simp only [↓reduceIte] at h3
+      obtain ⟨isS, _, h4⟩ := Library.bind_ok_inv h3
+      obtain ⟨owns, _, h5⟩ := Library.bind_ok_inv h4
+      cases owns with
+      | true =>
+        simp only [↓reduceIte] at h5
+        obtain ⟨addr, hns, h6⟩ := Library.bind_ok_inv h5
+        obtain ⟨_, _, h7⟩ := Library.bind_ok_inv h6
+        obtain rfl := core.result.Result.Ok.inj (Library.ok_inj h7)
+        exact table_next_stop_v4 hns
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at h5
+        cases isS with
+        | true => simp only [↓reduceIte] at h5; cases Library.ok_inj h5
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte] at h5
+          obtain ⟨s, hs, h6⟩ := Library.bind_ok_inv h5
+          obtain rfl := core.result.Result.Ok.inj (Library.ok_inj h6)
+          unfold table.Stop.at at hs; obtain rfl := Library.ok_inj hs
+          exact ⟨a4, hdst⟩
+
+theorem glue_table_find_made_v4_work (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
+    (t : table.Table Ports Routes) (from_ : rules.Origin) (seen : header.Seen)
+    (hidx : Work.IndexBitsLe (routesIn t.routes).length t.index)
+    (a4 : Array U8 4#usize) (hdst : seen.destination = .V4 a4) :
     Bounded (Counted.table.Table.find portRoom routeRoom t from_ true seen)
-      (280 + 254 * (portsIn t.ports).length + 32 * (routesIn t.routes).length) := by
-  have hw := fun a => (table_way_work hPorts hRoutes t from_ true a).mono
-    (wayBound_tight (portsIn t.ports).length (routesIn t.routes).length)
+      (350 + 254 * (portsIn t.ports).length + 42 * (routesIn t.routes).length) := by
+  have hc : 1 + Counted.table.Stop.at.cost + Counted.table.leads_to.cost +
+      Counted.table.Stop.unreached.cost ≤ 24 := by cost_norm; omega
+  have htail : ∀ (st : table.Stop) (b4 : Array U8 4#usize), st.address = .V4 b4 →
+      Bounded (
+        _root_.Counted.C.bind (Counted.table.Table.way portRoom routeRoom t from_ true st.address) fun w =>
+          match w with
+          | table.Way.Hop hop =>
+            _root_.Counted.C.bind (Counted.table.leads_to hop st.address) fun b =>
+              if (st.is_strict && st.is_followed) && (¬ b) then
+                _root_.Counted.C.bind (Counted.table.Stop.unreached st) fun f =>
+                  _root_.Counted.C.pure (core.result.Result.Err f)
+              else _root_.Counted.C.pure (core.result.Result.Ok ({ stop := st.address, hop } : table.Found))
+          | table.Way.NoRoute =>
+            _root_.Counted.C.bind (Counted.table.Stop.unreached st) fun f =>
+              _root_.Counted.C.pure (core.result.Result.Err f)
+          | table.Way.Never =>
+            _root_.Counted.C.pure (core.result.Result.Err (table.Fate.Drop table.End.Unrouted)))
+        ((296 + 42 * (routesIn t.routes).length + 254 * (portsIn t.ports).length) +
+          Counted.table.leads_to.cost + Counted.table.Stop.unreached.cost) := by
+    intro st b4 hst
+    refine Bounded.bind_sub (hst ▸ table_way_v4_indexed_work hPorts hRoutes t from_ true b4 hidx) (fun w _ _ => ?_) (by omega)
+    cases w with
+    | Hop hop =>
+      refine Bounded.bind_sub (Counted.table.leads_to.bounded hop st.address) (fun _ _ _ => ?_) (by omega)
+      refine Bounded.ite_same (fun _ => ?_) (fun _ => Bounded.pure_le _ _)
+      exact Bounded.bind_sub (Counted.table.Stop.unreached.bounded st) (fun _ _ _ => Bounded.pure_le _ _) (by omega)
+    | NoRoute =>
+      exact Bounded.bind_sub (Counted.table.Stop.unreached.bounded st) (fun _ _ _ => Bounded.pure_le _ _) (by omega)
+    | Never => exact Bounded.pure_le _ _
+  have hat_v4 : ∀ st cst, (Counted.table.Stop.at seen.destination).run = ok (st, cst) → st.address = .V4 a4 := by
+    intro st cst hrun
+    have hnat := (Counted.table.Stop.at.erase seen.destination st).mpr ⟨cst, hrun⟩
+    unfold table.Stop.at at hnat; obtain rfl := Library.ok_inj hnat; exact hdst
+  unfold Counted.table.Table.find
+  refine Bounded.bind_tick_sub ?_ (by omega)
+  cases from_ with
+  | Host =>
+    cases seen.fault with
+    | some _ => exact Bounded.pure_le _ _
+    | none =>
+      exact Bounded.bind_sub (Counted.table.Stop.at.bounded seen.destination)
+        (fun st cst hst => (htail st a4 (hat_v4 st cst hst)).mono (by omega)) (by omega)
+  | Port _ =>
+    simp only [↓reduceIte]
+    cases seen.fault with
+    | some _ => exact Bounded.pure_le _ _
+    | none =>
+      exact Bounded.bind_sub (Counted.table.Stop.at.bounded seen.destination)
+        (fun st cst hst => (htail st a4 (hat_v4 st cst hst)).mono (by omega)) (by omega)
+
+theorem glue_table_find_made_work (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
+    (t : table.Table Ports Routes) (from_ : rules.Origin) (seen : header.Seen)
+    (hidx : Work.IndexBitsLe (routesIn t.routes).length t.index) :
+    Bounded (Counted.table.Table.find portRoom routeRoom t from_ true seen)
+      (1608 + 254 * (portsIn t.ports).length + 42 * (routesIn t.routes).length) := by
+  have hw := fun a => table_way_indexed_work hPorts hRoutes t from_ true a hidx
   have hc : 1 + Counted.table.Stop.at.cost + Counted.table.leads_to.cost +
       Counted.table.Stop.unreached.cost ≤ 24 := by cost_norm; omega
   have htail : ∀ st : table.Stop,
@@ -393,7 +515,7 @@ theorem glue_table_find_made_work (hPorts : Keeps portRoom portsIn) (hRoutes : K
               _root_.Counted.C.pure (core.result.Result.Err f)
           | table.Way.Never =>
             _root_.Counted.C.pure (core.result.Result.Err (table.Fate.Drop table.End.Unrouted)))
-        ((226 + 32 * (routesIn t.routes).length + 254 * (portsIn t.ports).length) +
+        ((1554 + 42 * (routesIn t.routes).length + 254 * (portsIn t.ports).length) +
           Counted.table.leads_to.cost + Counted.table.Stop.unreached.cost) := by
     intro st
     refine Bounded.bind_sub (hw st.address) (fun w _ _ => ?_) (by omega)
@@ -422,20 +544,109 @@ theorem glue_table_find_made_work (hPorts : Keeps portRoom portsIn) (hRoutes : K
       exact Bounded.bind_sub (Counted.table.Stop.at.bounded seen.destination)
         (fun st _ _ => (htail st).mono (by omega)) (by omega)
 
-theorem glue_table_find_work (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
+theorem glue_table_find_v4_work (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
     (t : table.Table Ports Routes) (from_ : rules.Origin) (seen : header.Seen)
-    (hvalid : Effect.Header.ValidSeen seen) :
+    (hvalid : Effect.Header.ValidSeen seen)
+    (hidx : Work.IndexBitsLe (routesIn t.routes).length t.index)
+    (a4 : Array U8 4#usize) (hdst : seen.destination = .V4 a4) :
     Bounded (Counted.table.Table.find portRoom routeRoom t from_ false seen)
       (if seen.is_plain
-       then 350 + 343 * (portsIn t.ports).length + 32 * (routesIn t.routes).length
-       else 2550 + 1233 * (portsIn t.ports).length + 32 * (routesIn t.routes).length) := by
+       then 420 + 343 * (portsIn t.ports).length + 42 * (routesIn t.routes).length
+       else 2620 + 1233 * (portsIn t.ports).length + 42 * (routesIn t.routes).length) := by
   obtain ⟨ports, hall, _, hplen, _⟩ := Room.all_spec hPorts t.ports
   have hc : 2 + Counted.table.Stop.at.cost + Counted.table.leads_to.cost +
       Counted.table.Stop.unreached.cost ≤ 24 := by cost_norm; omega
   have hc_lu : Counted.table.leads_to.cost + Counted.table.Stop.unreached.cost ≤ 16 := by
     cost_norm; omega
-  have hway := fun a => (table_way_work hPorts hRoutes t from_ false a).mono
-    (wayBound_tight (portsIn t.ports).length (routesIn t.routes).length)
+  cases hf : seen.fault with
+  | some oct =>
+    unfold Counted.table.Table.find
+    refine Bounded.bind_tick_sub ?_ (by split <;> omega)
+    cases from_ with
+    | Host => rw [hf]; exact Bounded.pure_le _ _
+    | Port p =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      refine Bounded.storage_known_sub hall ?_ (by split <;> omega)
+      refine Bounded.bind_sub (hplen ▸ glue_owns_le ports (.Port p) seen.source)
+        (fun b _ _ => ?_) (by split <;> omega)
+      cases b with
+      | true => exact Bounded.pure_le _ _
+      | false => simp only [Bool.false_eq_true, ↓reduceIte, hf]; exact Bounded.pure_le _ _
+  | none =>
+    have hstop := glue_table_stop_v4_work portRoom routeRoom portsIn hPorts t from_ seen hvalid hf
+    unfold Counted.table.Table.find
+    have htail : ∀ (st : table.Stop) (b4 : Array U8 4#usize), st.address = .V4 b4 →
+        Bounded (
+          _root_.Counted.C.bind (Counted.table.Table.way portRoom routeRoom t from_ false st.address) fun w =>
+            match w with
+            | table.Way.Hop hop =>
+              _root_.Counted.C.bind (Counted.table.leads_to hop st.address) fun b =>
+                if (st.is_strict && st.is_followed) && (¬ b) then
+                  _root_.Counted.C.bind (Counted.table.Stop.unreached st) fun f =>
+                    _root_.Counted.C.pure (core.result.Result.Err f)
+                else _root_.Counted.C.pure (core.result.Result.Ok ({ stop := st.address, hop } : table.Found))
+            | table.Way.NoRoute =>
+              _root_.Counted.C.bind (Counted.table.Stop.unreached st) fun f =>
+                _root_.Counted.C.pure (core.result.Result.Err f)
+            | table.Way.Never =>
+              _root_.Counted.C.pure (core.result.Result.Err (table.Fate.Drop table.End.Unrouted)))
+          ((296 + 42 * (routesIn t.routes).length + 254 * (portsIn t.ports).length) +
+            Counted.table.leads_to.cost + Counted.table.Stop.unreached.cost) := by
+      intro st b4 hst
+      refine Bounded.bind_sub (hst ▸ table_way_v4_indexed_work hPorts hRoutes t from_ false b4 hidx) (fun w _ _ => ?_) (by omega)
+      cases w with
+      | Hop hop =>
+        refine Bounded.bind_sub (Counted.table.leads_to.bounded hop st.address) (fun _ _ _ => ?_) (by omega)
+        refine Bounded.ite_same (fun _ => ?_) (fun _ => Bounded.pure_le _ _)
+        exact Bounded.bind_sub (Counted.table.Stop.unreached.bounded st) (fun _ _ _ => Bounded.pure_le _ _) (by omega)
+      | NoRoute =>
+        exact Bounded.bind_sub (Counted.table.Stop.unreached.bounded st) (fun _ _ _ => Bounded.pure_le _ _) (by omega)
+      | Never => exact Bounded.pure_le _ _
+    refine Bounded.bind_tick_sub ?_ (by split <;> omega)
+    cases from_ with
+    | Host =>
+      rw [hf]
+      refine Bounded.bind_sub (Counted.table.Stop.at.bounded seen.destination) (fun st cst hst => ?_) (by split <;> omega)
+      have haddr : st.address = .V4 a4 := by
+        have hnat := (Counted.table.Stop.at.erase seen.destination st).mpr ⟨cst, hst⟩
+        unfold table.Stop.at at hnat; obtain rfl := Library.ok_inj hnat; exact hdst
+      exact (htail st a4 haddr).mono (by split <;> omega)
+    | Port p =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      refine Bounded.storage_known_sub hall ?_ (by split <;> omega)
+      refine Bounded.bind_sub (hplen ▸ glue_owns_le ports (.Port p) seen.source)
+        (fun b _ _ => ?_) (by split <;> omega)
+      cases b with
+      | true => exact Bounded.pure_le _ _
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, hf]
+        refine Bounded.bind_sub hstop (fun r cr hr => ?_) (by split <;> omega)
+        refine Bounded.bind_lift fun cf hcf => ?_
+        cases r with
+        | Err f =>
+          simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+          subst hcf; exact (Bounded.liftT _).mono (Nat.zero_le _)
+        | Ok val =>
+          simp only [core.result.Result.Insts.CoreOpsTry.branch, ok.injEq] at hcf
+          subst hcf
+          have hstopNat := (Counted.table.Table.stop.erase portRoom routeRoom t (.Port p) seen (.Ok val)).mpr ⟨cr, hr⟩
+          obtain ⟨b4, hb4⟩ := table_stop_v4 portRoom routeRoom hdst hstopNat
+          exact (htail val b4 hb4).mono (by split <;> omega)
+
+theorem glue_table_find_work (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
+    (t : table.Table Ports Routes) (from_ : rules.Origin) (seen : header.Seen)
+    (hvalid : Effect.Header.ValidSeen seen)
+    (hidx : Work.IndexBitsLe (routesIn t.routes).length t.index) :
+    Bounded (Counted.table.Table.find portRoom routeRoom t from_ false seen)
+      (if seen.is_plain
+       then 1678 + 343 * (portsIn t.ports).length + 42 * (routesIn t.routes).length
+       else 3878 + 1233 * (portsIn t.ports).length + 42 * (routesIn t.routes).length) := by
+  obtain ⟨ports, hall, _, hplen, _⟩ := Room.all_spec hPorts t.ports
+  have hc : 2 + Counted.table.Stop.at.cost + Counted.table.leads_to.cost +
+      Counted.table.Stop.unreached.cost ≤ 24 := by cost_norm; omega
+  have hc_lu : Counted.table.leads_to.cost + Counted.table.Stop.unreached.cost ≤ 16 := by
+    cost_norm; omega
+  have hway := fun a => table_way_indexed_work hPorts hRoutes t from_ false a hidx
   cases hf : seen.fault with
   | some oct =>
     unfold Counted.table.Table.find
@@ -468,7 +679,7 @@ theorem glue_table_find_work (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps 
                 _root_.Counted.C.pure (core.result.Result.Err f)
             | table.Way.Never =>
               _root_.Counted.C.pure (core.result.Result.Err (table.Fate.Drop table.End.Unrouted)))
-          ((226 + 32 * (routesIn t.routes).length + 254 * (portsIn t.ports).length) +
+          ((1554 + 42 * (routesIn t.routes).length + 254 * (portsIn t.ports).length) +
             Counted.table.leads_to.cost + Counted.table.Stop.unreached.cost) := by
       intro st
       refine Bounded.bind_sub (hway st.address) (fun w _ _ => ?_) (by omega)

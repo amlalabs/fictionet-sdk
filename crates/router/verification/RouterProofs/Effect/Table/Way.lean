@@ -34,7 +34,7 @@ theorem way_ok {Ports Routes D : Type}
     (hGrpL : ∀ a, ∃ b : Bool, kinds.is_group_of_link a = ok b)
     (hUni : ∀ a, ∃ b : Bool, kinds.is_unicast a = ok b)
     (hOwns : ∀ (s : Slice (interface.Port D)) f a, ∃ b : Bool, interface.owns s f a = ok b)
-    (hLeads : ∀ p r, ∃ b : Bool, table.Table.leads portRoom routeRoom t p r to_ = ok b)
+    (hLeads : ∀ p r, ∃ b : Bool, table.Table.leads_match portRoom routeRoom t p r to_ = ok b)
     (hBcast : ∀ (s : Slice (interface.Port D)) p, ∃ b : Bool, interface.broadcasts s p to_ = ok b)
     (hNet : ∀ (s : Slice (interface.Port D)) p, ∃ o : Option U8, interface.network_of s p to_ = ok o) :
     ∃ out : table.Way, table.Table.way portRoom routeRoom t from_ is_made to_ = ok out := by

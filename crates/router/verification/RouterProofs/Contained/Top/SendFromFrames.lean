@@ -42,7 +42,7 @@ theorem view_way_congr_inForce {R : Type} {v1 v2 : View R}
     · rintro ⟨hm, hi, hset, hcov, hlen⟩
       have hm1 : r ∈ v1.routes := hr.symm ▸ hm
       exact ⟨hm1, (hinf r hm1).trans hi, (exists_congr (hat r.1.val)).mpr hset, hcov, hlen⟩
-  have hlong : ∀ r x, v1.Longest r x ↔ v2.Longest r x := fun _ _ => by simp only [View.Longest, hleads]
+  have hlong : ∀ r x, v1.Longest r x ↔ v2.Longest r x := fun _ _ => by simp only [View.Longest, hleads, hr]
   have hfar : ∀ s x, v1.Far s x ↔ v2.Far s x := fun _ _ => by simp only [View.Far, hmine]
   intro hw; cases hw with
   | mine h => exact .mine ((hmine ..).mp h)
@@ -617,6 +617,7 @@ structure SendTableFrame {Ports Routes D : Type} (portsIn : Ports → List (inte
     (t t' : table.Table Ports Routes) : Prop where
   ports_own : PortsSameOwn (portsIn t.ports) (portsIn t'.ports)
   routes : t'.routes = t.routes
+  index : t'.index = t.index
   now : t'.now = t.now
   expiry : t'.expiry = t.expiry
   has_net : t'.has_net = t.has_net
@@ -625,13 +626,13 @@ structure SendTableFrame {Ports Routes D : Type} (portsIn : Ports → List (inte
 
 theorem sendTableFrame_refl {Ports Routes D : Type} (portsIn : Ports → List (interface.Port D))
     (t : table.Table Ports Routes) : SendTableFrame portsIn t t :=
-  ⟨portsRel_refl (fun _ => ⟨rfl, rfl⟩) _, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨portsRel_refl (fun _ => ⟨rfl, rfl⟩) _, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem sendTableFrame_trans {Ports Routes D : Type} {portsIn : Ports → List (interface.Port D)}
     {t0 t1 t2 : table.Table Ports Routes} (h1 : SendTableFrame portsIn t0 t1) (h2 : SendTableFrame portsIn t1 t2) :
     SendTableFrame portsIn t0 t2 :=
   ⟨portsRel_trans (fun _ _ _ a b => ⟨b.1.trans a.1, b.2.trans a.2⟩) h1.ports_own h2.ports_own,
-   h2.routes.trans h1.routes, h2.now.trans h1.now, h2.expiry.trans h1.expiry,
+   h2.routes.trans h1.routes, h2.index.trans h1.index, h2.now.trans h1.now, h2.expiry.trans h1.expiry,
    h2.has_net.trans h1.has_net, h2.limit.trans h1.limit, h2.identification.trans h1.identification⟩
 
 structure SendViewFrame {R : Type} (v v' : View R) : Prop where
@@ -714,7 +715,7 @@ theorem sendRouterFrame_of_drop {Ports Routes Slots R D : Type} {MTU : Usize}
     {portsIn : Ports → List (interface.Port D)} {slotsIn : Slots → List (memory.Slot MTU)}
     {s s' : router.Router Ports Routes Slots R} (hf : RouterDropFrame portsIn slotsIn s s') :
     SendRouterFrame portsIn slotsIn s s' :=
-  ⟨⟨portsSameOwn_of_onlyMeta hf.ports_meta, hf.routes, hf.now, hf.expiry, hf.has_net, hf.limit, hf.identification⟩,
+  ⟨⟨portsSameOwn_of_onlyMeta hf.ports_meta, hf.routes, hf.index, hf.now, hf.expiry, hf.has_net, hf.limit, hf.identification⟩,
    hf.rule, hf.is_lent, hf.read_by_net, hf.at_hand, hf.slots_len, hf.at_hand_slot⟩
 
 private def endTag : table.End → Nat
@@ -920,17 +921,18 @@ theorem drop_for_meta {Ports Routes Slots R D : Type} {MTU : Usize}
       (heldOfChain (slotsIn s.queue.slots) silents pre ++ heldOfChain (slotsIn s.queue.slots) silents suf) ∧
     WalkCursor (slotsIn s'.queue.slots) pre suf next'
   have htail : ∀ t0, Table.PortsOnlyMeta (portsIn s.table.ports) (portsIn t0.ports) →
-      t0.routes = s.table.routes → t0.now = s.table.now → t0.expiry = s.table.expiry →
+      t0.routes = s.table.routes → t0.index = s.table.index → t0.now = s.table.now → t0.expiry = s.table.expiry →
       t0.has_net = s.table.has_net → t0.limit = s.table.limit → t0.identification = s.table.identification →
       router.Router.drop_packet portRoom routeRoom slotRoom rule (recording driver)
         { s with table := t0 } place = ok (next', s') → Goal := by
-    intro t0 hpm0 hrt0 hnow0 hexp0 hnet0 hlim0 hid0 hdp
+    intro t0 hpm0 hrt0 hidx0 hnow0 hexp0 hnet0 hlim0 hid0 hdp
     obtain ⟨_, hgoes, hpm1, hrt1, hnow1, hexp1, hnet1, hlim1, hid1⟩ :=
       Table.one_goes_frame hPorts routeRoom t0 ((slotsIn s.queue.slots)[place.at.val]'hat).origin
         (fun ps p => let ⟨n, hn, _⟩ := Effect.Interface.waiting_ok ps p; ⟨n, hn⟩) (fun ps p => interface_at_mut_frame ps p)
+    have hidx1 := Effect.Router.table_one_goes_index hgoes
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hdp.symm.trans (Effect.Router.drop_packet_ok
       portRoom routeRoom slotRoom rule (recording driver) { s with table := t0 } place hslot hgoes hrem hgb))
-    exact ⟨⟨portsOnlyMeta_trans hpm0 hpm1, hrt1.trans hrt0, hnow1.trans hnow0, hexp1.trans hexp0,
+    exact ⟨⟨portsOnlyMeta_trans hpm0 hpm1, hrt1.trans hrt0, hidx1.trans hidx0, hnow1.trans hnow0, hexp1.trans hexp0,
         hnet1.trans hnet0, hlim1.trans hlim0, hid1.trans hid0, rfl, rfl, rfl, hah2, hlen2,
         fun h1 h0 => by
           simpa only [hah2] using hmeta s.queue.at_hand.val (by simpa only [hah2] using h1) h0
@@ -938,12 +940,12 @@ theorem drop_for_meta {Ports Routes Slots R D : Type} {MTU : Usize}
   cases hmade : ((slotsIn s.queue.slots)[place.at.val]'hat).held.is_made with
   | true =>
     simp only [hmade, ↓reduceIte, bind_ok] at hrun
-    exact htail s.table (Table.portsOnlyMeta_refl _) rfl rfl rfl rfl rfl rfl hrun
+    exact htail s.table (Table.portsOnlyMeta_refl _) rfl rfl rfl rfl rfl rfl rfl hrun
   | false =>
     simp only [hmade, Bool.false_eq_true, ↓reduceIte] at hrun
     obtain ⟨t0, hcnt, hpm0, hrt0, hnow0, hexp0, hnet0, _, hlim0, hid0⟩ :=
       Table.count_frame hPorts routeRoom s.table ((slotsIn s.queue.slots)[place.at.val]'hat).origin end_
         (fun ps p => interface_at_mut_frame ps p)
-    rw [hcnt, bind_ok] at hrun; exact htail t0 hpm0 hrt0 hnow0 hexp0 hnet0 hlim0 hid0 hrun
+    rw [hcnt, bind_ok] at hrun; exact htail t0 hpm0 hrt0 (Effect.Router.table_count_index hcnt) hnow0 hexp0 hnet0 hlim0 hid0 hrun
 
 end RouterProofs.Contained.Top

@@ -78,7 +78,7 @@ private theorem drop_for_split_rel (hPorts : Keeps portRoom portsIn) (hSlots : K
   unfold router.Router.drop_for at hrun
   rw [hslot, bind_ok] at hrun
   have htail : ∀ t0, Table.PortsOnlyMeta (portsIn s.table.ports) (portsIn t0.ports) →
-      t0.routes = s.table.routes → t0.now = s.table.now → t0.expiry = s.table.expiry →
+      t0.routes = s.table.routes → t0.index = s.table.index → t0.now = s.table.now → t0.expiry = s.table.expiry →
       t0.has_net = s.table.has_net → t0.limit = s.table.limit → t0.identification = s.table.identification →
       router.Router.drop_packet portRoom routeRoom slotRoom rule (recording driver) { s with table := t0 } place = ok (next', s') →
       RouterDropFrame portsIn slotsIn s s' ∧
@@ -87,14 +87,15 @@ private theorem drop_for_split_rel (hPorts : Keeps portRoom portsIn) (hSlots : K
       QueueViewRel slotsIn s'.queue s'.read_by_net (pre ++ suf) (place.at.val :: free) silents
         (heldOfChain (slotsIn s.queue.slots) silents pre ++ heldOfChain (slotsIn s.queue.slots) silents suf) ∧
       WalkCursor (slotsIn s'.queue.slots) pre suf next' := by
-    intro t0 hpm0 hrt0 hnow0 hexp0 hnet0 hlim0 hid0 hdp
+    intro t0 hpm0 hrt0 hidx0 hnow0 hexp0 hnet0 hlim0 hid0 hdp
     obtain ⟨t1, hgoes, hpm1, hrt1, hnow1, hexp1, hnet1, hlim1, hid1⟩ :=
       Table.one_goes_frame hPorts routeRoom t0 ((slotsIn s.queue.slots)[place.at.val]'hat).origin
         (fun ps p => let ⟨n, hn, _⟩ := Effect.Interface.waiting_ok ps p; ⟨n, hn⟩)
         (fun ps p => interface_at_mut_frame ps p)
+    have hidx1 := Effect.Router.table_one_goes_index hgoes
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hdp.symm.trans (Effect.Router.drop_packet_ok
       portRoom routeRoom slotRoom rule (recording driver) { s with table := t0 } place hslot hgoes hrem hgb))
-    exact ⟨⟨portsOnlyMeta_trans hpm0 hpm1, hrt1.trans hrt0, hnow1.trans hnow0,
+    exact ⟨⟨portsOnlyMeta_trans hpm0 hpm1, hrt1.trans hrt0, hidx1.trans hidx0, hnow1.trans hnow0,
       hexp1.trans hexp0, hnet1.trans hnet0, hlim1.trans hlim0, hid1.trans hid0,
       rfl, rfl, rfl, hah2, hlen2, fun h1 h0 => by
         simpa only [hah2] using hmeta s.queue.at_hand.val (by simpa only [hah2] using h1) h0
@@ -103,13 +104,13 @@ private theorem drop_for_split_rel (hPorts : Keeps portRoom portsIn) (hSlots : K
   cases hmade : ((slotsIn s.queue.slots)[place.at.val]'hat).held.is_made with
   | true =>
     simp only [hmade, ↓reduceIte, bind_ok] at hrun
-    exact htail s.table (Table.portsOnlyMeta_refl _) rfl rfl rfl rfl rfl rfl hrun
+    exact htail s.table (Table.portsOnlyMeta_refl _) rfl rfl rfl rfl rfl rfl rfl hrun
   | false =>
     simp only [hmade, Bool.false_eq_true, ↓reduceIte] at hrun
     obtain ⟨t0, hcnt, hpm0, hrt0, hnow0, hexp0, hnet0, _, hlim0, hid0⟩ :=
       Table.count_frame hPorts routeRoom s.table ((slotsIn s.queue.slots)[place.at.val]'hat).origin end_
         (fun ps p => interface_at_mut_frame ps p)
-    rw [hcnt, bind_ok] at hrun; exact htail t0 hpm0 hrt0 hnow0 hexp0 hnet0 hlim0 hid0 hrun
+    rw [hcnt, bind_ok] at hrun; exact htail t0 hpm0 hrt0 (Effect.Router.table_count_index hcnt) hnow0 hexp0 hnet0 hlim0 hid0 hrun
 
 private theorem fail_drop_for_portsLimitEq (hPorts : Keeps portRoom portsIn) {s after : router.Router Ports Routes Slots R}
     {place : queue.Place} {end_ : table.End} {next' : Option queue.Place}
@@ -166,7 +167,7 @@ private theorem pollQuietStep_of_drop (hc : Link.LinkContainedContract Effect.Pl
     (hlent : s.is_lent = false) (hwr : v.written = none)
     (hrel : PollStateRel portsIn routesIn slotsIn LinkInv s v)
     (hpm : Table.PortsOnlyMeta (portsIn s.table.ports) (portsIn s'.table.ports))
-    (hrt : s'.table.routes = s.table.routes) (hnw : s'.table.now = s.table.now) (hex : s'.table.expiry = s.table.expiry)
+    (hrt : s'.table.routes = s.table.routes) (hidx : s'.table.index = s.table.index) (hnw : s'.table.now = s.table.now) (hex : s'.table.expiry = s.table.expiry)
     (hru : s'.rule = s.rule) (hid : s'.table.identification.val = num' % 65536)
     (hlim : IpLayerQueue.LimitInv s'.table.limit (Messages.pastTimes .Host told'))
     (hlent' : s'.is_lent = s.is_lent)
@@ -175,7 +176,7 @@ private theorem pollQuietStep_of_drop (hc : Link.LinkContainedContract Effect.Pl
     (hsub : held'.Sublist v.held)
     (hmv : Moves rule v [] { v with told := told', numbered := num', held := held' }) :
     PollQuietStep rule portsIn routesIn slotsIn LinkInv s s' v { v with told := told', numbered := num', held := held' } [] :=
-  ⟨⟨⟨corePortsRel_of_onlyMeta hrel.core.ports_rel hpm, hrt ▸ hrel.core.routes_eq, hnw ▸ hrel.core.now_eq,
+  ⟨⟨⟨corePortsRel_of_onlyMeta hrel.core.ports_rel hpm, hrt ▸ hidx ▸ hrel.core.routes_eq, hnw ▸ hrel.core.now_eq,
       hex ▸ hrel.core.expiry_le, hru.trans hrel.core.rule_eq, hid, hlim,
       hq'.valid.at_hand_lt, ⟨w, f, sil, hq'⟩, by rw [hwr]; exact hlent'.trans hlent⟩,
     Link.portsLinkRel_of_frame hc (Link.portsLinkRel_of_onlyMeta (fun _ _ h => h) hrel.links hpm)
@@ -448,7 +449,7 @@ theorem fail_any_step (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRo
   obtain ⟨⟨t, out, told⟩, hbr, h1⟩ := Library.bind_ok_inv hrun; simp only [uncurry_apply_pair] at h1
   obtain ⟨⟨next1, self1⟩, hdrop, h2⟩ := Library.bind_ok_inv h1; simp only [uncurry_apply_pair] at h2
   have hnone_case : told = none → Table.PortsOnlyMeta (portsIn s.table.ports) (portsIn t.ports) →
-      t.routes = s.table.routes → t.now = s.table.now → t.expiry = s.table.expiry →
+      t.routes = s.table.routes → t.index = s.table.index → t.now = s.table.now → t.expiry = s.table.expiry →
       t.identification = s.table.identification → IpLayerQueue.LimitInv t.limit (Messages.pastTimes .Host v.told) →
       PollPortLimits (portsIn t.ports) t.limit v.now v.told →
       ∃ v' sent pre' suf' free' silents',
@@ -457,20 +458,20 @@ theorem fail_any_step (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRo
         v'.lookups = v.lookups ∧
         QueueViewRel slotsIn after.queue after.read_by_net (pre' ++ suf') free' silents' v'.held ∧
         WalkCursor (slotsIn after.queue.slots) pre' suf' next' := by
-    intro htold hpm0 hrt0 hnw0 hex0 hid0 hlim0 hpl0
+    intro htold hpm0 hrt0 hidx0 hnw0 hex0 hid0 hlim0 hpl0
     subst htold; dsimp only at h2; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h2
     obtain ⟨hf, held1, hq1, hwc1, hsub1, hmv1⟩ :=
       drop_for_rel portRoom routeRoom slotRoom hPorts hSlots rule (recording driver) { s with table := t } v hq hwc .NoAnswer hdrop
     exact ⟨{ v with held := held1 }, [], pre, suf, place.at.val :: free, silents,
       pollQuietStep_of_drop (told' := v.told) (num' := v.numbered) henv.link_contract hlent hwr hrel (portsOnlyMeta_trans hpm0 hf.ports_meta)
-        (hf.routes.trans hrt0) (hf.now.trans hnw0) (hf.expiry.trans hex0) hf.rule
+        (hf.routes.trans hrt0) (hf.index.trans hidx0) (hf.now.trans hnw0) (hf.expiry.trans hex0) hf.rule
         ((hf.identification.trans hid0) ▸ hrel.core.id_eq) (hf.limit ▸ hlim0) hf.is_lent
         (by rw [hf.limit]; exact pollPortLimits_of_limitEq hpl0 (fail_drop_for_portsLimitEq hPorts hdrop) (Nat.le_refl _))
         hq1 hsub1 hmv1, rfl, rfl, hq1, hwc1⟩
   cases o with
   | none =>
     dsimp only at hbr; have h3 := Library.ok_inj hbr; simp only [Prod.mk.injEq] at h3; obtain ⟨rfl, rfl, rfl⟩ := h3
-    exact hnone_case rfl (Table.portsOnlyMeta_refl _) rfl rfl rfl rfl hrel.core.host_limit hrel.port_limits
+    exact hnone_case rfl (Table.portsOnlyMeta_refl _) rfl rfl rfl rfl rfl hrel.core.host_limit hrel.port_limits
   | some seen =>
     dsimp only at hbr
     by_cases hcond : ((was_asked && decide (¬ ((slotsIn s.queue.slots)[place.at.val]'hat).held.is_made = true)) &&
@@ -486,14 +487,14 @@ theorem fail_any_step (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRo
       have hnsil_k : ¬ k.silent := fun hs => by have := hq.silent_imp place.at.val (by simp) hat hs; rw [hns] at this; cases this
       have hseen_oct : k.octets = seen.octets.val := ((Packets.seenSpec_octets_eq_of_whole hread_spec (hs_oct_val.symm ▸ hwhole)).trans hs_oct_val).symm
       have hpa : Ways.PortsAddrsRel (portsIn s.table.ports) v := corePortsRel_to_portsAddrsRel hrel.core.ports_rel
-      obtain ⟨res0, t0, out0, hrep0, ⟨hpm0, hrt0, hnw0, hex0, _, _⟩, houtc⟩ :=
+      obtain ⟨res0, t0, out0, hrep0, ⟨hpm0, hrt0, hnw0, hex0, _, _, hidx0⟩, houtc⟩ :=
         table_report_ghost_error_spec hPorts hRoutes ⟨hpa, hrel.core.routes_eq, hrel.core.now_eq,
           linkMtuSpec_of_links henv.link_contract hrel.links, tableLimitsInv_of_passStateRel (pollStateRel_to_pass_nil hrel), hrel.core.host_limit⟩
           hread_spec rfl hnm hnsil_k hseen_oct .NoAnswer (fun _ h => by cases h) herr
           (fun _ => fail_wrapping_add_one hrel.core.id_eq) MTU message.NOTHING
       have heq := Library.ok_inj (hrep.symm.trans hrep0); simp only [Prod.mk.injEq] at heq; obtain ⟨rfl, rfl, rfl⟩ := heq
       cases houtc with
-      | unchanged htold hid1 hhl1 hlim1 => exact hnone_case htold hpm0 hrt0 hnw0 hex0 hid1 hhl1 ⟨hlim1.1.2, hlim1.2⟩
+      | unchanged htold hid1 hhl1 hlim1 => exact hnone_case htold hpm0 hrt0 hidx0 hnw0 hex0 hid1 hhl1 ⟨hlim1.1.2, hlim1.2⟩
       | ghost htold hid1 hhl1 hlim1 hmay hghost =>
         subst htold; dsimp only at h2; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h2; obtain ⟨ghostOut, herr_ghost⟩ := hghost
         obtain ⟨hf, hsplit, hq1, hwc1⟩ := drop_for_split_rel hPorts hSlots { s with table := t1 } hq hwc .NoAnswer hdrop
@@ -504,7 +505,7 @@ theorem fail_any_step (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRo
         exact ⟨_, [], pre, suf, place.at.val :: free, silents,
           pollQuietStep_of_drop (told' := v.told ++ [(k.source, v.ms)]) (num' := v.numbered + 1)
             henv.link_contract hlent hwr hrel (portsOnlyMeta_trans hpm0 hf.ports_meta)
-            (hf.routes.trans hrt0) (hf.now.trans hnw0) (hf.expiry.trans hex0) hf.rule
+            (hf.routes.trans hrt0) (hf.index.trans hidx0) (hf.now.trans hnw0) (hf.expiry.trans hex0) hf.rule
             (by rw [hf.identification, hid1]; exact fail_wrapping_add_one hrel.core.id_eq) (hf.limit ▸ hhl1) hf.is_lent
             (by rw [hf.limit]; exact pollPortLimits_of_limitEq ⟨hlim1.1.2, hlim1.2⟩ (fail_drop_for_portsLimitEq hPorts hdrop) (Nat.le_refl _))
             hq1 hsub1 (moves_ghost_tells rule hsplit_k hmay herr_ghost), rfl, rfl, hq1, hwc1⟩
@@ -534,7 +535,7 @@ theorem fail_any_step (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRo
         have hmeta_all := portsOnlyMeta_trans hpm0 hf.ports_meta
         have hrel1 : PassStateRel portsIn routesIn slotsIn LinkInv self1 v1 [k_err] := by
           refine ⟨corePortsRel_of_onlyMeta hrel.core.ports_rel hmeta_all,
-            (hf.routes.trans hrt0) ▸ hrel.core.routes_eq, (hf.now.trans hnw0) ▸ hrel.core.now_eq,
+            (hf.routes.trans hrt0) ▸ (hf.index.trans hidx0) ▸ hrel.core.routes_eq, (hf.now.trans hnw0) ▸ hrel.core.now_eq,
             (hf.expiry.trans hex0) ▸ hrel.core.expiry_le, hf.rule.trans hrel.core.rule_eq,
             by rw [hf.identification, hid1]; exact fail_wrapping_add_one hrel.core.id_eq,
             hf.limit ▸ hhl1, hq1.valid.at_hand_lt,
@@ -588,7 +589,7 @@ theorem fail_any_step (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRo
           exact ⟨v2, [] ++ sent2, pre, suf ++ tail, f2, sil2, hqstep, (hnf2 rfl).1, (hnf2 rfl).2, hw2_eq ▸ hq2, hwc2⟩
     · rw [ite_eq_right hcond] at hbr
       have h3 := Library.ok_inj hbr; simp only [Prod.mk.injEq] at h3; obtain ⟨rfl, rfl, rfl⟩ := h3
-      exact hnone_case rfl (Table.portsOnlyMeta_refl _) rfl rfl rfl rfl hrel.core.host_limit hrel.port_limits
+      exact hnone_case rfl (Table.portsOnlyMeta_refl _) rfl rfl rfl rfl rfl hrel.core.host_limit hrel.port_limits
 
 /-! ## 4. `Router.end_waits` and `PassStepContract` discharge -/
 

@@ -31,6 +31,8 @@ theorem new_ok (ports : Ports) (routes : Routes) (program : R) (slots : Slots)
     (hPorts : portRoom.all ports = ok sPorts)
     (hSlots : slotRoom.all slots = ok sSlots)
     (hsound : ∃ r, table.are_sound sRoutes (Slice.len sPorts) = ok r)
+    (hprep : ∀ t : table.Table Ports Routes,
+      ∃ t', table.Table.prepare_routes portRoom routeRoom t = ok t')
     (hexpiry : ∀ t : table.Table Ports Routes,
       ∃ t', table.Table.find_expiry portRoom routeRoom t = ok t')
     (hqnew : 2 ≤ sSlots.length → ∃ q, queue.Queue.new slotRoom slots = ok q) :
@@ -61,13 +63,15 @@ theorem new_ok (ports : Ports) (routes : Routes) (program : R) (slots : Slots)
           have h3 : (2#usize : Usize).val = 2 := rfl
           omega
         obtain ⟨q, hq⟩ := hqnew hlen2
-        obtain ⟨t', ht'⟩ := hexpiry
-          { ports, routes, now := { micros := 0#i64 }, expiry := core.num.I64.MAX,
+        obtain ⟨t1, ht1⟩ := hprep
+          { ports, routes, index := order.RouteIndex.EMPTY,
+            now := { micros := 0#i64 }, expiry := core.num.I64.MAX,
             has_net := false, waiting := 0#usize,
             limit := { tokens := fictionet_layer_ip.icmp.BURST, last := 0#u64 },
             identification := 0#u16 }
+        obtain ⟨t', ht'⟩ := hexpiry t1
         exact ⟨.Ok { table := t', queue := q, rule := program, is_lent := false, read_by_net := none }, by
-          simp [fictionet_stack.time.Instant.from_micros, fictionet_layer_ip.icmp.Limit.new, ht', hq]⟩
+          simp [fictionet_stack.time.Instant.from_micros, fictionet_layer_ip.icmp.Limit.new, ht1, ht', hq]⟩
 
 theorem set_port_ok (self : router.Router Ports Routes Slots R) (port : Usize) (new : interface.Port D)
     {portsIn : Ports → List (interface.Port D)}
@@ -134,7 +138,8 @@ theorem set_routes_ok (self : router.Router Ports Routes Slots R) (routes : Rout
     (hRoutes : routeRoom.all routes = ok sRoutes)
     (hPorts : portRoom.all self.table.ports = ok sPorts)
     (hsound : ∃ r, table.are_sound sRoutes (Slice.len sPorts) = ok r)
-    (hexpiry : ∃ t, table.Table.find_expiry portRoom routeRoom { self.table with routes } = ok t)
+    (hprep : ∃ t0, table.Table.prepare_routes portRoom routeRoom { self.table with routes } = ok t0)
+    (hexpiry : ∀ t0, ∃ t, table.Table.find_expiry portRoom routeRoom t0 = ok t)
     (hdrop : ∀ t, ∃ s1, router.Router.drop_changed portRoom routeRoom slotRoom rule dev { self with table := t } =
       ok s1) :
     ∃ res after, router.Router.set_routes portRoom routeRoom slotRoom rule dev self routes = ok (res, after) := by
@@ -148,9 +153,10 @@ theorem set_routes_ok (self : router.Router Ports Routes Slots R) (routes : Rout
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
         core.convert.FromSame.from]⟩
   | Ok _ =>
-    obtain ⟨t, ht⟩ := hexpiry
+    obtain ⟨t0, ht0⟩ := hprep
+    obtain ⟨t, ht⟩ := hexpiry t0
     obtain ⟨self1, hdrop1⟩ := hdrop t
-    exact ⟨.Ok (), self1, by simp [core.result.Result.Insts.CoreOpsTry.branch, ht, hdrop1]⟩
+    exact ⟨.Ok (), self1, by simp [core.result.Result.Insts.CoreOpsTry.branch, ht0, ht, hdrop1]⟩
 
 theorem advance_ok (self : router.Router Ports Routes Slots R) (now : fictionet_stack.time.Instant)
     (hadv : ∃ b t, table.Table.advance portRoom routeRoom self.table now = ok (b, t))
@@ -172,7 +178,7 @@ theorem new_post (ports : Ports) (routes : Routes) (program : R) (slots : Slots)
     (h : router.Router.new portRoom routeRoom slotRoom rule dev ports routes program slots =
       ok (.Ok made)) :
     made.rule = program ∧ made.is_lent = false ∧ made.read_by_net = none ∧
-    ∃ sRoutes sPorts sSlots q t0,
+    ∃ sRoutes sPorts sSlots q t0 t1,
       routeRoom.all routes = ok sRoutes ∧
       portRoom.all ports = ok sPorts ∧
       slotRoom.all slots = ok sSlots ∧
@@ -180,7 +186,8 @@ theorem new_post (ports : Ports) (routes : Routes) (program : R) (slots : Slots)
       (∀ p ∈ sPorts.val, ∀ used, p.used = some used → used.device_mtu.val ≤ MTU.val) ∧
       t0.ports = ports ∧
       t0.routes = routes ∧
-      table.Table.find_expiry portRoom routeRoom t0 = ok made.table ∧
+      table.Table.prepare_routes portRoom routeRoom t0 = ok t1 ∧
+      table.Table.find_expiry portRoom routeRoom t1 = ok made.table ∧
       queue.Queue.new slotRoom slots = ok q ∧
       made.queue = q := by
   unfold router.Router.new at h
@@ -214,7 +221,8 @@ theorem new_post (ports : Ports) (routes : Routes) (program : R) (slots : Slots)
         simp only [↓reduceIte] at h6
         obtain ⟨inst0, _, h7⟩ := Library.bind_ok_inv h6
         obtain ⟨lim0, _, h8⟩ := Library.bind_ok_inv h7
-        obtain ⟨t', ht', h9⟩ := Library.bind_ok_inv h8
+        obtain ⟨t1, ht1, h8b⟩ := Library.bind_ok_inv h8
+        obtain ⟨t', ht', h9⟩ := Library.bind_ok_inv h8b
         obtain ⟨q, hq, h10⟩ := Library.bind_ok_inv h9
         have hmade : { table := t', queue := q, rule := program, is_lent := false, read_by_net := none } = made :=
           core.result.Result.Ok.inj (Library.ok_inj h10)
@@ -226,8 +234,8 @@ theorem new_post (ports : Ports) (routes : Routes) (program : R) (slots : Slots)
           omega
         obtain ⟨b0, hb0, hiff⟩ := all_fit_ok sPorts MTU
         have hbTrue : b0 = true := Library.ok_inj (hb0.symm.trans hfit)
-        exact ⟨rfl, rfl, rfl, sRoutes, sPorts, sSlots, q, _,
-          hRoutes, hPorts, hSlots, hlen2, hiff.mp hbTrue, rfl, rfl, ht', hq, rfl⟩
+        exact ⟨rfl, rfl, rfl, sRoutes, sPorts, sSlots, q, _, t1,
+          hRoutes, hPorts, hSlots, hlen2, hiff.mp hbTrue, rfl, rfl, ht1, ht', hq, rfl⟩
 
 theorem set_port_post (self : router.Router Ports Routes Slots R) (port : Usize) (new : interface.Port D)
     {portsIn : Ports → List (interface.Port D)}
@@ -357,8 +365,9 @@ theorem set_routes_post (self : router.Router Ports Routes Slots R) (routes : Ro
     {res : core.result.Result Unit fictionet_router.Error} {after : router.Router Ports Routes Slots R}
     (h : router.Router.set_routes portRoom routeRoom slotRoom rule dev self routes = ok (res, after)) :
     (∃ e, res = .Err e ∧ after = self) ∨
-    (res = .Ok () ∧ ∃ t,
-      table.Table.find_expiry portRoom routeRoom { self.table with routes } = ok t ∧
+    (res = .Ok () ∧ ∃ t0 t,
+      table.Table.prepare_routes portRoom routeRoom { self.table with routes } = ok t0 ∧
+      table.Table.find_expiry portRoom routeRoom t0 = ok t ∧
       router.Router.drop_changed portRoom routeRoom slotRoom rule dev { self with table := t } = ok after) := by
   unfold router.Router.set_routes at h
   obtain ⟨_, _, h1⟩ := Library.bind_ok_inv h
@@ -376,10 +385,11 @@ theorem set_routes_post (self : router.Router Ports Routes Slots R) (routes : Ro
       exact Or.inl ⟨e, (Library.ok_inj hr1).symm, rfl⟩
     | Ok v => cases v
   | Continue _ =>
-    obtain ⟨t, ht, h5⟩ := Library.bind_ok_inv h4
+    obtain ⟨t0, ht0, h4b⟩ := Library.bind_ok_inv h4
+    obtain ⟨t, ht, h5⟩ := Library.bind_ok_inv h4b
     obtain ⟨self1, hdrop, h6⟩ := Library.bind_ok_inv h5
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj h6)
-    exact Or.inr ⟨rfl, t, ht, hdrop⟩
+    exact Or.inr ⟨rfl, t0, t, ht0, ht, hdrop⟩
 
 theorem advance_post (self : router.Router Ports Routes Slots R) (now : fictionet_stack.time.Instant)
     {after : router.Router Ports Routes Slots R}

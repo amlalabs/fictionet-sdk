@@ -24,7 +24,7 @@ theorem default_port_ok {Ports Routes D : Type}
     (t : table.Table Ports Routes)
     (hLeads : ∀ (port : Usize) (route : fictionet_net.iface.types.Route)
       (to_ : fictionet_core.addresses.Address),
-      ∃ b : Bool, table.Table.leads portRoom routeRoom t port route to_ = ok b)
+      ∃ b : Bool, table.Table.leads_match portRoom routeRoom t port route to_ = ok b)
     (hAt : ∀ (s : Slice (interface.Port D)) (p : Usize),
       ∃ o : Option (interface.Used D), interface.at s p = ok o) :
     ∃ out : Option (interface.Used D),

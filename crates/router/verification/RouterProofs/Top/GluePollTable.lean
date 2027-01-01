@@ -268,46 +268,47 @@ theorem glue_table_better_hop_work (hPorts : Keeps portRoom portsIn)
 theorem glue_table_report_v4_work (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
     (t : table.Table Ports Routes) (from_ : rules.Origin) (seen : header.Seen)
     (rep : message.Report) (most : Usize) (out : Array U8 1280#usize)
+    (hidx : Work.IndexBitsLe (routesIn t.routes).length t.index)
     (a4 : Array U8 4#usize) (hsrc : seen.source = .V4 a4) :
     Bounded (Counted.table.Table.report portRoom routeRoom t from_ seen rep most out)
-      (1950 + 435 * (portsIn t.ports).length + 32 * (routesIn t.routes).length) := by
+      (2020 + 435 * (portsIn t.ports).length + 42 * (routesIn t.routes).length) := by
   have hll := glue_usedLinkLocal_le
-  have hc : 1 + 140 + 226 + (3 + 64 + 40 + Counted.table.Table.port.cost) +
-      Counted.table.Table.mtu_by.cost + Counted.table.Table.may_tell.cost + 1350 ≤ 1950 := by
+  have hc : 1 + 140 + 296 + (3 + 64 + 40 + Counted.table.Table.port.cost) +
+      Counted.table.Table.mtu_by.cost + Counted.table.Table.may_tell.cost + 1350 ≤ 2020 := by
     cost_norm; omega
   exact (Work.table_report_bounded portRoom routeRoom t from_ seen rep most out
     (glue_table_may_be_told_v4_work portRoom routeRoom portsIn hPorts t seen a4 hsrc)
-    ((table_way_work hPorts hRoutes t from_ true seen.source).mono
-      (wayBound_tight (portsIn t.ports).length (routesIn t.routes).length))
+    (hsrc ▸ table_way_v4_indexed_work hPorts hRoutes t from_ true a4 hidx)
     (fun hop => Work.table_teller_bounded hPorts routeRoom t from_ hop seen.source rep
       (fun s p => hsrc ▸ source_for_v4_tight s p a4)
       (fun u => (Work.Interface.used_link_local_work u).mono hll))
     (fun src mtu id => hsrc ▸ message_write_v4_work seen.octets rep src a4 mtu id out)).mono (by omega)
 
 private theorem report_v6_redirect_arith (p m t L P R : Nat)
-    (hc : 1 + 140 + 226 + (2 + p + 40) + m + t + 3800 ≤ 4300) :
-    1 + (140 + 2 * L + 92 * P) + (226 + 32 * R + 254 * P) +
+    (hc : 1 + 140 + 1554 + (2 + p + 40) + m + t + 3800 ≤ 5628) :
+    1 + (140 + 2 * L + 92 * P) + (1554 + 42 * R + 254 * P) +
       (2 + p + 40) + m + t + (30 * L + 3800) ≤
-    4300 + 32 * L + 346 * P + 32 * R := by
+    5628 + 32 * L + 346 * P + 42 * R := by
   have h346 : 92 + 254 = 346 := by decide
   have h32 : 2 + 30 = 32 := by decide
   have hP : 92 * P + 254 * P = 346 * P := by rw [← Nat.add_mul, h346]
   have hL : 2 * L + 30 * L = 32 * L := by rw [← Nat.add_mul, h32]
-  have hEq : 1 + (140 + 2 * L + 92 * P) + (226 + 32 * R + 254 * P) +
+  have hEq : 1 + (140 + 2 * L + 92 * P) + (1554 + 42 * R + 254 * P) +
       (2 + p + 40) + m + t + (30 * L + 3800) =
-      (1 + 140 + 226 + (2 + p + 40) + m + t + 3800) +
-      ((2 * L + 30 * L) + (92 * P + 254 * P) + 32 * R) := by ac_rfl
-  have hRhs : 4300 + 32 * L + 346 * P + 32 * R =
-      4300 + (32 * L + 346 * P + 32 * R) := by ac_rfl
+      (1 + 140 + 1554 + (2 + p + 40) + m + t + 3800) +
+      ((2 * L + 30 * L) + (92 * P + 254 * P) + 42 * R) := by ac_rfl
+  have hRhs : 5628 + 32 * L + 346 * P + 42 * R =
+      5628 + (32 * L + 346 * P + 42 * R) := by ac_rfl
   rw [hEq, hL, hP, hRhs]
   exact Nat.add_le_add_right hc _
 
 theorem glue_table_report_v6_redirect_work (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
     (t : table.Table Ports Routes) (from_ : rules.Origin) (seen : header.Seen)
     (better : message.Neighbor) (most : Usize) (out : Array U8 1280#usize)
+    (hidx : Work.IndexBitsLe (routesIn t.routes).length t.index)
     (b6 : Array U8 16#usize) (hb : better.address = .V6 b6) :
     Bounded (Counted.table.Table.report portRoom routeRoom t from_ seen (.Redirect better) most out)
-      (4300 + 32 * seen.octets.length + 346 * (portsIn t.ports).length + 32 * (routesIn t.routes).length) := by
+      (5628 + 32 * seen.octets.length + 346 * (portsIn t.ports).length + 42 * (routesIn t.routes).length) := by
   have hll := glue_usedLinkLocal_le
   have htell : ∀ hop, Bounded (Counted.table.Table.teller portRoom routeRoom t from_ hop seen.source (.Redirect better))
       (2 + Counted.table.Table.port.cost + 40) := by
@@ -318,46 +319,45 @@ theorem glue_table_report_v6_redirect_work (hPorts : Keeps portRoom portsIn) (hR
     dsimp only at hb; subst hb
     exact (Work.table_redirect_source_bounded portRoom routeRoom t from_
       (fun u => (Work.Interface.used_link_local_work u).mono hll)).mono (by omega)
-  have hc : 1 + 140 + 226 + (2 + Counted.table.Table.port.cost + 40) +
-      Counted.table.Table.mtu_by.cost + Counted.table.Table.may_tell.cost + 3800 ≤ 4300 := by
+  have hc : 1 + 140 + 1554 + (2 + Counted.table.Table.port.cost + 40) +
+      Counted.table.Table.mtu_by.cost + Counted.table.Table.may_tell.cost + 3800 ≤ 5628 := by
     cost_norm; omega
   exact (Work.table_report_bounded portRoom routeRoom t from_ seen (.Redirect better) most out
     (glue_table_may_be_told_any_work portRoom routeRoom portsIn hPorts t seen)
-    ((table_way_work hPorts hRoutes t from_ true seen.source).mono
-      (wayBound_tight (portsIn t.ports).length (routesIn t.routes).length))
+    (table_way_indexed_work hPorts hRoutes t from_ true seen.source hidx)
     htell
     (fun src mtu id => message_write_v6_le_work seen.octets (.Redirect better) (src, seen.source) mtu id out)).mono
     (report_v6_redirect_arith _ _ _ _ _ _ hc)
 
 private theorem report_v6_noAnswer_arith (p m t L P R : Nat)
-    (hc : 1 + 140 + 226 + (3 + 2180 + 40 + p) + m + t + 2400 ≤ 5150) :
-    1 + (140 + 2 * L + 92 * P) + (226 + 32 * R + 254 * P) +
+    (hc : 1 + 140 + 1554 + (3 + 2180 + 40 + p) + m + t + 2400 ≤ 6478) :
+    1 + (140 + 2 * L + 92 * P) + (1554 + 42 * R + 254 * P) +
       (3 + 2180 + 40 + p + P * (1 + 2180)) + m + t + 2400 ≤
-    5150 + 2 * L + 2549 * P + 32 * R := by
+    6478 + 2 * L + 2549 * P + 42 * R := by
   have h2181 : 1 + 2180 = 2181 := by decide
   have h2527 : 92 + 254 + 2181 = 2527 := by decide
   have hP : 92 * P + 254 * P + P * (1 + 2180) = 2527 * P := by
     rw [h2181, Nat.mul_comm P 2181, ← Nat.add_mul, ← Nat.add_mul, h2527]
   have hPle : 2527 * P ≤ 2549 * P := Nat.mul_le_mul_right P (by decide)
-  have hEq : 1 + (140 + 2 * L + 92 * P) + (226 + 32 * R + 254 * P) +
+  have hEq : 1 + (140 + 2 * L + 92 * P) + (1554 + 42 * R + 254 * P) +
       (3 + 2180 + 40 + p + P * (1 + 2180)) + m + t + 2400 =
-      (1 + 140 + 226 + (3 + 2180 + 40 + p) + m + t + 2400) +
-      (2 * L + (92 * P + 254 * P + P * (1 + 2180)) + 32 * R) := by ac_rfl
+      (1 + 140 + 1554 + (3 + 2180 + 40 + p) + m + t + 2400) +
+      (2 * L + (92 * P + 254 * P + P * (1 + 2180)) + 42 * R) := by ac_rfl
   rw [hEq, hP]; omega
 
 theorem glue_table_report_v6_noAnswer_work (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
     (t : table.Table Ports Routes) (from_ : rules.Origin) (seen : header.Seen)
-    (most : Usize) (out : Array U8 1280#usize) :
+    (most : Usize) (out : Array U8 1280#usize)
+    (hidx : Work.IndexBitsLe (routesIn t.routes).length t.index) :
     Bounded (Counted.table.Table.report portRoom routeRoom t from_ seen .NoAnswer most out)
-      (5150 + 2 * seen.octets.length + 2549 * (portsIn t.ports).length + 32 * (routesIn t.routes).length) := by
+      (6478 + 2 * seen.octets.length + 2549 * (portsIn t.ports).length + 42 * (routesIn t.routes).length) := by
   have hll := glue_usedLinkLocal_le
-  have hc : 1 + 140 + 226 + (3 + 2180 + 40 + Counted.table.Table.port.cost) +
-      Counted.table.Table.mtu_by.cost + Counted.table.Table.may_tell.cost + 2400 ≤ 5150 := by
+  have hc : 1 + 140 + 1554 + (3 + 2180 + 40 + Counted.table.Table.port.cost) +
+      Counted.table.Table.mtu_by.cost + Counted.table.Table.may_tell.cost + 2400 ≤ 6478 := by
     cost_norm; omega
   exact (Work.table_report_bounded portRoom routeRoom t from_ seen .NoAnswer most out
     (glue_table_may_be_told_any_work portRoom routeRoom portsIn hPorts t seen)
-    ((table_way_work hPorts hRoutes t from_ true seen.source).mono
-      (wayBound_tight (portsIn t.ports).length (routesIn t.routes).length))
+    (table_way_indexed_work hPorts hRoutes t from_ true seen.source hidx)
     (fun hop => Work.table_teller_bounded hPorts routeRoom t from_ hop seen.source .NoAnswer
       (fun s p => source_for_any_tight s p seen.source)
       (fun u => (Work.Interface.used_link_local_work u).mono hll))
@@ -365,10 +365,10 @@ theorem glue_table_report_v6_noAnswer_work (hPorts : Keeps portRoom portsIn) (hR
     (report_v6_noAnswer_arith _ _ _ _ _ _ hc)
 
 private theorem report_v6_any_arith (p m t L P R : Nat)
-    (hc : 1 + 140 + 226 + (3 + 2180 + 40 + p) + m + t + 3800 ≤ 6550) :
-    1 + (140 + 2 * L + 92 * P) + (226 + 32 * R + 254 * P) +
+    (hc : 1 + 140 + 1554 + (3 + 2180 + 40 + p) + m + t + 3800 ≤ 7878) :
+    1 + (140 + 2 * L + 92 * P) + (1554 + 42 * R + 254 * P) +
       (3 + 2180 + 40 + p + P * (1 + 2180)) + m + t + (30 * L + 3800) ≤
-    6550 + 32 * L + 2549 * P + 32 * R := by
+    7878 + 32 * L + 2549 * P + 42 * R := by
   have h2181 : 1 + 2180 = 2181 := by decide
   have h2527 : 92 + 254 + 2181 = 2527 := by decide
   have h32 : 2 + 30 = 32 := by decide
@@ -376,25 +376,25 @@ private theorem report_v6_any_arith (p m t L P R : Nat)
     rw [h2181, Nat.mul_comm P 2181, ← Nat.add_mul, ← Nat.add_mul, h2527]
   have hPle : 2527 * P ≤ 2549 * P := Nat.mul_le_mul_right P (by decide)
   have hL : 2 * L + 30 * L = 32 * L := by rw [← Nat.add_mul, h32]
-  have hEq : 1 + (140 + 2 * L + 92 * P) + (226 + 32 * R + 254 * P) +
+  have hEq : 1 + (140 + 2 * L + 92 * P) + (1554 + 42 * R + 254 * P) +
       (3 + 2180 + 40 + p + P * (1 + 2180)) + m + t + (30 * L + 3800) =
-      (1 + 140 + 226 + (3 + 2180 + 40 + p) + m + t + 3800) +
-      ((2 * L + 30 * L) + (92 * P + 254 * P + P * (1 + 2180)) + 32 * R) := by ac_rfl
+      (1 + 140 + 1554 + (3 + 2180 + 40 + p) + m + t + 3800) +
+      ((2 * L + 30 * L) + (92 * P + 254 * P + P * (1 + 2180)) + 42 * R) := by ac_rfl
   rw [hEq, hL, hP]; omega
 
 theorem glue_table_report_v6_any_work (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
     (t : table.Table Ports Routes) (from_ : rules.Origin) (seen : header.Seen)
-    (rep : message.Report) (most : Usize) (out : Array U8 1280#usize) :
+    (rep : message.Report) (most : Usize) (out : Array U8 1280#usize)
+    (hidx : Work.IndexBitsLe (routesIn t.routes).length t.index) :
     Bounded (Counted.table.Table.report portRoom routeRoom t from_ seen rep most out)
-      (6550 + 32 * seen.octets.length + 2549 * (portsIn t.ports).length + 32 * (routesIn t.routes).length) := by
+      (7878 + 32 * seen.octets.length + 2549 * (portsIn t.ports).length + 42 * (routesIn t.routes).length) := by
   have hll := glue_usedLinkLocal_le
-  have hc : 1 + 140 + 226 + (3 + 2180 + 40 + Counted.table.Table.port.cost) +
-      Counted.table.Table.mtu_by.cost + Counted.table.Table.may_tell.cost + 3800 ≤ 6550 := by
+  have hc : 1 + 140 + 1554 + (3 + 2180 + 40 + Counted.table.Table.port.cost) +
+      Counted.table.Table.mtu_by.cost + Counted.table.Table.may_tell.cost + 3800 ≤ 7878 := by
     cost_norm; omega
   exact (Work.table_report_bounded portRoom routeRoom t from_ seen rep most out
     (glue_table_may_be_told_any_work portRoom routeRoom portsIn hPorts t seen)
-    ((table_way_work hPorts hRoutes t from_ true seen.source).mono
-      (wayBound_tight (portsIn t.ports).length (routesIn t.routes).length))
+    (table_way_indexed_work hPorts hRoutes t from_ true seen.source hidx)
     (fun hop => Work.table_teller_bounded hPorts routeRoom t from_ hop seen.source rep
       (fun s p => source_for_any_tight s p seen.source)
       (fun u => (Work.Interface.used_link_local_work u).mono hll))

@@ -77,7 +77,7 @@ theorem unanswered_moves {s after : router.Router Ports Routes Slots R} {v : Vie
   | none =>
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hrun; obtain ⟨_, hlen, hne, heq⟩ := hback none
     refine ⟨v, pollQuietStep_of_port_onlyMeta rule hrel (Table.portsOnlyMeta_of_write ho hlen hne heq (Or.inl rfl))
-      (portsLimitEq_of_write (o' := none) ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl,
+      (portsLimitEq_of_write (o' := none) ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl rfl,
       fun _ u hu => ?_, fun _ _ h => by cases h⟩
     rw [heq] at hu
     cases hp : (portsIn s.table.ports)[port.val]? with
@@ -278,7 +278,7 @@ theorem run_timers_moves
       have hq0 : PollQuietStep rule portsIn routesIn slotsIn LinkInv s
           { s with table := { s.table with ports := all_back (at_back none) } } v v [] :=
         pollQuietStep_of_port_onlyMeta rule hrel (Table.portsOnlyMeta_of_write ho hlen hne heq (Or.inl rfl))
-          (portsLimitEq_of_write (o' := none) ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl
+          (portsLimitEq_of_write (o' := none) ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl rfl
       refine ⟨hq0, pollStateRel_map_links (fun q u set hu _ hl => ?_) hq0.rel⟩
       have hqne : q ≠ port.val := by
         intro hq; subst hq; rw [heq] at hu
@@ -354,7 +354,7 @@ private theorem may_go_quiet {s after : router.Router Ports Routes Slots R} {v :
   | none =>
     obtain rfl := Library.ok_inj hrun; obtain ⟨_, hlen, hne, heq⟩ := hback none
     exact pollQuietStep_of_port_onlyMeta rule hrel (Table.portsOnlyMeta_of_write ho hlen hne heq (Or.inl rfl))
-      (portsLimitEq_of_write (o' := none) ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl
+      (portsLimitEq_of_write (o' := none) ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl rfl
   | some used =>
     obtain rfl := Library.ok_inj hrun
     let u1 : interface.Used (Recorded D) := { used with wake := 0#u64 }
@@ -390,7 +390,7 @@ theorem take_moves (hSlots : Keeps slotRoom slotsIn)
     obtain ⟨_, hlen, hne, heq⟩ := hback none
     exact pollRun_of_quiet fun c => ⟨_, [], pollQuietStep_of_port_onlyMeta rule (pollStateRel_with_coming hc c hrel)
       (Table.portsOnlyMeta_of_write ho hlen hne heq (Or.inl rfl))
-      (portsLimitEq_of_write (o' := none) ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl⟩
+      (portsLimitEq_of_write (o' := none) ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl rfl⟩
   | some used =>
     obtain ⟨⟨o1, tdev⟩, hdrv, hrf2⟩ := Library.bind_ok_inv hrf1
     unfold recording at hdrv; dsimp only at hdrv
@@ -532,7 +532,7 @@ theorem take_moves (hSlots : Keeps slotRoom slotsIn)
         exact hfinish_none fun _ hrelArr =>
           ⟨_, [], pollQuietStep_of_port_onlyMeta rule hrelArr hmeta
             (table_count_portsLimitEq hPorts routeRoom sMid.table (.Port port) .Malformed hcnt)
-            hrt hnow hexp hlim hid⟩
+            hrt (Effect.Router.table_count_index hcnt) hnow hexp hlim hid⟩
       | Packet isForOne =>
         have hget_mid : ∀ (hat1 : sMid.queue.at_hand.val < (slotsIn sMid.queue.slots).length),
             (slotsIn sMid.queue.slots)[sMid.queue.at_hand.val]'hat1 = sl2' := fun hat1 => by
@@ -601,7 +601,7 @@ theorem take_moves (hSlots : Keeps slotRoom slotsIn)
             exact hfinish_none fun _ hrelArr =>
               ⟨_, [], pollQuietStep_of_port_onlyMeta rule hrelArr hmeta
                 (table_count_portsLimitEq hPorts routeRoom sMid.table (.Port port) .Unrouted hcnt)
-                hrt hnow hexp hlim hid⟩
+                hrt (Effect.Router.table_count_index hcnt) hnow hexp hlim hid⟩
           | true =>
             simp only [↓reduceIte] at htake1
             obtain ⟨s2, hpassRun, hok⟩ := Library.bind_ok_inv htake1
@@ -695,7 +695,7 @@ theorem take_all_moves (hSlots : Keeps slotRoom slotsIn)
     obtain rfl := Library.ok_inj h2; obtain ⟨_, hlen, hne, heq⟩ := hback none
     exact pollRun_of_quiet fun c => ⟨_, [], pollQuietStep_of_port_onlyMeta rule (pollStateRel_with_coming hc c hrel1)
       (Table.portsOnlyMeta_of_write ho hlen hne heq (Or.inl rfl))
-      (portsLimitEq_of_write (o' := none) ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl⟩
+      (portsLimitEq_of_write (o' := none) ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl rfl⟩
   | some used =>
     obtain rfl := Library.ok_inj h2
     let u1 : interface.Used (Recorded D) := { used with has_more := hm }
@@ -729,7 +729,7 @@ theorem send_own_moves {s after : router.Router Ports Routes Slots R} {v : View 
   | none =>
     obtain rfl := Library.ok_inj h1; obtain ⟨_, hlen, hne, heq⟩ := hback none
     exact ⟨v, [], pollQuietStep_of_port_onlyMeta rule hrel (Table.portsOnlyMeta_of_write ho hlen hne heq (Or.inl rfl))
-      (portsLimitEq_of_write (o' := none) ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl⟩
+      (portsLimitEq_of_write (o' := none) ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl rfl⟩
   | some used =>
     obtain ⟨t', hloop, hok⟩ := Library.bind_ok_inv h1; obtain rfl := Library.ok_inj hok
     obtain ⟨set, hat, _⟩ := Ways.portsAddrsRel_at_of_used (corePortsRel_to_portsAddrsRel hrel.core.ports_rel) ho.symm
@@ -760,7 +760,7 @@ theorem serve_moves
   | none =>
     obtain rfl := Library.ok_inj hrun; obtain ⟨_, hlen, hne, heq⟩ := hback none
     exact ⟨v, [], pollQuietStep_of_port_onlyMeta rule hrel (Table.portsOnlyMeta_of_write ho hlen hne heq (Or.inl rfl))
-      (portsLimitEq_of_write (o' := none) ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl⟩
+      (portsLimitEq_of_write (o' := none) ho hne heq (fun _ _ h => by cases h)) rfl rfl rfl rfl rfl rfl⟩
   | some used =>
     obtain ⟨l', hlunb, h1⟩ := Library.bind_ok_inv hrun
     obtain ⟨set, hat, _⟩ := Ways.portsAddrsRel_at_of_used (corePortsRel_to_portsAddrsRel hrel.core.ports_rel) ho.symm

@@ -337,8 +337,8 @@ noncomputable def pollSendStateContract_pollReachInv
     (hUnansLe : ∀ l, PlacesLinkInv l → hPlaces.unansweredMeasure l ≤ 56)
     (hRec : Recording.RecordingTableContract portRoom routeRoom portsIn)
     (hFrame : PlacesFrameWorkContract K_wrap6 K_want4 K_want6 K_arrive_up K_arrive_done K_arrive_b)
-    (hK4 : K_arrive_up + 2 * K_want4 ≤ 1600)
-    (hK6 : K_arrive_up + 2 * K_wrap6 + 2 * max K_want4 K_want6 ≤ 53000)
+    (hK4 : K_arrive_up + 2 * K_want4 ≤ 1380)
+    (hK6 : K_arrive_up + 2 * K_wrap6 + 2 * max K_want4 K_want6 ≤ 48000)
     (hKdone : K_arrive_done ≤ 77000)
     (hKb : K_arrive_b ≤ 128)
     (n : Sizes) :
@@ -422,7 +422,9 @@ noncomputable def pollSendStateContract_pollReachInv
         obtain ⟨fst, _, a3⟩ := Library.bind_ok_inv a2
         exact (Counted.okThen_iff _ _).mp (hdcLoop fst { s1 with table := t1 } 0#usize) s2 a3
     exact ⟨hinv2.reach, hl2.trans hl1,
-      ⟨by rw [hinv2.ports_len]; exact hsz.1, by rw [hinv2.routes_eq]; exact hsz.2⟩⟩
+      ⟨by rw [hinv2.ports_len]; exact hsz.1,
+       by rw [hinv2.routes_eq]; exact hsz.2.1,
+       by rw [hinv2.routes_eq, Effect.Router.advance_index hAdvNat, Effect.Router.free_read_index hFrNat]; exact hsz.2.2⟩⟩
   send_prep_inv := fun s slot back oct seen pr c1 c2 c3 c4 hs hlent _ h1 h2 h3 h4 => by
     obtain ⟨w0, f0, hv0, hfit0⟩ := hs.base.queue_valid
     have hmutNat := (Counted.queue.Queue.at_hand_mut.erase slotRoom s.queue (slot, back)).mpr ⟨c1, h1⟩
@@ -502,12 +504,14 @@ noncomputable def pollSendStateContract_pollReachInv
       obtain ⟨_, _, _, _, _, _, _, hpm', _⟩ := Table.port_mut_spec hPorts routeRoom s.table port
         (fun sl' => at_mut_len_ok sl' port)
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj (hpmNat.symm.trans hpm'); rfl
+    have hidxBk := Effect.Router.table_port_mut_index hpmNat
     obtain ⟨hcurAt, hupdAt⟩ := port_mut_at_port portRoom routeRoom portsIn hPorts s.table port hpmNat
     cases ou with
     | none =>
       obtain ⟨heq, _⟩ := pollRunPureInv h3; obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
       have hinv1 := hnone0 rfl
-      refine ⟨hinv1.reach, hlent, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩,
+      refine ⟨hinv1.reach, hlent, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+        by rw [hinv1.routes_eq, hidxBk none]; exact hsz.2.2⟩,
         hnowBk none, Nat.le_refl _, fun h => by cases h⟩
     | some used =>
       obtain ⟨⟨o1, used1⟩, c4, _, h4, h5, _⟩ := _root_.Counted.run_bind_inv_explicit h3
@@ -518,7 +522,8 @@ noncomputable def pollSendStateContract_pollReachInv
         hPlaces.unanswered_ok used ms hlink hextra
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (huNat.symm.trans hu')
       have hinv1 := hupd used1 (by rw [huEq]; exact hmtu) hlinv1 hextra1 (by omega) (by rw [huEq]; exact hlim)
-      refine ⟨hinv1.reach, hlent, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩,
+      refine ⟨hinv1.reach, hlent, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+        by rw [hinv1.routes_eq, hidxBk (some used1)]; exact hsz.2.2⟩,
         hnowBk (some used1), Nat.le_refl _, fun hsome1 => ?_⟩
       dsimp only
       have hnew := hupdAt (some used1); dsimp only [Option.getD] at hnew
@@ -533,20 +538,24 @@ noncomputable def pollSendStateContract_pollReachInv
       obtain ⟨_, _, _, _, _, _, _, hpm', _⟩ := Table.port_mut_spec hPorts routeRoom s.table port
         (fun sl' => at_mut_len_ok sl' port)
       obtain ⟨_, rfl⟩ := Library.ok_pair_inj (hpm.symm.trans hpm'); rfl
+    have hidxBk := Effect.Router.table_port_mut_index hpm
     obtain ⟨hcurAt, hupdAt⟩ := port_mut_at_port portRoom routeRoom portsIn hPorts s.table port hpm
     rcases hor with ⟨rfl, rfl⟩ | ⟨used, rfl, rfl | rfl⟩
     · have hinv1 := hnone0 rfl
-      refine ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩,
+      refine ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+        by rw [hinv1.routes_eq, hidxBk none]; exact hsz.2.2⟩,
         hnowBk none, ?_, Nat.le_refl _⟩
       dsimp only; rw [← hcurAt, hupdAt none]
     · obtain ⟨hmtu, hlink, hextra, hnowL, hlim, hupd⟩ := hsome0 used rfl
       have hinv1 := hupd { used with wake := 0#u64, is_blocked := false } hmtu hlink hextra hnowL hlim
-      refine ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩,
+      refine ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+        by rw [hinv1.routes_eq, hidxBk _]; exact hsz.2.2⟩,
         hnowBk (some { used with wake := 0#u64, is_blocked := false }), ?_, Nat.le_refl _⟩
       dsimp only; rw [← hcurAt, hupdAt (some { used with wake := 0#u64, is_blocked := false })]; exact Nat.le_refl _
     · obtain ⟨hmtu, hlink, hextra, hnowL, hlim, hupd⟩ := hsome0 used rfl
       have hinv1 := hupd _ hmtu hlink hextra hnowL hlim
-      refine ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩,
+      refine ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+        by rw [hinv1.routes_eq, hidxBk _]; exact hsz.2.2⟩,
         hnowBk _, ?_, Nat.le_refl _⟩
       dsimp only; rw [← hcurAt, hupdAt _]; exact Nat.le_refl _
   fail_step := fun s place wa sl next1 s' c hs hlent hsz hvp hget hasked hrun =>
@@ -583,13 +592,16 @@ noncomputable def pollSendStateContract_pollReachInv
     obtain ⟨o0, bk0, hpm0, hnone0, hsome0⟩ :=
       pollInv_port_mut_update portRoom routeRoom portsIn slotsIn slots hPorts port (PollInv.mk hs rfl rfl)
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hpm.symm.trans hpm0)
+    have hidxBk := Effect.Router.table_port_mut_index hpm
     rcases hor with ⟨rfl, rfl⟩ | ⟨used, rfl, rfl⟩
     · have hinv1 := hnone0 rfl
-      exact ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩,
+      exact ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+        by rw [hinv1.routes_eq, hidxBk none]; exact hsz.2.2⟩,
         Nat.le_refl _⟩
     · obtain ⟨hmtu, hlink, hextra, hnowL, hlim, hupd⟩ := hsome0 used rfl
       have hinv1 := hupd { used with wake := core.num.U64.MAX, is_blocked := false } hmtu hlink hextra hnowL hlim
-      exact ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩,
+      exact ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+        by rw [hinv1.routes_eq, hidxBk _]; exact hsz.2.2⟩,
         Nat.le_refl _⟩
   send_from_waits_blocked_step := fun s place sl allowFresh res s1 c hs hlent hsz hvp hget hcond hres hrun =>
     glue_send_from_waits_blocked driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
@@ -608,8 +620,10 @@ noncomputable def pollSendStateContract_pollReachInv
     have hnow1 : l.now.val ≤ s.table.now.micros.val.toNat / 1000 := by
       have heq := Library.ok_inj (hunb.symm.trans (LinkEffect.unblocked_eq placesMem used.link))
       rw [heq]; exact hnowL
+    have hidxBk := Effect.Router.table_port_mut_index hpm
     have hinv1 := hupd { used with link := l } hmtu hlinv1 hextra1 hnow1 hlim
-    exact ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩,
+    exact ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+      by rw [hinv1.routes_eq, hidxBk _]; exact hsz.2.2⟩,
       Nat.le_refl _⟩
   send_own_step := fun s port s' c hs hlent hsz hrun => by
     have hnat := (Counted.router.Router.send_own.erase portRoom routeRoom slotRoom rule (recording driver)
@@ -625,20 +639,24 @@ noncomputable def pollSendStateContract_pollReachInv
       cases o with
       | none => obtain rfl := Library.ok_inj h2; rfl
       | some _ => obtain ⟨_, _, h3⟩ := Library.bind_ok_inv h2; obtain rfl := Library.ok_inj h3; rfl
-    refine ⟨hinv1.reach, hl1, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩, ?_⟩
+    refine ⟨hinv1.reach, hl1, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+      by rw [hinv1.routes_eq, Effect.Router.send_own_index hnat]; exact hsz.2.2⟩, ?_⟩
     unfold gluePot waitingSum; rw [hqEq]
   take_all_port_mut_step := fun s port t hs _ hsz h => by
     obtain ⟨o, bk, hpm, hor⟩ := h
     obtain ⟨o0, bk0, hpm0, hnone0, hsome0⟩ :=
       pollInv_port_mut_update portRoom routeRoom portsIn slotsIn slots hPorts port (PollInv.mk hs rfl rfl)
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hpm.symm.trans hpm0)
+    have hidxBk := Effect.Router.table_port_mut_index hpm
     rcases hor with ⟨rfl, rfl⟩ | ⟨used, hm, rfl, rfl⟩
     · have hinv1 := hnone0 rfl
-      exact ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩,
+      exact ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+        by rw [hinv1.routes_eq, hidxBk none]; exact hsz.2.2⟩,
         Nat.le_refl _⟩
     · obtain ⟨hmtu, hlink, hextra, hnowL, hlim, hupd⟩ := hsome0 used rfl
       have hinv1 := hupd { used with has_more := hm } hmtu hlink hextra hnowL hlim
-      exact ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩,
+      exact ⟨hinv1.reach, ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+        by rw [hinv1.routes_eq, hidxBk _]; exact hsz.2.2⟩,
         Nat.le_refl _⟩
   take_step := fun s port hm s' c hs hlent hsz hframes hrun =>
     glue_take_amortized driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
@@ -664,10 +682,10 @@ theorem remainingStepBounds_pollReachInv
     {KportNew Kset K_pull_total K_pull_exit K_own
       K_wrap6 K_want4 K_want6 K_arrive_up K_arrive_done K_arrive_b : Nat}
     (hKp : KportNew + 128 ≤ 131072) (hKs : Kset + 128 ≤ 131072)
-    (hPotC : 800 + K_wrap6 + max K_want4 K_want6 ≤ 60000)
+    (hPotC : 800 + K_wrap6 + max K_want4 K_want6 ≤ 55000)
     (hK : K_pull_total + K_pull_exit + K_own ≤ 232000)
-    (hK4 : K_arrive_up + 2 * K_want4 ≤ 1600)
-    (hK6 : K_arrive_up + 2 * K_wrap6 + 2 * max K_want4 K_want6 ≤ 53000)
+    (hK4 : K_arrive_up + 2 * K_want4 ≤ 1380)
+    (hK6 : K_arrive_up + 2 * K_wrap6 + 2 * max K_want4 K_want6 ≤ 48000)
     (hKdone : K_arrive_done ≤ 77000)
     (hKb : K_arrive_b ≤ 128)
     (hPorts : Keeps portRoom portsIn)

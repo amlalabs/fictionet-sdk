@@ -423,11 +423,19 @@ theorem portsMade_noUnreach4 {Ports Routes Slots R D : Type} {MTU : Usize}
             | true =>
               simp only [↓reduceIte] at h6
               obtain ⟨_, _, h7⟩ := Library.bind_ok_inv h6; obtain ⟨_, _, h8⟩ := Library.bind_ok_inv h7
-              obtain ⟨tb, hfe, h9⟩ := Library.bind_ok_inv h8; obtain ⟨_, _, h10⟩ := Library.bind_ok_inv h9
+              obtain ⟨t0, hprep, h8'⟩ := Library.bind_ok_inv h8
+              obtain ⟨tb, hfe, h9⟩ := Library.bind_ok_inv h8'; obtain ⟨_, _, h10⟩ := Library.bind_ok_inv h9
               obtain rfl := core.result.Result.Ok.inj (Library.ok_inj h10)
+              have hp0 : t0.ports = ps := by
+                unfold table.Table.prepare_routes at hprep
+                obtain ⟨⟨_, _⟩, _, hprep⟩ := Library.bind_ok_inv hprep
+                simp only [Std.uncurry_apply_pair] at hprep
+                obtain ⟨⟨_, _⟩, _, hprep⟩ := Library.bind_ok_inv hprep
+                simp only [Std.uncurry_apply_pair] at hprep
+                obtain rfl := Library.ok_inj hprep; rfl
               unfold table.Table.find_expiry at hfe
               obtain ⟨_, _, hfe⟩ := Library.bind_ok_inv hfe; obtain ⟨_, _, hfe⟩ := Library.bind_ok_inv hfe
-              obtain rfl := Library.ok_inj hfe; rfl
+              obtain rfl := Library.ok_inj hfe; exact hp0
       rw [hports_eq]
       have hall : ∀ (ss : List (NewPort D)) (ols : Option (List (interface.Port (Recorded D)))) (st0 : Nat),
           PortsMade driver ss ols st0 → ∀ ls, ols = some ls → PortsNoUnreach4 ls := by
@@ -651,11 +659,18 @@ theorem setRoutes_noUnreach4 {Ports Routes Slots R D : Type} {MTU : Usize}
     (Counted.router.Router.set_routes.erase portRoom routeRoom slotRoom rule (recording driver) s listed (result, after)).mpr
       ⟨steps, hcalled (recording driver)⟩
   rcases Effect.Router.set_routes_post portRoom routeRoom slotRoom rule (recording driver) s listed hrun with
-    ⟨_, _, rfl⟩ | ⟨_, t, hfe, hdrop⟩
+    ⟨_, _, rfl⟩ | ⟨_, t0, t, hprep, hfe, hdrop⟩
   · exact hnu4
   · have htp : t.ports = s.table.ports := by
+      have hp0 : t0.ports = s.table.ports := by
+        unfold table.Table.prepare_routes at hprep
+        obtain ⟨⟨_, _⟩, _, hprep⟩ := Library.bind_ok_inv hprep
+        simp only [Std.uncurry_apply_pair] at hprep
+        obtain ⟨⟨_, _⟩, _, hprep⟩ := Library.bind_ok_inv hprep
+        simp only [Std.uncurry_apply_pair] at hprep
+        obtain rfl := Library.ok_inj hprep; rfl
       unfold table.Table.find_expiry at hfe; obtain ⟨_, _, hfe⟩ := Library.bind_ok_inv hfe
-      obtain ⟨_, _, hfe⟩ := Library.bind_ok_inv hfe; obtain rfl := Library.ok_inj hfe; rfl
+      obtain ⟨_, _, hfe⟩ := Library.bind_ok_inv hfe; obtain rfl := Library.ok_inj hfe; exact hp0
     exact (drop_changed_pres portRoom routeRoom slotRoom hPorts rule driver (by dsimp only; rw [htp]; exact hnu4) hdrop).2
 
 theorem receive_noUnreach4 {Ports Routes Slots R D : Type} {MTU : Usize}

@@ -561,15 +561,16 @@ theorem router.Router.new.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
     (slotRoom : room.Room Slots (memory.Slot MTU))
     (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
     (ports : Ports) (routes : Routes) (program : R) (slots : Slots)
-    {P Ksound Kexp Kqnew : Nat}
+    {P Ksound Kprep Kexp Kqnew : Nat}
     (hports : ∀ s, portRoom.all ports = ok s → s.length ≤ P)
     (hsound : ∀ sRoutes n, Bounded (table.are_sound sRoutes n) Ksound)
+    (hprep : ∀ t : table.Table Ports Routes, Bounded (table.Table.prepare_routes portRoom routeRoom t) Kprep)
     (hexp : ∀ t : table.Table Ports Routes, Bounded (table.Table.find_expiry portRoom routeRoom t) Kexp)
     (hqnew : Bounded (queue.Queue.new slotRoom slots) Kqnew) :
     Bounded (router.Router.new portRoom routeRoom slotRoom rule dev ports routes program slots)
       (4 + Ksound + (1 + P * allFitStepCost) +
         fictionet_stack.Counted.time.Instant.from_micros.cost +
-        fictionet_layer_ip.Counted.icmp.Limit.new.cost + Kexp + Kqnew) := by
+        fictionet_layer_ip.Counted.icmp.Limit.new.cost + Kprep + Kexp + Kqnew) := by
   unfold router.Router.new
   refine Bounded.bind_tick_sub ?_ (by omega)
   refine Bounded.bind_storage_sub (fun s _ => ?_) (by omega)
@@ -598,7 +599,8 @@ theorem router.Router.new.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
           (fun _ _ _ => ?_) (by omega)
         refine Bounded.bind_sub fictionet_layer_ip.Counted.icmp.Limit.new.bounded
           (fun _ _ _ => ?_) (by omega)
-        refine Bounded.bind_sub (hexp _) (fun _ _ _ => ?_) (by omega)
+        refine Bounded.bind_sub (hprep _) (fun built _ _ => ?_) (by omega)
+        refine Bounded.bind_sub (hexp built) (fun _ _ _ => ?_) (by omega)
         exact Bounded.bind_sub hqnew (fun _ _ _ => Bounded.pure_le _ _) (by omega)
 
 theorem router.Router.set_port.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
@@ -682,15 +684,16 @@ theorem router.Router.set_routes.work_le {Ports Routes Slots R D : Type} {MTU : 
     (slotRoom : room.Room Slots (memory.Slot MTU))
     (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
     (self : router.Router Ports Routes Slots R) (routes : Routes)
-    {S Ksound Kexp Kstill : Nat}
+    {S Ksound Kprep Kexp Kstill : Nat}
     (hsound : ∀ sRoutes n, Bounded (table.are_sound sRoutes n) Ksound)
-    (hexp : Bounded (table.Table.find_expiry portRoom routeRoom { self.table with routes }) Kexp)
+    (hprep : Bounded (table.Table.prepare_routes portRoom routeRoom { self.table with routes }) Kprep)
+    (hexp : ∀ t : table.Table Ports Routes, Bounded (table.Table.find_expiry portRoom routeRoom t) Kexp)
     (hlen : ∀ s : router.Router Ports Routes Slots R, ∀ i c,
       (queue.Queue.len slotRoom s.queue).run = ok (i, c) → i.val ≤ S)
     (hstill : ∀ s : router.Router Ports Routes Slots R, ∀ orig held,
       Bounded (table.Table.still_finds portRoom routeRoom s.table orig held) Kstill) :
     Bounded (router.Router.set_routes portRoom routeRoom slotRoom rule dev self routes)
-      (3 + Ksound + Kexp +
+      (3 + Ksound + Kprep + Kexp +
         (1 + queue.Queue.impl.first.cost + S * dropChangedStepCost Kstill + (1 + queue.Queue.len.cost))) := by
   unfold router.Router.set_routes
   refine Bounded.bind_tick_sub ?_ (by omega)
@@ -701,7 +704,8 @@ theorem router.Router.set_routes.work_le {Ports Routes Slots R D : Type} {MTU : 
   cases cf with
   | Break _ => exact Bounded.bind_lift fun _ _ => Bounded.pure_le _ _
   | Continue _ =>
-    refine Bounded.bind_sub hexp (fun t _ _ => ?_) (by omega)
+    refine Bounded.bind_sub hprep (fun t0 _ _ => ?_) (by omega)
+    refine Bounded.bind_sub (hexp t0) (fun t _ _ => ?_) (by omega)
     exact Bounded.bind_sub (router.Router.drop_changed.work_le portRoom routeRoom slotRoom rule dev
       { self with table := t } hlen hstill) (fun _ _ _ => Bounded.pure_le _ _) (by omega)
 

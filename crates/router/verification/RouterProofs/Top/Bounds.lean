@@ -6,6 +6,7 @@ import RouterProofs.Work.Router
 import RouterProofs.Work.TableRest
 import RouterProofs.Work.Kinds
 import RouterProofs.Work.Interface.Scans
+import RouterProofs.Work.Routes
 
 /-! # Numeric step bounds against `RouterAccept.stepsOf`
 
@@ -137,7 +138,7 @@ theorem addressesStepCost_le : Counted.addressesStepCost 8 ≤ 1024 := by
   cost_norm; omega
 
 theorem routeForRoundCost_le : Work.routeForRoundCost ≤ 32 := by
-  unfold Work.routeForRoundCost; cost_norm; omega
+  unfold Work.routeForRoundCost; omega
 
 theorem areSoundRoundCost_le : Work.areSoundRoundCost Work.Kinds.isUnicastCost ≤ 64 := by
   unfold Work.areSoundRoundCost Work.Kinds.isUnicastCost; cost_norm; omega
@@ -175,12 +176,12 @@ noncomputable abbrev networkOfBound : Nat :=
 
 /-- Bound on `Table::way` from `Work.table_way_bounded`. -/
 noncomputable abbrev wayBound (P R : Nat) : Nat :=
-  16 + Counted.kinds.is_link_local.cost + Counted.kinds.is_v4.cost +
+  14 + Counted.kinds.is_link_local.cost + Counted.kinds.is_v4.cost +
     2 * Counted.kinds.is_group.cost + Counted.kinds.is_group_of_link.cost +
     Work.Kinds.isUnicastCost + Counted.table.out_of.cost +
     fictionet_core.Counted.addresses.Cidr.impl.address.cost +
     fictionet_core.Counted.addresses.Cidr.impl.length.cost +
-    2 * ownsBound P + R * Work.routeForRoundCost +
+    2 * ownsBound P + (Work.routeForBaseCost + R * Work.routeForRoundCost) +
     P * (1 + broadcastsBound) + P * (1 + networkOfBound)
 
 /-- Bound on `Table::still_finds` from `Work.table_still_finds_bounded`. -/
@@ -200,9 +201,10 @@ noncomputable abbrev advanceBound (P R S : Nat) : Nat :=
 
 /-- Bound on `Table::default_port` from `Work.table_default_port_bounded`. -/
 noncomputable abbrev defaultPortBound (R : Nat) : Nat :=
-  5 + fictionet_core.Counted.addresses.Address.v4.cost +
+  1 + fictionet_core.Counted.addresses.Address.v4.cost +
     fictionet_core.Counted.addresses.Address.v6.cost +
-    Counted.table.Table.port.cost + 2 * (R * Work.routeForRoundCost)
+    Counted.table.Table.port.cost +
+    2 * (Work.routeForBaseCost + R * Work.routeForRoundCost)
 
 /-- Bound on `Router::new` from `router.Router.new.work_le`. -/
 noncomputable abbrev routerNewBound (P R S : Nat) : Nat :=
@@ -210,9 +212,10 @@ noncomputable abbrev routerNewBound (P R S : Nat) : Nat :=
     (1 + P * Counted.allFitStepCost) +
     fictionet_stack.Counted.time.Instant.from_micros.cost +
     fictionet_layer_ip.Counted.icmp.Limit.new.cost +
+    (4 + 33 * R + Work.sortCost R) +
     (2 + R * Work.findExpiryRoundCost) + (2 + S)
 
-theorem wayBound_le (P R : Nat) : wayBound P R ≤ 512 + 32 * R + 512 * P := by
+theorem wayBound_le (P R : Nat) : wayBound P R ≤ 4096 + 32 * R + 512 * P := by
   have hh := holdsCost_le
   have hb := usedBroadcastsCost_le
   have hn := usedNetworkOfCost_le
@@ -229,18 +232,18 @@ theorem wayBound_le (P R : Nat) : wayBound P R ≤ 512 + 32 * R + 512 * P := by
     have hat : Counted.interface.at.cost ≤ 4 := by cost_norm; omega
     have hnc : networkOfBound ≤ 69 := by unfold networkOfBound; omega
     exact Nat.mul_le_mul_left P (by omega)
-  have hbase : 16 + Counted.kinds.is_link_local.cost + Counted.kinds.is_v4.cost +
+  have hbase : 14 + Counted.kinds.is_link_local.cost + Counted.kinds.is_v4.cost +
       2 * Counted.kinds.is_group.cost + Counted.kinds.is_group_of_link.cost +
       Work.Kinds.isUnicastCost + Counted.table.out_of.cost +
       fictionet_core.Counted.addresses.Cidr.impl.address.cost +
       fictionet_core.Counted.addresses.Cidr.impl.length.cost +
       2 * (1 + Counted.kinds.is_link_local.cost) ≤ 128 := by
     unfold Work.Kinds.isUnicastCost; cost_norm; omega
-  unfold wayBound ownsBound
+  unfold wayBound ownsBound Work.routeForBaseCost
   omega
 
 theorem dropChangedStepCost_le (P R : Nat) :
-    Counted.dropChangedStepCost (stillFindsBound P R) ≤ 640 + 32 * R + 512 * P := by
+    Counted.dropChangedStepCost (stillFindsBound P R) ≤ 4224 + 32 * R + 512 * P := by
   have hw := wayBound_le P R
   have hextra : 1 + Counted.queue.Queue.len.cost + Counted.queue.Queue.slot.cost +
       1 + Counted.table.is_same_hop.cost + Counted.router.Router.drop_for.cost +
@@ -250,7 +253,7 @@ theorem dropChangedStepCost_le (P R : Nat) :
   omega
 
 theorem dropChangedBound_le (P R S : Nat) :
-    dropChangedBound P R S ≤ 64 + S * (640 + 32 * R + 512 * P) := by
+    dropChangedBound P R S ≤ 64 + S * (4224 + 32 * R + 512 * P) := by
   have hstep := dropChangedStepCost_le P R
   have hmul := Nat.mul_le_mul_left S hstep
   have hfix : 1 + Counted.queue.Queue.impl.first.cost + (1 + Counted.queue.Queue.len.cost) ≤ 64 := by
@@ -259,7 +262,7 @@ theorem dropChangedBound_le (P R S : Nat) :
   omega
 
 theorem advanceBound_le (P R S : Nat) :
-    advanceBound P R S ≤ 128 + 16 * R + S * (640 + 32 * R + 512 * P) := by
+    advanceBound P R S ≤ 128 + 16 * R + S * (4224 + 32 * R + 512 * P) := by
   have hdc := dropChangedBound_le P R S
   have hexp : R * Work.findExpiryRoundCost ≤ 16 * R := by
     have := Nat.mul_le_mul_left R findExpiryRoundCost_le; omega
@@ -315,13 +318,13 @@ theorem addresses_steps_le {P R slots mtu : Nat} {n : Sizes}
     (hP : P ≤ n.ports) (hR : R ≤ n.routes) :
     1 + defaultPortBound R + (P + 1) * Counted.addressesStepCost 8 + 1 ≤
       stepsOf slots mtu n := by
-  have hdef : defaultPortBound R ≤ 64 + 64 * R := by
+  have hdef : defaultPortBound R ≤ 7116 + 64 * R := by
     have h1 : R * Work.routeForRoundCost ≤ R * 32 := Nat.mul_le_mul_left R routeForRoundCost_le
-    have hfix : 5 + fictionet_core.Counted.addresses.Address.v4.cost +
+    have hfix : 1 + fictionet_core.Counted.addresses.Address.v4.cost +
         fictionet_core.Counted.addresses.Address.v6.cost +
-        Counted.table.Table.port.cost ≤ 64 := by
+        Counted.table.Table.port.cost ≤ 16 := by
       cost_norm; omega
-    unfold defaultPortBound
+    unfold defaultPortBound Work.routeForBaseCost
     omega
   have haddr : (P + 1) * Counted.addressesStepCost 8 ≤ (n.ports + 1) * 1024 :=
     Nat.mul_le_mul (Nat.succ_le_succ hP) addressesStepCost_le
@@ -330,11 +333,17 @@ theorem addresses_steps_le {P R slots mtu : Nat} {n : Sizes}
     rw [Nat.add_mul, Nat.one_mul, Nat.mul_comm]
   omega
 
-/-- `PortsMade` followed by `Router::new` fits in `stepsOf` whenever each
+/-- Sorting the routes stays within what `routeStepsOf` has for it. -/
+theorem sortCost_le {R Rmax : Nat} (hR : R ≤ Rmax) :
+    Work.sortCost R ≤ Rmax * (Nat.log 2 Rmax + 1) * (Nat.log 2 Rmax + 18) :=
+  have hlog := Nat.log_mono_right (b := 2) hR
+  Nat.mul_le_mul (Nat.mul_le_mul hR (Nat.add_le_add_right hlog 1)) (Nat.add_le_add_right hlog 18)
+
+/-- `PortsMade` followed by `Router::new` fits in `routeStepsOf` whenever each
 `Port::new` takes at most 4096 steps. -/
 theorem made_steps_le {P R S mtu KportNew : Nat} {n : Sizes}
     (hP : P ≤ n.ports) (hR : R ≤ n.routes) (hK : KportNew ≤ 4096) :
-    P * KportNew + routerNewBound P R S ≤ stepsOf S mtu n := by
+    P * KportNew + routerNewBound P R S ≤ routeStepsOf S mtu n := by
   have hpk : P * KportNew ≤ n.ports * 4096 := Nat.mul_le_mul hP hK
   have hsound : R * Work.areSoundRoundCost Work.Kinds.isUnicastCost ≤ n.routes * 64 :=
     Nat.mul_le_mul hR areSoundRoundCost_le
@@ -342,25 +351,28 @@ theorem made_steps_le {P R S mtu KportNew : Nat} {n : Sizes}
     Nat.mul_le_mul hP allFitStepCost_le
   have hexp : R * Work.findExpiryRoundCost ≤ n.routes * 16 :=
     Nat.mul_le_mul hR findExpiryRoundCost_le
+  have hprep := sortCost_le hR
   have hfix : 4 + 1 + 1 + fictionet_stack.Counted.time.Instant.from_micros.cost +
-      fictionet_layer_ip.Counted.icmp.Limit.new.cost + 2 + 2 ≤ 64 := by
+      fictionet_layer_ip.Counted.icmp.Limit.new.cost + 6 + 2 + 2 ≤ 64 := by
     cost_norm; omega
   have hlin := stepsOf_ge_linear S mtu n
-  unfold routerNewBound
+  unfold routerNewBound routeStepsOf
   omega
 
-/-- `Router::set_routes` fits in `stepsOf`. -/
+/-- `Router::set_routes` fits in `routeStepsOf`. -/
 theorem set_routes_steps_le {P R S mtu : Nat} {n : Sizes}
     (hP : P ≤ n.ports) (hR : R ≤ n.routes) :
     3 + (1 + R * Work.areSoundRoundCost Work.Kinds.isUnicastCost) +
+      (4 + 33 * R + Work.sortCost R) +
       (2 + R * Work.findExpiryRoundCost) + dropChangedBound P R S ≤
-      stepsOf S mtu n := by
+      routeStepsOf S mtu n := by
   have hsound : R * Work.areSoundRoundCost Work.Kinds.isUnicastCost ≤ n.routes * 64 :=
     Nat.mul_le_mul hR areSoundRoundCost_le
   have hexp : R * Work.findExpiryRoundCost ≤ n.routes * 16 :=
     Nat.mul_le_mul hR findExpiryRoundCost_le
+  have hprep := sortCost_le hR
   have hdc := dropChangedBound_le P R S
-  have hslots : S * (640 + 32 * R + 512 * P) ≤
+  have hslots : S * (4224 + 32 * R + 512 * P) ≤
       S * (1024 * S + 128 * n.routes + 8192 * n.ports + 32 * (mtu + n.length) + 8192) :=
     Nat.mul_le_mul_left S (by omega)
   have htot := stepsOf_ge_slots_linear S mtu n
@@ -369,6 +381,7 @@ theorem set_routes_steps_le {P R S mtu : Nat} {n : Sizes}
         S * (1024 * S + 128 * n.routes + 8192 * n.ports + 32 * (mtu + n.length) + 8192) +
           (1024 * S + 128 * n.routes + 8192 * n.ports + 32 * (mtu + n.length) + 8192) := by
     rw [Nat.add_mul, Nat.one_mul]
+  unfold routeStepsOf
   omega
 
 /-- `Device::receive` fits in `stepsOf`. -/
@@ -389,7 +402,7 @@ theorem receive_steps_le {P R S mtu : Nat} {n : Sizes}
       Counted.queue.Queue.remove.cost + Counted.queue.Queue.slot.cost +
       Counted.memory.Slot.impl.octets.cost ≤ 128 := by
     cost_norm; omega
-  have hsum : S * (640 + 32 * R + 512 * P) + S * 32 ≤
+  have hsum : S * (4224 + 32 * R + 512 * P) + S * 32 ≤
       S * (1024 * S + 128 * n.routes + 8192 * n.ports + 32 * (mtu + n.length) + 8192) := by
     rw [← Nat.mul_add]
     exact Nat.mul_le_mul_left S (by omega)
@@ -416,7 +429,7 @@ theorem transmit_steps_le {P R S mtu : Nat} {n : Sizes}
       Counted.queue.Queue.at_hand_mut.cost + Counted.memory.Slot.begin.cost +
       Counted.memory.Slot.room.cost ≤ 64 := by
     cost_norm; omega
-  have hslots : S * (640 + 32 * R + 512 * P) ≤
+  have hslots : S * (4224 + 32 * R + 512 * P) ≤
       S * (1024 * S + 128 * n.routes + 8192 * n.ports + 32 * (mtu + n.length) + 8192) :=
     Nat.mul_le_mul_left S (by omega)
   have htot := stepsOf_ge_slots_linear S mtu n
@@ -441,7 +454,7 @@ theorem set_port_steps_le {P R S mtu KportNew : Nat} {n : Sizes}
   have hfix : 3 + Counted.router.fits.cost +
       (1 + Counted.queue.Queue.impl.first.cost + (1 + Counted.queue.Queue.len.cost)) ≤ 64 := by
     cost_norm; omega
-  have hsum : S * 128 + S * (640 + 32 * R + 512 * P) ≤
+  have hsum : S * 128 + S * (4224 + 32 * R + 512 * P) ≤
       S * (1024 * S + 128 * n.routes + 8192 * n.ports + 32 * (mtu + n.length) + 8192) := by
     rw [← Nat.mul_add]
     exact Nat.mul_le_mul_left S (by omega)
@@ -462,7 +475,7 @@ theorem set_ip_addrs_steps_le {P R S mtu Kset : Nat} {n : Sizes}
   have hdc := dropChangedBound_le P R S
   have hfix : 1 + Counted.table.Table.now_ms.cost + Counted.table.Table.port_mut.cost ≤ 64 := by
     cost_norm; omega
-  have hslots : S * (640 + 32 * R + 512 * P) ≤
+  have hslots : S * (4224 + 32 * R + 512 * P) ≤
       S * (1024 * S + 128 * n.routes + 8192 * n.ports + 32 * (mtu + n.length) + 8192) :=
     Nat.mul_le_mul_left S (by omega)
   have htot := stepsOf_ge_slots_linear S mtu n
@@ -496,11 +509,11 @@ theorem poll_steps_le {P R S mtu Ktimers KtakeAll Kserve : Nat} {n : Sizes}
       P * (1 + Ktimers) + P * (1 + KtakeAll) + P * (1 + Kserve) ≤ stepsOf S mtu n := by
   have hadv := advanceBound_le P R S
   have hfix : 2 + Counted.router.Router.free_read.cost ≤ 32 := by cost_norm; omega
-  have hself : 160 + 16 * R + S * (640 + 32 * R) ≤ (S + 1) * innerBudget S mtu n := by
+  have hself : 160 + 16 * R + S * (4224 + 32 * R) ≤ (S + 1) * innerBudget S mtu n := by
     have hmulR : 128 * (n.routes + mtu + n.length) = 128 * n.routes + 128 * mtu + 128 * n.length := by
       rw [Nat.mul_add, Nat.mul_add]
     have h1 : 160 + 16 * R ≤ innerBudget S mtu n := by unfold innerBudget; omega
-    have h2 : S * (640 + 32 * R) ≤ S * innerBudget S mtu n :=
+    have h2 : S * (4224 + 32 * R) ≤ S * innerBudget S mtu n :=
       Nat.mul_le_mul_left S (by unfold innerBudget; omega)
     have h3 : (S + 1) * innerBudget S mtu n =
         S * innerBudget S mtu n + innerBudget S mtu n := by
@@ -519,7 +532,7 @@ theorem poll_steps_le {P R S mtu Ktimers KtakeAll Kserve : Nat} {n : Sizes}
       omega
     rw [h1, h2]
     exact Nat.mul_le_mul_left P (Nat.le_trans h3 hport)
-  have hsplit : S * (640 + 32 * R + 512 * P) = S * (640 + 32 * R) + S * (512 * P) := by
+  have hsplit : S * (4224 + 32 * R + 512 * P) = S * (4224 + 32 * R) + S * (512 * P) := by
     rw [Nat.mul_add]
   have hports : (P + 1) * ((S + 1) * innerBudget S mtu n) ≤ stepsOf S mtu n := by
     rw [stepsOf_eq, Nat.mul_assoc]
@@ -547,6 +560,11 @@ def innerBudgetOf (pCoeff oCoeff cConst slots mtu : Nat) (n : Sizes) : Nat :=
 def stepsOfWith (pCoeff oCoeff cConst slots mtu : Nat) (n : Sizes) : Nat :=
   (n.ports + 1) * (slots + 1) * innerBudgetOf pCoeff oCoeff cConst slots mtu n
 
+/-- Parameterized route-building step budget matching `RouterAccept.routeStepsOf`. -/
+def routeStepsOfWith (pCoeff oCoeff cConst slots mtu : Nat) (n : Sizes) : Nat :=
+  stepsOfWith pCoeff oCoeff cConst slots mtu n +
+    n.routes * (Nat.log 2 n.routes + 1) * (Nat.log 2 n.routes + 18)
+
 theorem innerBudgetOf_default (slots mtu : Nat) (n : Sizes) :
     innerBudgetOf 4096 128 131072 slots mtu n = innerBudget slots mtu n := by
   unfold innerBudgetOf innerBudget
@@ -557,6 +575,11 @@ theorem stepsOfWith_default (slots mtu : Nat) (n : Sizes) :
     stepsOfWith 4096 128 131072 slots mtu n = stepsOf slots mtu n := by
   unfold stepsOfWith
   rw [innerBudgetOf_default, stepsOf_eq]
+
+theorem routeStepsOfWith_default (slots mtu : Nat) (n : Sizes) :
+    routeStepsOfWith 4096 128 131072 slots mtu n = routeStepsOf slots mtu n := by
+  unfold routeStepsOfWith routeStepsOf
+  rw [stepsOfWith_default]
 
 theorem innerBudgetOf_mono {p1 p2 o1 o2 c1 c2 slots mtu : Nat} {n : Sizes}
     (hp : p1 ≤ p2) (ho : o1 ≤ o2) (hc : c1 ≤ c2) :
@@ -577,6 +600,11 @@ theorem stepsOf_le_stepsOfWith {pCoeff oCoeff cConst slots mtu : Nat} {n : Sizes
     stepsOf slots mtu n ≤ stepsOfWith pCoeff oCoeff cConst slots mtu n := by
   rw [← stepsOfWith_default]
   exact stepsOfWith_mono hp ho hc
+
+theorem routeStepsOf_le_routeStepsOfWith {pCoeff oCoeff cConst slots mtu : Nat} {n : Sizes}
+    (hp : 4096 ≤ pCoeff) (ho : 128 ≤ oCoeff) (hc : 131072 ≤ cConst) :
+    routeStepsOf slots mtu n ≤ routeStepsOfWith pCoeff oCoeff cConst slots mtu n :=
+  Nat.add_le_add_right (stepsOf_le_stepsOfWith hp ho hc) _
 
 theorem stepsOfWith_ge_inner (pCoeff oCoeff cConst slots mtu : Nat) (n : Sizes) :
     innerBudgetOf pCoeff oCoeff cConst slots mtu n ≤ stepsOfWith pCoeff oCoeff cConst slots mtu n := by
@@ -616,16 +644,16 @@ theorem poll_steps_le_with {pCoeff oCoeff cConst P R S mtu Ktimers KtakeAll Kser
   have hfix : 2 + Counted.router.Router.free_read.cost ≤ 32 := by cost_norm; omega
   have hinner_ge : innerBudget S mtu n ≤ innerBudgetOf pCoeff oCoeff cConst S mtu n := by
     rw [← innerBudgetOf_default]; exact innerBudgetOf_mono hp ho hc
-  have hself : 160 + 16 * R + S * (640 + 32 * R) ≤
+  have hself : 160 + 16 * R + S * (4224 + 32 * R) ≤
       (S + 1) * innerBudgetOf pCoeff oCoeff cConst S mtu n := by
     have hmulR : 128 * (n.routes + mtu + n.length) = 128 * n.routes + 128 * mtu + 128 * n.length := by
       rw [Nat.mul_add, Nat.mul_add]
     have h1 : 160 + 16 * R ≤ innerBudgetOf pCoeff oCoeff cConst S mtu n := by
       have : 160 + 16 * R ≤ innerBudget S mtu n := by unfold innerBudget; omega
       omega
-    have h2 : S * (640 + 32 * R) ≤ S * innerBudgetOf pCoeff oCoeff cConst S mtu n :=
+    have h2 : S * (4224 + 32 * R) ≤ S * innerBudgetOf pCoeff oCoeff cConst S mtu n :=
       Nat.mul_le_mul_left S (by
-        have : 640 + 32 * R ≤ innerBudget S mtu n := by unfold innerBudget; omega
+        have : 4224 + 32 * R ≤ innerBudget S mtu n := by unfold innerBudget; omega
         omega)
     have h3 : (S + 1) * innerBudgetOf pCoeff oCoeff cConst S mtu n =
         S * innerBudgetOf pCoeff oCoeff cConst S mtu n + innerBudgetOf pCoeff oCoeff cConst S mtu n := by
@@ -644,7 +672,7 @@ theorem poll_steps_le_with {pCoeff oCoeff cConst P R S mtu Ktimers KtakeAll Kser
       omega
     rw [h1, h2]
     exact Nat.mul_le_mul_left P (Nat.le_trans h3 hport)
-  have hsplit : S * (640 + 32 * R + 512 * P) = S * (640 + 32 * R) + S * (512 * P) := by
+  have hsplit : S * (4224 + 32 * R + 512 * P) = S * (4224 + 32 * R) + S * (512 * P) := by
     rw [Nat.mul_add]
   have hports : (P + 1) * ((S + 1) * innerBudgetOf pCoeff oCoeff cConst S mtu n) ≤
       stepsOfWith pCoeff oCoeff cConst S mtu n := by

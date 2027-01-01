@@ -269,7 +269,8 @@ theorem glue_fail_step
       hPorts hRoutes hSlots hRep hWork hPlaces place wa (PollInv.mk hs rfl rfl) hlent hvp
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hfailNat.symm.trans hfail0)
   have hszEnd : RouterSizedInv portsIn routesIn n s' :=
-    ⟨by rw [hinvEnd.ports_len]; exact hsz.1, by rw [hinvEnd.routes_eq]; exact hsz.2⟩
+    ⟨by rw [hinvEnd.ports_len]; exact hsz.1, by rw [hinvEnd.routes_eq]; exact hsz.2.1,
+     by rw [hinvEnd.routes_eq, Effect.Router.fail_index hfailNat]; exact hsz.2.2⟩
   refine ⟨hinvEnd.reach, hlEnd, hszEnd, hvpEnd, ?_⟩
   have hfix : 1 + Counted.queue.Queue.slot.cost + Counted.memory.Slot.impl.octets.cost +
       Counted.router.Router.drop_for.cost ≤ 48 := by
@@ -304,17 +305,18 @@ theorem glue_fail_step
   have hrNat := (Counted.header.read.erase oct o).mpr ⟨c6, h6⟩
   obtain ⟨⟨t1, out1, told⟩, c8, c9, h8, h9, rfl⟩ := _root_.Counted.run_bind_inv_explicit h7
   have hrepInfo : PollInv portsIn slotsIn slots (portsIn s.table.ports).length s.table.routes { s with table := t1 } ∧
+      t1.index = s.table.index ∧
       (∀ rlen, told = some rlen →
         rlen.val ≤ MTU.val ∧
         ((28 ≤ rlen.val ∧ rlen.val ≤ 576 ∧ out1.val[0]! = 69#u8) ∨
          (48 ≤ rlen.val ∧ rlen.val ≤ 1280 ∧ out1.val[0]!.val / 16 = 6))) ∧
-      c8 ≤ 5150 + 2 * MTU.val + 2549 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length := by
+      c8 ≤ 6478 + 2 * MTU.val + 2549 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length := by
     cases o with
     | none =>
       obtain ⟨heq, hc8⟩ := pollRunPureInv h8
       obtain ⟨rfl, heq'⟩ := Prod.mk.inj heq
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq'
-      exact ⟨PollInv.mk hs rfl rfl, (fun _ h => by cases h), by omega⟩
+      exact ⟨PollInv.mk hs rfl rfl, rfl, (fun _ h => by cases h), by omega⟩
     | some seen =>
       dsimp only at h8
       by_cases hcond : ((wa && (¬ sl.held.is_made)) && (¬ sl.is_silent)) = true
@@ -333,7 +335,7 @@ theorem glue_fail_step
         have hrepEq := Library.ok_inj (hrepNat.symm.trans hrep0)
         obtain ⟨rfl, hrepEq'⟩ := Prod.mk.inj hrepEq
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj hrepEq'
-        refine ⟨hinvT, fun rlen hrl => ?_, ?_⟩
+        refine ⟨hinvT, Effect.Router.table_report_index hrepNat, fun rlen hrl => ?_, ?_⟩
         · subst hrl
           obtain ⟨hmost, h4fb, h6fb⟩ := table_report_first_byte hrepNat
           refine ⟨hmost, ?_⟩
@@ -342,17 +344,17 @@ theorem glue_fail_step
           · exact Or.inr (h6fb a6 hs6)
         · rcases hvs with ⟨a4, _, hs4, _⟩ | _
           · have hr0' := (glue_table_report_v4_work portRoom routeRoom portsIn routesIn hPorts hRoutes
-              s.table sl.origin seen .NoAnswer MTU message.NOTHING a4 hs4).run_le hr0
+              s.table sl.origin seen .NoAnswer MTU message.NOTHING hsz.2.2 a4 hs4).run_le hr0
             omega
           · have hr0' := (glue_table_report_v6_noAnswer_work portRoom routeRoom portsIn routesIn hPorts hRoutes
-              s.table sl.origin seen MTU message.NOTHING).run_le hr0
+              s.table sl.origin seen MTU message.NOTHING hsz.2.2).run_le hr0
             omega
       · rw [ite_eq_right hcond] at h8
         obtain ⟨heq, hc8⟩ := pollRunPureInv h8
         obtain ⟨rfl, heq'⟩ := Prod.mk.inj heq
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq'
-        exact ⟨PollInv.mk hs rfl rfl, (fun _ h => by cases h), by omega⟩
-  obtain ⟨hinv1, hfb1, hc8⟩ := hrepInfo
+        exact ⟨PollInv.mk hs rfl rfl, rfl, (fun _ h => by cases h), by omega⟩
+  obtain ⟨hinv1, ht1IdxEq, hfb1, hc8⟩ := hrepInfo
   obtain ⟨⟨next2, s2⟩, c10, c11, h10, h11, rfl⟩ := _root_.Counted.run_bind_inv_explicit h9
   have hc10 := (Counted.router.Router.drop_for.bounded portRoom routeRoom slotRoom rule (recording driver)
     { s with table := t1 } place .NoAnswer).run_le h10
@@ -368,7 +370,7 @@ theorem glue_fail_step
   obtain ⟨next2', s2', hdf', hinv2, _⟩ := hqc.drop_for { s with table := t1 } place .NoAnswer hinv1 hvp
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hdfNat.symm.trans hdf')
   unfold failCap
-  have hP := hsz.1; have hR := hsz.2
+  have hP := hsz.1; have hR := hsz.2.1
   cases told with
   | none =>
     obtain ⟨heq, hc11⟩ := pollRunPureInv h11; obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
@@ -384,19 +386,23 @@ theorem glue_fail_step
     obtain ⟨_, _, hv2, _⟩ := hinv2.reach.base.queue_valid
     have hga3 := glue_pass_made_false_asked_le driver portRoom routeRoom slotRoom slotsIn rule hSlots hv2 hpmNat
     obtain ⟨hrMtu, hrFam⟩ := hfb1 rlen rfl
-    have hc14 : c14 ≤ 6620 + 29 * 1280 + 40 * (slotsIn slots).length +
-        488 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length := by
+    have hs2Idx : Work.IndexBitsLe (routesIn s2.table.routes).length s2.table.index := by
+      have hdfIdx := Effect.Router.drop_for_index hdfNat
+      dsimp only at hdfIdx
+      rw [hinv2.routes_eq, hdfIdx, ht1IdxEq]; exact hsz.2.2
+    have hc14 : c14 ≤ 7948 + 29 * 1280 + 40 * (slotsIn slots).length +
+        488 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length := by
       rcases hrFam with ⟨h28, h576, hb69⟩ | ⟨h48, h1280, hb6⟩
       · obtain ⟨ho1l, ho1b0⟩ := glue_array1280_index_range_to_meta out1 rlen oct1 hidx (by omega)
         have h := (glue_pass_made_false_work driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-          hPorts hRoutes hSlots hinv2.reach.base (by omega) (by omega) (by omega)
+          hPorts hRoutes hSlots hinv2.reach.base hs2Idx (by omega) (by omega) (by omega)
           (Or.inl (ho1b0.trans hb69))).run_le h14
         simp only [ho1b0.trans hb69, ↓reduceIte, hinv2.ports_len, hinv2.routes_eq] at h; omega
       · obtain ⟨ho1l, ho1b0⟩ := glue_array1280_index_range_to_meta out1 rlen oct1 hidx (by omega)
         have hne4 : oct1.val[0]!.val / 16 ≠ 4 := by rw [ho1b0]; omega
         have hne69 : oct1.val[0]! ≠ 69#u8 := fun h => hne4 (by rw [h]; decide)
         have h := (glue_pass_made_false_work driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-          hPorts hRoutes hSlots hinv2.reach.base (by omega) (by omega) (by omega)
+          hPorts hRoutes hSlots hinv2.reach.base hs2Idx (by omega) (by omega) (by omega)
           (Or.inr hne4)).run_le h14
         simp only [hne69, ↓reduceIte, hinv2.ports_len, hinv2.routes_eq] at h; omega
     dsimp only [glueAsked] at hgaT1 hga3 ⊢

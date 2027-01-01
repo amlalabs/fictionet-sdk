@@ -43,7 +43,7 @@ structure TableViewRel {Ports Routes R D : Type}
     (portsIn : Ports → List (interface.Port D)) (routesIn : Routes → List RouteBy)
     (t : table.Table Ports Routes) (v : View R) : Prop where
   ports : Ways.PortsAddrsRel (portsIn t.ports) v
-  routes : routesIn t.routes = v.routes
+  routes : RouterProofs.Routes.RoutesIndexed v.routes (routesIn t.routes) t.index
   now : t.now = v.now
   link_mtu : Ways.LinkMtuSpec (portsIn t.ports) v
 
@@ -420,7 +420,7 @@ private theorem table_find_ok_fault_none {t : table.Table Ports Routes} {from_ :
       | false => simp only [Bool.false_eq_true, ↓reduceIte] at h2; cases hf : seen.fault with | none => rfl | some _ => rw [hf] at h2; cases Library.ok_inj h2
 
 private theorem table_find_any_spec (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn) (t : table.Table Ports Routes) {v : View R}
-    (hrel : Ways.PortsAddrsRel (portsIn t.ports) v) (hroutes : routesIn t.routes = v.routes) (htime : t.now = v.now)
+    (hrel : Ways.PortsAddrsRel (portsIn t.ports) v) (hroutes : RouterProofs.Routes.RoutesIndexed v.routes (routesIn t.routes) t.index) (htime : t.now = v.now)
     {bytes : Slice U8} {seen : header.Seen} (hs : Packets.SeenSpec bytes seen) {k : Kept} {from_ : rules.Origin} {is_made : Bool}
     (hsrc : k.source = from_) (hmade : k.made = is_made) (hoct : k.octets = seen.octets.val) (hstage : k.stage = .seen) :
     ∃ res : core.result.Result table.Found table.Fate, table.Table.find portRoom routeRoom t from_ is_made seen = ok res ∧
@@ -738,7 +738,7 @@ private theorem report_core (hSlots : Keeps slotRoom slotsIn) (s after : router.
         ReportPost (MTU := MTU) portsIn s { s with table := t' } v k res0 out0 P) :
     ReportPost (MTU := MTU) portsIn s after v k res out' P := by
   have hnoop : ReportPost (MTU := MTU) portsIn s s v k none out P :=
-    ⟨rfl, rfl, rfl, rfl, ⟨Table.portsOnlyMeta_refl _, rfl, rfl, rfl, rfl, rfl⟩, .unchanged rfl rfl hhost hlim⟩
+    ⟨rfl, rfl, rfl, rfl, ⟨Table.portsOnlyMeta_refl _, rfl, rfl, rfl, rfl, rfl, rfl⟩, .unchanged rfl rfl hhost hlim⟩
   set sl := (slotsIn s.queue.slots)[s.queue.at_hand.val]'hq.valid.at_hand_lt
   unfold router.Router.report at hrun; rw [Queue.at_hand_spec hSlots s.queue hq.valid.at_hand_lt, bind_ok] at hrun
   cases hsil : sl.is_silent with

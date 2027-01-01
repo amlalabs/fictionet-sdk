@@ -125,11 +125,11 @@ structure PlacesPollWorkContract (K_pull_total K_pull_exit K_own : Nat) : Type w
 
 /-- Per-packet amortized budget of `Router::take`. -/
 def takeAmortizedCap (P R S mtu L : Nat) : Nat :=
-  880 * S + 4096 * P + 96 * R + 124 * mtu + 128 * L + 77750
+  880 * S + 4096 * P + 126 * R + 124 * mtu + 128 * L + 77750
 
 /-- Per-failed-slot budget of `Router::fail`. -/
 def failCap (P R S mtu : Nat) : Nat :=
-  64 * S + 3400 * P + 64 * R + 4 * mtu + 70000
+  64 * S + 3400 * P + 84 * R + 4 * mtu + 70000
 
 /-- Reachable-state work invariants and amortization measures across `Device::send`
 and `Router::poll`, parameterized over any reachable invariant `Inv` implying
@@ -158,7 +158,7 @@ structure PollSendStateContract (Inv : router.Router Ports Routes Slots R → Pr
       sl.len.val ≤ MTU.val ∧ sl.len.val ≤ 65575) →
     RouterSizedInv portsIn routesIn n s →
     Bounded (Counted.router.Router.pass portRoom routeRoom slotRoom rule (recording driver) s false)
-      (128 * (slotsIn slots).length + 4096 * n.ports + 96 * n.routes + 60 * MTU.val + 115000)
+      (128 * (slotsIn slots).length + 4096 * n.ports + 126 * n.routes + 60 * MTU.val + 115000)
   notices : Usize → router.Router Ports Routes Slots R → Nat
   asked : router.Router Ports Routes Slots R → Nat
   notices_le : ∀ s port, Inv s → notices port s ≤ 56

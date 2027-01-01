@@ -148,7 +148,8 @@ private theorem glue_leave_true_amortized
        fun h => by dsimp only at h ⊢; exact hwv0.v4_hop_v4 (hslZ_B0 ▸ h),
        fun h => by dsimp only at h ⊢; exact hwv0.non4_sent (hslZ_B0 ▸ h)⟩
     have hszZ : RouterSizedInv portsIn routesIn n sz :=
-      ⟨by rw [hinvZ.ports_len]; exact hsz.1, by rw [hinvZ.routes_eq]; exact hsz.2⟩
+      ⟨by rw [hinvZ.ports_len]; exact hsz.1, by rw [hinvZ.routes_eq]; exact hsz.2.1,
+       by rw [hinvZ.routes_eq, Effect.Router.go_a_hop_index hghNat]; exact hsz.2.2⟩
     obtain ⟨hs', hl', hsz', hcg⟩ := glue_go_true_amortized driver portRoom routeRoom slotRoom
       portsIn routesIn slotsIn slots rule hPorts hSlots hWork hPlaces hFrame
       hinvZ.reach hlZ hszZ hahZ (by rw [hslZ_L, hsl0L]; exact hmtu) hwvZ hl5
@@ -192,8 +193,8 @@ private theorem glue_pass_true_v4_pass
     (hpot1 : gluePot K_wrap6 K_want4 K_want6 slotsIn s1 = gluePot K_wrap6 K_want4 K_want6 slotsIn s)
     (hmeta1 : AtHandMeta slotRoom s1 len b0) (hp20 : 20 ≤ len)
     (hcJ : cJ ≤ match held.hop with
-      | .Port _ _ => 34770 + 2 * len + 1463 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length
-      | .Host => 35140 + 3 * len + 1677 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length)
+      | .Port _ _ => 34840 + 2 * len + 1463 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length
+      | .Host => 35210 + 3 * len + 1677 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length)
     (hsz1 : RouterSizedInv portsIn routesIn n s1)
     (hRem : ((Counted.router.Router.better_hop portRoom routeRoom slotRoom rule (recording driver)
         s1 from_ held.hop).bind fun o =>
@@ -205,7 +206,7 @@ private theorem glue_pass_true_v4_pass
     cJ + cRem + gluePot K_wrap6 K_want4 K_want6 slotsIn s' ≤
       gluePot K_wrap6 K_want4 K_want6 slotsIn s +
       880 * (slotsIn slots).length + 3975 * (portsIn s.table.ports).length +
-      96 * (routesIn s.table.routes).length + 115 * MTU.val + (62140 + 2 * K_want4) := by
+      126 * (routesIn s.table.routes).length + 115 * MTU.val + (62350 + 2 * K_want4) := by
   obtain ⟨obet, c4, c5, h4, h5, rfl⟩ := _root_.Counted.run_bind_inv_explicit hRem
   obtain ⟨_, hc4⟩ := glue_better_hop_step driver portRoom routeRoom slotRoom portsIn rule
     hPorts hmeta1 hpos hmtu h4
@@ -244,15 +245,16 @@ private theorem glue_pass_true_v4_pass
     obtain ⟨_, t0, t1, ht0, ht1', rfl⟩ := _root_.Counted.run_bind_inv_explicit h5
     have hct0 := pollRunTickInv ht0
     obtain ⟨⟨told, s2, out⟩, t2, t3, ht2, ht3, rfl⟩ := _root_.Counted.run_bind_inv_explicit ht1'
-    obtain ⟨hq2, hl2, _, hinv2, hfb2, hct2⟩ :=
+    obtain ⟨hq2, hl2, _, hidx2, hinv2, hfb2, hct2⟩ :=
       glue_report_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-        hPorts hRoutes hinv1.reach hmeta1 hpos hmtu ht2
+        hPorts hRoutes hinv1.reach hsz1.2.2 hmeta1 hpos hmtu ht2
     simp only [hv4, ↓reduceIte, ht1] at hct2
     have hpot2 : gluePot K_wrap6 K_want4 K_want6 slotsIn s2 = gluePot K_wrap6 K_want4 K_want6 slotsIn s := by
       unfold gluePot waitingSum; rw [hq2]; exact hpot1
     have hsz2 : RouterSizedInv portsIn routesIn n s2 :=
       ⟨by rw [hinv2.ports_len, hinv1.ports_len]; exact hsz.1,
-       by rw [hinv2.routes_eq, hinv1.routes_eq]; exact hsz.2⟩
+       by rw [hinv2.routes_eq, hinv1.routes_eq]; exact hsz.2.1,
+       by rw [hinv2.routes_eq, hidx2]; exact hsz1.2.2⟩
     obtain ⟨s3, t4, t5, ht4, ht5, rfl⟩ := _root_.Counted.run_bind_inv_explicit ht3
     obtain ⟨hs3, hl3, hsz3, hcL⟩ := glue_leave_true_amortized driver portRoom routeRoom slotRoom
       portsIn routesIn slotsIn slots rule hPorts hSlots hWork hPlaces hFrame
@@ -321,7 +323,7 @@ private theorem glue_pass_true_v4
     c + gluePot K_wrap6 K_want4 K_want6 slotsIn s' ≤
       gluePot K_wrap6 K_want4 K_want6 slotsIn s +
       880 * (slotsIn slots).length + 3975 * (portsIn s.table.ports).length +
-      96 * (routesIn s.table.routes).length + 115 * MTU.val + (62250 + 2 * K_want4) := by
+      126 * (routesIn s.table.routes).length + 115 * MTU.val + (62460 + 2 * K_want4) := by
   have hfix : 1 + Counted.queue.Queue.impl.at_hand.cost + Counted.table.Table.count.cost +
       Counted.queue.Queue.at_hand_mut.cost + Counted.memory.Slot.octets_mut.cost +
       Counted.options.quad.cost + Counted.message.outgoing.cost + 350 ≤ 460 := by
@@ -342,11 +344,12 @@ private theorem glue_pass_true_v4
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hJnat.symm.trans hJ0)
   obtain ⟨ht1, _, _, _, hv1, hws1, hmeta1, hp20, hansFam1, hcJ⟩ :=
     glue_judge_v4_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn rule
-      hPorts hRoutes hSlots hv0 hmeta hv4 hpos hmtu hmax hJ
+      hPorts hRoutes hSlots hv0 hsz.2.2 hmeta hv4 hpos hmtu hmax hJ
   have hpot1 : gluePot K_wrap6 K_want4 K_want6 slotsIn s1 = gluePot K_wrap6 K_want4 K_want6 slotsIn s :=
     hws1 _
   have hsz1 : RouterSizedInv portsIn routesIn n s1 :=
-    ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩
+    ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+     by rw [ht1]; exact hsz.2.2⟩
   cases f with
   | Drop e =>
     obtain ⟨t1, c4, c5, h4, h5, rfl⟩ := _root_.Counted.run_bind_inv_explicit hRem
@@ -364,10 +367,12 @@ private theorem glue_pass_true_v4
     obtain rfl := Library.ok_inj (ht1Nat.symm.trans hcnt')
     have ht1P : (portsIn t1.ports).length = (portsIn s.table.ports).length := hinvT1.ports_len
     have ht1R : t1.routes = s.table.routes := hinvT1.routes_eq
+    have ht1Idx : Work.IndexBitsLe (routesIn t1.routes).length t1.index := by
+      rw [ht1R, Effect.Router.table_count_index ht1Nat, ht1]; exact hsz.2.2
     obtain ⟨⟨told, s2, out⟩, c6, c7, h6, h7, rfl⟩ := _root_.Counted.run_bind_inv_explicit h5
-    obtain ⟨hq2, hl2, _, hinv2, hfb2, hc6⟩ :=
+    obtain ⟨hq2, hl2, _, hidx2, hinv2, hfb2, hc6⟩ :=
       glue_report_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-        hPorts hRoutes hinvT1.reach hmeta1 hpos hmtu h6
+        hPorts hRoutes hinvT1.reach ht1Idx hmeta1 hpos hmtu h6
     dsimp only at hc6; rw [ite_eq_left hv4, ht1P, ht1R] at hc6
     have hpot2 : gluePot K_wrap6 K_want4 K_want6 slotsIn s2 = gluePot K_wrap6 K_want4 K_want6 slotsIn s := by
       unfold gluePot waitingSum; rw [hq2]; exact hpot1
@@ -383,7 +388,8 @@ private theorem glue_pass_true_v4
       obtain ⟨ho1l, ho1b0⟩ := glue_array1280_index_range_to_meta out rlen oct1 hidx (by omega)
       have hsz2 : RouterSizedInv portsIn routesIn n s2 :=
         ⟨by rw [hinv2.ports_len, hinvT1.ports_len]; exact hsz.1,
-         by rw [hinv2.routes_eq, hinvT1.routes_eq]; exact hsz.2⟩
+         by rw [hinv2.routes_eq, hinvT1.routes_eq]; exact hsz.2.1,
+         by rw [hinv2.routes_eq, hidx2]; exact ht1Idx⟩
       obtain ⟨_, _, _, hc9⟩ := glue_pass_made_true_amortized driver portRoom routeRoom slotRoom
         portsIn routesIn slotsIn slots rule hPorts hRoutes hSlots hRep hWork hPlaces hFrame
         hinv2.reach (hl2.trans hfit1.1) hsz2 (by omega) (by omega) (by omega)
@@ -462,8 +468,8 @@ private theorem glue_pass_true_non4_pass
     (hpot1 : gluePot K_wrap6 K_want4 K_want6 slotsIn s1 = gluePot K_wrap6 K_want4 K_want6 slotsIn s)
     (hmeta1 : AtHandMeta slotRoom s1 len b0) (hp20 : 20 ≤ len)
     (hcJ : cJ ≤ match held.hop with
-      | .Port _ _ => 6600 + 28 * len + 573 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length
-      | .Host => 9120 + 29 * len + 2901 * (portsIn s.table.ports).length + 32 * (routesIn s.table.routes).length)
+      | .Port _ _ => 7928 + 28 * len + 573 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length
+      | .Host => 10448 + 29 * len + 2901 * (portsIn s.table.ports).length + 42 * (routesIn s.table.routes).length)
     (hsz1 : RouterSizedInv portsIn routesIn n s1)
     (hRem : ((Counted.router.Router.better_hop portRoom routeRoom slotRoom rule (recording driver)
         s1 from_ held.hop).bind fun o =>
@@ -475,8 +481,8 @@ private theorem glue_pass_true_non4_pass
     cJ + cRem + gluePot K_wrap6 K_want4 K_want6 slotsIn s' ≤
       gluePot K_wrap6 K_want4 K_want6 slotsIn s +
       880 * (slotsIn slots).length + 3828 * (portsIn s.table.ports).length +
-      96 * (routesIn s.table.routes).length + 92 * MTU.val +
-      (23390 + 2 * K_wrap6 + 2 * max K_want4 K_want6) := by
+      126 * (routesIn s.table.routes).length + 92 * MTU.val +
+      (27374 + 2 * K_wrap6 + 2 * max K_want4 K_want6) := by
   obtain ⟨obet, c4, c5, h4, h5, rfl⟩ := _root_.Counted.run_bind_inv_explicit hRem
   obtain ⟨hbet6, hc4⟩ := glue_better_hop_step driver portRoom routeRoom slotRoom portsIn rule
     hPorts hmeta1 hpos hmtu h4
@@ -495,15 +501,16 @@ private theorem glue_pass_true_non4_pass
     obtain ⟨_, t0, t1, ht0, ht1', rfl⟩ := _root_.Counted.run_bind_inv_explicit h5
     have hct0 := pollRunTickInv ht0
     obtain ⟨⟨told, s2, out⟩, t2, t3, ht2, ht3, rfl⟩ := _root_.Counted.run_bind_inv_explicit ht1'
-    obtain ⟨hq2, hl2, _, hinv2, hfb2, hct2⟩ :=
+    obtain ⟨hq2, hl2, _, hidx2, hinv2, hfb2, hct2⟩ :=
       glue_report_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-        hPorts hRoutes hinv1.reach hmeta1 hpos hmtu ht2
+        hPorts hRoutes hinv1.reach hsz1.2.2 hmeta1 hpos hmtu ht2
     simp only [hv4, ↓reduceIte, show ∃ b6, better.address = .V6 b6 from ⟨b6, hb6eq⟩, ht1] at hct2
     have hpot2 : gluePot K_wrap6 K_want4 K_want6 slotsIn s2 = gluePot K_wrap6 K_want4 K_want6 slotsIn s := by
       unfold gluePot waitingSum; rw [hq2]; exact hpot1
     have hsz2 : RouterSizedInv portsIn routesIn n s2 :=
       ⟨by rw [hinv2.ports_len, hinv1.ports_len]; exact hsz.1,
-       by rw [hinv2.routes_eq, hinv1.routes_eq]; exact hsz.2⟩
+       by rw [hinv2.routes_eq, hinv1.routes_eq]; exact hsz.2.1,
+       by rw [hinv2.routes_eq, hidx2]; exact hsz1.2.2⟩
     obtain ⟨s3, t4, t5, ht4, ht5, rfl⟩ := _root_.Counted.run_bind_inv_explicit ht3
     obtain ⟨hs3, hl3, hsz3, hcL⟩ := glue_leave_true_amortized driver portRoom routeRoom slotRoom
       portsIn routesIn slotsIn slots rule hPorts hSlots hWork hPlaces hFrame
@@ -555,8 +562,8 @@ private theorem glue_pass_true_non4
     c + gluePot K_wrap6 K_want4 K_want6 slotsIn s' ≤
       gluePot K_wrap6 K_want4 K_want6 slotsIn s +
       880 * (slotsIn slots).length + 3828 * (portsIn s.table.ports).length +
-      96 * (routesIn s.table.routes).length + 92 * MTU.val +
-      (23500 + 2 * K_wrap6 + 2 * max K_want4 K_want6) := by
+      126 * (routesIn s.table.routes).length + 92 * MTU.val +
+      (27484 + 2 * K_wrap6 + 2 * max K_want4 K_want6) := by
   have hfix : 1 + Counted.queue.Queue.impl.at_hand.cost + Counted.table.Table.count.cost +
       Counted.queue.Queue.at_hand_mut.cost + Counted.memory.Slot.octets_mut.cost +
       Counted.options.quad.cost + Counted.message.outgoing.cost + 350 ≤ 460 := by
@@ -577,11 +584,12 @@ private theorem glue_pass_true_non4
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hJnat.symm.trans hJ0)
   obtain ⟨ht1, _, _, _, hv1, hws1, hmeta1, hp20, hansFam1, hcJ⟩ :=
     glue_judge_non4_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn rule
-      hPorts hRoutes hSlots hv0 hmeta hv4 hpos hmtu hmax hJ
+      hPorts hRoutes hSlots hv0 hsz.2.2 hmeta hv4 hpos hmtu hmax hJ
   have hpot1 : gluePot K_wrap6 K_want4 K_want6 slotsIn s1 = gluePot K_wrap6 K_want4 K_want6 slotsIn s :=
     hws1 _
   have hsz1 : RouterSizedInv portsIn routesIn n s1 :=
-    ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩
+    ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+     by rw [ht1]; exact hsz.2.2⟩
   cases f with
   | Drop e =>
     obtain ⟨t1, c4, c5, h4, h5, rfl⟩ := _root_.Counted.run_bind_inv_explicit hRem
@@ -599,13 +607,15 @@ private theorem glue_pass_true_non4
     obtain rfl := Library.ok_inj (ht1Nat.symm.trans hcnt')
     have ht1P : (portsIn t1.ports).length = (portsIn s.table.ports).length := hinvT1.ports_len
     have ht1R : t1.routes = s.table.routes := hinvT1.routes_eq
+    have ht1Idx : Work.IndexBitsLe (routesIn t1.routes).length t1.index := by
+      rw [ht1R, Effect.Router.table_count_index ht1Nat, ht1]; exact hsz.2.2
     obtain ⟨⟨told, s2, out⟩, c6, c7, h6, h7, rfl⟩ := _root_.Counted.run_bind_inv_explicit h5
-    obtain ⟨hq2, hl2, _, hinv2, hfb2, hc6⟩ :=
+    obtain ⟨hq2, hl2, _, hidx2, hinv2, hfb2, hc6⟩ :=
       glue_report_step driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
-        hPorts hRoutes hinvT1.reach hmeta1 hpos hmtu h6
+        hPorts hRoutes hinvT1.reach ht1Idx hmeta1 hpos hmtu h6
     dsimp only at hc6; rw [ite_eq_right hv4, ht1P, ht1R] at hc6
-    have hc6' : c6 ≤ 6730 + 32 * len + 2549 * (portsIn s.table.ports).length +
-        32 * (routesIn s.table.routes).length := by
+    have hc6' : c6 ≤ 8058 + 32 * len + 2549 * (portsIn s.table.ports).length +
+        42 * (routesIn s.table.routes).length := by
       cases rep with
       | Redirect better =>
         by_cases hb6 : ∃ b6, better.address = fictionet_core.addresses.Address.V6 b6 <;>
@@ -628,7 +638,8 @@ private theorem glue_pass_true_non4
       have hne69' : oct1.val[0]! ≠ 69#u8 := fun h => hne4' (by rw [h]; decide)
       have hsz2 : RouterSizedInv portsIn routesIn n s2 :=
         ⟨by rw [hinv2.ports_len, hinvT1.ports_len]; exact hsz.1,
-         by rw [hinv2.routes_eq, hinvT1.routes_eq]; exact hsz.2⟩
+         by rw [hinv2.routes_eq, hinvT1.routes_eq]; exact hsz.2.1,
+         by rw [hinv2.routes_eq, hidx2]; exact ht1Idx⟩
       obtain ⟨_, _, _, hc9⟩ := glue_pass_made_true_amortized driver portRoom routeRoom slotRoom
         portsIn routesIn slotsIn slots rule hPorts hRoutes hSlots hRep hWork hPlaces hFrame
         hinv2.reach (hl2.trans hfit1.1) hsz2 (by omega) (by omega) (by omega) (Or.inr hne4') h9
@@ -708,10 +719,10 @@ theorem glue_pass_true_amortized
       gluePot K_wrap6 K_want4 K_want6 slotsIn s +
       880 * (slotsIn slots).length +
       (if b0.val / 16 = 4 then 3975 else 3828) * (portsIn s.table.ports).length +
-      96 * (routesIn s.table.routes).length +
+      126 * (routesIn s.table.routes).length +
       (if b0.val / 16 = 4 then 115 else 92) * MTU.val +
-      (if b0.val / 16 = 4 then 62250 + 2 * K_want4
-       else 23500 + 2 * K_wrap6 + 2 * max K_want4 K_want6) := by
+      (if b0.val / 16 = 4 then 62460 + 2 * K_want4
+       else 27484 + 2 * K_wrap6 + 2 * max K_want4 K_want6) := by
   have hfit0 : AtHandFit slotRoom s := ⟨hlent, fun slX hslX => by obtain ⟨hL, _⟩ := hmeta slX hslX; exact ⟨by omega, by omega⟩⟩
   have hpassNat := (Counted.router.Router.pass.erase portRoom routeRoom slotRoom rule (recording driver)
     s true s').mpr ⟨c, hrun⟩
@@ -720,7 +731,8 @@ theorem glue_pass_true_amortized
       hPorts hRoutes hSlots hRep hWork hPlaces true (PollInv.mk hs rfl rfl) hfit0
   obtain rfl := Library.ok_inj (hpassNat.symm.trans hpass0)
   have hszEnd : RouterSizedInv portsIn routesIn n s' :=
-    ⟨by rw [hinvEnd.ports_len]; exact hsz.1, by rw [hinvEnd.routes_eq]; exact hsz.2⟩
+    ⟨by rw [hinvEnd.ports_len]; exact hsz.1, by rw [hinvEnd.routes_eq]; exact hsz.2.1,
+     by rw [hinvEnd.routes_eq, Effect.Router.pass_index hpassNat]; exact hsz.2.2⟩
   refine ⟨hinvEnd.reach, hlEnd, hszEnd, ?_⟩
   by_cases hv4 : b0.val / 16 = 4
   · simp only [hv4, ↓reduceIte]

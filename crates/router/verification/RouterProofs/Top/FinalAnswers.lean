@@ -52,7 +52,9 @@ theorem router_answers {D R Ports Routes Slots : Type} {MTU : Usize}
     (ports : Keeps portRoom portsIn) (routes : Keeps routeRoom routesIn)
     (places : Keeps slotRoom slotsIn) :
     Answers (native driver portRoom routeRoom slotRoom portsIn routesIn slots rule)
-      (stepsOf (slotsIn slots).length MTU.val) (roundsOf (slotsIn slots).length) := by
+      (stepsOf (slotsIn slots).length MTU.val)
+      (routeStepsOf (slotsIn slots).length MTU.val)
+      (roundsOf (slotsIn slots).length) := by
   let hRec := recordingTableContract ports routes
   let hPlaces := pollPlacesContract_of_measures placesPollMeasures
   let hSimple := simplePlacesContract driver

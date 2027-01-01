@@ -1,5 +1,6 @@
 import RouterProofs.Top.BridgePollLoops
 import RouterProofs.Top.BridgePollInvBase
+import RouterProofs.Work.TableRouteForIndexed
 import RouterProofs.Work.Cuts
 import RouterProofs.Work.Flows
 import RouterProofs.Work.Memory
@@ -82,24 +83,73 @@ theorem ownsBound_tight (P : Nat) : ownsBound P ≤ 90 + 89 * P := by
   have hm := Nat.mul_le_mul_left P (show 1 + Work.Interface.holdsCost ≤ 89 by omega)
   unfold ownsBound; omega
 
-theorem wayBound_tight (P R : Nat) : wayBound P R ≤ 226 + 32 * R + 254 * P := by
-  have ho := ownsBound_tight P
+theorem table_way_v4_indexed_work {D Ports Routes : Type}
+    {portRoom : room.Room Ports (interface.Port D)}
+    {routeRoom : room.Room Routes RouteBy}
+    {portsIn : Ports → List (interface.Port D)}
+    {routesIn : Routes → List RouteBy}
+    (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
+    (t : table.Table Ports Routes) (from_ : rules.Origin) (is_made : Bool)
+    (bytes : Array U8 4#usize)
+    (hidx : Work.IndexBitsLe (routesIn t.routes).length t.index) :
+    Bounded (Counted.table.Table.way portRoom routeRoom t from_ is_made (.V4 bytes))
+      (296 + 42 * (routesIn t.routes).length + 254 * (portsIn t.ports).length) := by
+  have ho := ownsBound_tight (portsIn t.ports).length
   have hb := usedBroadcastsCost_tight
   have hn := usedNetworkOfCost_tight
-  have hr := routeForRoundCost_le
   have hat : Counted.interface.at.cost ≤ 1 := by cost_norm; omega
-  have h1 : R * Work.routeForRoundCost ≤ R * 32 := Nat.mul_le_mul_left R hr
-  have h2 : P * (1 + broadcastsBound) ≤ P * 46 :=
-    Nat.mul_le_mul_left P (by unfold broadcastsBound; omega)
-  have h3 : P * (1 + networkOfBound) ≤ P * 30 :=
-    Nat.mul_le_mul_left P (by unfold networkOfBound; omega)
-  have hbase : 16 + Counted.kinds.is_link_local.cost + Counted.kinds.is_v4.cost +
+  have h2 : (portsIn t.ports).length * (1 + broadcastsBound) ≤ (portsIn t.ports).length * 46 :=
+    Nat.mul_le_mul_left _ (by unfold broadcastsBound; omega)
+  have h3 : (portsIn t.ports).length * (1 + networkOfBound) ≤ (portsIn t.ports).length * 30 :=
+    Nat.mul_le_mul_left _ (by unfold networkOfBound; omega)
+  have hbase : 14 + Counted.kinds.is_link_local.cost + Counted.kinds.is_v4.cost +
       2 * Counted.kinds.is_group.cost + Counted.kinds.is_group_of_link.cost +
       Work.Kinds.isUnicastCost + Counted.table.out_of.cost +
       fictionet_core.Counted.addresses.Cidr.impl.address.cost +
-      fictionet_core.Counted.addresses.Cidr.impl.length.cost ≤ 46 := by
+      fictionet_core.Counted.addresses.Cidr.impl.length.cost ≤ 44 := by
     unfold Work.Kinds.isUnicastCost; cost_norm; omega
-  unfold wayBound; omega
+  exact (Work.table_way_bounded_with hPorts routeRoom t from_ is_made (.V4 bytes)
+    Work.Kinds.is_unicast_work
+    (O := ownsBound (portsIn t.ports).length)
+    (fun s hs f a => by rw [← hs]; exact Work.Interface.owns_work s f a)
+    (fun s p => Work.Interface.broadcasts_work s p (.V4 bytes))
+    (fun s p => Work.Interface.network_of_work s p (.V4 bytes))
+    (Work.table_route_for_v4_indexed_bounded portRoom hRoutes t bytes hidx)).mono (by
+      unfold broadcastsBound at h2; unfold networkOfBound at h3; omega)
+
+theorem table_way_indexed_work {D Ports Routes : Type}
+    {portRoom : room.Room Ports (interface.Port D)}
+    {routeRoom : room.Room Routes RouteBy}
+    {portsIn : Ports → List (interface.Port D)}
+    {routesIn : Routes → List RouteBy}
+    (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
+    (t : table.Table Ports Routes) (from_ : rules.Origin) (is_made : Bool)
+    (to_ : fictionet_core.addresses.Address)
+    (hidx : Work.IndexBitsLe (routesIn t.routes).length t.index) :
+    Bounded (Counted.table.Table.way portRoom routeRoom t from_ is_made to_)
+      (1554 + 42 * (routesIn t.routes).length + 254 * (portsIn t.ports).length) := by
+  have ho := ownsBound_tight (portsIn t.ports).length
+  have hb := usedBroadcastsCost_tight
+  have hn := usedNetworkOfCost_tight
+  have hat : Counted.interface.at.cost ≤ 1 := by cost_norm; omega
+  have h2 : (portsIn t.ports).length * (1 + broadcastsBound) ≤ (portsIn t.ports).length * 46 :=
+    Nat.mul_le_mul_left _ (by unfold broadcastsBound; omega)
+  have h3 : (portsIn t.ports).length * (1 + networkOfBound) ≤ (portsIn t.ports).length * 30 :=
+    Nat.mul_le_mul_left _ (by unfold networkOfBound; omega)
+  have hbase : 14 + Counted.kinds.is_link_local.cost + Counted.kinds.is_v4.cost +
+      2 * Counted.kinds.is_group.cost + Counted.kinds.is_group_of_link.cost +
+      Work.Kinds.isUnicastCost + Counted.table.out_of.cost +
+      fictionet_core.Counted.addresses.Cidr.impl.address.cost +
+      fictionet_core.Counted.addresses.Cidr.impl.length.cost ≤ 44 := by
+    unfold Work.Kinds.isUnicastCost; cost_norm; omega
+  exact (Work.table_way_bounded_with hPorts routeRoom t from_ is_made to_
+    Work.Kinds.is_unicast_work
+    (O := ownsBound (portsIn t.ports).length)
+    (fun s hs f a => by rw [← hs]; exact Work.Interface.owns_work s f a)
+    (fun s p => Work.Interface.broadcasts_work s p to_)
+    (fun s p => Work.Interface.network_of_work s p to_)
+    (Work.table_route_for_indexed_bounded portRoom hRoutes t to_ hidx)).mono (by
+      unfold broadcastsBound at h2; unfold networkOfBound at h3; omega)
 
 theorem used_source_for_v4_tight {D : Type _} (u : interface.Used D) (a : Array U8 4#usize) :
     Bounded (Counted.interface.Used.source_for u (.V4 a)) 62 := by

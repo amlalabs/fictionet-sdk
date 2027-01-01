@@ -141,8 +141,8 @@ theorem glue_take_amortized
     (hRep : Replying rule) (hWork : Working driver) (hPlaces : PollPlacesContract)
     (hRec : Recording.RecordingTableContract portRoom routeRoom portsIn)
     (hFrame : PlacesFrameWorkContract K_wrap6 K_want4 K_want6 K_arrive_up K_arrive_done K_arrive_b)
-    (hK4 : K_arrive_up + 2 * K_want4 ≤ 1600)
-    (hK6 : K_arrive_up + 2 * K_wrap6 + 2 * max K_want4 K_want6 ≤ 53000)
+    (hK4 : K_arrive_up + 2 * K_want4 ≤ 1380)
+    (hK6 : K_arrive_up + 2 * K_wrap6 + 2 * max K_want4 K_want6 ≤ 48000)
     (hKdone : K_arrive_done ≤ 77000)
     (hKb : K_arrive_b ≤ 128)
     {n : Sizes} {s s' : router.Router Ports Routes Slots R} {port : Usize} {hm : Bool} {c : Nat}
@@ -164,7 +164,8 @@ theorem glue_take_amortized
       hPorts hRoutes hSlots hRep hWork hPlaces port (PollInv.mk hs rfl rfl) hlent
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (htakeNat.symm.trans htake0)
   have hszEnd : RouterSizedInv portsIn routesIn n s' :=
-    ⟨by rw [hinvEnd.ports_len]; exact hsz.1, by rw [hinvEnd.routes_eq]; exact hsz.2⟩
+    ⟨by rw [hinvEnd.ports_len]; exact hsz.1, by rw [hinvEnd.routes_eq]; exact hsz.2.1,
+     by rw [hinvEnd.routes_eq, Effect.Router.take_index htakeNat]; exact hsz.2.2⟩
   refine ⟨hinvEnd.reach, hlEnd, hszEnd, ?_⟩
   have hfixRF : 1 + Counted.table.Table.now_ms.cost + Counted.table.Table.port_mut.cost +
       Counted.queue.Queue.at_hand_mut.cost + 1 + Counted.router.is_to_one.cost +
@@ -183,7 +184,8 @@ theorem glue_take_amortized
       hPorts hSlots hWork hPlaces port (PollInv.mk hs rfl rfl) hlent
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hRFnat.symm.trans hRF0)
   have hsz1 : RouterSizedInv portsIn routesIn n s1 :=
-    ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2⟩
+    ⟨by rw [hinv1.ports_len]; exact hsz.1, by rw [hinv1.routes_eq]; exact hsz.2.1,
+     by rw [hinv1.routes_eq, Effect.Router.receive_frame_index hRFnat]; exact hsz.2.2⟩
   have hExtTail : Recording.PortsExtends (portsIn s1.table.ports) (portsIn s'.table.ports) := by
     cases came with
     | NoFrame => obtain ⟨heq, _⟩ := pollRunPureInv hTail; obtain ⟨_, rfl⟩ := Prod.mk.inj heq; exact Recording.PortsExtends.refl _
@@ -413,16 +415,16 @@ theorem glue_take_amortized
           gluePot K_wrap6 K_want4 K_want6 slotsIn s +
           880 * (slotsIn slots).length +
           (if b0.val / 16 = 4 then 3975 else 3828) * n.ports +
-          96 * n.routes +
+          126 * n.routes +
           (if b0.val / 16 = 4 then 115 else 92) * MTU.val +
-          (if b0.val / 16 = 4 then 62250 + 2 * K_want4
-           else 23500 + 2 * K_wrap6 + 2 * max K_want4 K_want6) := by
+          (if b0.val / 16 = 4 then 62460 + 2 * K_want4
+           else 27484 + 2 * K_wrap6 + 2 * max K_want4 K_want6) := by
       intro cP hP
       obtain ⟨_, _, _, hcP⟩ := glue_pass_true_amortized driver portRoom routeRoom slotRoom
         portsIn routesIn slotsIn slots rule hPorts hRoutes hSlots hRep hWork hPlaces hFrame
         hinv1.reach hl1 hsz1 hmeta1 hpos1 hmtu1 hmax1 hv41 hP
       rw [hpot1] at hcP
-      have hP1 := hsz1.1; have hR1 := hsz1.2
+      have hP1 := hsz1.1; have hR1 := hsz1.2.1
       by_cases hv4 : b0.val / 16 = 4 <;> simp only [hv4, ↓reduceIte] at hcP ⊢ <;> omega
     cases isForOne with
     | true =>

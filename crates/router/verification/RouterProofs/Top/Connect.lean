@@ -3,6 +3,7 @@ import RouterProofs.Top.Invariant
 import RouterProofs.Top.Settles
 import RouterProofs.Top.Bounds
 import RouterProofs.Top.Answers
+import RouterProofs.Work.TableRouteForIndexed
 import RouterProofs.Effect.Host.Addresses
 import RouterProofs.Effect.Router.QueueLoops
 
@@ -189,10 +190,12 @@ structure RouterBaseInv (s : router.Router Ports Routes Slots R) : Prop where
     Queue.Valid slotsIn s.queue s.read_by_net waiting free ∧
     LiveSlotsFit slotsIn s.queue s.is_lent s.read_by_net waiting
 
-/-- Size-indexed caps carried whenever `Small n` and `Within n` hold. -/
+/-- Size-indexed caps and route-index bit-count invariant carried whenever
+`Small n` and `Within n` hold. -/
 def RouterSizedInv (n : Sizes) (s : router.Router Ports Routes Slots R) : Prop :=
   (portsIn s.table.ports).length ≤ n.ports ∧
-  (routesIn s.table.routes).length ≤ n.routes
+  (routesIn s.table.routes).length ≤ n.routes ∧
+  Work.IndexBitsLe (routesIn s.table.routes).length s.table.index
 
 /-- Combine `RouterBaseInv` and `RouterSizedInv n` into `RouterInv`. -/
 theorem toRouterInv {s : router.Router Ports Routes Slots R} {n : Sizes}
@@ -201,7 +204,7 @@ theorem toRouterInv {s : router.Router Ports Routes Slots R} {n : Sizes}
     RouterInv portsIn routesIn slotsIn (portsIn s.table.ports).length (slotsIn slots).length n s where
   ports_len := rfl
   ports_le := hs.1
-  routes_le := hs.2
+  routes_le := hs.2.1
   slots_len := hb.slots_len
   ports_inv := hb.ports_inv
   queue_valid := hb.queue_valid
@@ -214,11 +217,12 @@ theorem ofRouterInvBase {numPorts : Nat} {n : Sizes} {s : router.Router Ports Ro
   ports_inv := h.ports_inv
   queue_valid := h.queue_valid
 
-/-- Extract `RouterSizedInv n` from `RouterInv`. -/
+/-- Extract `RouterSizedInv n` from `RouterInv` and `IndexBitsLe`. -/
 theorem ofRouterInvSized {numPorts : Nat} {n : Sizes} {s : router.Router Ports Routes Slots R}
-    (h : RouterInv portsIn routesIn slotsIn numPorts (slotsIn slots).length n s) :
+    (h : RouterInv portsIn routesIn slotsIn numPorts (slotsIn slots).length n s)
+    (hidx : Work.IndexBitsLe (routesIn s.table.routes).length s.table.index) :
     RouterSizedInv portsIn routesIn n s :=
-  ⟨h.ports_len ▸ h.ports_le, h.routes_le⟩
+  ⟨h.ports_len ▸ h.ports_le, h.routes_le, hidx⟩
 
 /-! ## 3. Connecting `Top/Settles` to `SettleContract` -/
 
@@ -267,7 +271,7 @@ structure RemainingStepBounds
     MadeSo driver portRoom routeRoom slotRoom portsIn routesIn slots rule
       ports routes program made taken →
     Small n ports routes →
-    taken ≤ stepsOfWith pCoeff oCoeff cConst (slotsIn slots).length MTU.val n
+    taken ≤ routeStepsOfWith pCoeff oCoeff cConst (slotsIn slots).length MTU.val n
   setPort : ∀ {s p new port res after steps more n},
     Inv s → SizedInv n s →
     addressesOf new ≤ n.length →
@@ -283,7 +287,7 @@ structure RemainingStepBounds
     Inv s → SizedInv n s →
     (routesIn listed).length ≤ n.routes →
     Alone (Counted.router.Router.set_routes portRoom routeRoom slotRoom rule · s listed) (res, after) steps →
-    steps ≤ stepsOfWith pCoeff oCoeff cConst (slotsIn slots).length MTU.val n
+    steps ≤ routeStepsOfWith pCoeff oCoeff cConst (slotsIn slots).length MTU.val n
   setRule : ∀ {s program after steps n},
     Inv s → SizedInv n s →
     Alone (Counted.router.Router.set_rule portRoom routeRoom slotRoom rule · s program) after steps →
@@ -333,7 +337,8 @@ theorem stepBoundSuiteWith_of_bounds
     (hb : RemainingStepBounds driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
       pCoeff oCoeff cConst Inv SizedInv) :
     StepBoundSuiteWith driver portRoom routeRoom slotRoom portsIn routesIn slots rule
-      (stepsOfWith pCoeff oCoeff cConst (slotsIn slots).length MTU.val) Inv SizedInv where
+      (stepsOfWith pCoeff oCoeff cConst (slotsIn slots).length MTU.val)
+      (routeStepsOfWith pCoeff oCoeff cConst (slotsIn slots).length MTU.val) Inv SizedInv where
   madeLe := fun hmade hsmall => hb.routerNew hmade hsmall
   doesLe := by
     intro s call seen after n hInv hSized hdoes hwin
@@ -392,6 +397,7 @@ theorem router_answers_connected
     (hq : QuietPollSettled driver portRoom routeRoom slotRoom portsIn rule Inv) :
     Answers (native driver portRoom routeRoom slotRoom portsIn routesIn slots rule)
       (stepsOfWith pCoeff oCoeff cConst (slotsIn slots).length MTU.val)
+      (routeStepsOfWith pCoeff oCoeff cConst (slotsIn slots).length MTU.val)
       (roundsOf (slotsIn slots).length) :=
   router_answers_of_contracts_budget driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
     (callTotality_of_uncounted driver portRoom routeRoom slotRoom portsIn routesIn slots rule hrec hu)
@@ -402,7 +408,7 @@ theorem router_answers_connected
       hportsKeeps (fun hi hd => hinv.doesInv hi hd) hq)
 
 /-- Specialization of `router_answers_connected` at the `(4096, 128, 131072)`
-constants of `RouterAccept.stepsOf`. -/
+constants of `RouterAccept.stepsOf` and `RouterAccept.routeStepsOf`. -/
 theorem router_answers_connected_default
     (hportsKeeps : Keeps portRoom portsIn)
     (hrec : Recording.RecordingTableContract portRoom routeRoom portsIn)
@@ -415,13 +421,17 @@ theorem router_answers_connected_default
     (hq : QuietPollSettled driver portRoom routeRoom slotRoom portsIn rule Inv) :
     Answers (native driver portRoom routeRoom slotRoom portsIn routesIn slots rule)
       (stepsOf (slotsIn slots).length MTU.val)
+      (routeStepsOf (slotsIn slots).length MTU.val)
       (roundsOf (slotsIn slots).length) := by
   have h := router_answers_connected driver portRoom routeRoom slotRoom portsIn routesIn slotsIn slots rule
     (Nat.le_refl 4096) (Nat.le_refl 128) (Nat.le_refl 131072) hportsKeeps hrec hu hinv hb hq
   have heq : stepsOfWith 4096 128 131072 (slotsIn slots).length MTU.val =
       stepsOf (slotsIn slots).length MTU.val :=
     funext fun n => stepsOfWith_default (slotsIn slots).length MTU.val n
-  rwa [heq] at h
+  have hreq : routeStepsOfWith 4096 128 131072 (slotsIn slots).length MTU.val =
+      routeStepsOf (slotsIn slots).length MTU.val :=
+    funext fun n => routeStepsOfWith_default (slotsIn slots).length MTU.val n
+  rwa [heq, hreq] at h
 
 end Integration
 

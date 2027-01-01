@@ -1,13 +1,14 @@
 import CidrFacts
 import RouterProofs.Contained.Packets.Kinds
 import RouterProofs.Contained.Ways.Ports
+import RouterProofs.Contained.Ways.RouteFor
 import RouterProofs.Effect.Table.Way
 
 /-! # Routing decisions bridged to `RouterAccept.View.Way`
 
 Instantiates `KindsSpec` from `RouterProofs.Contained.Packets.Kinds` and proves
-exact semantic specifications for `table.Table.{leads, route_for, way,
-still_finds}` against `RouterAccept.View.{Leads, Longest, Way}`. -/
+exact semantic specifications for `table.Table.{way, still_finds}` against
+`RouterAccept.View.Way`. -/
 
 open Aeneas Aeneas.Std Result fictionet_router RouterAccept
 
@@ -94,220 +95,20 @@ theorem table_leads_to_spec (hop : rules.Hop) (a : fictionet_core.addresses.Addr
 
 end Way
 
-/-! ## 2. Route matching and longest-prefix lookup -/
-
-private theorem is_live_eq_inForce (port : Usize) (route : fictionet_net.iface.types.Route)
-    (now : fictionet_stack.time.Instant) :
-    table.is_live route now = ok (inForce now (port, route)) := by
-  rw [Table.is_live_eq]; unfold inForce
-  cases route.expires_at with
-  | none => rfl
-  | some end_ => congr 1
+/-! ## 2. `Table::way` and `Table::still_finds` -/
 
 section TableWaySpecs
 
-variable {Ports Routes D R : Type}
+variable {Ports RouteStore D R : Type}
   {portRoom : room.Room Ports (interface.Port D)}
   {portsIn : Ports → List (interface.Port D)}
-  {routeRoom : room.Room Routes RouteBy}
-  {routesIn : Routes → List RouteBy}
+  {routeRoom : room.Room RouteStore RouteBy}
+  {routesIn : RouteStore → List RouteBy}
   {v : View R}
 
-theorem table_leads_spec (hPorts : Keeps portRoom portsIn) (t : table.Table Ports Routes)
-    (hrel : PortsAddrsRel (portsIn t.ports) v) (htime : t.now = v.now)
-    (port : Usize) (route : fictionet_net.iface.types.Route)
-    (to_ : fictionet_core.addresses.Address) :
-    ∃ b, table.Table.leads portRoom routeRoom t port route to_ = ok b ∧
-      (b = true ↔
-        inForce v.now (port, route) = true ∧
-        (∃ set, v.At port.val set) ∧
-        Covers (octetsOf route.cidr.address) route.cidr.length.val (addrOctets to_) ∧
-        (octetsOf route.via_router).length = (addrOctets to_).length) := by
-  have hao : Packets.addrOctets route.cidr.address = octetsOf route.cidr.address := by
-    cases route.cidr.address <;> rfl
-  obtain ⟨b, hb, hbiff⟩ := Packets.cidr_contains_spec route.cidr to_
-  unfold table.Table.leads; rw [hb, bind_ok]
-  cases b with
-  | false =>
-    refine ⟨false, rfl, ⟨fun h => (by cases h), fun ⟨_, _, hcov, _⟩ => ?_⟩⟩
-    have ht := hbiff.mpr (by rw [hao, ← addrOctets_eq]; exact hcov); cases ht
-  | true =>
-    have hcov : Covers (octetsOf route.cidr.address) route.cidr.length.val (addrOctets to_) := by
-      have h := hbiff.mp rfl; rw [hao, ← addrOctets_eq] at h; exact h
-    simp only [↓reduceIte]
-    have ha1o : Packets.addrOctets route.via_router = octetsOf route.via_router := by
-      cases route.via_router <;> rfl
-    have hfam := Packets.same_family_spec route.via_router to_
-    rw [hfam, bind_ok]
-    by_cases hfl : (octetsOf route.via_router).length = (addrOctets to_).length
-    · have hfd : decide ((Packets.addrOctets route.via_router).length = (Packets.addrOctets to_).length) = true := by
-        rw [ha1o, ← addrOctets_eq to_]; exact decide_eq_true hfl
-      simp only [hfd, ↓reduceIte, is_live_eq_inForce port, htime, bind_ok]
-      cases hinf : inForce v.now (port, route) with
-      | false =>
-        exact ⟨false, rfl, ⟨fun h => (by cases h), fun ⟨hi, _⟩ => (by cases hi)⟩⟩
-      | true =>
-        simp only [↓reduceIte]
-        obtain ⟨o, ho, hsome, hnone⟩ := table_port_spec hPorts routeRoom t hrel port
-        refine ⟨core.option.Option.is_some o, (by rw [ho, bind_ok]), ?_⟩
-        cases o with
-        | none =>
-          simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, false_iff]
-          rintro ⟨_, ⟨set, hat⟩, _⟩; exact hnone.mp rfl set hat
-        | some used =>
-          simp only [core.option.Option.is_some, Option.isSome_some, true_iff]
-          obtain ⟨set, hat, _⟩ := hsome used rfl
-          exact ⟨trivial, ⟨set, hat⟩, hcov, hfl⟩
-    · have hfd : decide ((Packets.addrOctets route.via_router).length = (Packets.addrOctets to_).length) = false := by
-        rw [ha1o, ← addrOctets_eq to_]; exact decide_eq_false hfl
-      exact ⟨false, (by simp only [hfd, Bool.false_eq_true, ↓reduceIte]),
-        ⟨fun h => (by cases h), fun ⟨_, _, _, hlen⟩ => (hfl hlen).elim⟩⟩
-
-private theorem route_for_loop_spec (hPorts : Keeps portRoom portsIn)
-    (t : table.Table Ports Routes) (hrel : PortsAddrsRel (portsIn t.ports) v)
-    (htime : t.now = v.now) (to_ : fictionet_core.addresses.Address)
-    (routes : Slice RouteBy) (hval : routes.val = v.routes) :
-    ∀ (found : Usize) (longest : U8) (at_ : Usize), at_.val ≤ routes.length →
-      ((found = Slice.len routes ∧ ∀ r ∈ routes.val.take at_.val, ¬ v.Leads r (addrOctets to_)) ∨
-       (∃ hlt : found.val < routes.val.length, found.val < at_.val ∧
-         v.Leads routes.val[found.val] (addrOctets to_) ∧
-         routes.val[found.val].2.cidr.length = longest ∧
-         ∀ r ∈ routes.val.take at_.val, v.Leads r (addrOctets to_) →
-           r.2.cidr.length.val ≤ longest.val)) →
-      ∃ found' : Usize,
-        table.Table.route_for_loop portRoom routeRoom t.ports t.routes t.now t.expiry
-          t.has_net t.waiting t.limit t.identification to_ routes found longest at_ = ok found' ∧
-        ((found' = Slice.len routes ∧ ∀ r ∈ routes.val, ¬ v.Leads r (addrOctets to_)) ∨
-         (∃ hlt : found'.val < routes.val.length,
-           v.Leads routes.val[found'.val] (addrOctets to_) ∧
-           ∀ r ∈ routes.val, v.Leads r (addrOctets to_) →
-             r.2.cidr.length.val ≤ routes.val[found'.val].2.cidr.length.val)) := by
-  intro found longest at_ hle hinv
-  generalize hk : routes.length - at_.val = k
-  induction k generalizing found longest at_ with
-  | zero =>
-    have heq : at_.val = routes.val.length := by show at_.val = routes.length; omega
-    have hge : ¬ (at_ < Slice.len routes) := by
-      show ¬ (at_.val < (Slice.len routes).val); rw [Slice.len_val]; omega
-    refine ⟨found, (by rw [table.Table.route_for_loop]; simp only [hge, ↓reduceIte]), ?_⟩
-    rw [heq, List.take_length] at hinv
-    rcases hinv with ⟨hf, hno⟩ | ⟨hlt, _, hl, hpl, hmax⟩
-    · exact Or.inl ⟨hf, hno⟩
-    · exact Or.inr ⟨hlt, hl, fun r hr hlr => hpl ▸ hmax r hr hlr⟩
-  | succ k ih =>
-    have hlt_len : at_.val < routes.length := by omega
-    have hlt_s : at_ < Slice.len routes := by
-      show at_.val < (Slice.len routes).val; rw [Slice.len_val]; exact hlt_len
-    obtain ⟨⟨rport, rroute⟩, hidx, hrval⟩ :=
-      Library.ok_of_spec (Slice.index_usize_spec routes at_ hlt_len)
-    have hmem : (rport, rroute) ∈ v.routes := by
-      rw [← hval, hrval]; exact List.getElem_mem hlt_len
-    obtain ⟨b1, hb1, hb1iff⟩ :=
-      table_leads_spec (routeRoom := routeRoom) hPorts t hrel htime
-        rport rroute to_
-    have hleads_iff : b1 = true ↔ v.Leads (rport, rroute) (addrOctets to_) :=
-      hb1iff.trans ⟨fun ⟨h1, h2, h3, h4⟩ => ⟨hmem, h1, h2, h3, h4⟩,
-        fun ⟨_, h1, h2, h3, h4⟩ => ⟨h1, h2, h3, h4⟩⟩
-    obtain ⟨at1, hat1, hat1v⟩ := Loop.loopIndex_next at_ (Slice.len routes) (by rw [Slice.len_val]; exact hlt_len)
-    have htake : routes.val.take at1.val = routes.val.take at_.val ++ [(rport, rroute)] := by
-      rw [hat1v, hrval]; exact List.take_succ_eq_append_getElem hlt_len
-    have hleads_eq : table.Table.leads portRoom routeRoom
-        { ports := t.ports, routes := t.routes, now := t.now, expiry := t.expiry,
-          has_net := t.has_net, waiting := t.waiting, limit := t.limit,
-          identification := t.identification }
-        rport rroute to_ = ok b1 := hb1
-    by_cases hc : ((found = Slice.len routes) || (rroute.cidr.length > longest)) && b1
-    · have hb1t : b1 = true := by simp only [Bool.and_eq_true] at hc; exact hc.2
-      have hcur : v.Leads (rport, rroute) (addrOctets to_) := hleads_iff.mp hb1t
-      have hor : (found = Slice.len routes) || (rroute.cidr.length > longest) = true := by
-        simp only [Bool.and_eq_true] at hc; exact hc.1
-      have hinv1 : ∃ hlt : at_.val < routes.val.length, at_.val < at1.val ∧
-          v.Leads routes.val[at_.val] (addrOctets to_) ∧
-          routes.val[at_.val].2.cidr.length = rroute.cidr.length ∧
-          ∀ r ∈ routes.val.take at1.val, v.Leads r (addrOctets to_) →
-            r.2.cidr.length.val ≤ rroute.cidr.length.val := by
-        refine ⟨hlt_len, (by omega), hrval ▸ hcur,
-          congrArg (fun p : RouteBy => p.2.cidr.length) hrval.symm, fun r hr hlr => ?_⟩
-        rw [htake] at hr; rcases List.mem_append.mp hr with h1 | h2
-        · rcases hinv with ⟨_, hno⟩ | ⟨hltf, _, _, _, hmax⟩
-          · exact (hno r h1 hlr).elim
-          · have hne : found ≠ Slice.len routes := fun heq => by
-              have hv := congrArg UScalar.val heq; rw [Slice.len_val] at hv
-              have hrl : routes.val.length = routes.length := rfl; omega
-            have hgt : longest.val < rroute.cidr.length.val := by
-              simp only [hne, decide_false, Bool.false_or, decide_eq_true_eq] at hor; scalar_tac
-            have := hmax r h1 hlr; omega
-        · obtain rfl := List.mem_singleton.mp h2; exact Nat.le_refl _
-      obtain ⟨found', hrec, hpost⟩ := ih at_ rroute.cidr.length at1 (by omega)
-        (Or.inr hinv1) (by omega)
-      refine ⟨found', ?_, hpost⟩
-      rw [table.Table.route_for_loop]
-      simp only [hlt_s, ↓reduceIte, hidx, bind_ok, uncurry_apply_pair, CidrFacts.length_eq, hleads_eq, hc, hat1]
-      exact hrec
-    · have hinv1 : (found = Slice.len routes ∧ ∀ r ∈ routes.val.take at1.val, ¬ v.Leads r (addrOctets to_)) ∨
-          (∃ hlt : found.val < routes.val.length, found.val < at1.val ∧
-            v.Leads routes.val[found.val] (addrOctets to_) ∧
-            routes.val[found.val].2.cidr.length = longest ∧
-            ∀ r ∈ routes.val.take at1.val, v.Leads r (addrOctets to_) →
-              r.2.cidr.length.val ≤ longest.val) := by
-        rcases hinv with ⟨hf, hno⟩ | ⟨hltf, hflt, hlf, hplf, hmax⟩
-        · refine Or.inl ⟨hf, fun r hr hlr => ?_⟩
-          rw [htake] at hr; rcases List.mem_append.mp hr with h1 | h2
-          · exact hno r h1 hlr
-          · obtain rfl := List.mem_singleton.mp h2
-            have hb1t := hleads_iff.mpr hlr
-            exact hc (by simp only [hf, decide_true, Bool.true_or, hb1t, Bool.and_self])
-        · refine Or.inr ⟨hltf, (by omega), hlf, hplf, fun r hr hlr => ?_⟩
-          rw [htake] at hr; rcases List.mem_append.mp hr with h1 | h2
-          · exact hmax r h1 hlr
-          · obtain rfl := List.mem_singleton.mp h2
-            have hb1t := hleads_iff.mpr hlr
-            have hngt : ¬ (rroute.cidr.length > longest) := fun hgt =>
-              hc (by simp only [hgt, decide_true, Bool.or_true, hb1t, Bool.and_self])
-            scalar_tac
-      obtain ⟨found', hrec, hpost⟩ := ih found longest at1 (by omega) hinv1 (by omega)
-      refine ⟨found', ?_, hpost⟩
-      rw [table.Table.route_for_loop]
-      simp only [hlt_s, ↓reduceIte, hidx, bind_ok, uncurry_apply_pair, CidrFacts.length_eq, hleads_eq, hc,
-        Bool.false_eq_true, hat1]
-      exact hrec
-
-theorem table_route_for_spec (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
-    (t : table.Table Ports Routes) (hrel : PortsAddrsRel (portsIn t.ports) v)
-    (hroutes : routesIn t.routes = v.routes) (htime : t.now = v.now)
-    (to_ : fictionet_core.addresses.Address) :
-    ∃ o, table.Table.route_for portRoom routeRoom t to_ = ok o ∧
-      (o = none → ∀ r, ¬ v.Leads r (addrOctets to_)) ∧
-      (∀ r, o = some r → v.Longest r (addrOctets to_)) := by
-  obtain ⟨routes, hall, hs, _, _⟩ := Room.all_spec hRoutes t.routes
-  have hval : routes.val = v.routes := hs.trans hroutes
-  obtain ⟨found1, hloop, hpost⟩ :=
-    route_for_loop_spec (routeRoom := routeRoom) hPorts t hrel htime to_ routes hval
-    (Slice.len routes) 0#u8 0#usize (Nat.zero_le _)
-    (Or.inl ⟨rfl, fun _ hr => by
-      rw [show (0#usize).val = 0 from rfl, List.take_zero] at hr
-      exact (List.not_mem_nil hr).elim⟩)
-  unfold table.Table.route_for; simp only [hall, bind_ok, hloop]
-  by_cases heq : found1 = Slice.len routes
-  · refine ⟨none, (by simp only [heq, ↓reduceIte]), fun _ r hlr => ?_, fun _ h => (by cases h)⟩
-    rcases hpost with ⟨_, hno⟩ | ⟨hlt, _, _⟩
-    · exact hno r (hval.symm ▸ hlr.1) hlr
-    · have hv := congrArg UScalar.val heq; rw [Slice.len_val] at hv
-      have hrl : routes.val.length = routes.length := rfl; omega
-  · rcases hpost with ⟨hf, _⟩ | ⟨hlt, hl, hmax⟩
-    · exact (heq hf).elim
-    · obtain ⟨p, hidx, hpval⟩ := Library.ok_of_spec (Slice.index_usize_spec routes found1 hlt)
-      refine ⟨some p, (by simp only [heq, ↓reduceIte, hidx, bind_ok]),
-        fun h => (by cases h), fun r hr => ?_⟩
-      obtain rfl := Option.some.inj hr
-      rw [hpval]
-      exact ⟨hl, fun r' hlr' => hmax r' (hval.symm ▸ hlr'.1) hlr'⟩
-
-/-! ## 3. `Table::way` and `Table::still_finds` -/
-
 theorem table_way_spec (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
-    (t : table.Table Ports Routes) (hrel : PortsAddrsRel (portsIn t.ports) v)
-    (hroutes : routesIn t.routes = v.routes) (htime : t.now = v.now)
+    (t : table.Table Ports RouteStore) (hrel : PortsAddrsRel (portsIn t.ports) v)
+    (hroutes : Routes.RoutesIndexed v.routes (routesIn t.routes) t.index) (htime : t.now = v.now)
     (from_ : rules.Origin) (is_made : Bool)
     (to_ : fictionet_core.addresses.Address) :
     ∃ w, table.Table.way portRoom routeRoom t from_ is_made to_ = ok w ∧
@@ -511,7 +312,7 @@ theorem table_way_spec (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeR
                     exact ⟨.Hop (.Port nport to_), hip, fun hop hh => (by
                       obtain rfl := table.Way.Hop.inj hh
                       exact .near hFar hNear hNearMax
-                        (fun r' hr' => Nat.le_trans ((hro_some _ rfl).2 r' hr') hlev) hnBA hout),
+                        (fun r' hr' => Nat.le_trans ((hro_some _ rfl).2.1 r' hr') hlev) hnBA hout),
                       fun h => (by cases h)⟩
             | some network =>
               have hBcastNet : v.Broadcast network.val (addrOctets to_) := hbo_some network rfl
@@ -547,8 +348,8 @@ theorem table_way_spec (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeR
                     · exact ⟨.Never, (by rw [ite_eq_right heq]), fun _ h => (by cases h), fun h => (by cases h)⟩
 
 theorem table_still_finds_spec (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRoom routesIn)
-    (t : table.Table Ports Routes) (hrel : PortsAddrsRel (portsIn t.ports) v)
-    (hroutes : routesIn t.routes = v.routes) (htime : t.now = v.now)
+    (t : table.Table Ports RouteStore) (hrel : PortsAddrsRel (portsIn t.ports) v)
+    (hroutes : Routes.RoutesIndexed v.routes (routesIn t.routes) t.index) (htime : t.now = v.now)
     (from_ : rules.Origin) (held : memory.Held) :
     ∃ b, table.Table.still_finds portRoom routeRoom t from_ held = ok b ∧
       (b = true → v.Way from_ held.is_made (addrOctets held.stop) held.found) := by

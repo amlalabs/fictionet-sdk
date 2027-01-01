@@ -1,5 +1,6 @@
 import RouterProofs.Top.BridgeSimple
 import RouterProofs.Work.Queue
+import RouterProofs.Work.Routes
 
 /-! # Top-level step-bound bridge for non-poll, non-send public router calls
 
@@ -59,20 +60,23 @@ private theorem stepsOfWith_ge_slots_plus_const {pCoeff oCoeff cConst S mtu : Na
 private theorem made_steps_le_with {pCoeff oCoeff cConst P R S mtu KportNew : Nat} {n : Sizes}
     (hp : 4096 ≤ pCoeff) (hc : 131072 ≤ cConst) (hK : KportNew ≤ cConst)
     (hP : P ≤ n.ports) (hR : R ≤ n.routes) :
-    P * KportNew + (1 + (1 + routerNewBound P R S)) ≤ stepsOfWith pCoeff oCoeff cConst S mtu n := by
+    P * KportNew + (1 + (1 + routerNewBound P R S)) ≤ routeStepsOfWith pCoeff oCoeff cConst S mtu n := by
   have hpk : P * KportNew ≤ n.ports * innerBudgetOf pCoeff oCoeff cConst S mtu n :=
     Nat.mul_le_mul hP (by unfold innerBudgetOf; omega)
   have hsound : R * Work.areSoundRoundCost Work.Kinds.isUnicastCost ≤ n.routes * 64 :=
     Nat.mul_le_mul hR areSoundRoundCost_le
   have hfit : P * Counted.allFitStepCost ≤ n.ports * 16 := Nat.mul_le_mul hP allFitStepCost_le
   have hexp : R * Work.findExpiryRoundCost ≤ n.routes * 16 := Nat.mul_le_mul hR findExpiryRoundCost_le
+  have hprep := sortCost_le hR
   have hfix : 4 + 1 + 1 + fictionet_stack.Counted.time.Instant.from_micros.cost +
       fictionet_layer_ip.Counted.icmp.Limit.new.cost + 2 + 2 ≤ 64 := by cost_norm; omega
   have hp128 : 4096 * n.ports ≤ pCoeff * n.ports := Nat.mul_le_mul_right _ hp
-  have hrn : 1 + (1 + routerNewBound P R S) ≤ innerBudgetOf pCoeff oCoeff cConst S mtu n := by
-    unfold routerNewBound innerBudgetOf; omega
   have hpi := stepsOfWith_ge_ports_inner pCoeff oCoeff cConst S mtu n
   rw [Nat.add_mul, Nat.one_mul] at hpi
+  have hrn : 1 + (1 + routerNewBound P R S) ≤ innerBudgetOf pCoeff oCoeff cConst S mtu n +
+      n.routes * (Nat.log 2 n.routes + 1) * (Nat.log 2 n.routes + 18) := by
+    unfold routerNewBound innerBudgetOf; omega
+  unfold routeStepsOfWith
   omega
 
 private theorem set_port_steps_le_with {pCoeff oCoeff cConst P R S mtu KportNew : Nat} {n : Sizes}
@@ -87,7 +91,7 @@ private theorem set_port_steps_le_with {pCoeff oCoeff cConst P R S mtu KportNew 
   have hfix : 3 + Counted.router.fits.cost +
       (1 + Counted.queue.Queue.impl.first.cost + (1 + Counted.queue.Queue.len.cost)) ≤ 64 := by
     cost_norm; omega
-  have hsum : S * 128 + S * (640 + 32 * R + 512 * P) ≤
+  have hsum : S * 128 + S * (4224 + 32 * R + 512 * P) ≤
       S * (1024 * S + 128 * n.routes + 8192 * n.ports + 32 * (mtu + n.length) + 8192) := by
     rw [← Nat.mul_add]; exact Nat.mul_le_mul_left S (by omega)
   have htot := stepsOfWith_ge_slots_plus_const (S := S) (mtu := mtu) (n := n) hp ho hc
@@ -101,7 +105,7 @@ private theorem set_ip_addrs_steps_le_with {pCoeff oCoeff cConst P R S mtu Kset 
   have hdc := dropChangedBound_le P R S
   have hfix : 1 + Counted.table.Table.now_ms.cost + Counted.table.Table.port_mut.cost ≤ 64 := by
     cost_norm; omega
-  have hslots : S * (640 + 32 * R + 512 * P) ≤
+  have hslots : S * (4224 + 32 * R + 512 * P) ≤
       S * (1024 * S + 128 * n.routes + 8192 * n.ports + 32 * (mtu + n.length) + 8192) :=
     Nat.mul_le_mul_left S (by omega)
   have htot := stepsOfWith_ge_slots_plus_const (S := S) (mtu := mtu) (n := n) hp ho hc
@@ -494,8 +498,14 @@ theorem remainingStepBounds_of_poll_send
                 (fun _ _ _ => ?_) (by omega)
               refine Bounded.bind_sub fictionet_layer_ip.Counted.icmp.Limit.new.bounded
                 (fun _ _ _ => ?_) (by omega)
-              refine Bounded.bind_sub (Work.table_find_expiry_bounded portRoom hRoutes _)
-                (fun _ _ _ => ?_) (by dsimp only; omega)
+              refine Bounded.bind_sub (Work.table_prepare_routes_bounded portRoom hRoutes _)
+                (fun t1 c1 hr1 => ?_) (by dsimp only; omega)
+              have hnat1 := (Counted.table.Table.prepare_routes.erase portRoom routeRoom _ t1).mpr ⟨c1, hr1⟩
+              obtain ⟨t1', ht1', _, _, _, _, _, _, _, hidx1⟩ := RouterProofs.Routes.table_prepare_routes_spec portRoom hRoutes _
+              obtain rfl := Library.ok_inj (hnat1.symm.trans ht1')
+              have hrlen1 : (routesIn t1.routes).length = (routesIn listed).length := hidx1.stableSorted.length_eq
+              refine Bounded.bind_sub ((Work.table_find_expiry_bounded portRoom hRoutes t1).mono
+                (by rw [hrlen1])) (fun _ _ _ => ?_) (by dsimp only; omega)
               exact Bounded.bind_sub (Work.queue_new_bounded hSlots slots)
                 (fun _ _ _ => Bounded.pure_le _ _) (by dsimp only; omega)
       have h2 := (Bounded.bind_tick hnewB).run_le hcalled
@@ -557,7 +567,7 @@ theorem remainingStepBounds_of_poll_send
             ⟨hplen3, hq1.routes_len, hq1.slots_len, hq1.queue_valid⟩)
             (fun _ _ _ => Bounded.pure_le _ _) (by omega)
     exact Nat.le_trans (Nat.add_le_add h1 (hsp.run_le (halone (recording driver))))
-      (set_port_steps_le_with hp ho hc hKp hsz.1 hsz.2)
+      (set_port_steps_le_with hp ho hc hKp hsz.1 hsz.2.1)
   setIpAddrs := fun {s p addrs res after steps n} hs hsz _ halone => by
     have hsB := hInvBase _ hs
     have hsi : Bounded (Counted.router.Router.set_ip_addrs portRoom routeRoom slotRoom rule (recording driver) s p addrs)
@@ -597,13 +607,14 @@ theorem remainingStepBounds_of_poll_send
             { s with table := { s.table with ports := all_back (at_back (some used1)) } }
             ⟨(hpm_back (some used1)).2, rfl, hsB.slots_len, hsB.queue_valid⟩)
             (fun _ _ _ => Bounded.pure_le _ _) (by dsimp only; omega)
-    exact Nat.le_trans (hsi.run_le (halone (recording driver))) (set_ip_addrs_steps_le_with hp ho hc hKs hsz.1 hsz.2)
+    exact Nat.le_trans (hsi.run_le (halone (recording driver))) (set_ip_addrs_steps_le_with hp ho hc hKs hsz.1 hsz.2.1)
   setRoutes := fun {s listed res after steps n} hs hsz hlisted halone => by
     have hsB := hInvBase _ hs
     obtain ⟨sR, hR, _, hRlen, _⟩ := Room.all_spec hRoutes listed
     obtain ⟨sP, hP, _, _, _⟩ := Room.all_spec hPorts s.table.ports
     have hsr : Bounded (Counted.router.Router.set_routes portRoom routeRoom slotRoom rule (recording driver) s listed)
         (3 + (1 + (routesIn listed).length * Work.areSoundRoundCost Work.Kinds.isUnicastCost) +
+          (4 + 33 * (routesIn listed).length + Work.sortCost (routesIn listed).length) +
           (2 + (routesIn listed).length * Work.findExpiryRoundCost) +
           dropChangedBound (portsIn s.table.ports).length (routesIn listed).length (slotsIn slots).length) := by
       unfold Counted.router.Router.set_routes
@@ -616,18 +627,25 @@ theorem remainingStepBounds_of_poll_send
       cases cf with
       | Break _ => exact Bounded.bind_lift fun _ _ => Bounded.pure_le _ _
       | Continue _ =>
-        refine Bounded.bind_sub (Work.table_find_expiry_bounded portRoom hRoutes { s.table with routes := listed })
+        refine Bounded.bind_sub (Work.table_prepare_routes_bounded portRoom hRoutes { s.table with routes := listed })
+          (fun t0 c0 hr0 => ?_) (by dsimp only; omega)
+        have hnat0 := (Counted.table.Table.prepare_routes.erase portRoom routeRoom { s.table with routes := listed } t0).mpr ⟨c0, hr0⟩
+        obtain ⟨t0', ht0', hp0, _, _, _, _, _, _, hidx0⟩ := RouterProofs.Routes.table_prepare_routes_spec portRoom hRoutes { s.table with routes := listed }
+        obtain rfl := Library.ok_inj (hnat0.symm.trans ht0')
+        have hrlen0 : (routesIn t0.routes).length = (routesIn listed).length := hidx0.stableSorted.length_eq
+        refine Bounded.bind_sub ((Work.table_find_expiry_bounded portRoom hRoutes t0).mono (by rw [hrlen0]))
           (fun t c hr => ?_) (by dsimp only; omega)
-        have hnat := (Counted.table.Table.find_expiry.erase portRoom routeRoom { s.table with routes := listed } t).mpr ⟨c, hr⟩
-        obtain ⟨f, hf⟩ := Table.find_expiry_spec portRoom hRoutes { s.table with routes := listed }
+        have hp0' : t0.ports = s.table.ports := hp0
+        have hnat := (Counted.table.Table.find_expiry.erase portRoom routeRoom t0 t).mpr ⟨c, hr⟩
+        obtain ⟨f, hf⟩ := Table.find_expiry_spec portRoom hRoutes t0
         obtain rfl := Library.ok_inj (hnat.symm.trans hf)
         exact Bounded.bind_sub (drop_changed_work_qinv driver portRoom routeRoom slotRoom portsIn routesIn
           slotsIn slots rule hPorts hSlots (fun t' o m a h1 h2 => h1 ▸ h2 ▸ hWay t' o m a)
-          { s with table := { s.table with routes := listed, expiry := f } }
-          ⟨rfl, rfl, hsB.slots_len, hsB.queue_valid⟩)
-          (fun _ _ _ => Bounded.pure_le _ _) (by dsimp only; omega)
+          { s with table := { t0 with expiry := f } }
+          ⟨rfl, hrlen0, hsB.slots_len, hsB.queue_valid⟩)
+          (fun _ _ _ => Bounded.pure_le _ _) (by dsimp only; rw [hp0']; omega)
     exact Nat.le_trans (hsr.run_le (halone (recording driver)))
-      (Nat.le_trans (set_routes_steps_le hsz.1 hlisted) (stepsOf_le_stepsOfWith hp ho hc))
+      (Nat.le_trans (set_routes_steps_le hsz.1 hlisted) (routeStepsOf_le_routeStepsOfWith hp ho hc))
   setRule := fun {s program after steps n} hs _ halone => by
     have hq := qStateInv_of_base portsIn routesIn slotsIn slots (hInvBase _ hs)
     obtain ⟨_, _, _, _, hlen0⟩ := Room.all_spec hSlots slots
@@ -694,7 +712,7 @@ theorem remainingStepBounds_of_poll_send
         refine Bounded.bind_sub (Counted.queue.Queue.slot.bounded slotRoom q place.at) (fun sl1 _ _ => ?_) (by omega)
         exact Bounded.bind_sub (Counted.memory.Slot.impl.octets.bounded sl1) (fun _ _ _ => Bounded.pure_le _ _) (by omega)
     exact Nat.le_trans (hrx.run_le (halone (recording driver)))
-      (Nat.le_trans (receive_steps_le hsz.1 hsz.2) (stepsOf_le_stepsOfWith hp ho hc))
+      (Nat.le_trans (receive_steps_le hsz.1 hsz.2.1) (stepsOf_le_stepsOfWith hp ho hc))
   transmit := fun {s now len lent back steps n} hs hsz _ halone => by
     have hq := qStateInv_of_base portsIn routesIn slotsIn slots (hInvBase _ hs)
     have htx : Bounded (Counted.router.Router.Insts.Fictionet_stackDeviceDevice.transmit
@@ -730,7 +748,7 @@ theorem remainingStepBounds_of_poll_send
           exact Bounded.bind_sub (Counted.memory.Slot.room.bounded slot1 len) (fun _ _ _ => Bounded.pure_le _ _) (by omega)
         · exact Bounded.pure_le _ _
     exact Nat.le_trans (htx.run_le (halone (recording driver)))
-      (Nat.le_trans (transmit_steps_le hsz.1 hsz.2) (stepsOf_le_stepsOfWith hp ho hc))
+      (Nat.le_trans (transmit_steps_le hsz.1 hsz.2.1) (stepsOf_le_stepsOfWith hp ho hc))
   send := hsend
   addresses := fun {s res steps n} _ hsz halone => by
     have haddr := Counted.host.Router.addresses.work_le portRoom routeRoom slotRoom rule (recording driver) s
@@ -741,7 +759,7 @@ theorem remainingStepBounds_of_poll_send
         obtain rfl := Library.ok_inj (hsl.symm.trans hsl0); exact Nat.le_of_eq hl0)
       used_own_len_le
     exact Nat.le_trans (haddr.run_le (halone (recording driver)))
-      (Nat.le_trans (addresses_steps_le hsz.1 hsz.2) (stepsOf_le_stepsOfWith hp ho hc))
+      (Nat.le_trans (addresses_steps_le hsz.1 hsz.2.1) (stepsOf_le_stepsOfWith hp ho hc))
   pollAt := fun {s now at_ took n} _ hsz halone => by
     have hpa := Counted.router.Router.poll_at.work_le portRoom routeRoom slotRoom rule (recording driver) s now
       (P := (portsIn s.table.ports).length)
