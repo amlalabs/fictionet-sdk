@@ -2,13 +2,14 @@ import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import TcpLayer.Top.Calls.NumbersFrom
 import TcpLayer.Top.Calls.OverBack
 import TcpLayer.Top.Join.HoldersSteps
+import TcpLayer.Top.Wake.NeverCalls
 
-/-! # Taking the reports of the TCP layer numbers no row and ends no connection -/
+/-! # Taking the reports of the TCP layer numbers no row, ends no connection and gives no work -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpLayerTopInv (TcpStorageLaws)
 open TcpLayerTopJoin (RunsKept)
-open TcpTop (Counted NumbersFrom NumbersKept OverBack)
+open TcpTop (Counted NumbersFrom NumbersKept OverBack TcpHostSound)
 
 set_option autoImplicit false
 
@@ -38,6 +39,16 @@ theorem TcpPullRun.over_back {mem : fictionet_layer_tcp.memory.Memory TM B G C O
   induction run with
   | stop empty => exact .of_pull laws empty
   | step _ pull _ ih => exact (OverBack.of_pull laws pull).trans ih
+
+theorem TcpPullRun.never_wakes {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
+    (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) {now : U64}
+    {host last : fictionet_layer_tcp.Tcp TM B G C O} (run : TcpPullRun mem now host last)
+    (idle : TcpHostSound mem host ∧ (TcpLayerTopInv.tcpTakes mem).LayerInst.wake host = ok core.num.U64.MAX)
+    (low : now.val < fictionet_layer_tcp.seq.FAR.val / 2) :
+    TcpHostSound mem last ∧ (TcpLayerTopInv.tcpTakes mem).LayerInst.wake last = ok core.num.U64.MAX := by
+  induction run with
+  | stop empty => exact TcpTop.never_wakes_pull rows idle low empty
+  | step _ pull _ ih => exact ih (TcpTop.never_wakes_pull rows idle low pull)
 
 theorem tcp_pull_reports_numbered {tcp : sockets.TcpMemory TM TE B G C O}
     (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) {one two : sockets.tcp.TcpSockets TM TE B G C O}

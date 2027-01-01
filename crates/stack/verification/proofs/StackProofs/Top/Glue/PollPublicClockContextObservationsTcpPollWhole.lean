@@ -154,7 +154,7 @@ theorem TcpTablePolled.finished
   let ⟨host, waits, sweep⟩ := StackEffect.socketSet_finish_poll_iff.mp run
   .swept (kept.trans (.of_host (before := mid.tcp) (after := { mid.tcp with host, now := reads }) rfl rfl rfl
     (.of_held_text_waits · waits) (fun laws _ => .of_held_text_waits laws le_rfl waits) (fun _ => rfl)
-    (fun idle => idle.held_text_waits tcpRows (stack_time_low bound) waits)
+    (TcpTop.never_wakes_held_text_waits tcpRows · (stack_time_low bound) waits)
     fun laws same => ⟨same, .of_held_text_waits laws waits⟩)) sweep same
 
 /-- A table whose clock is at `reads` stays there. -/
@@ -172,8 +172,6 @@ theorem TcpTablePolled.clock {reads : U64} {before : sockets.tcp.TcpSockets TM T
 the TCP layer has no deadline. -/
 theorem TcpTablePolled.ready {reads : U64} {before : sockets.tcp.TcpSockets TM TE B G C O} {after : Socks}
     (moved : TcpTablePolled tcp udp reads before after)
-    (tcpRows : RowsLawful
-      tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (tcpEntries : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
     (sound : TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst before.host) (ready : TcpTableReady tcp before) :
@@ -183,9 +181,7 @@ theorem TcpTablePolled.ready {reads : U64} {before : sockets.tcp.TcpSockets TM T
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
         tcp.fictionet_layer_tcpmemoryMemoryInst one.host = ok core.num.U64.MAX := by
     have none := polled.count.symm.trans none
-    have start := ready.resting none (polled.pending quiet)
-    have rested := polled.rest none quiet (.of_rest ((tcp_wake_max_iff _ tcpRows sound).1 start) sound)
-    exact (tcp_wake_max_iff _ tcpRows rested.sound).2 rested.rest
+    exact (polled.rest none quiet ⟨sound, ready.resting none (polled.pending quiet)⟩).2
   cases moved with
   | polled kept => exact ⟨ready.entries.keep kept.count (.of_meta kept.entries), rests kept⟩
   | swept kept sweep same =>
@@ -241,7 +237,7 @@ theorem public_poll_keeps_tcp_table
       ok (answer, out.toTuple)) :
     TcpTableReady tcp out.sockets.tcp :=
   let ⟨_, _, _, moved⟩ := public_poll_tcp_table_polled tcpRows tcpEntries bound clock returned
-  moved.ready tcpRows tcpEntries { sound with } (ready.clocked tcpRows sound _ _)
+  moved.ready tcpEntries { sound with } (ready.clocked tcpRows sound _ _)
 
 /-- After a public poll the TCP table's clock is the stack's. -/
 theorem public_poll_sets_tcp_clock

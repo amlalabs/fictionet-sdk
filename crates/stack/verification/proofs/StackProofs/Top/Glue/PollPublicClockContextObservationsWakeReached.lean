@@ -1,6 +1,4 @@
-import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
 import StackProofs.Top.Glue.PollPublicClockContextObservationsSequence
-import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpMtu
 
 /-! # What both public wake reads answer -/
 

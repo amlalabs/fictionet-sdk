@@ -1,27 +1,26 @@
-import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpRestOps
 import TcpLayer.Effect.Tcp.ChooseLen
+import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
+import TcpLayer.Top.Wake.NeverCalls
 
-/-! # A resting TCP host offers no segment
+/-! # `prepare` has no segment for a host that never asks to be woken, and leaves it so -/
 
-`prepare` on a resting host walks its rows, finds none that may send, and leaves
-the host at rest. -/
-
-open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core
 open fictionet_layer_tcp Machines.Storage
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpTop
 
 variable {TM B G C O : Type} {mem : memory.Memory TM B G C O}
 
 local notation "rowOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
+local notation "wake" => Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem
 
 /-- Offering one row of a resting host answers nothing and leaves the host at rest. -/
 private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} {count index : Usize} {now : U64}
-    (idle : TcpHostIdle mem host) (countRead : (rowOps).count host.rows = ok count)
+    (idle : TcpHostSound mem host ∧ wake host = ok core.num.U64.MAX) (countRead : (rowOps).count host.rows = ok count)
     (inRange : index.val < count.val) (low : now.val < seq.FAR.val / 2) :
-    ∃ next, Tcp.offer mem host index now = ok (none, next) ∧ TcpHostIdle mem next ∧
+    ∃ next, Tcp.offer mem host index now = ok (none, next) ∧ (TcpHostSound mem next ∧ wake next = ok core.num.U64.MAX) ∧
       (rowOps).count next.rows = ok count := by
   obtain ⟨o, back, read, borrowed⟩ := law.1 host.rows index
   rw [TcpEffect.Tcp.offer_eq, borrowed, Std.bind_ok]
@@ -31,7 +30,7 @@ private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} 
     rw [law.2.2.2 host.rows index back borrowed]
     exact ⟨_, rfl, idle, countRead⟩
   | some row =>
-    obtain ⟨rest, _⟩ := idle.rest.rows count index row countRead inRange read
+    obtain ⟨rest, _⟩ := (never_wakes_rest law idle).rows count index row countRead inRange read
     obtain ⟨countBack, readBack⟩ := law.2.1 host.rows index row back borrowed row
     have agree : RowsAgree rowOps host.rows (back (some row)) := by
       refine ⟨countBack.symm, fun i => ?_⟩
@@ -39,21 +38,22 @@ private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} 
       split
       · rename_i eq; rw [eq]; exact read
       · rfl
-    have kept : TcpHostIdle mem { host with rows := back (some row) } :=
-      idle.of_rows mem (.of_agree mem agree) rfl rfl id .rfl idle.sound.clock
+    have kept : TcpHostSound mem { host with rows := back (some row) } ∧
+        wake { host with rows := back (some row) } = ok core.num.U64.MAX :=
+      never_wakes_of_rows law idle (.of_agree mem agree) rfl rfl id .rfl idle.1.clock
     let clock : U64 := if now > host.clock then now else host.clock
     have clockVal : clock.val = max now.val host.clock.val := by
       dsimp only [clock]
       split
       · rename_i gt; have : host.clock.val < now.val := gt; omega
       · rename_i le; have : ¬ host.clock.val < now.val := le; omega
-    obtain ⟨high, below⟩ := tcp_clock_step low (.inr clockVal) idle.sound.clock
+    obtain ⟨high, below⟩ := tcp_clock_step low (.inr clockVal) idle.1.clock
     -- no tick: the row's deadline is the no-deadline value and the clock is below it
     have early : ¬ row.incarnation.timers.wake ≤ (if now < host.clock then host.clock else now) := by
       intro le
       rw [rest.wake] at le
       have le : seq.FAR.val ≤ (if now < host.clock then host.clock else now).val := le
-      have := idle.sound.clock
+      have := idle.1.clock
       split at le <;> omega
     have tail : ∃ next, (if row.owes then do
           let (r, b1) ←
@@ -82,14 +82,15 @@ private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} 
                 rows := back (some row2), prepared := Prepared.Row index, built := b3, clock := i })
           else Tcp.offer_reset mem { host with rows := back (some { row with reset := r }) } index now
         else ok (none, { host with rows := back (some row) }) : Result (Option Usize × Tcp TM B G C O)) =
-          ok (none, next) ∧ TcpHostIdle mem next ∧ (rowOps).count next.rows = ok count := by
+          ok (none, next) ∧ (TcpHostSound mem next ∧ wake next = ok core.num.U64.MAX) ∧
+          (rowOps).count next.rows = ok count := by
       by_cases owes : row.owes = true
       · obtain ⟨reset, plan⟩ := rest.owes owes
         have same : { row with reset := conn.Reset.None } = row := by rw [← reset]
         have pair : (if now > host.clock then ok (now, now) else ok (host.clock, host.clock) : Result (U64 × U64)) =
             ok (clock, clock) := by
           dsimp only [clock]; split <;> rfl
-        obtain ⟨time, -, planned⟩ := TcpLayerTopTimersProgress.plan_row_nothing_spec mem (idle.sound.row index row read)
+        obtain ⟨time, -, planned⟩ := TcpLayerTopTimersProgress.plan_row_nothing_spec mem (idle.1.row index row read)
           (micros := host.micros) owes reset plan host.key host.built clock
         have again : ¬ (0#u8 : U8) = PLAN_AGAIN := by unfold PLAN_AGAIN; decide
         obtain ⟨countNext, readNext⟩ := law.2.1 host.rows index row back borrowed { row with owes := false, now := time }
@@ -98,7 +99,7 @@ private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} 
         · rw [ite_eq_left owes, reset]
           simp only [Std.bind_ok, uncurry_apply_pair, ↓reduceIte, same, pair, planned, again]
           rw [ite_eq_left (by decide), reset]
-        · refine idle.of_rows mem ⟨countNext, fun i next readRow => ?_⟩ rfl rfl id high below
+        · refine never_wakes_of_rows law idle ⟨countNext, fun i next readRow => ?_⟩ rfl rfl id high below
           change (rowOps).row (back _) i = _ at readRow
           rw [readNext i] at readRow
           split at readRow
@@ -120,10 +121,10 @@ private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} 
 private theorem walk0_resting (law : RowsLawful rowOps) (now : U64) (low : now.val < seq.FAR.val / 2) (count start : Usize)
     (startLt : start.val < count.val) :
     ∀ (left : Nat) (host : Tcp TM B G C O) (cursor : Usize), cursor.val < count.val →
-      TcpEffect.Tcp.chooseLenRem count start cursor = left → TcpHostIdle mem host →
+      TcpEffect.Tcp.chooseLenRem count start cursor = left → (TcpHostSound mem host ∧ wake host = ok core.num.U64.MAX) →
       (rowOps).count host.rows = ok count →
       ∃ next, TcpEffect.Tcp.chooseLenWalk₀ mem now host count start cursor = ok (none, next) ∧
-        TcpHostIdle mem next := by
+        TcpHostSound mem next ∧ wake next = ok core.num.U64.MAX := by
   intro left
   induction left with
   | zero =>
@@ -144,17 +145,17 @@ private theorem walk0_resting (law : RowsLawful rowOps) (now : U64) (low : now.v
     simp only [uncurry_apply_pair, added, Std.bind_ok, nextEq]
     by_cases done : next = start
     · rw [ite_eq_left done]
-      exact ⟨_, rfl, midIdle.same rfl rfl rfl rfl rfl⟩
+      exact ⟨_, rfl, never_wakes_same law midIdle rfl rfl rfl rfl rfl⟩
     · rw [ite_eq_right done]
       exact ih mid next nextLt (by have := remNext done; omega) midIdle midCount
 
 private theorem walk1_resting (law : RowsLawful rowOps) (now : U64) (low : now.val < seq.FAR.val / 2) (count start : Usize)
     (startLt : start.val < count.val) :
     ∀ (left : Nat) (host : Tcp TM B G C O) (cursor : Usize), cursor.val < count.val →
-      TcpEffect.Tcp.chooseLenRem count start cursor = left → TcpHostIdle mem host →
+      TcpEffect.Tcp.chooseLenRem count start cursor = left → (TcpHostSound mem host ∧ wake host = ok core.num.U64.MAX) →
       (rowOps).count host.rows = ok count →
       ∃ next, TcpEffect.Tcp.chooseLenWalk₁ mem now host count start cursor = ok (none, next) ∧
-        TcpHostIdle mem next := by
+        TcpHostSound mem next ∧ wake next = ok core.num.U64.MAX := by
   intro left
   induction left with
   | zero =>
@@ -175,21 +176,21 @@ private theorem walk1_resting (law : RowsLawful rowOps) (now : U64) (low : now.v
     simp only [uncurry_apply_pair, added, Std.bind_ok, nextEq]
     by_cases done : next = start
     · rw [ite_eq_left done]
-      exact ⟨_, rfl, midIdle.same rfl rfl rfl rfl rfl⟩
+      exact ⟨_, rfl, never_wakes_same law midIdle rfl rfl rfl rfl rfl⟩
     · rw [ite_eq_right done]
       exact ih mid next nextLt (by have := remNext done; omega) midIdle midCount
 
 /-- `prepare` on a resting host answers no segment and leaves it at rest. -/
-theorem TcpHostIdle.prepare (law : RowsLawful rowOps) {host next : Tcp TM B G C O} {now : U64} {answer}
-    (idle : TcpHostIdle mem host) (low : now.val < seq.FAR.val / 2)
+theorem never_wakes_prepare (law : RowsLawful rowOps) {host next : Tcp TM B G C O} {now : U64} {answer}
+    (idle : TcpHostSound mem host ∧ wake host = ok core.num.U64.MAX) (low : now.val < seq.FAR.val / 2)
     (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host now = ok (answer, next)) :
-    answer = none ∧ TcpHostIdle mem next := by
-  obtain ⟨count, countRead⟩ := idle.sound.counted
+    answer = none ∧ (TcpHostSound mem next ∧ wake next = ok core.num.U64.MAX) := by
+  obtain ⟨count, countRead⟩ := idle.1.counted
   have nowLow : (TcpLayerStepClock.clockAt now).val = now.val := by
-    rw [TcpLayerStepClock.clockAt_val, call_time_low low]
+    rw [TcpLayerStepClock.clockAt_val, callTime_low low]
   have clockLow : (TcpLayerStepClock.clockAt now).val < seq.FAR.val / 2 := by omega
-  have chosen : ∃ out, Tcp.choose_len mem host now = ok (none, out) ∧ TcpHostIdle mem out := by
-    have owed : ¬ host.owed_len > 0#usize := by rw [idle.rest.owed]; exact lt_irrefl _
+  have chosen : ∃ out, Tcp.choose_len mem host now = ok (none, out) ∧ (TcpHostSound mem out ∧ wake out = ok core.num.U64.MAX) := by
+    have owed : ¬ host.owed_len > 0#usize := by rw [(never_wakes_rest law idle).owed]; exact lt_irrefl _
     rw [TcpEffect.Tcp.choose_len_eq, TcpLayerStepClock.clock_at_eq, Std.bind_ok]
     by_cases mask : host.deferred_mask = 0#u8
     · rw [ite_eq_right (by simp [owed, mask]), countRead, Std.bind_ok]
@@ -201,18 +202,20 @@ theorem TcpHostIdle.prepare (law : RowsLawful rowOps) {host next : Tcp TM B G C 
         rw [startEq, Std.bind_ok]
         exact walk1_resting law _ clockLow count _ startLt _ host _ startLt rfl idle countRead
       · rw [ite_eq_right some]
-        exact ⟨_, rfl, idle.same rfl rfl rfl rfl rfl⟩
+        exact ⟨_, rfl, never_wakes_same law idle rfl rfl rfl rfl rfl⟩
     · rw [ite_eq_left (by simp [mask])]
       obtain ⟨eff, stepped, effVal, _, _⟩ :=
         TcpLayerStepClock.step_clock_spec mem host (TcpLayerStepClock.clockAt now)
-      rw [call_time_low clockLow] at effVal
-      obtain ⟨high, below⟩ := tcp_clock_step clockLow (.inl effVal) idle.sound.clock
-      have steppedIdle : TcpHostIdle mem { host with clock := eff } :=
-        idle.of_rows mem (.refl mem _) rfl rfl id high below
+      rw [callTime_low clockLow] at effVal
+      obtain ⟨high, below⟩ := tcp_clock_step clockLow (.inl effVal) idle.1.clock
+      have steppedIdle : TcpHostSound mem { host with clock := eff } ∧
+          wake { host with clock := eff } = ok core.num.U64.MAX :=
+        never_wakes_of_rows law idle (.refl mem _) rfl rfl id high below
       rw [stepped, Std.bind_ok]
       simp only [uncurry_apply_pair]
       rw [ite_eq_left (by simp [mask]), TcpEffect.Tcp.maybe_clear_deferred_eq]
-      have walk {mid : Tcp TM B G C O} (midIdle : TcpHostIdle mem mid) (midCount : (rowOps).count mid.rows = ok count) :
+      have walk {mid : Tcp TM B G C O} (midIdle :
+          TcpHostSound mem mid ∧ wake mid = ok core.num.U64.MAX) (midCount : (rowOps).count mid.rows = ok count) :
           ∃ out, (if mid.owed_len > 0#usize then TcpEffect.Tcp.chooseOwing mem mid eff
             else do
               let count ← (rowOps).count mid.rows
@@ -220,8 +223,8 @@ theorem TcpHostIdle.prepare (law : RowsLawful rowOps) {host next : Tcp TM B G C 
                 let start ← if mid.turn < count then ok mid.turn else ok 0#usize
                 TcpEffect.Tcp.chooseLenWalk₀ mem (TcpLayerStepClock.clockAt now) mid count start start
               else ok (none, { mid with prepared := Prepared.Nothing }) :
-              Result (Option Usize × Tcp TM B G C O)) = ok (none, out) ∧ TcpHostIdle mem out := by
-        have owed : ¬ mid.owed_len > 0#usize := by rw [midIdle.rest.owed]; exact lt_irrefl _
+              Result (Option Usize × Tcp TM B G C O)) = ok (none, out) ∧ (TcpHostSound mem out ∧ wake out = ok core.num.U64.MAX) := by
+        have owed : ¬ mid.owed_len > 0#usize := by rw [(never_wakes_rest law midIdle).owed]; exact lt_irrefl _
         rw [ite_eq_right owed, midCount, Std.bind_ok]
         by_cases some : count > 0#usize
         · rw [ite_eq_left some]
@@ -231,12 +234,12 @@ theorem TcpHostIdle.prepare (law : RowsLawful rowOps) {host next : Tcp TM B G C 
           rw [startEq, Std.bind_ok]
           exact walk0_resting law _ clockLow count _ startLt _ mid _ startLt rfl midIdle midCount
         · rw [ite_eq_right some]
-          exact ⟨_, rfl, midIdle.same rfl rfl rfl rfl rfl⟩
+          exact ⟨_, rfl, never_wakes_same law midIdle rfl rfl rfl rfl rfl⟩
       split
       · obtain ⟨rows, cleared, countEq, _⟩ := TcpLayerTopTimersDeferred.clear_deferred_spec mem law
           { host with clock := eff } (fun _ => ⟨count, countRead⟩)
         rw [cleared, Std.bind_ok]
-        exact walk (steppedIdle.clear_deferred law countRead cleared).1 (countEq.trans countRead)
+        exact walk (never_wakes_clear_deferred law steppedIdle countRead cleared).1 (countEq.trans countRead)
       · rw [Std.bind_ok]
         exact walk steppedIdle countRead
   obtain ⟨out, ran, outIdle⟩ := chosen
@@ -245,6 +248,5 @@ theorem TcpHostIdle.prepare (law : RowsLawful rowOps) {host next : Tcp TM B G C 
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
   exact ⟨rfl, outIdle⟩
 
-#print axioms TcpHostIdle.prepare
 
-end StackGlue.Poll
+end TcpTop

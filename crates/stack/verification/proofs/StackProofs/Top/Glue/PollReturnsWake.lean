@@ -1,6 +1,5 @@
 import LinkLayer.Top.WakeRuns
 import StackProofs.Top.Glue.PollNativeUnifiedIpControl
-import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
 import UdpLayer.Top.Returns
 import StackProofs.Top.Glue.LowerWakeReached
 import StackProofs.Top.Glue.PollReturnsAsk

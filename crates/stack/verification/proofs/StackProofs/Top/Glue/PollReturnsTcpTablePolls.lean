@@ -1,9 +1,9 @@
 import StackProofs.Top.Glue.PollNetTraceReached
-import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
 import StackProofs.Top.Glue.PollPublicIngressSingleRun
 import StackProofs.Top.Glue.PollPublicPollEquations
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
+import TcpLayer.Top.Wake.ReachedRow
 
 /-! # What the polls move of the TCP table
 
@@ -31,9 +31,8 @@ theorem PublicReached.poll_clock (reached : PublicReached p before m) {eff : tim
   exact ⟨same.symm, same ▸ (kept reached.lower.maxTime reached.lower.timeRead).2.1⟩
 
 theorem PublicReached.tcp_host_sound (reached : PublicReached p before m) :
-    TcpHostSound p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host := by
-  obtain ⟨rows, clock, ring, order, armed⟩ := tcp_host_sound_of_open_resolution reached.tcp.1
-  exact ⟨rows, clock, ring, order, armed⟩
+    TcpHostSound p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host :=
+  { TcpTop.host_sound reached.tcp.1 with }
 
 theorem refreshed_polled {one two : p.Sockets} {active : Bool} {reads : U64}
     (refresh : sockets.upper.SocketSet.refresh_ipv4_bootstrap p.tcp p.udp one = ok (active, two)) :

@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollReceiveUpperEffects
-import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpRestPrepare
+import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
 import StackProofs.Effect.Stack.ConfigGen
@@ -9,6 +9,7 @@ import StackProofs.Effect.Time.MaxInstantMs
 import TcpLayer.Top.Calls.NumbersFrom
 import TcpLayer.Top.Calls.OverBack
 import TcpLayer.Top.Join.HoldersSteps
+import TcpLayer.Top.Wake.NeverCalls
 
 /-! # The TCP half of the socket set through a poll, up to egress
 
@@ -26,7 +27,7 @@ open Machines (callTime)
 open Machines.Storage StackEffect.StorageSliceVec
 open TcpLayerTopInv (TcpStorageLaws)
 open TcpLayerTopJoin (RunsKept)
-open TcpTop (Counted NumbersFrom OverBack)
+open TcpTop (Counted NumbersFrom OverBack TcpHostSound)
 
 set_option autoImplicit false
 
@@ -44,9 +45,13 @@ variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
+variable {tcp : sockets.TcpMemory TM TE B G C O}
+local notation "tcpWake" =>
+  fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake tcp.fictionet_layer_tcpmemoryMemoryInst
+
+variable (tcp) in
 /-- What a phase of a poll keeps of the TCP sockets, with the stack's clock at `reads`. -/
-structure TcpSocketsPolled (tcp : sockets.TcpMemory TM TE B G C O) (reads : U64) (before after : TcpSocks) :
-    Prop where
+structure TcpSocketsPolled (reads : U64) (before after : TcpSocks) : Prop where
   count : after.count = before.count
   entries : TcpEntriesMetaEq tcp before after
   numbers : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst →
@@ -56,13 +61,13 @@ structure TcpSocketsPolled (tcp : sockets.TcpMemory TM TE B G C O) (reads : U64)
       NumbersFrom tcp.fictionet_layer_tcpmemoryMemoryInst (callTime reads) before.host after.host
   pending : after.pending = false → before.pending = false
   rest : before.count = 0#usize → after.pending = false →
-    TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst before.host →
-      TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst after.host
+    TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst before.host ∧ tcpWake before.host = ok core.num.U64.MAX →
+      TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst after.host ∧ tcpWake after.host = ok core.num.U64.MAX
   clock : before.now = reads → after.now = reads
   untouched : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst → after.touched = false →
     before.touched = false ∧ OverBack tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host
 
-variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr} {reads : U64}
+variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {reads : U64}
 
 theorem TcpSocketsPolled.refl (ts : TcpSocks) : TcpSocketsPolled tcp reads ts ts :=
   ⟨rfl, .refl tcp ts, fun _ => .refl _, fun _ _ => .refl _, id, fun _ _ => id, id, fun _ same => ⟨same, .refl _⟩⟩
@@ -92,8 +97,8 @@ theorem TcpSocketsPolled.of_host {before after : TcpSocks} (count : after.count 
       Counted tcp.fictionet_layer_tcpmemoryMemoryInst before.host →
         NumbersFrom tcp.fictionet_layer_tcpmemoryMemoryInst (callTime reads) before.host after.host)
     (clock : before.now = reads → after.now = reads)
-    (rest : TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst before.host →
-      TcpHostIdle tcp.fictionet_layer_tcpmemoryMemoryInst after.host)
+    (rest : TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst before.host ∧ tcpWake before.host = ok core.num.U64.MAX →
+      TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst after.host ∧ tcpWake after.host = ok core.num.U64.MAX)
     (untouched : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst → after.touched = false →
       before.touched = false ∧ OverBack tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host) :
     TcpSocketsPolled tcp reads before after :=
@@ -133,7 +138,7 @@ theorem unblocked_cold_tcp_polled {ss after : Socks}
   obtain ⟨host, cleared, run⟩ := Library.bind_ok_inv run
   pop run
   cases Library.ok_inj run
-  exact .of_host rfl rfl rfl (.of_unblocked · cleared) (.of_unblocked · · cleared) id (fun idle => idle.unblocked tcpRows cleared)
+  exact .of_host rfl rfl rfl (.of_unblocked · cleared) (.of_unblocked · · cleared) id (TcpTop.never_wakes_unblocked tcpRows · cleared)
     fun _ same => nomatch same
 
 theorem sync_sockets_slow_tcp_polled {s : ifaceOn! lm im} {ss after : Socks}
@@ -143,7 +148,7 @@ theorem sync_sockets_slow_tcp_polled {s : ifaceOn! lm im} {ss after : Socks}
   exact (TcpSocketsPolled.of_host (before := ss.tcp)
     (after := { ss.tcp with host := { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } }) rfl rfl rfl
     (fun _ => .of_device_mtu rfl) (fun _ _ => .of_rows rfl) id
-    (fun idle => idle.set_device_mtu rfl) fun _ same => ⟨same, .of_device_mtu rfl⟩).trans
+    (TcpTop.never_wakes_set_device_mtu tcpRows · rfl) fun _ same => ⟨same, .of_device_mtu rfl⟩).trans
       (unblocked_cold_tcp_polled tcpRows sync.unblocked)
 
 theorem prepare_sockets_bootstrap_tcp_polled {s : ifaceOn! lm im} {ss next : Socks} {active : Bool}
@@ -226,7 +231,6 @@ theorem socket_unblocked_tcp_polled {ss after : Socks} (run : (socketUpper tcp u
     TcpSocketsPolled tcp reads ss.tcp after.tcp :=
   unblocked_cold_tcp_polled tcpRows run
 
-omit tcpRows in
 theorem socket_learned_tcp_polled {ss after : Socks} {lesson}
     (run : (socketUpper tcp udp).too_big_taken ss = ok (lesson, after)) :
     TcpSocketsPolled tcp reads ss.tcp after.tcp := by
@@ -234,7 +238,7 @@ theorem socket_learned_tcp_polled {ss after : Socks} {lesson}
   unfold sockets.SocketSet.Insts.Fictionet_stackUpper.too_big_taken at run
   obtain ⟨⟨first, host⟩, learned, run⟩ := Library.bind_ok_inv run
   have step : TcpSocketsPolled tcp reads ss.tcp { ss.tcp with host } :=
-    .of_host rfl rfl rfl (fun _ => .of_learned learned) (fun _ _ => .of_learned learned) id (fun idle => idle.learned learned) fun _ same =>
+    .of_host rfl rfl rfl (fun _ => .of_learned learned) (fun _ _ => .of_learned learned) id (TcpTop.never_wakes_learned tcpRows · learned) fun _ same =>
       ⟨same, .of_learned learned⟩
   cases first with
   | some => cases (Library.ok_pair_inj run).2; exact step
@@ -250,7 +254,7 @@ theorem socket_heard_tcp_polled {ss after : Socks} {tick : U64} (at_ : reads.val
   | same => exact .refl _
   | unblock run => exact socket_unblocked_tcp_polled tcpRows run
   | arrive run => exact socket_arrive_tcp_polled at_ run
-  | learn run => exact socket_learned_tcp_polled run
+  | learn run => exact socket_learned_tcp_polled tcpRows run
   | trans _ _ first next => exact first.trans next
 
 theorem socket_failed_v6_tcp_polled {ss after : Socks} {now : U64} {hop : U128}
@@ -267,7 +271,7 @@ theorem socket_failed_v6_tcp_polled {ss after : Socks} {now : U64} {hop : U128}
   rw [shape]
   exact .of_host rfl rfl rfl (fun laws => .of_failed laws (now := now) failed)
     (fun laws _ => .of_failed laws (now := now) failed) id
-    (fun idle => idle.failed_v6 tcpRows failed) fun laws same => ⟨same, .of_failed laws (now := now) failed⟩
+    (TcpTop.never_wakes_failed_v6 tcpRows · failed) fun laws same => ⟨same, .of_failed laws (now := now) failed⟩
 
 end
 

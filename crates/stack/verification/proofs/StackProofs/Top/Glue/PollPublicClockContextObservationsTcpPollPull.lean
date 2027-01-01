@@ -41,7 +41,7 @@ theorem deliver_frame_tcp_polled {st st' : stackOn! lm im} {ss after : Socks} {f
     intro i i' tick b a he
     unfold error_taken at he
     obtain ⟨⟨lesson, m⟩, hread, he⟩ := Library.bind_ok_inv he
-    have h1 := socket_learned_tcp_polled (reads := reads) hread
+    have h1 := socket_learned_tcp_polled (reads := reads) tcpRows hread
     cases lesson with
     | none => cases (Library.ok_pair_inj he).2; exact h1
     | some => pop he; cases (Library.ok_pair_inj he).2; exact h1
@@ -156,7 +156,7 @@ theorem pull_tcp_tcp_polled {ss after : Socks} {now : U64} (bound : now ≤ faca
   refine TcpSocketsPolled.trans
     ⟨count, entries, (tcp_pull_reports_numbered · pull),
       fun laws counted => (tcp_pull_reports_to_run tcp pull).1.chosen laws counted, fun quiet => pending ▸ quiet, fun _ _ idle =>
-      idle.pull_run tcpRows (stack_time_low bound) (tcp_pull_reports_to_run tcp pull).1, clock.trans,
+      (tcp_pull_reports_to_run tcp pull).1.never_wakes tcpRows idle (stack_time_low bound), clock.trans,
       fun laws same => ⟨touched ▸ same, (tcp_pull_reports_to_run tcp pull).1.over_back laws⟩⟩ ?_
   cases more <;> simp only [Bool.or_false, Bool.or_true]
   · exact .refl _

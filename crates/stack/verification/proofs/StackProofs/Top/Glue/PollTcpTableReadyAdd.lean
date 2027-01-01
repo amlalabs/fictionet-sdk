@@ -1,8 +1,8 @@
-import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpNamed
 import StackProofs.Top.Glue.PollTcpTableGrown
 import StackProofs.Top.Glue.PollTcpTableRanAdd
 import TcpLayer.Top.Wake.IdleGrown
+import TcpLayer.Top.Wake.ReachedRow
 
 /-! # `add_tcp` keeps the TCP table ready
 
@@ -125,8 +125,7 @@ variable {p : PublicProfile} {m : PublicModel p} {ss after : p.Sockets}
 theorem TcpTableLive.sound {table : p.TcpTable} (live : TcpTableLive p m table) :
     TcpHostSound p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host := by
   obtain ⟨_, _, related⟩ := live
-  obtain ⟨rows, clock, ring, order, armed⟩ := tcp_host_sound_of_open_resolution related
-  exact ⟨rows, clock, ring, order, armed⟩
+  exact { TcpTop.host_sound related with }
 
 /-- `add_tcp` keeps the TCP table ready, whether it answers a handle or refuses. -/
 theorem TcpTableLive.ready_add_tcp (live : TcpTableLive p m ss.tcp) (sized : TcpTableSized p.tcp ss.tcp)

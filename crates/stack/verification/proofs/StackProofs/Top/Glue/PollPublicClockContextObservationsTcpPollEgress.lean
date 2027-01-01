@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollPull
-import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpRestTimers
+import TcpLayer.Top.Wake.NeverTimers
 import TcpLayer.Top.Join.TimersRun
 import StackProofs.Top.Glue.PollEgressPhase
 import StackProofs.Top.Glue.PollTcpTurn
@@ -86,7 +86,7 @@ private theorem offered_polled {set : Socks} {tick : U64} {unit} {host last : fi
       tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host tick = ok (some unit, host))
     {ready : Bool} (calls : TcpEgressCalls tcp.fictionet_layer_tcpmemoryMemoryInst tick set.tcp.host false last ready) :
     TcpSocketsPolled tcp tick set.tcp { set.tcp with host := last, touched := true } :=
-  .of_host rfl rfl rfl calls.numbered calls.chosen id (fun start => by cases (start.prepare tcpRows low offered).1)
+  .of_host rfl rfl rfl calls.numbered calls.chosen id (fun start => by cases (TcpTop.never_wakes_prepare tcpRows start low offered).1)
     fun _ same => nomatch same
 
 /-- The segment that TCP had ready stays inside the host, where the sockets hear of it. -/
@@ -124,7 +124,7 @@ theorem tcp_step_polled {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {se
     cases StackEffect.Tx.PrepareTcpIp.of_run prepared with
     | idle native =>
       cases Library.ok_inj step
-      exact .of_host rfl rfl rfl calls.numbered calls.chosen id (fun start => (start.prepare tcpRows low native).2)
+      exact .of_host rfl rfl rfl calls.numbered calls.chosen id (fun start => (TcpTop.never_wakes_prepare tcpRows start low native).2)
         fun _ same => nomatch same
     | later native | never native => cases Library.ok_inj step; exact offered_polled tcpRows low native calls
     | inside native =>
@@ -146,7 +146,7 @@ theorem tcp_step_polled {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D} {se
     cases StackEffect.Tx.PrepareTcpEth.of_run prepared with
     | idle native =>
       cases Library.ok_inj step
-      exact .of_host rfl rfl rfl calls.numbered calls.chosen id (fun start => (start.prepare tcpRows low native).2)
+      exact .of_host rfl rfl rfl calls.numbered calls.chosen id (fun start => (TcpTop.never_wakes_prepare tcpRows start low native).2)
         fun _ same => nomatch same
     | later native | never native | unresolved native | refused native =>
       cases Library.ok_inj step; exact offered_polled tcpRows low native calls
@@ -332,12 +332,12 @@ theorem until_blocked_polled {isIp udpEmpty tcpIdle : Bool} {start out : State} 
       | .told _ _ above => ⟨rfl, fun _ => socket_unblocked_tcp_polled tcpRows above⟩),
     fun called kept => kept.trans ⟨rfl, fun bound =>
       .of_host rfl rfl rfl (.of_held_text_waits · called) (fun laws _ => .of_held_text_waits laws le_rfl called) id
-        (fun idle => idle.held_text_waits tcpRows (stack_time_low bound) called)
+        (TcpTop.never_wakes_held_text_waits tcpRows · (stack_time_low bound) called)
         fun laws same => ⟨same, .of_held_text_waits laws called⟩⟩,
     fun ran kept => kept.trans ⟨rfl, fun bound =>
       .of_host rfl rfl rfl (fun laws => (TcpLayerTopJoin.RowsKept.of_run_timers laws ran).fronts)
         (.of_run_timers · · le_rfl ran) id
-        (fun idle => idle.run_timers tcpRows (stack_time_low bound) ran)
+        (TcpTop.never_wakes_run_timers tcpRows · (stack_time_low bound) ran)
         fun _ same => nomatch same⟩⟩ fun {settled _ _ _} settles run => (settles.tcp_polled tcpRows).trans ?_
   cases run with
   | full lower => exact .of_tcp (lower_drain_polled lower) rfl

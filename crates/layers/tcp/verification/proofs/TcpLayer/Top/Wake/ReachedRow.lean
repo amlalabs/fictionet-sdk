@@ -1,8 +1,9 @@
 import TcpLayer.Lemmas.Timers.OfferRow.ResumeTotal
 import TcpLayer.Lemmas.Timers.Quiet.QuietRowWfOfRel
-import TcpLayer.Top.Wake.RowSound
+import TcpLayer.Top.Calls.HalfOpenArmed
+import TcpLayer.Top.Wake.Never
 
-/-! # Every row of a reached host is sound (`row_sound`) -/
+/-! # A reached host is sound (`host_sound`), and so is every row of it (`row_sound`) -/
 
 open Aeneas Aeneas.Std fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpLayerTopInv
@@ -26,6 +27,20 @@ theorem row_sound {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {la
     rcases syn with state | state <;> rw [state] <;> trivial)
   exact ⟨wf.iss_le_una.trans wf.una_le_next, wf.next_le_max⟩
 
-#print axioms row_sound
+/-- Every reached host is sound. -/
+theorem host_sound {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {s : Tcp M Bf Rn Rw Ow} {settled h}
+    (rel : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s settled h) :
+    TcpHostSound mem s := by
+  have armed := fun count i row counted inside read =>
+    half_open_armed (count := count) (at_ := i) (row := row) rel counted inside read
+  obtain ⟨_, _, base, _⟩ := rel
+  obtain ⟨_, _, rows, _, _⟩ := base.witness
+  obtain ⟨count, counted, _⟩ := rows.1.count_ok
+  refine ⟨⟨count, counted⟩, base.clock_inv.clock_lt_far, ⟨_, (owedLaw laws).as_ref s.owed, base.clock_inv.owed_cap_pos⟩,
+    fun i row read => row_sound base.toRel ⟨count, counted, ?_, read⟩, armed⟩
+  by_contra past
+  cases Library.ok_inj (read.symm.trans (laws.rows.2.2.1 s.rows count i counted (Nat.le_of_not_lt past)))
 
 end TcpTop

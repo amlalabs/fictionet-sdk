@@ -6,7 +6,6 @@ import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollNetTraceAddressesGiven
 import StackProofs.Top.Glue.PollReturnsTcpTablePolls
 import StackProofs.Top.Glue.PollPublicClockContextObservationsSequence
-import StackProofs.Top.Glue.PollPublicClockContextObservationsReached
 import StackProofs.Top.Glue.PollPublicReachedSettings
 import StackProofs.Top.Glue.PollPublicReachedSettingsTags
 import StackProofs.Top.Glue.PollPublicTcpReportReads
@@ -191,22 +190,22 @@ private theorem PublicReached.ready_kept (reached : PublicReached p before m)
       ready ran
   | pollIngressSingle _ _ _ ran =>
     obtain ⟨_, _, _, moved⟩ := reached.poll_ingress_single_polled ran
-    exact moved.ready rows entries { reached.tcp_host_sound with } (ready.clocked rows reached.tcp_host_sound _ _)
+    exact moved.ready entries { reached.tcp_host_sound with } (ready.clocked rows reached.tcp_host_sound _ _)
   | pollEgress _ _ _ ran =>
     obtain ⟨_, _, _, moved⟩ := reached.poll_egress_polled ran
-    exact moved.ready rows entries { reached.tcp_host_sound with } (ready.clocked rows reached.tcp_host_sound _ _)
+    exact moved.ready entries { reached.tcp_host_sound with } (ready.clocked rows reached.tcp_host_sound _ _)
   | applyRoutes _ _ waits ran =>
-    exact (sync_sockets_polled 0#u64 (StackEffect.apply_routes_ran waits ran).2).ready rows entries reached.tcp_host_sound ready
+    exact (sync_sockets_polled 0#u64 (StackEffect.apply_routes_ran waits ran).2).ready entries reached.tcp_host_sound ready
   | setAnyIp _ _ _ ran =>
-    exact (sync_sockets_polled 0#u64 (StackEffect.set_any_ip_ran ran).2.2).ready rows entries reached.tcp_host_sound ready
+    exact (sync_sockets_polled 0#u64 (StackEffect.set_any_ip_ran ran).2.2).ready entries reached.tcp_host_sound ready
   | setIpAddrs _ _ _ _ ran =>
     obtain ⟨_, gives, ⟨-, -, rfl⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
     · exact ready
     · obtain ⟨_, there⟩ := reached.given gives
-      exact (there.tell_ip_addrs_polled 0#u64 tells).ready rows entries { reached.tcp_host_sound with }
+      exact (there.tell_ip_addrs_polled 0#u64 tells).ready entries { reached.tcp_host_sound with }
         (ready.clocked rows reached.tcp_host_sound _ _)
   | learnNeighbour4 _ _ _ _ ran =>
-    exact (unblocked_polled 0#u64 (interface_learn_neighbour4_told ran)).ready rows entries reached.tcp_host_sound ready
+    exact (unblocked_polled 0#u64 (interface_learn_neighbour4_told ran)).ready entries reached.tcp_host_sound ready
   | addTcp _ _ _ ran => exact reached.tcpLive.ready_add_tcp kept.seated.sized ready ran
   | removeTcp _ minted _ _ ran => exact ready.remove_tcp entries rows minted ran
   | releaseTcp _ minted _ _ ran => exact ready.release_tcp entries rows minted ran
