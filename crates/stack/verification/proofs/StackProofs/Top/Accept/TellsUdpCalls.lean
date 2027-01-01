@@ -98,7 +98,7 @@ private theorem tellsUdp_close {answer : core.result.Result Unit sockets.Invalid
     cases row with
     | some _ =>
       cases bound : g.port handle with
-      | none => exact fun _ here => ⟨slot, List.mem_singleton.mp here⟩
+      | none => exact fun _ here => ⟨slot, place, List.mem_singleton.mp here⟩
       | some at_ =>
         obtain ⟨e, named⟩ := (stands.program.udps handle).mp held
         obtain rfl : at_.1 = slot :=
