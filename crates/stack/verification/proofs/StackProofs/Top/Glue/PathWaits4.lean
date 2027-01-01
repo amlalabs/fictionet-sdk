@@ -85,7 +85,7 @@ theorem PathWaits4.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : I
   | Now => exact absurd rfl (no _)
   | Later => exact answers.elim
   | Never =>
-    obtain none_ | ⟨_, rfl⟩ := answers
+    obtain ⟨-, none_⟩ | ⟨⟨_, rfl⟩, -⟩ := answers
     · cases none_
     · exact absurd rfl (small _)
 

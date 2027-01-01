@@ -5,7 +5,10 @@ import IpLayer.Lemmas.V6.EndSlot
 import IpLayer.Lemmas.V6.Reasm.V6Held
 import StackProofs.Top.Glue.PollEntryIpRedirectRoutes
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsAux
-import StackProofs.Top.Glue.PollNativeRoute4OperativeRefusal
+import StackProofs.Top.Glue.PollAnyIpSender4First
+import StackProofs.Top.Glue.PollStaticRouteSendReplay
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
+import IpLayer.Top.Error4.Key
 import StackProofs.Top.Glue.PollNativeRoute4WrapStep
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import StackProofs.Top.Glue.PollEntryIpConfigNative
@@ -136,15 +139,6 @@ theorem IpNativeStaticRoutes6Clean.route_v6_none {r6 : List routes.Route6} {path
   rw [keyEq, is6] at is4
   cases is4
 
-theorem IpNativeStaticRoutes6Clean.pathView_eq {r6 : List routes.Route6} {paths : HostPaths}
-    (clean : IpNativeStaticRoutes6Clean r6 paths) (nonempty : r6 ≠ []) :
-    routedWrap6PathView paths = paths := by
-  cases paths with
-  | mk routes failed positive pmtu =>
-    simp only [routedWrap6PathView, HostPaths.mk.injEq, and_true]
-    exact List.filter_eq_self.mpr fun entry member =>
-      decide_eq_true (clean nonempty entry member)
-
 theorem routedWrap6PathView_eq_staticRoutePathView
     (st : HostPaths) (redir : Option (U32 × U32 × U8 × U32)) :
     routedWrap6PathView st = staticRoutePathView st redir true := by
@@ -167,13 +161,6 @@ theorem routedWrap6PathView_eq_staticRoutePathView
           rw [is6] at key4
           cases key4
       simp [is6, notRedir]
-
-theorem IpNativeStaticRoutes6Clean.staticRoutePathView_eq {r6 : List routes.Route6}
-    {paths : HostPaths} (redir : Option (U32 × U32 × U8 × U32))
-    (clean : IpNativeStaticRoutes6Clean r6 paths) (nonempty : r6 ≠ []) :
-    staticRoutePathView paths redir true = paths := by
-  rw [← routedWrap6PathView_eq_staticRoutePathView]
-  exact clean.pathView_eq nonempty
 
 /-! ### Trace-level preservation of `IpNativeStaticRoutes6Clean` -/
 

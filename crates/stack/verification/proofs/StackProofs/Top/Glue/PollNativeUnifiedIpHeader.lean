@@ -1,5 +1,6 @@
-import StackProofs.Top.Glue.PollNativeUnifiedIpHeaderRefusal6
-import StackProofs.Top.Glue.PollNativeUnifiedIpHeaderNever
+import IpLayer.Top.HeaderReady
+import StackProofs.Top.Glue.PollNativeUnifiedIpRefused
+import StackProofs.Top.Glue.PollNativeUnifiedIpWrap
 import StackProofs.Top.Glue.PollNativeUnifiedIpHeaderDecision
 
 /-! Exact linked header decisions and their native continuations. -/
@@ -90,47 +91,29 @@ theorem IpNativeUnifiedHeaderClauseOn.imp
   · obtain ⟨es, hr, hAt, hOn⟩ := hnever f eq now
     exact ⟨es, himp hr, hAt, hOn⟩
 
-/-- The native IPv6 header supplies exact selected wrapping, selected refusal,
-finite retry or immediate refusal, keeping the quiet-event tail from `l₀`. -/
-theorem IpNativeUnifiedAt.header_v6_quiet
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l₀ l h st}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (htail : EventTailFrom (IpEvQuiet apart) l₀ l)
-    (rq : IpSend U32 Unit) {da : Array U8 16#usize}
-    (destination : rq.destination = .V6 da) :
+/-- The reached route tables give the header clause, keeping the quiet-event tail from `l₀`. -/
+theorem IpNativeUnifiedRel.header_quiet {c₀ e4₀ g4 g6 six₀ ctor s l₀ l h} (rq : IpSend U32 Unit)
+    (rel : IpQuietFrom apart (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
     IpNativeUnifiedHeaderClauseQuiet apart c₀ e4₀ g4 g6 six₀ ctor l₀ s l h rq := by
-  let live : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h := ⟨c, e4, e6, r4, r6, st, atSt⟩
-  obtain ⟨o, header⟩ := ipNativeUnifiedRel_header_totality rq live
+  obtain ⟨o, header⟩ := ipNativeUnifiedRel_header_totality rq rel.1
   refine ⟨o, header, ?_, ?_, ?_⟩
-  · intro hd eq
-    subst o
-    refine ⟨?_, ?_⟩
-    · intro now _ out fits payload
-      obtain ⟨_, _, bytes⟩ := IpLayerPads.header_shape (ipMem im) s rq hd header
+  · rintro hd rfl
+    refine ⟨fun now _ out fits payload => ?_, fun f selected => ?_⟩
+    · obtain ⟨_, _, bytes⟩ := IpLayerPads.header_shape (ipMem im) s rq hd header
       have length : out.length = hd.requested.bytes.val := by omega
-      obtain ⟨s', out', es, actual, sends, -, same, reached, at_⟩ := live.wraps header now length
-      exact ⟨s', out', es, actual, same, ⟨reached, htail.append sends.quiet.1⟩, at_⟩
-    · intro f selected
-      obtain ⟨g, actual, _, reached⟩ := atSt.headerRefusal_v6_quiet htail destination header f selected
+      obtain ⟨s', out', es, actual, sends, -, same, reached, at_⟩ := rel.1.wraps header now length
+      exact ⟨s', out', es, actual, same, ⟨reached, rel.2.append sends.quiet.1⟩, at_⟩
+    · obtain ⟨g, actual, reached⟩ := IpNativeUnifiedRel.header_refused rel (header_ready.mpr ⟨header, rfl⟩) f selected
       exact ⟨g, actual, fun now => let ⟨es, after, _, timed⟩ := reached now; ⟨es, after, timed⟩⟩
-  · intro eq
-    subst o
-    exact ipNativeUnifiedRel_header_later live header
-  · intro why eq now
-    subst o
-    exact atSt.header_never_v6_quiet htail destination header now
+  · rintro rfl
+    exact ipNativeUnifiedRel_header_later rel.1 header
+  · rintro why rfl now
+    exact IpNativeUnifiedRel.header_never rel (header_ready.mpr ⟨header, rfl⟩) now
 
-/-- The native IPv6 header supplies exact selected wrapping, selected refusal,
-finite retry or immediate refusal as dictated by its actual decision. -/
-theorem IpNativeUnifiedAt.header_v6
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (rq : IpSend U32 Unit) {da : Array U8 16#usize}
-    (destination : rq.destination = .V6 da) :
+/-- The reached route tables give the header clause. -/
+theorem IpNativeUnifiedRel.header {c₀ e4₀ g4 g6 six₀ ctor s l h} (rq : IpSend U32 Unit)
+    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeUnifiedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq :=
-  (atSt.header_v6_quiet (apart := True) .refl rq destination).imp (fun h => h.1)
-
-#print axioms IpNativeUnifiedAt.header_v6_quiet
-#print axioms IpNativeUnifiedAt.header_v6
+  (IpNativeUnifiedRel.header_quiet (apart := True) rq ⟨rel, .refl⟩).imp (fun h => h.1)
 
 end StackGlue.Poll

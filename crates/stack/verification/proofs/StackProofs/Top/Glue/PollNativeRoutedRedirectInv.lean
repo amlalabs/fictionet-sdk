@@ -13,7 +13,11 @@ import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import IpLayer.Top.Report4
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
-import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
+import IpLayer.Lemmas.V4.Timeout
+import IpLayer.Top.Error4.Key
+import IpLayer.Top.Error4.TimeExceeded
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
 import StackProofs.Top.Glue.PollStaticRouteSendReplay

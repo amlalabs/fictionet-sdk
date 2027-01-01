@@ -1,3 +1,4 @@
+import IpLayer.Top.HeaderReady
 import IpLayer.Top.Inside.SameHost
 import IpLayer.Top.Runs.SentTwice
 import StackProofs.Top.Glue.PollIpCallWrap
@@ -64,7 +65,7 @@ theorem IpNativeUnifiedRel.wraps (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six�
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
   obtain ⟨_, k, here, counted⟩ := atSt.calls
   obtain ⟨s', out', ev, keep4, keep6, q, _, _, run, length, payload, same, wrote, steps, after, aged, -, -, reasm, -⟩ :=
-    here.wrap (layer_header_of_host header) now size
+    here.wrap (header_ready.mpr ⟨header, rfl⟩) now size
   obtain rfl := UScalar.eq_of_val_eq (same.trans here.aged)
   obtain ⟨mid, start, second⟩ := SentTwice.runs_last (log := [ev]) steps.runs
   obtain ⟨_, none_, first⟩ := SentTwice.runs_last (log := []) start

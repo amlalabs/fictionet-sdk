@@ -2,6 +2,7 @@ import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.Host.Hop6For
 import IpLayer.Effect.Host.Route6For
+import IpLayer.Lemmas.Send.HeaderToSize
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 import IpLayer.Top.HeaderSizes
 import IpLayer.Top.PathFloor
@@ -147,6 +148,34 @@ theorem RoutedInv.header_limit (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (a
       obtain ⟨_, again, value⟩ := value source tos
       cases Library.ok_inj (limit.symm.trans again)
       omega
+
+/-- **The packet that IP asks the link for** is its family's header and the payload, no longer than its path takes. -/
+theorem RoutedInv.header_now (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (aged : q.aged = ip.host.now.val)
+    {request : fictionet_interface_datagrams.IpSend U32 Unit} {head} (run : Host.header_for mem ip.host request = ok (.Now head)) :
+    head.requested.tos = request.tos ∧ head.requested.bytes.val = head.len.val + request.payload.val ∧
+      match request.destination with
+      | .V4 to_ => head.len.val = 20 ∧ request.payload.val + 20 ≤ q.pmtu4.limit c.mtu.val (core.num.U32.from_be_bytes to_).bv
+      | .V6 to_ => head.len.val = 40 ∧ ∀ source tos, request.payload.val + 40 ≤ min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
+          (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, source, natBytes 16
+              (core.num.U128.from_be_bytes to_).val, tos⟩) := by
+  split
+  · rename_i to_ four
+    obtain ⟨_, header⟩ := header4_of four run nofun
+    obtain ⟨_, read, made⟩ := IpEffect.header4_run mem header
+    obtain ⟨_, again, limit⟩ := inv.payload_limit4 aged (destination := core.num.U32.from_be_bytes to_)
+    cases Library.ok_inj (again.symm.trans read)
+    obtain ⟨tos, len, whole, within⟩ := header_to_size (by rw [IpEffect.v4_HEADER_eq]; decide) made
+    exact ⟨tos, whole, by rw [len, IpEffect.v4_HEADER_eq]; rfl, limit ▸ Nat.add_le_add_right within 20⟩
+  · rename_i to_ six
+    have least : 68 ≤ c.mtu.val := by have := inv.cfgOk.mtu_ge; split at this <;> omega
+    rcases header6_of six run with ⟨⟨_, header⟩, -, _, limit, within⟩ | no | ⟨_, _, _, no⟩ | no | no <;> try cases no
+    obtain ⟨tos, len, whole, -⟩ := header_to_size (by rw [v6_header_eq]; decide) header
+    refine ⟨tos, whole, by rw [len, v6_header_eq]; rfl, fun source tos => ?_⟩
+    obtain ⟨_, again, value⟩ := IpLayerSend.payload_max6_read mem c e4 e6 g4 g6 ip q inv.pmtu inv.pmax least
+      ip.host.now (fun _ => aged) (core.num.U128.from_be_bytes to_) source tos
+    cases Library.ok_inj (limit.symm.trans again)
+    have within : request.payload.val ≤ _ := Nat.le_of_not_lt within
+    omega
 
 theorem RoutedInv.header_most (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (aged : q.aged = ip.host.now.val)
     (floor : KeepsFloor4 c.mtu.val q.pmtu4) {request : fictionet_interface_datagrams.IpSend U32 Unit} {most : U32}

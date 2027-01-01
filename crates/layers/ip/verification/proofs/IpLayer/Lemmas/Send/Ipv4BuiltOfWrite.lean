@@ -703,7 +703,7 @@ structure Ipv4BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
 /-- Writing the selected DF bit and identification into `out` builds an IPv4 datagram. -/
 theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
-    (hok : ConfigOk c e4 e6 g4 g6)
+    (he4_ok : ∀ e ∈ e4, Addr4Ok e4 e)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (s d : Std.Array U8 4#usize)
     (out : Slice U8) (clockMs : Nat)
     (hsrc_eq : rq.source = .V4 s) (hdst_eq : rq.destination = .V4 d)
@@ -739,7 +739,6 @@ theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     simp only [ok.injEq, Prod.mk.injEq] at hw2
     obtain ⟨_, rfl⟩ := hw2
     rw [hval2, List.drop_left' (by simp [Ipv4Encode.hdrList, hS, hD])]
-  have he4_ok := hok.addrs4_ok
   set src32 := core.num.U32.from_be_bytes s
   set dst32 := core.num.U32.from_be_bytes d
   have hdg_src : dg.header.src = addr4 (wire s.val) := by

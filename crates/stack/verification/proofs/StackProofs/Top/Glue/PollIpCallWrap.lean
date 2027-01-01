@@ -1,3 +1,4 @@
+import IpLayer.Top.HeaderReady
 import IpLayer.Effect.Ip.Wrap
 import IpLayer.Top.Rfc.AcquisitionCompletionSteps
 import IpLayer.Top.Settings.CallsAt
@@ -81,7 +82,7 @@ theorem CallsAt.wrap (here : CallsAt (ipMem im) c₀ limits h k s st)
       q.aged = st.clock now ∧ q.paths.routes = st.q.paths.routes ∧ q.six = st.q.six ∧ q.reasm = st.q.reasm ∧
       q.owed = st.q.owed := by
   obtain ⟨_, ran⟩ := here.at_.inv.header_answers request
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((layer_header_of_host ran).symm.trans header)
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ((header_ready.mpr ⟨ran, rfl⟩).symm.trans header)
   have time {clock : Nat} (is : clock = max (Machines.callTime now) s.host.now.val) : clock = st.clock now := by
     rw [is, IpEvolvedState.clock, here.aged, Machines.callNow_val]; rfl
   cases to_ : request.destination with

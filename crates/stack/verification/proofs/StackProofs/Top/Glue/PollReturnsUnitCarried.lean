@@ -1,3 +1,4 @@
+import IpLayer.Top.HeaderReady
 import StackProofs.Top.Glue.LowerAt
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
@@ -42,7 +43,7 @@ theorem LowerAt.ip_carries {s : stackOn! p.link p.ip} (at_ : LowerAt m s)
   have spec := ipNativeUnifiedRel_admittedClockSpec (im := p.ip) m.base.ipCfg [] [] [] publicInitialSix
     m.base.ipStart m.base.mtu m.base.ipMtu
   obtain ⟨answer, decides⟩ := ipNativeUnifiedRel_header_totality rq at_.ip
-  have header := layer_header_of_host decides
+  have header := IpLayerTop.header_ready.mpr ⟨decides, rfl⟩
   obtain ⟨same, prepared, again, _, _, now_, _⟩ := spec.header rq at_.ip
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (again.symm.trans header)
   obtain ⟨ip, _, want, _⟩ := spec.want s.last_now rq at_.ip

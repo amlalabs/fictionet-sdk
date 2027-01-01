@@ -1,4 +1,4 @@
-import StackProofs.Top.Glue.PollNativeUnifiedIpHeader4
+import StackProofs.Top.Glue.PollNativeUnifiedIpHeader
 
 /-! # A datagram wrapped for the link is no event inside the host -/
 
@@ -54,19 +54,9 @@ theorem IpNativeUnifiedRel.refuses_outside {c₀ : Config} {e4₀ : List Cidr4} 
         (h ++ [.above (.request rq), .down (.request hd.requested), .unsent why, .up (.never g)]) ∧
       ipOffTurn es = [] ∧ r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
-  obtain ⟨answer, found, same⟩ := Library.bind_ok_inv header
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj same
-  obtain ⟨rel, tail⟩ := rel
-  obtain ⟨_, _, _, _, atSt⟩ := rel.at_live_routes rfl
-  cases to_ : rq.destination with
-  | V4 =>
-    obtain ⟨_, ran, _, each⟩ := atSt.headerRefusal_v4_quiet tail to_ found why selected
-    obtain ⟨es, reached, silent, timed, onTime⟩ := each now
-    exact ⟨es, Library.ok_inj (ran.symm.trans run) ▸ reached, silent, timed, onTime _ le_rfl⟩
-  | V6 =>
-    obtain ⟨_, ran, _, each⟩ := atSt.headerRefusal_v6_quiet tail to_ found why selected
-    obtain ⟨es, reached, silent, timed, onTime⟩ := each now
-    exact ⟨es, Library.ok_inj (ran.symm.trans run) ▸ reached, silent, timed, onTime _ le_rfl⟩
+  obtain ⟨_, ran, each⟩ := IpNativeUnifiedRel.header_refused rel header why selected
+  obtain ⟨es, reached, silent, timed, onTime⟩ := each now
+  exact ⟨es, Library.ok_inj (ran.symm.trans run) ▸ reached, silent, timed, onTime _ le_rfl⟩
 
 #print axioms IpNativeUnifiedRel.wrap_outside
 #print axioms IpNativeUnifiedRel.refuses_outside

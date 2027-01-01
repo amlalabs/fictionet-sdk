@@ -1,3 +1,5 @@
+import IpLayer.Top.Rfc.PreparedRefusal
+import IpLayer.Top.HeaderReady
 import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollNativeRoutedLiftWrap6
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV6
@@ -53,43 +55,6 @@ theorem header_for_v6_eq_cleared (s : StackDriven.IpState im)
     Host.header_for (ipMem im) { s.host with redirect4_set := false, last4 := (0#u32, none) } rq =
       Host.header_for (ipMem im) s.host rq := by
   unfold Host.header_for Host.decide_header; rw [hdst]; rfl
-
-theorem filter_v6_route_eq {st : HostPaths} {k : PathKey} (hv6 : k.ipv6 = true) :
-    ({ st with routes := st.routes.filter (fun e => e.key.ipv6) } : HostPaths).route k = st.route k := by
-  unfold HostPaths.route; dsimp only
-  induction st.routes with
-  | nil => rfl
-  | cons e rest ih =>
-    by_cases h6 : e.key.ipv6 = true
-    · simp only [List.filter_cons, h6, ↓reduceIte, List.find?_cons]
-      by_cases hk : e.key = k
-      · simp [hk]
-      · rw [decide_eq_false hk]; exact ih
-    · have hne : e.key ≠ k := fun h => h6 (by rw [h, hv6])
-      simp only [List.filter_cons, Bool.eq_false_iff.mpr h6, Bool.false_eq_true, ↓reduceIte]
-      rw [List.find?_cons, decide_eq_false hne]; exact ih
-
-theorem firstHop_v6_filter_iff {cfg : HostConfig} {st : HostPaths} {k : PathKey}
-    {hop : List UInt8} (hv6 : k.ipv6 = true) :
-    FirstHop cfg { st with routes := st.routes.filter (fun e => e.key.ipv6) } k hop ↔
-      FirstHop cfg st k hop := by
-  have hrep : ∀ g, Replaceable cfg { st with routes := st.routes.filter (fun e => e.key.ipv6) } k.ipv6 g ↔
-      Replaceable cfg st k.ipv6 g := fun _ => Iff.rfl
-  constructor
-  · intro h; cases h with
-    | onLink h1 => exact .onLink h1
-    | cached e h1 h2 stands h3 h4 =>
-      exact .cached e h1 ((filter_v6_route_eq hv6).symm.trans h2) stands (fun hr => h3 ((hrep _).mpr hr)) h4
-    | byDefault _ h1 h2 h3 h4 h5 =>
-      exact .byDefault hop h1 (fun e he stands => (hrep _).mp (h2 e ((filter_v6_route_eq hv6).trans he) stands))
-        h3 (fun hr => h4 ((hrep _).mpr hr)) h5
-  · intro h; cases h with
-    | onLink h1 => exact .onLink h1
-    | cached e h1 h2 stands h3 h4 =>
-      exact .cached e h1 ((filter_v6_route_eq hv6).trans h2) stands (fun hr => h3 ((hrep _).mp hr)) h4
-    | byDefault _ h1 h2 h3 h4 h5 =>
-      exact .byDefault hop h1 (fun e he stands => (hrep _).mpr (h2 e ((filter_v6_route_eq hv6).symm.trans he) stands))
-        h3 (fun hr => h4 ((hrep _).mp hr)) h5
 
 /-- Routed counterpart of `IpNativeHeaderPost` on `IpNativeRoutedInv`, also
 recording `IpNativeStaticRoutes6Clean` preservation across `wrap`. -/
@@ -174,7 +139,7 @@ theorem ipNativeRoutedInv_header_v4
         ∀ held, ¬ ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq pay) dg held),
       ∃ o, IpNativeRoutedHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o := fun hhf hbad =>
     ⟨.Never .Arguments,
-      { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+      { header_eq := hhf, layer_header_eq := header_ready.mpr ⟨hhf, rfl⟩
         now := fun _ h => (nomatch h), later := fun h => nomatch h
         never := fun f hf => by
           injection hf with hf; subst hf; simp only [NativeHeaderRefusal, hdst_eq]; exact Or.inl ⟨trivial, hbad⟩ }⟩
@@ -267,7 +232,7 @@ theorem ipNativeRoutedInv_header_v4
             have hhf := hrun _ (.routed hd24 hne0 hne127 hhop .none
               (IpEffect.header4_refused (ipMem im) cap ((IpEffect.header_to_effect _ _ _ _ _).mpr .noRoute)))
             exact ⟨.Never .NoRoute,
-              { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+              { header_eq := hhf, layer_header_eq := header_ready.mpr ⟨hhf, rfl⟩
                 now := fun _ h => (nomatch h), later := fun h => nomatch h
                 never := fun f hf => by
                   injection hf with hf; subst hf; simp only [NativeHeaderRefusal, hdst_eq]
@@ -278,7 +243,7 @@ theorem ipNativeRoutedInv_header_v4
               have hhf := hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1)
                 (IpEffect.header4_refused (ipMem im) cap ((IpEffect.header_to_effect _ _ _ _ _).mpr (.tooLarge hbig))))
               exact ⟨.Never (.TooLarge most4),
-                { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+                { header_eq := hhf, layer_header_eq := header_ready.mpr ⟨hhf, rfl⟩
                   now := fun _ h => (nomatch h), later := fun h => nomatch h
                   never := fun f hf => by
                     injection hf with hf; subst hf; simp only [NativeHeaderRefusal, hdst_eq]
@@ -301,13 +266,13 @@ theorem ipNativeRoutedInv_header_v4
               have hWrapCore := ipNativeEvolvedInv_wrap4_core hinv pmtuView hsrc_eq hdst_eq
                 httl_nz hsrc_ok hdst0 hdst_nlb (by omega)
               refine ⟨.Now hd, {
-                header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+                header_eq := hhf, layer_header_eq := header_ready.mpr ⟨hhf, rfl⟩
                 now := fun hd' heq => by
                   injection heq with heq; subst heq
                   refine ⟨by simp [hd]; omega, by simp [hd, RfcFormIpReading.ipMaxPacketLen],
                     rfl, by simp [hd, bytes4], rfl,
                     by simpa only [hdst_eq] using ⟨sa, nh, hsrc_eq, rfl, rfl, hConfHop⟩, ?_,
-                    configured_headerRefusal_ok s hd.len⟩
+                    fun why selected => headerRefusal_same _ s hd.len selected why⟩
                   intro now out _ hout_len
                   obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, _, hicmp_n, hbuilt,
                     henc, htot, _, _, _, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)
@@ -421,8 +386,6 @@ end RoutedLiftHeaderInv
 
 #print axioms IpNativeRoutedInv.toEvolvedV6Only
 #print axioms header_for_v6_eq_cleared
-#print axioms filter_v6_route_eq
-#print axioms firstHop_v6_filter_iff
 #print axioms ipNativeRoutedInv_header_v4
 
 end StackGlue.Poll

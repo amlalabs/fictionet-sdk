@@ -72,6 +72,18 @@ theorem IpEvolvedEv.noEnd4 {c₀ : Config} {st : IpEvolvedState} {ev : IpEvolved
   | normal | routed | routedWrap4 | routedWrap6 | configuredReconfig6 => exact ⟨other, trivial⟩
   | commit | setting | configuredOut | configuredOutUnsent | groupOut | groupOutUnsent => exact ⟨rfl, trivial⟩
 
+/-- An event that shows something above is no end of an IPv4 reassembly. -/
+theorem IpEvolvedEv.endsReasm4_of_above {c₀ : Config} {ev : IpEvolvedEv} {shown : Whole.FromTransport}
+    {rest : List Whole.FromTransport} (above : ipEvolvedAbove c₀ ev = shown :: rest) : ev.endsReasm4 = false := by
+  cases ev with
+  | configuredExpire4 => cases above
+  | normal e | routed e | taken e | routedWrap4 e | routedWrap6 e =>
+    cases e with
+    | expireReasm4 => cases above
+    | _ => rfl
+  | configuredReconfig6 => cases above
+  | _ => rfl
+
 /-- A valid error `owe` about the first fragment `z` of the reassembly `k`, whose destination the
 host takes in at the clock `now` of its end, with room for it, is one step of the relation. -/
 theorem expire4_owes_step {k : Key} {r : Reassembly} {z : Zero} {now : U64} {owe : List StackBoundary.Frame}

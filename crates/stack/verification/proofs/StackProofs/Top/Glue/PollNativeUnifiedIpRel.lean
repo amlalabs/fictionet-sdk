@@ -156,13 +156,6 @@ theorem IpNativeUnifiedAt.hops_after
     (∀ ev ∈ l ++ es, IpLayerTop.TakesNoRedirect c₀ ev) → OwedHops4 c₀ (l ++ es) st' but :=
   fun plain => (atSt.hops fun ev member => plain ev (List.mem_append_left _ member)).quiet_run more still
 
-theorem IpNativeUnifiedAt.hops_step
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st ev} {st' : IpEvolvedState}
-    (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (step : IpNativeRoutedStep c₀ st ev st') (still : [ev].any (·.touchesHops4) = false := by rfl) :
-    (∀ x ∈ l ++ [ev], IpLayerTop.TakesNoRedirect c₀ x) → OwedHops4 c₀ (l ++ [ev]) st' :=
-  atSt.hops_after (.snoc (log := []) (.nil rfl) step) still
-
 /-- No event that moved the clock is later than the one IP checks its messages at. -/
 theorem IpNativeUnifiedAt.time_le
     {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st} {later : U64}
@@ -353,17 +346,6 @@ theorem IpNativeUnifiedRel.stack_copied_udpSourcesValid
   exact stack_copied_udpSourcesValid_of_addresses
     (by simpa only [liveAddrs4, take4'] using inv.cfgOk.addrs4_ok)
     (by simpa only [liveAddrs6, take6'] using fun e he => (inv.cfgOk.addrs6_ok e he).2.1) hCopy
-
-theorem IpNativeUnifiedRel.at_live_routes
-    {c₀ e4₀ g4 g6 six₀ ctor} {ip₁ ip₂ : StackDriven.IpState im} {l h}
-    (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor ip₁ l h)
-    (hEq : ip₁ = ip₂) :
-    ∃ c e4 e6 st,
-      IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 (triedRoutes4 ip₂) (triedRoutes6 ip₂) ip₁ l h st := by
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  have hr4 : triedRoutes4 ip₂ = r4 := by rw [← hEq]; exact atSt.inv.routes4Take
-  have hr6 : triedRoutes6 ip₂ = r6 := by rw [← hEq]; exact atSt.inv.routes6Take
-  exact ⟨c, e4, e6, st, hr4.symm ▸ hr6.symm ▸ atSt⟩
 
 /-- Constructor seed for `IpNativeUnifiedRel` directly from `InterfaceOf.new`
 across the full `68..65535` MTU range. -/

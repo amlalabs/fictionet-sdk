@@ -1,6 +1,11 @@
 import IpLayer.Top.Error4.Send
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
-import StackProofs.Top.Glue.PollEntryIpNativePrepareRoutes4
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
+import IpLayer.Lemmas.V4.Timeout
+import IpLayer.Top.Error4.Key
+import IpLayer.Top.Routed.PathsHop
+import IpLayer.Top.Error4.TimeExceeded
 
 /-! # The next hop of an IPv4 message at the host's time -/
 

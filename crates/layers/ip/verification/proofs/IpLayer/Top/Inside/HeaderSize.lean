@@ -3,8 +3,8 @@ import IpLayer.Effect.Host.HeaderAnyIp4
 import IpLayer.Effect.Host.HeaderInside
 import IpLayer.Effect.Host.Hop6For
 import IpLayer.Effect.Host.Route6For
-import IpLayer.Lemmas.Queue.Front
 import IpLayer.Lemmas.Queue.SlotPush
+import IpLayer.Lemmas.Send.HeaderToSize
 import IpLayer.Top.HeaderSizes
 import IpLayer.Top.NotOwnAnswer6
 
@@ -36,17 +36,6 @@ theorem HeaderSize.six (size : HeaderSize rq head) (d) (aim : rq.destination = .
   rcases size.family with ⟨_, _, four, _⟩ | ⟨_, _, _, _, len⟩
   · rw [aim] at four; cases four
   · exact len.ge
-
-private theorem header_to_size {len : Usize} {most : U32} {hop : Option fictionet_core.addresses.Address}
-    (bounded : len.val ≤ 40) (run : header_to rq len most hop = ok (.Now head)) :
-    head.len = len ∧ head.requested.bytes.val = head.len.val + rq.payload.val ∧ rq.payload.val ≤ most.val := by
-  cases (header_to_effect _ _ _ _ _).mp run with
-  | now within length sum =>
-    obtain ⟨cast, value⟩ := IpLayerQueue.length_u32_ok len (by scalar_tac)
-    cases Library.ok_inj (length.symm.trans cast)
-    have added := UScalar.add_equiv (UScalar.cast .U32 len) rq.payload
-    rw [sum] at added
-    exact ⟨rfl, added.2.1.trans (by rw [value]), Nat.le_of_not_lt within⟩
 
 /-- A send of allowed addresses is answered by its length: a header for up to `most` octets of payload, else a refusal that names
 `most`. -/
@@ -92,11 +81,11 @@ theorem header_inside_size (run : Ip.header_inside mem s rq = ok (.Now head)) :
   | unspecified four source _ _ _ _ route | held four source _ _ _ _ route =>
     cases route with
     | routed _ _ _ header =>
-      obtain ⟨len, whole, within⟩ := header_to_size (by rw [v4_HEADER_eq]; decide) header
+      obtain ⟨-, len, whole, within⟩ := header_to_size (by rw [v4_HEADER_eq]; decide) header
       exact ⟨⟨whole, .inl ⟨_, _, four, source, by rw [len, v4_HEADER_eq]; rfl⟩⟩, within⟩
   | anyIp _ _ _ _ _ _ no => cases Library.ok_inj no
   | v6 six found header =>
-    obtain ⟨len, whole, within⟩ := header_to_size (by rw [v6_header_eq]; decide) header
+    obtain ⟨-, len, whole, within⟩ := header_to_size (by rw [v6_header_eq]; decide) header
     cases found with
     | passed check =>
       cases (check_send6_effect ..).mp check with

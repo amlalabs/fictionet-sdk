@@ -1,3 +1,4 @@
+import IpLayer.Top.HeaderReady
 import IpLayer.Top.Settings.Wants
 import StackProofs.Top.Glue.PollIpCallsLog
 import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
@@ -40,7 +41,7 @@ theorem ipNativeUnifiedRel_header_decision
       ∀ hd, o = .Now hd →
         hd.len.val ≤ RfcFormIpReading.ipMaxPacketLen ∧ hd.least.val ≤ RfcFormIpReading.ipMaxPacketLen := by
   obtain ⟨o, decision⟩ := ipNativeUnifiedRel_header_totality rq rel
-  refine ⟨o, layer_header_of_host decision, ?_⟩
+  refine ⟨o, header_ready.mpr ⟨decision, rfl⟩, ?_⟩
   intro hd ready
   subst o
   obtain ⟨bound, least, _⟩ := IpLayerPads.header_shape (ipMem im) _ rq hd decision

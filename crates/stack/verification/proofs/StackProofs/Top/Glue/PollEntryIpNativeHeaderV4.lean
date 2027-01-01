@@ -1,3 +1,5 @@
+import IpLayer.Top.Rfc.PreparedRefusal
+import IpLayer.Top.HeaderReady
 import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderV4Aux
 import IpLayer.Top.Routed.PathsHop
@@ -44,7 +46,7 @@ theorem ipNativeEvolvedInv_header_v4_both
       ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o ∧
         (r4 = [] → IpNativeHeaderRfcPost c e4 e6 r4 r6 g4 g6 s q rq o) := fun hhf hbad =>
     ⟨.Never .Arguments,
-      { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+      { header_eq := hhf, layer_header_eq := header_ready.mpr ⟨hhf, rfl⟩
         now := fun _ h => (nomatch h), later := fun h => nomatch h
         never := fun f hf => by
           injection hf with hf; subst hf
@@ -161,7 +163,7 @@ theorem ipNativeEvolvedInv_header_v4_both
             have hhf := hrun _ (.routed hd24 hne0 hne127 hhop .none
               (IpEffect.header4_refused (ipMem im) cap ((IpEffect.header_to_effect _ _ _ _ _).mpr .noRoute)))
             refine ⟨.Never .NoRoute,
-              { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+              { header_eq := hhf, layer_header_eq := header_ready.mpr ⟨hhf, rfl⟩
                 now := fun _ h => (nomatch h), later := fun h => nomatch h
                 never := fun f hf => by
                   injection hf with hf; subst hf
@@ -190,7 +192,7 @@ theorem ipNativeEvolvedInv_header_v4_both
               have hhf := hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1)
                 (IpEffect.header4_refused (ipMem im) cap ((IpEffect.header_to_effect _ _ _ _ _).mpr (.tooLarge hbig))))
               refine ⟨.Never (.TooLarge most4),
-                { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+                { header_eq := hhf, layer_header_eq := header_ready.mpr ⟨hhf, rfl⟩
                   now := fun _ h => (nomatch h), later := fun h => nomatch h
                   never := fun f hf => by
                     injection hf with hf; subst hf
@@ -288,13 +290,13 @@ theorem ipNativeEvolvedInv_header_v4_both
                 httl_nz hsrc_ok hdst0 hdst_nlb (by omega)
               refine ⟨.Now hd, ?_, ?_⟩
               · exact {
-                  header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+                  header_eq := hhf, layer_header_eq := header_ready.mpr ⟨hhf, rfl⟩
                   now := fun hd' heq => by
                     injection heq with heq; subst heq
                     refine ⟨by simp [hd]; omega, by simp [hd, RfcFormIpReading.ipMaxPacketLen],
                       rfl, by simp [hd, bytes4], rfl,
                       by simpa only [hdst_eq] using ⟨sa, nh, hsrc_eq, rfl, rfl, hConfHop⟩, ?_,
-                      configured_headerRefusal_ok s hd.len⟩
+                      fun why selected => headerRefusal_same _ s hd.len selected why⟩
                     intro now out hout_len
                     obtain ⟨host_new, out', dg, hwrap, hlen, hdrop, hnow_new, _, hicmp_n, hbuilt,
                       henc, htot, _, _, _, hmkInv⟩ := hWrapCore now out (by simpa [hd] using hout_len)

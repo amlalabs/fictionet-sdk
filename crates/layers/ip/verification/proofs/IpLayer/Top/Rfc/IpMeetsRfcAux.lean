@@ -183,16 +183,7 @@ theorem ip_meets_rfc_aux
              rw [hpad_eq]; show out'.length = hd.requested.bytes.val; rw [hout'_len, hout_eq, hbytes_eq],
           ⟨c, e6, hc, q_c, hrel_c⟩, hat_c, hon_c⟩
       · intro f selected
-        have mapped : ∃ g, Machines.Calls.headerRefusal m.LayerInst s hd.len selected f = ok g ∧
-            sendRefusalOf g = sendRefusalOf f := by
-          cases selected
-          · exact ⟨f, rfl, rfl⟩
-          · cases f with
-            | TooLarge limit =>
-              obtain ⟨payloadLimit, effect, _⟩ := prepared_size_refusal_rfc mem s limit hd.len
-              exact ⟨.TooLarge payloadLimit, effect, rfl⟩
-            | Arguments | NoRoute | LocalNetwork | AddressUnreachable6 => exact ⟨_, rfl, rfl⟩
-        obtain ⟨g, forward, sameReason⟩ := mapped
+        obtain ⟨g, forward, sameReason⟩ := headerRefusal_same mem s hd.len selected f
         refine ⟨g, forward, fun now => ?_⟩
         obtain ⟨e, hstep, hbel, habv, hup, hdwn, htm⟩ := hunsent_spec (r.clock l now) f
         obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by intro hr; cases e <;> simp only [Ev.Reconfig] at hr <;> cases habv)

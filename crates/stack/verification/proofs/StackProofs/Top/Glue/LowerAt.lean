@@ -1,3 +1,4 @@
+import IpLayer.Top.HeaderReady
 import IpLayer.Top.Routed.InsideRefused
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 import StackProofs.Top.Glue.PollNativeUnifiedIpHeaderDecision
@@ -39,6 +40,6 @@ theorem LowerAt.header_of_inside {i : p.Iface} (at_ : LowerAt m (unlimitedStack 
     (inside : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) i.stack.ip rq = ok .Later) :
     (ipTakes p.ip).LayerInst.header i.stack.ip rq = ok (.Later, i.stack.ip) :=
   have ⟨_, _, _, _, _, _, unified⟩ := at_.ip
-  layer_header_of_host (unified.inv.routed.header_of_inside inside)
+  IpLayerTop.header_ready.mpr ⟨unified.inv.routed.header_of_inside inside, rfl⟩
 
 end StackGlue.Poll

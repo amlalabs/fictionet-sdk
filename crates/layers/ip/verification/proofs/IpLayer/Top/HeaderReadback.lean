@@ -82,7 +82,7 @@ theorem RoutedInv.reoffer_held4
     cases isHop.symm.trans hop
     exact congrArg _ (ready_header_eq first again (to_.trans toNext.symm)).symm
   | Never why =>
-    rcases newHop with gone | ⟨most, rfl⟩
+    rcases newHop with ⟨-, gone⟩ | ⟨⟨most, rfl⟩, -⟩
     · rw [gone] at isHop
       cases isHop
     · have small := newInv.header_most aged floor again

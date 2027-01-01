@@ -93,38 +93,6 @@ theorem ipNative_header6_now_arguments_of_fresh {q : Whole.State}
   obtain rfl := addresses.Address.V6.inj (hSrcEq.symm.trans args.source)
   exact ⟨sa, nh, args, hLenEq, hBytes40, hTos, hNextHop, hConf, hFit, hPay65⟩
 
-/-- An IPv6 send whose header was given and whose packet the link then refused is one event on the
-same state. The host reads only the IPv6 entries of the route cache: `entries` are those it has. -/
-theorem SendView.unsent6_step {st : IpEvolvedState} {entries : List RouteEntry}
-    (view : SendView c₀ c e4 e6 r4 r6 g4 g6 st)
-    (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s
-      { st.q with paths := { st.q.paths with routes := entries } })
-    (first : ∀ {selected : Option U128} {dst hop : U128},
-      LongestPrefixRoute6 (r6.map toSpecRoute6) dst.bv s.host.now.val (selected.map UScalar.bv) →
-      hop6Of (selected.getD c.gateway6) e6 dst = some hop → ∀ (src : List UInt8) (tos : Nat),
-      FirstHop (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected) st.q.paths
-        ⟨true, src, natBytes 16 dst.val, tos⟩ (natBytes 16 hop.val))
-    (aged : st.q.aged = s.host.now.val) (destination : rq.destination = .V6 da)
-    (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd)) :
-    ∃ selected, ∀ (t : Nat) (why : StackBoundary.SendRefusal), IpEvolvedStep c₀ st
-      (sendEv (.send6Unsent t (RfcFormIpReading.ipRequestOf rq) why (addrOf hd.requested.next_hop)
-          hd.requested.bytes.val hd.requested.tos.val) s.host.now
-        (senderOf c e4 e6 r4 r6 s.host.now rq) none selected) st := by
-  obtain ⟨sa, nh, args, _, bytes, tos, hop, ⟨selected, longest, chosen⟩, fits, _⟩ :=
-    ipNative_header6_now_arguments_of_fresh inv aged destination header
-  refine ⟨selected, fun t why => view.send6_step (q' := st.q) (by simp [Whole.Ev.Reconfig]) rfl rfl aged
-    (fun router h => by rw [h] at longest; exact longest)
-    (Whole.StepSend6UnsentFacts.step ⟨fun pay length => ?_, bytes ▸ fits.trans (Nat.min_le_left ..), rfl⟩)⟩
-  have length : pay.length = rq.payload.val := length
-  obtain ⟨out, built, size⟩ := args.packet e4 g4 g6 r4 nh pay (by omega)
-  rw [RfcFormIpReading.ipRequestOf_send]
-  refine ⟨args.family pay, Or.inr ⟨rfl, Or.inr (Or.inr (Or.inr rfl))⟩,
-    (fun _ _ => Or.inr (Or.inr (Or.inr (Or.inr ⟨rfl, rfl⟩)))), ?_, _, built, ?_, congrArg UScalar.val tos⟩
-  · rw [args.key, hop, (addrOf_v6 nh).2]
-    exact (firstHop6_taking rfl).mpr (first longest chosen.symm _ _)
-  · rw [bytes, size, length]
-
 #print axioms ipNative_header6_now_arguments_of_fresh
-#print axioms SendView.unsent6_step
 
 end StackGlue.Poll

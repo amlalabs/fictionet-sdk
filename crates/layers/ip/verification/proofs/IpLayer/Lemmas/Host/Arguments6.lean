@@ -14,41 +14,49 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 Unit} {view : IpAdmissionView}
 
+private theorem shifted {x y : U128} {n : I32} (run : x >>> n = ok y) (small : 0 ≤ n.val ∧ n.val < 128) :
+    y.val = x.val / 2 ^ n.toNat := by
+  obtain ⟨_, again, value, _⟩ := Library.ok_of_spec (U128.ShiftRight_IScalar_spec x n small.1 (by simpa using small.2))
+  rw [Library.ok_inj (run.symm.trans again), value, Nat.shiftRight_eq_div_pow]
+
+/-- The destinations IP refuses, as numbers. -/
+theorem destinationRefused6_iff {loopback : Bool} {to_ low top : U128} (lowShift : to_ >>> 112#i32 = ok low)
+    (topShift : to_ >>> 120#i32 = ok top) : destinationRefused6 loopback to_ low top ↔
+      to_.val = 0 ∨ to_.val = 1 ∨ to_.val / 2 ^ 120 = 255 ∧
+        (to_.val / 2 ^ 112 % 16 = 0 ∨ to_.val / 2 ^ 112 % 16 = 1 ∧ loopback = false) := by
+  have high := shifted topShift (by decide)
+  have narrow : (UScalar.cast .U8 low &&& 15#u8).val = to_.val / 2 ^ 112 % 16 := by
+    simp only [UScalar.val_and, UScalar.cast_val_eq, shifted lowShift (by decide)]
+    rw [show (15#u8 : U8).val = 2 ^ 4 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+    change (to_.val / 2 ^ 112 % 256) % 16 = _
+    omega
+  change top.val = to_.val / 2 ^ 120 at high
+  rw [← high, ← narrow]
+  simp only [destinationRefused6, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true, or_assoc,
+    UScalar.eq_equiv]
+  rfl
+
+/-- The sources IP refuses, as numbers. -/
+theorem sourceRefused6_iff {from_ top : U128} (topShift : from_ >>> 120#i32 = ok top) :
+    sourceRefused6 from_ top ↔ from_.val = 1 ∨ from_.val / 2 ^ 120 = 255 := by
+  have high : top.val = from_.val / 2 ^ 120 := shifted topShift (by decide)
+  rw [← high]
+  simp only [sourceRefused6, Bool.or_eq_true, decide_eq_true_eq, UScalar.eq_equiv]
+  rfl
+
 theorem arguments6_of_run {Pick : U128 → _ → Prop} {loopback : Bool} {da : Std.Array U8 16#usize}
     (destination : rq.destination = .V6 da) {hop : Option fictionet_core.addresses.Address}
     (run : Route6ForRun Pick loopback rq (core.num.U128.from_be_bytes da) (.Ok hop)) :
     ∃ sa, Arguments6 loopback rq sa da ∧ Pick (core.num.U128.from_be_bytes sa) (.Ok hop) := by
-  set dst := core.num.U128.from_be_bytes da
   cases run with
-  | checked source plain high16 high8 allowed first sourceAllowed pick =>
-    rename_i sa low16 low8 _
-    set src := core.num.U128.from_be_bytes sa
+  | @checked sa _ _ _ _ source plain low high allowed first sourceAllowed pick =>
     unfold extensionProtocol6 at plain
     push Not at plain
     obtain ⟨p0, p43, p44, p46, p50, p51, p59, p60⟩ := plain
-    have shift {x r : U128} {n : I32} (run : x >>> n = ok r) (small : 0 ≤ n.val ∧ n.val < 128) :
-        r.val = x.val / 2 ^ n.toNat := by
-      obtain ⟨_, again, value, _⟩ := Library.ok_of_spec (U128.ShiftRight_IScalar_spec x n small.1 (by simpa using small.2))
-      rw [Library.ok_inj (run.symm.trans again), value, Nat.shiftRight_eq_div_pow]
-    have top := shift high8 (by decide)
-    have first := shift first (by decide)
-    have low : (UScalar.cast .U8 low16 &&& 15#u8).val = (dst.val / 2 ^ 112) % 16 := by
-      simp only [UScalar.val_and, UScalar.cast_val_eq, shift high16 (by decide)]
-      rw [show (15#u8 : U8).val = 2 ^ 4 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
-      change (dst.val / 2 ^ 112 % 256) % 16 = _
-      omega
-    refine ⟨sa, ⟨source, destination, p0, p43, p44, p46, p50, p51, p59, p60, fun h => allowed ?_, fun h => allowed ?_,
-      fun ⟨group, narrow⟩ => allowed ?_, fun h => sourceAllowed ?_, fun h => sourceAllowed ?_⟩, pick⟩
-    · simp [destinationRefused6, show dst = 0#u128 from UScalar.eq_of_val_eq (by rw [h]; rfl)]
-    · simp [destinationRefused6, show dst = 1#u128 from UScalar.eq_of_val_eq (by rw [h]; rfl)]
-    · have group : low8 = 255#u128 := UScalar.eq_of_val_eq (top.trans group)
-      rcases narrow with zero | ⟨one, off⟩
-      · simp [destinationRefused6, group, show UScalar.cast .U8 low16 &&& 15#u8 = 0#u8 from
-          UScalar.eq_of_val_eq (by rw [low, zero]; rfl)]
-      · simp [destinationRefused6, group, off, show UScalar.cast .U8 low16 &&& 15#u8 = 1#u8 from
-          UScalar.eq_of_val_eq (by rw [low, one]; rfl)]
-    · simp [sourceRefused6, show src = 1#u128 from UScalar.eq_of_val_eq (by rw [h]; rfl)]
-    · simp [sourceRefused6, show _ = 255#u128 from UScalar.eq_of_val_eq (first.trans h)]
+    have to_ := mt (destinationRefused6_iff low high).mpr allowed
+    have from_ := mt (sourceRefused6_iff first).mpr sourceAllowed
+    exact ⟨sa, ⟨source, destination, p0, p43, p44, p46, p50, p51, p59, p60, fun h => to_ (.inl h), fun h => to_ (.inr (.inl h)),
+      fun h => to_ (.inr (.inr h)), fun h => from_ (.inl h), fun h => from_ (.inr h)⟩, pick⟩
 
 /-- **An IPv6 send that gets a route** asks what the host allows. When the last-route cache answers, it names the source. -/
 theorem IpAdmissionReads.route6_arguments (reads : IpAdmissionReads mem host view) {da : Std.Array U8 16#usize}

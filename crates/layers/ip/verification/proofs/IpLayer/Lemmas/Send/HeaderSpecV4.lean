@@ -370,7 +370,7 @@ theorem header_spec_v4
                     omega
                   let buf := mkBuf 20 pay hbuf_max
                   obtain ⟨_, dg, hwb⟩ :=
-                    ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk rq sa da buf 0 hsrc_eq hdst_eq
+                    ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk.addrs4_ok rq sa da buf 0 hsrc_eq hdst_eq
                       (by rw [mkBuf_length, hpay]; omega)
                       (by rw [mkBuf_length, hpay]; omega)
                       httl_nz hsrc_ok hdst0 hdst_nlb refusalFloor
@@ -390,7 +390,7 @@ theorem header_spec_v4
                     simpa using h20u
                   let buf := mkBuf 20 [] hbuf_max
                   obtain ⟨_, dg, hwb⟩ :=
-                    ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk rq sa da buf 0 hsrc_eq hdst_eq
+                    ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk.addrs4_ok rq sa da buf 0 hsrc_eq hdst_eq
                       (by rw [mkBuf_length]; simp)
                       (by rw [mkBuf_length]; simp)
                       httl_nz hsrc_ok hdst0 hdst_nlb refusalFloor
@@ -445,7 +445,7 @@ theorem header_spec_v4
                   ((sendOf rq []).df4 floorHeld) duration bounded
                 rw [show s.host.config.reassembly_timeout_ms = c.reassembly_timeout_ms by rw [hcfg]] at allocation
                 obtain ⟨out', dg, hwb⟩ :=
-                  ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk rq sa da out 0
+                  ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk.addrs4_ok rq sa da out 0
                     hsrc_eq hdst_eq h20 (by omega) httl_nz hsrc_ok hdst0 hdst_nlb floorHeld identification
                 obtain ⟨host_new, hw4⟩ :=
                   wrap4_no_routes mem c e4 e6 g4 g6 s q rq sa da now out out' hinv
@@ -572,7 +572,7 @@ theorem header_spec_v4
                   omega
                 let buf := mkBuf 20 pay hbuf_max
                 obtain ⟨_, dg, hwb⟩ :=
-                  ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk rq sa da buf 0 hsrc_eq hdst_eq
+                  ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk.addrs4_ok rq sa da buf 0 hsrc_eq hdst_eq
                     (by rw [mkBuf_length, hpay]; omega)
                     (by rw [mkBuf_length, hpay]; omega)
                     httl_nz hsrc_ok hdst0 hdst_nlb
@@ -681,6 +681,31 @@ theorem header_spec_v4
               simp only [List.any_eq_true, beq_iff_eq]
               exact ⟨e, he, UScalar.eq_of_val_eq hval_eq.symm⟩
             · rw [hdg_src] at hs00; omega)
+
+/-- An IPv4 datagram has a header of 20 octets or more, and its data. -/
+theorem built4_length {cfg : HostConfig} {clockMs : Nat} {req : Send} {dg : Ipv4Datagram} {floorHeld : Bool}
+    (built : Ipv4Built cfg clockMs req dg floorHeld) : 20 + req.payload.length ≤ dg.header.totalLength.toNat := by
+  obtain ⟨b, henc'⟩ := built.fields.encodes
+  have hpay' := built.fields.payload_eq
+  have hlen_ge : 20 + dg.payload.length ≤ dg.header.totalLength.toNat := by
+    have hmd := henc'.fields.meaning
+    unfold ipv4Meaning at hmd
+    dsimp only at hmd
+    split at hmd
+    · split at hmd
+      · cases hmd
+        have hbl : v4TotalLength b < 65536 := by
+          unfold v4TotalLength be16
+          have := IpLayerWire.beNat_lt b 2 2
+          omega
+        have hpl : (slice b (v4HeaderLen b) (v4TotalLength b - v4HeaderLen b)).length ≤
+            v4TotalLength b - v4HeaderLen b := by simp [slice]
+        have hhl : 20 ≤ v4HeaderLen b := by unfold v4HeaderLen; omega
+        simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hbl]
+        omega
+      · cases hmd
+    · cases hmd
+  rwa [hpay'] at hlen_ge
 
 theorem ipv6_built_bytes_ge (cfg : HostConfig) (req : Send) (fr : StackBoundary.Frame)
     (hbf : Ipv6Built cfg req fr) :

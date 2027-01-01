@@ -1,6 +1,7 @@
+import IpLayer.Top.HeaderReady
 import StackProofs.Top.Glue.PollNativeUnifiedIpControl
 import StackProofs.Top.Glue.PollNativeUnifiedIpTimed
-import StackProofs.Top.Glue.PollNativeUnifiedIpHeader4
+import StackProofs.Top.Glue.PollNativeUnifiedIpHeader
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV4
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Fragment
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareCall
@@ -84,7 +85,7 @@ theorem ipNativeUnifiedRel_quiet_admittedClockSpec
     exact ⟨o, _, ran, rel, ran, bounded⟩
   header := fun rq rel => by
     obtain ⟨o, hHead, ready, later, never⟩ := IpNativeUnifiedRel.header_quiet rq rel
-    have decision := layer_header_of_host hHead
+    have decision := header_ready.mpr ⟨hHead, rfl⟩
     refine ⟨o, _, decision, rel, decision, ?_, later, fun why isNever now =>
       let ⟨es, live, atTime, onTime⟩ := never why isNever now
       ⟨es, live, atTime, onTime _ le_rfl⟩⟩
@@ -140,7 +141,7 @@ theorem ipNativeUnifiedRel_admittedClockSpec
     exact ⟨o, _, ran, rel, ran, bounded⟩
   header := fun rq rel => by
     obtain ⟨o, hHead, ready, later, never⟩ := rel.header rq
-    have decision := layer_header_of_host hHead
+    have decision := header_ready.mpr ⟨hHead, rfl⟩
     refine ⟨o, _, decision, rel, decision, ?_, later, fun why isNever now =>
       let ⟨es, live, atTime, onTime⟩ := never why isNever now
       ⟨es, live, atTime, onTime _ le_rfl⟩⟩

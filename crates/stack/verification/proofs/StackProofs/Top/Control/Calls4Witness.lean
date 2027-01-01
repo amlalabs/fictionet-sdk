@@ -1,3 +1,4 @@
+import IpLayer.Top.HeaderReady
 import StackProofs.Lemmas.SampleRoom
 import StackProofs.Top.Control.Without6
 import StackProofs.Top.Glue.PollNativeIpv4RouteOrderWitness
@@ -5,7 +6,7 @@ import StackProofs.Top.Glue.PollReturnsConfigure
 import StackProofs.Top.Glue.PollReturnsGroups
 import StackProofs.Top.Glue.PollReturnsIp
 import StackProofs.Top.Glue.PollNativeUnifiedIpAnyIp
-import StackProofs.Top.Glue.PollNativeUnifiedIpHeader4
+import StackProofs.Top.Glue.PollNativeUnifiedIpHeader
 import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
 import StackProofs.Top.Glue.PollNativeUnifiedIpTimeoutSet
 
@@ -110,8 +111,7 @@ theorem never_on_new_stack (now : U64) (rq : IpSend U32 Unit) (d : Std.Array U8 
       Explains c₀ ctor l := by
   obtain ⟨s, c₀, ctor, -, rel⟩ := new_stack
   have refused := (IpEffect.header_for_effect (ipMem IpMemory.owned) s.ip.host rq _).mpr (.mixed destination source)
-  obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
-  obtain ⟨l, next, -⟩ := atSt.header_never_v4 destination refused now
+  obtain ⟨l, ⟨next, -⟩, -⟩ := IpNativeUnifiedRel.header_never (apart := True) ⟨rel, .refl⟩ (header_ready.mpr ⟨refused, rfl⟩) now
   exact ⟨s, c₀, ctor, l, refused, next.kept, (next.controlled (covered_without6 next.kept next.crossed rfl))⟩
 
 /-! ## Records the rules refuse -/

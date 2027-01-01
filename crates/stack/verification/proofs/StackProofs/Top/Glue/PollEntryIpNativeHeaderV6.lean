@@ -1,3 +1,5 @@
+import IpLayer.Top.Rfc.PreparedRefusal
+import IpLayer.Top.HeaderReady
 import IpLayer.Top.HostWrap
 import IpLayer.Lemmas.Queue.Front
 import IpLayer.Top.NotOwnSource6
@@ -64,7 +66,7 @@ theorem ipNativeEvolvedInv_header_v6_both
       ∃ o, IpNativeHeaderPost c e4 e6 r4 r6 g4 g6 s q rq o ∧
         (r6 = [] → IpNativeHeaderRfcPost c e4 e6 r4 r6 g4 g6 s q rq o) := fun hhf hbad =>
     ⟨.Never .Arguments,
-      { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+      { header_eq := hhf, layer_header_eq := header_ready.mpr ⟨hhf, rfl⟩
         now := fun _ h => (nomatch h), later := fun h => nomatch h
         never := fun f hf => by
           injection hf with hf; subst hf
@@ -202,7 +204,7 @@ theorem ipNativeEvolvedInv_header_v6_both
               have hhf := refusedBy _ (checked _ (hinv.later6_of_not_sendSource hsne0 hs_ok))
               rcases notOwnAnswer6_cases s.host.six src128 with ⟨answer, _⟩ | answer <;> rw [answer] at hhf
               · exact ⟨.Later,
-                  { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+                  { header_eq := hhf, layer_header_eq := header_ready.mpr ⟨hhf, rfl⟩
                     now := fun _ h => nomatch h
                     later := fun _ => ipNativeEvolvedInv_header_later_clause hinv hhf
                     never := fun _ h => nomatch h },
@@ -252,7 +254,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                     ((IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mpr (.noHop hhop6_ok hr6cap))
                     ((IpEffect.header_to_effect _ _ _ _ _).mpr .noRoute))
                 refine ⟨.Never .NoRoute,
-                  { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+                  { header_eq := hhf, layer_header_eq := header_ready.mpr ⟨hhf, rfl⟩
                     now := fun _ h => (nomatch h), later := fun h => nomatch h
                     never := fun f hf => by
                       injection hf with hf; subst hf
@@ -285,7 +287,7 @@ theorem ipNativeEvolvedInv_header_v6_both
                     (IpEffect.header_for_effect (ipMem im) _ _ _).mpr (.v6Refused hdst_eq
                       ((IpEffect.hop6_for_effect (ipMem im) _ _ _ _).mpr (.tooLarge hhop6_ok hr6cap hbig)))
                   refine ⟨.Never (.TooLarge r6cap),
-                    { header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+                    { header_eq := hhf, layer_header_eq := header_ready.mpr ⟨hhf, rfl⟩
                       now := fun _ h => (nomatch h), later := fun h => nomatch h
                       never := fun f hf => by
                         injection hf with hf; subst hf
@@ -369,13 +371,13 @@ theorem ipNativeEvolvedInv_header_v6_both
                     have : ¬ r6cap.val < rq.payload.val := hbig; omega
                   refine ⟨.Now hd, ?_, ?_⟩
                   · exact {
-                      header_eq := hhf, layer_header_eq := layer_header_of_host hhf
+                      header_eq := hhf, layer_header_eq := header_ready.mpr ⟨hhf, rfl⟩
                       now := fun hd' heq => by
                         injection heq with heq; subst heq
                         refine ⟨by simp [hd]; omega, by simp [hd, RfcFormIpReading.ipMaxPacketLen],
                           rfl, by simp [hd, hbytes6_val], rfl,
                           by simpa only [hdst_eq] using ⟨sa, nh, hsrc_eq, rfl, rfl, hConfRes⟩, ?_,
-                          configured_headerRefusal_ok s hd.len⟩
+                          fun why selected => headerRefusal_same _ s hd.len selected why⟩
                         intro now out hout_len
                         have hout_val : out.length = 40 + rq.payload.val := by simpa [hd] using hout_len
                         obtain ⟨out', hwb⟩ := sender6_built_of_write c e4 e6 g4 g6 r4 r6 s.host.now rq sa da nh out hsrc_eq hdst_eq

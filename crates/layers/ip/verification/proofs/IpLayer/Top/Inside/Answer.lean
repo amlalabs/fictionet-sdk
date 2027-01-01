@@ -1,5 +1,5 @@
-import IpLayer.Effect.Initialization4
 import IpLayer.Lemmas.Host.Arguments6
+import IpLayer.Top.Arguments4
 import IpLayer.Top.HeaderHop4
 import IpLayer.Top.Inside.HeaderSource
 
@@ -17,12 +17,6 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 Unit} {view : IpAdmissionView}
-
-/-- The host sends `rq` from `source` to `destination`: from `0.0.0.0` to every host in address initialization, else from an address
-it holds or takes in. -/
-def SendsFrom4 (view : IpAdmissionView) (rq : fictionet_interface_datagrams.IpSend U32 Unit) (source destination : U32) : Prop :=
-  source = 0#u32 ∧ rq.initializing = true ∧ rq.protocol = UDP ∧ destination = core.num.U32.MAX ∨
-    source.val / 2 ^ 24 ≠ 0 ∧ view.sends4 source = true
 
 /-- **`header_inside` of an IPv4 send** that it does not refuse for its arguments. -/
 theorem IpAdmissionReads.header_inside4 (reads : IpAdmissionReads mem s.host view) {da : Std.Array U8 4#usize}

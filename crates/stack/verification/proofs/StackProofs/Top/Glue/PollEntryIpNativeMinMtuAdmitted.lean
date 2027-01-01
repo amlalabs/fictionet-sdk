@@ -11,7 +11,7 @@ import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
 import StackProofs.Top.Glue.PollDeviceGrantLengths
-import StackProofs.Top.Glue.PollEntryIpConfiguredHeaderV4
+import StackProofs.Top.Glue.PollEntryIpConfiguredSendInv
 
 /-! Ordinary native IP laws and the admitted-clock specification for the full device MTU range. -/
 

@@ -51,18 +51,6 @@ theorem _root_.IpLayerTop.IpEvolvedState.hostConfig_of_now {c₀ : Config} {st :
   rw [six, loopback, timeout, gateway]
   rfl
 
-/-- An event that shows something above is no end of an IPv4 reassembly. -/
-theorem _root_.IpLayerTop.IpEvolvedEv.endsReasm4_of_above {c₀ : Config} {ev : IpEvolvedEv} {shown : Whole.FromTransport}
-    {rest : List Whole.FromTransport} (above : ipEvolvedAbove c₀ ev = shown :: rest) : ev.endsReasm4 = false := by
-  cases ev with
-  | configuredExpire4 => cases above
-  | normal e | routed e | taken e | routedWrap4 e | routedWrap6 e =>
-    cases e with
-    | expireReasm4 => cases above
-    | _ => rfl
-  | configuredReconfig6 => cases above
-  | _ => rfl
-
 /-- An event that delivers something is no end of an IPv4 reassembly. -/
 theorem endsReasm4_of_up {H : Whole.Hosts} {ch : Whole.Choices} {ev : Whole.Ev} {shown : Whole.Up} {rest : List Whole.Up}
     (up : (Whole.wholeAnyIds4 H ch).up ev = shown :: rest) : endsReasm4 ev = false := by

@@ -26,18 +26,18 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 def AnswersHop4 (hop : Option U32) : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
     fictionet_interface_datagrams.SendRefusal → Prop
   | .Now head => ∃ next, hop = some next ∧ head.requested.next_hop = .V4 (core.num.U32.to_be_bytes next)
-  | .Never why => hop = none ∨ ∃ most, why = .TooLarge most
+  | .Never why => why = .NoRoute ∧ hop = none ∨ (∃ most, why = .TooLarge most) ∧ hop ≠ none
   | .Later => False
 
 /-- Once the hop is known, IP refuses only a packet that is too large or has no hop. -/
-private theorem header4_answers {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+theorem header4_answers {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {destination : U32} {hop address} {answer}
     (made : IpEffect.Address4 hop address) (run : Host.header4 mem host request destination address = ok answer) :
     AnswersHop4 hop answer := by
   obtain ⟨_, _, run⟩ := IpEffect.header4_run mem run
   cases (IpEffect.header_to_effect _ _ _ _ _).mp run with
-  | noRoute => cases made; exact .inl rfl
-  | tooLarge => exact .inr ⟨_, rfl⟩
+  | noRoute => cases made; exact .inl ⟨rfl, rfl⟩
+  | tooLarge => cases made; exact .inr ⟨⟨_, rfl⟩, nofun⟩
   | now =>
     cases made with
     | some read =>

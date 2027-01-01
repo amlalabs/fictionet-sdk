@@ -1,4 +1,4 @@
-import IpLayer.Top.HeaderHop6
+import IpLayer.Top.HeaderArguments6
 import LinkLayer.Top.LooksUp6
 import StackProofs.Top.Glue.PathWaits4
 
@@ -80,7 +80,7 @@ theorem PathWaits6.no_hop (at_ : LowerAt m (unlimitedStack i.stack)) (routes : I
   | Now => exact absurd rfl (no _)
   | Later => exact answers.elim
   | Never =>
-    obtain none_ | ⟨_, rfl⟩ := answers
+    obtain ⟨-, none_⟩ | ⟨⟨_, rfl⟩, -⟩ := answers
     · cases none_
     · exact absurd rfl (small _)
 

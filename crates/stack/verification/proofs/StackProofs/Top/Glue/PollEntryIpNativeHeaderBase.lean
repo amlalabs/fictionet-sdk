@@ -74,7 +74,7 @@ theorem ipv4_built_of_write_ge_68
       refine ⟨ok.1, ok.2.1, ok.2.2.1, ?_⟩
       show 1280 ≤ (if c.mtu.val < 576 then 576#usize else c.mtu).val
       rw [ite_eq_right (by omega)]; exact ok.2.2.2 }
-  obtain ⟨out', dg, hwb⟩ := ipv4_built_of_write c576 e4 e6 g4 g6 hok576 rq s d out clockMs
+  obtain ⟨out', dg, hwb⟩ := ipv4_built_of_write c576 e4 e6 g4 g6 hok576.addrs4_ok rq s d out clockMs
     hsrc_eq hdst_eq h20 hmax httl hsrc_ok hdst_nz hdst_nlb floorHeld identification
   have hbf := hwb.built.fields
   have hAddrsEq : hostAddresses (hostOf c576 e4 e6 g4 g6) = hostAddresses (hostOf c e4 e6 g4 g6) := rfl

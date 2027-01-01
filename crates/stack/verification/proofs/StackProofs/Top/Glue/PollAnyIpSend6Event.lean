@@ -44,23 +44,7 @@ include view
 theorem taking (clock : U64) : st.Taking c₀ clock (senderOf c e4 e6 r4 r6 clock rq) none :=
   senderOf_taking view.anyIp view.addresses view.rows4 view.rows6 view.held view.duplicates view.host
 
-/-- A step of the sending host under the selected router is one event of the relation. -/
-theorem send6_step {ev : Whole.Ev} {q' : Whole.State} {selected : Option U128} {dst : BitVec 128} {clock : U64}
-    (steady : ¬ ev.Reconfig) (plain : sendsError6 ev = false) (datagram : arrivingDatagram ev = none)
-    (aged : st.q.aged = clock.val)
-    (longest : ∀ router, selected = some router →
-      LongestPrefixRoute6 (r6.map toSpecRoute6) dst clock.val (some router.bv))
-    (step : Whole.Step (hostConfigTaking (hostConfigWithStatic (hostOf c e4 e6 g4 g6) none selected)
-      (senderOf c e4 e6 r4 r6 clock rq)) ipChoices st.q ev q')
-    (quiet : ¬ ev.SetsHost := by not_sets_host) (stays : st.after ev q' = { st with q := q' } := by rfl) :
-    IpEvolvedStep c₀ st (sendEv ev clock (senderOf c e4 e6 r4 r6 clock rq) none selected)
-      { st with q := q' } :=
-  sendEv_step steady plain aged.symm (view.taking clock) datagram (fun _ h => nomatch h)
-    (fun router chosen => ⟨dst, longest6_set (view.rows6 ▸ longest router chosen)⟩)
-    (by rw [view.host]; exact .of_step step) quiet stays
-
 end SendView
 
-#print axioms SendView.send6_step
 
 end StackGlue.Poll
