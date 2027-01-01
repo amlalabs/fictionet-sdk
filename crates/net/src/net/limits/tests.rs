@@ -40,6 +40,17 @@ fn the_places_follow_the_sockets_unless_they_are_set() {
     assert_eq!(places(long.neighbors(0)), Err(LayoutError::InvalidConfig));
 }
 
+/// A group of no sockets has no queue, so its size asks for no place.
+#[test]
+fn a_group_of_no_sockets_adds_no_places() {
+    let long = UdpBuffers::new().datagrams(1024);
+    let bytes = |udp: &[(usize, UdpBuffers)]| Limits::new().udp(udp).memory_bytes();
+    assert_eq!(bytes(&[(0, long)]), bytes(&[]));
+    let one = (1, UdpBuffers::new());
+    assert_eq!(bytes(&[(0, long), one]), bytes(&[one]));
+    assert!(bytes(&[(1, long), one]) > bytes(&[one, one]));
+}
+
 /// Packets and messages that no memory has room for are refused before memory
 /// is asked for.
 #[test]

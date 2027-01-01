@@ -114,6 +114,62 @@ fn layout_follows_the_packets_and_the_messages() {
     assert!(of(0, 4) < of(0, 16) && of(0, 0) < of(9000, 0));
 }
 
+/// Longer queues cost what they cost in Rust: the network has as many places for
+/// neighbors as there, whichever of the groups has the longest queue. A group of no
+/// sockets has none.
+#[test]
+fn layout_follows_the_queues_of_the_sockets_there_are() {
+    const LONG: UdpBuffers = UdpBuffers {
+        datagrams: 1024,
+        bytes: 4096,
+    };
+    const fn group(count: usize, buffers: UdpBuffers) -> UdpGroup {
+        UdpGroup { count, buffers }
+    }
+    let (dev, _w, _q) = device();
+    let short = UDP.buffers;
+    let size = |udp: &[UdpGroup]| {
+        let limits = Limits {
+            udp: udp.as_ptr(),
+            udp_len: udp.len(),
+            ..groups(&[TCP], &[])
+        };
+        let c = size_of(&limits).unwrap();
+        let mut memory = vec![0; c];
+        let (r, mut net) = make(&mut memory, &config(1), &limits, &dev);
+        assert_eq!(r, OK);
+        // SAFETY: the network was just made.
+        assert_eq!(unsafe { fnet_destroy(&raw mut net) }, OK);
+        let udp: Vec<_> = udp
+            .iter()
+            .map(|g| {
+                let buffers = fictionet_net::socket::udp::UdpBuffers::new()
+                    .datagrams(g.buffers.datagrams)
+                    .bytes(g.buffers.bytes);
+                (g.count, buffers)
+            })
+            .collect();
+        let tcp = fictionet_net::socket::tcp::TcpBuffers::new()
+            .receive_bytes(TCP.buffers.receive_bytes)
+            .send_bytes(TCP.buffers.send_bytes);
+        let tcp = [(TCP.count, tcp)];
+        let rust = fictionet_net::Limits::new().tcp(&tcp).udp(&udp);
+        c - rust.memory_bytes()
+    };
+    for udp in [
+        vec![group(0, LONG)],
+        vec![group(2, LONG)],
+        vec![group(2, short), group(0, LONG)],
+        vec![group(0, LONG), group(1, short)],
+        vec![group(2, short), group(3, LONG), group(0, LONG)],
+        vec![group(2, short), group(1, LONG), group(2, LONG)],
+    ] {
+        // What C keeps beside Rust follows how many groups and sockets there are.
+        let plain: Vec<_> = udp.iter().map(|g| group(g.count, short)).collect();
+        assert_eq!(size(&udp), size(&plain));
+    }
+}
+
 #[test]
 fn new_on_any_alignment_and_destroy() {
     let (dev, _w, _q) = device();
