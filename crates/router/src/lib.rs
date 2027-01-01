@@ -290,6 +290,73 @@
 //! The router answers `ping` by itself. For sockets on it, make a `Net` with the router
 //! as its device: see [`Router::attach`].
 //!
+//! # An IPv6 address from the provider
+//!
+//! Many providers announce an IPv6 prefix and their router in a Router Advertisement
+//! (RFC 4861). The router here takes nothing from such a message, but your program can.
+//! Your device sees every frame, so read the message there, with `fictionet_proto_link::ndp`
+//! for example. Then set the address and the route:
+//!
+//! ```
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+//! use fictionet_net::Route;
+//! use fictionet_net::phy::Device;
+//! use fictionet_net::time::Duration;
+//!
+//! const WAN: usize = 1;
+//! /// The router's link-local address on the provider's network. Draw the second half at random,
+//! /// so that no other machine there has it.
+//! const LINK_LOCAL: [u8; 16] =
+//!     [0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0x1c, 0x2d, 0x3e, 0x4f, 0x5a, 0x6b, 0x7c, 0x8d];
+//!
+//! /// What your program reads in an advertisement.
+//! struct Advertisement {
+//!     /// The address the message came from: the provider's router.
+//!     from: [u8; 16],
+//!     /// The Router Lifetime. Zero says not to use that router any more.
+//!     lifetime: Duration,
+//!     /// The prefix, of 64 bits and with the Autonomous flag set.
+//!     prefix: [u8; 8],
+//! }
+//!
+//! fn advertised<D: Device>(
+//!     router: &mut OwnedRouter<D>,
+//!     now: Instant,
+//!     read: &Advertisement,
+//! ) -> Result<(), Box<dyn std::error::Error>> {
+//!     // The second half is that of the link-local address.
+//!     let mut address = LINK_LOCAL;
+//!     address[..8].copy_from_slice(&read.prefix);
+//!     // These replace all addresses of the port. New ones are tested before they are used.
+//!     router.set_ip_addrs(
+//!         WAN,
+//!         &[Cidr::new(Address::V6(LINK_LOCAL), 64)?, Cidr::new(Address::V6(address), 64)?],
+//!     )?;
+//!     // This replaces all routes.
+//!     let mut routes = Vec::new();
+//!     if read.lifetime > Duration::ZERO {
+//!         let mut provider = Route::new_ipv6_gateway(read.from.into());
+//!         provider.expires_at = Some(now + read.lifetime);
+//!         routes.push((WAN, provider));
+//!     }
+//!     router.set_routes(routes)?;
+//!     Ok(())
+//! }
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let mut router = router()?;
+//! # let from = [0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9];
+//! # let prefix = [0x20, 0x01, 0x0d, 0xb8, 0, 7, 0, 0];
+//! # let read = Advertisement { from, lifetime: Duration::from_secs(1800), prefix };
+//! # advertised(&mut router, Instant::ZERO, &read)?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! Call it for each advertisement, which makes the route last longer. The route ends by
+//! itself. The address does not: an advertisement also says for how long it is valid, and
+//! taking it away after that time is your program's work. To get an advertisement at once,
+//! send a Router Solicitation from your device.
+//!
 //! # What happens to a packet
 //!
 //! It is the same for a packet that came in at a port, for one from the router's own
