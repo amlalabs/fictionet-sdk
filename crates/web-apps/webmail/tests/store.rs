@@ -482,3 +482,31 @@ fn search_and_folder_controls_have_labels() {
         }
     }
 }
+
+#[test]
+fn reply_form_avoids_duplicate_prefix_and_uses_recipient_for_sent_mail() {
+    let mut site = pair();
+    site.send(
+        ANN,
+        Compose {
+            to: BOB.into(),
+            subject: "Re: Seeds".into(),
+            text: "Checking in".into(),
+            ..Compose::default()
+        },
+        visit(1),
+    )
+    .unwrap();
+    let fields = login(&mut site);
+    let page = ask(&mut site, head("/message/1", "GET", &fields), &[], visit(2));
+    let html = std::str::from_utf8(page.body.bytes()).unwrap();
+    assert!(
+        html.contains(&format!(r#"name="to" value="{BOB}""#)),
+        "{html}"
+    );
+    assert!(
+        html.contains(r#"name="subject" value="Re: Seeds""#),
+        "{html}"
+    );
+    assert!(!html.contains("Re: Re:"), "{html}");
+}
