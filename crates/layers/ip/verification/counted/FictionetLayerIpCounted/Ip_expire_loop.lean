@@ -70,8 +70,9 @@ def Ip.expire
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := counted_do
   _root_.Counted.tick.{0}
-  let now1 ← fictionet_core.Counted.layer.call_time now
-  let (h, t, t1, i, i1, i2, i3, i4, o, i5) ←
+  let i ← fictionet_core.Counted.layer.call_time now
+  let now1 ← _root_.Counted.lift (lift (core.cmp.impls.OrdU64.max i self.host.now))
+  let (h, t, t1, i1, i2, i3, i4, i5, o, i6) ←
     Ip.expire_loop memoryMemoryInst self now1 0#usize
   _root_.Counted.C.pure
     {
@@ -80,14 +81,14 @@ def Ip.expire
         {
           memory := t,
           slots := t1,
-          count := i,
-          data_max := i1,
-          holding := i2,
-          earliest := i3
+          count := i1,
+          data_max := i2,
+          holding := i3,
+          earliest := i4
         },
-      deferred_at := i4,
+      deferred_at := i5,
       retry := o,
-      failed_v6 := i5
+      failed_v6 := i6
     }
 
 theorem Ip.expire_loop.up

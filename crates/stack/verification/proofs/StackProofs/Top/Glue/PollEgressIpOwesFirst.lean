@@ -79,7 +79,7 @@ private theorem end_slot_first {at_ : Usize} {now : U64} (inside : at_ < before.
 /-- The end of the reassemblies whose time is over keeps this. -/
 theorem IpOwesFirst.expire {now : U64} (first : IpOwesFirst rest before)
     (ran : Ip.expire (ipMem im) before now = ok after) : IpOwesFirst rest after :=
-  have ⟨_, _, slots⟩ := native_ip_expire_slots ran
+  have ⟨_, slots⟩ := native_ip_expire_slots ran
   slots.keeps end_slot_first first
 
 /-- IP's `prepare` keeps this. -/
@@ -100,7 +100,7 @@ theorem IpOwesFirst.prepare {now : U64} {offer : Option (layer.Header (fictionet
   have expired_ : IpOwesFirst rest expired := by
     cases scan with
     | idle | waits => exact settled_
-    | expires _ _ _ _ slots => exact slots.keeps end_slot_first settled_
+    | expires _ _ _ slots => exact slots.keeps end_slot_first settled_
   obtain ⟨rfl, rfl⟩ := (offered expired_.waits.1 expired_.waits.2).2.2 expired_.clock
   exact expired_
 

@@ -3095,7 +3095,7 @@ impl<M: Memory> Ip<M> {
     #[cold]
     #[inline(never)]
     pub fn expire(&mut self, now: u64) {
-        let now = call_time(now);
+        let now = call_time(now).max(self.host.now);
         let mut at = 0;
         while at < self.reasm.count {
             if self.reasm.expired(at, now) {

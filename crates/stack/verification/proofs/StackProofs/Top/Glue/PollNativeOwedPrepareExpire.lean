@@ -45,7 +45,6 @@ inductive NativePrepareExpireScan (clock : U64) (entry : IpState) : IpState → 
       {wake scanClock : U64}
       (read : reasm.Reassembly.wake (ipMem im) entry.reasm = ok wake)
       (due : wake ≤ (if clock > entry.host.now then clock else entry.host.now))
-      (time : layer.call_time (if clock > entry.host.now then clock else entry.host.now) = ok scanClock)
       (scan : NativeOwedExpireSlots scanClock 0#usize entry after) :
       NativePrepareExpireScan clock entry after
 
@@ -66,8 +65,8 @@ theorem native_prepare_expire_scan {clock : U64} {entry after : IpState}
     obtain ⟨wake, read, run⟩ := Library.bind_ok_inv run
     by_cases due : wake ≤ (if clock > entry.host.now then clock else entry.host.now)
     · rw [ite_eq_left due] at run
-      obtain ⟨_, time, slots⟩ := native_ip_expire_slots run
-      exact .expires (by simpa using scheduled) read due time slots
+      obtain ⟨_, slots⟩ := native_ip_expire_slots run
+      exact .expires (by simpa using scheduled) read due slots
     · rw [ite_eq_right due] at run
       cases Library.ok_inj run
       exact .waits (by simpa using scheduled) read due

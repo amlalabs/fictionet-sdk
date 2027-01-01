@@ -40,8 +40,8 @@ theorem expire_key_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
   by_cases missing : i = s.reasm.count
   · rw [ite_eq_left missing]
     have none_ := search.missing missing
-    obtain ⟨s', es, st', run, all⟩ := expire_routed at_ clock (by rwa [callNow_of_lt small])
-    rw [callNow_of_lt small] at all
+    obtain ⟨s', es, st', run, all⟩ := expire_routed at_ clock
+      (by rw [callNow_of_lt small]; exact (max_eq_left later).symm)
     exact ⟨s', es, st', run, { all with
       own := fun ⟨r, entry⟩ => absurd entry (none_ r)
       unexpired := fun r => all.none_due (_, r)

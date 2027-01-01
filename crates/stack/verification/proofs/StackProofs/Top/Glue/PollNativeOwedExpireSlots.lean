@@ -146,17 +146,17 @@ private theorem native_ip_expire_loop_slots (clock : U64) :
     · rename_i finished
       exact ⟨before, (Library.ok_inj run).symm, .done finished⟩
 
-/-- A literal native expiry returns the endpoint of this same ordered scan,
-at the actual call-normalized time. -/
+/-- A literal native expiry returns the endpoint of this same ordered scan. -/
 theorem native_ip_expire_slots {before after : StackIp im} {now : U64}
     (run : Ip.expire (ipMem im) before now = ok after) :
-    ∃ clock, layer.call_time now = ok clock ∧ NativeOwedExpireSlots clock 0#usize before after := by
+    ∃ clock, NativeOwedExpireSlots clock 0#usize before after := by
   unfold Ip.expire at run
-  obtain ⟨clock, time, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+  obtain ⟨clock, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨res, scanned, run⟩ := Library.bind_ok_inv run
   obtain ⟨reached, rfl, steps⟩ := native_ip_expire_loop_slots clock before 0#usize res scanned
   cases Library.ok_inj run
-  exact ⟨clock, time, steps⟩
+  exact ⟨clock, steps⟩
 
 #print axioms native_ip_end_slot_writer
 #print axioms native_ip_expire_slots

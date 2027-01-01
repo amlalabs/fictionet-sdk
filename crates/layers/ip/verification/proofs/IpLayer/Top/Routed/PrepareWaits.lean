@@ -108,9 +108,8 @@ theorem RoutedAt.prepare_waits {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h 
     exact ⟨want, ran.reasm ▸ reassembly, readable, routes⟩
   obtain ⟨eff, value, _, expired⟩ | ⟨rfl, later1⟩ := ran.ended
   · have same : callNow eff = eff := UScalar.eq_of_val_eq (by rw [callNow_val]; omega)
-    obtain ⟨_, _, st', run, post⟩ := expire_routed at3 eff (by rw [same]; dsimp only; omega)
+    obtain ⟨_, _, st', run, post⟩ := expire_routed (clock := eff) at3 eff (by rw [same]; dsimp only; omega)
     cases Library.ok_inj (run.symm.trans expired)
-    rw [same] at post
     obtain ⟨clock1, clocked⟩ : max (callNow now).val s1.host.now.val = max (callNow now).val s.host.now.val ∧
         ((h.routes4 = [] ∧ h.routes6 = []) ∨ (callNow now).val ≤ s1.host.now.val) := by
       obtain ⟨_, rfl⟩ | ⟨_, clock⟩ := post.idle

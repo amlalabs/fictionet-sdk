@@ -31,7 +31,7 @@ private theorem PublicPollAt.settle_returns {s : p.State} {m : PublicModel p} (a
     ⟨_, IpLayerHost.set_now_route_cache_eq ..⟩
   obtain ⟨_, _, _, _, _, _, atSt⟩ := at_.lower.lower.elim (·.ip) (·.ip)
   obtain ⟨ended, _, _, ends, -⟩ := IpLayerTop.expire_routed (atSt.routedAt.set_now ticks) s.ifaceState.stack.last_now
-    ((IpLayerTop.LocalCall.ticks ticks).kept.late.trans (max_le (by rw [within]; exact clock) (by rw [within])))
+    (max_eq_left ((IpLayerTop.LocalCall.ticks ticks).kept.late.trans (max_le (by rw [within]; exact clock) (by rw [within])))).symm
   obtain ⟨joined, here, -⟩ := publicJoined_ended (links := fun link h => link = s.ifaceState.stack.link ∧ h = []) (heard := True)
       within clock
     (by have := at_.clock_early; omega) ticks ends

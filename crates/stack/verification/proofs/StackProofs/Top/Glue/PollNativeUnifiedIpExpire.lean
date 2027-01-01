@@ -36,7 +36,8 @@ theorem ipNativeUnifiedAt_expire
       IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' (l ++ es) h st' ∧
       (∀ e ∈ es, IpEvQuiet apart e) ∧
       (ipOwnClockRfc c₀ e4₀ g4 g6 six₀).At ((ipOwnClockRfc c₀ e4₀ g4 g6 six₀).clock l now) es := by
-  obtain ⟨post, _, _, ran, ended⟩ := expire_routed atSt.routedAt now (by rw [callNow_val]; exact hClk)
+  obtain ⟨post, _, _, ran, ended⟩ := expire_routed atSt.routedAt now
+    (max_eq_left (by rw [callNow_val]; exact hClk : s.host.now.val ≤ (callNow now).val)).symm
   obtain ⟨es, final, reached, quiet, -, -, timed, -⟩ :=
     atSt.timed_tail hClk (.of (IpLayerTop.expire_reads StackDriven.ipMem_laws ran)) (IpLayerTop.expire_groups ran) ended.readied
   exact ⟨post, es, final, ran, reached, quiet, timed⟩

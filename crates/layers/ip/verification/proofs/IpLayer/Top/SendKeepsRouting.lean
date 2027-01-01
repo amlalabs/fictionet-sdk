@@ -154,6 +154,7 @@ private theorem expire_loop_keeps {i : Usize} {out} (ran : Ip.expire_loop mem ip
 theorem expire_keeps_routing (ran : Ip.expire mem ip now = ok next) : KeepsRouting ip.host next.host := by
   unfold Ip.expire at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, loop, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
   exact expire_loop_keeps loop

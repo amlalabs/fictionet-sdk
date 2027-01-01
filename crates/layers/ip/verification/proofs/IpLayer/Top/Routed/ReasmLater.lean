@@ -91,7 +91,7 @@ theorem RoutedAt.reasm_later (at_ : RoutedAt mem c₀ h ip st) (first : clock < 
 theorem RoutedAt.expire_later (at_ : RoutedAt mem c₀ h ip st) (forward : ip.host.now.val ≤ (callNow now).val)
     (early : (callNow now).val < U64.max - 1) (ran : Ip.expire mem ip now = ok ip') :
     ReasmLater mem ip' (callNow now).val := by
-  obtain ⟨_, _, _, run, expired⟩ := expire_routed at_ now forward
+  obtain ⟨_, _, _, run, expired⟩ := expire_routed at_ now (max_eq_left forward).symm
   cases Library.ok_inj (ran.symm.trans run)
   exact expired.at_.reasm_later (expired.earliest early)
 

@@ -84,8 +84,9 @@ def Ip.expire
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
-  let now1 ← fictionet_core.layer.call_time now
-  let (h, t, t1, i, i1, i2, i3, i4, o, i5) ←
+  let i ← fictionet_core.layer.call_time now
+  let now1 ← lift (core.cmp.impls.OrdU64.max i self.host.now)
+  let (h, t, t1, i1, i2, i3, i4, i5, o, i6) ←
     Ip.expire_loop memoryMemoryInst self now1 0#usize
   ok
     {
@@ -94,14 +95,14 @@ def Ip.expire
         {
           memory := t,
           slots := t1,
-          count := i,
-          data_max := i1,
-          holding := i2,
-          earliest := i3
+          count := i1,
+          data_max := i2,
+          holding := i3,
+          earliest := i4
         },
-      deferred_at := i4,
+      deferred_at := i5,
       retry := o,
-      failed_v6 := i5
+      failed_v6 := i6
     }
 
 end fictionet_layer_ip

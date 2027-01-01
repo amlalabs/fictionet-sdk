@@ -251,19 +251,20 @@ theorem RoutedAt.expire_slot (at_ : RoutedAt mem c₀ h s st) (later : s.host.no
 
 end Steps
 
-/-- **The reassemblies whose time has come end**, on a host with any static routes. -/
+/-- **The reassemblies whose time has come end** at `clock`, the later of the call's time and IP's clock, on a host with any
+static routes. -/
 theorem expire_routed {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c₀ : Config} {h : Hosted}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h s st)
-    (now : U64) (forward : s.host.now.val ≤ (callNow now).val) :
-    ∃ s' es st', Ip.expire mem s now = ok s' ∧ Expired mem c₀ h (callNow now) s st es s' st' := by
-  have small : (callNow now).val < U64.max := by rw [callNow_val, U64.max_eq]; omega
+    (now : U64) {clock : U64} (is : clock.val = max (callNow now).val s.host.now.val) :
+    ∃ s' es st', Ip.expire mem s now = ok s' ∧ Expired mem c₀ h clock s st es s' st' := by
+  have small : clock.val < U64.max := by have := at_.inv.nowBelowMax; rw [is, callNow_val]; omega
   obtain ⟨s', run, ⟨es, st', ended⟩, none_⟩ := expire_rule (mem := mem) (now := now) (s := s)
-    (holds := fun n s' => (∃ es st', Ended mem c₀ h (callNow now) s st es s' st') ∧
-      NoneDue mem s'.reasm (callNow now).val n) ⟨⟨[], st, .refl at_⟩, .zero⟩
+    (holds := fun n s' => (∃ es st', Ended mem c₀ h clock s st es s' st') ∧
+      NoneDue mem s'.reasm clock.val n) ⟨⟨[], st, .refl at_⟩, .zero⟩ is
     (fun i s1 below ⟨⟨es, st1, before⟩, none_⟩ => by
-      have later : s1.host.now.val ≤ (callNow now).val := by
+      have later : s1.host.now.val ≤ clock.val := by
         rcases before.idle with ⟨_, rfl⟩ | ⟨_, now_⟩
-        · exact forward
+        · omega
         · rw [now_]
       obtain ⟨s2, es1, st2, run, ended, next⟩ := before.at_.expire_slot later small below
       exact ⟨s2, run, ended.count, ⟨es ++ es1, st2, before.trans ended⟩, next none_⟩)

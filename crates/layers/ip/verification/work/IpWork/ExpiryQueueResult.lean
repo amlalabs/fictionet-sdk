@@ -66,6 +66,7 @@ theorem Ip.expire_keeps_queue_capacity
   unfold Ip.expire at run
   obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
   obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
+  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
   obtain ⟨⟨_, _, _, _, _⟩, _, _, loop, run, -⟩ := Counted.run_bind_inv_explicit run
   rw [(Counted.run_pure_value_ok run).1]
   exact Ip.expire_loop_keeps_queue_capacity fits loop

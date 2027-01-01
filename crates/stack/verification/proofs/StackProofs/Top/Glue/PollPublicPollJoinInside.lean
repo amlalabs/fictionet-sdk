@@ -67,7 +67,7 @@ theorem publicJoined_ended {ticked ended}
   obtain ⟨_, _, ⟨_, ⟨_, _, -, ⟨⟨_, ⟨⟨⟨_, _, _, _, _, _, atSt⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -, -⟩ := id at_
   have settled {h} := publicIp_settles (m := m) (h := h) within clock ticks ends
   obtain ⟨_, _, _, run, expired⟩ := IpLayerTop.expire_routed (atSt.routedAt.set_now ticks) s.stack.last_now
-    ((IpLayerTop.LocalCall.ticks ticks).kept.late.trans (max_le (by rw [within]; exact clock) (by rw [within])))
+    (max_eq_left ((IpLayerTop.LocalCall.ticks ticks).kept.late.trans (max_le (by rw [within]; exact clock) (by rw [within])))).symm
   cases Library.ok_inj (ends.symm.trans run)
   have most : callTime s.stack.last_now = s.stack.last_now.val := (callNow_val _).symm.trans (congrArg (·.val) within)
   have here : ended.host.now = s.stack.last_now := by

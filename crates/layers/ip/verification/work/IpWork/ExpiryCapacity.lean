@@ -54,7 +54,8 @@ theorem Ip.expire_capacity_work
   unfold Ip.expire
   apply Bounded.bind_tick_sub
   · apply Bounded.bind_sub (fictionet_core.Counted.layer.call_time.bounded now)
-    · intro t c h
+    · intro _ c h
+      refine Bounded.bind_lift fun t _ => ?_
       apply Bounded.bind_sub (Ip.expire_loop_rounds_le memoryMemoryInst self t 0#usize
         self.reasm.count.val (40 + N + self.reasm.count.val + T) rfl
         (fun st i hc => by

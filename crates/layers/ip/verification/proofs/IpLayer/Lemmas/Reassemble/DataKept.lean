@@ -126,6 +126,7 @@ theorem expire_kept {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} (w
     (ran : Ip.expire mem ip now = ok ip') : ReasmWf mem ip'.reasm ∧ DataKept mem ip.reasm ip'.reasm := by
   unfold Ip.expire at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, loop, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
   exact expire_loop_kept _ _ _ loop wf

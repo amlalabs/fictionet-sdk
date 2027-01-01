@@ -85,6 +85,7 @@ theorem expire_fit {mem : Mem} {ip next : IpState} {now : U64} (run : Ip.expire 
         exact step.trans (rest ended _ answer run)
       · cases Library.ok_inj run; exact .refl _
   unfold Ip.expire at run
+  obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨clock, -, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _, _, _, _, _, _, _, _, _⟩, looped, run⟩ := Library.bind_ok_inv run
   simp only [Std.uncurry_apply_pair] at run

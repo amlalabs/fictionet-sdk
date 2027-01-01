@@ -482,8 +482,8 @@ theorem ip_expire_spec
               owed_len_le := by simp, reasm_sub := fun _ hm => hm, scanned := .zero, ids := .nil
               io := (fun _ h => nomatch h), expiries := (fun _ h => nomatch h), grows := grows_refl q
               limit_kept := fun _ => ⟨rfl, rfl⟩ }⟩
+    (by rw [callNow_of_lt heff_lt]; exact (max_eq_left heff_ge).symm)
     (fun i s1 below ⟨q1, es1, before⟩ => by
-      rw [callNow_of_lt heff_lt]
       obtain ⟨s2, q2, es2, step⟩ := ip_expire_step mem c e4 e6 g4 g6 s1 q1 eff i before.inv before.inv6
         (fun e he => hunfq e (before.reasm_sub e he)) before.now_le heff_lt below
       have hact1 := before.active_slots; have hact2 := step.active_slots
@@ -630,9 +630,11 @@ theorem ip_expire_moves (laws : MemLaws mem) (ran : Ip.expire mem ip now = ok ip
   unfold Ip.expire at ran
   obtain ⟨_, time, ran⟩ := Library.bind_ok_inv ran
   have le := call_time_le time
+  obtain ⟨_, clock, ran⟩ := Library.bind_ok_inv ran
+  cases Library.ok_inj clock
   obtain ⟨_, loop, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
-  have moves := (ip_expire_loop_moves laws loop).at_time (now := now) (by omega)
+  have moves := (ip_expire_loop_moves laws loop).at_time (now := now) (by rw [core.cmp.impls.OrdU64.max_val]; omega)
   exact ⟨moves.host, moves.slots, moves.deferral⟩
 
 end IpLayerMoves

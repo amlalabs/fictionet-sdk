@@ -124,6 +124,7 @@ theorem Ip.expire_capacity_sizes
       out.host.routes6_len = self.host.routes6_len ∧ out.host.groups6_len = self.host.groups6_len := by
   unfold Ip.expire at h
   obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   obtain ⟨t, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   obtain ⟨⟨host, bytes, slots, count, rest⟩, _, _, hLoop, h, -⟩ := Counted.run_bind_inv_explicit h
   have hs := Ip.expire_loop_capacity_sizes memoryMemoryInst self t 0#usize hLoop

@@ -157,7 +157,7 @@ theorem ip_expire_empty {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c
       simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, run]
       exact ih next time (by have : next.val = idx.val + 1 := value; omega)
   unfold Ip.expire
-  rw [call_time_eq, bind_ok, still _ _ _ rfl, bind_ok]
+  rw [call_time_eq, bind_ok, lift, bind_ok, still _ _ _ rfl, bind_ok]
   rfl
 
 /-- What `Ip::expire_key` does for `key` at the time `eff`: the state `s1` after it, and the events

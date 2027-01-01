@@ -141,8 +141,8 @@ private theorem RoutedAt.prepare_ends (learned : s.host.has_pmtu6 = true → (ca
   split
   · rw [clock, bind_ok, show reasm.Reassembly.wake mem s.reasm = ok s.reasm.earliest from rfl, bind_ok]
     split
-    · obtain ⟨s1, es, st1, run, ended⟩ := expire_routed at_ (callNow now) (by rw [callNow_call]; exact forward)
-      rw [callNow_call] at ended
+    · obtain ⟨s1, es, st1, run, ended⟩ := expire_routed (clock := callNow now) at_ (callNow now)
+        (by rw [callNow_call]; exact (max_eq_left forward).symm)
       have ready := ended.readied
       obtain ⟨more, owed, short⟩ := ended.owed
       refine ⟨s1, es, st1, run, ready, ended.deferral.1, ended.deferral.2, ended.none_due,

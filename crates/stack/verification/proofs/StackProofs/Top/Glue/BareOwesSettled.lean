@@ -85,7 +85,7 @@ private theorem ToNeighbour.leaves {f : StackBoundary.Frame} (goes : ToNeighbour
   | ended clock ends =>
     have within := (callNow_eq_of_le_max_instant_ms reached.lower.maxTime).2
     obtain ⟨_, _, _, run, expired⟩ := expire_routed (ip.routedAt.set_now clock) s.ifaceState.stack.last_now
-      ((LocalCall.ticks clock).kept.late.trans (max_le (by rw [within]; exact reached.lower.ready.ipClock) (by rw [within])))
+      (max_eq_left ((LocalCall.ticks clock).kept.late.trans (max_le (by rw [within]; exact reached.lower.ready.ipClock) (by rw [within])))).symm
     cases Library.ok_inj (ends.symm.trans run)
     exact leaves_neighbour (s := { s.ifaceState.stack with ip := _ }) expired.at_ to_ other near
 

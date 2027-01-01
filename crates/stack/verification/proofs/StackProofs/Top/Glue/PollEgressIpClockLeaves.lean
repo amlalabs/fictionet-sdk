@@ -131,10 +131,12 @@ theorem ip_expire_keeps {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
         exact ⟨now_, slot4.trans hip1.2⟩
       · cases Library.ok_inj hrun; exact ⟨hip, rfl⟩
   unfold fictionet_layer_ip.Ip.expire at h
-  obtain ⟨n1, hct, h⟩ := Library.bind_ok_inv h
+  obtain ⟨called, hct, h⟩ := Library.bind_ok_inv h
+  obtain ⟨n1, later, h⟩ := Library.bind_ok_inv h
   have hn1 : n1.val ≤ bound := by
     rw [Machines.call_time_eq] at hct
-    rw [← Library.ok_inj hct, Machines.callNow_val]; exact hn
+    rw [← Library.ok_inj later, core.cmp.impls.OrdU64.max_val, ← Library.ok_inj hct, Machines.callNow_val]
+    exact max_le hn hs
   obtain ⟨⟨h0, t, t1, i, i1, i2, i3, i4, o, i5⟩, hrun, h⟩ := Library.bind_ok_inv h
   simp only [Std.uncurry_apply_pair] at h
   cases Library.ok_inj h

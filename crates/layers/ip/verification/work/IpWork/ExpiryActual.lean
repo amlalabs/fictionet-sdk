@@ -93,7 +93,8 @@ theorem Ip.expire_actual_work
   unfold Ip.expire
   apply Bounded.bind_tick_sub
   · apply Bounded.bind_sub (fictionet_core.Counted.layer.call_time.bounded now)
-    · intro t c h
+    · intro _ c h
+      refine Bounded.bind_lift fun t _ => ?_
       apply Bounded.bind_sub (Ip.expire_loop_invariant_work memoryMemoryInst self t 0#usize
         self.reasm.count.val (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val + roomForAnswerBound self.host.icmp.count.val) P rfl ⟨rfl, rfl, fits, starts⟩
         (fun st i hc hp => by

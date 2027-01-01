@@ -138,6 +138,7 @@ theorem ip_expire_fewer (laws : MemLaws mem) {now : U64} (ran : Ip.expire mem ip
     SlotsFewer mem ip.reasm ip'.reasm := by
   unfold Ip.expire at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, loop, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
   exact expire_loop_fewer laws _ _ _ loop
