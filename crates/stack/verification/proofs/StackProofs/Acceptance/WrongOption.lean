@@ -1,4 +1,4 @@
-import RfcFormTcpUniqStartPrefix
+import StackProofs.Acceptance.WholeLog
 import StackProofs.Acceptance.WholeStack
 import TcpProtoSpec.Satisfiable
 
@@ -19,10 +19,6 @@ open fictionet_interface_datagrams (IcmpMessage)
 
 variable {o : Offsets} {s : Settings} {r : Records} {nm : TcpName}
 
-/-- What the record has of the connection `nm`. -/
-def eventsOf (r : Records) (nm : TcpName) : List (TcpProtoSpec.Ev IcmpMessage) :=
-  (subLog (tcpNameId nm) (toHostLog (TcpLayerTopJoin.project r.tcpLog))).map Tagged.ev
-
 /-- The connection has not ended, and the host sent, after the peer's SYN, more data in a segment than the value of
 `o.option` allows (RFC 9293 3.7.1, MUST-16). -/
 def SentMore (o : Offsets) (r : Records) (nm : TcpName) : Prop :=
@@ -31,36 +27,15 @@ def SentMore (o : Offsets) (r : Records) (nm : TcpName) : Prop :=
     (before, .sent sent) ∈ withPrefix log ∧ (peerSyn before).isSome = true ∧
     flooredMss (o.option syn.mssValues) + 20 - 4 * sent.seg.header.dataOffset < sent.seg.data.length
 
-/-- A log that ended has ended whatever comes after. -/
-theorem ended_more {l : List Event} (over : ended l = true) (more : List Event) : ended (l ++ more) = true := by
-  induction more using List.reverseRecOn with
-  | nil => simpa using over
-  | append_singleton more e before => rw [← List.append_assoc, ResetProgress.ended_append, before, Bool.true_or]
-
 theorem not_now_of_sent_more {P} (more : SentMore o r nm) : ¬ ConnectionNow o s r nm P := by
-  rintro ⟨cs, c, log, named, reads, now, took, -⟩
+  intro now
   obtain ⟨open_, syn, rest, before, sent, syns, some_, mem, came, long⟩ := more
-  obtain ⟨⟨first, others, is, -, fresh⟩, linked, -, -, -, whole, -, -, ok⟩ := reads.1 _ named
-  change eventsOf r nm = _ at whole
-  have length : (subLog (tcpNameId nm) (toHostLog (TcpLayerTopJoin.project r.tcpLog))).length = (eventsOf r nm).length := by
-    simp [eventsOf]
-  rw [is] at linked whole now ok
-  rw [length, whole] at now
-  rw [whole] at open_ syns mem
-  have own : first.proto = proj (entries first.own) := by simp [Conn.proto, Conn.log, fresh]
-  cases others with
-  | cons next others =>
-    have over := ended_more (own ▸ linked.1.1) (proj (entries ((next :: others).map (·.own)).flatten))
-    rw [← Uniq.proj_append, ← Uniq.entries_append] at over
-    exact Bool.noConfusion (open_.symm.trans over)
-  | nil =>
-    simp only [List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil, List.append_nil] at open_ syns mem now
-    simp only [current, fresh, List.nil_append, List.take_length, Option.some.injEq, Prod.mk.injEq] at now
-    obtain ⟨rfl, rfl⟩ := now
-    obtain ⟨net, -, -, trace⟩ := ok first (List.mem_singleton_self _)
-    have fits := (trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 _ (own ▸ mem)).sent_ok.2.2.2.2.2
-    rw [SegmentSizeOk, effSndMss, sendMssNow, ite_eq_left came, (took syn rest syns).1 some_] at fits
-    omega
+  obtain ⟨cs, c, reads, there, own, took, -⟩ := now.whole open_
+  obtain ⟨-, -, -, -, -, -, -, -, ok⟩ := reads.1 _ now.choose_spec.choose_spec.choose_spec.1
+  obtain ⟨net, -, -, trace⟩ := ok c there
+  have fits := (trace.2.2.2.2.1.2.2.2.2.2.2.2.2.2.2 _ (own ▸ mem)).sent_ok.2.2.2.2.2
+  rw [SegmentSizeOk, effSndMss, sendMssNow, ite_eq_left came, (took syn rest syns).1 some_] at fits
+  omega
 
 theorem sent_more_refuted (named : tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project r.tcpLog)))
     (more : SentMore o r nm) : ¬ RecordsHold o s r :=
