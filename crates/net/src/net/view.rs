@@ -966,8 +966,8 @@ where
     ///
     /// `to` is an address and a port, or the [`UdpMetadata`] of a datagram that you answer.
     /// `Ok` means that the datagram waits to be sent, not that it arrives. If the route there
-    /// goes away before the poll, the poll drops it, and [`take_error`](Self::take_error)
-    /// tells.
+    /// goes away first, it is dropped when its turn to go comes, and
+    /// [`take_error`](Self::take_error) tells from then on.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));

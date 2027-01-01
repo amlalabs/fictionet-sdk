@@ -107,7 +107,7 @@ a block of memory or an allocator.
 | `tcp_nagle_disable`, `SOF_KEEPALIVE`, `pcb->ttl`, `pcb->tos` | `fnet_tcp_options`, change the field, `fnet_tcp_set_options` |
 | `udp_new` + `udp_bind` | `fnet_bind_udp(net, &local, buffers_or_NULL, options_or_NULL, &socket)` |
 | `udp_sendto` | `fnet_udp_send_to`, or `fnet_udp_reserve` and `fnet_udp_commit` to write in place |
-| `ERR_RTE` from `udp_sendto` | `FNET_ERR_UNADDRESSABLE` from `fnet_udp_send_to`; if the route goes away after the send, `fnet_udp_take_error` tells |
+| `ERR_RTE` from `udp_sendto` | `FNET_ERR_UNADDRESSABLE` from `fnet_udp_send_to`; if the route goes away after the send, `fnet_udp_take_error` tells once the datagram's turn to go has come |
 | `udp_recv` callback | after a poll, `fnet_udp_recv_from`, or `fnet_udp_peek` and `fnet_udp_consume` to read in place |
 | `udp_remove` | `fnet_udp_close(net, &socket)` |
 | a DHCP client's socket, sending from 0.0.0.0 | `fnet_start_bootstrap`, `fnet_bootstrap_send_broadcast`, `fnet_bootstrap_recv_from`, then `fnet_end_bootstrap` |

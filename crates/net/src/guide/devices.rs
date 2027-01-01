@@ -49,8 +49,9 @@
 //! ```
 //!
 //! Without a route, `connect` and `send_to` to an address outside your own networks answer
-//! `Unaddressable`. If the route goes away while a datagram waits, the next poll in which the
-//! device takes frames drops it, which [`Udp::take_error`](crate::Udp::take_error) tells.
+//! `Unaddressable`. If the route goes away while a datagram waits, the datagram is dropped
+//! when its turn comes: in the next poll in which the device has room for it, after the
+//! packets in front. From then on [`Udp::take_error`](crate::Udp::take_error) tells.
 //!
 //! A network drops packets for addresses that it does not have, and says nothing. So
 //! an address on your own cable that no machine has gives no such answer: the connection
