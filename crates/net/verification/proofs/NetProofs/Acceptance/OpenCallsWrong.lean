@@ -250,13 +250,6 @@ private theorem one_listens {n left : NetOf Lo} {h : sockets.TcpHandle} {added :
     obtain ⟨_, _, rfl⟩ := fills fill
     exact absurd short (lt_irrefl _)
 
-/-- No row was used and is free again where nothing changed. -/
-private theorem not_freed {p : PublicProfile} {n : NetOf p} : ¬ TcpFreed n n := by
-  rintro ⟨⟨before, after, r, _, new, read, left, -, rfl, now, -, -, more, -⟩, -⟩
-  cases Library.ok_inj (read.symm.trans left)
-  rw [now] at more
-  exact absurd more (Nat.ne_of_lt (Nat.lt_succ_self _))
-
 /-- Of any table there is a handle that names no socket. -/
 private theorem some_stray (table : Lo.TcpTable) : ∃ stray : TcpStream,
     sockets.tcp.TcpSockets.row_of Lo.tcp table stray.h = ok (.Err ()) := by
@@ -412,11 +405,10 @@ theorem takesAny_refuted : ¬ OpenCallsMeet takesAny := by
     obtain rfl : fits = false := Bool.eq_false_of_not_eq_true fun yes => whether.mp yes misfit
     obtain ⟨_, small, -⟩ := StackAccept.tcp_fits_spec usual
     simp only [takesAny, wide, small, new, Std.bind_ok, ite_self, Bool.false_eq_true, ite_false]
-  obtain ⟨_, _, ran, _⟩ := meets.2.1.connectNoPort (toRemote := asIs) (toLocal := asIs) (options := newTcpOptions)
-    (buffers := huge) (to_ := remote) (from_ := from_ 0#u16) reached rfl rfl rfl
-  obtain rfl := (meets.2.1.connectRefuses reached ran).2.2 misfit
-  obtain rfl := (meets.2.2.connect reached ran).1 misfit
-  exact not_freed ((meets.2.2.connect reached (same.symm.trans ran)).2.1 fit nofun)
+  obtain ⟨_, ran, _⟩ := meets.2.1.connectNoPort (toRemote := asIs) (toLocal := asIs) (options := newTcpOptions)
+    (buffers := huge) (n := n) (to_ := remote) (from_ := from_ 0#u16) rfl rfl rfl
+  obtain rfl := (meets.2.1.connectRefuses reached ran).mpr (.inl misfit)
+  exact ((meets.2.1.connectRefuses reached (same.symm.trans ran)).mp rfl).elim fit nofun
 
 theorem noSyn_refuted : ¬ OpenCallsMeet noSyn := by
   intro meets
@@ -431,13 +423,13 @@ theorem misnamed_refuted : ¬ OpenCallsMeet misnamed := by
   obtain ⟨n, _, _, reached, _⟩ := some_net
   have wrong : misnamed.connect Lo asIs asIs n remote (from_ 1024#u16) loopbackTcpBuffers
       { newTcpOptions with hop_limit := some 0#u8 } = ok (.Err .Unaddressable, n) := rfl
-  rcases (meets.2.1.connectRefuses reached wrong).2.1 rfl with same | same <;> cases same
+  cases (meets.2.1.connectRefuses reached wrong).mpr (.inr rfl)
 
 theorem zeroPort_refuted : ¬ OpenCallsMeet zeroPort := by
   intro meets
-  obtain ⟨n, _, _, reached, _⟩ := some_net
-  obtain ⟨_, _, run, _⟩ := meets.2.1.connectNoPort (toRemote := asIs) (toLocal := asIs) (options := newTcpOptions)
-    (buffers := loopbackTcpBuffers) (to_ := remote) (from_ := from_ 0#u16) reached rfl rfl rfl
+  obtain ⟨n, -⟩ := some_net
+  obtain ⟨_, run, _⟩ := meets.2.1.connectNoPort (toRemote := asIs) (toLocal := asIs) (options := newTcpOptions)
+    (buffers := loopbackTcpBuffers) (n := n) (to_ := remote) (from_ := from_ 0#u16) rfl rfl rfl
   simp [zeroPort, asIs, from_, forStack] at run
 
 theorem noBind_refuted : ¬ OpenCallsMeet noBind := by
@@ -452,13 +444,13 @@ theorem misnamedBind_refuted : ¬ OpenCallsMeet misnamedBind := by
   obtain ⟨n, _, _, reached, _⟩ := some_net
   have wrong : misnamedBind.bindUdp Lo asIs n (from_ 53#u16) udpBuffers { newUdpOptions with hop_limit := some 0#u8 } =
     ok (.Err .Unaddressable, n) := rfl
-  rcases (meets.2.1.bindRefuses reached (.inl rfl) wrong).2.1 rfl with same | same <;> cases same
+  cases (meets.2.1.bindRefuses reached (.inl rfl) wrong).mpr (.inr rfl)
 
 theorem zeroPortBind_refuted : ¬ OpenCallsMeet zeroPortBind := by
   intro meets
-  obtain ⟨n, _, _, reached, _⟩ := some_net
-  obtain ⟨_, _, run, _⟩ := meets.2.1.bindNoPort (into := asIs) (at_ := from_ 0#u16) (buffers := udpBuffers)
-    (options := newUdpOptions) reached (.inl rfl) rfl rfl
+  obtain ⟨n, -⟩ := some_net
+  obtain ⟨_, run, _⟩ := meets.2.1.bindNoPort (into := asIs) (n := n) (at_ := from_ 0#u16) (buffers := udpBuffers)
+    (options := newUdpOptions) rfl rfl
   simp [zeroPortBind, asIs, from_, forStack] at run
 
 /-- A real use: a network the constructors make, with a free row and a program that names port 80. Its stack

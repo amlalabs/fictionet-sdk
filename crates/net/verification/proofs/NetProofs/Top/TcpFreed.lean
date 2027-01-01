@@ -1,4 +1,5 @@
 import NetProofs.Acceptance.OpenCalls
+import NetProofs.Lemmas.Calls.ForStack
 import NetProofs.Lemmas.Calls.TcpEntriesTo
 import NetProofs.Lemmas.SliceIndex
 import NetProofs.Top.Calls.Connect
@@ -147,26 +148,28 @@ private theorem freed {start mid last : p.State} {h : sockets.TcpHandle} {added 
     generation.trans kept₁.2.2⟩
 
 theorem connect_freed {T S : Type} {toRemote : core.convert.Into T RemoteEnd} {toLocal : core.convert.Into S LocalEnd}
-    {to_ : T} {from_ : S} {e : ConnectError} {buffers : TcpBuffers} {options : TcpOptions} (reached : Reached n)
+    {to_ : T} {from_ : S} {named : LocalEnd} {e : ConnectError} {buffers : TcpBuffers} {options : TcpOptions} (reached : Reached n)
+    (converted : toLocal.into from_ = ok named)
     (ran : nativeOpens.connect p toRemote toLocal n to_ from_ buffers options = ok (.Err e, left)) :
-    (TcpMisfit buffers → left = n) ∧ (¬ TcpMisfit buffers → e ≠ .Full → TcpFreed n left) := by
+    (TcpMisfit buffers ∨ NoHops options ∨ named.port = .Number 0#u16 → left = n) ∧
+      (¬ (TcpMisfit buffers ∨ NoHops options ∨ named.port = .Number 0#u16) → e ≠ .Full → TcpFreed n left) := by
   obtain ⟨dev, live⟩ := reached.live
-  obtain ⟨_, _, -, -, made⟩ := connect (dev := dev) ran
-  split at made
-  next misfit => exact ⟨fun _ => made.2, fun fits => (fits misfit).elim⟩
-  next fits =>
-  refine ⟨fun misfit => (fits misfit).elim, fun _ other => ?_⟩
-  obtain ⟨calls, made⟩ := made
+  obtain ⟨_, _, -, again, calls, made⟩ := connect (dev := dev) ran
+  cases Library.ok_inj (again.symm.trans converted)
+  rw [← or_assoc, ← forStack_none]
+  have whole : stateOf left dev = stateOf n dev → left = n := stateOf_inj
   have now : left.sockets = (stateOf left dev).sockets := rfl
-  generalize stateOf left dev = last at calls made now
+  generalize stateOf left dev = last at calls made now whole
   generalize took : (.Err e : SocketAnswer TcpStream ConnectError) = answer at made
   cases made with
-  | full => cases took; exact absurd rfl other
+  | invalid why => exact ⟨fun _ => whole rfl, fun fine => (fine (.inl why)).elim⟩
+  | noPort asks => exact ⟨fun _ => whole rfl, fun fine => (fine (.inr asks)).elim⟩
+  | full _ _ _ asks valid =>
+    cases took
+    exact ⟨fun bad => (bad.elim valid fun none_ => nomatch none_.symm.trans asks).elim, fun _ other => absurd rfl other⟩
   | taken => cases took
-  | refusedOptions h minted next add _ kept changed _ _ remove | noPort h minted next add kept changed _ _ _ remove =>
-    have second := (live.step (.addTcp buffers (.Ok h) next add)).step (.setTcpOptions h minted options _ kept changed)
-    exact freed live add (options_tried add changed) second (second.step (.removeTcp h minted _ _ remove)) remove rfl now
-  | refused h minted next add kept changed _ _ _ tried _ asked _ _ remove =>
+  | refused h minted next add kept changed _ asks _ tried _ asked _ _ remove valid =>
+    refine ⟨fun bad => (bad.elim valid fun none_ => nomatch none_.symm.trans asks).elim, fun _ _ => ?_⟩
     have second := (live.step (.addTcp buffers (.Ok h) next add)).step (.setTcpOptions h minted options _ kept changed)
     have third := second.step (.connect h minted _ _ _ tried _ asked)
     refine freed live add ((options_tried add changed).trans ?_) third (third.step (.removeTcp h minted _ _ remove)) remove rfl now

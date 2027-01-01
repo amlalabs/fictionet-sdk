@@ -24,8 +24,6 @@ theorem connect_full {T S : Type} {toRemote : core.convert.Into T RemoteEnd} {to
   rintro full ⟨rows, -, length, suits⟩
   obtain ⟨dev, _, stands⟩ := reached.between
   obtain ⟨_, _, -, -, made⟩ := connect (dev := dev) ran
-  split at made
-  · cases made.1; cases full
   obtain ⟨calls, made⟩ := made
   generalize stateOf left dev = last at calls made
   generalize took : (.Err e : SocketAnswer TcpStream ConnectError) = answer at made
@@ -33,7 +31,7 @@ theorem connect_full {T S : Type} {toRemote : core.convert.Into T RemoteEnd} {to
   | full next added =>
     obtain ⟨row, rfl⟩ := List.length_eq_one_iff.mp length
     exact stands.no_room added _ (suits row (List.mem_singleton.mpr rfl))
-  | refusedOptions | noPort => cases took; cases full
+  | invalid | noPort => cases took; cases full
   | refused _ _ _ _ _ _ _ _ why => cases why <;> cases took <;> cases full
   | taken => cases took
 

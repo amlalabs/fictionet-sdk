@@ -105,18 +105,15 @@ theorem connections_grow : ConnectionsGrow nativeOpens where
     have room := connect_full reached ran rfl
     obtain ⟨dev, _, stands⟩ := reached.between
     obtain ⟨_, _, -, -, made⟩ := connect (dev := dev) ran
-    split at made
-    · cases made.1
-    next fits =>
     obtain ⟨calls, made⟩ := made
     generalize after : stateOf left dev = last at calls made
     have same : left.sockets = last.sockets := by rw [← after]; rfl
     generalize full : (.Err .Full : SocketAnswer TcpStream ConnectError) = answer at made
     cases made with
-    | full next added =>
+    | full next added _ _ valid =>
       have same : left.sockets = next := same
-      exact refused_place (.refl _) stands fits added (same ▸ .refl _) fun _ => room
-    | refusedOptions | noPort | taken => cases full
+      exact refused_place (.refl _) stands (fun misfit => valid (.inl misfit)) added (same ▸ .refl _) fun _ => room
+    | invalid | noPort | taken => cases full
     | refused _ _ _ _ _ _ _ _ why => cases why <;> cases full
   accept {A G D acquire driver later grows n left listener kept answer} reached minted ran short := by
     obtain ⟨_, _, stands⟩ := reached.between

@@ -15,6 +15,7 @@ public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import FictionetStack.Groups.sockets_layout_tcp_fits
 public import FictionetStack.Groups.sockets_tcp_ConnectError
 public import FictionetStack.Groups.sockets_tcp_TcpOptions
+public import FictionetStack.Groups.sockets_tcp_TcpOptions_get_hop_limit
 public import FictionetNet.Groups.error_ConnectError
 public import FictionetNet.Groups.iface_InterfaceOf_core_mut
 public import FictionetNet.Groups.net_Net
@@ -95,82 +96,72 @@ def net.Net.connect
   let remote1 ← coreconvertIntoT4EndpointInst.into remote
   let local1 ← coreconvertIntoT5LocalEndpointInst.into «local»
   let b ← fictionet_stack.sockets.layout.tcp_fits buffers
-  if b
-  then
-    let (r, ss) ←
-      fictionet_stack.sockets.SocketSet.add_tcp
-        fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
-        self.sockets buffers
-    match r with
-    | core.result.Result.Ok h =>
-      let (tc, tcp_mut_back) ←
-        fictionet_stack.sockets.SocketSet.tcp_mut
+  let o ← fictionet_stack.sockets.tcp.TcpOptions.get_hop_limit options
+  let b1 ←
+    match o with
+    | none => ok false
+    | some i => match i with
+                | 0#uscalar => ok true
+                | _ => ok false
+  if (¬ b) || b1
+  then ok (core.result.Result.Err error.ConnectError.InvalidOption, self)
+  else
+    let o1 ← socket.LocalEndpoint.for_stack local1
+    match o1 with
+    | none =>
+      ok (core.result.Result.Err error.ConnectError.Unaddressable, self)
+    | some local2 =>
+      let (r, ss) ←
+        fictionet_stack.sockets.SocketSet.add_tcp
           fictionet_stacksocketsTcpMemoryInst
-          fictionet_stacksocketsUdpMemoryInst ss
-      let (set, tc1) ←
-        fictionet_stack.sockets.calls.TcpCallsMutATcpSockets.set_options
-          fictionet_stacksocketsTcpMemoryInst tc h options
-      let o ← socket.LocalEndpoint.for_stack local1
-      match set with
-      | core.result.Result.Ok _ =>
-        match o with
-        | none =>
-          let ss1 := tcp_mut_back tc1
-          let (_, ss2) ←
+          fictionet_stacksocketsUdpMemoryInst self.sockets buffers
+      match r with
+      | core.result.Result.Ok h =>
+        let (tc, tcp_mut_back) ←
+          fictionet_stack.sockets.SocketSet.tcp_mut
+            fictionet_stacksocketsTcpMemoryInst
+            fictionet_stacksocketsUdpMemoryInst ss
+        let (_, tc1) ←
+          fictionet_stack.sockets.calls.TcpCallsMutATcpSockets.set_options
+            fictionet_stacksocketsTcpMemoryInst tc h options
+        let (interface, core_mut_back) ←
+          iface.InterfaceOf.core_mut fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_ipmemoryMemoryInst self.iface
+        let ss1 := tcp_mut_back tc1
+        let (tc2, tcp_mut_back1) ←
+          fictionet_stack.sockets.SocketSet.tcp_mut
+            fictionet_stacksocketsTcpMemoryInst
+            fictionet_stacksocketsUdpMemoryInst ss1
+        let (r1, tc3, interface1) ←
+          fictionet_stack.sockets.calls.TcpCallsMutATcpSockets.connect
+            fictionet_stacksocketsTcpMemoryInst
+            fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_ipmemoryMemoryInst tc2 h interface remote1 local2
+        match r1 with
+        | core.result.Result.Ok _ =>
+          let io := core_mut_back interface1
+          let ss2 := tcp_mut_back1 tc3
+          ok (core.result.Result.Ok { h }, { iface := io, sockets := ss2 })
+        | core.result.Result.Err ce =>
+          let (ss2, refused) ←
+            match ce with
+            | fictionet_stack.sockets.tcp.ConnectError.InvalidHandle =>
+              let ss3 := tcp_mut_back1 tc3
+              ok (ss3, error.ConnectError.Unaddressable)
+            | fictionet_stack.sockets.tcp.ConnectError.InvalidState =>
+              let ss3 := tcp_mut_back1 tc3
+              ok (ss3, error.ConnectError.InvalidState)
+            | fictionet_stack.sockets.tcp.ConnectError.Unaddressable =>
+              let ss3 := tcp_mut_back1 tc3
+              ok (ss3, error.ConnectError.Unaddressable)
+          let (_, ss3) ←
             fictionet_stack.sockets.SocketSet.remove_tcp
               fictionet_stacksocketsTcpMemoryInst
-              fictionet_stacksocketsUdpMemoryInst ss1 h
-          ok (core.result.Result.Err error.ConnectError.Unaddressable,
-            { self with sockets := ss2 })
-        | some local2 =>
-          let ss1 := tcp_mut_back tc1
-          let (tc2, tcp_mut_back1) ←
-            fictionet_stack.sockets.SocketSet.tcp_mut
-              fictionet_stacksocketsTcpMemoryInst
-              fictionet_stacksocketsUdpMemoryInst ss1
-          let (io, core_mut_back) ←
-            iface.InterfaceOf.core_mut fictionet_layer_linkmemoryMemoryInst
-              fictionet_layer_ipmemoryMemoryInst self.iface
-          let (r1, tc3, io1) ←
-            fictionet_stack.sockets.calls.TcpCallsMutATcpSockets.connect
-              fictionet_stacksocketsTcpMemoryInst
-              fictionet_layer_linkmemoryMemoryInst
-              fictionet_layer_ipmemoryMemoryInst tc2 h io remote1 local2
-          match r1 with
-          | core.result.Result.Ok _ =>
-            let io2 := core_mut_back io1
-            let ss2 := tcp_mut_back1 tc3
-            ok (core.result.Result.Ok { h }, { iface := io2, sockets := ss2 })
-          | core.result.Result.Err ce =>
-            let (ss2, refused) ←
-              match ce with
-              | fictionet_stack.sockets.tcp.ConnectError.InvalidHandle =>
-                let ss3 := tcp_mut_back1 tc3
-                ok (ss3, error.ConnectError.Unaddressable)
-              | fictionet_stack.sockets.tcp.ConnectError.InvalidState =>
-                let ss3 := tcp_mut_back1 tc3
-                ok (ss3, error.ConnectError.InvalidState)
-              | fictionet_stack.sockets.tcp.ConnectError.Unaddressable =>
-                let ss3 := tcp_mut_back1 tc3
-                ok (ss3, error.ConnectError.Unaddressable)
-            let (_, ss3) ←
-              fictionet_stack.sockets.SocketSet.remove_tcp
-                fictionet_stacksocketsTcpMemoryInst
-                fictionet_stacksocketsUdpMemoryInst ss2 h
-            let io2 := core_mut_back io1
-            ok (core.result.Result.Err refused,
-              { iface := io2, sockets := ss3 })
+              fictionet_stacksocketsUdpMemoryInst ss2 h
+          let io := core_mut_back interface1
+          ok (core.result.Result.Err refused, { iface := io, sockets := ss3 })
       | core.result.Result.Err _ =>
-        let ss1 := tcp_mut_back tc1
-        let (_, ss2) ←
-          fictionet_stack.sockets.SocketSet.remove_tcp
-            fictionet_stacksocketsTcpMemoryInst
-            fictionet_stacksocketsUdpMemoryInst ss1 h
-        ok (core.result.Result.Err error.ConnectError.InvalidOption,
-          { self with sockets := ss2 })
-    | core.result.Result.Err _ =>
-      ok (core.result.Result.Err error.ConnectError.Full,
-        { self with sockets := ss })
-  else ok (core.result.Result.Err error.ConnectError.InvalidOption, self)
+        ok (core.result.Result.Err error.ConnectError.Full,
+          { self with sockets := ss })
 
 end fictionet_net

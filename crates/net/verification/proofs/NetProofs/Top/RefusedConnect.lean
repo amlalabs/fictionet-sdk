@@ -74,10 +74,7 @@ private theorem row_tried {dev : p.D} {to_ : addresses.Endpoint} {named : LocalE
   | full next added =>
     exact ⟨rfl, (add_tcp_iff.mp added).2, ((Kept.add_tcp_leaves (.refl _)).of_run added).clock, fun read here used =>
       in_use_kept (add_keeps sized added read here used) read here⟩
-  | refusedOptions _ _ _ added _ _ changed _ _ remove =>
-    exact ⟨rfl, given_back sized added (optioned changed).1 (fun i _ => (optioned changed).2 i) remove⟩
-  | noPort _ _ _ added _ changed _ _ _ remove =>
-    exact ⟨rfl, given_back sized added (optioned changed).1 (fun i _ => (optioned changed).2 i) remove⟩
+  | invalid | noPort => exact ⟨rfl, rfl, rfl, fun read here _ => in_use_kept (.refl _ _) read here⟩
   | refused _ _ _ added _ changed _ _ _ _ _ tried _ _ remove =>
     rw [tcp_view_connect] at tried
     refine ⟨tcpSockets_connect_frame tried, given_back sized added ((Kept.connect_leaves (optioned changed).1).of_run tried)
@@ -91,10 +88,7 @@ theorem connect_leaves {T S : Type} {toRemote : core.convert.Into T RemoteEnd} {
     (ran : nativeOpens.connect p toRemote toLocal n to_ from_ buffers options = ok (.Err e, left)) :
     RowsTried n left := by
   obtain ⟨dev, _⟩ := id reached
-  obtain ⟨_, _, -, -, made⟩ := connect (dev := dev) ran
-  split at made
-  · rw [made.2]
-    exact ⟨rfl, rfl, rfl, fun read here _ => in_use_kept (.refl _ _) read here⟩
-  · exact row_tried reached.tcp_sized made.choose_spec
+  obtain ⟨_, _, -, -, _, made⟩ := connect (dev := dev) ran
+  exact row_tried reached.tcp_sized made
 
 end NetAccept

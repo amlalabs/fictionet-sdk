@@ -39,13 +39,11 @@ private theorem local_bind (standing : Standing n) (fromNew : MadeByNew options.
   obtain ⟨_, _, _, _, dev, _, _⟩ := id standing
   obtain ⟨_, converted, made⟩ := bind_udp (dev := dev) fromNew ran
   cases Library.ok_inj converted
-  split at made
-  · cases made.1
   obtain ⟨calls, made⟩ := made
   generalize stateOf left dev = last at calls made
   generalize told : (.Err .NotLocal : SocketAnswer BoundSocket BindError) = answer at made
   cases made with
-  | full | refusedOptions | noPort | taken => cases told
+  | invalid | noPort | full | taken => cases told
   | refused h minted next added kept changed own asks e tried asked =>
     have added : Standing (withSockets n next) := standing.step (.addUdp _ _ next added)
     have set : Standing (withUdp (withSockets n next) kept) :=
@@ -76,13 +74,11 @@ private theorem taken_bind (standing : Standing n) (fromNew : MadeByNew options.
   obtain ⟨_, _, _, _, dev, _, _⟩ := id standing
   obtain ⟨_, converted, made⟩ := bind_udp (dev := dev) fromNew ran
   cases Library.ok_inj converted
-  split at made
-  · cases made.1
   obtain ⟨calls, made⟩ := made
   generalize stateOf left dev = last at calls made
   generalize told : (.Ok socket : SocketAnswer BoundSocket BindError) = answer at made
   cases made with
-  | full | refusedOptions | noPort | refused => cases told
+  | invalid | noPort | full | refused => cases told
   | taken h minted next added kept changed own asks _ asked =>
     have added : Standing (withSockets n next) := standing.step (.addUdp _ _ next added)
     have set : Standing (withUdp (withSockets n next) kept) :=

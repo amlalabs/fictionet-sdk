@@ -15,7 +15,8 @@ namespace NetAccept
 
 theorem native_refusals_meet : RefusalsMeet nativeOpens where
   listen := listen_freed
-  connect reached ran := have ⟨misfit, freed⟩ := connect_freed reached ran; ⟨misfit, freed, connect_full reached ran⟩
+  connect reached converted ran :=
+    have ⟨unasked, freed⟩ := connect_freed reached converted ran; ⟨unasked, freed, connect_full reached ran⟩
   bindUdp := bind_udp_gives_back
 
 theorem open_calls_are_the_stacks : OpenCallsAreTheStacks := ⟨native_runs_meet, native_opens_meet, native_refusals_meet⟩

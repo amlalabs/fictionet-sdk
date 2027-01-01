@@ -664,28 +664,23 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     ) -> Result<TcpStream, ConnectError> {
         let remote = remote.into();
         let local = local.into();
-        if !tcp_fits(&buffers) {
+        if !tcp_fits(&buffers) | matches!(options.get_hop_limit(), Some(0)) {
             return Err(ConnectError::InvalidOption);
         }
+        let Some(local) = local.for_stack() else {
+            return Err(ConnectError::Unaddressable);
+        };
         let Ok(h) = self.sockets.add_tcp(&buffers) else {
             return Err(ConnectError::Full);
         };
-        let set = self.sockets.tcp_mut().set_options(h, &options);
-        // The row is new: `InvalidState` is of the ends, not of the row.
-        let refused = match (set, local.for_stack()) {
-            (Err(_), _) => ConnectError::InvalidOption,
-            (Ok(()), None) => ConnectError::Unaddressable,
-            (Ok(()), Some(local)) => {
-                match self
-                    .sockets
-                    .tcp_mut()
-                    .connect(h, self.iface.core_mut(), remote, local)
-                {
-                    Ok(()) => return Ok(TcpStream { h }),
-                    Err(sockets::ConnectError::InvalidState) => ConnectError::InvalidState,
-                    Err(_) => ConnectError::Unaddressable,
-                }
-            }
+        // The row is new and the hop limit is not 0, so nothing refuses the options.
+        let _ = self.sockets.tcp_mut().set_options(h, &options);
+        let interface = self.iface.core_mut();
+        let refused = match self.sockets.tcp_mut().connect(h, interface, remote, local) {
+            Ok(()) => return Ok(TcpStream { h }),
+            // Of the ends, not of the row, which is new.
+            Err(sockets::ConnectError::InvalidState) => ConnectError::InvalidState,
+            Err(_) => ConnectError::Unaddressable,
         };
         let _ = self.sockets.remove_tcp(h);
         Err(refused)
@@ -739,24 +734,22 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
         options: UdpOptions,
     ) -> Result<UdpSocket, BindError> {
         let local = local.into();
-        if !queue_sizes(&buffers).fit() {
+        if !queue_sizes(&buffers).fit() | matches!(options.get_hop_limit(), Some(0)) {
             return Err(BindError::InvalidOption);
         }
+        let Some(local) = local.for_stack() else {
+            return Err(BindError::Unaddressable);
+        };
         let Ok(h) = self.sockets.add_udp(&buffers) else {
             return Err(BindError::Full);
         };
-        let set = self.sockets.udp_mut().set_options(h, &options);
-        let refused = match (set, local.for_stack()) {
-            (Err(_), _) => BindError::InvalidOption,
-            (Ok(()), None) => BindError::Unaddressable,
-            (Ok(()), Some(local)) => {
-                match self.iface.core().bind_udp(&mut self.sockets, h, local) {
-                    Ok(()) => return Ok(UdpSocket { h }),
-                    Err(sockets::BindError::InUse) => BindError::InUse,
-                    Err(sockets::BindError::NotLocal) => BindError::NotLocal,
-                    Err(_) => BindError::Unaddressable,
-                }
-            }
+        // The row is new and the hop limit is not 0, so nothing refuses the options.
+        let _ = self.sockets.udp_mut().set_options(h, &options);
+        let refused = match self.iface.core().bind_udp(&mut self.sockets, h, local) {
+            Ok(()) => return Ok(UdpSocket { h }),
+            Err(sockets::BindError::InUse) => BindError::InUse,
+            Err(sockets::BindError::NotLocal) => BindError::NotLocal,
+            Err(_) => BindError::Unaddressable,
         };
         let _ = self.sockets.remove_udp(h);
         Err(refused)

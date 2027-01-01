@@ -39,19 +39,18 @@ private theorem none_added {dev : D} {m} {buffers : UdpBuffers} {answer next} (r
     cases Library.ok_inj (swept.rowCount.symm.trans counted)
     exact absurd ((entries_length table).symm.trans none_) (Nat.ne_zero_of_lt inside)
 
-/-- So every bind there answers `Full`, and asks the heap for nothing. -/
+/-- So every bind there that asks for a row answers `Full`, and asks the heap for nothing. -/
 private theorem full_there {T : Type} {into : core.convert.Into T LocalEnd} {at_ : T} {buffers : UdpBuffers}
-    {options : UdpOptions} {answer} (reached : Reached n) (fromNew : MadeByNew options.ip_options)
-    (keeps : later.LATER = ok false)
+    {options : UdpOptions} {named : LocalEnd} {answer} (reached : Reached n)
+    (fromNew : MadeByNew options.ip_options) (keeps : later.LATER = ok false)
     (none_ : n.sockets.udp.entries.written.len.val = 0) (fit : StackAccept.UdpBuffersFit buffers)
+    (hops : options.hop_limit ≠ some 0#u8) (converted : into.into at_ = ok named) (port : named.port ≠ .Number 0#u16)
     (ran : nativeOpens.bindUdp (heapOf acquire driver grows) into n at_ buffers options = ok (answer, left)) :
     answer = .Err .Full ∧ left.sockets.udp.udp.rows.heap = n.sockets.udp.udp.rows.heap ∧
       left.sockets.udp.entries.written.len.val = 0 := by
   obtain ⟨dev, _, first, _⟩ := reached.live
-  obtain ⟨_, _, made⟩ := bind_udp (dev := dev) fromNew ran
-  split at made
-  · next misfit => exact absurd fit misfit
-  obtain ⟨calls, made⟩ := made
+  obtain ⟨_, again, calls, made⟩ := bind_udp (dev := dev) fromNew ran
+  cases Library.ok_inj (again.symm.trans converted)
   generalize after : NetCalls.stateOf left dev = last at calls made
   have same : last.sockets = left.sockets := by rw [← after]; rfl
   cases made with
@@ -59,7 +58,9 @@ private theorem full_there {T : Type} {into : core.convert.Into T LocalEnd} {at_
     obtain rfl : next = left.sockets := same
     obtain ⟨rows, heap⟩ := no_row keeps first added
     exact ⟨rfl, heap, (congrArg UScalar.val rows).trans none_⟩
-  | refusedOptions _ _ _ added | noPort _ _ _ added | refused _ _ _ added | taken _ _ _ added =>
+  | invalid why => exact (why.elim (absurd fit) hops).elim
+  | noPort asks => exact absurd (forStack_none.mp asks) port
+  | refused _ _ _ added | taken _ _ _ added =>
     cases none_added first keeps none_ added
 
 theorem full_without_request (right : NewNetworkMeets native.{1}) :
@@ -74,7 +75,7 @@ theorem full_without_request (right : NewNetworkMeets native.{1}) :
   obtain ⟨⟨_, left⟩, ran⟩ := bind_udp_returns (into := ⟨ok⟩) (at_ := { address := none, port := .Number 7#u16 })
     (buffers := defaultUdp) (options := StackAccept.newUdpOptions) (fun _ next => ⟨next, rfl⟩) new.reached (.inl rfl) rfl
   obtain ⟨rfl, heap, rows⟩ :=
-    full_there new.reached (.inl rfl) rfl new.udp (no_udp_good.taken.2.2.1 _ (List.mem_singleton_self _)) ran
+    full_there new.reached (.inl rfl) rfl new.udp (no_udp_good.taken.2.2.1 _ (List.mem_singleton_self _)) (by decide) rfl (by simp) ran
   exact ⟨n, left, new.reached, ran, congrArg (·.2) heap, rows⟩
 
 end NetAccept

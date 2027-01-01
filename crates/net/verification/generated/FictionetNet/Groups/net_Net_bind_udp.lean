@@ -15,6 +15,7 @@ public import FictionetStack.Groups.sockets_layout_UdpBuffers
 public import FictionetStack.Groups.sockets_layout_queue_sizes
 public import FictionetStack.Groups.sockets_udp_BindError
 public import FictionetStack.Groups.sockets_udp_UdpOptions
+public import FictionetStack.Groups.sockets_udp_UdpOptions_get_hop_limit
 public import FictionetNet.Groups.error_BindError
 public import FictionetNet.Groups.iface_InterfaceOf_impl_core
 public import FictionetNet.Groups.net_Net
@@ -93,76 +94,66 @@ def net.Net.bind_udp
   let local1 ← coreconvertIntoT4LocalEndpointInst.into «local»
   let qs ← fictionet_stack.sockets.layout.queue_sizes buffers
   let b ← fictionet_layer_udp.memory.QueueSizes.fit qs
-  if b
-  then
-    let (r, ss) ←
-      fictionet_stack.sockets.SocketSet.add_udp
-        fictionet_stacksocketsTcpMemoryInst fictionet_stacksocketsUdpMemoryInst
-        self.sockets buffers
-    match r with
-    | core.result.Result.Ok h =>
-      let (uc, udp_mut_back) ←
-        fictionet_stack.sockets.SocketSet.udp_mut
+  let o ← fictionet_stack.sockets.udp.UdpOptions.get_hop_limit options
+  let b1 ←
+    match o with
+    | none => ok false
+    | some i => match i with
+                | 0#uscalar => ok true
+                | _ => ok false
+  if (¬ b) || b1
+  then ok (core.result.Result.Err error.BindError.InvalidOption, self)
+  else
+    let o1 ← socket.LocalEndpoint.for_stack local1
+    match o1 with
+    | none => ok (core.result.Result.Err error.BindError.Unaddressable, self)
+    | some local2 =>
+      let (r, ss) ←
+        fictionet_stack.sockets.SocketSet.add_udp
           fictionet_stacksocketsTcpMemoryInst
-          fictionet_stacksocketsUdpMemoryInst ss
-      let (set, uc1) ←
-        fictionet_stack.sockets.calls.UdpCallsMutAUdpSockets.set_options
-          fictionet_stacksocketsUdpMemoryInst uc h options
-      let o ← socket.LocalEndpoint.for_stack local1
-      match set with
-      | core.result.Result.Ok _ =>
-        match o with
-        | none =>
-          let ss1 := udp_mut_back uc1
-          let (_, ss2) ←
+          fictionet_stacksocketsUdpMemoryInst self.sockets buffers
+      match r with
+      | core.result.Result.Ok h =>
+        let (uc, udp_mut_back) ←
+          fictionet_stack.sockets.SocketSet.udp_mut
+            fictionet_stacksocketsTcpMemoryInst
+            fictionet_stacksocketsUdpMemoryInst ss
+        let (_, uc1) ←
+          fictionet_stack.sockets.calls.UdpCallsMutAUdpSockets.set_options
+            fictionet_stacksocketsUdpMemoryInst uc h options
+        let io ←
+          iface.InterfaceOf.impl.core fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_ipmemoryMemoryInst self.iface
+        let ss1 := udp_mut_back uc1
+        let (r1, ss2) ←
+          fictionet_stack.iface.InterfaceOf.bind_udp
+            fictionet_layer_linkmemoryMemoryInst
+            fictionet_layer_ipmemoryMemoryInst
+            fictionet_stacksocketsTcpMemoryInst
+            fictionet_stacksocketsUdpMemoryInst io ss1 h local2
+        match r1 with
+        | core.result.Result.Ok _ =>
+          ok (core.result.Result.Ok { h }, { self with sockets := ss2 })
+        | core.result.Result.Err be =>
+          let refused ←
+            match be with
+            | fictionet_stack.sockets.udp.BindError.InvalidHandle =>
+              ok error.BindError.Unaddressable
+            | fictionet_stack.sockets.udp.BindError.InvalidState =>
+              ok error.BindError.Unaddressable
+            | fictionet_stack.sockets.udp.BindError.Unaddressable =>
+              ok error.BindError.Unaddressable
+            | fictionet_stack.sockets.udp.BindError.InUse =>
+              ok error.BindError.InUse
+            | fictionet_stack.sockets.udp.BindError.NotLocal =>
+              ok error.BindError.NotLocal
+          let (_, ss3) ←
             fictionet_stack.sockets.SocketSet.remove_udp
               fictionet_stacksocketsTcpMemoryInst
-              fictionet_stacksocketsUdpMemoryInst ss1 h
-          ok (core.result.Result.Err error.BindError.Unaddressable,
-            { self with sockets := ss2 })
-        | some local2 =>
-          let io ←
-            iface.InterfaceOf.impl.core fictionet_layer_linkmemoryMemoryInst
-              fictionet_layer_ipmemoryMemoryInst self.iface
-          let ss1 := udp_mut_back uc1
-          let (r1, ss2) ←
-            fictionet_stack.iface.InterfaceOf.bind_udp
-              fictionet_layer_linkmemoryMemoryInst
-              fictionet_layer_ipmemoryMemoryInst
-              fictionet_stacksocketsTcpMemoryInst
-              fictionet_stacksocketsUdpMemoryInst io ss1 h local2
-          match r1 with
-          | core.result.Result.Ok _ =>
-            ok (core.result.Result.Ok { h }, { self with sockets := ss2 })
-          | core.result.Result.Err be =>
-            let refused ←
-              match be with
-              | fictionet_stack.sockets.udp.BindError.InvalidHandle =>
-                ok error.BindError.Unaddressable
-              | fictionet_stack.sockets.udp.BindError.InvalidState =>
-                ok error.BindError.Unaddressable
-              | fictionet_stack.sockets.udp.BindError.Unaddressable =>
-                ok error.BindError.Unaddressable
-              | fictionet_stack.sockets.udp.BindError.InUse =>
-                ok error.BindError.InUse
-              | fictionet_stack.sockets.udp.BindError.NotLocal =>
-                ok error.BindError.NotLocal
-            let (_, ss3) ←
-              fictionet_stack.sockets.SocketSet.remove_udp
-                fictionet_stacksocketsTcpMemoryInst
-                fictionet_stacksocketsUdpMemoryInst ss2 h
-            ok (core.result.Result.Err refused, { self with sockets := ss3 })
+              fictionet_stacksocketsUdpMemoryInst ss2 h
+          ok (core.result.Result.Err refused, { self with sockets := ss3 })
       | core.result.Result.Err _ =>
-        let ss1 := udp_mut_back uc1
-        let (_, ss2) ←
-          fictionet_stack.sockets.SocketSet.remove_udp
-            fictionet_stacksocketsTcpMemoryInst
-            fictionet_stacksocketsUdpMemoryInst ss1 h
-        ok (core.result.Result.Err error.BindError.InvalidOption,
-          { self with sockets := ss2 })
-    | core.result.Result.Err _ =>
-      ok (core.result.Result.Err error.BindError.Full,
-        { self with sockets := ss })
-  else ok (core.result.Result.Err error.BindError.InvalidOption, self)
+        ok (core.result.Result.Err error.BindError.Full,
+          { self with sockets := ss })
 
 end fictionet_net

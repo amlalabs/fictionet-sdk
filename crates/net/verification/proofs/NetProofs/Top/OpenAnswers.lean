@@ -33,10 +33,7 @@ private theorem connect_answers {p : PublicProfile} {T S : Type} {toRemote : cor
     ∃ answer, nativeOpens.connect p toRemote toLocal n to_ from_ buffers options = ok answer := by
   obtain ⟨dev, live⟩ := reached.live
   rw [native_runs_meet.connect, converted, Std.bind_ok, convertedLocal, Std.bind_ok]
-  refine on_new_tcp_returns live fun made h minted same live => ?_
-  cases asks : forStack named with
-  | none => exact ⟨_, _, rfl, live⟩
-  | some given =>
+  refine on_new_tcp_returns live fun made given h asks minted same live => ?_
   obtain ⟨answer, tcp, core, run⟩ := live.returns
     (.connect h minted remote given) rfl
     (fun zero => by change PortsLeft made.iface.core.cx; rw [same]; exact ports ((forStack_port asks).2.1.mp zero))
@@ -70,25 +67,13 @@ theorem connect_draws_returns {p : PublicProfile} {T S : Type} {toRemote : core.
 /-- A port given as 0 is refused before the stack is asked. -/
 theorem connect_no_port {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     {toLocal : core.convert.Into S LocalEnd} {n : NetOf p} {to_ : T} {from_ : S} {remote : RemoteEnd} {named : LocalEnd}
-    {buffers : TcpBuffers} {options : TcpOptions} (reached : Reached n) (converted : toRemote.into to_ = ok remote)
+    {buffers : TcpBuffers} {options : TcpOptions} (converted : toRemote.into to_ = ok remote)
     (convertedLocal : toLocal.into from_ = ok named) (zero : named.port = .Number 0#u16) :
-    ∃ e left, nativeOpens.connect p toRemote toLocal n to_ from_ buffers options = ok (.Err e, left) ∧
-      (e = .Full ∨ e = .InvalidOption ∨ e = .Unaddressable) := by
-  obtain ⟨⟨answer, left⟩, ran⟩ := connect_returns (buffers := buffers) (options := options) reached converted convertedLocal
-    (by rw [zero]; nofun)
-  obtain ⟨dev, _⟩ := reached
-  obtain ⟨_, _, -, again, made⟩ := connect (dev := dev) ran
-  cases Library.ok_inj (again.symm.trans convertedLocal)
-  split at made
-  · cases made.1; exact ⟨_, _, ran, .inr (.inl rfl)⟩
-  obtain ⟨calls, made⟩ := made
-  have nothing := forStack_none.mpr zero
-  rw [ran]
-  generalize stateOf left dev = last at calls made
-  cases made with
-  | full => exact ⟨_, _, rfl, .inl rfl⟩
-  | refusedOptions => exact ⟨_, _, rfl, .inr (.inl rfl)⟩
-  | noPort => exact ⟨_, _, rfl, .inr (.inr rfl)⟩
-  | refused _ _ _ _ _ _ _ asks | taken _ _ _ _ _ _ _ asks => cases nothing.symm.trans asks
+    ∃ e, nativeOpens.connect p toRemote toLocal n to_ from_ buffers options = ok (.Err e, n) ∧
+      (e = .InvalidOption ∨ e = .Unaddressable) := by
+  rw [native_runs_meet.connect, converted, Std.bind_ok, convertedLocal, Std.bind_ok, onNewTcp, forStack_none.mpr zero]
+  split
+  · exact ⟨_, rfl, .inl rfl⟩
+  · exact ⟨_, rfl, .inr rfl⟩
 
 end NetAccept

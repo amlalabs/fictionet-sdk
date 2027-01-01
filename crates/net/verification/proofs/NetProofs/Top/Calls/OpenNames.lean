@@ -25,8 +25,6 @@ theorem connect_names {p : PublicProfile} {T S : Type}
     (ran : fictionet_net.net.Net.connect p.tcp p.udp p.link.mem p.ip.mem intoRemote into n remote «local» buffers options = ok (.Ok stream, n')) :
     TcpOpened n.sockets.tcp n'.sockets.tcp stream.h := by
   obtain ⟨_, _, -, -, made⟩ := connect (dev := dev) ran
-  split at made
-  · cases made.1
   obtain ⟨calls, made⟩ := made
   generalize after : stateOf n' dev = last at calls made
   generalize took : (core.result.Result.Ok stream : core.result.Result _ _) = answer at made

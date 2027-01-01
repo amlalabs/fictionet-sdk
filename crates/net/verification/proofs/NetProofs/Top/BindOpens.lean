@@ -81,23 +81,21 @@ private theorem _root_.NetCalls.BindUdpCalls.picks {named : LocalEnd} {options :
 private theorem _root_.NetCalls.BindUdpCalls.bound {named : LocalEnd} {options : UdpOptions}
     {fromNew : MadeByNew options.ip_options} {before last : p.State}
     {calls : PublicTrace p before last} {socket : BoundSocket} (reached : PublicReached p before m)
-    (made : BindUdpCalls named buffers options fromNew before calls (.Ok socket)) : options.hop_limit ≠ some 0#u8 ∧
-      ∃ s, sockets.udp_calls.UdpSockets.status p.udp last.sockets.udp socket.h = ok (.Ok s) ∧ s.is_open = true ∧
+    (made : BindUdpCalls named buffers options fromNew before calls (.Ok socket)) :
+      ¬ ¬ StackAccept.UdpBuffersFit buffers ∧ options.hop_limit ≠ some 0#u8 ∧ ∃ s, sockets.udp_calls.UdpSockets.status p.udp last.sockets.udp socket.h = ok (.Ok s) ∧ s.is_open = true ∧
         s.endpoint.port ≠ 0#u16 ∧ (∀ port, named.port = .Number port → s.endpoint.port = port) ∧
         s.endpoint.address = named.address := by
   have found := (made.names reached).2.1.found
   cases made with
-  | taken h minted next added kept changed given asks last asked =>
+  | taken h minted next added kept changed given asks last asked valid =>
     obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp buffers _ next added) reached
     obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options fromNew _ kept changed) r2
     obtain ⟨_, _, _, r4⟩ := public_call_steps (.bindUdp h minted _ _ last asked) r3
     obtain ⟨_, _, _, _, bind, rfl⟩ := public_bind_of_run asked
     obtain ⟨status, told, isOpen, nonzero, port, address⟩ := udp_bind_status r4 bind found
     obtain ⟨where_, any, number⟩ := forStack_port asks
-    refine ⟨?_, status, told, isOpen, nonzero,
+    exact ⟨fun misfit => valid (.inl misfit), fun zero => valid (.inr zero), status, told, isOpen, nonzero,
       fun q same => (port (by rw [Ne, any, same]; nofun)).trans (number q same), address.trans where_⟩
-    cases (udp_set_options_of_run p.storage.udpEntries (StackEffect.udp_view_set_options _ ▸ changed)).1
-    assumption
 
 theorem bind_udp_binds {T : Type} {into : core.convert.Into T LocalEnd} {at_ : T} {options : UdpOptions}
     {named : LocalEnd} {socket : BoundSocket} (reached : Reached n)
@@ -110,15 +108,11 @@ theorem bind_udp_binds {T : Type} {into : core.convert.Into T LocalEnd} {at_ : T
         (s.endpoint.address = named.address ∨
           s.endpoint.address = none ∧ ∃ a, named.address = some a ∧ Unspecified a) := by
   obtain ⟨dev, m, first, _⟩ := reached.live
-  obtain ⟨_, again, made⟩ := bind_udp (dev := dev) fromNew ran
+  obtain ⟨_, again, _, made⟩ := bind_udp (dev := dev) fromNew ran
   cases Library.ok_inj (again.symm.trans converted)
-  split at made
-  · cases made.1
-  next fit =>
-  obtain ⟨_, made⟩ := made
   obtain ⟨⟨_, _, _, _, turned⟩, names, reads⟩ := made.names first
   obtain ⟨sizes, has, asked⟩ := made.sized first
-  obtain ⟨hops, status, told, isOpen, nonzero, port, address⟩ := made.bound first
+  obtain ⟨fit, hops, status, told, isOpen, nonzero, port, address⟩ := made.bound first
   exact ⟨hops, not_not.mp fit, no_udp first names.tag turned.read turned.was turned.unnamed, made.picks first,
     ⟨sizes, ⟨_, U32.cast_Usize_val_eq _, has⟩, asked⟩, reads, status, told, isOpen, nonzero, port, .inl address⟩
 

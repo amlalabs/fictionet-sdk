@@ -90,22 +90,18 @@ theorem no_row (keeps : later.LATER = ok false) {buffers : UdpBuffers} {dev : D}
 
 theorem bind_udp_grows : BindGrows nativeOpens := by
   intro A G D T acquire driver later grows into n left at_ buffers options reached fromNew ran
-  have room := (bind_udp_gives_back reached fromNew ran).2.2 rfl
   obtain ⟨dev, _, first, _⟩ := reached.live
-  obtain ⟨_, _, made⟩ := bind_udp (dev := dev) fromNew ran
-  split at made
-  · cases made.1
-  next fit =>
-  obtain ⟨calls, made⟩ := made
+  obtain ⟨_, converted, calls, made⟩ := bind_udp (dev := dev) fromNew ran
+  have room := (bind_udp_gives_back reached fromNew converted ran).2.2 rfl
   generalize after : stateOf left dev = last at calls made
   have same : last.sockets = left.sockets := by rw [← after]; rfl
   generalize full : (.Err .Full : SocketAnswer BoundSocket BindError) = answer at made
   cases made with
-  | full next added =>
+  | full next added _ _ valid =>
     obtain rfl : next = left.sockets := same
-    exact ⟨fun gives _ counts => no_place gives counts first (not_not.mp fit) added,
+    exact ⟨fun gives _ counts => no_place gives counts first (not_not.mp fun misfit => valid (.inl misfit)) added,
       fun keeps => ⟨room, (no_row keeps first added).1⟩⟩
-  | refusedOptions | noPort | taken => cases full
+  | invalid | noPort | taken => cases full
   | refused _ _ _ _ _ _ _ _ why => cases why <;> cases full
 
 theorem queues_go_back : QueuesGoBack := by

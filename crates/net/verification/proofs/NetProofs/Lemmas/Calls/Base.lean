@@ -33,6 +33,10 @@ abbrev NetOf (p : PublicProfile) : Type :=
 def stateOf {p : PublicProfile} (n : NetOf p) (dev : p.D) : p.State :=
   { ifaceState := n.iface.core, dev := dev, sockets := n.sockets }
 
+/-- The stack's state shows the whole network. -/
+theorem stateOf_inj {p : PublicProfile} {n left : NetOf p} {dev : p.D} (same : stateOf left dev = stateOf n dev) : left = n := by
+  obtain ⟨⟨_⟩, _⟩ := n; obtain ⟨⟨_⟩, _⟩ := left; cases same; rfl
+
 /-- One public call is a trace. -/
 abbrev one {p : PublicProfile} {before after : p.State} (call : PublicCall p before after) :
     PublicTrace p before after :=

@@ -5,9 +5,8 @@ import StackProofs.Top.Glue.PollPublicUdpSizesStay
 
 /-! # The row of a `net.bind_udp`
 
-Taken, the call answers the handle of a row that was not in use and that it names. Refused by
-anything but `Full`, it took a row first: that row is free again when the call answers. Refused, it changes no other
-socket. -/
+Taken, the call answers the handle of a row that was not in use and that it names. Refused by the stack's bind, it took a
+row first: that row is free again when the call answers. Refused, it changes no other socket. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetAccept
@@ -73,13 +72,13 @@ theorem BindUdpCalls.sized {socket : BoundSocket} (reached : PublicReached p bef
     obtain ⟨_, now, same_⟩ := steady.sizes laws there
     exact same_.queue_sizes there now read
 
-/-- What a refused `net.bind_udp` leaves: UDP's table alone may differ, and in it every socket stays. If the answer was not
-`Full`, a row that was not in use is free, its generation one higher. -/
-structure BindUdpLeaves (before last : p.State) (e : BindError) : Prop where
+/-- What a refused `net.bind_udp` leaves: UDP's table alone may differ, and in it every socket stays. If it asked for a row and
+the answer was not `Full`, a row that was not in use is free, its generation one higher. -/
+structure BindUdpLeaves (named : LocalEnd) (before last : p.State) (e : BindError) : Prop where
   iface : last.ifaceState = before.ifaceState
   onlyUdp : last.sockets = { before.sockets with udp := last.sockets.udp }
   beside : ∀ i, UdpSocketAt before.sockets.udp i → UdpSocketStays before.sockets.udp last.sockets.udp i
-  freed : e ≠ .Full → ∃ h entries final old new,
+  freed : e ≠ .Full → e ≠ .InvalidOption → forStack named ≠ none → ∃ h entries final old new,
     UdpRowTurned .Free before.sockets.udp last.sockets.udp h entries final old new
 
 /-- The row that was tried is given back. -/
@@ -88,25 +87,20 @@ private theorem gives_back {tried : p.State} {left : p.Sockets} {h : sockets.Udp
     (onlyUdp : tried.sockets = { before.sockets with udp := tried.sockets.udp }) {m' : PublicModel p}
     (reached : PublicReached p tried m') (held : UdpRowHeld before.sockets.udp tried.sockets.udp h entries final old new)
     (minted : h.tag ≠ 0#u64) (remove : sockets.SocketSet.remove_udp p.tcp p.udp tried.sockets h = ok (answer, left)) :
-    BindUdpLeaves before { tried with sockets := left } e :=
+    BindUdpLeaves named before { tried with sockets := left } e :=
   have ⟨⟨final, new, freed⟩, beside⟩ := held.removed (udp_table_of reached) minted remove
-  { iface := core, beside, freed := fun _ => ⟨h, entries, final, old, new, freed⟩
+  { iface := core, beside, freed := fun _ _ _ => ⟨h, entries, final, old, new, freed⟩
     onlyUdp := (socketSet_remove_udp_closes remove).2.trans (by rw [onlyUdp]) }
 
 theorem BindUdpCalls.leaves {e : BindError} (reached : PublicReached p before m)
-    (made : BindUdpCalls named buffers options fromNew before calls (.Err e)) : BindUdpLeaves before last e := by
+    (made : BindUdpCalls named buffers options fromNew before calls (.Err e)) : BindUdpLeaves named before last e := by
   have only_ {next : p.Sockets} {answer} (added : sockets.SocketSet.add_udp p.tcp p.udp before.sockets buffers = ok (answer, next)) :=
     (socketSet_add_udp_native_exact p.storage.udpLayer p.storage.udpEntries p.storage.udpMemory (udp_table_of reached) added).2.2
   cases made with
+  | invalid => exact ⟨rfl, rfl, fun _ _ => .refl _ _, fun _ other => absurd rfl other⟩
+  | noPort asks => exact ⟨rfl, rfl, fun _ _ => .refl _ _, fun _ _ some_ => absurd asks some_⟩
   | full next added =>
     exact ⟨rfl, only_ added, fun _ at_ => (udp_add_beside (udp_table_of reached) added at_).1, fun other => absurd rfl other⟩
-  | refusedOptions h minted next added e kept changed removed last remove
-  | noPort h minted next added kept changed asks removed last remove =>
-    obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp buffers (.Ok h) next added) reached
-    obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options fromNew _ kept changed) r2
-    obtain ⟨_, _, _, _, held⟩ := udp_row_held (udp_table_of reached) added
-    obtain ⟨_, _, held, -⟩ := held.set_options (StackEffect.udp_view_set_options _ ▸ changed)
-    exact gives_back rfl (by rw [only_ added]) r3 held minted remove
   | refused h minted next added kept changed _ _ e tried asked removed last remove =>
     obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp buffers (.Ok h) next added) reached
     obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options fromNew _ kept changed) r2

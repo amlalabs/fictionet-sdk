@@ -68,18 +68,22 @@ private theorem tcp_given_back {S E : Type} {opened : Result (SocketAnswer S E �
     rfl
 
 /-- What opens the new TCP socket returns on every live network, and leaves one: then the whole does. -/
-theorem on_new_tcp_returns {S E : Type} {full noOption : E} {buffers : TcpBuffers} {options : TcpOptions}
-    {opening : NetOf p → sockets.TcpHandle → Result (SocketAnswer S E × NetOf p)} (live : Live (stateOf n dev))
-    (opens : ∀ (made : NetOf p) (h : sockets.TcpHandle), h.tag ≠ 0#u64 →
+theorem on_new_tcp_returns {S E : Type} {full noOption noPort : E} {named : LocalEnd} {buffers : TcpBuffers} {options : TcpOptions}
+    {opening : NetOf p → ListenEnd → sockets.TcpHandle → Result (SocketAnswer S E × NetOf p)} (live : Live (stateOf n dev))
+    (opens : ∀ (made : NetOf p) (own : ListenEnd) (h : sockets.TcpHandle), forStack named = some own → h.tag ≠ 0#u64 →
       made.iface = n.iface → Live (stateOf made dev) →
-        ∃ answer left, opening made h = ok (answer, left) ∧ Live (stateOf left dev)) :
-    ∃ answer, onNewTcp full noOption n buffers options opening = ok answer := by
+        ∃ answer left, opening made own h = ok (answer, left) ∧ Live (stateOf left dev)) :
+    ∃ answer, onNewTcp full noOption noPort n named buffers options opening = ok answer := by
   obtain ⟨added, next, add⟩ := live.returns (.addTcp buffers) rfl trivial
   have made : Live (stateOf (withSockets n next) dev) := live.step (.addTcp buffers added next add)
   have add : sockets.SocketSet.add_tcp p.tcp p.udp n.sockets buffers = ok (added, next) := add
   unfold onNewTcp
   split
   · exact ⟨_, rfl⟩
+  cases asks : forStack named with
+  | none => exact ⟨_, rfl⟩
+  | some own =>
+  dsimp only
   rw [add, Std.bind_ok, Std.uncurry_apply_pair]
   cases added with
   | Err e => exact ⟨_, rfl⟩
@@ -92,10 +96,7 @@ theorem on_new_tcp_returns {S E : Type} {full noOption : E} {buffers : TcpBuffer
       StackEffect.tcp_view_set_options p.tcp ▸ change
     dsimp only
     rw [change, Std.bind_ok, Std.uncurry_apply_pair]
-    refine tcp_given_back (dev := dev) minted ?_
-    cases set with
-    | Err e => exact ⟨_, _, rfl, changed⟩
-    | Ok _ => exact opens _ h minted rfl changed
+    exact tcp_given_back (dev := dev) minted (opens _ own h asks minted rfl changed)
 
 /-- The same for UDP: an open that returned and left a live network, then gives the row back when it was refused, returns. -/
 private theorem udp_given_back {S E : Type} {opened : Result (SocketAnswer S E × NetOf p)} {h : sockets.UdpHandle}
@@ -120,18 +121,22 @@ private theorem udp_given_back {S E : Type} {opened : Result (SocketAnswer S E �
     rfl
 
 /-- The same for UDP. -/
-theorem on_new_udp_returns {S E : Type} {full noOption : E} {buffers : UdpBuffers} {options : UdpOptions}
-    {opening : NetOf p → sockets.UdpHandle → Result (SocketAnswer S E × NetOf p)}
+theorem on_new_udp_returns {S E : Type} {full noOption noPort : E} {named : LocalEnd} {buffers : UdpBuffers} {options : UdpOptions}
+    {opening : NetOf p → ListenEnd → sockets.UdpHandle → Result (SocketAnswer S E × NetOf p)}
     (fromNew : MadeByNew options.ip_options) (live : Live (stateOf n dev))
-    (opens : ∀ (made : NetOf p) (h : sockets.UdpHandle), h.tag ≠ 0#u64 →
-      Live (stateOf made dev) → ∃ answer left, opening made h = ok (answer, left) ∧ Live (stateOf left dev)) :
-    ∃ answer, onNewUdp full noOption n buffers options opening = ok answer := by
+    (opens : ∀ (made : NetOf p) (own : ListenEnd) (h : sockets.UdpHandle), h.tag ≠ 0#u64 →
+      Live (stateOf made dev) → ∃ answer left, opening made own h = ok (answer, left) ∧ Live (stateOf left dev)) :
+    ∃ answer, onNewUdp full noOption noPort n named buffers options opening = ok answer := by
   obtain ⟨added, next, add⟩ := live.returns (.addUdp buffers) rfl trivial
   have made : Live (stateOf (withSockets n next) dev) := live.step (.addUdp buffers added next add)
   have add : sockets.SocketSet.add_udp p.tcp p.udp n.sockets buffers = ok (added, next) := add
   unfold onNewUdp
   split
   · exact ⟨_, rfl⟩
+  cases forStack named with
+  | none => exact ⟨_, rfl⟩
+  | some own =>
+  dsimp only
   rw [add, Std.bind_ok, Std.uncurry_apply_pair]
   cases added with
   | Err e => exact ⟨_, rfl⟩
@@ -145,9 +150,6 @@ theorem on_new_udp_returns {S E : Type} {full noOption : E} {buffers : UdpBuffer
       StackEffect.udp_view_set_options p.udp ▸ change
     dsimp only
     rw [change, Std.bind_ok, Std.uncurry_apply_pair]
-    refine udp_given_back (dev := dev) minted ?_
-    cases set with
-    | Err e => exact ⟨_, _, rfl, changed⟩
-    | Ok _ => exact opens _ h minted changed
+    exact udp_given_back (dev := dev) minted (opens _ own h minted changed)
 
 end NetAccept

@@ -78,9 +78,6 @@ theorem connect_connects {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
   obtain ⟨_, _, is, isLocal, made⟩ := connect (dev := dev) ran
   cases Library.ok_inj (is.symm.trans converted)
   cases Library.ok_inj (isLocal.symm.trans convertedLocal)
-  split at made
-  · cases made.1
-  next fits =>
   obtain ⟨calls, made⟩ := made
   have found := opened.names.found
   generalize after : stateOf left dev = last at calls made
@@ -89,7 +86,7 @@ theorem connect_connects {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
   unfold TcpIs TcpReads
   rw [sockets_eq] at found ⊢
   cases made with
-  | taken h minted next added set changed own asks last nextIface connect =>
+  | taken h minted next added set changed own asks last nextIface connect valid =>
     cases took
     obtain ⟨_, _, _, r1⟩ := public_call_steps (.addTcp buffers _ next added) first
     obtain ⟨_, _, _, r2⟩ := public_call_steps (.setTcpOptions h minted options _ set changed) r1
@@ -117,7 +114,7 @@ theorem connect_connects {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     obtain ⟨remotePort, good, way⟩ := StackEffect.active_ends_passed ends
     obtain ⟨chosen, -, isDrawn⟩ := active_ends_chosen ends
     obtain ⟨address, any, number⟩ := forStack_port asks
-    refine ⟨remotePort, StackEffect.tcp_set_options_hops changed, fits, peer_of_good good, fresh, picked,
+    refine ⟨remotePort, fun zero => valid (.inr zero), fun misfit => valid (.inl misfit), peer_of_good good, fresh, picked,
       has.kept ?_, reads, status, told, state, there, _, here,
       fun still => way_of_reaches r2 (routed_applied (dev := dev) still).clear rfl good way, nonzero, fun asked same => ?_, fun a same => ?_⟩
     · rw [handleRow_val] at second third

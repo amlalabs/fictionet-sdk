@@ -79,13 +79,14 @@ theorem misdirects_refuted : ∃ i, ¬ OpensMeet (misdirects i) := by
   obtain ⟨i, sock, named, read, waits⟩ := a_row_may_go start e
   refine ⟨i, fun meets => ?_⟩
   have reached : Reached (queuedNet e) := ⟨_, _, ⟨start⟩, ⟨e.setUp (one (sending e))⟩⟩
-  obtain ⟨_, _, ran, _⟩ := meets.bindNoPort (into := ⟨ok⟩) (at_ := { address := none, port := .Number 0#u16 })
-    (buffers := ⟨4#usize, 1500#usize⟩) (options := ⟨none, .Want, .NONE⟩) reached (.inl rfl) rfl rfl
-  have tried := meets.bindLeaves reached (.inl rfl) ran
+  obtain ⟨⟨answer, _⟩, ran⟩ := meets.bindReturns (into := ⟨ok⟩) (at_ := { address := none, port := .Number 0#u16 })
+    (buffers := ⟨4#usize, 1500#usize⟩) (options := ⟨none, .Want, .NONE⟩) (fun _ next => ⟨next, rfl⟩) reached (.inl rfl) rfl
+  have tried := fun e (is : answer = .Err e) => meets.bindLeaves (e := e) reached (.inl rfl) (is ▸ ran)
   obtain ⟨_, is, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj is
   obtain ⟨_, sent, ran⟩ := Library.bind_ok_inv ran
-  cases (Library.ok_pair_inj ran).2
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ran
+  replace tried := tried _ rfl
   have laws := Lo.storage.udpLayer
   obtain ⟨⟨row, back⟩, lent, sent⟩ := Library.bind_ok_inv sent
   obtain ⟨_, _, there, again⟩ := laws.rows.1 e.queued.udp.rows i
@@ -110,7 +111,9 @@ theorem misdirects_refuted : ∃ i, ¬ OpensMeet (misdirects i) := by
   -- The first datagram that waits stands at the start of the queue.
   have at_ : metas.val[sock.tx.start.val]? = some first := by
     unfold Slice.index_usize at at_
-    split at at_ <;> simp_all
+    split at at_
+    · simp at at_
+    · next found => exact found.trans (congrArg some (Library.ok_inj at_))
   have inside := (List.getElem?_eq_some_iff.mp at_).1
   obtain ⟨_, ran, rfl⟩ := Library.ok_of_spec (Slice.update_spec metas sock.tx.start
     { first with port := if first.port = 1#u16 then 2#u16 else 1#u16 } inside)
