@@ -40,6 +40,7 @@ import StackProofs.Acceptance.WrongForgetful
 import StackProofs.Acceptance.WrongAsksOnce
 import StackProofs.Acceptance.WrongSource
 import StackProofs.Acceptance.WrongSynLeft
+import StackProofs.Acceptance.WrongArpLeft
 import StackProofs.Acceptance.WrongLifetime
 import StackProofs.Acceptance.WrongListen
 import StackProofs.Acceptance.WrongListenerEnds.Refused
@@ -198,6 +199,8 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.stopsAt_refuted
   StackAccept.wrongSource_refuted
   StackAccept.leavesSyn_refuted
+  StackAccept.LeavesArp.stands
+  StackAccept.LeavesArp.refuted
   StackAccept.oneSyn_refuted
   StackAccept.lateForEver_refuted
   StackAccept.asksTooMuch_refuted
