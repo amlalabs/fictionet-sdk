@@ -88,7 +88,7 @@ theorem iface_new_config_gen_marked {D : Type} {driver : device.Device D}
     {s : ifaceOn! lm im}
     (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     StackConfigGenMarked s.stack.config_gen := by
-  obtain ⟨_, _, _, _, _, _, configured, one, -, stack⟩ := iface_new_configured hNew
+  obtain ⟨_, _, _, _, _, _, configured, one, -, -, stack⟩ := iface_new_configured hNew
   have first : StackConfigGenMarked 1#u64 := by
     refine ⟨by decide, ?_⟩
     unfold facade.has_aux_flag

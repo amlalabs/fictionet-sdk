@@ -50,9 +50,6 @@ theorem deliver_frame_eth_eq {U : Type} (upper : Upper U) (s : stackOn! lm im) (
   swap
   · rfl
   rename_i here
-  let next := LinkEffect.advancedLink s.link s.last_now
-  have advance : Link.advance lm.mem s.link s.last_now = ok next :=
-    LinkEffect.advance_eq _ _ _
   simp only [Bool.and_eq_true, decide_eq_true_eq] at here
   obtain ⟨⟨⟨kind, unicast⟩, first⟩, last⟩ := here
   obtain ⟨own, ipv4⟩ := OctetReads.own_ipv4_octets kind first last
@@ -62,7 +59,7 @@ theorem deliver_frame_eth_eq {U : Type} (upper : Upper U) (s : stackOn! lm im) (
         have hHeader : HEADER.val = 14 := by simp [HEADER]
         rw [hHeader]
         omega))
-  have linkRun := LinkLayerTop.arrive_own_ipv4 medium fits length (by simpa [ENVELOPE] using envelope) own unicast ipv4
+  obtain ⟨_, advance, linkRun⟩ := LinkLayerTop.arrive_own_ipv4 medium receiveLimit fits length (by simpa [ENVELOPE] using envelope) own unicast ipv4
     slice s.last_now
   change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     _ _ _ _ = _ at linkRun

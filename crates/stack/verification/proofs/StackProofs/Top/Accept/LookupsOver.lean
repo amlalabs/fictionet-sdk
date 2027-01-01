@@ -247,7 +247,7 @@ theorem _root_.StackGlue.Poll.PublicCall.keeps_lookups_over {m : PublicModel p} 
 
 /-- So does a new net. -/
 theorem lookups_over_start (start : PublicNetStart p before) : before.ifaceState.stack.lookups = .Last := by
-  obtain ⟨_, _, _, _, _, _, ran, -, last, stack⟩ := iface_new_configured start.ifaceNew
+  obtain ⟨_, _, _, _, _, _, ran, -, last, -, stack⟩ := iface_new_configured start.ifaceNew
   rw [start.iface]
   exact (congrArg Stack.lookups stack).trans ((configured ran).trans last)
 

@@ -163,7 +163,7 @@ theorem etherFrameCalls_eq (s : stackOn! lm im) (u : U) (frame : Slice U8) (medi
         ({ start := HEADER } : core.ops.range.RangeFrom Usize) frame (by
           have header : HEADER.val = 14 := by simp [HEADER]
           rw [header]; omega))
-    have arrives := LinkLayerTop.arrive_own_ipv4 medium fits long (by simpa [ENVELOPE] using envelope) own unicast ipv4 slice
+    obtain ⟨_, -, arrives⟩ := LinkLayerTop.arrive_own_ipv4 medium (LinkLayerTop.receive_limit_eq _ _) fits long (by simpa [ENVELOPE] using envelope) own unicast ipv4 slice
       s.last_now
     change core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8) frame
       { start := HEADER } = _ at slice

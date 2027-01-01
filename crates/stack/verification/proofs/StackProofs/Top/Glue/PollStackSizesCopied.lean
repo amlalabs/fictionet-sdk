@@ -1,3 +1,4 @@
+import LinkLayer.Top.StationKept
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollStackConstructorConfigured
 
@@ -72,9 +73,10 @@ theorem iface_new_sizes {D : Type} {driver : device.Device D} {address : Option 
     (made : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev'))
     (ip : s.stack.ip.host.config.mtu.val = mtu) (link : s.stack.link.device_mtu.val = mtu) :
     PayloadsAt mtu s.stack.sizes := by
-  obtain ⟨_, _, _, _, _, _, configured, -, -, stack⟩ := iface_new_configured made
-  rw [stack] at ip link ⊢
-  have sizes := stack_configure_taken_sizes configured ip link
+  obtain ⟨_, _, _, _, _, _, configured, -, -, moved, stack⟩ := iface_new_configured made
+  rw [stack] at ip ⊢
+  have sizes := stack_configure_taken_sizes configured ip
+    ((congrArg (·.val) (LinkLayerTop.StationLater.advance moved).device_mtu).symm.trans link)
   exact sizes
 
 #print axioms stack_copied_sizes

@@ -40,8 +40,9 @@ theorem iface_new_configured {D : Type} {driver : device.Device D} {address : Op
     ∃ (before out : stackOn! lm im) (addrs4 : Std.Array Cidr4 8#usize) (addrs6 : Std.Array Cidr6 8#usize) (loopback : Bool)
       (start : U64),
       Stack.configure lm.mem im.mem before addrs4 0#usize addrs6 0#usize given.Routing.NONE = ok (true, out) ∧
-      before.config_gen = 1#u64 ∧ before.lookups = .Last ∧ s.stack = { out with
-        last_now := start, link := LinkEffect.advancedLink out.link start, ip := IpLayerBuild.withLoopback out.ip loopback } := by
+      before.config_gen = 1#u64 ∧ before.lookups = .Last ∧
+      fictionet_layer_link.Link.advance lm.mem out.link start = ok s.stack.link ∧ s.stack = { out with
+        last_now := start, link := s.stack.link, ip := IpLayerBuild.withLoopback out.ip loopback } := by
   obtain ⟨_, _, _, _, _, _, stack, _, _, _, _, _, _, new, loop, _, rfl, _⟩ :=
     StackEffect.iface_new_some_iff.mp made
   rw [StackEffect.set_loopback_eq] at loop
@@ -61,10 +62,9 @@ theorem iface_new_configured {D : Type} {driver : device.Device D} {address : Op
     | some _ =>
       obtain ⟨⟨_, _⟩, configure, new⟩ := Library.bind_ok_inv new
       obtain ⟨_, advanced, new⟩ := Library.bind_ok_inv new
-      cases Library.ok_inj ((LinkEffect.advance_eq _ _ _).symm.trans advanced)
       cases Option.some.inj (Library.ok_inj new)
       obtain rfl := stack_configure_empty_taken configure
-      exact ⟨_, _, _, _, _, _, configure, rfl, rfl, rfl⟩
+      exact ⟨_, _, _, _, _, _, configure, rfl, rfl, advanced, rfl⟩
 
 #print axioms iface_new_configured
 

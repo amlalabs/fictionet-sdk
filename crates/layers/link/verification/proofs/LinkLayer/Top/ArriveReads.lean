@@ -1,6 +1,7 @@
 import LinkLayer.Effect.ArriveIp
 import LinkLayer.Effect.Medium
 import LinkLayer.Lemmas.Eth.ArriveDecode
+import LinkLayer.Top.ReceiveLimit
 
 /-! # What `arrive` answers to a frame that needs no decoding
 
@@ -46,12 +47,16 @@ theorem arrive_empty (ethernet : s.medium = .Ethernet) (now : U64) :
   · simp [MIN_FRAME]
   · unfold Link.arrive_short complete_short; simp [HEADER]
 
-theorem arrive_own_ipv4 (ethernet : s.medium = .Ethernet) (fits : frame.length ≤ s.receive_limit.val)
+theorem arrive_own_ipv4 (ethernet : s.medium = .Ethernet) {limit : Usize}
+    (reads : Link.impl.receive_limit lm.mem s = ok limit) (fits : frame.length ≤ limit.val)
     (long : 60 ≤ frame.length) (ordinary : frame.length ≤ 1996) (own : ∀ i < 6, frame.val[i]! = s.address.val[i]!)
     (unicast : frame.val[0]! &&& 1#u8 = 0#u8) (ipv4 : frame.val[12]! = 8#u8 ∧ frame.val[13]! = 0#u8) {packet : Slice U8}
     (inside : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8) frame { start := HEADER } =
       ok packet) (now : U64) :
-    lm.takes.arrive s now { bytes := frame } = ok (.Up (.Packet (.Ipv4 packet .Unicast)), advancedLink s now) := by
+    ∃ moved, Link.advance lm.mem s now = ok moved ∧
+      lm.takes.arrive s now { bytes := frame } = ok (.Up (.Packet (.Ipv4 packet .Unicast)), moved) := by
+  cases Library.ok_inj ((receive_limit_eq lm.mem s).symm.trans reads)
+  refine ⟨_, advance_eq lm.mem s now, ?_⟩
   refine (arrive_effect lm.mem s now _ _).mpr (.fast4 (Machines.call_time_eq now) ethernet (at_call ethernet now)
     (not_lt_of_ge fits) ?_ inside)
   rw [unicast4_here_spec, ok.injEq, decide_eq_true_eq]
