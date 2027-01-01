@@ -1,4 +1,5 @@
 import KdfProofs.Top.Obligations
+import KdfProofs.Lemmas.Hash
 import Entropy
 
 /-! # SHA-1, over the translation
@@ -20,14 +21,11 @@ open fictionet_core
 namespace CryptoProofs
 
 open CryptoSpec
+open CryptoProofs.Hash
 open EntropyProofs (uint32Of uint32Of_wrapping_add uint32Of_xor uint32Of_rotate_left
   uint32Of_eq_ofNat index_ok update_ok)
 
 /-! ## Words -/
-
-theorem uint32Of_and (x y : U32) : uint32Of (x &&& y) = uint32Of x &&& uint32Of y := rfl
-theorem uint32Of_or (x y : U32) : uint32Of (x ||| y) = uint32Of x ||| uint32Of y := rfl
-theorem uint32Of_not (x : U32) : uint32Of (~~~ x) = ~~~ uint32Of x := rfl
 
 theorem uint32Of_const (n : Nat) (h : n < 2 ^ 32) :
     uint32Of (UScalar.ofNatCore n (by simpa using h) : U32) = UInt32.ofNat n := by
@@ -93,38 +91,6 @@ theorem schedPart_succ (block : Wire.Bytes) (n : Nat) :
         (schedPart block n).getD (n + 2) 0 ^^^ (schedPart block n).getD n 0) 1] := by
   simp [schedPart, List.range_succ, List.foldl_append]
 
-/-- A word of a block, from its four octets. -/
-theorem word_val (b0 b1 b2 b3 : U8) :
-    (b0.val * 16777216 + b1.val * 65536 + b2.val * 256 + b3.val) < 2 ^ 32 ∧
-      UInt32.ofNat (b0.val * 16777216 + b1.val * 65536 + b2.val * 256 + b3.val) =
-        word32 [b0, b1, b2, b3] := by
-  have h0 := Wire.val_lt b0
-  have h1 := Wire.val_lt b1
-  have h2 := Wire.val_lt b2
-  have h3 := Wire.val_lt b3
-  refine ⟨by omega, ?_⟩
-  have hb : Wire.beNat [b0, b1, b2, b3] = b0.val * 16777216 + b1.val * 65536 + b2.val * 256 + b3.val := by
-    simp only [Wire.beNat, List.foldl_cons, List.foldl_nil]
-    omega
-  rw [show word32 [b0, b1, b2, b3] = (Wire.beNat [b0, b1, b2, b3]).toUInt32 from rfl, hb]
-
-theorem arr_getD {α : Type} [Inhabited α] (a : _root_.Array α) (i : Nat) (d : α) (h : d = default) :
-    a.toList.getD i default = a.getD i d := by
-  subst h
-  simp [Array.getD_eq_getD_getElem?, List.getD_eq_getElem?_getD]
-
-theorem take_succ_set {α β : Type} (l : List α) (f : α → β) (t : Nat) (x : α) (ht : t < l.length) :
-    ((l.set t x).take (t + 1)).map f = (l.take t).map f ++ [f x] := by
-  rw [List.take_succ_eq_append_getElem (by simpa using ht)]
-  simp [List.take_set_of_le (Nat.le_refl t)]
-
-theorem getElem_of_take_map {α β : Type} [Inhabited β] (l : List α) (f : α → β) (t j : Nat)
-    (L : List β) (h : (l.take t).map f = L) (hj : j < t) (hl : t ≤ l.length) :
-    f (l[j]'(by omega)) = L.getD j default := by
-  rw [← h]
-  rw [List.getD_eq_getElem _ _ (by simp; omega)]
-  simp
-
 /-- `compress`'s first loop: words 0 to 15 from the block. -/
 theorem compress_loop0_spec (block : Std.Array U8 64#usize) (w : Std.Array U32 80#usize)
     (t : Usize) (ht : t.val ≤ 16)
@@ -145,7 +111,7 @@ theorem compress_loop0_spec (block : Std.Array U8 64#usize) (w : Std.Array U32 8
       step* by scalar_tac
       refine ⟨by scalar_tac, ?_, by scalar_tac⟩
       have hv : uint32Of i16 = blockWord block.val t.val := by
-        obtain ⟨hlt32, heq⟩ := word_val (block.val[4 * t.val]'(by simp; omega))
+        obtain ⟨hlt32, heq⟩ := word32_val (block.val[4 * t.val]'(by simp; omega))
           (block.val[4 * t.val + 1]'(by simp; omega)) (block.val[4 * t.val + 2]'(by simp; omega))
           (block.val[4 * t.val + 3]'(by simp; omega))
         rw [uint32Of_eq_ofNat, blockWord, EntropyProofs.take_four_drop _ _ (by simp; omega), ← heq]
@@ -311,58 +277,6 @@ theorem compress_spec (h : Std.Array U32 5#usize) (block : Std.Array U8 64#usize
 
 attribute [step] compress_spec
 
-/-! ## Blocks of a message -/
-
-theorem chunks_fuel {n : Nat} (hn : 0 < n) :
-    ∀ (fuel : Nat) (l : Wire.Bytes), l.length ≤ fuel → chunks n fuel l = chunks n l.length l := by
-  intro fuel
-  induction fuel using Nat.strong_induction_on with
-  | _ fuel ih =>
-  intro l hl
-  match fuel, l with
-  | f, [] => cases f <;> simp [chunks]
-  | 0, _ :: _ => simp at hl
-  | f + 1, x :: xs =>
-    simp only [chunks, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, List.length_cons]
-    congr 1
-    have hd : ((x :: xs).drop n).length ≤ xs.length := by simp; omega
-    rw [ih f (by omega) _ (by simp at hl; omega), ih xs.length (by simp at hl; omega) _ hd]
-
-/-- A block followed by the rest: the block, then the rest's blocks. -/
-theorem chunks_block {n : Nat} (hn : 0 < n) (a b : Wire.Bytes) (ha : a.length = n) :
-    chunks n (a ++ b).length (a ++ b) = a :: chunks n b.length b := by
-  obtain ⟨c, hc⟩ : ∃ c, (a ++ b).length = c + 1 := ⟨(a ++ b).length - 1, by simp; omega⟩
-  have hne : (a ++ b).isEmpty = false := by
-    cases a with
-    | nil => simp at ha; omega
-    | cons x xs => simp
-  rw [hc]
-  simp only [chunks, hne, Bool.false_eq_true, ↓reduceIte, List.take_left' ha, List.drop_left' ha]
-  rw [chunks_fuel hn _ _ (by simp at hc; omega)]
-
-theorem chunks_append_full {n : Nat} (hn : 0 < n) :
-    ∀ (k : Nat) (a b : Wire.Bytes), a.length = n * k →
-      chunks n (a ++ b).length (a ++ b) = chunks n a.length a ++ chunks n b.length b := by
-  intro k
-  induction k with
-  | zero => intro a b ha; simp at ha; subst ha; simp [chunks_nil]
-  | succ k ih =>
-    intro a b ha
-    rw [Nat.mul_succ] at ha
-    have h1 : (a.take n).length = n := by simp; omega
-    have h2 : (a.drop n).length = n * k := by simp; omega
-    have ea : a = a.take n ++ a.drop n := (List.take_append_drop n a).symm
-    calc chunks n (a ++ b).length (a ++ b)
-        = chunks n (a.take n ++ (a.drop n ++ b)).length (a.take n ++ (a.drop n ++ b)) := by
-          rw [← List.append_assoc, ← ea]
-      _ = a.take n :: chunks n (a.drop n ++ b).length (a.drop n ++ b) := chunks_block hn _ _ h1
-      _ = a.take n :: (chunks n (a.drop n).length (a.drop n) ++ chunks n b.length b) := by
-          rw [ih _ _ h2]
-      _ = chunks n a.length a ++ chunks n b.length b := by
-          have := chunks_block hn (a.take n) (a.drop n) h1
-          rw [← ea] at this
-          rw [this]; rfl
-
 /-! ## Absorbing a message -/
 
 /-- The octets of `m` in its full blocks. -/
@@ -509,17 +423,6 @@ theorem sha1_update_spec (m : Wire.Bytes) (s : fictionet_kdf.sha1.Sha1State) (hs
 
 /-! ## Finishing -/
 
-theorem beBytes_getElem (w n i : Nat) (h : i < w) :
-    (Wire.beBytes w n)[i]'(by simp [h]) = Wire.byte (n / 256 ^ (w - 1 - i)) := by
-  have := Wire.beBytes_getElem? w n i h
-  rw [List.getElem?_eq_getElem (by simp [h])] at this
-  exact Option.some.inj this
-
-theorem beBytes_mod (w n : Nat) : Wire.beBytes w (n % 256 ^ w) = Wire.beBytes w n := by
-  have e := fun (x : Nat) => Wire.beBytes_beNat (Wire.beBytes w x)
-  simp only [Wire.length_beBytes, Wire.beNat_beBytes] at e
-  rw [← e n, ← e (n % 256 ^ w), Nat.mod_mod]
-
 /-- `finish`'s first loop: zeros from `i` to the end of the block. -/
 theorem sha1_finish_loop0_spec (blk : Std.Array U8 64#usize) (i : Usize) (hi : i.val ≤ 64) :
     fictionet_kdf.sha1.Sha1.Insts.Fictionet_kdfIncrementalHashSha1State.finish_loop0 blk i ⦃ r =>
@@ -549,8 +452,6 @@ theorem sha1_finish_loop0_spec (blk : Std.Array U8 64#usize) (i : Usize) (hi : i
       simp only [WP.spec_ok]
       rw [hb, this, List.drop_of_length_le (by omega), List.append_nil]
   · exact ⟨Nat.le_refl _, hi, by simp⟩
-
-theorem shiftRight_eq_div (x k : Nat) : x >>> k = x / 2 ^ k := Nat.shiftRight_eq_div_pow x k
 
 /-- `finish`'s second loop: the length in bits, big-endian, in the last
 eight octets. -/
@@ -583,19 +484,11 @@ theorem sha1_finish_loop1_spec (blk : Std.Array U8 64#usize) (bits : U64) :
         List.append_nil]
   · exact ⟨by simp, by simp⟩
 
-theorem wordsOut32_succ (i : Nat) (l : List UInt32) :
-    wordsOut32 (i + 1) l = wordsOut32 i l ++ Wire.beBytes 4 (l.getD i 0).toNat := by
-  simp [wordsOut32, List.range_succ]
-
 theorem hOf_getD (h : Std.Array U32 5#usize) (i : Nat) (hi : i < 5) :
     ((hOf h).getD i 0).toNat = (h.val[i]'(by simp; omega)).val := by
   simp only [hOf]
   rw [List.getD_eq_getElem _ _ (by simp; omega)]
   simp [EntropyProofs.toNat_uint32Of]
-
-theorem cast_shift32 (x : U32) (k : Nat) (y : U32) (hy : y.val = x.val >>> (8 * k)) :
-    UScalar.cast .U8 y = Wire.byte (x.val / 256 ^ k) := by
-  rw [cast_u8_of, hy, shiftRight_eq_div, Nat.pow_mul]
 
 /-- `finish`'s last loop: the chaining value's words, big-endian, into
 `out`. -/
@@ -658,8 +551,6 @@ theorem sha1_finish_loop2_spec (h : Std.Array U32 5#usize) (out0 : List U8) (hl 
 
 /-! ## The padded message (RFC 6234 4.1) -/
 
-theorem byte_80 : Wire.byte 0x80 = 128#u8 := by decide
-
 /-- The padded message is the full blocks followed by the padded rest. -/
 theorem chunks_mdPad (m : Wire.Bytes) :
     let p := mdPad 64 8 m
@@ -667,39 +558,23 @@ theorem chunks_mdPad (m : Wire.Bytes) :
       chunks 64 (m.drop (fullLen m) ++ [128#u8] ++
         List.replicate ((119 - m.length % 64) % 64) 0#u8 ++ Wire.beBytes 8 (8 * m.length)).length
         (m.drop (fullLen m) ++ [128#u8] ++
-          List.replicate ((119 - m.length % 64) % 64) 0#u8 ++ Wire.beBytes 8 (8 * m.length)) := by
-  intro p
-  have hp : p = m.take (fullLen m) ++ (m.drop (fullLen m) ++ [128#u8] ++
-      List.replicate ((119 - m.length % 64) % 64) 0#u8 ++ Wire.beBytes 8 (8 * m.length)) := by
-    simp only [p, mdPad, byte_80, zeros_eq, List.append_assoc]
-    rw [← List.append_assoc (m.take _), List.take_append_drop]
-  rw [hp, chunks_append_full (by decide) (m.length / 64) _ _ (by simp [fullLen]; omega)]
-  rfl
+          List.replicate ((119 - m.length % 64) % 64) 0#u8 ++ Wire.beBytes 8 (8 * m.length)) :=
+  chunks_mdPad_gen 64 8 (by decide) m
 
 /-- A rest shorter than 56 octets pads to one block. -/
 theorem chunks_tail_one (r : Wire.Bytes) (n : Nat) (hr : r.length < 56) :
     chunks 64 (r ++ [128#u8] ++ List.replicate ((119 - r.length) % 64) 0#u8 ++ Wire.beBytes 8 n).length
       (r ++ [128#u8] ++ List.replicate ((119 - r.length) % 64) 0#u8 ++ Wire.beBytes 8 n) =
-      [r ++ [128#u8] ++ List.replicate (55 - r.length) 0#u8 ++ Wire.beBytes 8 n] := by
-  rw [show (119 - r.length) % 64 = 55 - r.length by omega]
-  have := chunks_block (n := 64) (by decide)
-    (r ++ [128#u8] ++ List.replicate (55 - r.length) 0#u8 ++ Wire.beBytes 8 n) [] (by simp; omega)
-  simpa [chunks_nil] using this
+      [r ++ [128#u8] ++ List.replicate (55 - r.length) 0#u8 ++ Wire.beBytes 8 n] :=
+  chunks_tail_one_gen 64 8 (by decide) r n hr
 
 /-- A rest of 56 octets or more pads to two blocks. -/
 theorem chunks_tail_two (r : Wire.Bytes) (n : Nat) (hr : 56 ≤ r.length) (hr' : r.length < 64) :
     chunks 64 (r ++ [128#u8] ++ List.replicate ((119 - r.length) % 64) 0#u8 ++ Wire.beBytes 8 n).length
       (r ++ [128#u8] ++ List.replicate ((119 - r.length) % 64) 0#u8 ++ Wire.beBytes 8 n) =
       [r ++ [128#u8] ++ List.replicate (63 - r.length) 0#u8,
-        List.replicate 56 0#u8 ++ Wire.beBytes 8 n] := by
-  rw [show (119 - r.length) % 64 = (63 - r.length) + 56 by omega, ← List.replicate_append_replicate]
-  have e : r ++ [128#u8] ++ (List.replicate (63 - r.length) 0#u8 ++ List.replicate 56 0#u8) ++
-      Wire.beBytes 8 n = (r ++ [128#u8] ++ List.replicate (63 - r.length) 0#u8) ++
-        (List.replicate 56 0#u8 ++ Wire.beBytes 8 n) := by simp
-  rw [e, chunks_block (by decide) _ _ (by simp; omega)]
-  have := chunks_block (n := 64) (by decide) (List.replicate 56 0#u8 ++ Wire.beBytes 8 n) []
-    (by simp)
-  simpa [chunks_nil] using this
+        List.replicate 56 0#u8 ++ Wire.beBytes 8 n] :=
+  chunks_tail_two_gen 64 8 (by decide) r n hr hr'
 
 theorem fold_compress_append (l1 l2 : List Wire.Bytes) :
     (l1 ++ l2).foldl Sha1.compress Sha1.h0 = l2.foldl Sha1.compress (l1.foldl Sha1.compress Sha1.h0) :=
