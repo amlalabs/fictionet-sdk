@@ -87,7 +87,7 @@ builds for targets such as `thumbv7em-none-eabihf`. It has no `unsafe` code.
 
 Measured beside smoltcp 0.14.0 and lwIP 2.1.3, with Rust 1.101.0: the goodput
 on 2026-12-30 with the network code of commit `108e9676ad7`, Fictionet's sizes
-and instructions on 2026-12-31 with that of commit `c0f9defad21`.
+and instructions on 2027-01-01 with that of commit `751933f7f3f`.
 
 **Size.** One small program: a TCP echo and a UDP echo on Ethernet, IPv4 and
 IPv6, 2 KiB TCP buffers, no heap, and tables of about the same size. Bytes on a
@@ -95,10 +95,10 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 
 | | Fictionet | with `small` | smoltcp | lwIP |
 |---|---|---|---|---|
-| Flash | 241,865 | 206,601 | 51,625 | 38,230 |
-| Flash, `opt-level = 3` | 416,697 | 348,989 | 81,636 | 60,178 |
-| Flash, Cortex-M33 | 241,859 | 206,515 | 51,647 | 38,352 |
-| Code and constants, x86-64, `opt-level = 3` | 510,746 | 368,074 | 90,078 | 76,848 |
+| Flash | 241,909 | 206,625 | 51,625 | 38,230 |
+| Flash, `opt-level = 3` | 416,709 | 348,997 | 81,636 | 60,178 |
+| Flash, Cortex-M33 | 241,867 | 206,551 | 51,647 | 38,352 |
+| Code and constants, x86-64, `opt-level = 3` | 510,762 | 368,090 | 90,078 | 76,848 |
 | RAM the stack keeps | 67,592 | 67,592 | 18,312 | 13,764 |
 | Call stack of a poll | 3,892 | 3,108 | 4,724 | 532 |
 | Call stack of a poll, `opt-level = 3` | 3,720 | 2,728 | 2,452 | 588 |
@@ -108,7 +108,7 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 Fictionet takes about four to seven times the flash of the other two, four to five
 times the RAM, and far more call stack to make the network. The call stack is the
 deepest seen in one test run, not a bound. Only Fictionet has CUBIC in this program
-(`small` without it takes 199,365 bytes of flash) and SYN cookies. smoltcp and lwIP
+(`small` without it takes 199,401 bytes of flash) and SYN cookies. smoltcp and lwIP
 send selective acknowledgments, but their senders do not use the ones they get.
 smoltcp does no path MTU discovery, lwIP only for IPv6. How much of the difference
 each of these takes was not measured.
