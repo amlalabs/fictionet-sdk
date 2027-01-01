@@ -376,7 +376,7 @@ pub struct Chain<L, U: Layer> {
     /// The upper layer.
     pub upper: U,
     /// What `prepare` chose.
-    pub pending: Pending<U::Requested>,
+    pending: Pending<U::Requested>,
 }
 
 impl<L, U> Chain<L, U>
@@ -1055,7 +1055,7 @@ where
     pub turn: Turn,
     /// Which layer last answered [`Arrival::Held`]: the one that holds a
     /// unit the pair handed on.
-    pub holder: Turn,
+    holder: Turn,
 }
 
 impl<A, B> Pair<A, B>

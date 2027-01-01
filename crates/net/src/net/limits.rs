@@ -11,7 +11,7 @@ use fictionet_stack::sockets::{
 };
 use fictionet_stack::{message_arena, reassembly_arena};
 
-use crate::iface::borrowed::octets;
+use crate::iface::octets;
 
 /// The fewest neighbors of each family a network has places for, unless
 /// [`Limits::neighbors`] says otherwise.

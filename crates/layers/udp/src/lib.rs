@@ -239,11 +239,11 @@ pub struct Queue<M, P> {
     /// The data.
     pub payload: P,
     /// Where the first entry lies.
-    pub start: usize,
+    start: usize,
     /// How many entries.
     pub len: usize,
     /// Where the next datagram's data goes.
-    pub tail: usize,
+    tail: usize,
 }
 
 impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P> {
@@ -1165,21 +1165,21 @@ pub struct Udp<M: Memory> {
     /// (RFC 1122 3.4, 4.1.4).
     pub send_error: Option<SendRefusal>,
     /// The socket row whose queued datagram elicited `send_error`.
-    pub send_error_at: usize,
+    send_error_at: usize,
     /// The key of the ephemeral ports' keystream (RFC 6056 section 3.3.1).
-    pub ephemeral_key: [u8; 32],
+    ephemeral_key: [u8; 32],
     /// Number of ephemeral port selections performed so far: the keystream
     /// block the next one reads.
-    pub ephemeral_binds: u64,
+    ephemeral_binds: u64,
     /// When the layer below last had a datagram wait (`Socket::waiting`), or
     /// `u64::MAX` when none does.
     pub deferred_at: u64,
     /// The bootstrap permission captured when this layer was built.
-    pub bootstrap: BootstrapMode<M>,
+    bootstrap: BootstrapMode<M>,
     /// The path the ICMP error UDP last took reports too small: a
     /// Fragmentation Needed or Packet Too Big about a datagram one of its
     /// sockets sent ([`Learns`]), until the layer below is told.
-    pub too_big: Option<TooBig>,
+    too_big: Option<TooBig>,
 }
 
 impl<M: Memory> Clone for Udp<M>

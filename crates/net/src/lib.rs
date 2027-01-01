@@ -148,7 +148,7 @@ pub mod socket;
 pub mod time;
 
 pub use fictionet_stack::iface::{PollIngressSingleResult, PollResult};
-pub use iface::types::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route, RouteList};
+pub use iface::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route, RouteList};
 pub use net::{
     AcquiringBorrowedNet, AcquiringOwnedNet, BootstrapSocket, BorrowedNet, BoundUdp, Builder,
     Error, Limits, Listener, Net, OwnedNet, Secrets, Socket, SocketError, Tcp, TcpListener,

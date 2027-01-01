@@ -21,26 +21,29 @@
     clippy::string_slice
 )]
 
-pub mod borrowed;
+mod borrowed;
 mod build;
-pub mod heap;
-pub mod owned;
-pub mod types;
+mod heap;
+mod owned;
+mod types;
 
 use fictionet_core::{Address, Cidr};
 use fictionet_layer_ip::Memory as IpMemory;
 use fictionet_layer_link::{Arenas as LinkArenas, Memory as LinkMemory};
 use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
 
+pub use borrowed::octets;
 pub use build::{SetKeys, SetMemory, set_of};
 pub use heap::{Heap, HeapOf, NoHeap};
-pub use owned::owned_on;
-pub use types::{Config, RouteTableFull};
+pub use owned::{OwnedTcp, OwnedUdp, owned_on};
+pub use types::{
+    Config, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route, RouteList, RouteTableFull,
+};
 
 use crate::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::phy::Device;
 use crate::time::{Duration, Instant};
-use crate::{IFACE_MAX_ROUTE_COUNT, PollIngressSingleResult, PollResult, Route, RouteList};
+use crate::{PollIngressSingleResult, PollResult};
 use fictionet_stack::GivenRoute;
 
 /// The stack refused the device [`InterfaceOf::new`] was given: its IP MTU

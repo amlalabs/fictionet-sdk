@@ -19,7 +19,7 @@ use crate::phy::Device;
 use crate::time::Instant;
 use crate::{
     iface::{
-        Config, DeviceRefused, Heap, HeapOf, InterfaceOf, NoHeap, SetKeys, SetMemory, borrowed,
+        self, Config, DeviceRefused, Heap, HeapOf, InterfaceOf, NoHeap, SetKeys, SetMemory,
         check_device, owned_on, set_of,
     },
     memory::{DefaultAllocator, LinkMemory, OwnedIp, OwnedLink, OwnedTcp, OwnedUdp},
@@ -259,7 +259,7 @@ impl<const ACQUIRE: bool, M> Builder<ACQUIRE, M> {
         let need = self.layout(limits, device)?;
         let config = limits.config();
         if let Some(octets) = octets {
-            let needed = borrowed::octets::<B>(&config, &need)?;
+            let needed = iface::octets::<B>(&config, &need)?;
             if octets < needed {
                 return Err(BuildError::TooSmall { needed });
             }
