@@ -222,7 +222,7 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             "RFC 9293 3.7.1 (Eff.snd.MSS = SendMSS + 20 - 20 - 12 octets of TSopt: no room for data)",
         ));
     }
-    if c.open == Open::Simultaneous {
+    if c.open == Open::Simultaneous && !side.synchronized() {
         v.push((
             "simultaneous-open-timing",
             "RFC 9293 3.5: SYNs that do not cross find the other port CLOSED (3.10.7.1)",
@@ -7722,6 +7722,23 @@ mod tests {
         };
         assert!(hangs(TcpState::FinWait1));
         assert!(!hangs(TcpState::Closed), "control: ours gave up");
+    }
+
+    #[test]
+    fn a_simultaneous_open_that_opened_excuses_nothing_after_it() {
+        // Planted fault (ours>gvisor, 300510000016 and 300510000017): the
+        // peer's FIN never acknowledged, after a simultaneous open.
+        let mut s = plain();
+        s.conns[0].open = Open::Simultaneous;
+        let hangs = |reached: TcpState| {
+            let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+            out.peer[0] = None;
+            out.peer_ended = vec![false; out.peer_ended.len()];
+            out.subject[0].states = vec![(0, TcpState::SynSent), (900, reached)];
+            rules(&s, &out).contains(&"hang")
+        };
+        assert!(hangs(TcpState::FinWait1));
+        assert!(!hangs(TcpState::SynReceived), "control: it never opened");
     }
 
     #[test]
