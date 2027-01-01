@@ -325,3 +325,18 @@ fn search_is_linked_in_the_footer_and_has_a_form_on_the_search_page() {
     assert!(main.contains(r#"<label for="search-q">"#));
     assert!(main.contains(r#"value="hello""#));
 }
+
+#[test]
+fn pages_declare_an_inline_icon_on_both_hosts() {
+    let mut site = site();
+    let pastebin = body(get(&mut site, None, "/"));
+    assert!(pastebin.contains(r#"<link rel="icon" href="data:"#));
+    let dpaste = body(site.answer(&Request {
+        host: fictionet_web_app_paste::DPASTE,
+        method: "GET",
+        path: "/",
+        time: NOW,
+        ..Request::default()
+    }));
+    assert!(dpaste.contains(r#"<link rel="icon" href="data:"#));
+}
