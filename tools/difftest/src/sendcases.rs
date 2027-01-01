@@ -11,6 +11,7 @@
 //! checks on every frame. Runs on the in-process stacks on a simulated
 //! clock, and on Linux in the guest (column `linux`) as the reference.
 
+mod prr;
 mod recovery;
 
 use std::collections::BTreeMap;
@@ -168,7 +169,9 @@ pub trait Wire {
     fn run(&mut self, us: i64, port: u16) -> Vec<Tcp>;
     /// The time, in microseconds from the start.
     fn now(&self) -> i64;
-    /// Every frame either way so far.
+    /// Every frame either way so far, in the order the wire had them.
+    fn events(&self) -> &[Event];
+    /// The same, given away.
     fn take_events(&mut self) -> Vec<Event>;
     /// How the application ended, once it did.
     fn app_end(&mut self) -> Option<String>;
@@ -395,6 +398,10 @@ impl Wire for SimWire {
         self.now
     }
 
+    fn events(&self) -> &[Event] {
+        &self.events
+    }
+
     fn take_events(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.events)
     }
@@ -509,6 +516,10 @@ impl Wire for LinuxWire<'_> {
 
     fn now(&self) -> i64 {
         self.start.elapsed().as_micros() as i64
+    }
+
+    fn events(&self) -> &[Event] {
+        &self.events
     }
 
     fn take_events(&mut self) -> Vec<Event> {
@@ -1742,7 +1753,7 @@ fn dupack_storm(r: &mut Remote<'_>) -> Result<(), String> {
 /// 5: on a partial ACK, "Retransmit the first unacknowledged segment".
 /// The harness answers at once, so a repair that waits for the timer
 /// shows as a pause of 200 ms or more. New data must stay within the cwnd
-/// of RFC 6582 3.2 ([`newreno_window`]).
+/// of a fast recovery ([`newreno_holes`]).
 fn newreno_partial(r: &mut Remote<'_>) -> Result<(), String> {
     newreno_holes(
         r,
@@ -1755,13 +1766,19 @@ fn newreno_partial(r: &mut Remote<'_>) -> Result<(), String> {
 
 /// Receives by `policy` (segments of one window lost, no SACK); fails on
 /// a repair that waits for the timer ([`no_timer_pause`]) and on new data
-/// past the `NewReno` cwnd ([`newreno_window`]), and gives both.
+/// past the cwnd of `NewReno` ([`newreno_window`]) and that of Proportional
+/// Rate Reduction ([`prr::window`]), and gives both.
 fn newreno_holes(r: &mut Remote<'_>, policy: &Policy) -> Result<(), String> {
     let pause = bulk(r, policy, 30_000).and_then(|()| no_timer_pause_to_recover(r));
     if policy.echo == Echo::FromLoss && r.ecn.agreed && !r.ecn.echoed {
         return Err("no ACK carried ECN-Echo: the case did not run as meant".into());
     }
-    let errors: Vec<String> = [pause, newreno_window(r)]
+    // RFC 9937 section 5: PRR "MAY be used in conjunction with" `NewReno`'s
+    // loss detection, and then sets cwnd in its place.
+    let window = newreno_window(r).or_else(|newreno| {
+        prr::window(&seen(r), full_size(r)).map_err(|prr| format!("{newreno}; and {prr}"))
+    });
+    let errors: Vec<String> = [pause, window]
         .into_iter()
         .filter_map(Result::err)
         .collect();
@@ -1791,11 +1808,45 @@ fn newreno_partial_ece(r: &mut Remote<'_>) -> Result<(), String> {
     )
 }
 
+/// The octets of the largest segment the stack sent.
+fn full_size(r: &Remote<'_>) -> u64 {
+    let sizes = r.log.iter().map(|(_, s)| s.payload.len() as u64);
+    sizes.max().unwrap_or(0)
+}
+
+/// What a replay of the sender takes in: its data, by stream offset, and the
+/// harness's cumulative ACKs.
+#[derive(Debug, Clone, Copy)]
+enum Seen {
+    Sent(u64, u64),
+    Ack(u64),
+}
+
+/// The data and the ACKs that arrived, in the order the wire had them. Many
+/// share a microsecond, so their times do not order them.
+fn seen(r: &Remote<'_>) -> Vec<(i64, Seen)> {
+    let arrived = r.w.events().iter().filter(|e| !e.sent && !e.dropped);
+    arrived
+        .filter_map(|e| {
+            let seen = if e.direction == Direction::In {
+                let t = tcp_to(&e.frame, r.theirs).filter(|t| t.has(flag::ACK))?;
+                Seen::Ack(r.off(t.ack))
+            } else {
+                let t = tcp_to(&e.frame, r.ours).filter(|t| !t.payload.is_empty())?;
+                let start = r.off(t.seq);
+                Seen::Sent(start, start + t.payload.len() as u64)
+            };
+            Some((e.time_us, seen))
+        })
+        .collect()
+}
+
 /// RFC 5681 section 3.2 and RFC 6582 section 3.2 replayed from the wire:
 /// the most cwnd may be in each `NewReno` fast recovery, from the ACKs the
 /// harness sent and the data the stack sent; fails at the first segment of
 /// new data that went past SND.UNA + cwnd. On the third duplicate ACK
-/// "ssthresh = max (`FlightSize` / 2, 2*SMSS)" (equation 4) and "cwnd
+/// "ssthresh = max (`FlightSize` / 2, 2*SMSS)" (equation 4), where "additional
+/// data sent in limited transmit MUST NOT be included", and "cwnd
 /// set to ssthresh plus 3*SMSS"; "For each additional duplicate ACK received ...
 /// cwnd MUST be incremented by SMSS"; on a partial ACK (RFC 6582 3.2 step
 /// 5): "Deflate the congestion window by the amount of new data acknowledged by the
@@ -1811,31 +1862,15 @@ fn newreno_partial_ece(r: &mut Remote<'_>) -> Result<(), String> {
     reason = "one replay: the RFC's steps on each ACK and each segment in turn"
 )]
 fn newreno_window(r: &Remote<'_>) -> Result<(), String> {
-    let smss = r
-        .log
-        .iter()
-        .map(|(_, s)| s.payload.len() as u64)
-        .max()
-        .unwrap_or(0);
-    // In time order; at one moment the stack's segments came before the
-    // harness's ACKs (the harness answers what it has).
-    let mut events: Vec<(i64, u8, Option<&Tcp>, u32)> = r
-        .log
-        .iter()
-        .filter(|(_, t)| !t.payload.is_empty())
-        .map(|(at, t)| (*at, 0, Some(t), 0))
-        .chain(r.acks.iter().map(|(at, ack, _)| (*at, 1, None, *ack)))
-        .collect();
-    events.sort_by_key(|e| (e.0, e.1));
+    let smss = full_size(r);
     let (mut una, mut max_sent, mut dup) = (0u64, 0u64, 0u32);
+    let mut flight = 0;
     let mut last_sent: Option<i64> = None;
     // In recovery: cwnd, recover, ssthresh, partial ACKs so far.
     let mut recovery: Option<(u64, u64, u64, u32)> = None;
     let mut last_recover: Option<u64> = None;
-    for (at, _, segment, ack) in events {
-        if let Some(t) = segment {
-            let start = r.off(t.seq);
-            let end = start + t.payload.len() as u64;
+    for (at, seen) in seen(r) {
+        if let Seen::Sent(start, end) = seen {
             if start < max_sent && last_sent.is_some_and(|l| at - l >= 200_000) {
                 recovery = None;
             }
@@ -1853,17 +1888,20 @@ fn newreno_window(r: &Remote<'_>) -> Result<(), String> {
             }
             continue;
         }
-        let a = r.off(ack);
+        let Seen::Ack(a) = seen else { continue };
         if a > max_sent + 1 {
             continue;
         }
         if a == una {
             if max_sent > una {
                 dup += 1;
+                if dup == 1 {
+                    flight = max_sent - una;
+                }
                 match &mut recovery {
                     Some((cwnd, ..)) => *cwnd += smss,
                     None if dup == 3 && last_recover.is_none_or(|rv| una > rv) => {
-                        let ssthresh = ((max_sent - una) / 2).max(2 * smss);
+                        let ssthresh = (flight / 2).max(2 * smss);
                         recovery = Some((ssthresh + 3 * smss, max_sent, ssthresh, 0));
                     }
                     None => {}
@@ -1924,24 +1962,18 @@ fn repaired_without_timer(r: &mut Remote<'_>, lost: &'static [u32]) -> Result<()
 /// to the value of the highest sequence number transmitted by the TCP so
 /// far").
 fn recover_points(r: &Remote<'_>) -> Vec<(i64, u64)> {
-    let mut events: Vec<(i64, u8, Option<&Tcp>, u32)> = r
-        .log
-        .iter()
-        .filter(|(_, t)| !t.payload.is_empty())
-        .map(|(at, t)| (*at, 0, Some(t), 0))
-        .chain(r.acks.iter().map(|(at, ack, _)| (*at, 1, None, *ack)))
-        .collect();
-    events.sort_by_key(|e| (e.0, e.1));
     let (mut una, mut max_sent, mut dup) = (0u64, 0u64, 0u32);
     let mut recover: Option<u64> = None;
     let mut last_recover: Option<u64> = None;
     let mut points = Vec::new();
-    for (at, _, segment, ack) in events {
-        if let Some(t) = segment {
-            max_sent = max_sent.max(r.off(t.seq) + t.payload.len() as u64);
-            continue;
-        }
-        let a = r.off(ack);
+    for (at, seen) in seen(r) {
+        let a = match seen {
+            Seen::Ack(a) => a,
+            Seen::Sent(_, end) => {
+                max_sent = max_sent.max(end);
+                continue;
+            }
+        };
         if a > max_sent + 1 {
             continue;
         }
