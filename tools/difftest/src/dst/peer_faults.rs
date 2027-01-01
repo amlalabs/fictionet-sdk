@@ -329,7 +329,7 @@ fn keep_alive_answered_below(seen: &[Seen], closed: Option<i64>) -> Option<Strin
             break;
         }
         if x.way == Direction::Out && x.sent {
-            if t.has(flag::ACK) && rcv.is_none_or(|r| lt(r, t.ack)) {
+            if t.has(flag::ACK) {
                 rcv = Some(t.ack);
             }
             let end = t.seq.wrapping_add(t.len());
@@ -360,7 +360,7 @@ fn keep_alive_answered_below(seen: &[Seen], closed: Option<i64>) -> Option<Strin
     // acceptably: the rest it left unanswered, where RFC 9293 3.10.7.4 has an
     // ACK sent (and Linux `tcp_validate_incoming` sends one,
     // `tcp_send_dupack`). DST 1427500003060: one answer below of nine probes.
-    let end = end.filter(|_| below >= 1 && probes >= 2)?;
+    let end = end.filter(|_| below >= 1 && probes >= 2 && acknowledged_rightly(seen))?;
     let (seq, at) = first?;
     Some(format!(
         "the peer answered {below} of {probes} keep-alives, only with empty segments below RCV.NXT (SEQ {seq} first at {at} us), which the first check drops: an answer is <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>; the stack under test counted them unanswered and ended the connection at {end} us, as Linux does (tcp_validate_incoming drops them before tcp_ack clears icsk_probes_out)"
@@ -2692,6 +2692,14 @@ mod tests {
             keep_alive_answered_below(&text, Some(1_200_000)).is_none(),
             "control: then text in order"
         );
+        // Our ACKs past what the peer sent: its right answers only look low.
+        for wrong in [3..9, 3..4] {
+            let mut past = run(501);
+            for x in past[wrong].iter_mut().filter(|x| x.way == Out) {
+                x.tcp.ack = 502;
+            }
+            assert!(keep_alive_answered_below(&past, None).is_none());
+        }
     }
 
     #[test]
