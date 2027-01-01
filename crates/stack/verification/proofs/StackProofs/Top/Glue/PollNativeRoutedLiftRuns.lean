@@ -26,21 +26,6 @@ open scoped Classical
 variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
   {ctor : Whole.State → Prop} {i : Whole.Ids4}
 
-/-- A run of the older relation in which no event ends an IPv4 reassembly is one
-of the routed relation. -/
-theorem ipNativeEvolvedRuns_toRouted {ctor : Whole.State → Prop} {l : List IpEvolvedEv}
-    {st : IpEvolvedState}
-    (h : Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpEvolvedStep c₀) l st)
-    (other : ∀ e ∈ l, e.endsReasm4 = false) :
-    Machines.Rfc.Runs (ipEvolvedStart c₀ e4₀ g4 g6 six₀ ctor) (IpNativeRoutedStep c₀)
-      (l.map IpNativeRoutedEv.evolved) st := by
-  induction h with
-  | nil hi => exact .nil hi
-  | snoc _ hs ih =>
-    rw [List.map_append, List.map_singleton]
-    exact .snoc (ih fun e inside => other e (List.mem_append_left _ inside))
-      ⟨hs, IpEvolvedEv.noEnd4 (other _ (List.mem_append_right _ (List.mem_singleton_self _)))⟩
-
 /-- An event with a time of its own leaves every setting as it was. -/
 theorem ipNativeRoutedStep_keeps_settings {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {t : Nat}
     (timed : ipNativeRoutedTime c₀ e = some t) (hs : IpNativeRoutedStep c₀ st e st') :
@@ -197,7 +182,6 @@ theorem ipNativeRouted_onTime_from_of_runs {l es : List IpNativeRoutedEv} {st0 s
 
 end RoutedRunTheory
 
-#print axioms ipNativeEvolvedRuns_toRouted
 #print axioms ipNativeRouted_overdue_mono
 #print axioms ipNativeRouted_overdue_not_recoverable
 #print axioms ipNativeRouted_onTime_of_runs

@@ -21,27 +21,9 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-section EvolvedArrivalHelpers
-
-variable {im : IpMemory}
-
-end EvolvedArrivalHelpers
-
 section EvolvedInvHelpers
 
 variable {im : IpMemory}
-
-/-- `hostOf` with static-selected `gateway4` equals `hostConfigWithStatic`. -/
-theorem hostConfigWithStatic_v4_eq
-    (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
-    (sg4 : Option U32) (hnz : ∀ gw, sg4 = some gw → gw ≠ 0#u32) :
-    hostOf { c with gateway4 := sg4.getD c.gateway4 } e4 e6 g4 g6 =
-      hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg4 none := by
-  cases sg4 with
-  | none => rfl
-  | some gw =>
-    have hne : gw ≠ 0#u32 := hnz gw rfl
-    simp [hostOf, RfcFormIpReading.ipHostOf, hostConfigWithStatic, hne]
 
 /-- Native `Host.set_now` on `IpEvolvedInv` at any call time: the clock becomes the later of
 itself and the call's time, expired cache entries are dropped (preserving `IpConfiguredRouteCache`),
@@ -118,6 +100,5 @@ theorem IpEvolvedInv.with_set_now_later
 
 end EvolvedInvHelpers
 
-#print axioms hostConfigWithStatic_v4_eq
 #print axioms IpEvolvedInv.with_set_now_later
 end StackGlue.Poll

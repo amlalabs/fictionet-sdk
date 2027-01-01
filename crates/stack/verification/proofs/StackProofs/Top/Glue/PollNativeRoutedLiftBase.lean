@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedSpec
 import IpLayer.Lemmas.SpecFields.StepSend
 import StackProofs.Top.Glue.PollAnyIpRedirectEvent
-import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
 import StackProofs.Top.Glue.PollNativeStaticRoutes6Clean
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps
 import StackProofs.Top.Glue.PollStaticRouteCacheIsolation
@@ -38,17 +37,7 @@ section RoutedLiftBase
 
 variable {im : IpMemory}
 
-/-! ## Section 1: `RoutedPaths` static-view, eviction, and cache lemmas -/
-
-/-! ## Section 2: What a routed step keeps of the host -/
-
-/-- An event that is no setter call keeps the loopback setting and the reassembly timeout. -/
-theorem takenStep_keeps_host {wide cfg : HostConfig} {q q' : Whole.State} {ev : Whole.Ev}
-    (step : TakenStep wide cfg ipChoices q ev q') (quiet : ¬ ev.SetsHost) :
-    q'.loopback = q.loopback ∧ q'.timeout4 = q.timeout4 := by
-  obtain ⟨loopback, timeout⟩ := ipEvolved_takenStep_lbto step
-  rw [loopback, timeout]
-  cases ev <;> first | exact ⟨rfl, rfl⟩ | exact absurd trivial quiet
+/-! ## What a routed step keeps of the host -/
 
 /-- The host's configuration reads the IPv6 settings, the loopback setting, the reassembly
 timeout and the IPv4 default gateway of the RFC state, and nothing else of it. -/
@@ -79,12 +68,6 @@ theorem endsReasm4_of_up {H : Whole.Hosts} {ch : Whole.Choices} {ev : Whole.Ev} 
   | expireReasm4 => cases up
   | _ => rfl
 
-/-- Every `IpEvolvedStep` that ends no IPv4 reassembly embeds into `IpNativeRoutedStep`. -/
-theorem ipEvolvedStep_imp_routed {c₀ : Config}
-    {st st' : IpEvolvedState} {ev : IpEvolvedEv}
-    (h : IpEvolvedStep c₀ st ev st') (other : ev.endsReasm4 = false) :
-    IpNativeRoutedStep c₀ st (.evolved ev) st' := ⟨h, IpEvolvedEv.noEnd4 other⟩
-
 /-- An IPv4 Redirect leaves the IPv6 routes of the cache clean. -/
 theorem routedRedirect4_routes6Clean {c₀ : Config} {st st' : IpEvolvedState} {now : Nat} {k : Option Key}
     {p : List UInt8} {link : StackBoundary.LinkCast} {act : Icmp4Action} {sg : Option U32} {taken : RedirectTaking}
@@ -102,7 +85,5 @@ theorem routedRedirect4_routes6Clean {c₀ : Config} {st st' : IpEvolvedState} {
   | some => obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, six, rfl⟩ := step; exact kept six
 
 end RoutedLiftBase
-
-#print axioms ipEvolvedStep_imp_routed
 
 end StackGlue.Poll

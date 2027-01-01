@@ -17,7 +17,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-! ## Section 2: Evolving IP Config RFC & Two-Mode Staging Relation -/
+/-! ## Evolving IP Config RFC & Two-Mode Staging Relation -/
 
 section EvolvingConfig
 
@@ -81,17 +81,6 @@ namespace IpConfigRelBody
 variable {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
   {ip : StackDriven.IpState im} {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
   {q : Whole.State} {liveOwed : List StackBoundary.Frame}
-
-theorem bounds (r : IpConfigRelBody hosts ctor ip g₂ h₂ q liveOwed) : IpLiveBounds ip := by
-  cases r.mode with
-  | stable _ _ _ _ _ atIp _ => exact IpLiveBounds.of_ipInv atIp.inv
-  | staged _ _ _ _ _ _ _ _ hb _ => exact hb
-
-theorem live_owed (r : IpConfigRelBody hosts ctor ip g₂ h₂ q liveOwed) :
-    Owes (StackEffect.Tx.ipMem im) ip.host.icmp liveOwed := by
-  cases r.mode with
-  | stable _ _ _ _ _ atIp hEq => rw [hEq]; exact atIp.inv.owed
-  | staged _ _ _ _ _ _ _ _ _ ho => exact ho
 
 end IpConfigRelBody
 

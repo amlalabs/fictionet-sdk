@@ -13,11 +13,6 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-/-- The datagram `k` has a reassembly, or none at all is past its deadline at `t`: a fragment of `k` that
-arrives at `t` ends no reassembly but its own. -/
-abbrev NoSweep (q : Whole.State) (k : Key) (t : Nat) : Prop :=
-  (∃ r, (k, r) ∈ q.reasm) ∨ ∀ e ∈ q.reasm, t < e.2.deadline
-
 /-- The datagram `k` has a reassembly, or no IPv6 one is past its deadline at `t`: a fragment of an IPv4 `k`
 that arrives at `t` ends no IPv6 reassembly, so it owes no ICMPv6 error. -/
 abbrev NoSweep6 (q : Whole.State) (k : Key) (t : Nat) : Prop :=
@@ -41,42 +36,6 @@ structure ReasmSweep {im : IpMemory} (eff : Nat) (s : StackDriven.IpState im) (s
     s'.host.limit.last = s.host.limit.last
 
 variable {im : IpMemory} {eff : Nat} {s s1 s2 : StackDriven.IpState im} {st st1 st2 : IpEvolvedState}
-
-theorem ReasmSweep.refl : ReasmSweep eff s st s st [] :=
-  ⟨rfl, rfl, rfl, rfl, rfl, fun _ h => h, fun _ h _ => h, fun _ no => (nomatch no), fun _ => rfl⟩
-
-/-- One end: the entry is taken out of the table. -/
-theorem ReasmSweep.one {k : Key} {r : Reassembly} {x : Nat × Key}
-    (unique : st.q.reasm.Pairwise (fun a b => a.1 ≠ b.1))
-    (count : s1.reasm.count = s.reasm.count) (data_max : s1.reasm.data_max = s.reasm.data_max)
-    (holding : s1.reasm.holding = s.reasm.holding) (settings : st1 = { st with q := st1.q })
-    (sent4 : st1.q.sent4 = st.q.sent4) (reasm : st1.q.reasm = st.q.reasm.filter (fun p => decide (p.1 ≠ k)))
-    (named : x = (eff, k)) (member : (k, r) ∈ st.q.reasm) (due : r.deadline ≤ eff)
-    (limit : (∀ source destination id, k ≠ .v6 source destination id) → s1.host.limit.last = s.host.limit.last) :
-    ReasmSweep eff s st s1 st1 [x] :=
-  ⟨count, data_max, holding, settings, sent4, fun e h => (List.mem_filter.mp (reasm ▸ h)).1,
-    fun e h later => reasm ▸ List.mem_filter.mpr ⟨h, decide_eq_true fun same => by
-      obtain ⟨k', r'⟩ := e; obtain rfl : k' = k := same
-      rw [IpLayerReassemble.pairwise_unique_val unique h member] at later; exact absurd later (Nat.not_lt.mpr due)⟩,
-    fun y h => by rw [List.mem_singleton.mp h]; exact ⟨k, r, named, member, due⟩,
-    fun only4 => limit fun source destination id same =>
-      only4 x (List.mem_singleton.mpr rfl) source destination id (same ▸ named)⟩
-
-theorem ReasmSweep.trans {ends ends' : List (Nat × Key)}
-    (first : ReasmSweep eff s st s1 st1 ends) (second : ReasmSweep eff s1 st1 s2 st2 ends') :
-    ReasmSweep eff s st s2 st2 (ends ++ ends') where
-  count := second.count.trans first.count
-  data_max := second.data_max.trans first.data_max
-  holding := second.holding.trans first.holding
-  settings := by rw [second.settings, first.settings]
-  sent4 := second.sent4.trans first.sent4
-  reasm_subset := fun e h => first.reasm_subset e (second.reasm_subset e h)
-  kept := fun e h later => second.kept e (first.kept e h later) later
-  ended := fun x h => (List.mem_append.mp h).elim (first.ended x) fun h =>
-    have ⟨k, r, named, member, due⟩ := second.ended x h
-    ⟨k, r, named, first.reasm_subset _ member, due⟩
-  limit_last := fun only4 => (second.limit_last fun x h => only4 x (List.mem_append_right _ h)).trans
-    (first.limit_last fun x h => only4 x (List.mem_append_left _ h))
 
 /-- Events at `t` that show no other layer anything (`quiet`), and the state after them. -/
 structure SilentRun {im : IpMemory} {Ev : Type} (step : IpEvolvedState → Ev → IpEvolvedState → Prop)
@@ -118,34 +77,6 @@ variable {Ev : Type} {step : IpEvolvedState → Ev → IpEvolvedState → Prop} 
 
 theorem SilentRun.nil : SilentRun step quiet t s st s st.q [] :=
   ⟨.nil rfl, fun _ no => (nomatch no), fun _ => ⟨rfl, rfl⟩, fun no => absurd rfl no⟩
-
-/-- Nothing ends: the fragment sweeps no other reassembly, and its own is not past its deadline. -/
-theorem KeyEnds.refl (alone : NoSweep st.q k t) (unexpired : ∀ r, (k, r) ∈ st.q.reasm → t < r.deadline) :
-    KeyEnds step quiet named k t s st s st.q [] :=
-  ⟨.nil, fun _ no => (nomatch no), fun _ h _ _ => h, fun _ => .inl rfl, unexpired,
-    fun absent => alone.resolve_left fun ⟨r, held⟩ => absent r held⟩
-
-/-- The reassembly of the datagram itself ends. -/
-theorem KeyEnds.one {ev : Ev} {r : Reassembly} (made : step st ev { st with q := q0 }) (silent : quiet ev)
-    (now_eq : s1.host.now.val = t) (called : named ev = some (t, k)) (member : (k, r) ∈ st.q.reasm)
-    (due : r.deadline ≤ t) (table : q0.reasm = st.q.reasm.filter (fun p => decide (p.1 ≠ k))) :
-    KeyEnds step quiet named k t s st s1 q0 [ev] :=
-  ⟨⟨by simpa using (Machines.Rfc.Runs.nil rfl : Machines.Rfc.Runs (· = st) step [] st).snoc made,
-      fun _ h => List.mem_singleton.mp h ▸ silent, fun no => (by cases no), fun _ => now_eq⟩,
-    fun x h => by rw [List.filterMap_cons, called, List.filterMap_nil] at h; exact ⟨k, r, List.mem_singleton.mp h, member, due⟩,
-    fun _ h other _ => table ▸ List.mem_filter.mpr ⟨h, decide_eq_true other⟩, fun _ => .inr ⟨ev, rfl, called⟩,
-    fun _ h => by rw [table] at h; exact absurd rfl (of_decide_eq_true (List.mem_filter.mp h).2),
-    fun absent => absurd member (absent r)⟩
-
-/-- The datagram has no reassembly, and every reassembly that is due ends. -/
-theorem KeyEnds.sweep (absent : ∀ r, (k, r) ∉ st.q.reasm) (runs : Machines.Rfc.Runs (· = st) step pre st1)
-    (silent : ∀ ev ∈ pre, quiet ev) (none_ended : pre = [] → s1 = s ∧ st1 = st)
-    (now_eq : pre ≠ [] → s1.host.now.val = t) (swept : ReasmSweep t s st s1 st1 (pre.filterMap named))
-    (not_due : ∀ e ∈ st1.q.reasm, t < e.2.deadline) :
-    KeyEnds step quiet named k t s st s1 st1.q pre :=
-  ⟨⟨swept.settings ▸ runs, silent, fun no => ⟨(none_ended no).1, by rw [(none_ended no).2]⟩, now_eq⟩, swept.ended,
-    fun e h _ stays => stays.elim (fun ⟨r, held⟩ => absurd held (absent r)) (swept.kept e h),
-    fun ⟨r, held⟩ => absurd held (absent r), fun _ => not_due _, fun _ => not_due⟩
 
 /-- In both cases the events, if any, are silent ends at `t`. -/
 theorem FragmentEnds.run {dropped : Prop} (ends : FragmentEnds step quiet named dropped k t s st s1 q0 pre) :

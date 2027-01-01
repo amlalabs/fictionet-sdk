@@ -43,14 +43,7 @@ structure IpNativeStaticRoutes4Clean
     r₁.prefix_len = r₂.prefix_len →
     bcastHop4 e4 r₁.gateway = true → bcastHop4 e4 r₂.gateway = true
 
-theorem IpNativeStaticRoutes4Clean.of_empty
-    (e4 : List Cidr4) (s : StackDriven.IpState im) (paths : HostPaths) :
-    IpNativeStaticRoutes4Clean e4 [] s paths where
-  noStaleDefault h := absurd rfl h
-  noBroadcastTie _ hr := by cases hr
-
 end NativePrepareRoutes4
 
-#print axioms IpNativeStaticRoutes4Clean.of_empty
 #print axioms key4_of_carries4
 end StackGlue.Poll

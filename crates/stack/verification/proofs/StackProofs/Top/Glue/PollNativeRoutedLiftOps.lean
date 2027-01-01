@@ -324,22 +324,6 @@ theorem ipNativeRoutedInv_path_report_v6
     have hlt_v : t.mtu.val < 1280 := by have : ¬ v6.MTU_MIN.val ≤ (UScalar.cast .Usize t.mtu : Usize).val := hge; omega
     rw [ite_eq_right hge] at hrun; exact keep (Or.inl hlt_v) hrun
 
-theorem IpNativeRoutedInv.routes4_empty_iff
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState im} {q : Whole.State}
-    (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
-    s.host.routes4_len = 0#usize ↔ r4 = [] :=
-  h.toEvolvedCleared.routes4_empty_iff
-
-theorem IpNativeRoutedInv.routes6_empty_iff
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState im} {q : Whole.State}
-    (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) :
-    s.host.routes6_len = 0#usize ↔ r6 = [] :=
-  h.toEvolvedCleared.routes6_empty_iff
-
 /-- Exact live IPv4 next-hop lookup on `IpNativeRoutedInv`. -/
 theorem IpNativeRoutedInv.next_hop4_lookup
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
@@ -362,28 +346,6 @@ theorem IpNativeRoutedInv.next_hop4_lookup
   rw [h.routes4Take] at hlpm
   exact ⟨res, ⟨sg, hlpm, hres⟩, hrun⟩
 
-/-- Exact live IPv6 next-hop lookup on `IpNativeRoutedInv`. -/
-theorem IpNativeRoutedInv.next_hop6_lookup
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState im} {q : Whole.State}
-    (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
-    (dst : U128) (now : U64) :
-    ∃ hopOpt : Option U128,
-      ConfiguredHop6 c e6 r6 now dst hopOpt ∧
-      Host.next_hop6_at (ipMem im) s.host dst now =
-        ok (hopOpt.map fun gateway => .V6 (core.num.U128.to_be_bytes gateway)) := by
-  obtain ⟨s6, hs6, hs6le, hs6eq⟩ := h.addr6
-  obtain ⟨sg, hlpm, hspec⟩ :=
-    next_hop6_at_static_spec (ipMem im) s.host s6 s.host.routes6.to_slice
-      hs6 hs6le rfl dst now
-  obtain ⟨res, hrun, hres⟩ := ok_of_spec hspec
-  rw [h.cfgEq, hs6eq, ← h.six.networks] at hres
-  rw [Array.val_to_slice] at hlpm
-  replace hlpm := longest6_tried (ip := s) hlpm
-  rw [h.routes6Take] at hlpm
-  exact ⟨hop6Of (sg.getD c.gateway6) e6 dst, ⟨sg, hlpm, rfl⟩, by rw [hrun, hres]⟩
-
 /-- `Host.payload_max6` readback on `IpNativeRoutedInv`. -/
 theorem IpNativeRoutedInv.payload_max6_at
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
@@ -397,71 +359,10 @@ theorem IpNativeRoutedInv.payload_max6_at
         (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩)) :=
   ip_payload_max6_of_readback (nativeConfigOk_mtu4_ge_68 h.cfgOk).1 h.pmax h.pmtu T aged d src tos
 
-/-- Monotonic `Host.set_now` preserves `IpNativeRoutedInv` and establishes `Last6Fresh r6`. -/
-theorem IpNativeRoutedInv.set_now_monotone
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState im} {q : Whole.State}
-    (h : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
-    (now : U64) (hMono : s.host.now.val ≤ Machines.callTime now) :
-    ∃ h',
-      Host.set_now (ipMem im) s.host (callNow now) = ok h' ∧
-      h'.now = callNow now ∧ h'.now.val = Machines.callTime now ∧
-      Last6Fresh r6 { s with host := h' } ∧
-      IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
-  have hcall_eq : callNow (callNow now) = callNow now := by
-    apply UScalar.eq_of_val_eq; simp only [callNow_val, min_assoc, min_self]
-  have hcall_val : (callNow now).val = Machines.callTime now := callNow_val now
-  have hcall_lt : (callNow now).val < U64.max := by
-    rw [hcall_val]; unfold Machines.callTime; have : 0 < U64.max := by rw [U64.max_eq]; omega
-    omega
-  have hle : s.host.now.val ≤ (callNow now).val := by rw [hcall_val]; exact hMono
-  let h' := { s.host with
-    now := callNow now
-    last4 := if s.host.last4_until ≤ callNow now then (0#u32, none) else s.host.last4
-    last4_until := if s.host.last4_until ≤ callNow now then core.num.U64.MAX else s.host.last4_until
-    last6 := if s.host.last6_until ≤ callNow now then (0#u128, 0#u128, none) else s.host.last6
-    last6_until := if s.host.last6_until ≤ callNow now then core.num.U64.MAX else s.host.last6_until }
-  have hset : Host.set_now (ipMem im) s.host (callNow now) = ok h' := by
-    rw [set_now_route_cache_eq_of_le (ipMem im) s.host (callNow now) (by rw [hcall_eq]; exact hle), hcall_eq]
-  have hfresh : Last6Fresh r6 { s with host := h' } := by
-    intro _ hne
-    by_cases hdue : s.host.last6_until ≤ callNow now
-    · simp only [h', hdue, ↓reduceIte] at hne; exact (hne rfl).elim
-    · simp only [h', hdue, ↓reduceIte]; have : ¬ s.host.last6_until.val ≤ (callNow now).val := hdue; omega
-  refine ⟨h', hset, rfl, hcall_val, hfresh, {
-    h with
-    pmax := h.pmax.frame rfl rfl rfl
-    last4 := fun d nh hl => by
-      by_cases hdue : s.host.last4_until ≤ callNow now
-      · simp only [h', hdue, ↓reduceIte] at hl; cases hl
-      · simp only [h', hdue, ↓reduceIte] at hl; exact h.last4 d nh hl
-    last4Redir := fun hsetr => by
-      by_cases hdue : s.host.last4_until ≤ callNow now
-      · simp only [h', hdue, ↓reduceIte]
-      · simp only [h', hdue, ↓reduceIte]; exact h.last4Redir hsetr
-    routeCache := {
-      last4_empty := fun hne => by
-        by_cases hdue : s.host.last4_until ≤ callNow now
-        · simp only [h', hdue, ↓reduceIte]
-        · simp only [h', hdue, ↓reduceIte]; exact h.routeCache.last4_empty hne
-      last6_valid := fun src dst nh hl => by
-        by_cases hdue6 : s.host.last6_until ≤ callNow now
-        · simp only [h', hdue6, ↓reduceIte] at hl; cases hl
-        · simp only [h', hdue6, ↓reduceIte] at hl ⊢
-          obtain ⟨hHeld, t₀, ht₀, hhop, hlim⟩ := h.routeCache.last6_valid src dst nh hl
-          exact ⟨hHeld, t₀, ht₀.trans hle, hhop, hlim⟩ }
-    limitLeNow := h.limitLeNow.trans hle, nowBelowMax := hcall_lt
-    agedLe := h.agedLe.trans hle }⟩
-
 end RoutedLiftOps
 
-#print axioms IpNativeRoutedInv.routes4_empty_iff
-#print axioms IpNativeRoutedInv.routes6_empty_iff
 #print axioms IpNativeRoutedInv.next_hop4_lookup
-#print axioms IpNativeRoutedInv.next_hop6_lookup
 #print axioms IpNativeRoutedInv.payload_max6_at
-#print axioms IpNativeRoutedInv.set_now_monotone
 #print axioms IpNativeRoutedInv.toEvolvedCleared
 #print axioms ipNativeRoutedInv_max_sizes4
 #print axioms ipNativeRoutedInv_wake_native

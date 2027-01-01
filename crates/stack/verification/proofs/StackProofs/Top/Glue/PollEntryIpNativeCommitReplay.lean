@@ -100,24 +100,6 @@ theorem IpNativeEvolvedAt.commit_staged
       rw [now, atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]
     aged := by show st.q.aged = out.ip.host.now.val; rw [now]; exact atSt.aged }⟩
 
-/-- An accepted configuration is `commitEvents`. -/
-theorem IpNativeEvolvedRel.commit_step
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {before out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4_len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6_len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {l : List IpEvolvedEv} {h : List IpEv}
-    (hcfg : Stack.configure lm.mem im.mem before addrs4 addrs4_len addrs6 addrs6_len routing = ok (true, out))
-    (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h) :
-    IpNativePostCommit (clocked before) addrs6 addrs6_len routing out ∧
-      ∃ keep4 keep6, IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor out.ip (l ++ commitEvents before out keep4 keep6) h := by
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  obtain ⟨stages⟩ := Stack_configure_native_stages hcfg
-  obtain ⟨keep4, keep6, _, reached⟩ := atSt.after_clock
-  obtain ⟨post, after⟩ := reached.commit_staged stages
-  exact ⟨post, keep4, keep6, _, _, _, _, _, _, by
-    simpa only [commitEvents, List.append_assoc, List.cons_append, List.nil_append] using after⟩
-
 /-- What the native return leaves, and the messages owed then: those the two rechecks of
 this run keep. -/
 theorem stack_configure_native_readback
@@ -134,17 +116,6 @@ theorem stack_configure_native_readback
   obtain ⟨post, left⟩ := stack_configure_post_commit_native stages bounds.toLiveBounds.clocked owed
   exact ⟨post, stages, left⟩
 
-/-- Rebuild the native history on every successful configuration call. -/
-theorem ipConfigureCommitStep_native
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop} :
-    IpConfigureCommitStep (lm := lm) (im := im) (IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor) := by
-  intro before out addrs4 addrs4Len addrs6 addrs6Len routing log history related returned
-  obtain ⟨_, _, _, after⟩ := related.commit_step returned
-  exact ⟨_, after⟩
-
-#print axioms IpNativeEvolvedRel.commit_step
 #print axioms stack_configure_native_readback
-#print axioms ipConfigureCommitStep_native
 
 end StackGlue.Poll

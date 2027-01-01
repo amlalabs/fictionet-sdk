@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws
-import StackProofs.Top.Glue.PollConfiguredIpStart
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
+import StackProofs.Top.Glue.PollEntryIpConfiguredMtu
 import StackProofs.Top.Glue.PollConfiguredIpCommit
 
 /-! Native configuration batch laws for the evolving poll relations. -/

@@ -179,22 +179,6 @@ theorem ipNativeUnifiedRel_wake_before_duties
   · exact early
   · exact absurd ⟨ext, fun e inside => ⟨(own e inside).1, own_ e (own e inside).2⟩, from_, done⟩ late
 
-theorem ipNativeUnifiedRel_prepared_deferred_quiet
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
-    (now : U64) (rel : IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
-    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
-    ∃ s' es, (ipTakes im).LayerInst.deferred s now = ok s' ∧
-      s'.host.six = s.host.six ∧
-      IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s' (l ++ es) h ∧
-      r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
-  obtain ⟨tick, run, _⟩ := IpEffect.ip_deferred_effect (ipMem im) s now
-  exact ⟨_, [], run, rfl,
-    by rw [List.append_nil]; exact ⟨⟨c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_retry tick none }⟩, htail⟩,
-    (fun _ hm => by cases hm), (fun hrec => by simpa using hrec)⟩
-
 theorem ipNativeUnifiedRel_prepared_deferred
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}

@@ -63,65 +63,6 @@ private theorem native_ip_drained_notice
   · exact ⟨es, [.offered packet], related,
       Nat.le_min.mpr ⟨bound, Nat.le_sub_one_of_lt related.now_below_max⟩, by simp [IpEvDeltaNoUnit]⟩
 
-/-- The real lower notice drain advances both lower histories, preserving
-IP's clock admission. Reading a failed token records it only when native
-IP returns one. -/
-theorem ColdWildcardIngressLower.drain_link_up_device_frames_ip_delta
-    {S : Type} {upper : Upper S} {before after : S} {start final : stackOn! lm im}
-    {pack : LinkBundlePack linkBase mtu E}
-    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    (live : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor start ll lh il ih)
-    (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
-      (evidenceOk (some (linkSixNoticeMtuOk mtu))))
-    (ipMtu : cfg.mtu.val = mtu.val)
-    (run : Stack.drain_link_up lm.mem im.mem upper start before = ok (final, after)) :
-    ∃ le lhe ie ihe, ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor
-        final (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧ linkDeviceFrames lhe = [] ∧ IpEvDeltaNoUnit ihe := by
-  unfold Stack.drain_link_up at run
-  obtain ⟨⟨link, ip, sockets⟩, lower, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, settled, run⟩ := Library.bind_ok_inv run
-  obtain rfl := (Library.ok_pair_inj run).1
-  have native := (drain_link_up_loop_iff upper start.link start.ip before start.last_now (link, ip, sockets)).mp lower
-  have fold : ∀ {link : lm.State} {ip : DrainIp im} {sockets : S}
-      {result : lm.State × DrainIp im × S}, DrainRun upper start.last_now link ip sockets result →
-      ∀ {ll : List E} {lh il ih}, pack.Rel₁ link ll lh → IpNativeUnifiedRel cfg e4 g4 g6 six ctor ip il ih →
-        ip.host.now.val ≤ callTime start.last_now →
-      ∃ le lhe ie ihe, pack.Rel₁ result.1 (ll ++ le) (lh ++ lhe) ∧
-        IpNativeUnifiedRel cfg e4 g4 g6 six ctor result.2.1 (il ++ ie) (ih ++ ihe) ∧
-        result.2.1.host.now.val ≤ callTime start.last_now ∧ linkDeviceFrames lhe = [] ∧ IpEvDeltaNoUnit ihe := by
-    intro _ _ _ _ native
-    induction native with
-    | stop pull =>
-      intro ll lh il ih link ip clock
-      obtain ⟨_, _, es, actual, reached, _, _, _⟩ := pack.m₁.pull start.last_now link
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (actual.symm.trans pull))
-      exact ⟨es, _, [], [], reached, by simpa using ip, clock, rfl, by simp [IpEvDeltaNoUnit]⟩
-    | taken pull _ _ ih =>
-      intro ll lh il ihLog link ip clock
-      obtain ⟨_, _, es, actual, reached, _, _, _⟩ := pack.m₁.pull start.last_now link
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (actual.symm.trans pull))
-      obtain ⟨le, lhe, ie, ihe, lEnd, iEnd, lastClock, noWire, noIpWire⟩ := ih reached ip clock
-      exact ⟨es ++ le, lhe, ie, ihe, by simpa only [Machines.Calls.pulled, List.nil_append,
-        List.append_assoc] using lEnd, iEnd, lastClock, noWire, noIpWire⟩
-    | @up _ _ _ _ _ _ _ _ _ failure packet pull done read _ _ _ ih =>
-      intro ll lh il ihLog link ip clock
-      obtain ⟨_, _, es, actual, reached, _, _, _⟩ := pack.m₁.pull start.last_now link
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (actual.symm.trans pull))
-      have admissible := hands _ _ packet ⟨ll ++ es, reached⟩ (by simp [Machines.Calls.pulled])
-      obtain ⟨ie, ihe, iReach, bound, noIpFrame⟩ := native_ip_drained_notice ip ipMtu clock admissible done
-      obtain ⟨iRead, bound'⟩ := native_ip_failure_read iReach bound read
-      obtain ⟨le, lhe, ie', ihe', lEnd, iEnd, lastClock, noWire, noIpWire⟩ := ih reached iRead bound'
-      refine ⟨es ++ le, pulled (.Up packet) ++ lhe, ie ++ ie',
-        (ihe ++ failure.toList.map (fun token => .failedUp token.val)) ++ ihe', ?_, ?_, lastClock, ?_, ?_⟩
-      · simpa only [List.append_assoc] using lEnd
-      · simpa only [List.append_assoc] using iEnd
-      · simpa [Machines.Calls.pulled, linkDeviceFrames, linkDeviceFrame] using noWire
-      · exact (noIpFrame.append (by cases failure <;> simp [IpEvDeltaNoUnit])).append noIpWire
-  obtain ⟨le, lhe, ie, ihe, linkRel, ipRel, clock, noWire, noIpWire⟩ := fold native live.link live.ip live.clock
-  rw [StackEffect.sync_link_due_eq] at settled
-  split at settled <;> cases Library.ok_inj settled <;>
-    exact ⟨le, lhe, ie, ihe, ⟨linkRel, ipRel, clock⟩, noWire, noIpWire⟩
-
 /-- A native cache synchronization reads only its reached lower layers. -/
 theorem ColdWildcardIngressLower.sync6
     {start final : stackOn! lm im} {changed : Bool} {pack : LinkBundlePack linkBase mtu E}

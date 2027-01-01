@@ -17,16 +17,6 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 
-/-- A related native IP clock lies below the time sentinel. -/
-theorem IpEvolvedRel.now_below_max
-    {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six : StartSix} {ctor : Whole.State → Prop}
-    {ip : StackDriven.IpState im} {log : List IpEvolvedEv} {h : List IpEv}
-    (related : IpEvolvedRel c e4 g4 g6 six ctor ip log h) :
-    ip.host.now.val < U64.max := by
-  obtain ⟨_, _, _, _, _, _, atIp⟩ := related
-  exact atIp.inv.nowBelowMax
-
 open Machines.Calls in
 /-- Append an arbitrary event suffix `es` and call suffix `xs` to `Kept`,
 given that the new trace runs to `st'` and the four I/O channels match. -/
@@ -136,7 +126,6 @@ theorem IpEvolvedRel.configure_result
     · exact after
 
 #print axioms stack_configure_return_fields
-#print axioms IpEvolvedRel.now_below_max
 #print axioms IpEvolvedRel.commit_step
 #print axioms IpEvolvedRel.configure_result
 

@@ -21,10 +21,6 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 
-private theorem ek4_routed_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
-    (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
-  rw [hx, bind_ok, hf]
-
 /-- An expiry event is silent, and names the reassembly that ended. -/
 def RoutedExpiryAt (c₀ : Config) (t : Nat) (e : IpNativeRoutedEv) : Prop :=
   e.SilentAt c₀ t ∧ ∃ ended, e.reasmEnd = some ended

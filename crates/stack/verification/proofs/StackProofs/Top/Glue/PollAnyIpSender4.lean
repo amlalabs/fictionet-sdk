@@ -175,12 +175,6 @@ theorem senderAddress4_taking {c₀ : Config} {st : IpEvolvedState}
       rfl
     · simp [senderAddress4, is] at h
 
-/-- The order of the two overrides does not matter. -/
-theorem hostConfigTaking_withStatic (cfg : HostConfig) (sg4 : Option U32) (sg6 : Option U128)
-    (taken : TakenAddress) :
-    hostConfigWithStatic (hostConfigTaking cfg taken) sg4 sg6 =
-      hostConfigTaking (hostConfigWithStatic cfg sg4 sg6) taken := rfl
-
 #print axioms firstHop4_sender
 #print axioms senderAddress4_taking
 

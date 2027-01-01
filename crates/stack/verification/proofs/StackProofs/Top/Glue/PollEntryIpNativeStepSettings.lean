@@ -36,12 +36,4 @@ theorem _root_.IpLayerTop.IpEvolvedState.SameSettings.settings (same : second.Sa
     second.settings c₀ = first.settings c₀ := by
   simp only [IpEvolvedState.settings, same.anyIp, same.timeout4]
 
-/-- With the same default router, IPv4 addresses and IPv6 table too, it is the same host. -/
-theorem _root_.IpLayerTop.IpEvolvedState.SameSettings.hostConfig (same : second.SameSettings first) {c₀ : Config}
-    (gateway : second.gateway4 = first.gateway4) (addrs : second.addrs4 = first.addrs4)
-    (six : second.q.six = first.q.six) : second.hostConfig c₀ = first.hostConfig c₀ := by
-  let _ := gateway
-  simp only [IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Whole.Hosts.now, same.groups4,
-    same.groups6, addrs, six, same.qGateway4, same.loopback, same.qTimeout4]
-
 end StackGlue.Poll

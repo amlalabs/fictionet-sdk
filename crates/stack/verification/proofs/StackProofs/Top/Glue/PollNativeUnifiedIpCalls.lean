@@ -60,20 +60,6 @@ theorem ipNativeUnifiedRel_call_maxSizes_quiet
       ipOwnClock_at hAt,
     atSt.onTime after hAt⟩
 
-theorem ipNativeUnifiedRel_call_maxSizes
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
-    (now : U64) (query : U32 × U32 × U8)
-    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
-    let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
-    ∃ ans es, Ip.max_sizes4 (ipMem im) s now query = ok ans ∧
-      IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s (l ++ es)
-        (h ++ [.above (.call (.maxSizes query)), .up (.answer (.sizes ans))]) ∧
-      r.At (r.clock l now) es ∧ Machines.Calls.OnTime r l es (r.clock l now) (r.clock l now) := by
-  obtain ⟨ans, es, hcall, hrel, hAt, hOn⟩ := ipNativeUnifiedRel_call_maxSizes_quiet (apart := True) now query ⟨rel, .refl⟩
-  exact ⟨ans, es, hcall, hrel.1, hAt, hOn⟩
-
 /-- **IP takes a path report**: two events of the record, and neither the messages owed nor the neighbors change. -/
 theorem IpNativeUnifiedAt.path_too_big
     {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32}

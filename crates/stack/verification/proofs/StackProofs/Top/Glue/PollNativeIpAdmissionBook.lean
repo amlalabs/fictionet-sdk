@@ -28,7 +28,4 @@ def _root_.IpLayerTop.IpAdmissionView.hop (view : IpAdmissionView) (clock : U64)
   if frame.nextHop.length = 4 then (view.hop4 clock frame.bytes).map fun hop => natBytes 4 hop.val
   else (view.hop6 clock frame.bytes).map fun hop => natBytes 16 hop.val
 
-instance : DecidableEq reasm.Version := fun a b => by
-  cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun same => nomatch same)
-
 end StackGlue.Poll

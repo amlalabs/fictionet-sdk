@@ -43,31 +43,6 @@ section RoutedRedirectInv
 
 variable {im : IpMemory}
 
-/-- The zero IPv4 address (`0.0.0.0`) is never a limited or directed broadcast
-address of any IPv4 interface prefix list. -/
-theorem bcastHop4_zero_false (e4 : List Cidr4) : bcastHop4 e4 0#u32 = false := by
-  unfold bcastHop4 bcast4
-  rw [show decide ((0#u32 : U32).val = 2852061183) = false by decide,
-    show decide ((0#u32 : U32).val = 4294967295) = false by decide, Bool.false_or, Bool.false_or]
-  rw [List.any_eq_false]
-  intro e _
-  simp only [decide_eq_true_eq, not_and]
-  intro hlt hdir
-  unfold directed RfcFormIpReading.ipDirected at hdir
-  have hlow : (~~~RfcFormIpReading.ipMask4 e.«prefix».val).getLsbD 0 = true := by
-    unfold RfcFormIpReading.ipMask4
-    simp only [BitVec.getLsbD_not, show (0 : Nat) < 32 by decide, decide_true, Bool.true_and, Bool.not_eq_true']
-    by_cases hp0 : e.«prefix».val = 0
-    · simp [hp0]
-    · have hlt32 : ¬ (32 ≤ e.«prefix».val) := by omega
-      simp only [hp0, hlt32, ↓reduceIte, BitVec.getLsbD_shiftLeft, show (0 : Nat) < 32 by decide]
-      simp; omega
-  have hbit : (((e.address.bv &&& RfcFormIpReading.ipMask4 e.«prefix».val) ||| ~~~RfcFormIpReading.ipMask4 e.«prefix».val).getLsbD 0) = true := by
-    rw [BitVec.getLsbD_or, hlow, Bool.or_true]
-  have hzero : ((e.address.bv &&& RfcFormIpReading.ipMask4 e.«prefix».val) ||| ~~~RfcFormIpReading.ipMask4 e.«prefix».val) = 0#32 :=
-    BitVec.eq_of_toNat_eq (by simpa using hdir)
-  rw [hzero] at hbit; simp at hbit
-
 /-- The invariant of a host with static IPv4 routes. It is the native one, which asks for no
 default router beside a Redirect. -/
 abbrev IpNativeRoutedInv
@@ -165,7 +140,6 @@ theorem IpNativeRoutedInv.with_set_now_later {c e4 e6 r4 r6 g4 g6 s q}
 
 end RoutedRedirectInv
 
-#print axioms bcastHop4_zero_false
 #print axioms IpNativeRoutedInv.with_now
 #print axioms IpNativeRoutedInv.age_step
 

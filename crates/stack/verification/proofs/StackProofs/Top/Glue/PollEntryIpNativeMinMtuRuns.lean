@@ -116,13 +116,6 @@ theorem ipNativeEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv}
     st'.q.Overdue t → st.q.Overdue t :=
   ipEvolved_overdue_mono hs ht
 
-theorem ipNativeEvolved_latest_eq_evolved (l : List IpEvolvedEv) :
-    (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l =
-      (ipEvolvedRfc c₀ e4₀ g4 g6 six₀).latest l := by
-  induction l with
-  | nil => rfl
-  | cons e es ih => simp only [Machines.Rfc.latest, ih]; rfl
-
 theorem ipNativeEvolved_kept_of_evolved {l : List IpEvolvedEv} {h : List IpEv}
     (hKept : Kept (ipEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h) :
     Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading l h where

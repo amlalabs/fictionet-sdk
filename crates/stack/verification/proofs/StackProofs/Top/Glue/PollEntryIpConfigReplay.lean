@@ -18,24 +18,6 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 
-/-- A native step that writes nothing the history tells of keeps `IpConfigRel` with the
-same history: it needs the stable fields, the bounds, and the messages owed after it. -/
-theorem IpConfigRel.keeps {hosts : Whole.Hosts} {ctor : Whole.State → Prop}
-    {ip ip' : StackDriven.IpState im} {g₂ : List IpConfigEv} {h₂ : List IpControlEv}
-    (rel : IpConfigRel hosts ctor ip g₂ h₂) (stable : IpConfigStable ip ip')
-    (bounds : IpLiveBounds ip → IpLiveBounds ip')
-    (owed : ∀ frames, Owes (StackEffect.Tx.ipMem im) ip.host.icmp frames →
-      ∃ after, Owes (StackEffect.Tx.ipMem im) ip'.host.icmp after) :
-    IpConfigRel hosts ctor ip' g₂ h₂ := by
-  obtain ⟨q, liveOwed, body⟩ := rel
-  obtain ⟨after, owes⟩ := owed liveOwed body.live_owed
-  refine ⟨q, after, ?_, body.kept⟩
-  cases body.mode with
-  | stable c e4 e6 g4 g6 atIp _ =>
-    exact .staged c e4 e6 g4 g6 ip atIp stable (bounds body.bounds) owes
-  | staged c e4 e6 g4 g6 baseIp baseAt before _ _ =>
-    exact .staged c e4 e6 g4 g6 baseIp baseAt (before.trans stable) (bounds body.bounds) owes
-
 /-- Putting a Redirect back answers, and writes only the Redirect's own fields. -/
 theorem keep_redirect4_answers {floor : Nat} {ip : StackDriven.IpState im}
     (bounds : IpLiveBounds ip floor) (now : U64)

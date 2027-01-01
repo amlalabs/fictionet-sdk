@@ -12,12 +12,8 @@ import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import IpLayer.Top.LaterClock
 
-/-! Core low-MTU (`68..575`) IPv6 arrival primitives directly on
-`IpNativeEvolvedInv` and `IpNativeEvolvedAt`:
-- `v6_timed_out_eq_host_of_v6_len_zero` establishes that `v6.timed_out` is a silent
-  no-op when `v6_len = 0#usize`;
-- `IpNativeEvolvedInv.with_reasm_eq` and `native_leftOwed_of_set_now` follow a changed
-  reassembly and a moved clock. -/
+/-! `IpNativeEvolvedInv.with_reasm_eq` and `native_leftOwed_of_set_now` follow a changed reassembly and a moved
+clock. -/
 
 open Aeneas Aeneas.Std Result
 open _root_.Ip.Calls (IpMemory)
@@ -50,99 +46,7 @@ section NativeArrivalLowMtuV6Core
 
 variable {im : IpMemory}
 
-theorem v6_low_bind {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β}
-    (hx : x = ok a) (hf : f a = r) : (do let y ← x; f y) = r := by
-  rw [hx, bind_ok, hf]
-
-/-! ## Section 1: Silent low-MTU ICMPv6 error path -/
-
-private theorem match_u8_58 {α : Type} (x : U8) (a b : α) :
-    (match x with | UScalar.mk 58#8 => a | _ => b) = if x = 58#u8 then a else b := by
-  cases x with | mk bv =>
-    by_cases h : bv = 58#8
-    · subst h; rfl
-    · have hne : UScalar.mk (ty := .U8) bv ≠ 58#u8 := fun e => h (by injection e)
-      simp [h, hne]
-
-/-- Whenever `host.v6_len = 0#usize`, `v6.timed_out` on a gathering IPv6 slot
-always returns `ok host` unchanged. -/
-theorem v6_timed_out_eq_host_of_v6_len_zero
-    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (s6 : Slice Cidr6)
-    (gathered : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (atIdx : Usize) (now : U64)
-    (has6 : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6)
-    (hZero : host.v6_len = 0#usize)
-    (hwf : ReasmWf mem gathered) (hat : atIdx.val < gathered.count.val)
-    (ss : Slice reasm.Slot) (bs : Slice U8)
-    (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref gathered.slots = ok ss)
-    (hbs : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref gathered.memory = ok bs)
-    (hvl : atIdx.val < ss.val.length)
-    (hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering) :
-    v6.timed_out mem host gathered atIdx now = ok host := by
-  let sl := ss.val[atIdx.val]'hvl
-  obtain ⟨hvl_s, hslot_ok⟩ := reasm_slot_spec mem gathered atIdx hwf hat ss hss
-  have hsl_eq : ss.val[atIdx.val]'hvl_s = sl := rfl
-  rw [hsl_eq] at hslot_ok
-  have hnf : ∀ ss0, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref gathered.slots = ok ss0 →
-      ∀ (h : atIdx.val < ss0.val.length), (ss0.val[atIdx.val]'h).phase ≠ .Free := by
-    intro ss0 hss0 h0; rw [hss, Result.ok.injEq] at hss0; subst hss0
-    change sl.phase ≠ .Free; rw [hgath]; intro hc; cases hc
-  obtain ⟨hvl_u, unit, hunit_post⟩ := reasm_unit_spec mem gathered atIdx hwf hat hnf ss bs hss hbs
-  have hsl_u : ss.val[atIdx.val]'hvl_u = sl := rfl
-  have hunit_ok := hunit_post.ok_eq
-  have hunit_len := hunit_post.len_eq
-  rw [hsl_u] at hunit_len
-  obtain ⟨w1, w0, hss', hbs', _, _, hswfs, _, _⟩ := hwf.memSlices
-  rw [hss, Result.ok.injEq] at hss'; subst hss'
-  rw [hbs, Result.ok.injEq] at hbs'; subst hbs'
-  have hswf := hswfs atIdx.val hat
-  have hne_free : sl.phase ≠ .Free := by rw [hgath]; intro hc; cases hc
-  have hhz_le : sl.head.val + sl.zero.val ≤ unit.length := by
-    have hz_le_reach : sl.zero.val ≤ sl.reach.val := hswf.zeroBound hne_free
-    have htb : sl.total = reasm.UNKNOWN ∨ (sl.reach.val ≤ sl.total.val ∧ sl.total.val ≤ gathered.data_max.val) :=
-      hswf.totalBound hne_free
-    rcases htb with hu | ⟨hge, _⟩
-    · rw [hu] at hunit_len; simp only [↓reduceIte] at hunit_len; omega
-    · by_cases hu : sl.total = reasm.UNKNOWN
-      · rw [hu] at hunit_len; simp only [↓reduceIte] at hunit_len; omega
-      · rw [ite_eq_right hu] at hunit_len; omega
-  have hhead_le : sl.head.val ≤ unit.length := by omega
-  obtain ⟨inv, hinv_ok, _, _⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := sl.head } unit hhead_le)
-  have hu_max : unit.length ≤ Usize.max := by scalar_tac
-  obtain ⟨iSum, hiSum_ok, hiSum_v⟩ := ok_of_spec (Usize.add_spec (x := sl.head) (y := sl.zero) (by omega))
-  obtain ⟨tail, htail_ok, _, _⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec { start := sl.head, «end» := iSum } unit
-      (by show sl.head.val ≤ iSum.val; rw [hiSum_v]; omega) (by rw [hiSum_v]; exact hhz_le))
-  obtain ⟨ou, hou_ok, _⟩ := ok_of_spec (Ipv6Upper.ipv6_upper_skipping_ah tail sl.next 0#usize (tail.length + 1) (by omega))
-  have hrep := v6_report_eq_host_of_v6_len_zero mem host s6 now sl.cast
-    (Array.make 3#usize [inv, Array.to_slice sl.zero_quote, tail])
-    { error := .V6TimeExceeded 1#u8, group := false, timeout := true } has6 hZero
-  unfold v6.timed_out
-  refine v6_low_bind hslot_ok (v6_low_bind hunit_ok (v6_low_bind hinv_ok (v6_low_bind hiSum_ok
-    (v6_low_bind htail_ok (v6_low_bind hou_ok ?_)))))
-  cases ou with
-  | none => simp only [lift, bind_ok]; exact hrep
-  | some p1 =>
-    rcases p1 with ⟨i1, upper⟩
-    refine (match_u8_58 i1 _ _).trans ?_
-    by_cases h58 : i1 = 58#u8
-    · simp only [h58, ↓reduceIte]
-      by_cases hlt : upper < Slice.len tail
-      · simp only [hlt, ↓reduceIte]
-        have hlt_v : upper.val < tail.length := by scalar_tac
-        obtain ⟨b, hb_ok, _⟩ := ok_of_spec (Slice.index_usize_spec tail upper hlt_v)
-        refine v6_low_bind hb_ok ?_
-        split_ifs
-        · rfl
-        · simp only [lift, bind_ok]; exact hrep
-      · simp only [hlt, ↓reduceIte, lift, bind_ok]; exact hrep
-    · simp only [h58, ↓reduceIte, lift, bind_ok]; exact hrep
-
-/-! ## Section 2: `IpNativeEvolvedInv` & `IpNativeEvolvedAt` utilities -/
+/-! ## `IpNativeEvolvedInv` & `IpNativeEvolvedAt` utilities -/
 
 /-- Update `s.reasm` and `q.reasm` inside `IpNativeEvolvedInv` when `count`,
 `data_max`, and `holding` are preserved and every surviving entry keeps `sound`
@@ -199,7 +103,6 @@ theorem native_leftOwed_of_set_now
 
 end NativeArrivalLowMtuV6Core
 
-#print axioms v6_timed_out_eq_host_of_v6_len_zero
 #print axioms IpNativeEvolvedInv.with_reasm_eq
 #print axioms native_leftOwed_of_set_now
 

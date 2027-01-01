@@ -38,57 +38,6 @@ private theorem drain_link_up_clock_same
   rw [StackEffect.sync_link_due_eq] at due
   split at due <;> cases Library.ok_inj due <;> rfl
 
-theorem ColdWildcardStagedLower.drain_link_up_device_frames_ip_delta
-    {S : Type} {upper : Upper S} {before after : S} {start final : stackOn! lm im} {target : U64}
-    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    (live : ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor start target ll lh il ih)
-    (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
-      (evidenceOk (some (linkSixNoticeMtuOk mtu))))
-    (ipMtu : cfg.mtu.val = mtu.val)
-    (run : Stack.drain_link_up lm.mem im.mem upper start before = ok (final, after)) :
-    ∃ le lhe ie ihe, ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor
-      final target (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧ linkDeviceFrames lhe = [] ∧ IpEvDeltaNoUnit ihe := by
-  rcases laws.pull_bridge live.link live.targetTime with idle | actual
-  · obtain ⟨link, ip, _, _⟩ := drain_link_up_idle_keeps_layers idle run
-    have clock := drain_link_up_clock_same run
-    refine ⟨[], [], [], [], Or.inl ?_, rfl, by simp [IpEvDeltaNoUnit]⟩
-    simp only [List.append_nil]
-    exact ⟨link.symm ▸ live.link, clock.symm ▸ live.targetTime,
-      ip.symm ▸ live.ip, by simpa only [ip, clock] using live.clock⟩
-  · have shifted := drain_link_up_of_first_pull_eq actual run
-    have nowAligned : ColdWildcardIngressLower pack cfg e4 g4 g6 six ctor
-        {start with link := laws.atTarget start.link target} ll lh il ih :=
-      ⟨laws.at_target live.link, live.ip, live.clock⟩
-    obtain ⟨le, lhe, ie, ihe, result, frames, ipDelta⟩ := nowAligned.drain_link_up_device_frames_ip_delta hands ipMtu shifted
-    exact ⟨le, lhe, ie, ihe, Or.inr result, frames, ipDelta⟩
-
-theorem ColdWildcardStagedLower.drain_link_up_device_frames
-    {S : Type} {upper : Upper S} {before after : S} {start final : stackOn! lm im} {target : U64}
-    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    (live : ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor start target ll lh il ih)
-    (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
-      (evidenceOk (some (linkSixNoticeMtuOk mtu))))
-    (ipMtu : cfg.mtu.val = mtu.val)
-    (run : Stack.drain_link_up lm.mem im.mem upper start before = ok (final, after)) :
-    ∃ le lhe ie ihe, ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor
-      final target (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧ linkDeviceFrames lhe = [] := by
-  obtain ⟨le, lhe, ie, ihe, reached, frames, _⟩ :=
-    live.drain_link_up_device_frames_ip_delta hands ipMtu run
-  exact ⟨le, lhe, ie, ihe, reached, frames⟩
-
-theorem ColdWildcardStagedLower.drain_link_up
-    {S : Type} {upper : Upper S} {before after : S} {start final : stackOn! lm im} {target : U64}
-    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    (live : ColdWildcardStagedLower pack laws cfg e4 g4 g6 six ctor start target ll lh il ih)
-    (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
-      (evidenceOk (some (linkSixNoticeMtuOk mtu))))
-    (ipMtu : cfg.mtu.val = mtu.val)
-    (run : Stack.drain_link_up lm.mem im.mem upper start before = ok (final, after)) :
-    ∃ le lhe ie ihe, ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor
-      final target (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) := by
-  obtain ⟨le, lhe, ie, ihe, reached, _⟩ := live.drain_link_up_device_frames hands ipMtu run
-  exact ⟨le, lhe, ie, ihe, reached⟩
-
 theorem ColdWildcardStagedLower.sync6
     {start final : stackOn! lm im} {changed : Bool} {target : U64}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
@@ -113,35 +62,6 @@ theorem ColdWildcardLowerAt.ip
     IpNativeUnifiedRel cfg e4 g4 g6 six ctor stack.ip il ih :=
   live.elim ColdWildcardStagedLower.ip ColdWildcardIngressLower.ip
 
-theorem ColdWildcardLowerAt.drain_link_up_device_frames_ip_delta
-    {S : Type} {upper : Upper S} {before after : S} {start final : stackOn! lm im} {target : U64}
-    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    (live : ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor start target ll lh il ih)
-    (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
-      (evidenceOk (some (linkSixNoticeMtuOk mtu))))
-    (ipMtu : cfg.mtu.val = mtu.val)
-    (run : Stack.drain_link_up lm.mem im.mem upper start before = ok (final, after)) :
-    ∃ le lhe ie ihe, ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor
-      final target (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧ linkDeviceFrames lhe = [] ∧ IpEvDeltaNoUnit ihe := by
-  rcases live with staged | aligned
-  · exact staged.drain_link_up_device_frames_ip_delta hands ipMtu run
-  · obtain ⟨le, lhe, ie, ihe, next, frames, ipDelta⟩ := aligned.drain_link_up_device_frames_ip_delta hands ipMtu run
-    exact ⟨le, lhe, ie, ihe, Or.inr next, frames, ipDelta⟩
-
-theorem ColdWildcardLowerAt.drain_link_up_device_frames
-    {S : Type} {upper : Upper S} {before after : S} {start final : stackOn! lm im} {target : U64}
-    {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
-    (live : ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor start target ll lh il ih)
-    (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h)
-      (evidenceOk (some (linkSixNoticeMtuOk mtu))))
-    (ipMtu : cfg.mtu.val = mtu.val)
-    (run : Stack.drain_link_up lm.mem im.mem upper start before = ok (final, after)) :
-    ∃ le lhe ie ihe, ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor
-      final target (ll ++ le) (lh ++ lhe) (il ++ ie) (ih ++ ihe) ∧ linkDeviceFrames lhe = [] := by
-  obtain ⟨le, lhe, ie, ihe, reached, frames, _⟩ :=
-    live.drain_link_up_device_frames_ip_delta hands ipMtu run
-  exact ⟨le, lhe, ie, ihe, reached, frames⟩
-
 theorem ColdWildcardLowerAt.sync6
     {start final : stackOn! lm im} {changed : Bool} {target : U64}
     {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
@@ -150,6 +70,5 @@ theorem ColdWildcardLowerAt.sync6
     ColdWildcardLowerAt pack laws cfg e4 g4 g6 six ctor final target ll lh il ih :=
   live.elim (fun staged => Or.inl (staged.sync6 run)) (fun aligned => Or.inr (aligned.sync6 run))
 
-#print axioms ColdWildcardStagedLower.drain_link_up
 #print axioms ColdWildcardStagedLower.sync6
 end StackGlue.Poll

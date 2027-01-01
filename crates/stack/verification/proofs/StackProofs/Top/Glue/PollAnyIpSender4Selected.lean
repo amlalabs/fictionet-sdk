@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollAnyIpSender4Native
-import StackProofs.Top.Glue.PollNativeIpv4RouteOrderSpec
+import StackProofs.Top.Glue.PollNativeRoutedRedirectInv
 
 /-! The route row behind an IPv4 send from any source the host sends from. -/
 

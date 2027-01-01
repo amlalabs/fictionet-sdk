@@ -42,11 +42,6 @@ def Routes4NoBcastTie (e4 : List Cidr4) (r4 : List routes.Route4) : Prop :=
     bcastHop4 e4 (UScalar.ofNat gw1.toNat (by have := gw1.isLt; change gw1.toNat ≤ 4294967295; omega)) =
       bcastHop4 e4 (UScalar.ofNat gw2.toNat (by have := gw2.isLt; change gw2.toNat ≤ 4294967295; omega))
 
-theorem lpm4_some_ne_zero {r4 : List routes.Route4} {dst : BitVec 32} {now : Nat} {gw : U32}
-    (h : LongestPrefixRoute4 (r4.map toSpecRoute4) dst now (some gw.bv)) : gw ≠ 0#u32 := by
-  obtain ⟨r, _, hrm, hrg, _⟩ := h
-  intro hz; apply hrm.2.2.1; rw [hrg, hz]; rfl
-
 end EvolvedV4HopBridge
 
 end StackGlue.Poll

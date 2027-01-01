@@ -32,12 +32,6 @@ section NativeOrdinaryAndAdmitted
 
 variable {im : IpMemory}
 
-theorem IpNativeEvolvedInv.with_deferred {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) (d : U64) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with deferred_at := d } q :=
-  { h with pmax := h.pmax.frame rfl rfl rfl
-           routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
-
 theorem IpNativeEvolvedInv.with_retry {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q)
     (d : U64) (retry : Option (addresses.Address × layer.Retry)) :
@@ -125,62 +119,6 @@ theorem IpNativeEvolvedAt.snoc_normal
       (l ++ [.normal ev]) { st with q := q' } :=
   atSt.snoc_any (.of_step hStep) hNr quiet stays
 
-theorem IpNativeEvolvedRel.with_retry
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
-    (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
-    (d : U64) (retry : Option (addresses.Address × layer.Retry)) :
-    IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor { s with deferred_at := d, retry := retry } l h := by
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  exact ⟨c, e4, e6, r4, r6, st, { atSt with inv := atSt.inv.with_retry d retry }⟩
-
-theorem IpNativeEvolvedRel.set_acquiring4_step
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
-    (rel : IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (enabled : Bool) :
-    ∃ s', Ip.set_acquiring4 (ipMem im) s enabled = ok s' ∧
-      IpNativeEvolvedRel c₀ e4₀ g4 g6 six₀ ctor s'
-        (l ++ [.normal (.setAcquiring4 enabled)]) (h ++ [.above (.call (.acquiring enabled))]) := by
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
-  let s' : StackDriven.IpState im :=
-    { s with host := { s.host with acquiring4 := if enabled then .OnLink else .No } }
-  have hSet : Ip.set_acquiring4 (ipMem im) s enabled = ok s' := by
-    unfold Ip.set_acquiring4; cases enabled <;> rfl
-  let q' : Whole.State := { st.q with acquiring4 := enabled }
-  have hRuns' := atSt.snoc_normal (q' := q') (ev := .setAcquiring4 enabled) rfl (by simp [Whole.Ev.Reconfig])
-  have hRunsInit' : IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ (l ++ [.normal (.setAcquiring4 enabled)])
-      { st with q := q' } :=
-    runs_any_start hRuns'
-  have hInv' : IpNativeEvolvedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' := { atSt.inv with
-    pmax := atSt.inv.pmax.frame rfl rfl rfl
-    routeCache := ⟨atSt.inv.routeCache.last4_empty, atSt.inv.routeCache.last6_valid⟩
-    acquiring4 := by cases enabled <;> rfl }
-  have hB : ipEvolvedBelow c₀ (.normal (.setAcquiring4 enabled)) = [] := rfl
-  have hA : ipEvolvedAbove c₀ (.normal (.setAcquiring4 enabled)) = [.setAcquiring4 enabled] := rfl
-  have hU : ipEvolvedUp c₀ (.normal (.setAcquiring4 enabled)) = [] := rfl
-  have hD : ipEvolvedDown c₀ (.normal (.setAcquiring4 enabled)) = [] := rfl
-  have hKept' : Kept (ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀) RfcFormIpReading.ipReading
-      (l ++ [.normal (.setAcquiring4 enabled)]) (h ++ [.above (.call (.acquiring enabled))]) := by
-    refine ⟨⟨_, hRunsInit'⟩, ?_, ?_, ?_, ?_⟩
-    · simpa [tookBelow_append, tookBelow, ipNativeEvolvedRfc, Machines.Rfc.ofSteps, hB,
-        List.flatMap_append] using atSt.kept.below
-    · simpa [tookAbove_append, tookAbove, RfcFormIpReading.ipReading, ipNativeEvolvedRfc,
-        Machines.Rfc.ofSteps, hA, List.flatMap_append] using
-        congrArg (· ++ [Whole.FromTransport.setAcquiring4 enabled]) atSt.kept.above
-    · simpa [Machines.Rfc.madeUp, ups_append, ups, Ev.asUp, List.filterMap_cons, List.filterMap_nil,
-        ipNativeEvolvedRfc, Machines.Rfc.ofSteps, hU, List.flatMap_append] using atSt.kept.up
-    · simpa [Machines.Rfc.madeDown, downs_append, downs, Ev.asDown, List.filterMap_cons,
-        List.filterMap_nil, ipNativeEvolvedRfc, Machines.Rfc.ofSteps, hD, List.flatMap_append] using
-        atSt.kept.down
-  exact ⟨s', hSet, c, e4, e6, r4, r6, { st with q := q' }, { atSt with
-    places := atSt.places.kept (by keeps_places), runs := hRuns', inv := hInv'
-    kept := hKept'
-    now_eq := by
-      show s.host.now.val = _
-      rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero] }⟩
-
 /-- Every active reassembly slot's deadline is at least `s.reasm.earliest` (below `U64.max`). -/
 theorem ipNativeEvolvedInv_earliest_le_first_timeout
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
@@ -195,6 +133,5 @@ theorem ipNativeEvolvedInv_earliest_le_first_timeout
 
 end NativeOrdinaryAndAdmitted
 
-#print axioms IpNativeEvolvedRel.set_acquiring4_step
 #print axioms ipNativeEvolvedInv_earliest_le_first_timeout
 end StackGlue.Poll

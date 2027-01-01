@@ -30,15 +30,6 @@ def Entered4 (call : IpCallAt im) (now : U64) (ip : StackEffect.StackIp im) : Pr
     (if (call.before.host.routes4_len != 0#usize) = true then Host.set_now (ipMem im) call.before.host now
       else ok call.before.host) = ok host ∧ ip = { call.before with host := host }
 
-/-- One call enters IPv4 at one clock and one IP layer. -/
-theorem Entered4.one {call : IpCallAt im} {now now' : U64} {first second : StackEffect.StackIp im}
-    (one : Entered4 call now first) (two : Entered4 call now' second) : now' = now ∧ second = first := by
-  obtain ⟨asked, host, moved, rfl⟩ := one
-  obtain ⟨asked', host', moved', rfl⟩ := two
-  cases Library.ok_inj (asked.symm.trans asked')
-  cases Library.ok_inj (moved.symm.trans moved')
-  exact ⟨rfl, rfl⟩
-
 /-- The messages that outgrew their path are dropped when `full` says that the ring stands in the
 way. The call goes on only when it stands in the way no more. -/
 def Settled (full : StackDifftest.StackHost im → Prop) (host : StackDifftest.StackHost im) (now : U64)
@@ -51,39 +42,9 @@ def Clocked4 (host : StackDifftest.StackHost im) (now : U64) (ready : StackDifft
   ∃ clock moved, Host.tick (ipMem im) host now = ok (clock, moved) ∧
     (if (moved.routes4_len != 0#usize) = true then Host.set_now (ipMem im) moved clock else ok moved) = ok ready
 
-/-- The host at which `v4::icmp` answers an Echo Request that came whole: the call entered IPv4,
-the reply ring has room, and the clock has moved. -/
-def Ready4 (call : IpCallAt im) (ready : StackDifftest.StackHost im) : Prop :=
-  ∃ now entered settled, Entered4 call now entered ∧
-    Settled (fun host => host.icmp.len >= host.icmp.most) entered.host now settled ∧ Clocked4 settled now ready
-
 /-- The host at which `v4::icmp` reads a Redirect: the call entered IPv4, and the clock has moved. -/
 def ReadyRedirect4 (call : IpCallAt im) (ready : StackDifftest.StackHost im) : Prop :=
   ∃ now entered, Entered4 call now entered ∧ Clocked4 entered.host now ready
-
-theorem ReadyRedirect4.one {call : IpCallAt im} {first second : StackDifftest.StackHost im}
-    (one : ReadyRedirect4 call first) (two : ReadyRedirect4 call second) : first = second := by
-  obtain ⟨_, _, a1, _, _, a2, a3⟩ := one
-  obtain ⟨_, _, b1, _, _, b2, b3⟩ := two
-  obtain ⟨rfl, rfl⟩ := a1.one b1
-  cases Library.ok_inj (a2.symm.trans b2)
-  exact Library.ok_inj (a3.symm.trans b3)
-
-theorem Ready4.one {call : IpCallAt im} {first second : StackDifftest.StackHost im}
-    (one : Ready4 call first) (two : Ready4 call second) :
-    first = second := by
-  obtain ⟨_, entered, settled, a1, settles, _, _, a2, a3⟩ := one
-  obtain ⟨_, _, other, b1, again, _, _, b2, b3⟩ := two
-  obtain ⟨rfl, rfl⟩ := a1.one b1
-  have same : settled = other := by
-    rcases settles with ⟨full, run, _⟩ | ⟨free, rfl⟩ <;> rcases again with ⟨full', run', _⟩ | ⟨free', rfl⟩
-    · exact Library.ok_inj (run.symm.trans run')
-    · exact (free' full).elim
-    · exact (free full').elim
-    · rfl
-  subst same
-  cases Library.ok_inj (a2.symm.trans b2)
-  exact Library.ok_inj (a3.symm.trans b3)
 
 /-- An ICMP message of an IPv4 datagram for this host: its octets, whole and with a good checksum. -/
 def Message4 (header : fictionet_proto_ip.ipv4.Header) (unit message : Slice U8) : Prop :=
