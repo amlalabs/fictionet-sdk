@@ -80,7 +80,8 @@
 //! it.
 //!
 //! When the device has no room for a packet, `poll_at` says "now" until it has.
-//! Wait for the device then, or the loop runs without a pause.
+//! Wait for the device then, or the loop runs without a pause. But poll again every
+//! few seconds while you wait: timers only run when you poll.
 //!
 //! # With a loopback device
 //!

@@ -183,6 +183,11 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// `now` or earlier means at once: there is something to send. `None` means that
     /// nothing happens until a packet arrives or you use a socket.
     ///
+    /// If you poll later than that, what was due goes out late. One poll counts a timer
+    /// once, however late it is. So a connection that gets no answer, which ends after about
+    /// three minutes if you poll in time, can try again at three late polls and end only at
+    /// the fourth, even if they are days apart.
+    ///
     /// Ask after you have worked on your sockets, since that changes the answer.
     /// [The main loop](crate::guide::main_loop#what-poll_at-tells-you) lists what it
     /// does not know, such as packets that wait in the device.
