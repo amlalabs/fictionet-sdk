@@ -1,6 +1,17 @@
 #![no_std]
 #![forbid(unsafe_code)]
 #![cfg_attr(fictionet_model, feature(allocator_api))]
+#![deny(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::todo,
+    clippy::unimplemented,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice
+)]
 //! TCP and UDP sockets for programs that bring their own network card.
 //!
 //! The operating system is not involved: you give a [`Net`] the packets that

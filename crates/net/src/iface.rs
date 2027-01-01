@@ -9,18 +9,6 @@
 //!   [`Limits::packet_bytes`](crate::Limits::packet_bytes) and
 //!   [`Limits::icmp_messages`](crate::Limits::icmp_messages).
 
-#![deny(
-    clippy::indexing_slicing,
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable,
-    clippy::todo,
-    clippy::unimplemented,
-    clippy::arithmetic_side_effects,
-    clippy::string_slice
-)]
-
 mod borrowed;
 mod build;
 mod heap;

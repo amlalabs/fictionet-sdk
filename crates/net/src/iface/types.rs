@@ -1,18 +1,6 @@
 //! The interface's settings, addresses and routes (`Config`,
 //! `Route`, `RouteList`).
 
-#![deny(
-    clippy::indexing_slicing,
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable,
-    clippy::todo,
-    clippy::unimplemented,
-    clippy::arithmetic_side_effects,
-    clippy::string_slice
-)]
-
 use fictionet_core::{Address, Cidr, Ipv4IdKey, PortSource, Time};
 use fictionet_layer_link::Sources;
 

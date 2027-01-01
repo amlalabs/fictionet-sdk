@@ -335,6 +335,8 @@ impl PartialEq for Limits<'_> {
 }
 
 /// The two have the same sizes, and as many sockets of each, in the same order.
+/// Not derived: Aeneas has no model of how the standard library compares pairs, so
+/// a derived comparison would be an axiom in the proofs.
 #[expect(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,

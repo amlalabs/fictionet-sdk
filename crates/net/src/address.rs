@@ -3,18 +3,6 @@
 //! IP addresses are [`fictionet_core::Address`], made from the standard
 //! library's addresses with `from`.
 
-#![deny(
-    clippy::indexing_slicing,
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable,
-    clippy::todo,
-    clippy::unimplemented,
-    clippy::arithmetic_side_effects,
-    clippy::string_slice
-)]
-
 use core::fmt;
 
 /// The standard library's IPv4 address.

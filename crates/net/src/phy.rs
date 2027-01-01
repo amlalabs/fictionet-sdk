@@ -60,6 +60,11 @@ impl<const PACKETS: usize, const MTU: usize> FixedLoopback<PACKETS, MTU> {
     }
 }
 
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "`head` is below `PACKETS`, `len` is at most `PACKETS`, and no entry of `lens` is above `MTU`"
+)]
 impl<const PACKETS: usize, const MTU: usize> Device for FixedLoopback<PACKETS, MTU> {
     fn capabilities(&self) -> DeviceCapabilities {
         DeviceCapabilities {
