@@ -135,7 +135,7 @@ def HasWay (now : Nat) (source remote : addresses.Address) (st : IpEvolvedState)
 /-- The places for TCP sockets: those of the start, and up to the last one that memory was put in since. -/
 def tcpPlacesNow : Nat :=
   (r.tcpLog.filterMap fun
-    | .settleClean row (some _) | .settleFlush row _ _ (some _) => some (row + 1)
+    | .settleClean row (some _) | .settleFlush row _ _ (some _) | .settleWaits row _ => some (row + 1)
     | _ => none).foldl max s.tcpPlaces
 
 /-- The place for a TCP socket is taken: by a socket the program has, by the connection of one

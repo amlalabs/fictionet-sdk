@@ -41,6 +41,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`).
   NetAccept.native_runs_meet
   NetAccept.connections_grow
   NetAccept.memory_goes_back
+  NetAccept.waiting_has_no_memory
   NetAccept.bind_udp_grows
   NetAccept.queues_go_back
 

@@ -303,10 +303,16 @@ from); ISS ≤ SND.UNA (`SlotWf.iss_le_una`), and ISS < SND.UNA in ESTABLISHED,
 which a row enters only once its SYN is acknowledged
 (`TcpLayerTopDataGeneralPredictedStep.syn_acked_of_rows`, of every row that
 calls reach). The statement is false without the last one, for a row no call
-makes (`TcpLayerAcceptance.established_unacked_takes_text`). -/
+makes (`TcpLayerAcceptance.established_unacked_takes_text`).
+
+`hR`, that the storage of `c` is as long as its size says, holds of every row that
+calls reach: `TcpLayerAcceptance.arrive_rfc_of_calls` is this theorem without it. -/
 theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c : conn.Conn B E) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (c : conn.Conn B E)
+    (hR : c.incarnation.state ≠ .TimeWait → c.incarnation.state ≠ .Closed →
+      ∃ octets, iR.as_ref c.recv_buffer.storage = ok octets ∧ octets.length = c.recv_buffer.size.val)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (s : TcpProtoSpec.Segment) (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
     (reply : arrive.Reply) (c' : conn.Conn B E)
     (hdec : TcpProtoSpec.decode net⟦net⟧ ⟪bytes.val⟫ = .ok s)

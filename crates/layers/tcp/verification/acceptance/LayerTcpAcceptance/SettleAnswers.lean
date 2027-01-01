@@ -11,10 +11,11 @@ connection sends its reset (3.10.5).
 `SettleAnswers takes settle refit` is the release theorem's statement (`ReleaseWith`) with these rules on
 the settlements `settle` and `refit`, each in every state the calls reach and under every reading of its log:
 
-* `true` exactly when no `Unsettled` cause holds and the buffers that came with the call are not too long
-  (`BuffersFit`), so `false` is an answer only with a cause;
+* `true` exactly when no `Unsettled` cause holds, or memory came for a place that waits (`PlaceWaits`), and the buffers
+  that came are not too long (`BuffersFit`), so `false` is an answer only with a cause;
 * `false` changes nothing;
-* after `true`, a call on a name of the place is answered "connection does not exist";
+* after `true` for a place that was over, a call on a name of the place is answered "connection does not exist". A place
+  that waits has no name of the program's any more: it released the connection;
 * no connection of the log is ended by a request for resources (`NothingReclaimed`): this host has no
   call that makes one, and with the event allowed a log could end a connection nothing ended;
 * each connection of the log was given by an OPEN (`AllOpened`): with others allowed, a log could say that a
@@ -61,6 +62,14 @@ inductive Unsettled (cs : Nat → List (Inc Msg)) (filled : Bool) (ring : Nat) (
   | report (waits : ReportWaits l slot)
   | reset (stuck : ResetStuck ring l slot)
 
+/-- The place is not over and needs no memory: its connection is in TIME-WAIT, where "The only thing that can arrive in
+this state is a retransmission of the remote FIN" (RFC 9293 3.10.7.4), and the program released it, so it reads no octet
+more. -/
+def PlaceWaits (cs : Nat → List (Inc Msg)) (l : List TcpSettleEv) (slot : Nat) : Prop :=
+  ∃ nm ∈ names (toHostLog (project l)), nameRow nm = slot ∧
+    ∃ c log, current (cs nm) (subLog nm (toHostLog (project l))).length = some (c, log) ∧
+      ended (proj (entries log)) = false ∧ timeWait c.agreed (proj (entries log)) = true ∧ releasedIn log = true
+
 /-- Neither buffer that came with a settlement is longer than half the address space. -/
 def BuffersFit : Option RowPlaces → Prop
   | none => True
@@ -104,7 +113,8 @@ def SettlementAnswer {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) 
   (did = false → s' = s) ∧
     ∀ row ring, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok row →
       mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok ring → ∀ cs, Reads mem c l cs →
-        (did = true ↔ ¬ Unsettled cs row.isSome ring.val.length l slot.val ∧ BuffersFit sizes)
+        (did = true ↔ (¬ Unsettled cs row.isSome ring.val.length l slot.val ∨ sizes.isSome ∧ PlaceWaits cs l slot.val) ∧
+          BuffersFit sizes)
 
 /-- The layer `takes` with the settlements `settle` and `refit` meets RFC 9293, and both
 answer as the head of this file says, `refit` with any memory. -/

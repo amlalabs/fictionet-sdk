@@ -34,11 +34,12 @@ def formWithSettle
     above := fun
       | .base e => (base.above e).map TcpSettleAbove.base
       | .settleNoop s sizes | .settleClean s sizes | .settleFlush s _ _ sizes => [.settle s sizes]
+      | .settleWaits s sizes => [.settle s (some sizes)]
       | .pullReport _ => [.pullReport]
     up := fun
       | .base e => (base.up e).map TcpSettleUp.base
       | .settleNoop .. => [.settled false]
-      | .settleClean .. | .settleFlush .. => [.settled true]
+      | .settleClean .. | .settleFlush .. | .settleWaits .. => [.settled true]
       | .pullReport empty => empty.toList.map TcpSettleUp.emptyReport
     down := fun | .base e => base.down e | _ => []
     time := fun | .base e => base.time e | _ => none

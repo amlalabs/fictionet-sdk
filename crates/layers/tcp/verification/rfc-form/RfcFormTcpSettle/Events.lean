@@ -48,21 +48,24 @@ inductive TcpSettleUp where
   | settled (did : Bool)
   | emptyReport (taken : Bool)
 
-/-- `sizes` is the size of the memory that came with the call. After a `settleClean` or a `settleFlush` the place has
-it. A peer sees it: the receive buffer is what the next connection of the place offers as its window, and what its
-window scale is chosen from. -/
+/-- `sizes` is the size of the memory that came with the call. After a `settleClean`, a `settleFlush` or a `settleWaits`
+the place has it. A peer sees it: the receive buffer is what the next connection of the place offers as its window, and
+what its window scale is chosen from. -/
 inductive TcpSettleEv where
   | base (e : CallsEv Msg)
   | settleNoop (slot : Nat) (sizes : Option RowPlaces)
   | settleClean (slot : Nat) (sizes : Option RowPlaces)
   | settleFlush (slot : Nat) (t : Nat) (nm : Nat) (sizes : Option RowPlaces)
+  /-- The place got memory for its next connection while its last one, which the program released, waits in TIME-WAIT.
+  That connection goes on. -/
+  | settleWaits (slot : Nat) (sizes : RowPlaces)
   /-- The pull request and, when no record came up, its empty answer.
   The TCP report itself keeps its original event and timing. -/
   | pullReport (empty : Option Bool)
 
 def TcpSettleEv.toBase : TcpSettleEv → List (CallsEv Msg)
   | .base e => [e]
-  | .settleNoop .. | .settleClean .. | .pullReport _ => []
+  | .settleNoop .. | .settleClean .. | .settleWaits .. | .pullReport _ => []
   | .settleFlush _ t nm _ => [.flushAbort t nm]
 
 def project (l : List TcpSettleEv) : List (CallsEv Msg) :=
@@ -73,7 +76,8 @@ below the latest base timestamp seen before it. -/
 def SettleFlushTimeOkFrom (seen : Nat) : List TcpSettleEv → Prop
   | [] => True
   | .base e :: rest => SettleFlushTimeOkFrom (max ((CallsEv.time e).getD 0) seen) rest
-  | .settleNoop .. :: rest | .settleClean .. :: rest | .pullReport _ :: rest => SettleFlushTimeOkFrom seen rest
+  | .settleNoop .. :: rest | .settleClean .. :: rest | .settleWaits .. :: rest | .pullReport _ :: rest =>
+    SettleFlushTimeOkFrom seen rest
   | .settleFlush _ t _ _ :: rest => t ≤ seen ∧ SettleFlushTimeOkFrom seen rest
 
 def SettleFlushTimeOk (l : List TcpSettleEv) : Prop := SettleFlushTimeOkFrom 0 l
@@ -92,6 +96,7 @@ def SettledBefore (l : List TcpSettleEv) (i nm : Nat) : Prop :=
 /-- The size of the memory the entry gave the place `slot`, if it gave it any. -/
 def TcpSettleEv.fitted (slot : Nat) : TcpSettleEv → Option RowPlaces
   | .settleClean at_ sizes | .settleFlush at_ _ _ sizes => if at_ = slot then sizes else none
+  | .settleWaits at_ sizes => if at_ = slot then some sizes else none
   | _ => none
 
 /-- The size of the memory of the connection `nm` after the log `l`: what the last settlement before the connection's

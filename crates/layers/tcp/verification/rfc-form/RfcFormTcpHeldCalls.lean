@@ -567,10 +567,14 @@ theorem last_logs {Secret Message : Type}
       rw [more, entries_append, proj_append] at protocol
       exact List.append_cancel_left (protocol.trans (List.append_nil _).symm)
 
+/-- A RELEASE after the first protocol event of the log. -/
+def ReleasedOpen {Message : Type} (tr : List (Entry Message)) : Prop :=
+  ∃ before t after, tr = before ++ .user t .release :: after ∧ proj before ≠ []
+
 /-- The last connection logs of a record in two readings, when both hold a
 TCB or are in LISTEN: the same protocol log up to `ProtoRel`, the same octets
-of SENDs, the same octets given to RECEIVEs, and a CLOSE in both or in
-neither. -/
+of SENDs, the same octets given to RECEIVEs, a CLOSE in both or in neither,
+and a RELEASE after the first protocol event of the one in the other. -/
 theorem calls_of_held {Secret Message : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {tl : List (Tagged Message)} {xs ys : List (Inc Message)}
@@ -583,7 +587,8 @@ theorem calls_of_held {Secret Message : Type}
     (holdsC : tcbsOf c ≠ [] ∨ inListen c = true) (holdsD : tcbsOf d ≠ [] ∨ inListen d = true) :
     ProtoRel c.proto d.proto ∧ sendStream (entries c.log) = sendStream (entries d.log) ∧
       receivedStream (entries c.log) = receivedStream (entries d.log) ∧
-      (entries c.log).any Entry.closeCall = (entries d.log).any Entry.closeCall := by
+      (entries c.log).any Entry.closeCall = (entries d.log).any Entry.closeCall ∧
+      (ReleasedOpen (entries c.log) → releasedIn d.log = true) := by
   obtain ⟨rel, logs | ⟨K, x, y, place⟩⟩ := last_logs left right cleanReopen cleanListen openFirst passiveFirst
     lastC lastD holdsC holdsD
   · rw [logs]
@@ -606,7 +611,7 @@ theorem calls_of_held {Secret Message : Type}
 /-- What the calls on a record that holds a TCB or awaits a connection are
 answered from is the same in every reading: the protocol log up to `ProtoRel`,
 the octets of its SENDs, the octets given to its RECEIVEs, and whether it was
-closed. The premises on the first reading are those of
+closed, and released once it was open. The premises on the first reading are those of
 `recordAt_every_reading`. -/
 theorem calls_every_reading {Secret Message : Type}
     {cfgOf : Secret → NamedConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
@@ -624,7 +629,8 @@ theorem calls_every_reading {Secret Message : Type}
     (holds : (recordAt cs L nm).tcbs ≠ [] ∨ (recordAt cs L nm).listening ≠ []) :
     ProtoRel c.proto d.proto ∧ sendStream (entries c.log) = sendStream (entries d.log) ∧
       receivedStream (entries c.log) = receivedStream (entries d.log) ∧
-      (entries c.log).any Entry.closeCall = (entries d.log).any Entry.closeCall := by
+      (entries c.log).any Entry.closeCall = (entries d.log).any Entry.closeCall ∧
+      (ReleasedOpen (entries c.log) → releasedIn d.log = true) := by
   have held : ∀ {zs : Nat → List (Inc Message)} {z : Inc Message}, HostReads cfgOf secret tolPpm cfg L zs cookies →
       (zs nm).getLast? = some z → (recordAt zs L nm).tcbs ≠ [] ∨ (recordAt zs L nm).listening ≠ [] →
       tcbsOf z ≠ [] ∨ inListen z = true := by

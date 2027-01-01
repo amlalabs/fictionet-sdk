@@ -75,4 +75,15 @@ def MemoryGoesBack : Prop :=
     n.sockets.tcp.entries.written.slice.val[row]? = some entry → entry.state = .Free →
       ¬ (rowPlaces (ownedTcp later).fictionet_layer_tcpmemoryMemoryInst n.sockets.tcp.host.rows row).HasMemory
 
+/-- Nor has a connection in TIME-WAIT that the program closed, at every moment of a program: it waits four minutes, and
+needs no memory for it. -/
+def WaitingHasNoMemory : Prop :=
+  ∀ {A G D : Type} {acquire : Bool} {driver : device.Device D}
+    {later : fictionet_net.iface.heap.Heap G A} {grows : Grows later} {n : NetOf (heapOf acquire driver grows)}
+    {row : Usize} {entry : sockets.TcpEntry}, later.LATER = ok true → Reached n →
+    n.sockets.tcp.entries.written.slice.val[row.val]? = some entry → entry.state = .Leaving →
+    fictionet_layer_tcp.stream.Tcp.row_state (ownedTcp later).fictionet_layer_tcpmemoryMemoryInst n.sockets.tcp.host row =
+      ok (some .TimeWait) →
+      ¬ (rowPlaces (ownedTcp later).fictionet_layer_tcpmemoryMemoryInst n.sockets.tcp.host.rows row.val).HasMemory
+
 end NetAccept

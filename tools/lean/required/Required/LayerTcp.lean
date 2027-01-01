@@ -1,7 +1,9 @@
 import LayerTcpAcceptance.HeapGrows
 import LayerTcpAcceptance.MemoryOfEachCall
 import LayerTcpAcceptance.OneSizeHolds
+import LayerTcpAcceptance.PlaceWaits
 import LayerTcpAcceptance.RefitKeepsBuffer
+import LayerTcpAcceptance.RowStorage
 import LayerTcpAcceptance.SentOnce
 import LayerTcpAcceptance.SettleAnswersWrong
 import LayerTcpAcceptance.WrongSizes
@@ -56,6 +58,10 @@ foundations alone (`RestsOnFoundations`). -/
   TcpLayerAcceptance.memory_for_an_open_place_refused
   TcpLayerAcceptance.window_of_another_row_refused
   TcpLayerAcceptance.one_buffer
+  TcpLayerAcceptance.row_storage
+  TcpLayerAcceptance.arrive_rfc_of_calls
+  TcpLayerAcceptance.take_dispatch_rfc_of_calls
+  TcpLayerAcceptance.placeWaits_iff
 
 /-! The pins of what the packet table answers. The two statements rest on definitions of the layer (`SentOnceFrom`,
 `FlightSentOnce`), so `#rfc_acceptance` does not take them. Both hold of the translated `Flight::sent_once`. -/
