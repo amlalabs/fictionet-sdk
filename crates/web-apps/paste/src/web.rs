@@ -247,7 +247,10 @@ impl Pastes {
         let location = match parts {
             ["login" | "signup"] => return self.enter(request, form, parts[0] == "signup"),
             ["logout"] => {
-                if let Some(token) = cookie(request.cookie, SESSION) {
+                if let Some(token) = cookie(request.cookie, SESSION)
+                    && user.is_some()
+                    && self.sessions.get(token).map(String::as_str) == user
+                {
                     self.act(
                         user,
                         time,
