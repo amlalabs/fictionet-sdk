@@ -952,8 +952,8 @@ fn ack_rules(
                     }
                     // With SACK on, an ACK with no SACK block says this
                     // side holds nothing above RCV.NXT: what came before it
-                    // was dropped (RFC 2018 4: "SHOULD send them under all
-                    // permitted circumstances"; RFC 9293 3.10.7.4 "SHOULD
+                    // was dropped (RFC 2018 4: "SHOULD generate them under
+                    // all permitted circumstances"; RFC 9293 3.10.7.4 "SHOULD
                     // be held"). Text after RCV.NXT then fills no gap, as
                     // Linux sends its ACK at once only while its
                     // out-of-order queue holds something (tcp_data_queue).
@@ -1447,8 +1447,8 @@ fn fast_rules(i: usize, segs: &[Seg], sack: bool, found: &mut Vec<Finding>) {
             {
                 continue;
             }
-            // RFC 7323 5.3 R1: one with a TSval below TS.Recent "is treated as
-            // not acceptable", a duplicate ACK too (1300000002257; Linux's
+            // RFC 7323 5.3 R1: "treat the arriving segment as not acceptable"
+            // when its TSval is below TS.Recent, a duplicate ACK too (1300000002257; Linux's
             // tcp_disordered_ack takes it).
             if let Some((val, _)) = t.options.timestamps {
                 if newest.is_some_and(|n| lt(val, n)) {

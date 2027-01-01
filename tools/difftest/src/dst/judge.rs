@@ -1652,8 +1652,8 @@ fn dad_found(out: &Outcome) -> Option<(i64, std::net::Ipv6Addr)> {
 }
 
 /// Round 14: RFC 4862 5.4.5 after duplicate address detection found the
-/// stack under test's address a duplicate: "the address ... MUST NOT be
-/// assigned to the interface" (`Host.OwnOnlyAssigned`), so nothing is sent
+/// stack under test's address a duplicate: it "MUST NOT be assigned to an
+/// interface" (`Host.OwnOnlyAssigned`), so nothing is sent
 /// from it; a link-local address formed from the interface identifier
 /// disables IP on the interface (SHOULD; `Link.Nd.IpDisabled.noSend`).
 fn dad_rules(s: &Scenario, out: &Outcome, j: &mut Judged) {

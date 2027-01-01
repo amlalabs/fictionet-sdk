@@ -1251,7 +1251,7 @@ fn window_one_unit(r: &mut Remote<'_>) -> Result<(), String> {
 
 /// RFC 9293 3.8.6: the window shrinks (the right edge moves left) with
 /// data out. "A TCP receiver SHOULD NOT shrink the window ... However, a
-/// sending TCP peer MUST be robust against window shrinking (MUST-34).
+/// sending TCP peer MUST be robust against window shrinking ... (MUST-34).
 /// ... the sender SHOULD NOT send new data (SHLD-15), but SHOULD
 /// retransmit normally the old unacknowledged data between SND.UNA and
 /// SND.UNA+SND.WND (SHLD-16)." The monitor's "window-now" rule holds the
@@ -1309,8 +1309,8 @@ const fn is_probe(t: &Tcp, rcv_nxt: u32) -> bool {
 /// opens it. RFC 9293 3.8.6.1: "The sending TCP peer must regularly
 /// transmit at least one octet of new data (if available), or retransmit
 /// to the receiving TCP peer even if the send window is zero, in order to
-/// "probe" the window. ... A TCP implementation MUST include the
-/// zero-window probing (MUST-35). ... The transmitting host SHOULD send
+/// "probe" the window. ... Probing of zero (offered) windows MUST be
+/// supported (MUST-36). ... The transmitting host SHOULD send
 /// the first zero-window probe when a zero window has existed for the
 /// retransmission timeout period (SHLD-29) ... and SHOULD increase
 /// exponentially the interval between successive probes (SHLD-30)."
@@ -1621,7 +1621,7 @@ fn simultaneous_close(r: &mut Remote<'_>) -> Result<(), String> {
 }
 
 /// Nagle's algorithm with small writes and an ACK held 100 ms. RFC 9293
-/// 3.7.4: "if there is unacknowledged data, then the sending TCP endpoint
+/// 3.7.4: "If there is unacknowledged data ..., then the sending TCP endpoint
 /// buffers all user data (regardless of the PSH bit) until the
 /// outstanding data has been acknowledged or until the TCP endpoint can
 /// send a full-sized segment"; "A TCP implementation SHOULD implement the
@@ -1746,8 +1746,8 @@ fn newreno_holes(r: &mut Remote<'_>, policy: &Policy) -> Result<(), String> {
 /// As [`newreno_partial`], with ECN agreed and every ACK from each loss on
 /// carrying ECN-Echo until the stack's CWR arrives (RFC 3168 section
 /// 6.1.3), so partial ACKs before the CWR carry it too. ECN-Echo
-/// may only make cwnd smaller (RFC 3168 section 6.1.2: "the congestion
-/// window should be halved"; "TCP should not react to congestion
+/// may only make cwnd smaller (RFC 3168 section 6.1.2: "the TCP
+/// source halves the congestion window"; "TCP should not react to congestion
 /// indications more than once every window of data"), so the bound of
 /// RFC 6582 section 3.2 holds as without it: a partial ACK deflates cwnd
 /// whether or not it carries ECN-Echo.
@@ -1766,11 +1766,11 @@ fn newreno_partial_ece(r: &mut Remote<'_>) -> Result<(), String> {
 /// the most cwnd may be in each `NewReno` fast recovery, from the ACKs the
 /// harness sent and the data the stack sent; fails at the first segment of
 /// new data that went past SND.UNA + cwnd. On the third duplicate ACK
-/// "ssthresh = max (`FlightSize` / 2, 2*SMSS)" (equation 4) and "cwnd =
-/// ssthresh + 3*SMSS"; "For each additional duplicate ACK received ...
+/// "ssthresh = max (`FlightSize` / 2, 2*SMSS)" (equation 4) and "cwnd
+/// set to ssthresh plus 3*SMSS"; "For each additional duplicate ACK received ...
 /// cwnd MUST be incremented by SMSS"; on a partial ACK (RFC 6582 3.2 step
-/// 5): "Deflate cwnd by the amount of new data acknowledged by the
-/// cumulative acknowledgment field. If the partial ACK acknowledges at
+/// 5): "Deflate the congestion window by the amount of new data acknowledged by the
+/// Cumulative acknowledgment field. If the partial ACK acknowledges at
 /// least one SMSS of new data, then add back SMSS bytes to the congestion
 /// window. ... Send a new segment if permitted by the new value of cwnd."
 /// A recovery ends at the full ACK ("acknowledges all of the data up to
@@ -1816,7 +1816,7 @@ fn newreno_window(r: &Remote<'_>) -> Result<(), String> {
                     && end - una > cwnd
                 {
                     return Err(format!(
-                        "new data {start}..{end} sent in fast recovery with {} octets past SND.UNA {una}: over the cwnd of {cwnd} RFC 6582 3.2 allows (SMSS {smss}, ssthresh {ssthresh}, after {partials} partial ACKs: \"Deflate cwnd by the amount of new data acknowledged ... Send a new segment if permitted by the new value of cwnd\")",
+                        "new data {start}..{end} sent in fast recovery with {} octets past SND.UNA {una}: over the cwnd of {cwnd} RFC 6582 3.2 allows (SMSS {smss}, ssthresh {ssthresh}, after {partials} partial ACKs: \"Deflate the congestion window by the amount of new data acknowledged ... Send a new segment if permitted by the new value of cwnd\")",
                         end - una
                     ));
                 }
@@ -2000,7 +2000,7 @@ fn no_timer_pause(r: &Remote<'_>) -> Result<(), String> {
 }
 
 /// ACKs of data never sent mixed in, and a segment lost: RFC 9293
-/// 3.10.7.4: "If the ACK acknowledges something not yet sent (SEG.ACK >
+/// 3.10.7.4: "If the ACK acks something not yet sent (SEG.ACK >
 /// SND.NXT), then send an ACK, drop the segment, and return." The lost
 /// segment must still go again, and the stack must answer the impossible
 /// ACKs.
@@ -2183,7 +2183,7 @@ fn ack_unsent_near(r: &mut Remote<'_>) -> Result<(), String> {
 /// a SWS avoidance algorithm in the sender (MUST-38)": with more queued
 /// than the usable window, the sender sends when a full segment fits, or
 /// at least Fs = 1/2 of the largest window offered, or the override
-/// timeout ("a fraction of a second"; 0.1 to 1.0 s) runs out. A segment
+/// timeout ("in the range 0.1 - 1.0 seconds") runs out. A segment
 /// of 100 octets at every ACK is silly window syndrome.
 fn sws_tiny_window(r: &mut Remote<'_>) -> Result<(), String> {
     fill_to(r, 8 * 1024, 65535, 3_000);
@@ -2209,10 +2209,11 @@ fn sws_tiny_window(r: &mut Remote<'_>) -> Result<(), String> {
 }
 
 /// The receiver SACKs a block and then reneges: it drops the block and
-/// acknowledges without it. RFC 2018 section 8: "the data sender MUST NOT
-/// discard data before it is cumulatively acknowledged", and must resend
-/// it after a timeout (RFC 6675 section 5.1: on a timeout the sender
-/// "SHOULD reset the scoreboard"). The stream must still arrive whole.
+/// acknowledges without it. RFC 2018 section 8: "the sender MUST NOT discard
+/// data before it is acknowledged by the Acknowledgment Number field in the
+/// TCP header", and must resend it after a timeout (section 5: the sender
+/// "SHOULD turn off all of the `SACKed` bits"). The stream must still arrive
+/// whole.
 fn sack_renege(r: &mut Remote<'_>) -> Result<(), String> {
     // Lose the 5th segment; SACK what follows.
     let start = r.now();
@@ -2457,7 +2458,7 @@ fn probe_octet_note(r: &mut Remote<'_>, at: u64, opened: i64) {
 /// the receiver takes). The stack's segments after it, until a segment the
 /// stack does take is marked, carry no ECE. Then, as the control, an
 /// acceptable data segment with ACK marked CE must be echoed (RFC 3168
-/// 6.1.3: "the receiver sets the ECN-Echo flag in the TCP header of the
+/// 6.1.3: "the TCP data receiver sets the ECN-Echo flag in the TCP header of the
 /// subsequent ACK packet").
 fn ce_without_ack(r: &mut Remote<'_>) -> Result<(), String> {
     fill_to(r, 8 * 1024, 65535, 3_000);
@@ -2495,7 +2496,7 @@ fn ce_without_ack(r: &mut Remote<'_>) -> Result<(), String> {
         ));
     }
     if !r.log.iter().any(|(t, s)| *t >= marked && s.has(flag::ECE)) {
-        return Err("no ECN-Echo after an acceptable CE-marked data segment with ACK (RFC 3168 6.1.3: \"the receiver sets the ECN-Echo flag in the TCP header of the subsequent ACK packet\"): the control failed, so the drop above shows nothing".into());
+        return Err("no ECN-Echo after an acceptable CE-marked data segment with ACK (RFC 3168 6.1.3: \"the TCP data receiver sets the ECN-Echo flag in the TCP header of the subsequent ACK packet\"): the control failed, so the drop above shows nothing".into());
     }
     Ok(())
 }

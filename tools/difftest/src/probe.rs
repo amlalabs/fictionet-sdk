@@ -335,7 +335,7 @@ fn synchronized_probes() -> Vec<Probe> {
         established(
             "rst-in-window-inexact",
             vec![
-                // RFC 9293 3.10.7.4 second (RFC 5961 3.2): in the window but not RCV.NXT: "the receiver MUST send an ACK (challenge ACK)".
+                // RFC 9293 3.10.7.4 second (RFC 5961 3.2): in the window but not RCV.NXT: "TCP MUST send an acknowledgment (challenge ACK)".
                 Step {
                     label: "RST at RCV.NXT+100",
                     make: Some(|c| c.seg(flag::RST, c.snd_nxt.wrapping_add(100), 0, 0)),
@@ -412,7 +412,7 @@ fn synchronized_probes() -> Vec<Probe> {
         established(
             "ack-of-unsent",
             vec![
-                // RFC 9293 3.10.7.4 fifth: "If the ACK acknowledges something not yet sent (SEG.ACK > SND.NXT), then send an ACK, drop the segment, and return."
+                // RFC 9293 3.10.7.4 fifth: "If the ACK acks something not yet sent (SEG.ACK > SND.NXT), then send an ACK, drop the segment, and return."
                 Step {
                     label: "10 octets with SEG.ACK = SND.NXT+1000",
                     make: Some(|c| {
@@ -429,7 +429,7 @@ fn synchronized_probes() -> Vec<Probe> {
         established(
             "ack-too-old",
             vec![
-                // RFC 9293 3.10.7.4 fifth (RFC 5961 5.2): SEG.ACK < SND.UNA - MAX.SND.WND: "the ACK is not acceptable ... send an ACK, drop".
+                // RFC 9293 3.10.7.4 fifth (RFC 5961 5.2): SEG.ACK < SND.UNA - MAX.SND.WND: "MUST be discarded and an ACK sent back".
                 Step {
                     label: "10 octets with SEG.ACK 2^30 behind",
                     make: Some(|c| {
@@ -550,7 +550,7 @@ fn open_close_probes() -> Vec<Probe> {
             name: "rst-to-listen",
             role: Role::Listen,
             steps: vec![
-                // RFC 9293 3.10.7.2 first: "An incoming RST segment could not be valid ... it should be ignored."
+                // RFC 9293 3.10.7.2 first: "An incoming RST segment could not be valid ... An incoming RST should be ignored."
                 Step {
                     label: "RST",
                     make: Some(|c| c.seg(flag::RST, c.snd_nxt, 0, 0)),
@@ -756,7 +756,7 @@ fn open_close_probes() -> Vec<Probe> {
                     judge: |_, _| Ok(()),
                     after: keep,
                 },
-                // RFC 9293 3.8.6.1: a zero window must still be answered: "the receiving TCP endpoint MUST continue to send ACKs" (MUST-36 context); 3.10.7.4 first: an unacceptable segment gets an ACK.
+                // RFC 9293 3.8.6.1: a zero window must still be answered: "it must still send an acknowledgment showing its next expected sequence number and current window (zero)"; 3.10.7.4 first: an unacceptable segment gets an ACK.
                 Step {
                     label: "a 1-octet probe at RCV.NXT",
                     make: Some(|c| c.data(1)),

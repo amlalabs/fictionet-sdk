@@ -879,8 +879,8 @@ pub(crate) fn mark_sacked(
     new
 }
 
-/// TS.Recent for a segment at RCV.NXT, whatever its ACK: "If `SEG.TSval`
-/// is at least TS.Recent and SEG.SEQ <= Last.ACK.sent" (RFC 7323 4.3),
+/// TS.Recent for a segment at RCV.NXT, whatever its ACK: when `SEG.TSval`
+/// is at least TS.Recent and SEG.SEQ at most Last.ACK.sent (RFC 7323 4.3),
 /// recorded in the third step of 5.3, before the fourth reads the ACK. Whether the
 /// segment surely passed PAWS: only such a one may move a window edge left.
 fn record_recent(
@@ -1456,7 +1456,7 @@ impl Monitor {
             side.loss_window = Some((total, flagged || total > smss, identified));
             if !flagged && total > smss {
                 let detail = format!(
-                    "{total} octets of data sent after a retransmission timeout, before any new data was acknowledged: over LW = 1 SMSS (at most the peer's MSS, {smss}) (RFC 5681 3.1: \"upon a timeout cwnd MUST be set to no more than the loss window, LW, which equals 1 full-sized segment\")"
+                    "{total} octets of data sent after a retransmission timeout, before any new data was acknowledged: over LW = 1 SMSS (at most the peer's MSS, {smss}) (RFC 5681 3.1: \"upon a timeout ... cwnd MUST be set to no more than the loss window, LW, which equals 1 full-sized segment\")"
                 );
                 if identified {
                     self.flag(
@@ -2665,9 +2665,8 @@ impl Monitor {
 
 /// The index in an initial flight (when, new octets, duplicate ACKs, from
 /// the first octet) of a tail loss probe of new data, which no congestion
-/// window bounds: RFC 8985 7.3, "If a previously unsent segment exists AND
-/// the receive window allows new data to be sent: Transmit that new
-/// segment", at PTO = 2 SRTT, 1 s with no RTT sample (7.2); Linux sends it
+/// window bounds: RFC 8985 7.3, "the sender SHOULD transmit a previously
+/// unsent data segment, if one exists and the receive window allows", at PTO = 2 SRTT, 1 s with no RTT sample (7.2); Linux sends it
 /// from `tcp_send_loss_probe` with `tcp_write_xmit(..., push_one = 2)`,
 /// "Force out a loss probe pkt" (`cwnd_quota = 1`), its timeout
 /// (`tcp_schedule_loss_probe`) `srtt_us >> 2`, twice SRTT, plus
@@ -2708,7 +2707,7 @@ fn tail_loss_probe(flight: &[Sent], rtt: Option<i64>, smss: u64) -> Option<usize
 /// resends at 1228 and four segments of new data, ten in the network.
 ///
 /// A refused segment sent again in two pieces is still one of RFC 5681's
-/// "2, 3 or 4 segments", so the count is never more than the segments of new
+/// 2, 3 or 4 segments, so the count is never more than the segments of new
 /// data sent (300005442302: three of 1448, sent again as 1228, 220, 1228,
 /// 220 and 788, then one of new data).
 fn in_network(flight: &[Sent], k: usize, probe: Option<usize>) -> (u64, u64) {
@@ -4340,8 +4339,8 @@ mod tests {
     fn a_tsopt_after_a_crossed_syn_with_one_is_allowed() {
         // Round 12, 12014324 (smol>ours): a simultaneous open; the other
         // side's SYN carries a TSopt, its SYN,ACK (same ISN) none. RFC 7323
-        // 3.2: a TCP "MAY send a TSopt in other segments only if it
-        // received a TSopt in the initial <SYN> or <SYN,ACK> segment".
+        // 3.2 speaks of a <SYN> and its <SYN,ACK> ("that is both <SYN> and
+        // <SYN,ACK> contain TSopt"), and of no such open.
         let (mut syn, ip) = syn_packet();
         syn.options.timestamps = Some((10, 0));
         let back = wire::Ip {
