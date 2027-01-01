@@ -1,3 +1,5 @@
+import LinkLayer.Top.LimitKept
+import LinkLayer.Top.PullAnyLimit
 import StackProofs.Top.Glue.PollNetTraceSettings
 import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
 import StackProofs.Top.Glue.PollPublicPollJoinRxJoined
@@ -23,7 +25,7 @@ to the time of its history. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Calls Machines.Storage
-open LinkReceiveLimit (unboundedReceive unboundedReceive_pull)
+open LinkLayerTop (pull_any_receive_limit pull_keeps_receive_limit set_receive_limit_eq)
 
 set_option autoImplicit false
 
@@ -36,20 +38,26 @@ private theorem bind_ran {α β : Type} {first : Result α} {rest : α → Resul
     (run : first = ok value) (more : rest value = answer) : (first >>= rest) = answer := by
   rw [run, bind_tc_eq, Std.bind_ok]; exact more
 
-private theorem drain_unlimited {U : Type} {upper : Upper U} {now : U64} {link : p.link.State}
-    {ip : StackEffect.DrainIp p.ip} {before : U} {out} (run : StackEffect.DrainRun upper now link ip before out) :
-    StackEffect.DrainRun upper now (unboundedReceive link) ip before (unboundedReceive out.1, out.2) ∧
+/-- The loop does not read the receive limit, and leaves it. -/
+theorem drain_any_limit {U : Type} {upper : Upper U} {now : U64} {link other : p.link.State} {limit : Usize}
+    {ip : StackEffect.DrainIp p.ip} {before : U} {out}
+    (set : fictionet_layer_link.Link.set_receive_limit p.link.mem link limit = ok other)
+    (run : StackEffect.DrainRun upper now link ip before out) :
+    (∃ last, fictionet_layer_link.Link.set_receive_limit p.link.mem out.1 limit = ok last ∧
+      StackEffect.DrainRun upper now other ip before (last, out.2)) ∧
       out.1.receive_limit = link.receive_limit := by
-  induction run with
+  induction run generalizing other with
   | stop pull =>
-    obtain ⟨same_, limit⟩ := unboundedReceive_pull pull
-    exact ⟨.stop same_, limit⟩
+    obtain ⟨_, same, set⟩ := pull_any_receive_limit set pull
+    exact ⟨⟨_, set, .stop same⟩, pull_keeps_receive_limit pull⟩
   | up pull done read handed told _ ih =>
-    obtain ⟨same_, limit⟩ := unboundedReceive_pull pull
-    exact ⟨.up same_ done read handed told ih.1, ih.2.trans limit⟩
+    obtain ⟨_, same, set⟩ := pull_any_receive_limit set pull
+    obtain ⟨⟨_, set, rest⟩, kept⟩ := ih set
+    exact ⟨⟨_, set, .up same done read handed told rest⟩, kept.trans (pull_keeps_receive_limit pull)⟩
   | taken pull told _ ih =>
-    obtain ⟨same_, limit⟩ := unboundedReceive_pull pull
-    exact ⟨.taken same_ told ih.1, ih.2.trans limit⟩
+    obtain ⟨_, same, set⟩ := pull_any_receive_limit set pull
+    obtain ⟨⟨_, set, rest⟩, kept⟩ := ih set
+    exact ⟨⟨_, set, .taken same told rest⟩, kept.trans (pull_keeps_receive_limit pull)⟩
 
 /-- The loop on the stack with no receive limit. -/
 theorem drain_link_up_unlimited {U : Type} {upper : Upper U} {start out : stackOn! p.link p.ip} {before after : U}
@@ -60,9 +68,9 @@ theorem drain_link_up_unlimited {U : Type} {upper : Upper U} {start out : stackO
   obtain ⟨⟨link, ip, _⟩, loop, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, deadline, run⟩ := Library.bind_ok_inv run
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-  obtain ⟨loop', limit⟩ := drain_unlimited ((StackEffect.drain_link_up_loop_iff ..).1 loop)
-  have again := (StackEffect.drain_link_up_loop_iff upper (unboundedReceive start.link) start.ip before start.last_now
-    (unboundedReceive link, ip, _)).2 loop'
+  obtain ⟨⟨_, set, loop'⟩, limit⟩ := drain_any_limit (set_receive_limit_eq _ _ core.num.Usize.MAX) ((StackEffect.drain_link_up_loop_iff ..).1 loop)
+  cases Library.ok_inj ((set_receive_limit_eq _ _ _).symm.trans set)
+  have again := (StackEffect.drain_link_up_loop_iff upper (unlimitedStack start).link start.ip before start.last_now _).2 loop'
   have kept := (StackEffect.sync_link_due_frame deadline).1
   refine ⟨bind_ran again (bind_ran ?_ rfl),
     (congrArg (·.receive_limit) kept).trans limit⟩

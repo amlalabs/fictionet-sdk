@@ -1,13 +1,13 @@
 import LinkLayer.Top.Deps.TopDeps
+import LinkLayer.Top.Driven.Counted
 import LinkLayer.Top.LookupsKept
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedPull
-import StackProofs.Top.Glue.PollReturnsLinkPull
 
 /-! # The notices Link owes IP are all taken
 
 The loop pulls one notice after another, and IP answers each with `Done`, so the assertion in it
-holds. It ends since each pull leaves Link fewer. Whoever sits above IP is told after each; `K` is
+holds. It ends since each pull leaves Link fewer (`LinkDriven.NoticesLeft`). Whoever sits above IP is told after each; `K` is
 what it needs for that and keeps. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -89,21 +89,21 @@ private theorem ip_takes_notice {ip : StackDriven.IpState im} {mtu : U32} {now :
   · obtain ⟨c, e4', e6, r4, r6, q, rel⟩ := reached
     exact ⟨c, e4', e6, r4, r6, q, { rel with inv := rel.inv.with_failed_v6 0#u128 }⟩
 
-/-- **The loop returns** from a Link at its history and an IP at its own. -/
+/-- **The loop returns** from an IP at its history and a Link whose first pull is that of one at its own. -/
 theorem notices_taken {U : Type} {upper : Upper U} {K : U → Prop} (above : UpperTold upper K)
     {linkBase : lm.State} {mtu : U32} {E : Type} {pack : LinkBundlePack linkBase mtu E}
     (hands : HandsOff (fun link h => ∃ l, pack.Rel₁ link l h) (evidenceOk (some (linkSixNoticeMtuOk mtu))))
-    (ipMtu : cfg.mtu.val = mtu.val) {now : U64} (left : lm.State → Nat)
-    (lowers : ∀ {s s' l h x}, pack.Rel₁ s l h → lm.takes.pull s now = ok (.Up x, s') → left s' < left s)
-    {link : lm.State} {ip : StackDriven.IpState im} {u : U} {ll lh il ih}
+    (ipMtu : cfg.mtu.val = mtu.val) {now : U64} {n : Nat}
+    {from_ link : lm.State} (same : lm.takes.pull from_ now = lm.takes.pull link now)
+    (counted : LinkDriven.NoticesLeft now n from_) {ip : StackDriven.IpState im} {u : U} {ll lh il ih}
     (linkLive : pack.Rel₁ link ll lh) (ipLive : IpNativeUnifiedRel cfg e4 g4 g6 six ctor ip il ih)
     (clock : ip.host.now.val ≤ callTime now) (told : K u) :
-    ∃ last final u', DrainRun upper now link ip u (last, final, u') ∧ K u' ∧ (∃ l h, pack.Rel₁ last l h) ∧
+    ∃ last final u', DrainRun upper now from_ ip u (last, final, u') ∧ K u' ∧ (∃ l h, pack.Rel₁ last l h) ∧
       (∃ l h, IpNativeUnifiedRel cfg e4 g4 g6 six ctor final l h) ∧ final.host.now.val ≤ callTime now := by
-  induction rank : left link using Nat.strong_induction_on generalizing link ip u ll lh il ih with
+  induction n using Nat.strong_induction_on generalizing from_ link ip u ll lh il ih with
   | _ n next =>
-  subst rank
   obtain ⟨a, link', es, pull, reached, _⟩ := pack.m₁.pull now linkLive
+  replace pull := same.trans pull
   cases a with
   | Nothing => exact ⟨_, _, _, .stop pull, told, ⟨_, _, reached⟩, ⟨_, _, ipLive⟩, clock⟩
   | Taken => exact (LinkLayerTop.pull_ne_taken _ _ _ pull).elim
@@ -118,7 +118,8 @@ theorem notices_taken {U : Type} {upper : Upper U} {K : U → Prop} (above : Upp
       | none => exact ⟨u, rfl, told⟩
       | some hop => exact above.failed now hop (named hop rfl) told
     obtain ⟨u₂, unblocked, keep₂⟩ := above.unblocked keep₁
-    obtain ⟨last, final, u', rest, kept⟩ := next _ (lowers linkLive pull) reached ipNext bound keep₂ rfl
+    obtain ⟨_, fewer, counted⟩ := counted.pull_up pull
+    obtain ⟨last, final, u', rest, kept⟩ := next _ fewer rfl counted reached ipNext bound keep₂
     exact ⟨last, final, u', .up pull done gave handed unblocked rest, kept⟩
 
 end Drain

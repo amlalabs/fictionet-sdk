@@ -17,7 +17,8 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-private theorem link_counted {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fictionet_layer_link.Medium}
+/-- Of a link that calls led to, when a related one has its state of Neighbor Discovery. -/
+theorem link_counted {cfg : _root_.Link.Calls.Config} {mtu : U32} {medium : fictionet_layer_link.Medium}
     {s t : lm.State} {l h} {ahead : Prop} (called : LinkCalled .DEFAULT False s)
     (rel : configuredLinkLogRelForMedium cfg mtu medium ahead t l h) (nd : s.nd = t.nd) (now : U64) :
     NoticesLeft now (pullsLeft now s) s := by
