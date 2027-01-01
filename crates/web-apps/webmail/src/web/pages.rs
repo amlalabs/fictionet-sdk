@@ -5,7 +5,7 @@ use alloc::{format, string::String, vec, vec::Vec};
 use core::fmt::Write;
 use fictionet_interface_http::Bytes;
 use fictionet_proto_message::{Address, Limits, Message, addresses};
-use fictionet_web_app_common::{Url, escape};
+use fictionet_web_app_common::{Url, encode, escape};
 
 fn page_status(status: u16, title: &str, content: &str) -> Response {
     let html = format!(
@@ -159,20 +159,49 @@ fn show(out: &mut String, letter: &Letter, csrf: &str) -> Result<(), u16> {
     Ok(())
 }
 
+fn disposition(raw: Option<&str>) -> String {
+    let base = raw
+        .and_then(|s| s.rsplit(['/', '\\']).next())
+        .unwrap_or("part");
+    let clean: String = base.chars().filter(|c| !c.is_control()).collect();
+    let clean = clean.trim();
+    let name = if clean.is_empty() || clean == "." || clean == ".." {
+        "part"
+    } else {
+        clean
+    };
+    let fallback: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_graphic() && c != '"' && c != '\\' && c != ';' {
+                c
+            } else if c == ' ' {
+                ' '
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    format!(
+        r#"attachment; filename="{fallback}"; filename*=UTF-8''{}"#,
+        encode(name)
+    )
+}
+
 fn download(letter: &Letter, index: usize) -> Result<Response, u16> {
     let m = parsed(letter)?;
     let mut items = Vec::new();
     parts(&m, &mut items);
-    let bytes = items
-        .get(index)
-        .ok_or(404u16)?
-        .decoded()
-        .map_err(|_| 422u16)?;
+    let part = items.get(index).ok_or(404u16)?;
+    let bytes = part.decoded().map_err(|_| 422u16)?;
     Ok(Response {
         status: 200,
         fields: vec![
             ("Content-Type".into(), b"application/octet-stream".to_vec()),
-            ("Content-Disposition".into(), b"attachment".to_vec()),
+            (
+                "Content-Disposition".into(),
+                disposition(part.filename()).into_bytes(),
+            ),
         ],
         body: Bytes::new(bytes.into()),
     })
