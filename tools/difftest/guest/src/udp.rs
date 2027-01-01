@@ -1,6 +1,7 @@
 //! The Linux side of the UDP and ICMP scenarios.
 //!
-//! - `udp echo port= count= [v6]`: returns `count` datagrams to their senders.
+//! - `udp echo port= count= [v6] [unroutable]`: returns `count` datagrams to
+//!   their senders; with `unroutable`, goes on after one that has no route.
 //! - `udp send addr= port= size= count= seed= [sport=] [reply]`: sends
 //!   `count` datagrams, the k-th the stream `seed + k` (`size` octets);
 //!   with `reply`, then reads `count` answers and checks each against the
@@ -64,8 +65,10 @@ fn echo(options: &Options, reply: &Reply) -> io::Result<String> {
     let mut count = 0;
     for _ in 0..options.number("count", 1) {
         let (n, from) = socket.recv_from(&mut buffer)?;
-        socket.send_to(&buffer[..n], from)?;
-        count += 1;
+        match socket.send_to(&buffer[..n], from) {
+            Err(e) if !options.flag("unroutable") => return Err(e),
+            _ => count += 1,
+        }
     }
     Ok(format!("tx={count} rx={count} bad=0 err=none"))
 }

@@ -45,6 +45,7 @@ pub mod long;
 pub mod lwip;
 pub mod monitor;
 pub mod netcases;
+pub mod next_hops;
 pub mod nohangs;
 #[cfg(feature = "packetdrill")]
 pub mod packetdrill;

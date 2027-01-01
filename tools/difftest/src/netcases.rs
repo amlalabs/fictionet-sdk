@@ -612,6 +612,7 @@ fn resolution_rate(pairing: Pairing, options: &Options) -> Vec<Cell> {
 pub fn run_all(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
     let mut cells = crate::icmp_cases::run(options, vm);
     cells.extend(crate::arp_change::run(options, vm));
+    cells.extend(crate::next_hops::run(options, vm));
     if options.sim {
         for pairing in Pairing::each_subject() {
             cells.extend(resolution_rate(pairing, options));

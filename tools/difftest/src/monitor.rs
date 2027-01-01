@@ -80,6 +80,7 @@ impl Violation {
                 | "loss-window-inferred"
                 | "not-exercised"
                 | "measured"
+                | "next-hop-should"
                 | "probe-octet"
                 | "not-applicable"
                 | "told"
