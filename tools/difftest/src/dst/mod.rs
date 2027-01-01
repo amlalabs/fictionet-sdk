@@ -212,22 +212,24 @@ pub fn in_process_stacks() -> Vec<Kind> {
     all
 }
 
-/// The in-process peer seed `seed` draws, or the one `DST_PEER` names
-/// (`ours`, `smol`, `lwip`, `gvisor`, `rattle`, `formal`, `freertos`; a stack this build has), so one
-/// scenario can be replayed against every peer.
+/// The in-process peer `DST_PEER` names (`ours`, `smol`, `lwip`, `gvisor`,
+/// `rattle`, `formal`, `freertos`; a stack this build has), so one scenario
+/// can be replayed against every peer.
 ///
 /// # Panics
 ///
 /// When `DST_PEER` names a stack this build does not have.
-#[must_use]
-pub fn peer_of(seed: u64) -> Kind {
+fn named_peer() -> Option<Kind> {
+    let name = std::env::var("DST_PEER").ok()?;
+    let named = in_process_stacks()
+        .into_iter()
+        .find(|k| stack_name(*k) == name);
+    Some(named.unwrap_or_else(|| panic!("DST_PEER={name}: not a stack in this build")))
+}
+
+/// The in-process peer seed `seed` draws.
+fn drawn_peer(seed: u64) -> Kind {
     let stacks = in_process_stacks();
-    if let Ok(name) = std::env::var("DST_PEER") {
-        return *stacks
-            .iter()
-            .find(|k| stack_name(**k) == name)
-            .unwrap_or_else(|| panic!("DST_PEER={name}: not a stack in this build"));
-    }
     let mut r = Rng::new(seed ^ 0x7e57_ab1e);
     let weights: Vec<u64> = stacks
         .iter()
@@ -282,14 +284,15 @@ fn sits_out(kind: Kind, scenario: &Scenario) -> bool {
 }
 
 /// The in-process pairings of a scenario: every stack under test against
-/// the peer its seed draws.
+/// the peer `DST_PEER` names, or else the one its seed draws. None when the
+/// named peer sits the scenario out.
 #[must_use]
 pub fn sim_pairings(scenario: &Scenario) -> Vec<Pairing> {
-    let drawn = peer_of(scenario.seed);
-    let peer = if sits_out(drawn, scenario) {
-        Kind::Smol
-    } else {
-        drawn
+    let named = named_peer();
+    let peer = match named.unwrap_or_else(|| drawn_peer(scenario.seed)) {
+        peer if !sits_out(peer, scenario) => peer,
+        _ if named.is_some() => return Vec::new(),
+        _ => Kind::Smol,
     };
     in_process_stacks()
         .into_iter()
