@@ -122,7 +122,7 @@ theorem gateway4_own (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {c : 
     refine ⟨_, _, kept, take, run, ?_⟩
     have local_ : (hostOf { s.host.config with gateway4 := g } e4 e6 g4 g6).local4
         (natBytes 4 s.host.redirect4_src.val) =
-        (hostOf s.host.config e4 ⟨[], []⟩ [] []).local4 (natBytes 4 s.host.redirect4_src.val) := by
+        (hostOf s.host.config e4 ⟨[], [], []⟩ [] []).local4 (natBytes 4 s.host.redirect4_src.val) := by
       rw [hostOf_local4, hostOf_local4]
     rcases choice with ⟨keeps, keptEq⟩ | ⟨notKeeps, keptEq⟩
     · obtain ⟨held, gEq⟩ := iff.mp keeps

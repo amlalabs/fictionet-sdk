@@ -33,7 +33,7 @@ theorem IpNativeEvolvedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
     (now : U64) {s' : StackDriven.IpState im}
     (post : Apply6StaticTruncPost { s with host := { s.host with six := six1 } } now r6 q.owed s') :
-    let e6' : Addresses6 := ⟨installedAssigned6 s six1, configuredCidrs six1⟩
+    let e6' : Addresses6 := ⟨installedAssigned6 s six1, configuredCidrs six1, duplicateCidrs six1⟩
     redirOf s'.host = redirOf s.host ∧ assignedFrom s'.host.six 0 = assignedFrom six1 0 ∧
     IpNativeEvolvedInv { c with gateway6 := gatewayOf six1 } e4 e6' r4 r6 g4 g6 s'
       { q with
@@ -102,7 +102,7 @@ theorem IpNativeEvolvedInv.reconfig_static {c e4 e6 r4 r6 g4 g6 s q}
         show ∀ e ∈ six1.addresses.val.take six1.len.val, _
         rw [haddr, hlen]; exact inv.sixValid
       six :=
-        { configured := hconf, networks := rfl, held := hHeld, held_assigned := rfl
+        { configured := hconf, networks := rfl, duplicates := rfl, held := hHeld, held_assigned := rfl
           gateway := hvgw, router := hvrt, default := gatewayOf_eq six1 } }
 
 /-- A host with an IPv6 address installed is on a link of 1280 octets or more. -/

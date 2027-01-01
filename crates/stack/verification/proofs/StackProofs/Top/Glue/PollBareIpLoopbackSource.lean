@@ -55,7 +55,7 @@ theorem bare_ip_loopback_reaches_own {im : IpMemory} {st : stackOn! lm im} (one 
     (head : st.ip.host.v4.val[0]? = some bareIpLoopbackCidr) (off : st.ip.host.config.any_ip = false) :
     Stack.reaches lm.mem im.mem st (.V4 own) (.V4 own) = ok true := by
   obtain ⟨direct, run, is⟩ := Library.ok_of_spec (IpLayerHost.is_direct4_spec im.mem
-    { st.ip.host with now := st.last_now } ⟨[], []⟩ [] [] st.ip.host.v4.to_slice rfl (by rw [one]; simp) bareIpLoopbackCidr.address bareIpLoopbackCidr.address (.of_off _ (by exact off) _))
+    { st.ip.host with now := st.last_now } ⟨[], [], []⟩ [] [] st.ip.host.v4.to_slice rfl (by rw [one]; simp) bareIpLoopbackCidr.address bareIpLoopbackCidr.address (.of_off _ (by exact off) _))
   rw [own_alone one head] at is
   obtain rfl : direct = true := is.trans rfl
   simp only [Stack.reaches, fictionet_layer_ip.Host.reaches4, lift, Std.bind_ok, UdpLayerRfc.from_to_u32]

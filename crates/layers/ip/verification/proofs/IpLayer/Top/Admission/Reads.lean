@@ -30,7 +30,8 @@ structure IpAdmissionReads (mem : Mem) (host : HostState) (view : IpAdmissionVie
   addresses4 : ∃ slice, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref host.v4 = ok slice ∧
     host.v4_len.val ≤ slice.length ∧ view.addresses4 = slice.val.take host.v4_len.val
   addresses6 : ∃ slice, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok slice ∧
-    host.v6_len.val ≤ slice.length ∧ view.addresses6 = ⟨slice.val.take host.v6_len.val, configuredCidrs host.six⟩
+    host.v6_len.val ≤ slice.length ∧
+    view.addresses6 = ⟨slice.val.take host.v6_len.val, configuredCidrs host.six, duplicateCidrs host.six⟩
   routes4 : ∃ slice, mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref host.routes4 = ok slice ∧
     view.tried4 = triedOrder (·.prefix_len) host.default4.val (slice.val.take host.routes4_len.val)
   routes6 : ∃ slice, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok slice ∧
@@ -41,7 +42,8 @@ structure IpAdmissionReads6 (mem : Mem) (host : HostState) (view : IpAdmissionVi
   config : view.config = host.config
   stored : view.stored = host.now
   addresses6 : ∃ slice, mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok slice ∧
-    host.v6_len.val ≤ slice.length ∧ view.addresses6 = ⟨slice.val.take host.v6_len.val, configuredCidrs host.six⟩
+    host.v6_len.val ≤ slice.length ∧
+    view.addresses6 = ⟨slice.val.take host.v6_len.val, configuredCidrs host.six, duplicateCidrs host.six⟩
   routes6 : ∃ slice, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok slice ∧
     view.tried6 = triedOrder (·.prefix_len) host.default6.val (slice.val.take host.routes6_len.val)
 
@@ -158,7 +160,7 @@ theorem IpAdmissionReads6.sends6_run {mem : Mem} {host : HostState} {view : IpAd
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, IpAdmissionView.sends6, held, Bool.false_or]
     unfold v6.Host.any_ip_ours6 v6.Host.any_ip_ours6_at
-    rw [← reads.config]
+    rw [← reads.config, IpEffect.is_duplicate_effect]
     cases view.config.any_ip with
     | false => simp
     | true =>
@@ -166,10 +168,18 @@ theorem IpAdmissionReads6.sends6_run {mem : Mem} {host : HostState} {view : IpAd
       cases unicastSource6 source with
       | false => simp
       | true =>
-        simp only [↓reduceIte, readTable, bind_ok, lookup6_eq_selectRoute6, ← sameTable, ← reads.stored]
-        cases selectRoute6 view.tried6 source view.stored with
-        | none => rfl
-        | some gateway => simp [owns]
+        have dupEq : isDuplicate host.six source =
+            (view.addresses6.duplicates.any fun d => decide (d = source)) := by
+          rw [sameAddresses]; rfl
+        simp only [↓reduceIte, dupEq]
+        cases view.addresses6.duplicates.any fun d => decide (d = source) with
+        | true => simp
+        | false =>
+          simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and,
+            readTable, bind_ok, lookup6_eq_selectRoute6, ← sameTable, ← reads.stored]
+          cases selectRoute6 view.tried6 source view.stored with
+          | none => rfl
+          | some gateway => simp [owns]
 
 theorem IpAdmissionReads.sends6_run {mem : Mem} {host : HostState} {view : IpAdmissionView}
     (reads : IpAdmissionReads mem host view) (source : U128) :
@@ -191,10 +201,10 @@ theorem IpAdmissionReads.direct4_run {mem : Mem} {host : HostState} {view : IpAd
     (reads : IpAdmissionReads mem host view) (source destination : U32) :
     Host.is_direct4 mem host source destination =
       ok (view.takes4 source && takenDirect4 view.addresses4 source destination ||
-        direct4 (hostOf view.config view.addresses4 ⟨[], []⟩ [] []) (natBytes 4 source.val)
+        direct4 (hostOf view.config view.addresses4 ⟨[], [], []⟩ [] []) (natBytes 4 source.val)
           (natBytes 4 destination.val)) := by
   obtain ⟨_, readAddresses, fits, sameAddresses⟩ := reads.addresses4
-  obtain ⟨_, run, meaning⟩ := ok_of_spec (is_direct4_taken_spec mem host ⟨[], []⟩ [] [] _ readAddresses fits
+  obtain ⟨_, run, meaning⟩ := ok_of_spec (is_direct4_taken_spec mem host ⟨[], [], []⟩ [] [] _ readAddresses fits
     source destination (reads.takes4_run source))
   rw [run, meaning, Bool.or_comm, sameAddresses, reads.config]
 
@@ -204,7 +214,7 @@ theorem IpAdmissionReads.direct4_at_run {mem : Mem} {host : HostState} {view : I
     let at_ := { view with stored := clock }
     Host.is_direct4_at mem host source destination clock =
       ok (at_.takes4 source && takenDirect4 at_.addresses4 source destination ||
-        direct4 (hostOf at_.config at_.addresses4 ⟨[], []⟩ [] []) (natBytes 4 source.val) (natBytes 4 destination.val)) := by
+        direct4 (hostOf at_.config at_.addresses4 ⟨[], [], []⟩ [] []) (natBytes 4 source.val) (natBytes 4 destination.val)) := by
   intro at_
   have there : IpAdmissionReads mem { host with now := clock } at_ := { reads with stored := rfl }
   exact there.direct4_run source destination
@@ -221,7 +231,7 @@ theorem IpAdmissionView.nextHop4_far {view : IpAdmissionView} {source destinatio
 theorem IpAdmissionView.nextHop4_remote {view : IpAdmissionView} {source destination : U32} {tos : U8} {clock : U64}
     (none_ : view.redirect4 = none)
     (far : (view.takes4 source && takenDirect4 view.addresses4 source destination) = false)
-    (remote : direct4 (hostOf view.config view.addresses4 ⟨[], []⟩ [] []) (natBytes 4 source.val)
+    (remote : direct4 (hostOf view.config view.addresses4 ⟨[], [], []⟩ [] []) (natBytes 4 source.val)
       (natBytes 4 destination.val) = false) :
     view.nextHop4 clock source destination tos =
       staticOrDefault4 view.config view.addresses4 (selectRoute4 view.tried4 destination clock) := by

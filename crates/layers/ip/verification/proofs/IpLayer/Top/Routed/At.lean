@@ -50,6 +50,14 @@ structure RoutedAt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ :
   /-- With IPv6 routes, the rules have no IPv6 entry. -/
   entries6 : h.routes6 ≠ [] → ∀ e ∈ st.q.paths.routes, e.key.ipv6 = false
 
+/-- The rules and the host mark the same IPv6 addresses as duplicates. This is an inner fact: no public call answers it. The
+stack reads it only for the source of a send, until `CallsAt` states the sends. -/
+theorem RoutedAt.marked_duplicate {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c₀ : Config} {h : Hosted}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h s st) (address : U128) :
+    (st.q.six.configured.any fun entry => decide (entry.cidr.1 = natBytes 16 address.val) && entry.duplicate) =
+      h.addresses6.duplicates.any fun marked => decide (marked = address) := by
+  rw [at_.inv.six.configured, IpLayerSend.configuredOf_duplicates, ← at_.inv.six.duplicates]
+
 /-- An event at `now` that shows nothing and takes nothing in: the learned path MTUs age, a message owed no longer
 fits its path, or a reassembly ends at its deadline. -/
 def Between (now : Nat) : IpNativeRoutedEv → Prop

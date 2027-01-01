@@ -47,6 +47,8 @@ open IpEvolvedState in
 theorem IpEvolvedState.takes6_view {st : IpEvolvedState} {view : IpAdmissionView}
     (anyIp : view.config.any_ip = st.anyIp)
     (addresses : st.q.six.held = view.addresses6.held.map cidr6Of)
+    (dups : ∀ a : U128, (st.q.six.configured.any fun e => decide (e.cidr.1 = natBytes 16 a.val) && e.duplicate) =
+      view.addresses6.duplicates.any fun d => decide (d = a))
     (routes : view.tried6 = st.tried6) (address : U128) :
     st.takes6 view.stored address = view.takes6 address := by
   have fits (a : U128) : a.val < 256 ^ 16 := by have := u128_lt a; norm_num at *; omega
@@ -62,7 +64,7 @@ theorem IpEvolvedState.takes6_view {st : IpEvolvedState} {view : IpAdmissionView
     rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
     exact key
   unfold takes6 IpAdmissionView.takes6
-  rw [anyIp, routes]
+  rw [anyIp, routes, dups address]
   simp only [names]
 
 theorem errorAddresses6_self (cfg : HostConfig) : errorAddresses6 cfg cfg = nodeAddresses cfg := by

@@ -6,6 +6,8 @@ import IpLayer.Top.Inside.Send6
 import IpLayer.Top.Inside.Wrap
 import IpLayer.Top.Inside.Written6
 import IpLayer.Top.Wrap
+import StackProofs.Top.Glue.PollAnyIpSend6Event
+import StackProofs.Top.Glue.PollNativeUnifiedIpRouted
 import StackProofs.Top.Glue.PollNativeArriveInside
 import StackProofs.Top.Glue.PollNativeIpEgressFixedClock
 import StackProofs.Top.Glue.PollNativeRoutedLiftWrap6Header
@@ -92,8 +94,7 @@ theorem IpNativeUnifiedAt.sends_inside6
     exact (wrap_inside_six args.source args.destination).trans ran
   have clock : host.now = now := UScalar.eq_of_val_eq (by rw [wrote.clock, here, time, Nat.max_self])
   have step := inHost_send6 (now := now) (atSt.aged.trans (congrArg _ here)).le
-    (senderOf_taking (clock := now) (rq := rq) (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq atSt.inv.six.held
-      atSt.hostConfig_eq) self (by rw [atSt.hostConfig_eq, ← here]; exact wrote.built _) (wrote.honored _) (wrote.neighbor _)
+    (atSt.routedAt.sendView.taking now) self (by rw [atSt.hostConfig_eq, ← here]; exact wrote.built _) (wrote.honored _) (wrote.neighbor _)
     wrote.key (by rw [atSt.hostConfig_eq, wire_length]; exact (wrote.length.trans length).trans_le fits) wrote.tos
   have fitted := SameFitted.of ((wrap_reads StackDriven.ipMem_laws run).mono fun _ _ => Wrapped.fitted)
   have at_ := atSt.routedAt

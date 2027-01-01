@@ -28,7 +28,7 @@ structure AddressesAre (P4 : Cidr4 → Prop) (P6 : List UInt8 × Nat → Prop) (
 /-- A report changes no configured address. -/
 theorem sixAfterReport_cidrs (six : Whole.Six) (ev : Whole.Ev) :
     (sixAfterReport six ev).configured.map (·.cidr) = six.configured.map (·.cidr) := by
-  have mark (a : List UInt8) (b : Bool) : (six.mark a b).configured.map (·.cidr) = six.configured.map (·.cidr) := by
+  have mark (a : List UInt8) (b d : Bool) : (six.mark a b d).configured.map (·.cidr) = six.configured.map (·.cidr) := by
     simp only [Whole.Six.mark, List.map_map]
     exact List.map_congr_left fun e _ => by simp only [Function.comp]; split <;> rfl
   have outdate (a : List UInt8) (b : Bool) :
@@ -36,7 +36,7 @@ theorem sixAfterReport_cidrs (six : Whole.Six) (ev : Whole.Ev) :
     simp only [Whole.Six.deprecate, List.map_map]
     exact List.map_congr_left fun e _ => by simp only [Function.comp]; split <;> rfl
   cases ev with
-  | linkAddress report => cases report <;> first | exact mark _ _ | exact outdate _ _
+  | linkAddress report => cases report <;> first | exact mark _ _ _ | exact outdate _ _
   | _ => rfl
 
 /-- A report changes no configured gateway. -/

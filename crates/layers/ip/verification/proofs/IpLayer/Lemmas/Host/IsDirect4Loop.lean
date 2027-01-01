@@ -42,11 +42,12 @@ def allNodes2 : List UInt8 := [255, 2] ++ List.replicate 13 0 ++ [1]
 def solicitedOf (a : U128) : List UInt8 :=
   [255, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 255] ++ (natBytes 16 a.val).drop 13
 
-/-- The IPv6 addresses of the host: those IP holds, and those configured, whatever
-the link reported of them. -/
+/-- The IPv6 addresses of the host: those IP holds, those configured, whatever
+the link reported of them, and those the link last reported to be duplicates. -/
 structure Addresses6 where
   held : List Cidr6
   configured : List Cidr6
+  duplicates : List U128 := []
 
 /-- The addresses whose networks are on the link (RFC 5942 1). -/
 def Addresses6.networks (e6 : Addresses6) : List Cidr6 := e6.held ++ e6.configured

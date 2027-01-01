@@ -41,6 +41,7 @@ structure ConfiguredSix (six : Configured6) (e6 : Addresses6) (gateway6 : U128) 
     (v : Whole.Six) : Prop where
   configured : v.configured = configuredOf six
   networks : e6.configured = configuredCidrs six
+  duplicates : e6.duplicates = duplicateCidrs six
   held : v.held = e6.held.map cidr6Of
   held_assigned : v.held = v.assigned.take room
   gateway : v.gateway = routerOf six.gateway

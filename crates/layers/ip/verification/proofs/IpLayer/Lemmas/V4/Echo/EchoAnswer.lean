@@ -333,7 +333,7 @@ theorem v4_echo_silent (table : ∃ s4, mem.coreconvertAsRefSelf_Addresses4Slice
   obtain ⟨data, _, ran⟩ := echo_reads (mem := mem) (host := host) request well header total long
   obtain ⟨s4, read, fits⟩ := table
   obtain ⟨forbidden, asks, _⟩ := ok_of_spec
-    (reply_target_forbidden_spec mem host.config _ ⟨[], []⟩ [] [] host s4 read fits rfl h.source)
+    (reply_target_forbidden_spec mem host.config _ ⟨[], [], []⟩ [] [] host s4 read fits rfl h.source)
   rw [ran]
   split
   · rfl

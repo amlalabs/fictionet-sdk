@@ -136,7 +136,7 @@ theorem RoutedInv.next_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (dst :
   obtain ⟨addresses, read, bound, same⟩ := inv.addr6
   obtain ⟨table, readTable, _, rows⟩ := inv.routes6Take
   rw [Host.next_hop6, next_hop6_at_static_exact mem s.host addresses table read bound readTable, same,
-      ← inv.six.networks,
+      ← inv.six.networks, ← inv.six.duplicates,
     rows, inv.cfgEq]
 
 /-- A frame that goes by `router6` goes to a first hop of its own path. -/

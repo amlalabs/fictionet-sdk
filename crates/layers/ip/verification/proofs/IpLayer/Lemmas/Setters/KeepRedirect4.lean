@@ -27,12 +27,12 @@ addresses `e4`: its source is an address the host holds, its gateway is on a con
 address and no address of the host, the default route gives the router in whose place it stands, and the path is off
 the connected networks. -/
 def Keeps (c : Config) (e4 : List Cidr4) (r : Redirect4) : Prop :=
-  (hostOf c e4 ⟨[], []⟩ [] []).local4 (natBytes 4 r.source.val) = true ∧
-  (hostOf c e4 ⟨[], []⟩ [] []).onNet4 (natBytes 4 r.gateway.val) = true ∧
+  (hostOf c e4 ⟨[], [], []⟩ [] []).local4 (natBytes 4 r.source.val) = true ∧
+  (hostOf c e4 ⟨[], [], []⟩ [] []).onNet4 (natBytes 4 r.gateway.val) = true ∧
   bcastHop4 e4 r.gateway = false ∧
-  (hostOf c e4 ⟨[], []⟩ [] []).local4 (natBytes 4 r.gateway.val) = false ∧
+  (hostOf c e4 ⟨[], [], []⟩ [] []).local4 (natBytes 4 r.gateway.val) = false ∧
   staticOrDefault4 c e4 none = some r.router ∧
-  direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 r.source.val) (natBytes 4 r.destination.val) = false
+  direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 r.source.val) (natBytes 4 r.destination.val) = false
 
 /-- With no static route, the host sends from an address exactly when it holds it. -/
 theorem sends_from4_held (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (laws : MemLaws mem)
@@ -40,10 +40,10 @@ theorem sends_from4_held (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (
     (read : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
     (fits : h.v4_len.val ≤ s4.length) (same : s4.val.take h.v4_len.val = e4)
     (empty : h.routes4_len = 0#usize) (a : U32) :
-    Host.sends_from4 mem h a = ok ((hostOf h.config e4 ⟨[], []⟩ [] []).local4 (natBytes 4 a.val)) :=
+    Host.sends_from4 mem h a = ok ((hostOf h.config e4 ⟨[], [], []⟩ [] []).local4 (natBytes 4 a.val)) :=
   (IpLayerSendsFrom.sends_from4_untaken mem h read fits a
     (IpLayerNoRoutes.any_ip_ours4_noRoutes laws empty a)).trans
-    (IpLayerRoutes.holds4_local mem h read fits same h.config ⟨[], []⟩ [] [] a)
+    (IpLayerRoutes.holds4_local mem h read fits same h.config ⟨[], [], []⟩ [] [] a)
 
 /-- `take_redirect4` on a host that holds no Redirect hands out none. -/
 theorem take_redirect4_unset (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -90,18 +90,18 @@ theorem keep_redirect4_some (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
         (¬ Keeps h.config e4 r ∧ out = h)) := by
   have sends := sends_from4_held mem laws h read fits same empty
   obtain ⟨b1, run1, is1⟩ := IpLayerRoutes.ok_of_spec
-    (IpLayerV4.on_arrival_net_spec mem h.config e4 ⟨[], []⟩ [] [] h s4 read fits same r.gateway)
+    (IpLayerV4.on_arrival_net_spec mem h.config e4 ⟨[], [], []⟩ [] [] h s4 read fits same r.gateway)
   obtain ⟨b2, run2, is2⟩ := IpLayerRoutes.ok_of_spec (broadcast_hop4_spec mem h s4 read fits r.gateway)
   rw [same] at is2
   have run3 := routes4_by_run (route4_at_default mem h read fits empty r.destination now) r.router
   rw [same] at run3
-  obtain ⟨b4, run4, is4⟩ := IpLayerRoutes.ok_of_spec (is_direct4_spec mem h ⟨[], []⟩ [] [] s4 read fits
+  obtain ⟨b4, run4, is4⟩ := IpLayerRoutes.ok_of_spec (is_direct4_spec mem h ⟨[], [], []⟩ [] [] s4 read fits
     r.source r.destination (IpLayerNoRoutes.ownSource4_noRoutes laws empty _))
   rw [same] at is4
   unfold Host.keep_redirect4
   dsimp only
   rw [sends r.source, bind_ok]
-  cases src : (hostOf h.config e4 ⟨[], []⟩ [] []).local4 (natBytes 4 r.source.val) with
+  cases src : (hostOf h.config e4 ⟨[], [], []⟩ [] []).local4 (natBytes 4 r.source.val) with
   | false =>
     refine ⟨h, rfl, .inr ⟨fun k => ?_, rfl⟩⟩
     rw [k.1] at src; cases src
@@ -122,7 +122,7 @@ theorem keep_redirect4_some (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
   | false =>
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [sends r.gateway, bind_ok]
-  cases gw : (hostOf h.config e4 ⟨[], []⟩ [] []).local4 (natBytes 4 r.gateway.val) with
+  cases gw : (hostOf h.config e4 ⟨[], [], []⟩ [] []).local4 (natBytes 4 r.gateway.val) with
   | true =>
     refine ⟨h, rfl, .inr ⟨fun k => ?_, rfl⟩⟩
     rw [k.2.2.2.1] at gw; cases gw

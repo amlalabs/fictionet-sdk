@@ -36,7 +36,7 @@ theorem UdpSourceFor.held4 {remote : Array U8 4#usize} {source : addresses.Addre
   obtain ⟨cidr, inside, rfl⟩ := List.mem_map.mp member
   have held : fictionet_layer_ip.Host.holds4 (ipMem im) st.ip.host a = ok true := by
     rw [IpLayerRoutes.holds4_local (ipMem im) st.ip.host rfl (by simpa using fits) rfl
-      st.ip.host.config ⟨[], []⟩ [] [] a]
+      st.ip.host.config ⟨[], [], []⟩ [] [] a]
     exact congrArg ok ((IpLayerV4.local4_hostOf_iff _ _ _ _ _ _).mpr ⟨cidr, inside, congrArg BitVec.toNat same⟩)
   have holds : Stack.holds_source lm.mem im.mem st (.V4 (core.num.U32.to_be_bytes a)) = ok true := by
     simp only [Stack.holds_source, lift, Std.bind_ok, UdpLayerRfc.from_to_u32, held, ↓reduceIte]

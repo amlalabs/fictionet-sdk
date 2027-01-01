@@ -1,3 +1,4 @@
+import FictionetLayerIpCounted.Configured6_is_duplicate_loop
 import FictionetLayerIpCounted.Configured6_on_link_loop
 import FictionetLayerIpCounted.Host_holds4_loop
 import FictionetLayerIpCounted.Host_holds6_loop
@@ -68,6 +69,32 @@ theorem Host.on_prefix6_loop_rounds_le (n : Usize) (addr : U128)
       clear ih
       bound_done
     · bound_done
+
+/-- `Configured6::is_duplicate` reads each configured address once. -/
+theorem Configured6.is_duplicate_loop_rounds_le (six : Configured6) (address : U128) (j : Usize) :
+    Bounded (Configured6.is_duplicate_loop six address j) (1 + 2 * (8 - j.val)) := by
+  have places : 2#usize * ADDRESSES = ok 8#usize := by
+    unfold ADDRESSES
+    obtain ⟨_, run, value⟩ := Library.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
+    rw [run]; exact congrArg ok (UScalar.eq_of_val_eq value)
+  generalize hk : 8 - j.val = k
+  induction k using Nat.strong_induction_on generalizing j with
+  | _ k ih =>
+    subst hk
+    rw [Configured6.is_duplicate_loop]
+    unfold CONFIGURED6
+    simp only [Counted.c_bind_assoc]
+    bound_bind
+    bound_bind
+    bound_ite
+    · rename_i h
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j 8#usize (by scalar_tac)
+      have IH := ih _ (by scalar_tac) nxt rfl
+      clear ih
+      bound_done
+    · bound_done
+    · omega
 
 /-- `Configured6::on_link` reads each configured address once. -/
 theorem Configured6.on_link_loop_rounds_le (six : Configured6) (destination : U128) (j : Usize) :

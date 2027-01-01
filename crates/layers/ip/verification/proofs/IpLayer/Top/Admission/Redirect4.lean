@@ -17,7 +17,7 @@ theorem RoutedRedirect.of_view {view : IpAdmissionView} {source destination gate
     (sends : view.sends4 source = true) (narrow : bcastHop4 view.addresses4 gateway = false)
     (routed : staticOrDefault4 view.config view.addresses4 (selectRoute4 view.tried4 destination clock) = some router)
     (off : (view.takes4 source && takenDirect4 view.addresses4 source destination ||
-      direct4 (hostOf view.config view.addresses4 ⟨[], []⟩ [] []) (natBytes 4 source.val)
+      direct4 (hostOf view.config view.addresses4 ⟨[], [], []⟩ [] []) (natBytes 4 source.val)
         (natBytes 4 destination.val)) = false) :
     RoutedRedirect view.config view.addresses4 view.tried4 source destination gateway router where
   remote := (Bool.or_eq_false_iff.mp off).2

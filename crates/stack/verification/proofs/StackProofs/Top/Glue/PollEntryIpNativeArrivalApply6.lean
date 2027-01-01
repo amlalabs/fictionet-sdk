@@ -86,7 +86,7 @@ theorem ipNativeEvolvedInv_reconfig_static
     (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
     (now : U64) {s' : StackDriven.IpState im}
     (post : Apply6StaticPost { s with host := { s.host with six := six1 } } now r6 q.owed s') :
-    IpNativeEvolvedInv { c with gateway6 := gatewayOf six1 } e4 ⟨assignedFrom six1 0, configuredCidrs six1⟩
+    IpNativeEvolvedInv { c with gateway6 := gatewayOf six1 } e4 ⟨assignedFrom six1 0, configuredCidrs six1, duplicateCidrs six1⟩
         r4 r6 g4 g6 s'
       { q with
         six := { v with held := v.assigned }
@@ -115,7 +115,7 @@ theorem ipNativeEvolvedInv_reconfig_static
     · rename_i hne
       have hl : six1.len.val ≠ 0 := fun h0 => hne (assignedFrom_nil h0)
       have := hfit.mtu hl; rw [hinv.mtuEq] at this; exact this
-  have hCfgOk' : RoutedConfigOk { c with gateway6 := gatewayOf six1 } e4 ⟨assignedFrom six1 0, configuredCidrs six1⟩
+  have hCfgOk' : RoutedConfigOk { c with gateway6 := gatewayOf six1 } e4 ⟨assignedFrom six1 0, configuredCidrs six1, duplicateCidrs six1⟩
       g4 g6 :=
     { mtu_ge := hMtuGe, mtu_le := hinv.cfgOk.mtu_le, hop_limit_pos := hinv.cfgOk.hop_limit_pos,
       reassembly_timeout_pos := hinv.cfgOk.reassembly_timeout_pos,
@@ -128,9 +128,9 @@ theorem ipNativeEvolvedInv_reconfig_static
     obtain ⟨_, a, ha, -, hSurv⟩ := recheckAll_mem hf
     have hbt := hKeeps a f hSurv
     rw [hbt.1, hbt.2]; exact hinv.owedWire a ha
-  have hSix' : SixRel { six1 with changes := C } ⟨assignedFrom six1 0, configuredCidrs six1⟩
+  have hSix' : SixRel { six1 with changes := C } ⟨assignedFrom six1 0, configuredCidrs six1, duplicateCidrs six1⟩
       (gatewayOf six1) { v with held := v.assigned } :=
-    { configured := hconf, networks := rfl, held := assigned_configuredOf six1 v hconf, held_assigned := rfl,
+    { configured := hconf, networks := rfl, duplicates := rfl, held := assigned_configuredOf six1 v hconf, held_assigned := rfl,
       gateway := hvgw, router := hvrt, default := gatewayOf_eq six1 }
   exact { hinv with
     cfgEq := by show { s.host.config with gateway6 := gatewayOf six1 } = _; rw [hinv.cfgEq]

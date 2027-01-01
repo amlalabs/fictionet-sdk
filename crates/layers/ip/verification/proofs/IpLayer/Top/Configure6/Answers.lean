@@ -176,7 +176,7 @@ theorem configure6_answers (mem : Mem) (laws : MemLaws mem) (before : IpState) (
   have sixIs := congrArg (fun state : IpState => state.host.six) frame
   have same : SameRouting { after.host with icmp := before.host.icmp }
       { after.host with icmp := before.host.icmp, six := { six with len := count, gateway } } := by
-    constructor <;> first | rfl | exact (congrArg configuredCidrs sixIs).trans rfl
+    constructor <;> first | rfl | exact (congrArg configuredCidrs sixIs).trans rfl | exact (congrArg duplicateCidrs sixIs).trans rfl
   have owes : Owes mem after.host.icmp (nativeRechecked mem { after.host with icmp := before.host.icmp } .V6
       (core.cmp.impls.OrdU64.max now before.host.now) frames) := by
     simp only [nativeRechecked, nativeObservedHop6_reads mem same]
@@ -185,7 +185,7 @@ theorem configure6_answers (mem : Mem) (laws : MemLaws mem) (before : IpState) (
   refine ⟨after, ?_⟩
   generalize v6Is : after.host.v6 = v6, lenIs : after.host.v6_len = len, ringIs : after.host.icmp = ring at *
   subst frame
-  exact { run, frame := rfl, kept := counted, table := ⟨table.addresses, table.assigned, table.deprecated⟩
+  exact { run, frame := rfl, kept := counted, table := ⟨table.addresses, table.assigned, table.deprecated, table.duplicate⟩
           given := rfl, router, changes := congrArg (core.num.U64.wrapping_add · 1#u64) changes
           addresses := ⟨held, read, value⟩, room, count := ringCount, most := ringMost, size := ringSize, start := ringStart
           owes }

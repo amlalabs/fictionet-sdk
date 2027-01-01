@@ -18,7 +18,7 @@ structure RedirStands (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : Lis
   connected : (hostOf c e4 e6 g4 g6).onNet4 (natBytes 4 gateway.val) = true
   another : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 gateway.val) = false
   own : (hostOf c e4 e6 g4 g6).local4 (natBytes 4 src.val) = true
-  remote : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false
+  remote : direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false
   router : router = c.gateway4
 
 /-- Its source is an address of the host, so none that the host only takes in. -/

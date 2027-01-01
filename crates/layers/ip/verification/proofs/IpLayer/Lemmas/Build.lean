@@ -81,10 +81,10 @@ theorem hostOf_groups_congr (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
 /-- Where IP holds every address configured, as it does when it starts, `hostOf` is the plain
 host of the addresses. -/
 theorem hostOf_all_held (c : Config) (e4 : List Cidr4) (all : List Cidr6) (g4 : List U32) (g6 : List U128) :
-    hostOf c e4 ⟨all, all⟩ g4 g6 =
+    hostOf c e4 ⟨all, all, []⟩ g4 g6 =
       RfcFormIpReading.ipHostOf c.gateway4 c.gateway6 c.hop_limit c.mtu c.reassembly_timeout_ms c.loopback
         (e4.map fun e => (e.address, e.«prefix»)) (all.map fun e => (e.address, e.«prefix»)) g4 g6 := by
-  have networks : (fun a => (Addresses6.networks ⟨all, all⟩).any fun e =>
+  have networks : (fun a => (Addresses6.networks ⟨all, all, []⟩).any fun e =>
       (BitVec.ofNat 128 (beNat a 0 16) &&& mask6Of e.«prefix».val) == (e.address.bv &&& mask6Of e.«prefix».val)) =
       fun a => (all.map fun e => (e.address, e.«prefix»)).any fun e =>
         (BitVec.ofNat 128 (beNat a 0 16) &&& mask6Of e.2.val) == (e.1.bv &&& mask6Of e.2.val) := by

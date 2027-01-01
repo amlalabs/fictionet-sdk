@@ -41,7 +41,7 @@ is a place for every configured address. -/
 theorem ConfiguredSix.of_sixRel {six : Configured6} {e6 : Addresses6} {gateway6 : U128} {room : Nat}
     {v : Whole.Six} (h : SixRel six e6 gateway6 v) (small : six.len.val ≤ 8) (fits : six.len.val ≤ room) :
     ConfiguredSix six e6 gateway6 room v where
-  configured := h.configured; networks := h.networks; held := h.held; gateway := h.gateway; router := h.router
+  configured := h.configured; networks := h.networks; duplicates := h.duplicates; held := h.held; gateway := h.gateway; router := h.router
   default := h.default
   held_assigned := by
     rw [List.take_of_length_le, h.held_assigned]
@@ -51,7 +51,7 @@ theorem ConfiguredSix.of_sixRel {six : Configured6} {e6 : Addresses6} {gateway6 
 theorem ConfiguredSix.to_sixRel {six : Configured6} {e6 : Addresses6} {gateway6 : U128} {room : Nat}
     {v : Whole.Six} (h : ConfiguredSix six e6 gateway6 room v) (small : six.len.val ≤ 8)
     (fits : six.len.val ≤ room) : SixRel six e6 gateway6 v where
-  configured := h.configured; networks := h.networks; held := h.held; gateway := h.gateway; router := h.router
+  configured := h.configured; networks := h.networks; duplicates := h.duplicates; held := h.held; gateway := h.gateway; router := h.router
   default := h.default
   held_assigned := by
     rw [h.held_assigned, List.take_of_length_le]

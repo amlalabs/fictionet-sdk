@@ -3,7 +3,8 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
 import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 import StackProofs.Top.Glue.PollNativeRoute6OperativeWrap
 import StackProofs.Top.Glue.PollEntryIpNativeHeaderRefusalsV6
-import StackProofs.Top.Glue.PollAnyIpSend6Unified
+import StackProofs.Top.Glue.PollAnyIpSend6Event
+import StackProofs.Top.Glue.PollNativeUnifiedIpRouted
 import StackProofs.Acceptance.Takes
 
 /-! Exact terminal header observations on the unified native relation. -/
@@ -188,7 +189,7 @@ theorem IpNativeUnifiedAt.header_never_v6_quiet
         (h ++ [.above (.request rq), .up (.never why)]) ∧
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by
   obtain ⟨ev, step, ids, six, below, above, up, down, untimed⟩ :=
-    header_never_v6_event atSt.inv atSt.sendView atSt.aged destination header
+    header_never_v6_event atSt.inv atSt.routedAt.sendView atSt.aged destination header
   exact atSt.record_header_never_quiet htail header now ev (ipEvQuiet_of_evolved_preservesSix six)
     step ids below above up down untimed
 

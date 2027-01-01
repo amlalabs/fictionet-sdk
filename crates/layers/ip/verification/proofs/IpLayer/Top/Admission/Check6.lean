@@ -50,7 +50,7 @@ theorem revalidate_frame6_static_reads
     (tableRead : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok table)
     (anyOff : host.config.any_ip = false) (now : U64) :
     NativeOwedCheckReads mem .V6 now (revalidate_frame6_static host.config.gateway6
-      ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩
+      ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six, duplicateCidrs host.six⟩
         (triedOrder (·.prefix_len) host.default6.val (table.val.take host.routes6_len.val)) now) host :=
   recheck6_reads
     (sends := fun source => (addresses.val.take host.v6_len.val).any fun cidr => decide (cidr.address = source))
@@ -79,7 +79,7 @@ structure RevalidatedOwed6Static
   start_eq : updated.icmp.start = host.icmp.start
   owes : Owes mem updated.icmp
     (IpLayerTop.recheckAll (revalidate_frame6_static host.config.gateway6
-      ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩
+      ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six, duplicateCidrs host.six⟩
       (triedOrder (·.prefix_len) host.default6.val (table.val.take host.routes6_len.val)) (core.cmp.impls.OrdU64.max now host.now)) fs)
 
 /-- Exact theorem for the IPv6 pass of `Host.revalidate_owed`, `any_ip` off, under the existing storage and
@@ -98,7 +98,7 @@ theorem revalidate_owed6_static_spec
       RevalidatedOwed6Static mem host now addresses table fs updated := by
   obtain ⟨updated, run, frame, count, most, size, start, owes⟩ := native_revalidate_owed_checked mem laws
     host now .V6 (revalidate_frame6_static host.config.gateway6
-        ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩
+        ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six, duplicateCidrs host.six⟩
       (triedOrder (·.prefix_len) host.default6.val (table.val.take host.routes6_len.val)) (core.cmp.impls.OrdU64.max now host.now))
     (revalidate_frame6_static_reads mem host addresses table addressRead addressFits tableRead anyOff _)
     fs owed countBound

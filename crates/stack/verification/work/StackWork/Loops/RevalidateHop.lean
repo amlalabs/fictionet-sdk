@@ -38,7 +38,7 @@ namespace fictionet_layer_ip.Counted
 the eight configured addresses. -/
 noncomputable def revalidateHopCost6 (n r : Nat) : Nat :=
   icmp.Icmp.message_bytes.cost + fictionet_proto_ip.Counted.ipv6.be16.cost +
-    routes.is_unicast6.cost + fictionet_core.Counted.addresses.Address.v6.cost + 78 + 5 * n + 6 * r
+    routes.is_unicast6.cost + fictionet_core.Counted.addresses.Address.v6.cost + 98 + 5 * n + 6 * r
 
 /-- One owed IPv4 message's hop, with `n` IPv4 addresses, `r` IPv4 routes and
 messages of at most `N` octets. -/

@@ -54,7 +54,12 @@ theorem IpNativeEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   have : s6 = s.host.v6.to_slice := Result.ok_injective read6.symm
   subst this
   exact ⟨by rw [← taken4]; simp only [Array.val_to_slice, liveAddrs4],
-    congrArg₂ Addresses6.mk (by rw [← taken6]; simp only [Array.val_to_slice, liveAddrs6]) inv.six.networks.symm⟩
+    by
+      cases e6
+      dsimp only at taken6
+      simp only [liveAddresses6, Addresses6.mk.injEq]
+      exact ⟨by rw [← taken6]; simp only [Array.val_to_slice, liveAddrs6],
+        inv.six.networks.symm, inv.six.duplicates.symm⟩⟩
 
 /-- **A group call of the stack** is one event of IP, the call with its answer, and the history stays. -/
 theorem ipNativeUnifiedRel_group {c₀ e4₀ g4 g6 six₀ ctor l h} {before out : stackOn! lm im}

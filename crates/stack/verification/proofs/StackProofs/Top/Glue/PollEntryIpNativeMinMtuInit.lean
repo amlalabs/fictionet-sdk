@@ -46,8 +46,8 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
     let q₀ := { initialWholeState s.reasm.count.val s.host.icmp.most.val
       s.host.path_mtu_entries.1.val s.host.path_mtu_entries.2.val (some s.reasm.data_max.val)
       (RfcFormIpReading.ipSixOf 0#u128 []) with loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
-    IpNativeEvolvedInv cfg [] ⟨[], []⟩ [] [] [] [] s q₀ ∧
-      ReasmV6Inv (hostOf cfg [] ⟨[], []⟩ [] []) [] ∧
+    IpNativeEvolvedInv cfg [] ⟨[], [], []⟩ [] [] [] [] s q₀ ∧
+      ReasmV6Inv (hostOf cfg [] ⟨[], [], []⟩ [] []) [] ∧
       s.host.now = 0#u64 ∧
       0 < s.host.icmp.most.val ∧
       0 < s.reasm.count.val ∧
@@ -172,7 +172,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
   have cache6Eq := rH.pmtu6Fill; rw [slice6, fill6, Result.ok.injEq] at cache6Eq
   obtain ⟨r0, hnew0⟩ := reasm_new_spec (ipMem im) ⟨hlaws.lawSl, hlaws.lawRe⟩
     arenas.reassembly arenas.slots layout hneed_dm_le hneed_dm_mod (by rw [hneed_sl]; exact hslots_pos) ⟨sl, refSl, hssl_len⟩
-    ⟨re, refRe, by rw [hneed_sl]; exact Nat.succ_mul .. ▸ hsre_len⟩ (hostOf cfg [] ⟨[], []⟩ [] [])
+    ⟨re, refRe, by rw [hneed_sl]; exact Nat.succ_mul .. ▸ hsre_len⟩ (hostOf cfg [] ⟨[], [], []⟩ [] [])
   have hr0 : ip0.reasm = r0 := Result.ok_injective (reasmNew.symm.trans hnew0.ok_eq)
   have hmost : 0 < owed.most.val ∧ owed.count.val = owed.most.val + layout.slots.val := by
     have places := IpLayerTop.places_of_new hNew
@@ -211,7 +211,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       deferred_at := core.num.U64.MAX
       retry := none } := by
     dsimp only [s]; simp only [hout, hostEq, rH.outEq, hpay4Eq, hpay6Eq]; rfl
-  have hcfgOk : RoutedConfigOk cfg [] ⟨[], []⟩ [] [] :=
+  have hcfgOk : RoutedConfigOk cfg [] ⟨[], [], []⟩ [] [] :=
     { mtu_ge := by simpa [cfg, initStackIpConfig] using hMtu68
       mtu_le := hMtuHi
       hop_limit_pos := by show 0 < (64#u8 : U8).val; decide
@@ -259,7 +259,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
       last4Redir := fun h => by rw [hsEq] at h; cases h
       redirGateway := fun h => by rw [hsEq] at h; cases h
       routeCache := IpConfiguredRouteCache.of_cleared (by rw [hsEq]) (by rw [hsEq])
-      reasm := ⟨hostOf cfg [] ⟨[], []⟩ [] [], by
+      reasm := ⟨hostOf cfg [] ⟨[], [], []⟩ [] [], by
         rw [hsEq]; show ReasmInv (ipMem im) _ ip0.reasm []; rw [hr0]; exact hnew0.inv⟩
       owed := by rw [hsEq]; exact howes0
       icmpCountHalf := by rw [hsEq]; show owed.count.val + owed.count.val ≤ Usize.max; rw [rI.countEq, hneed_msg]; exact hmsg_half
@@ -352,6 +352,7 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
           (by unfold NO_CONFIGURED6; rfl)
           (by unfold NO_CONFIGURED6; rfl)
           (by unfold NO_CONFIGURED6; rfl)
+          (by unfold NO_CONFIGURED6; rfl)
           (by unfold NO_CONFIGURED6; rfl)) (Nat.zero_le _)
       sixValid := by
         intro e h
@@ -376,8 +377,8 @@ theorem ip_native_evolved_inv_of_stack_ip_new
     let q₀ := { initialWholeState s.reasm.count.val s.host.icmp.most.val
       s.host.path_mtu_entries.1.val s.host.path_mtu_entries.2.val (some s.reasm.data_max.val)
       (RfcFormIpReading.ipSixOf 0#u128 []) with loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
-    IpNativeEvolvedInv cfg [] ⟨[], []⟩ [] [] [] [] s q₀ ∧
-      ReasmV6Inv (hostOf cfg [] ⟨[], []⟩ [] []) [] ∧
+    IpNativeEvolvedInv cfg [] ⟨[], [], []⟩ [] [] [] [] s q₀ ∧
+      ReasmV6Inv (hostOf cfg [] ⟨[], [], []⟩ [] []) [] ∧
       IpEgressMtu mtu s ∧
       max 576 mtu.val ≤ s.reasm.data_max.val + 20 ∧
       s.host.now = 0#u64 ∧
@@ -417,9 +418,9 @@ theorem ip_native_evolved_inv_of_iface_new {D : Type}
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
         (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 []) with
         loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
-      IpNativeEvolvedInv cfg [] ⟨[], []⟩ [] [] [] [] s.stack.ip q₀ ∧
-      ReasmV6Inv (hostOf cfg [] ⟨[], []⟩ [] []) [] ∧
-      (576 ≤ s.cx.device_ip_mtu.val → IpEvolvedInv cfg [] ⟨[], []⟩ [] [] [] [] s.stack.ip q₀) := by
+      IpNativeEvolvedInv cfg [] ⟨[], [], []⟩ [] [] [] [] s.stack.ip q₀ ∧
+      ReasmV6Inv (hostOf cfg [] ⟨[], [], []⟩ [] []) [] ∧
+      (576 ≤ s.cx.device_ip_mtu.val → IpEvolvedInv cfg [] ⟨[], [], []⟩ [] [] [] [] s.stack.ip q₀) := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
   obtain ⟨caps, medium, linkAddr, mtu, link0, limits, ip0, ipCfg,
       _, _, hLinkNew, _, _, _, hMtuVal, _, hLimValid, hIpNew, hIpCfg, hIpEq, _, _⟩ :=

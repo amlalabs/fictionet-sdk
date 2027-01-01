@@ -41,7 +41,7 @@ structure Apply6Post (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   most : s'.host.icmp.most = s.host.icmp.most
   size : s'.host.icmp.size = s.host.icmp.size
   owes : Owes mem s'.host.icmp (IpLayerTop.recheckAll (revalidate_frame6 (gatewayOf s.host.six)
-      ⟨assignedFrom s.host.six 0, configuredCidrs s.host.six⟩) fs)
+      ⟨assignedFrom s.host.six 0, configuredCidrs s.host.six, duplicateCidrs s.host.six⟩) fs)
 
 theorem apply6_spec (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hlaws : MemLaws mem)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (small : s.host.six.len.val ≤ 8)

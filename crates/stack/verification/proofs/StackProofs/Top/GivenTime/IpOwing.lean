@@ -93,15 +93,15 @@ def owing (host : IpHost IpMemory.owned) : IpHost IpMemory.owned :=
     routes6 := Array.repeat 8#usize route, routes6_len := 1#usize
     six := { host.six with
       addresses := Array.repeat 8#usize ⟨own, 128#u8⟩, assigned := Array.repeat 8#usize true
-      deprecated := Array.repeat 8#usize false, len := 1#usize, router := 0#u128 }
+      deprecated := Array.repeat 8#usize false, duplicate := Array.repeat 8#usize false, len := 1#usize, router := 0#u128 }
     redirect4_set := false
     address_limits := (4#usize, 4#usize), route_limits := (8#usize, 8#usize)
     now := 0#u64
     icmp := ring }
 
 /-- The route takes the message until it ends. -/
-theorem stays_until (now : U64) :
-    revalidate_frame6_static 0#u128 ⟨[⟨own, 128#u8⟩], [⟨own, 128#u8⟩]⟩ [route] now false owed = if now.val < 3000 then some owed
+theorem stays_until (now : U64) (dups : List U128) :
+    revalidate_frame6_static 0#u128 ⟨[⟨own, 128#u8⟩], [⟨own, 128#u8⟩], dups⟩ [route] now false owed = if now.val < 3000 then some owed
         else none := by
   have chosen : selectRoute6 [route] 0x20010db8000000000000000000000001#u128 now =
       if now.val < 3000 then some route.gateway else none := by
@@ -124,8 +124,8 @@ theorem stays_until (now : U64) :
   split_ifs <;> first | contradiction | rfl
 
 /-- So it does with the message as all that is owed. -/
-theorem stays_owed_until (now : U64) :
-    IpLayerTop.recheckAll (revalidate_frame6_static 0#u128 ⟨[⟨own, 128#u8⟩], [⟨own, 128#u8⟩]⟩ [route] now) [owed] =
+theorem stays_owed_until (now : U64) (dups : List U128) :
+    IpLayerTop.recheckAll (revalidate_frame6_static 0#u128 ⟨[⟨own, 128#u8⟩], [⟨own, 128#u8⟩], dups⟩ [route] now) [owed] =
       if now.val < 3000 then [owed] else [] := by
   have first : FictionetSpec.Ip.Host.Whole.laterFragment owed = false := by decide
   simp only [IpLayerTop.recheckAll, List.takeWhile_cons, List.dropWhile_cons, first, Bool.false_eq_true, ↓reduceIte,

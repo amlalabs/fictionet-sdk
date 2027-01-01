@@ -27,7 +27,7 @@ must pass the same broadcast check regardless of where it came from. -/
 def hop4WithStatic (c : Config) (addresses : List Cidr4)
     (redirect : Option (U32 × U32 × U8 × U32)) (staticGateway : Option U32)
     (src dst : U32) (tos : U8) : Option U32 :=
-  if direct4 (hostOf c addresses ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then
+  if direct4 (hostOf c addresses ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then
     some dst
   else
     let fallback := staticOrDefault4 c addresses staticGateway
@@ -44,13 +44,13 @@ def hop4Routed (c : Config) (addresses : List Cidr4) (router : U32) (redirect : 
   else hop4WithStatic c addresses none staticGateway src dst tos
 
 theorem hop4WithStatic_remote {c : Config} {addresses : List Cidr4} {staticGateway : Option U32} {src dst : U32}
-    {tos : U8} (remote : direct4 (hostOf c addresses ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false) :
+    {tos : U8} (remote : direct4 (hostOf c addresses ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false) :
     hop4WithStatic c addresses none staticGateway src dst tos = staticOrDefault4 c addresses staticGateway := by
   simp [hop4WithStatic, remote]
 
 theorem hop4WithStatic_direct {c : Config} {addresses : List Cidr4} {redirect : Option (U32 × U32 × U8 × U32)}
     {staticGateway : Option U32} {src dst : U32} {tos : U8}
-    (direct : direct4 (hostOf c addresses ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true) :
+    (direct : direct4 (hostOf c addresses ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true) :
     hop4WithStatic c addresses redirect staticGateway src dst tos = some dst := by
   simp [hop4WithStatic, direct]
 
@@ -63,20 +63,20 @@ theorem hop4Routed_of_routed {c : Config} {addresses : List Cidr4} {router : U32
   unfold hop4Routed
   rcases routed with rfl | routed
   · exact ite_self _
-  · cases link : direct4 (hostOf c addresses ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
+  · cases link : direct4 (hostOf c addresses ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
     | true => simp only [hop4WithStatic_direct link, ite_self]
     | false => rw [hop4WithStatic_remote link, routed]; exact ite_eq_left rfl
 
 theorem hop4Routed_direct {c : Config} {addresses : List Cidr4} {router : U32} {redirect : Option (U32 × U32 × U8 × U32)}
     {staticGateway : Option U32} {src dst : U32} {tos : U8}
-    (direct : direct4 (hostOf c addresses ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true) :
+    (direct : direct4 (hostOf c addresses ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true) :
     hop4Routed c addresses router redirect staticGateway src dst tos = some dst := by
   simp only [hop4Routed, hop4WithStatic_direct direct, ite_self]
 
 /-- Off the link, a Redirect for the path that counts gives its gateway. -/
 theorem hop4Routed_redirect {c : Config} {addresses : List Cidr4} {router gateway : U32} {staticGateway : Option U32}
     {src dst : U32} {tos : U8}
-    (remote : direct4 (hostOf c addresses ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
+    (remote : direct4 (hostOf c addresses ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
     (routed : staticOrDefault4 c addresses staticGateway = some router) :
     hop4Routed c addresses router (some (src, dst, tos, gateway)) staticGateway src dst tos = gatewayHop4 addresses gateway := by
   rw [hop4Routed_of_routed (.inr routed)]
@@ -85,7 +85,7 @@ theorem hop4Routed_redirect {c : Config} {addresses : List Cidr4} {router gatewa
 /-- Off the link, with no Redirect for the path that counts, the routes give the next hop. -/
 theorem hop4Routed_routes {c : Config} {addresses : List Cidr4} {router : U32} {redirect : Option (U32 × U32 × U8 × U32)}
     {staticGateway : Option U32} {src dst : U32} {tos : U8}
-    (remote : direct4 (hostOf c addresses ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
+    (remote : direct4 (hostOf c addresses ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
     (other : ∀ gateway, redirect = some (src, dst, tos, gateway) → staticOrDefault4 c addresses staticGateway ≠ some router) :
     hop4Routed c addresses router redirect staticGateway src dst tos = staticOrDefault4 c addresses staticGateway := by
   by_cases routed : staticOrDefault4 c addresses staticGateway = some router

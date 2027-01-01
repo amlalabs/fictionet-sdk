@@ -15,8 +15,18 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- The configured addresses of the native table `six`, the first `len`. -/
 def configuredCidrs (six : Configured6) : List Cidr6 := six.addresses.val.take six.len.val
 
+/-- The configured addresses the native table `six` marks as duplicates. -/
+def duplicateCidrs (six : Configured6) : List U128 :=
+  ((six.addresses.val.zip six.duplicate.val).take six.len.val).filterMap fun p =>
+    if p.2 then some p.1.address else none
+
+/-- Whether the native table `six` marks `address` as a duplicate. -/
+def isDuplicate (six : Configured6) (address : U128) : Bool :=
+  (duplicateCidrs six).any fun a => decide (a = address)
+
 /-- Two hosts agree on every field the choice of a route or a source reads: the configuration, the
-addresses, the routes and where the choice of a default route begins, the redirect, the configured IPv6 addresses and the clock. -/
+addresses, the routes and where the choice of a default route begins, the redirect, the configured IPv6 addresses,
+the duplicate IPv6 addresses, and the clock. -/
 structure SameRouting (a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   config : a.config = b.config
   now : a.now = b.now
@@ -37,6 +47,7 @@ structure SameRouting (a b : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   redirect4_gw : a.redirect4_gw = b.redirect4_gw
   redirect4_router : a.redirect4_router = b.redirect4_router
   networks : configuredCidrs a.six = configuredCidrs b.six
+  duplicates : duplicateCidrs a.six = duplicateCidrs b.six
 
 /-- The ICMP queue is not one of them. -/
 theorem SameRouting.queue (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)

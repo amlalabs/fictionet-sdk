@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 
 /-- The host sends from the IPv6 address `src` at the clock `clock`, and only takes it in. -/
 def takenSender6 (c : Config) (e6 : Addresses6) (r6 : List routes.Route6) (clock : U64) (src : U128) : Bool :=
-  (c.any_ip && unicastSource6 src &&
+  (c.any_ip && unicastSource6 src && !(e6.duplicates.any fun d => decide (d = src)) &&
       (selectRoute6 r6 src clock).any fun router => e6.held.any fun cidr => decide (cidr.address = router)) &&
     !(e6.held.any fun cidr => decide (cidr.address = src))
 
@@ -81,7 +81,10 @@ theorem sendHost_of_off (off : c.any_ip = false) :
 /-- The sender is an address the step may count as the host's own. -/
 theorem senderOf_taking {c₀ : Config} {st : IpEvolvedState}
     (anyIp : st.anyIp = c.any_ip) (addresses : st.addrs4 = e4) (rows4 : st.tried4 = r4) (rows6 : st.tried6 = r6)
-    (held : st.q.six.held = e6.held.map cidr6Of) (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) :
+    (held : st.q.six.held = e6.held.map cidr6Of)
+    (dups : ∀ a : U128, (st.q.six.configured.any fun e => decide (e.cidr.1 = natBytes 16 a.val) && e.duplicate) =
+      e6.duplicates.any fun d => decide (d = a))
+    (host : st.hostConfig c₀ = hostOf c e4 e6 g4 g6) :
     st.Taking c₀ clock (senderOf c e4 e6 r4 r6 clock rq) none := by
   have nothing : st.Taking c₀ clock {} none :=
     ⟨(fun _ h => nomatch h), (fun _ h => nomatch h), (fun _ _ h => nomatch h)⟩
@@ -97,7 +100,7 @@ theorem senderOf_taking {c₀ : Config} {st : IpEvolvedState}
       subst named
       set src := core.num.U128.from_be_bytes s
       simp only [takenSender6, Bool.and_eq_true, Bool.not_eq_true'] at is
-      obtain ⟨⟨⟨on, unicast⟩, routed⟩, notHeld⟩ := is
+      obtain ⟨⟨⟨⟨on, unicast⟩, notDup⟩, routed⟩, notHeld⟩ := is
       have fits (a : U128) : a.val < 256 ^ 16 := by have := u128_lt a; norm_num at *; omega
       have names (router : U128) : (st.q.six.held.any fun held => held.1 == natBytes 16 router.val) =
           e6.held.any fun cidr => decide (cidr.address = router) := by
@@ -111,8 +114,8 @@ theorem senderOf_taking {c₀ : Config} {st : IpEvolvedState}
         exact key
       refine ⟨?_, ?_⟩
       · unfold IpEvolvedState.takes6
-        simp only [names]
-        rw [anyIp, rows6, on, unicast, routed]
+        simp only [names, dups src]
+        rw [anyIp, rows6, on, unicast, notDup, routed]
         rfl
       · rw [host, hostOf_own6, List.any_eq_false]
         intro cidr inside same

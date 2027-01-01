@@ -121,6 +121,7 @@ theorem RoutedAt.taken6 (at_ : RoutedAt mem c₀ h s st) {now : U64} (clock : h.
       rw [left, right]
     · exact congrArg (view.holds6 destination || ·)
         (IpEvolvedState.takes6_view (view := view) at_.anyIp.symm at_.inv.six.held
+        at_.marked_duplicate
         ((at_.inv.tried6 _).trans at_.routes6.symm) destination)
   unfold IpEvolvedState.takenFor6 IpAdmissionView.taken
   dsimp only

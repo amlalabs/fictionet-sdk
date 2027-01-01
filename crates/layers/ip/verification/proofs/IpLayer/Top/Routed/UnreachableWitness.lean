@@ -41,21 +41,21 @@ theorem redirect_ends : ∃ (ip : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice rou
         (hostAddrs4.val.map fun e => (e.address, e.«prefix»)) g4 g6 })
     hostCfg _ _ g4 g6 started _ (fun _ _ _ _ _ => rfl) (c₀ := hostCfg) rfl built.inv (fun _ none_ => nomatch none_) 0#u64 first none
   let c := { hostCfg with gateway4 := first }
-  have old : RoutedInv testMem c hostAddrs4.val ⟨hostAddrs6.val, hostAddrs6.val⟩ [] [] g4 g6 routed q := .of_ipInv set.inv
+  have old : RoutedInv testMem c hostAddrs4.val ⟨hostAddrs6.val, hostAddrs6.val, []⟩ [] [] g4 g6 routed q := .of_ipInv set.inv
   let entry : RouteEntry :=
     ⟨⟨false, natBytes 4 hostV4.address.val, natBytes 4 destination.val, (0#u8 : U8).val⟩, natBytes 4 router.val, some (natBytes 4 first.val)⟩
   let ip := { routed with host := { routed.host with
     redirect4_set := true, redirect4_src := hostV4.address, redirect4_dst := destination, redirect4_tos := 0#u8
     redirect4_gw := router, redirect4_router := first, last4 := (0#u32, none) } }
   let paths : HostPaths := { q.paths with routes := [entry] }
-  have inv : RoutedInv testMem c hostAddrs4.val ⟨hostAddrs6.val, hostAddrs6.val⟩ [] [] g4 g6 ip { q with paths } :=
+  have inv : RoutedInv testMem c hostAddrs4.val ⟨hostAddrs6.val, hostAddrs6.val, []⟩ [] [] g4 g6 ip { q with paths } :=
     routedInv_frame old [.redirect4Set, .redirect4Src, .redirect4Dst, .redirect4Tos, .redirect4Gw, .redirect4Router, .last4] [.paths]
       (by ip_frame_same) (by ip_frame_same) (by
         routed_frame_rest
         case last4 => exact fun _ _ read => nomatch read
         case last4Redir => exact fun _ => rfl
         case redirGateway => exact fun _ => {
-          remote := show direct4 (hostOf c hostAddrs4.val ⟨[], []⟩ [] []) (natBytes 4 hostV4.address.val)
+          remote := show direct4 (hostOf c hostAddrs4.val ⟨[], [], []⟩ [] []) (natBytes 4 hostV4.address.val)
             (natBytes 4 destination.val) = false by decide
           far := show takenDirect4 hostAddrs4.val hostV4.address destination = false by decide
           gateway := show bcastHop4 hostAddrs4.val router = false by decide

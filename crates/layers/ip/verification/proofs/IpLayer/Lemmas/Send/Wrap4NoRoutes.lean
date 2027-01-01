@@ -325,7 +325,8 @@ theorem wrap6_no_routes
     · obtain ⟨o1, ho1, ho1v⟩ :=
         ok_of_spec (next_hop6_v6_spec mem hBase s6 hs6 hs6le hinv.routes6Empty src128 dst128)
       rw [show hBase.config = c from hcfg, show s6.val.take hBase.v6_len.val = e6.held from hs6eq,
-        show configuredCidrs hBase.six = e6.configured from hinv.six.networks.symm] at ho1v
+        show configuredCidrs hBase.six = e6.configured from hinv.six.networks.symm,
+        show duplicateCidrs hBase.six = e6.duplicates from hinv.six.duplicates.symm] at ho1v
       refine ⟨(src128, dst128, o1), by simp [hne_l, ho1], ?_⟩
       intro src' dst' nh' heq'
       injection heq' with hs' hrest'

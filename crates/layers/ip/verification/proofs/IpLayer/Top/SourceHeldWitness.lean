@@ -20,7 +20,7 @@ theorem started_header_source {ip next : Ip Unit (Slice Cidr4) (Slice Cidr6) (Sl
     {head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (header : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header testMem ip send =
       ok (.Now head, next)) :
-    HeldSource hostAddrs4.val ⟨hostAddrs6.val, hostAddrs6.val⟩ send.source := by
+    HeldSource hostAddrs4.val ⟨hostAddrs6.val, hostAddrs6.val, []⟩ send.source := by
   obtain ⟨_, _, built⟩ := IpLayerBuild.ip_build_spec testMem testMem_laws hostCfg hostLimits hostArenas
     hostAddrs4 hostAddrs6 emptyG4 emptyG6 ip start
   have inv := built.inv

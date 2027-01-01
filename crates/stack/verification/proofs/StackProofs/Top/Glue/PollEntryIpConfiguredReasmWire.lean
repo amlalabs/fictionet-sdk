@@ -66,7 +66,10 @@ theorem ipConfiguredInv_liveAddresses6
   obtain ⟨s6, hs6, _, ht6⟩ := hinv.addr6
   have : s6 = s.host.v6.to_slice := Result.ok_injective hs6.symm
   subst this
-  exact congrArg₂ Addresses6.mk (by simpa only [Array.val_to_slice, liveAddrs6] using ht6) hinv.six.networks.symm
+  cases e6
+  simp only [liveAddresses6, Addresses6.mk.injEq]
+  exact ⟨by simpa only [Array.val_to_slice, liveAddrs6] using ht6,
+    hinv.six.networks.symm, hinv.six.duplicates.symm⟩
 
 /-- Live `Host.next_hop6_at` lookup directly from `IpConfiguredInv`. -/
 theorem ipConfiguredInv_next_hop6_at

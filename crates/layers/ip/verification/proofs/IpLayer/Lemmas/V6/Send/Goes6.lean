@@ -61,6 +61,6 @@ theorem _root_.IpLayerSend.IpInv.next_hop6 {mem : memory.Memory M A4 A6 R4 R6 Sl
       ok ((hop6Of c.gateway6 e6 dst).map fun y => .V6 (core.num.U128.to_be_bytes y)) := by
   obtain ⟨table, read, bound, same⟩ := inv.addr6
   obtain ⟨hop, ran, answer⟩ := ok_of_spec (next_hop6_spec mem s.host table read bound inv.routes6Empty dst)
-  rw [ran, answer, same, ← inv.six.networks, inv.cfgEq]
+  rw [ran, answer, same, ← inv.six.networks, ← inv.six.duplicates, inv.cfgEq]
 
 end IpLayerV6

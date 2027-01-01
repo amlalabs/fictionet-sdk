@@ -330,7 +330,7 @@ private theorem taking_unspecified6 {address : TakenAddress} {at_ : Aeneas.Std.U
   obtain ⟨ownAddr, isSome, eqBytes⟩ := (Option.any_eq_true _ _).mp named
   have takes := (taking.v6 ownAddr isSome).1
   simp only [IpEvolvedState.takes6, unicastSource6, Bool.and_eq_true, bne_iff_ne] at takes
-  obtain ⟨⟨_, ⟨nz, _⟩, _⟩, _⟩ := takes
+  obtain ⟨⟨⟨_, ⟨nz, _⟩, _⟩, _⟩, _⟩ := takes
   exact nz (IpLayerWire.natBytes16_inj ownAddr.val 0 ownAddr.hBounds (Nat.two_pow_pos 128) (beq_iff_eq.mp eqBytes).symm)
 
 private theorem ipNativeRoutedStep_zero_destination6 {e : IpNativeRoutedEv}

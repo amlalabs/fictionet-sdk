@@ -427,7 +427,7 @@ private theorem header_spec_v6
                     · rfl
                   exact ⟨fun e => hz (UScalar.eq_of_val_eq e), hh⟩
               obtain ⟨hop, hnh6, hhop_eq⟩ := ok_of_spec (next_hop6_spec mem s.host s6 hs6 hs6le hinv.routes6Empty dst128)
-              rw [hcfg, hs6eq, ← hinv.six.networks] at hhop_eq
+              rw [hcfg, hs6eq, ← hinv.six.networks, ← hinv.six.duplicates] at hhop_eq
               have hhop6_ok : Host.route6_for mem s.host rq dst128 = ok (.Ok hop) := by
                 refine checked _ ?_
                 rcases hs_ok with ⟨hz, hinit⟩ | ⟨hnz, hheld⟩

@@ -26,14 +26,14 @@ theorem held6_loop_spec (addresses : Slice Cidr6) :
         six'.addresses.val.take at'.val = addresses.val.take at'.val ∧
         six'.assigned.val.take at'.val = List.replicate at'.val true ∧
         six'.len = six.len ∧ six'.gateway = six.gateway ∧ six'.router = six.router ∧
-        six'.changes = six.changes ∧ six'.deprecated = six.deprecated := by
+        six'.changes = six.changes ∧ six'.deprecated = six.deprecated ∧ six'.duplicate = six.duplicate := by
   intro fuel
   induction fuel with
   | zero =>
     intro six «at» hle rest haddr hasg
     rw [held6_loop]
     rw [IpEffect.CONFIGURED6_eq, bind_ok, ite_eq_right (by scalar_tac)]
-    exact ⟨six, «at», rfl, by omega, haddr, hasg, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨six, «at», rfl, by omega, haddr, hasg, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | succ fuel ih =>
     intro six «at» hle rest haddr hasg
     rw [held6_loop]
@@ -65,9 +65,10 @@ theorem held6_spec {addresses : Slice Cidr6} {gateway : U128} {six : Configured6
       six.addresses.val.take six.len.val = addresses.val.take six.len.val ∧
       six.assigned.val.take six.len.val = List.replicate six.len.val true ∧
       six.deprecated.val.take six.len.val = List.replicate six.len.val false ∧
+      six.duplicate.val.take six.len.val = List.replicate six.len.val false ∧
       six.gateway = gateway ∧ six.router = 0#u128 := by
   unfold held6 at h
-  obtain ⟨six', at', hloop, hat, haddr, hasg, -, -, hrouter, -, hdep⟩ :=
+  obtain ⟨six', at', hloop, hat, haddr, hasg, -, -, hrouter, -, hdep, hdup⟩ :=
     held6_loop_spec addresses (min addresses.length 8) NO_CONFIGURED6 0#usize (by simp) (by simp)
       (by simp) (by simp)
   rw [hloop, bind_ok] at h
@@ -76,11 +77,19 @@ theorem held6_spec {addresses : Slice Cidr6} {gateway : U128} {six : Configured6
     rw [Result.ok.injEq] at h
     exact h
   subst h'
-  refine ⟨hat, haddr, hasg, ?_, rfl, ?_⟩
+  refine ⟨hat, haddr, hasg, ?_, ?_, rfl, ?_⟩
   · show six'.deprecated.val.take at'.val = List.replicate at'.val false
     rw [hdep]
     have hle : at'.val ≤ 8 := by omega
     have h8 : NO_CONFIGURED6.deprecated.val = List.replicate 8 false := by
+      unfold NO_CONFIGURED6
+      try simp only [Array.repeat]
+      rfl
+    rw [h8, List.take_replicate, Nat.min_eq_left hle]
+  · show six'.duplicate.val.take at'.val = List.replicate at'.val false
+    rw [hdup]
+    have hle : at'.val ≤ 8 := by omega
+    have h8 : NO_CONFIGURED6.duplicate.val = List.replicate 8 false := by
       unfold NO_CONFIGURED6
       try simp only [Array.repeat]
       rfl

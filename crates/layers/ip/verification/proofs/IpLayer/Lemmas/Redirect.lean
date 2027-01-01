@@ -230,7 +230,7 @@ theorem hop4_replaced (c : Config) (e4 : List Cidr4) (R1 : Option (U32 × U32 ×
     (h1 : ∀ rs rd rt rg, R1 = some (rs, rd, rt, rg) → ¬ (rs = s ∧ rd = d ∧ rt = t)) :
     hop4For c e4 (some (qs, qd, qt, gw)) s d t = hop4For c e4 R1 s d t := by
   unfold hop4For
-  by_cases hdir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 s.val) (natBytes 4 d.val) = true
+  by_cases hdir : direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 s.val) (natBytes 4 d.val) = true
   · simp only [hdir, ↓reduceIte]
   · simp only [hdir, ↓reduceIte, h2]
     cases R1 with
@@ -240,7 +240,7 @@ theorem hop4_replaced (c : Config) (e4 : List Cidr4) (R1 : Option (U32 × U32 ×
       simp only [h1 rs rd rt rg rfl, ↓reduceIte]
 
 theorem hop4_new (c : Config) (e4 : List Cidr4) (qs qd : U32) (qt : U8) (gw : U32)
-    (hndir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 qs.val) (natBytes 4 qd.val) = false)
+    (hndir : direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 qs.val) (natBytes 4 qd.val) = false)
     (hgw : bcastHop4 e4 gw = false) :
     hop4For c e4 (some (qs, qd, qt, gw)) qs qd qt = some gw := by
   unfold hop4For
@@ -281,7 +281,7 @@ theorem redirFrame_tos (back : Option (PathKey × U32)) (K2 : PathKey) (gwB : Li
 theorem owedOk_after_redirect (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (R1 : Option (U32 × U32 × U8 × U32)) (st : HostPaths)
     (hp : PathsInv c R1 st) (qs qd : U32) (qt : U8) (gw : U32)
-    (hndir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 qs.val) (natBytes 4 qd.val) = false)
+    (hndir : direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 qs.val) (natBytes 4 qd.val) = false)
     (hgw : bcastHop4 e4 gw = false)
     (back : Option (PathKey × U32))
     (hnone : back = none → ∀ rs rd rt rg, R1 = some (rs, rd, rt, rg) →
@@ -440,7 +440,7 @@ theorem redirect_apply
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (qsrc qdst : U32) (qtos : U8) (gw : U32)
-    (hndir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false)
+    (hndir : direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false)
     (hgw : bcastHop4 e4 gw = false) :
     ∃ (i21 i22 : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (back : Option (PathKey × U32)), RedirectApplyPost mem c e4 e6 g4 g6 s q qsrc qdst qtos gw i21 i22 back := by
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv.addr4
@@ -482,7 +482,7 @@ theorem redirect_apply
       have hsome_o1 : ∃ b, o1 = some b := by
         rw [ho1']
         unfold hop4For
-        by_cases hd : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 s.host.redirect4_src.val)
+        by_cases hd : direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 s.host.redirect4_src.val)
             (natBytes 4 s.host.redirect4_dst.val) = true
         · exact ⟨s.host.redirect4_dst, by simp [hd]⟩
         · have hgw4b := (hinv.redir_usable _ _ _ _ hR).1

@@ -63,7 +63,7 @@ theorem testRq_header
     have h := IpLayerHost.holds4_spec testMem s₀.host s₀.host.v4 rfl hs4le 3221225985#u32
     obtain ⟨b, hb, hbv⟩ := IpLayerWire.ok_of_spec h
     rw [hb, hbv, htake4]; congr 1
-  have hdir4 : FictionetSpec.Ip.Host.direct4 (IpLayerHost.hostOf hostCfg [hostV4] ⟨[], []⟩ [] [])
+  have hdir4 : FictionetSpec.Ip.Host.direct4 (IpLayerHost.hostOf hostCfg [hostV4] ⟨[], [], []⟩ [] [])
       (FictionetSpec.Ip.natBytes 4 (3221225985#u32).val)
       (FictionetSpec.Ip.natBytes 4 (3221225986#u32).val) = true := by decide
   have hnhop : Host.next_hop4_for_at testMem s₀.host 3221225985#u32 3221225986#u32 0#u8 s₀.host.now =

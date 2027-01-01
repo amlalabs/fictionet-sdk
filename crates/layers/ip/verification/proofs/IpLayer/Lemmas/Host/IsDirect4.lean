@@ -327,7 +327,7 @@ theorem pathsInv_reconfigure6 (c : Config) (gateway : U128)
 /-- Pure model of `Host.next_hop4_for_at` (with `routes4_len = 0`). -/
 def hop4For (c : Config) (e4 : List Cidr4) (redir : Option (U32 × U32 × U8 × U32))
     (src dst : U32) (tos : U8) : Option U32 :=
-  if direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then some dst
+  if direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then some dst
   else
     match redir with
     | some (rs, rd, rt, rg) =>
@@ -337,7 +337,7 @@ def hop4For (c : Config) (e4 : List Cidr4) (redir : Option (U32 × U32 × U8 × 
 
 theorem direct4_indep (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128) (src dst : List UInt8) :
-    direct4 (hostOf c e4 e6 g4 g6) src dst = direct4 (hostOf c e4 ⟨[], []⟩ [] []) src dst := by
+    direct4 (hostOf c e4 e6 g4 g6) src dst = direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) src dst := by
   unfold direct4 connected4 sameNet4 broadcastTo4
   simp only [hostOf_local4, hostOf_broadcast4, hostOf_masks4]
 
@@ -358,17 +358,17 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
   intro k
   unfold hop4For
   have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
-      direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
+      direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
     simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
   have hrep : ∀ g, ¬ Replaceable (hostOf c e4 e6 g4 g6) st false g := by
     intro g hr; unfold Replaceable at hr; rw [hf] at hr; exact List.not_mem_nil hr.2.1
-  by_cases hdir : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true
+  by_cases hdir : direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true
   · have hdt : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = true :=
       hd_eq.trans hdir
     simp only [hdir, ↓reduceIte]
     exact ⟨FirstHop.onLink hdt, st, cacheAfterSend_same fun h => absurd (hdt.symm.trans h) (by decide),
       (⟨hf, hpa, hrt, hred⟩ : PathsInv c redir st)⟩
-  · have hdf_b : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
+  · have hdf_b : direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
       Bool.eq_false_iff.mpr hdir
     have hdf : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
       hd_eq.trans hdf_b
@@ -509,10 +509,10 @@ theorem no_firstHop4_any_tos (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     ¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) st ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos⟩ hop := by
   obtain ⟨hf, _, hrt, hred⟩ := hp
   have hd_eq : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) =
-      direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
+      direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) := by
     simp only [direct]; exact direct4_indep c e4 e6 g4 g6 _ _
-  have hdf_b : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false := by
-    cases h : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
+  have hdf_b : direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false := by
+    cases h : direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
     | false => rfl
     | true => unfold hop4For at hnone; simp [h] at hnone
   have hdf : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = false :=

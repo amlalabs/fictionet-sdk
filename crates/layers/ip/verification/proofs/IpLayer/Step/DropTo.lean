@@ -32,7 +32,7 @@ structure RevalidatedOwed6
   size_eq : updated.icmp.size = host.icmp.size
   start_eq : updated.icmp.start = host.icmp.start
   owes : Owes mem updated.icmp (IpLayerTop.recheckAll (revalidate_frame6 host.config.gateway6
-    ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩) fs)
+    ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six, duplicateCidrs host.six⟩) fs)
 
 /-- Reconfigure the native owed FIFO in place, retaining order and using
 the same memory geometry. All other host fields are carried through. -/

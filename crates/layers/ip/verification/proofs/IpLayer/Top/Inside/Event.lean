@@ -135,7 +135,7 @@ theorem RoutedAt.self_single6 (at_ : RoutedAt mem c₀ h s st) {t : Nat} {d : U1
     have same := natBytes16_inj _ _ (u128_lt _) (u128_lt _) (eq_of_beq same)
     simpa [v6IsMulticast, same] using (at_.inv.cfgOk.addrs6_ok e inside).2.1
   · simp only [IpEvolvedState.takes6, unicastSource6, Bool.and_eq_true, bne_iff_ne] at takes
-    simpa [v6IsMulticast] using takes.1.2.2
+    simpa [v6IsMulticast] using takes.1.1.2.2
 
 /-- An IPv4 address of the host is one it holds, or one it takes in that is no broadcast address. With the one it takes in
 it holds the address. -/

@@ -109,7 +109,8 @@ message, and its clock not past `now`. -/
 private structure Kept (host : IpHost IpMemory.owned) (now : U64) : Prop where
   routed : host.routes6.val.take host.routes6_len.val = [route]
   six : host.six.addresses = Array.repeat 8#usize ⟨own, 128#u8⟩ ∧ host.six.assigned = Array.repeat 8#usize true ∧
-    host.six.deprecated = Array.repeat 8#usize false ∧ host.six.len = 1#usize ∧ host.six.router = 0#u128
+    host.six.deprecated = Array.repeat 8#usize false ∧ host.six.duplicate = Array.repeat 8#usize false ∧
+    host.six.len = 1#usize ∧ host.six.router = 0#u128
   off : host.config.any_ip = false
   limit : host.address_limits.2 = 4#usize
   begun : host.now.val ≤ now.val
@@ -144,7 +145,7 @@ private theorem kept_by (ip : IpHeld IpMemory.owned) {start host : IpHost IpMemo
   rw [frame4]
   exact ⟨by
     change table6.val.take count6.val = _
-    rw [prefix6, one]; rfl, ⟨rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl,
+    rw [prefix6, one]; rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl,
     begun, owes4, by rw [ringCount]; exact two_fit⟩
 
 private theorem then_ {α β : Type} {x : Result α} {a : α} {f : α → Result β} {r : Result β} (first : x = ok a)
@@ -162,7 +163,7 @@ private theorem configured_at (ip : IpHeld IpMemory.owned) (ready : IpConfigRead
   replace value4 : s4.val = [] := value4
   replace value6 : s6.val = [⟨own, 128#u8⟩] := value6
   have may : ∀ cidr ∈ s6.val, cidr.«prefix».val ≤ 128 ∧ FictionetSpec.Ip.Host.Assignable
-      (IpLayerHost.hostOf ip.host.config [] ⟨[⟨own, 128#u8⟩], []⟩ [] []) true
+      (IpLayerHost.hostOf ip.host.config [] ⟨[⟨own, 128#u8⟩], [], []⟩ [] []) true
       (FictionetSpec.Ip.natBytes 16 cidr.address.val) := by
     rw [value6]
     intro cidr inside
@@ -184,7 +185,7 @@ private theorem configured_at (ip : IpHeld IpMemory.owned) (ready : IpConfigRead
     refine then_ moved (then_ (take_redirect4_unset { ip with host := _ } now rfl) ?_)
     rw [value4]
     exact then_ rfl (then_ routes (then_ sizes (then_ sets (then_ configures rfl))))
-  · obtain ⟨table, sixAssigned, sixDeprecated, sixLen, sixRouter⟩ := kept.six
+  · obtain ⟨table, sixAssigned, sixDeprecated, sixDuplicate, sixLen, sixRouter⟩ := kept.six
     obtain ⟨after, post⟩ := configure6_answers (ipMem IpMemory.owned) StackDriven.ipMem_laws gw now s6 again.gateway6
       (by rw [sixLen]; decide) (places := gw.host.v6.to_slice) (routes := gw.host.routes6.to_slice) rfl rfl [owed]
       kept.owes kept.half
@@ -200,7 +201,7 @@ private theorem configured_at (ip : IpHeld IpMemory.owned) (ready : IpConfigRead
     have holds : last.v6.val.take last.v6_len.val = [⟨own, 128#u8⟩] := by
       refine Eq.trans value ?_
       rw [value6, kept.limit]
-      simp only [heldSix, reportedSix, IpLayerSend.placesOf, Array.length_to_slice, table, sixAssigned, sixDeprecated, sixLen]
+      simp only [heldSix, reportedSix, IpLayerSend.placesOf, Array.length_to_slice, table, sixAssigned, sixDeprecated, sixDuplicate, sixLen]
       rfl
     have frame := post.frame
     have framed {α : Type} (field : IpHeld IpMemory.owned → α) : field next = _ := congrArg field frame

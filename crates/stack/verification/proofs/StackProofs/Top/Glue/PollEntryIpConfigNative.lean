@@ -60,8 +60,9 @@ theorem triedRoutes6_empty {ip : StackDriven.IpState im} : ip.host.routes6_len =
   have full : ip.host.routes6.val ≠ [] := List.ne_nil_of_length_pos (by rw [ip.host.routes6.property]; decide)
   exact (or_iff_left full).symm
 def liveAddrs6 (ip : StackDriven.IpState im) : List Cidr6 := ip.host.v6.val.take ip.host.v6_len.val
-/-- The IPv6 addresses held, and those configured. -/
-def liveAddresses6 (ip : StackDriven.IpState im) : Addresses6 := ⟨liveAddrs6 ip, configuredCidrs ip.host.six⟩
+/-- The IPv6 addresses held, those configured, and those marked duplicate. -/
+def liveAddresses6 (ip : StackDriven.IpState im) : Addresses6 :=
+  ⟨liveAddrs6 ip, configuredCidrs ip.host.six, duplicateCidrs ip.host.six⟩
 def liveGateway6 (ip : StackDriven.IpState im) : U128 := ip.host.config.gateway6
 
 /-- Structural bounds needed for all native IP configuration calls and lookup
@@ -364,7 +365,9 @@ theorem apply_configure6_exact {floor : Nat} {ip : StackDriven.IpState im} (hb :
       ip'.host.six.assigned.val.take ip'.host.six.len.val =
         (addrs6.val.take ip'.host.six.len.val).map (fun c => (reportedSix ip.host.six c.address).1) ∧
       ip'.host.six.deprecated.val.take ip'.host.six.len.val =
-        (addrs6.val.take ip'.host.six.len.val).map (fun c => (reportedSix ip.host.six c.address).2) ∧
+        (addrs6.val.take ip'.host.six.len.val).map (fun c => (reportedSix ip.host.six c.address).2.1) ∧
+      ip'.host.six.duplicate.val.take ip'.host.six.len.val =
+        (addrs6.val.take ip'.host.six.len.val).map (fun c => (reportedSix ip.host.six c.address).2.2) ∧
       liveAddrs6 ip' = installedSix ip'.host.six (min 4 ip.host.address_limits.2.val) ∧
       liveGateway6 ip' = IpLayerSix.gatewayOf ip'.host.six ∧
       ip'.host.last6 = (0#u128, 0#u128, none) ∧
@@ -387,7 +390,7 @@ theorem apply_configure6_exact {floor : Nat} {ip : StackDriven.IpState im} (hb :
     ⟨hb.memLaws, hb.v4Len, room.trans (Nat.min_le_left _ _), hb.routes4Len, hb.routes6Len,
       by show six.len.val ≤ 8; omega, hb.mtuGe, hb.mtuLe, hb.mtu6Ge, hb.mtu6Le,
       by show ring.count.val + ring.count.val ≤ _; rw [halves]; exact hb.icmpCountHalf⟩,
-    kept, given_, router, table.addresses, table.assigned, table.deprecated, installed, rfl, rfl,
+    kept, given_, router, table.addresses, table.assigned, table.deprecated, table.duplicate, installed, rfl, rfl,
     rfl, rfl, rfl, rfl, owes⟩
 
 end NativeFrames

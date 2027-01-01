@@ -56,12 +56,14 @@ private theorem RoutedAt.itself6 (at_ : RoutedAt mem c₀ h s st) (octets : Std.
     rw [at_.host]
     exact hostView_holds6 (r4 := h.routes4) (r6 := h.routes6) (g4 := h.groups4) (g6 := h.groups6) s.host d
   have takes : st.takes6 now d = view.takes6 d :=
-    IpEvolvedState.takes6_view (view := view) at_.anyIp.symm at_.inv.six.held ((at_.inv.tried6 s.host).trans at_.routes6.symm) d
+    IpEvolvedState.takes6_view (view := view) at_.anyIp.symm at_.inv.six.held
+      at_.marked_duplicate
+      ((at_.inv.tried6 s.host).trans at_.routes6.symm) d
   have off (one : view.takes6 d = true) : onLinkTo6 (st.hostConfig c₀) (natBytes 16 d.val) = false ↔
       d.val / 2 ^ 118 ≠ 1018 ∧ onNet6 view.addresses6.networks d = false := by
     have single : d.val / 2 ^ 120 ≠ 255 := by
       simp only [IpAdmissionView.takes6, unicastSource6, Bool.and_eq_true, bne_iff_ne] at one
-      exact one.1.2.2
+      exact one.1.1.2.2
     have direct_ : direct6 h.host _ = true ↔ _ := direct6_iff h.config h.addresses4 h.addresses6 h.groups4 h.groups6 d
     rw [direct6, IpLayerV6.multicast6_natBytes _ (u128_lt _)] at direct_
     rw [at_.host, ← Bool.not_eq_true, ← Bool.not_eq_true (onNet6 _ _), ← not_or]

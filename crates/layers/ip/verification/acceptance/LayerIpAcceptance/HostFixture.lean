@@ -401,7 +401,7 @@ theorem ip_starts_net_default :
           simp only [need, hostArenas, slOf, Slice.length, Slice.from_val]; decide⟩
         ⟨hostArenas.reassembly, by simp [testMem, idAsRef], by
           simp only [need, hostArenas, slOf, Slice.length, Slice.from_val, List.length_replicate]
-          simp [IpLayerReassemble.slotBytesNat, IpLayerReassemble.ceilDiv8]⟩ (IpLayerHost.hostOf hostCfg [hostV4] ⟨[], []⟩ [] [])
+          simp [IpLayerReassemble.slotBytesNat, IpLayerReassemble.ceilDiv8]⟩ (IpLayerHost.hostOf hostCfg [hostV4] ⟨[], [], []⟩ [] [])
       exact ⟨r0, hr0⟩
     obtain ⟨r0, hr0⟩ := hreasm
     rw [IpEffect.ip_new_eq]

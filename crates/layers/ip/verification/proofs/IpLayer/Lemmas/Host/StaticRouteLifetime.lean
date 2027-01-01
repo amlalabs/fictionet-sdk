@@ -196,7 +196,7 @@ theorem wrap6_static_route_cache_eq
           ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
         dst.bv h.now.val (staticGateway.map UScalar.bv) ∧
       hop = (if (addresses.val.take h.v6_len.val).any (fun c => decide (c.address = src))
-        then hop6Of (staticGateway.getD h.config.gateway6) ⟨addresses.val.take h.v6_len.val, configuredCidrs h.six⟩ dst
+        then hop6Of (staticGateway.getD h.config.gateway6) ⟨addresses.val.take h.v6_len.val, configuredCidrs h.six, duplicateCidrs h.six⟩ dst
         else none) ∧
       (∀ row ∈ table.val.take h.routes6_len.val, h.now.val < row.expires_at.val →
         deadline.val ≤ row.expires_at.val) ∧

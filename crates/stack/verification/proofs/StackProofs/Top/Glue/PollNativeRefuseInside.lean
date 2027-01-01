@@ -58,8 +58,7 @@ private theorem IpNativeUnifiedAt.refused_step4 {da : Array U8 4#usize}
       exact at_.unbuilt_inside4 destination self (fun own => nomatch same.mpr (ipAddrOf_eq _ ▸ own)) payload _
   · obtain ⟨may, most, value, sized⟩ := atSt.inv.header_inside4 destination header (by simp)
     obtain ⟨sa, source, ttl, from_, zero, loopback⟩ := atSt.inv.maySend4_at settled may
-    refine ⟨senderOf c e4 e6 r4 r6 now rq, inHost_refused4 aged (senderOf_taking (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq
-      atSt.routes6Eq atSt.inv.six.held atSt.hostConfig_eq) then_ fun payload length => .inr ⟨rfl, ?_, ?_⟩⟩
+    refine ⟨senderOf c e4 e6 r4 r6 now rq, inHost_refused4 aged (atSt.routedAt.sendView.taking now) then_ fun payload length => .inr ⟨rfl, ?_, ?_⟩⟩
     · rintro ⟨dg, built, fits⟩
       rw [atSt.hostConfig_eq] at built fits
       have total := built4_length built
@@ -96,8 +95,7 @@ private theorem IpNativeUnifiedAt.refused_step6 {da : Array U8 16#usize}
       exact at_.unbuilt_inside6 destination self (fun own => nomatch same.mpr (ipAddrOf_eq _ ▸ own)) payload
   · obtain ⟨may, most, value, sized⟩ := atSt.inv.header_inside6 destination header (by simp) (by simp)
     obtain ⟨sa, args⟩ := atSt.inv.maySend6_at settled may
-    refine ⟨senderOf c e4 e6 r4 r6 now rq, inHost_refused6 aged (senderOf_taking (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq
-      atSt.routes6Eq atSt.inv.six.held atSt.hostConfig_eq) then_ six fun payload length => .inr ⟨rfl, ?_⟩⟩
+    refine ⟨senderOf c e4 e6 r4 r6 now rq, inHost_refused6 aged (atSt.routedAt.sendView.taking now) then_ six fun payload length => .inr ⟨rfl, ?_⟩⟩
     rw [atSt.hostConfig_eq]
     exact args.too_long (fun _ => by have := sized.over.2; omega) payload length
 

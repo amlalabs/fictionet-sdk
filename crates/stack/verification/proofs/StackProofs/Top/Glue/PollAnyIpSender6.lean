@@ -55,7 +55,8 @@ theorem IpNativeEvolvedInv.takenSender6_run (inv : IpNativeEvolvedInv c e4 e6 r4
   obtain rfl : addrs6 = s.host.v6.to_slice := (Library.ok_inj read6).symm
   have reads := ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6)
   have config : (ipAdmissionView s.host).config = c := inv.cfgEq
-  have held : (ipAdmissionView s.host).addresses6 = e6 := ipAdmissionView_addresses6 taken inv.six.networks
+  have held : (ipAdmissionView s.host).addresses6 = e6 :=
+    ipAdmissionView_addresses6 taken inv.six.networks inv.six.duplicates
   have rows : (ipAdmissionView s.host).tried6 = r6 := inv.routes6Take
   have holds : (ipAdmissionView s.host).holds6 =
       fun router => e6.held.any fun cidr => decide (cidr.address = router) := by
@@ -64,7 +65,7 @@ theorem IpNativeEvolvedInv.takenSender6_run (inv : IpNativeEvolvedInv c e4 e6 r4
   · rw [holds]
     exact List.any_congr rfl fun e => by by_cases h : e.address = src <;> simp [h]
   · unfold takenSender6 IpAdmissionView.takes6
-    rw [config, rows, holds]
+    rw [config, rows, holds, held]
     rfl
 
 /-- What the host sends from is such a source. -/

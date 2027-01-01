@@ -71,7 +71,7 @@ theorem add6_adds (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (hlaws :
 /-- The configured addresses from place `k` on that the link reported unique and deprecated
 (`dep`) or not, in the order configured: what `Host::hold6`'s loop installs from `k` on. -/
 def holdFrom (six : Configured6) (dep : Bool) (k : Nat) : List Cidr6 :=
-  (((placesOf six).drop k).filter (fun e => e.2.1 && decide (e.2.2 = dep))).map (·.1)
+  (((placesOf six).drop k).filter (fun e => e.2.1 && decide (e.2.2.1 = dep))).map (·.1)
 
 /-- The configured addresses the link reported unique from place `k` on: the preferred ones,
 then the deprecated ones, each in the order configured. From place zero, what `Ip::apply6`
@@ -84,8 +84,9 @@ theorem placesOf_length (six : Configured6) (small : six.len.val ≤ 8) :
   have hA : six.addresses.val.length = 8 := six.addresses.property
   have hB : six.assigned.val.length = 8 := six.assigned.property
   have hD : six.deprecated.val.length = 8 := six.deprecated.property
+  have hU : six.duplicate.val.length = 8 := six.duplicate.property
   unfold placesOf
-  simp only [List.length_zip, List.length_take, hA, hB, hD]
+  simp only [List.length_zip, List.length_take, hA, hB, hD, hU]
   omega
 
 theorem holdFrom_step (six : Configured6) (dep : Bool) (k : Nat) (hk : k < six.len.val)
@@ -99,7 +100,8 @@ theorem holdFrom_step (six : Configured6) (dep : Bool) (k : Nat) (hk : k < six.l
   have hp : (placesOf six)[k]'hl =
       (six.addresses.val[k]'(by have h8 := six.addresses.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; omega),
         six.assigned.val[k]'(by have h8 := six.assigned.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; omega),
-        six.deprecated.val[k]'(by have h8 := six.deprecated.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; omega)) := by
+        six.deprecated.val[k]'(by have h8 := six.deprecated.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; omega),
+        six.duplicate.val[k]'(by have h8 := six.duplicate.property; rw [show (8#usize : Usize).val = 8 from rfl] at h8; omega)) := by
     simp [placesOf]
   unfold holdFrom
   rw [List.drop_eq_getElem_cons hl, hp, List.filter_cons]
@@ -116,13 +118,13 @@ theorem holdFrom_end (six : Configured6) (dep : Bool) (k : Nat) (hk : six.len.va
 
 /-- Of a list of places, the preferred unique ones and the deprecated unique ones are no more
 than the list. -/
-theorem holdFrom_lengths : ∀ L : List (Cidr6 × Bool × Bool),
-    (L.filter (fun e => e.2.1 && decide (e.2.2 = false))).length +
-      (L.filter (fun e => e.2.1 && decide (e.2.2 = true))).length ≤ L.length
+theorem holdFrom_lengths : ∀ L : List (Cidr6 × Bool × Bool × Bool),
+    (L.filter (fun e => e.2.1 && decide (e.2.2.1 = false))).length +
+      (L.filter (fun e => e.2.1 && decide (e.2.2.1 = true))).length ≤ L.length
   | [] => le_refl _
   | e :: L => by
     have ih := holdFrom_lengths L
-    rcases e with ⟨c, a, d⟩
+    rcases e with ⟨c, a, d, u⟩
     cases a <;> cases d <;> simp_all <;> omega
 
 theorem holdFrom_length_le (six : Configured6) (small : six.len.val ≤ 8) (dep : Bool) :

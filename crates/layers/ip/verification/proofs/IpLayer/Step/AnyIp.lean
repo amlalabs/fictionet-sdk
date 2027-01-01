@@ -128,7 +128,7 @@ theorem set_any_ip_spec
     (by rw [v6]; exact read6) (by rw [v6_len]; exact fits6)
     (by rw [frame4]; exact hinv.routes6Empty) q.owed owes4 (by rw [count4]; exact hinv.icmpCountHalf)
   have owes6 := post.owes
-  rw [v6_len, same6, config, six, ← hinv.six.networks] at owes6
+  rw [v6_len, same6, config, six, ← hinv.six.networks, ← hinv.six.duplicates] at owes6
   rw [IpLayerOwedKept.recheck6_same s.host.config e4 e6 g4 g6 _ q.paths hinv.paths q.owed
     hinv.owedOk held] at owes6
   have final : last = { s.host with

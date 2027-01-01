@@ -27,6 +27,6 @@ theorem IpEvolvedInv.next_hop6 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   have rows : triedOrder (·.prefix_len) s.host.default6.val (s.host.routes6.to_slice.val.take s.host.routes6_len.val) = r6 := by
     simpa only [Array.val_to_slice, triedRoutes6, liveRoutes6] using inv.routes6Take
   rw [Host.next_hop6, next_hop6_at_static_exact _ s.host addresses s.host.routes6.to_slice read bound rfl, same,
-    ← inv.six.networks, rows, inv.cfgEq]
+    ← inv.six.networks, ← inv.six.duplicates, rows, inv.cfgEq]
 
 end StackGlue.Poll

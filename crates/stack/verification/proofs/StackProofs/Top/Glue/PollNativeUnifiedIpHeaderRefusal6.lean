@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicPollJoinIpLog
 import StackProofs.Top.Glue.PollNativeUnifiedIpWrap
-import StackProofs.Top.Glue.PollAnyIpSend6Unified
+import StackProofs.Top.Glue.PollAnyIpSend6Event
+import StackProofs.Top.Glue.PollNativeUnifiedIpRouted
 import IpLayer.Top.Routed.PathsHop
 
 /-! Recording an actual selected IPv6 header refusal on the unified relation. -/
@@ -72,7 +73,7 @@ theorem IpNativeUnifiedAt.headerRefusal_v6_quiet
     { s with host := { s.host with redirect4_set := false, last4 := (0#u32, none) } }
   have headerClear : Host.header_for (ipMem im) sClear.host rq = ok (.Now hd) :=
     (header_for_v6_eq_cleared s rq da destination).trans header
-  obtain ⟨selected, refused6⟩ := atSt.sendView.unsent6_step atSt.inv.toEvolvedV6Only
+  obtain ⟨selected, refused6⟩ := atSt.routedAt.sendView.unsent6_step atSt.inv.toEvolvedV6Only
     (fun longest chosen src tos => firstHop6_of_routed_header atSt.inv atSt.clean6 longest chosen)
     atSt.aged destination headerClear
   obtain ⟨g, refused, reason⟩ := configured_headerRefusal_ok s hd.len f selectedLink

@@ -152,7 +152,7 @@ theorem IpNativeEvolvedInv.next_hop6_lookup
     next_hop6_at_static_spec (ipMem im) s.host s6 s.host.routes6.to_slice
       hs6 hs6le rfl dst now
   obtain ⟨res, hrun, hres⟩ := ok_of_spec hspec
-  rw [h.cfgEq, hs6eq, ← h.six.networks] at hres
+  rw [h.cfgEq, hs6eq, ← h.six.networks, ← h.six.duplicates] at hres
   rw [Array.val_to_slice] at hlpm
   replace hlpm := longest6_tried (ip := s) hlpm
   rw [h.routes6Take] at hlpm

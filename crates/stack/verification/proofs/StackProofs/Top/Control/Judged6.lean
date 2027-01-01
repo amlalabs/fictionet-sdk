@@ -33,7 +33,7 @@ def judged6 : Whole.Ev → Option (List UInt8)
 def Covered6 (c₀ : Config) (ev : Whole.Ev) (p : List UInt8) : Prop :=
   (∃ group, ev = .recv6 p group .none ∨ ∃ k, ev = .completeReasm6 k p group .none) →
     c₀.mtu.val < 1280 → multicast6 (destination6 p) = true →
-    ∀ position field, walked (Hosted.host ⟨c₀, [], ⟨[], []⟩, [], [], [], []⟩) p = .fragment position field →
+    ∀ position field, walked (Hosted.host ⟨c₀, [], ⟨[], [], []⟩, [], [], [], []⟩) p = .fragment position field →
       (piece6 p (limit6 p) position).bytes = [] ∨ 128 < position ∨
         1500 < 40 + (piece6 p (limit6 p) position).finish
 

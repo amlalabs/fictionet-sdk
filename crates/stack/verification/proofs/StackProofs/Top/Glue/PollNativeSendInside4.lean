@@ -7,6 +7,8 @@ import IpLayer.Top.Inside.Send4
 import IpLayer.Top.Inside.Wrap
 import IpLayer.Top.Inside.Written4
 import IpLayer.Top.Wrap
+import StackProofs.Top.Glue.PollAnyIpSend6Event
+import StackProofs.Top.Glue.PollNativeUnifiedIpRouted
 import StackProofs.Top.Glue.PollNativeArriveInside
 import StackProofs.Top.Glue.PollNativeIpEgressFixedClock
 import StackProofs.Top.Glue.PollNativeRoutedLiftWrap4
@@ -126,8 +128,7 @@ theorem IpNativeUnifiedAt.sends_inside4
   have inv := wrote.inv
   rw [clock, ← atSt.hostConfig_eq] at inv
   have step := inHost_send4 (now := now) (atSt.aged.trans (congrArg _ here)).le
-    (senderOf_taking (clock := now) (rq := rq) (by rw [atSt.cfgBase]) atSt.addrs4Eq atSt.routes4Eq atSt.routes6Eq atSt.inv.six.held
-      atSt.hostConfig_eq) self (by rw [atSt.hostConfig_eq]; rw [here] at built; exact built)
+    (atSt.routedAt.sendView.taking now) self (by rw [atSt.hostConfig_eq]; rw [here] at built; exact built)
     (by rw [atSt.hostConfig_eq]; rfl) (by rw [atSt.hostConfig_eq, wrote.total]; exact fits)
     (by rw [atSt.hostConfig_eq]; exact wrote.hands _ fits) (by rw [atSt.hostConfig_eq]; simp [hostOf, RfcFormIpReading.ipHostOf])
   have ids := (wrote.ids (RfcFormIpReading.ipSendOf rq (wire (out.val.drop 20))) (RfcFormIpReading.ipAddrOf rq.destination)

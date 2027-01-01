@@ -66,7 +66,10 @@ theorem next_hop6_lookup
     obtain ⟨s6, hs6, _, ht6⟩ := live.inv.addr6
     have : s6 = ip.host.v6.to_slice := Result.ok_injective hs6.symm
     subst this
-    exact congrArg₂ Addresses6.mk (by simpa only [Array.val_to_slice, liveAddrs6] using ht6) live.inv.six.networks.symm
+    cases e6
+    simp only [liveAddresses6, Addresses6.mk.injEq]
+    exact ⟨by simpa only [Array.val_to_slice, liveAddrs6] using ht6,
+      live.inv.six.networks.symm, live.inv.six.duplicates.symm⟩
   replace hlpm := longest6_tried hlpm
   rw [live.inv.routes6Take] at hlpm
   rw [show liveGateway6 ip = c.gateway6 from congrArg Config.gateway6 live.inv.cfgEq, he6] at hrun

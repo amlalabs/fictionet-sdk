@@ -138,7 +138,10 @@ structure IpConfiguredPostCommit
       (reportedSix before.ip.host.six cidr.address).1
   sixDeprecated : out.ip.host.six.deprecated.val.take out.ip.host.six.len.val =
     (addrs6.val.take out.ip.host.six.len.val).map fun cidr =>
-      (reportedSix before.ip.host.six cidr.address).2
+      (reportedSix before.ip.host.six cidr.address).2.1
+  sixDuplicate : out.ip.host.six.duplicate.val.take out.ip.host.six.len.val =
+    (addrs6.val.take out.ip.host.six.len.val).map fun cidr =>
+      (reportedSix before.ip.host.six cidr.address).2.2
   sixValid : ∀ e ∈ out.ip.host.six.addresses.val.take out.ip.host.six.len.val,
     e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
   routes4LenEq : out.ip.host.routes4_len.val =
@@ -313,7 +316,7 @@ private theorem stack_configure_post_commit_native_with_events
       hbC.mtuLe, hbC.mtu6Ge, hbC.mtu6Le, half'⟩
   have hAuxToV : IpConfigAuxPreserved before.ip ipV := ((hAuxToC.trans hAuxW).trans hAuxK).trans hAuxV
   -- the IPv6 addresses and the IPv6 recheck
-  obtain ⟨ip6, h6, -, hb6, hSixLen6, hSixGw6, -, hSixAddrs6, hSixAs6, hSixDp6, hv6_6, hgw6Eq6, hLast6_6,
+  obtain ⟨ip6, h6, -, hb6, hSixLen6, hSixGw6, -, hSixAddrs6, hSixAs6, hSixDp6, hSixDu6, hv6_6, hgw6Eq6, hLast6_6,
     hv4_6, hgw4_6, hr4_6, hr6_6, how6⟩ :=
     apply_configure6_exact hbV howV4 before.last_now stages.valid6 routing.gateway6
   have hOut : ip6 = out.ip := by
@@ -360,7 +363,7 @@ private theorem stack_configure_post_commit_native_with_events
       (routes := ipV.host.routes6.to_slice) rfl rfl _ howV4 hbV.icmpCountHalf
     obtain rfl : other = out.ip := Result.ok_injective (answers.run.symm.trans hConfigure6)
     obtain ⟨⟨held, read, value⟩, gate⟩ := answers.holds
-      (cfg := hostOf ipV.host.config [] ⟨stages.valid6.val, []⟩ [] [])
+      (cfg := hostOf ipV.host.config [] ⟨stages.valid6.val, [], []⟩ [] [])
       fun cidr inside => assignable_of_held inside (hS6Valid cidr inside)
     obtain rfl : out.ip.host.v6.to_slice = held := Result.ok_injective read
     have four : ipV.host.v6.to_slice.length = 4 := by simp [Array.to_slice, Slice.length]
@@ -444,6 +447,7 @@ private theorem stack_configure_post_commit_native_with_events
     sixAddrsEq := hSixAddrs6.trans asked
     sixAssigned := by rw [hSixAs6, asked, hSixBefore]
     sixDeprecated := by rw [hSixDp6, asked, hSixBefore]
+    sixDuplicate := by rw [hSixDu6, asked, hSixBefore]
     sixValid := fun e he => by rw [hSixAddrs6] at he; exact hS6Valid e (List.mem_of_mem_take he)
     routes4LenEq := hR4LenOut, routes6LenEq := hR6LenOut
     defaultsEq := hDefaults, routes4Eq := hR4EqOut, routes6Eq := hR6EqOut

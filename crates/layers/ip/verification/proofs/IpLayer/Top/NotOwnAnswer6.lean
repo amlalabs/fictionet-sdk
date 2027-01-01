@@ -26,10 +26,11 @@ private theorem tentative_of_stillTested {six : Configured6} {address : U128}
     (tested : IpEffect.stillTested six address = true) :
     ∃ place ∈ configuredOf six, place.cidr.1 = natBytes 16 address.val ∧ place.assigned = false := by
   obtain ⟨i, inside, entry, here, named, unassigned⟩ := IpEffect.stillTested_place tested
-  refine ⟨_, List.mem_map_of_mem (List.mem_of_getElem? (i := i) (a := (entry, false, six.deprecated.val[i]!)) ?_),
+  refine ⟨_, List.mem_map_of_mem (List.mem_of_getElem? (i := i)
+    (a := (entry, false, six.deprecated.val[i]!, six.duplicate.val[i]!)) ?_),
     by simp only [cidr6Of, named], rfl⟩
   simp only [placesOf, List.getElem?_zip_eq_some, List.getElem?_take, inside, ↓reduceIte]
-  exact ⟨here, unassigned, by grind⟩
+  exact ⟨here, unassigned, by grind, by grind⟩
 
 /-- The send waits only for an address of the RFC's table that is still tentative. -/
 theorem notOwnAnswer6_cases (six : Configured6) (address : U128) :

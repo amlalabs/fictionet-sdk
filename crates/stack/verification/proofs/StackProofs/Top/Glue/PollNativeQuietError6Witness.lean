@@ -22,7 +22,7 @@ private def here : U128 := 0x20010db8000000000000000000000001#u128
 /-- 2001:db8::2, on its link. -/
 private def there : U128 := 0x20010db8000000000000000000000002#u128
 
-private def host : HostConfig := hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[⟨here, 64#u8⟩], []⟩ [] []
+private def host : HostConfig := hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[⟨here, 64#u8⟩], [], []⟩ [] []
 
 /-- An empty UDP datagram from `there` to `here`. -/
 private def datagram : List UInt8 :=

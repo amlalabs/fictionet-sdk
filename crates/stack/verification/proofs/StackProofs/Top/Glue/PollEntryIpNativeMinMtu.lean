@@ -171,7 +171,7 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
     (iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew).ip_slots
   have hStart : ipEvolvedStart cfg [] [] [] six₀ (fun q => q = q₀) st₀ :=
     ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, hInitQ, ⟨rfl, rfl, rfl, rfl, slots⟩, rfl⟩
-  have hAt : IpNativeEvolvedAt cfg [] [] [] six₀ (fun q => q = q₀) cfg [] ⟨[], []⟩ [] []
+  have hAt : IpNativeEvolvedAt cfg [] [] [] six₀ (fun q => q = q₀) cfg [] ⟨[], [], []⟩ [] []
       s.stack.ip [] [] st₀ := {
     cfgBase := rfl, addrs4Eq := rfl, routes4Eq := rfl, routes6Eq := rfl, places := ⟨iface_new_table_limits hNew, rfl⟩
     runs := .nil hStart
@@ -181,8 +181,8 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
     now_eq := by rw [hNow]; rfl
     aged := by rw [hNow]; rfl }
   refine ⟨mtu, loopback, hMtuVal, h68, hHi, hRoom, hPay, hEgress,
-    ⟨cfg, [], ⟨[], []⟩, [], [], st₀, hAt⟩, fun h576 => ?_⟩
-  exact ⟨cfg, [], ⟨[], []⟩, [], [], st₀,
+    ⟨cfg, [], ⟨[], [], []⟩, [], [], st₀, hAt⟩, fun h576 => ?_⟩
+  exact ⟨cfg, [], ⟨[], [], []⟩, [], [], st₀,
     hAt.toEvolved (Or.inl (by show 576 ≤ mtu.val; rw [← hMtuVal]; exact h576))⟩
 
 end NativeEvolvedRelation

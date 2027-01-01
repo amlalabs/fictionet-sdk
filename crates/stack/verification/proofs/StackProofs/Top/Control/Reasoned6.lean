@@ -26,9 +26,9 @@ theorem Covered6.silent {ev : Whole.Ev} {p : List UInt8} {q : Whole.State} {addr
     Silent6 (e.seen (hostConfigTaking (st.hostConfig c₀) address)) q p := by
   obtain ⟨narrow, group, position, field, walk, queueable, long⟩ := small
   have same : walked (e.seen (hostConfigTaking (st.hostConfig c₀) address)) p =
-      walked (Hosted.host ⟨c₀, [], ⟨[], []⟩, [], [], [], []⟩) p := by
+      walked (Hosted.host ⟨c₀, [], ⟨[], [], []⟩, [], [], [], []⟩) p := by
     rw [walked, walked, walkFrom_same (cfg := e.seen (hostConfigTaking (st.hostConfig c₀) address))
-      (other := Hosted.host ⟨c₀, [], ⟨[], []⟩, [], [], [], []⟩) (by cases e <;> rfl) (by cases e <;> rfl)]
+      (other := Hosted.host ⟨c₀, [], ⟨[], [], []⟩, [], [], [], []⟩) (by cases e <;> rfl) (by cases e <;> rfl)]
   refine .inr (.inr ⟨position, field, walk, queueable, ?_⟩)
   rcases covered lost (by cases e <;> exact narrow) group position field (same.symm.trans walk) with empty | far | past
   · exact .inl empty

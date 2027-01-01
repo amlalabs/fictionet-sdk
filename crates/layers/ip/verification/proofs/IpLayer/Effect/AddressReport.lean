@@ -41,23 +41,23 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
   {r_ : fictionet_interface_packets.AddressReport}
 
-/-- A report that says whether `a` is unique, from what its scan answers. -/
-private theorem unique_reported {a : U128} {unique : Bool} {answer : Result ScanAnswer}
-    (small : s.host.six.len.val ≤ 8) (marks : ScanMarks s.host.six a unique 0 false answer)
-    (run : ∀ {addresses len assigned deprecated refused gateway router changes changed},
-      answer = ok (addresses, len, assigned, deprecated, refused, gateway, router, changes, changed) →
+/-- A report that says whether `a` is unique and whether duplicate, from what its scan answers. -/
+private theorem unique_reported {a : U128} {unique dup : Bool} {answer : Result ScanAnswer}
+    (small : s.host.six.len.val ≤ 8) (marks : ScanMarks s.host.six a unique dup 0 false answer)
+    (run : ∀ {addresses len assigned deprecated refused duplicate gateway router changes changed},
+      answer = ok (addresses, len, assigned, deprecated, refused, duplicate, gateway, router, changes, changed) →
       Ip.address6 mem s now r_ =
         if changed then Ip.apply6 mem { s with host := { s.host with
-          six := { addresses, len, assigned, deprecated, refused, gateway, router, changes } } } now
+          six := { addresses, len, assigned, deprecated, refused, duplicate, gateway, router, changes } } } now
         else ok { s with host := { s.host with
-          six := { addresses, len, assigned, deprecated, refused, gateway, router, changes } } })
+          six := { addresses, len, assigned, deprecated, refused, duplicate, gateway, router, changes } } })
     (reading : ∀ v : Whole.Six, (v.report (RfcFormIpReading.ipAddressReportOf r_)).configured =
       v.configured.map fun e =>
-        if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with assigned := unique } else e) :
+        if e.cidr.1 = FictionetSpec.Ip.natBytes 16 a.val then { e with assigned := unique, duplicate := dup } else e) :
     ∃ six1 ch, AddressReported mem s now r_ six1 ch := by
-  obtain ⟨asg, ref, ch, scan, marked, told⟩ := marks
-  have reads := configuredOf_marked small marked
-  refine ⟨{ s.host.six with assigned := asg, refused := ref }, ch, rfl, rfl, rfl, rfl, rfl, run scan,
+  obtain ⟨asg, ref, dupArr, ch, scan, marked, markedDup, told⟩ := marks
+  have reads := configuredOf_marked small marked markedDup
+  refine ⟨{ s.host.six with assigned := asg, refused := ref, duplicate := dupArr }, ch, rfl, rfl, rfl, rfl, rfl, run scan,
     fun v same => by rw [reading, same]; exact reads.symm, fun still => ?_, fun changed => ?_⟩
   · have same : asg = s.host.six.assigned := by
       apply Std.Array.ext
@@ -67,9 +67,19 @@ private theorem unique_reported {a : U128} {unique : Bool} {answer : Result Scan
       split
       · rename_i here
         by_contra other
-        exact absurd (told.mpr (.inr ⟨j, here.1, here.2.1, here.2.2, Ne.symm other⟩)) (by simp [still])
+        exact absurd (told.mpr (.inr ⟨j, here.1, here.2.1, here.2.2, .inl (Ne.symm other)⟩)) (by simp [still])
       · rfl
-    rw [same]
+    have sameDup : dupArr = s.host.six.duplicate := by
+      apply Std.Array.ext
+      apply List.ext_getElem?
+      intro j
+      rw [markedDup]
+      split
+      · rename_i here
+        by_contra other
+        exact absurd (told.mpr (.inr ⟨j, here.1, here.2.1, here.2.2, .inr (Ne.symm other)⟩)) (by simp [still])
+      · rfl
+    rw [same, sameDup]
   · obtain ⟨j, -, inside, named, other⟩ := (told.mp changed).resolve_left (by simp)
     exact fun same => configuredOf_mark_changes small inside named other (reads.symm.trans same)
 
@@ -82,13 +92,13 @@ private theorem deprecated_reported {a : U128} {d : Bool} (small : s.host.six.le
     ∃ six1 ch, AddressReported mem s now r_ six1 ch := by
   obtain ⟨dep, ch, scan⟩ := deprecate6_loop_ok a d _ s.host.six false 0#usize small rfl
   obtain ⟨marked, told⟩ := deprecate6_loop_marks a d _ s.host.six false 0#usize small rfl
-    _ _ _ _ _ _ _ _ _ scan
+    _ _ _ _ _ _ _ _ _ _ scan
   have reads := configuredOf_deprecated small marked
   refine ⟨{ s.host.six with deprecated := dep }, ch, rfl, rfl, rfl, rfl, rfl,
     run.trans (deprecate6_run scan), fun v same => by rw [reading, same]; exact reads.symm,
     fun still => ?_, fun changed => ?_⟩
   · subst still
-    rw [(deprecate6_loop_unchanged a d _ s.host.six false 0#usize small rfl _ _ _ _ _ _ _ _ scan).2.1]
+    rw [(deprecate6_loop_unchanged a d _ s.host.six false 0#usize small rfl _ _ _ _ _ _ _ _ _ scan).2.1]
   · obtain ⟨j, -, inside, named, other⟩ := (told changed).resolve_left (by simp)
     exact fun same => configuredOf_deprecate_changes small inside named other (reads.symm.trans same)
 

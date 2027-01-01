@@ -21,6 +21,7 @@ theorem ConfiguredSix.of_sixRel_held {six : Configured6} {e6 : Addresses6} {gate
     ConfiguredSix six e6 gateway6 room v where
   configured := h.configured
   networks := h.networks
+  duplicates := h.duplicates
   held := h.held
   held_assigned := by
     rw [← h.held_assigned, h.held, List.take_of_length_le (by simpa using fits)]

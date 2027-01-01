@@ -26,7 +26,7 @@ theorem _root_.IpLayerTop.IpAdmissionView.recheck_six_congr {view other : IpAdmi
   funext begun frame
   have holds : view.holds6 = other.holds6 := by funext address; simp only [IpAdmissionView.holds6, addresses]
   have admits : view.admits6 frame.bytes ↔ other.admits6 frame.bytes := by
-    simp only [admits6, sends6, holds, any, routes, stored]
+    simp only [admits6, sends6, holds, any, addresses, routes, stored]
   have hop : view.hop6 clock frame.bytes = other.hop6 clock frame.bytes := by
     simp only [hop6, nextHop6, router, addresses, routes]
   simp only [recheck]

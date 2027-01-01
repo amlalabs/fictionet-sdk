@@ -58,6 +58,7 @@ private theorem CallsAt.reading_fits (here : CallsAt mem c₀ limits h k s st) (
   networks := by
     rw [here.at_.inv.six.configured, configuredOf_cidrs]
     exact congrArg (List.map _) here.at_.inv.six.networks.symm
+  duplicates := here.at_.marked_duplicate
   router := defaultRouter_of here.at_.inv.six.gateway here.at_.inv.six.router here.at_.inv.six.default
   clock := here.aged.symm
   inForce := here.at_.inv.paths.inForce
@@ -93,7 +94,7 @@ private theorem CallsAt.reads_any_ip (here : CallsAt mem c₀ limits h k s st) (
     redirect4 := rfl
     router4 := rfl
     addresses4 := ⟨_, read4, fits4, here.at_.addresses4.trans is4.symm⟩
-    addresses6 := ⟨_, read6, fits6, by rw [is6]; exact congrArg (Addresses6.mk _) here.at_.inv.six.networks⟩
+    addresses6 := ⟨_, read6, fits6, by rw [is6]; exact congrArg₂ (Addresses6.mk _) here.at_.inv.six.networks here.at_.inv.six.duplicates⟩
     routes4 := ⟨_, rows4, here.at_.routes4.trans isRows4.symm⟩
     routes6 := ⟨_, rows6, here.at_.routes6.trans isRows6.symm⟩ }
 

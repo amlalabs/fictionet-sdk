@@ -35,7 +35,7 @@ theorem loopback_holds4 (count : h.v4_len = 1#usize) (address : h.v4.val[0]? = s
 
 theorem loopback_is_direct4 (count : h.v4_len = 1#usize) (address : h.v4.val[0]? = some bareIpLoopbackCidr) :
     Host.is_direct4 (ipMem im) h bareIpLoopbackCidr.address bareIpLoopbackCidr.address = ok true :=
-  have ⟨direct, run, is⟩ := Library.ok_of_spec (IpLayerHost.is_direct4_spec (ipMem im) h ⟨[], []⟩ [] [] h.v4.to_slice rfl
+  have ⟨direct, run, is⟩ := Library.ok_of_spec (IpLayerHost.is_direct4_spec (ipMem im) h ⟨[], [], []⟩ [] [] h.v4.to_slice rfl
     (loopback_count count) bareIpLoopbackCidr.address bareIpLoopbackCidr.address
     (.of_held _ h _ _ rfl (loopback_count count) rfl _ (by rw [loopback_addresses count address]; simp)))
   run.trans (congrArg ok (is.trans (by rw [loopback_addresses count address]; rfl)))

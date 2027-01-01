@@ -68,6 +68,7 @@ theorem trans (first : KeepsRouting a b) (second : KeepsRouting b c) : KeepsRout
   redirect4_gw := second.redirect4_gw.trans first.redirect4_gw
   redirect4_router := second.redirect4_router.trans first.redirect4_router
   networks := second.networks.trans first.networks
+  duplicates := second.duplicates.trans first.duplicates
   six := second.six.trans first.six
   payload := second.payload.trans first.payload
 

@@ -146,7 +146,7 @@ private theorem hop_remote {routing : IpRouting4} {base : Config} {view : IpAdmi
     (config : view.config = { base with gateway4 := routing.gateway4, gateway6 := view.config.gateway6 })
     (addresses : view.addresses4 = routing.addrs4) (table : view.tried4 = triedOrder (·.prefix_len) 0 routing.routes4)
     (off : (view.takes4 source && takenDirect4 view.addresses4 source destination ||
-      direct4 (hostOf view.config view.addresses4 ⟨[], []⟩ [] []) (natBytes 4 source.val)
+      direct4 (hostOf view.config view.addresses4 ⟨[], [], []⟩ [] []) (natBytes 4 source.val)
         (natBytes 4 destination.val)) = false) :
     routing.hop base now view.stored source destination tos =
       staticOrDefault4 view.config view.addresses4 (selectRoute4 view.tried4 destination now) := by
@@ -193,7 +193,7 @@ theorem commit_redirect_native {before out : stackOn! lm im}
   have direct : (commitOf before out).direct base before.ip.host.redirect4_src before.ip.host.redirect4_dst = _ :=
     (congrArg (fun view : IpAdmissionView => view.takes4 before.ip.host.redirect4_src &&
       takenDirect4 view.addresses4 before.ip.host.redirect4_src before.ip.host.redirect4_dst ||
-      direct4 (hostOf view.config view.addresses4 ⟨[], []⟩ [] []) (natBytes 4 before.ip.host.redirect4_src.val)
+      direct4 (hostOf view.config view.addresses4 ⟨[], [], []⟩ [] []) (natBytes 4 before.ip.host.redirect4_src.val)
         (natBytes 4 before.ip.host.redirect4_dst.val)) view).symm
   rw [clock] at second
   rw [routes4_by_run (reads.route4_run _ _), stages.written_sends4 bounds.v6Len, stages.written_sends4 bounds.v6Len,
@@ -208,20 +208,20 @@ theorem commit_redirect_native {before out : stackOn! lm im}
   · rintro ⟨⟨⟨⟨⟨sends, near⟩, narrow⟩, another⟩, off⟩, was, after⟩
     exact ⟨first.symm.trans was, sends, near, narrow, another, (second off).symm.trans after, off⟩
 
-private theorem zip_marks {α : Type} (f g : α → Bool) :
-    ∀ l : List α, l.zip ((l.map f).zip (l.map g)) = l.map fun a => (a, f a, g a)
+private theorem zip_marks {α : Type} (f g h : α → Bool) :
+    ∀ l : List α, l.zip ((l.map f).zip ((l.map g).zip (l.map h))) = l.map fun a => (a, f a, g a, h a)
   | [] => rfl
-  | a :: l => by simp only [List.map_cons, List.zip_cons_cons, zip_marks f g l]
+  | a :: l => by simp only [List.map_cons, List.zip_cons_cons, zip_marks f g h l]
 
 /-- The state's reading of an IPv6 address is the native table's. -/
 theorem sixFlags_reported {q : Whole.Six} {six : Configured6} (same : q.configured = configuredOf six)
     (address : U128) : sixFlags q (natBytes 16 address.val) = reportedSix six address := by
   have fits (a : U128) : a.val < 256 ^ 16 := by have := u128_lt a; norm_num at *; omega
-  have key (places : List (Cidr6 × Bool × Bool)) :
-      ((places.map fun e => (⟨cidr6Of e.1, e.2.1, e.2.2⟩ : Whole.SixEntry)).find?
+  have key (places : List (Cidr6 × Bool × Bool × Bool)) :
+      ((places.map fun e => (⟨cidr6Of e.1, e.2.1, e.2.2.1, e.2.2.2⟩ : Whole.SixEntry)).find?
         fun entry => decide (entry.cidr.1 = natBytes 16 address.val)) =
       (places.find? fun place => decide (place.1.address = address)).map
-        fun e => (⟨cidr6Of e.1, e.2.1, e.2.2⟩ : Whole.SixEntry) := by
+        fun e => (⟨cidr6Of e.1, e.2.1, e.2.2.1, e.2.2.2⟩ : Whole.SixEntry) := by
     rw [List.find?_map]
     congr 1
     refine List.find?_congr fun e _ => ?_
@@ -246,6 +246,7 @@ theorem commit_fits_native {before out : stackOn! lm im}
     (commitOf before out).Fits c.gateway4 q where
   held := rfl
   networks := configuredOf_cidrs out.ip.host.six
+  duplicates := fun a => configuredOf_duplicates out.ip.host.six a
   held_assigned := by
     show (liveAddrs6 out.ip).map cidr6Of = _
     have valid : (assignedFrom out.ip.host.six 0).filter addsSix = assignedFrom out.ip.host.six 0 := by
@@ -259,15 +260,17 @@ theorem commit_fits_native {before out : stackOn! lm im}
     intro entry inside
     have places : placesOf out.ip.host.six =
         (out.ip.host.six.addresses.val.take out.ip.host.six.len.val).map fun e =>
-          (e, (reportedSix before.ip.host.six e.address).1, (reportedSix before.ip.host.six e.address).2) := by
+          (e, (reportedSix before.ip.host.six e.address).1, (reportedSix before.ip.host.six e.address).2.1,
+            (reportedSix before.ip.host.six e.address).2.2) := by
       unfold placesOf
-      rw [post.sixAssigned, post.sixDeprecated, ← post.sixAddrsEq]
-      exact zip_marks _ _ _
+      rw [post.sixAssigned, post.sixDeprecated, post.sixDuplicate, ← post.sixAddrsEq]
+      exact zip_marks _ _ _ _
     have inside' : entry ∈ configuredOf out.ip.host.six := inside
     unfold configuredOf at inside'
     rw [places, List.map_map] at inside'
     obtain ⟨e, _, rfl⟩ := List.mem_map.mp inside'
-    show ((reportedSix before.ip.host.six e.address).1, (reportedSix before.ip.host.six e.address).2) =
+    show ((reportedSix before.ip.host.six e.address).1, (reportedSix before.ip.host.six e.address).2.1,
+        (reportedSix before.ip.host.six e.address).2.2) =
       sixFlags q.six (natBytes 16 e.address.val)
     rw [sixFlags_reported configured]
   router := by

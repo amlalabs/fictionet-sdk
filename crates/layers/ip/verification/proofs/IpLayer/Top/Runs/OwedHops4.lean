@@ -148,7 +148,7 @@ theorem IpAdmissionView.hop4_group {view : IpAdmissionView} {bytes : List UInt8}
     view.hop4 t bytes = some (wireDestination4 bytes) := by
   have to_ : multicast4 (natBytes 4 (wireDestination4 bytes).val) = true :=
     (multicast4_natBytes _).2 (by rw [wireDestination4_val]; exact group)
-  have near : direct4 (hostOf view.config view.addresses4 ⟨[], []⟩ [] []) (natBytes 4 (wireSource4 bytes).val)
+  have near : direct4 (hostOf view.config view.addresses4 ⟨[], [], []⟩ [] []) (natBytes 4 (wireSource4 bytes).val)
       (natBytes 4 (wireDestination4 bytes).val) = true := by simp [direct4, to_]
   simp [IpAdmissionView.hop4, IpAdmissionView.nextHop4, hop4WithStatic_direct near]
 

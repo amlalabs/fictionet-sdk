@@ -19,7 +19,7 @@ namespace IpLayerTop
 host itself from any source, to a broadcast address or a group, and to a network of the address it comes from
 (RFC 1122 3.3.1.1). -/
 theorem direct4_iff (c : Config) {e4 : List Cidr4} (sizes : ∀ e ∈ e4, e.«prefix».val ≤ 32) (src dst : U32) :
-    direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ↔
+    direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ↔
       src.val / 2 ^ 16 = 0xa9fe ∨ dst.val / 2 ^ 16 = 0xa9fe ∨ (∃ e ∈ e4, e.address.val = dst.val) ∨ dst.val = 0 ∨ dst.val = 2 ^ 32 -
           1 ∨
       dst.val / 2 ^ 28 = 14 ∨ (∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = dst.val) ∨
@@ -27,8 +27,8 @@ theorem direct4_iff (c : Config) {e4 : List Cidr4} (sizes : ∀ e ∈ e4, e.«pr
         dst.val / 2 ^ (32 - e.«prefix».val) = e.address.val / 2 ^ (32 - e.«prefix».val) := by
   have value (x : U32) : be32 (natBytes 4 x.val) 0 = x.val :=
     (beNat_natBytes 4 x.val).trans (Nat.mod_eq_of_lt (u32_lt x))
-  have near : (hostOf c e4 ⟨[], []⟩ [] []).local4 (natBytes 4 src.val) = true ∧
-        sameNet4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ↔
+  have near : (hostOf c e4 ⟨[], [], []⟩ [] []).local4 (natBytes 4 src.val) = true ∧
+        sameNet4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ↔
       ∃ e ∈ e4, e.address.val = src.val ∧
         dst.val / 2 ^ (32 - e.«prefix».val) = e.address.val / 2 ^ (32 - e.«prefix».val) := by
     have net (e : Cidr4) (mem : e ∈ e4) (same : e.address.val = src.val) :
@@ -45,7 +45,7 @@ theorem direct4_iff (c : Config) {e4 : List Cidr4} (sizes : ∀ e ∈ e4, e.«pr
       exact ⟨e, mem, same, (net e mem same).mp inside⟩
     · rintro ⟨e, mem, same, inside⟩
       exact ⟨⟨e, mem, same⟩, e, mem, by rw [same], (net e mem same).mpr inside⟩
-  have own : (hostOf c e4 ⟨[], []⟩ [] []).local4 (natBytes 4 dst.val) = true ↔ ∃ e ∈ e4, e.address.val = dst.val :=
+  have own : (hostOf c e4 ⟨[], [], []⟩ [] []).local4 (natBytes 4 dst.val) = true ↔ ∃ e ∈ e4, e.address.val = dst.val :=
     local4_hostOf_iff ..
   simp only [direct4, connected4, Bool.or_eq_true, Bool.and_eq_true, near, own, linkLocal4_natBytes, limited4_natBytes,
     multicast4_natBytes, broadcastTo4_hostOf_iff, IsBcast4, decide_eq_true_eq]
@@ -62,10 +62,10 @@ theorem bcastHop4_iff (e4 : List Cidr4) (hop : U32) : bcastHop4 e4 hop = true �
 gateway when there is none, and never to a broadcast address. -/
 theorem hop4WithStatic_iff (c : Config) (e4 : List Cidr4) (selected : Option U32) (src dst : U32) (tos : U8) (hop : U32) :
     hop4WithStatic c e4 none selected src dst tos = some hop ↔
-      if direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then hop = dst
+      if direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then hop = dst
       else (selected = some hop ∨ selected = none ∧ c.gateway4 = hop ∧ hop ≠ 0#u32) ∧ bcastHop4 e4 hop = false := by
   have chosen : hop4WithStatic c e4 none selected src dst tos =
-      if direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then some dst
+      if direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) then some dst
       else match selected with
         | none => if c.gateway4 = 0#u32 then none else gatewayHop4 e4 c.gateway4
         | some gateway => gatewayHop4 e4 gateway := rfl

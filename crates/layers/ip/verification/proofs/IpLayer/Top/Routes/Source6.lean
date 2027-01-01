@@ -137,6 +137,7 @@ theorem deprecatedAddress_eq (six : Configured6) (small : six.len.val ≤ 8) (v 
   have hA : six.addresses.val.length = 8 := six.addresses.property
   have hB : six.assigned.val.length = 8 := six.assigned.property
   have hD : six.deprecated.val.length = 8 := six.deprecated.property
+  have hU : six.duplicate.val.length = 8 := six.duplicate.property
   rw [Bool.eq_iff_iff, decide_eq_true_iff]
   unfold markedDeprecated
   unfold Whole.Six.deprecatedAddress
@@ -147,12 +148,12 @@ theorem deprecatedAddress_eq (six : Configured6) (small : six.len.val ≤ 8) (v 
     obtain ⟨p, hp, rfl⟩ := List.mem_map.mp he
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hp
     have hlen : (placesOf six).length = six.len.val := by
-      unfold placesOf; simp only [List.length_zip, List.length_take, hA, hB, hD]; omega
+      unfold placesOf; simp only [List.length_zip, List.length_take, hA, hB, hD, hU]; omega
     have hjl : j < six.len.val := by omega
     simp only [Bool.and_eq_true, decide_eq_true_eq] at hd
     obtain ⟨haddr, hdep⟩ := hd
     have hp3 : (placesOf six)[j] = (six.addresses.val[j]'(by omega), six.assigned.val[j]'(by omega),
-        six.deprecated.val[j]'(by omega)) := by
+        six.deprecated.val[j]'(by omega), six.duplicate.val[j]'(by omega)) := by
       simp [placesOf]
     rw [hp3] at haddr hdep
     simp only [cidr6Of] at haddr hdep
@@ -166,12 +167,12 @@ theorem deprecatedAddress_eq (six : Configured6) (small : six.len.val ≤ 8) (v 
     rw [List.getElem?_eq_getElem (by omega)] at hd ha
     simp only [Option.map_some, Option.some.injEq] at hd ha
     have hlen : (placesOf six).length = six.len.val := by
-      unfold placesOf; simp only [List.length_zip, List.length_take, hA, hB, hD]; omega
+      unfold placesOf; simp only [List.length_zip, List.length_take, hA, hB, hD, hU]; omega
     have hp3 : (placesOf six)[j]'(by omega) = (six.addresses.val[j]'(by omega),
-        six.assigned.val[j]'(by omega), six.deprecated.val[j]'(by omega)) := by
+        six.assigned.val[j]'(by omega), six.deprecated.val[j]'(by omega), six.duplicate.val[j]'(by omega)) := by
       simp [placesOf]
     refine ⟨⟨cidr6Of (six.addresses.val[j]'(by omega)), six.assigned.val[j]'(by omega),
-      six.deprecated.val[j]'(by omega)⟩, ?_, ?_⟩
+      six.deprecated.val[j]'(by omega), six.duplicate.val[j]'(by omega)⟩, ?_, ?_⟩
     · unfold configuredOf
       apply List.mem_map.mpr
       refine ⟨(placesOf six)[j]'(by omega), List.getElem_mem _, ?_⟩

@@ -135,7 +135,7 @@ private theorem orderWitness_array_take_slice {α : Type} {arr : Array α 8#usiz
 /-- With no IPv6 address asked for, none is held or configured. -/
 private theorem orderWitness_no_addrs6 {before out : stackOn! lm im} {addrs6 : Array Cidr6 8#usize}
     {routing : fictionet_layer_ip.given.Routing} (post : IpNativePostCommit before addrs6 0#usize routing out) :
-    liveAddresses6 out.ip = ⟨[], []⟩ := by
+    liveAddresses6 out.ip = ⟨[], [], []⟩ := by
   have held : liveAddrs6 out.ip = [] := by
     rw [List.eq_nil_iff_forall_not_mem]
     intro e inside
@@ -145,8 +145,10 @@ private theorem orderWitness_no_addrs6 {before out : stackOn! lm im} {addrs6 : A
     simp at member
   have configured : configuredCidrs out.ip.host.six = [] := by
     simp [configuredCidrs, post.sixLenEq]
-  show (⟨liveAddrs6 out.ip, configuredCidrs out.ip.host.six⟩ : Addresses6) = ⟨[], []⟩
-  rw [held, configured]
+  have duplicates : duplicateCidrs out.ip.host.six = [] := by
+    simp [duplicateCidrs, post.sixLenEq]
+  show (⟨liveAddrs6 out.ip, configuredCidrs out.ip.host.six, duplicateCidrs out.ip.host.six⟩ : Addresses6) = ⟨[], [], []⟩
+  rw [held, configured, duplicates]
 
 /-- Without a Redirect before a configuration there is none after it. -/
 private theorem orderWitness_redirect {before out : stackOn! lm im} {addrs6 : Array Cidr6 8#usize}
@@ -245,13 +247,13 @@ theorem orderWitness_configure_both_orders_accepted
       (before.ip.host.redirect4_set = false → stA.q.paths.routes = []) ∧
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor
         { c with gateway4 := 0#u32, gateway6 := IpLayerSix.gatewayOf outA.ip.host.six }
-        [orderWitnessCidr4] ⟨[], []⟩ [orderWitnessRowBcast exp, orderWitnessRowUnicast exp]
+        [orderWitnessCidr4] ⟨[], [], []⟩ [orderWitnessRowBcast exp, orderWitnessRowUnicast exp]
         (triedRoutes6 outA.ip) outA.ip (l ++ [tickA, evA]) h stA) ∧
     (∃ stB tickB evB,
       (before.ip.host.redirect4_set = false → stB.q.paths.routes = []) ∧
       IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor
         { c with gateway4 := 0#u32, gateway6 := IpLayerSix.gatewayOf outB.ip.host.six }
-        [orderWitnessCidr4] ⟨[], []⟩ [orderWitnessRowUnicast exp, orderWitnessRowBcast exp]
+        [orderWitnessCidr4] ⟨[], [], []⟩ [orderWitnessRowUnicast exp, orderWitnessRowBcast exp]
         (triedRoutes6 outB.ip) outB.ip (l ++ [tickB, evB]) h stB) := by
   have ha : appliedA = true := orderWitness_stack_configure_accepts hcfgA
   have hb : appliedB = true := orderWitness_stack_configure_accepts hcfgB

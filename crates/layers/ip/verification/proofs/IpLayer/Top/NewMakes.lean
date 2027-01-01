@@ -75,7 +75,7 @@ theorem new_makes (laws : MemLaws mem) (settings : config_valid config = ok true
     ⟨octets, octetsRead.ref_eq, by
       rw [sizes.slots]
       exact Nat.succ_mul .. ▸ (IpLayerLayoutFits.layout_fits laid fit octetsRead.ref_eq bytesRead.ref_eq).1⟩
-    (IpLayerHost.hostOf config [] ⟨[], []⟩ [] [])
+    (IpLayerHost.hostOf config [] ⟨[], [], []⟩ [] [])
   exact ⟨_, IpEffect.ip_new_of_run _ _ _ _ _
     (.created (ip := ⟨_, _, _, _, _⟩) valid laid fit owed host reasm.ok_eq rfl rfl rfl rfl rfl settings), payload_eq⟩
 

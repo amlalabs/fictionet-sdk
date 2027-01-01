@@ -80,7 +80,7 @@ private theorem hopBack_cases (by_ : RoutesByProgram view host.now g clock) (pla
   · exact .inl ⟨near, hop.trans (hop4Routed_direct (by rw [wordAt_val, wordAt_val]; exact direct.mpr (.inl near)))⟩
   refine .inr ⟨near, ?_⟩
   have away := mt direct.mp (mt justNear near)
-  have remote : direct4 (hostOf (view).config (view).addresses4 ⟨[], []⟩ [] []) (natBytes 4 (wordAt p 16).val)
+  have remote : direct4 (hostOf (view).config (view).addresses4 ⟨[], [], []⟩ [] []) (natBytes 4 (wordAt p 16).val)
       (natBytes 4 (wordAt p 12).val) = false := by
     rw [wordAt_val, wordAt_val]; exact Bool.eq_false_iff.mpr away
   have static := hop4WithStatic_iff (view).config (view).addresses4

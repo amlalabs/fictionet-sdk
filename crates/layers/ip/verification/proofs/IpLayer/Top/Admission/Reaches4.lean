@@ -19,7 +19,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 /-- The path is on the link, or the routes give a router. `view` is a reading at the clock. -/
 def IpAdmissionView.reaches4 (view : IpAdmissionView) (source destination : U32) : Bool :=
   (view.takes4 source && takenDirect4 view.addresses4 source destination ||
-    direct4 (hostOf view.config view.addresses4 ⟨[], []⟩ [] []) (natBytes 4 source.val) (natBytes 4 destination.val)) ||
+    direct4 (hostOf view.config view.addresses4 ⟨[], [], []⟩ [] []) (natBytes 4 source.val) (natBytes 4 destination.val)) ||
   (staticOrDefault4 view.config view.addresses4 (selectRoute4 view.tried4 destination view.stored)).isSome
 
 theorem IpAdmissionReads.reaches4_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
@@ -65,7 +65,7 @@ theorem RoutedInv.reaches4_iff_hop (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q
   | true => rfl
   | false =>
   change (hop4Routed ..).isSome = _
-  cases link : direct4 (hostOf at_.config at_.addresses4 ⟨[], []⟩ [] []) (natBytes 4 source.val) (natBytes 4 destination.val) with
+  cases link : direct4 (hostOf at_.config at_.addresses4 ⟨[], [], []⟩ [] []) (natBytes 4 source.val) (natBytes 4 destination.val) with
   | true => rw [hop4Routed_direct link]; rfl
   | false =>
     simp only [Bool.false_or]

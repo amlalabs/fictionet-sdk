@@ -94,7 +94,7 @@ theorem _root_.StackGlue.Poll.IpNativeUnifiedAt.front (atSt : IpNativeUnifiedAt 
   have last_ := run.lastOwn
   rw [lastOwn, ipOwedOutputs_append, silent, List.append_nil] at last_
   refine { long := four.long, legal := fun hop is all => ?_, follows := fun later => ⟨own, ?_⟩ }
-  · have legal := legal_of_broadcast4 (cfg' := hostOf c e4 ⟨[], []⟩ [] []) (by rw [← atEnd.addrs4Eq]; rfl)
+  · have legal := legal_of_broadcast4 (cfg' := hostOf c e4 ⟨[], [], []⟩ [] []) (by rw [← atEnd.addrs4Eq]; rfl)
         (run.legal_hops none_ f owed)
     rw [key, key4_words four.long, is] at legal
     simp only [LinkBroadcastLegal, linkBroadcastLegal, linkBroadcastHop_hostOf, all, Bool.not_true, Bool.false_or,

@@ -117,7 +117,7 @@ theorem native_owed_hop4_answers (mem : Mem) (host : HostState)
       tableRead header.source
     obtain ⟨hop, hopRun⟩ := next_hop4_for_at_total mem host addresses table addressRead
       addressFits tableRead header.source header.destination header.tos clock
-    have keptRun := IpLayerHost.kept_hop4_eq mem host addressRead addressFits host.config ⟨[], []⟩ [] [] old header.destination
+    have keptRun := IpLayerHost.kept_hop4_eq mem host addressRead addressFits host.config ⟨[], [], []⟩ [] [] old header.destination
       (k := ⟨false, [], _, 0⟩) rfl rfl
     by_cases unspecified : header.source = 0#u32 ∧ header.protocol = igmp.PROTOCOL
     · rw [unspecified.1] at hopRun

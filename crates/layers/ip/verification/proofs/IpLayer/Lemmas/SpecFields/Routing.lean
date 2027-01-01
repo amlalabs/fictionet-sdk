@@ -123,35 +123,37 @@ theorem AnyIpAccepts4Fields.spec {anyIp : Bool} {ownAddrs : List (BitVec 32)}
     exact hview.accepted_of ⟨x_any_ip, x_not_link_broadcast, x_unicast, x_routed, x_routes_own⟩
 
 /-- What an accepted `AnyIpAccepts6` destination meets (the first clause's conclusion), by name. -/
-structure AnyIpAccepted6 (anyIp : Bool) (ownAddrs : List (BitVec 128))
+structure AnyIpAccepted6 (anyIp : Bool) (ownAddrs duplicates : List (BitVec 128))
     (routes : List StaticRoute6) (dst : BitVec 128) (now : Nat) : Prop where
   any_ip : anyIp = true
   unicast : validUnicast6 dst
+  not_duplicate : dst ∉ duplicates
   routed_own : ∃ gw, LongestPrefixRoute6 routes dst now (some gw) ∧ gw ∈ ownAddrs
 
 /-- When `AnyIpAccepts6` must accept (the second clause's premise), by name. -/
-structure AnyIpQualifies6 (anyIp : Bool) (ownAddrs : List (BitVec 128))
+structure AnyIpQualifies6 (anyIp : Bool) (ownAddrs duplicates : List (BitVec 128))
     (routes : List StaticRoute6) (dst : BitVec 128) (now : Nat) : Prop where
   any_ip : anyIp = true
   unicast : validUnicast6 dst
+  not_duplicate : dst ∉ duplicates
   routed : ∃ gw, LongestPrefixRoute6 routes dst now (some gw)
   routes_own : ∀ gw, LongestPrefixRoute6 routes dst now (some gw) → gw ∈ ownAddrs
 
 /-- `AnyIpAccepts6`, by name. -/
-structure AnyIpAccepts6Fields (anyIp : Bool) (ownAddrs : List (BitVec 128))
+structure AnyIpAccepts6Fields (anyIp : Bool) (ownAddrs duplicates : List (BitVec 128))
     (routes : List StaticRoute6) (dst : BitVec 128) (now : Nat) (accepted : Bool) : Prop where
-  accepted_facts : accepted = true → AnyIpAccepted6 anyIp ownAddrs routes dst now
-  accepted_of : AnyIpQualifies6 anyIp ownAddrs routes dst now → accepted = true
+  accepted_facts : accepted = true → AnyIpAccepted6 anyIp ownAddrs duplicates routes dst now
+  accepted_of : AnyIpQualifies6 anyIp ownAddrs duplicates routes dst now → accepted = true
 
 /-- `AnyIpAccepts6`, from its named facts. -/
-theorem AnyIpAccepts6Fields.spec {anyIp : Bool} {ownAddrs : List (BitVec 128)}
+theorem AnyIpAccepts6Fields.spec {anyIp : Bool} {ownAddrs duplicates : List (BitVec 128)}
     {routes : List StaticRoute6} {dst : BitVec 128} {now : Nat} {accepted : Bool}
-    (hview : AnyIpAccepts6Fields anyIp ownAddrs routes dst now accepted) :
-    AnyIpAccepts6 anyIp ownAddrs routes dst now accepted := by
+    (hview : AnyIpAccepts6Fields anyIp ownAddrs duplicates routes dst now accepted) :
+    AnyIpAccepts6 anyIp ownAddrs duplicates routes dst now accepted := by
   refine ⟨fun hacc => ?_, fun hq => ?_⟩
-  · obtain ⟨x_any_ip, x_unicast, x_routed_own⟩ := hview.accepted_facts hacc
-    exact ⟨x_any_ip, x_unicast, x_routed_own⟩
-  · obtain ⟨x_any_ip, x_unicast, x_routed, x_routes_own⟩ := hq
-    exact hview.accepted_of ⟨x_any_ip, x_unicast, x_routed, x_routes_own⟩
+  · obtain ⟨x_any_ip, x_unicast, x_not_duplicate, x_routed_own⟩ := hview.accepted_facts hacc
+    exact ⟨x_any_ip, x_unicast, x_not_duplicate, x_routed_own⟩
+  · obtain ⟨x_any_ip, x_unicast, x_not_duplicate, x_routed, x_routes_own⟩ := hq
+    exact hview.accepted_of ⟨x_any_ip, x_unicast, x_not_duplicate, x_routed, x_routes_own⟩
 
 end FictionetSpec.Ip

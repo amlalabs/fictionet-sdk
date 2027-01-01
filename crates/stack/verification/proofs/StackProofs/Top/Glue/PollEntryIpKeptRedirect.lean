@@ -28,7 +28,7 @@ variable {im : IpMemory} {before out : stackOn! lm im} {v4 : Array Cidr4 8#usize
 /-- The IPv4 side of a reading, without its Redirect. -/
 private def fourOf (view : IpAdmissionView) : IpAdmissionView :=
   { view with
-    config := { view.config with gateway6 := 0#u128 }, addresses6 := ⟨[], []⟩, routes6 := [], redirect4 := none }
+    config := { view.config with gateway6 := 0#u128 }, addresses6 := ⟨[], [], []⟩, routes6 := [], redirect4 := none }
 
 namespace NativeStackConfigureStages
 
@@ -101,11 +101,11 @@ theorem written_direct4 (stages : NativeStackConfigureStages before v4 n4 v6 n6 
     (fits6 : before.ip.host.v6_len.val ≤ 4) (source destination : U32) :
     Host.is_direct4 (ipMem im) stages.written source destination =
       ok ((ipAdmissionView out.ip.host).takes4 source && takenDirect4 (liveAddrs4 out.ip) source destination ||
-        direct4 (hostOf out.ip.host.config (liveAddrs4 out.ip) ⟨[], []⟩ [] []) (natBytes 4 source.val)
+        direct4 (hostOf out.ip.host.config (liveAddrs4 out.ip) ⟨[], [], []⟩ [] []) (natBytes 4 source.val)
           (natBytes 4 destination.val)) :=
   ((stages.written_reads fits6).direct4_run source destination).trans
     (congrArg (fun view : IpAdmissionView => ok (view.takes4 source && takenDirect4 view.addresses4 source destination ||
-      direct4 (hostOf view.config view.addresses4 ⟨[], []⟩ [] []) (natBytes 4 source.val) (natBytes 4 destination.val)))
+      direct4 (hostOf view.config view.addresses4 ⟨[], [], []⟩ [] []) (natBytes 4 source.val) (natBytes 4 destination.val)))
       stages.returned_four :)
 
 /-- The IPv4 addresses that `Host.keep_redirect4` reads are the returned host's. -/

@@ -100,11 +100,11 @@ private theorem firstHop_iff_of_plain (paths : RoutedPaths c redir router st) (u
     ∃ y, hop4Routed c e4 router redir sg src dst tos = some y ∧ hop = natBytes 4 y.val := by
   let cfg := hostConfigWithStatic (hostOf c e4 e6 g4 g6) sg none
   let k : PathKey := ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos.val⟩
-  have link : direct cfg false k.source k.destination = direct4 (hostOf c e4 ⟨[], []⟩ [] []) k.source k.destination :=
+  have link : direct cfg false k.source k.destination = direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) k.source k.destination :=
     direct4_indep c e4 e6 g4 g6 _ _
   have alive (g : List UInt8) : ¬ Replaceable cfg st false g := fun no => by
     have := no.2.1; rw [paths.failed] at this; cases this
-  cases here : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
+  cases here : direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) with
   | true =>
     have on : direct cfg false k.source k.destination = true := link.trans here
     rw [hop4Routed_direct here]

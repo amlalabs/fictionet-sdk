@@ -38,14 +38,14 @@ theorem assignedFrom_nil {six : Configured6} (h : six.len.val = 0) : assignedFro
 
 /-- The configured entries the link reported unique and deprecated (`dep`) or not are the places
 `Host::hold6` installs. -/
-theorem held_places : ∀ (dep : Bool) (L : List (Cidr6 × Bool × Bool)),
-    (((L.map fun e => (⟨cidr6Of e.1, e.2.1, e.2.2⟩ : Whole.SixEntry)).filter
+theorem held_places : ∀ (dep : Bool) (L : List (Cidr6 × Bool × Bool × Bool)),
+    (((L.map fun e => (⟨cidr6Of e.1, e.2.1, e.2.2.1, e.2.2.2⟩ : Whole.SixEntry)).filter
         (fun e => e.assigned && decide (e.deprecated = dep))).map (·.cidr)) =
-      ((L.filter (fun e => e.2.1 && decide (e.2.2 = dep))).map (·.1)).map cidr6Of
+      ((L.filter (fun e => e.2.1 && decide (e.2.2.1 = dep))).map (·.1)).map cidr6Of
   | _, [] => rfl
   | dep, e :: L => by
     have ih := held_places dep L
-    rcases e with ⟨c, a, d⟩
+    rcases e with ⟨c, a, d, u⟩
     cases a <;> cases d <;> cases dep <;> simp_all
 
 /-- The addresses `rfc/ip`'s host holds after a reconfiguration are those `Ip::apply6` installs:
@@ -101,10 +101,11 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hvrt : v.router = routerOf six1.router)
     (now : U64) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (post : Apply6Post mem { s with host := { s.host with six := six1 } } now q.owed s') :
-    IpInv mem { c with gateway6 := gatewayOf six1 } e4 ⟨assignedFrom six1 0, configuredCidrs six1⟩ g4 g6 s'
+    IpInv mem { c with gateway6 := gatewayOf six1 } e4
+      ⟨assignedFrom six1 0, configuredCidrs six1, duplicateCidrs six1⟩ g4 g6 s'
       { q with six := { v with held := v.assigned }, paths := strip6 q.paths,
                owed := IpLayerTop.recheckAll (revalidate_frame6 (gatewayOf six1)
-                   ⟨assignedFrom six1 0, configuredCidrs six1⟩) q.owed } := by
+                   ⟨assignedFrom six1 0, configuredCidrs six1, duplicateCidrs six1⟩) q.owed } := by
   obtain ⟨-, shape, addrs, hcount, hmost, hsize, howes⟩ := post
   generalize hV : s'.host.v6 = V at shape addrs
   generalize hN : s'.host.v6_len = N at shape addrs
@@ -201,6 +202,7 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       exact
         { configured := hconf
           networks := rfl
+          duplicates := rfl
           held := assigned_configuredOf six1 v hconf
           held_assigned := rfl
           gateway := hvgw

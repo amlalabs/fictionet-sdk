@@ -31,7 +31,7 @@ theorem takenFor6_unicast {p : List UInt8} (d : U128) (named : (st.takenFor6 câ‚
     unicastSource6 d = true := by
   have takes := takenFor6_takes d named
   simp only [IpEvolvedState.takes6, Bool.and_eq_true] at takes
-  exact takes.1.2
+  exact takes.1.1.2
 
 /-- The host takes it in by a route to an address of its own. -/
 theorem RoutedAt.takenFor6_held (at_ : RoutedAt mem câ‚€ h s st) {p : List UInt8}

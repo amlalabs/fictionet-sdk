@@ -63,13 +63,13 @@ theorem reconfigured_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem).arrive s now b = ok (.Done, s3))
     (silent : ev.Silent4 := by rfl) :
     ∃ s3, NoticeDone mem H { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
-        ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩ g4 g6 ct s l h now b ev s3
+        ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1, IpLayerHost.duplicateCidrs six1⟩ g4 g6 ct s l h now b ev s3
         { q1 with
           six := { v with held := v.assigned }
           paths := { q1.paths with routes := q1.paths.routes.filter (fun e => !e.key.ipv6) }
           owed := IpLayerTop.recheckAll
             (IpLayerDropTo.revalidate_frame6 (IpLayerSix.gatewayOf six1)
-              ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩) q1.owed } ∧
+              ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1, IpLayerHost.duplicateCidrs six1⟩) q1.owed } ∧
       s3 = { s2 with deferred_at := s3.deferred_at, retry := s3.retry } := by
   have hrun := hrq.runsInit
   have hnow2 : s2.host.now = s.host.now := by rw [post.shape]; exact hnow1
@@ -82,7 +82,7 @@ theorem reconfigured_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     conv_lhs => rw [hc]
   have hH3 := hostsOf_now hH hgw hinv3.six hinv3.gateway4 hinv3.loopback hinv3.timeout4
   have hkept := IpLayerDropTo.revalidated6_owed { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
-    ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩ g4 g6 _ _
+    ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1, IpLayerHost.duplicateCidrs six1⟩ g4 g6 _ _
     (IpLayerReconfig.pathsInv_strip6 (c := c) (c' := { c with gateway6 := IpLayerSix.gatewayOf six1 })
       rfl rfl hinv1.paths) hinv1.owed.sameWay
   have hstep := step _ ⟨_, by

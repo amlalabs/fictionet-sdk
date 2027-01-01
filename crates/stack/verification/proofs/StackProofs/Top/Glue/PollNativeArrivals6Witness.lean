@@ -30,7 +30,7 @@ private def here : U128 := 0x20010db8000000000000000000000001#u128
 /-- 2001:db8::2, on its link. -/
 private def there : U128 := 0x20010db8000000000000000000000002#u128
 
-private def host : HostConfig := hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[⟨here, 64#u8⟩], []⟩ [] []
+private def host : HostConfig := hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[⟨here, 64#u8⟩], [], []⟩ [] []
 
 private def idle : Whole.State := initialWholeState 4 4 (arenaData4 := some 1480)
 
@@ -158,11 +158,11 @@ theorem told6_unanswered_refused (now : Nat) (group : Bool) (out : Upward) (act 
 
 /-- A host without an address may leave one to a group unanswered, and not one to an address. -/
 theorem echoDrop6_no_address (hop : Prop) (path : hop) :
-    EchoDrop6 (hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[], []⟩ [] []) idle hop askAll ∧
-      ¬ EchoDrop6 (hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[], []⟩ [] []) idle hop ask := by
+    EchoDrop6 (hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[], [], []⟩ [] []) idle hop askAll ∧
+      ¬ EchoDrop6 (hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[], [], []⟩ [] []) idle hop ask := by
   refine ⟨.inr (.inr (.inr (.inr (.inl ⟨by decide +kernel, ?_⟩)))), ?_⟩
   · rintro ⟨a, own⟩
-    change (hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[], []⟩ [] []).own6 (natBytes 16 a.toNat) = true at own
+    change (hostOf (initStackIpConfig 1500#usize false (Array.repeat 32#usize 0#u8)) [] ⟨[], [], []⟩ [] []).own6 (natBytes 16 a.toNat) = true at own
     rw [hostOf_own6] at own
     cases own
   · rintro (full | none_ | loop | no | ⟨group, _⟩ | ⟨long, _⟩)

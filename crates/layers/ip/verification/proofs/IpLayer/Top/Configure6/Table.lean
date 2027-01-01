@@ -13,10 +13,10 @@ set_option autoImplicit false
 
 namespace IpLayerSix
 
-/-- What IP's own table `six` holds as the link's report of `address`, whether unique and whether
-deprecated: that of its first place, and neither when it has none. -/
-def reportedSix (six : Configured6) (address : U128) : Bool × Bool :=
-  (((placesOf six).find? fun place => decide (place.1.address = address)).map (·.2)).getD (false, false)
+/-- What IP's own table `six` holds as the link's report of `address`, whether unique, whether
+deprecated, and whether a duplicate: that of its first place, and none when it has none. -/
+def reportedSix (six : Configured6) (address : U128) : Bool × Bool × Bool :=
+  (((placesOf six).find? fun place => decide (place.1.address = address)).map (·.2)).getD (false, false, false)
 
 /-- The table of the first `count` addresses of `addrs`, each with what the link reported of it
 in the table `old`. -/
@@ -25,7 +25,9 @@ structure ConfiguredTable (addrs : Slice Cidr6) (old six : Configured6) (count :
   assigned : six.assigned.val.take count.val =
     (addrs.val.take count.val).map fun cidr => (reportedSix old cidr.address).1
   deprecated : six.deprecated.val.take count.val =
-    (addrs.val.take count.val).map fun cidr => (reportedSix old cidr.address).2
+    (addrs.val.take count.val).map fun cidr => (reportedSix old cidr.address).2.1
+  duplicate : six.duplicate.val.take count.val =
+    (addrs.val.take count.val).map fun cidr => (reportedSix old cidr.address).2.2
 
 /-- An address `Host::add6` takes: one a host may hold. -/
 def addsSix (cidr : Cidr6) : Bool := decide (Addr6Ok cidr)
@@ -42,20 +44,21 @@ tentative until the procedure has completed successfully", RFC 4862 5.4), the pr
 the deprecated ones ("a deprecated address SHOULD NOT be used to initiate new communications",
 5.5.4), each in the order given. An address not configured before is not reported unique yet. -/
 def heldSix (old : Configured6) (room : Nat) (asked : List Cidr6) : List Cidr6 :=
-  ((asked.filter fun cidr => reportedSix old cidr.address = (true, false)) ++
-    asked.filter fun cidr => reportedSix old cidr.address = (true, true)).take room
+  ((asked.filter fun cidr => (reportedSix old cidr.address).1 = true ∧ (reportedSix old cidr.address).2.1 = false) ++
+    asked.filter fun cidr => (reportedSix old cidr.address).1 = true ∧ (reportedSix old cidr.address).2.1 = true).take room
 
 /-- The places of a configured table: each address with what was reported of it. -/
 private theorem ConfiguredTable.places {addrs : Slice Cidr6} {old six : Configured6}
     (table : ConfiguredTable addrs old six six.len) :
     placesOf six = (addrs.val.take six.len.val).map fun cidr => (cidr, reportedSix old cidr.address) := by
   have zipped (list : List Cidr6) : list.zip ((list.map fun cidr => (reportedSix old cidr.address).1).zip
-      (list.map fun cidr => (reportedSix old cidr.address).2)) =
+      ((list.map fun cidr => (reportedSix old cidr.address).2.1).zip
+        (list.map fun cidr => (reportedSix old cidr.address).2.2))) =
       list.map fun cidr => (cidr, reportedSix old cidr.address) := by
     induction list with
     | nil => rfl
     | cons cidr rest ih => simp only [List.map_cons, List.zip_cons_cons, ih]
-  rw [placesOf, table.addresses, table.assigned, table.deprecated]
+  rw [placesOf, table.addresses, table.assigned, table.deprecated, table.duplicate]
   exact zipped _
 
 /-- From a configured table of addresses a host may hold, those installed are `heldSix` of the
@@ -64,11 +67,12 @@ theorem ConfiguredTable.installed {addrs : Slice Cidr6} {old six : Configured6}
     (table : ConfiguredTable addrs old six six.len) (room : Nat) (good : ∀ cidr ∈ addrs.val, Addr6Ok cidr) :
     installedSix six room = heldSix old room (addrs.val.take six.len.val) := by
   have one (dep : Bool) : holdFrom six dep 0 =
-      (addrs.val.take six.len.val).filter fun cidr => reportedSix old cidr.address = (true, dep) := by
+      (addrs.val.take six.len.val).filter fun cidr =>
+        (reportedSix old cidr.address).1 = true ∧ (reportedSix old cidr.address).2.1 = dep := by
     rw [holdFrom, table.places, List.drop_zero, List.filter_map, List.map_map]
     simp only [Function.comp_def, List.map_id']
     refine List.filter_congr fun cidr _ => ?_
-    rcases reportedSix old cidr.address with ⟨unique, deprecated⟩
+    rcases reportedSix old cidr.address with ⟨unique, deprecated, dup⟩
     cases unique <;> cases deprecated <;> cases dep <;> rfl
   rw [installedSix, assignedFrom, one, one, heldSix, List.filter_eq_self.mpr]
   intro cidr inside

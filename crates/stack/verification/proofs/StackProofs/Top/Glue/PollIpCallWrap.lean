@@ -94,9 +94,7 @@ theorem CallsAt.wrap (here : CallsAt (ipMem im) c₀ limits h k s st)
     exact ⟨s', out', _, keep4, keep6, q, i', _, run, length, payload, here.aged.symm, .v4 dg selected, rest⟩
   | V6 =>
     obtain ⟨selected, s', out', run, length, payload, clock, -, -, ident4, inv, step, judged⟩ :=
-      ipNativeRoutedInv_wrap6_of_header here.native here.aged
-        ⟨here.at_.host, here.at_.anyIp, here.at_.addresses4, here.at_.routes4, here.at_.routes6, here.at_.inv.six.held⟩
-        to_ ran now out size
+      ipNativeRoutedInv_wrap6_of_header here.native here.aged here.at_.sendView to_ ran now out size
     obtain ⟨keep4, keep6, q, i', rest⟩ := here.after_wrap run inv rfl step
       (.silent rfl (hostIds_idle ident4 (clock ▸ Nat.le_max_right ..)))
     rw [time clock] at rest

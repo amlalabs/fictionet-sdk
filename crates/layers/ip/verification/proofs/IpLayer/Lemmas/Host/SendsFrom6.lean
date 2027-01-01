@@ -58,6 +58,7 @@ theorem native_sends_from6_source (mem : Mem) {host : HostState} {source : U128}
     Host.holds6 mem host source = ok true ∨
       (Host.holds6 mem host source = ok false ∧ host.config.any_ip = true ∧
         routes.is_unicast6 source = ok true ∧
+        IpLayerHost.isDuplicate host.six source = false ∧
         ∃ table gateway,
           mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref host.routes6 = ok table ∧
           routes.lookup6 table host.routes6_len host.default6 source host.now = ok (some gateway) ∧

@@ -193,6 +193,7 @@ theorem IpNativeEvolvedInv.commit
     six := {
       configured := rfl
       networks := rfl
+      duplicates := rfl
       held := fits.held
       held_assigned := fits.held_assigned
       gateway := rfl

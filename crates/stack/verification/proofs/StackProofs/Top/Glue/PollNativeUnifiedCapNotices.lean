@@ -115,7 +115,7 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
   obtain ⟨s3, hlower, hhost, inv3⟩ := inv2.lower_progress
   have hnow3 : s3.host.now = s.host.now := by rw [hhost]; exact hnow2
   have hRedir3 : redirOf s3.host = redirOf s.host := by rw [hhost, hRedir2, hredir1]
-  let e6' : Addresses6 := ⟨installedAssigned6 s1 six1, configuredCidrs six1⟩
+  let e6' : Addresses6 := ⟨installedAssigned6 s1 six1, configuredCidrs six1, duplicateCidrs six1⟩
   let now6 := core.cmp.impls.OrdU64.max (callNow now) s1.host.now
   let six' : Whole.Six := { v with held := v.assigned.take (stackV6Cap s1) }
   let ev : IpNativeRoutedEv := .evolved (.configuredReconfig6 evW e6' (gatewayOf six1) now6 six')
@@ -132,12 +132,16 @@ theorem IpNativeUnifiedAt.reconfig6_arrives_quiet
   have hNetworks : six'.configured.map (·.cidr) = e6'.configured.map cidr6Of := by
     show v.configured.map (·.cidr) = _
     rw [hconf]; exact configuredOf_cidrs six1
+  have hDuplicates (a : U128) : (six'.configured.any fun e => decide (e.cidr.1 = natBytes 16 a.val) && e.duplicate) =
+      e6'.duplicates.any fun d => decide (d = a) := by
+    show (v.configured.any _) = _
+    rw [hconf]; exact configuredOf_duplicates six1 a
   have hDef : six'.defaultRouter = routerOf (gatewayOf six1) := by
     unfold Whole.Six.defaultRouter gatewayOf
     rw [hvgw, hvrt]
     by_cases h0 : six1.gateway = 0#u128 <;> simp [routerOf, h0]
   have hStep : IpNativeRoutedStep c₀ st ev st' := by
-    refine ⟨⟨hReport, hHeld, hNetworks, hDef, ?_⟩, IpEvolvedEv.noEnd4
+    refine ⟨⟨hReport, hHeld, ⟨hNetworks, hDuplicates⟩, hDef, ?_⟩, IpEvolvedEv.noEnd4
         (by rcases hCase with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> rfl)⟩
     rcases hCase with ⟨lp, rfl, hq1⟩ | ⟨ar, rfl, hq1⟩
     · left; refine ⟨lp, rfl, ?_⟩; dsimp only [st']; rw [hq1]; rfl

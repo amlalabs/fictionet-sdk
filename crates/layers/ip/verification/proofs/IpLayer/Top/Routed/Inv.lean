@@ -52,7 +52,7 @@ neither its gateway nor the router in whose place it stands is a broadcast addre
 router is the default one. -/
 structure RoutedRedirect (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4) (src dst gateway router : U32) :
     Prop where
-  remote : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false
+  remote : direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false
   far : takenDirect4 e4 src dst = false
   default : r4 = [] → staticOrDefault4 c e4 none = some router
   gateway : bcastHop4 e4 gateway = false
@@ -71,6 +71,7 @@ holds. -/
 structure RoutedSix (six : Configured6) (e6 : Addresses6) (gateway6 : U128) (v : Whole.Six) : Prop where
   configured : v.configured = configuredOf six
   networks : e6.configured = configuredCidrs six
+  duplicates : e6.duplicates = duplicateCidrs six
   held : v.held = e6.held.map cidr6Of
   gateway : v.gateway = routerOf six.gateway
   router : v.router = routerOf six.router

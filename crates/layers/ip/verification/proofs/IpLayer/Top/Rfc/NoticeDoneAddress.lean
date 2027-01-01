@@ -64,13 +64,13 @@ def AddressDone (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole
       (q.six.report r).configured = IpLayerSend.configuredOf six1 ∧
       IpLayerSix.Apply6Post mem { s with host := { s.host with six := six1 } } (callNow now) q.owed s2 ∧
       NoticeDone mem H { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
-        ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩ g4 g6 ct s l h now (.Address r_) (.linkAddress r) s'
+        ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1, IpLayerHost.duplicateCidrs six1⟩ g4 g6 ct s l h now (.Address r_) (.linkAddress r) s'
         { q with
           six := { q.six.report r with held := (q.six.report r).assigned }
           paths := { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) }
           owed := IpLayerTop.recheckAll
             (IpLayerDropTo.revalidate_frame6 (IpLayerSix.gatewayOf six1)
-              ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1⟩) q.owed } ∧
+              ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1, IpLayerHost.duplicateCidrs six1⟩) q.owed } ∧
       s' = { s2 with deferred_at := s'.deferred_at, retry := s'.retry })
 
 /-- **A report of the link on a configured IPv6 address, exactly** (`ToIp::Address`): IP answers

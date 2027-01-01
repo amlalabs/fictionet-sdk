@@ -44,7 +44,7 @@ theorem takes6_unicast {view : IpAdmissionView} {d : U128} (takes : view.takes6 
     unicastSource6 d = true := by
   unfold IpAdmissionView.takes6 at takes
   simp only [Bool.and_eq_true] at takes
-  exact takes.1.2
+  exact takes.1.1.2
 
 private theorem names6_val (d : U128) (address : U128) :
     (natBytes 16 address.val == natBytes 16 d.val) = decide (address = d) := by

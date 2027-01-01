@@ -17,6 +17,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- The host takes in the IPv6 address `address` under `any_ip`. -/
 def IpAdmissionView.takes6 (view : IpAdmissionView) (address : U128) : Bool :=
   view.config.any_ip && unicastSource6 address &&
+    !(view.addresses6.duplicates.any fun d => decide (d = address)) &&
     (selectRoute6 view.tried6 address view.stored).any view.holds6
 
 /-- The host sends from what it holds and from what it takes in. -/
@@ -64,7 +65,7 @@ theorem IpAdmissionReads.takes6_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
         (not_congr ⟨fun e => by rw [e]; rfl, fun e => UScalar.eq_of_val_eq e⟩))
     rw [run, Bool.eq_iff_iff.mpr meaning]
   unfold v6.Host.any_ip_ours6 v6.Host.any_ip_ours6_at IpAdmissionView.takes6
-  rw [← reads.config]
+  rw [← reads.config, IpEffect.is_duplicate_effect]
   cases view.config.any_ip with
   | false => simp
   | true =>
@@ -72,10 +73,18 @@ theorem IpAdmissionReads.takes6_run {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
     cases unicastSource6 address with
     | false => simp
     | true =>
-      simp only [↓reduceIte, readTable, bind_ok, lookup6_eq_selectRoute6, ← sameTable, ← reads.stored]
-      cases selectRoute6 view.tried6 address view.stored with
-      | none => rfl
-      | some gateway => simp [owns]
+      have dupEq : isDuplicate host.six address =
+          (view.addresses6.duplicates.any fun d => decide (d = address)) := by
+        rw [sameAddresses]; rfl
+      simp only [↓reduceIte, dupEq]
+      cases view.addresses6.duplicates.any fun d => decide (d = address) with
+      | true => simp
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and,
+          readTable, bind_ok, lookup6_eq_selectRoute6, ← sameTable, ← reads.stored]
+        cases selectRoute6 view.tried6 address view.stored with
+        | none => rfl
+        | some gateway => simp [owns]
 
 /-- The same host with `any_ip` off. -/
 def anyIpOff (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=

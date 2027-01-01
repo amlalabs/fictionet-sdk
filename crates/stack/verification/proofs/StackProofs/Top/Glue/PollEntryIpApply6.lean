@@ -129,8 +129,10 @@ theorem apply6_static_trunc_spec
   have changes := congrArg (fun state : StackDriven.IpState im => state.host.six.changes) post.frame
   have networks : configuredCidrs s'.host.six = configuredCidrs s.host.six :=
     (congrArg (fun state : StackDriven.IpState im => configuredCidrs state.host.six) post.frame).trans rfl
+  have duplicates : duplicateCidrs s'.host.six = duplicateCidrs s.host.six :=
+    (congrArg (fun state : StackDriven.IpState im => duplicateCidrs state.host.six) post.frame).trans rfl
   have view : ipAdmissionView { s'.host with icmp := s.host.icmp, six := s.host.six } = ipAdmissionView s'.host := by
-    simp only [ipAdmissionView, networks]; rfl
+    simp only [ipAdmissionView, networks, duplicates]; rfl
   have owes := post.owes
   beta_reduce at owes
   rw [view] at owes

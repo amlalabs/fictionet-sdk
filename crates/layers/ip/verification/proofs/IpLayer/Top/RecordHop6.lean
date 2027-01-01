@@ -27,7 +27,7 @@ theorem RoutedInv.reads6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads :
   obtain ⟨_, tableR6, isR6⟩ := reads.routes6
   cases Library.ok_inj (read6.symm.trans table6)
   cases Library.ok_inj (readR6.symm.trans tableR6)
-  exact ⟨reads.config.trans inv.cfgEq, by rw [is6, held, ← inv.six.networks],
+  exact ⟨reads.config.trans inv.cfgEq, by rw [is6, held, ← inv.six.networks, ← inv.six.duplicates],
     by rw [IpAdmissionView.tried6, isR6, reads.default6]⟩
 
 /-- The host of the record holds the IPv6 addresses that the reading of IP holds. -/

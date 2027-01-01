@@ -112,9 +112,18 @@ theorem any_ip_ours4_rfc
     | some gw =>
       exact (Bool.eq_iff_iff.mp (held gw)).mpr ((any_address4 _ gw).mpr (routed.routes_own gw.bv longest))
 
+/-- An address is marked duplicate in `six` iff its bits are in the duplicate list. -/
+private theorem isDuplicate_iff (six : Configured6) (a : U128) :
+    IpLayerHost.isDuplicate six a = true ↔
+      a.bv ∈ (IpLayerHost.duplicateCidrs six).map UScalar.bv := by
+  simp only [IpLayerHost.isDuplicate, List.any_eq_true, List.mem_map, decide_eq_true_eq]
+  exact ⟨fun ⟨c, inside, same⟩ => ⟨c, inside, congrArg _ same⟩,
+    fun ⟨c, inside, same⟩ => ⟨c, inside, UScalar.eq_of_val_eq (congrArg BitVec.toNat same)⟩⟩
+
 /-- IPv6 `any_ip` acceptance (`v6.Host.any_ip_ours6`): accepts a valid unicast
-destination iff `any_ip` is enabled and its longest-prefix unexpired static
-route points to one of this node's own IPv6 addresses. -/
+destination not reported as a duplicate iff `any_ip` is enabled and its
+longest-prefix unexpired static route points to one of this node's own IPv6
+addresses. -/
 theorem any_ip_ours6_rfc
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -125,6 +134,8 @@ theorem any_ip_ours6_rfc
     ∃ b, v6.Host.any_ip_ours6 mem h dst = ok b ∧
       AnyIpAccepts6 h.config.any_ip
         ((s6.val.take h.v6_len.val).map (fun c => c.address.bv))
+        ((((h.six.addresses.val.zip h.six.duplicate.val).take h.six.len.val).filterMap fun p =>
+          if p.2 then some p.1.address else none).map UScalar.bv)
         ((sr6.val.take h.routes6_len.val).map (fun r =>
           ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩))
         dst.bv h.now.val b := by
@@ -133,14 +144,17 @@ theorem any_ip_ours6_rfc
   choose own holds held using fun g => ok_of_spec (IpLayerHost.own6_spec mem h s6 hs6 hle6 g)
   refine ⟨_, IpEffect.any_ip_ours6_answers mem isUnicast hsr6 lookedUp fun g _ => holds g, ?_⟩
   refine AnyIpAccepts6Fields.spec ⟨fun accepted => ?_, fun routed => ?_⟩
-  · simp only [Bool.and_eq_true] at accepted
-    obtain ⟨⟨anyIp, isValid⟩, found⟩ := accepted
+  · simp only [Bool.and_eq_true, Bool.not_eq_true'] at accepted
+    obtain ⟨⟨⟨anyIp, isValid⟩, notDup⟩, found⟩ := accepted
     cases gateway with
     | none => simp at found
     | some gw => exact
         { any_ip := anyIp, unicast := valid.mp isValid,
+          not_duplicate := fun memDup => Bool.false_ne_true (notDup.symm.trans ((isDuplicate_iff h.six dst).mpr memDup)),
           routed_own := ⟨gw.bv, longest, (any_address6 _ gw).mp ((Bool.eq_iff_iff.mp (held gw)).mp found)⟩ }
-  · rw [show h.config.any_ip = true from routed.any_ip, valid.mpr routed.unicast]
+  · have notDup : IpLayerHost.isDuplicate h.six dst = false :=
+      Bool.eq_false_iff.mpr fun dup => routed.not_duplicate ((isDuplicate_iff h.six dst).mp dup)
+    rw [show h.config.any_ip = true from routed.any_ip, valid.mpr routed.unicast, notDup]
     cases gateway with
     | none =>
       obtain ⟨gw, best⟩ := routed.routed

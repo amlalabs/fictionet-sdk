@@ -43,7 +43,7 @@ theorem RoutedAt.self_host6 (at_ : RoutedAt mem c₀ h s st) {d : U128} (self : 
     obtain ⟨-, group, zero, loop⟩ := at_.inv.cfgOk.addrs6_ok e inside
     simpa [unicastSource6, zero, loop] using group
   · simp only [IpEvolvedState.takes6, Bool.and_eq_true] at takes
-    exact takes.1.2
+    exact takes.1.1.2
 
 /-- **The host accepts a whole datagram that it wrote to itself.** -/
 theorem CameInside.accepted4 (inside : CameInside mem c₀ h s st now (.input (.ipv4 b .unicast)) a host ev taken) (plain : Simple4 b)

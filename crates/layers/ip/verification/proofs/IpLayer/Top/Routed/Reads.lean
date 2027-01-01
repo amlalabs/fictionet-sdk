@@ -52,7 +52,7 @@ theorem RoutedInv.reads (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
   obtain ⟨t4, table4, _, rows4⟩ := inv.routes4Take
   obtain ⟨t6, table6, _, rows6⟩ := inv.routes6Take
   exact ⟨inv.cfgEq.symm, rfl, rfl, rfl, ⟨a4, run4, fits4, is4.symm⟩,
-    ⟨a6, run6, fits6, congrArg₂ Addresses6.mk is6.symm inv.six.networks⟩,
+    ⟨a6, run6, fits6, by dsimp only [hostView]; cases e6; congr; exact is6.symm; exact inv.six.networks; exact inv.six.duplicates⟩,
         ⟨t4, table4, (inv.tried4 _).trans rows4.symm⟩, ⟨t6, table6, (inv.tried6 _).trans rows6.symm⟩⟩
 
 /-- Any reading of the host is that one, once its routes are listed in the order tried. -/

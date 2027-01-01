@@ -165,7 +165,8 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
       · obtain ⟨o1, ho1, ho1v⟩ :=
           ok_of_spec (next_hop6_v6_spec (ipMem im) hBase s6 hs6 hs6le hr6z src128 dst128)
         rw [show hBase.config.gateway6 = c.gateway6 from by have set := congrArg (fun x => x.gateway6) hcfg; exact set, show s6.val.take hBase.v6_len.val = e6.held from hs6eq,
-          show configuredCidrs hBase.six = e6.configured from hinv.six.networks.symm] at ho1v
+          show configuredCidrs hBase.six = e6.configured from hinv.six.networks.symm,
+          show duplicateCidrs hBase.six = e6.duplicates from hinv.six.duplicates.symm] at ho1v
         refine ⟨(src128, dst128, o1), by simp [hne_l, ho1], fun src' dst' nh' heq' => ?_⟩
         injection heq' with hs' hrest'; injection hrest' with hd' hnh'
         subst hs'; subst hd'; rw [ho1v] at hnh'
@@ -270,7 +271,7 @@ theorem ipNativeEvolvedInv_wrap6_exact_with_redirect
         simp only [hop, hEqHeld, ↓reduceIte]
         have hAtExact := next_hop6_at_static_exact (ipMem im) host1 s6 host1.routes6.to_slice
           hs6_1 hs6le_1 rfl dst128 host1.now
-        rw [hr6take_1, hs6eq_1, hcfg1, ← hinv1.six.networks] at hAtExact
+        rw [hr6take_1, hs6eq_1, hcfg1, ← hinv1.six.networks, ← hinv1.six.duplicates] at hAtExact
         rw [hAtExact, bind_ok]
         cases hHop : hop6Of ((selectRoute6 r6 dst128 host1.now).getD c.gateway6) e6 dst128 with
         | none => simp only [Option.map_none]

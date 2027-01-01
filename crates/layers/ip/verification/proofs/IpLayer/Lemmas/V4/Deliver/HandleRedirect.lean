@@ -536,7 +536,7 @@ theorem handle_redirect_spec
                 rfl, rfl⟩,
             fun _ => ⟨rfl, rfl, rfl⟩⟩, fun _ => ⟨rfl, rfl, rfl⟩⟩⟩)
         · -- Matching sender: update the Redirect cache!
-          have hndir_f : direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := by
+          have hndir_f : direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 qsrc.val) (natBytes 4 qdst.val) = false := by
             rw [← direct4_indep c e4 e6 g4 g6]; exact hbdir_eq.symm
           have gives : staticOrDefault4 c e4 none = some c.gateway4 := by
             cases set : s.host.redirect4_set with

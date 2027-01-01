@@ -203,7 +203,7 @@ theorem ip_driven_meets_rfc
   have hH : HostsOf H config addrs4.val g4' g6' := fun held router gateway4 _ _ =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
   refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
-    ⟨config, ⟨addrs6.val, addrs6.val⟩, by unfold GatewayOf; rfl,
+    ⟨config, ⟨addrs6.val, addrs6.val, []⟩, by unfold GatewayOf; rfl,
         ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl (congrArg UScalar.val hb.slots_eq.symm)⟩,
     ip_meets_rfc_exceptIds4 mem H config addrs4.val g4' g6' hH,
     fun now _ rel run => ?_, fun now rel hle => ?_, fun rel => ?_⟩

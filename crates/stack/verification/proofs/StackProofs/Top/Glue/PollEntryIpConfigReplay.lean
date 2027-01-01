@@ -36,7 +36,7 @@ theorem keep_redirect4_answers {floor : Nat} {ip : StackDriven.IpState im}
     obtain ⟨sends, hSends⟩ := IpLayerDropTo.sends_from4_answers (StackEffect.Tx.ipMem im) ip.host
       _ ip.host.routes4.to_slice read fits rfl r.source
     obtain ⟨near, hNear, _⟩ := Library.ok_of_spec (IpLayerV4.on_arrival_net_spec
-      (StackEffect.Tx.ipMem im) ip.host.config _ ⟨[], []⟩ [] [] ip.host _ read fits rfl r.gateway)
+      (StackEffect.Tx.ipMem im) ip.host.config _ ⟨[], [], []⟩ [] [] ip.host _ read fits rfl r.gateway)
     obtain ⟨wide, hWide, _⟩ := Library.ok_of_spec
       (broadcast_hop4_spec (StackEffect.Tx.ipMem im) ip.host _ read fits r.gateway)
     obtain ⟨ours, hOurs⟩ := IpLayerDropTo.sends_from4_answers (StackEffect.Tx.ipMem im) ip.host
@@ -48,7 +48,7 @@ theorem keep_redirect4_answers {floor : Nat} {ip : StackDriven.IpState im}
     obtain ⟨_, any, _⟩ := IpLayerRoutes.any_ip_ours4_rfc (StackEffect.Tx.ipMem im) ip.host
       ip.host.v4.to_slice ip.host.routes4.to_slice read rfl fits r.source
     obtain ⟨direct, hDirect, _⟩ := Library.ok_of_spec (is_direct4_taken_spec
-      (StackEffect.Tx.ipMem im) ip.host ⟨[], []⟩ [] [] _ read fits r.source r.destination any)
+      (StackEffect.Tx.ipMem im) ip.host ⟨[], [], []⟩ [] [] _ read fits r.source r.destination any)
     unfold Host.keep_redirect4
     simp only [hSends, hNear, hWide, hOurs, routes, hDirect, bind_ok]
     cases sends <;> cases near <;> cases wide <;> cases ours <;> cases routed <;> cases direct <;>

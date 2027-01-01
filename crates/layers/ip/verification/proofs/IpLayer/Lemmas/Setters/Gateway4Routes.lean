@@ -53,14 +53,14 @@ theorem stands_iff_keeps (c : Config) (g : U32) (e4 : List Cidr4) (e6 : Addresse
         (hostOf { c with gateway4 := g } e4 e6 g4 g6) st ↔
       Keeps { c with gateway4 := g } e4 r := by
   have local_ : ∀ a : U32, (hostOf { c with gateway4 := g } e4 e6 g4 g6).local4 (natBytes 4 a.val) =
-      (hostOf { c with gateway4 := g } e4 ⟨[], []⟩ [] []).local4 (natBytes 4 a.val) := fun a => by
+      (hostOf { c with gateway4 := g } e4 ⟨[], [], []⟩ [] []).local4 (natBytes 4 a.val) := fun a => by
     rw [hostOf_local4, hostOf_local4]
   have net : (hostOf { c with gateway4 := g } e4 e6 g4 g6).onNet4 (natBytes 4 r.gateway.val) =
-      (hostOf { c with gateway4 := g } e4 ⟨[], []⟩ [] []).onNet4 (natBytes 4 r.gateway.val) := by
+      (hostOf { c with gateway4 := g } e4 ⟨[], [], []⟩ [] []).onNet4 (natBytes 4 r.gateway.val) := by
     rw [IpLayerV4.hostOf_onNet4, IpLayerV4.hostOf_onNet4]
   have remote : direct (hostOf { c with gateway4 := g } e4 e6 g4 g6) false (natBytes 4 r.source.val)
       (natBytes 4 r.destination.val) =
-      direct4 (hostOf { c with gateway4 := g } e4 ⟨[], []⟩ [] []) (natBytes 4 r.source.val)
+      direct4 (hostOf { c with gateway4 := g } e4 ⟨[], [], []⟩ [] []) (natBytes 4 r.source.val)
         (natBytes 4 r.destination.val) := by
     simp only [direct]; exact direct4_indep _ e4 e6 g4 g6 _ _
   have hop : ∀ hop : List UInt8,
@@ -88,7 +88,7 @@ theorem own_keeps_iff {c : Config} (g : U32) {e4 : List Cidr4} {e6 : Addresses6}
     {rs rd rg router : U32} (configured : c.gateway4 ≠ 0#u32) (gatewayOk : bcastHop4 e4 c.gateway4 = false)
     (redirOk : bcastHop4 e4 rg = false) (stands : RedirStands c e4 e6 g4 g6 rg router rs rd) (rt : U8) :
     Keeps { c with gateway4 := g } e4 { source := rs, destination := rd, tos := rt, gateway := rg, router } ↔
-      (hostOf c e4 ⟨[], []⟩ [] []).local4 (natBytes 4 rs.val) = true ∧ g = c.gateway4 := by
+      (hostOf c e4 ⟨[], [], []⟩ [] []).local4 (natBytes 4 rs.val) = true ∧ g = c.gateway4 := by
   constructor
   · exact fun ⟨held, _, _, _, gives, _⟩ =>
       ⟨held, (staticOrDefault4_none_eq_some.mp gives).2.2.symm.trans stands.router⟩

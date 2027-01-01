@@ -23,7 +23,7 @@ theorem Apply6StaticTruncPost.recheck_view
     {c₀ : Config} {st : IpEvolvedState} (any : s.host.config.any_ip = st.anyIp)
     (routes : r6 = st.tried6) (stored : s.host.now.val = st.q.aged) (clock : U64) :
     (ipAdmissionView s'.host).recheck .V6 clock =
-      (st.reconfigView c₀ ⟨installedAssigned6 s six, configuredCidrs six⟩ (gatewayOf six)).recheck .V6 clock := by
+      (st.reconfigView c₀ ⟨installedAssigned6 s six, configuredCidrs six, duplicateCidrs six⟩ (gatewayOf six)).recheck .V6 clock := by
   obtain ⟨addresses, read, _, _, held⟩ := post.addresses
   have same : addresses = s'.host.v6.to_slice := Result.ok_injective read.symm
   subst same
@@ -37,7 +37,10 @@ theorem Apply6StaticTruncPost.recheck_view
   · show s'.host.config.gateway6 = gatewayOf six
     rw [config]
   · rw [Array.val_to_slice] at held
-    exact congrArg₂ Addresses6.mk held (congrArg (configuredCidrs ·.host.six) post.shape)
+    show (⟨_, _, _⟩ : Addresses6) = ⟨_, _, _⟩
+    simp only [Addresses6.mk.injEq]
+    exact ⟨held, congrArg (configuredCidrs ·.host.six) post.shape,
+      congrArg (duplicateCidrs ·.host.six) post.shape⟩
   · exact table.trans routes
   · refine UScalar.eq_of_val_eq ?_
     show s'.host.now.val = (BitVec.ofNat 64 st.q.aged).toNat

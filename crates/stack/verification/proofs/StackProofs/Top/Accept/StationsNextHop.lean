@@ -178,7 +178,7 @@ def GoesDirect (held : List (Nat × Nat)) (src dst : Nat) : Prop :=
 
 /-- IP sends the packets straight to their destination that need no router. -/
 theorem direct_iff {c : Config} {e4 : List Cidr4} (sizes : ∀ e ∈ e4, e.«prefix».val ≤ 32) (src dst : U32) :
-    direct4 (hostOf c e4 ⟨[], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ↔
+    direct4 (hostOf c e4 ⟨[], [], []⟩ [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = true ↔
       GoesDirect (netsOf e4) src.val dst.val := by
   rw [direct4_iff c sizes, GoesDirect, toAll_iff]
   simp only [Straight, Shares, widthOf, List.mem_map, exists_exists_and_eq_and, Bool.false_eq_true, ↓reduceIte]

@@ -32,7 +32,7 @@ theorem ip_built_rel
     (hgw : H.gateway4₀ = RfcFormIpReading.ipGateway4 config.gateway4)
     (hlb : H.loopback₀ = config.loopback) (hto : H.timeout4₀ = config.reassembly_timeout_ms.val)
     (hslots : H.slots₀ = s₀.reasm.count.val) :
-    IpRelCore mem H config addrs4.val ⟨addrs6.val, addrs6.val⟩ g4' g6' ct s₀ [] [] := by
+    IpRelCore mem H config addrs4.val ⟨addrs6.val, addrs6.val, []⟩ g4' g6' ct s₀ [] [] := by
   have hinv0 := hb.inv
   have hinv6_0 := hb.v6_inv
   have hnow0 := hb.now_zero

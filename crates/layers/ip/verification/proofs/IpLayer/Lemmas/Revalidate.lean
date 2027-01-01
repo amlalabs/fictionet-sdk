@@ -100,7 +100,7 @@ theorem revalidate_frame6_reads
     (addressRead : mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok addresses)
     (addressFits : host.v6_len.val ≤ addresses.length) (noStatic : host.routes6_len = 0#usize) (now : U64) :
     NativeOwedCheckReads mem .V6 now (revalidate_frame6 host.config.gateway6
-      ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six⟩) host :=
+      ⟨addresses.val.take host.v6_len.val, configuredCidrs host.six, duplicateCidrs host.six⟩) host :=
   recheck6_reads
     (fun source => by
       obtain ⟨held, run, rfl⟩ := ok_of_spec (holds6_spec mem host addresses addressRead addressFits source)
