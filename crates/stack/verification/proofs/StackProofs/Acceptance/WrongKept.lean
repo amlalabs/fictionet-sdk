@@ -52,9 +52,10 @@ theorem OneAddress.takes_none {st : IpEvolvedState} (one : OneAddress st) (at_ :
     false := by
   rw [IpEvolvedState.takes4, IpEvolvedState.tried4, one.routes, triedOrder_nil, selectRoute4_nil, Option.any_none, Bool.and_false]
 
-/-- So 10.0.0.9 is no address of the host, and a datagram to it leaves the host. -/
+/-- So 10.0.0.1 is the host's only IPv4 address, and a packet to any other leaves the host. -/
 theorem OneAddress.away {st : IpEvolvedState} (one : OneAddress st) (run : ControlRun s.ip (ipStart s) r.ipLog st) {bareIp : Prop}
-    {now : Nat} : ¬ st.Keeps s.ip bareIp now [10, 0, 0, 9] := by
+    {now : Nat} {to_ : List UInt8} (four : to_.length = 4) (other : to_ ≠ natBytes 4 (0x0A000001#u32).val) :
+    ¬ st.Keeps s.ip bareIp now to_ := by
   rintro ⟨-, own | own | ⟨_, -, ⟨_, -, takes, -⟩ | ⟨_, is, -⟩⟩⟩
   · obtain ⟨_, inside, is⟩ := List.any_eq_true.mp own
     obtain ⟨_, there, rfl⟩ := List.mem_map.mp inside
