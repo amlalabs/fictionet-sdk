@@ -10,7 +10,7 @@ use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpError, UdpOptions};
-use fictionet_net::{Net, OwnedNet};
+use fictionet_net::{Net, OwnedNet, PollResult};
 
 use super::no_neighbour_place_free::{frames, put};
 use super::pair::{ipv4, ones};
@@ -83,19 +83,17 @@ fn told_and_sent(silent: Address, tcp: bool, drive: Drive) -> (Told, Vec<(u64, V
     let mut errors = Vec::new();
     let mut sent = Vec::new();
     for ms in (5000..30_000).step_by(100) {
-        match drive {
-            Drive::Poll => {
-                net.poll(at(ms), &mut port);
-            }
+        let answer = match drive {
+            Drive::Poll => net.poll(at(ms), &mut port),
             Drive::NoFrameThenPoll => {
                 let _ = net.poll_ingress_single(at(ms), &mut super::NoFrames);
-                net.poll(at(ms), &mut port);
+                net.poll(at(ms), &mut port)
             }
             Drive::NoFrameThenEgress => {
                 let _ = net.poll_ingress_single(at(ms), &mut super::NoFrames);
-                net.poll_egress(at(ms), &mut port);
+                net.poll_egress(at(ms), &mut port)
             }
-        }
+        };
         sent.extend(frames(&mut wire).into_iter().map(|frame| (ms, frame)));
         let error = match &stream {
             Some(stream) => net
@@ -109,6 +107,10 @@ fn told_and_sent(silent: Address, tcp: bool, drive: Drive) -> (Told, Vec<(u64, V
                 .unwrap()
                 .map(|e| format!("{e:?}")),
         };
+        assert!(
+            error.is_none() || answer == PollResult::SocketStateChanged,
+            "the poll that hands an error up says that a socket changed"
+        );
         errors.extend(error.map(|e| (ms, e)));
     }
     (errors, sent)
