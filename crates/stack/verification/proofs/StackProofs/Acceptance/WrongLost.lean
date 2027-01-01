@@ -22,32 +22,34 @@ def silentSteps : List Move := [.opens 1, .goes 1 1000 0 2]
 /-- Then the timer ran out, and the SYN did not go again. -/
 def expiredSteps : List Move := silentSteps ++ [.expired 1001]
 
+/-- TCP's rules allow both logs: each can stand in a record (`Stands.now`). -/
+theorem silent_stands : Stands silentSteps := by stands
+theorem expired_stands : Stands expiredSteps := by stands
+
 def lostSyn : Tx := goesTx 1 1000 0 2 [] false 65535
 
 theorem lost_waits : WaitsForTimer agreed (logOf silentSteps) lostSyn sendMore1 1001 :=
-  ⟨[], [], rfl, by decide, by simp, by decide +kernel⟩
+  ⟨(logOf silentSteps).take 1, [], rfl, by decide, by simp, by decide +kernel⟩
 
 /-- **A host with no expiry on record is refused** from a millisecond after the timer was due. -/
 theorem lost_silent_refuted (now : Nat) (late : 1002 ≤ now) (x : Tx) (more : SendMore) :
     ¬ WaitsForTimer agreed (logOf silentSteps) x more now := by
   rintro ⟨before, after, is, -, -, soon⟩
-  have mem : Entry.sent x more ∈ before ++ .sent x more :: after := by simp
-  rw [← is] at mem
-  obtain ⟨rfl, rfl⟩ := Entry.sent.inj (List.mem_singleton.mp mem)
-  have due : (openSyn.t : Rat) + wholeRto tcpEndpointConfig.rto agreed [.sent openSyn sMore] + 1 = 1002 := by decide +kernel
+  have mem : Entry.sent x more ∈ logOf silentSteps := by rw [is]; simp
+  obtain ⟨rfl, rfl⟩ : x = lostSyn ∧ more = sendMore1 := by simpa [logOf, silentSteps, Move.entry, lostSyn] using mem
+  have due : (lostSyn.t : Rat) + wholeRto tcpEndpointConfig.rto agreed (logOf silentSteps) + 1 = 1002 := by decide +kernel
   rw [due] at soon
   exact absurd late (Nat.not_le.mpr (by exact_mod_cast soon))
 
 /-- **A host whose timer ran out, and that did not send the SYN again, is refused** at any time. -/
 theorem expired_refuted (now : Nat) (x : Tx) (more : SendMore) : ¬ WaitsForTimer agreed (logOf expiredSteps) x more now := by
   rintro ⟨before, after, is, -, none_, -⟩
-  cases before with
-  | nil => obtain ⟨-, rfl⟩ := List.cons.inj is; exact none_ 1001 (List.mem_singleton_self _)
-  | cons _ rest =>
-    have rest_ := (List.cons.inj is).2
-    cases rest with
-    | nil => cases (List.cons.inj rest_).1
-    | cons _ _ => simpa using (List.cons.inj rest_).2
+  have at_ : (logOf expiredSteps)[before.length]? = some (.sent x more) := by rw [is]; simp
+  have rest : after = (logOf expiredSteps).drop (before.length + 1) := by rw [is]; simp
+  have short : before.length < 3 := (List.getElem?_eq_some_iff.mp at_).1
+  refine none_ 1001 (rest ▸ ?_)
+  interval_cases before.length <;> cases at_
+  exact List.mem_singleton_self _
 
 end StackAccept
 

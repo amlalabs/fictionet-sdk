@@ -32,23 +32,30 @@ def probeSteps : List Move :=
 /-- Then the timer expires once more, and the connection stays open. -/
 def againSteps : List Move := probeSteps ++ [.probeDue 125020]
 
+/-- TCP's rules allow both logs: each can stand in a record (`Stands.now`). With one more expiry the rule for R2 refuses the
+record itself. -/
+theorem probePutOff_stands : Stands probeSteps := by stands
+theorem expiresAgain_stands : Stands againSteps := by stands
+
 def probePutOff : TcpEntries := logOf probeSteps
 def expiresAgain : TcpEntries := logOf againSteps
 
-theorem probe_r2_is : (windowThresholds tcpEndpointConfig probePutOff).2 = some (.timeoutsAndElapsed 4 123500) := by decide +kernel
+theorem probe_r2_is : (windowThresholds tcpEndpointConfig probePutOff).2 = some (.timeoutsAndElapsed 4 123500) := by
+  decide +kernel
 
 /-- **From R2 until the next expiry is due the probe is not late.** -/
 theorem probe_after_r2 (now : Nat) (over : 124520 ≤ now) (soon : now < 125022) : ProbeStoppedByR2 agreed probePutOff now := by
-  refine ⟨by decide +kernel, ⟨_, probe_r2_is, ?_⟩, 20, 124020, .inl rfl, ?_, ?_⟩
+  refine ⟨by decide +kernel, ⟨_, probe_r2_is, ?_⟩, 31, 124020, .inl rfl, ?_, ?_⟩
   · have count : 4 ≤ (windowProbes agreed probePutOff).2.1 := by decide +kernel
     have since : (windowProbes agreed probePutOff).2.2 = some 1020 := by decide +kernel
     simp only [windowProbesReached, since, Option.any_some, Bool.and_eq_true, decide_eq_true_eq]
     omega
-  · have r2_was : (windowThresholds tcpEndpointConfig (probePutOff.take 20)).2 = some (.timeoutsAndElapsed 4 123500) := by decide +kernel
+  · have r2_was : (windowThresholds tcpEndpointConfig (probePutOff.take 31)).2 = some (.timeoutsAndElapsed 4 123500) := by
+      decide +kernel
     intro r2 chosen
     obtain rfl := Option.some.inj (r2_was.symm.trans chosen)
     decide +kernel
-  · have rto : wholeRto tcpEndpointConfig.rto agreed (probePutOff.take (reactionEnd probePutOff 20)) = 1000 := by decide +kernel
+  · have rto : wholeRto tcpEndpointConfig.rto agreed (probePutOff.take (reactionEnd probePutOff 31)) = 1000 := by decide +kernel
     rw [rto]
     exact (show (now : Rat) < 125022 by exact_mod_cast soon).trans_le (by norm_num)
 
@@ -82,19 +89,16 @@ theorem probe_late {log : TcpEntries} (is : c.agreed = agreed) (now : Nat) (over
     (may : ¬ ProbeStoppedByR2 agreed log now) : TcpLate seen c log now := by
   obtain ⟨e, at_, time⟩ := from_
   have due : (124022 : Rat) ≤ now := by exact_mod_cast over
-  refine .probe 20 ⟨5, by omega, fun j low high => by rw [is]; exact stood j high low, e, at_, time.le, by decide⟩
-    ?_ ?_ (by rwa [is]) ?_ <;> rw [is]
+  refine .probe 20 ⟨8, by omega, fun j low high => by rw [is]; exact stood j high low, e, at_, time.le, by decide⟩
+    ?_ ?_ (by rwa [is]) (not_held plain) <;> rw [is]
   · rw [times.1]; push_cast; linarith
   · rw [times.2]; linarith
-  · rintro ⟨i, x, m, came, ⟨⟨-, ece, -⟩, -⟩, -⟩
-    rw [plain _ (List.mem_of_getElem? came) x m rfl] at ece
-    cases ece
 
 /-- **A host that waits for R2 with a probe that may go is refused.** -/
 theorem waitsForProbeR2_refuted (is : c.agreed = agreed) (now : Nat) (due : 124022 ≤ now) (soon : now < 124520) :
     TcpLate seen c probePutOff now := by
-  refine probe_late seen c is now due (by decide) ⟨_, rfl, rfl⟩ (by unfold Waits; decide +kernel) (by decide +kernel) ?_ ?_
-  · exact noEcho (by decide +kernel)
+  refine probe_late seen c is now due (by decide) ⟨_, rfl, rfl⟩ (by unfold Waits; decide +kernel) (by decide +kernel)
+    (by decide +kernel) ?_
   · rintro ⟨-, ⟨r2, chosen, hit⟩, -⟩
     obtain rfl := Option.some.inj (probe_r2_is.symm.trans chosen)
     have since : (windowProbes agreed probePutOff).2.2 = some 1020 := by decide +kernel
@@ -104,11 +108,11 @@ theorem waitsForProbeR2_refuted (is : c.agreed = agreed) (now : Nat) (due : 1240
 /-- **A host whose probes' timer does not expire again is refused** from the time that expiry was due. -/
 theorem neverExpires_refuted (is : c.agreed = agreed) (now : Nat) (over : 125022 ≤ now) : TcpLate seen c probePutOff now :=
   probe_late seen c is now (by omega) (by decide) ⟨_, rfl, rfl⟩ (by unfold Waits; decide +kernel) (by decide +kernel)
-    (noEcho (by decide +kernel)) (not_stopped_by_r2 over (by decide +kernel))
+    (by decide +kernel) (not_stopped_by_r2 over (by decide +kernel))
 
 /-- **A host whose probes' timer expires again, and that does not close, is refused** from then on. -/
 theorem outlivesProbeR2_refuted (is : c.agreed = agreed) (now : Nat) (over : 125022 ≤ now) : TcpLate seen c expiresAgain now :=
   probe_late seen c is now (by omega) (by decide) ⟨_, rfl, rfl⟩ (by unfold Waits; decide +kernel) (by decide +kernel)
-    (noEcho (by decide +kernel)) (not_stopped_by_r2 over (by decide +kernel))
+    (by decide +kernel) (not_stopped_by_r2 over (by decide +kernel))
 
 end StackAccept

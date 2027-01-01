@@ -20,12 +20,15 @@ def backedOffSteps : List Move :=
   [.opens 1, .goes 1 1000 0 2, .expired 1001, .goes 1001 1000 0 2, .expired 3001, .putOff 3001 1000 false, .expired 7001,
     .putOff 7001 1000 false, .reported 9000, .advice 9000, .goes 9000 1000 0 2]
 
+/-- TCP's rules allow the log: it can stand in a record (`Stands.now`). -/
+theorem backedOff_stands : Stands backedOffSteps := by stands
+
 def backedOff : TcpEntries := logOf backedOffSteps
 def lastSyn : Tx := goesTx 9000 1000 0 2 [] false 65535
 
 /-- Eight seconds after the last SYN the host may still wait. -/
 theorem backedOff_waits : WaitsForTimer agreed backedOff lastSyn sendMore1 17000 :=
-  ⟨backedOff.take 7, [], rfl, by decide, by simp, by decide +kernel⟩
+  ⟨backedOff.take 10, [], rfl, by decide, by simp, by decide +kernel⟩
 
 /-- **A host that stays silent longer is refused.** -/
 theorem backedOff_refuted (now : Nat) (late : 17001 ≤ now) (x : Tx) (more : SendMore) :
@@ -33,21 +36,16 @@ theorem backedOff_refuted (now : Nat) (late : 17001 ≤ now) (x : Tx) (more : Se
   rintro ⟨before, after, is, -, none_, soon⟩
   have at_ : backedOff[before.length]? = some (.sent x more) := by rw [is]; simp
   have rest : after = backedOff.drop (before.length + 1) := by rw [is]; simp
-  have short : before.length < 8 := (List.getElem?_eq_some_iff.mp at_).1
-  have last : before.length = 7 := by
+  have last : before.length = 10 := by
     by_contra other
-    have expires : ∀ i < 7, ∃ t, .timerExpired t ∈ backedOff.drop (i + 1) ∨ backedOff[i]? = some (.timerExpired t) ∨
-        ∃ y, backedOff[i]? = some (.lowerDeferred t y false) := by
-      intro i lt; interval_cases i <;> simp [backedOff]
-    obtain ⟨t, mem | no | ⟨_, no⟩⟩ := expires before.length (by omega)
-    · exact none_ t (rest ▸ mem)
-    · rw [no] at at_; cases at_
-    · rw [no] at at_; cases at_
+    have short : before.length < 11 := (List.getElem?_eq_some_iff.mp at_).1
+    refine none_ 7001 (rest ▸ ?_)
+    interval_cases before.length <;> cases at_ <;>
+      first | exact absurd rfl other | simp [backedOff, backedOffSteps, logOf, Move.entry]
   rw [last] at at_
   obtain ⟨rfl, -⟩ := Entry.sent.inj (Option.some.inj at_)
-  have due : ((mkTx 9000 1000 0 fSyn).t : Rat) + wholeRto tcpEndpointConfig.rto agreed backedOff + 1 = 17001 := by decide +kernel
-  rw [due] at soon
-  exact absurd late (Nat.not_le.mpr (by exact_mod_cast soon))
+  have due : (lastSyn.t : Rat) + wholeRto tcpEndpointConfig.rto agreed backedOff + 1 = 17001 := by decide +kernel
+  exact absurd late (Nat.not_le.mpr (by exact_mod_cast soon.trans_eq due))
 
 end StackAccept
 
