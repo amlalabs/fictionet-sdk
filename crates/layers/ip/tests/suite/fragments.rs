@@ -2620,6 +2620,31 @@ fn time_exceeded_takes_the_place_of_an_unsendable_reply() {
     assert_eq!(seen, [vec![(4, 31)], vec![(6, 31)], vec![(6, 31)]]);
 }
 
+/// IP's clock does not go back: a reassembly ended at an earlier time than
+/// IP has seen owes its Time Exceeded at IP's clock, where the rate of
+/// errors leaves place for it.
+#[test]
+fn an_earlier_time_does_not_hold_back_a_time_exceeded() {
+    let refuse = |l: &mut Layer4, now: u64, input| {
+        let Arrival::Up(up) = l.arrive(now, input) else {
+            panic!("up");
+        };
+        l.refused(now, PairRefusal::Neither(up));
+    };
+    let mut l = ip();
+    let first = frag6(31, 0, true, 17, &[0; 16]);
+    assert!(done(l.arrive(10, v6in(&first))));
+    let packet = v6(17, YOU6, ME6, &[0; 8]);
+    for _ in 0..BURST {
+        refuse(&mut l, 60_005, v6in(&packet));
+        assert_eq!(drain(&mut l, 60_005).len(), 1);
+    }
+    let datagram = frag4(17, 1, 0, false, 0, &[0; 8]);
+    refuse(&mut l, 60_100, v4in(&datagram));
+    l.expire(60_010);
+    assert_eq!(exceeded(&mut l, 60_100), [(6, 31)]);
+}
+
 #[test]
 fn parameter_problem_takes_the_place_of_an_unsendable_reply() {
     // Destination Options with an unknown option requiring an ICMP error.
