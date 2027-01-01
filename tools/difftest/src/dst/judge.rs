@@ -1768,7 +1768,7 @@ fn fragment_zero_delivered(s: &Scenario, out: &Outcome, i: usize, v6: bool) -> b
 }
 
 /// How long a reassembly is kept (RFC 1122 3.3.2, RFC 8200 4.5: 60 s).
-const REASSEMBLY_US: i64 = 60_000_000;
+pub(super) const REASSEMBLY_US: i64 = 60_000_000;
 
 /// A reassembly buffer of `may_be_evicted`'s model.
 struct Buffer {

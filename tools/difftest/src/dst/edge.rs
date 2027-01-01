@@ -141,6 +141,9 @@ pub struct Edge {
     own_ids: Vec<u32>,
     /// The network's own among them, not kept from a datagram.
     made_ids: Vec<u32>,
+    /// The IPv4 numbers of segments cut up with an overlap, and when last:
+    /// pieces of them may still wait at the host.
+    left_ids: Vec<(u32, i64)>,
 }
 
 const fn index(d: Direction) -> usize {
@@ -459,6 +462,7 @@ impl Edge {
             next_id: 0xc000,
             own_ids: Vec::new(),
             made_ids: Vec::new(),
+            left_ids: Vec::new(),
         }
     }
 
@@ -845,6 +849,16 @@ impl Edge {
             }
             self.next_id
         };
+        // A number its sender gives two datagrams that may be cut up within
+        // the time pieces wait ("Sources emitting non-atomic datagrams MUST
+        // NOT repeat IPv4 ID values within one MDL", RFC 6864 4.3): pieces
+        // of the one before make this one overlap too. 300204119449
+        // (ours>lwip): lwIP gives each TCP packet of 576 octets or less 0.
+        let shared = keeps
+            && self
+                .left_ids
+                .iter()
+                .any(|(x, at)| *x == id && now < at + super::judge::REASSEMBLY_US);
         let packets: Vec<Vec<u8>> = match (how.carry, v6) {
             (Carry::HopByHop(n), true) => {
                 let h = options_header(6, n, false);
@@ -972,12 +986,22 @@ impl Edge {
         }
         if !v6 {
             self.own_ids.push(id);
+            if packets.len() > 1 && (shared || matches!(how.carry, Carry::Overlap(..))) {
+                self.left_ids.retain(|(x, _)| *x != id);
+                self.left_ids.push((id, now));
+            }
             if !keeps {
                 self.made_ids.push(id);
             }
         }
         self.next_id = self.next_id.wrapping_add(1);
         let c = &mut self.conns[k];
+        if shared && packets.len() > 1 && !matches!(how.carry, Carry::Overlap(..)) {
+            let seq = u32::from_be_bytes([tcp[4], tcp[5], tcp[6], tcp[7]]);
+            let first = seq.wrapping_add(u32::from(tcp[13] & flag::SYN != 0));
+            let data_end = first.wrapping_add(tcp.len().saturating_sub(doff) as u32);
+            c.log.overlap4.push((now, first, data_end));
+        }
         c.log.carried.0 += 1;
         c.log.carried.1 += packets.len() as u32;
         packets.iter().map(|q| wrap(q)).collect()
@@ -1479,6 +1503,54 @@ mod tests {
                 assert_eq!(log.overlap4, vec![(5, 7, 7 + 1200)]);
             }
         }
+    }
+
+    #[test]
+    fn a_number_given_twice_joins_the_pieces_left_of_the_one_before() {
+        // 300204119449 (ours>lwip).
+        let run = |overlap: bool, id: u16, at: i64| {
+            let frame = |seq: u32, id: u16| {
+                let seg = frames::Seg {
+                    sport: 2,
+                    dport: 1,
+                    seq,
+                    flags: flag::ACK,
+                    payload: vec![1; 400],
+                    ..frames::Seg::default()
+                };
+                let (src, dst) = ("10.0.0.2".parse().unwrap(), "10.0.0.1".parse().unwrap());
+                let tcp = frames::tcp(src, dst, &seg);
+                let ip4 = frames::Ip4 {
+                    id,
+                    ..frames::Ip4::default()
+                };
+                let mut packet = frames::ip_packet(src, dst, 6, &tcp, ip4);
+                packet[6] &= !0x40;
+                frames::ethernet([2; 6], [1; 6], &packet)
+            };
+            let mut edge = r13_edge(|x| {
+                x.carry = Some(Carried {
+                    carry: if overlap {
+                        Carry::Overlap(72, true)
+                    } else {
+                        Carry::Fragments(72, false)
+                    },
+                    every: 1,
+                });
+            });
+            assert!(edge.carry_in(5, frame(7, 0)).len() > 1);
+            edge.conns[0].carry = Some(Carried {
+                carry: Carry::Fragments(16, true),
+                every: 1,
+            });
+            assert!(edge.carry_in(at, frame(407, id)).len() > 1);
+            edge.logs()[0].overlap4.contains(&(at, 407, 807))
+        };
+        assert!(run(true, 0, 9));
+        assert!(!run(true, 1, 9), "control: a number of its own");
+        assert!(!run(false, 0, 9), "control: the one before was whole");
+        let late = 6 + super::super::judge::REASSEMBLY_US;
+        assert!(!run(true, 0, late), "control: its pieces are gone");
     }
 
     #[test]
