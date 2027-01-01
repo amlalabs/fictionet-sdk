@@ -7,6 +7,7 @@ import ProtoDnsWork.DataOctet
 import ProtoDnsWork.Emit
 import ProtoDnsWork.Expand
 import ProtoDnsWork.FieldEnd
+import ProtoDnsWork.Framing
 import ProtoDnsWork.Gives
 import ProtoDnsWork.Loops
 import ProtoDnsWork.NameOctet
