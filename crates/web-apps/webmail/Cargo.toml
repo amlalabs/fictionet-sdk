@@ -1,0 +1,26 @@
+[package]
+name = "fictionet-web-app-webmail"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "One mailbox for the web, SMTP, IMAP and POP3"
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-interface-http = { path = "../../interfaces/http" }
+fictionet-web-app-common = { path = "../common" }
+fictionet-engine-imap = { path = "../../engines/imap" }
+fictionet-engine-pop3 = { path = "../../engines/pop3" }
+fictionet-engine-smtp = { path = "../../engines/smtp" }
+fictionet-proto-message = { path = "../../protocols/message" }
+time = { version = "0.3", default-features = false }
+
+[dev-dependencies]
+fictionet-core = { path = "../../base/core" }
+fictionet-interface-byte-stream = { path = "../../interfaces/byte-stream" }
+fictionet-web = { path = "../../web" }
+fictionet-net = { path = "../../net" }

@@ -1864,6 +1864,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-web-app-webmail"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-engine-imap",
+ "fictionet-engine-pop3",
+ "fictionet-engine-smtp",
+ "fictionet-interface-byte-stream",
+ "fictionet-interface-http",
+ "fictionet-net",
+ "fictionet-proto-message",
+ "fictionet-web",
+ "fictionet-web-app-common",
+ "time",
+]
+
+[[package]]
 name = "fictionet-wire"
 version = "0.1.0"
 dependencies = [

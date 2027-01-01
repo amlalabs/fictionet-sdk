@@ -1,0 +1,295 @@
+//! The same site can be used outside a browser. No clock or network is needed.
+use fictionet_core::{Address, Endpoint};
+use fictionet_interface_http::{Bytes, Field, Origin, Reply, Request, Scheme, Site, Visit};
+use fictionet_web_app_webmail::{Attachment, Compose, Error, Filter, Folder, Webmail};
+
+const ANN: &str = "ann@example.test";
+const BOB: &str = "bob@example.test";
+const NOTE: &[u8] = b"From: sender@example.test\r\nSubject: <New> mail\r\n\r\nhello <world>\r\n";
+
+fn pair() -> Webmail {
+    let mut site = Webmail::default();
+    site.add_account(ANN, "test account").unwrap();
+    site.add_account(BOB, "sample").unwrap();
+    site
+}
+fn visit(n: u8) -> Visit<'static> {
+    Visit {
+        user: None,
+        unix_seconds: 1_700_000_000 + i64::from(n),
+        random: std::array::from_fn(|i| i as u8 + n),
+    }
+}
+const fn head<'a>(path: &'a str, method: &'a str, fields: &'a [Field]) -> Request<'a> {
+    Request {
+        origin: Origin {
+            scheme: Scheme::Https,
+            host: "mail.test",
+            port: 443,
+        },
+        peer: Endpoint::new(Address::V4([192, 0, 2, 1]), 50_000),
+        path_and_query: path,
+        method,
+        fields,
+        length: None,
+    }
+}
+fn ask(site: &mut Webmail, r: Request<'_>, bytes: &[u8], v: Visit<'_>) -> Reply<Bytes> {
+    let mut upload = site.begin(r).unwrap();
+    for chunk in bytes.chunks(3) {
+        assert_eq!(site.receive(&mut upload, chunk).unwrap(), chunk.len());
+    }
+    site.finish(r, upload, &[], v)
+}
+fn login(site: &mut Webmail) -> Vec<Field> {
+    let mut fields = vec![(
+        "Content-Type".into(),
+        b"application/x-www-form-urlencoded".to_vec(),
+    )];
+    let r = ask(
+        site,
+        head("/login", "POST", &fields),
+        b"address=ann%40example.test&password=test+account",
+        visit(1),
+    );
+    assert_eq!(r.status, 303);
+    let raw =
+        std::str::from_utf8(&r.fields.iter().find(|(k, _)| k == "Set-Cookie").unwrap().1).unwrap();
+    assert!(raw.contains("; Secure"));
+    fields.push(("Cookie".into(), raw.split(';').next().unwrap().into()));
+    fields
+}
+
+#[test]
+fn one_forward_only_and_copying_before_removal_keeps_the_original() {
+    let mut site = pair();
+    for (from, to) in [(ANN, BOB), (BOB, ANN)] {
+        site.add_filter(
+            from,
+            Filter {
+                contains: "NEW".into(),
+                folder: Folder::Archive,
+                forward: Some(to.into()),
+            },
+        )
+        .unwrap();
+    }
+    let id = site.deliver(ANN, NOTE.into()).unwrap();
+    assert_eq!(site.inbox(ANN).count(), 0);
+    let letter = site
+        .search(ANN, Some(Folder::Archive), "sEnder")
+        .next()
+        .unwrap()
+        .clone();
+    let outgoing = site.give_mail().unwrap();
+    assert_eq!(outgoing.recipients[0].to, BOB);
+    assert!(outgoing.bytes.ends_with(NOTE));
+    site.deliver(BOB, outgoing.bytes).unwrap();
+    assert_eq!(site.search(BOB, None, "new").count(), 1);
+    assert!(site.give_mail().is_none());
+    let other = site.clone();
+    site.file(ANN, id, Folder::Trash).unwrap();
+    assert_eq!(site.letter(ANN, id).unwrap().folder, Folder::Trash);
+    assert_eq!(other.letter(ANN, id), Some(&letter));
+    drop(site);
+    assert_eq!(letter.raw.as_ref(), NOTE);
+}
+
+#[test]
+fn a_download_is_binary_and_needs_a_live_login() {
+    let mut site = pair();
+    let content = vec![0, 255, 0, 13, 10, 128];
+    site.send(
+        BOB,
+        Compose {
+            to: ANN.into(),
+            subject: "Report".into(),
+            text: "<report>".into(),
+            attachment: Some(Attachment {
+                name: "report.bin".into(),
+                bytes: content.clone(),
+            }),
+            ..Compose::default()
+        },
+        visit(5),
+    )
+    .unwrap();
+    let message = site.give_mail().unwrap();
+    let id = site.deliver(ANN, message.bytes).unwrap();
+    let fields = login(&mut site);
+    let show = head("/message/1", "GET", &fields);
+    let page = ask(&mut site, show, &[], visit(6));
+    let html = std::str::from_utf8(page.body.bytes()).unwrap();
+    assert!(html.contains("&lt;report&gt;"));
+    assert!(html.contains("report.bin"));
+    let url = format!("/attachment/{id}/1");
+    let download = ask(&mut site, head(&url, "GET", &fields), &[], visit(7));
+    assert_eq!(download.body.bytes(), content);
+    assert_eq!(
+        ask(&mut site, head(&url, "GET", &[]), &[], visit(7)).status,
+        303
+    );
+    let mut later = visit(9);
+    later.unix_seconds += 86_400;
+    assert_eq!(ask(&mut site, show, &[], later).status, 303);
+}
+
+#[test]
+fn an_interrupted_or_unauthorized_submission_queues_nothing() {
+    let mut site = pair();
+    let fields = login(&mut site);
+    let send = head("/send", "POST", &fields);
+    let mut upload = site.begin(send).unwrap();
+    let body = b"to=bob%40example.test&subject=sample&text=body";
+    site.receive(&mut upload, body).unwrap();
+    drop(upload);
+    assert_eq!(ask(&mut site, send, body, visit(2)).status, 403);
+    assert_eq!(site.search(ANN, None, "").count(), 0);
+    assert!(site.give_mail().is_none());
+    let reply = site
+        .begin(Request {
+            length: Some(u64::MAX),
+            ..send
+        })
+        .unwrap_err();
+    assert_eq!(reply.status, 413);
+}
+
+#[test]
+fn an_invalid_submission_cannot_leave_a_sent_copy() {
+    let mut site = pair();
+    let result = site.send(
+        ANN,
+        Compose {
+            to: BOB.into(),
+            subject: "bad\r\nfield".into(),
+            ..Compose::default()
+        },
+        visit(3),
+    );
+    assert_eq!(result, Err(Error::Message));
+    assert_eq!(site.search(ANN, None, "").count(), 0);
+    assert!(site.give_mail().is_none());
+}
+
+fn csrf(site: &mut Webmail, fields: &[Field]) -> String {
+    let page = ask(site, head("/compose", "GET", fields), &[], visit(2));
+    let html = std::str::from_utf8(page.body.bytes()).unwrap();
+    html.split_once("name=\"csrf\" value=\"")
+        .unwrap()
+        .1
+        .split_once('"')
+        .unwrap()
+        .0
+        .into()
+}
+
+#[test]
+fn multipart_submission_can_branch_before_the_last_part_and_then_diverge() {
+    let mut site = pair();
+    let mut fields = login(&mut site);
+    let key = csrf(&mut site, &fields);
+    fields[0].1 = b"multipart/form-data; boundary=slice".to_vec();
+    let mut content = Vec::new();
+    for (name, value) in [
+        ("to", BOB),
+        ("subject", "Pictures"),
+        ("text", "The garden"),
+        ("filename", "garden.bin"),
+        ("csrf", &key),
+    ] {
+        content.extend_from_slice(
+            format!(
+                "--slice\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+            )
+            .as_bytes(),
+        );
+    }
+    content.extend_from_slice(b"--slice\r\nContent-Disposition: form-data; name=\"file\"; filename=\"not-a-path.bin\"\r\nContent-Type: application/octet-stream\r\n\r\n\0\xff");
+    let request = head("/send", "POST", &fields);
+    let mut upload = site.begin(request).unwrap();
+    for part in content.chunks(7) {
+        assert_eq!(site.receive(&mut upload, part).unwrap(), part.len());
+    }
+    let mut copy = site.clone();
+    let mut copy_upload = upload.clone();
+    assert!(site.give_mail().is_none());
+    for (app, piece) in [(&mut site, &mut upload), (&mut copy, &mut copy_upload)] {
+        for part in b"xyz\r\n--slice--\r\n".chunks(2) {
+            assert_eq!(app.receive(piece, part).unwrap(), part.len());
+        }
+    }
+    assert_eq!(site.finish(request, upload, &[], visit(4)).status, 303);
+    assert!(copy.give_mail().is_none());
+    assert_eq!(copy.finish(request, copy_upload, &[], visit(4)).status, 303);
+    let outgoing = site.give_mail().unwrap();
+    assert_eq!(copy.give_mail().unwrap(), outgoing);
+    site.deliver(BOB, outgoing.bytes).unwrap();
+    assert_eq!(copy.inbox(BOB).count(), 0);
+    let read = ask(
+        &mut site,
+        head("/attachment/1/1", "GET", &fields),
+        &[],
+        visit(6),
+    );
+    assert_eq!(read.body.bytes(), b"\0\xffxyz");
+}
+
+#[test]
+fn a_browser_moves_spam_and_can_find_the_same_letter_afterward() {
+    let mut site = pair();
+    let fields = login(&mut site);
+    let csrf = csrf(&mut site, &fields);
+    let rule = format!("csrf={csrf}&folder=spam&contains=new");
+    assert_eq!(
+        ask(
+            &mut site,
+            head("/filter", "POST", &fields),
+            rule.as_bytes(),
+            visit(3)
+        )
+        .status,
+        303
+    );
+    let number = site.deliver(ANN, NOTE.into()).unwrap();
+    assert_eq!(site.letter(ANN, number).unwrap().folder, Folder::Spam);
+    assert_eq!(site.inbox(ANN).count(), 0);
+    let action = format!("csrf={csrf}&folder=archive&uid={number}");
+    assert_eq!(
+        ask(
+            &mut site,
+            head("/file", "POST", &fields),
+            action.as_bytes(),
+            visit(4)
+        )
+        .status,
+        303
+    );
+    let page = ask(
+        &mut site,
+        head("/archive?q=sender", "GET", &fields),
+        &[],
+        visit(5),
+    );
+    assert!(
+        std::str::from_utf8(page.body.bytes())
+            .unwrap()
+            .contains("&lt;New&gt; mail")
+    );
+    assert_eq!(site.search(ANN, None, "sender").count(), 1);
+    assert_eq!(site.search(BOB, None, "sender").count(), 0);
+    assert_eq!(
+        ask(
+            &mut site,
+            head("/logout", "POST", &fields),
+            action.as_bytes(),
+            visit(6)
+        )
+        .status,
+        303
+    );
+    assert_eq!(
+        ask(&mut site, head("/message/1", "GET", &fields), &[], visit(7)).status,
+        303
+    );
+}

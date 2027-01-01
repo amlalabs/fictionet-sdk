@@ -1,0 +1,17 @@
+body { background:#f4f5f0; color:#18332c; margin:0; font:1rem/1.55 system-ui,sans-serif }
+main { max-width:58rem; margin:auto; padding:1.5rem }
+header,nav,[role=search] { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1.5rem }
+header span,[role=search] input { flex:1 }
+strong { font:700 1.8rem Georgia,serif; letter-spacing:-.05em }
+a { color:#125844; text-underline-offset:.24em }
+nav a:first-child,button { color:white; background:#155345; padding:.6rem 1rem; border:0; border-radius:.45rem; text-decoration:none; cursor:pointer }
+input,textarea,select,button { font:inherit }
+input,textarea,select { background:white; padding:.55rem; border:1px solid #a8bab2; border-radius:.45rem; max-width:100%; box-sizing:border-box }
+label { display:grid; gap:.3rem; margin-bottom:1rem }
+.login,article { background:white; padding:1.6rem; border-radius:.75rem; margin:1rem 0 }
+.login { max-width:24rem; margin:8vh auto }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit }
+h1 { text-transform:capitalize }
+.row { display:grid; grid-template-columns:1fr 2fr; gap:1rem; padding:.85rem; text-decoration:none; border-bottom:1px solid #d3ded4; overflow-wrap:anywhere }
+.new { background:white; font-weight:600 }
+.row:hover { background:#e1ebdd }
