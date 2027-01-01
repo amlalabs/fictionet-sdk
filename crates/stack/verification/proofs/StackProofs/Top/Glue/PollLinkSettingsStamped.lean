@@ -1,6 +1,7 @@
 import LinkLayer.Top.Form.BareIp.Rel
 import LinkLayer.Top.Form.DisabledV6.Pull
 import LinkLayer.Top.Form.Ethernet.SettingsOnTime
+import LinkLayer.Top.Form.WakeBefore
 import StackProofs.Top.Glue.PollPublicOnClock
 
 /-! # The settings a call logs at Link are on the clock of the call, on any medium -/
@@ -46,9 +47,9 @@ theorem configuredLinkRel_latest {cfg : _root_.Link.Calls.Config} {mtu : U32} {s
     (linkConfigRfc cfg).latest l = s.now.val := by
   unfold configuredLinkRelForMedium at rel
   dsimp only at rel
-  split at rel <;> obtain ⟨⟨_, body⟩, _⟩ := rel
-  · exact linkConfigRuns_latest body.runs body.inv
-  · exact (linkConfigRuns_clock_eq_latest body.runs).symm.trans body.inv.shadow.clock_eq
+  split at rel
+  · exact (LinkClockRel.of_linkConfigRel rel.1).latest_eq
+  · exact (DisabledV6EthClockRel.of_configRel rel.1).latest_eq
 
 /-- On Ethernet a call is at the stack's clock: no event of Link's log is later. -/
 theorem PublicBase.ethernet_clock {p : PublicProfile} (base : PublicBase p) {link : p.link.State}

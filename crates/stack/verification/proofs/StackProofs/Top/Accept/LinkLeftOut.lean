@@ -1,4 +1,5 @@
 import LinkLayer.Top.Form.StartTick
+import LinkLayer.Top.Form.WakeBefore
 import StackProofs.Top.Accept.LinkDuties
 
 /-! # The link's record without the ticks of its start
@@ -49,10 +50,8 @@ theorem link_now_le (rel : configuredLinkLogRelForMedium c mtu medium ahead k l 
   split at rel
   · exact rel.1.now_le_latest
   · split at rel
-    · obtain ⟨⟨cs, body⟩, -⟩ := rel; exact (linkConfigRuns_latest body.runs body.inv).ge
-    · obtain ⟨⟨cs, body⟩, -⟩ := rel
-      rw [← linkConfigRuns_clock_eq_latest body.runs]
-      exact body.inv.shadow.clock_eq.ge
+    · exact (LinkClockRel.of_linkConfigRel rel.1).latest_eq.ge
+    · exact (DisabledV6EthClockRel.of_configRel rel.1).latest_eq.ge
 
 /-- From the link's clock on, the log can be finished without the ticks when it can with them, or at any time. -/
 private theorem recoverable_left_out {W : Type}

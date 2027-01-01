@@ -1,3 +1,4 @@
+import LinkLayer.Top.Form.DeviceMtu
 import StackProofs.Top.Glue.PollConfiguredPublicApplicationsCore
 
 /-! # Low-MTU (`deviceMtu < 1280`) Link notice exclusion and `HandsOff` evidence
@@ -358,8 +359,8 @@ theorem disabledV6EthConfigRel_hands_no_six_notices {c₀ : _root_.Link.Calls.Co
     HandsOff (fun (s : lm.State) h => ∃ l, DisabledV6EthConfigRel c₀ s l h) disabledV6NoticeOk := by
   rintro s h x ⟨l, cs, body⟩ mem
   have hc : c₀.deviceMtu < 1280 := by
-    change (effectiveConfig c₀ cs).deviceMtu < 1280
-    rw [body.inv.device_mtu_eq]; exact body.inv.device_mtu_lt
+    have rel : DisabledV6EthConfigRel c₀ s l h := ⟨cs, body⟩
+    exact rel.device_mtu ▸ (disabledV6EthConfigRel_readback rel).2.1
   cases x with
   | Packet pkt =>
     cases pkt with

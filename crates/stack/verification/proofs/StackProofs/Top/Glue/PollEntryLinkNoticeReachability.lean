@@ -1,3 +1,5 @@
+import LinkLayer.Top.Form.BareIpFlag
+import LinkLayer.Top.Form.BareIpSettings
 import StackProofs.Top.Glue.PollEntryLinkNoticeOff
 
 /-! # Bare-IP and unified three-medium Link notice reachability (`HandsOff`)
@@ -255,9 +257,7 @@ private theorem bareIpNotices_linkConfigRuns {c₀ : Config}
   | @snoc _ _ _ ev _ hstep ih =>
     cases ev with
     | normal _ | directAddress4 _ | directRequest6 _ _ _ _ =>
-      exact bareIpNotices_step (by simpa [effectiveConfig, LinkDriven.withBroadcasts, withStation] using hBare)
-        (by simpa [effectiveConfig, LinkDriven.withBroadcasts, withStation] using hTx)
-        (by simpa [effectiveConfig, LinkDriven.withBroadcasts, withStation] using hLife) hstep.1 ih
+      exact bareIpNotices_step (by exact hBare) (by exact hTx) (by exact hLife) hstep.1 ih
     | directSetIpv4Broadcasts _ | directSetAddress _ => rw [hstep]; exact ih
     | directLearn4 _ _ _ => rw [hstep.2]; exact ih
 
@@ -272,10 +272,11 @@ rules out `ToIp.Parameters` at every MTU, rules out `ToIp.Address` and
 theorem bareIpConfigRel_hands_notice_classification {c₀ : _root_.Link.Calls.Config} {ahead : Prop}
     {deviceMtu : U32} (hMtu : c₀.deviceMtu = deviceMtu.val) :
     HandsOff (fun (s : lm.State) h => ∃ l, BareIpLogRel ahead c₀ s l h) (bareIpNoticeOk deviceMtu) := by
-  rintro s h x ⟨l, cs, body⟩ mem
-  have hBare : c₀.bareIp = true := body.inv.bareIp_true
-  have hTx : c₀.transmits = 0 := body.inv.transmits_zero
-  have hLife : c₀.supportsLifetimes = false := body.inv.supportsLifetimes_eq
+  rintro s h x ⟨l, rel⟩ mem
+  have hBare := rel.bareIp_true
+  have hTx := rel.transmits_zero
+  have hLife := rel.no_lifetimes
+  obtain ⟨cs, body⟩ := rel
   cases x with
   | Packet pkt =>
     cases pkt with

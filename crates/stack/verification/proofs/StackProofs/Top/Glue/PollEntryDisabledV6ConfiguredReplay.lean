@@ -1,5 +1,6 @@
 import StackProofs.Lemmas.TcpHandOff
 import StackProofs.Top.Driven.States
+import LinkLayer.Top.Form.DeviceMtu
 import LinkLayer.Top.Form.DisabledV6.Pull
 
 /-! # What an Ethernet link under MTU 1280 hands to IP
@@ -26,8 +27,8 @@ theorem disabledV6EthConfigRel_hands_v6_ok {lm : _root_.Link.Calls.LinkMemory} {
       (StackTcpHandOff.linkV6Ok deviceMtu) := by
   rintro s h x ⟨l, cs, body⟩ mem b m rfl
   have hc : c₀.deviceMtu < 1280 := by
-    change (effectiveConfig c₀ cs).deviceMtu < 1280
-    rw [body.inv.device_mtu_eq]; exact body.inv.device_mtu_lt
+    have rel : DisabledV6EthConfigRel c₀ s l h := ⟨cs, body⟩
+    exact rel.device_mtu ▸ (disabledV6EthConfigRel_readback rel).2.1
   have hx : Told.record (fictionet_interface_packets.ToIp.Packet
       (fictionet_interface_packets.IpInput.Ipv6 b m)) ∈ ups h :=
     List.mem_filterMap.mpr ⟨_, mem, rfl⟩
