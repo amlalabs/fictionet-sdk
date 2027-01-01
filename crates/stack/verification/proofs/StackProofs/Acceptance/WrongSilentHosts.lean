@@ -382,8 +382,8 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     have short (a : _root_.Link.Nd.Ip6) : a.toList ≠ [192, 0, 2, 7] := fun is => by
       have := congrArg List.length is
       simp at this
-    rcases why with ⟨x, runs, ⟨at_, asked⟩ | ⟨a, _, is, _⟩⟩ | ⟨_, x, runs, _, some_⟩ | ⟨_, _, _, ⟨a, is, _⟩ | ⟨a, is, _⟩⟩
-    · exact (fine (asks runs)).1 at_ asked
+    rcases why with ⟨x, runs, waits | ⟨a, _, is, _⟩⟩ | ⟨_, x, runs, _, some_⟩ | ⟨_, _, _, ⟨a, is, _⟩ | ⟨a, is, _⟩⟩
+    · exact (fine (asks runs)).1 waits
     · exact short a is
     · exact (fine (asks runs)).2 some_
     · exact short a is

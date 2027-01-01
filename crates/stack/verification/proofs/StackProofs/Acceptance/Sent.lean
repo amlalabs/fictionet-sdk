@@ -124,15 +124,6 @@ IP no hop is asked for. -/
 def Unanswered (since : Nat) (hop : List UInt8) : Prop :=
   s.medium = .Ethernet ∧ ∃ e ∈ r.linkLog.drop since, ∃ silent, .unreachable hop silent ∈ (linkRules s).up e
 
-/-- The ARP requests that went for `hop`, with their times, in the lookup that is open or ended last without an answer. Those before
-Link said that nobody answers, and till that ran out, are not among them, as in `ArpRetriesExhausted` of Link's rules. -/
-def requests4 (q : _root_.Link.Calls.State) (hop : List UInt8) : List (List UInt8 × Nat) :=
-  let since := ((q.failed4.find? (·.1 == hop)).map Prod.snd).getD 0
-  q.arp.unanswered.filter fun x => decide (x.1 = hop ∧ since ≤ x.2)
-
-/-- How many they are. -/
-def tries (q : _root_.Link.Calls.State) (hop : List UInt8) : Nat := (requests4 q hop).length
-
 /-- The lookup of `b` before failed less than three seconds ago, as long as Link remembers a failure (`failedUntil`), and
 less than the time of one lookup ago, three solicitations RetransTimer apart (RFC 4861 10, MAX_MULTICAST_SOLICIT), with no
 change of RetransTimer since. In that time one place sees no second failure, so a link that keeps the last failure of each

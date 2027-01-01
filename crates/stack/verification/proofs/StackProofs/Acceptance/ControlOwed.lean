@@ -160,9 +160,18 @@ def IpBusy (c₀ : fictionet_layer_ip.Config) (start : IpEvolvedState → Prop) 
     (b : Whole.Below) : Prop :=
   ∃ st, ControlRun c₀ start log st ∧ st.q.ring ≤ st.q.messages ∧ AsksForMessage (st.hostConfig c₀) b
 
-/-- Link has asked who has the next hop `hop`, and has no answer yet. -/
+/-- The ARP requests that went for `hop`, with their times, in the lookup that is open or ended last without an answer. Those before
+Link said that nobody answers, and till that ran out, are not among them, as in `ArpRetriesExhausted` of Link's rules. -/
+def requests4 (q : _root_.Link.Calls.State) (hop : List UInt8) : List (List UInt8 × Nat) :=
+  let since := ((q.failed4.find? (·.1 == hop)).map Prod.snd).getD 0
+  q.arp.unanswered.filter fun x => decide (x.1 = hop ∧ since ≤ x.2)
+
+/-- How many they are. -/
+def tries (q : _root_.Link.Calls.State) (hop : List UInt8) : Nat := (requests4 q hop).length
+
+/-- Link has asked who has the next hop `hop`, and has no answer yet, nor has it said that nobody answers. -/
 def Resolving (q : _root_.Link.Calls.State) (hop : List UInt8) : Prop :=
-  (∃ at_, (hop, at_) ∈ q.arp.unanswered) ∨
+  0 < tries q hop ∨
     ∃ (a : _root_.Link.Nd.Ip6) (e : _root_.Link.Nd.Host.Entry), a.toList = hop ∧ q.nd.cache a = some e ∧ e.reach = .incomplete
 
 end StackAccept

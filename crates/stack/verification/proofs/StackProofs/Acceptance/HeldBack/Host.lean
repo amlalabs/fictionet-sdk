@@ -109,7 +109,7 @@ theorem waits_for_none (bare : r.linkLog = []) {hop : List UInt8} :
     | nil same => exact same ▸ holds
     | snoc => simp [bare] at is
   rintro (is | ⟨-, is⟩ | ⟨no, -⟩)
-  · rcases first is with ⟨_, no⟩ | ⟨_, _, -, no, -⟩ <;> cases no
+  · rcases first is with no | ⟨_, _, -, no, -⟩ <;> cases no
   · obtain ⟨-, no | no⟩ := first is
     · cases no
     · exact absurd no (show ¬ 8 ≤ 0 by decide)

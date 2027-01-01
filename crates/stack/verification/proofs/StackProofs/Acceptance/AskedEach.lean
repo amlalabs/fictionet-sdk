@@ -226,11 +226,14 @@ theorem asks_each {c : _root_.Link.Calls.Config} {log : List LinkEvent} {x : Lin
 in a lookup of three requests at most, and another address has nothing to wait for, whatever the number of places. -/
 theorem Asks.no_excuse {x : LinkHost} {made all : List _root_.Link.Bytes} (asks : Asks x made) (now : Nat) (early : now ≤ 3000)
     {places : Nat} (some_ : 0 < places) (none_else : ∀ a ∈ made, a ∈ all) (often : ∀ a ∈ all, 3 < made.count a) {hop : _root_.Link.Bytes} (other : hop ∉ all) :
-    (∀ at_, (hop, at_) ∉ x.state.arp.unanswered) ∧
+    ¬ 0 < tries x.state hop ∧
     ¬ (hop ∈ (x.state.arp.asked.filter fun row => now < row.2 + 1000).map Prod.fst ∨
       places ≤ (((x.state.arp.asked.filter fun row => now < row.2 + 1000).map Prod.fst).filter fun a =>
         a ≠ hop ∧ tries x.state a ≤ 3 ∧ ¬ x.state.failed4.any fun row => row.1 = a ∧ now < row.2).eraseDups.length) := by
-  refine ⟨fun at_ mem => other (none_else _ (asks.unanswered ▸ List.mem_map_of_mem (f := Prod.fst) mem)), ?_⟩
+  refine ⟨fun waits => ?_, ?_⟩
+  · obtain ⟨row, mem⟩ := List.exists_mem_of_length_pos waits
+    obtain ⟨mem, is⟩ := List.mem_filter.mp mem
+    exact other ((of_decide_eq_true is).1 ▸ none_else _ (asks.unanswered ▸ List.mem_map_of_mem mem))
   have listed : ∀ a ∈ (x.state.arp.asked.filter fun row => now < row.2 + 1000).map Prod.fst, a ∈ all := by
     intro a mem
     obtain ⟨row, held, rfl⟩ := List.mem_map.mp mem
