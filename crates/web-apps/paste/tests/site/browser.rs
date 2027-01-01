@@ -267,3 +267,29 @@ fn crlf_comments_and_quotes_do_not_split_inside_highlight_spans() {
         );
     }
 }
+
+#[test]
+fn logging_out_with_a_displaced_session_clears_the_cookie_and_redirects() {
+    let mut site = site();
+    let creds = "LoginForm[username]=Ann&LoginForm[password]=++the+key++";
+    let first = post(&mut site, "/login", creds);
+    let stale_cookie = first
+        .header("Set-Cookie")
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned();
+    assert_eq!(post(&mut site, "/login", creds).status, 303);
+    let reply = site.answer(&Request {
+        host: HOST,
+        method: "POST",
+        path: "/logout",
+        cookie: &stale_cookie,
+        time: NOW,
+        ..Request::default()
+    });
+    assert_eq!(reply.status, 303);
+    assert_eq!(reply.header("Location"), Some("/"));
+    assert!(reply.header("Set-Cookie").unwrap().contains("Max-Age=0"));
+}
