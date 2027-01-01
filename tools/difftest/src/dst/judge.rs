@@ -2690,11 +2690,18 @@ fn ptb_rule(scenario: &Scenario, out: &Outcome, j: &mut Judged) {
 /// cumulative ACK at or inside the block): RFC 2018 8 allows it, and calls
 /// it "discouraged, but may be used if the receiver runs out of buffer
 /// space". Gives the senders that did.
+///
+/// An ACK just past a FIN that reached the receiver is none: the receiver
+/// does "advance RCV.NXT over the FIN" (RFC 9293 3.10.7.4, eighth step), and
+/// what the peer numbered after its FIN is no text of the stream (300204093920, ours>lwip: lwIP sent octets 410 to 474 and
+/// then, in the lost segment before them, a FIN numbered 410).
 fn renege_rule(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> {
     let mut blocks: std::collections::BTreeMap<(u16, u16), Vec<(u32, u32)>> =
         std::collections::BTreeMap::new();
     let mut found = Vec::new();
-    for e in out.events.iter().filter(|e| e.sent) {
+    // The ends of the FINs that came, by the receiver's ports.
+    let mut fins: Vec<((u16, u16), u32)> = Vec::new();
+    for e in &out.events {
         let Some(f) = wire::parse(&e.frame) else {
             continue;
         };
@@ -2702,6 +2709,12 @@ fn renege_rule(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> {
         let Transport::Tcp(t) = ip.transport else {
             continue;
         };
+        if !e.sent {
+            if t.has(flag::FIN) {
+                fins.push(((t.dport, t.sport), t.seq.wrapping_add(t.len())));
+            }
+            continue;
+        }
         if !t.has(flag::ACK) || t.has(flag::RST) || found.contains(&e.direction) {
             continue;
         }
@@ -2716,6 +2729,9 @@ fn renege_rule(s: &Scenario, out: &Outcome, j: &mut Judged) -> Vec<Direction> {
                 receiver == (t.sport, t.dport)
             })
         }) {
+            continue;
+        }
+        if fins.contains(&((t.sport, t.dport), t.ack)) {
             continue;
         }
         let held = blocks.entry((t.sport, t.dport)).or_default();
@@ -2916,6 +2932,8 @@ fn refused_probe_if(
     // window scales in its SYN and in the peer's.
     let mut edge: Option<u32> = None;
     let (mut own_scale, mut peer_scale) = (None, None);
+    // MAX.SND.WND: the largest window the peer gave.
+    let mut max_wnd = 0;
     let (mut unused, mut past) = (false, false);
     // SND.UNA of the last probe that came to the peer, and the peer's
     // segments under way, each with whether it refuses that probe.
@@ -2940,8 +2958,16 @@ fn refused_probe_if(
                 .is_some_and(|k| under_way.remove(k).1);
             if t.has(flag::SYN) {
                 peer_scale = t.options.wscale;
+                max_wnd = u32::from(t.window);
             }
             if !t.has(flag::ACK) || t.has(flag::SYN) || t.has(flag::RST) {
+                continue;
+            }
+            // RFC 5961 5.2: a segment whose ACK is below SND.UNA -
+            // MAX.SND.WND is discarded, and its window with it.
+            if last
+                .is_some_and(|(una, _)| (una.wrapping_sub(max_wnd).wrapping_sub(t.ack) as i32) > 0)
+            {
                 continue;
             }
             // The last octet, or where an empty segment stands.
@@ -2994,6 +3020,8 @@ fn refused_probe_if(
             if last.is_none_or(|(a, _)| a != ack) {
                 timer.start(*at);
             }
+            let shift = peer_scale.filter(|_| own_scale.is_some()).unwrap_or(0);
+            max_wnd = max_wnd.max(u32::from(window) << shift.min(14));
             last = Some((ack, window));
             if let Some((seq, refused, open)) = &mut probe {
                 if ack == *seq {
@@ -4759,6 +4787,48 @@ mod tests {
     }
 
     #[test]
+    fn a_segment_with_a_too_old_ack_opens_no_window_after_a_probe() {
+        // 300201035414 (ours>rattle): the peer's window stayed 0 until
+        // 101 s, and at 7.7 s a forged segment in the window, its ACK far
+        // below SND.UNA, said 1024. It is discarded (RFC 5961 5.2).
+        let s = plain();
+        let (out, back, a) = (Direction::Out, Direction::In, flag::ACK);
+        let window = |mut e: crate::monitor::Event, w: [u8; 2]| {
+            let t = super::super::frames::ETH + 20;
+            super::super::edge::patch(&mut e.frame, t, t + 16, t + 14, &w);
+            e
+        };
+        let una = 100_105u32;
+        // Every window before is 1000, so MAX.SND.WND is 1000.
+        let late = |ack: u32| {
+            let given = [0x3, 0xe8];
+            let events = vec![
+                window(
+                    ev(&s, 0, out, true, una - 100, 0, flag::SYN, 0, &[]),
+                    [0xff, 0xff],
+                ),
+                window(
+                    ev(&s, 1, back, false, 900, una - 99, flag::SYN | a, 0, &[]),
+                    given,
+                ),
+                ev(&s, 20, out, true, una - 99, 901, a, 99, &[]),
+                window(ev(&s, 1_000_000, back, false, 901, una, a, 0, &[]), [0, 0]),
+                ev(&s, 2_000_000, out, true, una - 1, 901, a, 0, &[]),
+                ev(&s, 2_000_001, out, false, una - 1, 901, a, 0, &[]),
+                window(ev(&s, 2_000_002, back, true, 901, una, a, 0, &[]), [0, 0]),
+                window(ev(&s, 2_000_003, back, false, 901, una, a, 0, &[]), [0, 0]),
+                window(ev(&s, 3_000_000, back, false, 950, ack, a, 0, &[]), [4, 0]),
+                window(ev(&s, 9_000_000, back, false, 901, una, a, 0, &[]), given),
+                ev(&s, 9_000_001, out, true, una, 901, a, 200, &[]),
+            ];
+            rules(&s, &outcome(&s, events, EdgeLog::default()))
+                .contains(&"window-unused-after-probe")
+        };
+        assert!(!late(una - 1001));
+        assert!(late(una - 1000), "control: an ACK in range");
+    }
+
+    #[test]
     fn an_octet_sent_before_the_window_closed_waits_for_its_timer_and_no_longer() {
         // 300019378998 (ours>smol): the last octet sent lies past the edge
         // when the window closes. The timer sends it again, the peer refuses
@@ -5225,6 +5295,24 @@ mod tests {
             dropped: false,
         });
         assert!(rules(&s, &out).contains(&"dad-duplicate-used"));
+    }
+
+    #[test]
+    fn an_ack_past_the_fin_that_came_discards_no_sacked_text() {
+        // 300204093920 (ours>lwip): lwIP's octets 410 to 474 were SACKed,
+        // and the segment before them, sent again, had a FIN numbered 410.
+        let s = plain();
+        let (o, i, a) = (Direction::Out, Direction::In, flag::ACK);
+        let reneged = |flags| {
+            let events = vec![
+                ev(&s, 20, o, true, 1, 405, a, 0, &[(410, 475)]),
+                ev(&s, 30, i, false, 405, 1, flags, 5, &[]),
+                ev(&s, 31, o, true, 1, 411, a, 0, &[]),
+            ];
+            rules(&s, &outcome(&s, events, EdgeLog::default())).contains(&"sack-renege")
+        };
+        assert!(!reneged(flag::FIN | a));
+        assert!(reneged(a), "control: no FIN came");
     }
 
     #[test]

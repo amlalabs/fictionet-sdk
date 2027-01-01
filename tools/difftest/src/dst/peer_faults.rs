@@ -916,6 +916,40 @@ pub fn window_shut_for_good(
     })
 }
 
+/// How long after the first octets reach the peer an application that writes
+/// all it has, closes, and then reads (`app::Mode::Source`, `Trickle`) reads
+/// for certain: its FIN was sent (300202001050, ours>gvisor: gVisor sent its
+/// FIN at 1.01 s and answered every probe to 425 s with a window of 0).
+fn reads_after_its_fin(seen: &[Seen]) -> Option<i64> {
+    let octets = |x: &&Seen| x.way == Direction::Out && !x.sent && !x.tcp.payload.is_empty();
+    let fin = |x: &&Seen| x.way == Direction::In && x.sent && x.tcp.has(flag::FIN);
+    let first = seen.iter().find(octets)?.at;
+    Some((seen.iter().find(fin)?.at - first).max(0))
+}
+
+/// The peer's FIN is numbered before the end of the `tx` octets its stack
+/// took from its application: a CLOSE has the FIN wait "until all preceding
+/// SENDs have been segmentized" (RFC 9293 3.10.4). 300203000347 (ours>lwip):
+/// of 3000 octets lwIP sent 2772 and a FIN after them, into a window of 24
+/// octets, and never the other 228.
+fn fin_before_text(tx: u64, seen: &[Seen]) -> Option<String> {
+    let sent = || seen.iter().filter(|x| x.sent && x.way == Direction::In);
+    let first = sent()
+        .find(|x| x.tcp.has(flag::SYN))?
+        .tcp
+        .seq
+        .wrapping_add(1);
+    let fin = sent().find(|x| x.tcp.has(flag::FIN))?;
+    let end = fin.tcp.seq.wrapping_add(fin.tcp.payload.len() as u32);
+    let before = u64::from(end.wrapping_sub(first));
+    (before < tx).then(|| {
+        format!(
+            "the peer sent its FIN at {} us after {before} of the {tx} octets its application wrote",
+            fin.at
+        )
+    })
+}
+
 /// The peer has more to send (`all` octets, of which the stack under test
 /// `read` some), the window is open, nothing is outstanding, and it sends
 /// nothing to the `end` of the run: a sender that holds a small segment back
@@ -1557,10 +1591,18 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
                             Some(i64::try_from(ms).unwrap_or(i64::MAX).saturating_mul(1000))
                         }
                         Mode::Shut => Some(0),
+                        Mode::Source(_) | Mode::Trickle(..) => reads_after_its_fin(&seen),
                         _ => reads.then_some(0),
                     };
                     window_shut_for_good(wait, &seen, cut, out.elapsed)
                 })
+                .flatten(),
+        ),
+        (
+            "fin-before-text",
+            "RFC 9293 3.10.4 (CLOSE: the FIN waits until all preceding SENDs have been segmentized)",
+            matches!(class, Class::Stuck | Class::Broken)
+                .then(|| fin_before_text(out.peer[i].as_ref()?.tx, &seen))
                 .flatten(),
         ),
         (
@@ -1746,12 +1788,12 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
 #[cfg(test)]
 mod tests {
     use super::{
-        Seen, acknowledged_not_read, acks_below_its_sequence, both_finished, fin_given_up,
-        fin_reset_early, fin_wait_2_given_up, held_back, irs_from_another_syn,
+        Seen, acknowledged_not_read, acks_below_its_sequence, both_finished, fin_before_text,
+        fin_given_up, fin_reset_early, fin_wait_2_given_up, held_back, irs_from_another_syn,
         keep_alive_answered_below, last_copy_unanswered, misplaced_fin, never_closed,
-        never_sent_again, resent_unanswered, reset_for_nothing, shutdown_refused,
-        syn_received_fin_reset, taken, text_never_acknowledged, window_never_probed,
-        window_shut_for_good, wrong_syn_ack,
+        never_sent_again, reads_after_its_fin, resent_unanswered, reset_for_nothing,
+        shutdown_refused, syn_received_fin_reset, taken, text_never_acknowledged,
+        window_never_probed, window_shut_for_good, wrong_syn_ack,
     };
     use crate::link::Direction::{self, In, Out};
     use crate::wire::{Tcp, TcpOptions, flag};
@@ -2167,6 +2209,42 @@ mod tests {
         // reads; with fewer than five probes after it reads, nothing is said.
         assert!(window_shut_for_good(Some(1_000), &run(false), &[], end).is_some());
         assert!(window_shut_for_good(Some(5_000_000), &run(false), &[], end).is_none());
+    }
+
+    #[test]
+    fn a_source_reads_once_its_fin_is_sent() {
+        let run = |last: u8| {
+            vec![
+                seen(5, Out, false, (500, 78, flag::ACK, 1)),
+                seen(9, In, true, (78, 501, last, 20)),
+            ]
+        };
+        assert_eq!(
+            reads_after_its_fin(&run(flag::FIN | flag::ACK)),
+            Some(4_000)
+        );
+        assert_eq!(
+            reads_after_its_fin(&run(flag::ACK)),
+            None,
+            "it may still write"
+        );
+        // Its FIN went before the first octets came.
+        let mut first = run(flag::FIN | flag::ACK);
+        first.swap(0, 1);
+        first[0].at = 0;
+        assert_eq!(reads_after_its_fin(&first), Some(0));
+    }
+
+    #[test]
+    fn a_fin_numbered_before_the_last_octet_written_is_the_peers_fault() {
+        let run = [
+            seen(1, In, true, (99, 500, flag::SYN | flag::ACK, 0)),
+            seen(2, In, true, (100, 500, flag::ACK, 2748)),
+            seen(3, In, true, (2848, 500, flag::FIN | flag::ACK, 24)),
+        ];
+        assert!(fin_before_text(3000, &run).is_some());
+        assert!(fin_before_text(2772, &run).is_none());
+        assert!(fin_before_text(3000, &run[..2]).is_none(), "no FIN");
     }
 
     #[test]
