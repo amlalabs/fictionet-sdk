@@ -1459,6 +1459,11 @@ input_file protoX509AcceptancePins where
     .andSubmodules `Huffman.Witnesses]
   plugins := #[`@fictionet/lintPlugin]
 
+@[default_target] lean_lib rfcImap where
+  srcDir := "rfc/imap"
+  roots := #[`ImapConnection, `ImapExtensions, `ImapMailbox, `ImapProtoSpec]
+  plugins := #[`@fictionet/lintPlugin]
+
 @[default_target] lean_lib rfcIp where
   srcDir := "rfc/ip"
   roots := #[`Ip.Spec, `Ip.Facts, `Ip.Witnesses]
@@ -1506,6 +1511,11 @@ input_file protoX509AcceptancePins where
   roots := #[`Mptcp.Spec, `Mptcp.Facts, `Mptcp.Witnesses]
   globs := #[.andSubmodules `Mptcp.Spec, .andSubmodules `Mptcp.Facts,
     .andSubmodules `Mptcp.Witnesses]
+  plugins := #[`@fictionet/lintPlugin]
+
+@[default_target] lean_lib rfcPop3 where
+  srcDir := "rfc/pop3"
+  roots := #[`Pop3Connection, `Pop3ProtoSpec]
   plugins := #[`@fictionet/lintPlugin]
 
 @[default_target] lean_lib rfcPrefixInt where
