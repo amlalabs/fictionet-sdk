@@ -47,11 +47,6 @@ theorem installedAssigned6_eq_assignedFrom {s : StackDriven.IpState im} {six : C
     installedAssigned6 s six = assignedFrom six 0 :=
   List.take_of_length_le hFit
 
-theorem mem_installedAssigned6 {s : StackDriven.IpState im} {six : Configured6} {e : Cidr6}
-    (h : e ∈ installedAssigned6 s six) :
-    e ∈ six.addresses.val.take six.len.val :=
-  mem_assignedFrom (List.mem_of_mem_take h)
-
 theorem installedAssigned6_nil_of_assignedFrom_nil {s : StackDriven.IpState im} {six : Configured6}
     (h : assignedFrom six 0 = []) : installedAssigned6 s six = [] := by
   simp [installedAssigned6, h]

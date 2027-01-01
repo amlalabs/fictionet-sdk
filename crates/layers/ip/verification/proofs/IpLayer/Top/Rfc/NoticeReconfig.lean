@@ -32,6 +32,11 @@ theorem routerOf_inj {a b : U128} (h : routerOf a = routerOf b) : a = b := by
   · rw [ha, hb]
   · exact UScalar.eq_of_val_eq (natBytes16_inj _ _ (lt _) (lt _) h)
 
+/-- A router other than the one held is another table. -/
+theorem router_differs {six : Whole.Six} {old new : U128} (held : six.router = routerOf old) (differs : old ≠ new) :
+    { six with router := routerOf new } ≠ six := fun same =>
+  differs (routerOf_inj ((congrArg Whole.Six.router same).trans held)).symm
+
 /-- A link notice that makes `Ip::apply6` reconfigure IP meets the RFC host's rule. From the
 related state `(s, q)`, the arrival first takes the IP state to `s1` and the RFC state to `q1`
 (the link parameters' MTU, or nothing), with the configured table `six1` (a new mark or a new

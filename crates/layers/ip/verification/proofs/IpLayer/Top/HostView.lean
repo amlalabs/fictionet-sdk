@@ -240,12 +240,6 @@ theorem path_mtu_clock_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {ne
     (run : Host.path_mtu_clock mem ip.host now = ok next) : Keeps IpHostView.Fitted mem ip { ip with host := next } :=
   keeps_fitted laws (IpEffect.path_mtu_clock_fit run)
 
-theorem link_parameters_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next : HostState}
-    {parameters : fictionet_interface_packets.LinkParameters}
-    (run : Host.link_parameters mem ip.host parameters = ok next) :
-    Keeps IpHostView.Fitted mem ip { ip with host := next } :=
-  keeps_fitted laws (IpEffect.link_parameters_fit run)
-
 theorem revalidate_owed_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next : HostState} {now : U64}
     {family : reasm.Version} (run : Host.revalidate_owed mem ip.host now family = ok next) :
     Keeps IpHostView.Fitted mem ip { ip with host := next } :=

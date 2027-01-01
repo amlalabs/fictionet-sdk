@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
-import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps
+import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
+import StackProofs.Lemmas.IpLessons
 
 /-! The room for a reassembly at any MTU, and what a host is addressed by, which does not read its MTU. -/
 

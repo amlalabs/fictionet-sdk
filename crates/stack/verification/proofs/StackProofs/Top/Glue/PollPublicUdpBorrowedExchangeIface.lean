@@ -232,7 +232,7 @@ theorem bare_ip_loopback_configured (room : StackEffect.LinkRoom arenas) (ipRoom
     have hM : ip1.host.config.mtu = 1500#usize := by change s0.stack.ip.host.config.mtu = _; rw [cfgEq]; rfl
     have hRun4 := applyConfig.payload4Call
     rw [hM] at hRun4
-    obtain ⟨p, hP, hPV⟩ := Library.ok_of_spec (IpLayerHost.payload_limits_spec 1500#usize (by decide) (by decide))
+    obtain ⟨p, hP, hPV⟩ := Library.ok_of_spec (IpLayerHost.payload_limits_spec 1500#usize (by decide))
     have hEq := Library.ok_inj (hRun4.symm.trans hP)
     rw [applyConfig.outEq]
     change wCfg.p4 = 1480#u32

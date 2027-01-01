@@ -39,16 +39,6 @@ theorem IpNativeEvolvedInv.with_retry {c e4 e6 r4 r6 g4 g6 s q}
   { h with pmax := h.pmax.frame rfl rfl rfl
            routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
 
-/-- The invariant does not read which addresses the link refused. -/
-theorem IpNativeEvolvedInv.with_refused {c e4 e6 r4 r6 g4 g6 s q}
-    (inv : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) (refused : Array Bool 8#usize) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
-      { s with host := { s.host with six := { s.host.six with refused } } } q :=
-  { inv with
-    pmax := inv.pmax.frame rfl rfl rfl
-    six := { inv.six with }
-    routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩ }
-
 theorem IpNativeEvolvedInv.with_failed_v6 {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) (tok : U128) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with failed_v6 := tok } q :=

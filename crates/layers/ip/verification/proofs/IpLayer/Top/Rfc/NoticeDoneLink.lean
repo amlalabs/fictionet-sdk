@@ -100,7 +100,7 @@ theorem notice_parameters_same_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms 
     simpa only [Whole.Step, IpLayerHost.hostOf_mtu6] using hstep
   obtain ⟨lo, hi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
   obtain ⟨host2, run2, fields⟩ := host_link_parameters_spec mem s.host p_
-    (by rw [hinv.cfgEq]; exact lo) (by rw [hinv.cfgEq]; exact hi)
+    (by rw [hinv.cfgEq]; omega) (by rw [hinv.cfgEq]; exact hi)
   have hh : host2 = host := by
     rw [hlp.run, ok.injEq] at run2
     exact run2.symm

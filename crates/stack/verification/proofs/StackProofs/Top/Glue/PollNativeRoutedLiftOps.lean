@@ -51,21 +51,6 @@ theorem IpNativeRoutedInv.toEvolvedCleared {c : Config} {e4 : List Cidr4} {e6 : 
     paths := ⟨hinv.paths.failed, hinv.paths.learned, (fun _ h => nomatch h), (fun _ h => nomatch h),
       (fun _ _ _ _ h => by simp [redirOf] at h)⟩ }
 
-/-- `Ip.max_sizes4` on `IpNativeRoutedInv` (identical behavior, Redirect-blind). -/
-theorem ipNativeRoutedInv_max_sizes4
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState im} {q : Whole.State}
-    (now : U64) (query : U32 × U32 × U8)
-    (hinv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q) (aged : q.aged = s.host.now.val) :
-    ∃ ans : U32 × U32,
-      Ip.max_sizes4 (ipMem im) s now query = ok ans ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
-        (.maxSizes ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ ans.1.val ans.2.val) q := by
-  obtain ⟨ans, hrun, hstep⟩ := ipNativeEvolvedInv_max_sizes4 now query hinv.toEvolvedCleared aged
-  refine ⟨ans, ?_, by simpa [Whole.Step, MaxSizesWithPmtu4, MaxSizes4, HostPaths.sendLimit, HostPaths.estimate, HostPaths.pmtuOf, HostPaths.pathOf] using hstep⟩
-  unfold Ip.max_sizes4 at hrun ⊢; exact hrun
-
 /-- Exact live IPv4 next-hop lookup on `IpNativeRoutedInv`. -/
 theorem IpNativeRoutedInv.next_hop4_lookup
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
@@ -106,6 +91,5 @@ end RoutedLiftOps
 #print axioms IpNativeRoutedInv.next_hop4_lookup
 #print axioms IpNativeRoutedInv.payload_max6_at
 #print axioms IpNativeRoutedInv.toEvolvedCleared
-#print axioms ipNativeRoutedInv_max_sizes4
 
 end StackGlue.Poll

@@ -83,6 +83,12 @@ theorem IpNativeUnifiedAt.goes_on (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six
     errors := by rw [← now, ← errors]; exact after.errors4
     aged := after.aged, reports := after.reports, control, passed }
 
+/-- A call after which no other Redirect is in force than before puts none on the log. -/
+theorem IpNativeUnifiedAt.redirects_on (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
+    (here : CallsAt (ipMem im) c₀ limits hosted k s st) (keeps : ∀ r, k'.redirect = some r → k.redirect = some r) :
+    Redirects4 c₀ (l ++ es) k'.redirect :=
+  atSt.redirects_after fun r is => here.redirect.trans (keeps r is)
+
 /-- The same of a call that puts no error and no Redirect on the log and makes no IPv4 message. -/
 theorem IpNativeUnifiedAt.goes_quietly (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
     (here : CallsAt (ipMem im) c₀ limits hosted k s st) (counted : k.errors4 = errorTimes4 l)
@@ -96,7 +102,7 @@ theorem IpNativeUnifiedAt.goes_quietly (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor hosted'.config hosted'.addresses4 hosted'.addresses6 hosted'.routes4 hosted'.routes6
       s' (l ++ es) (h ++ xs) st' :=
   atSt.goes_on here after run tells now (by rw [errors, counted, errorTimes4_append, quiet4, List.append_nil])
-    (by rw [redirect, ← here.redirect]; exact atSt.redirects_after) (atSt.hops_after run.runs still) control passed loopback
+    (atSt.redirects_on here fun _ => redirect.symm.trans) (atSt.hops_after run.runs still) control passed loopback
 
 /-- The time of a call is that of the log. -/
 theorem IpNativeUnifiedAt.clock (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) (now : U64) :

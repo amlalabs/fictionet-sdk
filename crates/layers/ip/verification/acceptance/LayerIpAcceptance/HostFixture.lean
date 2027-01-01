@@ -222,7 +222,7 @@ theorem host_v6_valid :
 
 theorem hostCfg_payload_limits : ∃ pm, payload_limits hostCfg.mtu = ok pm := by
   obtain ⟨pm, hpm, _⟩ := IpLayerWire.ok_of_spec
-    (IpLayerHost.payload_limits_spec hostCfg.mtu (by decide) (by decide))
+    (IpLayerHost.payload_limits_spec hostCfg.mtu (by decide))
   exact ⟨pm, hpm⟩
 
 theorem testMem_laws : IpLayerWire.MemLaws testMem :=

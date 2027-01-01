@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
-import StackProofs.Top.Glue.PollIpPayloadLimits
+import IpLayer.Lemmas.Host.IsDirect4Loop
 import StackProofs.Top.Glue.PollEntryRoutesSpec
 import IpLayer.Top.Configure6.Answers
 import StackProofs.Effect.Stack.InstallRoutes
@@ -328,11 +328,11 @@ theorem apply_configured_exact {floor : Nat} {ip : StackDriven.IpState im} (hb :
       ip'.host.routes4 = ip.host.routes4 ∧ ip'.host.routes4_len = ip.host.routes4_len ∧
       ip'.host.routes6 = ip.host.routes6 ∧ ip'.host.routes6_len = ip.host.routes6_len ∧
       ip'.host.six = ip.host.six := by
-  obtain ⟨p4, hp4, hp4v⟩ := Library.ok_of_spec (poll_payload_limits_at_most_65535 ip.host.config.mtu hb.mtuLe)
+  obtain ⟨p4, hp4, hp4v⟩ := Library.ok_of_spec (IpLayerHost.payload_limits_spec ip.host.config.mtu hb.mtuLe)
   obtain ⟨m6, hm6Call, hm6Val⟩ := IpLayerPmtu.host_mtu6_spec (StackEffect.Tx.ipMem im)
     (IpEffect.clearedHost ip.host)
   have hm6Hi : m6.val ≤ 65535 := by rw [hm6Val]; exact hb.mtu6Le
-  obtain ⟨p6, hp6, hp6v⟩ := Library.ok_of_spec (poll_payload_limits_at_most_65535 m6 hm6Hi)
+  obtain ⟨p6, hp6, hp6v⟩ := Library.ok_of_spec (IpLayerHost.payload_limits_spec m6 hm6Hi)
   let ip' : StackDriven.IpState im :=
     { ip with
       host := { IpEffect.clearedHost ip.host with payload_max := (p4.1, p6.2) }

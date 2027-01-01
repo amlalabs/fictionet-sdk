@@ -202,10 +202,9 @@ theorem mask6_spec (p : U8) :
       step as ⟨r, _, hrbv⟩
       exact Eq.trans hrbv (by rw [hi]; rfl)
 
-/-- Universal `payload_limits` specification for any valid MTU (`576 ≤ mtu ≤ 65535`):
-the link MTU less the IPv4 and the IPv6 header (RFC 8201 5.2: a path starts at
+/-- `payload_limits` at any MTU up to 65535: the link MTU less the IPv4 and the IPv6 header (RFC 8201 5.2: a path starts at
 the first-hop link's MTU). -/
-theorem payload_limits_spec (mtu : Usize) (hlo : 576 ≤ mtu.val) (hhi : mtu.val ≤ 65535) :
+theorem payload_limits_spec (mtu : Usize) (hhi : mtu.val ≤ 65535) :
     payload_limits mtu ⦃ p => p.1.val = mtu.val - 20 ∧ p.2.val = mtu.val - 40 ⦄ := by
   unfold payload_limits
   rw [IpEffect.v4_HEADER_eq, IpLayerTop.v6_header_eq, IpEffect.LENGTH_MAX_eq]
@@ -248,7 +247,7 @@ limit. The configured MTU caps both, keeping the size within the arena. -/
 theorem host_link_parameters_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (p : fictionet_interface_packets.LinkParameters)
-    (minimum : 576 ≤ h.config.mtu.val) (maximum : h.config.mtu.val ≤ 65535) :
+    (minimum : 68 ≤ h.config.mtu.val) (maximum : h.config.mtu.val ≤ 65535) :
     ∃ next, Host.link_parameters mem h p = ok next ∧
       if 1280 ≤ p.link_mtu.val then
         next.link_mtu6.val = min h.config.mtu.val p.link_mtu.val ∧
@@ -278,7 +277,7 @@ theorem host_link_parameters_spec
         exact (Nat.min_eq_left (by scalar_tac)).symm
       · rename_i within
         exact (Nat.min_eq_right (by scalar_tac)).symm
-    have linkMin : 576 ≤ link.val := by rw [linkValue]; omega
+    have linkMin : 68 ≤ link.val := by rw [linkValue]; omega
     have linkMax : link.val ≤ 65535 := by rw [linkValue]; omega
     have nonzero : link ≠ 0#u32 := by
       intro zero
@@ -298,8 +297,7 @@ theorem host_link_parameters_spec
       simp [nonzero]
     rw [current, bind_ok]
     obtain ⟨⟨four, six⟩, payload, _, sixValue⟩ :=
-      ok_of_spec (payload_limits_spec (UScalar.cast .Usize link)
-        (by rwa [U32.cast_Usize_val_eq]) (by rwa [U32.cast_Usize_val_eq]))
+      ok_of_spec (payload_limits_spec (UScalar.cast .Usize link) (by rwa [U32.cast_Usize_val_eq]))
     rw [payload, bind_ok]
     refine ⟨{ h with payload_max := (h.payload_max.1, six), link_mtu6 := link }, ?_, ?_⟩
     · cases h.payload_max; rfl

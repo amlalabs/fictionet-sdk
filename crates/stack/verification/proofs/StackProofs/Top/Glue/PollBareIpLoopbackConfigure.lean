@@ -245,7 +245,7 @@ private theorem bare_ip_loopback_stack_configure (before s : stackOn! lm im) (cl
   have ipReady : BareIpLoopbackIpv4Ready beforeCopy.ip.host := by
     have payloadCall : payload_limits 1500#usize = ok (1480#u32, 1460#u32) := by
       obtain ⟨lim, run, read4, read6⟩ := Library.ok_of_spec
-        (IpLayerHost.payload_limits_spec 1500#usize (by decide) (by decide))
+        (IpLayerHost.payload_limits_spec 1500#usize (by decide))
       have val4 : lim.1 = 1480#u32 := UScalar.eq_of_val_eq read4
       have val6 : lim.2 = 1460#u32 := UScalar.eq_of_val_eq read6
       exact run.trans (congrArg ok (Prod.ext val4 val6))

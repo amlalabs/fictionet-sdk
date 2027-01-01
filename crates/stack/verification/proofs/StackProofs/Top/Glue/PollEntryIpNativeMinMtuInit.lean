@@ -189,12 +189,12 @@ private theorem ip_native_evolved_inv_of_stack_ip_new_core
     have hcall := rC.mtu6Call.symm.trans hm6; rw [Result.ok.injEq] at hcall
     rw [hcall, hm6v]; unfold IpLayerPmtu.hostMtu6
     simp only [IpEffect.clearedHost, hostEq, rH.outEq, IpEffect.hostNewState, ↓reduceIte]
-  obtain ⟨p4, hp4, hp4v⟩ := Library.ok_of_spec (payload_limits_spec_ge_68 cfg.mtu hMtu68 hMtuHi)
+  obtain ⟨p4, hp4, hp4v⟩ := Library.ok_of_spec (payload_limits_spec cfg.mtu hMtuHi)
   have hpay4 := rC.payload4Call
   rw [hostEq, rH.outEq] at hpay4; dsimp only [IpEffect.hostNewState] at hpay4
   rw [hp4, Result.ok.injEq] at hpay4
   obtain ⟨p6, hp6, hp6v⟩ := Library.ok_of_spec
-    (payload_limits_spec_ge_68 wC.mtu6 (by rw [hmtu6]; exact hMtu68) (by rw [hmtu6]; exact hMtuHi))
+    (payload_limits_spec wC.mtu6 (by rw [hmtu6]; exact hMtuHi))
   have hpay6 := rC.payload6Call; rw [hp6, Result.ok.injEq] at hpay6
   have hpay4Eq : wC.p4 = p4.1 := (congrArg Prod.fst hpay4).symm
   have hpay6Eq : wC.p6 = p6.2 := (congrArg Prod.snd hpay6).symm

@@ -1,5 +1,4 @@
 import StackProofs.Top.Glue.PollEntryIpApply6
-import StackProofs.Top.Glue.PollEntryIpReconfigRecheck
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import IpLayer.Lemmas.Reconfig.Inv
 import IpLayer.Top.Rfc.NoticeReconfig

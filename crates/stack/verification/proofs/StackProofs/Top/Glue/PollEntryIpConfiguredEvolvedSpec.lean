@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollEntryIpSettingEvents
-import StackProofs.Top.Glue.PollEntryIpReconfigView
+import StackProofs.Top.Glue.PollEntryIpEvolvedState
+import StackProofs.Top.Glue.PollNativeIpAdmissionMeaning
 import IpLayer.Top.Rfc.Hosts
 import IpLayer.Top.Form.EvolvedStep
 import IpLayer.Top.Runs.TakenState

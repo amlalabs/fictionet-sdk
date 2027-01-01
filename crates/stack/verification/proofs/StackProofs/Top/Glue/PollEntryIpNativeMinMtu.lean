@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInit
-import StackProofs.Top.Glue.PollEntryIpNativeMinMtuOps
+import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
+import StackProofs.Lemmas.IpLessons
 import StackProofs.Top.Glue.PollIpIdle
 import IpLayer.Top.Form.EvolvedStep
 

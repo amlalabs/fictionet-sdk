@@ -34,11 +34,6 @@ theorem local_groups {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (call :
     groupsRead after = groupsRead host :=
   call.kept.settled.groupsRead
 
-theorem link_parameters_groups {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {parameters : fictionet_interface_packets.LinkParameters}
-    (run : Host.link_parameters mem ip.host parameters = ok host) : groupsRead host = groupsRead ip.host :=
-  (IpEffect.link_parameters_fit run).settled.groupsRead
-
 theorem arrive_groups (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {taken}
     (run : (Takes mem).arrive ip now below = ok (taken, next)) : groupsRead next.host = groupsRead ip.host :=
   (IpEffect.arrive_fit laws run).1.groupsRead

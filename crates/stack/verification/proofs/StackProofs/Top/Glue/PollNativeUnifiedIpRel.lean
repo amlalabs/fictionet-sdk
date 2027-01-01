@@ -123,10 +123,10 @@ theorem IpNativeUnifiedAt.errors_after
 
 /-- A call that brings no Redirect in force keeps `redirects`. -/
 theorem IpNativeUnifiedAt.redirects_after
-    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es was but} {s' : StackDriven.IpState im}
+    {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ ctor s l h st es was but redirect}
     (atSt : IpNativeUnifiedAt (im := im) c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
-    (keeps : ∀ r, redirOf s'.host = some r → redirOf s.host = some r := by exact fun _ => id) :
-    Redirects4 c₀ (l ++ es) (redirOf s'.host) where
+    (keeps : ∀ r, redirect = some r → redirOf s.host = some r := by exact fun _ => id) :
+    Redirects4 c₀ (l ++ es) redirect where
   none_ plain := Option.eq_none_iff_forall_ne_some.mpr fun r is => Option.some_ne_none r <|
     (keeps r is).symm.trans (atSt.redirects.none_ fun ev member => plain ev (List.mem_append_left _ member))
   came r is := (atSt.redirects.came r (keeps r is)).mono (by rw [List.flatMap_append]; exact List.subset_append_left ..)

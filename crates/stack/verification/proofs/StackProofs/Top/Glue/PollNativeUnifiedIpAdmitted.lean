@@ -6,8 +6,7 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalV6Fragment
 import StackProofs.Top.Glue.PollNativeUnifiedIpPrepareCall
 import StackProofs.Top.Glue.PollNativeUnifiedIpCalls
 import StackProofs.Top.Glue.PollNativeUnifiedIpNoticeFailure
-import StackProofs.Top.Glue.PollNativeUnifiedCapNoticeAddress
-import StackProofs.Top.Glue.PollNativeUnifiedCapNoticeParameters
+import StackProofs.Top.Glue.PollNativeUnifiedIpNoticeReports
 import StackProofs.Top.Glue.PollEntryLinkNoticeReachability
 
 /-! The admitted-clock operations on the unified native IP relation. -/

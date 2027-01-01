@@ -107,70 +107,6 @@ theorem IpPayloadFitsMtu.of_ge_68 {im : IpMemory}
   have cap := pmax.mtu6_le
   omega
 
-/-- Payload limits over the native 68-byte to 65535-byte link MTU range. -/
-theorem payload_limits_spec_ge_68 (mtu : Usize) (_hlo : 68 ≤ mtu.val) (hhi : mtu.val ≤ 65535) :
-    payload_limits mtu ⦃ p => p.1.val = mtu.val - 20 ∧ p.2.val = mtu.val - 40 ⦄ :=
-  poll_payload_limits_at_most_65535 mtu hhi
-
-/-- `Host.link_parameters` specification over the entire native link MTU range
-`68 ≤ h.config.mtu ≤ 65535`. -/
-theorem host_link_parameters_spec_ge_68 {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (p : fictionet_interface_packets.LinkParameters)
-    (minimum : 68 ≤ h.config.mtu.val) (maximum : h.config.mtu.val ≤ 65535) :
-    ∃ next, Host.link_parameters mem h p = ok next ∧
-      if 1280 ≤ p.link_mtu.val then
-        next.link_mtu6.val = min h.config.mtu.val p.link_mtu.val ∧
-        next.payload_max.2.val = next.link_mtu6.val - 40 ∧
-        next = { h with payload_max := (h.payload_max.1, next.payload_max.2),
-                        link_mtu6 := next.link_mtu6 }
-      else next = h := by
-  have receivedCast := U32.cast_Usize_val_eq p.link_mtu
-  have minMtu : v6.MTU_MIN.val = 1280 := by simp [v6.MTU_MIN]
-  unfold Host.link_parameters
-  simp only [lift, bind_ok]
-  by_cases valid : 1280 ≤ p.link_mtu.val
-  · have accepted : (UScalar.cast .Usize p.link_mtu : Usize) ≥ v6.MTU_MIN := by
-      change v6.MTU_MIN.val ≤ (UScalar.cast .Usize p.link_mtu : Usize).val
-      simpa only [minMtu, receivedCast] using valid
-    rw [ite_eq_left accepted]
-    let ceiling : U32 := UScalar.cast .U32 h.config.mtu
-    let link : U32 := if p.link_mtu > ceiling then ceiling else p.link_mtu
-    have ceilingValue : ceiling.val = h.config.mtu.val := by
-      dsimp only [ceiling]
-      rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by scalar_tac)]
-    have linkValue : link.val = min h.config.mtu.val p.link_mtu.val := by
-      dsimp only [link]
-      split
-      · rename_i more; simp only [ceilingValue]; exact (Nat.min_eq_left (by scalar_tac)).symm
-      · rename_i within; exact (Nat.min_eq_right (by scalar_tac)).symm
-    have linkMin : 68 ≤ link.val := by rw [linkValue]; omega
-    have linkMax : link.val ≤ 65535 := by rw [linkValue]; omega
-    have nonzero : link ≠ 0#u32 := by intro zero; rw [zero] at linkMin; scalar_tac
-    change (∃ next, (do
-      let cap1 ← (if p.link_mtu > ceiling then ok ceiling else ok p.link_mtu)
-      let current ← Host.mtu6 mem { h with link_mtu6 := cap1 }
-      let (_, payload) ← payload_limits current
-      let (previous, _) := h.payload_max
-      ok { h with payload_max := (previous, payload), link_mtu6 := cap1 }) = ok next ∧ _)
-    have capRun : (if p.link_mtu > ceiling then ok ceiling else ok p.link_mtu) = ok link := by
-      dsimp only [link]; split <;> rfl
-    rw [capRun, bind_ok]
-    have current : Host.mtu6 mem { h with link_mtu6 := link } = ok (UScalar.cast .Usize link) := by
-      unfold Host.mtu6; simp only [nonzero, ↓reduceIte]
-    rw [current, bind_ok]
-    have currentVal : (UScalar.cast .Usize link : Usize).val = link.val := U32.cast_Usize_val_eq link
-    obtain ⟨limits, hLim, hLimV⟩ := Library.ok_of_spec
-      (payload_limits_spec_ge_68 (UScalar.cast .Usize link) (by rw [currentVal]; exact linkMin)
-        (by rw [currentVal]; exact linkMax))
-    rw [hLim, bind_ok]
-    exact ⟨_, rfl, by rw [ite_eq_left valid]; exact ⟨linkValue, by rw [hLimV.2, currentVal], rfl⟩⟩
-  · have rejected : ¬ (UScalar.cast .Usize p.link_mtu : Usize) ≥ v6.MTU_MIN := by
-      change ¬ v6.MTU_MIN.val ≤ (UScalar.cast .Usize p.link_mtu : Usize).val
-      simpa only [minMtu, receivedCast] using valid
-    rw [ite_eq_right rejected]
-    exact ⟨h, rfl, by rw [ite_eq_right valid]⟩
-
 end NativeConfig
 
 /-! ## Section 2: `IpNativeEvolvedInv` separating link MTU (`68`) from `dataRoom` (`≥ 576`) -/
@@ -339,8 +275,6 @@ end NativeEvolvedInv
 #print axioms nativeConfigOk_mtu6_ge_1280
 #print axioms IpLiveBounds.toNative
 #print axioms IpPayloadFitsMtu.of_ge_68
-#print axioms payload_limits_spec_ge_68
-#print axioms host_link_parameters_spec_ge_68
 #print axioms IpEvolvedInv.toNative
 #print axioms IpNativeEvolvedInv.toEvolved
 #print axioms IpNativeEvolvedInv.nativeBounds

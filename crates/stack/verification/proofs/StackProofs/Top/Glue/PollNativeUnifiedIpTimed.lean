@@ -55,7 +55,7 @@ theorem IpNativeUnifiedAt.passes (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six�
       List.flatMap_eq_nil_iff.mpr fun e inside => (silent e inside).2.1,
       by rw [List.flatMap_eq_nil_iff.mpr fun e inside => (silent e inside).2.2.1]; exact .nil,
       by rw [List.flatMap_eq_nil_iff.mpr fun e inside => (silent e inside).2.2.2.1]; exact .nil⟩
-    latest (by rw [errors, counted, quiet4]) (by rw [redirect, ← here.redirect]; exact atSt.redirects_after)
+    latest (by rw [errors, counted, quiet4]) (atSt.redirects_on here fun _ => redirect.symm.trans)
     (fun plain =>
       have ⟨old, new⟩ := List.forall_mem_append.mp plain
       (accounted.hops4 (fun e inside => .of_between (time.between e inside)) (exempt_of_outside outside) new

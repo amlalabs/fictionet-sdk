@@ -118,19 +118,6 @@ theorem settle_owed_fit {mem : Mem} {host after : HostState} {now : U64}
   · cases Library.ok_inj run
     exact .refl host
 
-theorem link_parameters_fit {mem : Mem} {host after : HostState}
-    {parameters : fictionet_interface_packets.LinkParameters}
-    (run : Host.link_parameters mem host parameters = ok after) : SameFit host after := by
-  unfold Host.link_parameters at run
-  pop run
-  split at run
-  · iterate 3 pop run
-    pop2 run
-    cases Library.ok_inj run
-    exact .refl host
-  · cases Library.ok_inj run
-    exact .refl host
-
 theorem revalidate_owed_fit {mem : Mem} {host after : HostState} {now : U64} {family : reasm.Version}
     (run : Host.revalidate_owed mem host now family = ok after) : SameFit host after := by
   unfold Host.revalidate_owed at run

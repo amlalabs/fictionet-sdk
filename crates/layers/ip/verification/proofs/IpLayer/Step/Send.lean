@@ -74,7 +74,7 @@ theorem link_parameters_inv
     ∃ host q', LinkParametersPost mem c e4 e6 g4 g6 s q p host q' := by
   obtain ⟨lo, hi⟩ := hostOf_mtu4_ge_576 inv.cfgOk
   obtain ⟨host, run, fields⟩ := host_link_parameters_spec mem s.host p
-    (by rw [inv.cfgEq]; exact lo) (by rw [inv.cfgEq]; exact hi)
+    (by rw [inv.cfgEq]; omega) (by rw [inv.cfgEq]; exact hi)
   let seen := RfcFormIpReading.ipLinkParametersOf p
   let q' := { q with linkMtu6 := linkMtuAfter c.mtu.val q.linkMtu6 seen }
   have step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkMtu seen) q' := rfl

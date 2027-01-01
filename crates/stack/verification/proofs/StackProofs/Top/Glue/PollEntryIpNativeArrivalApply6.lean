@@ -95,7 +95,7 @@ theorem ipNativeEvolvedInv_reconfig_static
           (core.cmp.impls.OrdU64.max now s.host.now)) q.owed } := by
   generalize hCheck : (ipAdmissionView s'.host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now) = check
   have hKeeps : ∀ {begun} a f, check begun a = some f → f.bytes = a.bytes ∧ f.tos = a.tos := fun a f kept =>
-    IpAdmissionView.recheck_six_keeps (hCheck ▸ kept)
+    Prod.mk.inj (recheck_six_owedWire (hCheck ▸ kept))
   have howes : Owes (StackEffect.Tx.ipMem im) s'.host.icmp (recheckAll check q.owed) := hCheck ▸ post.owes
   clear hCheck
   obtain ⟨⟨-, shape, ⟨held6, read6, fits6, -, take6⟩, hcount, hmost, hsize, -, -⟩, whole6⟩ := post
@@ -165,60 +165,6 @@ theorem ipNativeEvolvedInv_reconfig_static
       change _ ≤ s.host.address_limits.2.val
       omega)
     sixValid := by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact hinv.sixValid }
-
-/-- Native `Host.link_parameters` on `IpNativeEvolvedInv` across the full
-`68..65535` device MTU range. -/
-theorem ipNativeEvolvedInv_link_parameters
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState im} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (p : fictionet_interface_packets.LinkParameters) :
-    let seen := RfcFormIpReading.ipLinkParametersOf p
-    let q' := { q with linkMtu6 := linkMtuAfter c.mtu.val q.linkMtu6 seen }
-    ∃ host,
-      Host.link_parameters (ipMem im) s.host p = ok host ∧
-      host.now = s.host.now ∧ host.six = s.host.six ∧
-      host.address_limits = s.host.address_limits ∧ host.config = s.host.config ∧
-      redirOf host = redirOf s.host ∧ host.ident4 = s.host.ident4 ∧
-      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkMtu seen) q' ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := host } q' := by
-  intro seen q'
-  obtain ⟨lo, hi⟩ := nativeConfigOk_mtu4_ge_68 hinv.cfgOk
-  obtain ⟨host, run, fields⟩ := host_link_parameters_spec_ge_68 (ipMem im) s.host p
-    (by rw [hinv.cfgEq]; exact lo) (by rw [hinv.cfgEq]; exact hi)
-  have hStep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkMtu seen) q' := rfl
-  by_cases valid : 1280 ≤ p.link_mtu.val
-  · obtain ⟨mtu, payload, shape⟩ := ite_eq_left valid ▸ fields
-    rw [hinv.mtuEq] at mtu
-    have current : (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 = host.link_mtu6.val := by
-      simp only [q', Whole.State.cfg6, HostConfig.withLinkMtu6, linkMtuAfter, seen,
-        RfcFormIpReading.ipLinkParametersOf, hostOf_mtu6, valid, ↓reduceIte, Option.getD_some, mtu, Nat.min_comm]
-    have nonzero : host.link_mtu6 ≠ 0#u32 := by
-      intro eq; rw [eq] at mtu; have z : (0#u32 : U32).val = 0 := rfl; rw [z] at mtu; omega
-    have limit : host.payload_max.2.val = min ((q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 - 40) 65535 := by
-      rw [current, payload, mtu]; omega
-    have bound : min c.mtu.val 1280 ≤ (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 ∧
-        (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 ≤ c.mtu.val := by rw [current, mtu]; omega
-    refine ⟨host, run, by rw [shape], by rw [shape], by rw [shape], by rw [shape], by rw [shape]; rfl, by rw [shape],
-      hStep, ?_⟩
-    rw [shape]
-    exact { hinv with
-      pmax :=
-        { payload4 := hinv.pmax.payload4
-          payload6 := limit
-          mtu6_eq := by
-            change (q'.cfg6 (hostOf c e4 e6 g4 g6)).mtu6 =
-              if host.link_mtu6 = 0#u32 then s.host.config.mtu.val else host.link_mtu6.val
-            rw [ite_eq_right nonzero]; exact current
-          mtu6_floor := bound.1
-          mtu6_le := bound.2 }
-      routeCache := ⟨hinv.routeCache.last4_empty, hinv.routeCache.last6_valid⟩ }
-  · have same : host = s.host := by simpa only [ite_eq_right valid] using fields
-    subst host
-    have unchanged : q' = q := by
-      simp only [q', linkMtuAfter, seen, RfcFormIpReading.ipLinkParametersOf, ite_eq_right valid]
-    exact ⟨s.host, run, rfl, rfl, rfl, rfl, rfl, rfl, hStep, unchanged.symm ▸ hinv⟩
 
 /-- When no IPv6 addresses are configured (`s.host.six.len = 0#usize`),
 `SixFitBounds s` holds automatically at any native MTU `68..65535`. -/
@@ -306,7 +252,6 @@ end NativeApply6
 #print axioms IpNativeEvolvedInv.lower_progress
 #print axioms kept_native_evolved_append
 #print axioms ipNativeEvolvedInv_reconfig_static
-#print axioms ipNativeEvolvedInv_link_parameters
 #print axioms sixFitBounds_of_six_len_zero
 #print axioms IpNativeEvolvedInv.with_set_now_later
 end StackGlue.Poll

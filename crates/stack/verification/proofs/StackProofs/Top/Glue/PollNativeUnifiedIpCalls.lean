@@ -1,11 +1,8 @@
+import IpLayer.Top.Inside.SameHost
+import IpLayer.Top.Settings.Paths
+import IpLayer.Top.Settings.Sizes
+import StackProofs.Top.Glue.PollIpCallsLog
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
-import StackProofs.Top.Glue.PollNativeUnifiedIpRel
-import StackProofs.Top.Glue.PollNativeRoutedLiftOps
-import StackProofs.Top.Glue.PollEntryIpConfigNative
-import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
-import StackProofs.Top.Glue.PollNativeIpAdmissionStack
-import StackProofs.Top.Glue.PollNativeReasmSweep
-import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
 /-! Native path calls recorded on the unified routed relation. -/
@@ -42,23 +39,17 @@ theorem ipNativeUnifiedRel_call_maxSizes_quiet
         (h ++ [.above (.call (.maxSizes query)), .up (.answer (.sizes ans))]) ∧
       r.At (r.clock l now) es ∧ Machines.Calls.OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
-  obtain ⟨⟨c, e4, e6, r4, r6, st, atSt⟩, htail⟩ := rel
-  obtain ⟨ans, hans, hstep⟩ :=
-    ipNativeRoutedInv_max_sizes4 now query atSt.inv atSt.aged
-  let ev : IpNativeRoutedEv :=
-    .evolved (.normal (.maxSizes ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩
-      ans.1.val ans.2.val))
-  have ids := CountedRun.one (c₀ := c₀) (i' := IpLayerId4.hostIds s.host)
-    (atSt.step_normal hstep (by simp [Whole.Ev.Reconfig])) (.still rfl)
-  have hAt : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (r.clock l now) [ev] := fun x hx _ ht => by
-    simp only [List.mem_singleton] at hx; subst hx; cases ht
-  have after := atSt.of_unjudged_suffix (xs := [.above (.call (.maxSizes query)), .up (.answer (.sizes ans))]) ids
-    (atSt.hops_after ids.runs) atSt.inv (.refl _) rfl rfl rfl atSt.v6_entries
-    (by rw [atSt.now_eq, IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero])
-    atSt.aged rfl rfl (.cons ⟨rfl, rfl⟩ .nil) .nil
-  exact ⟨ans, [ev], hans, ⟨⟨c, e4, e6, r4, r6, _, after⟩, htail.snoc (by simp [ev, IpEvQuiet, StackAccept.insideOnly])⟩,
-      ipOwnClock_at hAt,
-    atSt.onTime after hAt⟩
+  obtain ⟨⟨_, _, _, _, _, st, atSt⟩, tail⟩ := rel
+  obtain ⟨_, _, here, counted⟩ := atSt.calls
+  obtain ⟨sizes, ran, logged⟩ := here.max_sizes4 now query
+  have at_ : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (r.clock l now) [.evolved (.normal (.maxSizes
+      ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ sizes.1.val sizes.2.val))] :=
+    List.forall_mem_singleton.mpr nofun
+  have next := atSt.goes_quietly (xs := [.above (.call (.maxSizes query)), .up (.answer (.sizes sizes))]) here counted here
+    (.one logged (.still rfl)) ⟨rfl, rfl, .cons ⟨rfl, rfl⟩ .nil, .nil⟩ (atSt.untimed (latest_singleton_none _ _ rfl))
+    (atSt.control.step logged) (atSt.passed.append (by simp))
+  exact ⟨sizes, _, ran, ⟨⟨_, _, _, _, _, _, next⟩, tail.snoc (by simp [IpEvQuiet, StackAccept.insideOnly])⟩,
+    ipOwnClock_at at_, atSt.onTime next at_⟩
 
 /-- **IP takes a path report**: two events of the record, and neither the messages owed nor the neighbors change. -/
 theorem IpNativeUnifiedAt.path_too_big
@@ -74,64 +65,25 @@ theorem IpNativeUnifiedAt.path_too_big
         (h ++ [.above (.call (.pathTooBig t)), .up (.answer .taken)]) { st with q } .none but ∧ (∀ e ∈ es, IpEvQuiet apart e) ∧
       r.At (r.clock l now) es ∧ Machines.Calls.OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
-  have hclk : r.clock l now = max (min now.val (U64.max - 1)) s.host.now.val := by
-    simp only [Machines.Rfc.clock, Machines.callTime, r, atSt.now_eq]
-  obtain ⟨eff, _, htickPost⟩ := host_tick_val (ipMem im) s.host now
-  have htick_ok := htickPost.run
-  have heff_v : eff.val = max s.host.now.val (min now.val (U64.max - 1)) := htickPost.eff_val
-  have htick_eq := htickPost.host_eq; subst htick_eq
-  have heff_ge : s.host.now.val ≤ eff.val := by omega
-  have heff_clk : eff.val = r.clock l now := by rw [hclk, heff_v]; omega
-  have hnowMax : s.host.now.val < U64.max := atSt.inv.nowBelowMax
-  have hinvT := atSt.inv.with_now heff_ge (by omega)
-  obtain ⟨k4, k6, qa, hStepA, hInvA, hShapeA⟩ :=
-    hinvT.age_step eff.val (by rw [atSt.aged]; exact heff_ge) (le_refl _)
-  have aged : qa.aged = eff.val := by rw [hShapeA]
-  obtain ⟨s', q', hrun, hStepP, learned⟩ := IpLayerPathReport.path_reported (t := t) htick_ok rfl hInvA.routed aged
-  have hnow' : s'.host.now = eff := congrArg (·.host.now) learned.native
-  have hident' : s'.host.ident4 = s.host.ident4 := congrArg (·.host.ident4) learned.native
-  have hRedir' : redirOf s'.host = redirOf s.host := congrArg (redirOf ·.host) learned.native
-  have hroutes' : q'.paths.routes = qa.paths.routes := congrArg (·.paths.routes) learned.rules
-  have hreasm' : q'.reasm = qa.reasm := congrArg (·.reasm) learned.rules
-  have haged' : q'.aged = qa.aged := congrArg (·.aged) learned.rules
-  have hInv' : IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' := .of_routed (learned.routed hInvA.routed) (by
-    rw [show q'.six = qa.six from congrArg (·.six) learned.rules,
-      show s'.host.address_limits = s.host.address_limits from congrArg (·.host.address_limits) learned.native]
-    exact hInvA.six.held_assigned)
-  let eva : IpNativeRoutedEv := .evolved (.normal (.age eff.val k4 k6))
-  let evp : IpNativeRoutedEv := .evolved (.normal (.pathTooBig eff.val (RfcFormIpReading.ipReportOf t)))
-  have hHostA : ({ st with q := qa } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 :=
-    (IpEvolvedState.hostConfig_of_now (q := st.q) (q' := qa) (by rw [hShapeA]) (by rw [hShapeA])
-      (by rw [hShapeA]) (by rw [hShapeA])).trans atSt.hostConfig_eq
-  have ids := (CountedRun.one (c₀ := c₀) (atSt.step_normal hStepA (by simp [Whole.Ev.Reconfig]))
-    (.silent rfl (IpLayerId4.hostIds_idle (host' := s'.host) hident' (by rw [hnow']; exact heff_ge)))).snoc
-    (ev := evp) (st' := { st with q := q' }) ⟨(IpEvolvedStep.normal id q' (by simp [Whole.Ev.Reconfig]) (by
-      change Whole.Step (({ st with q := qa } : IpEvolvedState).hostConfig c₀) ipChoices qa _ q'
-      rw [hHostA]; exact hStepP)), IpEvolvedEv.noEnd4 rfl⟩ (.still rfl)
-  have hRoutesEq : q'.paths.routes = st.q.paths.routes := by
-    rw [hroutes', hShapeA]
-  have hAt : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At (r.clock l now) [eva, evp] := by
-    intro x hx tx htx
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-    rcases hx with rfl | rfl <;> (
-      change some eff.val = some tx at htx; injection htx with htx; omega)
-  obtain ⟨table, owed⟩ : q'.six = st.q.six ∧ q'.owed = st.q.owed := by
-    obtain ⟨_, _, _, same⟩ := hStepP
-    rw [same, hShapeA]; exact ⟨rfl, rfl⟩
-  have after := atSt.of_routed_suffix (xs := [.above (.call (.pathTooBig t)), .up (.answer .taken)])
-    (atSt.control.crossed.outside rfl)
-    (atSt.control.own.still (by rw [hreasm', hShapeA]) (by rw [owed]) (by rw [owed]; exact id)) ids
-    (atSt.hops_after ids.runs) hInv' (by same_settled) (by keeps_limit4) hRedir' hRoutesEq
-    (by rw [hreasm', hShapeA]; exact atSt.v6_entries)
-    (by
-      rw [IpLayerTop.latest_append, ← atSt.now_eq, hnow']
-      change eff.val = max s.host.now.val (max eff.val (max eff.val 0))
-      omega)
-    (by rw [haged', hShapeA, hnow']) rfl rfl (.cons trivial .nil) .nil
-  exact ⟨s', [eva, evp], q', hrun, by rw [hnow', heff_clk], table, owed, after,
-    fun e he => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at he
-      rcases he with rfl | rfl <;> simp [eva, evp, IpEvQuiet, StackAccept.insideOnly], ipOwnClock_at hAt, atSt.onTime after hAt⟩
+  obtain ⟨_, _, here, counted⟩ := atSt.calls
+  obtain ⟨s', keep4, keep6, q, _, ran, steps, after, aged, -, table, reasm, owed⟩ := here.path_too_big now t
+  have run := steps.mono And.left
+  have each : ∀ e ∈ [.evolved (.normal (.age (st.clock now) keep4 keep6)),
+      .evolved (.normal (.pathTooBig (st.clock now) (RfcFormIpReading.ipReportOf t)))], ipMovesTo c₀ e = some (st.clock now) :=
+    List.forall_mem_cons.mpr ⟨rfl, List.forall_mem_singleton.mpr rfl⟩
+  have at_ := atSt.at_time each
+  have next := atSt.goes_on (xs := [.above (.call (.pathTooBig t)), .up (.answer .taken)]) here after run
+    ⟨rfl, rfl, .cons trivial .nil, .nil⟩ (aged.trans (atSt.timed (List.cons_ne_nil _ _) each))
+    (by rw [errorTimes4_append]; exact counted.trans (List.append_nil _).symm)
+    (atSt.redirects_on here fun _ => id) (atSt.hops_after run.runs)
+    ⟨atSt.control.crossed.outside rfl,
+      fun covered => controlRun_unjudged
+        (atSt.control.reasons fun e inside => covered e (List.mem_append_left _ inside)) run.runs rfl,
+      atSt.control.own.still reasm (by rw [owed]) (by rw [owed]; exact id)⟩
+    (atSt.passed.append (by simp)) (runs_same_loopback run.runs rfl)
+  exact ⟨s', _, q, ran, by rw [← after.aged, ← atSt.clock]; exact aged, table, owed, next,
+    List.forall_mem_cons.mpr ⟨ipEvQuiet_of_normal _, List.forall_mem_singleton.mpr (ipEvQuiet_of_normal _)⟩, ipOwnClock_at at_,
+    atSt.onTime next at_⟩
 
 theorem ipNativeUnifiedRel_call_pathTooBig_quiet
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}

@@ -59,12 +59,6 @@ theorem ipEvQuiet_of_normal {apart : Prop} (ev : FictionetSpec.Ip.Host.Whole.Ev)
     IpEvQuiet apart (.evolved (.normal ev)) :=
   ⟨⟨(fun _ h => nomatch h), (fun _ h => nomatch h)⟩, rfl, nofun⟩
 
-theorem ipEvQuiet_of_configuredReconfig6 {apart : Prop} (ev : FictionetSpec.Ip.Host.Whole.Ev)
-    (e6 : IpLayerHost.Addresses6) (gw6 : Aeneas.Std.U128) (t : Aeneas.Std.U64)
-    (six' : FictionetSpec.Ip.Host.Whole.Six) :
-    IpEvQuiet apart (.evolved (.configuredReconfig6 ev e6 gw6 t six')) :=
-  ⟨⟨(fun _ h => nomatch h), (fun _ h => nomatch h)⟩, rfl, nofun⟩
-
 /-- Every event in `l` after the prefix `l₀` satisfies `P`. -/
 def EventTailFrom {E : Type} (P : E → Prop) (l₀ l : List E) : Prop :=
   l₀ <+: l → ∀ e ∈ l.drop l₀.length, P e

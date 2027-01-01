@@ -42,7 +42,7 @@ theorem ipNativeUnifiedRel_any_ip {c₀ e4₀ g4 g6 six₀ ctor l h} {before out
     exact (le_latest_of_mem (ipOwnClockRfc c₀ e4₀ g4 g6 six₀) time l ⟨ev, member, moves⟩).trans (le_max_right ..)
   have gone := atSt.goes_on (xs := []) here after (.one logged ⟨le_rfl, rfl, rfl⟩) ⟨rfl, rfl, .nil, .nil⟩
     (atSt.untimed (latest_singleton_none _ _ rfl)) (by rw [counted, errorTimes4_append]; exact (List.append_nil _).symm)
-    (here.redirect ▸ atSt.redirects_after)
+    (atSt.redirects_on here fun _ => id)
     (fun plain =>
       have old := (List.forall_mem_append.mp plain).1
       (atSt.hops old).again (view := reading.view c₀ st on) rfl last rfl rfl rfl

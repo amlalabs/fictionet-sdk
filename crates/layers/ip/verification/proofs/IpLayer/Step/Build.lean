@@ -374,12 +374,11 @@ theorem ip_build_spec
     rw [hcall, hm6v]
     unfold IpLayerPmtu.hostMtu6
     simp only [IpEffect.clearedHost, hlink4, hcfg4, ↓reduceIte]
-  obtain ⟨p4, hp4, hp4v⟩ := ok_of_spec (payload_limits_spec config.mtu hmtu_576 hmtu_hi)
+  obtain ⟨p4, hp4, hp4v⟩ := ok_of_spec (payload_limits_spec config.mtu hmtu_hi)
   have hpay4 := rC.payload4Call
   rw [hcfg4, hp4, Result.ok.injEq] at hpay4
   subst hpay4
-  obtain ⟨p6, hp6, hp6v⟩ := ok_of_spec (payload_limits_spec wC.mtu6 (by rw [hmtu6]; exact hmtu_576)
-    (by rw [hmtu6]; exact hmtu_hi))
+  obtain ⟨p6, hp6, hp6v⟩ := ok_of_spec (payload_limits_spec wC.mtu6 (by rw [hmtu6]; exact hmtu_hi))
   have hpay6 := rC.payload6Call
   rw [hp6, Result.ok.injEq] at hpay6
   subst hpay6

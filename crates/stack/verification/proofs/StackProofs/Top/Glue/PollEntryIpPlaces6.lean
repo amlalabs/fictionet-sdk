@@ -115,21 +115,4 @@ theorem ipNativeRoutedRuns_places6 {l : List IpNativeRoutedEv}
     st.places6 = six₀.places :=
   runs_places6 ipNativeRoutedStep_places6 runs
 
-/-- The table IP holds after a report, `v` with as many of its addresses reported unique as IP has
-places for (`cap`), is the one the report makes. -/
-theorem IpPlaces.reported {ip : StackDriven.IpState im} {v : Whole.Six} {ev : Whole.Ev} {cap : Nat}
-    (places : IpPlaces six₀ ip) (start : st.places6 = six₀.places)
-    (has : cap = min 4 ip.host.address_limits.2.val) (made : v = sixAfterReport st.q.six ev)
-    (differs : v ≠ st.q.six) :
-    SixAfterReport st.places6 st.q.six ev { v with held := v.assigned.take cap } := by
-  subst made
-  have six : ip.host.address_limits.2 = 4#usize := congrArg (·.1.2) places.1
-  exact ⟨differs, by rw [start, places.2, has, six]; rfl⟩
-
-/-- A router other than the one held is another table. -/
-theorem router_differs {six : Whole.Six} {old new : U128}
-    (held : six.router = IpLayerSend.routerOf old) (differs : old ≠ new) :
-    { six with router := IpLayerSend.routerOf new } ≠ six := fun same =>
-  differs (routerOf_inj ((congrArg Whole.Six.router same).trans held)).symm
-
 end StackGlue.Poll
