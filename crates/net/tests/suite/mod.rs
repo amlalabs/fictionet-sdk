@@ -80,6 +80,7 @@ mod polling_and_wakers;
 mod put_off_segments;
 mod reassembly_deadline_device_full;
 mod reassembly_poll_at;
+mod refused_before_memory;
 mod reset_after_cookie;
 mod reset_after_opening;
 mod reset_before_syn;
