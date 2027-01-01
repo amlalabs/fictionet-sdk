@@ -37,10 +37,12 @@
 
 /* Memory: the kernel and FreeRTOS+TCP allocate from one array of
  * configTOTAL_HEAP_SIZE octets in the host's struct (shim.c), which
- * heap_5.c takes as its one region. */
+ * heap_5.c takes as its one region. A scenario may give each of many sockets
+ * a buffer of 13 million octets, and FreeRTOS resets a connection whose
+ * stream buffer finds no memory. Pages not written take none. */
 #define configSUPPORT_DYNAMIC_ALLOCATION 1
 #define configSUPPORT_STATIC_ALLOCATION 0
-#define configTOTAL_HEAP_SIZE ((size_t)(24U * 1024U * 1024U))
+#define configTOTAL_HEAP_SIZE ((size_t)16U * 1024U * 1024U * 1024U)
 
 #define INCLUDE_vTaskDelete 0
 #define INCLUDE_vTaskDelay 1

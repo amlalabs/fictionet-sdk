@@ -577,7 +577,12 @@ fn take_unknown(side: &mut Side, now: i64, ack: u32) {
     let (whole, past): (Vec<_>, Vec<_>) =
         taken.into_iter().partition(|&(_, end, _)| seq_le(end, ack));
     for (start, end, fin) in whole {
-        take_bounded(side, now, start, end, fin && end != ack, false);
+        // RCV.NXT past the octet after a FIN is past text it took there, so
+        // it had not taken that FIN (RFC 9293 3.10.7.4, eighth step: past it
+        // there is no text). 300204066484 (ours>lwip): lwIP's FIN came at a
+        // window of 0, and 733 octets more under its number.
+        let taken = fin && end.wrapping_add(1) == ack;
+        take_bounded(side, now, start, end, taken, false);
         if fin && end == ack {
             side.maybe.push((end, end, true));
         }
@@ -4785,6 +4790,51 @@ mod tests {
         // Controls: the ACK covers the longer one, or a part of it.
         assert_eq!(reach(500), Some(500));
         assert_eq!(reach(450), Some(450));
+    }
+
+    #[test]
+    fn a_fin_at_a_window_of_0_that_text_replaced_was_not_taken() {
+        // 300204066484 (ours>lwip): the FIN at 301 came at the edge of a
+        // window of 0. Then 733 octets from 301 and a FIN came, which the
+        // receiver may have discarded, and it acknowledged them all.
+        let (syn, ip) = syn_packet();
+        let sender = reverse(&key_of(&ip, &syn));
+        let back = wire::Ip {
+            src: ip.dst,
+            dst: ip.src,
+            ..ip
+        };
+        let unsent = |ack: u32| {
+            let mut monitor = Monitor::default();
+            monitor.sides.insert(
+                sender,
+                Side {
+                    syn: Some(wire::TcpOptions::default()),
+                    isn: Some(899),
+                    heard_end: Some(301),
+                    last_ack: Some(301),
+                    snd_max: Some(900),
+                    own_right_edge: Some(1741),
+                    maybe: vec![(301, 301, true), (301, 1034, true)],
+                    ..Side::default()
+                },
+            );
+            let t = Tcp {
+                sport: syn.dport,
+                dport: syn.sport,
+                seq: 900,
+                ack,
+                flags: flag::ACK,
+                window: 706,
+                payload: Vec::new(),
+                ..syn.clone()
+            };
+            monitor.sent_tcp(5, Direction::Out, &back, &t);
+            monitor.violations.iter().any(|v| v.rule == "ack-unsent")
+        };
+        assert!(!unsent(1035), "the text and its FIN");
+        assert!(!unsent(302), "the first FIN alone");
+        assert!(unsent(1036), "control: past the last FIN");
     }
 
     #[test]

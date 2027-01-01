@@ -2592,7 +2592,9 @@ fn flood_syn(
 /// A side's ISN is the one the other side acknowledged (ACK = ISN + 1): a
 /// SYN,ACK no one acknowledges, such as a listener's SYN cookie answering
 /// a forged SYN on the 4-tuple (RFC 4987 3.6: a new cookie for each SYN),
-/// does not move the stream (DST fan-out 2026-11-30, 13847687).
+/// does not move the stream (DST fan-out 2026-11-30, 13847687). Nor does one
+/// a reset answers: its ACK refuses the SYN,ACK (RFC 9293 3.10.7.3;
+/// 300204042905, ours>lwip).
 ///
 /// An Echo program sends back what it read: a stream without the urgent
 /// octets it was not given is right (`echo::without_urgent`).
@@ -2621,7 +2623,7 @@ pub fn stream_rule(scenario: &Scenario, out: &Outcome) -> Vec<(usize, Violation)
         if t.has(flag::ACK) {
             let back = (t.dport, t.sport);
             let theirs = t.ack.wrapping_sub(1);
-            if offered.get(&back).is_some_and(|o| o.contains(&theirs)) {
+            if !t.has(flag::RST) && offered.get(&back).is_some_and(|o| o.contains(&theirs)) {
                 isn.insert(back, theirs);
                 offered.remove(&back);
                 acked.remove(&back);

@@ -782,18 +782,57 @@ fn misplaced_fin(seen: &[Seen]) -> Option<String> {
 /// The faults of the peer behind a connection whose frames went round and
 /// round.
 pub(super) fn loops(s: &Scenario, out: &Outcome, i: usize) -> Vec<Finding> {
-    misplaced_fin(&read(s, out, i).0)
-        .map(|detail| Finding {
-            rule: "fin-misplaced",
-            rfc: "RFC 9293 3.4 (each octet, and the FIN after them, has a number of its own)",
+    let seen = read(s, out, i).0;
+    let found = [
+        (
+            "fin-misplaced",
+            "RFC 9293 3.4 (each octet, and the FIN after them, has a number of its own)",
+            misplaced_fin(&seen),
+        ),
+        (
+            "fin-resent-at-once",
+            "RFC 6298 5 (\"a segment is never retransmitted too early, i.e., less than one RTO after the previous transmission of that segment\")",
+            fin_resent_at_once(&seen),
+        ),
+    ];
+    found
+        .into_iter()
+        .filter_map(|(rule, rfc, detail)| Some((rule, rfc, detail?)))
+        .map(|(rule, rfc, detail)| Finding {
+            rule,
+            rfc,
             level: Level::Must,
             who: Who::Peer,
             item: format!("conn {i}"),
             detail,
             first_window: None,
         })
-        .into_iter()
         .collect()
+}
+
+/// The peer sent one FIN a hundred times, each within 10 ms of the one
+/// before: it answers an ACK with the FIN, not with its timer, and a side
+/// that answers every segment outside its window with an ACK (RFC 9293
+/// 3.10.7.4, first step) gets it back for ever. 300210112242
+/// (ours>freertos): a forged SYN had opened the stack under test at another
+/// sequence number, and FreeRTOS sent its FIN 50000 times in 2.7 s.
+fn fin_resent_at_once(seen: &[Seen]) -> Option<String> {
+    let (mut last, mut times) = (None::<(u32, i64)>, 0);
+    for x in seen.iter().filter(|x| x.sent && x.way == Direction::In) {
+        if !x.tcp.has(flag::FIN) {
+            continue;
+        }
+        let again = last.is_some_and(|(seq, at)| seq == x.tcp.seq && x.at - at < 10_000);
+        times = if again { times + 1 } else { 1 };
+        last = Some((x.tcp.seq, x.at));
+        if times == 100 {
+            return Some(format!(
+                "the peer sent the FIN at {} a hundred times to {} us, each less than 10 ms after the one before",
+                x.tcp.seq, x.at
+            ));
+        }
+    }
+    None
 }
 
 /// The peer's application was told of a reset though none reached it and
@@ -1789,9 +1828,9 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
 mod tests {
     use super::{
         Seen, acknowledged_not_read, acks_below_its_sequence, both_finished, fin_before_text,
-        fin_given_up, fin_reset_early, fin_wait_2_given_up, held_back, irs_from_another_syn,
-        keep_alive_answered_below, last_copy_unanswered, misplaced_fin, never_closed,
-        never_sent_again, reads_after_its_fin, resent_unanswered, reset_for_nothing,
+        fin_given_up, fin_resent_at_once, fin_reset_early, fin_wait_2_given_up, held_back,
+        irs_from_another_syn, keep_alive_answered_below, last_copy_unanswered, misplaced_fin,
+        never_closed, never_sent_again, reads_after_its_fin, resent_unanswered, reset_for_nothing,
         shutdown_refused, syn_received_fin_reset, taken, text_never_acknowledged,
         window_never_probed, window_shut_for_good, wrong_syn_ack,
     };
@@ -2245,6 +2284,16 @@ mod tests {
         assert!(fin_before_text(3000, &run).is_some());
         assert!(fin_before_text(2772, &run).is_none());
         assert!(fin_before_text(3000, &run[..2]).is_none(), "no FIN");
+    }
+
+    #[test]
+    fn a_fin_in_answer_to_every_ack_is_the_peers_fault() {
+        let run = |gap_ms: i64| {
+            let fin = |k| seen(k * gap_ms, In, true, (100, 500, flag::FIN | flag::ACK, 0));
+            (0..120).map(fin).collect::<Vec<_>>()
+        };
+        assert!(fin_resent_at_once(&run(1)).is_some());
+        assert!(fin_resent_at_once(&run(200)).is_none(), "a timer's");
     }
 
     #[test]

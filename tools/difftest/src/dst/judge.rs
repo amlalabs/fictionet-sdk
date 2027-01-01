@@ -849,6 +849,31 @@ fn at_rest(out: &Outcome, c: &super::plan::Conn) -> bool {
     })
 }
 
+/// How many octets of its stream the stack under test put on the wire on
+/// `c`: how far its text reached past its last SYN.
+fn octets_sent(out: &Outcome, c: &super::plan::Conn) -> u64 {
+    let (mut first, mut reached) = (None, 0);
+    for (_, direction, sent, _, t) in segments_in(out, |f| !super::world::of_other_ports(f, c)) {
+        if direction != Direction::Out
+            || !sent
+            || (t.sport, t.dport) != (c.subject_port, c.peer_port)
+        {
+            continue;
+        }
+        if t.has(flag::SYN) {
+            first = Some(t.seq.wrapping_add(1));
+            reached = 0;
+        }
+        if let Some(first) = first
+            && !t.payload.is_empty()
+        {
+            let end = t.seq.wrapping_add(t.payload.len() as u32);
+            reached = reached.max(u64::from(end.wrapping_sub(first)));
+        }
+    }
+    reached
+}
+
 /// The octets of the peer's data the stack under test acknowledged on `c`:
 /// how far its ACKs reached past the first one of the connection, less the
 /// peer's FIN.
@@ -1046,7 +1071,15 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                     "octets-invented",
                     "RFC 9293 3.4",
                     Level::Must,
-                    Who::Either,
+                    // With no more than the program's octets on the wire,
+                    // each right, the peer gave some to read twice
+                    // (300210001441: FreeRTOS, each copy of an urgent
+                    // segment).
+                    if !sender_wrong(Direction::Out) && octets_sent(out, &s.conns[i]) <= side.tx {
+                        Who::Peer
+                    } else {
+                        Who::Either
+                    },
                     item.clone(),
                     format!("the peer read {} octets of {} sent", p.rx, side.tx),
                 ));
@@ -5068,6 +5101,39 @@ mod tests {
         assert_eq!(item(vec![on(0, 5), on(1, 5)]), "wire", "either may be it");
     }
 
+    #[test]
+    fn octets_read_twice_are_the_readers_fault() {
+        // 300210001441 (ours>freertos): 5 octets went, each copy right, and
+        // the peer's application read 28.
+        let blamed = |len: usize| {
+            let s = plain();
+            let (to, a) = (Direction::Out, flag::ACK);
+            let events = vec![
+                ev(&s, 0, to, true, 99, 0, flag::SYN, 0, &[]),
+                ev(&s, 10, to, true, 100, 6, a, len, &[]),
+            ];
+            let mut out = outcome(&s, events, EdgeLog::default());
+            out.subject[0].tx = 5;
+            out.peer[0] = Some(crate::app::Report {
+                rx: 28,
+                tx: 0,
+                bad: None,
+                err: "none".into(),
+            });
+            let judged = judge(&s, &out);
+            let of = |rule| {
+                judged
+                    .findings
+                    .iter()
+                    .find(|f| f.rule == rule)
+                    .map(|f| f.who)
+            };
+            of("octets-invented")
+        };
+        assert_eq!(blamed(0), Some(Who::Peer));
+        assert_eq!(blamed(28), Some(Who::Either), "control: 28 octets went");
+    }
+
     /// DST round 513, 300002915375 (ours>linux, Linux 7.3.9, Fast Open):
     /// 1420 octets in Linux's SYN, resent and read; its application's write
     /// returned EPIPE after the reset, and it counted none sent.
@@ -7912,6 +7978,16 @@ mod tests {
             let out = outcome(&s, events.to_vec(), EdgeLog::default());
             stream_rule(&s, &out)
         };
+        // 300204042905 (ours>lwip): the peer resets a SYN,ACK it never asked
+        // for, whose number comes before the one it takes.
+        let refused = |flags: u8| {
+            let mut events = events.clone();
+            let (o, i) = (Direction::Out, Direction::In);
+            events.insert(0, ev(&s, 1, o, true, isn - 60, 7, syn_ack, 0, &[]));
+            events.insert(1, ev(&s, 2, i, true, 7, isn - 59, flags, 0, &[]));
+            stream(&events)
+        };
+        assert!(refused(flag::RST | flag::ACK).is_empty());
         assert!(stream(&events).is_empty(), "{:?}", stream(&events));
         // 1002139 (smol>ours): an octet no one acknowledged yet, sent again
         // alone and wrong. A keep-alive may carry a garbage octet, but only
