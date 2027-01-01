@@ -265,6 +265,16 @@ theorem arp_learning_keeps_other_cooldowns {c : Config} {q learned : State} {b :
   split <;> simp_all
 
 open Link.Examples in
+/-- X's request to Y gives X's pair, so `arp_cooldown_after_learning_refuted` is of a step that there is. -/
+example : ∃ q', Step Checks.y arpCooling (.station (.arp Station.Checks.requestFrame Station.Checks.requestDecoded 3000
+    Station.Checks.checks arpRequest)) q' ∧ ¬ q'.ArpCoolingDown arpRequest.spa := by
+  obtain ⟨q', step, empty⟩ := arp_learning_ends_the_cooldown
+  refine ⟨q', step, arp_cooldown_after_learning_refuted step (Bool.of_not_eq_false fun no => ?_)⟩
+  have still := (arp_learning_keeps_other_cooldowns step (.inr no)).mpr (List.mem_singleton_self _)
+  rw [empty] at still
+  cases still
+
+open Link.Examples in
 /-- X's lookup failed at 3010, its pair was learned and lost again, and three more requests went unanswered. With the
 cooldown gone since the pair was learned, the second failure is allowed. -/
 theorem arp_second_failure_after_learning :

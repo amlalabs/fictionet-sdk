@@ -25,4 +25,7 @@ theorem redirect_left_refuted {cfg : HostConfig} {log : List Ev} {p : List UInt8
     (link) : ¬ controlOnly cfg log (.input (.ipv4 p link)) :=
   fun ⟨_, _, _, _, echo, _⟩ => absurd (redirect.symm.trans echo) (by decide)
 
+/-- The same packet with the ICMP type of a Redirect. -/
+example {link} : ¬ controlOnly testCfg [] (.input (.ipv4 (echo.set 20 5) link)) := redirect_left_refuted (by decide +kernel) link
+
 end FictionetSpec.Ip.Host.Whole.LeftWitnesses

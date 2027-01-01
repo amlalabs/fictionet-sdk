@@ -1,3 +1,4 @@
+import Ip.Witnesses.Fixtures
 import IpLayer.Top.Multicast.IgmpPacketRead
 import IpLayer.Top.Multicast.MldPacketRead
 import LayerIpAcceptance.Runs.Settings
@@ -61,6 +62,11 @@ theorem fragment_refuted {d : Ipv4Datagram} (encodes : Ipv4Encodes d f.bytes) (p
     ¬ GroupMessage c₀ st (.join4 g) f ∧ ¬ GroupMessage c₀ st (.leave4 g) f := by
   constructor <;> rintro ⟨-, d', encodes', whole, -⟩ <;>
     exact part (Option.some.inj (encodes'.2.2.2.2.symm.trans encodes.2.2.2.2) ▸ whole)
+
+open FictionetSpec.Ip.TxFragWitnesses in
+/-- The first 48 octets of a datagram. -/
+example {nextHop tos} : ¬ GroupMessage c₀ st (.join4 g) ⟨nextHop, mkV4Wire 42 false true 0 pay48, tos⟩ :=
+  (fragment_refuted frag0_48_enc (by unfold Ipv4Whole; decide +kernel)).1
 
 end IpLayerAcceptance.Runs
 

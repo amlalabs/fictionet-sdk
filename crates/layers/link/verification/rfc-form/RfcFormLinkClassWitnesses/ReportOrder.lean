@@ -14,6 +14,10 @@ theorem newer_parameters_first_refuted {c : Config} {q q' : State} {old new : St
     ¬ Step c q (.up (.parameters new) router) q' :=
   fun ⟨_, queue, _⟩ => differ (Up.parameters.inj (List.cons.inj (owed.symm.trans queue)).1)
 
+example {c : Config} {q : State} {old new : StackBoundary.LinkParameters} (differ : old ≠ new) {router q'} :
+    ¬ Step c { q with nd := { q.nd with owedUp := [.parameters old, .parameters new] } } (.up (.parameters new) router) q' :=
+  newer_parameters_first_refuted differ rfl
+
 /-- **A host with a full queue of notices may leave out parameters that newer ones replaced.** It has one place, and `first` is in
 it. The values change to `middle` and then to `last`: IP is told `first`, then `last`, and nothing more is owed. -/
 theorem full_queue_tells_newest {c : Config} {q : State} {first : Up} {middle last : Host.Variables} {router : Option Ip6}
