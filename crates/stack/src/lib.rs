@@ -1378,11 +1378,14 @@ mod tests {
     mod egress;
     mod family_order;
     mod glue_chain;
+    mod harness;
     mod link_decision;
     mod open_stack_init;
     mod own;
     mod redirect_keep;
+    mod single;
     mod transports;
+    mod worlds;
 
     extern crate std;
 

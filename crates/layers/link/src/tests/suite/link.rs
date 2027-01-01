@@ -15,23 +15,7 @@ use fictionet_layer_link::{
 };
 use std::alloc::Global;
 
-/// A link on arrays of the default sizes.
-fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<OwnedLink<Global>> {
-    Link::new(
-        &Config::DEFAULT,
-        super::arenas(),
-        medium,
-        address,
-        super::link_sources(seed),
-        fictionet_layer_link::MTU,
-    )
-    .expect("the default layout")
-}
-
-const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
-const PEER: [u8; 6] = [2, 0, 0, 0, 0, 2];
-const ME: u32 = 0x0a00_0001;
-const YOU: u32 = 0x0a00_0002;
+use super::{ME, OURS, PEER, YOU, arp, frame, link, made, padded};
 
 fn hop(to: u32) -> Frame<u32> {
     Frame {
@@ -39,13 +23,6 @@ fn hop(to: u32) -> Frame<u32> {
         bytes: 40,
         tos: 0,
     }
-}
-
-fn link() -> Link<OwnedLink<Global>> {
-    let mut l = made(Medium::Ethernet, OURS, 1);
-    l.addresses[0] = ME;
-    l.addresses_len = 1;
-    l
 }
 
 /// The hardware address an IPv4 datagram for `to` leaves with at `now`, if
@@ -124,24 +101,6 @@ fn a_cached_arp_slot_follows_expiry_resolution_and_mutable_access() {
     assert_eq!(link.neighbours()[slot].address, manual);
 }
 
-fn frame(to: [u8; 6], from: [u8; 6], kind: u16, payload: &[u8]) -> Vec<u8> {
-    let mut f = Vec::new();
-    f.extend_from_slice(&to);
-    f.extend_from_slice(&from);
-    f.extend_from_slice(&kind.to_be_bytes());
-    f.extend_from_slice(payload);
-    f
-}
-
-/// `frame` padded with zero octets to Ethernet's minimum of 60 (RFC 894).
-fn padded(to: [u8; 6], from: [u8; 6], kind: u16, payload: &[u8]) -> Vec<u8> {
-    let mut f = frame(to, from, kind, payload);
-    if f.len() < MIN_FRAME {
-        f.resize(MIN_FRAME, 0);
-    }
-    f
-}
-
 /// Every frame the link owes at `now`.
 fn drain<M: fictionet_layer_link::Memory>(l: &mut Link<M>, now: u64) -> Vec<Vec<u8>> {
     let mut frames = Vec::new();
@@ -151,16 +110,6 @@ fn drain<M: fictionet_layer_link::Memory>(l: &mut Link<M>, now: u64) -> Vec<Vec<
         frames.push(out);
     }
     frames
-}
-
-fn arp(op: u16, sender_link: [u8; 6], sender: u32, target_link: [u8; 6], target: u32) -> Vec<u8> {
-    let mut p = vec![0, 1, 8, 0, 6, 4];
-    p.extend_from_slice(&op.to_be_bytes());
-    p.extend_from_slice(&sender_link);
-    p.extend_from_slice(&sender.to_be_bytes());
-    p.extend_from_slice(&target_link);
-    p.extend_from_slice(&target.to_be_bytes());
-    p
 }
 
 #[test]

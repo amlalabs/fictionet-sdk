@@ -38,27 +38,23 @@
 extern crate std;
 
 use crate::tests::egress;
+use crate::tests::harness::{Datagrams, Streams, Up, fold, mac, sources, stack_at, v4, v6};
+use crate::tests::worlds::{
+    Copies, Counts, Reads, Shape, UDP_PORT, World, addresses, complete_short_eth, destinations,
+    frame_kind, ipv4_header, routing, tcp, transport_reads, udp,
+};
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Chain, Holds, Layer, Pair, Pulled, Takes};
 use fictionet_interface_datagrams_with_ports::{SendRequest, ToUdp};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Address4Request, AddressRequest};
-use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
-use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip, NO_CIDR4, NO_CIDR6, OwnedIp};
+use fictionet_interface_streams::tcp::{TcpBound, TcpHostCall};
+use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, Ip, OwnedIp};
 use fictionet_layer_link::{Config as LinkConfig, Link, Medium as LinkMedium, OwnedLink};
-use fictionet_layer_tcp::{
-    Arenas as TcpArenas, Config as TcpConfig, Conn, EARLY_RUNS, Memory as TcpMemory, NO_RESET,
-    Owed as TcpOwed, RESETS, Run, Tcp, runs_for,
-};
-use fictionet_layer_udp::{
-    Addresses, Arenas as UdpArenas, Bootstrap, Config as UdpConfig, HostConfig, MIN_RECEIVE_BUFFER,
-    Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp,
-};
-use fictionet_stack::sockets::{SocketSet, TcpEntry, UdpEntry};
+use fictionet_layer_tcp::Tcp;
+use fictionet_layer_udp::{Addresses, Udp};
 use fictionet_stack::time::Duration;
-use fictionet_stack::{
-    HostStack, IFACE_MAX_ADDR_COUNT, Routing, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
-};
+use fictionet_stack::{HostStack, Routing};
 use std::alloc::Global;
 use std::boxed::Box;
 use std::format;
@@ -66,147 +62,6 @@ use std::println;
 use std::string::String;
 use std::string::ToString;
 use std::{vec, vec::Vec};
-
-// Memory of the transports.
-
-struct Streams;
-impl crate::sockets::TcpMemory for Streams {
-    type Entries = Vec<TcpEntry>;
-}
-impl crate::sockets::UdpMemory for Datagrams {
-    type Entries = Vec<UdpEntry>;
-    fn set_addresses(held: &mut Addresses, addresses: Addresses) {
-        *held = addresses;
-    }
-}
-impl TcpMemory for Streams {
-    type Buffer = Vec<u8>;
-    type Runs = Vec<Run>;
-    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
-    type Owed = [TcpOwed; RESETS];
-}
-
-type UdpRow = Socket<Vec<Meta>, Vec<u8>>;
-struct Datagrams;
-impl UdpMemory for Datagrams {
-    type Meta = Vec<Meta>;
-    type Payload = Vec<u8>;
-    type Rows = Vec<UdpRow>;
-    type Addresses = Addresses;
-    const BOOTSTRAP: Bootstrap = Bootstrap::Off;
-}
-
-type Up = SocketSet<Streams, Datagrams>;
-
-const BUF: usize = 8192;
-const ROWS: usize = 2;
-const UDP_PORT: u16 = 5000;
-
-const fn v4(last: u8) -> u32 {
-    u32::from_be_bytes([10, 0, 0, last])
-}
-
-const fn v6(last: u8) -> u128 {
-    0xfd00_0000_0000_0000_0000_0000_0000_0000 | last as u128
-}
-
-const fn mac(last: u8) -> [u8; 6] {
-    [2, 0, 0, 0, 0, last]
-}
-
-fn sources(last: u8) -> fictionet_layer_link::Sources {
-    fictionet_layer_link::Sources {
-        nd: fictionet_core::NdSource::new([last; 32]),
-        dad: fictionet_core::DadSource::new([last ^ 0x80; 32]),
-    }
-}
-
-fn tcp(last: u8) -> Tcp<Streams> {
-    let rows = (0..ROWS)
-        .map(|_| {
-            Conn::closed(
-                vec![0; BUF],
-                vec![0; BUF],
-                vec![Run::EMPTY; EARLY_RUNS],
-                vec![Run::EMPTY; runs_for(BUF)],
-            )
-        })
-        .collect();
-    let config = TcpConfig {
-        connections: ROWS,
-        resets: RESETS,
-    };
-    Tcp::new(
-        &config,
-        TcpArenas {
-            rows,
-            owed: [NO_RESET; RESETS],
-        },
-        [last; 32],
-    )
-    .unwrap()
-}
-
-fn udp(last: u8) -> Udp<Datagrams> {
-    let config = UdpConfig { sockets: 1 };
-    let row = Socket {
-        port: 0,
-        waiting: 0,
-        address: None,
-        checked4: SourceCheck::Unchecked,
-        checked6: SourceCheck::Unchecked,
-        remote: None,
-        bootstrap: Bootstrap::Off,
-        rx: Queue::new(vec![Meta::EMPTY; 4], vec![0; MIN_RECEIVE_BUFFER]),
-        tx: Queue::new(vec![Meta::EMPTY; 4], vec![0; MIN_RECEIVE_BUFFER]),
-    };
-    let host = HostConfig {
-        source4: v4(last),
-        source6: v6(last),
-        ephemeral_key: [last; 32],
-    };
-    Udp::new(
-        &config,
-        &host,
-        UdpArenas {
-            rows: vec![row],
-            addresses: Addresses::NONE,
-        },
-    )
-    .unwrap()
-}
-
-/// The addresses a node is configured with: `10.0.0.<last>/24` and, when
-/// `ipv6`, `fd00::<last>/64`.
-fn addresses(
-    last: u8,
-    ipv6: bool,
-) -> (
-    [Cidr4; IFACE_MAX_ADDR_COUNT],
-    [Cidr6; IFACE_MAX_ADDR_COUNT],
-    usize,
-) {
-    let mut a4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
-    a4[0] = Cidr4 {
-        address: v4(last),
-        prefix: 24,
-    };
-    let mut a6 = [NO_CIDR6; IFACE_MAX_ADDR_COUNT];
-    a6[0] = Cidr6 {
-        address: v6(last),
-        prefix: 64,
-    };
-    (a4, a6, usize::from(ipv6))
-}
-
-/// The routing a node is configured with: an IPv4 default gateway at
-/// `10.0.0.254` (no host answers there) and no static route.
-fn routing() -> Routing {
-    Routing {
-        gateway4: v4(254),
-        ..Routing::NONE
-    }
-}
 
 // ---------------------------------------------------------------------
 // The layers called one at a time.
@@ -316,211 +171,7 @@ fn join_lower(
 }
 
 // ---------------------------------------------------------------------
-// The glue's egress, as `net`'s egress loop takes the stack's steps.
-
-/// One frame of `len` octets written by `write`.
-fn frame_of(len: usize, fill: u8, write: impl FnOnce(&mut [u8])) -> Vec<u8> {
-    let mut frame = vec![fill; len];
-    write(&mut frame);
-    frame
-}
-
-/// The link's own output, else IP's own (`Stack::prepare_lower`).
-fn glue_lower(s: &mut HostStack, fill: u8) -> Option<Vec<u8>> {
-    let step = s.prepare_lower()?;
-    Some(frame_of(step.frame_len(), fill, |f| s.emit_lower(&step, f)))
-}
-
-/// What one transport's step gave.
-enum Went {
-    Nothing,
-    Retry,
-    Frame(Vec<u8>),
-}
-
-fn tcp_step(s: &mut HostStack, tcp: &mut Tcp<Streams>, ethernet: bool, fill: u8) -> Went {
-    if ethernet {
-        match s.prepare_tcp_eth(tcp) {
-            TcpEthStep::Local(_) => panic!("nothing here goes to the host itself"),
-            TcpEthStep::Emit(plan) => Went::Frame(frame_of(plan.frame_len, fill, |f| {
-                s.emit_tcp_eth(tcp, &plan, f)
-            })),
-            TcpEthStep::Retry => Went::Retry,
-            TcpEthStep::None => Went::Nothing,
-        }
-    } else {
-        match s.prepare_tcp_ip(tcp) {
-            TcpIpStep::Local(_) => panic!("nothing here goes to the host itself"),
-            TcpIpStep::Emit(plan) => {
-                Went::Frame(frame_of(plan.total, fill, |f| s.emit_tcp_ip(tcp, &plan, f)))
-            }
-            TcpIpStep::Retry => Went::Retry,
-            TcpIpStep::None => Went::Nothing,
-        }
-    }
-}
-
-fn udp_step(s: &mut HostStack, udp: &mut Udp<Datagrams>, ethernet: bool, fill: u8) -> Went {
-    if ethernet {
-        match s.prepare_udp_eth(udp) {
-            UdpEthStep::Local(_) => panic!("nothing here goes to the host itself"),
-            UdpEthStep::Emit(plan) => Went::Frame(frame_of(plan.frame_len, fill, |f| {
-                s.emit_udp_eth(udp, &plan, f)
-            })),
-            UdpEthStep::Retry => Went::Retry,
-            UdpEthStep::None => Went::Nothing,
-        }
-    } else {
-        match s.prepare_udp_ip(udp) {
-            UdpIpStep::Local(_) => panic!("nothing here goes to the host itself"),
-            UdpIpStep::Emit(plan) => {
-                Went::Frame(frame_of(plan.total, fill, |f| s.emit_udp_ip(udp, &plan, f)))
-            }
-            UdpIpStep::Retry => Went::Retry,
-            UdpIpStep::None => Went::Nothing,
-        }
-    }
-}
-
-/// The glue's egress: the link's and IP's own output first, then the
-/// transport whose turn it is, the other when it has nothing; after a
-/// transport's `Retry` only the link's and IP's own, then the end.
-fn glue_egress(s: &mut HostStack, up: &mut Up, ethernet: bool, fill: u8) -> Vec<Vec<u8>> {
-    let mut out = Vec::new();
-    for _ in 0..512 {
-        if let Some(f) = glue_lower(s, fill) {
-            out.push(f);
-            continue;
-        }
-        let went = if s.tcp_first() {
-            match tcp_step(s, &mut up.tcp.host, ethernet, fill) {
-                Went::Nothing => udp_step(s, &mut up.udp.udp, ethernet, fill),
-                went => went,
-            }
-        } else {
-            match udp_step(s, &mut up.udp.udp, ethernet, fill) {
-                Went::Nothing => tcp_step(s, &mut up.tcp.host, ethernet, fill),
-                went => went,
-            }
-        };
-        match went {
-            Went::Frame(f) => out.push(f),
-            Went::Retry => match glue_lower(s, fill) {
-                Some(f) => out.push(f),
-                None => return out,
-            },
-            Went::Nothing => return out,
-        }
-    }
-    panic!("the glue's egress never ended");
-}
-
-/// `Stack::is_complete_short_eth`: a whole Ethernet II frame shorter than
-/// the 60-octet minimum, by its inner length.
-fn complete_short_eth(frame: &[u8]) -> bool {
-    let len = frame.len();
-    if !(fictionet_layer_link::HEADER..fictionet_layer_link::MIN_FRAME).contains(&len) {
-        return false;
-    }
-    let outer = u16::from_be_bytes([frame[12], frame[13]]);
-    let (etype, start) = if outer == 0x8100 {
-        if len < 18 {
-            return false;
-        }
-        (u16::from_be_bytes([frame[16], frame[17]]), 18)
-    } else {
-        (outer, 14)
-    };
-    match etype {
-        0x0806 => {
-            if len < start + 8 {
-                return false;
-            }
-            let hlen = frame[start + 4] as usize;
-            let plen = frame[start + 5] as usize;
-            hlen > 0 && plen > 0 && len >= start + 8 + 2 * hlen + 2 * plen
-        }
-        0x0800 => {
-            if len < start + 20 {
-                return false;
-            }
-            let total = u16::from_be_bytes([frame[start + 2], frame[start + 3]]) as usize;
-            total >= 20 && len >= start + total
-        }
-        0x86dd => {
-            if len < start + 40 {
-                return false;
-            }
-            let payload = u16::from_be_bytes([frame[start + 4], frame[start + 5]]) as usize;
-            (payload > 0 || frame[start + 6] != 0) && len >= start + 40 + payload
-        }
-        _ => false,
-    }
-}
-
-// ---------------------------------------------------------------------
 // What `net` reads, from either copy.
-
-/// Every read `net` makes of the stack, and the transports' state.
-#[derive(Debug, PartialEq, Eq)]
-struct Reads {
-    last_now: u64,
-    config_gen: u64,
-    sources: (u32, u128),
-    addresses: Addresses,
-    sizes: (usize, usize),
-    payload_max: (u32, u32),
-    path_mtu: Vec<u32>,
-    reassembly_timeout: Duration,
-    any_ip: bool,
-    receive_limit: usize,
-    link_owed: bool,
-    needs_link_drain: bool,
-    needs_ip_drain: bool,
-    lower_wake: u64,
-    next_poll_ms: Option<u64>,
-    has_group4: bool,
-    udp_max_sizes: Vec<(usize, usize)>,
-    tcp_wake: u64,
-    udp_wake: u64,
-    tcp: Vec<String>,
-    tcp_readable: Vec<usize>,
-    udp_rx: usize,
-    udp_tx: usize,
-    udp_send_error: String,
-    udp_chosen: usize,
-    udp_deferred_at: u64,
-}
-
-fn destinations() -> [Address; 5] {
-    [
-        Address::v4(v4(2)),
-        Address::v4(v4(9)),
-        Address::v4(0x0808_0808),
-        Address::v6(v6(2)),
-        Address::v6(0x2001_0db8 << 96 | 9),
-    ]
-}
-
-fn transport_reads(tcp: &Tcp<Streams>, udp: &Udp<Datagrams>, r: &mut Reads) {
-    r.tcp_wake = Layer::wake(tcp);
-    r.udp_wake = Layer::wake(udp);
-    for row in 0..ROWS {
-        for generation in 0..8 {
-            let name = TcpName { row, generation };
-            if let Some(status) = tcp.status(name) {
-                r.tcp.push(format!("{name:?} {status:?}"));
-                let (a, b) = tcp.readable(name);
-                r.tcp_readable.push(a.len() + b.len());
-            }
-        }
-    }
-    r.udp_rx = udp.rows[0].rx.len;
-    r.udp_tx = udp.rows[0].tx.len;
-    r.udp_send_error = format!("{:?}", udp.send_error);
-    r.udp_chosen = udp.chosen;
-    r.udp_deferred_at = udp.deferred_at;
-}
 
 /// The reads of layer state only: the glue's own fields (its clock, its
 /// configuration copies, its link failure flag) have no join part.
@@ -541,6 +192,7 @@ fn glue_reads(s: &HostStack, up: &Up, raw: u64) -> Reads {
         sources: (0, 0),
         addresses: Addresses::NONE,
         sizes: (0, 0),
+        tcp_first: false,
         payload_max: s.ip.host.payload_max,
         path_mtu: destinations().iter().map(|d| s.path_mtu(d)).collect(),
         reassembly_timeout: s.reassembly_timeout(),
@@ -598,6 +250,7 @@ fn join_reads(j: &Join, now: u64) -> Reads {
         sources: (0, 0),
         addresses: Addresses::NONE,
         sizes: (0, 0),
+        tcp_first: false,
         payload_max: host.payload_max,
         path_mtu: destinations()
             .iter()
@@ -656,21 +309,6 @@ fn diff_lines(a: &str, b: &str) -> String {
     out
 }
 
-/// How many calls and frames were compared.
-#[derive(Default, Debug)]
-struct Counts {
-    /// Frames written, by the call that wrote them and the frame's kind.
-    seen: std::collections::BTreeMap<String, u64>,
-    calls: u64,
-    frames_out: u64,
-    frames_in: u64,
-    octets_out: u64,
-    emits: u64,
-    fast_eth: u64,
-    short_eth: u64,
-    deliver_ip: u64,
-}
-
 struct Twin {
     glue: HostStack,
     glue_up: Up,
@@ -682,21 +320,12 @@ struct Twin {
     tag: String,
 }
 
-impl Twin {
-    fn new(medium: LinkMedium, last: u8, mtu: usize, ipv6: bool, start: u64) -> Self {
-        let mut glue = HostStack::new(
-            crate::host_arenas(),
-            crate::ip_arenas(1500, 16),
-            medium,
-            mac(last),
-            mtu,
-            sources(last),
-            fictionet_core::Ipv4IdKey::new([3; 32]),
-            start,
-        )
-        .unwrap();
+impl Copies for Twin {
+    fn new(shape: Shape, start: u64, tag: String) -> Self {
+        let (medium, mtu, last) = (shape.medium, shape.mtu, 1);
+        let mut glue = stack_at(medium, last, mtu, start);
         let (mut link, mut ip) = join_lower(medium, mac(last), mtu, sources(last), start);
-        let (a4, a6, n6) = addresses(last, ipv6);
+        let (a4, a6, n6) = addresses(last, shape.ipv6);
         assert!(glue.configure(&a4, 1, &a6, n6, &routing()));
         assert!(configure_layers(
             &mut link,
@@ -728,12 +357,131 @@ impl Twin {
             ethernet: matches!(medium, LinkMedium::Ethernet),
             raw: start,
             counts: Counts::default(),
-            tag: String::new(),
+            tag,
         };
         twin.same("configure");
         twin
     }
 
+    fn deliver(&mut self, frame: &[u8], entrance: u8) {
+        self.counts.frames_in += 1;
+        let which = match (entrance % 2, self.ethernet) {
+            (0, _) => {
+                self.glue.deliver_frame(&mut self.glue_up, frame);
+                "deliver_frame"
+            }
+            (_, true) => {
+                if frame.len() >= fictionet_layer_link::MIN_FRAME {
+                    self.counts.fast_eth += 1;
+                }
+                self.glue.deliver_frame_eth(&mut self.glue_up, frame);
+                "deliver_frame_eth"
+            }
+            (_, false) => {
+                self.counts.deliver_ip += 1;
+                self.glue.deliver_frame_ip(&mut self.glue_up, frame);
+                "deliver_frame_ip"
+            }
+        };
+        // What the arrival left owed up, pulled as `net` pulls after its
+        // frames.
+        let _ = self.glue.pull(&mut self.glue_up);
+        if self.ethernet && complete_short_eth(frame) {
+            self.counts.short_eth += 1;
+        }
+        let now = self.jnow;
+        let kind = frame_kind(frame, self.ethernet);
+        match Takes::arrive(&mut self.join, now, Wire { bytes: frame }) {
+            Arrival::Held => Holds::release(&mut self.join, now, None),
+            Arrival::Up(_) | Arrival::Done | Arrival::Refused(_) => {}
+        }
+        self.join_pulls();
+        self.count(&format!(
+            "{which} of a {} octet frame ({kind}) / arrive+pull*",
+            frame.len()
+        ));
+    }
+
+    /// One poll of `net`'s on the glue, the join's calls on the join.
+    fn poll(&mut self, raw: u64) -> Vec<Vec<u8>> {
+        self.clock(raw);
+        self.maintenance();
+        let g = self.glue_egress();
+        let j = self.join_egress();
+        if g != j {
+            let gk: Vec<String> = g.iter().map(|f| frame_kind(f, self.ethernet)).collect();
+            let jk: Vec<String> = j.iter().map(|f| frame_kind(f, self.ethernet)).collect();
+            let mut first = String::new();
+            for (at, (x, y)) in g.iter().zip(j.iter()).enumerate() {
+                if x != y {
+                    let mut octets = Vec::new();
+                    for (o, (p, q)) in x.iter().zip(y.iter()).enumerate() {
+                        if p != q {
+                            octets.push(format!("{o}: {p:#04x}/{q:#04x}"));
+                        }
+                    }
+                    first = format!(
+                        "first differing frame #{at}: glue {} octets ({}), join {} octets ({}); octets (glue/join) {}",
+                        x.len(),
+                        gk[at],
+                        y.len(),
+                        jk[at],
+                        octets
+                            .iter()
+                            .take(12)
+                            .cloned()
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    );
+                    break;
+                }
+            }
+            panic!(
+                "DIFF frames written by egress: {}\n    glue wrote {:?}\n    join wrote {:?}\n    {first}",
+                self.tag, gk, jk
+            );
+        }
+        for f in &g {
+            let kind = frame_kind(f, self.ethernet);
+            *self
+                .counts
+                .seen
+                .entry(format!("egress {kind}"))
+                .or_default() += 1;
+            self.counts.frames_out += 1;
+            self.counts.octets_out += f.len() as u64;
+            self.counts.emits += 1;
+        }
+        self.count("egress");
+        self.same_wake("egress");
+        g
+    }
+
+    fn tcp(&self) -> &Tcp<Streams> {
+        &self.glue_up.tcp.host
+    }
+
+    fn api<T: std::fmt::Debug + PartialEq>(
+        &mut self,
+        call: impl Fn(&mut Tcp<Streams>, &mut Udp<Datagrams>, u64) -> T,
+    ) -> T {
+        let now = self.glue.last_now();
+        assert_eq!(now, self.jnow);
+        let a = call(&mut self.glue_up.tcp.host, &mut self.glue_up.udp.udp, now);
+        let pair = &mut self.join.upper;
+        let b = call(&mut pair.first, &mut pair.second, now);
+        if a != b {
+            panic!(
+                "DIFF API answer: {}\n    glue: {a:?}\n    join: {b:?}",
+                self.tag
+            );
+        }
+        self.count("api");
+        a
+    }
+}
+
+impl Twin {
     /// Both copies give the same answer to every read of layer state.
     fn same(&self, call: &str) {
         let g = layer_only(glue_reads(&self.glue, &self.glue_up, self.raw));
@@ -795,48 +543,9 @@ impl Twin {
         self.count("poll_maintenance_now / pull*");
     }
 
-    fn deliver(&mut self, frame: &[u8], entrance: u8) {
-        self.counts.frames_in += 1;
-        let which = match (entrance % 2, self.ethernet) {
-            (0, _) => {
-                self.glue.deliver_frame(&mut self.glue_up, frame);
-                "deliver_frame"
-            }
-            (_, true) => {
-                if frame.len() >= fictionet_layer_link::MIN_FRAME {
-                    self.counts.fast_eth += 1;
-                }
-                self.glue.deliver_frame_eth(&mut self.glue_up, frame);
-                "deliver_frame_eth"
-            }
-            (_, false) => {
-                self.counts.deliver_ip += 1;
-                self.glue.deliver_frame_ip(&mut self.glue_up, frame);
-                "deliver_frame_ip"
-            }
-        };
-        // What the arrival left owed up, pulled as `net` pulls after its
-        // frames.
-        let _ = self.glue.pull(&mut self.glue_up);
-        if self.ethernet && complete_short_eth(frame) {
-            self.counts.short_eth += 1;
-        }
-        let now = self.jnow;
-        let kind = frame_kind(frame, self.ethernet);
-        match Takes::arrive(&mut self.join, now, Wire { bytes: frame }) {
-            Arrival::Held => Holds::release(&mut self.join, now, None),
-            Arrival::Up(_) | Arrival::Done | Arrival::Refused(_) => {}
-        }
-        self.join_pulls();
-        self.count(&format!(
-            "{which} of a {} octet frame ({kind}) / arrive+pull*",
-            frame.len()
-        ));
-    }
-
     /// The glue's egress loop, as `net` runs it.
     fn glue_egress(&mut self) -> Vec<Vec<u8>> {
-        glue_egress(&mut self.glue, &mut self.glue_up, self.ethernet, 0xa5)
+        egress::egress(&mut self.glue, &mut self.glue_up, 0xa5)
     }
 
     /// The join's `prepare`, then `emit` on a buffer of the length it
@@ -856,683 +565,10 @@ impl Twin {
         }
         panic!("{}: the join's prepare never answered None", self.tag);
     }
-
-    /// One poll of `net`'s on the glue, the join's calls on the join.
-    fn poll(&mut self, raw: u64) -> Vec<Vec<u8>> {
-        self.clock(raw);
-        self.maintenance();
-        let g = self.glue_egress();
-        let j = self.join_egress();
-        if g != j {
-            let gk: Vec<String> = g.iter().map(|f| frame_kind(f, self.ethernet)).collect();
-            let jk: Vec<String> = j.iter().map(|f| frame_kind(f, self.ethernet)).collect();
-            let mut first = String::new();
-            for (at, (x, y)) in g.iter().zip(j.iter()).enumerate() {
-                if x != y {
-                    let mut octets = Vec::new();
-                    for (o, (p, q)) in x.iter().zip(y.iter()).enumerate() {
-                        if p != q {
-                            octets.push(format!("{o}: {p:#04x}/{q:#04x}"));
-                        }
-                    }
-                    first = format!(
-                        "first differing frame #{at}: glue {} octets ({}), join {} octets ({}); octets (glue/join) {}",
-                        x.len(),
-                        gk[at],
-                        y.len(),
-                        jk[at],
-                        octets
-                            .iter()
-                            .take(12)
-                            .cloned()
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    );
-                    break;
-                }
-            }
-            panic!(
-                "DIFF frames written by egress: {}\n    glue wrote {:?}\n    join wrote {:?}\n    {first}",
-                self.tag, gk, jk
-            );
-        }
-        for f in &g {
-            let kind = frame_kind(f, self.ethernet);
-            *self
-                .counts
-                .seen
-                .entry(format!("egress {kind}"))
-                .or_default() += 1;
-            self.counts.frames_out += 1;
-            self.counts.octets_out += f.len() as u64;
-            self.counts.emits += 1;
-        }
-        self.count("egress");
-        self.same_wake("egress");
-        g
-    }
-
-    /// The same API call on both copies' transports, which must answer
-    /// the same.
-    fn api<T: std::fmt::Debug + PartialEq>(
-        &mut self,
-        call: impl Fn(&mut Tcp<Streams>, &mut Udp<Datagrams>, u64) -> T,
-    ) -> T {
-        let now = self.glue.last_now();
-        assert_eq!(now, self.jnow);
-        let a = call(&mut self.glue_up.tcp.host, &mut self.glue_up.udp.udp, now);
-        let pair = &mut self.join.upper;
-        let b = call(&mut pair.first, &mut pair.second, now);
-        if a != b {
-            panic!(
-                "DIFF API answer: {}\n    glue: {a:?}\n    join: {b:?}",
-                self.tag
-            );
-        }
-        self.count("api");
-        a
-    }
-}
-
-/// What a frame carries: ARP, or the IP version and protocol (and the
-/// ICMP type).
-fn frame_kind(f: &[u8], ethernet: bool) -> String {
-    let (etype, ip) = if ethernet {
-        if f.len() < 14 {
-            return "runt".into();
-        }
-        (u16::from_be_bytes([f[12], f[13]]), &f[14..])
-    } else {
-        (0, f)
-    };
-    if etype == 0x0806 {
-        return "arp".into();
-    }
-    match ip.first().map(|b| b >> 4) {
-        Some(4) if ip.len() >= 21 => match ip[9] {
-            1 => format!("v4 icmp {}", ip[20]),
-            p => format!("v4 {p}"),
-        },
-        Some(6) if ip.len() >= 41 => match ip[6] {
-            58 => format!("v6 icmp {}", ip[40]),
-            p => format!("v6 {p}"),
-        },
-        _ => "other".into(),
-    }
 }
 
 // ---------------------------------------------------------------------
-// The peer and the wire.
-
-/// A plain stack with its transports.
-struct Peer {
-    stack: HostStack,
-    up: Up,
-    ethernet: bool,
-}
-
-impl Peer {
-    fn new(medium: LinkMedium, last: u8, mtu: usize, ipv6: bool, start: u64) -> Self {
-        let mut stack = HostStack::new(
-            crate::host_arenas(),
-            crate::ip_arenas(1500, 16),
-            medium,
-            mac(last),
-            mtu,
-            sources(last),
-            fictionet_core::Ipv4IdKey::new([3; 32]),
-            start,
-        )
-        .unwrap();
-        let (a4, a6, n6) = addresses(last, ipv6);
-        assert!(stack.configure(&a4, 1, &a6, n6, &routing()));
-        Self {
-            stack,
-            up: egress::upper(tcp(last), udp(last), mtu as u32, UDP_PORT),
-            ethernet: matches!(medium, LinkMedium::Ethernet),
-        }
-    }
-
-    fn poll(&mut self, raw: u64) -> Vec<Vec<u8>> {
-        self.stack.advance_clock(raw);
-        self.stack.poll_maintenance_now(&mut self.up);
-        glue_egress(&mut self.stack, &mut self.up, self.ethernet, 0)
-    }
-
-    fn deliver(&mut self, frame: &[u8]) {
-        self.stack.deliver_frame(&mut self.up, frame);
-        let _ = self.stack.pull(&mut self.up);
-    }
-}
-
-/// A deterministic stream of numbers (splitmix64).
-struct Rng(u64);
-
-impl Rng {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-
-    fn below(&mut self, n: u64) -> u64 {
-        self.next() % n
-    }
-
-    fn chance(&mut self, percent: u64) -> bool {
-        self.below(100) < percent
-    }
-}
-
-/// What a case varies.
-#[derive(Clone, Copy, Debug)]
-struct Shape {
-    medium: LinkMedium,
-    mtu: usize,
-    ipv6: bool,
-    /// Percent of frames each way the wire drops.
-    drop: u64,
-    /// Percent of `a`'s incoming frames cut to their inner length
-    /// (Ethernet: a short complete frame) or to a runt.
-    cut: u64,
-    /// Whether the peer is unplugged for a stretch (address resolution
-    /// fails and TCP gives up on the peer).
-    unplug: bool,
-}
-
-struct World {
-    a: Twin,
-    b: Peer,
-    now: u64,
-    rng: Rng,
-    shape: Shape,
-    unplugged: bool,
-    names_a: Vec<TcpName>,
-    names_b: [Option<TcpName>; ROWS],
-}
-
-/// The ones' complement sum of `bytes` from `sum`, folded (RFC 1071).
-fn fold(mut sum: u32, bytes: &[u8]) -> u16 {
-    for pair in bytes.chunks(2) {
-        sum += u32::from(pair[0]) << 8 | u32::from(*pair.get(1).unwrap_or(&0));
-    }
-    while sum > 0xffff {
-        sum = (sum & 0xffff) + (sum >> 16);
-    }
-    !(sum as u16)
-}
-
-fn ipv4_header(
-    source: u32,
-    destination: u32,
-    protocol: u8,
-    total: usize,
-    id: u16,
-    fragment: u16,
-) -> Vec<u8> {
-    let mut h = vec![0u8; 20];
-    h[0] = 0x45;
-    h[2..4].copy_from_slice(&(total as u16).to_be_bytes());
-    h[4..6].copy_from_slice(&id.to_be_bytes());
-    h[6..8].copy_from_slice(&fragment.to_be_bytes());
-    h[8] = 64;
-    h[9] = protocol;
-    h[12..16].copy_from_slice(&source.to_be_bytes());
-    h[16..20].copy_from_slice(&destination.to_be_bytes());
-    let sum = fold(0, &h);
-    h[10..12].copy_from_slice(&sum.to_be_bytes());
-    h
-}
-
-impl World {
-    fn new(shape: Shape, seed: u64) -> Self {
-        let start = 1000 + seed * 7;
-        let mut a = Twin::new(shape.medium, 1, shape.mtu, shape.ipv6, start);
-        a.tag = format!("{shape:?} seed {seed}");
-        Self {
-            a,
-            b: Peer::new(shape.medium, 2, shape.mtu, shape.ipv6, start),
-            now: start,
-            rng: Rng(seed.wrapping_mul(0x2545_f491_4f6c_dd1d) ^ 0x1234),
-            shape,
-            unplugged: false,
-            names_a: Vec::new(),
-            names_b: [None; ROWS],
-        }
-    }
-
-    /// `frame` as it would come to `a` from `b` with an Ethernet header
-    /// when the medium has one.
-    fn framed(&self, packet: Vec<u8>, ethertype: [u8; 2]) -> Vec<u8> {
-        if self.a.ethernet {
-            let mut f = Vec::with_capacity(14 + packet.len());
-            f.extend_from_slice(&mac(1));
-            f.extend_from_slice(&mac(2));
-            f.extend_from_slice(&ethertype);
-            f.extend_from_slice(&packet);
-            if f.len() < 60 {
-                f.resize(60, 0);
-            }
-            f
-        } else {
-            packet
-        }
-    }
-
-    /// What reaches `a`: possibly cut short.
-    fn deliver_to_a(&mut self, frame: &[u8]) {
-        let mut frame = frame.to_vec();
-        if self.rng.chance(self.shape.cut) {
-            if self.a.ethernet && frame.len() >= 34 && frame[12..14] == [0x08, 0x00] {
-                let inner = u16::from_be_bytes([frame[16], frame[17]]) as usize;
-                if self.rng.chance(50) && 14 + inner < frame.len() {
-                    frame.truncate(14 + inner);
-                } else {
-                    frame.truncate(14 + self.rng.below(30) as usize);
-                }
-            } else if !frame.is_empty() {
-                let keep = self.rng.below(frame.len() as u64) as usize;
-                frame.truncate(keep);
-            }
-        }
-        let entrance = self.rng.below(2) as u8;
-        self.a.deliver(&frame, entrance);
-    }
-
-    /// Both nodes polled at the world's clock, their frames carried until
-    /// the wire is quiet or `rounds` rounds pass.
-    fn settle(&mut self, rounds: usize) {
-        for round in 0..rounds {
-            let raw_a = if self.rng.chance(10) {
-                self.now.saturating_sub(self.rng.below(50))
-            } else {
-                self.now
-            };
-            let from_a = self.a.poll(raw_a);
-            let from_b = self.b.poll(self.now);
-            if from_a.is_empty() && from_b.is_empty() && round > 0 {
-                return;
-            }
-            for f in &from_a {
-                if !self.unplugged && !self.rng.chance(self.shape.drop) {
-                    self.b.deliver(f);
-                }
-            }
-            let mut from_b = from_b;
-            if from_b.len() > 1 && self.rng.chance(10) {
-                from_b.swap(0, 1);
-            }
-            for f in &from_b {
-                if !self.unplugged && !self.rng.chance(self.shape.drop) {
-                    self.deliver_to_a(f);
-                }
-            }
-        }
-    }
-
-    fn established_a(&self) -> Vec<TcpName> {
-        self.names_a
-            .iter()
-            .copied()
-            .filter(|n| self.a.glue_up.tcp.host.status(*n).is_some())
-            .collect()
-    }
-
-    fn random_action(&mut self) {
-        let ipv6 = self.shape.ipv6 && self.shape.mtu >= 1280;
-        match self.rng.below(18) {
-            16 | 17 => {
-                // TCP's reports pulled by the user, as `net`'s sockets do.
-                let _ = self.a.api(|tcp, _, now| {
-                    let mut seen = 0u32;
-                    while let Pulled::Up(_) = Takes::pull(&mut *tcp, now) {
-                        seen += 1;
-                    }
-                    seen
-                });
-            }
-            0 | 1 => {
-                // An active OPEN from a to b, on either family.
-                let row = self.rng.below(ROWS as u64) as usize;
-                let six = ipv6 && self.rng.chance(40);
-                let (la, ra) = if six {
-                    (Address::v6(v6(1)), Address::v6(v6(2)))
-                } else {
-                    (Address::v4(v4(1)), Address::v4(v4(2)))
-                };
-                let port = 40000 + self.rng.below(1000) as u16;
-                let rp = if self.rng.chance(70) { 80 } else { 81 };
-                let answer = self.a.api(move |tcp, _udp, now| {
-                    tcp.host_call(
-                        now,
-                        TcpHostCall::OpenActive {
-                            row,
-                            local_address: la,
-                            local_port: port,
-                            remote_address: ra,
-                            remote_port: rp,
-                        },
-                    )
-                });
-                if let TcpHostAnswer::Named(name) = answer {
-                    self.names_a.push(name);
-                }
-            }
-            2 => {
-                // An active OPEN to a host that is not there.
-                let row = self.rng.below(ROWS as u64) as usize;
-                let ra = if self.rng.chance(50) {
-                    v4(9)
-                } else {
-                    0x0808_0808
-                };
-                let answer = self.a.api(move |tcp, _udp, now| {
-                    tcp.host_call(
-                        now,
-                        TcpHostCall::OpenActive {
-                            row,
-                            local_address: Address::v4(v4(1)),
-                            local_port: 41000,
-                            remote_address: Address::v4(ra),
-                            remote_port: 80,
-                        },
-                    )
-                });
-                if let TcpHostAnswer::Named(name) = answer {
-                    self.names_a.push(name);
-                }
-            }
-            3..=5 => {
-                // SEND on a connection a holds.
-                let names = self.established_a();
-                if let Some(&name) = names.get(self.rng.below(names.len().max(1) as u64) as usize) {
-                    let len = 1 + self.rng.below(3000) as usize;
-                    let fill = self.rng.below(256) as u8;
-                    let _ = self.a.api(move |tcp, _udp, now| {
-                        let Some((first, _)) = tcp.send_room(name) else {
-                            return None;
-                        };
-                        let n = len.min(first.len());
-                        first[..n].fill(fill);
-                        if n == 0 {
-                            return None;
-                        }
-                        Some(tcp.host_call(
-                            now,
-                            TcpHostCall::SendWritten {
-                                name,
-                                count: n,
-                                urgent: false,
-                            },
-                        ))
-                    });
-                }
-            }
-            6 => {
-                // RECEIVE on a connection a holds.
-                let names = self.established_a();
-                if let Some(&name) = names.get(self.rng.below(names.len().max(1) as u64) as usize) {
-                    let _ = self.a.api(move |tcp, _udp, now| {
-                        let (x, y) = tcp.readable(name);
-                        let n = x.len() + y.len();
-                        if n == 0 {
-                            return None;
-                        }
-                        Some(tcp.host_call(now, TcpHostCall::ReceiveRead { name, count: n }))
-                    });
-                }
-            }
-            7 => {
-                // CLOSE or ABORT.
-                let names = self.established_a();
-                if let Some(&name) = names.get(self.rng.below(names.len().max(1) as u64) as usize) {
-                    let abort = self.rng.chance(30);
-                    let _ = self.a.api(move |tcp, _udp, now| {
-                        tcp.host_call(
-                            now,
-                            if abort {
-                                TcpHostCall::Abort { name }
-                            } else {
-                                TcpHostCall::Close { name }
-                            },
-                        )
-                    });
-                }
-            }
-            8 | 9 => {
-                // A UDP datagram from a.
-                let destination = match self.rng.below(5) {
-                    0 if ipv6 => Address::v6(v6(2)),
-                    1 => Address::v4(v4(9)),
-                    2 if ipv6 => Address::v6(v6(9)),
-                    3 => Address::v4(0xffff_ffff),
-                    _ => Address::v4(v4(2)),
-                };
-                let len = if self.rng.chance(20) {
-                    1400 + self.rng.below(200) as usize
-                } else {
-                    1 + self.rng.below(600) as usize
-                };
-                let data = vec![0x33; len];
-                let _ = self.a.api(move |_tcp, udp, now| {
-                    let mut scratch = [0u8; 16];
-                    udp.call(
-                        now,
-                        ToUdp::Send(SendRequest {
-                            src_port: UDP_PORT,
-                            source: None,
-                            destination,
-                            dst_port: UDP_PORT,
-                            data: &data,
-                            options: &[],
-                            ttl: None,
-                            tos: None,
-                            dont_fragment: false,
-                            checksum_off: false,
-                        }),
-                        &mut scratch,
-                    )
-                    .map(|x| format!("{x:?}"))
-                });
-            }
-            10 => {
-                // The UDP socket's queue read by the user.
-                let _ = self.a.api(|_, udp, now| {
-                    let mut scratch = [0u8; 2048];
-                    udp.call(now, ToUdp::Receive(0), &mut scratch)
-                        .map(|x| format!("{x:?}"))
-                });
-            }
-            11 => {
-                // b sends UDP to a.
-                let len = 1 + self.rng.below(1200) as usize;
-                let data = vec![0x44; len];
-                let mut scratch = [0u8; 16];
-                let destination = if ipv6 && self.rng.chance(40) {
-                    Address::v6(v6(1))
-                } else {
-                    Address::v4(v4(1))
-                };
-                let _ = self.b.up.udp.udp.call(
-                    self.now,
-                    ToUdp::Send(SendRequest {
-                        src_port: UDP_PORT,
-                        source: None,
-                        destination,
-                        dst_port: if self.rng.chance(80) { UDP_PORT } else { 9 },
-                        data: &data,
-                        options: &[],
-                        ttl: None,
-                        tos: None,
-                        dont_fragment: false,
-                        checksum_off: false,
-                    }),
-                    &mut scratch,
-                );
-            }
-            12 => self.inject_icmp(),
-            13 => self.inject_fragment(),
-            14 => {
-                // b sends on its connections.
-                for name in self.names_b.into_iter().flatten() {
-                    if let Some((first, _)) = self.b.up.tcp.host.send_room(name) {
-                        let n = first.len().min(1 + self.rng.below(2000) as usize);
-                        if n > 0 {
-                            first[..n].fill(0x55);
-                            let _ = self.b.up.tcp.host.host_call(
-                                self.now,
-                                TcpHostCall::SendWritten {
-                                    name,
-                                    count: n,
-                                    urgent: false,
-                                },
-                            );
-                        }
-                    }
-                }
-            }
-            _ => {
-                // b reads what came.
-                for name in self.names_b.into_iter().flatten() {
-                    let (x, y) = self.b.up.tcp.host.readable(name);
-                    let n = x.len() + y.len();
-                    if n > 0 {
-                        let _ = self
-                            .b
-                            .up
-                            .tcp
-                            .host
-                            .host_call(self.now, TcpHostCall::ReceiveRead { name, count: n });
-                    }
-                }
-            }
-        }
-    }
-
-    /// ICMP to a: an Echo Request, a Fragmentation Needed about a UDP
-    /// datagram a sent or about a TCP segment, a datagram of a protocol
-    /// neither transport takes, or a Destination Unreachable.
-    fn inject_icmp(&mut self) {
-        let kind = self.rng.below(4);
-        let packet = match kind {
-            0 => {
-                let mut icmp = vec![8, 0, 0, 0, 0, 7, 0, 1];
-                icmp.extend_from_slice(&vec![0x61; self.rng.below(200) as usize]);
-                let sum = fold(0, &icmp);
-                icmp[2..4].copy_from_slice(&sum.to_be_bytes());
-                let mut p = ipv4_header(v4(2), v4(1), 1, 20 + icmp.len(), 1, 0);
-                p.extend_from_slice(&icmp);
-                p
-            }
-            1 | 2 => {
-                let (protocol, sport, dport) = if kind == 1 {
-                    (17, UDP_PORT, UDP_PORT)
-                } else {
-                    (6, 40000 + self.rng.below(1000) as u16, 80)
-                };
-                let mut quote = ipv4_header(v4(1), v4(2), protocol, 1400, 9, 0x4000);
-                quote.extend_from_slice(&sport.to_be_bytes());
-                quote.extend_from_slice(&dport.to_be_bytes());
-                quote.extend_from_slice(&[0, 0, 0, 1]);
-                let mtu = [576u16, 1000, 1280, 1400][self.rng.below(4) as usize];
-                let mut icmp = vec![3, 4, 0, 0, 0, 0];
-                icmp.extend_from_slice(&mtu.to_be_bytes());
-                icmp.extend_from_slice(&quote);
-                let sum = fold(0, &icmp);
-                icmp[2..4].copy_from_slice(&sum.to_be_bytes());
-                let mut p = ipv4_header(v4(2), v4(1), 1, 20 + icmp.len(), 2, 0);
-                p.extend_from_slice(&icmp);
-                p
-            }
-            _ => {
-                let mut p = ipv4_header(v4(2), v4(1), 132, 28, 3, 0);
-                p.extend_from_slice(&[0; 8]);
-                p
-            }
-        };
-        let f = self.framed(packet, [0x08, 0x00]);
-        self.deliver_to_a(&f);
-    }
-
-    /// One or both fragments of a UDP datagram to a's socket.
-    fn inject_fragment(&mut self) {
-        let payload_len = 600usize;
-        let mut udp = Vec::new();
-        udp.extend_from_slice(&UDP_PORT.to_be_bytes());
-        udp.extend_from_slice(&UDP_PORT.to_be_bytes());
-        udp.extend_from_slice(&((8 + payload_len) as u16).to_be_bytes());
-        udp.extend_from_slice(&[0, 0]);
-        udp.extend_from_slice(&vec![0x77; payload_len]);
-        let id = self.rng.below(65536) as u16;
-        let cut = 400;
-        let mut first = ipv4_header(v4(2), v4(1), 17, 20 + cut, id, 0x2000);
-        first.extend_from_slice(&udp[..cut]);
-        let mut second = ipv4_header(v4(2), v4(1), 17, 20 + udp.len() - cut, id, (cut / 8) as u16);
-        second.extend_from_slice(&udp[cut..]);
-        let both = self.rng.chance(70);
-        let f1 = self.framed(first, [0x08, 0x00]);
-        let f2 = self.framed(second, [0x08, 0x00]);
-        if self.rng.chance(50) {
-            self.deliver_to_a(&f1);
-            if both {
-                self.deliver_to_a(&f2);
-            }
-        } else {
-            self.deliver_to_a(&f2);
-            if both {
-                self.deliver_to_a(&f1);
-            }
-        }
-    }
-
-    /// b listens again on every row whose connection is gone.
-    fn listen_b(&mut self) {
-        for row in 0..ROWS {
-            if self.names_b[row].is_some_and(|n| self.b.up.tcp.host.status(n).is_some()) {
-                continue;
-            }
-            if let TcpHostAnswer::Named(name) = self.b.up.tcp.host.host_call(
-                self.now,
-                TcpHostCall::OpenPassive {
-                    row,
-                    local_port: 80,
-                    bound: TcpBound::Any,
-                },
-            ) {
-                self.names_b[row] = Some(name);
-            }
-        }
-    }
-
-    fn run(&mut self, steps: usize) {
-        self.a.same_wake("configure");
-        self.listen_b();
-        self.settle(50);
-        for step in 0..steps {
-            if self.shape.unplug && step % 120 == 40 {
-                self.unplugged = true;
-            }
-            if self.shape.unplug && step % 120 == 100 {
-                self.unplugged = false;
-            }
-            while let Pulled::Up(_) = Takes::pull(&mut self.b.up.tcp.host, self.now) {}
-            self.listen_b();
-            for _ in 0..1 + self.rng.below(3) {
-                self.random_action();
-            }
-            self.now += match self.rng.below(10) {
-                0 => 0,
-                1..=5 => 1 + self.rng.below(20),
-                6..=7 => 100 + self.rng.below(900),
-                8 => 1000 + self.rng.below(5000),
-                _ => 10_000 + self.rng.below(60_000),
-            };
-            self.settle(20);
-        }
-    }
-}
+// The worlds the two copies run in.
 
 /// Runs `seeds` worlds of `shape`; each runs until its first difference.
 /// Prints every difference found, grouped by its first line.
@@ -1544,23 +580,14 @@ fn run_case(shape: Shape, first: u64, seeds: u64, steps: usize) -> (u64, Counts)
     std::panic::set_hook(Box::new(|_| {}));
     for seed in first..first + seeds {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let mut w = World::new(shape, seed);
+            let mut w = World::<Twin>::new(shape, seed);
+            w.a.same_wake("configure");
             w.run(steps);
             w.a.counts
         }));
         match result {
             Ok(c) => {
-                for (k, v) in &c.seen {
-                    *total.seen.entry(k.clone()).or_default() += v;
-                }
-                total.calls += c.calls;
-                total.frames_out += c.frames_out;
-                total.frames_in += c.frames_in;
-                total.octets_out += c.octets_out;
-                total.emits += c.emits;
-                total.fast_eth += c.fast_eth;
-                total.short_eth += c.short_eth;
-                total.deliver_ip += c.deliver_ip;
+                total.add(&c);
             }
             Err(e) => {
                 differ += 1;
@@ -1660,14 +687,14 @@ fn glue_against_the_join_more_seeds() {
 // Single cases, each set up to reach one place where the glue does what
 // no join call does.
 
-fn quiet(medium: LinkMedium, mtu: usize, ipv6: bool) -> World {
-    let mut w = World::new(shape(medium, mtu, ipv6, 0, 0, false), 0);
+fn quiet(medium: LinkMedium, mtu: usize, ipv6: bool) -> World<Twin> {
+    let mut w = World::<Twin>::new(shape(medium, mtu, ipv6, 0, 0, false), 0);
     w.listen_b();
     w.settle(10);
     w
 }
 
-fn udp_send(w: &mut World, destination: Address, len: usize) {
+fn udp_send(w: &mut World<Twin>, destination: Address, len: usize) {
     let data = vec![0x33; len];
     let _ = w.a.api(move |_tcp, udp, now| {
         let mut scratch = [0u8; 16];
@@ -1691,7 +718,7 @@ fn udp_send(w: &mut World, destination: Address, len: usize) {
     });
 }
 
-fn tcp_open(w: &mut World, row: usize, remote: u32, port: u16) {
+fn tcp_open(w: &mut World<Twin>, row: usize, remote: u32, port: u16) {
     let _ = w.a.api(move |tcp, _udp, now| {
         tcp.host_call(
             now,
@@ -1708,7 +735,7 @@ fn tcp_open(w: &mut World, row: usize, remote: u32, port: u16) {
 
 /// An ICMPv4 Fragmentation Needed (RFC 1191) from b about a UDP datagram
 /// a sent to b, reporting a next-hop MTU of 576.
-fn frag_needed_about_udp(w: &mut World) {
+fn frag_needed_about_udp(w: &mut World<Twin>) {
     let mut quote = ipv4_header(v4(1), v4(2), 17, 1028, 9, 0x4000);
     quote.extend_from_slice(&UDP_PORT.to_be_bytes());
     quote.extend_from_slice(&UDP_PORT.to_be_bytes());
@@ -1725,7 +752,7 @@ fn frag_needed_about_udp(w: &mut World) {
 }
 
 /// An ICMPv4 Echo Request from b to a.
-fn echo_request(w: &mut World) {
+fn echo_request(w: &mut World<Twin>) {
     let mut icmp = vec![8, 0, 0, 0, 0, 7, 0, 1, 0x61, 0x62];
     let sum = fold(0, &icmp);
     icmp[2..4].copy_from_slice(&sum.to_be_bytes());

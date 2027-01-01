@@ -31,6 +31,7 @@ use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{Cidr4, Cidr6, Config as IpConfig, NO_CIDR4, NO_CIDR6, Route4};
 use fictionet_layer_link::Medium as LinkMedium;
 
+use crate::tests::harness::fold;
 use crate::time::Duration;
 use crate::{HostStack, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Routing, address_count};
 
@@ -240,18 +241,6 @@ fn differing(a: &IpConfig, b: &IpConfig) -> [bool; 9] {
     ]
 }
 
-fn internet(bytes: &[u8]) -> u16 {
-    let mut sum = 0u32;
-    for pair in bytes.chunks(2) {
-        let word = u32::from(pair[0]) << 8 | u32::from(*pair.get(1).unwrap_or(&0));
-        sum += word;
-    }
-    while sum > 0xffff {
-        sum = (sum & 0xffff) + (sum >> 16);
-    }
-    !(sum as u16)
-}
-
 fn v4(protocol: u8, source: u32, destination: u32, tos: u8, payload: &[u8]) -> Vec<u8> {
     let mut p = vec![0u8; 20 + payload.len()];
     p[0] = 0x45;
@@ -261,7 +250,7 @@ fn v4(protocol: u8, source: u32, destination: u32, tos: u8, payload: &[u8]) -> V
     p[9] = protocol;
     p[12..16].copy_from_slice(&source.to_be_bytes());
     p[16..20].copy_from_slice(&destination.to_be_bytes());
-    let sum = internet(&p[..20]);
+    let sum = fold(0, &p[..20]);
     p[10..12].copy_from_slice(&sum.to_be_bytes());
     p[20..].copy_from_slice(payload);
     p
@@ -273,7 +262,7 @@ pub fn redirect(by: u32, to_host: u32, from: u32, to: u32, tos: u8, named: u32) 
     let mut m = vec![5, 1, 0, 0];
     m.extend(named.to_be_bytes());
     m.extend(v4(17, from, to, tos, &[0; 8]));
-    let sum = internet(&m);
+    let sum = fold(0, &m);
     m[2..4].copy_from_slice(&sum.to_be_bytes());
     v4(1, by, to_host, 0, &m)
 }

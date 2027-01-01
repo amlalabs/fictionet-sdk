@@ -3,48 +3,30 @@
 //! A closed handle is gone:
 //!
 //! ```compile_fail,E0382
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
-//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-//! # use fictionet_net::time::Instant;
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! # use fictionet_core::{Address, Endpoint};
 //! # use fictionet_net::socket::LocalPort;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = Secrets {
-//! #     tcp_sequence_numbers: [1; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO).unwrap();
+//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
 //! let s = net.connect(Endpoint::new(Address::V4([10, 0, 0, 2]), 80), LocalPort::Any, TcpBuffers::new(), TcpOptions::new()).unwrap();
 //! net.close(s).unwrap();
 //! let _ = net.tcp_mut(&s).send(b"x"); // refused: `s` moved into close
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! A listener's port is a number:
 //!
 //! ```compile_fail,E0277
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
-//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-//! # use fictionet_net::time::Instant;
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! # use fictionet_net::socket::LocalPort;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = Secrets {
-//! #     tcp_sequence_numbers: [1; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO).unwrap();
+//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
 //! let _ = net.listen(LocalPort::Any, 1, TcpBuffers::new(), TcpOptions::new()); // refused: a peer has to know the port
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! A secret left out:
@@ -62,120 +44,76 @@
 //! A listener is not a stream:
 //!
 //! ```compile_fail,E0308
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-//! # use fictionet_net::time::Instant;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = Secrets {
-//! #     tcp_sequence_numbers: [1; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO).unwrap();
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
 //! let l = net.listen(80, 1, TcpBuffers::new(), TcpOptions::new()).unwrap();
 //! let _ = net.tcp_mut(&l).send(b"x"); // refused: a listener is not a stream
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! Only a [`BootstrapSocket`] sends from 0.0.0.0:
 //!
 //! ```compile_fail,E0308
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! # use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-//! # use fictionet_net::time::Instant;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = Secrets {
-//! #     tcp_sequence_numbers: [1; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO).unwrap();
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
 //! let u = net.bind_udp(68, UdpBuffers::new(), UdpOptions::new()).unwrap();
 //! let _ = net.send_broadcast(&u, 67, b"x"); // refused: needs a BootstrapSocket
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! A view that reads cannot send:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
-//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-//! # use fictionet_net::time::Instant;
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! # use fictionet_core::{Address, Endpoint};
 //! # use fictionet_net::socket::LocalPort;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = Secrets {
-//! #     tcp_sequence_numbers: [1; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO).unwrap();
+//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
 //! let s = net.connect(Endpoint::new(Address::V4([10, 0, 0, 2]), 80), LocalPort::Any, TcpBuffers::new(), TcpOptions::new()).unwrap();
 //! let _ = net.tcp(&s).send(b"x"); // refused: `tcp` reads; `tcp_mut` sends
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! Nor change a listener's settings:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-//! # use fictionet_net::time::Instant;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = Secrets {
-//! #     tcp_sequence_numbers: [1; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO).unwrap();
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
 //! let l = net.listen(80, 1, TcpBuffers::new(), TcpOptions::new()).unwrap();
 //! let o = net.listener(&l).options().unwrap();
 //! let _ = net.listener(&l).set_options(o); // refused: `listener_mut` changes it
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! A view lends the socket's buffers in place, so the network cannot poll
 //! while a borrow of them lives:
 //!
 //! ```compile_fail,E0502
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
-//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-//! # use fictionet_net::time::Instant;
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! # use fictionet_core::{Address, Endpoint};
 //! # use fictionet_net::socket::LocalPort;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = Secrets {
-//! #     tcp_sequence_numbers: [1; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO).unwrap();
+//! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+//! # use fictionet_net::time::Instant;
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
 //! let s = net.connect(Endpoint::new(Address::V4([10, 0, 0, 2]), 80), LocalPort::Any, TcpBuffers::new(), TcpOptions::new()).unwrap();
 //! let tcp = net.tcp(&s);
 //! let data = tcp.peek(64).unwrap();
 //! net.poll(Instant::ZERO, &mut device); // refused: `data` borrows the network
 //! let _ = data.len();
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! The layers join only in an order that works, and the compiler rejects

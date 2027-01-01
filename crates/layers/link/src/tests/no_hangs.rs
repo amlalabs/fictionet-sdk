@@ -48,11 +48,12 @@ use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Address4Request, AddressRequest};
 
 use crate::nd::{OwnState, Reach};
-use crate::tests::instant::{ME4, ME6, OURS, Rng, copy, frame, hop, sources};
+use crate::tests::instant::{ME4, ME6, OURS, Rng, frame, hop};
+use crate::tests::suite::link_sources;
 use crate::{Config, Link, Medium, OwnedLink, When};
 
 fn at_clock(l: &Link<OwnedLink<Global>>, now: u64) -> Link<OwnedLink<Global>> {
-    let mut a = copy(l);
+    let mut a = l.clone();
     a.advance(now);
     a
 }
@@ -622,7 +623,7 @@ fn every_move_at_one_time_lowers_the_link_measures() {
                 super::suite::arenas(),
                 Medium::Ethernet,
                 OURS,
-                sources(seed),
+                link_sources(seed),
                 crate::MTU,
             )
             .unwrap();
@@ -712,7 +713,7 @@ fn quiet_due_rests_lower_the_link_rank() {
                 super::suite::arenas(),
                 Medium::Ethernet,
                 OURS,
-                sources(seed),
+                link_sources(seed),
                 crate::MTU,
             )
             .unwrap();
@@ -792,7 +793,7 @@ fn link_with_recent_arp_replies(peers: core::ops::Range<u8>) -> Link<OwnedLink<G
         super::suite::arenas(),
         Medium::Ethernet,
         OURS,
-        sources(1),
+        link_sources(1),
         crate::MTU,
     )
     .unwrap();
@@ -895,7 +896,7 @@ fn a_quiet_due_rest_at_the_clocks_end_lowers_the_proof_rank() {
         super::suite::arenas(),
         Medium::Ethernet,
         OURS,
-        sources(1),
+        link_sources(1),
         crate::MTU,
     )
     .unwrap();
@@ -1057,7 +1058,7 @@ fn worst_silent_run_with_full_tables() {
                 super::suite::arenas(),
                 Medium::Ethernet,
                 OURS,
-                sources(seed),
+                link_sources(seed),
                 crate::MTU,
             )
             .unwrap();
@@ -1166,7 +1167,7 @@ fn the_tight_silent_measure_falls() {
                 super::suite::arenas(),
                 Medium::Ethernet,
                 OURS,
-                sources(seed),
+                link_sources(seed),
                 crate::MTU,
             )
             .unwrap();

@@ -21,21 +21,8 @@ use fictionet_layer_link::{
 };
 use std::alloc::Global;
 
-/// A link on arrays of the default sizes.
-fn made(medium: Medium, address: [u8; 6], seed: u64) -> Link<OwnedLink<Global>> {
-    Link::new(
-        &Config::DEFAULT,
-        super::arenas(),
-        medium,
-        address,
-        super::link_sources(seed),
-        fictionet_layer_link::MTU,
-    )
-    .expect("the default layout")
-}
+use super::{OURS, PEER, checksum, icmp6, made};
 
-const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
-const PEER: [u8; 6] = [2, 0, 0, 0, 0, 2];
 const OTHER: [u8; 6] = [2, 0, 0, 0, 0, 3];
 const ME: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
 const YOU: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0002;
@@ -53,54 +40,6 @@ fn active<M: Memory>(link: &Link<M>) -> usize {
             )
         })
         .count()
-}
-
-fn checksum(source: u128, destination: u128, message: &[u8]) -> u16 {
-    let mut bytes = Vec::new();
-    bytes.extend_from_slice(&source.to_be_bytes());
-    bytes.extend_from_slice(&destination.to_be_bytes());
-    bytes.extend_from_slice(&(message.len() as u32).to_be_bytes());
-    bytes.extend_from_slice(&[0, 0, 0, 58]);
-    bytes.extend_from_slice(message);
-    if bytes.len() % 2 == 1 {
-        bytes.push(0);
-    }
-    let mut sum: u32 = 0;
-    for pair in bytes.chunks(2) {
-        sum += u32::from(u16::from_be_bytes([pair[0], pair[1]]));
-    }
-    while sum > 0xffff {
-        sum = (sum & 0xffff) + (sum >> 16);
-    }
-    !(sum as u16)
-}
-
-/// An Ethernet frame holding an IPv6 packet with the `ICMPv6` message
-/// `message`, its checksum set.
-fn icmp6(
-    to: [u8; 6],
-    from: [u8; 6],
-    source: u128,
-    destination: u128,
-    hops: u8,
-    message: &[u8],
-) -> Vec<u8> {
-    let mut m = message.to_vec();
-    m[2] = 0;
-    m[3] = 0;
-    let sum = checksum(source, destination, &m);
-    m[2..4].copy_from_slice(&sum.to_be_bytes());
-    let mut f = Vec::new();
-    f.extend_from_slice(&to);
-    f.extend_from_slice(&from);
-    f.extend_from_slice(&0x86ddu16.to_be_bytes());
-    f.extend_from_slice(&[0x60, 0, 0, 0]);
-    f.extend_from_slice(&(m.len() as u16).to_be_bytes());
-    f.extend_from_slice(&[58, hops]);
-    f.extend_from_slice(&source.to_be_bytes());
-    f.extend_from_slice(&destination.to_be_bytes());
-    f.extend_from_slice(&m);
-    f
 }
 
 fn link_option(kind: u8, link: [u8; 6]) -> Vec<u8> {

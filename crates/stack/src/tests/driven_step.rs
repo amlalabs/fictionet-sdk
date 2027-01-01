@@ -27,131 +27,24 @@
 extern crate std;
 
 use crate::tests::egress;
+use crate::tests::harness::{Datagrams, Streams, fold, stack_at, tcp, udp, v4, v6};
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Pulled, Takes, call_time};
 use fictionet_interface_datagrams_with_ports::{SendRequest, ToUdp};
 use fictionet_layer_ip::{Cidr4, Cidr6, NO_CIDR4, NO_CIDR6};
 use fictionet_layer_link::Medium as LinkMedium;
-use fictionet_layer_tcp::{
-    Arenas as TcpArenas, Config as TcpConfig, Conn, EARLY_RUNS, Memory as TcpMemory, NO_RESET,
-    Owed as TcpOwed, RESETS, Run, Tcp, runs_for,
-};
-use fictionet_layer_udp::{
-    Addresses, Arenas as UdpArenas, Bootstrap, Config as UdpConfig, HostConfig, MIN_RECEIVE_BUFFER,
-    Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp,
-};
 use std::{vec, vec::Vec};
 
-use crate::sockets::{SocketSet, TcpEntry, UdpEntry};
+use crate::sockets::SocketSet;
 use crate::tx::IpStep;
 use crate::{HostStack, IFACE_MAX_ADDR_COUNT, Routing, UdpEthStep, Upper};
 
-struct Streams;
-impl crate::sockets::TcpMemory for Streams {
-    type Entries = Vec<TcpEntry>;
-}
-impl crate::sockets::UdpMemory for Datagrams {
-    type Entries = Vec<UdpEntry>;
-    fn set_addresses(held: &mut Addresses, addresses: Addresses) {
-        *held = addresses;
-    }
-}
-impl TcpMemory for Streams {
-    type Buffer = Vec<u8>;
-    type Runs = Vec<Run>;
-    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
-    type Owed = [TcpOwed; RESETS];
-}
-
-type UdpRow = Socket<Vec<Meta>, Vec<u8>>;
-struct Datagrams;
-impl UdpMemory for Datagrams {
-    type Meta = Vec<Meta>;
-    type Payload = Vec<u8>;
-    type Rows = Vec<UdpRow>;
-    type Addresses = Addresses;
-    const BOOTSTRAP: Bootstrap = Bootstrap::Off;
-}
-
-const BUF: usize = 4096;
 const MTU: usize = 1500;
-
-const fn v4(last: u8) -> u32 {
-    u32::from_be_bytes([10, 0, 0, last])
-}
-
-const fn v6(last: u8) -> u128 {
-    0xfd00_0000_0000_0000_0000_0000_0000_0000 | last as u128
-}
-
-fn tcp() -> Tcp<Streams> {
-    let conn = Conn::closed(
-        vec![0; BUF],
-        vec![0; BUF],
-        vec![Run::EMPTY; EARLY_RUNS],
-        vec![Run::EMPTY; runs_for(BUF)],
-    );
-    let config = TcpConfig {
-        connections: 1,
-        resets: RESETS,
-    };
-    Tcp::new(
-        &config,
-        TcpArenas {
-            rows: vec![conn],
-            owed: [NO_RESET; RESETS],
-        },
-        [1; 32],
-    )
-    .unwrap()
-}
-
-fn udp() -> Udp<Datagrams> {
-    let config = UdpConfig { sockets: 1 };
-    let row = Socket {
-        port: 0,
-        waiting: 0,
-        address: None,
-        checked4: SourceCheck::Unchecked,
-        checked6: SourceCheck::Unchecked,
-        remote: None,
-        bootstrap: Bootstrap::Off,
-        rx: Queue::new(vec![Meta::EMPTY; 8], vec![0; MIN_RECEIVE_BUFFER]),
-        tx: Queue::new(vec![Meta::EMPTY; 8], vec![0; MIN_RECEIVE_BUFFER]),
-    };
-    let host = HostConfig {
-        source4: v4(1),
-        source6: v6(1),
-        ephemeral_key: [1; 32],
-    };
-    Udp::new(
-        &config,
-        &host,
-        UdpArenas {
-            rows: vec![row],
-            addresses: Addresses::NONE,
-        },
-    )
-    .unwrap()
-}
 
 /// A stack on `medium` at `10.0.0.1/24` and `fd00::1/64`, alone on its
 /// wire, with its transports.
 fn node(medium: LinkMedium) -> (HostStack, SocketSet<Streams, Datagrams>) {
-    let mut stack = HostStack::new(
-        crate::host_arenas(),
-        crate::ip_arenas(1500, 16),
-        medium,
-        [2, 0, 0, 0, 0, 1],
-        MTU,
-        fictionet_layer_link::Sources {
-            nd: fictionet_core::NdSource::new([1; 32]),
-            dad: fictionet_core::DadSource::new([0x81; 32]),
-        },
-        fictionet_core::Ipv4IdKey::new([3; 32]),
-        0,
-    )
-    .unwrap();
+    let mut stack = stack_at(medium, 1, MTU, 0);
     let mut addrs4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
     addrs4[0] = Cidr4 {
         address: v4(1),
@@ -163,7 +56,10 @@ fn node(medium: LinkMedium) -> (HostStack, SocketSet<Streams, Datagrams>) {
         prefix: 64,
     };
     assert!(stack.configure(&addrs4, 1, &addrs6, 1, &Routing::NONE));
-    (stack, egress::upper(tcp(), udp(), MTU as u32, 5000))
+    (
+        stack,
+        egress::upper(tcp(1, 4096, 1), udp(8, v4(1), v6(1), 1), MTU as u32, 5000),
+    )
 }
 
 fn udp_send(up: &mut SocketSet<Streams, Datagrams>, now: u64, destination: Address) {
@@ -185,17 +81,6 @@ fn udp_send(up: &mut SocketSet<Streams, Datagrams>, now: u64, destination: Addre
         }),
         &mut scratch,
     );
-}
-
-/// The ones' complement sum of `bytes` from `sum`, folded (RFC 1071).
-fn fold(mut sum: u32, bytes: &[u8]) -> u16 {
-    for pair in bytes.chunks(2) {
-        sum += u32::from(pair[0]) << 8 | u32::from(*pair.get(1).unwrap_or(&0));
-    }
-    while sum > 0xffff {
-        sum = (sum & 0xffff) + (sum >> 16);
-    }
-    !(sum as u16)
 }
 
 /// A Router Advertisement from `fe80::1` to all nodes on Ethernet, router

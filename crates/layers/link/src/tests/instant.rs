@@ -30,88 +30,13 @@ use fictionet_core::layer::{Layer, Pulled, Takes};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Address4Request, AddressRequest, Frame};
 
-use crate::nd::Nd;
-use crate::{Config, Link, Medium, NeighbourHint, OwnedLink, Sources};
+use crate::tests::suite::{icmp6, link_sources};
+use crate::{Config, Link, Medium, OwnedLink};
 
 pub(crate) const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
 pub(crate) const ME4: u32 = 0x0a00_0001;
 pub(crate) const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
 const ROUTER: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00fe;
-
-pub(crate) fn sources(seed: u64) -> Sources {
-    let mut nd = [3; 32];
-    nd[..8].copy_from_slice(&seed.to_le_bytes());
-    let mut dad = [6; 32];
-    dad[..8].copy_from_slice(&seed.to_le_bytes());
-    Sources {
-        nd: fictionet_core::NdSource::new(nd),
-        dad: fictionet_core::DadSource::new(dad),
-    }
-}
-
-/// The link, field by field.
-pub(crate) fn copy(l: &Link<OwnedLink<Global>>) -> Link<OwnedLink<Global>> {
-    Link {
-        medium: l.medium,
-        receive_limit: l.receive_limit,
-        device_mtu: l.device_mtu,
-        address: l.address,
-        addresses: l.addresses,
-        addresses_len: l.addresses_len,
-        ipv4_broadcasts: l.ipv4_broadcasts,
-        broadcasts_capacity: l.broadcasts_capacity,
-        broadcasts_len: l.broadcasts_len,
-        neighbours: l.neighbours.clone(),
-        neighbours_used: l.neighbours_used,
-        neighbour_hint: NeighbourHint {
-            at: l.neighbour_hint.at,
-            address: l.neighbour_hint.address,
-            link: l.neighbour_hint.link,
-            until: l.neighbour_hint.until,
-        },
-        keep_ms: l.keep_ms,
-        unreachable_ms: l.unreachable_ms,
-        nd: Nd {
-            own: l.nd.own.clone(),
-            own_len: l.nd.own_len,
-            cache: l.nd.cache.clone(),
-            routers: l.nd.routers,
-            base_reachable_ms: l.nd.base_reachable_ms,
-            reachable_ms: l.nd.reachable_ms,
-            retrans_ms: l.nd.retrans_ms,
-            cur_hop_limit: l.nd.cur_hop_limit,
-            link_mtu: l.nd.link_mtu,
-            dad_transmits: l.nd.dad_transmits,
-            solicitations: l.nd.solicitations,
-            solicit_at: l.nd.solicit_at,
-            random: l.nd.random.clone(),
-            nonces: l.nd.nonces.clone(),
-            generation: l.nd.generation,
-            router_told: l.nd.router_told,
-            router_next: l.nd.router_next,
-            dests: l.nd.dests.clone(),
-            enabled: l.nd.enabled,
-            enabled_at: l.nd.enabled_at,
-            rs_delay: l.nd.rs_delay,
-            last_rs: l.nd.last_rs,
-            ns_unheld: l.nd.ns_unheld,
-            dest_next: l.nd.dest_next,
-        },
-        owed: l.owed.clone(),
-        owed_start: l.owed_start,
-        owed_len: l.owed_len,
-        owed_up: l.owed_up.clone(),
-        owed_up_start: l.owed_up_start,
-        owed_up_len: l.owed_up_len,
-        upward_notices: l.upward_notices,
-        now: l.now,
-        due: l.due,
-        arp_due: l.arp_due,
-        deferred: l.deferred,
-        last_deferral: l.last_deferral,
-        prior_deferral: l.prior_deferral,
-    }
-}
 
 /// Every field but the owed-up ring, named, and the next octets of the
 /// two random streams.
@@ -220,49 +145,6 @@ impl Rng {
     }
 }
 
-fn checksum(source: u128, destination: u128, message: &[u8]) -> u16 {
-    let mut bytes = Vec::new();
-    bytes.extend_from_slice(&source.to_be_bytes());
-    bytes.extend_from_slice(&destination.to_be_bytes());
-    bytes.extend_from_slice(&(message.len() as u32).to_be_bytes());
-    bytes.extend_from_slice(&[0, 0, 0, 58]);
-    bytes.extend_from_slice(message);
-    if bytes.len() % 2 == 1 {
-        bytes.push(0);
-    }
-    let mut sum: u32 = 0;
-    for pair in bytes.chunks(2) {
-        sum += u32::from(u16::from_be_bytes([pair[0], pair[1]]));
-    }
-    while sum > 0xffff {
-        sum = (sum & 0xffff) + (sum >> 16);
-    }
-    !(sum as u16)
-}
-
-pub(crate) fn icmp6(
-    to: [u8; 6],
-    from: [u8; 6],
-    source: u128,
-    destination: u128,
-    message: &[u8],
-) -> Vec<u8> {
-    let mut m = message.to_vec();
-    let sum = checksum(source, destination, &m);
-    m[2..4].copy_from_slice(&sum.to_be_bytes());
-    let mut f = Vec::new();
-    f.extend_from_slice(&to);
-    f.extend_from_slice(&from);
-    f.extend_from_slice(&0x86ddu16.to_be_bytes());
-    f.extend_from_slice(&[0x60, 0, 0, 0]);
-    f.extend_from_slice(&(m.len() as u16).to_be_bytes());
-    f.extend_from_slice(&[58, 255]);
-    f.extend_from_slice(&source.to_be_bytes());
-    f.extend_from_slice(&destination.to_be_bytes());
-    f.extend_from_slice(&m);
-    f
-}
-
 pub(crate) fn peer_mac(k: u8) -> [u8; 6] {
     [2, 0, 0, 0, 1, k]
 }
@@ -299,7 +181,7 @@ pub(crate) fn frame(rng: &mut Rng) -> Vec<u8> {
             m.extend_from_slice(&ME6.to_be_bytes());
             m.extend_from_slice(&[1, 1]);
             m.extend_from_slice(&peer_mac(k));
-            icmp6(OURS, peer_mac(k), peer6(k), ME6, &m)
+            icmp6(OURS, peer_mac(k), peer6(k), ME6, 255, &m)
         }
         3 | 4 => {
             let flags = 0x60 | if rng.below(4) == 0 { 0x80 } else { 0 };
@@ -319,7 +201,7 @@ pub(crate) fn frame(rng: &mut Rng) -> Vec<u8> {
                 m.extend_from_slice(&[2, 1]);
                 m.extend_from_slice(&peer_mac(k));
             }
-            icmp6(OURS, peer_mac(k), peer6(k), ME6, &m)
+            icmp6(OURS, peer_mac(k), peer6(k), ME6, 255, &m)
         }
         _ => {
             let lifetime: u16 = [0, 3, 1800][rng.below(3) as usize];
@@ -329,7 +211,14 @@ pub(crate) fn frame(rng: &mut Rng) -> Vec<u8> {
             m.extend_from_slice(&[1, 1]);
             m.extend_from_slice(&peer_mac(0xfe));
             let all: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
-            icmp6([0x33, 0x33, 0, 0, 0, 1], peer_mac(0xfe), ROUTER, all, &m)
+            icmp6(
+                [0x33, 0x33, 0, 0, 0, 1],
+                peer_mac(0xfe),
+                ROUTER,
+                all,
+                255,
+                &m,
+            )
         }
     }
 }
@@ -368,7 +257,7 @@ fn check(l: &mut Link<OwnedLink<Global>>, now: u64, seen: &mut Seen, drain: bool
         return false;
     };
     seen.plans += 1;
-    let mut pulled = copy(l);
+    let mut pulled = l.clone();
     let mut pulls = 0;
     if pulled.owed_up_len > 0 {
         while let Pulled::Up(_) = pulled.pull(now) {
@@ -389,12 +278,12 @@ fn check(l: &mut Link<OwnedLink<Global>>, now: u64, seen: &mut Seen, drain: bool
         f
     };
     {
-        let mut again = copy(l);
+        let mut again = l.clone();
         let h2 = again.prepare(now);
         let same = h2.map(|h| (h.len, h.least)) == Some((hd.len, hd.least));
         let fixed = differ(&full(l), &full(&again));
         seen.unsettled += usize::from(!same || !fixed.is_empty());
-        let mut again2 = copy(&pulled);
+        let mut again2 = pulled.clone();
         let h3 = again2.prepare(now);
         let same2 = h3.map(|h| (h.len, h.least)) == Some((hd.len, hd.least));
         let fixed2 = differ(&full(&pulled), &full(&again2));
@@ -460,7 +349,7 @@ fn a_second_pass_at_the_plans_instant_changes_nothing_emit_reads() {
             super::suite::arenas(),
             Medium::Ethernet,
             OURS,
-            sources(seed),
+            link_sources(seed),
             crate::MTU,
         )
         .unwrap();
@@ -644,7 +533,7 @@ fn the_plan_is_settled_from_the_first_pull_up_to_the_clocks_end() {
                 super::suite::arenas(),
                 Medium::Ethernet,
                 OURS,
-                sources(seed),
+                link_sources(seed),
                 crate::MTU,
             )
             .unwrap();
@@ -689,7 +578,7 @@ fn the_plan_is_settled_from_the_first_pull_up_to_the_clocks_end() {
                     };
                     note("planned", plan_facts(&l, false, arp));
                     if l.now >= l.due {
-                        let mut pass = copy(&l);
+                        let mut pass = l.clone();
                         pass.timers(l.now);
                         for (a, b) in l.nd.cache.iter().zip(pass.nd.cache.iter()) {
                             let due = a.address != 0 && a.failed && a.deadline <= l.now;
@@ -699,12 +588,12 @@ fn the_plan_is_settled_from_the_first_pull_up_to_the_clocks_end() {
                             }
                         }
                     }
-                    let mut pulled = copy(&l);
+                    let mut pulled = l.clone();
                     loop {
                         let p = pulled.pull(now);
                         pulls += 1;
                         note("pulled", plan_facts(&pulled, true, arp));
-                        let mut again = copy(&pulled);
+                        let mut again = pulled.clone();
                         let h = again.prepare(now);
                         let up = |x: &Link<OwnedLink<Global>>| (x.owed_up_start, x.owed_up_len);
                         if h.map(|h| h.len) != Some(hd.len)
@@ -747,14 +636,14 @@ fn resolved_ethernet_prepare_matches_layer_header_state() {
         super::suite::arenas(),
         Medium::Ethernet,
         OURS,
-        sources(1),
+        link_sources(1),
         crate::MTU,
     )
     .unwrap();
     fast.address4(Address4Request::Install(ME4));
     fast.learn(first, first_mac, 0, Insert::Yes, Announced::No);
     fast.learn(second, second_mac, 0, Insert::Yes, Announced::No);
-    let mut joined = copy(&fast);
+    let mut joined = fast.clone();
     let request = Frame {
         next_hop: Address::v4(first),
         bytes: 64,

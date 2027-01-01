@@ -10,57 +10,18 @@ use std::{vec, vec::Vec};
 mod flow;
 
 use crate::tests::egress;
+use crate::tests::harness::{Datagrams, Streams, stack_at, tcp, udp, v4};
 
 use fictionet_core::Address;
 use fictionet_interface_datagrams_with_ports::{SendRequest, ToUdp};
 use fictionet_interface_streams::tcp::{TcpName, TcpState};
 use fictionet_layer_ip::{Cidr4, NO_CIDR4, NO_CIDR6};
 use fictionet_layer_link::Medium as LinkMedium;
-use fictionet_layer_tcp::{
-    Arenas as TcpArenas, Config as TcpConfig, Conn, EARLY_RUNS, Memory as TcpMemory, NO_RESET,
-    Owed as TcpOwed, RESETS, Run, Tcp, runs_for,
-};
-use fictionet_layer_udp::{
-    Addresses, Arenas as UdpArenas, Bootstrap, Config as UdpConfig, HostConfig, MIN_RECEIVE_BUFFER,
-    Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp,
-};
-use fictionet_stack::sockets::{SocketSet, TcpEntry, UdpEntry};
+use fictionet_stack::sockets::SocketSet;
 use fictionet_stack::{HostStack, IFACE_MAX_ADDR_COUNT, Routing};
 use flow::{Flow, open_active, open_passive, state};
 
-struct Streams;
-impl crate::sockets::TcpMemory for Streams {
-    type Entries = Vec<TcpEntry>;
-}
-impl crate::sockets::UdpMemory for Datagrams {
-    type Entries = Vec<UdpEntry>;
-    fn set_addresses(held: &mut Addresses, addresses: Addresses) {
-        *held = addresses;
-    }
-}
-impl TcpMemory for Streams {
-    type Buffer = Vec<u8>;
-    type Runs = Vec<Run>;
-    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
-    type Owed = [TcpOwed; RESETS];
-}
-
-type UdpRow = Socket<Vec<Meta>, Vec<u8>>;
-struct Datagrams;
-impl UdpMemory for Datagrams {
-    type Meta = Vec<Meta>;
-    type Payload = Vec<u8>;
-    type Rows = Vec<UdpRow>;
-    type Addresses = Addresses;
-    const BOOTSTRAP: Bootstrap = Bootstrap::Off;
-}
-
-const BUF: usize = 16384;
 const MTU: u32 = 1500;
-
-const fn v4(last: u8) -> u32 {
-    u32::from_be_bytes([10, 0, 0, last])
-}
 
 /// A stack with its transports, at `10.0.0.<last>/24`.
 struct Node {
@@ -68,74 +29,9 @@ struct Node {
     up: SocketSet<Streams, Datagrams>,
 }
 
-fn tcp(last: u8) -> Tcp<Streams> {
-    let conn = Conn::closed(
-        vec![0; BUF],
-        vec![0; BUF],
-        vec![Run::EMPTY; EARLY_RUNS],
-        vec![Run::EMPTY; runs_for(BUF)],
-    );
-    let config = TcpConfig {
-        connections: 1,
-        resets: RESETS,
-    };
-    Tcp::new(
-        &config,
-        TcpArenas {
-            rows: vec![conn],
-            owed: [NO_RESET; RESETS],
-        },
-        [last; 32],
-    )
-    .unwrap()
-}
-
-/// A UDP layer with one socket.
-fn udp(last: u8) -> Udp<Datagrams> {
-    let config = UdpConfig { sockets: 1 };
-    let row = Socket {
-        port: 0,
-        waiting: 0,
-        address: None,
-        checked4: SourceCheck::Unchecked,
-        checked6: SourceCheck::Unchecked,
-        remote: None,
-        bootstrap: Bootstrap::Off,
-        rx: Queue::new(vec![Meta::EMPTY; 4], vec![0; MIN_RECEIVE_BUFFER]),
-        tx: Queue::new(vec![Meta::EMPTY; 4], vec![0; MIN_RECEIVE_BUFFER]),
-    };
-    let host = HostConfig {
-        source4: v4(last),
-        source6: 0,
-        ephemeral_key: [last; 32],
-    };
-    Udp::new(
-        &config,
-        &host,
-        UdpArenas {
-            rows: vec![row],
-            addresses: Addresses::NONE,
-        },
-    )
-    .unwrap()
-}
-
 impl Node {
     fn new(medium: LinkMedium, last: u8, udp_port: u16) -> Self {
-        let mut stack = HostStack::new(
-            crate::host_arenas(),
-            crate::ip_arenas(1500, 16),
-            medium,
-            [2, 0, 0, 0, 0, last],
-            MTU as usize,
-            fictionet_layer_link::Sources {
-                nd: fictionet_core::NdSource::new([last; 32]),
-                dad: fictionet_core::DadSource::new([last ^ 0x80; 32]),
-            },
-            fictionet_core::Ipv4IdKey::new([3; 32]),
-            0,
-        )
-        .unwrap();
+        let mut stack = stack_at(medium, last, MTU as usize, 0);
         let mut addrs4 = [NO_CIDR4; IFACE_MAX_ADDR_COUNT];
         addrs4[0] = Cidr4 {
             address: v4(last),
@@ -150,7 +46,12 @@ impl Node {
         ));
         Self {
             stack,
-            up: egress::upper(tcp(last), udp(last), MTU, udp_port),
+            up: egress::upper(
+                tcp(1, 16384, last),
+                udp(4, v4(last), 0, last),
+                MTU,
+                udp_port,
+            ),
         }
     }
 

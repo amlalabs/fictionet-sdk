@@ -25,7 +25,8 @@ use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Address4Request, AddressRequest, Frame};
 
 use crate::nd::{DELAY_FIRST_PROBE_TIME_MS, Neighbour6, OwnState, Reach, Solicit};
-use crate::tests::instant::{ME4, ME6, OURS, Rng, copy, frame, icmp6, peer_mac, peer6, sources};
+use crate::tests::instant::{ME4, ME6, OURS, Rng, frame, peer_mac, peer6};
+use crate::tests::suite::{icmp6, link_sources};
 use crate::{ARP_ATTEMPTS, Announced, Config, Insert, Kept, Link, Medium, OwnedLink, RETRY_MS};
 
 pub(super) fn notices_left(l: &Link<OwnedLink<Global>>) -> usize {
@@ -99,7 +100,7 @@ struct Seen {
 
 /// `notices_due` at the clock a call at `now` moves the link to.
 fn notices_due_at(l: &Link<OwnedLink<Global>>, now: u64) -> usize {
-    let mut at = copy(l);
+    let mut at = l.clone();
     at.advance(now);
     notices_due(&at)
 }
@@ -158,7 +159,14 @@ fn advertised(rng: &mut Rng) -> Vec<u8> {
         m.extend_from_slice(&peer_mac(k));
     }
     let all: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
-    icmp6([0x33, 0x33, 0, 0, 0, 1], peer_mac(k), peer6(k), all, &m)
+    icmp6(
+        [0x33, 0x33, 0, 0, 0, 1],
+        peer_mac(k),
+        peer6(k),
+        all,
+        255,
+        &m,
+    )
 }
 
 /// A datagram to one of 20 hosts, most of them silent.
@@ -299,7 +307,7 @@ fn the_notices_of_one_time_come_to_an_end_while_frames_go() {
                 super::suite::arenas(),
                 medium,
                 OURS,
-                sources(seed),
+                link_sources(seed),
                 mtu,
             )
             .unwrap();

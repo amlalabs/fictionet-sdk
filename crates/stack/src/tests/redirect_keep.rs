@@ -20,6 +20,7 @@ use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{Cidr4, NO_CIDR4, NO_CIDR6, NO_ROUTE4, Route4};
 use fictionet_layer_link::Medium as LinkMedium;
 
+use crate::tests::configure_config::{Draw, redirect};
 use crate::{HostStack, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Routing};
 
 const ME: u32 = 0x0a00_0001; // 10.0.0.1
@@ -35,28 +36,6 @@ const NEAR: u32 = 0x0a00_0109; // 10.0.1.9, off the link of 10.0.0.1/24 only
 /// directed broadcast of 10.0.0.0/25.
 const REDIRECT_GATEWAYS: [u32; 3] = [0x0a00_00fd, 0x0a00_007f, G3];
 
-/// A small seeded generator (splitmix64), local to each run.
-struct Draw(u64);
-
-impl Draw {
-    fn next(&mut self) -> u64 {
-        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-        z ^ (z >> 31)
-    }
-    fn below(&mut self, n: usize) -> usize {
-        (self.next() % n as u64) as usize
-    }
-    fn pick<T: Copy>(&mut self, from: &[T]) -> T {
-        from[self.below(from.len())]
-    }
-    fn bit(&mut self) -> bool {
-        self.next() & 1 == 1
-    }
-}
-
 fn cidr(address: u32, prefix: u8) -> Cidr4 {
     Cidr4 { address, prefix }
 }
@@ -68,44 +47,6 @@ fn route(prefix: u32, prefix_len: u8, gateway: u32, expires_at: u64) -> Route4 {
         gateway,
         expires_at,
     }
-}
-
-fn internet(bytes: &[u8]) -> u16 {
-    let mut sum = 0u32;
-    for pair in bytes.chunks(2) {
-        let word = u32::from(pair[0]) << 8 | u32::from(*pair.get(1).unwrap_or(&0));
-        sum += word;
-    }
-    while sum > 0xffff {
-        sum = (sum & 0xffff) + (sum >> 16);
-    }
-    !(sum as u16)
-}
-
-fn v4(protocol: u8, source: u32, destination: u32, tos: u8, payload: &[u8]) -> Vec<u8> {
-    let mut p = vec![0u8; 20 + payload.len()];
-    p[0] = 0x45;
-    p[1] = tos;
-    p[2..4].copy_from_slice(&((20 + payload.len()) as u16).to_be_bytes());
-    p[8] = 64;
-    p[9] = protocol;
-    p[12..16].copy_from_slice(&source.to_be_bytes());
-    p[16..20].copy_from_slice(&destination.to_be_bytes());
-    let sum = internet(&p[..20]);
-    p[10..12].copy_from_slice(&sum.to_be_bytes());
-    p[20..].copy_from_slice(payload);
-    p
-}
-
-/// An ICMP Redirect (host, code 1) from `by` to `to_host` about a datagram
-/// from `from` to `to` with TOS `tos`, naming `named`.
-fn redirect(by: u32, to_host: u32, from: u32, to: u32, tos: u8, named: u32) -> Vec<u8> {
-    let mut m = vec![5, 1, 0, 0];
-    m.extend(named.to_be_bytes());
-    m.extend(v4(17, from, to, tos, &[0; 8]));
-    let sum = internet(&m);
-    m[2..4].copy_from_slice(&sum.to_be_bytes());
-    v4(1, by, to_host, 0, &m)
 }
 
 fn configure(stack: &mut HostStack, addrs: &[Cidr4], gateway4: u32, routes: &[Route4]) -> bool {

@@ -5,194 +5,108 @@
 //! The interface, to change (`Net::iface_mut`):
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
-//! # use fictionet_net::time::Instant;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = |n: u8| Secrets {
-//! #     tcp_sequence_numbers: [n; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
 //! let _ = net.iface_mut();
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! The interface, to read (`Net::iface`):
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
-//! # use fictionet_net::time::Instant;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = |n: u8| Secrets {
-//! #     tcp_sequence_numbers: [n; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
 //! let _ = net.iface();
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! The interface and the socket set (`Net::split`):
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
-//! # use fictionet_net::time::Instant;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = |n: u8| Secrets {
-//! #     tcp_sequence_numbers: [n; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
 //! let (_iface, _sockets) = net.split();
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! Another network's interface in this one's place:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
-//! # use fictionet_net::time::Instant;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = |n: u8| Secrets {
-//! #     tcp_sequence_numbers: [n; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
+//! # let (mut other, _) = network()?;
 //! core::mem::swap(net.iface_mut(), other.iface_mut());
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! Another network's sockets in this one's place:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
-//! # use fictionet_net::time::Instant;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = |n: u8| Secrets {
-//! #     tcp_sequence_numbers: [n; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
+//! # let (mut other, _) = network()?;
 //! core::mem::swap(net.split().1, other.split().1);
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! The stack's interface under the interface:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
-//! # use fictionet_net::time::Instant;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = |n: u8| Secrets {
-//! #     tcp_sequence_numbers: [n; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
 //! let _ = net.iface().core();
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! The stack's interface under the interface, to change:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
-//! # use fictionet_net::time::Instant;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = |n: u8| Secrets {
-//! #     tcp_sequence_numbers: [n; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
 //! let _ = net.iface_mut().core_mut();
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! A poll of this network's interface over another's sockets:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! # use fictionet_net::time::Instant;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = |n: u8| Secrets {
-//! #     tcp_sequence_numbers: [n; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
+//! # let (mut other, _) = network()?;
 //! let _ = net.iface_mut().poll(Instant::ZERO, &mut device, other.split().1);
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! A call on a socket found by its row:
 //!
 //! ```compile_fail,E0599
-//! # use fictionet_net::{Net, Secrets};
-//! # use fictionet_net::phy::{Loopback, Medium};
-//! # use fictionet_net::time::Instant;
-//! # use fictionet_net::address::HardwareAddress;
-//! # let mut device = Loopback::new(Medium::Ip);
-//! # let secrets = |n: u8| Secrets {
-//! #     tcp_sequence_numbers: [n; 32],
-//! #     tcp_ports: [2; 32],
-//! #     udp_ports: [3; 32],
-//! #     ipv4_identifications: [4; 32],
-//! #     neighbor_times: [5; 32],
-//! #     duplicate_address_nonces: [6; 32],
-//! # };
-//! # let mut net = Net::builder(HardwareAddress::Ip, secrets(1)).build(&mut device, Instant::ZERO).unwrap();
-//! # let mut other = Net::builder(HardwareAddress::Ip, secrets(2)).build(&mut device, Instant::ZERO).unwrap();
+//! # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
 //! # use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # let (mut net, mut device) = network()?;
 //! let _listener = net.listen(80, 1, TcpBuffers::new(), TcpOptions::new()).unwrap();
 //! let (_, sockets) = net.split();
 //! let h = sockets.tcp_at(0).unwrap();
 //! sockets.remove_tcp(h).unwrap();
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! The raw handle in a UDP handle:
