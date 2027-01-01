@@ -2024,7 +2024,43 @@ fn indent(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{holds_a_port, plan};
+    use super::judge::{Judged, Level, Who, finding};
+    use super::{Kind, Pairing, PeerKind, Verdict, classify, holds_a_port, plan};
+
+    /// A peer's fault takes only the failed end that no end is named for: a
+    /// rule that the stack under test broke in the same run stays with it.
+    #[test]
+    fn a_fault_of_the_peer_hides_none_of_the_stack_under_test() {
+        let scenario = plan::generate(1, 1, &plan::DrawSettings::default());
+        let pairing = Pairing {
+            subject: Kind::Ours,
+            peer: PeerKind::Sim(Kind::Smol),
+        };
+        let of = |rule, who| finding(rule, "", Level::Must, who, "conn 0".into(), String::new());
+        let judged = Judged {
+            findings: vec![
+                of("incomplete", Who::Either),
+                of("ack-below-its-sequence", Who::Peer),
+                of("ack-unsent", Who::Subject),
+            ],
+            ..Judged::default()
+        };
+        let found = classify(&scenario, &[(pairing, judged)]);
+        let wrong: Vec<_> = found
+            .iter()
+            .filter(|c| c.verdict == Verdict::Wrong)
+            .map(|c| (c.rule.as_str(), c.stack))
+            .collect();
+        let (ours, peer) = (super::stack_name(Kind::Ours), super::stack_name(Kind::Smol));
+        assert_eq!(
+            wrong,
+            [
+                ("incomplete", peer),
+                ("ack-below-its-sequence", peer),
+                ("ack-unsent", ours)
+            ]
+        );
+    }
 
     #[test]
     fn a_guest_that_holds_a_connection_on_the_seeds_ports_is_not_used_again() {
