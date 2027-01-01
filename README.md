@@ -187,6 +187,9 @@ with the command that shows it.
 
 ## Test it
 
+Install Rust with [rustup](https://rustup.rs). In this repository it fetches by itself
+the version we develop with, 1.101.0. Then:
+
 ```sh
 git clone https://github.com/amlalabs/fictionet-sdk
 cd fictionet-sdk

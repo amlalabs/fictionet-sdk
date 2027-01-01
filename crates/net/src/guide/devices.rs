@@ -16,8 +16,9 @@
 //! | A TUN interface, a tunnel | `Ip` | `Ip` |
 //! | A queue in your program | either one | the one that goes with it |
 //!
-//! For a cable between two networks in one program, copy the type `Cable` from the front page
-//! of [`fictionet-router`](https://github.com/amlalabs/fictionet-sdk/tree/main/crates/router).
+//! For a cable between two networks in one program, copy the type `Cable` from the
+//! documentation that opens `fictionet-router`, in
+//! [its `lib.rs`](https://github.com/amlalabs/fictionet-sdk/blob/main/crates/router/src/lib.rs).
 //! Without a heap, write `FixedLoopback<4, 1500>` in it for `Loopback`.
 //!
 //! TUN and TAP are interfaces that an operating system hands to a program as a
