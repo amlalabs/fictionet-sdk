@@ -1489,6 +1489,11 @@ input_file protoX509AcceptancePins where
   globs := #[.andSubmodules `Link.Spec, .andSubmodules `Link.Facts, .andSubmodules `Link.Witnesses]
   plugins := #[`@fictionet/lintPlugin]
 
+@[default_target] lean_lib rfcMessage where
+  srcDir := "rfc/message"
+  roots := #[`Message, `Mime]
+  plugins := #[`@fictionet/lintPlugin]
+
 @[default_target] lean_lib rfcModbus where
   srcDir := "rfc/modbus"
   roots := #[`Modbus.Spec, `Modbus.Facts, `Modbus.Witnesses]
@@ -1547,9 +1552,19 @@ input_file protoX509AcceptancePins where
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/lintPlugin]
 
+@[default_target] lean_lib rfcSasl where
+  srcDir := "rfc/sasl"
+  roots := #[`Sasl]
+  plugins := #[`@fictionet/lintPlugin]
+
 @[default_target] lean_lib rfcSerial where
   srcDir := "rfc/serial"
   roots := #[`SerialArithmetic, `Satisfiable, `SerialWork]
+  plugins := #[`@fictionet/lintPlugin]
+
+@[default_target] lean_lib rfcSmtp where
+  srcDir := "rfc/smtp"
+  roots := #[`Smtp, `Session, `Extensions, `Delivery]
   plugins := #[`@fictionet/lintPlugin]
 
 @[default_target] lean_lib rfcSockets where
