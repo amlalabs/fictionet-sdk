@@ -150,3 +150,15 @@ pub mod smol {
     include!("host_smol.rs");
     include!("smol_services.rs");
 }
+
+/// External clients must have a private network even when instructed
+/// to talk only over a Unix socket. Keep argument bytes intact.
+fn client(program: impl AsRef<std::ffi::OsStr>) -> std::io::Result<std::process::Command> {
+    let mut cmd = std::process::Command::new("unshare");
+    cmd.args(["-Urn", "--"])
+        .arg(std::env::current_exe()?)
+        .arg("--loopback-client")
+        .arg(std::fs::read_link("/proc/self/ns/net")?)
+        .arg(program);
+    Ok(cmd)
+}

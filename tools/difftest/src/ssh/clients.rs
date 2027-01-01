@@ -81,7 +81,7 @@ impl Client {
         );
         let mut command = match self {
             Self::OpenSsh(path) => {
-                let mut command = Command::new(path.join("ssh"));
+                let mut command = crate::client(path.join("ssh"))?;
                 command.args(first);
                 openssh(&mut command, case, folder, &relay);
                 command
@@ -93,12 +93,12 @@ impl Client {
                 if !named || case.client_rekeys.is_some() || case.many > 1 || case.unread > 0 {
                     return Ok(None);
                 }
-                let mut command = Command::new(path.join("dbclient"));
+                let mut command = crate::client(path.join("dbclient"))?;
                 dropbear(&mut command, case, folder, &relay);
                 command
             }
             Self::Go(path) => {
-                let mut command = Command::new(path);
+                let mut command = crate::client(path)?;
                 go(&mut command, case, folder);
                 command
             }

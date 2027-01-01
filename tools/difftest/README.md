@@ -64,7 +64,9 @@ cargo xtask difftest --sim-only --part http --seeds 2000 \
 
 The first command compares Fictionet with hyper, in this process. The second adds
 programs of yours. They get no environment and talk over Unix sockets, so they can
-run without a network.
+run without a network. Each external HTTP or SSH client runs in its own
+network namespace with only loopback up. This needs Linux user and network
+namespaces, `unshare` and `ip`. If setup fails the client does not run.
 
 A seed draws up to four requests on one connection and cuts their octets
 anywhere: bodies with a length or in chunks, trailers, `Expect: 100-continue`, HEAD,

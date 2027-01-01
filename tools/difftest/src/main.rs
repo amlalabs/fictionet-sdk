@@ -280,8 +280,39 @@ fn run_http(args: &Args) -> bool {
     ok
 }
 
+/// Only run the client after unshare put us in a fresh network.
+fn loopback_client(mut args: impl Iterator<Item = std::ffi::OsString>) -> ExitCode {
+    use std::os::unix::process::CommandExt;
+    use std::process::Command;
+    let (Some(parent), Some(program)) = (args.next(), args.next()) else {
+        return ExitCode::FAILURE;
+    };
+    let here = std::fs::read_link("/proc/self/ns/net").expect("network namespace");
+    assert_ne!(here.as_os_str(), parent);
+    let devices = std::fs::read_to_string("/proc/net/dev").expect("network devices");
+    let names = devices
+        .lines()
+        .filter_map(|s| s.split_once(':'))
+        .map(|(n, _)| n.trim());
+    assert!(names.eq(["lo"]));
+    let status = Command::new("ip")
+        .args(["link", "set", "lo", "up"])
+        .status()
+        .expect("ip link");
+    if !status.success() {
+        return ExitCode::FAILURE;
+    }
+    let error = Command::new(program).args(args).exec();
+    eprintln!("difftest client: {error}");
+    ExitCode::FAILURE
+}
+
 #[allow(clippy::too_many_lines, reason = "one part after another")]
 fn main() -> ExitCode {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|arg| arg == "--loopback-client") {
+        return loopback_client(args);
+    }
     let all: Vec<String> = std::env::args().collect();
     if all.len() == 3 && all[1] == "--read-pcap" {
         return read_pcap(&all[2]);

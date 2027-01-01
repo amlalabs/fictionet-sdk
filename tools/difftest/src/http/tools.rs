@@ -7,7 +7,6 @@ use std::io::{Read, Write};
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use super::ask::{AUTHORITY, Ask, Got};
 use super::link::Link;
@@ -97,7 +96,7 @@ impl Tool {
         for (i, ask) in asks.iter().enumerate() {
             fs::write(folder.join(format!("ask{i}")), &ask.seen.content).expect("a file");
         }
-        let mut command = Command::new(&self.program);
+        let mut command = crate::client(&self.program).map_err(|e| e.to_string())?;
         command.env_clear().current_dir(&folder);
         match self.kind {
             Kind::Curl => command.args(curl(asks)),
