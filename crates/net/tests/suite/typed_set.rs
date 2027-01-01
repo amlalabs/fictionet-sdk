@@ -7,7 +7,7 @@ use std::mem::MaybeUninit;
 use fictionet_core::{Address, Cidr, Endpoint};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::error::{RecvError, SendError, UdpRecvError, UdpSendError};
-use fictionet_net::phy::Device;
+use fictionet_net::phy::{Device, FixedLoopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{State, TcpBuffers, TcpOptions};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
@@ -221,8 +221,30 @@ fn a_device_that_lends_too_little_sends_nothing() {
 }
 
 #[test]
+fn fixed_loopback_uses_every_slot_and_reuses_the_first_one_released() {
+    let mut dev = FixedLoopback::<2, 4>::new(Medium::Ip);
+    let now = Instant::ZERO;
+    for packet in [b"a".as_slice(), b"bc"] {
+        dev.transmit(now, packet.len())
+            .unwrap()
+            .copy_from_slice(packet);
+        dev.send();
+    }
+    assert_eq!(dev.queued(), 2);
+    assert!(dev.transmit(now, 1).is_none());
+    assert_eq!(dev.receive(now), Some(b"a".as_slice()));
+    dev.release();
+    dev.transmit(now, 4).unwrap().copy_from_slice(b"defg");
+    dev.send();
+    for packet in [b"bc".as_slice(), b"defg"] {
+        assert_eq!(dev.receive(now), Some(packet));
+        dev.release();
+    }
+    assert!(dev.receive(now).is_none());
+}
+
+#[test]
 fn a_warm_poll_allocates_nothing() {
-    use fictionet_net::phy::{FixedLoopback, Medium};
     let mut dev = FixedLoopback::<8, 1500>::new(Medium::Ip);
     let limits = Limits::new().tcp(&[(2, TCP)]);
     let mut m = octets_for(&limits);
