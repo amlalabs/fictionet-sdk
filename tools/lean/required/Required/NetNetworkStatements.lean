@@ -121,7 +121,7 @@ UdpLayer.Top.UnboundRow 11211703112567688991
 /--
 info: CoreProofs.Lemmas.RowsAgree 12440214161589046405
 CoreProofs.Lemmas.RowsGrown 14043726350616982231
-LinkLayer.Lemmas.Places 7739930019840351896
+LinkLayer.Top.Places 16701306428954004759
 NetProofs.Acceptance.NetworkCalls 5135566895730168682
 NetProofs.Acceptance.OpenCalls 9532791145606177493
 NetProofs.Lemmas.Calls.Base 15489351911921443602
@@ -198,7 +198,7 @@ Ip.Spec.WireSpec 2727625130771223438
 IpLayer.Top.AddressesTaken 8327510516378732054
 IpLayer.Top.Form.Groups 9901156842022879865
 IpLayer.Top.Given.Split 12656264812634786174
-LinkLayer.Lemmas.Places 7739930019840351896
+LinkLayer.Top.Places 16701306428954004759
 NetProofs.Acceptance.NetworkCalls 4583040671420728687
 NetProofs.Acceptance.OpenCalls 15886377596242256921
 NetProofs.Acceptance.Options 14517248975934500180

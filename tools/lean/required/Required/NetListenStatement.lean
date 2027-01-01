@@ -146,7 +146,6 @@ LinkLayer.Lemmas.BareIp.Def 10376614847305712259
 LinkLayer.Lemmas.Driven.Broadcasts 1223479944648940980
 LinkLayer.Lemmas.Nd.NowRs 15933318995021054311
 LinkLayer.Lemmas.Octets 4719045218113042007
-LinkLayer.Lemmas.Places 17876950805905811974
 LinkLayer.Lemmas.PlainFrame 13269122107840278991
 LinkLayer.Lemmas.Progress.NsDue 8553134592934669643
 LinkLayer.Step.DisabledV6Eth.Shadow 169789489983665603
@@ -166,6 +165,7 @@ LinkLayer.Top.Form.PlainLog 13745451217243463258
 LinkLayer.Top.Form.Requests 16997828014148756153
 LinkLayer.Top.Form.Rule 2372132719863765822
 LinkLayer.Top.Form.Station 14637161936641267515
+LinkLayer.Top.Places 7742076474252117416
 NetProofs.Acceptance.OpenCalls 12229538572097405090
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 8169342091406257207
