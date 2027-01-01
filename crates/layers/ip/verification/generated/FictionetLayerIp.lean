@@ -131,6 +131,7 @@ public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCmpPartialEqCidr6_eq
 public import FictionetLayerIp.Groups.Configured6_Insts_CoreCmpPartialEqConfigured6_eq
 public import FictionetLayerIp.Groups.Configured6_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerIp.Groups.Configured6_reported_loop
+public import FictionetLayerIp.Groups.Configured6_is_duplicate_loop
 public import FictionetLayerIp.Groups.mask6
 public import FictionetLayerIp.Groups.Configured6_on_link_loop
 public import FictionetLayerIp.Groups.NO_CONFIGURED6

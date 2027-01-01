@@ -28,18 +28,23 @@ def Ip.configure6_loop
   then
     _root_.Counted.tick.{0}
     let cidr ← _root_.Counted.lift (Slice.index_usize addresses «at»)
-    let (assigned, deprecated, refused) ←
+    let (assigned, deprecated, refused, duplicate) ←
       Configured6.reported old cidr.address
     let a ← _root_.Counted.lift (Array.update six.addresses «at» cidr)
     let a1 ← _root_.Counted.lift (Array.update six.assigned «at» assigned)
     let a2 ← _root_.Counted.lift (Array.update six.deprecated «at» deprecated)
     let a3 ← _root_.Counted.lift (Array.update six.refused «at» refused)
+    let a4 ← _root_.Counted.lift (Array.update six.duplicate «at» duplicate)
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     Ip.configure6_loop addresses old
       {
         six
           with
-          addresses := a, assigned := a1, deprecated := a2, refused := a3
+          addresses := a,
+          assigned := a1,
+          deprecated := a2,
+          refused := a3,
+          duplicate := a4
       } at1
   else _root_.Counted.C.pure (six, «at»)
 partial_fixpoint

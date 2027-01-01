@@ -28,6 +28,7 @@ structure Configured6 where
   assigned : Array Bool 8#usize
   deprecated : Array Bool 8#usize
   refused : Array Bool 8#usize
+  duplicate : Array Bool 8#usize
   gateway : Std.U128
   router : Std.U128
   changes : Std.U64

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.routes_is_unicast6
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.Configured6_is_duplicate_loop
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.routes_lookup6_loop
 public import FictionetLayerIp.Groups.v6_Host_own6_loop
@@ -45,13 +46,18 @@ def v6.Host.any_ip_ours6_at
     let b ← routes.is_unicast6 destination
     if b
     then
-      let s ←
-        memoryMemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref
-          self.routes6
-      let o ← routes.lookup6 s self.routes6_len self.default6 destination now
-      match o with
-      | none => ok false
-      | some gw => v6.Host.own6 memoryMemoryInst self gw
+      let b1 ← Configured6.is_duplicate self.six destination
+      if b1
+      then ok false
+      else
+        let s ←
+          memoryMemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref
+            self.routes6
+        let o ←
+          routes.lookup6 s self.routes6_len self.default6 destination now
+        match o with
+        | none => ok false
+        | some gw => v6.Host.own6 memoryMemoryInst self gw
     else ok false
   else ok false
 

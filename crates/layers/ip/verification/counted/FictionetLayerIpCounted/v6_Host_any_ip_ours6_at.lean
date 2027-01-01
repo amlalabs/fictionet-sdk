@@ -2,6 +2,7 @@
 module
 public import FictionetLayerIp.Groups.v6_Host_any_ip_ours6_at
 import all FictionetLayerIp.Groups.v6_Host_any_ip_ours6_at
+public import FictionetLayerIpCounted.Configured6_is_duplicate_loop
 public import FictionetLayerIpCounted.routes_is_unicast6
 public import FictionetLayerIpCounted.routes_lookup6_loop
 public import FictionetLayerIpCounted.v6_Host_own6_loop
@@ -38,13 +39,18 @@ def v6.Host.any_ip_ours6_at
     let b ← routes.is_unicast6 destination
     if b
     then
-      let s ←
-        _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref
-          self.routes6)
-      let o ← routes.lookup6 s self.routes6_len self.default6 destination now
-      match o with
-      | none => _root_.Counted.C.pure false
-      | some gw => v6.Host.own6 memoryMemoryInst self gw
+      let b1 ← Configured6.is_duplicate self.six destination
+      if b1
+      then _root_.Counted.C.pure false
+      else
+        let s ←
+          _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref
+            self.routes6)
+        let o ←
+          routes.lookup6 s self.routes6_len self.default6 destination now
+        match o with
+        | none => _root_.Counted.C.pure false
+        | some gw => v6.Host.own6 memoryMemoryInst self gw
     else _root_.Counted.C.pure false
   else _root_.Counted.C.pure false
 
@@ -63,6 +69,7 @@ theorem v6.Host.any_ip_ours6_at.up
   (destination : Std.U128) (now : Std.U64)  :
     Up (fictionet_layer_ip.v6.Host.any_ip_ours6_at memoryMemoryInst self destination now) (v6.Host.any_ip_ours6_at memoryMemoryInst self destination now) := by
   have := @fictionet_layer_ip.Counted.routes.is_unicast6.up
+  have := @fictionet_layer_ip.Counted.Configured6.is_duplicate.up
   have := @fictionet_layer_ip.Counted.routes.lookup6.up
   have := @fictionet_layer_ip.Counted.v6.Host.own6.up
   unfold fictionet_layer_ip.v6.Host.any_ip_ours6_at v6.Host.any_ip_ours6_at
@@ -83,6 +90,7 @@ theorem v6.Host.any_ip_ours6_at.down
   (destination : Std.U128) (now : Std.U64)  :
     Down (fictionet_layer_ip.v6.Host.any_ip_ours6_at memoryMemoryInst self destination now) (v6.Host.any_ip_ours6_at memoryMemoryInst self destination now) := by
   have := @fictionet_layer_ip.Counted.routes.is_unicast6.down
+  have := @fictionet_layer_ip.Counted.Configured6.is_duplicate.down
   have := @fictionet_layer_ip.Counted.routes.lookup6.down
   have := @fictionet_layer_ip.Counted.v6.Host.own6.down
   unfold fictionet_layer_ip.v6.Host.any_ip_ours6_at v6.Host.any_ip_ours6_at

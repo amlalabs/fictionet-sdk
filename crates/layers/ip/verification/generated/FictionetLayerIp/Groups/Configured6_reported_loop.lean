@@ -24,7 +24,7 @@ namespace fictionet_layer_ip
 @[rust_loop]
 def Configured6.reported_loop
   (self : Configured6) (address : Std.U128) («at» : Std.Usize) :
-  Result (Bool × Bool × Bool)
+  Result (Bool × Bool × Bool × Bool)
   := do
   if «at» < self.len
   then
@@ -34,11 +34,12 @@ def Configured6.reported_loop
       let b ← Array.index_usize self.assigned «at»
       let b1 ← Array.index_usize self.deprecated «at»
       let b2 ← Array.index_usize self.refused «at»
-      ok (b, b1, b2)
+      let b3 ← Array.index_usize self.duplicate «at»
+      ok (b, b1, b2, b3)
     else
       let at1 ← «at» + 1#usize
       Configured6.reported_loop self address at1
-  else ok (false, false, false)
+  else ok (false, false, false, false)
 partial_fixpoint
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Configured6}::reported]:
@@ -46,7 +47,7 @@ partial_fixpoint
 @[expose, reducible]
 def Configured6.reported
   (self : Configured6) (address : Std.U128) :
-  Result (Bool × Bool × Bool)
+  Result (Bool × Bool × Bool × Bool)
   := do
   Configured6.reported_loop self address 0#usize
 

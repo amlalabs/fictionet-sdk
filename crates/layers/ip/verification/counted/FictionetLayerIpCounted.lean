@@ -2,6 +2,7 @@
 module
 public import FictionetLayerIpCounted.ADDRESSES
 public import FictionetLayerIpCounted.CONFIGURED6
+public import FictionetLayerIpCounted.Configured6_is_duplicate_loop
 public import FictionetLayerIpCounted.Configured6_on_link_loop
 public import FictionetLayerIpCounted.Configured6_reported_loop
 public import FictionetLayerIpCounted.Df_Insts_CoreCmpPartialEqDf_eq

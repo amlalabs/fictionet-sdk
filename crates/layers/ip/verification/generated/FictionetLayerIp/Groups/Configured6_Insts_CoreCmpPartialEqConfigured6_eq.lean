@@ -48,8 +48,14 @@ def Configured6.Insts.CoreCmpPartialEqConfigured6.eq
                   self.deprecated other.deprecated
               if b2
               then
-                core.array.equality.PartialEqArray.eq core.cmp.PartialEqBool
-                  self.refused other.refused
+                let b3 ←
+                  core.array.equality.PartialEqArray.eq core.cmp.PartialEqBool
+                    self.refused other.refused
+                if b3
+                then
+                  core.array.equality.PartialEqArray.eq core.cmp.PartialEqBool
+                    self.duplicate other.duplicate
+                else ok false
               else ok false
             else ok false
           else ok false

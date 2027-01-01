@@ -16,7 +16,7 @@ namespace fictionet_layer_ip.Counted
 
 def Configured6.reported_loop
   (self : Configured6) (address : Std.U128) («at» : Std.Usize) :
-  C (Bool × Bool × Bool)
+  C (Bool × Bool × Bool × Bool)
   := counted_do
   if «at» < self.len
   then
@@ -27,16 +27,17 @@ def Configured6.reported_loop
       let b ← _root_.Counted.lift (Array.index_usize self.assigned «at»)
       let b1 ← _root_.Counted.lift (Array.index_usize self.deprecated «at»)
       let b2 ← _root_.Counted.lift (Array.index_usize self.refused «at»)
-      _root_.Counted.C.pure (b, b1, b2)
+      let b3 ← _root_.Counted.lift (Array.index_usize self.duplicate «at»)
+      _root_.Counted.C.pure (b, b1, b2, b3)
     else
       let at1 ← _root_.Counted.lift («at» + 1#usize)
       Configured6.reported_loop self address at1
-  else _root_.Counted.C.pure (false, false, false)
+  else _root_.Counted.C.pure (false, false, false, false)
 partial_fixpoint
 
 def Configured6.reported
   (self : Configured6) (address : Std.U128) :
-  C (Bool × Bool × Bool)
+  C (Bool × Bool × Bool × Bool)
   := counted_do
   _root_.Counted.tick.{0}
   Configured6.reported_loop self address 0#usize
