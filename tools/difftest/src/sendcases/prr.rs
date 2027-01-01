@@ -163,6 +163,7 @@ pub(super) fn window(events: &[(i64, Seen)], smss: u64) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::recovery_window;
     use super::{Seen, window};
 
     /// A sender with 20 segments of 1000 octets out, the first of them lost,
@@ -193,6 +194,42 @@ mod tests {
         assert_eq!(sends(&[1, 2, 7, 9, 11]), Ok(()));
         for too_early in [&[1, 2, 6][..], &[1, 2, 7, 8], &[1, 2, 7, 9, 10]] {
             assert!(sends(too_early).is_err(), "{too_early:?}");
+        }
+    }
+
+    /// The same sender with the eleventh segment lost too, held to the rule of
+    /// the cases ([`recovery_window`]): new data on the duplicate ACKs `on`, and
+    /// `after` more segments when the ACK of the first hole comes, behind the
+    /// resend of the second.
+    fn sends_past_two_holes(on: &[u32], after: u64) -> Result<(), String> {
+        let segment = |n: u64| (0, Seen::Sent(n * 1000, (n + 1) * 1000));
+        let mut events: Vec<_> = (0..20).map(segment).collect();
+        let mut next = 20;
+        for duplicate in 1..=18 {
+            events.push((0, Seen::Ack(0)));
+            if duplicate == 3 {
+                events.push(segment(0));
+            } else if on.contains(&duplicate) {
+                events.push(segment(next));
+                next += 1;
+            }
+        }
+        events.extend([(0, Seen::Ack(10_000)), segment(10)]);
+        events.extend((next..next + after).map(segment));
+        recovery_window(&events, 1000)
+    }
+
+    #[test]
+    fn a_sender_past_both_windows_is_refused() {
+        // At the rate of RFC 9937: as above while more than ssthresh is in
+        // flight, then up to ssthresh. Past it: one segment early, and a burst
+        // after the partial ACK.
+        let rate = [1, 2, 7, 9, 11, 13, 17, 18];
+        assert_eq!(sends_past_two_holes(&rate, 0), Ok(()));
+        for (on, after) in [(&[1, 2, 6][..], 0), (&[1, 2, 7, 8], 0), (&rate, 6)] {
+            let refused = sends_past_two_holes(on, after).expect_err("past both");
+            assert!(refused.contains("RFC 6582 3.2 allows"), "{refused}");
+            assert!(refused.contains("RFC 9937 6.2 sets"), "{refused}");
         }
     }
 }

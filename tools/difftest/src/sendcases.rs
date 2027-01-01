@@ -1773,18 +1773,13 @@ fn newreno_partial(r: &mut Remote<'_>) -> Result<(), String> {
 
 /// Receives by `policy` (segments of one window lost, no SACK); fails on
 /// a repair that waits for the timer ([`no_timer_pause`]) and on new data
-/// past the cwnd of `NewReno` ([`newreno_window`]) and that of Proportional
-/// Rate Reduction ([`prr::window`]), and gives both.
+/// past the cwnd of a fast recovery ([`recovery_window`]), and gives both.
 fn newreno_holes(r: &mut Remote<'_>, policy: &Policy) -> Result<(), String> {
     let pause = bulk(r, policy, 30_000).and_then(|()| no_timer_pause_to_recover(r));
     if policy.echo == Echo::FromLoss && r.ecn.agreed && !r.ecn.echoed {
         return Err("no ACK carried ECN-Echo: the case did not run as meant".into());
     }
-    // RFC 9937 section 5: PRR "MAY be used in conjunction with" `NewReno`'s
-    // loss detection, and then sets cwnd in its place.
-    let window = newreno_window(r).or_else(|newreno| {
-        prr::window(&seen(r), full_size(r)).map_err(|prr| format!("{newreno}; and {prr}"))
-    });
+    let window = recovery_window(&seen(r), full_size(r));
     let errors: Vec<String> = [pause, window]
         .into_iter()
         .filter_map(Result::err)
@@ -1848,6 +1843,15 @@ fn seen(r: &Remote<'_>) -> Vec<(i64, Seen)> {
         .collect()
 }
 
+/// Fails on new data past the cwnd of `NewReno` ([`newreno_window`]) and, in the
+/// same run, past that of Proportional Rate Reduction ([`prr::window`]): RFC
+/// 9937 section 5 says that PRR "MAY be used in conjunction with" `NewReno`'s
+/// loss detection, and then it sets cwnd in its place.
+fn recovery_window(events: &[(i64, Seen)], smss: u64) -> Result<(), String> {
+    newreno_window(events, smss)
+        .or_else(|newreno| prr::window(events, smss).map_err(|prr| format!("{newreno}; and {prr}")))
+}
+
 /// RFC 5681 section 3.2 and RFC 6582 section 3.2 replayed from the wire:
 /// the most cwnd may be in each `NewReno` fast recovery, from the ACKs the
 /// harness sent and the data the stack sent; fails at the first segment of
@@ -1868,15 +1872,14 @@ fn seen(r: &Remote<'_>) -> Vec<(i64, Seen)> {
     clippy::too_many_lines,
     reason = "one replay: the RFC's steps on each ACK and each segment in turn"
 )]
-fn newreno_window(r: &Remote<'_>) -> Result<(), String> {
-    let smss = full_size(r);
+fn newreno_window(events: &[(i64, Seen)], smss: u64) -> Result<(), String> {
     let (mut una, mut max_sent, mut dup) = (0u64, 0u64, 0u32);
     let mut flight = 0;
     let mut last_sent: Option<i64> = None;
     // In recovery: cwnd, recover, ssthresh, partial ACKs so far.
     let mut recovery: Option<(u64, u64, u64, u32)> = None;
     let mut last_recover: Option<u64> = None;
-    for (at, seen) in seen(r) {
+    for &(at, seen) in events {
         if let Seen::Sent(start, end) = seen {
             if start < max_sent && last_sent.is_some_and(|l| at - l >= 200_000) {
                 recovery = None;
