@@ -708,7 +708,12 @@ fn cwnd_rules(
             // Below these a sender keeps its size and the path cuts it
             // (Linux `ip_rt_min_pmtu`; RFC 8200 5).
             let least = if c.v6 { 1280 } else { 552 };
-            told = Some((mtu as u64).max(least) - ip_header(c.v6) - 20);
+            let new = (mtu as u64).max(least) - ip_header(c.v6) - 20;
+            // Before any text went, it is the size the initial window is of.
+            if first_flight == 0 {
+                smss = smss.min(new);
+            }
+            told = Some(new);
         }
         if !g.out {
             if t.has(flag::SYN) && t.has(flag::ACK) && una.is_none() {
