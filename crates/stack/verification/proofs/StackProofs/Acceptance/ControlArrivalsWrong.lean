@@ -2,6 +2,7 @@ import StackProofs.Acceptance.ControlOwed
 import StackAcceptance.IpPackets6
 import Ip.Facts.HeaderWalk
 import IpLayer.Top.Form.InsideMove
+import IpLayer.Top.Runs.FinishWitness
 
 /-! # Hosts with six IP bugs are refused
 
@@ -300,5 +301,83 @@ theorem echo_packet (st : IpEvolvedState) (e : IpNativeRoutedEv) :
   refine ⟨40, ?_, by unfold WellFormed6; decide +kernel, ?_, 0, 1, 1, [], by decide +kernel⟩
   · rw [(walks st e).walked]; decide +kernel
   · intro error; cases error <;> simp only [Icmp6HasError, Icmp6ChecksumVerifies, ChecksumVerifies] <;> decide +kernel
+
+/-! ## One host that has each bug
+
+`neighbor` has the address `fe80::1`, and nothing happened yet when the packet arrives. So each theorem above speaks of a step that a
+host can take. -/
+
+open FinishWitness AuditR3Witnesses
+
+/-- A run with no event is still at its start. -/
+theorem at_rest {host st : IpEvolvedState} (run : ControlRun c₀ (· = host) [] st) : st = host := by
+  generalize is : ([] : List IpNativeRoutedEv) = log at run
+  cases run with
+  | nil at_ => exact at_
+  | next => simp at is
+
+def neighbor : IpEvolvedState :=
+  { FinishWitness.start with q := { FinishWitness.start.q with six := ⟨[], [(near, 64)], none, none⟩ } }
+
+/-- The host says `ev` of the packet that arrives first. -/
+def Reports (host : IpEvolvedState) (ev : Whole.Ev) (st : IpEvolvedState) : Prop :=
+  ControlRun settings (· = host) [.evolved (.normal ev)] st
+
+theorem echo_dropped : ¬ Reports neighbor (.recv6 echo true .none) st :=
+  ipsec_dropped_refuted (log := []) rfl echo_sound.1 echo_sound.2 fun _ run => by
+    rw [at_rest run]; unfold ToHost; decide +kernel
+
+theorem ah_dropped : ¬ Reports neighbor (.recv6 ah false .none) st :=
+  unrecognized_dropped_refuted (log := []) rfl ah_packet.1 ah_packet.2.1 (by decide) ah_packet.2.2 fun _ run => by
+    rw [at_rest run]; unfold ToHost; decide +kernel
+
+theorem ah_untold : ¬ Reports neighbor (.reject6 0 ah false (.nextHeaderUnrecognized 6) none) st :=
+  unrecognized_untold_refuted (log := []) rfl (by decide) fun _ run => by
+    rw [at_rest run]
+    rintro ((forbidden | limit | no | no) | full)
+    · rcases forbidden with ⟨_, upper, -⟩ | h
+      · have next : _ = some nhIcmpv6 := congrArg (Option.map Prod.fst) upper
+        revert next; decide +kernel
+      · revert h; decide +kernel
+    · exact limit fun _ _ => (List.length_filter_le ..).trans (Nat.le_add_right_of_le (by decide))
+    · exact no ⟨_, .onLink (by decide +kernel)⟩
+    · exact no ⟨addr6 near, by unfold nodeAddresses; decide +kernel⟩
+    · revert full; decide
+
+theorem node_local_taken {d : Received} : ¬ Reports neighbor (.recv6 nodeLocal true (.transport 17 d)) st :=
+  interface_local_refuted (log := []) rfl local_packet fun _ run => by rw [at_rest run]; rfl
+
+theorem padded_taken {d : Received} : ¬ Reports neighbor (.recv6 padded true (.transport 17 d)) st :=
+  padded_refuted (log := []) rfl padded_packet
+
+theorem echo_unanswered : ¬ Reports neighbor (.icmp6 0 echo true .none .discard []) st :=
+  group_echo_refuted (log := []) rfl fun _ run => by
+    rw [at_rest run]
+    refine ⟨echo_packet _ _, ?_⟩
+    rintro (full | unnamed | inside | no | ⟨-, no⟩ | ⟨long, -⟩)
+    · revert full; decide
+    · revert unnamed; decide +kernel
+    · revert inside; decide +kernel
+    · exact no ⟨_, .onLink (by decide +kernel)⟩
+    · exact no ⟨addr6 near, by unfold nodeAddresses; decide +kernel⟩
+    · revert long; decide +kernel
+
+/-- It waits for the rest of two datagrams. -/
+def waitsForTwo : IpEvolvedState :=
+  { FinishWitness.start with
+    q := { FinishWitness.start.q with slots := 2, reasm := [(Host.key4 icmp4Frag0, rIcmp4a), (Host.key4 frag4a, waiting)] } }
+
+theorem newer_given_up : ¬ Reports waitsForTwo (.frag4 0 ecnFrag0 .unicast)
+    { waitsForTwo with q := { waitsForTwo.q with reasm := [(Host.key4 icmp4Frag0, rIcmp4a)] } } :=
+  newer_given_up_refuted (log := []) rfl ⟨rfl, rfl⟩ fun _ run => by
+    rw [at_rest run]
+    refine ⟨Host.key4 frag4a, waiting, by simp [waitsForTwo], by decide +kernel, by decide, ?_, ?_⟩
+    · exact fun is => absurd (Prod.ext_iff.mp (Option.some.inj is)).1 (by decide +kernel)
+    · exact fun mem => absurd (Prod.ext_iff.mp (List.mem_singleton.mp mem)).1 (by decide +kernel)
+
+theorem given_up_with_a_free_place : ¬ Reports half (.frag4 0 ecnFrag0 .unicast) FinishWitness.start :=
+  given_up_with_a_free_place_refuted (log := []) rfl ⟨rfl, rfl⟩ fun _ run => by
+    rw [at_rest run]
+    exact ⟨Host.key4 frag4a, waiting, List.mem_singleton_self _, by decide +kernel, by decide, by decide, List.not_mem_nil⟩
 
 end StackAccept
