@@ -225,6 +225,7 @@ theorem lost_unsent_step
       at_row := P.step.at_row
       count := P.step.count.trans out1.step.count
       other := fun j hj => (P.step.other j hj).trans (out1.step.other j hj)
+      places := P.step.places.trans out1.step.places
       generation_eq := P.step.generation_eq.trans out1.step.generation_eq
       cs_nm := hcs_nm
       cs'_nm := by rw [← out1.recordId]; exact P.step.cs'_nm
@@ -426,7 +427,7 @@ theorem lost_unsent_step
           rcases he with rfl | rfl <;> intro hc <;> cases hc⟩,
         recordId_eq stepB⟩
     · exact Or.inr ⟨hne_j, other_id_ne j r0 hne_j, hprev⟩
-  refine ⟨esB, hPlus, hAt, hOnTime, .lost, fun e here => ?_, .of_slot stepB hR hR_B hRows rowsB fun old => P.skips ?_,
+  refine ⟨esB, hPlus, hAt, hOnTime, .lost, fun e here => ?_, .of_slot stepB hR hR_B rowsB fun old => P.skips ?_,
     fun _ => .of_noSyn, fun _ => .of_noSyn⟩
   · obtain rfl | here := List.mem_cons.mp here
     · refine ⟨P.fits.trans ?_, P.plain⟩

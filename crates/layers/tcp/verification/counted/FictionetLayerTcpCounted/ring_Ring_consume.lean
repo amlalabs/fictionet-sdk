@@ -22,16 +22,14 @@ def ring.Ring.consume
   C (ring.Ring B)
   := counted_do
   _root_.Counted.tick.{0}
-  let s ← _root_.Counted.storage (coreconvertAsRefBSliceU8Inst.as_ref self.storage)
-  let capacity := Slice.len s
   let taken ← if count < self.len
                 then _root_.Counted.C.pure count
                 else _root_.Counted.C.pure self.len
   let i ← _root_.Counted.lift (self.len - taken)
-  if capacity > 0#usize
+  if self.size > 0#usize
   then
     let i1 ← _root_.Counted.lift (self.start + taken)
-    let i2 ← ring.wrap i1 capacity
+    let i2 ← ring.wrap i1 self.size
     _root_.Counted.C.pure { self with start := i2, len := i }
   else _root_.Counted.C.pure { self with len := i }
 

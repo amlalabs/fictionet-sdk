@@ -6,13 +6,13 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.flight_Flight_clear
 public import FictionetLayerTcp.Groups.conn_Reports_EMPTY
 public import FictionetLayerTcp.Groups.conn_ReopenState_NONE
 public import FictionetLayerTcp.Groups.conn_DEFAULT_R2_MS
 public import FictionetLayerTcp.Groups.conn_Incarnation_EMPTY
+public import FictionetLayerTcp.Groups.ring_Ring_reset
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,10 +42,10 @@ def conn.Conn.reset_closed_in_place
   := do
   let i ← conn.Incarnation.EMPTY
   let r ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    ring.Ring.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.send_buffer
   let r1 ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    ring.Ring.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.recv_buffer
   let r2 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst

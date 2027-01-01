@@ -31,6 +31,7 @@ import LayerTcpAcceptance.Segments
 import LayerTcpAcceptance.ChosenReply
 import LayerTcpAcceptance.Calls
 import LayerTcpAcceptance.SynUnacked
+import LayerTcpAcceptance.RowStorage
 
 /-! # RFC acceptance: the TCP layer
 
@@ -121,13 +122,13 @@ namespace TcpLayerAcceptance
 #rfc_acceptance TcpLayerArrive.arrive_rfc
   (witness := by
     obtain ⟨d, sg, r, c', h1, h2, h3⟩ := witness_arrive
-    exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, row, v4, sl ackBytes, ackSeg, d, sg, r, c', ack_decodes, h1, h2,
+    exact ⟨Slice U8, Slice assemble.Run, asRef, asMut, asRefRuns, asMutRuns, row, fun _ _ => ⟨_, rfl, rfl⟩, v4, sl ackBytes, ackSeg, d, sg, r, c', ack_decodes, h1, h2,
       by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
       (fun h => by cases h), by decide, fun _ => by decide, h3, trivial⟩)
   (mutant arrive.Conn.arrive_open := fun _ _ _ _ c _ _ => ok (.None, c))
   (refutes := fun claim => by
     obtain ⟨d, sg, r, c', h1, h2, -⟩ := witness_arrive
-    have h := (claim asRef asMut asRefRuns asMutRuns row v4 (sl ackBytes) ackSeg d sg .None row ack_decodes h1 h2
+    have h := (claim asRef asMut asRefRuns asMutRuns row (fun _ _ => ⟨_, rfl, rfl⟩) v4 (sl ackBytes) ackSeg d sg .None row ack_decodes h1 h2
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
       (fun h => by cases h) (by decide) (fun _ => by decide) rfl).2.1 (by decide +kernel) (by decide)
       (fun hz => by rcases hz.2.2.1 with ⟨h0, _⟩ | ⟨h0, _⟩ <;> (revert h0; decide))
@@ -394,7 +395,7 @@ namespace TcpLayerAcceptance
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Unit, Slice Owed, topMem,
     lawfulOwed, emptyRows_lawful, buffer_lawful, topHost, topHost, [], 0#usize, plainDatagram, unicastNetwork, sl [],
     .Taken, 0#u8, 0#u64, 0#u32, .Dropped, rfl, rfl, fun _ h => absurd h (by simp), fun _ h => absurd h (by simp),
-    fun _ h => absurd h (by simp),
+    fun _ h => absurd h (by simp), fun _ h => absurd h (by simp),
     by decide +kernel,
     plain_syns_of, top_take_empty_dropped, trivial⟩)
   (mutant Tcp.take := fun _ s _ _ _ _ _ _ => ok (.Closed, s))
@@ -402,8 +403,7 @@ namespace TcpLayerAcceptance
     have h := claim (mem := topMem) lawfulOwed emptyRows_lawful buffer_lawful topHost topHost [] 0#usize
       plainDatagram unicastNetwork (sl []) .Taken 0#u8 0#u64 0#u32 .Closed rfl rfl
       (fun _ h => absurd h (by simp)) (fun _ h => absurd h (by simp)) (fun _ h => absurd h (by simp))
-      (by decide +kernel)
-      plain_syns_of rfl
+      (fun _ h => absurd h (by simp)) (by decide +kernel) plain_syns_of rfl
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)

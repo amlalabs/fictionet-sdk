@@ -381,7 +381,7 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey deviceMtu
       reopen_no_syn_data := endNext_reopClean H hRows, listen_start_clean := ?_,
       all_syns_ws := ?_, slot_wf := ?_,
       closed_inc_ended := ?_,
-      ungiven_places := hRows.ungiven_places.of_slot H.slot (.inl H.generation)
+      ungiven_places := hRows.ungiven_places.of_slot H.slot H.places
         (fun j r hs => (endNext_slot_rel H j r hs).imp_left (.imp .symm .symm))
         (H.host_generation.ge),
       unique_tcb := ?_, reopen_saved_sync := ?_ }
@@ -403,7 +403,7 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey deviceMtu
           closed_fin_none := fun closed => absurd closed H.not_closed
           iss_lt := H.iss_lt
           rx_shift_eq := by
-              rw [H.rx_storage]; exact hRows.rx_shift_eq i row H.slot
+              rw [H.rx_size]; exact hRows.rx_shift_eq i row H.slot
           retrans_limits_wf := by
               exact H.retrans_wf
           next_rtt_default := by

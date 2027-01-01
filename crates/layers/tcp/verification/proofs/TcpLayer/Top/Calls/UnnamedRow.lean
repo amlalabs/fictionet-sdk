@@ -96,10 +96,10 @@ theorem owned_runs (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer = first.val ++ second.val ∧
       (first.val ++ second.val).length = row.recv_buffer.len.val := by
   obtain ⟨_, _, again, -, holds⟩ :=
-    TcpLayerTopDataRecv.tcp_readable_spec mem laws s nm fun _ r => (row_wf_of_rel rel r).2.1
+    TcpLayerTopDataRecv.tcp_readable_spec mem laws s nm fun _ r owned => (row_wf_of_rel rel r owned.2).2.1
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (runs.symm.trans again)
   have octets := (holds row read).1 owned
-  exact ⟨octets.symm, octets ▸ TcpLayerTopDataRecv.ringBytes_length _ _ (row_wf_of_rel rel read).2.1⟩
+  exact ⟨octets.symm, octets ▸ TcpLayerTopDataRing.ringBytes_length _ _ (row_wf_of_rel rel read owned.2).2.1⟩
 
 /-- The two runs of `Tcp::readable` are what the row the name owns holds unread. -/
 theorem readable_unread (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (owns : RowOwnsName mem s nm)

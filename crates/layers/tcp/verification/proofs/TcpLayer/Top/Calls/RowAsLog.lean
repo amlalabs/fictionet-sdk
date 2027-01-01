@@ -64,8 +64,9 @@ structure RowReads (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) (c : Inc 
   /-- As many octets are unread as RCV.NXT passed and RECEIVE has not given. -/
   unread : (receivedStream (entries log)).length + row.recv_buffer.len.val =
     rcvdData c.agreed (proj (entries log))
-  /-- They are the peer's, in order, from the first that RECEIVE has not given. -/
-  octets : (peerOctets c.agreed (proj (entries log))).drop (receivedStream (entries log)).length =
+  /-- They are the peer's, in order, from the first that RECEIVE has not given. A row that is let go need not have
+  them any more. -/
+  octets : ¬ LetGo row → (peerOctets c.agreed (proj (entries log))).drop (receivedStream (entries log)).length =
     (tcpOcts (TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer)).map some
   /-- The peer's FIN was taken. -/
   peerFin : row.recv.fin = (peerFinSeq c.agreed (proj (entries log))).isSome
@@ -209,8 +210,9 @@ theorem open_row_reads (rel : TcpRel mem laws config key cookieKey deviceMtu s l
       (List.mem_of_getLast? active.2.2.1) matched).1
     rw [same.received, given] at count
     exact count.symm
-  · rw [← given]
-    exact (congrArg (List.drop _) stream).symm.trans octets
+  · intro held
+    rw [← given]
+    exact (congrArg (List.drop _) stream).symm.trans (octets held)
   · split
     · next listens_ => exact is ▸ (matched.listen_sync listens_).2.2.2.1
     · next past =>

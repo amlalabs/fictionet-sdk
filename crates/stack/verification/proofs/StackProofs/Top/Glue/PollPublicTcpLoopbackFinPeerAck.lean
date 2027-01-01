@@ -65,7 +65,7 @@ structure LoopbackFinPeerAckFields (row : LoopbackTcpRow) (window : U16 := 8185#
   wake : 0#u64 < row.incarnation.timers.wake
   receiveShift : row.incarnation.agreed.receive_shift = 0#u8
   edge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + window.val
-  recvCap : row.recv_buffer.storage.val.length = 8192
+  recvCap : LoopbackRing row.recv_buffer
   recvLen : row.recv_buffer.len = unread
   sendMss : row.incarnation.agreed.send_mss = 1460#u64
   coldClear : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
@@ -92,7 +92,7 @@ structure LoopbackFinAckNativeFields (row : LoopbackTcpRow) (window : U16 := 818
   wake : 0#u64 < row.incarnation.timers.wake
   receiveShift : row.incarnation.agreed.receive_shift = 0#u8
   edge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + window.val
-  recvCap : row.recv_buffer.storage.val.length = 8192
+  recvCap : LoopbackRing row.recv_buffer
   recvLen : row.recv_buffer.len = unread
   sendMss : row.incarnation.agreed.send_mss = 1460#u64
   coldClear : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8

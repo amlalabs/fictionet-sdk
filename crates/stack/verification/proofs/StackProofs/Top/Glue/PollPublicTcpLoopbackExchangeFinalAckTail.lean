@@ -226,7 +226,7 @@ theorem bare_ip_loopback_tcp_server_final_ack_tail_timer_frame
       (by rw [iss, pre.srvNextVal]) openedRetry
     exact ⟨kept, {
       sendStart := by rw [advancedSendBuffer]
-      sendStorage := by rw [advancedSendBuffer]; exact fields.sendBufStorage
+      sendBufRing := by rw [advancedSendBuffer]; exact fields.sendBufRing.moved
       retransmitFar := readback.retransmit top openedHold
       cwnd := Nat.le_trans (by decide) cwnd
       iwSent := count.trans (openedCount.trans fields.iwSentZero)

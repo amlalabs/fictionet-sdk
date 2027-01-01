@@ -2,7 +2,6 @@ import Library
 import FictionetLayerTcp.Groups.Tcp_has_memory
 import RfcFormTcpRowPlaces
 import TcpLayer.Effect.Assemble.RunsCapacity
-import TcpLayer.Effect.Ring.Capacity
 
 /-! # `Tcp::has_memory`, the one place proofs read it
 
@@ -36,8 +35,11 @@ theorem Tcp.has_memory_some {c : conn.Conn Bf Rn} {places : RowPlaces}
     (sizes : MemoryHas mem c.recv_buffer.storage c.send_buffer.storage c.early.rows c.sacked.rows places) :
     ∃ b, Tcp.has_memory mem s at_ = ok b ∧ (b = true ↔ places.HasMemory) := by
   obtain ⟨⟨_, receive, receive_len⟩, ⟨_, send, send_len⟩, _, ⟨_, runs, runs_len⟩⟩ := sizes
-  simp only [Tcp.has_memory, slot, bind_ok, capacity_eq receive, capacity_eq send, runs_capacity_eq, runs,
-    receive_len, send_len, runs_len]
-  exact ⟨_, rfl, by simp only [Bool.or_eq_true, decide_eq_true_eq, or_assoc, RowPlaces.HasMemory]⟩
+  simp only [Tcp.has_memory, slot, bind_ok, receive, send, core.slice.Slice.is_empty, runs_capacity_eq, runs, runs_len]
+  have some_ (octets : Slice U8) : octets.len > 0#usize ↔ octets.length ≠ 0 := by
+    rw [gt_iff_lt, UScalar.lt_equiv, Slice.len_val]; exact Nat.pos_iff_ne_zero
+  refine ⟨_, rfl, ?_⟩
+  simp only [RowPlaces.HasMemory, ← receive_len, ← send_len, some_]
+  simp [or_assoc]
 
 end TcpEffect

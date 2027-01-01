@@ -265,7 +265,7 @@ theorem fin_tail_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
             (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) c.recv.edge.val))
     (hedge : c.recv.edge.val < seq.LIMIT.val) :
     FinTailKeep c c' ∧
-    (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+    c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
     ((c'.state = c.state ∧ c'.recv.fin = c.recv.fin) ∨
       (((c.state = .Established ∧ c'.state = .CloseWait) ∨
         (c.state = .FinWait1 ∧ c'.state = .Closing)) ∧ c'.recv.fin = true)) := by
@@ -344,10 +344,10 @@ theorem fin_tail_ack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
             (TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val) c.recv.edge.val))
     (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) :
+      c.recv_buffer.size.val - c.recv_buffer.len.val) :
     c.recv.next.val ≤ c'.recv.next.val ∧
     c.recv.edge.val - c'.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
+      c.recv_buffer.size.val - c'.recv_buffer.len.val ∧
     c'.recv.unacknowledged.val ≤ c.recv.unacknowledged.val + 1 ∧
     ((c.timers.ack ≠ seq.FAR → 0 < c.recv.unacknowledged.val) →
       c'.timers.ack ≠ seq.FAR → 0 < c'.recv.unacknowledged.val) ∧
@@ -367,7 +367,7 @@ theorem fin_tail_ack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   have hlen0 := take0.length
   dsimp only at hn0 hle0 hlen0
   have room0 : c.recv.edge.val - c0.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c0.recv_buffer.len.val := by omega
+      c.recv_buffer.size.val - c0.recv_buffer.len.val := by omega
   have hs0 : c0.state = c.state := by rw [heq0]
   have hst3 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 :=
     hstate.1.elim Or.inl (fun h => Or.inr (Or.inl h))

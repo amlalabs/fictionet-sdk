@@ -307,17 +307,21 @@ private theorem OwedFromPutOff.of_settle_alone (laws : TcpStorageLaws mem) (kept
                 hCleared.rowResets, hS1Ring⟩
           exact clearTail hS1 run
 
+theorem OwedFromPutOff.of_refitted (kept : OwedFromPutOff mem t P mid s) {at_ : Usize} (step : Refitted mem at_ s next) :
+    OwedFromPutOff mem t P mid next := by
+  obtain ⟨rows, rfl⟩ := id step.host
+  exact ⟨kept.early, kept.clock, counted_of_sameCount kept step.rows.count,
+    openRows_step kept (fun _ => .of_refitted step) (fun _ quiet => quiet.of_refitted step),
+    rowResets_of_rowsRel kept step.rows fun _ _ _ same => by rcases same with rfl | ⟨-, _, _, _, rfl⟩ <;> exact .inl rfl,
+    kept.ring⟩
+
 theorem OwedFromPutOff.of_settle (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s) {at_ : Usize}
     {did : Bool} (run : settleWith mem memoryOf s at_ sizes = ok (did, next)) : OwedFromPutOff mem t P mid next := by
-  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨was, settle, rfl | ⟨-, step⟩⟩
+  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, step⟩⟩ | ⟨-, -, -, step⟩
   · exact kept
   · exact kept.of_settle_alone laws settle
-  · have kept := kept.of_settle_alone laws settle
-    obtain ⟨rows, rfl⟩ := id step.host
-    exact ⟨kept.early, kept.clock, counted_of_sameCount kept step.rows.count,
-      openRows_step kept (fun _ => .of_refitted step) (fun _ quiet => quiet.of_refitted step),
-      rowResets_of_rowsRel kept step.rows fun _ _ _ same => by rcases same with rfl | ⟨-, _, rfl⟩ <;> exact .inl rfl,
-      kept.ring⟩
+  · exact (kept.of_settle_alone laws settle).of_refitted step
+  · exact kept.of_refitted step
 
 theorem OwedFromPutOff.of_learned (kept : OwedFromPutOff mem t P mid s) {lesson}
     (run : (TcpLayerTopJoin.tcpLearns mem).learned s = ok (lesson, next)) :

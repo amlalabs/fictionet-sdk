@@ -228,7 +228,7 @@ theorem peerFin_in_order_step
     hrun6, hrun0, hpost0, hyfin, hynext, hylt, hyedge, hyfresh, hyst, -, -, hyT, hyB, hyK, hyU, -,
     hfinal⟩ :=
     TcpLayerTopCloseArriveFinTakeKept.open_tail_shape_fin_taken (bufLaw laws) (runsLaw laws)
-      env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
+      env.next_lo env.next_lim env.wnd_le hwf.recv_wf hwf.early_runs hroom hle hedge' hnot hseg
       hrst hsyn hack hfin hverdG hfresh hnoKept hne0 hbytes hgo hrun h2st' h2recv hcms2 htaken
       (TcpLayerGoReplyOpen.go_ack_kept (bufLaw laws) (runsLaw laws) env hgo)
   have hin : rxInWin c arv.segment = true := rxInWin_of_accept hverd

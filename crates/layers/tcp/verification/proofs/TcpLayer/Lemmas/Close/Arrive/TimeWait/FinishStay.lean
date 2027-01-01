@@ -526,6 +526,7 @@ theorem finish_tw_stay
       count := hcnt_f
       other := hget_fne
       generation_eq := hstay.generation
+      places := by rw [TcpLayerTopStart.placesOf, hstay.recv_buffer, hstay.send_buf, hstay.early, hstay.sacked]; rfl
       host_generation := rfl
       cs_nm := hcs_eq
       cs'_nm := hcs'_nm
@@ -554,7 +555,7 @@ theorem finish_tw_stay
                 | rw [hstay.send_max]
                 | rw [hstay.send_buf_len]
                 | rw [hstay.send_fin]
-                | rw [hstay.recv_buf_storage]
+                | rw [hstay.recv_buffer]
                 | rw [hstay.retrans]
                 | rw [hstay.ends]
                 | rw [hstay.send_cold]

@@ -112,11 +112,12 @@ theorem active_hard_icmp_slot_inv {M B E W O : Type}
     (hflight := by rw [shape]; rfl) (hfin_none := by rw [shape]; rfl)
     (hiss_kept := by rw [shape]; rfl)
     (hinitial := by rw [shape]; exact old.slot_wf.initial_none)
-    (hhandoff := by rw [shape]; rfl) (hempty := by rw [shape]; rfl) old tuple
+    (hhandoff := by rw [shape]; rfl) (hempty := by rw [shape]; rfl) (recv_size := by rw [shape]; rfl)
+    (send_size := by rw [shape]; rfl) (orphaned := by rw [shape]; exact id) old tuple
     (by rw [shape]; rfl) (by rw [shape]; exact old.row_now_le) report advice sound
     (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
     (by rw [shape]; exact recv)
-    (by rw [shape]; exact TcpLayerTopTimersTickCloseRow.ringWf_cleared send)
+    (by rw [shape]; exact send.cleared)
     (by rw [shape]; exact sack)
     (by rw [shape]; exact TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _)
     (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
@@ -147,6 +148,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     (adviceFlag : s.advice_owed = true → s'.advice_owed = true)
     (generation : after.generation = row.generation) (ends : after.ends = row.ends)
     (bound : after.bound = row.bound) (reset : after.reset = row.reset)
+    (places : TcpLayerTopStart.placesOf laws after = TcpLayerTopStart.placesOf laws row)
     (closed : after.state = .Closed)
     (kept : after.recv_buffer = row.recv_buffer ∧
       after.incarnation.recv.fin = row.incarnation.recv.fin ∧ after.orphaned = row.orphaned ∧
@@ -281,7 +283,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     (ie := cE) (cn := cE)
     (paws := have used := rows.paws_used.of_last matched.in_names oldRecord; ⟨used, used⟩)
     (sends := ⟨covers, covers⟩)
-    (firsts := ⟨firsts, firsts⟩)
+    (firsts := ⟨firsts, firsts⟩) (hplaces := places)
     (timer := .none (openingHardIcmpEntries_timer _ _ _ _ _))
     (hdtw := fun _ live _ => (live closed).elim) rel reads rows timers due active.1 update reportFlag adviceFlag
     generation ends bound reset tuple (Or.inr (Or.inr closed))
@@ -453,7 +455,7 @@ theorem active_hard_icmp_native_step {M B E W O : Type}
     exact rel.host_queue.advice_owed_sound beforeOff slot row active.1
   apply active_hard_icmp_rel_of_closed_slot rel reads rows timers due active opening back
     update reportFlag adviceFlag (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
-    (by rw [shape]; rfl) (by rw [shape]; rfl)
+    (by rw [shape]; rfl) (by rw [shape]; rfl) (by rw [shape]; rfl)
     ⟨by rw [shape]; rfl, by rw [shape]; rfl, by rw [shape]; rfl, by rw [shape]; rfl⟩ pending msg v6 ie version kind code reports
     tcp pair hard notTooBig flight lower entryTime (mtu s.clock.val false)
   dsimp only

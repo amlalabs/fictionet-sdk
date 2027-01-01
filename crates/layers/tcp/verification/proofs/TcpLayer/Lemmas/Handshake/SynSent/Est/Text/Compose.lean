@@ -112,7 +112,7 @@ def SynAckLeafArriveOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row decoded bytes
-        (P (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))) →
+        (P (min row.recv_buffer.size.val 65535))) →
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b
 
 /-- `SynAckTextArriveOk` with the arrival taken over the carried relation
@@ -271,7 +271,7 @@ theorem synAckTextArriveOk_of (facts : (SynSentFactsOk cookieKey deviceMtu)) (re
       obtain rfl := ok_inj hsg'
       exact hq
     have textual := (controls hb0 ha0 hn0 hd0 hdec0).2.2.2.2.2 sg segment
-    rcases leaf_cases (min ((bufLaw laws).view row.recv_buffer.storage).length 65535) sg textual
+    rcases leaf_cases (min row.recv_buffer.size.val 65535) sg textual
       with leaf | leaf | leaf | leaf | leaf | leaf
     · exact textOut_arriveOk facts react synWindowOk procRow rel target state sent quiet
         (lift _ (onlySeg _ leaf))

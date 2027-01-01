@@ -105,7 +105,7 @@ theorem arrive_process_step_rel
     (closing : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → TwLive s.deferred_at row')
     (burst : ∃ es, entries inc'.log = entries inc.log ++ .received x m :: es ∧
       ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e)
-    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s'
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
     (pawsKept : inc'.agreed.pawsEnabled = true)
     (agreedKept : (TcpProtoSpec.peerSyn inc.proto).isSome = true →

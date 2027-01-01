@@ -62,7 +62,7 @@ def effectiveMtu (initMtu : U32) : List TcpDynamicMtuEv → U32
 /-- Host-level events projected from one `TcpSettleEv`. -/
 def hostEvsOfSettle : TcpSettleEv → List (HostEv Msg)
   | .base e => toHostLog [e]
-  | .settleNoop .. | .settleClean .. | .settleFlush .. | .pullReport _ => []
+  | .settleNoop .. | .settleClean .. | .settleFlush .. | .settleWaits .. | .pullReport _ => []
 
 private theorem toHostLog_append_local {Message : Type} (l₁ l₂ : List (CallsEv Message)) :
     toHostLog (l₁ ++ l₂) = toHostLog l₁ ++ toHostLog l₂ := by

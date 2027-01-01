@@ -477,7 +477,7 @@ theorem other_go_unreachable {mem : memory.Memory M Bf Rn Rw Ow}
       ¬ TcpLayerArrive.KeptFin c → c.send.una.val < ack.val → ¬ advEntered c c2 ack →
       ¬ eceCut c sg → False)
     (hb1 : ¬ (c.state = .Established ∧ TcpLayerArrive.KeptFin c ∧ rxVerd c arv.segment = .accept ∧
-      TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
+      TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg ∧
       c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg))
     (hb2 : ¬ KeptJoinCase laws c c2 c' arv sg ack)
     (hb3 : ¬ CloseWaitClassSlice laws c c2 c' arv sg ack)
@@ -514,7 +514,7 @@ theorem other_go_unreachable {mem : memory.Memory M Bf Rn Rw Ow}
     have hfk : TcpLayerTopDataGeneralGoTakesText.FinKept c sg :=
       TcpLayerTopDataGeneralGoTakesText.FinKept.of_established hE
     rcases hverd with hacc | hout
-    · by_cases tg : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg
+    · by_cases tg : TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg
       · by_cases hadv : c.send.una.val < ack.val
         · by_cases hent : advEntered c c2 ack
           · exact hce' ⟨hk, hfk, Or.inl ⟨hacc, tg⟩, hadv, hent⟩
@@ -532,13 +532,13 @@ theorem other_go_unreachable {mem : memory.Memory M Bf Rn Rw Ow}
       · exact hzw ⟨hE, hout, hae⟩
   · -- FIN-WAIT-1
     by_cases hbad : rxVerd c arv.segment = .accept ∧
-        ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg
+        ¬ TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg
     · by_cases hiu0 : c.send.iss.val < c.send.una.val
       · exact hfwk (geomFw1 hm env hseg hsyn hF1 hiu0 hbad.1 (hfw1fin hF1) hbad.2)
       · exact hfwi (geomFw1Iss hm env hseg hsyn hF1
           (UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)) hbad.1 (hfw1fin hF1) hbad.2)
     have hvc' : (rxVerd c arv.segment = .accept ∧
-          TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+          TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg) ∨
         rxVerd c arv.segment = .outsideWindow := by
       rcases hverd with hacc | hout
       · exact Or.inl ⟨hacc, Classical.not_not.mp (fun ntg => hbad ⟨hacc, ntg⟩)⟩
@@ -583,7 +583,7 @@ theorem other_go_unreachable {mem : memory.Memory M Bf Rn Rw Ow}
   · -- FIN-WAIT-2
     have hiu := hiu_nf1 (by rw [hF2]; intro h0; cases h0)
     rcases hverd with hacc | hout
-    · by_cases tg : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg
+    · by_cases tg : TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg
       · exact htq ⟨Or.inr (Or.inr hF2), hiu, Or.inr hF2, Or.inl ⟨hacc, tg⟩⟩
       · exact hfw2k (geomFw2 hm env hseg hsyn hF2 hacc tg)
     · exact htq ⟨Or.inr (Or.inr hF2), hiu, Or.inr hF2, Or.inr hout⟩

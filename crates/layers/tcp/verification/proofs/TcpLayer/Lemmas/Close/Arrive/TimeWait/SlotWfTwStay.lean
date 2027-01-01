@@ -359,8 +359,7 @@ theorem slotWf_tw_stay
   have h2 := hwf0.send_ring
   have h3 := hwf0.recv_storage
   have h4 := hwf0.send_storage
-  have h5 := hwf0.early_rows
-  have h6 := hwf0.sacked_rows
+  have h5 := hwf0.stored
   have h7 := hwf0.sack_board
   have h8 := hwf0.early_runs
   have h9 := hwf0.ack_delay_le
@@ -377,10 +376,10 @@ theorem slotWf_tw_stay
     unfold TxChecksumAndMtuOk at f25 ⊢
     rw [hstay.ends, hstay.tx_base_sum, hstay.tx_max_len]; exact f25
   have place : slotRecordId i c' = slotRecordId i row := by rw [slotRecordId, slotRecordId, hstay.generation]
-  refine ⟨hstay.recv_buf_wf (bufLaw laws) h1, hstay.send_buf_wf (bufLaw laws) h2,
-    by rw [place, hstay.recv_buf_storage]; exact h3, by rw [place, hstay.send_buf_storage]; exact h4,
-    by rw [place, hstay.early]; exact h5, by rw [place, hstay.sacked]; exact h6,
-    hsb_inv', by rw [hstay.recv, hstay.recv_buf_storage, hstay.recv_buf_len, hstay.early]; exact h8, by rw [hstay.ack_delay_ms]; exact h9,
+  refine ⟨by rw [hstay.recv_buffer]; exact h1, by rw [hstay.send_buf]; exact h2,
+    by rw [place, hstay.recv_buffer]; exact h3, by rw [place, hstay.send_buf]; exact h4,
+    place ▸ h5.kept (hstay.places laws) (fun gone => ⟨hstay.orphaned.trans gone.1, .inl hstay.state⟩),
+    hsb_inv', by rw [hstay.recv, hstay.recv_buffer, hstay.early]; exact h8, by rw [hstay.ack_delay_ms]; exact h9,
     hstay.challenge_le, by rw [hstay.keep_alive_ms]; exact h11,
     by rw [hstay.user_timeout_ms]; exact h12,
     by rw [hstay.settings]; exact hwf0.keep_alive_intvl_ms_ok,
@@ -408,7 +407,7 @@ theorem slotWf_tw_stay
       fun at' hfin => by
         rw [hstay.send_fin] at hfin; unfold textStart
         rw [hstay.send_una, hstay.send_iss, hstay.send_buf_len]; exact f27 at' hfin,
-      by rw [hstay.recv, hstay.recv_buf_storage, hstay.recv_buf_len]; exact f28,
+      by rw [hstay.recv, hstay.recv_buffer]; exact f28,
       by rw [hstay.retrans, hstay.now]; exact f29.imp_right (fun h => Nat.le_trans h hnow_le),
       _, hlast', hrmi', by rw [hstay.generation]; obtain ⟨_, _, _, hg⟩ := f30; exact hg⟩,
     by rw [hstay.flight, hstay.send_iss, hstay.send_una, hstay.send_max, hstay.send_buf_len]

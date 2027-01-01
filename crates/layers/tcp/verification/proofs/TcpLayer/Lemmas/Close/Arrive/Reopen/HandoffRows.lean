@@ -117,7 +117,7 @@ theorem handoff_rows_body
       previous next closed prepared accepted)
     (rows : RowsInv mem laws config tcpKey cookieKey deviceMtu host cs l)
     (donorSlot : SlotSome mem host donor previous) (listenerSlot : SlotSome mem host listener next)
-    (donorTuple : HasFourTuple previous.state) (listenerEnds : accepted.ends = previous.ends)
+    (listening : next.state = .Listen) (donorTuple : HasFourTuple previous.state) (listenerEnds : accepted.ends = previous.ends)
     (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId donor closed)) tcpKey cookieKey deviceMtu after lf
       final.clock final.reports_owed final.advice_owed donor closed)
     (recipientClauses : RowClauses laws (config.places (slotRecordId listener accepted)) tcpKey prepared)
@@ -143,10 +143,18 @@ theorem handoff_rows_body
       slot_wf := ?_
       closed_inc_ended := closedFacts
       ungiven_places := rows.ungiven_places.of_slots (fun i row slot => by
-        rcases AcceptedHandoff.slot_cases mem run slot with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨-, -, other⟩
-        · exact ⟨previous, donorSlot, .inl run.donor_generation⟩
-        · exact ⟨next, listenerSlot, .inl run.listener_generation⟩
-        · exact ⟨row, other, .inl rfl⟩) (by rw [run.host_frame])
+        rcases AcceptedHandoff.slot_cases mem run slot with ⟨rfl, rfl⟩ | ⟨_, rfl⟩ | ⟨-, -, other⟩
+        · refine ⟨previous, donorSlot, ?_⟩
+          have ended := run.donor_end
+          rw [TcpEffect.end_time_wait_eq, TcpEffect.close_row_eq] at ended
+          obtain rfl := Result.ok_injective ended
+          rfl
+        · subst i
+          refine ⟨next, listenerSlot, ((AcceptedHandoff.listener_slot_wf mem run recipientWf).stored.held
+            (LetGo.not_of_state run.listener_state)).trans ?_⟩
+          rw [AcceptedHandoff.listener_record_id mem run]
+          exact ((rows.slot_wf listener next listenerSlot).stored.held (LetGo.not_of_state listening)).symm
+        · exact ⟨row, other, rfl⟩) (by rw [run.host_frame])
       unique_tcb := fun _ _ _ _ different a b fa fb =>
         AcceptedHandoff.unique_tcb mem run rows donorSlot donorTuple listenerEnds different a b fa fb
       reopen_saved_sync := ?_ }
@@ -188,7 +196,7 @@ theorem handoff_rows_inv
       (toHostLog lf) after (tcpCookieTags cookieKey))
     (afterClock : ClockInv mem laws config tcpKey cookieKey deviceMtu final lf)
     (donorSlot : SlotSome mem host donor previous) (listenerSlot : SlotSome mem host listener next)
-    (donorTuple : HasFourTuple previous.state) (listenerEnds : accepted.ends = previous.ends)
+    (listening : next.state = .Listen) (donorTuple : HasFourTuple previous.state) (listenerEnds : accepted.ends = previous.ends)
     (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws (config.places (slotRecordId donor closed)) tcpKey cookieKey deviceMtu after lf
       final.clock final.reports_owed final.advice_owed donor closed)
     (recipientClauses : RowClauses laws (config.places (slotRecordId listener accepted)) tcpKey prepared)
@@ -273,7 +281,7 @@ theorem handoff_rows_inv
     have slot := AcceptedHandoff.slot_after mem run listenerSlot
     rw [ite_eq_right run.distinct, ite_eq_left rfl] at slot
     exact ⟨listener, accepted, slot, live, listenerIdEq, listenerIdEq ▸ matched⟩
-  have body := handoff_rows_body run rows donorSlot listenerSlot donorTuple listenerEnds donorFacts recipientClauses
+  have body := handoff_rows_body run rows donorSlot listenerSlot listening donorTuple listenerEnds donorFacts recipientClauses
     recipientWf recipientPassive issuance frame facts
     (handoff_closed_inc_facts run rows reads afterReads afterClock donorSlot listenerSlot frame
       donorNamed listenerNamed donorRecord listenerRecord donorRecordFinal listenerAfter

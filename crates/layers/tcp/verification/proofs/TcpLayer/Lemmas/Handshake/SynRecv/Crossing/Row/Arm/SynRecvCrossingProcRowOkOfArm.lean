@@ -215,7 +215,7 @@ theorem synRecvCrossing_procRowOk_of_arm {mem : memory.Memory M Bf Rn Rw Ow}
         rs.queued) = true)
     (hpass : passiveOpen inc.proto = false)
     (hquiet : TcpLayerTopRowReads.AwaitedQuiet row inc) :
-    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu
       { ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }
       (l ++ [procEv (slotRecordId at_ row) inc.pair

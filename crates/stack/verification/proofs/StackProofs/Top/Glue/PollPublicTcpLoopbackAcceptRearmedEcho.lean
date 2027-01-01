@@ -149,10 +149,9 @@ theorem bare_ip_loopback_tcp_first_echo_after_rearm_with_server_name
     rw [row.timers]
     unfold conn.Timers.NONE
     exact timerFar
-  have cap : client.send_buffer.storage.val.length = 8192 := by
-    change p3.ackTx.clientQuiet.send_buffer.storage.val.length = _
-    rw [row.sendBufStorage]
-    exact loopback_tcp_buf_len
+  have cap : LoopbackRing client.send_buffer := by
+    change LoopbackRing p3.ackTx.clientQuiet.send_buffer
+    exact row.sendBufRing
   have next := bare_ip_loopback_tcp_echo_first_poll p3.iface3
     { before with tcp := bothSet } fixture.client server client (some listening) clientPort serverPort
     p2.cliNext64 p2.synAckTx.srvNext64 firstFields row.owned p3.quiet3 p3.iface3Now p3.iface3Changed

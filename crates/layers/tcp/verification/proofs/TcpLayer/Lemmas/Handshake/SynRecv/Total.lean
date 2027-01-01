@@ -53,8 +53,8 @@ theorem arrive_open_with_syn_received_total_spec {M B E Rw Ow : Type}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c decoded seg bytes ce twOffers = ok (reply, next) := by
   have connected : HasFourTuple c.state := by rw [show c.state = .SynReceived from state]; trivial
   unfold SlotWf at wf
-  have ring := wf.recv_ring
-  have sendRing := wf.send_ring
+  have ring := wf.recv_wf
+  have sendRing := wf.send_wf
   have board := wf.sack_board
   have early := wf.early_runs
   have hConnected := wf.connected

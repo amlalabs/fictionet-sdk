@@ -130,11 +130,6 @@ theorem slotInv_update_cc_local {config : RowPlaces}
       resend_kept := fun inc ha => (h.resend_kept inc (hback inc ha)).of_frame id
       unsent_progress := fun inc ha => h.unsent_progress inc (hback inc ha)
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
-  have h1 := h.slot_wf.recv_ring
-  have h2 := h.slot_wf.send_ring
-  have h3 := h.slot_wf.recv_storage
-  have h4 := h.slot_wf.send_storage
-  have h5 := h.slot_wf.early_rows
   have h15 := h.slot_wf.listener
   have bounds := h.slot_wf.connected
   refine { h.slot_wf with
@@ -173,7 +168,7 @@ theorem build_inputs_of_slotInv_local {config : RowPlaces}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     (inv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (four : HasFourTuple row.state) :
-    RingWf (bufLaw laws) row.recv_buffer ∧
+    RingSized row.recv_buffer ∧
     row.early.len.val ≤ ((runsLaw laws).view row.early.rows).length ∧
     row.agreed.receive_shift.val ≤ 14 ∧
     row.recv.edge.val - row.recv.next.val ≤ 1073741824 ∧

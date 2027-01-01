@@ -6,6 +6,8 @@ import StackProofs.Top.Glue.PollPublicTcpLoopbackAdd
 import StackProofs.Top.Glue.PollPublicTcpLoopbackPollRunners
 import StackProofs.Top.Glue.PollPublicUdpLifecycleConcreteSetup
 import StackProofs.Top.Glue.PollTcpStateAtRow
+import TcpLayer.Effect.Ring.Reset
+import TcpLayer.Effect.Ring.Room
 import TcpLayer.Top.Calls.NamesLeft
 import TcpLayer.Top.Calls.Status
 
@@ -48,11 +50,8 @@ private theorem row_status_reads (ts : LoopbackTcpSockets) (i : Usize) (row : Lo
       stream.Tcp.row_can_send vecTcpMemory ts.host i = ok canSend ∧
       stream.Tcp.row_ready vecTcpMemory ts.host i = ok ready := by
   have room : ∃ n, ring.Ring.room bRef bMut row.send_buffer = ok n := by
-    rw [TcpEffect.room_lawful (bufLaw vecTcpStorageLaws)]
-    obtain ⟨n, run, _⟩ := Library.ok_of_spec
-      (Usize.sub_spec (x := Slice.len ((bufLaw vecTcpStorageLaws).view row.send_buffer.storage))
-        (y := row.send_buffer.len) (by rw [Slice.len_val]; exact fits.2.1))
-    exact ⟨n, run⟩
+    obtain ⟨n, run, _⟩ := Library.ok_of_spec (Usize.sub_spec fits.sized.2.1)
+    exact ⟨n, TcpEffect.room_eq.trans run⟩
   obtain ⟨n, room⟩ := room
   have sends : ∃ b, stream.Tcp.row_may_send vecTcpMemory ts.host i = ok b := by
     unfold stream.Tcp.row_may_send
@@ -118,7 +117,7 @@ theorem loopback_tcp_status_of_reached_row
   have layer : ∀ gen, ∃ opt, stream.Tcp.status vecTcpMemory ts.host ⟨i, gen⟩ = ok opt := by
     intro gen
     by_cases named : (row.generation = gen ∧ row.orphaned = false) ∧ row.incarnation.state ≠ .Closed
-    · obtain ⟨status, run, _⟩ := TcpTop.status_live vecTcpStorageLaws (nm := ⟨i, gen⟩) hRow named.1 named.2 fits.2.1
+    · obtain ⟨status, run, _⟩ := TcpTop.status_live (nm := ⟨i, gen⟩) hRow named.1 named.2 fits.sized.2.1
       exact ⟨_, run⟩
     · exact ⟨_, TcpTop.status_none (nm := ⟨i, gen⟩) hRow fun held same owned =>
         by_contra fun open_ => named (by cases same; exact ⟨owned, open_⟩)⟩
@@ -393,7 +392,7 @@ private theorem third_open_passive (host : AppVecTcpHost) (server client spare :
     (clock : host.clock = 0#u64) (generation : host.generation = 2#u64)
     (closed : spare.incarnation.state = .Closed) (pending : spare.reports.pending = false)
     (reset : spare.reset = .None) (now : spare.now = 0#u64)
-    (fits : RingWf (bufLaw vecTcpStorageLaws) spare.send_buffer) (send : spare.send_buffer.storage.val.length = 8192) :
+    (send : spare.send_buffer.storage.val.length = 8192) :
     ∃ listening : LoopbackTcpRow,
       Tcp.host_call vecTcpMemory host 0#u64 (.OpenPassive 2#usize port .Any) =
         ok (.Named ⟨2#usize, 3#u64⟩, { host with
@@ -417,10 +416,11 @@ private theorem third_open_passive (host : AppVecTcpHost) (server client spare :
     rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok]
     obtain ⟨_, mask⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut
       (TcpEffect.passiveInitialState (TcpEffect.settingsReset { spare with orphaned := false }))
-    rw [mask, Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok]
+    rw [mask, Std.bind_ok, TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok,
+    TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok]
     refine ⟨_, rfl, rfl, rfl, rfl, rfl, now, ?_, ?_, rfl, rfl, rfl⟩
-    · change RingWf (bufLaw vecTcpStorageLaws) { spare.send_buffer with start := 0#usize, len := 0#usize }
-      exact ⟨fits.1, Nat.zero_le _, fun positive => positive, fun _ => ⟨rfl, rfl⟩⟩
+    · exact LoopbackRing.wf ⟨UScalar.eq_of_val_eq ((Slice.len_val _).trans (by rw [SameVec.vec_view]; exact send)), send⟩
+        rfl (Nat.zero_le _)
     · change conn.Timers.NONE.wake = seq.FAR
       simp [conn.Timers.NONE_eq]
   let put := fun next : Option LoopbackTcpRow =>
@@ -557,7 +557,7 @@ private theorem listen_on_allocated_third (ts : LoopbackTcpSockets)
     (clock : ts.host.clock = 0#u64) (time : ts.now = 0#u64) (generation : ts.host.generation = 2#u64)
     (closed : spare.incarnation.state = .Closed) (pending : spare.reports.pending = false)
     (reset : spare.reset = .None) (now : spare.now = 0#u64)
-    (fits : RingWf (bufLaw vecTcpStorageLaws) spare.send_buffer) (send : spare.send_buffer.storage.val.length = 8192) :
+    (send : spare.send_buffer.storage.val.length = 8192) :
     ∃ (out : LoopbackTcpSockets) (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus),
       sockets.tcp_calls.TcpSockets.listen vecTcpSocketsMemory ts ⟨tag, 2#u32⟩ ⟨none, port⟩ =
         ok (.Ok (), out) ∧
@@ -574,7 +574,7 @@ private theorem listen_on_allocated_third (ts : LoopbackTcpSockets)
       listening.incarnation.timers.wake = seq.FAR ∧ listening.owes = spare.owes ∧ listening.bound = .Any ∧
       listening.reports = spare.reports ∧ RingWf (bufLaw vecTcpStorageLaws) listening.send_buffer := by
   obtain ⟨initial, passive, state, listenPort, gen, orph, listenNow, listenFit, wake, owes, nativeBound, reports⟩ :=
-    third_open_passive ts.host server client spare port rows clock generation closed pending reset now fits send
+    third_open_passive ts.host server client spare port rows clock generation closed pending reset now send
   let listening := { initial with settings.ack_delay_ms := 10#u64 }
   let openedHost : AppVecTcpHost := { ts.host with
     rows := loopbackTcpRowsOf server client (some initial)
@@ -706,7 +706,6 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
       before.sockets.tcp.host 0#usize = ok true)
     (spareClosed : spare.incarnation.state = .Closed) (sparePending : spare.reports.pending = false)
     (spareReset : spare.reset = .None) (spareNow : spare.now = 0#u64)
-    (spareFits : RingWf (bufLaw vecTcpStorageLaws) spare.send_buffer)
     (spareRoom : LoopbackRoom spare) :
     ∃ (after : AppVecState lm im D) (fresh : sockets.TcpHandle)
       (listening : LoopbackTcpRow) (status : sockets.tcp.TcpStatus),
@@ -737,7 +736,7 @@ theorem bare_ip_loopback_tcp_listener_handoff_rearmed_with_continuity {D : Type}
     afterState, listenPort, listenGen, listenDelay, listenStatus, statusState, hostFrame, tcpSet, tcpNow, tcpPending,
     tcpRoom, wake, owes, nativeBound, reports, sendRing⟩ :=
     listen_on_allocated_third ssAdd.tcp server client spare first second tag port usablePort rows
-      allocatedEntries clock time generation spareClosed sparePending spareReset spareNow spareFits
+      allocatedEntries clock time generation spareClosed sparePending spareReset spareNow
       spareRoom.send
   let after := { stAdd with sockets := { ssAdd with tcp := ts } }
   have oldEntry : before.sockets.tcp.entries.slice.val[(0#usize : Usize).val]? = some first := by

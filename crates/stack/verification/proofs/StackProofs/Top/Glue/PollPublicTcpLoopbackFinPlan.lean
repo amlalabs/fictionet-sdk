@@ -107,7 +107,7 @@ theorem loopback_native_fin_build_window
 window. The closed send direction does not alter the receive edge. -/
 theorem loopback_native_fin_build
     (row : LoopbackTcpRow)
-    (recvCap : row.recv_buffer.storage.val.length = 8192)
+    (recvCap : LoopbackRing row.recv_buffer)
     (recvEmpty : row.recv_buffer.len = 0#usize)
     (recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186)
     (sendMss : row.incarnation.agreed.send_mss = 1460#u64)

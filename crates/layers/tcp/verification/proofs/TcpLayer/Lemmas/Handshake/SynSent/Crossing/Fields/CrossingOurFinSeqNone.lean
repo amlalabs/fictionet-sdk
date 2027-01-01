@@ -406,7 +406,7 @@ theorem crossing_recv_buf_bytes (hrcvd : rcvdData a' (inc.proto ++ [.received x]
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, crossingInc_entries,
     TcpLayerTopHandshakePreEstRxTrace.receivedStream_snoc_rx, hrs, hrcvd, hlen0, hfin, hsig]
   intro _ _
-  refine ⟨by simp, ?_, fun h => (by cases h), fun k hk => (by simp at hk)⟩
+  refine ⟨by simp, ?_, fun h => (by cases h), fun _ k hk => (by simp at hk)⟩
   simp [hnext]
 
 /-- `rx_urgent_floor` with no receive urgent pointer: RCV.UP = RCV.NXT = IRS + 1. -/

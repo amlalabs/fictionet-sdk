@@ -38,12 +38,8 @@ theorem status_of_unopened {ss : AppVecSockets} {handle : sockets.TcpHandle} {i 
     simp [unopened]
   obtain ⟨room, hasRoom⟩ : ∃ room, ring.Ring.room vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
       vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst row.send_buffer = ok room := by
-    unfold ring.Ring.room
-    rw [show vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.send_buffer.storage =
-      ok row.send_buffer.storage.slice from rfl, Std.bind_ok, unsent]
-    obtain ⟨room, run, _⟩ := Library.ok_of_spec
-      (Usize.sub_spec (x := row.send_buffer.storage.slice.len) (y := 0#usize) (by scalar_tac))
-    exact ⟨room, run⟩
+    obtain ⟨room, run, _⟩ := Library.ok_of_spec (Usize.sub_spec (x := row.send_buffer.size) (y := 0#usize) (by scalar_tac))
+    exact ⟨room, TcpEffect.room_eq.trans (unsent ▸ run)⟩
   have maySend : stream.Tcp.row_may_send vecTcpMemory ss.tcp.host i = ok false := by
     unfold stream.Tcp.row_may_send
     rw [at_, Std.bind_ok]

@@ -64,7 +64,7 @@ theorem open_passive_unended {c c' : conn.Conn B E} {port : U16} {bound : conn.B
     (run : user.Conn.open_passive iR iM eR eM c port bound generation = ok (.Ok (), c')) :
     c'.incarnation.ended = none ∧ c'.orphaned = false := by
   cases (TcpEffect.open_passive_effect iR iM eR eM c port bound generation _).mp run with
-  | listening _ reset refresh again =>
+  | listening _ reset refresh _ _ again =>
     rw [TcpEffect.reset_settings_eq] at reset
     obtain rfl := Library.ok_inj reset
     obtain ⟨_, masked⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM

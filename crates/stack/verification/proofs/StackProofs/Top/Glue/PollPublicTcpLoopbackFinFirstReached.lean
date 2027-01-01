@@ -65,7 +65,7 @@ theorem loopback_echo_client_operative_fin_ready
     drainedUna := fields.drained.symm, drainedMax := drained, sendOpen, seqBound, pastIss
     resend := fields.resend, noPathRetry := fields.retry, keepAlive := fields.keepAlive
     reset := fields.reset, idle := fields.idle, planWarm := plan, receiveShift := fields.receiveShift
-    recvEdge := fields.edge, recvEmpty := rfl, recvCapacity := fields.recvCap, sendMss := fields.sendMss
+    recvEdge := fields.edge, recvEmpty := rfl, recvCapacity := fields.recvCap.moved, sendMss := fields.sendMss
     stamps := fields.stamps, network := fields.network, checksum := fields.checksum
     now := fields.now, wake, owes := rfl }
 

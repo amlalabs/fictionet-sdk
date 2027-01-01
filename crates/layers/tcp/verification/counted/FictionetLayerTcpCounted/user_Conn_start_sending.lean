@@ -12,7 +12,7 @@ public import FictionetLayerTcpCounted.conn_COLD_LIMITED
 public import FictionetLayerTcpCounted.flight_Flight_clear
 public import FictionetLayerTcpCounted.output_shift_for_loop
 public import FictionetLayerTcpCounted.ring_Ring_capacity
-public import FictionetLayerTcpCounted.ring_Ring_clear
+public import FictionetLayerTcpCounted.ring_Ring_reset
 public import FictionetLayerTcpCounted.user_Conn_seat_iss
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -43,11 +43,11 @@ def user.Conn.start_sending
     assemble.Runs.clear coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self1.sacked
   let r1 ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    ring.Ring.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self1.send_buffer
   let f ← flight.Flight.clear self1.flight
   let r2 ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    ring.Ring.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self1.recv_buffer
   let r3 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst
@@ -157,7 +157,7 @@ theorem user.Conn.start_sending.up
     Up (fictionet_layer_tcp.user.Conn.start_sending coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (user.Conn.start_sending coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.user.Conn.seat_iss.up
   have := @fictionet_layer_tcp.Counted.assemble.Runs.clear.up
-  have := @fictionet_layer_tcp.Counted.ring.Ring.clear.up
+  have := @fictionet_layer_tcp.Counted.ring.Ring.reset.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.clear.up
   have := @fictionet_layer_tcp.Counted.ring.Ring.capacity.up
   have := @fictionet_layer_tcp.Counted.output.shift_for.up
@@ -179,7 +179,7 @@ theorem user.Conn.start_sending.down
     Down (fictionet_layer_tcp.user.Conn.start_sending coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (user.Conn.start_sending coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.user.Conn.seat_iss.down
   have := @fictionet_layer_tcp.Counted.assemble.Runs.clear.down
-  have := @fictionet_layer_tcp.Counted.ring.Ring.clear.down
+  have := @fictionet_layer_tcp.Counted.ring.Ring.reset.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.clear.down
   have := @fictionet_layer_tcp.Counted.ring.Ring.capacity.down
   have := @fictionet_layer_tcp.Counted.output.shift_for.down

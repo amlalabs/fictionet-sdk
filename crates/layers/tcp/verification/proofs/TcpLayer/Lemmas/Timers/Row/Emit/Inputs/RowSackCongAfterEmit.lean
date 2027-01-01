@@ -164,13 +164,13 @@ theorem window_offered_closed_edge {B E : Type}
     (hnext : c.incarnation.recv.next = seq.CYCLE)
     (hedge : c.incarnation.recv.edge = c.incarnation.recv.next) :
     ∃ wo : U64, conn.Conn.window_offered iR iM eR eM c = ok wo ∧
-      wo.val = (lw.view c.recv_buffer.storage).length := by
+      wo.val = c.recv_buffer.size.val := by
   have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   have hnv : c.incarnation.recv.next.val = 4294967296 := by rw [hnext]; exact hcyc
   have hkept0 : (core.num.U64.saturating_sub c.incarnation.recv.edge c.incarnation.recv.next).val = 0 := by
     rw [TcpLayerScoreboard.sat_val, hedge]; simp
-  obtain ⟨rm, hrm, hrmv⟩ := TcpLayerTopDataUser.conn_room_spec eR eM lw c hring
+  obtain ⟨rm, hrm, hrmv⟩ := TcpLayerTopDataUser.conn_room_spec eR eM c hring.sized
   rw [hempty, Nat.sub_zero] at hrmv
   rewrite [conn.Conn.window_offered_eq, conn.Conn.receive_window_eq]; simp only [TcpEffect.sub0_eq]
   simp only [lift, bind_ok]
@@ -183,20 +183,20 @@ theorem window_offered_closed_edge {B E : Type}
     omega
   · simp only [heq, ↓reduceIte]
     rewrite [conn.Conn.update_step_eq]
-    simp only [lw.as_ref, TcpEffect.capacity_lawful lw, bind_ok]
+    simp only [lw.as_ref, TcpEffect.capacity_eq, bind_ok]
     obtain ⟨half, hhalf, _, hhalf_hi⟩ := ok_of_spec
-      (core.num.Usize.div_ceil.spec_bounds (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))
+      (core.num.Usize.div_ceil.spec_bounds c.recv_buffer.size 2#usize (by decide))
     rw [hhalf, bind_ok]
     simp only [lift, bind_ok]
     obtain ⟨step, hstep, hstepv⟩ := TcpEffect.min64_exists
       (UScalar.cast .U64 half) c.incarnation.agreed.send_mss
     rw [hstep, bind_ok]
     have h2 : (2#usize : Usize).val = 2 := by scalar_tac
-    rw [h2, Slice.len_val] at hhalf_hi
+    rw [h2] at hhalf_hi
     have hcast : (UScalar.cast .U64 half).val ≤ half.val := by
       rw [UScalar.cast_val_eq]; exact Nat.mod_le _ _
     have hmin := Nat.min_le_left (UScalar.cast .U64 half).val c.incarnation.agreed.send_mss.val
-    have hstep_le : step.val ≤ (lw.view c.recv_buffer.storage).length := by
+    have hstep_le : step.val ≤ c.recv_buffer.size.val := by
       rw [hstepv]; omega
     obtain ⟨sum, hsum, hsumv⟩ := ok_of_spec
       (UScalar.add_spec (x := core.num.U64.saturating_sub c.incarnation.recv.edge c.incarnation.recv.next)
@@ -243,9 +243,9 @@ theorem window_field_syn {B E : Type}
     (hnext : c.incarnation.recv.next = seq.CYCLE)
     (hedge : c.incarnation.recv.edge = c.incarnation.recv.next)
     (h : output.Conn.window_field iR iM eR eM c flags = ok w) :
-    w.val = min (lw.view c.recv_buffer.storage).length 65535 := by
+    w.val = min c.recv_buffer.size.val 65535 := by
   have go : ∀ out, TcpEffect.WindowFieldRun iR iM eR eM c flags out → out = w →
-      w.val = min (lw.view c.recv_buffer.storage).length 65535 := by
+      w.val = min c.recv_buffer.size.val 65535 := by
     intro out run heq
     subst heq
     match run with
@@ -258,7 +258,7 @@ theorem window_field_syn {B E : Type}
       rw [h65535, hwov] at hmv
       rw [UScalar.cast_val_eq, hmv]
       exact Nat.mod_eq_of_lt (by
-        show min (lw.view c.recv_buffer.storage).length 65535 < 2 ^ 16
+        show min c.recv_buffer.size.val 65535 < 2 ^ 16
         have : (2 : Nat) ^ 16 = 65536 := by norm_num
         omega)
     | .scaled not_syn _ _ _ _ =>
@@ -530,6 +530,7 @@ theorem rowSackCong_after_emit {Bf Rn : Type}
       intro hc; cases hc)
     hcore.send_una_eq hmax
     (Nat.le_of_eq (congrArg UScalar.val hcore.send_cold_sack_dups_eq)) cursor
+    hcore.closing_state.2.mpr
 
 end FrameAndRecords
 

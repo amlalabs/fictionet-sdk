@@ -61,7 +61,7 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     (ctx : ProbeCtx mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
       free seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce c')
     (hclk : eff.val ≤ s'.clock.val) :
-    ProcRowOk mem laws (config.places (slotRecordId at_ c')) key cookieKey deviceMtu s' (l ++ openEvs nm p r rm s sm y ym) at_ c'
+    ProcRowOk mem laws (config.places (slotRecordId at_ c')) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s' (l ++ openEvs nm p r rm s sm y ym) at_ c'
       (probeOf inc p a r rm s sm y ym) := by
   set c := TcpEffect.cookieSynAckSent seatedRow sent eff with hcdef
   set incB := seatInc inc p a r rm s sm with hincB
@@ -313,7 +313,8 @@ theorem probe_procRowOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     · exact Or.inl hfar
   -- Assemble ProcRowOk
   refine
-    { toRowClauses := hclauses'
+    { places := by rw [hrowEq]; exact (seated_places ctx.run :)
+      toRowClauses := hclauses'
       slot_wf := hwf'
       rto_floor := fun _ => by
         refine ⟨eff.val, by rw [hrowEq, now0], ?_⟩

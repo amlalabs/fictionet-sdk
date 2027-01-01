@@ -27,7 +27,7 @@ conditions the cold mask must cover. -/
 inductive RowPart where
   | coldMask | coldTx | coldRx | state | reset | closeReport
   | sendFin | sendUna | sendIss | sendMax | sendLen
-  | recvFin | recvNext | recvEdge | recvStorage | recvLen
+  | recvFin | recvNext | recvEdge | recvSize | recvLen
   | r2Syn | nextRttConfig | ends | tsOffset | receiveShift | scaling | earlyLen
   | offerTimestamps | activeTsOffer | stamps
   deriving DecidableEq
@@ -59,7 +59,7 @@ def RowPart.Same (row row' : conn.Conn Bf Rn) : RowPart → Prop
   | .recvFin => row'.recv.fin = row.recv.fin
   | .recvNext => row'.recv.next = row.recv.next
   | .recvEdge => row'.recv.edge = row.recv.edge
-  | .recvStorage => row'.recv_buffer.storage = row.recv_buffer.storage
+  | .recvSize => row'.recv_buffer.size = row.recv_buffer.size
   | .recvLen => row'.recv_buffer.len = row.recv_buffer.len
   | .r2Syn => row'.retrans.r2_syn_ms = row.retrans.r2_syn_ms
   | .nextRttConfig => row'.next_rtt_config = row.next_rtt_config
@@ -81,7 +81,7 @@ def RowFld.reads : RowFld → List RowPart
   | .estRecvFin => [.state, .recvFin]
   | .closedFinNone => [.state, .sendFin]
   | .issLt => [.sendIss]
-  | .rxShiftEq => [.recvStorage]
+  | .rxShiftEq => [.recvSize]
   | .retransLimitsWf => [.r2Syn]
   | .nextRttDefault => [.nextRttConfig]
   | .synUnaIssSync => [.state, .sendUna, .sendIss]
@@ -92,8 +92,7 @@ def RowFld.reads : RowFld → List RowPart
       .receiveShift, .earlyLen]
   | .sendMaxLeBuf => [.state, .sendMax, .sendUna, .sendIss, .sendLen, .sendFin]
 
-variable {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  (laws : TcpStorageLaws mem) (config : RowPlaces) (key : Std.Array U8 32#usize)
+variable (config : RowPlaces) (key : Std.Array U8 32#usize)
 
 /-- Clause `f` of `RowClauses` for row `row`, word for word. -/
 def RowFld.holds (row : conn.Conn Bf Rn) : RowFld → Prop
@@ -105,7 +104,7 @@ def RowFld.holds (row : conn.Conn Bf Rn) : RowFld → Prop
   | .closedFinNone => row.state = .Closed → row.send.fin = .None
   | .issLt => row.send.iss.val < 2 * seq.CYCLE.val
   | .rxShiftEq =>
-    tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
+    tcpShiftFor row.recv_buffer.size.val =
       tcpShiftFor config.receive_bytes.val
   | .retransLimitsWf => row.retrans.r2_syn_ms = conn.r2SynMs
   | .nextRttDefault => row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
@@ -151,7 +150,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {row row' : conn.Conn Bf Rn}
 
 theorem RowClauses.field (h : RowClauses laws config key row) :
-    ∀ f : RowFld, f.holds laws config key row
+    ∀ f : RowFld, f.holds config key row
   | .coldMaskSound => h.cold_mask_sound
   | .liveNoReset => h.live_no_reset
   | .liveNoCloseReport => h.live_no_close_report
@@ -168,7 +167,7 @@ theorem RowClauses.field (h : RowClauses laws config key row) :
   | .preSyncClean => h.pre_sync_clean
   | .sendMaxLeBuf => h.send_max_le_buf
 
-theorem RowClauses.ofFields (h : ∀ f : RowFld, f.holds laws config key row) :
+theorem RowClauses.ofFields (h : ∀ f : RowFld, f.holds config key row) :
     RowClauses laws config key row where
   cold_mask_sound := h .coldMaskSound
   live_no_reset := h .liveNoReset
@@ -188,12 +187,12 @@ theorem RowClauses.ofFields (h : ∀ f : RowFld, f.holds laws config key row) :
 
 /-- `RowClauses` holds exactly when every clause holds. -/
 theorem rowClauses_iff :
-    RowClauses laws config key row ↔ ∀ f : RowFld, f.holds laws config key row :=
+    RowClauses laws config key row ↔ ∀ f : RowFld, f.holds config key row :=
   ⟨RowClauses.field, RowClauses.ofFields⟩
 
 /-- A clause holds after a step that keeps every part it reads. -/
 theorem RowFld.frame (f : RowFld) (hs : ∀ p ∈ f.reads, p.Same row row')
-    (h : f.holds laws config key row) : f.holds laws config key row' := by
+    (h : f.holds config key row) : f.holds config key row' := by
   cases f <;> simp only [RowFld.reads, List.mem_cons, List.not_mem_nil, or_false,
     forall_eq_or_imp, forall_eq, RowPart.Same] at hs <;> dsimp only [RowFld.holds] at h ⊢
   case coldMaskSound =>
@@ -228,7 +227,7 @@ every clause of `RowClauses` that reads none of them; the step proves the
 touched clauses. -/
 theorem RowClauses.frame (h : RowClauses laws config key row) (changed : List RowPart)
     (hsame : ∀ p, p ∉ changed → p.Same row row')
-    (hrest : ∀ f : RowFld, f.Touched changed = true → f.holds laws config key row') :
+    (hrest : ∀ f : RowFld, f.Touched changed = true → f.holds config key row') :
     RowClauses laws config key row' := by
   refine RowClauses.ofFields fun f => ?_
   cases ht : f.Touched changed with
@@ -237,6 +236,14 @@ theorem RowClauses.frame (h : RowClauses laws config key row) (changed : List Ro
     refine f.frame (fun p hp => hsame p fun hc => ?_) (h.field f)
     simp only [RowFld.Touched, List.any_eq_false, decide_eq_true_eq] at ht
     exact ht p hp hc
+
+/-- The clauses of a CLOSED row for memory of another size, the receive buffer's number with it. -/
+theorem RowClauses.resized (h : RowClauses laws config key row) (closed : row.state = .Closed) (places : RowPlaces) :
+    RowClauses laws places key { row with recv_buffer.size := places.receive_bytes } :=
+  { h with
+    rx_shift_eq := rfl
+    receive_shift_sync := fun four => by rw [closed] at four; exact four.elim
+    pre_sync_clean := ⟨h.pre_sync_clean.1, h.pre_sync_clean.2.1, fun sent => by rw [closed] at sent; cases sent⟩ }
 
 end
 

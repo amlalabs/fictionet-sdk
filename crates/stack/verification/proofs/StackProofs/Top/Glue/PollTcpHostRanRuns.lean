@@ -78,7 +78,7 @@ theorem TcpHostRan.runs (ran : TcpHostRan mem laws deviceMtu opens now host call
     have first := holds.of_consume laws (same ▸ TcpTop.TcpRel.run_holds after nm) place consumed rfl
     obtain ⟨_, _, read, lent⟩ := laws.rows.1 _ who.row
     obtain ⟨rfl, -⟩ := Library.ok_pair_inj (place.symm.trans lent)
-    have took := TcpTop.takenBy_receive (nm := who) laws (open_resolution_rows_ringWf live read).2 held nm.row data
+    have took := TcpTop.takenBy_receive (nm := who) laws (TcpTop.row_wf_of_rel live read owned.2).2.1 held nm.row data
     simpa [takenOf, took, Nat.sub_sub] using ih after (named_append named) same ((Nat.sub_le _ _).trans fits) first
 
 /-- After an OPEN and calls that receive nothing there, the whole ring lies ahead, by any log of the host. -/

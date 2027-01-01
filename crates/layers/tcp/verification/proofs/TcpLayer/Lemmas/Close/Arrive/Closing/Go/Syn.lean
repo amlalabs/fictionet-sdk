@@ -233,7 +233,7 @@ theorem close_go_procRowOk_reads {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
         (j + 1) e)
     (hxp : x.d.throttled = rxReplyPaced c x.seg .process := by rfl) :
-    ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
+    ProcRowOk mem laws (config.places (slotRecordId at_ c)) (TcpLayerTopStart.placesOf laws c) key cookieKey deviceMtu s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by

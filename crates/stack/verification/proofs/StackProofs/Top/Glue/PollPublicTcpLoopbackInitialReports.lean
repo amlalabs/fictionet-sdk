@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSetup
+import TcpLayer.Effect.Ring.Reset
 import TcpLayer.Lemmas.Handshake.Conn.Specs.OpenPassiveSpec
 import TcpLayer.Top.Calls.NewHost
 import TcpLayer.Top.DeviceMtu.Write
@@ -20,7 +21,7 @@ private theorem first_row_cleared {config : memory.Config}
       (alloc.vec.Vec Owed)}
     {key : Array U8 32#usize} {tcp host : AppVecTcpHost} (created : Tcp.new vecTcpMemory config arenas key = ok (some tcp))
     (mtu : Tcp.set_device_mtu vecTcpMemory tcp 1500#u32 = ok host) {row : LoopbackTcpRow}
-    (first : host.rows.slice.val[0]? = some row) : ∃ was, TcpTop.RowCleared was row := by
+    (first : host.rows.slice.val[0]? = some row) : ∃ was, TcpTop.RowCleared vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst was row := by
   obtain rfl := TcpDeviceMtu.tcp_set_device_mtu_eq.mp mtu
   obtain ⟨was, -, cleared⟩ := (TcpTop.new_is vecTcpStorageLaws.rows created).rows 0#usize row
     ((SameVec.vec_row _ _).trans (congrArg ok first))
@@ -30,7 +31,7 @@ theorem BareIpLoopbackTcpPairFixture.closed_row
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey) :
-    ∃ was, TcpTop.RowCleared was f.closedRow :=
+    ∃ was, TcpTop.RowCleared vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst was f.closedRow :=
   have ⟨_, created⟩ := f.tcpNew
   first_row_cleared created f.tcpMtu (by rw [f.tcpRowsEq]; rfl)
 
@@ -45,7 +46,7 @@ theorem BareIpLoopbackTcpThreeFixture.closed_row
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
     {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey) :
-    ∃ was, TcpTop.RowCleared was f.closedRow :=
+    ∃ was, TcpTop.RowCleared vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst was f.closedRow :=
   have ⟨_, created⟩ := f.tcpNew
   first_row_cleared created f.tcpMtu (by rw [f.tcpRowsEq]; rfl)
 
@@ -71,7 +72,8 @@ theorem loopback_native_closed_passive_open_reports
   rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok] at run
   obtain ⟨mask, refresh, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec _ _ _ _
     (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
-  rw [refresh, Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at run
+  rw [refresh, Std.bind_ok, TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok,
+    TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at run
   exact (congrArg (fun x => x.2.reports) (Result.ok_injective run)).symm
 
 #print axioms loopback_native_closed_passive_open_reports

@@ -179,6 +179,12 @@ theorem open_data_state_ne {st : conn.State} (h : IsOpenDataState st) :
     st ≠ .Closed ∧ st ≠ .TimeWait ∧ st ≠ .Listen ∧ st ≠ .SynReceived ∧ st ≠ .SynSent := by
   cases st <;> simp [IsOpenDataState] at h ⊢
 
+theorem open_data_held {row : conn.Conn Bf Rn} (open_ : IsOpenDataState row.state) : ¬ LetGo row :=
+  have ⟨over, waits, _⟩ := open_data_state_ne open_
+  LetGo.not_of_live waits over
+
+macro_rules | `(tactic| not_let_go) => `(tactic| exact open_data_held ‹IsOpenDataState _›)
+
 /-- Every open data state has a four-tuple. -/
 theorem open_data_has_four_tuple {st : conn.State} (h : IsOpenDataState st) :
     HasFourTuple st := by
@@ -503,7 +509,7 @@ theorem open_data_ack_facts
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (step, c2)) :
     OpenDataAckGoFacts c c2 ack step := by
   have bounds := wf.connected
-  let ring := wf.send_ring
+  let ring := wf.send_wf
   let board := wf.sack_board
   obtain ⟨iss, issUna, unaNext, nextMax, maxLimit, span, _, _, shift, _, _, _, recvEdge,
     _, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ :=

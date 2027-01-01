@@ -159,7 +159,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
         ok (arrive.Reply.None, c'))
     -- the slice
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed (ownConfig cfgOf (slotRecordId at_ c)) secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
@@ -196,7 +196,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     (h_live_no_reset : c'.state ≠ .Closed → c'.reset = conn.Reset.None)
     (h_live_no_close_report : c'.state ≠ .Closed →
     c'.reports.close = conn.CloseReport.None)
-    (h_rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
+    (h_rx_shift_eq : tcpShiftFor c'.recv_buffer.size.val =
       tcpShiftFor (config.places (slotRecordId at_ c')).receive_bytes.val)
     (h_retrans_limits_wf : c'.retrans.r2_syn_ms = conn.r2SynMs ∧ c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
     (h_ts_offset_sync : TsOffsetSync key c')
@@ -235,15 +235,15 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     (h_slot_wf : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
       RingWf (bufLaw laws) c'.recv_buffer ∧
       RingWf (bufLaw laws) c'.send_buffer ∧
-      ((bufLaw laws).view c'.recv_buffer.storage).length = (config.places (slotRecordId at_ c')).receive_bytes.val ∧
-      ((bufLaw laws).view c'.send_buffer.storage).length = (config.places (slotRecordId at_ c')).send_bytes.val ∧
+      c'.recv_buffer.size.val = (config.places (slotRecordId at_ c')).receive_bytes.val ∧
+      c'.send_buffer.size.val = (config.places (slotRecordId at_ c')).send_bytes.val ∧
       ((runsLaw laws).view c'.early.rows).length = (config.places (slotRecordId at_ c')).early_runs.val ∧
       ((runsLaw laws).view c'.sacked.rows).length = (config.places (slotRecordId at_ c')).runs.val ∧
       TcpLayerSackInv.SackBoardInv (runsLaw laws) c' ∧
       TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
         (min c'.recv.edge.val
           (c'.recv.next.val +
-            (((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val))) ∧
+            (c'.recv_buffer.size.val - c'.recv_buffer.len.val))) ∧
       c'.ack_delay_ms.val ≤ 200 ∧
       c'.challenge.count.val ≤ c'.settings.challenge_limit.val ∧
       (c'.state = .Closed →
@@ -279,7 +279,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
           (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send_buffer.len.val) ∧
           (at'.val < c'.send.una.val → c'.send_buffer.len.val = 0)) ∧
         c'.recv.edge.val - c'.recv.next.val ≤
-          ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
+          c'.recv_buffer.size.val - c'.recv_buffer.len.val ∧
         RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
           c'.generation.val > 0))
     (h_owed_conn_replies : TcpProtoSpec.owedReplies inc'.agreed inc'.proto ≠ [] →
@@ -310,11 +310,13 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     (h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true)
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) →
-    c'.reports.pending = true ∧ s'.reports_owed = true) :
-    ProcRowOk mem laws (config.places (slotRecordId at_ c')) key cookieKey deviceMtu s' l' at_ c' inc' := by
+    c'.reports.pending = true ∧ s'.reports_owed = true)
+    (sameName : slotRecordId at_ c' = slotRecordId at_ c) :
+    ProcRowOk mem laws (config.places (slotRecordId at_ c')) (TcpLayerTopStart.placesOf laws c) key cookieKey deviceMtu s' l' at_ c' inc' := by
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
+  have notGone : ¬ LetGo c := by rcases hest with h | h | h <;> exact LetGo.not_of_state h
   have hle := (hwf.connected hft).next_le_edge
   have hedge := (hwf.connected hft).edge_lt_limit
   have o_rlo := (hwf.connected hft).rto_min
@@ -333,7 +335,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨t1, t3, t4⟩ := h_timers
   have hts := go_slice_ts_sync (bufLaw laws) (runsLaw laws) (l' := l') (nm' := slotRecordId at_ c')
     (bts := bts)
-    env hmatch0 hwf.recv_ring hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack
+    env hmatch0 hwf.recv_wf hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack
     hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes (ce && ecnOn c)
     (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
           (keptPeerFin c').toList) samp m
@@ -342,13 +344,13 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     hfin hverd hce_back hbytes hdata samp hsamp m
   obtain ⟨-, -, k_una, k_next, k_now, h'st, h'tw, h'twf, h'wake, hsend, k_iss, k_max, k_buf, k_fin, k_rtt,
     k_ro, -, k_rt, k_us, k_ps, k_os, k_idle, k_kam, k_utm, k_off, k_on, _⟩ :=
-    go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+    go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf
       hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin
       hgeometry hfin hverd hnoadv hbytes o_kam o_utm o_iff o_os
   obtain ⟨-, -, -, -, tailSend, tailNow, tailState, -, -, tailRetrans, tailSince, -, -, -, -, -, -,
     view, -, -, -, -, -, -, -, tailAnswered⟩ :=
     TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws)
-      env hmatch0 hwf.recv_ring hwf.early_runs hroom hle (by have := hedge; omega)
+      env hmatch0 hwf.recv_wf hwf.early_runs hroom hle (by have := hedge; omega)
       hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
   obtain ⟨⟨owner, _⟩, releaseHistory⟩ := TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack
     env hmatch0 hft hgo view (l' := l') (nm' := slotRecordId at_ c')
@@ -485,7 +487,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
       (fun t p => TcpLayerTopTimersTickRtoRmiQuiet.earliestOutstanding_cw true t p _) _ _ hws
   have h_hold_clock : EcnHoldClock c' s'.clock :=
     ack_hold_source_at_host
-      (TcpLayerTopDataGeneralGoHost.go_slice_hold_source (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs
+      (TcpLayerTopDataGeneralGoHost.go_slice_hold_source (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf hwf.early_runs
         hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes)
       priorHold hft (by rcases hest with e | e | e <;> rw [e] <;> exact conn.State.noConfusion)
       o_rhi h_rto_range.2 (hRows.connected hslot hft).rto_min h_rto_range.1 hclk hnow' k_now
@@ -568,6 +570,9 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
   have h_settings := slotRead.2.2.1
   subst hinc' hl'
   exact {
+    places :=
+      let ⟨w1, w2, w3, w4, w5, w6, _⟩ := h_slot_wf hmatch'
+      (placesOf_of_rings w1 w2 w3 w4 w5 w6).trans (by rw [sameName]; exact (hwf.stored.held notGone).symm)
     cold_mask_sound := h_cold_mask_sound
     live_no_reset := h_live_no_reset
     live_no_close_report := h_live_no_close_report
@@ -592,13 +597,13 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     send_max_le_buf := fun _ => h_send_max_le_buf
     slot_wf := by
       obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w14, w15, w16⟩ := h_slot_wf hmatch'
-      refine ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, by rw [k_kam]; exact o_kam,
+      refine ⟨w1.sized, w2.sized, w3, w4, .of_rings w1 w2 w3 w4 w5 w6, w7, w8, w9, w10, by rw [k_kam]; exact o_kam,
         by rw [k_utm]; exact o_utm,
         by rw [h_settings]; exact hwf.keep_alive_intvl_ms_ok,
         by rw [h_settings]; exact hwf.keep_alive_probes_ok,
         by rw [k_idle, k_kam, k_utm]; exact o_iff, w14, w15,
         fun hft' => ?_,
-        TcpLayerTopDataGeneralClassify.go_slice_flight env hest hwf.recv_ring hwf.early_runs hle
+        TcpLayerTopDataGeneralClassify.go_slice_flight env hest hwf.recv_wf hwf.early_runs hle
           (Nat.lt_of_lt_of_le (hwf.connected hft).edge_lt_limit (Nat.sub_le _ _)) hbytes hrun,
         TcpLayerOuter.open_general_initial_none hwf.initial_none hrun k_iss k_max,
         .of_four (h'st ▸ hft),

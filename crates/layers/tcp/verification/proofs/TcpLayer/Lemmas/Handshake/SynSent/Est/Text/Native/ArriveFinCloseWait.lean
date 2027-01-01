@@ -77,7 +77,7 @@ theorem take_text_at_next_empty (lwB : PoolProofs.Lawful bR bM)
     (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (hearly : c.early.len = 0#usize) (hwf : RingWf lwB c.recv_buffer)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (htext : 0 < seg.text.val) (hfit : seg.at.val + seg.text.val ≤ bytes.length) :
     ∃ (whole : Bool) (c' : conn.Conn B E),
@@ -93,7 +93,7 @@ theorem take_text_at_next_empty (lwB : PoolProofs.Lawful bR bM)
       c'.recv_buffer.len.val =
         c.recv_buffer.len.val + min seg.text.val (c.recv.edge.val - c.recv.next.val) ∧
       RingWf lwB c'.recv_buffer ∧
-      (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+      c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
       (∀ k, k < c.recv_buffer.len.val →
         ringByteAt lwB c'.recv_buffer k = ringByteAt lwB c.recv_buffer k) ∧
       (∀ j, j < min seg.text.val (c.recv.edge.val - c.recv.next.val) →
@@ -121,13 +121,13 @@ theorem take_text_at_next_empty (lwB : PoolProofs.Lawful bR bM)
   obtain ⟨off, hoff, hoffv, -⟩ :=
     ok_of_spec (UScalar.sub_spec (x := seg.text) (y := skip) (by omega))
   obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists (UScalar.cast .U64 off) win
-  obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lwB c hwf
+  obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM c hwf.sized
   obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i2 rm
   have hoff64 : (UScalar.cast .U64 off).val = off.val := TcpLayerArrive.cast_usize_u64 off
   set k := min seg.text.val (c.recv.edge.val - c.recv.next.val) with hk_def
   have hi4_eq : i4.val = k := by
     rw [hi4v, hi2v, hoff64, hoffv, hwinv, hrmv, hskipv]; omega
-  have hi4_us : i4.val ≤ Usize.max := by have := hwf.1; omega
+  have hi4_us : i4.val ≤ Usize.max := by have := hwf.sized.1; omega
   set cnt := UScalar.cast .Usize i4 with hcnt_def
   have hcntv : cnt.val = k := by
     rw [TcpLayerTopDataArriveText.cast_u64_usize i4 hi4_us, hi4_eq]
@@ -212,7 +212,7 @@ theorem arrive_text_synAck_plain (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
     (hfin : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = false)
     (hwf : RingWf lwB c.recv_buffer)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hfit : sg.at.val + sg.text.val ≤ bytes.length)
     (h : arrive.Conn.arrive_text bR bM eR eM c sg bytes = ok c') :
@@ -227,7 +227,7 @@ theorem arrive_text_synAck_plain (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
     c'.recv_buffer.len.val =
       c.recv_buffer.len.val + min sg.text.val (c.recv.edge.val - c.recv.next.val) ∧
     RingWf lwB c'.recv_buffer ∧
-    (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+    c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
     (∀ k, k < c.recv_buffer.len.val →
       ringByteAt lwB c'.recv_buffer k = ringByteAt lwB c.recv_buffer k) ∧
     (∀ j, j < min sg.text.val (c.recv.edge.val - c.recv.next.val) →
@@ -330,15 +330,15 @@ theorem window_offered_fresh (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
     (hwf : RingWf lwB c.recv_buffer) (hlen0 : c.recv_buffer.len = 0#usize)
     (hedge : c.recv.edge = c.recv.next) (hnext : c.recv.next.val < 2 ^ 34) :
     ∃ w : U64, conn.Conn.window_offered bR bM eR eM c = ok w ∧
-      w.val = (lwB.view c.recv_buffer.storage).length := by
+      w.val = c.recv_buffer.size.val := by
   have hlen0v : c.recv_buffer.len.val = 0 := by rw [hlen0]; rfl
   rewrite [conn.Conn.window_offered_eq]
   obtain ⟨kept, hkept, hkeptv⟩ := receive_window_spec bR bM eR eM c
   change kept.val = c.recv.edge.val - c.recv.next.val at hkeptv
-  obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lwB c hwf
+  obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM c hwf.sized
   rw [hkept, bind_ok, hrm, bind_ok]
   have hkept0 : kept.val = 0 := by rw [hkeptv, hedge]; omega
-  by_cases hcap0 : (lwB.view c.recv_buffer.storage).length = 0
+  by_cases hcap0 : c.recv_buffer.size.val = 0
   · have heq : rm = kept := UScalar.eq_of_val_eq (by omega)
     simp only [heq, ↓reduceIte]
     exact ⟨kept, rfl, by omega⟩
@@ -346,15 +346,15 @@ theorem window_offered_fresh (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
     have := congrArg UScalar.val e
     omega
   simp only [hne, ↓reduceIte]
-  obtain ⟨st, hst, hstv⟩ := update_step_spec eR eM lwB c
+  obtain ⟨st, hst, hstv⟩ := update_step_spec eR eM c
   rw [hst, bind_ok]
-  have hstle : st.val ≤ (lwB.view c.recv_buffer.storage).length := by
+  have hstle : st.val ≤ c.recv_buffer.size.val := by
     rw [hstv]
-    have : (lwB.view c.recv_buffer.storage).length ⌈/⌉ 2 ≤ (lwB.view c.recv_buffer.storage).length := by
+    have : c.recv_buffer.size.val ⌈/⌉ 2 ≤ c.recv_buffer.size.val := by
       rw [Nat.ceilDiv_eq_add_pred_div]; omega
     omega
-  have hcap64 : (lwB.view c.recv_buffer.storage).length ≤ U64.max := by
-    have := hwf.1
+  have hcap64 : c.recv_buffer.size.val ≤ U64.max := by
+    have := hwf.sized.1
     have := usize_max_le_u64_max
     omega
   obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
@@ -389,7 +389,7 @@ theorem offer_window_fresh (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
       arrive.Conn.offer_window bR bM eR eM c =
         ok { c with incarnation.recv := { c.recv with edge := edge' } } ∧
       edge'.val = c.recv.next.val +
-        min ((lwB.view c.recv_buffer.storage).length / 2 ^ c.agreed.receive_shift.val) 65535 *
+        min (c.recv_buffer.size.val / 2 ^ c.agreed.receive_shift.val) 65535 *
           2 ^ c.agreed.receive_shift.val := by
   obtain ⟨w, hw, hwv⟩ := window_offered_fresh lwB c hwf hlen0 hedge hnext
   have hsh_lt : c.agreed.receive_shift.val < UScalarTy.U64.numBits := by
@@ -401,7 +401,7 @@ theorem offer_window_fresh (lwB : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
     (UScalar.ShiftLeft_spec fld c.agreed.receive_shift (UScalar.size .U64) hsh_lt rfl)
   have hpow : 2 ^ c.agreed.receive_shift.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by omega) hsh
   have hf1 : fld.val ≤ 65535 := by have : (65535#u64 : U64).val = 65535 := rfl; omega
-  have hwshv' : wsh.val = (lwB.view c.recv_buffer.storage).length / 2 ^ c.agreed.receive_shift.val := by
+  have hwshv' : wsh.val = c.recv_buffer.size.val / 2 ^ c.agreed.receive_shift.val := by
     rw [hwshv, Nat.shiftRight_eq_div_pow, hwv]
   have hfsh_val : fsh.val = fld.val * 2 ^ c.agreed.receive_shift.val := by
     rw [hfshv, Nat.shiftLeft_eq]
@@ -482,7 +482,7 @@ theorem arrive_text_synAck_finPast (lwB : PoolProofs.Lawful bR bM) {c c' : conn.
     (hfin : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true)
     (hwf : RingWf lwB c.recv_buffer)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hout : c.recv.edge.val - c.recv.next.val ≤ sg.text.val)
     (hfit : sg.at.val + sg.text.val ≤ bytes.length)
@@ -499,7 +499,7 @@ theorem arrive_text_synAck_finPast (lwB : PoolProofs.Lawful bR bM) {c c' : conn.
     c'.recv_buffer.len.val =
       c.recv_buffer.len.val + min sg.text.val (c.recv.edge.val - c.recv.next.val) ∧
     RingWf lwB c'.recv_buffer ∧
-    (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+    c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
     (∀ k, k < c.recv_buffer.len.val →
       ringByteAt lwB c'.recv_buffer k = ringByteAt lwB c.recv_buffer k) ∧
     (∀ j, j < min sg.text.val (c.recv.edge.val - c.recv.next.val) →

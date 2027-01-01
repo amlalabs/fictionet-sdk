@@ -139,10 +139,10 @@ public import FictionetLayerTcp.Groups.conn_Conn_receive_window
 public import FictionetLayerTcp.Groups.conn_MSL_MS
 public import FictionetLayerTcp.Groups.arrive_Conn_arrive_fin
 public import FictionetLayerTcp.Groups.arrive_Conn_hold_fin_loop
+public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.ring_Ring_extend
 public import FictionetLayerTcp.Groups.ring_wrap
 public import FictionetLayerTcp.Groups.ring_Ring_write
-public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_Conn_room
 public import FictionetLayerTcp.Groups.seq_arm
 public import FictionetLayerTcp.Groups.conn_Conn_set_ack
@@ -516,6 +516,8 @@ public import FictionetLayerTcp.Groups.flight_Flight_new
 public import FictionetLayerTcp.Groups.conn_Conn_with_flight_arena
 public import FictionetLayerTcp.Groups.conn_Conn_closed
 public import FictionetLayerTcp.Groups.conn_Conn_closed_with_flight
+public import FictionetLayerTcp.Groups.conn_Conn_rests
+public import FictionetLayerTcp.Groups.ring_Ring_reset
 public import FictionetLayerTcp.Groups.memory_RowMemory
 public import FictionetLayerTcp.Groups.conn_Conn_reset_closed_in_place
 public import FictionetLayerTcp.Groups.conn_Conn_takes_ts_offset
@@ -875,6 +877,7 @@ public import FictionetLayerTcp.Groups.Tcp_memory_mut
 public import FictionetLayerTcp.Groups.Tcp_prepared_is_row
 public import FictionetLayerTcp.Groups.Tcp_idle_wake_loop
 public import FictionetLayerTcp.Groups.Tcp_settle
+public import FictionetLayerTcp.Groups.Tcp_rests
 public import FictionetLayerTcp.Groups.Tcp_refit
 public import FictionetLayerTcp.Groups.Tcp_move_sent
 public import FictionetLayerTcp.Groups.Tcp_grow_sent

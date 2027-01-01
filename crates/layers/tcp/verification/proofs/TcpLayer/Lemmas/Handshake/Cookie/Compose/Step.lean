@@ -290,7 +290,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
       awaitsAt nm (toHostLog (seatCalls L nm p r rm s sm)) :=
     TcpLayerTopCloseArriveClosingGoClasses.awaitsAt_proc_advRest_any nm nm _ p y ym y.t none optUrg
       (some cv) false [] (fun _ h0 => nomatch h0)
-  have hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu final
+  have hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu final
       (L ++ evs) at_ c' (openInc inc p a r rm s sm y ym es) :=
     TcpLayerCookieFinal.seated_final_procRowOk run op rfl localPort htr bits hfit hrun hdata rfl rfl rfl
       rfl rfl rfl rfl (cookieEs_ackObs y.t optUrg cv)

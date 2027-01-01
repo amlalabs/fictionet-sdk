@@ -416,7 +416,7 @@ theorem arrive_open_syn_received_returns_of_accept_ack
     (ordered : c.incarnation.recv.next.val ≤ c.incarnation.recv.edge.val)
     (ring : TcpLayerTopInv.RingWf lwB c.recv_buffer)
     (early : TcpLayerSackInv.RunsInv lwE c.early c.incarnation.recv.next.val
-      (c.incarnation.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)))
+      (c.incarnation.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)))
     (fit : seg.at.val + seg.text.val ≤ bytes.length) (text : seg.text.val ≤ 65535)
     (accept :
       ∀ (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)

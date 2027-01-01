@@ -151,7 +151,7 @@ theorem arrive_synSent_synAck_past
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckPastGuard mem ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row
-        decoded bytes (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))
+        decoded bytes (min row.recv_buffer.size.val 65535))
     (facts : (SynSentFactsOk cookieKey deviceMtu)) (react : (SynAckReactOk cookieKey deviceMtu)) (synw : (SynWindowOk cookieKey deviceMtu))
     (procRow : (SynAckTextProcRowOk cookieKey deviceMtu)) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
@@ -338,7 +338,7 @@ theorem arrive_synSent_synAck_past
     · show ack.val ≤ row.send.max.val
       omega
   -- The native run.
-  have hwf := (rows.slot_wf at_ row slot).recv_ring
+  have hwf := (rows.slot_wf at_ row slot).recv_wf (LetGo.not_of_state state)
   have recordsB := carry
   obtain ⟨fx, sackCong⟩ := facts baseRel reads rows recordsB slot state sent list matched
   have rowR : TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) row inc :=
@@ -398,7 +398,7 @@ theorem arrive_synSent_synAck_past
     TcpLayerTopHandshakeSynSentEstFields.synSentSnd_of_match matchedC state sent maxBound una
   -- The native row.
   have hshiftC : row.agreed.receive_shift.val =
-      tcpShiftFor ((bufLaw laws).view c.recv_buffer.storage).length :=
+      tcpShiftFor c.recv_buffer.size.val :=
     shiftWanted.trans (rows.rx_shift_eq at_ row slot).symm
   obtain ⟨-, offered, irs, nxt, edge, ours, smss, cgN, rttN, kact, hf, o_recv, o_early, o_rbuf,
       hirsv, hnxtv, lower, hedgeB, hA, hrtA, hnextA, hlenA, hbytesA, hun1, hackt, haoA, hkf,
@@ -407,7 +407,7 @@ theorem arrive_synSent_synAck_past
       (c := c) state maxBound early0 rbuf0 rfin0 fx.early_far hwf rttValid rttBounded ackSet lifted
       good echoOk accepts noRst synSet roomAll shiftBound hshiftC hfit arrival urgClear finOk
       (htextPos.imp id fun ⟨finSet, win0⟩ => ⟨finSet, by
-        show ((bufLaw laws).view row.recv_buffer.storage).length = 0
+        show row.recv_buffer.size.val = 0
         omega⟩)
       htext65 fx.ack_far fx.unacked_zero
   have hcongA : after.incarnation.congestion = offered.incarnation.congestion := by rw [hA]
@@ -672,10 +672,10 @@ theorem arrive_synSent_synAck_past
     TcpLayerTopDataGeneralGo.segRel_of_take decode segment received optionsRep
   have hposOff : receivePositions a' inc.proto x =
       TcpLayerTopHandshakeSynSentEstTextRecv.synTextPositions x.seg.header.seq
-        (min sg.text.val (min ((bufLaw laws).view c.recv_buffer.storage).length 65535)) ∧
+        (min sg.text.val (min c.recv_buffer.size.val 65535)) ∧
       (x.seg.header.flags.fin &&
         (TcpLayerTopHandshakeSynSentEstTextRecv.synTextPositions x.seg.header.seq
-          (min sg.text.val (min ((bufLaw laws).view c.recv_buffer.storage).length 65535))).contains
+          (min sg.text.val (min c.recv_buffer.size.val 65535))).contains
           (x.seg.header.seq + UInt32.ofNat (x.seg.segLen - 1))) = false := by
     by_cases finClear : ((sg.flags &&& arrive.FIN) != 0#u8) = false
     · have specFinOff : spec.header.flags.fin = false := wireFin.trans finClear
@@ -687,7 +687,7 @@ theorem arrive_synSent_synAck_past
         · exact absurd hb finClear
         · rfl
       have specFinOn : spec.header.flags.fin = true := wireFin.trans finSet
-      have hout : min ((bufLaw laws).view c.recv_buffer.storage).length 65535 ≤ sg.text.val := by
+      have hout : min c.recv_buffer.size.val 65535 ≤ sg.text.val := by
         rcases finOk with h | h
         · exact absurd h finClear
         · exact h
@@ -696,8 +696,8 @@ theorem arrive_synSent_synAck_past
           (if spec.header.flags.fin then 1 else 0) = _
         rw [← textLen, specSynOn, specFinOn]
         rfl
-      have hmin : min sg.text.val (min ((bufLaw laws).view c.recv_buffer.storage).length 65535) =
-          min (sg.text.val + 1) (min ((bufLaw laws).view c.recv_buffer.storage).length 65535) := by
+      have hmin : min sg.text.val (min c.recv_buffer.size.val 65535) =
+          min (sg.text.val + 1) (min c.recv_buffer.size.val 65535) := by
         omega
       refine ⟨?_, ?_⟩
       · rw [hmin, TcpLayerTopHandshakeSynSentEstTextRecv.receivePositions_synSeg (n := sg.text.val + 1)

@@ -140,7 +140,7 @@ theorem go_slice_match_fields
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hrfin : c.recv.fin = false)
-    (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TailGeometry (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce')
@@ -290,7 +290,7 @@ theorem go_slice_match_fields
   have hedge := (hwf.connected hft).edge_lt_limit
   have hroom := (hwf.connected hft).window_storage
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ackTail, _, _, storageFrame, _⟩ :=
-    TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+    TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf
       hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
       hkf1 hrfin hgeometry hfin hverd hbytes
   have paced := TcpLayerGoPaced.paced_fields (bufLaw laws) (runsLaw laws) (x := x) env
@@ -410,9 +410,7 @@ theorem go_slice_match_fields
     exact t_rcv
   by_cases hb : f = .recv_buf_bytes
   · subst f
-    change HasFourTuple c'.state → c'.state ≠ .SynSent →
-      RecvBufAt (bufLaw laws) c' inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length
-    intro _ _
+    refine fun _ _ => RecvBufAt.clause (lwB := bufLaw laws) ?_
     rw [hproto, hagreed, hdelivered, hx]
     exact t_buf
   by_cases hy : f = .recv_early_bytes
@@ -652,7 +650,7 @@ theorem go_slice_match_fields
     obtain ⟨rs', h1, h2, -⟩ := hrcv
     rw [hproto, hagreed, ← List.append_nil (inc.proto ++ [TcpProtoSpec.Event.received x])]
     exact TcpLayerTopDataGeneralGoSameAckFields.go_slice_unacked_rx_le (bufLaw laws) (runsLaw laws)
-      env hmatch0 hwf.recv_ring hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack
+      env hmatch0 hwf.recv_wf hwf.early_runs hroom hle (by have := hedge; omega) hseg hrst hsyn hack
       hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes0 (fun _ h => by cases h)
       ⟨rs', by rw [List.append_nil]; exact h1, h2⟩ (fun h => absurd (t_st ▸ h) hnss)
   by_cases hsato : f = .syn_ack_ts_offer
@@ -815,7 +813,7 @@ theorem go_slice_match_fields
     obtain ⟨rs1, hrs1, -, -, hkept, -, hsa, -⟩ := hmatch0.rcv_sync hft hnss
     exact TcpLayerTopDataGeneralGoEarlyLast.earlyLastNewest_of_text (bufLaw laws) (runsLaw laws)
       htext krecv kbuf kearly kfin (kmove.takesText hest) hrfin (by rw [hx]; exact hseg) hno_syn
-      hwf.recv_ring hwf.early_runs (hwf.connected hft).window_storage env.next_lo
+      hwf.recv_wf hwf.early_runs (hwf.connected hft).window_storage env.next_lo
       (hwf.connected hft).next_le_edge (by have := (hwf.connected hft).edge_lt_limit; omega)
       env.wnd_le (by rw [hx]; rfl) (by rw [hx]; rfl) env.peer_syn hrs1 (hkept hrfin) hsa
       (by rw [hproto, List.append_nil]) hagreed (fun _ he => by simp at he)

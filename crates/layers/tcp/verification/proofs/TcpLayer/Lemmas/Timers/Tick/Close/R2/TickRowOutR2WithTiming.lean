@@ -310,7 +310,7 @@ theorem tick_row_r2_rel_with_timing_cs
       (by rw [hrowF]; exact hftw0)
       (by rw [hrowF]; exact ha.symm) (by rw [hrowF]) (by rw [hrowF])
       (by rw [hrowF]) (by rw [hrowF]))
-  obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_of_cs (notHandOff := by decide) (row := row) (row1 := row1)
+  obtain ⟨hrel, hat, hown, post⟩ := tick_close_rel_of_cs (notHandOff := by decide) (hplaces := by rw [hrowF, hIeq]; rfl) (row := row) (row1 := row1)
     (adv := true)
     (fresh := match row.retrans.r1_advised, row.settings.reports with
       | false, conn.ReportSwitch.On => true
@@ -342,7 +342,7 @@ theorem tick_row_r2_rel_with_timing_cs
         hcold
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq])
         (by rw [hrowF, hIeq]; exact hold.slot_wf.recv_ring)
-        (by rw [hrowF, hIeq]; exact ringWf_cleared hold.slot_wf.send_ring)
+        (by rw [hrowF, hIeq]; exact hold.slot_wf.send_ring.cleared)
         (by rw [hrowF]; exact runsInv_cleared _ _ _ _)
         (by rw [hrowF]; exact runsInv_cleared _ _ _ _)
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq])
@@ -353,7 +353,8 @@ theorem tick_row_r2_rel_with_timing_cs
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (hflight := by rw [hrowF, hIeq])
         (hfin_none := by rw [hrowF]) (hiss_kept := by rw [hrowF, hIeq])
         (hinitial := by rw [hrowF, hIeq]; exact hold.slot_wf.initial_none)
-        (hhandoff := by rw [hrowF]) (hempty := by rw [hrowF]))
+        (hhandoff := by rw [hrowF]) (hempty := by rw [hrowF]) (recv_size := by rw [hrowF, hIeq])
+        (send_size := by rw [hrowF, hIeq]) (orphaned := by rw [hrowF, hIeq]; exact id))
     (fun inc net hold hlast hrmi hnet htr0 htimes => by
       have hft4 := hold.slot_wf.connected
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hus, _, _, _, _, _, _,

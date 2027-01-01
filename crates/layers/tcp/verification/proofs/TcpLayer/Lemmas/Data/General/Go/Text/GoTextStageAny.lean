@@ -80,7 +80,7 @@ theorem go_text_stage_kept_fin_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : Po
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hrfin : c.recv.fin = false)
     (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8)
@@ -159,7 +159,7 @@ theorem go_text_stage_kept_fin_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : Po
       (by rw [TcpLayerTopCloseArriveFinTake.finFree_syn]; exact hsynF)
   have hfin0' : ((TcpLayerTopCloseArriveFinTake.finFree sg).flags &&& arrive.FIN) = 0#u8 :=
     and_zero_of_flag (TcpLayerArrive.has_fin _) (TcpLayerTopCloseArriveFinTake.finFree_fin sg)
-  have geomFree : TailGeometry lwB lwE c (TcpLayerTopCloseArriveFinTake.finFree sg) := by
+  have geomFree : TailGeometry lwE c (TcpLayerTopCloseArriveFinTake.finFree sg) := by
     rcases Nat.eq_zero_or_pos sg.text.val with h0 | h0
     · exact Or.inr (Or.inr (Or.inl ⟨hkept, fun h => by
         change 0 < sg.text.val at h; omega⟩))
@@ -244,7 +244,7 @@ theorem go_text_stage_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hrfin : c.recv.fin = false)
     (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8)
@@ -254,7 +254,7 @@ theorem go_text_stage_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
         (sg.text.val = 0 ∨ c.recv.next.val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val ∨
           TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ≤ c.recv.next.val)))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hgeometry : TailGeometry lwB lwE c sg)
+    (hgeometry : TailGeometry lwE c sg)
     (hc6 : arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6) :
     c6 = { c5 with
       incarnation.ack_owed := c6.ack_owed

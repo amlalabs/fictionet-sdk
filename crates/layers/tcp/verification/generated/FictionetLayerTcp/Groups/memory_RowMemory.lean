@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Runs_new
-public import FictionetLayerTcp.Groups.ring_Ring_new
 public import FictionetLayerTcp.Groups.flight_Flight_new
+public import FictionetLayerTcp.Groups.conn_Conn_rests
+public import FictionetLayerTcp.Groups.ring_Ring_reset
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,12 +44,31 @@ def conn.Conn.set_memory
   assemble.Run)) (self : conn.Conn B E) (memory : memory.RowMemory B E) :
   Result (conn.Conn B E)
   := do
-  let r ←
-    ring.Ring.new coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      memory.receive
-  let r1 ←
-    ring.Ring.new coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      memory.send
+  let b ←
+    conn.Conn.rests coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
+      {
+        self
+          with
+          send_buffer := { self.send_buffer with storage := memory.send },
+          recv_buffer := { self.recv_buffer with storage := memory.receive }
+      }
+  let (r, r1) ←
+    if b
+    then
+      ok ({ self.send_buffer with storage := memory.send },
+        { self.recv_buffer with storage := memory.receive })
+    else
+      do
+      let r2 ←
+        ring.Ring.reset coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst
+          { self.recv_buffer with storage := memory.receive }
+      let r3 ←
+        ring.Ring.reset coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst
+          { self.send_buffer with storage := memory.send }
+      ok (r3, r2)
   let r2 ←
     assemble.Runs.new coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst memory.early
@@ -62,8 +82,8 @@ def conn.Conn.set_memory
         with
         sacked := r3,
         flight := f,
-        send_buffer := r1,
-        recv_buffer := r,
+        send_buffer := r,
+        recv_buffer := r1,
         early := r2
     }
 

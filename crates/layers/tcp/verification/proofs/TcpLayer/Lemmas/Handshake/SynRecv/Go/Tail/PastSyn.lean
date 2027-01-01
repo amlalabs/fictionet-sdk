@@ -114,9 +114,9 @@ theorem past_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hnot : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
@@ -198,7 +198,7 @@ theorem past_tail_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have hbytes : (textSeg sg).at.val + (textSeg sg).text.val ≤ bytes.length := by
     rw [textSeg_at, textSeg_text]; exact hbytes
   have hmin : min c.recv.edge.val
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
   rw [hmin] at hruns
   have hsyn0 : ((textSeg sg).flags &&& arrive.SYN) = 0#u8 :=
@@ -276,9 +276,9 @@ theorem past_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hnot : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
@@ -339,9 +339,9 @@ theorem past_tail_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hnot : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
@@ -410,7 +410,7 @@ theorem past_tail_fin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
   have hcms5 : ColdMaskSound c5 := h5sound hcms2
   have hfl : s.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hmin : min c.recv.edge.val
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
   rw [hmin] at hruns
   have keptIff : TcpLayerArrive.KeptFin c5 ↔ TcpLayerArrive.KeptFin c := by
@@ -449,9 +449,9 @@ theorem past_tail_frame (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hnot : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}

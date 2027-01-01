@@ -178,7 +178,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   have timedSlot := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_now_bump
     (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot) hle0
   have wf0 := timedSlot
-  let sendRing := wf0.send_ring
+  have sendRing := wf0.send_wf (LetGo.not_of_state (show row.state = _ from hsr))
   let board := wf0.sack_board
   have hConnected := wf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rttConfig, rtt, _, _, _, _, _, _, _,

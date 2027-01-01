@@ -102,7 +102,7 @@ theorem predicted_text (laws : TcpStorageLaws mem) {t after : Tcp M Bf Rn Rw Ow}
     obtain ⟨_, edge, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj edge
     obtain ⟨_, freeRun, run⟩ := Library.bind_ok_inv run
-    rw [conn.Conn.room_eq, TcpEffect.room_lawful (bufLaw laws)] at freeRun
+    rw [conn.Conn.room_eq, TcpEffect.room_eq] at freeRun
     obtain ⟨room, roomRun, wide⟩ := Library.bind_ok_inv freeRun
     cases Library.ok_inj wide
     obtain ⟨high, highRun, run⟩ := Library.bind_ok_inv run
@@ -121,12 +121,11 @@ theorem predicted_text (laws : TcpStorageLaws mem) {t after : Tcp M Bf Rn Rw Ow}
       rw [← textLen, ← TcpLayerArrive.cast_usize_u64 text, ← Library.u64_saturating_sub_val]
       exact fitsWindow
     replace fitsRoom : bytes.length - 20 ≤
-        ((bufLaw laws).view b.recv_buffer.storage).length - b.recv_buffer.len.val := by
+        b.recv_buffer.size.val - b.recv_buffer.len.val := by
       obtain ⟨x, there, size, -⟩ := ok_of_spec (UScalar.sub_spec
-        (x := Slice.len ((bufLaw laws).view b.recv_buffer.storage)) (y := b.recv_buffer.len)
-        (by rw [Slice.len_val]; exact recvRing.2.1))
+        (x := b.recv_buffer.size) (y := b.recv_buffer.len)
+        recvRing.sized.2.1)
       have same := Library.ok_inj (roomRun.symm.trans there)
-      rw [Slice.len_val] at size
       rw [← textLen, ← TcpLayerArrive.cast_usize_u64 text]
       refine le_trans (show (UScalar.cast .U64 text).val ≤ (UScalar.cast .U64 room).val from fitsRoom) ?_
       rw [TcpLayerArrive.cast_usize_u64, same, size]

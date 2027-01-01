@@ -12,21 +12,20 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-/-- The two capacities `row_fits` reads, and its answer from them. -/
+/-- The two storages `row_fits` reads, and its answer from their lengths. -/
 inductive RowFitsRun {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (row : conn.Conn B E) : Bool → Prop
+    (bR : core.convert.AsRef B (Slice U8)) (row : conn.Conn B E) : Bool → Prop
   | read {rx tx out}
-      (recv_read : ring.Ring.capacity bR bM row.recv_buffer = ok rx)
-      (send_read : ring.Ring.capacity bR bM row.send_buffer = ok tx)
-      (result : out = true ↔ rx ≤ maxHalf ∧ tx ≤ maxHalf) :
-      RowFitsRun bR bM row out
+      (recv_read : bR.as_ref row.recv_buffer.storage = ok rx)
+      (send_read : bR.as_ref row.send_buffer.storage = ok tx)
+      (result : out = true ↔ Slice.len rx ≤ maxHalf ∧ Slice.len tx ≤ maxHalf) :
+      RowFitsRun bR row out
 
 theorem row_fits_effect {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (row : conn.Conn B E) (out : Bool) :
-    memory.row_fits bR bM eR eM row = ok out ↔ RowFitsRun bR bM row out := by
+    memory.row_fits bR bM eR eM row = ok out ↔ RowFitsRun bR row out := by
   unfold memory.row_fits
   constructor
   · intro run

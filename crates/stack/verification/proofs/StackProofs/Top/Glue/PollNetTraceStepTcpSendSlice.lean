@@ -2,6 +2,7 @@ import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceSaw
 import StackProofs.Top.Glue.PollTcpTableRanSendSlice
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
+import TcpLayer.Top.Calls.IoAnswersCore
 import TcpLayer.Top.Join.Released
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
@@ -20,7 +21,7 @@ theorem PublicCall.tcpSendSlice_steps {p : PublicProfile} {before : p.State} {mo
     (before.withTcp next)).StepsSaw model := by
   rw [StackEffect.tcp_view_send_slice] at ran
   obtain ⟨calls, named, done⟩ := public_tcp_send_slice_calls (laws := p.storage.tcpLayer) (mtu := model.base.mtu)
-    (opens := fun _ => True) p.storage.tcpBuffers (fun _ _ place => ⟨(open_resolution_rows_ringWf reached.tcp.1 place).1,
+    (opens := fun _ => True) p.storage.tcpBuffers (fun _ _ place => ⟨fun owned => (TcpTop.row_wf_of_rel reached.tcp.1 place owned).1,
       reached.tcp.1.owned_of_send place⟩) ran
   exact .tcpRan rfl reached named done
 

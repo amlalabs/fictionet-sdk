@@ -31,7 +31,7 @@ theorem tcp_readable_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (nm : fictionet_interface_streams.tcp.TcpName)
     (hwf : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
-      RingWf (bufLaw laws) row.recv_buffer) :
+      TcpEffect.ownsName row nm.generation → RingWf (bufLaw laws) row.recv_buffer) :
     ∃ a b, stream.Tcp.readable mem s nm = ok (a, b) ∧
       (mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok none →
         a.val ++ b.val = []) ∧
@@ -60,7 +60,7 @@ theorem tcp_readable_spec
     by_cases owned : TcpEffect.ownsName row nm.generation
     · have hn : stream.Tcp.named mem s nm = ok (some row) :=
         (TcpEffect.named_effect mem s nm (some row)).mpr (.live (lookup := hrow) (current := owned))
-      obtain ⟨a, b, hfront, hab⟩ := ring_front_spec (bufLaw laws) row.recv_buffer (hwf row hrow)
+      obtain ⟨a, b, hfront, hab⟩ := ring_front_spec (bufLaw laws) row.recv_buffer (hwf row hrow owned)
       refine ⟨a, b, ?_, ?_, ?_⟩
       · apply (TcpEffect.readable_effect mem s nm (a, b)).mpr (.live (named := hn) (ready := ?_))
         rw [TcpEffect.ready_of_eq]

@@ -26,7 +26,7 @@ theorem GivesOf.rows (given : GivesOf mem laws c s l h) :
   exact ⟨cs, rows.1⟩
 
 theorem GivesOf.send_octets (given : GivesOf mem laws c s l h) {slot : Usize} {row : conn.Conn Bf Rn}
-    (present : SlotSome mem s slot row) : sendOctets mem c l (slotRecordId slot row) = sendSize laws row := by
+    (present : SlotSome mem s slot row) : sendOctets mem c l (slotRecordId slot row) = sendSize row := by
   obtain ⟨_, rows⟩ := given.rows
   exact (rows.slot_wf slot row present).send_storage.symm
 
@@ -37,8 +37,7 @@ theorem GivesOf.memory (given : GivesOf mem laws c s l h) (slot : Usize) :
       (given.2.vacant slot read)
   · have present := slotSome_of_read laws (counted_of_rel given.1) read
     obtain ⟨_, rows⟩ := given.rows
-    have same : placeMemory mem c l slot = _ :=
-      (rows.ungiven_places slot row present 0#u64 (.inl rfl)).trans (rows.slot_wf slot row present).places
+    have same : placeMemory mem c l slot = _ := rows.ungiven_places slot row present 0#u64 (.inl rfl)
     obtain ⟨_, run, has⟩ := TcpEffect.Tcp.has_memory_some read (TcpLayerTopStart.memoryHas_placesOf laws row)
     rw [run, Result.ok.injEq, has, same]
 

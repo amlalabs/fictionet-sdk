@@ -52,7 +52,7 @@ theorem arrive_hold_early_min_spec {B E : Type}
     (hlo : lo ≤ position.val)
     (hseg : at_.val + text.val ≤ bytes.length)
     (hhi_fit : min c.recv.edge.val
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) ≤ hi)
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) ≤ hi)
     (hhi_u64 : hi ≤ U64.max) :
     ∃ c', arrive.Conn.hold_early bR bM eR eM c at_ text bytes position = ok c' ∧
       c' = { c with
@@ -61,7 +61,7 @@ theorem arrive_hold_early_min_spec {B E : Type}
         incarnation.recv_cold := c'.recv_cold
         recv_buffer := c'.recv_buffer, early := c'.early } ∧
       RingWf lwB c'.recv_buffer ∧
-      (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+      c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
       c'.recv_buffer.start = c.recv_buffer.start ∧
       c'.recv_buffer.len = c.recv_buffer.len ∧
       ringBytes lwB c'.recv_buffer = ringBytes lwB c.recv_buffer ∧
@@ -86,7 +86,7 @@ theorem arrive_hold_early_min_spec {B E : Type}
   obtain ⟨offset, hoff, hoffv, -⟩ := ok_of_spec
     (UScalar.sub_spec (x := position) (y := c.recv.next) hpos_ge)
   obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM { c with incarnation.ack_owed := true }
-  obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lwB { c with incarnation.ack_owed := true } hwf_buf
+  obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM { c with incarnation.ack_owed := true } hwf_buf.sized
   obtain ⟨lim0, hlim0, hlim0v⟩ := TcpEffect.min64_exists win rm
   obtain ⟨fr, hfr, -⟩ := fin_room_spec bR bM eR eM { c with incarnation.ack_owed := true }
   obtain ⟨lim, hlim, hlimv'⟩ := TcpEffect.min64_exists lim0 fr
@@ -103,7 +103,7 @@ theorem arrive_hold_early_min_spec {B E : Type}
       (UScalar.sub_spec (x := lim) (y := offset) (by omega))
     obtain ⟨cnt, hcnt, hcntv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 text) i1
     have htext64 : (UScalar.cast .U64 text).val = text.val := cast_usize_u64 text
-    have hlim_le_rm : lim.val ≤ (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+    have hlim_le_rm : lim.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val := by
       exact le_trans hlimv (by rw [hrmv]; exact Nat.min_le_right _ _)
     have hlim_le_win : lim.val ≤ c.recv.edge.val - c.recv.next.val := by
       exact le_trans hlimv (by rw [hwinv]; exact Nat.min_le_left _ _)
@@ -114,7 +114,7 @@ theorem arrive_hold_early_min_spec {B E : Type}
     have hcnt_le_text : cnt.val ≤ text.val := by rw [hcntv, htext64]; exact Nat.min_le_left _ _
     have hcnt_us : cnt.val ≤ Usize.max := by have := text.hBounds; rw [Usize.max_def, hnb]; omega
     have hcnt_cast : (UScalar.cast .Usize cnt).val = cnt.val := cast_u64_usize cnt hcnt_us
-    have hoff_us : offset.val ≤ Usize.max := by have := hwf_buf.1; omega
+    have hoff_us : offset.val ≤ Usize.max := by have := hwf_buf.sized.1; omega
     have hoff_cast : (UScalar.cast .Usize offset).val = offset.val := cast_u64_usize offset hoff_us
     have hbytes_le : bytes.length ≤ Usize.max := by
       have := (Slice.len bytes).hBounds
@@ -183,7 +183,7 @@ theorem arrive_hold_early_min_spec {B E : Type}
           arrive_write_uncovered_spec lwB lwE { c with incarnation.ack_owed := true } position s lo hi
             hwf_buf hinv_early hpos_ge (by
               change (position.val - c.recv.next.val) + s.length ≤
-                (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val
+                c.recv_buffer.size.val - c.recv_buffer.len.val
               omega) (by omega)
         have hc1_early : c1.early = c.early := by rw [hc1eq]
         have hcm1 : c1.cold_mask = c.cold_mask := by rw [hc1eq]
@@ -239,7 +239,7 @@ theorem arrive_hold_early_spec {B E : Type}
     (hpos_ge : c.recv.next.val ≤ position.val)
     (hlo : lo ≤ position.val)
     (hseg : at_.val + text.val ≤ bytes.length)
-    (hhi_fit : c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) ≤ hi)
+    (hhi_fit : c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val) ≤ hi)
     (hhi_u64 : hi ≤ U64.max) :
     ∃ c', arrive.Conn.hold_early bR bM eR eM c at_ text bytes position = ok c' ∧
       c' = { c with
@@ -248,7 +248,7 @@ theorem arrive_hold_early_spec {B E : Type}
         incarnation.recv_cold := c'.recv_cold
         recv_buffer := c'.recv_buffer, early := c'.early } ∧
       RingWf lwB c'.recv_buffer ∧
-      (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+      c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
       c'.recv_buffer.start = c.recv_buffer.start ∧
       c'.recv_buffer.len = c.recv_buffer.len ∧
       ringBytes lwB c'.recv_buffer = ringBytes lwB c.recv_buffer ∧

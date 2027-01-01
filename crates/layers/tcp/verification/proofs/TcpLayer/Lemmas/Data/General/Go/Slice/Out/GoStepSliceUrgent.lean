@@ -603,7 +603,7 @@ theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
       RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto x ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
-      (ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
+      (ProcRowOk mem laws (config.places (slotRecordId at_ c)) (TcpLayerTopStart.placesOf laws c) key cookieKey deviceMtu s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
         ProcOut mem laws config key cookieKey deviceMtu s' cs l
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by

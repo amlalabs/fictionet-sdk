@@ -273,7 +273,7 @@ theorem call_status_refused {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hwf_s1 : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
-      RingWf (bufLaw laws) row.send_buffer := by
+      RingSized row.send_buffer := by
     intro row ho
     obtain ⟨_, _, hrows0, _, _⟩ := hRel.witness
     obtain ⟨n, hn, _⟩ := hrows0.count_ok

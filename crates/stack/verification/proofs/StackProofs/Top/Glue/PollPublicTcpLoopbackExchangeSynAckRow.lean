@@ -67,7 +67,7 @@ structure LoopbackClientEstabFields (row : LoopbackTcpRow)
   receiveMss : row.incarnation.agreed.receive_mss = 1460#u64
   ecn : row.incarnation.ecn = conn.EcnState.OFF
   urgentActive : row.incarnation.send_cold.urgent_active = false
-  recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
+  recvBufRing : LoopbackRing row.recv_buffer
   recvBufLen : row.recv_buffer.len = 0#usize
   recvBufOrigin : row.recv_buffer.start = 0#usize
   emptyFlight : ∀ iss una maxBound textBound,
@@ -83,7 +83,7 @@ structure LoopbackClientEstabFields (row : LoopbackTcpRow)
   recvBound : srvNext64.val < 2 ^ 61
   sendBufLen : row.send_buffer.len = 0#usize
   sendBufOrigin : row.send_buffer.start = 0#usize
-  sendBufStorage : row.send_buffer.storage = loopbackTcpBuf
+  sendBufRing : LoopbackRing row.send_buffer
   initialWndSent : row.incarnation.send_cold.iw_sent = 0#u64
   cwnd : row.incarnation.congestion.cwnd = 4380#u64
   rtoFloor : 1000 ≤ row.incarnation.rtt.rto.val
@@ -394,7 +394,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
     { preOffer with incarnation := { preOffer.incarnation with
       recv := { preOffer.incarnation.recv with edge := srvEdge64 } } }
   have hWin8192 : conn.Conn.window_offered bRef bMut eRef eMut preOffer = ok 8192#u64 :=
-    loopback_window_offered_8192_at_eq preOffer hC.recvBufStorage hC.recvBufLen rfl
+    loopback_window_offered_8192_at_eq preOffer hC.recvBufRing hC.recvBufLen rfl
       (by change srvNext64.val ≤ seq.CYCLE.val + 2 ^ 32 + 1
           have hB : srvIss32.val < 2 ^ 32 := srvIss32.hBounds; omega)
   have hShiftZero : preOffer.incarnation.agreed.receive_shift = 0#u8 := by
@@ -597,7 +597,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
     agreedEcn := hC.agreedEcn
     sendShift := by change TcpEffect.agreeSendShift decoded.options.window_scale = 0#u8; rw [hWs]; unfold TcpEffect.agreeSendShift; decide
     receiveShift := hShiftZero, sendMss := rfl, receiveMss := rfl,
-    ecn := hC.ecn, urgentActive := hC.urgentActive, recvBufStorage := hC.recvBufStorage,
+    ecn := hC.ecn, urgentActive := hC.urgentActive, recvBufRing := hC.recvBufRing,
     recvBufLen := hC.recvBufLen, sendBufLen := hC.sendBufLen,
     recvBufOrigin := hC.recvBufOrigin, emptyFlight := hC.emptyFlight, sackedLen := hC.sackedLen,
     coldSound := coldSound, congestionRecovery := reachedCongestion.2.2,
@@ -623,7 +623,7 @@ theorem loopback_conn_syn_ack_rx_and_mask (clientRow : LoopbackTcpRow) (tcpKey :
       change srvIss32.val < 2 ^ 32 at bound
       rw [seq.CYCLE_val] at hSrvIssVal
       omega
-    sendBufOrigin := hC.sendBufOrigin, sendBufStorage := hC.sendBufStorage,
+    sendBufOrigin := hC.sendBufOrigin, sendBufRing := hC.sendBufRing,
     initialWndSent := by
       change clientRow.incarnation.send_cold.iw_sent = _
       rw [hC.sendCold]

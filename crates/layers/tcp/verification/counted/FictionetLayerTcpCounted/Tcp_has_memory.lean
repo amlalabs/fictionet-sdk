@@ -3,7 +3,6 @@ module
 public import FictionetLayerTcp.Groups.Tcp_has_memory
 import all FictionetLayerTcp.Groups.Tcp_has_memory
 public import FictionetLayerTcpCounted.assemble_Runs_capacity
-public import FictionetLayerTcpCounted.ring_Ring_capacity
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,19 +30,19 @@ def Tcp.has_memory
   match o with
   | none => _root_.Counted.C.pure false
   | some row =>
+    let s ←
+      _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
+        row.recv_buffer.storage)
+    let b ← _root_.Counted.lift (core.slice.Slice.is_empty s)
+    let s1 ←
+      _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref
+        row.send_buffer.storage)
+    let b1 ← _root_.Counted.lift (core.slice.Slice.is_empty s1)
     let i ←
-      ring.Ring.capacity
-        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row.recv_buffer
-    let i1 ←
-      ring.Ring.capacity
-        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row.send_buffer
-    let i2 ←
       assemble.Runs.capacity
         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row.sacked
-    _root_.Counted.C.pure (((i > 0#usize) || (i1 > 0#usize)) || (i2 > 0#usize))
+    _root_.Counted.C.pure (((¬ b) || (¬ b1)) || (i > 0#usize))
 
 theorem Tcp.has_memory.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
@@ -52,7 +51,6 @@ theorem Tcp.has_memory.up
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   («at» : Std.Usize)  :
     Up (fictionet_layer_tcp.Tcp.has_memory memoryMemoryInst self «at») (Tcp.has_memory memoryMemoryInst self «at») := by
-  have := @fictionet_layer_tcp.Counted.ring.Ring.capacity.up
   have := @fictionet_layer_tcp.Counted.assemble.Runs.capacity.up
   unfold fictionet_layer_tcp.Tcp.has_memory Tcp.has_memory
   count_walk
@@ -64,7 +62,6 @@ theorem Tcp.has_memory.down
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   («at» : Std.Usize)  :
     Down (fictionet_layer_tcp.Tcp.has_memory memoryMemoryInst self «at») (Tcp.has_memory memoryMemoryInst self «at») := by
-  have := @fictionet_layer_tcp.Counted.ring.Ring.capacity.down
   have := @fictionet_layer_tcp.Counted.assemble.Runs.capacity.down
   unfold fictionet_layer_tcp.Tcp.has_memory Tcp.has_memory
   count_walk

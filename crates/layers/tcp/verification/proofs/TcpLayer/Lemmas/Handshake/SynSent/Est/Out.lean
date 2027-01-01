@@ -111,7 +111,7 @@ theorem synAck_procOut
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hreports : after.reports = row.reports)
     (hadvice : after.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
-    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckRest (slotRecordId at_ row) x.t rtt cg)
       at_ after (synAckInc inc a' x m rtt cg none))

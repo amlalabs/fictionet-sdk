@@ -39,15 +39,15 @@ theorem send_refused_unrecorded (now : U64) (nm : fictionet_interface_streams.tc
   have counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n :=
     rows.count_ok.imp fun _ => And.left
   obtain ⟨room, back, roomIs, rows₁, wrote, held, -⟩ :=
-    TcpLayerTopDataSendRoom.send_room_write_spec mem laws s nm data fun row read =>
-      (rows.slot_wf nm.row row (slotSome_of_row_some laws counted read)).send_ring
+    TcpLayerTopDataSendRoom.send_room_write_spec mem laws s nm data fun row read owned =>
+      (rows.slot_wf nm.row row (slotSome_of_row_some laws counted read)).send_wf
   obtain ⟨rel₁, inv₁, notBefore₁, due₁⟩ :=
     TcpLayerTopFrameSendHeld.tcpTopRel_of_rowsHeld held H.toRel reads rows notBefore due
   obtain ⟨now1, clock, value, later, -⟩ := TcpLayerStepClock.step_clock_spec mem { s with rows := rows₁ } now
   obtain ⟨ans, s2, sent, -, clk, gen, owed, start, len, key_, turn, rep, adv, mask, at_, ck, dev, cnt,
       other, none_, some_⟩ :=
     tcp_host_send_spec mem laws { s with rows := rows₁, clock := now1 } now1 nm (Slice.len data) urgent
-      fun row read => (inv₁.slot_wf nm.row row (TcpLayerTopCloseStale.slot_of_row rel₁ read)).send_ring
+      fun row read owned => (inv₁.slot_wf nm.row row (TcpLayerTopCloseStale.slot_of_row rel₁ read)).send_wf
   have host : Tcp.host_call mem { s with rows := rows₁ } now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s2) := by
     simp only [TcpEffect.Tcp.host_call_eq, clock, bind_ok, uncurry_apply_pair]
     exact sent
@@ -77,7 +77,7 @@ theorem send_refused_unrecorded (now : U64) (nm : fictionet_interface_streams.tc
           obtain ⟨res0, r0, ran0, -, -, -, -, refused, -⟩ := user_send_written_spec
             mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws)
             { r with now := if now1 > r.now then now1 else r.now } (Slice.len data) urgent
-            (inv₁.slot_wf nm.row r slot).send_ring
+            (inv₁.slot_wf nm.row r slot).send_wf
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran0.symm.trans ran)
           cases res0 with
           | Ok u => cases taken rfl

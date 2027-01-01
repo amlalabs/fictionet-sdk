@@ -104,6 +104,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     (adviceFlag : s.advice_owed = true → s'.advice_owed = true)
     (generation : after.generation = row.generation) (ends : after.ends = row.ends)
     (bound : after.bound = row.bound) (reset : after.reset = row.reset)
+    (places : TcpLayerTopStart.placesOf laws after = TcpLayerTopStart.placesOf laws row)
     (deferred : (after.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (settled : after.state = .Listen ∨ after.state = .Closed)
     (nonempty : 0 < row.send_buffer.len.val)

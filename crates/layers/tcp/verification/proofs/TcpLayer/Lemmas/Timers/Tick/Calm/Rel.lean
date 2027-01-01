@@ -79,7 +79,7 @@ theorem plain_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
   obtain ⟨newSlot, hst, hgen, hends, hbound, hreset, hrep, _, hdef, hrmi⟩ :=
     slotInv_plain_main (slotInv_of_invs hRel.clock_inv hRel.host_queue rows notBefore due hslot) hft hnow.symm plain
   have timing := plain.frame
-  exact rel_of_slot_update_with_records (hreopen := timing.reopen) hRel reads rows notBefore due hslot hup
+  exact rel_of_slot_update_with_records (hreopen := timing.reopen) (hplaces := plain.places) hRel reads rows notBefore due hslot hup
     raiseFlags_ro raiseFlags_ao hgen hends hbound hst hreset
     (by rw [hrep]) (by unfold rowPendingReports; rw [hrep]) hdef hrmi
     (fun _ => slotInv_host newSlot hup.clock raiseFlags_ro raiseFlags_ao)

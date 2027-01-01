@@ -32,11 +32,11 @@ def loopbackEchoDataOutgoing (localPort remotePort : U16) (pos ack : U32) :
 
 private theorem echo_prefix_of_ring
     (tx : ring.Ring (alloc.vec.Vec U8)) (start : tx.start = 0#usize) (len : tx.len = 6#usize)
-    (capacity : ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192)
+    (capacity : LoopbackRing tx)
     (bytes : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val) :
     (((bufLaw vecTcpStorageLaws).view tx.storage).val.take 6) = loopbackEchoPayload.val := by
   let st := (bufLaw vecTcpStorageLaws).view tx.storage
-  have cap : st.val.length = 8192 := capacity
+  have cap : st.val.length = 8192 := capacity.view
   rw [← bytes, ringBytes, start, len]
   change st.val.take 6 = ringSlice st.val 0 6
   apply List.ext_getElem
@@ -67,7 +67,7 @@ theorem loopback_echo_six_bytes_write_window
     (stampsOff : row.incarnation.agreed.stamps = .Off)
     (txWarm : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8)
     (tx : ring.Ring (alloc.vec.Vec U8)) (start : tx.start = 0#usize) (len : tx.len = 6#usize)
-    (capacity : ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192)
+    (capacity : LoopbackRing tx)
     (wf : RingWf (bufLaw vecTcpStorageLaws) tx)
     (bytes : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val)
     (out : Slice U8) (outLen : out.length = 26) :
@@ -147,11 +147,11 @@ theorem loopback_echo_six_bytes_write_window
     rw [got, start', bodyLen6]
     have take := echo_prefix_of_ring tx start len capacity bytes
     have zero : (0#usize).val = 0 := rfl
-    simp only [zero, Nat.zero_add, capacity, show (0 : Nat) < 8192 by decide, ↓reduceIte,
+    simp only [zero, Nat.zero_add, capacity.view, show (0 : Nat) < 8192 by decide, ↓reduceIte,
       List.drop_zero]
     rw [List.take_append_of_le_length (show 6 ≤ ((bufLaw vecTcpStorageLaws).view tx.storage).val.length by
       change 6 ≤ ((bufLaw vecTcpStorageLaws).view tx.storage).length
-      rw [capacity]; decide)]
+      rw [capacity.view]; decide)]
     exact take
   let filled := putBody body'
   have hdrBytes : hdr'.val.length = 20 := hdr'Len20
@@ -260,7 +260,7 @@ theorem loopback_echo_six_bytes_write_fast
     (stampsOff : row.incarnation.agreed.stamps = .Off)
     (txWarm : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8)
     (tx : ring.Ring (alloc.vec.Vec U8)) (start : tx.start = 0#usize) (len : tx.len = 6#usize)
-    (capacity : ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192)
+    (capacity : LoopbackRing tx)
     (wf : RingWf (bufLaw vecTcpStorageLaws) tx)
     (bytes : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val)
     (out : Slice U8) (outLen : out.length = 26) :
@@ -282,7 +282,7 @@ theorem loopback_echo_six_bytes_write
     {row : LoopbackTcpRow} {localPort remotePort : U16} {sendSeq recvNext : U64}
     (est : LoopbackTcpEstablishedRowFields row localPort remotePort sendSeq recvNext)
     (tx : ring.Ring (alloc.vec.Vec U8)) (start : tx.start = 0#usize) (len : tx.len = 6#usize)
-    (capacity : ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192)
+    (capacity : LoopbackRing tx)
     (wf : RingWf (bufLaw vecTcpStorageLaws) tx)
     (bytes : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val)
     (out : Slice U8) (outLen : out.length = 26) :

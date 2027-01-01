@@ -81,9 +81,10 @@ theorem RunHolds.settle (laws : TcpStorageLaws mem) (holds : RunHolds mem places
     (fits : k ≤ places.receive_bytes.val) {did : Bool} (run : settleWith mem memoryOf s at_ sizes = ok (did, next)) :
     RunHolds mem places next nm k := fun row slot own open_ => by
   obtain ⟨n, counted, _⟩ := id slot
-  rcases settle_rows laws ⟨n, (settle_others laws run).count.symm.trans counted⟩ run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
+  rcases settle_rows laws ⟨n, (settle_others laws run).count.symm.trans counted⟩ run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩ | ⟨-, -, -, step⟩
   · exact holds row slot own open_
   · exact holds.of_but fits cleared.others cleared.front row slot own open_
+  · exact holds.of_runs step.kept.fronts row slot own open_
 
 #print axioms RunHolds.of_runs
 #print axioms RunHolds.of_consume

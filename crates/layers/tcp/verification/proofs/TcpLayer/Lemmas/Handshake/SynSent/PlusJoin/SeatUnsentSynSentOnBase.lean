@@ -210,7 +210,7 @@ theorem seat_unsent_synSent_on_base
       exact TcpLayerTopRowsInvPlusPrepare.fin_unsent_of_seat hm0 (Or.inl state) maxIss
         trace0.events_ok
     have hUrg : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val :=
-      send_buf_len_le_u64_sub_limit (rows.slot_wf at_ row slot).send_ring
+      send_buf_len_le_u64_sub_limit (rows.slot_wf at_ row slot).send_wf
     have hRedVal : row.ecn.reduced_until.val < seq.CYCLE.val := hRed hisn
     obtain ⟨relS, rowsS, nbS, dueS⟩ :=
       TcpLayerTopTimersTickFrame.rel_of_slot_update_observed_unreopened baseRel reads rows notBefore due slot hup id id

@@ -236,7 +236,7 @@ theorem kept_join_timers
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
   have hfin0 :=
-    TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept hseg hsyn
+    TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg hfin hkept hseg hsyn
       env.next_lim lifted textLifted inOrder newText (by
         have hroomK := (hwf.connected hft).window_storage
         exact hroomK)
@@ -345,7 +345,7 @@ theorem kept_join_timers
       h5recv ((h5st.eq_of_ne (by rw [hest]; intro e; cases e)).trans hest) stageRing stageRuns stageFin
       (TcpLayerTopDataGeneralGo.go_stage_mask (bufLaw laws) (runsLaw laws) env hgo hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
-      hwf.recv_ring hwf.early_runs hedge' hrfin hkept lifted textLifted inOrder newText hfin0
+      hwf.recv_wf hwf.early_runs hedge' hrfin hkept lifted textLifted inOrder newText hfin0
       hbytes reaches hc6
   obtain ⟨-, -, hncl⟩ := htail hA
   obtain ⟨_u, -, hc'eq⟩ := hncl (by rw [closed]; intro h0; cases h0)
@@ -696,7 +696,7 @@ theorem kept_join_recv
       rw [h] at heq <;> cases heq
   obtain ⟨r1, r2, r3⟩ := TcpLayerTopDataGeneralGoTextRecv.rx_payload_procInc (c6 := c') (c' := c')
     (m := m) (fun e he => TcpLayerTopDataGeneralGoAckObs.burstEntry_of_react (hes e he)) hnr rfl rfl rfl rfl h1 h2 h3
-  refine ⟨hq, fun _ _ => r1, fun _ _ => r2, fun _ _ => r3, ?_, ?_⟩
+  refine ⟨hq, fun _ _ => r1, fun _ _ => r2.clause, fun _ _ => r3, ?_, ?_⟩
   · intro _ k hk
     rw [hearly0] at hk; simp at hk
   · intro _ h

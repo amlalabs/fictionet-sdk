@@ -502,6 +502,8 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     (none_ := quiet_keeps_none sized)
     (unanswered := by generalize reported = told, passiveHardIcmpAbandon row = left; cases told <;> cases left <;> rfl)
     (ie := cE) (cn := d)
+    (hplaces := (slotInv.slot_wf.stored.held (LetGo.not_of_state listening)).trans
+      ((rows.slot_wf slot row active.1).stored.held (LetGo.not_of_state state)).symm)
     (timer := .none (passiveHardIcmpEntries_noTimer _ _ _ _ _))
     (paws := have used := rows.paws_used.of_last matched.in_names prior; ⟨used, used⟩)
     (sends := ⟨TcpLayerTopTimersTickReads.sendsCover_extendMany

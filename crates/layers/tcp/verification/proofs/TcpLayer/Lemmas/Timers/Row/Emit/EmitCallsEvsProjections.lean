@@ -350,6 +350,12 @@ macro "sent_core_rfl" : tactic =>
 theorem SentCorePreserved.refl {B E : Type} (c : conn.Conn B E) : SentCorePreserved c c := by
   sent_core_rfl
 
+/-- `sent` keeps the memory of the row. -/
+theorem SentCorePreserved.places {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {c c1 : conn.Conn Bf Rn} (h : SentCorePreserved c c1) :
+    TcpLayerTopStart.placesOf laws c1 = TcpLayerTopStart.placesOf laws c := by
+  simp only [TcpLayerTopStart.placesOf, h.recv_buffer_eq, h.send_buffer_eq, h.early_eq, h.sacked_eq]
+
 theorem SentCorePreserved.closing_state {B E : Type} {c c1 : conn.Conn B E}
     (h : SentCorePreserved c c1) :
     (c1.state = .FinWait2 ↔ c.state = .FinWait2) ∧ (c1.state = .TimeWait ↔ c.state = .TimeWait) := by

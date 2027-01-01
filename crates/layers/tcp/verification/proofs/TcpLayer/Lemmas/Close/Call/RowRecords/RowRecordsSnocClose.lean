@@ -174,7 +174,8 @@ theorem rowRecords_snoc_close
         rw [List.mem_singleton] at he
         subst he
         exact ⟨nofun, nofun⟩)
-  · exact sack.of_append (fun _ => four0) (by rw [sacked]) agreed log
+  · exact sack.of_append (waits := fun waiting => by rcases sync with is | is | is <;> cases is.symm.trans waiting)
+      (fun _ => four0) (by rw [sacked]) agreed log
       (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       una (by rw [smax])

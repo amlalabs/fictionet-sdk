@@ -48,17 +48,41 @@ inductive SettleEvent (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow
   /-- It cleared a row that owed no reset. -/
   | clean {row : conn.Conn Bf Rn}
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
-      (free : row.reset = .None) : SettleEvent mem s at_ sizes true (.settleClean at_.val sizes)
+      (shut : row.state = .Closed) (free : row.reset = .None) : SettleEvent mem s at_ sizes true (.settleClean at_.val sizes)
   /-- It gave the reset the row owed to the host, and cleared the row. -/
   | flush {row : conn.Conn Bf Rn}
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
-      (owes : row.reset ≠ .None) : SettleEvent mem s at_ sizes true
+      (shut : row.state = .Closed) (owes : row.reset ≠ .None) : SettleEvent mem s at_ sizes true
         (.settleFlush at_.val s.clock.val (tcpNameId { row := at_, generation := row.generation }) sizes)
+  /-- It gave the place memory while the last connection there waits. -/
+  | waits {memory : RowPlaces} (rests : PlaceRests mem s at_) (came : sizes = some memory) :
+      SettleEvent mem s at_ sizes true (.settleWaits at_.val memory)
 
 theorem SettleEvent.settlement {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {sizes : Option RowPlaces} {did : Bool}
     {e : TcpSettleEv} (event : SettleEvent mem s at_ sizes did e) :
     TcpLayerTopJoin.settlement e = some ((at_.val, sizes), did) := by
-  cases event <;> rfl
+  cases event with
+  | waits _ came => rw [came]; rfl
+  | _ => rfl
+
+/-- A settlement clears only its own place, and no place whose connection waits. -/
+theorem SettleEvent.clears {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {sizes : Option RowPlaces} {did : Bool}
+    {e : TcpSettleEv} (event : SettleEvent mem s at_ sizes did e) {place : Nat} (cleared : e.cleared = some place) :
+    did = true ∧ place = at_.val ∧ ¬ PlaceRests mem s at_ := by
+  cases event with
+  | noop | waits => cases cleared
+  | clean read shut | flush read shut =>
+    cases cleared
+    refine ⟨rfl, rfl, ?_⟩
+    rintro ⟨_, read', -, waits⟩
+    cases Library.ok_inj (read.symm.trans read')
+    exact nomatch (shut :).symm.trans waits
+
+/-- Memory comes only to the settlement's own place. -/
+theorem SettleEvent.fits {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {sizes : Option RowPlaces} {did : Bool}
+    {e : TcpSettleEv} (event : SettleEvent mem s at_ sizes did e) {place : Nat} (fitted : e.fitted place ≠ none) :
+    did = true ∧ place = at_.val := by
+  cases event <;> simp_all [TcpSettleEv.fitted]
 
 /-- A place that is cleared holds no connection and owes no reset. -/
 private theorem _root_.TcpLayerTopRowsInvPlus.PairsFree.of_cleared {s next : Tcp M Bf Rn Rw Ow} {at_ : Usize}
@@ -94,16 +118,17 @@ theorem tcp_settle_keeps_open_resolution
     exact ((resolution_latest (project log)).trans (strict_latest (project log))).symm
   obtain ⟨e, event, base, fitted⟩ : ∃ e, SettleEvent mem s at_ sizes did e ∧ e.toBase = es ∧
       ∀ slot, e.fitted slot = if at_.val = slot then (if did then sizes else none) else none := by
-    cases adds with
-    | stays => exact ⟨_, .noop, rfl, by simp [TcpSettleEv.fitted]⟩
-    | clean read free => exact ⟨_, .clean read free, rfl, by simp [TcpSettleEv.fitted]⟩
-    | flush read owes =>
-      exact ⟨_, .flush read owes, by rw [← before.clock_inv.clock_eq]; rfl, by simp [TcpSettleEv.fitted]⟩
-  have hostless := adds.hostless
+    rcases adds with (_ | ⟨read, shut, free⟩ | ⟨read, shut, owes⟩) | ⟨rfl, given, rests, rfl⟩
+    · exact ⟨_, .noop, rfl, by simp [TcpSettleEv.fitted]⟩
+    · exact ⟨_, .clean read shut free, rfl, by simp [TcpSettleEv.fitted]⟩
+    · exact ⟨_, .flush read shut owes, by rw [← before.clock_inv.clock_eq]; rfl, by simp [TcpSettleEv.fitted]⟩
+    · obtain ⟨memory, rfl⟩ := Option.isSome_iff_exists.mp given
+      exact ⟨_, .waits rests rfl, rfl, by simp [TcpSettleEv.fitted]⟩
+  have hostless : toHostLog es = [] := adds.elim (·.hostless) fun waits => waits.2.2.2 ▸ rfl
   have quiet : (∀ x ∈ es, x.sizeQuiet = true) ∧ (∀ x ∈ es, x.callQuiet = true) ∧ resolutions es = [] ∧
       SendsNoText es ∧ NoSyn es = true ∧ TcpLayerTopTimersRowUnsentCond.LossesDue es ∧
       ∀ token nm, CallsEv.resolution (.waiting token (some nm)) ∉ es := by
-    cases adds <;> simp [NoSyn, CallsEv.sizeQuiet, CallsEv.callQuiet, resolutions, SendsNoText,
+    rcases adds with (_ | _ | _) | ⟨-, -, -, rfl⟩ <;> simp [NoSyn, CallsEv.sizeQuiet, CallsEv.callQuiet, resolutions, SendsNoText,
       hostless, TcpLayerTopTimersRowUnsentCond.LossesDue, TcpLayerTopTimersRowUnsentCond.LossDue]
   obtain ⟨sizeQuiet, callQuiet, unresolved, textless, synless, lossless, waitless⟩ := quiet
   have resized := resized_after config log (base ▸ hostless) fitted
@@ -112,39 +137,49 @@ theorem tcp_settle_keeps_open_resolution
   have hosts : toHostLog (project log ++ es) = toHostLog (project log) := by
     rw [toHostLog_append, hostless, List.append_nil]
   obtain ⟨_, -, rows, -⟩ := before.witness
-  obtain ⟨cleared, returns⟩ : (RowsKept mem s next ∨ Cleared mem at_ s next) ∧ ClearsWaits mem s next es := by
-    rcases settle_rows laws (rows.1.count_ok.imp fun _ found => found.1) run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
+  obtain ⟨cleared, returns⟩ : (RowsKept mem s next ∨ Cleared mem at_ s next ∧ e.cleared = some at_.val) ∧
+      ClearsWaits mem s next es := by
+    rcases settle_rows laws (rows.1.count_ok.imp fun _ found => found.1) run with
+      ⟨-, rfl, -⟩ | ⟨rfl, cleared, row, read, shut, -⟩ | ⟨-, -, -, step⟩
     · exact ⟨.inl (.refl _), .of_rows rfl⟩
-    · exact ⟨.inr cleared, cleared.clearsWaits⟩
+    · refine ⟨.inr ⟨cleared, ?_⟩, cleared.clearsWaits⟩
+      cases event with
+      | clean | flush => rfl
+      | waits rests =>
+        obtain ⟨_, read', -, waits⟩ := rests
+        cases Library.ok_inj (read.symm.trans read')
+        exact nomatch (shut :).symm.trans waits
+    · refine ⟨.inl step.kept, .of_stable (step.rows.mono fun _ _ _ same => ?_)⟩
+      obtain rfl | ⟨-, _, _, _, rfl⟩ := same <;> rfl
   -- The names of the cleared place count as settled from here on.
   have names_ : NamesOk mem (SettledBefore (log ++ [e])) next (project log ++ es) := by
-    by_cases yes : did = true
-    · refine (named.of_cleared (lasting_settledBefore log) (TcpLayerSettle.kept_resized buffers before.kept) after.kept
-        after.only_logged (fun i member => ?_) cleared (named.opened.of_hostless hostless)).mono
-          (settledBefore_of_clear (by cases event <;> first | rfl | cases yes))
+    have kept := TcpLayerSettle.kept_resized buffers before.kept
+    have opened := named.opened.of_hostless hostless
+    rcases cleared with rows | ⟨cleared, clears⟩
+    · exact (named.of_quiet (xs := []) (lasting_settledBefore log) kept (by rw [List.append_nil]; exact after.kept)
+        after.only_logged nofun rows.holders opened).mono (settledBefore_append _)
+    · refine (named.of_cleared (lasting_settledBefore log) kept after.kept after.only_logged (fun i member => ?_) cleared
+        opened).mono (settledBefore_of_clear clears)
       obtain ⟨_, -, rows', -⟩ := after.witness
       exact absurd (rows'.1.gen_mono i 0#u64 member).1 (by decide)
-    · obtain rfl := same (Bool.eq_false_of_not_eq_true yes)
-      cases event with
-      | noop => rw [← base, show TcpSettleEv.toBase _ = [] from rfl, List.append_nil]; exact named.mono (settledBefore_append _)
-      | clean | flush => exact absurd rfl yes
   have grown : project (log ++ [e]) = project log ++ es := by rw [project_append, ← base]; simp [project]
   have related : OpenResolutionRelOf mem laws (config.after (log ++ [e])) key cookieKey deviceMtu
       (SettledBefore (log ++ [e])) next (project (log ++ [e])) hBase := by
     rw [grown]
     refine ⟨after, names_, waits, by rwa [resolutions_append, unresolved, List.append_nil], .of_kept after,
-      TcpLayerSettle.settle_waiters_accounted laws accounted run, held.of_settle waitless rows.1.gen_mono cleared returns,
+      TcpLayerSettle.settle_waiters_accounted laws accounted run, held.of_settle waitless rows.1.gen_mono (cleared.imp_right And.left) returns,
       lost.append lossless, ?_, ?_⟩
     · exact SameFor.sackedSkip (by rw [hosts]; exact buffers)
         (fun nm member => by rw [TcpHostConfig.runs, TcpHostConfig.runs, resized.kept nm (hosts ▸ member)])
         (skips.append before textless)
-    · exact ⟨cleared.elim (leads.free.of_rows rows.1.unique_tcb ·.pairs) leads.free.of_cleared,
+    · exact ⟨cleared.elim (leads.free.of_rows rows.1.unique_tcb ·.pairs) (leads.free.of_cleared ·.1),
         leads.syns.append (.of_noSyn synless)⟩
   have allowed := (open_resolution_kept related).allowed
   have times : SettleFlushTimeOk (log ++ [e]) := by
     cases event with
     | noop => exact (settleFlushTimeOk_append_settleNoop ..).mpr hk.allowed.2
     | clean => exact (settleFlushTimeOk_append_settleClean ..).mpr hk.allowed.2
+    | waits => exact (settleFlushTimeOk_append_settleWaits ..).mpr hk.allowed.2
     | flush =>
       exact (settleFlushTimeOk_append_settleFlush ..).mpr
         ⟨hk.allowed.2, (latest.trans (openResolutionFormWithSettle_latest log)).le⟩
@@ -383,7 +418,7 @@ theorem tcp_meets_open_resolution_with_settle :
             · intro e hw
               cases e with
               | base e₀ => exact settle_asks_base (settled := SettledBefore log) (hwaitsD e₀ hw)
-              | settleNoop | settleClean | settleFlush | pullReport => cases hw
+              | settleNoop | settleClean | settleFlush | settleWaits | pullReport => cases hw
         · rw [settle_clock_eq hok', project_append, project_map_base, settledBefore_append_base, after_append_base]
           exact settle_at_map_base hat'
         · rw [settle_clock_eq hok']

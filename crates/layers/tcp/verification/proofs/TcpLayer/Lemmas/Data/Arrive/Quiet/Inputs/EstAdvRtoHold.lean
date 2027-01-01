@@ -160,9 +160,9 @@ theorem est_adv_karn_covered {c c2 c' : conn.Conn Bf Rn}
     (hruns : TcpLayerSackInv.RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
         (c.recv.next.val +
-          (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+          (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false)
@@ -176,7 +176,7 @@ theorem est_adv_karn_covered {c c2 c' : conn.Conn Bf Rn}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val)
@@ -245,9 +245,9 @@ theorem est_tail_alive_fields {B E : Type}
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -256,7 +256,7 @@ theorem est_tail_alive_fields {B E : Type}
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwE c sg)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.state = c2.state ∧ c'.idle = c2.idle ∧ c'.send = c2.send ∧
@@ -342,7 +342,7 @@ theorem est_tail_alive_fields {B E : Type}
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have hmin : min c.recv.edge.val
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
   rw [hmin] at hruns
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=

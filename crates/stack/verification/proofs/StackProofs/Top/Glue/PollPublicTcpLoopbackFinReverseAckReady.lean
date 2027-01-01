@@ -26,7 +26,7 @@ receive. The receive itself determines the owed flag and TIME-WAIT timers. -/
 structure LoopbackReverseFinAckInput (client : LoopbackTcpRow) : Prop where
   quiet : LoopbackFinWaitTwoDrained client
   receiveShift : client.incarnation.agreed.receive_shift = 0#u8
-  recvCap : client.recv_buffer.storage.val.length = 8192
+  recvCap : LoopbackRing client.recv_buffer
   recvLen : client.recv_buffer.len = 0#usize
   sendMss : client.incarnation.agreed.send_mss = 1460#u64
   network : client.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
@@ -46,7 +46,7 @@ theorem loopback_reverse_fin_ack_input_after_client_ack {before after : Loopback
   · change after.incarnation.agreed.receive_shift = _
     rw [post.agreed]
     exact first.receiveShift
-  · change after.recv_buffer.storage.val.length = _
+  · change LoopbackRing after.recv_buffer
     rw [post.recvRing]
     exact first.recvCap
   · change after.recv_buffer.len = _

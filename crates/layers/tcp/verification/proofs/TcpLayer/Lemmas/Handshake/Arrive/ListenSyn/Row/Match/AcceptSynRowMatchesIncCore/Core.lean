@@ -933,7 +933,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         · intro hu _
           rw [h2_urg] at hu
           cases hu
-        · intro k hk
+        · intro _ k hk
           rw [h1_rbl] at hk
           exact absurd hk (Nat.not_lt_zero _)
   case recv_early_bytes =>

@@ -278,25 +278,23 @@ theorem window_offered_near_limit_ok {B E : Type} (iR : core.convert.AsRef B (Sl
 
 
 theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
-    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (f : U8) (st : Slice U8)
-    (hst : iR.as_ref c.recv_buffer.storage = ok st) (hl : c.recv_buffer.len.val ≤ st.length)
+    (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c : conn.Conn B E) (f : U8)
+    (hl : c.recv_buffer.len.val ≤ c.recv_buffer.size.val)
     (hsh : c.incarnation.agreed.receive_shift.val < 64)
     (hk : c.incarnation.recv.edge.val - c.incarnation.recv.next.val + c.incarnation.agreed.send_mss.val ≤ U64.max)
     (hn : c.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
     output.Conn.window_field iR iM eR eM c f ⦃ _ => True ⦄ := by
   obtain ⟨rm, hrm, -⟩ := TcpLayerAcceptable.ok_of_spec
-    (UScalar.sub_spec (x := Slice.len st) (y := c.recv_buffer.len)
-      (by simpa only [Slice.len_val] using hl))
+    (UScalar.sub_spec (x := c.recv_buffer.size) (y := c.recv_buffer.len) hl)
   have hwo_spec : conn.Conn.window_offered iR iM eR eM c ⦃ _ => True ⦄ := by
     simp only [conn.Conn.window_offered_eq, conn.Conn.receive_window_eq, conn.Conn.room_eq,
-      TcpEffect.room_query_eq, conn.Conn.update_step_eq, TcpEffect.capacity_eq hst, TcpEffect.sub0_eq]
-    simp only [bind_ok, hst]
+      TcpEffect.room_eq, conn.Conn.update_step_eq, TcpEffect.capacity_eq, TcpEffect.sub0_eq]
     rw [hrm, bind_ok]
     simp only [bind_ok]
     split
     · simp only [WP.spec_ok]
     · obtain ⟨half, hhalf, -⟩ := TcpLayerAcceptable.ok_of_spec
-        (core.num.Usize.div_ceil.spec (Slice.len st) 2#usize (by decide))
+        (core.num.Usize.div_ceil.spec c.recv_buffer.size 2#usize (by decide))
       rw [hhalf, bind_ok]
       simp only [lift, bind_ok]
       obtain ⟨step, hstep, hstepv⟩ :=
@@ -334,7 +332,7 @@ theorem window_field_ok {B E : Type} (iR : core.convert.AsRef B (Slice U8))
   · obtain ⟨shifted, hsh_ok, -⟩ := TcpLayerAcceptable.ok_of_spec
       (U64.ShiftRight_spec offered c.incarnation.agreed.receive_shift hsh)
     have roomRead : ∃ room, conn.Conn.room iR iM eR eM c = ok room := by
-      rw [conn.Conn.room_eq, TcpEffect.room_eq hst, hrm, bind_ok]
+      rw [conn.Conn.room_eq, TcpEffect.room_eq, hrm, bind_ok]
       exact ⟨_, rfl⟩
     obtain ⟨_, choice⟩ := TcpEffect.tryRoundedWindow_total iR iM eR eM c
       (TcpEffect.lesser shifted 65535#u64) hsh roomRead
@@ -393,7 +391,7 @@ theorem needs_full_header_T :
 theorem build_T : ∃ w, output.Conn.build asRef asMut asRefRuns asMutRuns rowT ackPlan =
     ok (some { plan := ackPlan, header := 20#usize, window := w }) := by
   obtain ⟨w, hw, -⟩ := TcpLayerAcceptable.ok_of_spec
-    (window_field_ok asRef asMut asRefRuns asMutRuns rowT ackPlan.flags (sl []) rfl (by simp [rowT, rowA])
+    (window_field_ok asRef asMut asRefRuns asMutRuns rowT ackPlan.flags (by simp [rowT, rowA])
       (by simp [rowT, rowA]) (by simp only [rowT, rowA]; scalar_tac) (by simp [rowT, rowA, seq.LIMIT_eq]))
   refine ⟨w, ?_⟩
   have h3 : UScalar.cast UScalarTy.Usize (0#u64 : U64) = 0#usize := UScalar.eq_of_val_eq (by simp)

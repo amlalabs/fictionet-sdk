@@ -467,7 +467,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
         (j + 1) e)
     (hxp : x.d.throttled = rxReplyPaced c x.seg .process := by rfl) :
-    ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
+    ProcRowOk mem laws (config.places (slotRecordId at_ c)) (TcpLayerTopStart.placesOf laws c) key cookieKey deviceMtu s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep_any (bufLaw laws) (runsLaw laws) env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hmatch0 hrfin) hseg hrst hsyn hack hverd
     hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
@@ -479,9 +479,10 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hrid : slotRecordId at_ c' = slotRecordId at_ c := by
     unfold slotRecordId; rw [k.generation]
   -- the old row's facts
-  have w_rr := (hRows.slot_wf at_ c hslot).recv_ring
+  have notGone : ¬ LetGo c := by rcases hst with h | h | h <;> exact LetGo.not_of_state h
+  have w_rr := (hRows.slot_wf at_ c hslot).recv_wf notGone
   have w_rc := (hRows.slot_wf at_ c hslot).recv_storage
-  have w_ec := (hRows.slot_wf at_ c hslot).early_rows
+  have w_ec := (hRows.slot_wf at_ c hslot).early_rows notGone
   have w_er := (hRows.slot_wf at_ c hslot).early_runs
   have w_four := (hRows.slot_wf at_ c hslot).connected
   obtain ⟨o_ci, o_iu, -, -, o_ml, o_fl, -, -, o_ss, o_rs, o_cirs, o_in, hle, o_ew, o_es, o_el,
@@ -599,8 +600,13 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       · rw [hxseg] at outside unpaced
         exact Or.inl (hout outside unpaced)
     · exact rc.owed_conn_replies hcw
+  have recvWf : RingWf (bufLaw laws) c'.recv_buffer := by rw [k.recv_buffer]; exact w_rr
+  have recvSize : c'.recv_buffer.size.val = (config.places (slotRecordId at_ c)).receive_bytes.val := by
+    rw [k.recv_buffer]; exact w_rc
+  have places := placesOf_of_rings recvWf g_sr recvSize g_sc (by rw [k.early]; exact w_ec) g_kc
   refine
-    { cold_mask_sound := rc.cold_mask_sound
+    { places := places.trans ((hRows.slot_wf at_ c hslot).stored.held notGone).symm
+      cold_mask_sound := rc.cold_mask_sound
       live_no_reset := rc.live_no_reset
       live_no_close_report := rc.live_no_close_report
       est_fin_none := rc.est_fin_none
@@ -615,9 +621,9 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       receive_shift_sync := rc.receive_shift_sync
       pre_sync_clean := rc.pre_sync_clean
       send_max_le_buf := fun _ => f_smb
-      slot_wf := ⟨by rw [k.recv_buffer]; exact w_rr, g_sr,
-        by rw [k.recv_buffer]; exact w_rc, g_sc, by rw [k.early]; exact w_ec,
-        g_kc, g_sb, by rw [k.early, k.recv, k.recv_buffer]; exact w_er,
+      slot_wf := ⟨recvWf.sized, g_sr.sized,
+        recvSize, g_sc, .of_rings recvWf g_sr recvSize g_sc (by rw [k.early]; exact w_ec) g_kc,
+        g_sb, by rw [k.early, k.recv, k.recv_buffer]; exact w_er,
         g_ad, g_ch, t_kam, t_utm,
         by rw [k.settings]; exact (hRows.slot_wf at_ c hslot).keep_alive_intvl_ms_ok,
         by rw [k.settings]; exact (hRows.slot_wf at_ c hslot).keep_alive_probes_ok,

@@ -57,9 +57,8 @@ theorem loopback_echo_server_receive_fields
     have exactSum := data.txBaseSum
     rw [data.ends] at exactSum ⊢
     exact exactSum
-  · change row.recv_buffer.storage.val.length = _
-    rw [data.recvBufStorage]
-    exact loopback_tcp_buf_len
+  · change LoopbackRing row.recv_buffer
+    exact data.recvBufRing
 
 /-- Decode the exact emitted public IPv4 frame, then execute the native
 server's six-byte receive and ready path on that payload. -/
@@ -77,7 +76,7 @@ theorem loopback_echo_server_take_first
     ∃ (rx : ring.Ring (alloc.vec.Vec U8)) (next : U64) (line : U64 × U64) (flows : _)
       (seg : Slice U8),
       seg.val = first.frame.val.drop 20 ∧ next.val = clientSeq.val + 6 ∧
-      rx.start = 0#usize ∧ rx.len = 6#usize ∧ ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192 ∧
+      rx.start = 0#usize ∧ rx.len = 6#usize ∧ LoopbackRing rx ∧
       RingWf (bufLaw vecTcpStorageLaws) rx ∧ ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val ∧
       Tcp.take vecTcpMemory first.socketsAfter.tcp.host
         (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) seg .Taken 0#u8 0#u64
@@ -130,7 +129,7 @@ structure LoopbackTcpEchoServerReceive
   advance : next.val = clientSeq.val + 6
   origin : rx.start = 0#usize
   length : rx.len = 6#usize
-  capacity : ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192
+  capacity : LoopbackRing rx
   ring : RingWf (bufLaw vecTcpStorageLaws) rx
   bytes : ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val
   take : Tcp.take vecTcpMemory first.socketsAfter.tcp.host

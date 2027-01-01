@@ -1,6 +1,6 @@
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Row.Edge.Taken
-import TcpLayer.Effect.Ring.Clear
+import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -105,7 +105,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
         TcpLayerEdge.Same c.incarnation.send c'.incarnation.send) ∧
       c'.incarnation.send.max_window = c.incarnation.send.max_window ∧ c'.incarnation.send.fin = c.incarnation.send.fin ∧
       RingWf lwB c'.send_buffer ∧
-      (lwB.view c'.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
+      c'.send_buffer.size.val = c.send_buffer.size.val ∧
       c'.send_buffer.len.val = c.send_buffer.len.val - ackedNat ∧
       (∀ k, k < c'.send_buffer.len.val →
         ringByteAt lwB c'.send_buffer k = ringByteAt lwB c.send_buffer (ackedNat + k)) ∧
@@ -174,11 +174,11 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
   obtain ⟨te, hte, htev⟩ := TcpEffect.min64_exists ack fin_at
   obtain ⟨acked, hacked, hackedv⟩ := seq_sub0_spec te ts
   have hacked_eq : acked.val = ackedNat := by dsimp only [ackedNat]; omega
-  have hbuf_le_cap : c.send_buffer.len.val ≤ (lwB.view c.send_buffer.storage).length := hsend_buf.2.1
+  have hbuf_le_cap : c.send_buffer.len.val ≤ c.send_buffer.size.val := hsend_buf.sized.2.1
   have hbuf : ∃ r : ring.Ring B,
       (if UScalar.cast .Usize acked >= c.send_buffer.len then ring.Ring.clear iR iM c.send_buffer
        else ring.Ring.consume iR iM c.send_buffer (UScalar.cast .Usize acked)) = ok r ∧
-      RingWf lwB r ∧ (lwB.view r.storage).length = (lwB.view c.send_buffer.storage).length ∧
+      RingWf lwB r ∧ r.size.val = c.send_buffer.size.val ∧
       r.len.val = c.send_buffer.len.val - ackedNat ∧
       (∀ k, k < r.len.val → ringByteAt lwB r k = ringByteAt lwB c.send_buffer (ackedNat + k)) := by
     have hcast_eq : (UScalar.cast .Usize acked).val = acked.val % 2 ^ UScalarTy.Usize.numBits := by
@@ -188,7 +188,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
       have hle_mod : (UScalar.cast .Usize acked).val ≤ acked.val := by rw [hcast_eq]; exact Nat.mod_le _ _
       simp only [TcpEffect.ring_clear_eq]
       refine ⟨{ c.send_buffer with start := 0#usize, len := 0#usize }, by simp [hge],
-        ⟨hsend_buf.1, Nat.zero_le _, fun hpos => hpos, fun _ => ⟨rfl, rfl⟩⟩,
+        ⟨hsend_buf.sized.cleared, hsend_buf.stored⟩,
         rfl, by change 0 = _; omega, fun k hk => by change k < 0 at hk; omega⟩
     · have hlt : (UScalar.cast .Usize acked).val < c.send_buffer.len.val := by
         have : ¬ (c.send_buffer.len.val ≤ (UScalar.cast .Usize acked).val) := hge; omega
@@ -197,7 +197,7 @@ theorem advance_una_inner_total_with_timer (lwB : PoolProofs.Lawful iR iM) (lwE 
         exact Nat.mod_eq_of_lt (by rw [hacked_eq]; exact hacked_usize)
       obtain ⟨r, hcons, hstor_r, hlen_r, hwf_r, hbyte_r⟩ :=
         ring_consume_spec lwB c.send_buffer (UScalar.cast .Usize acked) hsend_buf
-      exact ⟨r, by simp only [hge, ↓reduceIte, hcons], hwf_r, by rw [hstor_r], by omega,
+      exact ⟨r, by simp only [hge, ↓reduceIte, hcons], hwf_r, hwf_r.size_kept hsend_buf hstor_r, by omega,
         fun k hk => by
           have hb := hbyte_r k hk
           have heq_idx : k + min (UScalar.cast .Usize acked).val c.send_buffer.len.val = ackedNat + k := by omega

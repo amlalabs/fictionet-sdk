@@ -57,14 +57,15 @@ answers what `Ring::copy_into_free` writes, its length raised by the count of
 `data`, and answers that count. -/
 theorem write_of_copy_into_free {B : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    (lw : PoolProofs.Lawful bR bM) (r r' : ring.Ring B)
+    (lw : PoolProofs.Lawful bR bM) (r r' : ring.Ring B) (stored : (lw.view r.storage).length = r.size.val)
     (sum sum' : fictionet_codec.checksum.Internet) (data : Slice U8)
     (hpos : 0 < data.length)
-    (hfit : data.length ≤ (lw.view r.storage).length - r.len.val)
+    (hfit : data.length ≤ r.size.val - r.len.val)
     (hsz : data.length + 8 ≤ Usize.max)
     (h : ring.Ring.copy_into_free bR bM r sum data = ok (r', sum')) :
     ∃ n : Usize, r.len + Slice.len data = ok n ∧ n.val = r.len.val + data.length ∧
       ring.Ring.write bR bM r data = ok (Slice.len data, { r' with len := n }) := by
+  rw [← stored] at hfit
   set st := lw.view r.storage with hst
   have hcap_pos : 0 < st.length := by omega
   have hcapv : (Slice.len st).val = st.length := Slice.len_val _

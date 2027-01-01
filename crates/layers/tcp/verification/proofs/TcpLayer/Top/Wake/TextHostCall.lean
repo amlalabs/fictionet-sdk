@@ -118,7 +118,7 @@ private theorem settle_kept (laws : TcpStorageLaws mem)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) {at_ : Usize}
     {did : Bool} (run : settleWith mem memoryOf s at_ sizes = ok (did, s')) : RowsRel mem (fun _ => Called s'.text_untimed) s s' := by
   have others := settle_others laws run
-  rcases settle_rows laws counted run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
+  rcases settle_rows laws counted run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩ | ⟨-, -, -, step⟩
   · exact .of_rows (fun _ => .refl) rfl
   · have held {i : Usize} {old row : conn.Conn Bf Rn} (slot : SlotSome mem s' i row) (same : i ≠ at_ → row = old) :
         Called s'.text_untimed old row := by
@@ -127,6 +127,15 @@ private theorem settle_kept (laws : TcpStorageLaws mem)
       · rw [same here]; exact .refl old
     exact ⟨fun i row slot => (others.back i row slot).imp fun _ prior => ⟨prior.1, held slot prior.2⟩,
       fun i old slot => (others.forth i old slot).imp fun _ next => ⟨next.1, held next.1 next.2⟩, others.count⟩
+  · exact step.rows.mono fun _ _ _ same => by
+      obtain rfl | ⟨-, _, _, _, rfl⟩ := same
+      · exact .refl _
+      · refine Resting.called fun rests => ?_
+        have text := rests.text
+        simp only [TcpEffect.withMemory, TcpEffect.onStorage] at text
+        split at text
+        · next waits => exact absurd rests.opened (by simp [TcpEffect.withMemory, TcpEffect.Opened, waits.2])
+        · exact absurd text (Nat.lt_irrefl 0)
 
 /-- What a call of the application does to each row. -/
 theorem call_kept (laws : TcpStorageLaws mem)

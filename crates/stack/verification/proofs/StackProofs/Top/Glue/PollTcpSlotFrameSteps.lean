@@ -1,4 +1,5 @@
 import StackProofs.Effect.Sockets.TcpAdd
+import StackProofs.Lemmas.TcpSettleAsked
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsTable
 import StackProofs.Top.Glue.PollTcpRowSteps
 
@@ -60,17 +61,6 @@ theorem tcpRowFitted_keep {places found} (fit : StackEffect.TcpRowFitted tcp hos
   | refused refused => cases Library.ok_pair_inj (refused.symm.trans brought) |>.2; exact agree same
   | fits given refit => cases Library.ok_pair_inj (given.symm.trans brought) |>.2; exact trans (agree same) (refitted refit)
 
-/-- A row that is settled: with memory of no place where a row takes its memory at an open. -/
-theorem tcpSettled_keep (settled : ∀ {a b did}, Tcp.settle TcpMem a at_ = ok (did, b) → H a b) {did}
-    (ran : StackEffect.TcpSettled tcp host at_ did next) : H host next := by
-  obtain ⟨_, _, brought, same, -⟩ := memory.rowMemory host.rows .NONE
-  cases ran with
-  | keeps _ settle => exact settled settle
-  | refused _ refused settle =>
-    cases Library.ok_pair_inj (refused.symm.trans brought) |>.2; exact trans (agree same) (settled settle)
-  | gives _ given refit =>
-    cases Library.ok_pair_inj (given.symm.trans brought) |>.2; exact trans (agree same) (refitted refit)
-
 end
 
 /-- `TcpSlotFrame` of another place stands over each step. -/
@@ -86,8 +76,11 @@ theorem tcpSlotFrame_steps (laws : TcpStorageLaws TcpMem) (memory : TcpMemoryLaw
     | @called _ call _ row ran => cases call <;> cases row <;> exact tcpHostCall_other laws (by exact other) ran
     | aborted ran => exact tcpAbortAt_other laws other ran
     | settled ran =>
-      exact tcpSettled_keep (H := fun a b => TcpRowSendKept TcpMem slot a b) memory .trans .of_agree (tcpRefit_other laws other)
-        (tcpSettle_other laws other) ran
+      exact ran.keep (I := TcpRowSendKept TcpMem slot _) memory
+        (fun held _ run => held.trans (tcpSettleWith_other laws other run)) (.refl _ _)
+    | gaveBack ran =>
+      exact ran.keep (I := TcpRowSendKept TcpMem slot _) memory
+        (fun held _ run => held.trans (tcpSettleWith_other laws other run)) (.refl _ _)
   wrote lent stored host marks := by
     refine ⟨⟨fun _ e read here => ?_, marks.epoch, marks.given.trans, marks.touched⟩, .of_rows (congrArg (·.rows) host)⟩
     obtain ⟨es, read', now, same⟩ := tcp_entry_elsewhere law lent stored other

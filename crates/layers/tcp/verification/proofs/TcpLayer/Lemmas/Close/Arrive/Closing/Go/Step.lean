@@ -430,7 +430,7 @@ theorem close_go_procOut {mem : memory.Memory M Bf Rn Rw Ow}
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     RecvOk net (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) inc.agreed inc.proto x ∧
     (c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .LastAck ∨ c'.state = .TimeWait) ∧
-    (ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
+    (ProcRowOk mem laws (config.places (slotRecordId at_ c)) (TcpLayerTopStart.placesOf laws c) key cookieKey deviceMtu s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key cookieKey deviceMtu s' cs l ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc x m rest inc' none) := by
   intro x es rest inc' l'
@@ -643,7 +643,7 @@ def CloseGoInputs (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
         rr ∧
       AdvReactionOk (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) net inc.agreed (entries inc.log)
         x m optRtt none optCong emitCwndRed (inc.own.any Ev.isRebuilt) ∧
-      ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l' at_ c' inc' ∧
+      ProcRowOk mem laws (config.places (slotRecordId at_ c)) (TcpLayerTopStart.placesOf laws c) key cookieKey deviceMtu s' l' at_ c' inc' ∧
       TcpLayerTopRowRecovery.RtoEst c' inc' ∧
       (∀ t y, Entry.lossDetected t y ∈ rr → y = UInt32.ofNat c'.send.una.val)
 
@@ -721,7 +721,7 @@ theorem close_go_procOut_of_parts {mem : memory.Memory M Bf Rn Rw Ow}
       (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
         (TcpLayerTopDataGeneralGoRttInputs.sampOf (runsLaw laws) c sg.stamps ack tv)) m optRtt none optCong
       emitCwndRed (inc.own.any Ev.isRebuilt))
-    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s'
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ c)) (TcpLayerTopStart.placesOf laws c) key cookieKey deviceMtu s'
       (l ++ procEv (slotRecordId at_ c) inc.pair
           (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
             (TcpLayerTopDataGeneralGoRttInputs.sampOf (runsLaw laws) c sg.stamps ack tv)) m ::

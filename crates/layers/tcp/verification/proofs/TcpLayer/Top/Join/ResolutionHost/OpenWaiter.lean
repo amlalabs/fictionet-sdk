@@ -55,7 +55,7 @@ theorem open_passive_listening {row next : conn.Conn B E} {port : U16} {bound : 
     (run : user.Conn.open_passive iR iM eR eM row port bound generation = ok (.Ok (), next)) :
     ListenEmpty next ∧ next.recv_buffer.start = 0#usize ∧ next.incarnation.state = .Listen := by
   cases (open_passive_effect iR iM eR eM row port bound generation _).mp run with
-  | listening _ _ _ listen =>
+  | listening _ _ _ _ _ listen =>
     rw [listen_again_eq] at listen
     obtain rfl := Library.ok_inj listen
     exact ⟨fun _ => rfl, rfl, rfl⟩
@@ -69,7 +69,7 @@ theorem open_passive_waiter {row : conn.Conn B E} {port : U16} {bound : conn.Bou
       (answer.1 = .Ok () → waiter answer.2 = (generation.val, 0#u128, false) ∧ answer.2.reset = row.reset) := by
   cases (open_passive_effect iR iM eR eM row port bound generation answer).mp run with
   | refused => exact ⟨(fun _ _ => rfl), (fun h => by simp at h)⟩
-  | listening _ resetSettings refresh listen =>
+  | listening _ resetSettings refresh _ _ listen =>
     rw [reset_settings_eq] at resetSettings
     obtain rfl := Library.ok_inj resetSettings
     rw [listen_again_eq] at listen

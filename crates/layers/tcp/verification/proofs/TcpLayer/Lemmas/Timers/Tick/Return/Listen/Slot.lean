@@ -45,7 +45,6 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersTickSlot
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
-open TcpLayerTopHandshakeSynRecvEndNextListenSlot (ringWf_clear)
 
 set_option autoImplicit false
 
@@ -107,6 +106,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hlive : row.state ≠ .Closed := by rw [hst]; exact fun h => by cases h
   have hnft : ¬ HasFourTuple listener.state := id
+  have notGone : ¬ LetGo row := LetGo.not_of_state hst
   have hstL : listener.state = .Listen := rfl
   obtain ⟨htr, htp, httw, _, hti, htw⟩ := listenRow_timers X rs
   have w := h0.slot_wf
@@ -140,7 +140,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
         show X.send.iss.val < _
         rw [hsend]; exact h0.iss_lt
       rx_shift_eq := by
-        show tcpShiftFor ((bufLaw laws).view X.recv_buffer.storage).length = _
+        show tcpShiftFor X.recv_buffer.size.val = _
         rw [hrecvBuf]; exact h0.rx_shift_eq
       retrans_limits_wf := by
         show X.retrans.r2_syn_ms = _
@@ -200,7 +200,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
         exact absurd hm.no_pending_obl h }
   refine
     { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_,
-      early_rows := ?_, sacked_rows := ?_, sack_board := ?_,
+      stored := ?_, sack_board := ?_,
       early_runs := TcpLayerSackInv.runs_clear_inv (runsLaw laws) X.early _ _ _ rfl,
       ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_,
       keep_alive_intvl_ms_ok := ?_, keep_alive_probes_ok := ?_,
@@ -212,18 +212,17 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
       flight := FlightSlotWf.of_cleared (runsLaw laws) X.flight _ _ _ _
       initial_none := w.initial_none.of_frame (congrArg (·.iss) hsend) hinitial
         (congrArg (·.max.val) hsend).ge }
-  · show RingWf (bufLaw laws) { X.recv_buffer with start := 0#usize, len := 0#usize }
-    rw [hrecvBuf]; exact ringWf_clear _ _ w.recv_ring
-  · show RingWf (bufLaw laws) { X.send_buffer with start := 0#usize, len := 0#usize }
-    rw [hsendBuf]; exact ringWf_clear _ _ w.send_ring
-  · show ((bufLaw laws).view X.recv_buffer.storage).length = config.receive_bytes.val
+  · show RingSized { X.recv_buffer with start := 0#usize, len := 0#usize }
+    rw [hrecvBuf]; exact w.recv_ring.cleared
+  · show RingSized { X.send_buffer with start := 0#usize, len := 0#usize }
+    rw [hsendBuf]; exact w.send_ring.cleared
+  · show X.recv_buffer.size.val = config.receive_bytes.val
     rw [hrecvBuf]; exact w.recv_storage
-  · show ((bufLaw laws).view X.send_buffer.storage).length = config.send_bytes.val
+  · show X.send_buffer.size.val = config.send_bytes.val
     rw [hsendBuf]; exact w.send_storage
-  · show ((runsLaw laws).view X.early.rows).length = config.early_runs.val
-    rw [hearly]; exact w.early_rows
-  · show ((runsLaw laws).view X.sacked.rows).length = config.runs.val
-    rw [hsacked]; exact w.sacked_rows
+  · refine w.stored.kept ?_ (absurd · notGone)
+    show TcpLayerTopStart.placesOf laws X = _
+    simp only [TcpLayerTopStart.placesOf, hrecvBuf, hsendBuf, hearly, hsacked]
   · show TcpLayerSackInv.RunsInv (runsLaw laws) X.sacked (X.send.una.val + 1) X.send.max.val
     rw [hsacked, hsend]; exact w.sack_board
   · show X.ack_delay_ms.val ≤ 200

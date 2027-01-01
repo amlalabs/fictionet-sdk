@@ -104,7 +104,8 @@ theorem call_abort_no_sends
     (hr1_now : r1.now.val ≤ now1.val)
     (hr1_retrans : r1.retrans = { r.retrans with first_handoff := .None })
     (hr1_next_rtt : r1.next_rtt_config = r.next_rtt_config)
-    (hr1_rx_shift : r1.recv_buffer.storage = r.recv_buffer.storage)
+    (hr1_rx_size : r1.recv_buffer.size = r.recv_buffer.size)
+    (hr1_places : TcpLayerTopStart.placesOf laws r1 = TcpLayerTopStart.placesOf laws r)
     (hr1_recv_edge : r1.recv.edge = r.recv.edge ∧ r1.recv.next = r.recv.next)
     (hr1_fin : r1.send.fin = conn.Fin.None) (hr1_iss : r1.send.iss = r.send.iss)
     (hr1_reopen_tw : r1.tw_at_far = false)
@@ -626,7 +627,7 @@ theorem call_abort_no_sends
             closed_fin_none := fun _ => hr1_fin
             iss_lt := by rw [hr1_iss]; exact hrows.iss_lt nm.row r hslI
             rx_shift_eq := by
-                rw [TcpLayerTopCloseRowEnd.recordId_same hgen1, hr1_rx_shift]; exact hrows.rx_shift_eq nm.row r hslI
+                rw [TcpLayerTopCloseRowEnd.recordId_same hgen1, hr1_rx_size]; exact hrows.rx_shift_eq nm.row r hslI
             retrans_limits_wf := by
                 rw [hr1_retrans]; exact hrows.retrans_limits_wf nm.row r hslI
             next_rtt_default := by
@@ -693,7 +694,7 @@ theorem call_abort_no_sends
         exact ⟨hend0, hpack, fun hrec' =>
           closed_inc_ack_of_recoverable hR2 (hreop' n hn) (hls' n hn)
             (hall_syns' n hn c hc') (by rw [hlat', ht_eq]; exact hhost_le') hrec' hn hc' hend0⟩
-    ungiven_places := hrows.ungiven_places.of_slot hslI (.inl hgen1)
+    ungiven_places := hrows.ungiven_places.of_slot hslI hr1_places
       (fun j r hs => (hslotBack j r hs).imp_left (.imp .symm .symm))
     unique_tcb := fun j1 j2 r1' r2' hj12 hs1 hs2 hf1 hf2 => by
       rcases hslotBack j1 r1' hs1 with ⟨rfl, rfl⟩ | ⟨_, hs10⟩

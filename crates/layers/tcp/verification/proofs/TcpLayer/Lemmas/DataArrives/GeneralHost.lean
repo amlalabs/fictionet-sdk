@@ -86,7 +86,7 @@ theorem host_takes_general (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {
     (longer : 20 < bytes.length)
     (fitsWindow : bytes.length - 20 ≤ b.recv.edge.val - b.recv.next.val)
     (fitsRoom : bytes.length - 20 ≤
-      ((bufLaw laws).view b.recv_buffer.storage).length - b.recv_buffer.len.val) :
+      b.recv_buffer.size.val - b.recv_buffer.len.val) :
     ∃ a h', Tcp.take mem h net bytes syns traffic now mtu = ok (.Row i, h') ∧
       h'.clock = TcpLayerStepClock.effNow h now ∧
       (rowOps).count h'.rows = (rowOps).count h.rows ∧ (rowOps).row h'.rows i = ok (some a) ∧
@@ -105,9 +105,9 @@ theorem host_takes_general (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {
     TcpLayerStepClock.stepped_eq]
   set e := TcpLayerStepClock.effNow h now with he
   have found := scan_finds laws (t := { h with clock := e }) row counted (one sp dp) ends
-  have declined := predicted_declines_high laws (t := { h with clock := e })
+  have declined := predicted_declines_high (t := { h with clock := e })
     (flags := UScalar.cast .U8 (i4 &&& 255#u32)) row state fin idle keepAlive early stamps sending
-    opened awake at_ acked short high recvRing longer a20 a22 a24 a26 a28 aTotal
+    opened awake at_ acked short high recvRing.sized longer a20 a22 a24 a26 a28 aTotal
   have twenty : (5#usize : Usize) * 4#usize = ok 20#usize := five_words
   unfold TcpLayerFlow.takeAfterClock
   simp only [unmarked, Bool.not_false, ge_iff_le, le20, ↓reduceIte, words.w0_ok, words.seq_ok, words.ack_ok, words.w3_ok,

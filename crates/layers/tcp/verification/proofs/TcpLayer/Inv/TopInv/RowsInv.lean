@@ -121,7 +121,7 @@ structure RowClauses {mem : memory.Memory M Bf Rn Rw Ow}
   sequence number is `seq::CYCLE` plus 32 bits. -/
   iss_lt : row.send.iss.val < 2 * seq.CYCLE.val
   rx_shift_eq :
-    tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
+    tcpShiftFor row.recv_buffer.size.val =
       tcpShiftFor config.receive_bytes.val
   retrans_limits_wf : row.retrans.r2_syn_ms = conn.r2SynMs
   next_rtt_default : row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT
@@ -157,36 +157,33 @@ def NoMemoryPast (config : TcpHostConfig) (n : Usize) : Prop :=
   ∀ i : Usize, n.val ≤ i.val → ∀ g : U64, config.places (tcpNameId ⟨i, g⟩) = ⟨0#usize, 0#usize, 0#usize, 0#usize⟩
 
 /-- A name that no OPEN has given yet has the memory of the row in its place: an OPEN takes that memory. -/
-def UngivenPlaces (mem : memory.Memory M Bf Rn Rw Ow) (config : TcpHostConfig) (s : Tcp M Bf Rn Rw Ow) : Prop :=
+def UngivenPlaces {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : TcpHostConfig)
+    (s : Tcp M Bf Rn Rw Ow) : Prop :=
   ∀ i row, SlotSome mem s i row → ∀ g : U64, g = 0#u64 ∨ s.generation.val < g.val →
-    config.places (tcpNameId ⟨i, g⟩) = config.places (slotRecordId i row)
+    config.places (tcpNameId ⟨i, g⟩) = TcpLayerTopStart.placesOf laws row
 
-/-- A step keeps it that leaves each place its generation, clears it, or gives it a new one. -/
-theorem UngivenPlaces.of_slots {mem : memory.Memory M Bf Rn Rw Ow} {config : TcpHostConfig} {s s' : Tcp M Bf Rn Rw Ow}
-    (before : UngivenPlaces mem config s)
+/-- A step keeps it that leaves each row memory of the size it had. -/
+theorem UngivenPlaces.of_slots {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
+    {s s' : Tcp M Bf Rn Rw Ow} (before : UngivenPlaces laws config s)
     (slots : ∀ i row, SlotSome mem s' i row → ∃ old, SlotSome mem s i old ∧
-      (row.generation = old.generation ∨ row.generation = 0#u64 ∨ s.generation.val < row.generation.val))
+      TcpLayerTopStart.placesOf laws row = TcpLayerTopStart.placesOf laws old)
     (gen : s.generation.val ≤ s'.generation.val := by
-      first | exact le_refl _ | (apply Eq.ge; apply congrArg; assumption)) : UngivenPlaces mem config s' := by
+      first | exact le_refl _ | (apply Eq.ge; apply congrArg; assumption)) : UngivenPlaces laws config s' := by
   intro i row slot g ungiven
-  obtain ⟨old, held, given⟩ := slots i row slot
-  have ungivenBefore := before i old held
-  refine (ungivenBefore g (ungiven.imp_right gen.trans_lt)).trans ?_
-  rcases given with same | new
-  · rw [slotRecordId, slotRecordId, same]
-  · exact (ungivenBefore _ new).symm
+  obtain ⟨old, held, same⟩ := slots i row slot
+  exact (before i old held g (ungiven.imp_right gen.trans_lt)).trans same.symm
 
 /-- `UngivenPlaces.of_slots` for a step that writes one row. -/
-theorem UngivenPlaces.of_slot {mem : memory.Memory M Bf Rn Rw Ow} {config : TcpHostConfig} {s s' : Tcp M Bf Rn Rw Ow}
-    {at_ : Usize} {old new : conn.Conn Bf Rn} (before : UngivenPlaces mem config s) (held : SlotSome mem s at_ old)
-    (given : new.generation = old.generation ∨ new.generation = 0#u64 ∨ s.generation.val < new.generation.val)
+theorem UngivenPlaces.of_slot {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : TcpHostConfig}
+    {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {old new : conn.Conn Bf Rn} (before : UngivenPlaces laws config s)
+    (held : SlotSome mem s at_ old) (same : TcpLayerTopStart.placesOf laws new = TcpLayerTopStart.placesOf laws old)
     (back : ∀ i row, SlotSome mem s' i row → (at_ = i ∧ new = row) ∨ (i ≠ at_ ∧ SlotSome mem s i row))
     (gen : s.generation.val ≤ s'.generation.val := by
-      first | exact le_refl _ | (apply Eq.ge; apply congrArg; assumption)) : UngivenPlaces mem config s' := by
+      first | exact le_refl _ | (apply Eq.ge; apply congrArg; assumption)) : UngivenPlaces laws config s' := by
   refine before.of_slots (fun i row slot => ?_) gen
   rcases back i row slot with ⟨rfl, rfl⟩ | ⟨-, other⟩
-  · exact ⟨old, held, given⟩
-  · exact ⟨row, other, .inl rfl⟩
+  · exact ⟨old, held, same⟩
+  · exact ⟨row, other, rfl⟩
 
 /-- The rows' clauses of group 1: the row clauses of every slot (`rows`),
 per-slot buffer/ring/run-table well-formedness, SACK scoreboard `RunsInv`
@@ -219,7 +216,7 @@ structure RowsBody (mem : memory.Memory M Bf Rn Rw Ow)
   closed_inc_ended : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
     ¬ ActiveRowOwns deviceMtu mem laws s l nm inc →
       TcpLayerTopTimersTickLogParts.ClosedIncOk config key cookieKey deviceMtu l nm inc
-  ungiven_places : UngivenPlaces mem config s
+  ungiven_places : UngivenPlaces laws config s
   unique_tcb : ∀ i j r1 r2, i ≠ j →
     SlotSome mem s i r1 → SlotSome mem s j r2 →
     HasFourTuple r1.state → HasFourTuple r2.state → r1.ends ≠ r2.ends
@@ -263,7 +260,7 @@ theorem RowsBody.iss_lt (h : RowsBody mem laws config key cookieKey deviceMtu s 
   fun i row hs => (h.rows i row hs).iss_lt
 theorem RowsBody.rx_shift_eq (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) :
     ∀ i row, SlotSome mem s i row →
-      tcpShiftFor ((bufLaw laws).view row.recv_buffer.storage).length =
+      tcpShiftFor row.recv_buffer.size.val =
         tcpShiftFor (config.receive_bytes (slotRecordId i row)).val :=
   fun i row hs => (h.rows i row hs).rx_shift_eq
 theorem RowsBody.retrans_limits_wf (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) :

@@ -176,6 +176,7 @@ theorem step_flush_row_reset_owed_plus
           · have hwf := hRows.slot_wf at_ row hslot
             obtain ⟨_, hw, hcd⟩ := hwf.closed hcl
             exact { hwf with
+                stored := hwf.stored.kept rfl fun gone => ⟨gone.1, .inr rfl⟩
                 closed := fun _ => ⟨rfl, hw, hcd⟩
                 listener := fun h0 => by simp [row_fl] at h0
                 connected := fun h0 => False.elim h0
@@ -192,7 +193,7 @@ theorem step_flush_row_reset_owed_plus
           exact ⟨he1, he2, fun hrec' =>
             let ⟨ha, hf⟩ := he3 (hrecBack hrec')
             ⟨ackDeadlinesOkCalls_mono_local hsub ha, finishedAckOkCalls_mono_local hsub hf⟩⟩
-        ungiven_places := hRows.ungiven_places.of_slot (new := row_fl) hslot (.inl rfl)
+        ungiven_places := hRows.ungiven_places.of_slot (new := row_fl) hslot rfl
           (fun j r => (hslot_cases j r).mp)
         unique_tcb := fun j1 j2 r1 r2 hij hs1 hs2 hf1 hf2 => by
           rcases (hslot_cases j1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨_, h1⟩

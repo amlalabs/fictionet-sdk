@@ -652,7 +652,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
   · -- 3. `RowPathCong after inc'`
     exact hpath'
   · -- 4. `RowSackCong lwE after inc'`
-    exact TcpLayerTopRowSack.RowSackCong.of_append hsack0
+    exact TcpLayerTopRowSack.RowSackCong.of_append (waits := by rw [ha_shape]; exact id) hsack0
       (by rw [ha_shape]; exact id) (by rw [ha_shape]) hag' hent'
       (fun x hx _ => by obtain rfl := List.mem_singleton.mp hx; nofun)
       (fun x hx _ _ => by obtain rfl := List.mem_singleton.mp hx; nofun)

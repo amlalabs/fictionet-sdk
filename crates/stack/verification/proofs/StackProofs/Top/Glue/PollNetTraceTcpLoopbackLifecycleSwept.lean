@@ -62,15 +62,10 @@ theorem swept_row {ss : AppVecSockets} {old client : sockets.TcpHandle} {spare :
     start.noUdp.leaving
   have same_ := (Library.ok_pair_inj (after.sweep.symm.trans sweep)).2
   refine ⟨row, by rw [same_]; exact rowAt, ?_⟩
-  have cleared := reset
-  rw [conn.Conn.reset_closed_in_place_eq, conn.Incarnation.EMPTY_eq, TcpEffect.ring_clear_eq,
-    TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq] at cleared
-  obtain ⟨_, empty, cleared⟩ := Library.bind_ok_inv cleared
-  obtain ⟨_, _, empty⟩ := Library.bind_ok_inv empty
-  obtain ⟨_, _, empty⟩ := Library.bind_ok_inv empty
-  simp only [Std.bind_ok] at cleared
-  rw [← Library.ok_inj cleared, ← Library.ok_inj empty, same_]
-  exact ⟨rfl, rfl, rfl, rfl, sameCount.trans rowCount⟩
+  obtain ⟨closed, -, -, -, -, -, -, -, -, -, -, unread, -, -, unsent, -⟩ :=
+    TcpLayerTopStart.reset_closed_in_place_spec _ _ _ _ _ _ reset
+  rw [same_]
+  exact ⟨closed, unread, unsent, rfl, sameCount.trans rowCount⟩
 
 section
 

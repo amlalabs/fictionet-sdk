@@ -1,6 +1,7 @@
 import StackProofs.Effect.Sockets.FinishEgressPoll
 import StackProofs.Effect.Sockets.RoomsEnded
 import StackProofs.Effect.Sockets.TcpSweepLeaving
+import StackProofs.Lemmas.TcpSettleAsked
 import StackProofs.Top.Glue.PollPublicPollJoinReports
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsSettled
 import StackProofs.Top.Glue.SliceEntryWritten
@@ -10,7 +11,7 @@ import StackProofs.Top.Glue.SliceEntryWritten
 Each report is written in the entry of its row as it is pulled. The sweep then only frees entries that are leaving. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open TcpLayerTopJoin (LayerEvSettle tcpHostApiWithSettleOn)
+open TcpLayerTopJoin (LayerEvSettle SettleSized settleWith tcpHostApiWithSettleOn)
 
 set_option autoImplicit false
 
@@ -73,20 +74,19 @@ private theorem entry_of_leaving {slot : Usize} {es : Slice sockets.TcpEntry}
     refine ⟨e, rfl, ?_⟩
     cases state : e.state <;> first | rfl | simp [StackEffect.isLeaving, here, state] at gone
 
-/-- The settlement of a row that a socket left. Where rows take their memory at an open, it brings one that has no place. -/
-private theorem TcpReportsKept.settled {slot : Usize} {atOpen did : Bool} (kept : TcpReportsKept before after [])
-    (leaving : sockets.tcp.TcpSockets.leaving p.tcp before slot = ok true) (whether : p.tcp.AT_OPEN = ok atOpen) :
-    TcpReportsKept before after (tcpHostEvents (settleCalls [((slot, StackEffect.settleSizes atOpen), did)])) := by
+/-- A settlement of a row that a socket left. Where rows take their memory at an open, it may bring memory that has no
+place. -/
+private theorem TcpReportsKept.settled {slot : Usize} {sizes} {did : Bool} (kept : TcpReportsKept before after [])
+    (leaving : sockets.tcp.TcpSockets.leaving p.tcp before slot = ok true)
+    (brought : ∀ memory, sizes = some memory → memory = StackEffect.noPlaces ∧ p.tcp.AT_OPEN = ok true) :
+    TcpReportsKept before after (tcpHostEvents (settleCalls [((slot, sizes), did)])) := by
   intro old read
   obtain ⟨new, readNew, each, -, length⟩ := kept old read
   refine ⟨new, readNew, each, fun at_ memory brings => ?_, length⟩
-  obtain ⟨rfl, sizes⟩ : at_ = slot ∧ some memory = StackEffect.settleSizes atOpen := by
+  obtain ⟨rfl, is⟩ : at_ = slot ∧ some memory = sizes := by
     simpa [BringsMemory, tcpHostEvents, settleCalls] using brings
-  cases atOpen with
-  | false => cases sizes
-  | true =>
-    cases sizes
-    refine ⟨whether, by rw [sockets.layout.TcpPlaces.NONE]; exact nofun, entry_of_leaving leaving read⟩
+  obtain ⟨rfl, whether⟩ := brought memory is.symm
+  exact ⟨whether, StackEffect.noPlaces_bare, entry_of_leaving leaving read⟩
 
 /-- The entry of a row that a socket left is made free. -/
 private theorem TcpReportsKept.freed {slot : Usize} {es : Slice sockets.TcpEntry} {back : Slice sockets.TcpEntry → p.TE}
@@ -104,29 +104,43 @@ private theorem TcpReportsKept.freed {slot : Usize} {es : Slice sockets.TcpEntry
     exact ⟨.Free, e.room, ite_eq_left rfl, .inr ⟨left, rfl⟩⟩
   · exact ⟨e.state, e.room, ite_eq_right own, .inl rfl⟩
 
-private theorem swept_step {mtu : U32} {now : U64} {slot : Usize} {did : Bool} {mid : p.TcpTable}
-    (leaving : sockets.tcp.TcpSockets.leaving p.tcp before slot = ok true)
-    (settle : StackEffect.TcpSettled p.tcp before.host slot did mid.host) (kept : TcpReportsKept before mid [])
-    (rest : ∃ settled, TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer mtu (fun _ => True) now
-      mid.host (settleCalls settled) after.host ∧ TcpReportsKept mid after (tcpHostEvents (settleCalls settled))) :
-    ∃ settled, TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer mtu (fun _ => True) now before.host
-      (settleCalls settled) after.host ∧ TcpReportsKept before after (tcpHostEvents (settleCalls settled)) := by
+/-- From `before` to `after` the host made settlements alone, and the entries hold what they tell. -/
+def OnlySettled (mtu : U32) (now : U64) (before after : p.TcpTable) : Prop :=
+  ∃ settled, TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer mtu (fun _ => True) now before.host
+    (settleCalls settled) after.host ∧ TcpReportsKept before after (tcpHostEvents (settleCalls settled))
+
+private theorem OnlySettled.step {mtu : U32} {now : U64} {slot : Usize} {did : Bool} {mid : p.TcpTable} {memoryOf sizes}
+    (rest : OnlySettled mtu now mid after) (leaving : sockets.tcp.TcpSockets.leaving p.tcp before slot = ok true)
+    (sized : SettleSized p.tcp.fictionet_layer_tcpmemoryMemoryInst memoryOf sizes)
+    (run : settleWith p.tcp.fictionet_layer_tcpmemoryMemoryInst memoryOf before.host slot sizes = ok (did, mid.host))
+    (brought : ∀ memory, sizes = some memory → memory = StackEffect.noPlaces ∧ p.tcp.AT_OPEN = ok true)
+    (kept : TcpReportsKept before mid []) : OnlySettled mtu now before after := by
   obtain ⟨settled, ran, reports⟩ := rest
-  obtain ⟨_, _, whether, sized, settles⟩ := settle.asked p.storage.tcpMemory
   exact ⟨((_, _), _) :: settled, .call sized trivial (by
-    dsimp only [tcpHostApiWithSettleOn]; rw [settles, Std.bind_ok, uncurry_apply_pair]) ran,
-    (kept.settled leaving whether).trans reports⟩
+    dsimp only [tcpHostApiWithSettleOn]; rw [run, Std.bind_ok, uncurry_apply_pair]) ran,
+    (kept.settled leaving brought).trans reports⟩
+
+private theorem OnlySettled.settled {mtu : U32} {now : U64} {slot : Usize} {did : Bool} {mid : p.TcpTable}
+    (rest : OnlySettled mtu now mid after) (leaving : sockets.tcp.TcpSockets.leaving p.tcp before slot = ok true)
+    (settle : StackEffect.TcpSettled p.tcp before.host slot did mid.host) (kept : TcpReportsKept before mid []) :
+    OnlySettled mtu now before after := by
+  obtain ⟨back, settle⟩ := settle
+  have rest host := rest.step (did := did) (before := { before with host }) (memoryOf := fun _ => none) (sizes := none) (by exact leaving)
+    trivial
+  obtain ⟨rfl, -⟩ | ⟨whether, _, _, sized, run⟩ := back.asked p.storage.tcpMemory
+  · exact rest _ settle nofun kept
+  · exact (rest _ settle nofun (by exact kept)).step leaving sized run
+      (fun _ is => ⟨(Option.some.inj is).symm, whether⟩) (.of_entries rfl)
 
 /-- The sweep over the rows of leaving entries is settlements, which take no time: they are host calls at any. -/
 theorem swept_ran {mtu : U32} {now : U64} {rows i : Usize} (walk : StackEffect.Swept p.tcp rows i before after) :
-    ∃ settled, TcpHostRan p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer mtu (fun _ => True) now before.host
-      (settleCalls settled) after.host ∧ TcpReportsKept before after (tcpHostEvents (settleCalls settled)) := by
+    OnlySettled mtu now before after := by
   induction walk with
   | over => exact ⟨[], .nil _, .of_entries rfl⟩
   | stays _ _ _ _ ih => exact ih
   | @owes _ _ host s _ _ _ leaving settle _ ih =>
-    exact swept_step (mid := { s with host }) leaving settle (.of_entries rfl) ih
-  | frees _ _ leaving settle lent _ ih => exact swept_step leaving settle (.freed leaving lent rfl) ih
+    exact ih.settled (mid := { s with host }) leaving settle (.of_entries rfl)
+  | frees _ _ leaving settle lent _ ih => exact ih.settled leaving settle (.freed leaving lent rfl)
 
 /-- Rooms that a poll ends say nothing of a report. -/
 theorem TcpReportsKept.roomsEnded {entries : p.TE} {epoch : U64} {mark : Bool}

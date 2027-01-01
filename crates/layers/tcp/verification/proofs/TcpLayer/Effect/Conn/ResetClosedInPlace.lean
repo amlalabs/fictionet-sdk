@@ -30,10 +30,10 @@ theorem conn.Conn.reset_closed_in_place_eq
   conn.Conn.reset_closed_in_place coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = (do
   let i ← conn.Incarnation.EMPTY
   let r ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    ring.Ring.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.send_buffer
   let r1 ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    ring.Ring.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.recv_buffer
   let r2 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst

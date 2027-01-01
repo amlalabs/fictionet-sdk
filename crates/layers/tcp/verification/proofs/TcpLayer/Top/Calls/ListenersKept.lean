@@ -151,8 +151,10 @@ theorem ListenersKept.of_call (rel : TcpRel mem laws config key cookieKey device
   | .inr (.inl (at_, _)) =>
     obtain ⟨⟨_, _⟩, made, run⟩ := Library.bind_ok_inv run
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-    rcases settle_rows laws counted made with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
+    rcases settle_rows laws counted made with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩ | ⟨-, -, -, step⟩
     · exact named slot (.refl row)
+    rotate_left
+    · obtain ⟨_, prior', held⟩ := step.kept.holders.back i row slot; exact named prior' held
     by_cases here : i = at_
     · rcases opens with is | is <;> cases is.symm.trans (cleared.closed row (here ▸ slot))
     · obtain ⟨_, prior', held⟩ := cleared.others.back i row here slot; exact named prior' held.toHeldAs

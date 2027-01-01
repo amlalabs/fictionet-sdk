@@ -157,7 +157,7 @@ theorem est_same_ack_quiet_step_and_latch_of_no_eceCut
     (hnet : network inc.pair = some net)
     (hrr : arv.returnRoute = none)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg)
     (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment)
@@ -197,14 +197,14 @@ theorem est_same_ack_quiet_step_and_latch_of_no_eceCut
   have recvRoom := (timerWf.connected hft).window_storage
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le recvLimit (Nat.sub_le _ _)
   obtain ⟨view, -, -, sameTimer, -, -, -⟩ :=
-    go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+    go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
       timerWf.early_runs recvRoom recvLe hedge' hseg hrst hsyn hack hgo hrun hest hkf1
       hrfin hgeometry hfin hverd hbytes
   simp only [ackView, Prod.mk.injEq] at view
   obtain ⟨-, vsend, -, -, vcong, -⟩ := view
   obtain ⟨tagr, tecn, -⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail (bufLaw laws) (runsLaw laws) env hmatch0
-      timerWf.recv_ring timerWf.early_runs recvRoom recvLe hedge' hseg hrst hsyn hack hgo hrun hest hkf1
+      timerWf.recv_wf timerWf.early_runs recvRoom recvLe hedge' hseg hrst hsyn hack hgo hrun hest hkf1
       hrfin hgeometry hfin hverd hbytes
   obtain ⟨pos, posLift, posUnadv, -⟩ :=
     TcpLayerTopDataGeneralGoReact.same_ack_lift (bufLaw laws) (runsLaw laws) env hseg hnoadv
@@ -229,9 +229,9 @@ theorem same_ack_retrans_fields {B E : Type}
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -241,7 +241,7 @@ theorem same_ack_retrans_fields {B E : Type}
       ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (synAcked : c.send.iss.val < c.send.una.val)
     (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwB lwE c sg)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry lwE c sg)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false) :
@@ -315,7 +315,7 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) arv.segment.header.ack = false)
@@ -340,7 +340,7 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       rw [heq] at hlt
       exact Nat.lt_irrefl _ hlt
   obtain ⟨t_send, huna_eq, hmax_eq, t_st, hiss', hzero_case, hnz_case⟩ :=
-    same_ack_retrans_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+    same_ack_retrans_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest hkf1 hiu hrfin hgeometry
       hfin hverd hbytes hnoadv
   have hft' : HasFourTuple c'.state := by rw [t_st]; trivial

@@ -43,7 +43,7 @@ theorem GivesOf.room (given : GivesOf mem laws c s l h) (who : TcpName) :
     · have present := slotSome_of_read laws (counted_of_rel given.1) read
       obtain ⟨_, rows⟩ := given.rows
       obtain ⟨runs, put, free, left⟩ :=
-        free_runs_left (bufLaw laws) row.send_buffer (rows.slot_wf who.row row present).send_ring
+        free_runs_left (bufLaw laws) row.send_buffer ((rows.slot_wf who.row row present).send_wf (LetGo.not_of_held live.2.2))
       refine ⟨runs, _, (TcpEffect.send_room_effect mem s who _ _).mpr
         (.live (named := (TcpEffect.named_mut_effect mem s who _ _).mpr (.live (lookup := select) (current := live)))
           (free := free)), fun after same => ?_⟩

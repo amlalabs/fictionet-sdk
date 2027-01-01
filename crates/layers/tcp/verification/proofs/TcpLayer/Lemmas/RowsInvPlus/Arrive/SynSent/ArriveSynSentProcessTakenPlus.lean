@@ -335,13 +335,13 @@ theorem arrive_synSent_synAck_bare_taken_plus
     simp only [Bool.and_eq_true, decide_eq_true_eq]; rw [una]
     exact ⟨by show row.send.iss.val < ack.val; omega, by show ack.val ≤ row.send.max.val; omega⟩
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
-    TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare (mtu := deviceMtu) mem laws (bufLaw laws) base
+    TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare (mtu := deviceMtu) mem laws base
       net bytes sy traffic effective decode segment notIgnored nativeFind slot state sent clockAtMax
       oldClock quietAtClock far unaLimit ackSet lifted good echoOk accepts noRst synSet room positive
       shiftBound rttValid rttBounded
       (.of_wf (rows.slot_wf at_ row slot).planning.bounds maxLimit.le)
       (rows.slot_wf at_ row slot).recv_ring.2.1 bare
-  have hwf := (rows.slot_wf at_ row slot).recv_ring
+  have hwf := (rows.slot_wf at_ row slot).recv_wf (LetGo.not_of_state state)
   obtain ⟨fx, sackCong⟩ := synSentFactsOk_of_records (cookieKey := cookieKey) (deviceMtu := deviceMtu) baseRel reads rows baseRecords slot state sent list matched
   have fxc : SynSentFacts c inc :=
     { ack_far := fx.ack_far, unacked_zero := fx.unacked_zero, urgent_clear := fx.urgent_clear,

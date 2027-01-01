@@ -27,7 +27,6 @@ def ring.Ring.capacity
   (self : ring.Ring B) :
   Result Std.Usize
   := do
-  let s ← coreconvertAsRefBSliceU8Inst.as_ref self.storage
-  ok (Slice.len s)
+  ok self.size
 
 end fictionet_layer_tcp

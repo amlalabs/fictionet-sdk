@@ -44,12 +44,6 @@ theorem SettledGone.append (gone : SettledGone l) (quiet : ∀ e ∈ es, e.clear
       obtain ⟨rfl, rfl⟩ := List.cons.inj rest
       exact gone early e more rfl nm ask answer settled asked answered
 
-/-- An entry that gave a place memory cleared the place. -/
-theorem cleared_of_fitted {e : TcpSettleEv} {slot : Nat} (some_ : e.fitted slot ≠ none) : e.cleared = some slot := by
-  cases e with
-  | settleClean | settleFlush => exact congrArg some (by_contra fun other => some_ (ite_eq_right other))
-  | _ => exact (some_ rfl).elim
-
 /-- The next connection of a place without a row gets no memory. -/
 def VacantEmpty (mem : memory.Memory M Bf Rn Rw Ow) (config : TcpHostConfig) (s : Tcp M Bf Rn Rw Ow)
     (l : List TcpSettleEv) : Prop :=
@@ -60,7 +54,7 @@ def VacantEmpty (mem : memory.Memory M Bf Rn Rw Ow) (config : TcpHostConfig) (s 
 theorem VacantEmpty.step (laws : TcpStorageLaws mem) (empty : VacantEmpty mem config s l)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (kept : SeatsKept mem s s')
-    (seated : ∀ e ∈ es, ∀ at_ : Usize, e.cleared = some at_.val → ∃ row, SlotSome mem s at_ row) :
+    (seated : ∀ e ∈ es, ∀ at_ : Usize, e.fitted at_.val ≠ none → ∃ row, SlotSome mem s at_ row) :
     VacantEmpty mem config s' (l ++ es) := by
   intro at_ read
   obtain ⟨_ | row, _, before, -⟩ := laws.rows.1 s.rows at_
@@ -68,7 +62,7 @@ theorem VacantEmpty.step (laws : TcpStorageLaws mem) (empty : VacantEmpty mem co
         (config.after l).places (tcpNameId ⟨at_, 0#u64⟩) := placesAfter_append_quiet fun e member => by
       rw [tcpNameId_row]
       by_contra some_
-      obtain ⟨_, _, _, _, seat⟩ := seated e member at_ (cleared_of_fitted some_)
+      obtain ⟨_, _, _, _, seat⟩ := seated e member at_ some_
       exact nomatch Library.ok_inj (before.symm.trans seat)
     rw [same]
     exact empty at_ before
@@ -110,25 +104,29 @@ theorem crossed (rel : OpenResolutionRelWithSettle mem laws config key cookieKey
   have step := rel.1.step rel'.1
   ⟨step.2.1, step.2.2.1⟩
 
-/-- An entry that cleared a place is a settlement of it, answered `true`. -/
-theorem asked_of_cleared {e : TcpSettleEv} {place : Nat} (cleared : e.cleared = some place) :
+/-- An entry that cleared a place or gave it memory is a settlement of it, answered `true`. -/
+theorem asked_of_settled {e : TcpSettleEv} {place : Nat} (settled : e.cleared = some place ∨ e.fitted place ≠ none) :
     (∃ sizes, .settle place sizes ∈ (tcpForm config key cookieKey deviceMtu).above e) ∧
       .settled true ∈ (tcpForm config key cookieKey deviceMtu).up e := by
   cases e with
-  | settleClean | settleFlush => cases cleared; exact ⟨⟨_, .head _⟩, .head _⟩
-  | _ => cases cleared
+  | settleClean slot | settleFlush slot | settleWaits slot =>
+    obtain rfl : slot = place := settled.elim (by simp [TcpSettleEv.cleared]) fun some_ => by_contra fun other =>
+      some_ (ite_eq_right other)
+    exact ⟨⟨_, .head _⟩, .head _⟩
+  | _ => exact settled.elim nofun fun some_ => (some_ rfl).elim
 
-/-- A step in which the program asks for no settlement clears no place. -/
-theorem uncleared (rel : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s l h)
+/-- A step in which the program asks for no settlement clears no place, and gives none memory. -/
+theorem unsettled (rel : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s l h)
     (rel' : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs))
-    (none_ : ∀ place sizes, .settle place sizes ∉ tookAbove tcpReadingWithSettle h xs) : ∀ e ∈ es, e.cleared = none := by
+    (none_ : ∀ place sizes, .settle place sizes ∉ tookAbove tcpReadingWithSettle h xs) :
+    ∀ e ∈ es, e.cleared = none ∧ ∀ place, e.fitted place = none := by
   intro e member
-  cases place : e.cleared with
-  | none => rfl
-  | some _ =>
-    obtain ⟨⟨_, asked⟩, -⟩ := asked_of_cleared (config := config) (key := key) (cookieKey := cookieKey)
-      (deviceMtu := deviceMtu) place
-    exact (none_ _ _ ((crossed rel rel').1 ▸ List.mem_flatMap.mpr ⟨e, member, asked⟩)).elim
+  have never {place} (settled : e.cleared = some place ∨ e.fitted place ≠ none) : False := by
+    obtain ⟨⟨_, asked⟩, -⟩ := asked_of_settled (config := config) (key := key) (cookieKey := cookieKey)
+      (deviceMtu := deviceMtu) settled
+    exact none_ _ _ ((crossed rel rel').1 ▸ List.mem_flatMap.mpr ⟨e, member, asked⟩)
+  exact ⟨Option.eq_none_iff_forall_ne_some.mpr fun _ cleared => never (.inl cleared),
+    fun _ => by_contra fun some_ => never (.inr some_)⟩
 
 /-- A name is given to an OPEN that crossed, and with the answer that names it. -/
 theorem opened_of_nameGiven {nm : Nat} (given : NameGiven (project es) nm) :
@@ -161,15 +159,16 @@ theorem GivesRel.of_quiet (given : GivesRel mem laws config key cookieKey device
     (none_ : ∀ a ∈ tookAbove tcpReadingWithSettle h xs, a = .base (.call 0 .abort) ∨ a = .pullReport) :
     GivesRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs) := by
   have above := (crossed given.1 rel').1
-  have quiet := uncleared given.1 rel' fun _ _ asked => by rcases none_ _ asked with same | same <;> cases same
+  have unsettled := unsettled given.1 rel' fun _ _ asked => by rcases none_ _ asked with same | same <;> cases same
+  have quiet e member := (unsettled e member).1
   have seated := given.2.seated_kept (es := es) (config := config) (key := key) (cookieKey := cookieKey)
     (deviceMtu := deviceMtu) rows.seats fun a asked => by
       rw [above] at asked
       rcases none_ _ asked with same | same <;> cases same
       rfl
   refine ⟨rel', given.2.unheld.of_holders rows quiet, given.2.gone.append quiet ?_, seated,
-    given.2.listens.of_holders rows, given.2.vacant.step laws (counted_of_rel given.1) rows.seats fun e member _ cleared =>
-      nomatch (quiet e member).symm.trans cleared⟩
+    given.2.listens.of_holders rows, given.2.vacant.step laws (counted_of_rel given.1) rows.seats fun e member _ some_ =>
+      (some_ ((unsettled e member).2 _)).elim⟩
   intro e member nm ask answer settled asked _
   have crossed : TcpSettleAbove.base (.call nm ask) ∈ es.flatMap (tcpForm config key cookieKey deviceMtu).above :=
     List.mem_flatMap.mpr ⟨_, member, List.mem_map.mpr ⟨_, asked, rfl⟩⟩
@@ -197,7 +196,8 @@ theorem GivesRel.of_answered (given : GivesRel mem laws config key cookieKey dev
   have asks : ∀ a ∈ es.flatMap (tcpForm config key cookieKey deviceMtu).above,
       a = .base (tcpReading.above [] (.call q)) := fun a member => by
     rw [above] at member; simpa [tookAbove, tcpReadingWithSettle] using member
-  have quiet := uncleared given.1 rel' fun _ _ asked => by cases asks _ (above ▸ asked)
+  have unsettled := unsettled given.1 rel' fun _ _ asked => by cases asks _ (above ▸ asked)
+  have quiet e member := (unsettled e member).1
   have seated : Seated mem s' (project (l ++ es)) := by
     rw [project_append]
     refine given.2.seated.step kept fun nm named => ?_
@@ -217,8 +217,8 @@ theorem GivesRel.of_answered (given : GivesRel mem laws config key cookieKey dev
     obtain ⟨row, slot⟩ := opened (opens_of_ask (h := []) opens) who (congrArg Prod.fst answered)
     exact ⟨_, row, slot, (tcpNameId_row who).symm⟩
   refine ⟨rel', unheld quiet, given.2.gone.append quiet ?_, seated, listens,
-    given.2.vacant.step laws (counted_of_rel given.1) kept fun e member _ cleared =>
-      nomatch (quiet e member).symm.trans cleared⟩
+    given.2.vacant.step laws (counted_of_rel given.1) kept fun e member _ some_ =>
+      (some_ ((unsettled e member).2 _)).elim⟩
   intro e member nm ask answer settled asked answered
   obtain ⟨who, called, rfl⟩ := readAbove_call (TcpSettleAbove.base.inj
     (asks _ (List.mem_flatMap.mpr ⟨_, member, List.mem_map.mpr ⟨_, asked, rfl⟩⟩))).symm
@@ -255,30 +255,22 @@ theorem GivesRel.of_call (given : GivesRel mem laws config key cookieKey deviceM
 
 /-- A settlement. -/
 theorem GivesRel.of_settle (given : GivesRel mem laws config key cookieKey deviceMtu s l h) {at_ : Usize} {did : Bool}
-    {sizes : Option RowPlaces} (run : settleWith mem memoryOf s at_ sizes = ok (did, s'))
-    (rel' : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s' (l ++ es)
+    {sizes : Option RowPlaces} (run : settleWith mem memoryOf s at_ sizes = ok (did, s')) {e : TcpSettleEv}
+    (event : SettleEvent mem s at_ sizes did e)
+    (rel' : OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu s' (l ++ [e])
       (h ++ [.above (.call (.inr (.inl (at_, sizes)))), .up (.answer (.inr (.inl did)))])) :
-    GivesRel mem laws config key cookieKey deviceMtu s' (l ++ es)
+    GivesRel mem laws config key cookieKey deviceMtu s' (l ++ [e])
       (h ++ [.above (.call (.inr (.inl (at_, sizes)))), .up (.answer (.inr (.inl did)))]) := by
   have counted := counted_of_rel given.1
-  obtain ⟨above, up⟩ := crossed given.1 rel'
-  have asks : ∀ a ∈ es.flatMap (tcpForm config key cookieKey deviceMtu).above, a = .settle at_.val sizes :=
+  have above := (crossed given.1 rel').1
+  have asks : ∀ a ∈ [e].flatMap (tcpForm config key cookieKey deviceMtu).above, a = .settle at_.val sizes :=
     fun a member => by rw [above] at member; simpa [tookAbove, tcpReadingWithSettle] using member
-  have told : ∀ e ∈ es, ∀ place, e.cleared = some place → did = true ∧ place = at_.val := fun e member place cleared => by
-    obtain ⟨⟨_, asked⟩, answered⟩ := asked_of_cleared (config := config) (key := key) (cookieKey := cookieKey)
-      (deviceMtu := deviceMtu) cleared
-    refine ⟨?_, (TcpSettleAbove.settle.inj (asks _ (List.mem_flatMap.mpr ⟨e, member, asked⟩))).1⟩
-    obtain ⟨u, us, reads, rest, same⟩ := List.forall₂_cons_left_iff.mp up
-    obtain rfl := List.forall₂_nil_left_iff.mp rest
-    have told := List.mem_flatMap.mpr ⟨e, member, answered⟩
-    rw [same] at told
-    obtain rfl := List.mem_singleton.mp told
-    exact reads
   have seats := settle_seats laws run
-  refine ⟨rel', given.2.unheld.of_settle laws (below_of_rel rel') counted run told, ?_,
+  refine ⟨rel', given.2.unheld.of_settle laws (below_of_rel rel') counted run
+      (List.forall_mem_singleton.mpr fun _ => event.clears), ?_,
     given.2.seated_kept (config := config) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) seats
       (fun a asked => nomatch asks _ asked), given.2.listens.of_settle laws counted run,
-    given.2.vacant.step laws counted seats fun e member i cleared => ?_⟩
+    given.2.vacant.step laws counted seats (List.forall_mem_singleton.mpr fun i fitted => ?_)⟩
   · intro early e late split nm ask answer settled asked answered
     obtain ⟨more, rfl, rest⟩ | ⟨more, rfl, rest⟩ := List.append_eq_append_iff.mp split
     · cases asks _ (List.mem_flatMap.mpr ⟨.base e, by rw [rest]; simp, List.mem_map.mpr ⟨_, asked, rfl⟩⟩)
@@ -289,10 +281,11 @@ theorem GivesRel.of_settle (given : GivesRel mem laws config key cookieKey devic
       | cons first more =>
         obtain ⟨rfl, rfl⟩ := List.cons.inj rest
         exact given.2.gone early e more rfl nm ask answer settled asked answered
-  · obtain ⟨yes, here⟩ := told e member _ cleared
+  · obtain ⟨yes, here⟩ := event.fits fitted
     obtain rfl := UScalar.eq_of_val_eq here
-    rcases settle_rows laws counted run with ⟨no, -⟩ | ⟨-, -, row, read, -⟩
+    rcases settle_rows laws counted run with ⟨no, -⟩ | ⟨-, -, row, read, -⟩ | ⟨-, -, ⟨row, read, -⟩, -⟩
     · exact nomatch no.symm.trans yes
+    · exact ⟨row, slotSome_of_read laws counted read⟩
     · exact ⟨row, slotSome_of_read laws counted read⟩
 
 end TcpLayerAcceptance

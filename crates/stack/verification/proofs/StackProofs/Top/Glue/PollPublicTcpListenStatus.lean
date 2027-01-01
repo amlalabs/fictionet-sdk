@@ -41,7 +41,7 @@ theorem tcp_listen_status {before after : p.TcpTable} {m : PublicModel p} {handl
       tag := tag
       opened := by rw [opened, same.generation, generation]
       rowAt := now
-      owned := same.orphaned.trans owned } (left.rings now).1
+      owned := same.orphaned.trans owned } (left.rings now (same.orphaned.trans owned)).1
   have state : last.incarnation.state = .Listen := same.state.trans listens
   refine ⟨nonzero, ?_, status, told, by rw [fields.state, state]; rfl, (fields.listen (by rw [state]; simp)).trans listen⟩
   rw [tcp_state_at now, state]

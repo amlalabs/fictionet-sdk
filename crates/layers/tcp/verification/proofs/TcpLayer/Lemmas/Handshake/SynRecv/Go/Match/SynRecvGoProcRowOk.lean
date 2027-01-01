@@ -83,9 +83,9 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -347,7 +347,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     obtain ⟨h2, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, h2cms⟩ :=
       TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_ack_row state wf hgo
     have wf0 := wf
-    have recvRing := wf0.recv_ring
+    have recvRing := wf0.recv_wf (LetGo.not_of_state state)
     have hConnected := wf0.connected
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
     have edge : c.recv.edge.val < seq.LIMIT.val := by omega
@@ -455,9 +455,9 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -518,9 +518,10 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     rw [k.fin] at hs
     rcases hfin0 with h | h <;> rw [h] at hs <;> cases hs
   refine {
-    recv_ring := r_rring, send_ring := r_sring,
+    recv_ring := r_rring.sized, send_ring := r_sring.sized,
     recv_storage := by rw [r_rlen]; exact w_rc, send_storage := by rw [r_slen]; exact w_sc,
-    early_rows := by rw [r_elen]; exact w_ec, sacked_rows := by rw [r_klen]; exact w_kc,
+    stored := .of_rings r_rring r_sring (by rw [r_rlen]; exact w_rc) (by rw [r_slen]; exact w_sc)
+      (by rw [r_elen]; exact w_ec) (by rw [r_klen]; exact w_kc),
     sack_board := r_board, early_runs := r_runs,
     ack_delay_le := by rw [r_ad]; exact w_ad, challenge_le := by rw [r_ch, k.settings]; exact w_ch,
     keep_alive_ms_ok := t_kam, user_timeout_ms_ok := t_utm,
@@ -640,9 +641,9 @@ theorem synRecv_go_procRowOk
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -688,7 +689,7 @@ theorem synRecv_go_procRowOk
     (hecn_hold_clock : EcnHoldClock c' s'.clock)
     (hclock : c.now.val < seq.FAR.val)
     (hxp : x.d.throttled = rxReplyPaced c seg .process := by rfl) :
-    ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) at_ c'
+    ProcRowOk mem laws config (TcpLayerTopStart.placesOf laws c) key cookieKey deviceMtu s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) at_ c'
       (procInc inc (.received x m :: es)) := by
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst past hack (fun _ => hfin0) hverd hrfin
     hnoKept hbytes hgo hrun
@@ -747,11 +748,14 @@ theorem synRecv_go_procRowOk
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_row_clauses (key := key) state wf hui old old_cfg
       hlo hwnd hruns hroom hnot hseg hrst past hack (fun _ => hfin0) hverd hrfin hnoKept hbytes hgo
       hrun r_cms (fun _ => hsmb')
+  have wf' := synRecv_go_slot_wf state wf hui hfin0 (old_reads.synrecv_max state) hlo hwnd hruns hroom hnot hseg hrst
+    past hack hverd hrfin hnoKept hbytes hgo hrun t_kam t_utm t_iff t_rlo t_rhi t_kaf t_us t_os
+    t_lh t_ps hgen hrm
   exact
-    { toRowClauses := r_rows
-      slot_wf := synRecv_go_slot_wf state wf hui hfin0 (old_reads.synrecv_max state) hlo hwnd hruns hroom hnot hseg hrst
-        past hack hverd hrfin hnoKept hbytes hgo hrun t_kam t_utm t_iff t_rlo t_rhi t_kaf t_us t_os
-        t_lh t_ps hgen hrm
+    { places := (wf'.stored.held (LetGo.not_of_live hntw fun shut => by rw [shut] at hft'; exact hft')).trans
+        (wf.stored.held (LetGo.not_of_state state)).symm
+      toRowClauses := r_rows
+      slot_wf := wf'
       rto_floor := t_rto
       persist_floor := t_persist
       time_wait_exact := fun h => absurd h hntw

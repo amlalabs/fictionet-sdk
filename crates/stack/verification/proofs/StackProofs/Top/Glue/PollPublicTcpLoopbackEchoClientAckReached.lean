@@ -111,9 +111,8 @@ theorem loopback_echo_first_sent_client_ack_fields
   · rw [received]
     exact opened.recvBufLen
   · rw [received]
-    change quiet.recv_buffer.storage.val.length = _
-    rw [opened.recvBufStorage]
-    exact loopback_tcp_buf_len
+    change LoopbackRing quiet.recv_buffer
+    exact opened.recvBufRing
   · rw [fields.early]
     exact opened.earlyLen
   · rw [fields.timeWait]

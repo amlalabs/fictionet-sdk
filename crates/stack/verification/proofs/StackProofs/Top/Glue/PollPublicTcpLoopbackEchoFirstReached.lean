@@ -90,9 +90,8 @@ theorem loopback_echo_initial_client_fields
     · rw [row.ends, row.txMaxLen]
       unfold fictionet_proto_tcp.segment.max_segment_len
       rfl
-    · change c.recv_buffer.storage.val.length = _
-      rw [row.recvBufStorage]
-      exact loopback_tcp_buf_len
+    · change LoopbackRing c.recv_buffer
+      exact row.recvBufRing
     · change 1460 ≤ c.incarnation.congestion.cwnd.val
       rw [row.cwnd]
       decide
@@ -160,10 +159,9 @@ theorem bare_ip_loopback_tcp_echo_first_after_established_with_server_name
     change NoUdpSocket p4.polled.ss4.udp
     rw [p4.polled.udp]
     exact p3.ss3NoUdp
-  have cap : client.send_buffer.storage.val.length = 8192 := by
-    change p3.ackTx.clientQuiet.send_buffer.storage.val.length = _
-    rw [row.sendBufStorage]
-    exact loopback_tcp_buf_len
+  have cap : LoopbackRing client.send_buffer := by
+    change LoopbackRing p3.ackTx.clientQuiet.send_buffer
+    exact row.sendBufRing
   have timeWait : 0#u64 < client.incarnation.timers.time_wait := by
     change 0#u64 < p3.ackTx.clientQuiet.incarnation.timers.time_wait
     rw [row.timers]

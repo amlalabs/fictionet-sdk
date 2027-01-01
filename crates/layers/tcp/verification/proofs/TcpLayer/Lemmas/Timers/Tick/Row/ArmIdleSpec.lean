@@ -138,8 +138,7 @@ theorem ring_clear_spec {B : Type}
     ring.Ring.clear bR bM r = ok { r with start := 0#usize, len := 0#usize } ∧
     RingWf lw { r with start := 0#usize, len := 0#usize } := by
   refine ⟨TcpEffect.ring_clear_eq bR bM r, ?_⟩
-  rcases hwf with ⟨hcap, _, _, _⟩
-  refine ⟨hcap, Nat.zero_le _, fun hpos => hpos, fun _ => ⟨rfl, rfl⟩⟩
+  exact ⟨⟨hwf.sized.1, Nat.zero_le _, fun hpos => hpos, fun _ => ⟨rfl, rfl⟩⟩, hwf.stored⟩
 
 theorem runs_clear_spec {E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run))

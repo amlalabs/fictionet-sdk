@@ -84,7 +84,7 @@ theorem tcp_listen_refused_leaves {config key cookieKey mtu log events given} {n
   obtain ⟨last, row, there, -, -, closed⟩ := stands.of_keeps keeps
   refine ⟨keeps, row, there, closed, ?_⟩
   rcases (tcp_listen_refused rel at_ stands run).resolve_right fun is => is.1 rfl with ⟨_, -, -, none_⟩ | names | held
-  · exact .inl none_
+  · exact .inl none_.2
   · exact .inr (.inl (last.trans names))
   · obtain ⟨_, there', -, owes, full⟩ := held
     cases TcpLayerTopJoin.SlotSome.unique there there'

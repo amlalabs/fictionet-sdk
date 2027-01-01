@@ -52,7 +52,7 @@ Holds the reusable helper lemmas shared across `TcpLayerTopCloseCall` (`call_clo
 and `TcpLayerTopCloseAbort` (`call_abort`):
 * `ClosedAckHyp` & `OnTimeHyp` (clean recoverability parameters wired by
   `TcpLayerTopCloseAck` and `TcpLayerTopRecoverable`).
-* Bitwise (`coldMask_clear_deferred`), ring (`ringWf_clear`),
+* Bitwise (`coldMask_clear_deferred`),
   runs (`runsInv_clear`), `sndState_init_of_ourSyns_nil`, `network_of_endsToPair`.
 * `RowMatchesInc` / `SlotWf` preservation on untouched slots (`awaitsAt_append_ne`,
   `rmi_other_slot`, `slotWf_other_slot`).
@@ -289,13 +289,6 @@ theorem coldMask_clear_deferred_iw (m : U8) :
   · intro hne
     rw [Nat.and_assoc]; have : (243 &&& 2) = 2 := by decide
     rw [this]; exact hne
-
-theorem ringWf_clear {B : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {lw : PoolProofs.Lawful bR bM} {r : ring.Ring B} (h : RingWf lw r) :
-    RingWf lw { r with start := 0#usize, len := 0#usize } := by
-  obtain ⟨hcap, _, _, _⟩ := h
-  refine ⟨hcap, Nat.zero_le _, fun hpos => hpos, fun _ => ⟨rfl, rfl⟩⟩
 
 theorem sndState_init_of_ourSyns_nil (a : Agreed) (p : List Event)
     (h : ourSyns p = []) : sndState a p = SndState.init := by

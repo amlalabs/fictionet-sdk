@@ -2,7 +2,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 
 /-! # What a RECEIVE asks of a row
 
-The receive buffer is well formed, the window is at most 2^30, and on a row that is open to
+The window is at most 2^30, and on a row that is open to
 receive the window scale and the next number are in their bounds. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
@@ -18,10 +18,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 theorem receive_row (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize}
     {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) :
-    RingWf (bufLaw laws) row.recv_buffer ∧ row.recv.edge.val - row.recv.next.val ≤ 1073741824 ∧
+    row.recv.edge.val - row.recv.next.val ≤ 1073741824 ∧
       (row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 →
         row.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2) := by
-  refine ⟨(rows.slot_wf i row slot).recv_ring, ?_, fun synchronized => ?_⟩
+  refine ⟨?_, fun synchronized => ?_⟩
   · cases state : row.state with
     | Closed => exact (rows.pre_sync_clean i row slot).1 state
     | Listen => exact ((rows.pre_sync_clean i row slot).2.1 state).2.2.2

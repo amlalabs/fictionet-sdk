@@ -63,7 +63,7 @@ theorem probe_rowsInv
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs2_gen : s2.generation = s.generation)
     (hr'_gen : c'.generation = row.generation) (hsr : c'.state = .SynReceived)
-    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s2
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s2
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym)) at_ c'
       (TcpLayerCookieProbe.probeOf inc p a r rm sx sm y ym)) :
     RowsInv mem laws config key cookieKey deviceMtu s2

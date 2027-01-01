@@ -15,6 +15,8 @@ import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_drop_room
 import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 import FictionetStack.Groups.sockets_tcp_TcpSockets_release
 import StackProofs.Effect.Sockets.Close
+import StackProofs.Effect.Sockets.TcpSettle
+import TcpLayer.Effect.Ring.Reset
 import FictionetStack.Groups.sockets_tcp_CloseError
 import FictionetStack.Groups.sockets_SocketSet_release_tcp
 
@@ -206,7 +208,7 @@ theorem tcpSockets_recv_slice_single_run_clear
       cases row with
       | mk inc a b c d e f g h =>
         cases inc; dsimp only at hEst ⊢; subst hEst; rfl
-    rw [show ({ storage := row.recv_buffer.storage, start := 0#usize, len := 0#usize } : ring.Ring B) = clearedRing from rfl]
+    rw [show ({ row.recv_buffer with start := 0#usize, len := 0#usize } : ring.Ring B) = clearedRing from rfl]
     rw [hNextSelf, hWin, Std.bind_ok, hCap, Std.bind_ok]
     have hCastBack : UScalar.cast .U64 (UScalar.cast .Usize cap : Usize) = cap := by
       apply UScalar.eq_of_val_eq
@@ -276,7 +278,7 @@ private theorem later_eq (clock now : U64) :
 
 /-! ### `SocketSet.release_tcp` on an active queued-FIN `CloseWait` row and `Tcp.settle` -/
 
-/-- Native `SocketSet.release_tcp` on a `CloseWait` row whose FIN is already
+/-- On fixed memory, native `SocketSet.release_tcp` on a `CloseWait` row whose FIN is already
 queued (`send.fin = .Queued`, `orphaned = false`): calls `TcpHostCall.Release`
 (receiving `.Taken`) at the table's clock, which moves the host's clock and the
 row's on to it when it is ahead, marks `row.orphaned := true`, sets `entries[at_]` to
@@ -286,6 +288,7 @@ theorem socketSet_release_tcp_closeWait_queued_with_writeback
     (storage : TcpStorageLaws TcpMem)
     (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
+    (fixed : tcp.AT_OPEN = ok false)
     {ss : Socks} {handle : sockets.TcpHandle} {at_ : Usize}
     {es : Slice sockets.TcpEntry} {e : sockets.TcpEntry} {row : conn.Conn B G}
     (hNz : handle.tag ≠ 0#u64)
@@ -392,7 +395,8 @@ theorem socketSet_release_tcp_closeWait_queued_with_writeback
     simp only [Std.bind_ok, Std.uncurry_apply_pair, ↓reduceIte]
     unfold sockets.tcp.TcpSockets.leave
     rw [hMut0, Std.bind_ok, Std.uncurry_apply_pair, hGetMut, Std.bind_ok, Std.uncurry_apply_pair]
-    simp [lift, sockets.tcp.TcpSockets.mark_input, tsAfter, es', e']
+    simp [lift, sockets.tcp.TcpSockets.mark_input, StackEffect.tcpSockets_give_memory_back_iff.mpr ⟨_, .keeps fixed, rfl⟩,
+      tsAfter, es', e']
   obtain ⟨sameCount, rowsAfter⟩ := storage.rows.2.1 ss.tcp.host.rows at_ row put rowMut nextRow
   have hLen' : es'.length = es.length := by simp [es', Slice.length]
   have hRef' : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref tsAfter.entries = ok es' :=
@@ -442,7 +446,7 @@ theorem tcp_settle_closed_row_spec
         ok { estimate := none, rto := rtoVal, backoffs := 0#u8, short_syn_timeout := false } := by
       unfold fictionet_core.rtt.Tcp.new; simp [lift, rtoVal]
     simp only [conn.Conn.reset_closed_in_place_eq, conn.Incarnation.EMPTY_eq, hcg, hrtt, Std.bind_ok,
-      TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq]
+      TcpEffect.ring_reset_eq _ _ ((bufLaw storage).as_ref _), TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq]
     exact ⟨_, rfl⟩
   let host' : Tcp TM B G C O := { host with rows := put (some rowReset) }
   have hSettle : Tcp.settle TcpMem host at_ = ok (true, host') := by

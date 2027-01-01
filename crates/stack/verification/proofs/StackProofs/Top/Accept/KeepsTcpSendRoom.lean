@@ -101,7 +101,7 @@ theorem keepsProgram_tcpSendRoom_ok (handle : sockets.TcpHandle) (minted : handl
   have call : TcpSendRoomCall p.tcp before.sockets.tcp handle written (.Ok lent) (back (.Ok written)) :=
     .of_run p.storage.tcpEntries ran
   obtain ⟨_, _, _, _, _, _, _, _, rowsHeld⟩ := call.filled p.storage.tcpLayer
-    (fun _ _ found => (open_resolution_rows_ringWf stands.reached.tcp.1 found).1) (length lent rfl)
+    (fun _ _ found owned => (TcpTop.row_wf_of_rel stands.reached.tcp.1 found owned).1) (length lent rfl)
   obtain ⟨slot, entry, selected, wrote, epoch, now⟩ := room_written call
   have rows := sameTcpRows_of_written (before := before) wrote rfl rfl rfl le_rfl
   refine keeps_room stands shown said shown.device.choose_spec.2.2.1 ⟨rows.back, rows.forth⟩
@@ -164,7 +164,7 @@ theorem keepsProgram_tcpSendRoom_refused (handle : sockets.TcpHandle) (minted : 
     exact lent.room_not_refused call
   obtain ⟨entries, epoch, now⟩ := room_refused call
   obtain ⟨-, agree⟩ := tcp_send_room_refused_rows_agree p.storage.tcpLayer p.storage.tcpBuffers
-    (fun _ _ found => (open_resolution_rows_ringWf stands.reached.tcp.1 found).1) ran (.Err why)
+    (fun _ _ found owned => (TcpTop.row_wf_of_rel stands.reached.tcp.1 found owned).1) ran (.Err why)
   refine keeps_room stands shown said shown.device.choose_spec.2.2.1
     ⟨fun _ e ⟨es, found, here⟩ => ⟨e, ⟨es, entries ▸ found, here⟩, rfl, rfl, rfl, le_rfl⟩,
       fun _ e ⟨es, found, here⟩ => ⟨e, ⟨es, entries.symm ▸ found, here⟩, rfl, rfl, rfl⟩⟩

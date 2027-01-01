@@ -1,5 +1,7 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackRing
 import StackProofs.Top.Glue.PollPublicTcpLoopbackAnswersAtOnce
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeSynTx
+import TcpLayer.Effect.Ring.Reset
 import TcpLayer.Effect.Tcp.TickRowForTake
 
 /-! # The loopback listener that a SYN finds
@@ -54,7 +56,7 @@ include listenCall closedState closedRecvBuf closedSendBuf closedNextRtt closedR
 /-- A passive open of a closed row leaves these fields. -/
 theorem loopback_listen_row_readback :
     (listenRow.settings = { conn.Settings.DEFAULT with ack_delay_ms := 10#u64 } ∧
-    listenRow.recv_buffer.storage = loopbackTcpBuf ∧
+    LoopbackRing listenRow.recv_buffer ∧
     listenRow.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT ∧
     listenRow.reset = .None ∧
     listenRow.incarnation.resend = .No ∧
@@ -67,7 +69,7 @@ theorem loopback_listen_row_readback :
     listenRow.incarnation.retrans.negative_advice_owed = false ∧
     listenRow.now = 0#u64 ∧
     listenRow.incarnation.last_keep_alive = seq.FAR ∧
-    listenRow.send_buffer.storage = loopbackTcpBuf) ∧
+    LoopbackRing listenRow.send_buffer) ∧
     listenRow.generation = 1#u64 ∧ listenRow.orphaned = false ∧
     (listenRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) =
       (closedRow.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) := by
@@ -79,13 +81,14 @@ theorem loopback_listen_row_readback :
   obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut
     (TcpEffect.passiveInitialState (TcpEffect.settingsReset { closedRow with orphaned := false }))
   have hMask := TcpLayerTopTimersTickRow.refresh_cold_mask_lim_of bRef bMut eRef eMut _ m hm
-  rw [hm, Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at hPass
+  rw [hm, Std.bind_ok, TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok,
+    TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at hPass
   have hRow : rowL0 = _ := (Prod.mk.inj (Result.ok_injective hPass)).2.symm
   rw [hEq, hRow]
-  refine ⟨⟨rfl, closedRecvBuf, closedNextRtt, closedReset, closedResend,
+  refine ⟨⟨rfl, .of_reset closedRecvBuf, closedNextRtt, closedReset, closedResend,
     hClosedUrg, rfl, rfl, rfl, rfl, closedPending,
     by unfold TcpEffect.passiveRow TcpEffect.passiveInitialState TcpEffect.settingsReset conn.RetransLimits.DEFAULT; rfl,
-    closedNow, hClosedKeepAlive, closedSendBuf⟩, rfl, rfl, ?_⟩
+    closedNow, hClosedKeepAlive, .of_reset closedSendBuf⟩, rfl, rfl, ?_⟩
   change ((m &&& ~~~conn.COLD_DEFERRED).val &&& conn.COLD_LIMITED.val) = _
   rw [UScalar.val_and, Nat.and_assoc]
   have limit : (~~~conn.COLD_DEFERRED : U8).val &&& conn.COLD_LIMITED.val =

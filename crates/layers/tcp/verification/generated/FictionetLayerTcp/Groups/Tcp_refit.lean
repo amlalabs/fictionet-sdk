@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.memory_lengths_fit
 public import FictionetLayerTcp.Groups.Tcp_settle
+public import FictionetLayerTcp.Groups.Tcp_rests
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,15 +48,15 @@ def Tcp.refit
   let b ← memory.lengths_fit i i1
   if b
   then
-    let (b1, self1) ← Tcp.settle memoryMemoryInst self «at»
+    let b1 ← Tcp.rests memoryMemoryInst self «at»
     if b1
     then
       let (o, row_mut_back) ←
         memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-          self1.rows «at»
+          self.rows «at»
       match o with
       | none => let t := row_mut_back none
-                ok (true, { self1 with rows := t })
+                ok (true, { self with rows := t })
       | some row =>
         let row1 ←
           conn.Conn.set_memory
@@ -65,8 +66,29 @@ def Tcp.refit
             memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
             replacement
         let t := row_mut_back (some row1)
-        ok (true, { self1 with rows := t })
-    else ok (false, self1)
+        ok (true, { self with rows := t })
+    else
+      let (b2, self1) ← Tcp.settle memoryMemoryInst self «at»
+      if b2
+      then
+        let (o, row_mut_back) ←
+          memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+            self1.rows «at»
+        match o with
+        | none =>
+          let t := row_mut_back none
+          ok (true, { self1 with rows := t })
+        | some row =>
+          let row1 ←
+            conn.Conn.set_memory
+              memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+              memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row
+              replacement
+          let t := row_mut_back (some row1)
+          ok (true, { self1 with rows := t })
+      else ok (false, self1)
   else ok (false, self)
 
 end fictionet_layer_tcp

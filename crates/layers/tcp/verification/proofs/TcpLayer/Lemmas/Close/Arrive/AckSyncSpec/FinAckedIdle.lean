@@ -42,7 +42,8 @@ theorem fin_acked_idle (wf : RowSlotWfWith laws config matched c) (cold : ColdMa
     rcases System.Platform.numBits_eq with bits | bits <;> rw [bits] <;> omega
   obtain ⟨_, _, _, run', lifted', -, inRange, -, -, -, -, sendAfter, -⟩ :=
     arrive_ack_with_sync_total_detail_spec _ _ _ _ (bufLaw laws) (runsLaw laws) c sg sack sack_len
-      (by rcases state with e | e <;> simp [e]) cold wf.send_ring wf.planning wf.sack_board open_.iss_min
+      (by rcases state with e | e <;> simp [e]) cold
+      (wf.send_wf (by rcases state with is | is <;> exact LetGo.not_of_state is)) wf.planning wf.sack_board open_.iss_min
       (by have := open_.iss_le_una; omega) open_.iss_le_una (by omega) (by omega) (by omega) (by omega)
       open_.send_shift_le open_.congestion_wf open_.config_valid open_.estimate_bounded fits
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run.symm.trans run')

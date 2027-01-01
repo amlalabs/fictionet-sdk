@@ -26,10 +26,10 @@ theorem sent_post_spec {B E : Type}
     (c c1 : conn.Conn B E) (b : output.Built) (len : Usize) (now : U64)
     (ready : PreparedRowReady bR bM eR eM c b len)
     (hcms : ColdMaskSound c)
-    (hwf_rb : RingWf lwB c.recv_buffer)
+    (hwf_rb : RingSized c.recv_buffer)
     (hrx_sh : c.incarnation.agreed.receive_shift.val ≤ 14)
     (hedge_room : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hedge_1g : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
     (hedge_sh : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤
       65535 * 2 ^ c.incarnation.agreed.receive_shift.val)
@@ -418,7 +418,7 @@ theorem sent_post_spec {B E : Type}
       hs4_kaa, hs4_uta, hs4_sc, hs4_set, hs4_ow, hs4_rst, hs4_sb, hs4_rb⟩ := hs4_f
     -- Step 5: next1, max1, ACK/offered/offer_window
     obtain ⟨next1, rfl, -⟩ := TcpLayerTopTimersBurstSent.sent_skip_next hskip_run
-    have hs5_f := sent_ack_step lwB c self4 self5 b end1 next1 f1 idle tc0 ready.built_ok hcms4
+    have hs5_f := sent_ack_step c self4 self5 b end1 next1 f1 idle tc0 ready.built_ok hcms4
       (hs4_rcv.trans hs3_rcv) (hs4_ag.trans hs3_ag) (hs4_ao.trans hs3_ao) (hs4_las.trans hs3_las)
       (hs4_tm.trans hs3_tm) hwf_rb hrx_sh hedge_room hedge_1g hedge_sh hnxt_le hedge_lt hack_run
     obtain ⟨hcms5, hs5_st, hs5_reop, hs5_fin, hs5_iss, hs5_una, hs5_nxt, hs5_max, hs5_win,

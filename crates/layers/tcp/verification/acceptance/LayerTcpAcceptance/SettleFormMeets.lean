@@ -95,13 +95,17 @@ theorem tcp_meets_settle_form :
       exact ⟨es, fun taken => given.of_quiet (rel taken) rows (quiet_none rfl), at_, onTime, nofun, nofun⟩
     · rintro ⟨_, owes, control, es, rel, at_, onTime⟩
       exact ⟨rfl, owes, control, es, given.of_quiet rel rows (quiet_none rfl), at_, onTime⟩
-  · obtain ⟨x, s', es, run, rel, at_, onTime⟩ := base.call now q admits given.1
-    refine ⟨x, s', es, run, ?_, at_, onTime⟩
-    rcases q with q | ⟨place, sizes⟩ | ⟨⟩ <;> dsimp only [tcpHostApiWithSettleOn] at run <;>
-      obtain ⟨⟨answer, _⟩, call, run⟩ := Library.bind_ok_inv run <;>
+  · rcases q with q | ⟨place, sizes⟩ | ⟨⟩
+    case inr.inl =>
+      obtain ⟨did, s', e, run, event, rel, at_, onTime⟩ := tcp_settle_keeps_open_resolution now place admits given.1
+      exact ⟨_, s', [e], by dsimp only [tcpHostApiWithSettleOn]; rw [run, bind_ok]; rfl, given.of_settle run event rel, at_, onTime⟩
+    all_goals
+      obtain ⟨x, s', es, run, rel, at_, onTime⟩ := base.call now _ admits given.1
+      refine ⟨x, s', es, run, ?_, at_, onTime⟩
+      dsimp only [tcpHostApiWithSettleOn] at run
+      obtain ⟨⟨answer, _⟩, call, run⟩ := Library.bind_ok_inv run
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     · exact given.of_call call rel
-    · exact given.of_settle call rel
     · exact given.of_quiet rel ((RowsKept.refl s).of_pull laws call).holders
         fun a member => .inr (by simpa [tookAbove, tcpReadingWithSettle] using member)
   · obtain ⟨p, s', es, run, rel, at_, onTime, refused⟩ := base.pull now given.1

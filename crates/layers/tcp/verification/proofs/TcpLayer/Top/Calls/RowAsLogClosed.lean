@@ -64,7 +64,7 @@ theorem closed_row_reads (rel : TcpRel mem laws config key cookieKey deviceMtu s
   obtain ⟨cs, own, rows, -⟩ := base.witness
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   have is : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [owned.1]
-  have ring := (rows.rows.slot_wf nm.row row slot).recv_ring
+  have ring := (rows.rows.slot_wf nm.row row slot).recv_wf (LetGo.not_of_held owned.2)
   refine ⟨fun zero => ⟨fun given => ?_, ?_⟩, fun numbered gone => ?_, fun numbered kept => ?_⟩
   · have positive := (rows.rows.gen_mono nm.row nm.generation (mem_names_of_nameGiven given)).1
     rw [zero] at positive
@@ -102,7 +102,7 @@ theorem closed_row_reads (rel : TcpRel mem laws config key cookieKey deviceMtu s
       have fin : row.recv.fin = false := by
         rw [mine.peerFin, ← Option.not_isNone, noFin]; rfl
       have octets : TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer = [] := List.eq_nil_of_length_eq_zero
-        ((TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row.recv_buffer ring).trans empty)
+        ((TcpLayerTopDataRing.ringBytes_length (bufLaw laws) row.recv_buffer ring).trans empty)
       refine ⟨.inr quiet, ?_, ?_, ?_, ?_⟩
       · rw [none_, quiet, empty]; rfl
       · rw [none_, quiet, octets]; rfl

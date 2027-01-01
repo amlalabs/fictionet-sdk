@@ -36,7 +36,8 @@ structure TcpConnTakes (laws : TcpStorageLaws TcpMem) (conn : conn.Conn B G) (co
 and refuses in every other case. -/
 theorem tcpSockets_send_name_returns (laws : TcpStorageLaws TcpMem) {table : TcpSocks}
     {handle : sockets.TcpHandle} {slot : Usize} {entry : sockets.TcpEntry}
-    (wf : ∀ conn, (TcpRows).row table.host.rows slot = ok (some conn) → RingWf (bufLaw laws) conn.send_buffer)
+    (wf : ∀ conn, (TcpRows).row table.host.rows slot = ok (some conn) → conn.orphaned = false →
+      RingWf (bufLaw laws) conn.send_buffer)
     (selected : TcpEntryAt tcp table handle slot entry) :
     (∃ conn, (TcpRows).row table.host.rows slot = ok (some conn) ∧ TcpEntryLive entry conn ∧
       sockets.tcp_calls.TcpSockets.send_name tcp table slot = ok (.Ok ⟨slot, conn.generation⟩)) ∨
@@ -78,8 +79,8 @@ theorem tcpSockets_send_name_returns (laws : TcpStorageLaws TcpMem) {table : Tcp
         exact no live
       by_cases live : TcpEntryLive entry conn
       · have same : conn.generation = generation := Option.some.inj (live.opened.symm.trans opened)
-        obtain ⟨_, ran, _⟩ := TcpTop.status_live laws (nm := ⟨slot, generation⟩) readRow ⟨same, live.owned⟩
-          live.state (wf _ readRow).2.1
+        obtain ⟨_, ran, _⟩ := TcpTop.status_live (nm := ⟨slot, generation⟩) readRow ⟨same, live.owned⟩
+          live.state (wf _ readRow live.owned).sized.2.1
         refine .inl ⟨conn, readRow, live, ?_⟩
         rw [same]
         exact said ran
@@ -141,7 +142,7 @@ theorem tcpHostCall_send_returns (laws : TcpStorageLaws TcpMem) {host : Tcp TM B
     obtain ⟨none, room, sequence, _⟩ := taken rfl
     refine ⟨_, _, whole rfl, .inl ⟨rfl, ?_⟩⟩
     obtain ⟨fin, state⟩ := open_.mp (Library.ok_inj (refusalRun.symm.trans none))
-    exact ⟨⟨state, fin, sequence⟩, room⟩
+    exact ⟨⟨state, fin, sequence⟩, wf.stored ▸ room⟩
   | Err e =>
     obtain ⟨te, error⟩ : ∃ te, tcp_error_of e = ok te := by cases e <;> exact ⟨_, rfl⟩
     refine ⟨_, _, whole (by dsimp only; rw [error, Std.bind_ok]), .inr ⟨⟨_, rfl⟩, fun takes => ?_⟩⟩
@@ -150,7 +151,7 @@ theorem tcpHostCall_send_returns (laws : TcpStorageLaws TcpMem) {host : Tcp TM B
     rcases (refused e rfl).2 with some_ | ⟨_, _, past | over⟩
     · cases Library.ok_inj (refusalRun.symm.trans some_)
     · exact Nat.not_lt.mpr past takes.sequence
-    · exact Nat.not_lt.mpr takes.room over
+    · exact Nat.not_lt.mpr (wf.stored ▸ takes.room) over
 
 /-- Every `send_written` returns. -/
 theorem tcpSockets_send_written_returns (laws : TcpStorageLaws TcpMem) (entries : SliceLawful EntriesRef EntriesMut)
@@ -191,7 +192,7 @@ theorem tcpSockets_send_written_returns (laws : TcpStorageLaws TcpMem) (entries 
   rw [ite_eq_right zero, ite_eq_right cond, cleared.send_name selected rfl rfl]
   rcases tcpSockets_send_name_returns laws (wf _) selected with ⟨conn, readRow, live, named⟩ | ⟨_, named⟩
   · obtain ⟨said, next, called, _⟩ :=
-      tcpHostCall_send_returns laws (wf _ _ readRow) readRow live.owned (now := dropped.now) count
+      tcpHostCall_send_returns laws (wf _ _ readRow live.owned) readRow live.owned (now := dropped.now) count
     rw [← host] at called
     simp only [named, Std.bind_ok, core.result.Result.Insts.CoreOpsTry.branch, sockets.tcp.TcpSockets.mark_input,
       called, uncurry_apply_pair]
@@ -243,7 +244,7 @@ theorem tcpSockets_send_written_taken_iff (laws : TcpStorageLaws TcpMem)
     rcases tcpSockets_send_name_returns laws (wf _) other with ⟨conn, read, live, name_⟩ | ⟨_, unnamed⟩
     · obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (named.ran.symm.trans name_))
       obtain ⟨_, _, called', outcome⟩ :=
-        tcpHostCall_send_returns laws (wf _ _ read) read live.owned (now := table.now) count
+        tcpHostCall_send_returns laws (wf _ _ read live.owned) read live.owned (now := table.now) count
       obtain ⟨rfl, _⟩ := Library.ok_pair_inj (called.symm.trans called')
       rcases outcome with ⟨rfl, takes⟩ | ⟨⟨_, rfl⟩, no⟩
       · exact ⟨fun _ => ⟨current, fits, conn, read, live, takes⟩, fun _ => ⟨_, ran⟩⟩

@@ -51,9 +51,10 @@ private theorem Answered.takes (answered : Answered row irs edge offered)
   have whole := last ▸ dialled.rows.slot_wf _ _ slot
   have wf := whole.connected four
   obtain ⟨-, octets, none_⟩ := answer.reads c.agreed
-  refine ⟨receiving dialled answered.past none_ waits, ?_, (Prod.mk.inj answered.least.1).2.symm, ?_,
+  have open_ := receiving dialled answered.past none_ waits
+  refine ⟨open_, ?_, (Prod.mk.inj answered.least.1).2.symm, ?_,
     wf.edge_lt_limit.trans_le (Nat.sub_le _ _) |>.trans_le' wf.next_le_edge, wf.window_limit, wf.window_storage,
-    wf.iss_min, lt_of_le_of_ne wf.iss_le_una fun same => ?_, wf.una_le_next.trans wf.next_le_max, wf.max_lt_limit,
+    whole.recv_wf (TcpLayerTopDataGeneralGoTakesText.TakesText.held open_), wf.iss_min, lt_of_le_of_ne wf.iss_le_una fun same => ?_, wf.una_le_next.trans wf.next_le_max, wf.max_lt_limit,
     wf.send_shift_le⟩
   · by_contra some_
     have positive : 0 < row.early.len.val := Nat.pos_of_ne_zero fun zero => some_ (UScalar.eq_of_val_eq zero)
@@ -76,7 +77,7 @@ private theorem ring_is {row : conn.Conn Bf Rn} {data : List UInt8} (wf : RingWf
     (size : row.recv_buffer.len.val = data.length)
     (reads : ∀ k < data.length, data[k]? = some (ringByteAt (bufLaw laws) row.recv_buffer k)) :
     tcpOcts (TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer) = data := by
-  have length := TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row.recv_buffer wf
+  have length := TcpLayerTopDataRing.ringBytes_length (bufLaw laws) row.recv_buffer wf
   refine List.ext_getElem (by rw [tcpOcts, List.length_map, length, size]) fun k inside inside' => ?_
   have octet := TcpLayerTopDataRecv.tcpOcts_take_getD (bufLaw laws) row.recv_buffer wf (le_refl _)
     (show k < row.recv_buffer.len.val by omega)
@@ -123,8 +124,12 @@ private theorem text_waits (dialled : DialledRow laws config key cookieKey devic
   rw [given_, List.length_nil, Nat.zero_add] at all
   simp only [show row.recv.fin = false from dialled.finless past finless, Bool.false_eq_true, ↓reduceIte] at positions
   have size : row.recv_buffer.len.val = r.seg.data.length := by omega
-  refine ring_is (dialled.rows.slot_wf _ _ slot).recv_ring size fun k inside => ?_
-  have took := (octets k (size ▸ inside)).2
+  have held : ¬ LetGo row := LetGo.not_of_live (fun waits => by
+    have := (matched.state_sync four).1
+    rw [waits] at this
+    simp [timeWait, finless] at this) past.1
+  refine ring_is ((dialled.rows.slot_wf _ _ slot).recv_wf held) size fun k inside => ?_
+  have took := (octets held k (size ▸ inside)).2
   rw [given_, List.length_nil, Nat.zero_add, split_] at took
   exact accepted_next (still.receives _) (still.reads _).1 (still.reads _).2.1 starts short quiet took
 
@@ -164,7 +169,7 @@ theorem text_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
     obtain ⟨_, last, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc plus.rows prior four
     exact (plus.reads prior last).recv_fin_state
   have takes := was.takes dialled (dialled.ran ▸ answer) finState
-  have timed := dialled.timed four was.past.2.2.2
+  have timed := dialled.timed four was.past.2.2.2 (TcpLayerTopDataGeneralGoTakesText.TakesText.held takes.state)
   obtain ⟨_, bytes, _, _, sg, _, there, arrival⟩ := rowArrival laws run reads over accept plain
     (by rw [accept.2.2.2.2.2.1]; rcases flags with is | is <;> rw [is] <;> rfl) enters
     (fun net sp dp => TcpLayerFlow.oneConnection_of_rowsInv dialled.rows net sp dp) prior four

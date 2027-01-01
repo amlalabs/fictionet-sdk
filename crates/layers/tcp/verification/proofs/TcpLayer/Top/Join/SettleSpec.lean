@@ -35,7 +35,7 @@ def settleLatest : List TcpSettleEv → Nat
   | [] => 0
   | .base e :: rest => max ((CallsEv.time e).getD 0) (settleLatest rest)
   | .settleNoop .. :: rest | .settleClean .. :: rest | .settleFlush .. :: rest
-  | .pullReport _ :: rest =>
+  | .settleWaits .. :: rest | .pullReport _ :: rest =>
       settleLatest rest
 
 @[simp] theorem settleFlushTimeOk_nil : SettleFlushTimeOk [] := trivial
@@ -77,7 +77,7 @@ theorem openResolutionFormWithSettle_latest (l : List TcpSettleEv) :
     | base e₀ =>
       rw [Rfc.latest, ih]
       rfl
-    | settleNoop | settleClean | settleFlush | pullReport =>
+    | settleNoop | settleClean | settleFlush | settleWaits | pullReport =>
       rw [Rfc.latest, ih]
       change max 0 (settleLatest rest) = settleLatest rest
       exact Nat.zero_max _
@@ -95,7 +95,7 @@ theorem settleFlushTimeOkFrom_append (seen : Nat) (l₁ l₂ : List TcpSettleEv)
       have hEq : max (settleLatest tail) (max ((CallsEv.time e₀).getD 0) seen) =
           max (max ((CallsEv.time e₀).getD 0) (settleLatest tail)) seen := by omega
       rw [hEq]
-    | settleNoop | settleClean | pullReport =>
+    | settleNoop | settleClean | settleWaits | pullReport =>
       simp only [List.cons_append, SettleFlushTimeOkFrom, ih, settleLatest]
     | settleFlush =>
       simp only [List.cons_append, SettleFlushTimeOkFrom, ih, settleLatest, and_assoc]
@@ -122,6 +122,10 @@ theorem settleFlushTimeOk_append_settleClean (l : List TcpSettleEv) (slot : Nat)
     SettleFlushTimeOk (l ++ [.settleClean slot sizes]) ↔ SettleFlushTimeOk l := by
   rw [settleFlushTimeOk_append_iff]; simp [SettleFlushTimeOkFrom]
 
+theorem settleFlushTimeOk_append_settleWaits (l : List TcpSettleEv) (slot : Nat) (sizes : RowPlaces) :
+    SettleFlushTimeOk (l ++ [.settleWaits slot sizes]) ↔ SettleFlushTimeOk l := by
+  rw [settleFlushTimeOk_append_iff]; simp [SettleFlushTimeOkFrom]
+
 theorem settleFlushTimeOk_append_settleFlush (l : List TcpSettleEv) (slot t nm : Nat) (sizes : Option RowPlaces) :
     SettleFlushTimeOk (l ++ [.settleFlush slot t nm sizes]) ↔
       SettleFlushTimeOk l ∧ t ≤ settleLatest l := by
@@ -141,7 +145,7 @@ private theorem baseLatest_eq_settleLatest_max (settled : Nat → Nat → Prop) 
       change max (max ((CallsEv.time e₀).getD 0)
         ((openResolutionForm config deviceMtu key cookieKey settled).latest (project tail))) seen = _
       omega
-    | settleNoop | settleClean | pullReport =>
+    | settleNoop | settleClean | settleWaits | pullReport =>
       simpa [project_cons, TcpSettleEv.toBase, settleLatest] using ih seen hok
     | settleFlush _ t _ _ =>
       obtain ⟨hle, hrest⟩ := hok
@@ -178,6 +182,7 @@ theorem settle_at_map_base {config' : TcpHostConfig} {settled : Nat → Nat → 
 def settlement : TcpSettleEv → Option ((Nat × Option RowPlaces) × Bool)
   | .settleNoop slot sizes => some ((slot, sizes), false)
   | .settleClean slot sizes | .settleFlush slot _ _ sizes => some ((slot, sizes), true)
+  | .settleWaits slot sizes => some ((slot, some sizes), true)
   | _ => none
 
 /-- A settlement takes no time. -/

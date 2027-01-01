@@ -184,7 +184,7 @@ theorem arrive_text_fin_taken_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     (hcms : ColdMaskSound c) (hwf_rx : RingWf lwB c.recv_buffer)
     (hinv_early : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
     (hedge_lt : c.recv.edge.val < seq.LIMIT.val)
     (hseg : sg.at.val + sg.text.val ≤ bytes.length) (htext_lt : sg.text.val < 2 ^ 62)
@@ -219,8 +219,8 @@ theorem arrive_text_fin_taken_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
   have hstages := TcpLayerTopCloseArriveFinTake.arrive_text_stages iR iM eR eM c sg bytes pos
     hstate hsyn hpos
   have hbuf : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
-    have h1 := hwf_rx.1
-    have h2 := hwf_rx.2.1
+    have h1 := hwf_rx.sized.1
+    have h2 := hwf_rx.sized.2.1
     have h3 := TcpLayerTopDataRing.usize_max_le_u64_max
     simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h3
     omega
@@ -290,7 +290,7 @@ theorem arrive_text_fin_taken_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
       refine ⟨Nat.le_refl _, fun q h1 h2 => by omega, ?_, ?_, ?_, ?_, fun k _ => ?_,
         fun k hk => by omega⟩
       · rw [hY]; change RingWf lwB c1.recv_buffer; rw [hb1]; exact hwf_rx
-      · rw [hY]; change (lwB.view c1.recv_buffer.storage).length = _; rw [hb1]
+      · rw [hY]; change c1.recv_buffer.size.val = _; rw [hb1]
       · rw [hY]; change c1.recv_buffer.start = _; rw [hb1]
       · rw [hY]; change c1.recv_buffer.len.val = _; rw [hb1]; omega
       · rw [hY]; change ringByteAt lwB c1.recv_buffer k = _; rw [hb1]
@@ -449,7 +449,7 @@ theorem kept_taken_reaches_next (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     (hcms : ColdMaskSound c) (hwf_rx : RingWf lwB c.recv_buffer)
     (hinv_early : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
     (hedge_lt : c.recv.edge.val < seq.LIMIT.val)
     (hseg : sg.at.val + sg.text.val ≤ bytes.length) (htext_lt : sg.text.val < 2 ^ 62)
@@ -472,8 +472,8 @@ theorem kept_taken_reaches_next (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
   have hstages := TcpLayerTopCloseArriveFinTake.arrive_text_stages iR iM eR eM c sg bytes pos
     hstate hsyn hpos
   have hbuf : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
-    have h1 := hwf_rx.1
-    have h2 := hwf_rx.2.1
+    have h1 := hwf_rx.sized.1
+    have h2 := hwf_rx.sized.2.1
     have h3 := TcpLayerTopDataRing.usize_max_le_u64_max
     simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h3
     omega
@@ -585,9 +585,9 @@ theorem open_tail_shape_fin_taken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hnot : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
@@ -657,7 +657,7 @@ theorem open_tail_shape_fin_taken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     have hcms5 : ColdMaskSound c5 := h5sound hcms2
     have hfl : s.header.flags = Flags.ofNat sg.flags.val := hseg.flags
     have hmin : min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
         c.recv.edge.val := by omega
     rw [hmin] at hruns
     have h6fin : c6.recv.fin = true := by

@@ -31,7 +31,7 @@ theorem open_passive_listens (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw 
   cases (TcpLayerHostOpenPassive.host_open_passive_effect mem s1 slot port bound _ _).mp ran with
   | opened _ _ _ _ _ _ slot1 _ run =>
     cases (TcpEffect.open_passive_effect _ _ _ _ _ _ _ _ _).mp run with
-    | listening _ reset refresh again =>
+    | listening _ reset refresh _ _ again =>
       rw [TcpEffect.reset_settings_eq] at reset
       obtain ⟨mask, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ refresh
       rw [TcpEffect.listen_again_eq] at again

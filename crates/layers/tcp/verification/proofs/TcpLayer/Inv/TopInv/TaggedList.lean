@@ -247,13 +247,12 @@ theorem settingsReads_of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {M :
 
 /-- The window the row would announce now (`window_offered` scaled for the window field)
 lies beyond the one it keeps: an ACK sent now is a window update (RFC 5681 section 4.2). -/
-def OfferOpens {Bf Rn : Type} {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    (lwB : PoolProofs.Lawful bR bM) (row : conn.Conn Bf Rn) : Prop :=
+def OfferOpens {Bf Rn : Type} (row : conn.Conn Bf Rn) : Prop :=
   row.recv.edge.val - row.recv.next.val <
     wndScaled
-      (wndOf ((lwB.view row.recv_buffer.storage).length - row.recv_buffer.len.val)
+      (wndOf (row.recv_buffer.size.val - row.recv_buffer.len.val)
         (row.recv.edge.val - row.recv.next.val) row.recv.next.val row.agreed.receive_shift.val
-        (min (((lwB.view row.recv_buffer.storage).length + 1) / 2) row.agreed.send_mss.val))
+        (min ((row.recv_buffer.size.val + 1) / 2) row.agreed.send_mss.val))
       row.agreed.receive_shift.val
 
 /-- A smaller update step keeps an offer that opens the window: only the room branch opens it. -/

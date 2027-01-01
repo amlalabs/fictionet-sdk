@@ -300,7 +300,7 @@ theorem bare_ip_loopback_native_syn_tx
     rw [hSeatedEq, hS.ends]
   have hSeatedWin : output.Conn.window_field bRef bMut eRef eMut rowSeated arrive.SYN = ok 8192#u16 :=
     loopback_syn_row_window_8192 rowSeated arrive.SYN (by unfold arrive.SYN; decide)
-      (by rw [hSeatedEq]; exact hS.recvBufStorage)
+      (by rw [hSeatedEq]; exact hS.recvBufRing)
       (by rw [hSeatedEq]; exact hS.recvBufLen)
       (by rw [hSeatedEq]; exact hS.recvNext.trans hS.recvEdge.symm)
       (by rw [hSeatedEq, hS.recvEdge]; omega)

@@ -113,7 +113,7 @@ theorem seated_groups
     (hrep_row : urg = none → c'.reports.pending = row.reports.pending ∧
       rowPendingReports c' = rowPendingReports row)
     (hurgent_row : ∀ n, urg = some n → TcpLayerTopDataGeneralGo.UrgentSet row.reports c'.reports n)
-    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm sx sm y ym es))
     (wake : PersistWake s'.clock c')
     (answered : RetransmittedOnExpiry (openInc inc p a r rm sx sm y ym es).agreed

@@ -64,7 +64,7 @@ theorem arrive_text_open_frame
     (mask : ColdMaskSound c) (ring : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (window : c.recv.next.val ≤ c.recv.edge.val) (edge : c.recv.edge.val < seq.LIMIT.val)
     (fits : seg.at.val + seg.text.val ≤ bytes.length)
     (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final) :
@@ -72,8 +72,8 @@ theorem arrive_text_open_frame
   have limit : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have bounded := Nat.lt_of_le_of_lt window edge
   have bufferBound : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
-    have used := ring.2.1
-    have storage := ring.1
+    have used := ring.sized.2.1
+    have storage := ring.sized.1
     have usizeBound : Usize.max < 2 ^ 64 := by
       rw [Usize.max_def]
       rcases System.Platform.numBits_eq with bits | bits <;> simp [Usize.numBits, bits]
@@ -175,7 +175,7 @@ theorem arrive_text_open_preserves_planning_flight
     (mask : ColdMaskSound c) (ring : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (window : c.recv.next.val ≤ c.recv.edge.val) (edge : c.recv.edge.val < seq.LIMIT.val)
     (fits : seg.at.val + seg.text.val ≤ bytes.length)
     (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final) :
@@ -195,7 +195,7 @@ theorem arrive_text_established_timer_mask_frame
     (ring : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (window : c.recv.next.val ≤ c.recv.edge.val) (edge : c.recv.edge.val < seq.LIMIT.val)
     (fits : seg.at.val + seg.text.val ≤ bytes.length)
     (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final) :

@@ -75,7 +75,7 @@ private theorem refused_tried {m : PublicModel p} {one two : p.TcpTable} (live :
     have keeps := tcpEntryAfterCalls_keeps i e calls
     exact ⟨e, here, keeps.1.symm.trans inUse, keeps.2.2.2.1⟩
   · obtain ⟨_, _, rel⟩ := live
-    exact ran.1.owed_len rel fun c mem => have ⟨_, is⟩ := unopened c mem; .inl ⟨_, _, is⟩
+    exact ran.1.owed_len (unopened := fun _ => False) rel nofun fun c mem => have ⟨_, is⟩ := unopened c mem; .first is
 
 /-- A row was added, calls that opened nothing followed, and the row was given back. -/
 private theorem freed {start mid last : p.State} {h : sockets.TcpHandle} {added : p.Sockets} {removed} {buffers}
@@ -112,19 +112,16 @@ private theorem freed {start mid last : p.State} {h : sockets.TcpHandle} {added 
     · cases Library.ok_inj (row.symm.trans no)
     · exact is
   obtain ⟨_, named, ran⟩ := public_tcp_remove_calls (laws := laws) (mtu := m.base.mtu) laws.rows p.storage.tcpMemory remove
-  obtain ⟨-, -, -, -, _, _, number_, said, pulls, _, _, again, rfl, answered, pulled, readLast, -, gone, others⟩ :=
+  obtain ⟨-, -, -, -, _, _, number_, said, _, _, again, rfl, answered, cleared, readLast, -, gone, others⟩ :=
     public_tcp_remove_ok_entries entries remove named readMid
   cases Library.ok_inj (row.symm.trans again)
-  rw [← List.cons_append] at ran
-  have quiet : ∀ c ∈ (.inl (.Abort ⟨UScalar.cast .Usize h.row, number_⟩, tcpNoOctets), .inl (said, [])) :: pulls,
-      ∃ slot aborts, TcpUnopened (opensCall · = true) slot aborts c :=
-    List.forall_mem_cons.mpr ⟨⟨_, True, .abort trivial _ answered⟩, fun c mem =>
-      have ⟨_, is⟩ := pulled c mem
-      ⟨UScalar.cast .Usize h.row, True, is ▸ .pull _⟩⟩
+  have abort := TcpUnopened.abort (asks := (opensCall · = true)) (slot := UScalar.cast .Usize h.row) trivial number_ answered
   have live := reached.tcpLive
-  obtain rfl := live.settled_unopened table.tcp.named table.tcp.seated ran
-    (fun c mem => have ⟨_, _, is⟩ := quiet c mem; is.numbers) readMid here state unopened
-  have owed := live.owed_len_unopened table.tcp.named table.tcp.seated ran quiet readMid here state unopened
+  obtain rfl := live.settled_unopened table.tcp.named table.tcp.seated (pre := _ :: _) ran
+    (List.forall_mem_cons.mpr ⟨abort.unnamed, fun c mem => (cleared c mem).unnamed⟩) readMid here state unopened
+  have owed := live.owed_len_unopened table.tcp.named ran (List.forall_mem_cons.mpr ⟨.first abort, List.forall_mem_append.mpr
+    ⟨fun c mem => by cases cleared c mem with | pull => exact .first (slot := 0#usize) (aborts := True) (.pull _) | back => exact .settle rfl,
+      List.forall_mem_singleton.mpr (.settle rfl)⟩⟩) readMid here state unopened
   obtain ⟨new, there, -, -, -, turned, free⟩ := gone e here
   obtain ⟨last_, slot⟩ := final.tcp.seated.row _ readLast _ new there
   have bare := ended.tcpLive.unopened _ last_ slot (final.tcp.free.entry readLast there free slot)

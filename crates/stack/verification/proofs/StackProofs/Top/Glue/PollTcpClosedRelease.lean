@@ -52,7 +52,7 @@ theorem tcp_abort_closed
     conn.Conn B G) = row from rfl, same]
 
 /-- The row that settling leaves, and the whole host with it. -/
-theorem tcp_settle_closed_row_host (law : RowsLawful rowOps) {host : Tcp M B G C O} {at_ : Usize}
+theorem tcp_settle_closed_row_host (laws : TcpLayerTopInv.TcpStorageLaws mem) {host : Tcp M B G C O} {at_ : Usize}
     {row : conn.Conn B G} {back : Option (conn.Conn B G) → C}
     (place : layer.Rows.row_mut rowOps host.rows at_ = ok (some row, back))
     (closed : row.incarnation.state = .Closed) (reports : row.reports.pending = false)
@@ -74,10 +74,10 @@ theorem tcp_settle_closed_row_host (law : RowsLawful rowOps) {host : Tcp M B G C
       clean.recv_buffer.len = 0#usize ∧ clean.send_buffer.len = 0#usize ∧
       clean.recv_buffer.storage = row.recv_buffer.storage ∧ clean.send_buffer.storage = row.send_buffer.storage := by
     simp only [conn.Conn.reset_closed_in_place_eq, conn.Incarnation.EMPTY_eq, cc, rtt, Std.bind_ok,
-      TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq]
+      TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw laws).as_ref _), TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq]
     exact ⟨_, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨clean, ?_, facts⟩
-  rw [TcpEffect.Tcp.settle_eq, rowsLawful_row_of_row_mut law place, Std.bind_ok]
+  rw [TcpEffect.Tcp.settle_eq, rowsLawful_row_of_row_mut laws.rows place, Std.bind_ok]
   simp only [closed, reports, reset, prepared, Bool.or_false, decide_eq_true_eq, not_true_eq_false,
     ↓reduceIte, Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, place, run]
 

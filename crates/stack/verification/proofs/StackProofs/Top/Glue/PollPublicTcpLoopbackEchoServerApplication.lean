@@ -58,7 +58,7 @@ structure LoopbackTcpEchoServerApplication
     room_given := false } }
   txOrigin : tx.start = 0#usize
   txLen : tx.len = 6#usize
-  txCapacity : ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192
+  txCapacity : LoopbackRing tx
   txWf : RingWf (bufLaw vecTcpStorageLaws) tx
   txPayload : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val
 
@@ -76,11 +76,11 @@ theorem bare_ip_loopback_tcp_echo_server_application
     (rowNow : server.now = 0#u64) (owned : server.orphaned = false)
     (state : server.incarnation.state = .Established) (fin : server.incarnation.send.fin = .None)
     (txOrigin : server.send_buffer.start = 0#usize) (txEmpty : server.send_buffer.len = 0#usize)
-    (txCap : server.send_buffer.storage.val.length = 8192)
+    (txCap : LoopbackRing server.send_buffer)
     (sendBound : server.incarnation.send.una.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val)
     (opened : server.incarnation.send.window ≠ 0#u64)
     (rxOrigin : server.recv_buffer.start = 0#usize) (rxLen : server.recv_buffer.len = 6#usize)
-    (rxCap : ((bufLaw vecTcpStorageLaws).view server.recv_buffer.storage).length = 8192)
+    (rxCap : LoopbackRing server.recv_buffer)
     (rxWf : RingWf (bufLaw vecTcpStorageLaws) server.recv_buffer)
     (rxBytes : ringBytes (bufLaw vecTcpStorageLaws) server.recv_buffer = loopbackEchoPayload.val)
     (early : server.early.len = 0#usize) (cold : server.incarnation.cold_mask &&& conn.COLD_RX = 0#u8)
@@ -150,12 +150,7 @@ theorem bare_ip_loopback_tcp_echo_server_application
   have readAgain : tcpRows.row sqHost.rows slotName.row = ok (some queued) := sentRow
   have readableAgain := loopback_echo_readable_at sqHost queued slotName loopbackEchoPayload empty
     readAgain ownerAgain readyAgain
-  have cap : server.recv_buffer.storage.val.length = 8192 := by
-    have native := (bufLaw vecTcpStorageLaws).as_ref server.recv_buffer.storage
-    change ok server.recv_buffer.storage.slice = ok ((bufLaw vecTcpStorageLaws).view server.recv_buffer.storage) at native
-    rw [← Library.ok_inj native] at rxCap
-    exact rxCap
-  have consumeRow := loopback_echo_consume_six_row queued state rxLen early cold edge cap
+  have consumeRow := loopback_echo_consume_six_row queued state rxLen early cold edge rxCap
   have readRow : sqHost.rows.slice.val[slotName.row.val]? = some queued := by cases extra <;> rfl
   have writeback : alloc.vec.Vec.mk (sqHost.rows.slice.set_opt slotName.row (some cleared)) = clearedHost.rows := by
     cases extra <;> apply alloc.vec.Vec.ext <;> rfl
@@ -201,7 +196,7 @@ theorem loopback_echo_server_reply_fields
     {server : LoopbackTcpRow} {serverPort clientPort : U16} {serverSeq clientSeq : U64}
     (fields : LoopbackTcpEchoInitialFields server serverPort clientPort serverSeq clientSeq)
     (rx : ring.Ring (alloc.vec.Vec U8)) (next : U64) (line : U64 × U64)
-    (rxCap : ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192)
+    (rxCap : LoopbackRing rx)
     (advance : next.val = clientSeq.val + 6) :
     LoopbackTcpEchoInitialFields
       (loopbackEchoClearedReceive (loopbackPureAckSentRow (loopbackEchoReceivedRow server rx next line)))
@@ -209,16 +204,11 @@ theorem loopback_echo_server_reply_fields
   have edge : server.incarnation.recv.edge.val = next.val + 8186 := by
     have prior : server.incarnation.recv.edge.val = clientSeq.val + 8192 := fields.sent.recvEdge
     omega
-  have cap : rx.storage.val.length = 8192 := by
-    have native := (bufLaw vecTcpStorageLaws).as_ref rx.storage
-    change ok rx.storage.slice = ok ((bufLaw vecTcpStorageLaws).view rx.storage) at native
-    rw [← Library.ok_inj native] at rxCap
-    exact rxCap
   exact ⟨⟨⟨fields.sent.seqBound, fields.sent.sendNext, fields.sent.sendMax, fields.sent.sendUna,
       rfl, edge, fields.sent.receiveShift, fields.sent.resend, fields.sent.idle, fields.sent.persistFar,
       fields.sent.retransFar, fields.sent.state, fields.sent.keepAliveOwed, fields.sent.reset, fields.sent.sendFin,
       fields.sent.noPathRetry, fields.sent.pastIss, fields.sent.sendEmpty, fields.sent.flight⟩,
-    fields.now, fields.wake, fields.ends, fields.txBaseSum, fields.txMaxLen, cap, rfl, fields.stampsOff, fields.txWarm,
+    fields.now, fields.wake, fields.ends, fields.txBaseSum, fields.txMaxLen, rxCap.moved, rfl, fields.stampsOff, fields.txWarm,
     fields.sendMss, fields.windowRoom, fields.cwndRoom⟩,
     ⟨fields.sendWindow.1, loopback_received_row_open_first (rx := rx) (next := next) fields.sendWindow.2⟩, fields.cwnd, fields.issBound, fields.nextNeIss,
     fields.initial, fields.countZero, fields.sackedEmpty⟩
@@ -239,9 +229,9 @@ theorem bare_ip_loopback_tcp_echo_server_application_after_ack
     (fresh : LoopbackNoneShown ss.tcp)
     (owned : server.orphaned = false)
     (txOrigin : server.send_buffer.start = 0#usize) (txEmpty : server.send_buffer.len = 0#usize)
-    (txCap : server.send_buffer.storage.val.length = 8192)
+    (txCap : LoopbackRing server.send_buffer)
     (rxOrigin : rx.start = 0#usize) (rxLen : rx.len = 6#usize)
-    (rxCap : ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192)
+    (rxCap : LoopbackRing rx)
     (rxWf : RingWf (bufLaw vecTcpStorageLaws) rx)
     (rxBytes : ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val)
     (early : server.early.len = 0#usize) (cold : server.incarnation.cold_mask &&& conn.COLD_RX = 0#u8)

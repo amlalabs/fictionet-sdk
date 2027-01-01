@@ -325,7 +325,7 @@ def SynRecvCrossingStepOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a'
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
             rs.queued) segIn.ip) ∧
-      ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu
+      ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu
         { ({ s2 with rows := back2 (some (TcpEffect.waitedRow c')) } : Tcp M Bf Rn Rw Ow) with
           reports_owed := c'.reports.pending || s2.reports_owed }
         (l ++ [procEv (slotRecordId at_ row) inc.pair

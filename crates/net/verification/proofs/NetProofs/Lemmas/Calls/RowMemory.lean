@@ -30,7 +30,7 @@ def closedOn (places : TcpPlaces) : Result HeapTcpRow :=
 theorem closed_on (places : TcpPlaces) : ∃ row, closedOn places = ok row ∧
     TcpEffect.RowOn (newRowMemory places).receive (newRowMemory places).send (newRowMemory places).early
       (newRowMemory places).scoreboard row :=
-  TcpEffect.closed_with_flight_on _ _ _ _ _ _ _ _ _
+  TcpEffect.closed_with_flight_on _ _ _ _ _ _ rfl rfl
 
 variable {A G : Type} {later : fictionet_net.iface.heap.Heap G A} {asked : TcpBuffers} {places : TcpPlaces} {row : HeapTcpRow}
 

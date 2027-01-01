@@ -38,7 +38,8 @@ theorem freeRuns_lent (law : PoolProofs.Lawful bR bM) {r : ring.Ring B} {first s
     (lent : ring.Ring.free_runs_mut bR bM r = ok (some (first, second), back)) :
     0 < (law.view r.storage).length ∧ first.length = tcpFirstRun law r ∧
       first.val ++ second.val = tcpTail law r ((law.view r.storage).length - r.len.val) := by
-  obtain ⟨half, held, start, _⟩ := wf
+  obtain ⟨⟨half, held, start, _⟩, stored⟩ := wf
+  rw [← stored] at half held start
   have tail : ∀ {here : Nat} {octets : List U8}, 0 < (law.view r.storage).length →
       here = (r.start.val + r.len.val) % (law.view r.storage).length →
       octets.length = (law.view r.storage).length - r.len.val →

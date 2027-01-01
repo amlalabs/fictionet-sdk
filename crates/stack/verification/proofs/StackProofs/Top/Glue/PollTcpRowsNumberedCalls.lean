@@ -178,9 +178,9 @@ theorem TcpTableLive.remove_rows (live : TcpTableLive p m one) (free : TcpFreeUn
   have free := free.keep (two := { one with host, called := aborted.getD false || one.called }) entries held.kept
     (TcpEntriesMetaEq.refl p.tcp one) fun _ no => no.elim
   have laws := p.storage.tcpLayer
-  exact ⟨(tcpFreeUnnamed_frame (start := 0) entries laws).free_if_settled laws entries p.storage.tcpMemory freed (free.leave entries left),
-    (tcpNamedRowsKept_frame (start := 0) entries laws one).free_if_settled laws entries p.storage.tcpMemory freed
-      (.leave entries (one := one) (by rfl) (by exact fun i row slot _ => held i row slot id) left)⟩
+  exact ⟨(tcpFreeUnnamed_frame (start := 0) entries laws p.storage.tcpMemory).free_if_settled laws entries freed (free.leave entries left),
+    (tcpNamedRowsKept_frame (start := 0) entries laws p.storage.tcpMemory one).free_if_settled laws entries freed
+      (.leave entries (one := one) (by rfl) left rfl (tcp_leave_host left ▸ fun i row slot _ => held i row slot id))⟩
 
 theorem TcpTableLive.release_rows (live : TcpTableLive p m one) (free : TcpFreeUnnamed p.tcp one) {slot : Usize}
     (inUse : TcpEntryInUse p.tcp one slot) (run : sockets.tcp.TcpSockets.release p.tcp one slot = ok two) :
@@ -191,14 +191,17 @@ theorem TcpTableLive.release_rows (live : TcpTableLive p m one) (free : TcpFreeU
   have ran {called : Bool} : TcpTableRanCalls p.tcp p.storage.tcpLayer m.base.mtu (fun _ => True) one
       [(.inl (.Release who, tcpNoOctets), .inl (answer, []))] { one with host, called } :=
     .of_host_call (call := .Release who) ⟨nofun, nofun⟩ nofun (fun _ _ => trivial) call
-  rcases last with ⟨rfl, left⟩ | ⟨refused, removed⟩
+  rcases last with ⟨rfl, _, _, left, back, rfl⟩ | ⟨refused, removed⟩
   · have held := live.heldBut_of (but := (· = slot)) (ran (called := true)) fun _ mem => by
       cases List.mem_singleton.mp mem
       rintro _ ⟨⟩
       exact StackEffect.tcpSockets_name_at_row name_
     have free := free.keep entries (two := { one with host, called := true }) held.kept
       (TcpEntriesMetaEq.refl p.tcp one) fun _ here => here ▸ inUse
-    exact ⟨free.leave entries left, .leave entries (one := one) (by rfl) (by exact held) left⟩
+    exact ⟨(free.leave entries left).keep (opens := fun _ => False) entries (back.numbers p.storage.tcpLayer p.storage.tcpMemory)
+        (.of_entries rfl) fun _ no => no.elim,
+      .leave entries (one := one) (by rfl) left rfl
+        ((tcp_leave_host left ▸ held).trans (back.heldBut p.storage.tcpLayer p.storage.tcpMemory))⟩
   · have held := live.heldBut_of (but := fun _ => False) (ran (called := one.called)) fun _ mem => by
       cases List.mem_singleton.mp mem
       rcases TcpTop.host_call_release_answer call with rfl | rfl

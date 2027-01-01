@@ -7,7 +7,7 @@ import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Top.Glue.PollRankLower
 import StackProofs.Top.Glue.PollReceiveLoopFrame
 import TcpLayer.Top.Calls.NumbersFrom
-import TcpLayer.Top.Calls.OverBack
+import TcpLayer.Top.Calls.NoneEnds
 import TcpLayer.Top.Join.HoldersSteps
 import TcpLayer.Top.Wake.NeverCalls
 
@@ -27,7 +27,7 @@ open Machines (callTime)
 open Machines.Storage StackEffect.StorageSliceVec
 open TcpLayerTopInv (TcpStorageLaws)
 open TcpLayerTopJoin (RunsKept)
-open TcpTop (Counted NumbersFrom OverBack TcpHostSound)
+open TcpTop (Counted NumbersFrom NoneEnds TcpHostSound)
 
 set_option autoImplicit false
 
@@ -65,7 +65,7 @@ structure TcpSocketsPolled (reads : U64) (before after : TcpSocks) : Prop where
       TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst after.host ∧ tcpWake after.host = ok core.num.U64.MAX
   clock : before.now = reads → after.now = reads
   untouched : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst → after.touched = false →
-    before.touched = false ∧ OverBack tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host
+    before.touched = false ∧ NoneEnds tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host
 
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {reads : U64}
 
@@ -100,7 +100,7 @@ theorem TcpSocketsPolled.of_host {before after : TcpSocks} (count : after.count 
     (rest : TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst before.host ∧ tcpWake before.host = ok core.num.U64.MAX →
       TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst after.host ∧ tcpWake after.host = ok core.num.U64.MAX)
     (untouched : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst → after.touched = false →
-      before.touched = false ∧ OverBack tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host) :
+      before.touched = false ∧ NoneEnds tcp.fictionet_layer_tcpmemoryMemoryInst before.host after.host) :
     TcpSocketsPolled tcp reads before after :=
   ⟨count, fun es read => ⟨es, entries ▸ read, rfl, fun _ _ _ h1 h2 => by
     cases Option.some.inj (h1.symm.trans h2); exact ⟨rfl, rfl, rfl⟩⟩,

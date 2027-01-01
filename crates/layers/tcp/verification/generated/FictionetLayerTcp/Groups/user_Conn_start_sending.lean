@@ -16,7 +16,6 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.alive_Conn_settle_idle
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.alive_Conn_start_idle
-public import FictionetLayerTcp.Groups.ring_Ring_clear
 public import FictionetLayerTcp.Groups.assemble_Runs_clear
 public import FictionetLayerTcp.Groups.flight_Flight_clear
 public import FictionetLayerTcp.Groups.conn_Timers_NONE
@@ -29,6 +28,7 @@ public import FictionetLayerTcp.Groups.conn_SendCold_EMPTY
 public import FictionetLayerTcp.Groups.conn_RecvCold_EMPTY
 public import FictionetLayerTcp.Groups.conn_KarnRtt_OFF
 public import FictionetLayerTcp.Groups.conn_EcnState_OFF
+public import FictionetLayerTcp.Groups.ring_Ring_reset
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 public section
@@ -66,11 +66,11 @@ def user.Conn.start_sending
     assemble.Runs.clear coreconvertAsRefESliceRunInst
       coreconvertAsMutESliceRunInst self1.sacked
   let r1 ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    ring.Ring.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self1.send_buffer
   let f ← flight.Flight.clear self1.flight
   let r2 ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    ring.Ring.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self1.recv_buffer
   let r3 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst

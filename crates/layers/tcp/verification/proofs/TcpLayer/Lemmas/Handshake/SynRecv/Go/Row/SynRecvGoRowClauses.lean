@@ -77,9 +77,9 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -116,7 +116,7 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
-  have recvRing := wf0.recv_ring
+  have recvRing := wf0.recv_wf (LetGo.not_of_state state)
   have hConnected := wf0.connected
   have nxtEdge := (hConnected connected).next_le_edge
   have edgeLimit := (hConnected connected).edge_lt_limit
@@ -182,8 +182,8 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
     have e : c'.reports.close = c6.reports.close := by rw [hc']
     have e5 : c5.reports = c2.reports := by rw [hc5s]
     rw [e, keep.close, e5, h2rep]
-  have hbuf' : ((bufLaw laws).view c'.recv_buffer.storage).length =
-      ((bufLaw laws).view c.recv_buffer.storage).length := by
+  have hbuf' : c'.recv_buffer.size.val =
+      c.recv_buffer.size.val := by
     have e : c'.recv_buffer = c6.recv_buffer := by rw [hc']
     rw [e, hlen6, h5buf]
   have hiss' : c'.send.iss = c.send.iss := by rw [k'.2.1]; exact h2iss
@@ -197,7 +197,7 @@ theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
     · exact Or.inr (Or.inr (Or.inr (Or.inl h)))
     · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
   · refine old.frame [.coldMask, .coldTx, .coldRx, .state, .reset, .closeReport, .sendFin,
-        .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge, .recvStorage,
+        .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge, .recvSize,
         .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen, .offerTimestamps,
         .activeTsOffer, .stamps] ?_ ?_
     · row_same
@@ -276,9 +276,9 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -319,8 +319,8 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
   · have hst : c.state = .SynReceived := state
     have connected : HasFourTuple c.state := by rw [hst]; trivial
     have wf0 := wf
-    have recvRing := wf0.recv_ring
-    have sendRing := wf0.send_ring
+    have recvRing := wf0.recv_wf (LetGo.not_of_state state)
+    have sendRing := wf0.send_wf (LetGo.not_of_state state)
     have board := wf0.sack_board
     have hConnected := wf0.connected
     obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, _, _,
@@ -455,8 +455,8 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
         bool_split (fun h => congrArg (fun r => r.close) (hnT h).1)
           (fun h => congrArg (fun r => r.close) (hnF h))
       rw [hc']; exact e6.trans (congrArg (fun r => r.close) e5)
-    have hbuf' : ((bufLaw laws).view c'.recv_buffer.storage).length =
-        ((bufLaw laws).view c.recv_buffer.storage).length := by
+    have hbuf' : c'.recv_buffer.size.val =
+        c.recv_buffer.size.val := by
       have e : c'.recv_buffer = c6.recv_buffer := by rw [hc']
       rw [e, hlen6, h5buf]
     have hst' : c'.state = .Established ∨ c'.state = .FinWait1 ∨ c'.state = .FinWait2 := by
@@ -477,7 +477,7 @@ theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
       (fun h => Or.inr (h.elim Or.inl (fun h => Or.inr (Or.inl h))))), hiss', hlt, ?_, ?_,
       fun h => ?_, fun h => ?_⟩
     · refine old.frame [.coldMask, .coldTx, .coldRx, .state, .reset, .closeReport, .sendFin,
-          .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge, .recvStorage,
+          .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge, .recvSize,
           .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen, .offerTimestamps,
           .activeTsOffer, .stamps] ?_ ?_
       · row_same

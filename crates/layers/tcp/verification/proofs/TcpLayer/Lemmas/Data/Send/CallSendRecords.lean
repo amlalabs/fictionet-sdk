@@ -52,8 +52,8 @@ theorem call_send_records
   have hcnt_ex : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n :=
     let ⟨n, hc, _⟩ := hrows.count_ok; ⟨n, hc⟩
   have hwf_room : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row =
-      ok (some row) → RingWf (bufLaw laws) row.send_buffer :=
-    fun row hr => (hrows.slot_wf nm.row row (slotSome_of_row_some laws hcnt_ex hr)).send_ring
+      ok (some row) → TcpEffect.ownsName row nm.generation → RingWf (bufLaw laws) row.send_buffer :=
+    fun row hr owned => (hrows.slot_wf nm.row row (slotSome_of_row_some laws hcnt_ex hr)).send_wf
   obtain ⟨room, back, hroom, rows₁, hs₁, hheld, hwrit⟩ :=
     TcpLayerTopDataSendRoom.send_room_write_spec mem laws s nm data hwf_room
   obtain ⟨hrel₁, hrows₁, hnb₁, hdue₁⟩ :=

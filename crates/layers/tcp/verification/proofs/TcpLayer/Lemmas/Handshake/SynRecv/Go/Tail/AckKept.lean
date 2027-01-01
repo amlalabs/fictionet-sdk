@@ -40,7 +40,7 @@ theorem synRecv_go_ack_kept {M B E Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
-  have sendRing := wf0.send_ring
+  have sendRing := wf0.send_wf (LetGo.not_of_state state)
   have board := wf0.sack_board
   have hConnected := wf0.connected
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, _, _,

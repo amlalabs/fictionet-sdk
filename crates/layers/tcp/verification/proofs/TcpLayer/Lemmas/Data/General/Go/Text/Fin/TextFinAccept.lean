@@ -77,7 +77,7 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_lo : 4294967296 ≤ c.recv.next.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val)
     (hspan : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -324,7 +324,7 @@ theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_lo : 4294967296 ≤ c.recv.next.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val)
     (hspan : c.recv.edge.val - c.recv.next.val ≤ 1073741824)

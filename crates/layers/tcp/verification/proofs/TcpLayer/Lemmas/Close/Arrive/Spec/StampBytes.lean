@@ -1,5 +1,5 @@
 import FictionetLayerTcp
-import TcpLayer.Effect.Ring.Clear
+import TcpLayer.Effect.Ring.Reset
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -86,8 +86,8 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
           incarnation.recv := { c.incarnation.recv with
             unacknowledged := 0#u8, fin := false },
           early := { c.early with len := 0#usize, dropped := 0#u64 },
-          send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-          recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+          send_buffer := { c.send_buffer with size := Slice.len (lwB.view c.send_buffer.storage), start := 0#usize, len := 0#usize },
+          recv_buffer := { c.recv_buffer with size := Slice.len (lwB.view c.recv_buffer.storage), start := 0#usize, len := 0#usize },
           incarnation.congestion := cg0,
           incarnation.rtt := { estimate := none, rto := core.convert.num.FromU128U64.from c.next_rtt_config.initial_rto, backoffs := 0#u8, short_syn_timeout := false },
           incarnation.rtt_config := c.next_rtt_config,
@@ -160,8 +160,8 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     incarnation.recv := { c.incarnation.recv with
       unacknowledged := 0#u8, fin := false },
     early := { c.early with len := 0#usize, dropped := 0#u64 },
-    send_buffer := { c.send_buffer with start := 0#usize, len := 0#usize },
-    recv_buffer := { c.recv_buffer with start := 0#usize, len := 0#usize },
+    send_buffer := { c.send_buffer with size := Slice.len (lwB.view c.send_buffer.storage), start := 0#usize, len := 0#usize },
+    recv_buffer := { c.recv_buffer with size := Slice.len (lwB.view c.recv_buffer.storage), start := 0#usize, len := 0#usize },
     incarnation.congestion := cg0,
     incarnation.rtt := { estimate := none, rto := core.convert.num.FromU128U64.from c.next_rtt_config.initial_rto, backoffs := 0#u8, short_syn_timeout := false },
     incarnation.rtt_config := c.next_rtt_config,
@@ -210,12 +210,12 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
   obtain ⟨sc', hseat_run⟩ := hseat_ok
   have hrun : user.Conn.start_sending iR iM eR eM c = ok { c_idle with incarnation.cold_mask := cm1 } := by
     simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow]
-    simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, TcpEffect.flight_clear_eq]
+    simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_reset_eq iR iM (lwB.as_ref _), TcpEffect.flight_clear_eq]
     have hsl : lwB.view c.recv_buffer.storage = sl := rfl
     change Std.bind (user.Conn.seat_iss iR iM eR eM c 0#u32) _ = _
     rw [hseat_run]
     simp only [bind_ok]
-    rw [TcpEffect.capacity_lawful lwB, hsl, bind_ok]
+    rw [TcpEffect.capacity_eq, hsl, bind_ok]
     rw [hsh_ok, bind_ok, hrtt_new, bind_ok, hcg0, bind_ok, lift, bind_ok, lift, bind_ok]
     simp only [TcpLayerSettleIdle.settle_idle_eq, TcpLayerSettleIdle.idleOf]
     by_cases hidle : (c.settings.keep_alive_ms &&& c.settings.user_timeout_ms) = seq.FAR <;>

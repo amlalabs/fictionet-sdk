@@ -380,13 +380,13 @@ theorem arrive_synSent_synAck_bare_records_of
       omega
   -- The native run.
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
-    TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare (mtu := deviceMtu) mem laws (bufLaw laws) base
+    TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare (mtu := deviceMtu) mem laws base
       net bytes sy traffic effective decode segment notIgnored nativeFind slot state sent clockAtMax
       oldClock quietAtClock far unaLimit ackSet lifted good echoOk accepts noRst synSet room positive
       shiftBound rttValid rttBounded
       (.of_wf (rows.slot_wf at_ row slot).planning.bounds maxLimit.le)
       (rows.slot_wf at_ row slot).recv_ring.2.1 bare
-  have hwf := (rows.slot_wf at_ row slot).recv_ring
+  have hwf := (rows.slot_wf at_ row slot).recv_wf (LetGo.not_of_state state)
   -- The SYN-SENT row facts and log facts.
   obtain ⟨fx, sackCong, rowR⟩ := facts baseRel reads rows (carry records0) slot state sent list
     matched

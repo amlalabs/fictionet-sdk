@@ -285,7 +285,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
               Tcp.tick_row_for_take mem sClk idx0 nowClk = ok (true, s1)) ∨
             handoffTo(mem, sClk, rs, network, bytes, nowClk, mtu, pair, arr, idx)))) := by
   exact TakeSegSpecInternal.take_dispatch_rfc lw rowsLawful bufLawful s s' rs count
-    dgram network bytes syns traffic now mtu arrived hcnt hlen hrow hrm hcache
+    dgram network bytes syns traffic now mtu arrived hcnt hlen hrow hrm hcache hstored
     (by cases hd : dgram.delivery <;> cases network <;> (rw [hd] at admitted; exact admitted)) hsyns htake
 
 theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}

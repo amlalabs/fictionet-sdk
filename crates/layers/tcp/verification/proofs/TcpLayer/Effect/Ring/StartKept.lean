@@ -32,7 +32,6 @@ theorem extend_start {count : Usize} (run : ring.Ring.extend iR iM before count 
   rw [extend_eq] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain rfl := Library.ok_inj run
   rfl
 

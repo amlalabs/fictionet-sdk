@@ -56,7 +56,7 @@ structure LoopbackFinalAckServerQuiet (row : LoopbackTcpRow) : Prop where
 /-- Native storage and initial send limit retained after the final ACK. -/
 structure LoopbackFinalAckReplyFields (row : LoopbackTcpRow) : Prop where
   sendStart : row.send_buffer.start = 0#usize
-  sendStorage : row.send_buffer.storage = loopbackTcpBuf
+  sendBufRing : LoopbackRing row.send_buffer
   retransmitFar : row.incarnation.timers.retransmit = seq.FAR
   cwnd : 1460 ≤ row.incarnation.congestion.cwnd.val
   iwSent : row.incarnation.send_cold.iw_sent = 0#u64
@@ -97,7 +97,7 @@ structure LoopbackFinalAckServerTimers (row : LoopbackTcpRow) (serverPort client
       pc.val + row.incarnation.ends.local_port.val + row.incarnation.ends.remote_port.val
   txMaxLen : fictionet_proto_tcp.segment.max_segment_len row.incarnation.ends.network = ok row.incarnation.tx_max_len
   recvBufStart : row.recv_buffer.start = 0#usize
-  recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
+  recvBufRing : LoopbackRing row.recv_buffer
   recvBufLen : row.recv_buffer.len = 0#usize
   earlyLen : row.early.len = 0#usize
   reportsPending : row.reports.pending = false

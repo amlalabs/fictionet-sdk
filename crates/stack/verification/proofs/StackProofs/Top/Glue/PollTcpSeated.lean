@@ -122,12 +122,12 @@ variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
 include laws
 
 /-- A poll keeps it. -/
-theorem tcpSeated_frame {start : Nat} : TcpRowsFrame tcp start (TcpSeated tcp) where
+theorem tcpSeated_frame {start : Nat} (memory : StackEffect.StorageSliceVec.TcpMemoryLaws tcp) : TcpRowsFrame tcp start (TcpSeated tcp) where
   phase held _ entries seated := seated.step held.holders.seats (.of_meta entries)
   settled := by
-    rintro _ _ _ ⟨_, ⟨_, _, _, _, settle⟩, ⟨_, entries⟩ | ⟨_, _, _, lent, wrote⟩⟩ seated
-    · exact seated.step (settle_seats laws settle) (.of_entries entries)
-    · exact seated.step (settle_seats laws settle) (.written tcpEntries lent wrote)
+    rintro _ _ _ ⟨_, settled, ⟨_, entries⟩ | ⟨_, _, _, lent, wrote⟩⟩ seated
+    · exact seated.step (settled.seats laws memory) (.of_entries entries)
+    · exact seated.step (settled.seats laws memory) (.written tcpEntries lent wrote)
 
 end
 

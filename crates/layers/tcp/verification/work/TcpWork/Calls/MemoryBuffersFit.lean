@@ -23,7 +23,7 @@ theorem memory.buffers_fit.work {B : Type _} {E : Type _} {R : Type _}
     Bounded (memory.buffers_fit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst
       rows)
-      (2 + n.val * (3 + 2 * ring.Ring.capacity.cost + memory.lengths_fit.cost)) := by
+      (2 + n.val * (5 + memory.lengths_fit.cost)) := by
   unfold memory.buffers_fit
   bound_done
 

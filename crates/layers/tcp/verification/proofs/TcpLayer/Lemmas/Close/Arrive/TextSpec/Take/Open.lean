@@ -58,7 +58,7 @@ theorem take_text_open_frame (lwB : PoolProofs.Lawful iR iM)
     (ringWf : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (window : c.recv.next.val ≤ c.recv.edge.val) (edge : c.recv.edge.val ≤ seq.LIMIT.val)
     (fit : seg.at.val + seg.text.val ≤ bytes.length)
     (skip : c.recv.next.val - position.val < 2 ^ UScalarTy.Usize.numBits) :

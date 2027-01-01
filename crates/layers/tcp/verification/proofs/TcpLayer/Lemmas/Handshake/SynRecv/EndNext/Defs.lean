@@ -176,7 +176,8 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   /-- A deferred row after the step is live at the deferral time. -/
   tw_live : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
     TcpLayerTopInv.TimersPast s.deferred_at row'
-  rx_storage : row'.recv_buffer.storage = row.recv_buffer.storage
+  rx_size : row'.recv_buffer.size = row.recv_buffer.size
+  places : TcpLayerTopStart.placesOf laws row' = TcpLayerTopStart.placesOf laws row
   rtt_config : row'.rtt_config = row.rtt_config
   from_tw : row'.reopen.from_tw = false
   ends_eq : HasFourTuple row'.state → row'.ends = row.ends

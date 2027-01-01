@@ -20,7 +20,7 @@ namespace StackGlue.Poll
 variable {TM UM TE B G C O UE U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {udp : sockets.UdpMemory UM UE U P Rows Addr} {at_ : Usize}
 
-theorem rows_kept_steps {X : Type} {part : C → X}
+theorem rows_kept_steps (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) {X : Type} {part : C → X}
     (writes : ∀ x, TcpTop.WritesKeep tcp.fictionet_layer_tcpmemoryMemoryInst (part · = x))
     (nothing : tcp.AT_OPEN = ok true → ∀ {rows given after}, tcp.row_memory rows .NONE = ok (given, after) →
       part after = part rows) :
@@ -29,15 +29,19 @@ theorem rows_kept_steps {X : Type} {part : C → X}
   trans first second := second.trans first
   pulled {s _ _ _} run := (StackEffect.reports_taken_keep (I := fun host => part host.rows = part s.host.rows)
     (fun held pull => TcpTop.pull_rows (writes _) held pull) (StackEffect.tcpSockets_pull_reports_taken run) rfl).1
-  asked step _ _ := by
+  asked {s _} step _ _ := by
+    have back {next} (ran : StackEffect.TcpGaveBack tcp s.host at_ next) : part next.rows = part s.host.rows := by
+      cases ran with
+      | keeps | bare => rfl
+      | offers gives _ fitted =>
+        cases fitted with
+        | refused asked => exact nothing gives asked
+        | fits asked refit => exact TcpTop.refit_rows (writes _) (nothing gives asked) laws refit
     cases step with
     | called row ran => exact TcpTop.host_call_rows (writes _) rfl row ran
     | aborted ran => exact TcpTop.abort_at_rows (writes _) rfl ran
-    | settled ran =>
-      cases ran with
-      | keeps _ settle => exact TcpTop.settle_rows (writes _) rfl settle
-      | refused gives asked settle => exact TcpTop.settle_rows (writes _) (nothing gives asked) settle
-      | gives gives asked refit => exact TcpTop.refit_rows (writes _) (nothing gives asked) refit
+    | settled ran => obtain ⟨gave, settle⟩ := ran; exact TcpTop.settle_rows (writes _) (back gave) settle
+    | gaveBack ran => exact back ran
   wrote _ _ host _ := host ▸ rfl
 
 theorem ListenerStep.keeps {R : sockets.tcp.TcpSockets TM TE B G C O → sockets.tcp.TcpSockets TM TE B G C O → Prop}

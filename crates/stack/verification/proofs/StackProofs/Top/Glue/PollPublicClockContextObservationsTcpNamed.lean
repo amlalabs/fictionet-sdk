@@ -280,7 +280,10 @@ theorem TcpTableReady.release_tcp {ss after : Socks} {handle : sockets.TcpHandle
     have counted : TcpEntriesCounted tcp mid := ⟨by rw [same.1, same.2]; exact ready.entries.read⟩
     have read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref mid.entries = ok es := by rw [same.1]; exact read
     split at released
-    · exact leave_ready tcpEntries (ts := { mid with called := true }) ⟨counted.read⟩ read at_ tag released
+    · obtain ⟨_, left, released⟩ := Library.bind_ok_inv released
+      obtain ⟨_, -, rfl⟩ := StackEffect.tcpSockets_give_memory_back_iff.mp released
+      obtain ⟨⟨counted⟩, pending⟩ := leave_ready tcpEntries (ts := { mid with called := true }) ⟨counted.read⟩ read at_ tag left
+      exact ⟨⟨counted⟩, pending⟩
     · exact remove_ready tcpEntries tcpRows counted read at_ tag released
 
 end

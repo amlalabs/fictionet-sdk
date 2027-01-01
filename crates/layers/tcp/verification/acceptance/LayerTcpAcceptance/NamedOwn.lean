@@ -46,7 +46,7 @@ theorem named_open {log : List TcpSettleEv} (base : project log = l)
     (run : inPlaceCall mem s now (call, octets) = ok ((answer, read), s'))
     {stands : Stands}
     (stand : stands = match row.state with | .Listen => .listens | _ => .connected) :
-    NamedAnswer (sendSize laws row) inc.agreed (entries inc.log) (Reached log now) stands
+    NamedAnswer (sendSize row) inc.agreed (entries inc.log) (Reached log now) stands
       octets.val.length answer call := by
   have open_ : stands ≠ .closed := by rw [stand]; split <;> exact nofun
   have made := in_place_call run
@@ -76,7 +76,7 @@ theorem closed_refused (rows : RowsInv mem laws config key cookieKey deviceMtu s
   case SendWritten =>
     obtain ⟨rows₁, held, sent⟩ := in_place_send (laws := laws) (fun other found => by
       obtain rfl := Option.some.inj (Library.ok_inj (present.choose_spec.2.2.symm.trans found))
-      exact (rows.slot_wf who.row row present).send_ring) run
+      exact fun own => (rows.slot_wf who.row row present).send_wf (LetGo.not_of_held own.2)) run
     obtain ⟨rowsAfter, -, -⟩ := witness_of_rowsHeld held rows bounds due
     obtain ⟨row₁, present₁, _, rfl, -, -⟩ := held.slot_fwd present
     exact send_named_ended rowsAfter present₁ closed named sent

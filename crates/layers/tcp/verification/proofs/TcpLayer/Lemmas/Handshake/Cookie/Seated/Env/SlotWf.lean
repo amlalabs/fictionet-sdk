@@ -54,8 +54,8 @@ theorem seated_slotWfWith
     acc.facts.generation
   have genPos' : (seatRow accepted ackOwed start sent eff).generation.val > 0 := by
     rw [gen]; exact genPos
-  refine ⟨⟨acc.facts.recvRing, acc.facts.sendRing, acc.facts.receiveCapacity,
-    acc.facts.sendCapacity, acc.facts.earlyCapacity, acc.facts.sackedCapacity,
+  refine ⟨⟨acc.facts.recvRing.sized, acc.facts.sendRing.sized, acc.facts.receiveCapacity, acc.facts.sendCapacity,
+    acc.facts.stored,
     TcpLayerTopHandshakeArriveListenSyn.runsInv_zero (runsLaw laws) _ _ _ acc.sackedLen,
     TcpLayerTopHandshakeArriveListenSyn.runsInv_zero (runsLaw laws) _ _ _ acc.earlyLen,
     acc.facts.ackDelay, acc.facts.challengeBound, acc.facts.keepAliveBound,
@@ -71,6 +71,18 @@ theorem seated_slotWfWith
   · have counted := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_none_counted run.accept
     exact fun _ => counted
   · exact .of_four (by rw [st]; trivial)
+
+/-- The seated row has the memory of the listener's row. -/
+theorem seated_places
+    (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss peerIsn accepted ackOwed
+      seatedRow sent) :
+    TcpLayerTopStart.placesOf laws (TcpEffect.cookieSynAckSent seatedRow sent eff) = TcpLayerTopStart.placesOf laws row := by
+  have state : (TcpEffect.cookieSynAckSent seatedRow sent eff).state = .SynReceived := by
+    obtain ⟨_, _, _, shape⟩ := run.closed
+    rw [shape]
+    exact run.acceptedFacts.facts.state
+  exact ((seated_slotWfWith run (matched := True) fun _ => trivial).1.stored.held (LetGo.not_of_state state)).trans
+    ((run.rows.slot_wf at_ row run.slot).stored.held (LetGo.not_of_state run.listening)).symm
 
 /-- The seated row's slot well-formedness, for a record whose last log `inc'`
 it matches against the call log `l'`. -/

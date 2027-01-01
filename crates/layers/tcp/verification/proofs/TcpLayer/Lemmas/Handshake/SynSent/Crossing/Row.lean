@@ -84,7 +84,7 @@ theorem crossing_window_of_ring {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM) (row : conn.Conn B E) (ring : RingWf lw row.recv_buffer) :
     ReadsCrossingWindow bR bM eR eM row :=
-  fun _ => TcpLayerTopTimersOfferRow.room_total bR bM eR eM lw row ring
+  fun _ => TcpLayerTopTimersOfferRow.room_total bR bM eR eM row ring.sized
 
 /-- The crossed SYN can offer at most the unscaled header field and the space in the buffer. -/
 theorem crossing_window_bounds {B E : Type}
@@ -95,7 +95,7 @@ theorem crossing_window_bounds {B E : Type}
     (run : TcpEffect.synSentCrossingEdge bR bM eR eM
       { row with incarnation.recv.next := next, incarnation.recv.edge := next } = ok edge) :
     next.val ≤ edge.val ∧ edge.val - next.val ≤ 65535 ∧
-      edge.val - next.val ≤ (lw.view row.recv_buffer.storage).length - row.recv_buffer.len.val := by
+      edge.val - next.val ≤ row.recv_buffer.size.val - row.recv_buffer.len.val := by
   by_cases sent : row.incarnation.send.iss < row.incarnation.send.max
   · simp only [TcpEffect.synSentCrossingEdge, sent, ↓reduceIte] at run
     let input : conn.Conn B E := { row with incarnation.recv.next := next, incarnation.recv.edge := next }
@@ -103,7 +103,7 @@ theorem crossing_window_bounds {B E : Type}
         ok { input with incarnation.recv.edge := edge } := by
       rw [TcpEffect.offer_syn_window_eq, run, bind_ok]
     obtain ⟨e, runs, low, high, room⟩ :=
-      TcpLayerTopHandshakeConnOps.offer_syn_window_bounds bR bM eR eM lw input ring.2.1 within
+      TcpLayerTopHandshakeConnOps.offer_syn_window_bounds bR bM eR eM input ring.sized.2.1 within
     rw [offered] at runs
     have same : edge = e := congrArg (fun c : conn.Conn B E => c.incarnation.recv.edge) (Library.ok_inj runs)
     subst e

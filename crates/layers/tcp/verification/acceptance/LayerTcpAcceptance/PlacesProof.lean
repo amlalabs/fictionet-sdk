@@ -62,16 +62,16 @@ theorem places_nothing (nothing : SaysNothing mem s slot) :
   ⟨_, places_of a b c d e f g, rfl⟩
 
 /-- The reads of a row, and what they say of a log that says what the row does. -/
-theorem places_row (present : SlotSome mem s slot row) (ring : RingWf (bufLaw laws) row.send_buffer) :
+theorem places_row (present : SlotSome mem s slot row) (ring : RingSized row.send_buffer) :
     ∃ r, (stackFns mem).places s slot = ok r ∧ stateTold row.state = r.state ∧
       ∀ (a : Agreed) (tr : List (Entry Msg)) (stands : Stands),
         stateTold row.state = stateNow a tr stands → row.recv_buffer.len.val = ready a tr →
         (row.state ≠ .Listen → row.state ≠ .Closed → row.send_buffer.len.val = unacked a tr) →
         (row.state ≠ .Closed → (tr.any Entry.closeCall = true ↔ row.send.fin ≠ .None)) →
         (HasFourTuple row.state → established a (proj tr) = decide (row.send.iss.val < row.send.una.val)) →
-        r.Say (TcpLayerAnswers.sendSize laws row) a tr stands := by
+        r.Say (TcpLayerAnswers.sendSize row) a tr stands := by
   have read := present.choose_spec.2.2
-  obtain ⟨room, free, total⟩ := TcpLayerTopDataRing.ring_room_spec _ _ ring
+  obtain ⟨room, free, total⟩ := TcpLayerTopDataRing.ring_room_spec _ ring
   refine ⟨_, places_of (row_state_some read) (row_unread_some read) (row_ready_some read)
     (row_may_send_some read) (row_may_recv_some read) (row_can_send_some read free)
     (row_syn_acknowledged_some read), rfl,
@@ -178,7 +178,7 @@ theorem GivesOf.places (given : GivesOf mem laws c s l h) (slot : Usize) :
       exact (some_ (unnamed other found)).elim
   obtain ⟨row, there, numbered⟩ := numbered
   have own_ : NameGiven l (slotRecordId slot row) := names.numbered slot row there numbered
-  obtain ⟨r, run, state, say⟩ := places_row (laws := laws) there (rows.rows.slot_wf slot row there).send_ring
+  obtain ⟨r, run, state, say⟩ := places_row there (rows.rows.slot_wf slot row there).send_ring
   refine ⟨r, run, fun none_ => (none_ _ own_ (slotRecordId_row slot row)).elim, fun nm gave place latest => ?_⟩
   obtain rfl : nm = slotRecordId slot row := Nat.le_antisymm
     ((names.rows slot row there).latest numbered nm gave place) (latest _ own_ (slotRecordId_row slot row))

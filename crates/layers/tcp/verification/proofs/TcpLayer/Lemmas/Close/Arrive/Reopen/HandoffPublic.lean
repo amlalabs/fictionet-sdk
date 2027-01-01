@@ -215,7 +215,7 @@ theorem handoff_final_witness
       TcpLayerTopRecoverable.closeEv, TcpLayerTopRecoverable.reportTag, Ev.isRebuilt, List.any_append]
   rw [donorFlag] at terminal
   obtain ⟨rowsFinal, recipient⟩ :=
-    handoff_rows_inv run rows reads postReads clockFinal donorActive.slot listenerSlot four endpoints closedSlot
+    handoff_rows_inv run rows reads postReads clockFinal donorActive.slot listenerSlot listenerState four endpoints closedSlot
       (by rw [AcceptedHandoff.listener_record_id mem run, preparedShape]; exact clauses) finalRowWf preparedPassive issuance donorActive.in_names listenerNamed donorRecord listenerRecord
       rfl listenerAfter quiet entriesOk rfl logged.1 values rfl alignedFrame donorAfter terminal receipt boundary
       (fun kept => by rw [calls]; exact kept.append (by simp [handoffEvents])) floor

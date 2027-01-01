@@ -190,7 +190,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment)
     (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed (ownConfig cfgOf (slotRecordId at_ c)) secret traceNet tolPpm inc.agreed inc.proto)
     (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
@@ -266,7 +266,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   let cv : CongestionVars :=
     ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
   have hnfr := no_further_reactions (deviceMtu := deviceMtu) (config.receive_bytes (slotRecordId at_ c)) key net inc.agreed inc.start.isReopened
-  have hkarn := est_adv_karn_covered env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge'
+  have hkarn := est_adv_karn_covered env hmatch0 hwf.recv_wf hwf.early_runs hroom hle hedge'
     hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hiu hlift hadv hhi
   obtain ⟨c5, c6, _, _, hearly, -, hstep_adv⟩ :=
     TcpLayerTopDataGeneralGoAdvReact.goStep_adv (s' := s')
@@ -307,13 +307,13 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest.takesText)
     (by rw [hcs_nm]; simp) hmatch0 hiu env.una_le_max
   obtain ⟨t_st, -⟩ :=
-    est_tail_alive_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+    est_tail_alive_fields (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept
       hrfin hgeometry hfin hverd hbytes
   have hft' : HasFourTuple c'.state := by rw [t_st]; exact ((TcpLayerTopDataGeneralGoTakesText.ack_go_move (bufLaw laws) (runsLaw laws) env hest.takesText hgo).takesText hest.takesText).hasFourTuple
   obtain ⟨view, t_rtt, -, -, -, -, -⟩ :=
     go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws)
-      env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept
+      env hmatch0 hwf.recv_wf hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept
       hrfin hgeometry hfin hverd hbytes
   obtain ⟨_, _, _, _, _, _, _, _, _, _, observation⟩ :=
     TcpLayerTopDataGeneralGoHost.advancing_ack_send_readback
@@ -403,7 +403,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       inc.pair x m :: advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
       (nm' := slotRecordId at_ c') (x := x) (m := m)
       (es := headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv])
-      (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge' hseg
+      (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf hwf.early_runs hroom hle hedge' hseg
       hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hreact_es
   have hcong := (est_adv_cong_sync_any
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
@@ -416,7 +416,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (l' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
       advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
     (nm' := slotRecordId at_ c') (x := x) (m := m) (t := x.t) (optRtt := optRtt) (optUrg := optUrg)
-    (cv := cv) (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge'
+    (cv := cv) (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf hwf.early_runs hroom hle hedge'
     hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hiu rfl rfl rfl hlift hadv
     huna' hrb.ecn_off_quiet hncut hrto' hno_ent rfl
   have howed := TcpLayerTopDataGeneralGoProcFields.adv_owed_sync
@@ -424,7 +424,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false [])
     (nm' := slotRecordId at_ c') (x := x) (m := m)
     (es := headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv])
-    (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge'
+    (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf hwf.early_runs hroom hle hedge'
     hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hun_nx
       (hrec.records.2.1.synack_head hft (by intro h0; rcases hest.1 with h1 | h1 <;> rw [h1] at h0 <;> cases h0))
       (by have := env.iss_le_una; omega) rfl rfl rfl
@@ -524,7 +524,7 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
           env.send_shift hgo hlift hadv hhi hf (fun h2 => hno_ent ⟨h2, fun h => hf h.1⟩) env.cold
           hncut (hrec.records.2.1.cwnd_le_largest hft).1
     exact adv_open_fields (hsc := hsc) (haor := (TcpLayerGoPaced.paced_slice (bufLaw laws) (runsLaw laws) env hmatch0
-        hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText
+        hwf.recv_wf hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText
         hest.kept hrfin hgeometry hfin hverd hbytes (x := x) rfl rfl rfl rfl rfl m
         hreact_es).ack_owed_read _ _ hmatch0.ack_owed_read) (hsato := by
         intro _ hu _ _ _ _

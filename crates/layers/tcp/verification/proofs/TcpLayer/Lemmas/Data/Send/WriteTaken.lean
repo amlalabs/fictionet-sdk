@@ -23,7 +23,7 @@ theorem write_taken (law : PoolProofs.Lawful bR bM) {row : conn.Conn B E} (data 
     (wf : RingWf law row.send_buffer) (accepts : TcpEffect.sendRefusal row = none)
     (within : user.Conn.send_past_limit bR bM eR eM row = ok false) :
     ∃ count held copied, ring.Ring.write bR bM row.send_buffer data = ok (count, held) ∧
-      count.val = min data.length ((law.view row.send_buffer.storage).length - row.send_buffer.len.val) ∧
+      count.val = min data.length (row.send_buffer.size.val - row.send_buffer.len.val) ∧
       SendHeld law row copied ∧
       user.Conn.send_written_urgent bR bM eR eM copied count false = ok (.Ok (), TcpEffect.plainRow row count held) ∧
       (∀ len : Usize, len.val = copied.send_buffer.len.val + count.val →
@@ -39,13 +39,11 @@ theorem write_taken (law : PoolProofs.Lawful bR bM) {row : conn.Conn B E} (data 
   · obtain ⟨res, next, ran, -, -, -, -, refused, took⟩ :=
       TcpLayerTopDataUser.user_send_written_spec eR eM law copied count false (kept.ringWf wf)
     have limit : user.Conn.send_past_limit bR bM eR eM copied = ok false := by
-      rw [TcpEffect.send_past_limit_eq _ _ _ _ (TcpEffect.capacity_lawful law _)] at within ⊢
-      rw [← within]
-      exact congrArg (fun cap => ok (TcpEffect.pastLimit row cap))
-        (UScalar.eq_of_val_eq (by rw [Slice.len_val, Slice.len_val]; exact size))
+      rw [TcpEffect.send_past_limit_eq _ _ _ _ TcpEffect.capacity_eq] at within ⊢
+      exact within
     have accepted : user.Conn.send_refusal copied = ok none :=
       (TcpEffect.send_refusal_eq copied).trans (congrArg ok accepts)
-    have capacity : (law.view copied.send_buffer.storage).length = (law.view row.send_buffer.storage).length := size
+    have capacity : copied.send_buffer.size.val = row.send_buffer.size.val := rfl
     rw [ran]
     cases (TcpEffect.send_written_urgent_effect _ _ _ _ _ _ _ _).mp ran with
     | refused refusal => cases Library.ok_inj (accepted.symm.trans refusal)
@@ -54,7 +52,7 @@ theorem write_taken (law : PoolProofs.Lawful bR bM) {row : conn.Conn B E} (data 
       obtain ⟨-, which⟩ := refused _ rfl
       rcases which with refusal | ⟨-, -, past | full⟩
       · cases Library.ok_inj (accepted.symm.trans refusal)
-      · obtain ⟨past', ran', below⟩ := TcpLayerTopDataUser.user_send_past_limit_spec eR eM law copied
+      · obtain ⟨past', ran', below⟩ := TcpLayerTopDataUser.user_send_past_limit_spec (bR := bR) (bM := bM) eR eM copied
         have fits := below.mp (Library.ok_inj (ran'.symm.trans limit))
         omega
       · rw [capacity] at full

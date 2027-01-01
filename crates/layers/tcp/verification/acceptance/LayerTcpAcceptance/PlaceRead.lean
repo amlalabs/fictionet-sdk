@@ -175,7 +175,8 @@ theorem GivesOf.readAt (given : GivesOf mem laws c s l h) (right : Answered mem 
         (by unfold TcpEffect.receiveRefusal; exact ite_eq_left some_))
       exact ⟨made, rfl, fun _ _ => quiet, answers⟩
     · obtain ⟨_, rows⟩ := given.rows
-      obtain ⟨wf, window, scale⟩ := receive_row rows present
+      obtain ⟨window, scale⟩ := receive_row rows present
+      have wf := (rows.slot_wf place row present).recv_wf (LetGo.not_of_held released)
       obtain ⟨count, row', written, ran, consumed, positive, least, size, rest, octets, same, deferred, owes⟩ :=
         read_taken laws s now select released some_ room wf window scale
       refine ⟨_, _, _, ran, rfl, size, fun no => (free no).elim, fun who at_ held => ?_⟩
@@ -184,7 +185,7 @@ theorem GivesOf.readAt (given : GivesOf mem laws c s l h) (right : Answered mem 
       have fits : count.val ≤ (Slice.len out).val := by omega
       have read_ : ReadInPlace laws row (Slice.len out) (.Received count, written.val.take count.val) row' := by
         refine .given positive least consumed ?_
-        have length := TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row.recv_buffer wf
+        have length := TcpLayerTopDataRing.ringBytes_length (bufLaw laws) row.recv_buffer wf
         rw [List.take_take, Nat.min_eq_right fits, octets, least, ← length, ← List.take_eq_take_min]
       dsimp only
       rw [show movedAt count now = now from ite_eq_right (Nat.ne_of_gt positive)]

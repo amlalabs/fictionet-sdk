@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollPublicSocketTcpRecvSlice
 import StackProofs.Top.Glue.PollPublicTcpLoopbackShown
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangeOpenHelpers
+import TcpLayer.Effect.Ring.Reset
 import TcpLayer.Effect.Tcp.HostOpenPassive
 import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.User.StartSending
@@ -168,7 +169,8 @@ theorem loopback_closed_row_open_passive_exact (row : LoopbackTcpRow) (port : U1
   rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok]
   obtain ⟨m, hm, -⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bRef bMut eRef eMut
     (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
-  rw [hm, Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok]
+  rw [hm, Std.bind_ok, TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok,
+    TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok]
   refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, hNow, ?_, rfl, rfl⟩
   simp
 

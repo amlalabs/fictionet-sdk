@@ -108,7 +108,7 @@ theorem answer_opens (lawful : PoolProofs.Lawful iR iM) {row next : conn.Conn B 
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {bytes : Slice U8} {shift : U8}
     {reply : arrive.Reply} (answer : NextAnswer row seg) (ring : RingWf lawful row.recv_buffer)
     (run : arrive.Conn.arrive_syn_sent iR iM eR eM row mss none sack seg bytes shift = ok (reply, next)) :
-    Offered next (2 ^ 32 + seg.seq.val) (min (lawful.view row.recv_buffer.storage).length 65535) := by
+    Offered next (2 ^ 32 + seg.seq.val) (min row.recv_buffer.size.val 65535) := by
   obtain ⟨-, empty, flags, text, -, ⟨ack, lifted, above, unacked, sent⟩, -, -⟩ := id answer
   have isAck : seg.flags &&& arrive.ACK ≠ 0#u8 := by rw [flags, arrive.ACK_eq]; decide
   have taken {b} (status : TcpEffect.SynSentAckStatus row seg.flags seg.ack seg.stamps b) : b = true :=
@@ -167,7 +167,7 @@ theorem answer_opens (lawful : PoolProofs.Lawful iR iM) {row next : conn.Conn B 
         have most := max64_val max_
         have least := min64_val min_
         have cap : (65535#u64 : U64).val = 65535 := rfl
-        rw [show _ = (lawful.view acked.recv_buffer.storage).length from free, bufferKept] at shifted_
+        rw [show _ = acked.recv_buffer.size.val from free, bufferKept] at shifted_
         rw [recvKept, received] at reach
         omega
 
@@ -181,7 +181,7 @@ theorem row_answer_opens (lwE : PoolProofs.Lawful eR eM) {lawful : PoolProofs.La
     (run : arrive_row_with_mtu iR iM eR eM row key micros decoded seg bytes net sp dp ce offers now mtu =
         ok (reply, next)) :
     next.incarnation.state = .Closed ∧ TcpEffect.StaysEmpty row next ∨
-      Offered next (2 ^ 32 + seg.seq.val) (min (lawful.view row.recv_buffer.storage).length 65535) := by
+      Offered next (2 ^ 32 + seg.seq.val) (min row.recv_buffer.size.val 65535) := by
   obtain ⟨ticked, handled, tick, rfl, ended, waits⟩ := ticks_first run
   rcases row_ticked lwE timed tick with closed | ⟨timed, kept⟩
   · obtain rfl := ended closed

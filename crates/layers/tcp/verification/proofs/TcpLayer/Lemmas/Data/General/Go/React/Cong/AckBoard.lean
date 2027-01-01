@@ -77,7 +77,8 @@ theorem row_histOk (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
       (sackedRuns (lwE.view c.sacked.rows).length inc.agreed (entries inc.log)) := by
   have four : HasFourTuple c.state := by
     rcases env.state with h | h | h | h | h | h <;> rw [h] <;> trivial
-  exact ⟨hsc.sack_right four, hsc.sack_above four, hsc.sack_hist four, hsc.sack_crossed four, hsc.sack_runs four⟩
+  exact ⟨hsc.sack_right four, hsc.sack_above four, hsc.sack_hist four, hsc.sack_crossed four, hsc.sack_runs four
+    (by rcases env.state with h | h | h | h | h | h <;> rw [h] <;> nofun)⟩
 
 /-- **The scoreboard after the ACK stage** (`arrive_ack_with`) meets the history clause at the new SND.UNA, against the
 text's history after the segment. -/

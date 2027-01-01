@@ -111,7 +111,7 @@ theorem ack_stage_spec
     CongestionWf self3.congestion self3.cc.cubic ∧
     (RttProofs.tcp self3.rtt).Bounded ∧ (self3.rtt_config = c.rtt_config ∧ self3.next_rtt_config = c.next_rtt_config) ∧
     RingWf lwB self3.send_buffer ∧
-    (lwB.view self3.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
+    self3.send_buffer.size.val = c.send_buffer.size.val ∧
     TcpLayerSackInv.RunsInv lwE self3.sacked (self3.send.una.val + 1) self3.send.max.val ∧
     (lwE.view self3.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
     self3.state = c.state ∧ AckStageFlightPost lwE c self3 ack ∧ self3.ack_owed = c.ack_owed ∧

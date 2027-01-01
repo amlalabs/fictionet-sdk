@@ -81,9 +81,9 @@ inductive StartSendingRun (self : conn.Conn B E) : conn.Conn B E → Prop
       {cg : congestion.Congestion} {settled idled r : conn.Conn B E}
       (seatIss : user.Conn.seat_iss iR iM eR eM self 0#u32 = ok seated)
       (clearSacked : assemble.Runs.clear eR eM seated.sacked = ok sacked)
-      (clearSend : ring.Ring.clear iR iM seated.send_buffer = ok sendBuffer)
+      (clearSend : ring.Ring.reset iR iM seated.send_buffer = ok sendBuffer)
       (clearFlight : flight.Flight.clear seated.flight = ok clearedFlight)
-      (clearRecv : ring.Ring.clear iR iM seated.recv_buffer = ok recvBuffer)
+      (clearRecv : ring.Ring.reset iR iM seated.recv_buffer = ok recvBuffer)
       (clearEarly : assemble.Runs.clear eR eM seated.early = ok early)
       (capacity : ring.Ring.capacity iR iM recvBuffer = ok cap)
       (shiftFor : output.shift_for cap = ok shift)
@@ -102,9 +102,9 @@ theorem start_sending_eq (row : conn.Conn B E) :
       (do
         let seated ← user.Conn.seat_iss iR iM eR eM row 0#u32
         let sacked ← assemble.Runs.clear eR eM seated.sacked
-        let sendBuffer ← ring.Ring.clear iR iM seated.send_buffer
+        let sendBuffer ← ring.Ring.reset iR iM seated.send_buffer
         let clearedFlight ← flight.Flight.clear seated.flight
-        let recvBuffer ← ring.Ring.clear iR iM seated.recv_buffer
+        let recvBuffer ← ring.Ring.reset iR iM seated.recv_buffer
         let early ← assemble.Runs.clear eR eM seated.early
         let cap ← ring.Ring.capacity iR iM recvBuffer
         let shift ← output.shift_for cap

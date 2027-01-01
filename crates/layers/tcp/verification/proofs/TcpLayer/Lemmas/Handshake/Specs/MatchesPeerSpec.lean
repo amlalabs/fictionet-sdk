@@ -390,8 +390,8 @@ theorem cookie_waits_spec {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- STATUS of a row (`tcp_status_of`): `None` in CLOSED; otherwise the row's state, its
 octets and its sockets. -/
-theorem tcp_status_of_spec {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
-    (row : conn.Conn Bf Rn) (hwf : RingWf (bufLaw laws) row.send_buffer) :
+theorem tcp_status_of_spec {mem : memory.Memory M Bf Rn Rw Ow}
+    (row : conn.Conn Bf Rn) (hwf : RingSized row.send_buffer) :
     ∃ o, tcp_status_of mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst row = ok o ∧
       (row.incarnation.state = .Closed → o = none) ∧
@@ -399,10 +399,10 @@ theorem tcp_status_of_spec {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorag
         ∃ status, o = some status ∧ status.state = st) := by
   have hroom : ∃ rm, ring.Ring.room mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst row.send_buffer = ok rm := by
-    rw [TcpEffect.room_lawful (bufLaw laws)]
+    rw [TcpEffect.room_eq]
     obtain ⟨rm, hrm, -, -⟩ := ok_of_spec
-      (UScalar.sub_spec (x := Slice.len ((bufLaw laws).view row.send_buffer.storage))
-        (y := row.send_buffer.len) (by rw [Slice.len_val]; exact hwf.2.1))
+      (UScalar.sub_spec (x := row.send_buffer.size)
+        (y := row.send_buffer.len) hwf.2.1)
     exact ⟨rm, hrm⟩
   obtain ⟨rm, hrm⟩ := hroom
   obtain ⟨la, ra, haddr⟩ := TcpEffect.addresses_of_returns (TcpEffect.statusNetwork row)
@@ -417,7 +417,7 @@ theorem host_status_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (nm : fictionet_interface_streams.tcp.TcpName)
     (hwf : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
-      RingWf (bufLaw laws) row.send_buffer) :
+      RingSized row.send_buffer) :
     ∃ ans, Tcp.host_status mem s nm = ok ans ∧
       ((∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
           TcpEffect.ownsName row nm.generation ∧ row.incarnation.state ≠ .Closed ∧
@@ -441,7 +441,7 @@ theorem host_status_spec {mem : memory.Memory M Bf Rn Rw Ow}
         by rw [ho, bind_ok]; simp [conn.Conn.matches_name_eq, stale],
         Or.inr ⟨Or.inr ⟨row, ho, Or.inl owned⟩, rfl⟩⟩
     · have current := guard.mpr owned
-      obtain ⟨os, hos, hcl, hlive⟩ := tcp_status_of_spec laws row (hwf row ho)
+      obtain ⟨os, hos, hcl, hlive⟩ := tcp_status_of_spec (mem := mem) row (hwf row ho)
       by_cases hst : row.incarnation.state = .Closed
       · rw [hcl hst] at hos
         exact ⟨.Refused .ConnectionDoesNotExist, by rw [ho, bind_ok]; simp [conn.Conn.matches_name_eq, current, hos],

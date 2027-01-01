@@ -116,11 +116,6 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
   let receiver := loopbackEchoReceivedRowAt client rx next line 8186#u16
   have nextEq : next = third.endSeq :=
     UScalar.eq_of_val_eq (advance.trans third.endPosition.symm)
-  have cap : rx.storage.val.length = 8192 := by
-    have ref := (bufLaw vecTcpStorageLaws).as_ref rx.storage
-    change ok rx.storage.slice = ok ((bufLaw vecTcpStorageLaws).view rx.storage) at ref
-    rw [← Result.ok_injective ref] at rxCap
-    exact rxCap
   have receiverFields : LoopbackTcpEchoAckFields receiver := {
     state := clientReceive.state
     ackOwed := rfl
@@ -143,7 +138,7 @@ theorem bare_ip_loopback_tcp_echo_fourth_fifth_after_third
       change client.incarnation.recv.edge.val = next.val + 8186
       have before := clientReceive.recvEdge
       omega
-    recvCap := cap
+    recvCap := rxCap
     recvLen := rxLen
     sendMss := clientReady.sendMss
     coldClear := clientReady.coldTxClear

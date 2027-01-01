@@ -142,7 +142,7 @@ theorem settle_gives_no_work (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bo
   refine ⟨{ count, rows := fun i row slot => ?_ }, rfl⟩
   exact (rows i row slot).imp
     (fun clear => ⟨clear.owes, clear.reset, by rw [clear.timers, conn.Timers.NONE_eq], clear.timeout⟩)
-    fun prior => ⟨row, prior.2, rfl, rfl, rfl⟩
+    fun ⟨old, prior, same⟩ => ⟨old, prior, by obtain rfl | ⟨_, _, _, _, _, rfl⟩ := same <;> exact ⟨rfl, rfl, rfl⟩⟩
 
 /-- A row that owes a reset has work to do. -/
 theorem TcpRel.owes_reset (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {i : Usize}

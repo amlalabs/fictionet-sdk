@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.ring_Ring_extend
 import all FictionetLayerTcp.Groups.ring_Ring_extend
+public import FictionetLayerTcpCounted.ring_Ring_room
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,20 +22,21 @@ def ring.Ring.extend
   C (ring.Ring B)
   := counted_do
   _root_.Counted.tick.{0}
-  let s ← _root_.Counted.storage (coreconvertAsRefBSliceU8Inst.as_ref self.storage)
-  let i := Slice.len s
-  let room ← _root_.Counted.lift (i - self.len)
+  let room ←
+    ring.Ring.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      self
   let count1 ← if count < room
                  then _root_.Counted.C.pure count
                  else _root_.Counted.C.pure room
-  let i1 ← _root_.Counted.lift (self.len + count1)
-  _root_.Counted.C.pure { self with len := i1 }
+  let i ← _root_.Counted.lift (self.len + count1)
+  _root_.Counted.C.pure { self with len := i }
 
 theorem ring.Ring.extend.up
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (self : ring.Ring B) (count : Std.Usize)  :
     Up (fictionet_layer_tcp.ring.Ring.extend coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst self count) (ring.Ring.extend coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst self count) := by
+  have := @fictionet_layer_tcp.Counted.ring.Ring.room.up
   unfold fictionet_layer_tcp.ring.Ring.extend ring.Ring.extend
   count_walk
 
@@ -43,6 +45,7 @@ theorem ring.Ring.extend.down
   Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
   (self : ring.Ring B) (count : Std.Usize)  :
     Down (fictionet_layer_tcp.ring.Ring.extend coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst self count) (ring.Ring.extend coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst self count) := by
+  have := @fictionet_layer_tcp.Counted.ring.Ring.room.down
   unfold fictionet_layer_tcp.ring.Ring.extend ring.Ring.extend
   count_walk
 

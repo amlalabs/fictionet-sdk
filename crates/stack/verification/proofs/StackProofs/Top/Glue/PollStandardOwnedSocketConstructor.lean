@@ -84,7 +84,7 @@ private def tcpCfg := TcpLayerTopStart.defaultConfig
 private theorem initial_tcp_row :
     ∃ row : Row, conn.Conn.closed_with_flight bRef bMut eRef eMut buffer buffer runs runs sentRuns = ok row ∧
       TcpEffect.RowOn buffer buffer runs runs row :=
-  TcpEffect.closed_with_flight_on bRef bMut eRef eMut buffer buffer runs runs sentRuns
+  TcpEffect.closed_with_flight_on bMut eRef eMut runs runs sentRuns rfl rfl
 
 private theorem row_count_one (row : Row) : tcpRows.count (oneRow row) = ok 1#usize := by
   change (do let entries ← (alloc.vec.Vec.Insts.CoreConvertAsRefSlice Row).as_ref (oneRow row)
@@ -208,7 +208,8 @@ private theorem owned_tcp_constructor (key : Array U8 32#usize) :
     intro i has read
     obtain ⟨was, given, same⟩ := new.rows i has read
     obtain rfl := List.mem_singleton.mp (List.mem_of_getElem? (Library.ok_inj ((vec_row _ i).symm.trans given)))
-    rw [same.send, on.send]
+    obtain ⟨_, -, sends⟩ := same.send
+    rw [sends, on.send]
     exact (vecOf_length _ _).trans List.length_replicate
   exact ⟨row, tcp, made, count,
     ⟨⟨next, same, cleared.state, cleared.owes, cleared.wake, cleared.reset, present⟩, sends, count, new.owed_len, new.deferred_mask,

@@ -220,7 +220,7 @@ theorem synSent_crossing_step_rel
     (hrep_row : row'.reports = row.reports)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
     -- Named: every per-slot clause for the row after the arrival.
-    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s'
       (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_ row' (crossingInc inc a' x m))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)

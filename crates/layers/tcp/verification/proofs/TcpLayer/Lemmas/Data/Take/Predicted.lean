@@ -441,14 +441,14 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row = ok w ∧
-        w.val = ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val := by
+        w.val = row.recv_buffer.size.val - row.recv_buffer.len.val := by
       rewrite [conn.Conn.room_eq]
-      rw [TcpEffect.room_lawful (bufLaw laws)]
+      rw [TcpEffect.room_eq]
       obtain ⟨d', hd', hdv', -⟩ := ok_of_spec (UScalar.sub_spec
-        (x := Slice.len ((bufLaw laws).view row.recv_buffer.storage)) (y := row.recv_buffer.len)
-        (by rw [Slice.len_val]; exact hrw.rx_wf.2.1))
+        (x := row.recv_buffer.size) (y := row.recv_buffer.len)
+        hrw.rx_wf.sized.2.1)
       rw [hd', bind_ok]
-      exact ⟨UScalar.cast .U64 d', rfl, by rw [TcpLayerArrive.cast_usize_u64, hdv', Slice.len_val]⟩
+      exact ⟨UScalar.cast .U64 d', rfl, by rw [TcpLayerArrive.cast_usize_u64, hdv']⟩
     obtain ⟨i33, hi33, hi33v, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec row.recv.next 61#i32
       (by decide) (by decide))
     simp only [hw_una, hrwnd, hrm, hi33, bind_ok] at htk
@@ -469,7 +469,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
       have hbl : bytes.length = bytes.val.length := rfl
       have hsl : s2'.length = s2'.val.length := rfl
       dsimp only at hs2l; omega
-    have htext_le_rm : text.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val := by
+    have htext_le_rm : text.val ≤ row.recv_buffer.size.val - row.recv_buffer.len.val := by
       have h1 : (UScalar.cast .U64 text).val ≤ rm.val := htrm
       rw [TcpLayerArrive.cast_usize_u64, hrmv] at h1; exact h1
     have hsz : s2'.length + 8 ≤ Usize.max := by
@@ -512,7 +512,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
       now1 d seg at_ row arr sg hs1clk hdec hsg hsynh hfind_d hslotr hst hquiet hrw.tw_far hsack0 htg
     -- the copy is `Ring::write`
     obtain ⟨n, hn0, hnv, hwr0⟩ := TcpLayerTopDataTakePredictedRing.write_of_copy_into_free (bufLaw laws)
-      row.recv_buffer r' sum_hdr sum' s2' (by rw [hs2_len]; exact htext_gt0)
+      row.recv_buffer r' hrw.rx_wf.stored sum_hdr sum' s2' (by rw [hs2_len]; exact htext_gt0)
       (by rw [hs2_len]; exact htext_le_rm) hsz hcopy
     have hs2len : Slice.len s2' = text := UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact hs2_len)
     rw [hs2len] at hn0 hwr0

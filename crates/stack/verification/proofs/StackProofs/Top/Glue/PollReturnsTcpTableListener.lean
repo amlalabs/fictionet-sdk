@@ -46,7 +46,7 @@ private theorem TcpTableStands.step (kept : TcpTableStands p m ss.tcp) (step : L
       ready.entries.keep same.count same.tags, fun none_ quiet => (congrArg (·.host) alone) ▸
         ready.resting (same.count.symm.trans none_) ((congrArg (·.pending) alone).symm.trans quiet)⟩
   | add run =>
-    exact ⟨live.add_tcp run, live.numbered_add_tcp numbered run, live.ready_add_tcp numbered.seated.sized ready run⟩
+    exact ⟨live.add_tcp run, live.numbered_add_tcp numbered run, live.ready_add_tcp numbered ready run⟩
   | setOptions names run =>
     exact ⟨live.ran (opens := fun _ => False) (public_tcp_set_options_ran run), live.numbered_set_options numbered run,
       ready.call names (tcp_set_options_kept entries run)⟩

@@ -53,6 +53,7 @@ theorem step (put : RowPutOff mem s s' at_ row armed now) (slot : SlotSome mem s
     count := put.count
     other := put.other
     generation_eq := by rcases TcpEffect.arm_deferred_first_shape _ _ _ _ put.arm with rfl | ⟨-, rfl⟩ <;> rfl
+    places := by rcases TcpEffect.arm_deferred_first_shape _ _ _ _ put.arm with rfl | ⟨-, rfl⟩ <;> rfl
     host_generation := put.generation
     cs_nm := last
     cs'_nm := said.last

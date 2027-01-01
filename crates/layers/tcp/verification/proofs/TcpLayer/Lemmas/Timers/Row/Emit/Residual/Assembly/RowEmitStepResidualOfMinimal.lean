@@ -798,7 +798,7 @@ theorem rowEmitStepResidual_of_minimal
           dsimp only [conn.Conn.send] at *
           omega))
       (TcpLayerTopTimersRowEmitStreamSendData.emit_sendData_new s'.built hd.len out out' tx hrm0 hft
-        hwf0.send_ring hff ready hspan hwr hencs hseq hdlen hsyn ready.plan_facts.seq_le_max
+        (TcpLayerTopTimersRowEmit.ring_of_text hR hRows hNB hslot hspan) hff ready hspan hwr hencs hseq hdlen hsyn ready.plan_facts.seq_le_max
         (span_of_room f_max_span) f_iss_una (hRows.syn_una_iss_sync at_ row hslot hft).2
         (fun h1 h2 => hrm0.syn_unacked_no_text hft h2 h1) hreads.closing_no_text)
       (by

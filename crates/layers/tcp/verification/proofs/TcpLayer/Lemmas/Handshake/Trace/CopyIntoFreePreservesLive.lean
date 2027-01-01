@@ -450,30 +450,31 @@ theorem copy_into_free_preserves_live {B : Type}
     (lw : PoolProofs.Lawful bR bM)
     (r r' : ring.Ring B) (sum sum' : fictionet_codec.checksum.Internet) (data : Slice U8)
     (hwf : RingWf lw r)
-    (hroom : r.len.val + data.val.length ≤ (lw.view r.storage).length)
+    (hroom : r.len.val + data.val.length ≤ r.size.val)
     (h : ring.Ring.copy_into_free bR bM r sum data = ok (r', sum')) :
     (lw.view r'.storage).length = (lw.view r.storage).length ∧
     r'.start = r.start ∧ r'.len = r.len ∧
     ∀ k, k < r.len.val →
-      (lw.view r'.storage).val[(r.start.val + k) % (lw.view r.storage).length]? =
-        (lw.view r.storage).val[(r.start.val + k) % (lw.view r.storage).length]? := by
+      (lw.view r'.storage).val[(r.start.val + k) % r.size.val]? =
+        (lw.view r.storage).val[(r.start.val + k) % r.size.val]? := by
   have ⟨hlen, hst, hrlen⟩ := copy_into_free_preserves_ring lw r r' sum sum' data h
   refine ⟨hlen, hst, hrlen, ?_⟩
   intro k hk
-  have hcap_half : (lw.view r.storage).length ≤ Usize.max / 2 := hwf.1
+  have hcap_half : r.size.val ≤ Usize.max / 2 := hwf.sized.1
   have hcap_40 : 40 ≤ Usize.max := TcpLayerTopHandshakeRowSpecs.usize_max_ge_40
   have hdl : data.length = data.val.length := rfl
   obtain ⟨r2, sum2, hrun, -, -, -, -, -, hbytes, -⟩ :=
     TcpLayerTopDataRing.ring_copy_into_free_spec lw r sum data hwf (by omega) (by omega)
   rw [h] at hrun
   obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hrun)
-  have hcap : 0 < (lw.view r.storage).length := by omega
-  have hl : (lw.view r'.storage).val.length = (lw.view r.storage).val.length := hlen
+  have hcap : 0 < r.size.val := by omega
+  have stored : (lw.view r.storage).val.length = r.size.val := hwf.stored
+  have hl : (lw.view r'.storage).val.length = r.size.val := hlen.trans stored
   have h1 := congrArg (fun l => l[k]?) hbytes
   simp only [TcpLayerTopDataRing.ringBytes, hst, hrlen] at h1
   rw [TcpLayerTopDataRing.ringSlice_getElem? (s := (lw.view r'.storage).val)
       (by rw [hl]; exact hcap) hk,
-    TcpLayerTopDataRing.ringSlice_getElem? hcap hk, hl] at h1
+    TcpLayerTopDataRing.ringSlice_getElem? (stored.symm ▸ hcap) hk, hl, stored] at h1
   exact h1
 
 end TcpLayerTopHandshakeTrace

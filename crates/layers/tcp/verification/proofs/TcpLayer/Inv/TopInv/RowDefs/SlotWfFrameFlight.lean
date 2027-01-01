@@ -37,7 +37,8 @@ theorem RowSlotWfWith.frame_flight
       row'.send_buffer.len)
     (initial : row'.send_cold.iw_sent = row.send_cold.iw_sent := by rfl)
     (ends : ¬ HasFourTuple row'.state → ¬ HasFourTuple row.state := by exact id)
-    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff := by rfl) :
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff := by rfl)
+    (letGo : LetGo row → LetGo row' := by exact id) :
     RowSlotWfWith laws config matched' row' where
   deferred_first := by rw [handoff, send]; exact h.deferred_first
   unconnected_empty := h.unconnected_empty.of_frame ends (by rw [send_buffer]) handoff
@@ -45,8 +46,7 @@ theorem RowSlotWfWith.frame_flight
   send_ring := by rw [send_buffer]; exact h.send_ring
   recv_storage := by rw [recv_buffer]; exact h.recv_storage
   send_storage := by rw [send_buffer]; exact h.send_storage
-  early_rows := by rw [early]; exact h.early_rows
-  sacked_rows := by rw [sacked]; exact h.sacked_rows
+  stored := h.stored.kept (by simp only [TcpLayerTopStart.placesOf, recv_buffer, send_buffer, early, sacked]) letGo
   sack_board := by simpa only [TcpLayerSackInv.SackBoardInv, send, sacked] using h.sack_board
   early_runs := by rw [recv, recv_buffer, early]; exact h.early_runs
   ack_delay_le := by rw [ack_delay_ms]; exact h.ack_delay_le

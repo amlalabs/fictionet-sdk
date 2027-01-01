@@ -1,6 +1,7 @@
 import StackProofs.Top.Glue.PollReturnsTcpOpen
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveLookup
+import TcpLayer.Effect.Ring.Room
 import TcpLayer.Top.Calls.IoReadAnswers
 import TcpLayer.Top.Runs.Read
 
@@ -25,10 +26,11 @@ theorem tcp_row_read (table : p.TcpTable) (at_ : Usize) : ∃ found, rowAt table
   exact ⟨found, read⟩
 
 theorem TcpTableLive.rings (live : TcpTableLive p m one) {at_ : Usize} {row : conn.Conn p.B p.G}
-    (read : rowAt one.host.rows at_ = ok (some row)) :
+    (read : rowAt one.host.rows at_ = ok (some row)) (owned : row.orphaned = false) :
     RingWf (bufLaw p.storage.tcpLayer) row.send_buffer ∧ RingWf (bufLaw p.storage.tcpLayer) row.recv_buffer := by
   obtain ⟨_, _, rel⟩ := live
-  exact open_resolution_rows_ringWf rel read
+  have wf := TcpTop.row_wf_of_rel rel read owned
+  exact ⟨wf.1, wf.2.1⟩
 
 /-- The two runs of a receive ring are no longer than a slice can be. -/
 theorem TcpTableLive.readable_small (live : TcpTableLive p m one) (nm : fictionet_interface_streams.tcp.TcpName) :
@@ -81,7 +83,7 @@ theorem TcpTableLive.layer_status (live : TcpTableLive p m one) (nm : fictionet_
   by_cases named : ∃ row, found = some row ∧ (row.generation = nm.generation ∧ row.orphaned = false) ∧
       row.incarnation.state ≠ .Closed
   · obtain ⟨row, rfl, owned, open_⟩ := named
-    obtain ⟨status, run, _⟩ := TcpTop.status_live p.storage.tcpLayer read owned open_ (live.rings read).1.2.1
+    obtain ⟨status, run, _⟩ := TcpTop.status_live read owned open_ (live.rings read owned.2).1.sized.2.1
     exact ⟨_, run⟩
   · exact ⟨_, TcpTop.status_none read fun row same owned =>
       by_contra fun open_ => named ⟨row, same, owned, open_⟩⟩
@@ -114,7 +116,8 @@ theorem TcpTableLive.row_can_send (live : TcpTableLive p m one) (at_ : Usize) :
     ∃ can, stream.Tcp.row_can_send TcpMem one.host at_ = ok can := by
   obtain ⟨_ | row, read⟩ := tcp_row_read one at_
   · exact ⟨_, (TcpTop.row_reads_none read).2.2.2.2.2.1⟩
-  · obtain ⟨_, free, _⟩ := tcpSendRoom_of_wf (bufLaw p.storage.tcpLayer) row.send_buffer (live.rings read).1
-    exact ⟨_, TcpTop.row_can_send_some read free⟩
+  · obtain ⟨_, _, rel⟩ := live
+    obtain ⟨_, free, _⟩ := Library.ok_of_spec (Usize.sub_spec (TcpTop.row_sized_of_rel rel read).1.2.1)
+    exact ⟨_, TcpTop.row_can_send_some read (TcpEffect.room_eq.trans free)⟩
 
 end StackGlue.Poll

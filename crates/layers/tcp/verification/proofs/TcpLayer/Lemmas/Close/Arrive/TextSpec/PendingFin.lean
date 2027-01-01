@@ -61,7 +61,7 @@ theorem arrive_text_inorder_urgent_keeps_pending_fin
     (ring : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
     (edge : c.recv.edge.val < seq.LIMIT.val)
     (lifted : seq.lift_seq c.recv.next seg.seq = ok position)
@@ -71,7 +71,7 @@ theorem arrive_text_inorder_urgent_keeps_pending_fin
     (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
     (fit : seg.at.val + seg.text.val ≤ bytes.length)
     (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final)
-    (staysOpen : final.state = c.state ∨ CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg textPos) :
+    (staysOpen : final.state = c.state ∨ CappedTextBeforeFinRun eR eM lwE c seg textPos) :
     ∃ u : conn.Conn B E,
       (if ((seg.flags &&& arrive.URG) != 0#u8) = true then
         arrive.Conn.note_urgent iR iM eR eM c seg c.recv.next else ok c) = ok u ∧
@@ -106,8 +106,8 @@ theorem arrive_text_inorder_urgent_keeps_pending_fin
       ColdMaskSound s := by
     by_cases flag : ((seg.flags &&& arrive.URG) != 0#u8) = true
     · have bounded : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
-        have h1 := ring.2.1
-        have h2 := ring.1
+        have h1 := ring.sized.2.1
+        have h2 := ring.sized.1
         have max : Usize.max < 2 ^ 64 := by
           rw [Usize.max_def]
           rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, h]
@@ -175,8 +175,8 @@ theorem arrive_text_inorder_urgent_keeps_pending_fin
         (.below (Nat.lt_of_not_le noReset)))
   rw [run] at executed
   obtain rfl := TcpLayerArrive.ok_inj executed
-  have capS : CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg textPos →
-      CappedTextBeforeFinRun iR iM eR eM lwB lwE s seg textPos := by
+  have capS : CappedTextBeforeFinRun eR eM lwE c seg textPos →
+      CappedTextBeforeFinRun eR eM lwE s seg textPos := by
     unfold CappedTextBeforeFinRun
     rw [sEarly, sFin, sNext, sEdge, sRing]
     exact id
@@ -204,7 +204,7 @@ theorem arrive_text_inorder_keeps_pending_fin
     (ring : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
     (edge : c.recv.edge.val < seq.LIMIT.val)
     (lifted : seq.lift_seq c.recv.next seg.seq = ok position)
@@ -215,7 +215,7 @@ theorem arrive_text_inorder_keeps_pending_fin
     (noUrg : (seg.flags &&& arrive.URG) = 0#u8)
     (fit : seg.at.val + seg.text.val ≤ bytes.length)
     (run : arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final)
-    (staysOpen : final.state = c.state ∨ CappedTextBeforeFinRun iR iM eR eM lwB lwE c seg textPos) :
+    (staysOpen : final.state = c.state ∨ CappedTextBeforeFinRun eR eM lwE c seg textPos) :
     final.state = c.state ∧ final.recv.fin = false ∧ final.recv_cold = c.recv_cold ∧
     final.recv.urgent = c.recv.urgent ∧ final.reports = c.reports ∧
     TextHostFrame c final ∧ TextTimerFrame c final ∧

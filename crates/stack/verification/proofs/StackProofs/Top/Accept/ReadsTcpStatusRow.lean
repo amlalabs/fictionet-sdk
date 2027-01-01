@@ -75,12 +75,12 @@ theorem tcpStatus_seen (stands : StandsWith codeOffsets s n before m g r)
     have at_ : TcpLiveAt p.tcp before.sockets.tcp handle slot entry row :=
       { place with opened := by rw [opened, same], rowAt := rowAt, owned := held.owned }
     have rel := tcpRel_of_reached stands.reached stands.records stands.holds
-    have wf := TcpTop.row_wf_of_rel rel rowAt
+    have wf := TcpTop.row_wf_of_rel rel rowAt held.owned
     obtain ⟨status', ran', said⟩ := tcpSockets_status_live p.storage.tcpLayer at_ wf.1
     cases Library.ok_inj (ran.symm.trans ran')
     have sized : TcpProtoSpec.HostCalls.rowPlaces p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host.rows
         slot.val = g.tcpMemory handle := by
-      rw [TcpTop.row_places_of_rel rel rowAt, ← memory, Program.memory, hasNm, ← same]; rfl
+      rw [TcpTop.row_places_of_rel rel rowAt held.owned, ← memory, Program.memory, hasNm, ← same]; rfl
     rw [sized] at said
     exact ⟨entry, row, at_, same, fun zero => held.numbered (congrArg some zero), socket, said⟩
 
@@ -96,7 +96,7 @@ theorem TcpSeen.runs (stands : StandsWith codeOffsets s n before m g r)
     {status : sockets.tcp.TcpStatus} (seen : TcpSeen p before g handle nm entry row status) :
     ∃ first second, stream.Tcp.readable p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host nm =
         ok (first, second) ∧ (first.val ++ second.val).length = status.recv_queue.val := by
-  have wf := TcpTop.row_wf_of_rel (tcpRel_of_reached stands.reached stands.records stands.holds) seen.at_.rowAt
+  have wf := TcpTop.row_wf_of_rel (tcpRel_of_reached stands.reached stands.records stands.holds) seen.at_.rowAt seen.at_.owned
   obtain ⟨first, second, run, runs⟩ := seen.at_.readable p.storage.tcpLayer wf.2.1
   refine ⟨first, second, ?_, ?_⟩
   · rw [seen.generation] at run; exact run

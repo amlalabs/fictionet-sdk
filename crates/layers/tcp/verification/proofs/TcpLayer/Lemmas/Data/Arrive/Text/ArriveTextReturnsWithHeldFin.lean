@@ -61,11 +61,11 @@ private theorem take_text_branch_spec {B E : Type}
     (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (from_ cnt offered : Usize) (lo : Nat)
     (hwf_buf : RingWf lwB c.recv_buffer)
     (hinv_early : RunsInv lwE c.early lo
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)))
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)))
     (hfrom_fit : from_.val + cnt.val ≤ bytes.length)
-    (hcnt_rm : cnt.val ≤ (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
-    (hhi_u64 : c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) ≤ U64.max) :
-    let hi := c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hcnt_rm : cnt.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val)
+    (hhi_u64 : c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val) ≤ U64.max) :
+    let hi := c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)
     ∃ (pre : conn.Conn B E) (taken : Usize) (fin : Bool),
       (fin = false →
         TcpEffect.TakeTextReceived bR bM eR eM c seg.flags bytes offered cnt from_ pre taken) ∧
@@ -84,10 +84,10 @@ private theorem take_text_branch_spec {B E : Type}
         incarnation.recv := { c.recv with next := pre.recv.next }, recv_buffer := pre.recv_buffer, early := pre.early } ∧
       (c.ack_owed = true → pre.ack_owed = true) ∧
       RingWf lwB pre.recv_buffer ∧
-      (lwB.view pre.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+      pre.recv_buffer.size.val = c.recv_buffer.size.val ∧
       pre.recv_buffer.start = c.recv_buffer.start ∧
       c.recv.next.val ≤ pre.recv.next.val ∧
-      pre.recv.next.val + ((lwB.view pre.recv_buffer.storage).length - pre.recv_buffer.len.val) = hi ∧
+      pre.recv.next.val + (pre.recv_buffer.size.val - pre.recv_buffer.len.val) = hi ∧
       RunsInv lwE pre.early lo hi ∧
       (lwE.view pre.early.rows).length = (lwE.view c.early.rows).length ∧
       (pre.cold_mask.val &&& conn.COLD_DEFERRED.val) =
@@ -112,7 +112,7 @@ private theorem take_text_branch_spec {B E : Type}
     have htak64 : (UScalar.cast .U64 taken).val = taken.val := cast_usize_u64 taken
     obtain ⟨i7, hi7, hi7v⟩ := ok_of_spec
       (UScalar.add_spec (x := c.recv.next) (y := UScalar.cast .U64 taken) (by rw [u64_max_eq]; omega))
-    have hhi_new : i7.val + ((lwB.view r1.storage).length - r1.len.val) = hi := by
+    have hhi_new : i7.val + (r1.size.val - r1.len.val) = hi := by
       rw [hi7v, hr1_cap, hr1_len, htak64]; dsimp only [hi]; omega
     exact ⟨{ c with incarnation.recv := { c.recv with next := i7 }, recv_buffer := r1 }, taken, false,
       fun _ => .plain hz (by rw [TcpEffect.textFrom, hi5, bind_ok]; exact hs) hwr
@@ -149,12 +149,12 @@ private theorem take_text_branch_spec {B E : Type}
     obtain ⟨i7, hi7, hi7v⟩ := ok_of_spec
       (UScalar.add_spec (x := c1.recv.next) (y := UScalar.cast .U64 act) (by rw [u64_max_eq, hc1_nxt]; omega))
     set c1b := { c1 with incarnation.recv := { c1.recv with next := i7 }, recv_buffer := r1 }
-    have hr1_cap : (lwB.view r1.storage).length = (lwB.view c.recv_buffer.storage).length := by
-      rw [hr1_st_s]; exact hcap1
+    have hr1_cap : r1.size.val = c.recv_buffer.size.val := 
+      (hr1_wf.size_kept hwf1 hr1_st_s).trans hcap1
     have hi7_le_hi : i7.val ≤ hi := by
       dsimp only [hi]; rw [hi7v, hc1_nxt, hact64]; omega
-    have hi7_room : hi - c1b.recv.next.val ≤ (lwB.view c1b.recv_buffer.storage).length - c1b.recv_buffer.len.val := by
-      show hi - i7.val ≤ (lwB.view r1.storage).length - r1.len.val
+    have hi7_room : hi - c1b.recv.next.val ≤ c1b.recv_buffer.size.val - c1b.recv_buffer.len.val := by
+      show hi - i7.val ≤ r1.size.val - r1.len.val
       dsimp only [hi]; rw [hr1_cap, hr1_len, hlen1, hi7v, hc1_nxt, hact64]; omega
     obtain ⟨c2, hc2, hc2eq, hwf2, hst2_eq, hstart2, hinv2, hcapE2, hge2, hle2, hlen2, hdef2, -⟩ :=
       arrive_join_early_held_spec lwB lwE c1b lo hi hr1_wf
@@ -169,7 +169,7 @@ private theorem take_text_branch_spec {B E : Type}
     have hcapped : act.val = min cnt.val fr.val := hactv.trans hmv
     have hnext := hi7v.trans (congrArg (_ + ·) hact64)
     by_cases hfh : ((((seg.flags &&& arrive.FIN) != 0#u8) && decide (act = offered)) && decide (i7 < c1.recv.edge)) = true
-    · have hc1b_hi : i7.val + ((lwB.view r1.storage).length - r1.len.val) = hi := by
+    · have hc1b_hi : i7.val + (r1.size.val - r1.len.val) = hi := by
         dsimp only [hi]; rw [hr1_cap, hr1_len, hlen1, hi7v, hc1_nxt, hact64]; omega
       have hc1b_eq : c1b = { c with
           incarnation.ack_owed := c1b.ack_owed
@@ -184,16 +184,16 @@ private theorem take_text_branch_spec {B E : Type}
         hc1b_hi, by show RunsInv lwE c1.early lo hi; rw [hc1_early]; exact hinv_early,
         by show (lwE.view c1.early.rows).length = _; rw [hc1_early],
         by show (c1.cold_mask.val &&& conn.COLD_DEFERRED.val) = _; rw [hc1eq]⟩
-    · have hc2_cap : (lwB.view c2.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length := by
-        rw [hst2_eq]; exact hr1_cap
-      have hc2_hi : c2.recv.next.val + ((lwB.view c2.recv_buffer.storage).length - c2.recv_buffer.len.val) = hi := by
-        have hwf2_len : c2.recv_buffer.len.val ≤ (lwB.view c2.recv_buffer.storage).length := hwf2.2.1
+    · have hc2_cap : c2.recv_buffer.size.val = c.recv_buffer.size.val := 
+        (hwf2.size_kept hr1_wf hst2_eq).trans hr1_cap
+      have hc2_hi : c2.recv.next.val + (c2.recv_buffer.size.val - c2.recv_buffer.len.val) = hi := by
+        have hwf2_len : c2.recv_buffer.len.val ≤ c2.recv_buffer.size.val := hwf2.sized.2.1
         have hc1b_len : c1b.recv_buffer.len = r1.len := rfl
         have hc1b_nxt : c1b.recv.next = i7 := rfl
         rw [hc2_cap] at hwf2_len ⊢
         rw [hlen2, hc1b_len, hc1b_nxt] at hwf2_len ⊢
         rw [hc1b_nxt] at hge2
-        have hbase : i7.val + ((lwB.view c.recv_buffer.storage).length - r1.len.val) = hi := by
+        have hbase : i7.val + (c.recv_buffer.size.val - r1.len.val) = hi := by
           dsimp only [hi]; rw [hi7v, hc1_nxt, hr1_len, hlen1, hact64]; omega
         omega
       have hc2_eq_c : c2 = { c with
@@ -237,11 +237,11 @@ theorem arrive_take_text_spec {B E : Type}
     (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (position : U64) (lo : Nat)
     (hwf_buf : RingWf lwB c.recv_buffer)
     (hinv_early : RunsInv lwE c.early lo
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)))
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)))
     (hlo : lo ≤ c.recv.next.val)
     (hseg : seg.at.val + seg.text.val ≤ bytes.length)
     (hskip_bound : c.recv.next.val - position.val ≤ Usize.max)
-    (hhi_u64 : c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) ≤ U64.max) :
+    (hhi_u64 : c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val) ≤ U64.max) :
     ∃ (whole : Bool) (fin : Bool) (pre : conn.Conn B E),
       (fin = false → ∃ c', arrive.Conn.take_text bR bM eR eM c seg bytes position = ok (whole, c') ∧
       c' = { c with
@@ -252,13 +252,13 @@ theorem arrive_take_text_spec {B E : Type}
         incarnation.recv_cold := c'.recv_cold
         incarnation.recv := { c.recv with next := c'.recv.next, unacknowledged := c'.recv.unacknowledged }, recv_buffer := c'.recv_buffer, early := c'.early } ∧
       RingWf lwB c'.recv_buffer ∧
-      (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+      c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
       c'.recv_buffer.start = c.recv_buffer.start ∧
       c.recv.next.val ≤ c'.recv.next.val ∧
-      c'.recv.next.val + ((lwB.view c'.recv_buffer.storage).length - c'.recv_buffer.len.val) =
-        c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) ∧
+      c'.recv.next.val + (c'.recv_buffer.size.val - c'.recv_buffer.len.val) =
+        c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val) ∧
       RunsInv lwE c'.early lo
-        (c'.recv.next.val + ((lwB.view c'.recv_buffer.storage).length - c'.recv_buffer.len.val)) ∧
+        (c'.recv.next.val + (c'.recv_buffer.size.val - c'.recv_buffer.len.val)) ∧
       (lwE.view c'.early.rows).length = (lwE.view c.early.rows).length ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -278,12 +278,12 @@ theorem arrive_take_text_spec {B E : Type}
           incarnation.cold_mask := pre.cold_mask
           incarnation.recv := { c.recv with next := pre.recv.next }, recv_buffer := pre.recv_buffer, early := pre.early } ∧
         RingWf lwB pre.recv_buffer ∧
-        (lwB.view pre.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+        pre.recv_buffer.size.val = c.recv_buffer.size.val ∧
         pre.recv_buffer.start = c.recv_buffer.start ∧
-        pre.recv.next.val + ((lwB.view pre.recv_buffer.storage).length - pre.recv_buffer.len.val) =
-          c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) ∧
+        pre.recv.next.val + (pre.recv_buffer.size.val - pre.recv_buffer.len.val) =
+          c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val) ∧
         RunsInv lwE pre.early lo
-          (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) ∧
+          (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) ∧
         (lwE.view pre.early.rows).length = (lwE.view c.early.rows).length ∧
         (pre.cold_mask.val &&& conn.COLD_DEFERRED.val) =
           (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
@@ -292,13 +292,13 @@ theorem arrive_take_text_spec {B E : Type}
             let f ← arrive.Conn.arrive_fin bR bM eR eM pre
             let c3 ← arrive.Conn.text_taken bR bM eR eM { f with changed := true }
             ok (whole, c3))) := by
-  set hi := c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) with hhi_def
+  set hi := c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val) with hhi_def
   by_cases hgt : position > c.recv.next
   · have hgtv : c.recv.next.val < position.val := hgt
     obtain ⟨c1, hc1, hc1eq, hwf1, hcap1, hst1, hlen1, -, hinv1, hcapE1, hdef1⟩ :=
       arrive_hold_early_spec lwB lwE c seg.at seg.text bytes position lo hi
         hwf_buf hinv_early (by omega) (by omega) hseg (Nat.le_refl _) hhi_u64
-    have hhi_eq : c1.recv.next.val + ((lwB.view c1.recv_buffer.storage).length - c1.recv_buffer.len.val) = hi := by
+    have hhi_eq : c1.recv.next.val + (c1.recv_buffer.size.val - c1.recv_buffer.len.val) = hi := by
       rw [hc1eq]; dsimp only; rw [hcap1, hlen1]
     refine ⟨false, false, c, fun _ => ⟨c1, by rw [TcpEffect.take_text_past bR bM eR eM hgt, hc1, bind_ok], ?_, hwf1, hcap1, hst1, ?_, hhi_eq, ?_, hcapE1, hdef1,
       fun _ => by rw [hc1eq], ?_, ?_, ?_, ?_, Or.inr (by rw [hc1eq])⟩, fun hf => absurd hf (by simp)⟩
@@ -327,7 +327,7 @@ theorem arrive_take_text_spec {B E : Type}
       obtain ⟨off, hoff, hoffv, -⟩ := ok_of_spec
         (UScalar.sub_spec (x := seg.text) (y := skip) (by omega))
       obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists (UScalar.cast .U64 off) win
-      obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lwB c hwf_buf
+      obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM c hwf_buf.sized
       obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i2 rm
       have hoff64 : (UScalar.cast .U64 off).val = off.val := cast_usize_u64 off
       have hi4_le_off : i4.val ≤ off.val := by
@@ -335,9 +335,9 @@ theorem arrive_take_text_spec {B E : Type}
           _ ≤ i2.val := Nat.min_le_left _ _
           _ = min (UScalar.cast .U64 off).val win.val := hi2v
           _ ≤ off.val := by rw [hoff64]; exact Nat.min_le_left _ _
-      have hi4_le_rm : i4.val ≤ (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+      have hi4_le_rm : i4.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val := by
         rw [hi4v, hrmv]; exact Nat.min_le_right _ _
-      have hi4_us : i4.val ≤ Usize.max := by have := hwf_buf.1; omega
+      have hi4_us : i4.val ≤ Usize.max := by have := hwf_buf.sized.1; omega
       set cnt := UScalar.cast .Usize i4
       have hcntv : cnt.val = i4.val := cast_u64_usize i4 hi4_us
       have hnb : Usize.numBits = UScalarTy.Usize.numBits := by simp [Usize.numBits, UScalarTy.numBits]
@@ -373,9 +373,9 @@ theorem arrive_take_text_spec {B E : Type}
       refine ⟨decide (taken = off), false, c2, fun _ => ?_, fun hf => absurd hf (by simp)⟩
       have hrun := (TcpEffect.take_text_effect bR bM eR eM c seg bytes position _ _).mpr
         (.new fits (hbr_f rfl) hc3)
-      have hc3_cap : (lwB.view c3.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length := by
+      have hc3_cap : c3.recv_buffer.size.val = c.recv_buffer.size.val := by
         rw [hc3eq]; exact hcap2
-      have hc3_hi : c3.recv.next.val + ((lwB.view c3.recv_buffer.storage).length - c3.recv_buffer.len.val) = hi := by
+      have hc3_hi : c3.recv.next.val + (c3.recv_buffer.size.val - c3.recv_buffer.len.val) = hi := by
         have hlen3 : c3.recv_buffer.len = c2.recv_buffer.len := by rw [hc3eq]
         have hnxt3 : c3.recv.next = c2.recv.next := by rw [hc3eq]
         rw [hcap2] at hhi2
@@ -446,10 +446,10 @@ theorem take_text_returns_with_held_fin {B E : Type}
     (edge : c.recv.edge.val < seq.LIMIT.val)
     (ring : RingWf lwB c.recv_buffer)
     (early : RunsInv lwE c.early c.recv.next.val
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)))
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)))
     (fit : seg.at.val + seg.text.val ≤ bytes.length)
     (skip : c.recv.next.val - position.val ≤ Usize.max)
-    (capacity : c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) ≤ U64.max) :
+    (capacity : c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val) ≤ U64.max) :
     ∃ whole next, arrive.Conn.take_text bR bM eR eM c seg bytes position = ok (whole, next) ∧
       next.state ≠ .SynReceived ∧ next.recv.edge = c.recv.edge ∧
       next.early.len.val ≤ (lwE.view next.early.rows).length := by
@@ -529,7 +529,7 @@ theorem arrive_text_returns_with_held_fin {B E : Type}
     (notSyn : c.state ≠ .SynReceived) (edge : c.recv.edge.val < seq.LIMIT.val)
     (ring : RingWf lwB c.recv_buffer)
     (early : RunsInv lwE c.early c.recv.next.val
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)))
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)))
     (nextLe : c.recv.next.val ≤ c.recv.edge.val)
     (fit : seg.at.val + seg.text.val ≤ bytes.length) (text : seg.text.val < 65536) :
     ∃ final, arrive.Conn.arrive_text bR bM eR eM c seg bytes = ok final := by
@@ -541,8 +541,8 @@ theorem arrive_text_returns_with_held_fin {B E : Type}
   have receiving : takes = true → c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 := by
     unfold takes
     cases h : c.incarnation.state <;> simp [show c.state = _ from h]
-  have sizeBound := ring.1
-  have countBound := ring.2.1
+  have sizeBound := ring.sized.1
+  have countBound := ring.sized.2.1
   have size64 := usize_max_le_u64_max
   have max64 : UScalar.max .U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]

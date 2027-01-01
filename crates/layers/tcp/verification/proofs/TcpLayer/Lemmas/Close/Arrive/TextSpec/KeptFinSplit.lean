@@ -61,7 +61,7 @@ theorem take_text_kept_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     (hwfB : RingWf lwB c.recv_buffer)
     (hruns : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hwin : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_le : c.recv.next.val ≤ c.recv.edge.val) (hedge_lim : c.recv.edge.val ≤ seq.LIMIT.val)
     (hat_fit : seg.at.val + seg.text.val ≤ bytes.length)
     (hkept : TcpLayerArrive.KeptFin c) (hne0 : ¬ c.early.len = 0#usize)
@@ -86,11 +86,11 @@ theorem take_text_kept_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       ∀ (w : Bool) (x : conn.Conn B E),
         arrive.Conn.take_text iR iM eR eM c seg0 bytes position = ok (w, x) → w = false) := by
   have hroomE : min c.recv.edge.val
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
   have hearly : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))) := by
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))) := by
     rw [hroomE]; exact hruns
   have hkf1 : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1
   have hkf2 : c.recv_cold.early_fin.val < c.recv.edge.val := hkept.2
@@ -112,11 +112,11 @@ theorem take_text_kept_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   change win.val = c.recv.edge.val - c.recv.next.val at hwinv
   obtain ⟨offd, hoffd, hoffdv⟩ := sub_ok seg.text skip (by omega)
   obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists (UScalar.cast .U64 offd) win
-  obtain ⟨rm, hrm, hrmv⟩ := conn_room_total iR iM eR eM lwB c hwfB
+  obtain ⟨rm, hrm, hrmv⟩ := conn_room_total iR iM eR eM c hwfB.sized
   obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i2 rm
   have hoffd_u64 : (UScalar.cast .U64 offd).val = offd.val := cast_u64_usize offd
-  have hcap_lt : (lwB.view c.recv_buffer.storage).length < 2 ^ UScalarTy.Usize.numBits :=
-    slice_len_lt_usize_bits _
+  have hcap_lt : c.recv_buffer.size.val < 2 ^ UScalarTy.Usize.numBits :=
+    UScalar.hBounds _
   have hcnt_v : (UScalar.cast .Usize i4).val = i4.val := by
     rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
   set cnt := UScalar.cast .Usize i4

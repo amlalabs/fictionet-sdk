@@ -466,10 +466,8 @@ theorem peerFin_closeWait_dup_recv_fields {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     rw [hrecv', hearly', hproto, hagreed, o_rs, o_pfin, o_sa, hrs', hpf']
     exact ⟨rs0, rfl, hrn, hrfd, fun h => (by rw [hrfin] at h; cases h), hpf, hsa'.1, hsa'.2,
       fun y hy => hqu y hy⟩
-  · intro _ _
-    obtain ⟨hb1, hb2, -, hb4⟩ := hmatch0.recv_buf_bytes hft hnss
-    show TcpLayerTopDataGeneralGoTextSpec.RecvBufAt (bufLaw laws) c' inc'.agreed inc'.proto
-      (receivedStream (entries inc'.log)).length
+  · refine fun _ _ => TcpLayerTopDataGeneralGoTextSpec.RecvBufAt.clause (lwB := bufLaw laws) ?_
+    obtain ⟨hb1, hb2, -, hb4⟩ := hmatch0.recv_buf_at hft hnss
     unfold TcpLayerTopDataGeneralGoTextSpec.RecvBufAt
     rw [hrecv', hbuf', hproto, hagreed, hdelivered, o_rd, o_po, o_ab, hrcvd', hpo', hab']
     exact ⟨hb1, hb2, fun _ h => (by rw [hrfin] at h; cases h), hb4⟩

@@ -117,16 +117,7 @@ theorem nhSilentMss_le_ticks {laws : TcpStorageLaws mem} {config : TcpHostConfig
   classical
   have hrows := sumRows_le_slots mem s
     (fun r => rowSilent (effAt now s) (marksAt (effAt now s) s) r + rowMssLeft r)
-    (capTicks mem) (fun i r slot => by
-      obtain ⟨_, _, hRows, _, _⟩ := rel.toRel.witness
-      obtain ⟨_, hlen, _, _⟩ := (hRows.slot_wf i r slot).send_ring
-      have hle := rowSilent_le (effAt now s) (marksAt (effAt now s) s) r
-      have b := rowMssLeft_le rel slot
-      show _ + _ ≤ _
-      unfold capTicks rowTicks
-      rw [bufLen_eq_view laws]
-      unfold rowFlight at hle
-      omega)
+    (capTicks mem) (fun _ _ slot => Nat.add_le_add (rowSilent_le_rowTicks rel slot _ _) (rowMssLeft_le rel slot))
   have add := sumRows_add mem s.rows
     (rowSilent (effAt now s) (marksAt (effAt now s) s)) rowMssLeft
   have hticks : sumRows mem s.rows (capTicks mem) = rowsTicks mem s₁ :=

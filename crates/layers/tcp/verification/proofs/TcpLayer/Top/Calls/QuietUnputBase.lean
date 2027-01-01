@@ -416,17 +416,18 @@ theorem QuietUnput.of_refitted (quiet : QuietUnput mem t nm s) {at_ : Usize} (st
   obtain ⟨⟨rows, rfl⟩, step⟩ := step
   refine ⟨quiet.1, fun row slot gen open_ => ?_⟩
   obtain ⟨old, prior, same⟩ := step.back nm.row row slot
-  rcases same with rfl | ⟨-, _, rfl⟩
+  rcases same with rfl | ⟨-, _, _, _, rfl⟩
   · exact quiet.2 _ prior gen open_
   · exact quiet.2 old prior gen open_
 
 /-- Settling a closed row leaves every open row untouched and every closed row closed. -/
 theorem QuietUnput.of_settle (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s) {at_ : Usize} {did : Bool}
     (run : settleWith mem memoryOf s at_ sizes = ok (did, next)) : QuietUnput mem t nm next := by
-  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, step⟩⟩
+  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, step⟩⟩ | ⟨-, -, -, step⟩
   · exact quiet
   · exact quiet.of_settle_alone laws settle
   · exact (quiet.of_settle_alone laws settle).of_refitted step
+  · exact quiet.of_refitted step
 
 /-- Taking a pending path-MTU lesson leaves every row and the clock unchanged. -/
 theorem QuietUnput.of_learned (quiet : QuietUnput mem t nm s) {lesson}

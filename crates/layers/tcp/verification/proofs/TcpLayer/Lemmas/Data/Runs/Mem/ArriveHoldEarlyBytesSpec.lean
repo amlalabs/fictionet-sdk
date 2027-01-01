@@ -55,7 +55,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
     (hlo_ge : c.recv.next.val ≤ lo)
     (hlo : lo ≤ position.val)
     (hseg : at_.val + text.val ≤ bytes.length)
-    (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤ (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hhi_eq : hi = c.recv.edge.val)
     (hhi_u64 : hi ≤ U64.max) :
     ∃ c', arrive.Conn.hold_early bR bM eR eM c at_ text bytes position = ok c' ∧
@@ -73,7 +73,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
         c'.recv_cold.early_fin ≠ seq.FAR → ∀ p, held.1 ≤ p → p < held.2 →
           inBoard (boardOf (lwE.view c'.early.rows) c'.early.len) p) ∧
       RingWf lwB c'.recv_buffer ∧
-      (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+      c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
       c'.recv_buffer.start = c.recv_buffer.start ∧
       c'.recv_buffer.len = c.recv_buffer.len ∧
       ringBytes lwB c'.recv_buffer = ringBytes lwB c.recv_buffer ∧
@@ -92,7 +92,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
   classical
   obtain ⟨offset, hoff, hoffv, -⟩ := ok_of_spec (UScalar.sub_spec (x := position) (y := c.recv.next) hpos_ge)
   obtain ⟨win, hwin, hwinv⟩ := receive_window_spec bR bM eR eM (TcpEffect.owing c)
-  obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lwB (TcpEffect.owing c) hwf_buf
+  obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM (TcpEffect.owing c) hwf_buf.sized
   obtain ⟨room, hroom, hroomVal⟩ := TcpEffect.min64_exists win rm
   obtain ⟨finCap, hfin, hfinCapV⟩ := fin_room_spec bR bM eR eM (TcpEffect.owing c)
   obtain ⟨lim, hlim, hlimv⟩ := TcpEffect.min64_exists room finCap
@@ -101,11 +101,11 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
   change finCap.val = (if c.recv.next.val ≤ c.recv_cold.early_fin.val then
     c.recv_cold.early_fin.val - c.recv.next.val else 18446744073709551615) at hfinCapV
   change win.val = c.recv.edge.val - c.recv.next.val at hwinv
-  change rm.val = (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val at hrmv
+  change rm.val = c.recv_buffer.size.val - c.recv_buffer.len.val at hrmv
   have limitWindow : lim.val ≤ c.recv.edge.val - c.recv.next.val := by
     rw [hlimv, hroomVal, hwinv]
     exact (Nat.min_le_left _ _).trans (Nat.min_le_left _ _)
-  have limitRoom : lim.val ≤ (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+  have limitRoom : lim.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val := by
     rw [hlimv, hroomVal, hrmv]
     exact (Nat.min_le_left _ _).trans (Nat.min_le_right _ _)
   have limitFin : c.recv.next.val ≤ c.recv_cold.early_fin.val →
@@ -129,10 +129,10 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
     obtain ⟨i1, hi1, hi1v, -⟩ := ok_of_spec (UScalar.sub_spec (x := lim) (y := offset) (Nat.le_of_lt hlt))
     obtain ⟨cnt, hcnt, hcntv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 text) i1
     have hcount : TcpEffect.HoldCount text offset lim cnt := .mk hi1 hcnt
-    have count := arrive_hold_early_bytes_spec_count c (lwB.view c.recv_buffer.storage).length
+    have count := arrive_hold_early_bytes_spec_count c c.recv_buffer.size.val
       at_ text bytes position offset lim cnt hoffv hlt limitWindow limitRoom limitFin
       (by rw [hcntv, cast_usize_u64 text, hi1v]) hseg hpos_ge (by rw [← hhi_eq]; exact hhi_u64)
-      hwf_buf.1
+      hwf_buf.sized.1
     obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec
       (UScalar.add_spec (x := position) (y := cnt) (by rw [u64_max_eq]; have := count.end_u64; omega))
     obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (UScalar.add_spec (x := at_) (y := UScalar.cast .Usize cnt)
@@ -163,7 +163,7 @@ theorem arrive_hold_early_bytes_spec {B E : Type}
             hwf_buf hinv_early hpos_ge
             (by
               change (position.val - c.recv.next.val) + s.length ≤
-                (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val
+                c.recv_buffer.size.val - c.recv_buffer.len.val
               rw [sliceLen, ← count.offset_val]
               exact count.room)
             (by rw [sliceLen]; exact count.end_u64)

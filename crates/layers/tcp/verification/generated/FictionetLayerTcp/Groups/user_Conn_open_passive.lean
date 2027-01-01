@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.conn_Bound
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.conn_COLD_LIMITED
 public import FictionetLayerTcp.Groups.arrive_Conn_listen_again
+public import FictionetLayerTcp.Groups.ring_Ring_reset
 public import FictionetLayerTcp.Groups.user_Conn_reset_settings
 public import FictionetLayerTcp.Groups.user_Conn_open_passive_refusal
 public section
@@ -60,6 +61,12 @@ def user.Conn.open_passive
                   idle := conn.Idle.Off, wait_v6 := 0#u128, soft_error := none
               }
         }
+    let r ←
+      ring.Ring.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        self2.send_buffer
+    let r1 ←
+      ring.Ring.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        self2.recv_buffer
     let self3 ←
       arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -82,7 +89,9 @@ def user.Conn.open_passive
             recovery_exit := none,
             bound,
             listener_port := (some port),
-            generation
+            generation,
+            send_buffer := r,
+            recv_buffer := r1
         }
     ok (core.result.Result.Ok (), self3)
   | some e => ok (core.result.Result.Err e, self)

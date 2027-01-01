@@ -191,7 +191,7 @@ theorem seated_open
             rcases c2st with h | h | h <;> rw [show c2.incarnation.state = _ from h] <;> nofun
           · show row.incarnation.recv.edge.val < seq.LIMIT.val
             rw [recv]; exact edgeLim
-          · rw [buffer]; exact wf.recv_ring
+          · rw [buffer]; exact wf.recv_wf
           · have rn : row.incarnation.recv.next = c.incarnation.recv.next := by rw [recv]
             rw [rn, buffer, held]
             exact TcpLayerSackInv.runsInv_mono hruns (le_refl _) (Nat.min_le_right _ _)

@@ -28,16 +28,14 @@ def ring.Ring.consume
   (self : ring.Ring B) (count : Std.Usize) :
   Result (ring.Ring B)
   := do
-  let s ← coreconvertAsRefBSliceU8Inst.as_ref self.storage
-  let capacity := Slice.len s
   let taken ← if count < self.len
                 then ok count
                 else ok self.len
   let i ← self.len - taken
-  if capacity > 0#usize
+  if self.size > 0#usize
   then
     let i1 ← self.start + taken
-    let i2 ← ring.wrap i1 capacity
+    let i2 ← ring.wrap i1 self.size
     ok { self with start := i2, len := i }
   else ok { self with len := i }
 

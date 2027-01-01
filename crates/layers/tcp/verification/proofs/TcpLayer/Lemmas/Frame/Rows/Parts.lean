@@ -31,7 +31,7 @@ variable {M Bf Rn Rw Ow : Type}
 def RowWarm (row : conn.Conn Bf Rn) :=
   (row.state, row.reset, row.reports.close,
     row.send.fin, row.send.una, row.send.iss, row.send.max,
-    row.recv.fin, row.recv.next, row.recv.edge, row.recv_buffer.storage, row.recv_buffer.len,
+    row.recv.fin, row.recv.next, row.recv.edge, row.recv_buffer.size, row.recv_buffer.len,
     row.send_buffer.len, row.retrans.r2_syn_ms, row.next_rtt_config, row.ends, row.send_cold.ts_offset,
     row.agreed.receive_shift, row.agreed.scaling, row.early.len,
     row.settings.offer_timestamps, row.send_cold.active_ts_offer, row.agreed.stamps)

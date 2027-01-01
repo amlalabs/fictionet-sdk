@@ -107,7 +107,7 @@ theorem send_refused_live_step
     user_send_written_spec
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row0 (Slice.len data) urgent hwf0.send_ring
+      (bufLaw laws) row0 (Slice.len data) urgent hwf0.send_wf
   rw [hsd0] at hsd
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hsd)
   obtain ⟨oref, href, href_none, href_dne, href_rsu, href_cl⟩ := user_send_refusal_spec row0
@@ -335,7 +335,7 @@ theorem send_refused_live_step
       (hr_taken := by rw [hrow'_eq]) (hr_edge := by rw [hrow'_eq]) (hr_owner := by rw [hrow'_eq]) (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
       (hr_ka_owed := by rw [hrow'_eq]) (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq])
       (hr_next_rtt := by rw [hrow'_eq])
-      (hr_lh := by rw [hrow'_eq])
+      (hr_lh := by rw [hrow'_eq]) (hr_places := by rw [hrow'_eq]; rfl)
       (hr_first := by rw [hrow'_eq]) (hr_ack_syn := fun _ => by rw [hrow'_eq])
       hrel.clock_inv hrel.host_queue hicmp hpathOk hreads hrows hnb hdue
       now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot owned.1 hcl hsplit_c hmatch0

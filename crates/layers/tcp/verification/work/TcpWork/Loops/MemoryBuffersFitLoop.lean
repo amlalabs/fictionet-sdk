@@ -26,11 +26,11 @@ theorem memory.buffers_fit_loop_rounds_le
     Bounded (memory.buffers_fit_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst fictionet_corelayerRowsRConnInst
       rows count «at»)
-      ((count.val - «at».val) * (3 + 2 * ring.Ring.capacity.cost + memory.lengths_fit.cost)) := by
-  rw [show 3 + 2 * ring.Ring.capacity.cost + memory.lengths_fit.cost =
-      2 + (1 + 2 * ring.Ring.capacity.cost + memory.lengths_fit.cost) by omega]
-  generalize hF : 1 + 2 * ring.Ring.capacity.cost + memory.lengths_fit.cost = F
-  simp only [ring.Ring.capacity.cost, memory.lengths_fit.cost] at hF
+      ((count.val - «at».val) * (5 + memory.lengths_fit.cost)) := by
+  rw [show 5 + memory.lengths_fit.cost =
+      2 + (3 + memory.lengths_fit.cost) by omega]
+  generalize hF : 3 + memory.lengths_fit.cost = F
+  simp only [memory.lengths_fit.cost] at hF
   generalize hk : count.val - «at».val = k
   induction k using Nat.strong_induction_on generalizing «at» with
   | _ k ih =>

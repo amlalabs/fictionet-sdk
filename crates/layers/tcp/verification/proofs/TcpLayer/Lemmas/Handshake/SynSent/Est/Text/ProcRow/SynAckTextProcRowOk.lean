@@ -139,7 +139,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m :: rest)
       (slotRecordId at_ row) after inc') :
-    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m :: rest)
       at_ after inc' := by
   ------------------------------------------------------------------
@@ -147,8 +147,8 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hact : ActiveRowInc deviceMtu mem laws s cs l at_ row inc :=
     ⟨hslot, (by rw [hst]; intro h; cases h), (by rw [hcs]; simp), hm⟩
-  have o_rwf := (hRows.slot_wf at_ row hslot).recv_ring
-  have o_swf := (hRows.slot_wf at_ row hslot).send_ring
+  have o_rwf := (hRows.slot_wf at_ row hslot).recv_wf
+  have o_swf := (hRows.slot_wf at_ row hslot).send_wf
   have o_rcap := (hRows.slot_wf at_ row hslot).recv_storage
   have o_scap := (hRows.slot_wf at_ row hslot).send_storage
   have o_ecap := (hRows.slot_wf at_ row hslot).early_rows
@@ -287,13 +287,12 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     rw [TcpLayerTopHandshakeSynSentEstRow.synAckAgreed_receive_shift]
     exact a_rs
   obtain ⟨-, e_room, e_win⟩ := TcpLayerTopHandshakeSynSentEstProcRow.offer_window_room _ _ _ _
-    (bufLaw laws)
     { acked with
         incarnation := { acked.incarnation with
           ack_owed := true },
         changed := true }
     offered
-    (by show acked.recv_buffer.len.val ≤ _; rw [hdbuf]; exact o_rwf.2.1)
+    (by show acked.recv_buffer.len.val ≤ _; rw [hdbuf]; exact o_rwf.sized.2.1)
     rsA
     (show acked.incarnation.recv.edge = acked.incarnation.recv.next by rw [hdE, hdN])
     hoffered
@@ -313,7 +312,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hrunsO : TcpLayerSackInv.RunsInv (runsLaw laws) offered.early offered.recv.next.val
       (min offered.recv.edge.val
         (offered.recv.next.val +
-          (((bufLaw laws).view offered.recv_buffer.storage).length -
+          (offered.recv_buffer.size.val -
             offered.recv_buffer.len.val))) := by
     have h0 : offered.early.len = 0#usize := by rw [hO_early]; exact o_elen
     refine ⟨by rw [h0]; exact Nat.zero_le _, ?_, ?_⟩
@@ -567,14 +566,18 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hv_window : after.recv.next.val ≤ after.recv.edge.val := aft.window
   have hv_used := keep.used
   have hv_storage := keep.storage
-  have hv_len : after.recv_buffer.len.val ≤ ((bufLaw laws).view after.recv_buffer.storage).length :=
-    aft.ring.2.1
+  have hv_len : after.recv_buffer.len.val ≤ after.recv_buffer.size.val :=
+    aft.ring.sized.2.1
   have hv_onext : offered.recv.next.val = nxt.val := by rw [hO_rnext]
   ------------------------------------------------------------------
+  have stored : Stored laws (config.places (slotRecordId at_ row)) after :=
+    .of_rings aft.ring (by rw [hA_sbuf]; exact o_swf) (by rw [aft.receiveSize, hO_rbuf]; exact o_rcap)
+      (by rw [hA_sbuf]; exact o_scap) (by rw [aft.earlySize, hO_early]; exact o_ecap) (by rw [hA_sacked]; exact o_kcap)
   exact {
+    places := (stored.held (hA_st.elim LetGo.not_of_state LetGo.not_of_state)).trans ((hRows.slot_wf at_ row hslot).stored.held (LetGo.not_of_state hst)).symm
     toRowClauses := (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
         .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
-        .recvEdge, .recvStorage, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
+        .recvEdge, .recvSize, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
         .offerTimestamps, .activeTsOffer, .stamps]
       (by row_same; exact hA_retrans.2.2)
       (by
@@ -639,9 +642,8 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
             simp only
             omega)
     slot_wf := by
-      refine ⟨aft.ring, by rw [hA_sbuf]; exact o_swf,
-        by rw [aft.receiveSize, hO_rbuf]; exact o_rcap, by rw [hA_sbuf]; exact o_scap,
-        by rw [aft.earlySize, hO_early]; exact o_ecap, by rw [hA_sacked]; exact o_kcap, hsackA,
+      refine ⟨aft.ring.sized, by rw [hA_sbuf]; exact o_swf.sized,
+        by rw [aft.receiveSize, hO_rbuf]; exact o_rcap, by rw [hA_sbuf]; exact o_scap, stored, hsackA,
         aft.runs,
         by show after.settings.ack_delay_ms.val ≤ 200; rw [hA_settings]; exact o_ad,
         by
@@ -683,18 +685,18 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       have ew : offered.recv.edge.val - offered.recv.next.val ≤
           65535 * 2 ^ offered.incarnation.agreed.receive_shift.val := e_win
       have er : offered.recv.edge.val - offered.recv.next.val ≤
-          ((bufLaw laws).view offered.recv_buffer.storage).length - offered.recv_buffer.len.val :=
+          offered.recv_buffer.size.val - offered.recv_buffer.len.val :=
         e_room
       have hnextO : offered.recv.next.val ≤ after.recv.next.val := keep.next
       have hlenO : offered.recv_buffer.len.val ≤
-          ((bufLaw laws).view offered.recv_buffer.storage).length := by
-        rw [hO_rbuf]; exact o_rwf.2.1
+          offered.recv_buffer.size.val := by
+        rw [hO_rbuf]; exact o_rwf.sized.2.1
       have e_winA : after.recv.edge.val - after.recv.next.val ≤
           65535 * 2 ^ after.agreed.receive_shift.val := by
         rw [hv_rs]
         omega
       have e_roomA : after.recv.edge.val - after.recv.next.val ≤
-          ((bufLaw laws).view after.recv_buffer.storage).length - after.recv_buffer.len.val := by
+          after.recv_buffer.size.val - after.recv_buffer.len.val := by
         omega
       have hfrA : finRoom after.send.fin = finRoom row.send.fin := by rw [hA_fin]
       have hfr1 := finRoom_le_one row.send.fin

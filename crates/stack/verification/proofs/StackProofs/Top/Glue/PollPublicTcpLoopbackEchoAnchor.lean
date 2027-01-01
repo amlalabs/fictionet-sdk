@@ -98,7 +98,7 @@ theorem finish_egress_poll_leaving_slot0_open (ss : AppVecSockets)
     cases hS : e1.state with | Leaving => exact (hE1 hS).elim | Free => rfl | Named => rfl
   have hRowsLen : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory ts0 = ok (loopbackEntriesCount e2Opt) :=
     vec_tcp_rows_of_count hRowCnt
-  have hSettle0' : StackEffect.TcpSettled vecTcpSocketsMemory ts0.host 0#usize false ts0.host := .keeps rfl hSettle0
+  have hSettle0' : StackEffect.TcpSettled vecTcpSocketsMemory ts0.host 0#usize false ts0.host := ⟨.keeps rfl, hSettle0⟩
   have hAny : sockets.tcp.TcpSockets.any_leaving vecTcpSocketsMemory ts0 = ok true := by
     unfold sockets.tcp.TcpSockets.any_leaving
     rw [hRowsLen, Std.bind_ok, sockets.tcp.TcpSockets.any_leaving_loop]
@@ -190,7 +190,7 @@ theorem finish_egress_poll_leaving_slot0_settles (ss : AppVecSockets)
     vec_tcp_rows_of_count hRowCnt
   have hRowsLen1 : sockets.tcp.TcpSockets.rows vecTcpSocketsMemory ts1 = ok (loopbackEntriesCount e2Opt) :=
     vec_tcp_rows_of_count hRowCntReset
-  have hSettle0' : StackEffect.TcpSettled vecTcpSocketsMemory ts0.host 0#usize true hostReset := .keeps rfl hSettle0
+  have hSettle0' : StackEffect.TcpSettled vecTcpSocketsMemory ts0.host 0#usize true hostReset := ⟨.keeps rfl, hSettle0⟩
   have hAny : sockets.tcp.TcpSockets.any_leaving vecTcpSocketsMemory ts1 = ok false := by
     unfold sockets.tcp.TcpSockets.any_leaving
     rw [hRowsLen1, Std.bind_ok]
@@ -302,10 +302,10 @@ structure LoopbackTcpEstablishedRowFields (row : LoopbackTcpRow)
     ok row.incarnation.tx_max_len
   sendBufStart : row.send_buffer.start = 0#usize
   sendBufLen : row.send_buffer.len = 0#usize
-  sendBufCap : row.send_buffer.storage.val.length = 8192
+  sendBufCap : LoopbackRing row.send_buffer
   recvBufStart : row.recv_buffer.start = 0#usize
   recvBufLen : row.recv_buffer.len = 0#usize
-  recvBufCap : row.recv_buffer.storage.val.length = 8192
+  recvBufCap : LoopbackRing row.recv_buffer
   earlyLen : row.early.len = 0#usize
   sackedLen : row.sacked.len = 0#usize
   seqBound : sendSeq.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val

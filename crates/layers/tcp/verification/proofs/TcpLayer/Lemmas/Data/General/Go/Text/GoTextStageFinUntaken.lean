@@ -94,12 +94,12 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hrfin : c.recv.fin = false)
     (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8) (hfin0 : (sg.flags &&& arrive.FIN) = 0#u8)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hgeometry : TailGeometry lwB lwE c sg)
+    (hgeometry : TailGeometry lwE c sg)
     (hc6 : arrive.Conn.arrive_text iR iM eR eM c5 sg bytes = ok c6) :
     c6 = { c5 with
       incarnation.ack_owed := c6.ack_owed
@@ -135,10 +135,10 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     TcpLayerTopDataProcText.MarkerKept c5 c6 := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hroom5 : c5.recv.edge.val - c5.recv.next.val ≤
-      (lwB.view c5.recv_buffer.storage).length - c5.recv_buffer.len.val := by
+      c5.recv_buffer.size.val - c5.recv_buffer.len.val := by
     rw [h5recv, stageRing]; exact hroom
   have hmin : min c.recv.edge.val
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
   have hnot : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val :=
     TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm.early_above_next hft)
@@ -198,7 +198,7 @@ theorem go_text_stage (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
         c5.recv_cold.early_fin.val < c5.recv.edge.val
       rw [h5recv, stageFin]
       exact kept
-    have stops : TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun iR iM eR eM lwB lwE
+    have stops : TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun eR eM lwE
         c5 sg textPosition := by
       unfold TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun at *
       rw [h5recv, stageRing, stageRuns, stageFin]
@@ -465,7 +465,7 @@ theorem go_text_stage_fin_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hrfin : c.recv.fin = false)
     (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8)
@@ -618,7 +618,7 @@ theorem arrive_text_untaken_twin (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     (hwf : RingWf lwB c5.recv_buffer)
     (hruns : RunsInv lwE c5.early c5.recv.next.val c5.recv.edge.val)
     (hroom : c5.recv.edge.val - c5.recv.next.val ≤
-      (lwB.view c5.recv_buffer.storage).length - c5.recv_buffer.len.val)
+      c5.recv_buffer.size.val - c5.recv_buffer.len.val)
     (hle : c5.recv.next.val ≤ c5.recv.edge.val) (hedge : c5.recv.edge.val < seq.LIMIT.val)
     (hnot : ¬ inBoard (boardOf (lwE.view c5.early.rows) c5.early.len) c5.recv.next.val)
     (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8)

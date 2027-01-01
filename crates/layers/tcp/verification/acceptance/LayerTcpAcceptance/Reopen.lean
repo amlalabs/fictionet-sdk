@@ -138,7 +138,7 @@ theorem plan_row_reopen_wit :
       ∃ o, output.Conn.build asRef asMut asRefRuns asMutRuns c pl = ok o := by
     intro c pl hrc hrb hag he _ hsc hts _ hfl htxt
     obtain ⟨w, hw, -⟩ := TcpLayerAcceptable.ok_of_spec
-      (window_field_ok asRef asMut asRefRuns asMutRuns c pl.flags (sl []) (by rw [hrb]; rfl) (by rw [hrb]; simp [row])
+      (window_field_ok asRef asMut asRefRuns asMutRuns c pl.flags (by rw [hrb]; simp [row])
         (by rw [hag]; simp [row]) (by rw [hrc, hag]; simp only [row]; scalar_tac) (by rw [hrc]; simp [row, seq.LIMIT_eq]))
     have hnf : output.Conn.needs_full_header asRef asMut asRefRuns asMutRuns c pl = ok true := by
       rw [TcpEffect.needs_full_header_val]

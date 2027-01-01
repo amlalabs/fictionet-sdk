@@ -62,7 +62,6 @@ makes of it when the segment carries URG, text or FIN. -/
 theorem arrive_syn_sent_synAck_run_rows {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM)
     (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
     (sack_perm : fictionet_proto_tcp.segment.Permitted)
     (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (ack v : U64)
@@ -80,7 +79,7 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
     (hvalid : (RttProofs.config c.rtt_config).Valid)
     (hbnd : (RttProofs.tcp c.rtt).Bounded)
     (table : ∀ una ack, TcpLayerTopCloseArriveAckSpec.TableAnswers eR eM c una ack)
-    (bufLe : c.recv_buffer.len.val ≤ (lw.view c.recv_buffer.storage).length) :
+    (bufLe : c.recv_buffer.len.val ≤ c.recv_buffer.size.val) :
     ∃ (heardRow agreedRow masked acked offered : conn.Conn B E) (irs nxt : U64),
       alive.Conn.heard bR bM eR eM { c with owes := true } c.now = ok heardRow ∧
       irs.val = seq.CYCLE.val + seg.seq.val ∧ nxt.val = irs.val + 1 ∧
@@ -222,13 +221,13 @@ theorem arrive_syn_sent_synAck_run_rows {B E : Type}
     exact a_rs
   have one : (1#u64 : U64).val = 1 := rfl
   have nxtBound : nxt.val < 2 ^ 34 := by rw [hnxtv, hirsv, hcast, hcyc, one]; omega
-  obtain ⟨edge, hoffered, -⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM lw
+  obtain ⟨edge, hoffered, -⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM
     { acked with
         incarnation := { acked.incarnation with
           ack_owed := true },
         changed := true }
     (by
-      show acked.recv_buffer.len.val ≤ (lw.view acked.recv_buffer.storage).length
+      show acked.recv_buffer.len.val ≤ acked.recv_buffer.size.val
       rw [k3.recv_buffer, a_rbuf, k0.recv_buffer]; exact bufLe)
     rsA
     (by
@@ -294,7 +293,7 @@ theorem arrive_text_established_shape {B E : Type}
     (ring : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (fresh : c.incarnation.recv.fin = false) (hnk : ¬ TcpLayerArrive.KeptFin c)
     (window : c.recv.next.val ≤ c.recv.edge.val) (edge : c.recv.edge.val < seq.LIMIT.val)
     (fits : seg.at.val + seg.text.val ≤ bytes.length)
@@ -304,8 +303,8 @@ theorem arrive_text_established_shape {B E : Type}
     TextShape c final := by
   have bounded := Nat.lt_of_le_of_lt window edge
   have bufferBound : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
-    have used := ring.2.1
-    have storage := ring.1
+    have used := ring.sized.2.1
+    have storage := ring.sized.1
     have usizeBound : Usize.max < 2 ^ 64 := by
       rw [Usize.max_def]
       rcases System.Platform.numBits_eq with bits | bits <;> simp [Usize.numBits, bits]
@@ -451,7 +450,7 @@ theorem synAck_text_stage_after {B E : Type}
     (hfit : seg.at.val + seg.text.val ≤ bytes.length)
     (stage : SynAckTextStage iR iM eR eM offered seg bytes after) :
     SynAckAfter lwB lwE seg offered after := by
-  have runs0 := runs_of_empty lwB lwE hearly
+  have runs0 := runs_of_empty lwE hearly
   unfold SynAckTextStage at stage
   split at stage
   · obtain ⟨send, owed, state, estFin⟩ :=
@@ -579,8 +578,8 @@ theorem synAck_after_facts {B E : Type}
   obtain ⟨rfl, edge, o_st, -, o_recv, o_ackow, -, -, -, -, -, -, -, -, -, o_early, o_rbuf, -⟩ :=
     facts
   subst hnext
-  obtain ⟨sound, markerKept, lower, upper⟩ := synAck_offered_ready bR bM eR eM lwB c mss ws
-    sack_perm seg shift _ shiftOk hirsv hnxtv hheard hagree hmasked hacked hoffered hwf.2.1
+  obtain ⟨sound, markerKept, lower, upper⟩ := synAck_offered_ready bR bM eR eM c mss ws
+    sack_perm seg shift _ shiftOk hirsv hnxtv hheard hagree hmasked hacked hoffered hwf.sized.2.1
   refine ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
     hmasked, hack1, hacked, hoffered, sound, markerKept, lower, upper, stage, ?_⟩
   have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
@@ -677,9 +676,9 @@ theorem take_general_synSent_synAck_text {mtu : U32}
     hmasked, hack1, hacked, hoffered, run⟩ :=
     arrive_syn_sent_synAck_run_rows mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst lw { row with now := clock } decoded.options.mss
+      mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg bytes row.agreed.receive_shift
-      ack v ackSet lifted good echoOk accepts noRst synSet mssv nonzero shiftOk hvalid hbnd table hwf.2.1
+      ack v ackSet lifted good echoOk accepts noRst synSet mssv nonzero shiftOk hvalid hbnd table hwf.sized.2.1
   obtain ⟨-, edge, o_st, -, o_recv, o_ackow, -, -, -, -, -, -, -, -, -, o_early, o_rbuf, -⟩ :=
     synAck_offered_facts mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -688,10 +687,10 @@ theorem take_general_synSent_synAck_text {mtu : U32}
       shiftOk lifted hheard hagree hmasked hack1 rfl hacked hoffered
   obtain ⟨sound, markerKept, lower, upper⟩ := synAck_offered_ready
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst lw
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     { row with now := clock } decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg row.agreed.receive_shift ack shiftOk hirsv hnxtv hheard
-    hagree hmasked hacked hoffered hwf.2.1
+    hagree hmasked hacked hoffered hwf.sized.2.1
   have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hseqb : sg.seq.val < 4294967296 := by have := sg.seq.hBounds; simpa using this
@@ -706,7 +705,7 @@ theorem take_general_synSent_synAck_text {mtu : U32}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst lw lwE
       offered sg bytes (Or.inl o_st)
       (by show offered.incarnation.recv.fin = false; rw [o_recv]; exact hfin0) sound
-      (by rw [o_rbuf]; exact hwf) (runs_of_empty lw lwE hearly')
+      (by rw [o_rbuf]; exact hwf) (runs_of_empty lwE hearly')
       (by show offered.incarnation.recv.next.val ≤ _; rw [nextEq]; exact lower)
       (by show offered.incarnation.recv.next.val < _; rw [nextEq, hlim]; omega) edgeLim hfit
       (synAck_skip (by rw [nextEq, hnxtv, hirsv]))

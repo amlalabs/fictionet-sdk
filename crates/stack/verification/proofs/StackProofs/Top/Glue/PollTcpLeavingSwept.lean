@@ -1,7 +1,7 @@
-import StackProofs.Lemmas.TcpSettleAsked
 import StackProofs.Effect.Sockets.TcpLeaving
 import StackProofs.Effect.Sockets.TcpRows
 import StackProofs.Effect.Sockets.TcpSweepLeaving
+import StackProofs.Lemmas.TcpSettledRows
 import StackProofs.Top.Glue.PollPublicUdpLifecycleStorage
 import TcpLayer.Top.Calls.RowOver
 import TcpLayer.Top.Join.SettleOthers
@@ -14,7 +14,8 @@ has a report to pull (`settle_pending_left`): the sweep asked each such row once
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
 open TcpLayerTopInv (SlotSome TcpStorageLaws)
-
+open TcpLayerTopJoin (PlaceRests slotSome_of_read)
+open TcpProtoSpec.HostCalls (rowPlaces)
 open StackEffect.StorageSliceVec (TcpMemoryLaws)
 
 set_option autoImplicit false
@@ -42,9 +43,8 @@ theorem leaving_entry {i : Usize} : sockets.tcp.TcpSockets.leaving tcp s i = ok 
 private theorem next_le {i j next : Usize} (add : i + 1#usize = ok next) (from_ : i.val ≤ j.val) (ne : j ≠ i) :
     next.val ≤ j.val := by
   have apart : j.val ≠ i.val := fun same => ne (UScalar.eq_of_val_eq same)
-  obtain ⟨_, added, value⟩ := Library.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
-  rw [Library.ok_inj (add.symm.trans added), value]
-  change i.val + 1 ≤ j.val
+  have next_ := Library.add_val add
+  change next.val = i.val + 1 at next_
   omega
 
 variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
@@ -79,52 +79,74 @@ theorem leaving_freed {i j : Usize} {es : Slice sockets.TcpEntry} {back : Slice 
 
 include laws
 
-/-- A row that leaves after the walk left before it and is the row it was; where the walk came to it, it has something
-left or a report to pull. -/
+/-- A row that leaves after the walk left before it. Where the walk came to it, its settlement did not let it go; else it is
+the row it was. -/
 private theorem swept_left (memory : TcpMemoryLaws tcp) {rows i : Usize} (walk : StackEffect.Swept tcp rows i s b)
     (counted : (Mem).fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.host.rows = ok rows)
     {j : Usize} {row : fictionet_layer_tcp.conn.Conn B G}
     (left : sockets.tcp.TcpSockets.leaving tcp b j = ok true) (slot : SlotSome Mem b.host j row) :
-    sockets.tcp.TcpSockets.leaving tcp s j = ok true ∧ SlotSome Mem s.host j row ∧
-      (i.val ≤ j.val → row.reports.pending = false → ¬ TcpTop.RowOver row) := by
+    sockets.tcp.TcpSockets.leaving tcp s j = ok true ∧ (j.val < i.val → SlotSome Mem s.host j row) ∧
+      (i.val ≤ j.val → ∃ host mid, StackEffect.TcpSettled tcp host j false mid ∧ SlotSome Mem mid j row) := by
   induction walk with
   | over done =>
     obtain ⟨_, count, inside, _⟩ := id slot
     cases Library.ok_inj (counted.symm.trans count)
-    exact ⟨left, slot, fun from_ => (done (Nat.lt_of_le_of_lt from_ inside)).elim⟩
+    exact ⟨left, fun _ => slot, fun from_ => (done (Nat.lt_of_le_of_lt from_ inside)).elim⟩
   | @stays i _ _ _ _ add stays _ ih =>
     obtain ⟨was, held, later⟩ := ih counted left slot
     have ne : j ≠ i := fun here => by cases Library.ok_inj (stays.symm.trans (here ▸ was))
-    exact ⟨was, held, fun from_ => later (next_le add from_ ne)⟩
+    exact ⟨was, fun before => held (before.trans (Library.add_val add ▸ Nat.lt_succ_self _)), fun from_ => later (next_le add from_ ne)⟩
   | @owes i _ _ _ _ _ add _ settle _ ih =>
-    obtain ⟨atOpen, _, _, sized, settle⟩ := settle.asked memory
-    rcases TcpLayerTopJoin.settle_rows laws ⟨_, counted⟩ settle with ⟨-, rfl, -⟩ | ⟨no, -⟩
-    · obtain ⟨was, held, later⟩ := ih counted left slot
-      refine ⟨was, held, fun from_ told => ?_⟩
-      by_cases here : j = i
-      · subst here; exact (TcpTop.settle_left laws settle sized (StackEffect.settleSizes_fit atOpen) held).2 told
-      · exact later (next_le add from_ here) told
-    · cases no
+    have others := settle.others laws memory
+    obtain ⟨was, held, later⟩ := ih (others.count.trans counted) left slot
+    refine ⟨was, fun before => ?_, fun from_ => ?_⟩
+    · obtain ⟨_, prior, same⟩ := others.back _ _ (held (before.trans (Library.add_val add ▸ Nat.lt_succ_self _)))
+      obtain rfl := same fun here => Nat.lt_irrefl _ (here ▸ before)
+      exact prior
+    · by_cases here : j = i
+      · subst here; exact ⟨_, _, settle, held (Library.add_val add ▸ Nat.lt_succ_self _)⟩
+      · exact later (next_le add from_ here)
   | frees _ add _ settle lent _ ih =>
-    obtain ⟨_, _, _, _, settle⟩ := settle.asked memory
-    have others := TcpTop.settle_others laws settle
+    have others := settle.others laws memory
     obtain ⟨was, held, later⟩ := ih (others.count.trans counted) left slot
     obtain ⟨ne, was⟩ := leaving_freed tcpEntries lent rfl was
-    obtain ⟨_, before, same⟩ := others.back _ _ held
+    refine ⟨was, fun before => ?_, fun from_ => later (next_le add from_ ne)⟩
+    obtain ⟨_, prior, same⟩ := others.back _ _ (held (before.trans (Library.add_val add ▸ Nat.lt_succ_self _)))
     obtain rfl := same ne
-    exact ⟨was, before, fun from_ => later (next_le add from_ ne)⟩
+    exact prior
+
+/-- A row that still leaves was settled, and nothing wrote it after that. -/
+private theorem settle_pending_settled (memory : TcpMemoryLaws tcp) {reported : Bool}
+    (run : sockets.tcp.TcpSockets.settle_pending tcp s = ok (reported, b)) {i : Usize}
+    {row : fictionet_layer_tcp.conn.Conn B G} (left : sockets.tcp.TcpSockets.leaving tcp b i = ok true)
+    (slot : SlotSome Mem b.host i row) : ∃ host mid, StackEffect.TcpSettled tcp host i false mid ∧ SlotSome Mem mid i row := by
+  obtain ⟨_, _, sweep, _, last⟩ := StackEffect.tcpSockets_settle_pending_iff.mp run
+  obtain ⟨_, _, _, count, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
+  rw [StackEffect.tcpSockets_rows_eq] at count
+  rcases last with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
+    exact (swept_left laws tcpEntries memory walk count left slot).2.2 (Nat.zero_le _)
 
 theorem settle_pending_left (memory : TcpMemoryLaws tcp) {reported : Bool}
     (run : sockets.tcp.TcpSockets.settle_pending tcp s = ok (reported, b))
     (told : ∀ i row, SlotSome Mem b.host i row → row.reports.pending = false) : TcpLeavingLeft tcp b := by
-  obtain ⟨_, _, sweep, _, last⟩ := StackEffect.tcpSockets_settle_pending_iff.mp run
-  obtain ⟨_, _, _, count, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
-  rw [StackEffect.tcpSockets_rows_eq] at count
   intro i row left slot
-  have quiet := told i row slot
-  rcases last with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;>
-    exact (swept_left laws tcpEntries memory walk count left slot).2.2 (Nat.zero_le _) quiet
+  obtain ⟨_, _, settled, held⟩ := settle_pending_settled laws tcpEntries memory run left slot
+  exact settled.left laws held (told i row slot)
+
+/-- Where a row takes its memory at an open, one that still leaves and is in TIME-WAIT has none. -/
+theorem settle_pending_bare (memory : TcpMemoryLaws tcp) (gives : tcp.AT_OPEN = ok true) {reported : Bool}
+    (run : sockets.tcp.TcpSockets.settle_pending tcp s = ok (reported, b)) {i : Usize}
+    (left : sockets.tcp.TcpSockets.leaving tcp b i = ok true)
+    (counted : ∃ n, (Mem).fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count b.host.rows = ok n)
+    (rests : PlaceRests Mem b.host i) : ¬ (rowPlaces Mem b.host.rows i.val).HasMemory := by
+  obtain ⟨row, read, rest⟩ := rests
+  obtain ⟨_, _, settled, held⟩ :=
+    settle_pending_settled laws tcpEntries memory run left (slotSome_of_read laws counted read)
+  have now := held.choose_spec.2.2
+  rw [TcpTop.row_places_same laws read now]
+  exact settled.rests_bare laws memory gives (held.imp fun _ => And.left) ⟨row, now, rest⟩
 
 #print axioms settle_pending_left
+#print axioms settle_pending_bare
 
 end StackGlue.Poll

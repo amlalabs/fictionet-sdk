@@ -874,7 +874,8 @@ theorem close_sync_rowMatch
       unfold peerOctets at h0 ⊢
       rw [hag1, hinc1_proto, hinc1_ent, receivedStream_snoc_close, rcvdData_snoc_closeRequested,
         recvOctets_snoc_closeRequested, acceptedBytes_snoc_closeRequested, hr1_eq']
-      exact h0
+      obtain ⟨count, next, consumed, octets⟩ := h0
+      exact ⟨count, next, consumed, fun _ => octets (by rcases hsync_st with is | is | is <;> exact LetGo.not_of_state is)⟩
   case recv_early_bytes =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .recv_early_bytes
     exact fun _ _ => by

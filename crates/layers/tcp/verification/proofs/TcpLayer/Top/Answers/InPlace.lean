@@ -74,7 +74,7 @@ theorem in_place_call {call : TcpHostCall}
 /-- The host call made for a SEND, on the host whose send room holds the octets. -/
 theorem in_place_send {who : TcpName} {count : Usize} {urgent : Bool}
     (ring : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows who.row =
-      ok (some row) → RingWf (bufLaw laws) row.send_buffer)
+      ok (some row) → TcpEffect.ownsName row who.generation → RingWf (bufLaw laws) row.send_buffer)
     (run : inPlaceCall mem s now (.SendWritten who count urgent, octets) = ok ((answer, read), s')) :
     ∃ rows₁, RowsHeld mem laws s rows₁ ∧
       Tcp.host_send mem (stepped { s with rows := rows₁ } now)

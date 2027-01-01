@@ -72,7 +72,7 @@ abbrev JoinGeom (laws : TcpStorageLaws mem) (c : conn.Conn Bf Rn) (sg : arrive.S
       held.1 ≤ c.recv.next.val + min
         (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
           (c.recv.edge.val - c.recv.next.val))
-          (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+          (c.recv_buffer.size.val - c.recv_buffer.len.val))
         (c.recv_cold.early_fin.val - c.recv.next.val)
 
 /-- **A segment outside `TailGeometry` reaches the retained FIN**: on a row with a 4-tuple, no FIN
@@ -83,7 +83,7 @@ theorem joinGeom_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {inc : 
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hft : HasFourTuple c.state) (hrfin : c.recv.fin = false)
     (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8) (hB2 : c.recv.next.val < 2 ^ 62)
-    (htg : ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) :
+    (htg : ¬ TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg) :
     TcpLayerArrive.KeptFin c ∧ JoinGeom laws c sg := by
   have kept : TcpLayerArrive.KeptFin c := by
     by_contra h0
@@ -124,7 +124,7 @@ theorem keptJoinText_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {in
     (hest : c.state = .Established) (hacc : rxVerd c arv.segment = .accept)
     (hrfin : c.recv.fin = false)
     (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8) (hB2 : c.recv.next.val < 2 ^ 62)
-    (htg : ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) :
+    (htg : ¬ TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg) :
     TcpLayerTopDataArriveOtherGoKeptFin.KeptJoinText laws c arv sg := by
   obtain ⟨kept, geom⟩ :=
     joinGeom_of_not_tailGeometry hm (by rw [hest]; trivial) hrfin hsyn0 hB2 htg
@@ -137,7 +137,7 @@ theorem keptJoinTextFw_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {
     (hfw : c.state = .FinWait1 ∨ c.state = .FinWait2) (hacc : rxVerd c arv.segment = .accept)
     (hrfin : c.recv.fin = false)
     (hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8) (hB2 : c.recv.next.val < 2 ^ 62)
-    (htg : ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) :
+    (htg : ¬ TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg) :
     TcpLayerTopDataArriveOtherGoKeptFinWait.KeptJoinTextFw laws c arv sg := by
   have hft : HasFourTuple c.state := by rcases hfw with e | e <;> rw [e] <;> trivial
   obtain ⟨kept, geom⟩ := joinGeom_of_not_tailGeometry hm hft hrfin hsyn0 hB2 htg
@@ -155,7 +155,7 @@ theorem keptJoinCase_of_not_tailGeometry {l : List (CallsEv Msg)} {nm : Nat} {in
     (hseg : SegRel sg arv.segment) (hsyn : arv.segment.header.flags.syn = false)
     (hest : c.state = .Established) (hacc : rxVerd c arv.segment = .accept)
     (hrfin : c.recv.fin = false)
-    (htg : ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) :
+    (htg : ¬ TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg) :
     TcpLayerTopDataArriveQuietResidual.KeptJoinCase laws c c2 c' arv sg ack := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by
     have := env.next_lim

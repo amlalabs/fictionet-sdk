@@ -68,12 +68,15 @@ theorem slotWf_close_queued {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
     (hlast1 : (cs' (slotRecordId i r1)).getLast? = some inc1)
     (hrmi_r1 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId i r1) r1 inc1) :
     SlotWf laws config deviceMtu cs' l' i r1 := by
+  have hst1_is : r1.state = TcpLayerTopCloseSpec.finQueuedState r.state := by rw [hr1_eq']
   have a1 := hwfI.recv_ring
   have a2 := hwfI.send_ring
   have a3 := hwfI.recv_storage
   have a4 := hwfI.send_storage
-  have a5 := hwfI.early_rows
-  have a6 := hwfI.sacked_rows
+  have live : ¬ LetGo r := LetGo.not_of_live
+    (fun is => by rw [is] at hst1_is; rcases hst1_cases with h | h | h <;> cases hst1_is.symm.trans h)
+    (fun is => by rw [is] at hft_r; exact hft_r)
+  have a5 : Stored laws config r1 := hwfI.stored.kept (by rw [hr1_eq']; rfl) fun gone => absurd gone live
   have a7 := hwfI.sack_board
   have a8 := hwfI.early_runs
   have a9 := hwfI.ack_delay_le
@@ -87,7 +90,7 @@ theorem slotWf_close_queued {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
   obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b14b, b15, b16, b17, b18,
     b19, b20, b20b, b21, b22, b23, b24, _, b26, b27, _, _, _, hgen_pos⟩ := a16 hft_r
   refine ⟨by rw [hr1_eq']; exact a1, by rw [hr1_eq']; exact a2, by rw [hr1_eq']; exact a3,
-    by rw [hr1_eq']; exact a4, by rw [hr1_eq']; exact a5, by rw [hr1_eq']; exact a6,
+    by rw [hr1_eq']; exact a4, a5,
     by rw [hr1_eq']; exact a7, by rw [hr1_eq']; exact a8, by rw [hr1_eq']; exact a9,
     by rw [hr1_eq']; exact a10, by rw [hr1_eq']; exact a11, by rw [hr1_eq']; exact a12,
     by rw [hr1_eq']; exact a12i, by rw [hr1_eq']; exact a12p,

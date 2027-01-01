@@ -146,7 +146,7 @@ def Fld.rowReads : Fld → List Part
   | .karn_sync => [.state, .karn, .sendUna, .sendMax, .agreed]
   | .sent_before | .written_eq => [.state, .sendUna, .sendIss, .sendBuffer, .sendMax]
   | .send_buf_bytes => [.state, .sendFin, .sendUna, .sendIss, .sendBuffer]
-  | .recv_buf_bytes => [.state, .recvBuffer, .recvNext, .recvFin, .recvIrs, .recvColdUrgent]
+  | .recv_buf_bytes => [.state, .orphaned, .recvBuffer, .recvNext, .recvFin, .recvIrs, .recvColdUrgent]
   | .recv_early_bytes => [.state, .recvEarly, .recvBuffer, .recvNext, .recvIrs]
   | .early_above_next => [.state, .recvEarly, .recvNext]
   | .kept_fin_backed => [.state, .recvEarly, .recvNext, .recvFin, .recvEdge, .recvColdFin]

@@ -43,7 +43,7 @@ theorem general_row_takes_data {mtu : U32} (laws : TcpStorageLaws mem) {b : conn
     (longer : 20 < bytes.length)
     (fitsWindow : bytes.length - 20 ≤ b.recv.edge.val - b.recv.next.val)
     (fitsRoom : bytes.length - 20 ≤
-      ((bufLaw laws).view b.recv_buffer.storage).length - b.recv_buffer.len.val)
+      b.recv_buffer.size.val - b.recv_buffer.len.val)
     (wake : clock.val < b.timers.wake.val) :
     ∃ a, arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -94,8 +94,8 @@ theorem general_row_takes_data {mtu : U32} (laws : TcpStorageLaws mem) {b : conn
       mem.coreconvertAsMutSelf_RunsSliceRunInst x =
       ok (core.num.U64.saturating_sub x.incarnation.recv.edge x.incarnation.recv.next) := fun _ => rfl
   obtain ⟨room, roomRun, roomVal, -⟩ := ok_of_spec (UScalar.sub_spec
-    (x := Slice.len ((bufLaw laws).view b.recv_buffer.storage)) (y := b.recv_buffer.len)
-    (by rw [Slice.len_val]; exact recvRing.2.1))
+    (x := b.recv_buffer.size) (y := b.recv_buffer.len)
+    recvRing.sized.2.1)
   have stamps0 : core.option.Option.is_some sg.stamps = false := by rw [noStamps]; rfl
   have unaLe : c.incarnation.send.una ≤ c.incarnation.send.max := unaMax
   have windowFits : UScalar.cast .U64 sg.text ≤
@@ -105,7 +105,7 @@ theorem general_row_takes_data {mtu : U32} (laws : TcpStorageLaws mem) {b : conn
     exact fitsWindow
   have roomFits : UScalar.cast .U64 sg.text ≤ UScalar.cast .U64 room := by
     show (UScalar.cast .U64 sg.text).val ≤ (UScalar.cast .U64 room).val
-    rw [TcpLayerArrive.cast_usize_u64, TcpLayerArrive.cast_usize_u64, roomVal, Slice.len_val, textLen]
+    rw [TcpLayerArrive.cast_usize_u64, TcpLayerArrive.cast_usize_u64, roomVal, textLen]
     exact fitsRoom
   obtain ⟨scaled, shifted, scaledVal⟩ := TcpLayerPureAck.RowStepsParts.scaled_exists window b.agreed.send_shift shift
   have shifted' : core.convert.num.FromU64U16.from sg.window <<< c.incarnation.agreed.send_shift = ok scaled := by
@@ -170,7 +170,7 @@ theorem general_row_takes_data {mtu : U32} (laws : TcpStorageLaws mem) {b : conn
     exact TcpEffect.update_window_eq_scaled _ _ _ _ x p a sg.window (by rw [e]; exact shiftedCast)
   simp only [st, fn, il, sp', atSeq', bind_ok, uncurry_apply_pair, lift, flg', el, ka, sw, ow,
     Bool.true_and, Bool.and_true, ↓reduceIte, textPos, atAck', paws, windowRun, conn.Conn.room_eq,
-    TcpEffect.room_lawful (bufLaw laws), roomRun, stamps0, Bool.false_or, decide_not,
+    TcpEffect.room_eq, roomRun, stamps0, Bool.false_or, decide_not,
     Bool.decide_true, decide_false, Bool.not_false, unaLe, windowFits, roomFits, shifted', maxRun,
     uw, TcpEffect.update_window_scaled_eq, recvBuf, Bool.false_eq_true, Bool.not_false, Bool.and_self]
   generalize hU : TcpEffect.recordWindow _ _ _ _ = row1

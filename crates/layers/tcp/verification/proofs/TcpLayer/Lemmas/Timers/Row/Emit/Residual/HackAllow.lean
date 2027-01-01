@@ -65,17 +65,17 @@ on the wire when the larger field fits. -/
 theorem window_field_nonSyn_scaled {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (flags : U8) (w : U16)
-    (hbit : flags.val.testBit 1 = false) (hwf : RingWf lw c.recv_buffer)
+    (c : conn.Conn B E) (flags : U8) (w : U16)
+    (hbit : flags.val.testBit 1 = false) (hwf : RingSized c.recv_buffer)
     (hkept : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
     (hsh : c.incarnation.agreed.receive_shift.val ≤ 14)
     (hnxt : c.incarnation.recv.next.val ≤ seq.LIMIT.val - 2)
     (h : output.Conn.window_field bR bM eR eM c flags = ok w) :
     let shift := c.incarnation.agreed.receive_shift.val
-    let room := (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val
+    let room := c.recv_buffer.size.val - c.recv_buffer.len.val
     let base := wndScaled (wndOf room (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)
       c.incarnation.recv.next.val shift
-      (min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val)) shift
+      (min ((c.recv_buffer.size.val + 1) / 2) c.incarnation.agreed.send_mss.val)) shift
     w.val * 2 ^ shift = base ∨
       (0 < shift ∧
         w.val = TcpEffect.roundedWindowVal c.incarnation.recv.edge.val c.incarnation.last_ack_sent.val
@@ -90,7 +90,7 @@ theorem window_field_nonSyn_scaled {B E : Type}
   | .syn (is_syn := hne) .. => exact absurd hz hne
   | .scaled (offered := wo') (shifted := i2') (field := m) (rounded := choice)
       (offered_ok := hwo') (shift_ok := hi2') (clamp_ok := hm) (rounded_ok := choiceRead) .. =>
-    obtain ⟨wo, hwo, hwov⟩ := TcpLayerTopDataUser.window_offered_val eR eM lw c hwf hkept hsh hnxt
+    obtain ⟨wo, hwo, hwov⟩ := TcpLayerTopDataUser.window_offered_val eR eM c hwf hkept hsh hnxt
     rw [hwo] at hwo'
     obtain rfl := ok_inj hwo'
     have hsh64 : c.incarnation.agreed.receive_shift.val < 64 := by omega
@@ -108,10 +108,10 @@ theorem window_field_nonSyn_scaled {B E : Type}
     change (UScalar.cast .U16 (choice.getD m)).val * 2 ^ c.incarnation.agreed.receive_shift.val =
       _ ∨ _
     have baseVal : m.val * 2 ^ c.incarnation.agreed.receive_shift.val =
-        wndScaled (wndOf ((lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+        wndScaled (wndOf (c.recv_buffer.size.val - c.recv_buffer.len.val)
           (c.incarnation.recv.edge.val - c.incarnation.recv.next.val) c.incarnation.recv.next.val
           c.incarnation.agreed.receive_shift.val
-          (min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val))
+          (min ((c.recv_buffer.size.val + 1) / 2) c.incarnation.agreed.send_mss.val))
           c.incarnation.agreed.receive_shift.val := by
       rw [hmv, ← hwov]
       unfold wndScaled
@@ -122,7 +122,7 @@ theorem window_field_nonSyn_scaled {B E : Type}
       obtain ⟨shifted, grew, fitsHeader, roundedVal, room, space, fitsRoom, fitsLimit⟩ :=
         TcpEffect.tryRoundedWindow_some_values bR bM eR eM hsh choiceRead
       obtain ⟨actualRoom, actualRead, roomVal⟩ :=
-        TcpLayerTopDataUser.conn_room_spec eR eM lw c hwf
+        TcpLayerTopDataUser.conn_room_spec eR eM c hwf
       have same := ok_inj (space.symm.trans actualRead)
       subst actualRoom
       have castVal : (UScalar.cast .U16 rounded).val = rounded.val := by
@@ -210,7 +210,7 @@ theorem hack_allow_of_emit {Bf Rn : Type}
     (huna_nxt : row.incarnation.send.una.val ≤ row.incarnation.send.next.val)
     (hunaIss : row.send.una = row.send.iss →
       row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1 ∨ row.state = .Closing)
-    (hwf : RingWf lwB row.recv_buffer)
+    (hwf : RingSized row.recv_buffer)
     (hkept : row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824)
     (hsh : row.incarnation.agreed.receive_shift.val ≤ 14)
     (hnxt : row.incarnation.recv.next.val ≤ seq.LIMIT.val - 2)
@@ -272,7 +272,7 @@ theorem hack_allow_of_emit {Bf Rn : Type}
         TcpLayerTopTimersRowEmitInputs.write_ports_rst_and_data bR bM eR eM row b len out out' seg
           ready hspan hbuf hwr hencs
       have hbw := TcpLayerTopTimersRowEmitInputs.build_window bR bM eR eM row b.plan b ready.built_ok
-      have hscaled := window_field_nonSyn_scaled eR eM lwB row b.plan.flags b.window hb1 hwf hkept hsh
+      have hscaled := window_field_nonSyn_scaled eR eM row b.plan.flags b.window hb1 hwf hkept hsh
         hnxt hbw
       have hwv : seg.header.window.toNat = b.window.val := by
         rw [hwin, TcpSegmentRfc.u16_toNat]

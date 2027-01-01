@@ -483,10 +483,9 @@ theorem close_go_recv_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     rw [k.recv, k.early, hproto, hagreed, o_rs, o_pfin, o_sa, hrs', hpf']
     exact ⟨rs, rfl, hrn, hrfd, fun h => (by rw [hrfin] at h; cases h), hpf, hsa'.1, hsa'.2,
       fun y hy => hqu y hy⟩
-  · change HasFourTuple c'.state → c'.state ≠ .SynSent →
-      RecvBufAt lwB c' inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length
-    intro _ _
-    obtain ⟨hb1, hb2, -, hb4⟩ := hm.recv_buf_bytes hft hnss
+  · refine fun _ _ => RecvBufAt.clause (lwB := lwB) ?_
+    obtain ⟨hb1, hb2, -, hb4⟩ := hm.recv_buf_at hft hnss
+      (by rcases hst with is | is | is <;> exact LetGo.not_of_state is)
     unfold RecvBufAt
     rw [k.recv, k.recv_buffer, hproto, hagreed, hdelivered, o_rd, o_po, o_ab, hrcvd', hpo', hab']
     exact ⟨hb1, hb2, fun _ h => (by rw [hrfin] at h; cases h), hb4⟩

@@ -269,7 +269,7 @@ theorem probe_seatOut {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.
     rw [nonProc.eq]; exact hreports
   have hsr : c'.state = .SynReceived := by
     rw [nonProc.eq]; exact st0
-  have hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu final
+  have hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu final
       (L ++ evs) at_ c' (probeOf inc p a r rm s sm y ym) :=
     congrArg config.places (TcpLayerTopCloseRowEnd.recordId_same hgen) ▸ probe_procRowOk ctx (by show clock.val ≤ after.clock.val; rw [F.clock_after])
   -- The host groups, with no reaction.

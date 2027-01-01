@@ -69,16 +69,16 @@ structure StatusOf {B E : Type _} (refB : core.convert.AsRef B (Slice U8))
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- A row that is not CLOSED has a STATUS, with the fields `StatusOf` says. -/
-theorem row_status (laws : TcpStorageLaws mem) {row : conn.Conn Bf Rn} (live : row.incarnation.state ≠ .Closed)
-    (fits : row.send_buffer.len.val ≤ ((bufLaw laws).view row.send_buffer.storage).length) :
+theorem row_status {row : conn.Conn Bf Rn} (live : row.incarnation.state ≠ .Closed)
+    (fits : row.send_buffer.len.val ≤ row.send_buffer.size.val) :
     ∃ status, tcp_status_of mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst row = ok (some status) ∧
       StatusOf mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst row status ∧
-      status.room.val = ((bufLaw laws).view row.send_buffer.storage).length - row.send_buffer.len.val := by
+      status.room.val = row.send_buffer.size.val - row.send_buffer.len.val := by
   obtain ⟨room, free, roomVal, -⟩ := Library.ok_of_spec
-    (UScalar.sub_spec (x := Slice.len ((bufLaw laws).view row.send_buffer.storage))
-      (y := row.send_buffer.len) (by rw [Slice.len_val]; exact fits))
-  rw [← TcpEffect.room_lawful (bufLaw laws)] at free
+    (UScalar.sub_spec (x := row.send_buffer.size)
+      (y := row.send_buffer.len) fits)
+  rw [← TcpEffect.room_eq] at free
   obtain ⟨state, stateOf⟩ : ∃ state, tcp_state_of row.incarnation.state = ok (some state) := by
     cases at_ : row.incarnation.state <;> first | exact absurd at_ live | exact ⟨_, TcpEffect.tcp_state_of_eq _⟩
   obtain ⟨here, there, ends⟩ := TcpEffect.addresses_of_returns (TcpEffect.statusNetwork row)
@@ -93,18 +93,18 @@ theorem row_status (laws : TcpStorageLaws mem) {row : conn.Conn Bf Rn} (live : r
       unfold TcpEffect.statusRemotePort
       split at ends
       · exact absurd ‹_› connects
-      · exact ⟨ends, by split <;> rfl⟩ }, by rw [roomVal, Slice.len_val]⟩
+      · exact ⟨ends, by split <;> rfl⟩ }, roomVal⟩
 
 /-- STATUS of a connection answers its fields, and as room the free octets of its send buffer. -/
-theorem status_live (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {nm : TcpName} {row : conn.Conn Bf Rn}
+theorem status_live {s : Tcp M Bf Rn Rw Ow} {nm : TcpName} {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (owned : row.generation = nm.generation ∧ row.orphaned = false)
     (live : row.incarnation.state ≠ .Closed)
-    (fits : row.send_buffer.len.val ≤ ((bufLaw laws).view row.send_buffer.storage).length) :
+    (fits : row.send_buffer.len.val ≤ row.send_buffer.size.val) :
     ∃ status, stream.Tcp.status mem s nm = ok (some status) ∧
       StatusOf mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst row status ∧
-      status.room.val = ((bufLaw laws).view row.send_buffer.storage).length - row.send_buffer.len.val := by
-  obtain ⟨status, run, said⟩ := row_status laws live fits
+      status.room.val = row.send_buffer.size.val - row.send_buffer.len.val := by
+  obtain ⟨status, run, said⟩ := row_status live fits
   refine ⟨status, ?_, said⟩
   unfold stream.Tcp.status
   rw [read, Std.bind_ok]
@@ -130,16 +130,16 @@ theorem status_none {s : Tcp M Bf Rn Rw Ow} {nm : TcpName} {held : Option (conn.
     next => rfl
 
 /-- The host call STATUS of a connection answers its fields, and as room the free octets of its send buffer. -/
-theorem host_status_live (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {now : U64} {nm : TcpName}
+theorem host_status_live {s : Tcp M Bf Rn Rw Ow} {now : U64} {nm : TcpName}
     {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (owned : row.generation = nm.generation ∧ row.orphaned = false)
     (live : row.incarnation.state ≠ .Closed)
-    (fits : row.send_buffer.len.val ≤ ((bufLaw laws).view row.send_buffer.storage).length) :
+    (fits : row.send_buffer.len.val ≤ row.send_buffer.size.val) :
     ∃ status, Tcp.host_call mem s now (.Status nm) = ok (.Status status, { s with clock := effNow s now }) ∧
       StatusOf mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst row status ∧
-      status.room.val = ((bufLaw laws).view row.send_buffer.storage).length - row.send_buffer.len.val := by
-  obtain ⟨status, run, said⟩ := row_status laws live fits
+      status.room.val = row.send_buffer.size.val - row.send_buffer.len.val := by
+  obtain ⟨status, run, said⟩ := row_status live fits
   refine ⟨status, ?_, said⟩
   rw [TcpEffect.Tcp.host_call_eq, step_clock_eq, Std.bind_ok, stepped_eq]
   simp only [uncurry_apply_pair]

@@ -77,7 +77,8 @@ theorem placeTicks_of_rowsHeld (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw O
     subst hr
     simp only [Option.map_some, Option.some.injEq]
     unfold capTicks
-    rw [bufLen_eq_view laws, bufLen_eq_view laws, hh.length]
+    obtain ⟨_, rfl, length, -⟩ := hh
+    rw [bufLen_eq_view laws, bufLen_eq_view laws, length]
   | none =>
     cases o with
     | none => rfl
@@ -117,7 +118,7 @@ theorem room_written_kept (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
     {room : Option (Slice U8 × Slice U8)} {back : Option (Slice U8 × Slice U8) → Tcp M Bf Rn Rw Ow}
     (hr : stream.Tcp.send_room mem s nm = ok (room, back))
     (hwf : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row =
-      ok (some row) → RingWf (bufLaw laws) row.send_buffer)
+      ok (some row) → TcpEffect.ownsName row nm.generation → RingWf (bufLaw laws) row.send_buffer)
     (hq : HostKept mem scope s₁ s) :
     HostKept mem scope s₁ (TcpLayerTopDataSendRoom.roomWritten back room d) := by
   obtain ⟨room', back', hr', rows₁, heq, held, -⟩ :=
@@ -289,7 +290,7 @@ theorem in_place_call_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
     (opens : Dials q.1 → scope.opens)
     (hq : HostKept mem scope s₁ s)
     (hwf : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i =
-      ok (some row) → RingWf (bufLaw laws) row.send_buffer) :
+      ok (some row) → row.orphaned = false → RingWf (bufLaw laws) row.send_buffer) :
     HostKept mem scope s₁ s' := by
   obtain ⟨c, data⟩ := q
   unfold TcpProtoSpec.HostCalls.inPlaceCall at h
@@ -300,7 +301,7 @@ theorem in_place_call_kept (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
     obtain ⟨⟨ans, s2⟩, hc, h⟩ := Library.bind_ok_inv h
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
     refine host_call_kept laws hc (fun ⟨_, is⟩ => nomatch is) False.elim ?_
-    exact room_written_kept (d := data) laws hr (hwf _) hq
+    exact room_written_kept (d := data) laws hr (fun row read owned => hwf _ row read owned.2) hq
   case ReceiveRead =>
     obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨⟨ans, s2⟩, hc, h⟩ := Library.bind_ok_inv h

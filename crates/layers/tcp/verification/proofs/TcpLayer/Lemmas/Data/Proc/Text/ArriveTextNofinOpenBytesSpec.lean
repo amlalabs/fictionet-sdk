@@ -57,7 +57,7 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
     (hwf_rx : RingWf lwB c.recv_buffer)
     (hinv_early : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
     (hedge_lt : c.recv.edge.val < seq.LIMIT.val)
     (hskip_bound : c.recv.next.val - pos_u.val ≤ Usize.max)
@@ -83,9 +83,9 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
         hwf_rx hinv_early (by omega) (Nat.le_refl _) (by omega) hseg hwin_le_rm rfl hedge_u64
     obtain ⟨c2', hc2', -, -, -, -, -, -, -, -, hdef2⟩ :=
       arrive_hold_early_spec lwB lwE c seg.at seg.text bytes pos_u c.recv.next.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))
         hwf_rx (runsInv_mono_hi hinv_early (by omega)) (by omega) (by omega) hseg (Nat.le_refl _)
-        (by have := hwf_rx.1; have h64 : Usize.max ≤ 2 ^ 64 - 1 := by
+        (by have := hwf_rx.sized.1; have h64 : Usize.max ≤ 2 ^ 64 - 1 := by
               have h := usize_max_le_u64_max; simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h; exact h
             rw [U64.max_def]; simp only [U64.numBits, UScalarTy.numBits]; omega)
     have heq2 : c2 = c2' := TcpLayerArrive.ok_inj (hc2.symm.trans hc2')
@@ -130,9 +130,10 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
       have h2 := (ringByteAt_eq_of_ringBytes_getElem? lwB c.recv_buffer hwf_rx (k := k) hk).1
       have hget_eq := Option.some.inj (h1.trans (by rw [hrb2]; exact h2))
       unfold ringByteAt
-      have hpos1 : (lwB.view c2.recv_buffer.storage).length ≠ 0 := by have := hwf2.2.1; rw [hlen2] at this; omega
-      have hpos2 : (lwB.view c.recv_buffer.storage).length ≠ 0 := by have := hwf_rx.2.1; omega
-      simp only [hpos1, hpos2, ↓reduceIte, hget_eq]
+      have hpos1 : c2.recv_buffer.size.val ≠ 0 := by have := hwf2.sized.2.1; rw [hlen2] at this; omega
+      have hpos2 : c.recv_buffer.size.val ≠ 0 := by have := hwf_rx.sized.2.1; omega
+      simp only [hwf2.stored, hwf_rx.stored, hpos1, hpos2, ↓reduceIte] at hget_eq ⊢
+      rw [hget_eq]
     · intro q hq
       have hby := hbytes2 q hq
       rw [hc2_nxt, hlen2]; exact hby
@@ -179,12 +180,12 @@ private theorem take_text_nofin_bytes_spec {B E : Type}
       change win.val = c.recv.edge.val - c.recv.next.val at hwinv
       obtain ⟨off, hoff, hoffv, -⟩ := ok_of_spec (UScalar.sub_spec (x := seg.text) (y := skip) (by omega))
       obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists (UScalar.cast .U64 off) win
-      obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM lwB c hwf_rx
+      obtain ⟨rm, hrm, hrmv⟩ := conn_room_spec eR eM c hwf_rx.sized
       obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i2 rm
       have hoff64 : (UScalar.cast .U64 off).val = off.val := cast_usize_u64 off
       have hi4_eq : i4.val = hi_acc - c.recv.next.val := by
         rw [hi4v, hi2v, hoff64, hoffv, hwinv, hrmv]; dsimp only [hi_acc]; omega
-      have hi4_us : i4.val ≤ Usize.max := by have := hwf_rx.1; omega
+      have hi4_us : i4.val ≤ Usize.max := by have := hwf_rx.sized.1; omega
       set cnt := UScalar.cast .Usize i4
       have hcntv : cnt.val = hi_acc - c.recv.next.val := by rw [cast_u64_usize i4 hi4_us, hi4_eq]
       have hnb : Usize.numBits = UScalarTy.Usize.numBits := by simp [Usize.numBits, UScalarTy.numBits]
@@ -295,7 +296,7 @@ theorem arrive_text_open_bytes_marker {B E : Type}
     (hwf_rx : RingWf lwB c.recv_buffer)
     (hinv_early : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
     (hedge_lt : c.recv.edge.val < seq.LIMIT.val)
     (hnot_at_next : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
@@ -578,7 +579,7 @@ theorem arrive_text_nofin_open_bytes_with_fin_frame {B E : Type}
     (hwf_rx : RingWf lwB c.recv_buffer)
     (hinv_early : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
     (hedge_lt : c.recv.edge.val < seq.LIMIT.val)
     (hnot_at_next : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
@@ -605,7 +606,7 @@ theorem arrive_text_nofin_open_bytes_spec {B E : Type}
     (hwf_rx : RingWf lwB c.recv_buffer)
     (hinv_early : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
     (hedge_lt : c.recv.edge.val < seq.LIMIT.val)
     (hnot_at_next : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)

@@ -44,7 +44,7 @@ user-timeout and R2 closes:
 * `bumped_le`: the row clock `Conn::tick` moves to is at most the host clock;
 * `coldRx_close_row`: the `COLD_RX` conditions of the closed row are covered by those of
   the row before (so the cold mask, with only the deferral bit cleared, stays sound);
-* `ringWf_cleared`, `runsInv_cleared`: the cleared buffers and run tables are
+* `runsInv_cleared`: the cleared run tables are
   well formed.
 -/
 
@@ -234,7 +234,7 @@ theorem OrphanDeadlineMatches.after_fin_ack
     (times : EntryTimesOk (entries inc.log)) (clock : x.t = input.now.val)
     (bounded : final.rtt.rto.val ≤ 60000) :
     OrphanDeadlineMatches final inc := by
-  obtain ⟨j, releaseTime, release, setting⟩ := recorded
+  obtain ⟨j, releaseTime, release, setting, -⟩ := recorded
   have earlier := (List.getElem?_eq_some_iff.1 release).1
   have releaseClock : releaseTime ≤ x.t := by
     exact times j tr.length earlier (.user releaseTime .release) (.received x more)
@@ -394,13 +394,6 @@ theorem coldRx_close_row {Bf Rn : Type} {row row1 : conn.Conn Bf Rn}
   have : 0 < row1.sacked.len.val → 0 < row.sacked.len.val := fun h0 => by omega
   tauto
 
-/-- A ring emptied in place is well formed. -/
-theorem ringWf_cleared {B : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    {lw : PoolProofs.Lawful bR bM} {r : ring.Ring B} (hwf : RingWf lw r) :
-    RingWf lw { r with start := 0#usize, len := 0#usize } :=
-  (TcpLayerTopTimersTickRow.ring_clear_spec bR bM lw r hwf).2
-
 /-- A run table emptied in place meets `RunsInv` for any bounds. -/
 theorem runsInv_cleared {E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -445,7 +438,7 @@ theorem slotInv_after_discard {cs cs' : Nat → List (Inc Msg)} {l l' : List (Ca
         (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]))))
     (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
     (by rw [rowEq]; exact hold.slot_wf.recv_ring)
-    (by rw [rowEq]; exact ringWf_cleared hold.slot_wf.send_ring)
+    (by rw [rowEq]; exact hold.slot_wf.send_ring.cleared)
     (by rw [rowEq]; exact runsInv_cleared _ _ _ _)
     (by rw [rowEq]; exact runsInv_cleared _ _ _ _)
     (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq]) (by rw [rowEq])
@@ -457,7 +450,8 @@ theorem slotInv_after_discard {cs cs' : Nat → List (Inc Msg)} {l l' : List (Ca
     (by rw [rowEq]) (by rw [rowEq]) (hflight := by rw [rowEq])
     (hfin_none := by rw [rowEq]) (hiss_kept := by rw [rowEq])
     (hinitial := by rw [rowEq]; exact hold.slot_wf.initial_none)
-    (hhandoff := by rw [rowEq]) (hempty := by rw [rowEq])
+    (hhandoff := by rw [rowEq]) (hempty := by rw [rowEq]) (recv_size := by rw [rowEq])
+    (send_size := by rw [rowEq]) (orphaned := by rw [rowEq]; exact id)
 
 end
 

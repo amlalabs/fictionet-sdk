@@ -1,4 +1,5 @@
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpNamed
+import StackProofs.Top.Glue.PollTcpRowGiven
 import StackProofs.Top.Glue.PollTcpTableGrown
 import StackProofs.Top.Glue.PollTcpTableRanAdd
 import TcpLayer.Top.Wake.IdleGrown
@@ -45,10 +46,12 @@ theorem _root_.StackEffect.TcpRowGiven.rest {larger fitted : sockets.tcp.TcpSock
     (given : TcpRowGiven tcp larger buffers found fitted) (laws : TcpStorageLaws Mem) (memory : TcpMemoryLaws tcp)
     (counted : ∃ n, (Mem).fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count larger.host.rows = ok n)
     (owes : ∀ i row, SlotSome Mem larger.host i row → row.reset ≠ .None → row.owes = true)
+    (shut : ∀ at_ row, sockets.tcp.TcpSockets.free tcp larger at_ = ok true → SlotSome Mem larger.host at_ row →
+      row.incarnation.state = .Closed)
     (rest : TcpHostRest Mem larger.host) : TcpHostRest Mem fitted.host := by
   cases given with
   | kept | full => exact rest
-  | @fitted at_ places _ _ _ _ _ fit =>
+  | @fitted at_ places _ _ _ free _ fit =>
     obtain ⟨_, rows', brought, same, -⟩ := memory.rowMemory larger.host.rows places
     have back i row : SlotSome Mem { larger.host with rows := rows' } i row → SlotSome Mem larger.host i row :=
       fun ⟨n, counted, inside, read⟩ => ⟨n, same.count.symm.trans counted, inside, (same.row i).symm.trans read⟩
@@ -62,7 +65,10 @@ theorem _root_.StackEffect.TcpRowGiven.rest {larger fitted : sockets.tcp.TcpSock
         (fun row slot _ => .inl <| by_contra fun some_ => by
           obtain ⟨_, counted, inside, read⟩ := id slot
           exact some_ ((rested.rows _ _ _ counted inside read).1.owes (owes _ _ (back _ _ slot) some_)).1) refit
-      exact rested.clears fun i row slot => (cleared i row slot).imp_right (·.2)
+      refine rested.clears fun i row slot => (cleared i row slot).imp_right ?_
+      rintro ⟨old, prior, rfl | ⟨rfl, rests, -⟩⟩
+      · exact prior
+      · cases (shut _ old free (back _ _ prior)).symm.trans rests.2
 
 /-- An empty entry has no tag, so a table that grew counts as before. -/
 theorem TcpEntriesCounted.grown {table larger : sockets.tcp.TcpSockets TM TE B G C O} {more : Bool}
@@ -128,11 +134,12 @@ theorem TcpTableLive.sound {table : p.TcpTable} (live : TcpTableLive p m table) 
   exact { TcpTop.host_sound related with }
 
 /-- `add_tcp` keeps the TCP table ready, whether it answers a handle or refuses. -/
-theorem TcpTableLive.ready_add_tcp (live : TcpTableLive p m ss.tcp) (sized : TcpTableSized p.tcp ss.tcp)
+theorem TcpTableLive.ready_add_tcp (live : TcpTableLive p m ss.tcp) (numbered : TcpRowsNumbered p.tcp ss.tcp)
     (ready : TcpTableReady p.tcp ss.tcp) {answer}
     {buffers} (run : sockets.SocketSet.add_tcp p.tcp p.udp ss buffers = ok (answer, after)) : TcpTableReady p.tcp after.tcp := by
   have laws := p.storage.tcpLayer
   have memory := p.storage.tcpMemory
+  have sized := numbered.seated.sized
   refine ⟨ready.entries.add_tcp laws memory p.storage.tcpEntries sized run, fun none quiet => ?_⟩
   cases answer with
   | Ok h =>
@@ -153,7 +160,10 @@ theorem TcpTableLive.ready_add_tcp (live : TcpTableLive p m ss.tcp) (sized : Tcp
     have later := live.grown grown
     obtain ⟨_, _, related⟩ := id later
     refine (tcp_wake_max_iff _ laws.rows (live.add_tcp run).sound).2 ?_
-    refine given.rest laws memory later.sound.counted (fun i row slot => TcpTop.TcpRel.owes_reset related slot) ?_
+    refine given.rest laws memory later.sound.counted (fun i row slot => TcpTop.TcpRel.owes_reset related slot)
+      (fun at_ row free slot => ?_) ?_
+    · obtain ⟨_, held, unopened⟩ := free_row_unopened later (numbered.grown laws p.storage.tcpEntries grown) free
+      exact TcpLayerTopJoin.SlotSome.unique held slot ▸ unopened.closed
     rw [grown.host]
     exact rested.clears fun i row slot =>
       (grown.row laws live.sound.counted (grown.host ▸ slot)).symm.imp_left (·.clear laws)

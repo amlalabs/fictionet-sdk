@@ -867,7 +867,7 @@ theorem syn_sent_syns_after_emit {Bf Rn : Type}
         (!s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row' ∧
         s.isEcnSetup = (match row'.ecn.enabled with | .On => true | .Off => false) ∧
         s.isNonEcnSetup = (match row'.ecn.enabled with | .Off => true | .On => false) ∧
-        s.header.window.toNat = min (lwB.view row'.recv_buffer.storage).length 65535 ∧
+        s.header.window.toNat = min row'.recv_buffer.size.val 65535 ∧
         s.hasSackPermitted = true := by
   intro inc2 hss'
   have hss0 : row.state = .SynSent := by

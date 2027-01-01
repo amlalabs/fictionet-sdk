@@ -38,10 +38,10 @@ theorem arrive_hold_early_bytes_spec_ring_reads {B E : Type}
     (cnt : U64) (s : Slice U8) (r1 : assemble.Runs E)
     (lowNext : c.recv.next.val ≤ lo)
     (windowRoom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (sliceLen : s.length = cnt.val)
     (sliceRead : ∀ j, j < cnt.val → s.val.getD j 0#u8 = bytes.val.getD (at_.val + j) 0#u8)
-    (written : ∀ k, k < (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val →
+    (written : ∀ k, k < c.recv_buffer.size.val - c.recv_buffer.len.val →
       let p := c.recv.next.val + k
       ringByteAt lwB c1.recv_buffer (c.recv_buffer.len.val + k) =
         if position.val ≤ p ∧ p < position.val + s.length ∧
@@ -62,7 +62,7 @@ theorem arrive_hold_early_bytes_spec_ring_reads {B E : Type}
   intro p held
   obtain ⟨run0, member, atLeast, below⟩ := held
   have bounds := runs.within run0 member
-  have inRoom : p - c.recv.next.val < (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+  have inRoom : p - c.recv.next.val < c.recv_buffer.size.val - c.recv_buffer.len.val := by
     rw [high] at bounds
     omega
   have read := written (p - c.recv.next.val) inRoom
@@ -101,12 +101,12 @@ theorem arrive_hold_early_bytes_spec_finish {B E : Type}
     (hheldEnd : at_ + UScalar.cast .Usize cnt = ok stop)
     (hslice : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) bytes
       { start := at_, «end» := stop } = ok s)
-    (count : arrive_hold_early_bytes_spec_Count c (lwB.view c.recv_buffer.storage).length
+    (count : arrive_hold_early_bytes_spec_Count c c.recv_buffer.size.val
       at_ text bytes position offset cnt)
     (ahead : c.recv.next.val ≤ position.val)
     (lowNext : c.recv.next.val ≤ lo)
     (windowRoom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (ringWf : RingWf lwB c.recv_buffer)
     (runs : RunsInv lwE c.early lo hi) (high : hi = c.recv.edge.val)
     (sliceLen : s.length = cnt.val)
@@ -131,7 +131,7 @@ theorem arrive_hold_early_bytes_spec_finish {B E : Type}
       ringWf runs ahead
       (by
         change (position.val - c.recv.next.val) + s.length ≤
-          (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val
+          c.recv_buffer.size.val - c.recv_buffer.len.val
         rw [sliceLen, ← count.offset_val]
         exact count.room)
       (by rw [sliceLen]; exact count.end_u64)

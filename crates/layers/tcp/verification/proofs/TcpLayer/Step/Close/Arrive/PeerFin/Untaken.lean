@@ -130,7 +130,7 @@ abbrev EstAdvNoCutSlice {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
   c.state = .Established ∧ rxVerd c arv.segment = .accept ∧
-    TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
+    TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg ∧
     c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ ¬ eceCut c sg
 
 /-- **The ESTABLISHED accepted advancing ACK without SACK entry or cut**: the advancing producer
@@ -237,7 +237,7 @@ theorem peerFinUntakenStep_holds : (PeerFinUntakenStep cookieKey deviceMtu) := b
   have hft : HasFourTuple c.state := TcpLayerTopCloseArrivePeerFin.open_data_has_four_tuple hst
   -- no FIN kept, or a kept one and no text at RCV.NXT: `TailGeometry` (no retained FIN, or
   -- `KeptFinEmpty`, or `KeptFinOffNext`)
-  have geom : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg := by
+  have geom : TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg := by
     by_cases hk : TcpLayerArrive.KeptFin c
     · obtain ⟨hseg, -, -, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
       have hno : TcpLayerTopDataGeneralGoTakesText.NoTextAtNext c arv.segment :=
@@ -253,7 +253,7 @@ theorem peerFinUntakenStep_holds : (PeerFinUntakenStep cookieKey deviceMtu) := b
     · exact Or.inl hk
   -- the verdict: accepted or the zero-window allowance
   have hverdCase : (rxVerd c arv.segment = .accept ∧
-        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+        TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg) ∨
       rxVerd c arv.segment = .outsideWindow := by
     cases hv : rxVerd c arv.segment with
     | accept => exact Or.inl ⟨rfl, geom⟩

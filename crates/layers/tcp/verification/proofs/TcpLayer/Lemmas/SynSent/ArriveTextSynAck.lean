@@ -333,11 +333,7 @@ theorem arrive_text_syn_ack {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           obtain ⟨_, _, _, _, countVal⟩ := fit.count_val
           have offeredVal := fit.offered_val
           obtain ⟨-, -, size⟩ := TcpEffect.textFrom_inv slice
-          obtain ⟨st, -, hnv⟩ := TcpLayerArrive.ring_write_count iR iM s1.recv_buffer r data taken hwr
-          have hnle : taken.val ≤ sg.text.val := by
-            rw [hnv]; split
-            · omega
-            · exact le_trans (Nat.min_le_left _ _) (by omega)
+          have hnle : taken.val ≤ sg.text.val := (TcpLayerArrive.ring_write_le iR iM hwr).trans (by omega)
           have nextLe : next.val ≤ c.incarnation.recv.next.val + sg.text.val := by
             rw [nextVal, ps1.2.2.2.1]; omega
           obtain ⟨t1, t2, t3, t4, t5⟩ :=

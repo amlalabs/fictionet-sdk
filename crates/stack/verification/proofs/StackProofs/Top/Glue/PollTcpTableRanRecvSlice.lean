@@ -45,7 +45,8 @@ noncomputable def tcpReadIntoCalls (laws : TcpLayerTopInv.TcpStorageLaws tcp.fic
 /-- `read_into` makes the host calls `tcpReadIntoCalls` names. -/
 theorem tcp_read_into_calls {at_ : Usize} {answer : core.result.Result Usize sockets.tcp.RecvError}
     (ready : ∀ row, layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-        ts.host.rows at_ = ok (some row) → RingWf (bufLaw laws) row.recv_buffer)
+        ts.host.rows at_ = ok (some row) → row.orphaned = false →
+          RingWf (bufLaw laws) row.recv_buffer)
     (run : sockets.tcp_data.TcpSockets.read_into tcp ts at_ out = ok (answer, ts', written)) :
     ∃ calls, tcpReadIntoCalls tcp laws ts at_ out = ok calls ∧
       TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
@@ -76,7 +77,8 @@ theorem tcp_read_into_calls {at_ : Usize} {answer : core.result.Result Usize soc
 theorem tcp_read_into_ran {at_ : Usize} {answer : core.result.Result Usize sockets.tcp.RecvError}
     (ready : ∀ row, layer.Rows.row
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-        ts.host.rows at_ = ok (some row) → RingWf (bufLaw laws) row.recv_buffer)
+        ts.host.rows at_ = ok (some row) → row.orphaned = false →
+          RingWf (bufLaw laws) row.recv_buffer)
     (run : sockets.tcp_data.TcpSockets.read_into tcp ts at_ out = ok (answer, ts', written)) :
     TcpTableRan tcp laws mtu opens ts ts' := by
   obtain ⟨_, _, named⟩ := tcp_read_into_calls (laws := laws) (mtu := mtu) ready run
@@ -98,7 +100,8 @@ noncomputable def tcpRecvSliceCalls (laws : TcpLayerTopInv.TcpStorageLaws tcp.fi
 /-- `recv_slice` makes the host calls `tcpRecvSliceCalls` names. -/
 theorem public_tcp_recv_slice_calls {h : sockets.TcpHandle} {answer : core.result.Result Usize sockets.tcp.RecvError}
     (ready : ∀ at_ row, layer.Rows.row tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-        ts.host.rows at_ = ok (some row) → RingWf (bufLaw laws) row.recv_buffer)
+        ts.host.rows at_ = ok (some row) → row.orphaned = false →
+          RingWf (bufLaw laws) row.recv_buffer)
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp ts h out = ok (answer, ts', written)) :
     ∃ calls, tcpRecvSliceCalls tcp laws ts h out = ok calls ∧
       TcpTableRanCalls tcp laws mtu opens ts calls ts' := by
@@ -128,7 +131,8 @@ theorem public_tcp_recv_slice_calls {h : sockets.TcpHandle} {answer : core.resul
 theorem public_tcp_recv_slice_ran {h : sockets.TcpHandle} {answer : core.result.Result Usize sockets.tcp.RecvError}
     (ready : ∀ at_ row, layer.Rows.row
       tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-        ts.host.rows at_ = ok (some row) → RingWf (bufLaw laws) row.recv_buffer)
+        ts.host.rows at_ = ok (some row) → row.orphaned = false →
+          RingWf (bufLaw laws) row.recv_buffer)
     (run : sockets.tcp_data.TcpSockets.recv_slice tcp ts h out = ok (answer, ts', written)) :
     TcpTableRan tcp laws mtu opens ts ts' := by
   obtain ⟨_, _, named⟩ := public_tcp_recv_slice_calls (laws := laws) (mtu := mtu) ready run

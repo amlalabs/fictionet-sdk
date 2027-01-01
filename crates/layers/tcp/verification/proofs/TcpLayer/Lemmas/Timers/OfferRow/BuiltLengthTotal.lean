@@ -100,15 +100,15 @@ private theorem full_header_len_total (lwE : PoolProofs.Lawful eR eM)
   exact ⟨oh, (TcpEffect.full_header_len_effect bR bM eR eM row plan win text oh).mpr (.mk houtg hoh)⟩
 
 /-- `output.Conn.build` never errors on any well-formed live row and plan. -/
-theorem build_total (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+theorem build_total (lwE : PoolProofs.Lawful eR eM)
     (row : conn.Conn B E) (plan : output.Plan)
-    (hRing : RingWf lwB row.recv_buffer)
+    (hRing : RingSized row.recv_buffer)
     (hEarly : row.early.len.val ≤ (lwE.view row.early.rows).length)
     (hShift : row.incarnation.agreed.receive_shift.val ≤ 14)
     (hWnd : row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824)
     (hNxt : row.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ ob, output.Conn.build bR bM eR eM row plan = ok ob := by
-  obtain ⟨win, hwin⟩ := window_field_total bR bM eR eM lwB row plan.flags hRing hShift hWnd hNxt
+  obtain ⟨win, hwin⟩ := window_field_total bR bM eR eM row plan.flags hRing hShift hWnd hNxt
   rcases (TcpEffect.needs_full_header_cases row plan).symm with hnf | hnf
   · obtain ⟨oh, hoh⟩ :=
       full_header_len_total bR bM eR eM lwE row plan win (UScalar.cast .Usize plan.text) hEarly

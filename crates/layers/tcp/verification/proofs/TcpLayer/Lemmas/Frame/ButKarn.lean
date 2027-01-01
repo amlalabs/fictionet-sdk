@@ -132,7 +132,7 @@ theorem RowMatchesIncButKarn.syn_sent_syns (h : RowMatchesIncButKarn deviceMtu l
         (!s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row ∧
         s.isEcnSetup = (match row.ecn.enabled with | .On => true | .Off => false) ∧
         s.isNonEcnSetup = (match row.ecn.enabled with | .Off => true | .On => false) ∧
-        s.header.window.toNat = min (lwB.view row.recv_buffer.storage).length 65535 ∧
+        s.header.window.toNat = min row.recv_buffer.size.val 65535 ∧
         s.hasSackPermitted = true :=
   h .syn_sent_syns (by decide)
 
@@ -537,7 +537,7 @@ theorem RowMatchesIncButKarn.ack_allowance_sync (h : RowMatchesIncButKarn device
       (row.ack_owed = true →
         0 < (ackAllowance inc.agreed inc.proto).1 ∨
         (owedReplies inc.agreed inc.proto).any Reply.isAck = true ∨
-        OfferOpens lwB row) :=
+        OfferOpens row) :=
   h .ack_allowance_sync (by decide)
 
 theorem RowMatchesIncButKarn.ack_owed_read (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
@@ -660,10 +660,10 @@ theorem RowMatchesIncButKarn.recv_buf_bytes (h : RowMatchesIncButKarn deviceMtu 
         row.recv.irs.val + 1 + rcvdData inc.agreed inc.proto ∧
       (row.recv_cold.urgent_signaled = true → row.recv.fin = false →
         row.recv_cold.consumed.val = row.recv.irs.val + 1 + delivered) ∧
-      ∀ k, k < row.recv_buffer.len.val →
+      (¬ LetGo row → ∀ k, k < row.recv_buffer.len.val →
         let b := ringByteAt lwB row.recv_buffer k
         (peerOctets inc.agreed inc.proto)[delivered + k]? = some (some b) ∧
-        (delivered + k, b) ∈ acceptedBytes inc.agreed inc.proto :=
+        (delivered + k, b) ∈ acceptedBytes inc.agreed inc.proto) :=
   h .recv_buf_bytes (by decide)
 
 theorem RowMatchesIncButKarn.recv_early_bytes (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :

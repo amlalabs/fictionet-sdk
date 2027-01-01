@@ -210,7 +210,7 @@ structure ProcOut (mem : memory.Memory M Bf Rn Rw Ow)
     row'.reports.pending = row.reports.pending ∧ rowPendingReports row' = rowPendingReports row
   reports_some : ∀ n, urg = some n → UrgentSet row.reports row'.reports n
   advice : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed
-  ok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
+  ok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s'
     (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc'
   /-- The log the step leaves: the arrival, then only its reaction and report
   entries (no other arrival, no timer or close entry). -/

@@ -45,8 +45,8 @@ theorem consume_nonempty_closed (law : PoolProofs.Lawful bR bM) {row : conn.Conn
     · obtain ⟨buffer, run, stored, ring, len, _⟩ := TcpLayerTopDataRing.ring_consume_spec law row.recv_buffer count wf
       exact ⟨buffer, run, ring, len, stored⟩
   have small : buffer.len.val ≤ Usize.max / 2 := by
-    have := wf.1
-    have := wf.2.1
+    have := wf.sized.1
+    have := wf.sized.2.1
     omega
   obtain ⟨next, cold, shape, _⟩ := TcpLayerTopDataUser.user_consume_cold_spec bR bM eR eM { row with recv_buffer := buffer } small
   unfold user.Conn.consume_nonempty

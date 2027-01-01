@@ -66,8 +66,8 @@ theorem seated_final_records
       mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent eff) sg
       bytes sack sackLen ce = ok (reply, c'))
     {ym : RecvMore} {es : List (Entry Msg)} (hes : ∀ e ∈ es, ReactEntry e)
-    {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {at' : Usize}
-    (hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places nm) key cookieKey deviceMtu s' l' at' c'
+    {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {at' : Usize} {sizes : RowPlaces}
+    (hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places nm) sizes key cookieKey deviceMtu s' l' at' c'
       (openInc inc p a r rm s sm y ym es))
     {l2 : List (CallsEv Msg)} {nm2 : Nat}
     (named : TcpLayerTopHandshakeSynRecvGoMatch.SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws)

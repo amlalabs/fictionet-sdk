@@ -53,8 +53,8 @@ def heapRuns : assemble.Runs (alloc.vec.Vec assemble.Run) :=
 /-- `borrowRow` on vectors. -/
 def heapRow : HeapRow :=
   { borrowRow with
-    recv_buffer := { storage := { slice := buffer4096 }, start := 0#usize, len := 0#usize }
-    send_buffer := { storage := { slice := buffer4096 }, start := 0#usize, len := 0#usize }
+    recv_buffer := { storage := { slice := buffer4096 }, size := 4096#usize, start := 0#usize, len := 0#usize }
+    send_buffer := { storage := { slice := buffer4096 }, size := 4096#usize, start := 0#usize, len := 0#usize }
     early := heapRuns
     sacked := heapRuns
     flight := TcpEffect.flightNew none }

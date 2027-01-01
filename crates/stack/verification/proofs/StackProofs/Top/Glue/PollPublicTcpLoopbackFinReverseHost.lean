@@ -37,7 +37,7 @@ structure LoopbackReverseFinReady (row : LoopbackTcpRow) (window : U16 := 8185#u
   planWarm : row.incarnation.cold_mask &&& TcpEffect.planNewColdMask = 0#u8
   shift : row.incarnation.agreed.receive_shift = 0#u8
   edge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + window.val
-  recvCap : row.recv_buffer.storage.val.length = 8192
+  recvCap : LoopbackRing row.recv_buffer
   recvLen : row.recv_buffer.len = unread
   mss : row.incarnation.agreed.send_mss = 1460#u64
   stamps : row.incarnation.agreed.stamps = .Off

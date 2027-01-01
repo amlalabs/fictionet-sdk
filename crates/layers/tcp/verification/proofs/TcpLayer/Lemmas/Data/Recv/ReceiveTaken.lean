@@ -89,6 +89,8 @@ theorem receive_taken
   have hicmp := hrel.kept.allowed.2.2.2.2.1
   have hpathOk := hrel.kept.allowed.2.2.2.2.2.2
   have hwf0 := hrows.slot_wf nm.row row hslot
+  have notGone : ¬ LetGo row := LetGo.not_of_held owned.2
+  have ringWf := hwf0.recv_wf notGone
   have hrec_id : slotRecordId nm.row row = tcpNameId nm := by
     unfold slotRecordId tcpNameId; rw [owned.1]
   obtain ⟨n, row', hans, hnv, hcons, hrow'_at⟩ := hready_br
@@ -101,13 +103,13 @@ theorem receive_taken
     user_consume_spec
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row0 n hwf0.recv_ring hwin_rx
+      (bufLaw laws) row0 n ringWf hwin_rx
       (fun state => (hsync_rx state).1)
       (fun state => (hsync_rx state).2)
   rw [hcons1] at hcons
   obtain rfl := TcpLayerArrive.ok_inj hcons
   obtain ⟨hcold', hstart_early, hurg0, hurg1, htsra', marker, hlast', hinv'⟩ :=
-    user_consume_urgent_and_cold _ _ (bufLaw laws) row0 row1 n hwf0.recv_ring hcons1
+    user_consume_urgent_and_cold _ _ (bufLaw laws) row0 row1 n ringWf hcons1
       (hrows.cold_mask_sound nm.row row hslot)
   have hn_le_buf : n.val ≤ row.recv_buffer.len.val := by
     rw [hnv]; exact Nat.min_le_right _ _
@@ -125,15 +127,16 @@ theorem receive_taken
   have hd_len : d.length = n.val := by
     dsimp only [d]; rw [tcpOcts_length, hout_take, List.length_take]
     have hrbl : (ringBytes (bufLaw laws) row.recv_buffer).length = row.recv_buffer.len.val := by
-      by_cases hc : 0 < ((bufLaw laws).view row.recv_buffer.storage).length
-      · exact ringSlice_length _ _ _ hc
-      · have h0 := (hwf0.recv_ring.2.2.2 (by omega)).2
-        show (ringSlice _ _ row.recv_buffer.len.val).length = _
-        rw [h0, ringSlice_zero, List.length_nil]
+      exact ringBytes_length (bufLaw laws) row.recv_buffer ringWf
     rw [hrbl]
     exact Nat.min_eq_left hn_le_buf
   -- Field projections from `hrow'_eq`
   have hr_state : row1.state = row.state := by rw [hrow'_eq]
+  have sizes : TcpLayerTopStart.placesOf laws row1 = TcpLayerTopStart.placesOf laws row := by
+    simp only [TcpLayerTopStart.placesOf, hst_rbuf']
+    rw [hrow'_eq]
+  have size : row1.recv_buffer.size = row.recv_buffer.size :=
+    UScalar.eq_of_val_eq (hwf_rbuf'.size_kept ringWf hst_rbuf')
   have hr_gen : row1.generation = row.generation := by rw [hrow'_eq]
   have hr_ends : row1.ends = row.ends := by rw [hrow'_eq]
   have hr_bound : row1.bound = row.bound := by rw [hrow'_eq]
@@ -188,18 +191,17 @@ theorem receive_taken
           cases hst : row.state <;>
             first | exact absurd hst hcl | exact absurd (Or.inl hst) hpre | exact absurd (Or.inr hst) hpre | exact trivial
         have hne_ss : row.state ≠ .SynSent := fun h => hpre (Or.inr h)
-        obtain ⟨hrcvd_eq, _, _, hbytes⟩ := hmatch0.recv_buf_bytes hft hne_ss
+        obtain ⟨hrcvd_eq, _, _, octets⟩ := hmatch0.recv_buf_bytes hft hne_ss
+        have hbytes := octets notGone
         refine ⟨by show (receivedStream (entries last.log)).length + d.length ≤ rcvdData last.agreed last.proto; omega, fun i hi => ?_⟩
         have hi_n : i < n.val := by omega
         have hi_buf : i < row.recv_buffer.len.val := by omega
         have hdi : d.getD i 0 = ringByteAt (bufLaw laws) row.recv_buffer i := by
           dsimp only [d]
           rw [hout_take]
-          have hcap_pos : 0 < ((bufLaw laws).view row.recv_buffer.storage).length := by
-            have := hwf0.recv_ring.2.1; omega
           have hrb_len : (ringBytes (bufLaw laws) row.recv_buffer).length = row.recv_buffer.len.val :=
-            ringSlice_length _ _ _ hcap_pos
-          have h1 := (ringByteAt_eq_of_ringBytes_getElem? (bufLaw laws) row.recv_buffer hwf0.recv_ring hi_buf).2
+            ringBytes_length (bufLaw laws) row.recv_buffer ringWf
+          have h1 := (ringByteAt_eq_of_ringBytes_getElem? (bufLaw laws) row.recv_buffer ringWf hi_buf).2
           rw [← h1, tcpOcts_getD _ _ (by rw [List.length_take, hrb_len]; omega),
               tcpOcts_getD _ _ (by rw [hrb_len]; exact hi_buf),
               List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
@@ -282,7 +284,7 @@ theorem receive_taken
           show TcpLayerUser.connSynTimestampOffer row1 = TcpLayerUser.connSynTimestampOffer row from by
             rw [hrow'_eq]; rfl,
           show row1.ecn = row.ecn from by rw [hrow'_eq],
-          show row1.recv_buffer.storage = row.recv_buffer.storage from hst_rbuf']
+          size]
         exact hmatch0.syn_sent_syns (hr_state ▸ hs)
     case syn_recv_listen_carried =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row1 last' .syn_recv_listen_carried
@@ -354,7 +356,7 @@ theorem receive_taken
         obtain ⟨count, forced, credit⟩ := hmatch0.ack_allowance_sync (hr_state ▸ hft) (hr_state ▸ hne)
         have unack : row1.recv.unacknowledged = row.recv.unacknowledged := by rw [hrow'_eq]
         dsimp only [OfferOpens] at credit ⊢
-        rw [hproto_eq, unack, hr_redge, hr_rnext, hr_agreed, hst_rbuf']
+        rw [hproto_eq, unack, hr_redge, hr_rnext, hr_agreed, size]
         refine ⟨count, forced, ?_⟩
         intro ack
         by_cases oldAck : row.ack_owed = true
@@ -362,8 +364,8 @@ theorem receive_taken
           · exact Or.inl allowance
           · exact Or.inr (Or.inl owed)
           · right; right
-            have room : ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val ≤
-                ((bufLaw laws).view row.recv_buffer.storage).length - row1.recv_buffer.len.val := by
+            have room : row.recv_buffer.size.val - row.recv_buffer.len.val ≤
+                row.recv_buffer.size.val - row1.recv_buffer.len.val := by
               rw [hlen_rbuf'']
               omega
             exact wndOf_scaled_mono room window
@@ -402,29 +404,26 @@ theorem receive_taken
       exact fun hft hne => by
         have hft0 : HasFourTuple row.state := hr_state ▸ hft
         have hne0 : row.state ≠ .SynSent := hr_state ▸ hne
-        obtain ⟨hrcvd, hnext_eq, hurg_prev, hbytes⟩ := hmatch0.recv_buf_bytes hft0 hne0
+        obtain ⟨hrcvd, hnext_eq, hurg_prev, octets⟩ := hmatch0.recv_buf_bytes hft0 hne0
+        have hbytes := octets notGone
         rw [hent_eq, hproto_eq, show last'.agreed = last.agreed from rfl,
             receivedStream_snoc_receive, List.length_append, hd_len,
             hr_rnext, hr_rfin, hr_rirs, hlen_rbuf'']
-        refine ⟨by omega, hnext_eq, fun hus hrf => ?_, fun k hk => ?_⟩
+        refine ⟨by omega, hnext_eq, fun hus hrf => ?_, fun _ k hk => ?_⟩
         · have hus0 : row.recv_cold.urgent_signaled = true := by
             cases h0 : row.recv_cold.urgent_signaled
             · exact absurd (hurg0 h0) (by rw [hus]; simp)
             · rfl
           exact consumed_after hus0 hrf hft0 hne0
         · have hk0 : n.val + k < row.recv_buffer.len.val := by omega
-          have hpos0 : 0 < ((bufLaw laws).view row.recv_buffer.storage).length := by
-            have := hwf0.recv_ring.2.1; omega
-          have hpos1 : 0 < ((bufLaw laws).view row1.recv_buffer.storage).length := by
-            rw [hst_rbuf']; exact hpos0
           have h1 := (ringByteAt_eq_of_ringBytes_getElem? (bufLaw laws) row1.recv_buffer hwf_rbuf'
             (by rw [hlen_rbuf'']; exact hk)).2
-          have h2 := (ringByteAt_eq_of_ringBytes_getElem? (bufLaw laws) row.recv_buffer hwf0.recv_ring hk0).2
+          have h2 := (ringByteAt_eq_of_ringBytes_getElem? (bufLaw laws) row.recv_buffer ringWf hk0).2
           have hrb_eq : ringByteAt (bufLaw laws) row1.recv_buffer k =
               ringByteAt (bufLaw laws) row.recv_buffer (n.val + k) := by
             rw [← h1, ← h2,
-                tcpOcts_getD _ _ (by rw [ringBytes, ringSlice_length _ _ _ hpos1, hlen_rbuf'']; exact hk),
-                tcpOcts_getD _ _ (by rw [ringBytes, ringSlice_length _ _ _ hpos0]; exact hk0),
+                tcpOcts_getD _ _ (by rw [ringBytes_length _ _ hwf_rbuf', hlen_rbuf'']; exact hk),
+                tcpOcts_getD _ _ (by rw [ringBytes_length _ _ ringWf]; exact hk0),
                 List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
                 hrb_drop', hmin_n, List.getElem?_drop]
           rw [hrb_eq, Nat.add_assoc]
@@ -445,11 +444,11 @@ theorem receive_taken
           simp [TcpLayerSackInv.boardOf] at hr_mem
         have hrun_wf := hwf0.early_runs
         have hr_bounds := hrun_wf.within r_run hr_mem
-        have hcap_pos : 0 < ((bufLaw laws).view row.recv_buffer.storage).length := by omega
+        have hcap_pos : 0 < row.recv_buffer.size.val := by omega
         have hstart_eq := hstart_early hne_early hcap_pos
         rw [hmin_n] at hstart_eq
         have hbyte_eq := ringByteAt_consume_early (bufLaw laws) row.recv_buffer row1.recv_buffer
-          n.val (p - row.recv.next.val) hcap_pos hn_le_buf hst_rbuf' hstart_eq hlen_rbuf''
+          n.val (p - row.recv.next.val) (ringWf.stored ▸ hcap_pos) hn_le_buf hst_rbuf' (ringWf.stored ▸ hstart_eq) hlen_rbuf''
         dsimp only
         rw [hbyte_eq]
         exact hmatch0.recv_early_bytes hft0 hne0 r_run hr_mem p hp_lo hp_hi
@@ -483,7 +482,7 @@ theorem receive_taken
       (hr_taken := by rw [hrow'_eq]) (hr_edge := by rw [hrow'_eq]) (hr_owner := by rw [hrow'_eq]) (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
       (hr_ka_owed := by rw [hrow'_eq]) (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq])
       (hr_next_rtt := by rw [hrow'_eq])
-      (hr_lh := by rw [hrow'_eq])
+      (hr_lh := by rw [hrow'_eq]) (hr_places := sizes)
       (hr_first := by rw [hrow'_eq]) (hr_ack_syn := fun syn => hack_syn syn)
       hrel.clock_inv hrel.host_queue hicmp hpathOk hreads hrows hnb hdue
       now now1 nm row row1 init last ent hent_du hnow1_val rfl hslot owned.1 hcl hsplit_c hmatch0
@@ -507,8 +506,8 @@ theorem receive_taken
       (by rw [hr_sbuf])
       (fun x => Or.inl (by rw [hr_sbuf] at x; exact x))
       hcold'
-      (by rw [hst_rbuf']; exact hrows.rx_shift_eq nm.row row hslot)
-      (by rw [hst_rbuf'])
+      (by rw [size]; exact hrows.rx_shift_eq nm.row row hslot)
+      (by rw [size])
       (by
         refine ⟨fun hcl' => absurd (hr_state ▸ hcl') hcl, fun hlis => ?_, fun hss => ?_⟩
         · have hps := (hrows.pre_sync_clean nm.row row hslot).2.1 (hr_state ▸ hlis)
@@ -527,18 +526,17 @@ theorem receive_taken
         rw [hr_send, hr_sbuf, show textStart row1 = textStart row from by unfold textStart; rw [hr_send]]
         exact hrows.send_max_le_buf nm.row row hslot (hr_state ▸ hft))
       htr_ok hmatch' (by
-        refine ⟨hwf_rbuf', by rw [hr_sbuf]; exact hwf0.send_ring,
-          by rw [hst_rbuf']; exact hwf0.recv_storage,
+        refine ⟨hwf_rbuf'.sized, by rw [hr_sbuf]; exact hwf0.send_ring,
+          by rw [size]; exact hwf0.recv_storage,
           by rw [hr_sbuf]; exact hwf0.send_storage,
-          by rw [hr_rearly]; exact hwf0.early_rows,
-          by rw [show row1.sacked = row.sacked from by rw [hrow'_eq]]; exact hwf0.sacked_rows,
+          hwf0.stored.kept sizes (absurd · notGone),
           by
             unfold TcpLayerSackInv.SackBoardInv
             rw [show row1.sacked = row.sacked from by rw [hrow'_eq], show row1.incarnation.send = row.incarnation.send from hr_send]
             exact hwf0.sack_board,
           by
-            rw [hr_rearly, hr_rnext, hr_redge, hst_rbuf',
-                show row0.recv_buffer.storage = row.recv_buffer.storage from rfl, hlen_rbuf'']
+            rw [hr_rearly, hr_rnext, hr_redge, size,
+                hlen_rbuf'']
             exact TcpLayerTopDataArriveText.runsInv_mono_hi hwf0.early_runs (by omega),
           by rw [show row1.ack_delay_ms = row.ack_delay_ms from by rw [hrow'_eq]]; exact hwf0.ack_delay_le,
           by rw [show row1.challenge = row.challenge from by rw [hrow'_eq],
@@ -615,10 +613,7 @@ theorem receive_taken
           by rw [show row1.congestion = row.congestion from by rw [hrow'_eq], show row1.cc = row.cc from by rw [hrow'_eq]]; exact congestion,
           by rw [hr_send, hr_sbuf, show textStart row1 = textStart row from by unfold textStart; rw [hr_send]]; exact finBounds,
           by
-            rw [hr_redge, hr_rnext, hst_rbuf', hlen_rbuf'']
-            change row.recv.edge.val - row.recv.next.val ≤
-              ((bufLaw laws).view row.recv_buffer.storage).length -
-                (row.recv_buffer.len.val - n.val)
+            rw [hr_redge, hr_rnext, size, hlen_rbuf'']
             omega,
           by rw [show row1.retrans = row.retrans from by rw [hrow'_eq]]; exact probeTime.imp_right (fun time => time.trans (by rw [hr_now]; exact hnow_mono)),
           by rw [hr_gen]; exact hgen_pos⟩)

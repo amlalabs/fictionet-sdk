@@ -1,5 +1,5 @@
 import FictionetLayerTcp
-import TcpLayer.Effect.Ring.Clear
+import TcpLayer.Effect.Ring.Reset
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -129,8 +129,8 @@ theorem open_active_records_fields {B E : Type}
       simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow] at hs1
       obtain ⟨start, urg, hseat, -, -⟩ := TcpLayerTopHandshakeConnSpecs.seat_iss_spec bR bM eR eM _ 0#u32
       rw [hseat, bind_ok] at hs1
-      simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, TcpEffect.flight_clear_eq, bind_ok,
-    TcpEffect.capacity_lawful lw] at hs1
+      simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_reset_eq bR bM (lw.as_ref _), TcpEffect.flight_clear_eq, bind_ok,
+    TcpEffect.capacity_eq] at hs1
       obtain ⟨sh, hsh, -, -⟩ := TcpLayerTopHandshakeConnSpecs.shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
       rw [hsh, bind_ok] at hs1
       have hrt_ex : ∃ rt, fictionet_core.rtt.Tcp.new c.next_rtt_config = ok rt := by

@@ -216,7 +216,7 @@ theorem peerFin_slot_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} 
     (hch_eq : c'.challenge = c2.challenge)
     (hsum_eq : c'.tx_base_sum = c2.tx_base_sum) (hlen_eq : c'.tx_max_len = c2.tx_max_len) :
     RingWf (bufLaw laws) c'.send_buffer ∧
-    ((bufLaw laws).view c'.send_buffer.storage).length = (config.places (slotRecordId at_ c)).send_bytes.val ∧
+    c'.send_buffer.size.val = (config.places (slotRecordId at_ c)).send_bytes.val ∧
     ((runsLaw laws).view c'.sacked.rows).length = (config.places (slotRecordId at_ c)).runs.val ∧
     c'.ack_delay_ms.val ≤ 200 ∧
     c'.challenge.count.val ≤ c'.settings.challenge_limit.val ∧

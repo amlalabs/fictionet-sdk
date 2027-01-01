@@ -187,72 +187,38 @@ theorem slotInv_after_idleRestart
                 hframe.reopen, hframe.retrans, hframe.ecn, hframe.agreed, hframe.settings,
                 hframe.recv_cold] using h)
       slot_wf := by
-        have w1 := hold.slot_wf.recv_ring
-        have w2 := hold.slot_wf.send_ring
-        have w3 := hold.slot_wf.recv_storage
-        have w4 := hold.slot_wf.send_storage
-        have w5 := hold.slot_wf.early_rows
-        have w6 := hold.slot_wf.sacked_rows
-        have w7 := hold.slot_wf.sack_board
-        have w8 := hold.slot_wf.early_runs
-        have w9 := hold.slot_wf.ack_delay_le
-        have w10 := hold.slot_wf.challenge_le
-        have w11 := hold.slot_wf.keep_alive_ms_ok
-        have w12 := hold.slot_wf.user_timeout_ms_ok
-        have w12a := hold.slot_wf.keep_alive_intvl_ms_ok
-        have w12b := hold.slot_wf.keep_alive_probes_ok
-        have w13 := hold.slot_wf.idle_off_iff
-        have w14 := hold.slot_wf.closed
-        have w15 := hold.slot_wf.listener
-        have w16 := hold.slot_wf.connected
-        refine ⟨by rw [hframe.recv_buffer]; exact w1,
-          by rw [hframe.send_buffer]; exact w2,
-          by rw [hframe.recv_buffer]; exact w3,
-          by rw [hframe.send_buffer]; exact w4,
-          by rw [hframe.early]; exact w5,
-          by rw [hframe.sacked]; exact w6,
-          ?_,
-          by rw [hframe.early, hframe.recv, hframe.recv_buffer]; exact w8,
-          by rw [hframe.ack_delay_ms]; exact w9,
-          by rw [hframe.challenge, hframe.settings]; exact w10,
-          by rw [hframe.keep_alive_ms]; exact w11,
-          by rw [hframe.user_timeout_ms]; exact w12,
-          by rw [hframe.settings]; exact w12a,
-          by rw [hframe.settings]; exact w12b,
-          by rw [hframe.idle, hframe.keep_alive_ms, hframe.user_timeout_ms]; exact w13,
-          fun hc => by rw [hframe.state] at hc; exact (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim,
-          fun hl => by rw [hframe.state] at hl; exact (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim,
-          fun hft => ?_, by rw [hframe.eq]; exact hold.slot_wf.flight,
-          by rw [hframe.eq]; exact hold.slot_wf.initial_none,
-          by rw [hframe.eq]; exact hold.slot_wf.unconnected_empty,
-          by rw [hframe.eq]; exact hold.slot_wf.deferred_first⟩
-        · simpa only [TcpLayerSackInv.SackBoardInv, hframe.sacked, hframe.send] using w7
-        · obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
+        refine hold.slot_wf.frame hframe.recv_buffer hframe.send_buffer hframe.early hframe.sacked hframe.recv hframe.send
+          hframe.ack_delay_ms hframe.settings hframe.challenge hframe.keep_alive_ms hframe.user_timeout_ms hframe.idle
+          (fun hc => by rw [hframe.state] at hc; exact (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four hc).elim)
+          (fun hl => by rw [hframe.state] at hl; exact (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft four hl).elim)
+          (fun hft => ?_) (by rw [hframe.eq]) (by rw [hframe.eq]) (by rw [hframe.eq]; exact id) (by rw [hframe.eq])
+          (by rw [hframe.eq]; exact id)
+        obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
             a17, a18, a19, a20, a21, a22, a23, a24, a25, _, a27, a28, a29,
-            _, _, _, gen⟩ := w16 (by rw [← hframe.state]; exact hft)
-          refine ⟨by rw [hframe.send]; exact a1, by rw [hframe.send]; exact a2,
-            by rw [hframe.send]; exact a3, by rw [hframe.send]; exact a4,
-            by rw [hframe.send]; exact a5,
-            slotSpan_of_eqs a6 hframe.send (by rw [hframe.eq]) (by rw [hframe.eq]),
-            by rw [hframe.send]; exact a7, by rw [hframe.send]; exact a8,
-            by rw [hframe.agreed]; exact a9, by rw [hframe.agreed]; exact a10,
-            by rw [hframe.recv]; exact a11, by rw [hframe.recv]; exact a12,
-            by rw [hframe.recv]; exact a13, by rw [hframe.recv]; exact a14,
-            by rw [hframe.recv, hframe.agreed]; exact a15, by rw [hframe.recv]; exact a16,
-            by rw [hframe.rtt_config]; exact a17, by rw [hframe.rtt]; exact a18,
-            by rw [hframe.rtt]; exact a19, by rw [hframe.rtt]; exact a20,
-            by rw [hframe.keep_alive_from, hframe.now]; exact a21,
-            by rw [hframe.retrans, hframe.now]; exact a22,
-            by rw [hframe.retry_since, hframe.now]; exact a23,
-            by rw [hframe.last_heard, hframe.now]; exact a24,
-            by simpa only [TxChecksumAndMtuOk, hframe.agreed, hframe.ends, hframe.send_cold,
-              hframe.tx_base_sum, hframe.tx_max_len] using a25,
-            hcong_wf,
-            by simpa only [textStart, hframe.send, hframe.send_buffer] using a27,
-            by rw [hframe.recv, hframe.recv_buffer]; exact a28,
-            by rw [hframe.retrans, hframe.now]; exact a29,
-            inc', by rw [hid_eq]; exact hgetLast, by rw [hid_eq]; exact hrm',
-            by rw [hframe.generation]; exact gen⟩
+            _, _, _, gen⟩ := hold.slot_wf.connected (by rw [← hframe.state]; exact hft)
+        refine ⟨by rw [hframe.send]; exact a1, by rw [hframe.send]; exact a2,
+          by rw [hframe.send]; exact a3, by rw [hframe.send]; exact a4,
+          by rw [hframe.send]; exact a5,
+          slotSpan_of_eqs a6 hframe.send (by rw [hframe.eq]) (by rw [hframe.eq]),
+          by rw [hframe.send]; exact a7, by rw [hframe.send]; exact a8,
+          by rw [hframe.agreed]; exact a9, by rw [hframe.agreed]; exact a10,
+          by rw [hframe.recv]; exact a11, by rw [hframe.recv]; exact a12,
+          by rw [hframe.recv]; exact a13, by rw [hframe.recv]; exact a14,
+          by rw [hframe.recv, hframe.agreed]; exact a15, by rw [hframe.recv]; exact a16,
+          by rw [hframe.rtt_config]; exact a17, by rw [hframe.rtt]; exact a18,
+          by rw [hframe.rtt]; exact a19, by rw [hframe.rtt]; exact a20,
+          by rw [hframe.keep_alive_from, hframe.now]; exact a21,
+          by rw [hframe.retrans, hframe.now]; exact a22,
+          by rw [hframe.retry_since, hframe.now]; exact a23,
+          by rw [hframe.last_heard, hframe.now]; exact a24,
+          by simpa only [TxChecksumAndMtuOk, hframe.agreed, hframe.ends, hframe.send_cold,
+            hframe.tx_base_sum, hframe.tx_max_len] using a25,
+          hcong_wf,
+          by simpa only [textStart, hframe.send, hframe.send_buffer] using a27,
+          by rw [hframe.recv, hframe.recv_buffer]; exact a28,
+          by rw [hframe.retrans, hframe.now]; exact a29,
+          inc', by rw [hid_eq]; exact hgetLast, by rw [hid_eq]; exact hrm',
+          by rw [hframe.generation]; exact gen⟩
       reopen_saved_sync := fun inc0 ha htw => by
         obtain ⟨rfl, ha_old⟩ := hback inc0 ha
         obtain ⟨hst, _⟩ := hold.reopen_saved_sync inc ha_old (by rw [← hframe.reopen]; exact htw)
@@ -535,7 +501,7 @@ theorem idleRestart_step
     TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
       (quiet := fun e he => by simp only [List.map_cons, List.map_nil, List.mem_singleton] at he; rw [he]; rfl)
       (callQuiet := fun e he => by simp only [List.map_cons, List.map_nil, List.mem_singleton] at he; rw [he]; rfl)
-      (stillReopen := fun _ => hframe.reopen)
+      (stillReopen := fun _ => hframe.reopen) (hplaces := by rw [hframe.eq]; rfl)
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
         intro _ member
         have same := List.mem_singleton.mp member

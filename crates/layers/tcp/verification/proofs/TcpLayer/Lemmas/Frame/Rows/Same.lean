@@ -148,7 +148,7 @@ theorem rowsInv_same_slots {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨h1, h2, h3⟩ :=
           hRows.closed_inc_ended nm (names_back nm hnm) inc hinc (fun h => hno (own nm inc h))
         exact ⟨h1, h2, ack nm hnm inc hinc h1 h3⟩
-      ungiven_places := hRows.ungiven_places.of_slots fun i r hs => ⟨r, slot i r hs, .inl rfl⟩
+      ungiven_places := hRows.ungiven_places.of_slots fun i r hs => ⟨r, slot i r hs, rfl⟩
       unique_tcb := fun i j r1 r2 hij hs1 hs2 =>
         hRows.unique_tcb i j r1 r2 hij (slot i r1 hs1) (slot j r2 hs2)
       reopen_saved_sync := fun i r inc ha => hRows.reopen_saved_sync i r inc (act i r inc ha) }

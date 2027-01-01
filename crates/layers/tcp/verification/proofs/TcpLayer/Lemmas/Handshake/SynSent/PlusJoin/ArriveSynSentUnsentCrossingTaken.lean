@@ -788,7 +788,7 @@ theorem arrive_synSent_unsent_crossing_taken
       rows := rowsFinal
       reports_owed := after.reports.pending || (row.reports.pending || base.reports_owed)
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
-  have rowClauses : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ rowSeat)) key cookieKey deviceMtu afterHost
+  have rowClauses : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ rowSeat)) (TcpLayerTopStart.placesOf laws rowSeat) key cookieKey deviceMtu afterHost
       ((l ++ prelude) ++ es) at_ after
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) :=
     crossing_procRowOk_unsent sb.rows sb.notBefore sb.slot listSeat matchedSeat sb.state_eq

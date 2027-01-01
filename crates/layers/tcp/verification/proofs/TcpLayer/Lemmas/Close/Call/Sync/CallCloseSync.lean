@@ -652,6 +652,7 @@ theorem close_sync_transition
       other := fun j hj => by
         rw [show s'.rows = t_rows from rfl, hset.2 j]; simp only [hj, ↓reduceIte]
       generation_eq := hgen1
+      places := by rw [hr1_eq']; rfl
       host_generation := rfl
       cs_nm := hcs_eq
       cs'_nm := hcs'_nm

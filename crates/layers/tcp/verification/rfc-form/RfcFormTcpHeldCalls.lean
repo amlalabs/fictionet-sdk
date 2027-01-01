@@ -183,6 +183,17 @@ theorem no_close_of_proj {Message : Type} {tr : List (Entry Message)}
     | _ => cases isClose
   | _ => cases isClose
 
+/-- A reopened connection carries no call but settings. -/
+theorem setting_of_reopenCarried {Message : Type} {l : List (Ev Message)} {y : Rx} {m : RecvMore} {t : Nat}
+    {c : UserCall} (member : Entry.user t c ∈ entries (reopenCarried l y m)) : c.isSetting = true := by
+  rw [reopenCarried, entries_append] at member
+  rcases List.mem_append.mp member with set | last
+  · by_contra other
+    have none_ {e : Ev Message} (is : e = .rebuilt (.user t c) ∨ e = .entry (.user t c)) : e ∉ settingsCarried l :=
+      fun h => other (by rcases is with rfl | rfl <;> exact (List.mem_filter.mp h).2)
+    exact none_ (.inr rfl) (user_entry_mem (none_ (.inl rfl)) set)
+  · rcases List.mem_singleton.mp last with h; cases h
+
 /-- What the calls of a log after the first are read from, past the front of
 its own events that has no protocol event and no SEND. -/
 theorem calls_past_front {Secret Message : Type}
@@ -221,14 +232,7 @@ theorem calls_past_front {Secret Message : Type}
       rw [hs] at carried
       obtain ⟨-, y, m', -, -, eq⟩ := carried
       rw [eq]
-      refine ⟨.inr ⟨y, reopenCarried_proj _ _ _⟩, fun t d u p member => ?_⟩
-      rw [reopenCarried, entries_append] at member
-      rcases List.mem_append.mp member with set | last
-      · have noRebuilt : Ev.rebuilt (.user t (.send d u p)) ∉ settingsCarried zs[k].toConn.log := fun h =>
-          absurd (List.mem_filter.mp h).2 (by simp [Ev.setting, Entry.setting, UserCall.isSetting])
-        exact absurd (List.mem_filter.mp (user_entry_mem noRebuilt set)).2
-          (by simp [Ev.setting, Entry.setting, UserCall.isSetting])
-      · rcases List.mem_singleton.mp last with h; cases h
+      exact ⟨.inr ⟨y, reopenCarried_proj _ _ _⟩, fun t d u p member => nomatch setting_of_reopenCarried member⟩
   have firstAll : proj (entries z.carried ++ entries front) = proj (entries z.carried) := by
     rw [proj_append, quiet, List.append_nil]
   obtain ⟨net, -, -, ok⟩ := reads.2.2.2.2.2.2.2.2 z (List.mem_of_getElem? atZ)
@@ -571,6 +575,75 @@ theorem last_logs {Secret Message : Type}
 def ReleasedOpen {Message : Type} (tr : List (Entry Message)) : Prop :=
   ∃ before t after, tr = before ++ .user t .release :: after ∧ proj before ≠ []
 
+theorem releasedIn_of_open {Message : Type} {log : List (Ev Message)} (released : ReleasedOpen (entries log)) :
+    releasedIn log = true := by
+  obtain ⟨_, t, _, split, -⟩ := released
+  exact List.any_eq_true.mpr ⟨.user t .release, by rw [split]; exact List.mem_append_right _ List.mem_cons_self, rfl⟩
+
+/-- A RELEASE after the first protocol event of the last log in one reading is in the last log of the other. -/
+theorem SamePlace.released {Secret Message : Type}
+    {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {tl : List (Tagged Message)} {xs ys : List (Inc Message)}
+    {s₁ s₂ : Inc Message → Nat → List (Option Bool)} {h₁ h₂ : Inc Message → Bool}
+    (left : RecReads cfgOf secret tolPpm cfg tl xs s₁ h₁)
+    (right : RecReads cfgOf secret tolPpm cfg tl ys s₂ h₂)
+    {c d : Inc Message} {K : Nat} {x y : Inc Message} (place : SamePlace xs ys c d K x y)
+    (released : ReleasedOpen (entries c.log)) : releasedIn d.log = true := by
+  obtain ⟨before, t, after, split, begun⟩ := released
+  suffices there : Entry.user t .release ∈ entries d.own by
+    refine List.any_eq_true.mpr ⟨.user t .release, ?_, rfl⟩
+    unfold Conn.log
+    rw [entries_append]
+    exact List.mem_append_right _ there
+  obtain ⟨_, ⟨-, how, carried⟩, -, -⟩ := follows_at none xs K x c left.2.1 place.at_x place.at_c
+  obtain ⟨_, ⟨-, howD, carriedD⟩, -, -⟩ := follows_at none ys K y d right.2.1 place.at_y place.at_d
+  -- The RELEASE comes after what the log carries, and after entries `m` that are no protocol events.
+  have past {m rest : List (Ev Message)} (own : c.own = m ++ rest) (quiet : proj (entries m) = [])
+      (none_ : c.start = .reopened → m = []) : Entry.user t .release ∈ entries rest := by
+    unfold Conn.log at split
+    rw [own, ← List.append_assoc, entries_append] at split
+    rcases List.append_eq_append_iff.mp split with ⟨_, -, is⟩ | ⟨rest', front, is⟩
+    · rw [is]; exact List.mem_append_right _ List.mem_cons_self
+    cases rest' with
+    | nil => rw [← List.nil_append (entries rest), ← is]; exact List.mem_cons_self
+    | cons e _ =>
+      obtain ⟨rfl, -⟩ := List.cons.inj is
+      cases starts : c.start with
+      | fresh => exact (place.not_fresh_c starts).elim
+      | resumed _ => rw [starts] at carried; exact carried.elim
+      | listen =>
+        have none_ := congrArg proj front
+        rw [entries_append, proj_append, proj_append, place.carried_c starts, quiet] at none_
+        exact (begun (List.append_eq_nil_iff.mp none_.symm).1).elim
+      | reopened =>
+        rw [starts] at carried
+        obtain ⟨_, _, _, -, -, is⟩ := carried
+        rw [none_ starts, List.append_nil, is] at front
+        have carries := front ▸ List.mem_append_right before (List.mem_cons_self (a := Entry.user t .release))
+        exact nomatch setting_of_reopenCarried carries
+  obtain ⟨m, quiet, ⟨more, own⟩ | ⟨-, own⟩⟩ := place.cut
+  · refine past own quiet fun starts => ?_
+    -- The log before a reopened one ends with the SYN, which is a protocol event.
+    have next : nextStart y.toConn = .reopened := place.next.trans (by
+      rcases how with h | ⟨-, h⟩
+      · exact h.symm.trans starts
+      · exact nomatch h.symm.trans starts)
+    have startsD : d.start = .reopened := howD.elim (·.trans next) fun h => nomatch h.1.symm.trans next
+    rw [startsD] at carriedD
+    obtain ⟨_, _, _, lastY, -, -⟩ := carriedD
+    have some_ : y.own ≠ [] := fun none_ => place.own_y (by unfold pevs; rw [none_]; rfl)
+    rw [Conn.log, List.getLast?_append_of_ne_nil _ some_] at lastY
+    rw [List.take_add_one, place.at_y, List.map_append, List.flatten_append] at more
+    by_contra left_
+    have same := congrArg List.getLast? more
+    simp only [Option.toList_some, List.map_cons, List.map_nil, List.flatten_cons, List.flatten_nil, List.append_nil,
+      List.getLast?_append_of_ne_nil _ some_, List.getLast?_append_of_ne_nil _ left_, lastY] at same
+    obtain ⟨_, _, rfl⟩ := List.append_of_mem (List.mem_of_getLast? same.symm)
+    rw [entries_append, proj_append] at quiet
+    exact nomatch (List.append_eq_nil_iff.mp quiet).2
+  · rw [own, entries_append]
+    exact List.mem_append_right _ (past (m := []) rfl rfl fun _ => rfl)
+
 /-- The last connection logs of a record in two readings, when both hold a
 TCB or are in LISTEN: the same protocol log up to `ProtoRel`, the same octets
 of SENDs, the same octets given to RECEIVEs, a CLOSE in both or in neither,
@@ -592,7 +665,7 @@ theorem calls_of_held {Secret Message : Type}
   obtain ⟨rel, logs | ⟨K, x, y, place⟩⟩ := last_logs left right cleanReopen cleanListen openFirst passiveFirst
     lastC lastD holdsC holdsD
   · rw [logs]
-    exact ⟨rel, rfl, rfl, rfl⟩
+    exact ⟨rel, rfl, rfl, rfl, releasedIn_of_open⟩
   · refine ⟨rel, ?_⟩
     have nothing : ∀ t d u p, Entry.user t (.send d u p) ∉ entries ([] : List (Ev Message)) :=
       fun _ _ _ _ h => by cases h
@@ -601,12 +674,12 @@ theorem calls_of_held {Secret Message : Type}
         place.carried_c own quiet (tail_no_send right place.at_y place.ended_y place.own_y more quiet)
       obtain ⟨z₁, z₂, z₃⟩ := calls_past_front right openFirst passiveFirst noPassiveIcmp place.at_d place.not_fresh_d
         place.carried_d (List.nil_append _).symm rfl nothing
-      exact ⟨c₁.trans z₁.symm, c₂.trans z₂.symm, c₃.trans z₃.symm⟩
+      exact ⟨c₁.trans z₁.symm, c₂.trans z₂.symm, c₃.trans z₃.symm, place.released left right⟩
     · obtain ⟨z₁, z₂, z₃⟩ := calls_past_front right openFirst passiveFirst noPassiveIcmp place.at_d place.not_fresh_d
         place.carried_d own quiet (tail_no_send left place.at_x place.ended_x place.own_x more quiet)
       obtain ⟨c₁, c₂, c₃⟩ := calls_past_front left openFirst passiveFirst noPassiveIcmp place.at_c place.not_fresh_c
         place.carried_c (List.nil_append _).symm rfl nothing
-      exact ⟨c₁.trans z₁.symm, c₂.trans z₂.symm, c₃.trans z₃.symm⟩
+      exact ⟨c₁.trans z₁.symm, c₂.trans z₂.symm, c₃.trans z₃.symm, place.released left right⟩
 
 /-- What the calls on a record that holds a TCB or awaits a connection are
 answered from is the same in every reading: the protocol log up to `ProtoRel`,

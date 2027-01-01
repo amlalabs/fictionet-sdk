@@ -95,7 +95,7 @@ theorem goStep_slice_recv_tail {mem : memory.Memory M Bf Rn Rw Ow}
         ok (arrive.Reply.None, c'))
     -- the slice
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TailGeometry (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : AcceptOrZeroWindow c arv.segment ce)
@@ -145,7 +145,7 @@ theorem goStep_slice_recv_tail {mem : memory.Memory M Bf Rn Rw Ow}
   have hedge := (hwf.connected hft).edge_lt_limit
   have hroom := (hwf.connected hft).window_storage
   obtain ⟨c5, c6, h6, hk, hwindow, hx, -, hcl, hncl⟩ :=
-    go_slice_recv_tail (config.receive_bytes (slotRecordId at_ c)) key net (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+    go_slice_recv_tail (config.receive_bytes (slotRecordId at_ c)) key net (bufLaw laws) (runsLaw laws) env hmatch0 (hwf.recv_wf (by rcases hest with h | h | h <;> exact LetGo.not_of_state h))
       hwf.early_runs hroom hle (by have := hedge; omega) hrecv hseg hdisc hce hce_back
       hrst hsyn hack hgo hrun (hRows.syn_una_iss_sync at_ c hslot hft).2 hest hkf1 hrfin hgeometry
       history hfin hverd hbytes hdata samp hsamp
@@ -182,7 +182,7 @@ theorem goStep_slice_recv_tail_untaken {mem : memory.Memory M Bf Rn Rw Ow}
         ok (arrive.Reply.None, c'))
     -- the slice
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TailGeometry (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : AcceptOrZeroWindow c arv.segment ce)
@@ -291,7 +291,7 @@ theorem goStep_slice_recv {mem : memory.Memory M Bf Rn Rw Ow}
   have hroom := (hwf.connected hft).window_storage
   have noFinKept6 : keptPeerFin c6 = none :=
     text_keeps_no_fin (bufLaw laws) (runsLaw laws) hmatch0 hk
-      (TcpLayerTopDataGeneralGoTakesText.TakesText.of_established hest) hwf.recv_ring
+      (TcpLayerTopDataGeneralGoTakesText.TakesText.of_established hest) hwf.recv_wf
       hwf.early_runs hroom hle (by have := hedge; omega) hseg hsyn hfin0 hrfin hbytes hnoKept h6
   rw [noFinKept6] at hx
   simp only [Option.toList, List.append_nil] at hx

@@ -83,10 +83,10 @@ theorem adv_cong_sync_slice_any {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hwf : RingWf (bufLaw laws) c.recv_buffer)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length -
+        (c.recv.next.val + (c.recv_buffer.size.val -
           c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg x.seg)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
@@ -98,7 +98,7 @@ theorem adv_cong_sync_slice_any {Secret : Type} {cfgOf : Secret → LocalConfig}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' x.seg) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c x.seg ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hiu : c.send.iss.val < c.send.una.val)

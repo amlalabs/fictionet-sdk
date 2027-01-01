@@ -37,22 +37,23 @@ theorem ringByteAt_of_ringBytes (lw : PoolProofs.Lawful bR bM) {r r' : ring.Ring
 are counted. -/
 theorem ring_write_steps (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (data : Slice U8) (wf : RingWf lw r) :
     ∃ count r', ring.Ring.write bR bM r data = ok (count, r') ∧
-      count.val = min data.length ((lw.view r.storage).length - r.len.val) ∧
+      count.val = min data.length (r.size.val - r.len.val) ∧
       r' = { r with storage := r'.storage, len := r'.len } ∧ r'.len.val = r.len.val + count.val ∧
       (lw.view r'.storage).length = (lw.view r.storage).length ∧
       ringBytes lw r' = ringBytes lw r ++ data.val.take count.val ∧
       ringBytes lw { r with storage := r'.storage } = ringBytes lw r := by
   obtain ⟨count, r', run, wf', size, taken, start, len, octets, -⟩ := ring_write_spec lw r data wf
-  refine ⟨count, r', run, taken, ?_, len, size, octets, ?_⟩
-  · obtain ⟨_, _, _⟩ := r'
+  have size' : (lw.view r'.storage).length = (lw.view r.storage).length := wf'.stored.trans (size.trans wf.stored.symm)
+  refine ⟨count, r', run, taken, ?_, len, size', octets, ?_⟩
+  · obtain ⟨_, _, _, _⟩ := r'
+    obtain rfl : _ = r.size := UScalar.eq_of_val_eq size
     dsimp only at start
     subst start
     rfl
-  · have size' : (lw.view r'.storage).val.length = (lw.view r.storage).val.length := size
-    have before : (ringBytes lw r).length = r.len.val := by
-      by_cases stored : 0 < (lw.view r.storage).length
-      · exact ringSlice_length _ _ _ stored
-      · have zero := (wf.2.2.2 (by omega)).2
+  · have before : (ringBytes lw r).length = r.len.val := by
+      by_cases stored : 0 < r.size.val
+      · exact ringSlice_length _ _ _ (by rw [← wf.stored] at stored; exact stored)
+      · have zero := (wf.sized.2.2.2 (by omega)).2
         show (ringSlice _ _ r.len.val).length = _
         rw [zero, ringSlice_zero, List.length_nil]
     have cut : ringBytes lw { r with storage := r'.storage } = (ringBytes lw r').take r.len.val := by

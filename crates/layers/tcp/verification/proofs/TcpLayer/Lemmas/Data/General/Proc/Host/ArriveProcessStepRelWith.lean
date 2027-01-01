@@ -154,7 +154,7 @@ theorem arrive_process_step_rel_with
     (closing : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → TwLive s.deferred_at row')
     (burst : ∃ es, entries inc'.log = entries inc.log ++ .received x m :: es ∧
       ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e)
-    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s'
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
     (pawsKept : inc'.agreed.pawsEnabled = true)
     (agreedKept : (TcpProtoSpec.peerSyn inc.proto).isSome = true →
@@ -212,7 +212,7 @@ theorem arrive_process_step_rel_with
   -- The step, and what it leaves alone.
   have moved : SlotStep deviceMtu mem laws s s' cs cs' l es s'.clock.val at_ row row' init inc inc' :=
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other
-      generation_eq := hgen, host_generation := hs'_gen
+      generation_eq := hgen, places := hok.places, host_generation := hs'_gen
       cs_nm := hcs_nm, cs'_nm := hcs'_nm, cs'_other := hcs'_other
       start_eq := start, carried_eq := hcarried', match0 := hmatch0
       pair_eq := by rw [← hmatch'.pair_eq hst'_ft, ← hmatch0.pair_eq hft, hends]

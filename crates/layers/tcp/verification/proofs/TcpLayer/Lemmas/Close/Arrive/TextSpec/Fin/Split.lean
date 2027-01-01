@@ -69,7 +69,7 @@ def FinTextReceiveBytes (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     inBoard (TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len) q ∨
       (max position c.recv.next.val ≤ q ∧ q < min (position + seg.text.val) c.recv.edge.val)) ∧
   RingWf lwB result ∧
-  (lwB.view result.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+  result.size.val = c.recv_buffer.size.val ∧
   result.start = c.recv_buffer.start ∧
   result.len.val = c.recv_buffer.len.val + (next - c.recv.next.val) ∧
   (∀ k, k < c.recv_buffer.len.val → ringByteAt lwB result k = ringByteAt lwB c.recv_buffer k) ∧
@@ -86,7 +86,7 @@ theorem finTextReceiveBytes_of_write (lwB : PoolProofs.Lawful iR iM)
     (buf1 buf2 : ring.Ring B)
     (ringWf : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
-    (room : count.val ≤ (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (room : count.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val)
     (edge : c.recv.edge.val ≤ seq.LIMIT.val) (inWindow : next ≤ c.recv.edge.val)
     (length : slice.length = count.val) (advance : next = c.recv.next.val + count.val)
     (inOrder : position ≤ c.recv.next.val) (textEnd : next = position + seg.text.val)
@@ -113,7 +113,7 @@ theorem finTextReceiveBytes_of_write (lwB : PoolProofs.Lawful iR iM)
   subst extended
   have read (k : Nat) : ringByteAt lwB buf2 k = ringByteAt lwB buf1 k :=
     TcpLayerTopDataRunsMem.ringByteAt_of_storage_eq lwB _ _ k storage sameStart
-  refine ⟨by omega, ?_, wf, by rw [storage]; exact capacity, sameStart.trans origin, ?_, ?_, ?_⟩
+  refine ⟨by omega, ?_, wf, (wf.size_kept writtenWf storage).trans capacity, sameStart.trans origin, ?_, ?_, ?_⟩
   · intro q lower upper
     exact Or.inr ⟨by omega, by omega⟩
   · rw [newLen, len]
@@ -167,7 +167,7 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hcms : ColdMaskSound c) (hwfB : RingWf lwB c.recv_buffer)
     (hruns : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hwin : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_le : c.recv.next.val ≤ c.recv.edge.val) (hedge_lim : c.recv.edge.val ≤ seq.LIMIT.val)
     (hat_fit : seg.at.val + seg.text.val ≤ bytes.length)
     (hskip_usize : c.recv.next.val - position.val < 2 ^ UScalarTy.Usize.numBits)
@@ -194,11 +194,11 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       FinTextReceiveBytes iR iM eR eM lwB lwE c seg bytes position.val nxt'.val buf' ∧
       TakenTimers c tm := by
   have hroomE : min c.recv.edge.val
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
   have hearly : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))) := by
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))) := by
     rw [hroomE]; exact hruns
   have hfin0b : ((seg0.flags &&& arrive.FIN) != 0#u8) = false := by
     rw [hfin0]; exact bne_self_eq_false _
@@ -258,11 +258,11 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   change win.val = c.recv.edge.val - c.recv.next.val at hwinv
   obtain ⟨offd, hoffd, hoffdv⟩ := sub_ok seg.text skip (by omega)
   obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists (UScalar.cast .U64 offd) win
-  obtain ⟨rm, hrm, hrmv⟩ := conn_room_total iR iM eR eM lwB c hwfB
+  obtain ⟨rm, hrm, hrmv⟩ := conn_room_total iR iM eR eM c hwfB.sized
   obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i2 rm
   have hoffd_u64 : (UScalar.cast .U64 offd).val = offd.val := cast_u64_usize offd
-  have hcap_lt : (lwB.view c.recv_buffer.storage).length < 2 ^ UScalarTy.Usize.numBits :=
-    slice_len_lt_usize_bits _
+  have hcap_lt : c.recv_buffer.size.val < 2 ^ UScalarTy.Usize.numBits :=
+    UScalar.hBounds _
   have hcnt_v : (UScalar.cast .Usize i4).val = i4.val := by
     rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
   set cnt := UScalar.cast .Usize i4
@@ -379,9 +379,9 @@ theorem take_text_fin_split (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     clear hsl_eq
     let c_mid : conn.Conn B E := { c with incarnation.recv.next := nxt1, recv_buffer := buf2 }
     have hcms_mid : ColdMaskSound c_mid := by constructor <;> [exact hcms.1; exact hcms.2]
-    have hhi_eq : min c.recv.edge.val (nxt1.val + ((lwB.view buf2.storage).length - buf2.len.val)) =
-        min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) := by
-      rw [hst2, hcp1, hln2, hln1]; omega
+    have hhi_eq : min c.recv.edge.val (nxt1.val + (buf2.size.val - buf2.len.val)) =
+        min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) := by
+      rw [hwf2.size_kept hwf1 hst2, hcp1, hln2, hln1]; omega
     obtain ⟨cm', nxt', buf', early', hje, hge', hle', _⟩ :=
       join_early_held_total_spec iR iM eR eM lwB lwE c_mid c.recv.next.val hcms_mid hwf2
         (by change TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val _; rw [hhi_eq]; exact hearly)

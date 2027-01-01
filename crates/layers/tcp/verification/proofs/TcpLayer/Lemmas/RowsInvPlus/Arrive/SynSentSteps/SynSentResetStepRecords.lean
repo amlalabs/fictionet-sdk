@@ -792,7 +792,7 @@ theorem synSent_reset_step_records
         slot_wf := ?_
         closed_inc_ended := fun _ => ?_
         reopen_saved_sync := fun _ hftw => by cases hftw }
-    · exact hwf0.ended hwf0.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf0.send_ring) rfl
+    · exact hwf0.ended hwf0.recv_ring hwf0.send_ring.cleared rfl
         (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _) (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _)
         (by change TcpLayerTopCloseSpec.resetOwes row.reset = _; rw [hnr]; rfl) hdef0
     · have ent : entries inc2.log = entries inc.log ++ [.received x m, .report t .aborted] := by

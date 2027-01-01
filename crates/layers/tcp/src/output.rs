@@ -1305,7 +1305,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// segment. Keep the last advertised edge when the next encodable
     /// window fits (RFC 7323 sections 2.2 and 2.4).
     #[inline]
-    fn window_field(&self, flags: u8) -> u16 {
+    const fn window_field(&self, flags: u8) -> u16 {
         if flags & SYN != 0 {
             return min64(self.window_offered(), 65535) as u16;
         }

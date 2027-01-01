@@ -91,8 +91,8 @@ private theorem waits_less (rel : TcpRel mem laws config key cookieKey deviceMtu
       ConnectionLog config key cookieKey deviceMtu (l ++ es) nm fun _ log => ended (proj (entries log)) = true := by
   have owned' : TcpEffect.ownsName row' nm.generation :=
     ⟨held.generation.trans owned.1, held.orphaned.trans owned.2⟩
-  have size := TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row.recv_buffer (row_wf_of_rel rel read).2.1
-  have size' := TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row'.recv_buffer (row_wf_of_rel rel' read').2.1
+  have size := TcpLayerTopDataRing.ringBytes_length (bufLaw laws) row.recv_buffer (row_wf_of_rel rel read owned.2).2.1
+  have size' := TcpLayerTopDataRing.ringBytes_length (bufLaw laws) row'.recv_buffer (row_wf_of_rel rel' read' owned'.2).2.1
   obtain ⟨_, again, -, unread⟩ := readable_unread rel ⟨numbered, row, read, owned⟩ runs
   obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans again))
   obtain ⟨_, again', -, unread'⟩ := readable_unread rel' ⟨numbered, row', read', owned'⟩ runs'

@@ -47,7 +47,7 @@ private theorem read_into_live (laws : TcpStorageLaws tcp.fictionet_layer_tcpmem
   have law : RowsLawful TcpRows := laws.rows
   obtain ⟨said, read, told⟩ := (StackEffect.tcpSockets_read_into_effect.mp run).answered
   generalize hosted : next.host = host at read
-  cases tcp_read_recv_at_outcome law (bufLaw laws) (fun found there => by
+  cases tcp_read_recv_at_outcome law (bufLaw laws) (fun found there _ => by
     obtain rfl := Option.some.inj (Library.ok_inj (there.symm.trans at_.rowAt)); exact received) read with
   | took found row1 back first second _ count place owned ready counted some_ bytes consumed =>
     obtain rfl := Option.some.inj (Library.ok_inj ((rowsLawful_row_of_row_mut law place).symm.trans at_.rowAt))

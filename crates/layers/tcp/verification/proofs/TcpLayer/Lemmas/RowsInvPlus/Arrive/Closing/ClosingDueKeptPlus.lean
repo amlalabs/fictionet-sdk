@@ -496,7 +496,7 @@ theorem closing_due_kept_plus
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl (Or.inl ⟨rfl, rfl⟩)
       (by rw [env.phase]; rfl) rfl rfl rfl
-      hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
+      hwf.recv_ring hwf.send_ring.cleared
       rfl rfl rfl rfl rfl rfl hdef0 hsound
       (by change cT0.now.val ≤ after1.clock.val; rw [hnow1, hclk1])
     obtain ⟨⟨hR1, hAt, hOT⟩, stepR⟩ := H

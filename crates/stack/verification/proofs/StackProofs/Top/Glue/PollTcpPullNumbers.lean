@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import TcpLayer.Top.Calls.NumbersFrom
-import TcpLayer.Top.Calls.OverBack
+import TcpLayer.Top.Calls.NoneEnds
 import TcpLayer.Top.Join.HoldersSteps
 import TcpLayer.Top.Wake.NeverCalls
 
@@ -9,7 +9,7 @@ import TcpLayer.Top.Wake.NeverCalls
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpLayerTopInv (TcpStorageLaws)
 open TcpLayerTopJoin (RunsKept)
-open TcpTop (Counted NumbersFrom NumbersKept OverBack TcpHostSound)
+open TcpTop (Counted NumbersFrom NumbersKept NoneEnds TcpHostSound)
 
 set_option autoImplicit false
 
@@ -33,12 +33,12 @@ theorem TcpPullRun.chosen {mem : fictionet_layer_tcp.memory.Memory TM B G C O} (
     have first := NumbersKept.of_pull (scope := ⟨start, False, True, True⟩) laws counted pull
     exact first.trans (ih (first.counted counted))
 
-theorem TcpPullRun.over_back {mem : fictionet_layer_tcp.memory.Memory TM B G C O} (laws : TcpStorageLaws mem)
+theorem TcpPullRun.none_ends {mem : fictionet_layer_tcp.memory.Memory TM B G C O} (laws : TcpStorageLaws mem)
     {now : U64} {host last : fictionet_layer_tcp.Tcp TM B G C O} (run : TcpPullRun mem now host last) :
-    OverBack mem host last := by
+    NoneEnds mem host last := by
   induction run with
   | stop empty => exact .of_pull laws empty
-  | step _ pull _ ih => exact (OverBack.of_pull laws pull).trans ih
+  | step _ pull _ ih => exact (NoneEnds.of_pull laws pull).trans ih
 
 theorem TcpPullRun.never_wakes {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     (rows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) {now : U64}

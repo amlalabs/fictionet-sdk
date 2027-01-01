@@ -166,7 +166,7 @@ theorem synSent_reset_step_rel
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl (Or.inl ⟨rfl, rfl⟩)
     (by rw [phase_synSent_of_row hmatch0 hst hsent]; rfl) rfl rfl rfl
-    hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
+    hwf.recv_ring hwf.send_ring.cleared
     rfl rfl rfl rfl rfl rfl hdef0 hsound hnow'
 
 end TcpLayerTopHandshakeSynSentResetStep

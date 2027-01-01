@@ -235,7 +235,8 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           hrows.closed_inc_ended nm hnm inc hinc (fun ho => hno (owns_fwd (b := b) hiff ho))
         ungiven_places := hrows.ungiven_places.of_slots fun i r hs => by
           obtain ⟨old, held, rfl⟩ := slot_back (b := b) hiff hs
-          exact ⟨old, held, .inl (walkRow_generation b old)⟩
+          obtain ⟨_, _, walked⟩ := walkRow_eq b old
+          exact ⟨old, held, by rw [walked]; rfl⟩
         unique_tcb := fun i j r1' r2' hij hs1 hs2 hf1 hf2 => by
           obtain ⟨r1, hr1, rfl⟩ := slot_back (b := b) hiff hs1
           obtain ⟨r2, hr2, rfl⟩ := slot_back (b := b) hiff hs2

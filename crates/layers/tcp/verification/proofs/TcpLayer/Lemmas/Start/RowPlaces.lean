@@ -15,13 +15,6 @@ namespace TcpLayerTopStart
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
 
-/-- The size of the memory of `row`. -/
-noncomputable def placesOf (row : conn.Conn Bf Rn) : RowPlaces where
-  receive_bytes := Slice.len ((bufLaw laws).view row.recv_buffer.storage)
-  send_bytes := Slice.len ((bufLaw laws).view row.send_buffer.storage)
-  early_runs := Slice.len ((runsLaw laws).view row.early.rows)
-  runs := Slice.len ((runsLaw laws).view row.sacked.rows)
-
 theorem memoryHas_placesOf (row : conn.Conn Bf Rn) :
     MemoryHas mem row.recv_buffer.storage row.send_buffer.storage row.early.rows row.sacked.rows (placesOf laws row) :=
   ⟨⟨_, (bufLaw laws).as_ref _, rfl⟩, ⟨_, (bufLaw laws).as_ref _, rfl⟩, ⟨_, (runsLaw laws).as_ref _, rfl⟩,
@@ -66,13 +59,6 @@ theorem rowPlaces_of_none {t : Rw} {i : Usize}
   rintro ⟨_, at_, _, same, found, -⟩
   obtain rfl := UScalar.eq_of_val_eq same
   cases Library.ok_inj (read.symm.trans found)
-
-/-- A well-formed slot has the memory its configuration says. -/
-theorem _root_.TcpLayerTopInv.RowSlotWfWith.places {laws : TcpStorageLaws mem} {places : RowPlaces} {matched : Prop}
-    {row : conn.Conn Bf Rn} (wf : RowSlotWfWith laws places matched row) : places = placesOf laws row := by
-  have same {T : Type} {b : Slice T} {n : Usize} (length : b.length = n.val) : n = Slice.len b :=
-    UScalar.eq_of_val_eq (by rw [Slice.len_val, length])
-  rw [placesOf, ← same wf.recv_storage, ← same wf.send_storage, ← same wf.early_rows, ← same wf.sacked_rows]
 
 end TcpLayerTopStart
 

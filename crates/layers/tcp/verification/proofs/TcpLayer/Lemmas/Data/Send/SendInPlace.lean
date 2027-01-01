@@ -63,7 +63,7 @@ theorem send_in_place_plus
   have live : row.state ≠ .Closed := by
     obtain ⟨_, _, ran', _, _, _, _, _, taken⟩ := user_send_written_spec
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row
-      (Slice.len data) false (rows.slot_wf nm.row row slot).send_ring
+      (Slice.len data) false (rows.slot_wf nm.row row slot).send_wf
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran'.symm.trans ran)
     obtain ⟨refusal, is, none_, _⟩ := user_send_refusal_spec row
     have open_ := (none_.mp (Library.ok_inj (is.symm.trans (taken rfl).1))).2

@@ -493,8 +493,8 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
             · exact ⟨j, r, hsa, hne, hid, hrm⟩)
         ungiven_places := hrows.ungiven_places.of_slots fun j r hs => by
           rcases hslot_cases j r hs with ⟨rfl, rfl, held⟩ | ⟨-, held⟩
-          · exact ⟨row, held, .inl rfl⟩
-          · exact ⟨r, held, .inl rfl⟩
+          · exact ⟨row, held, rfl⟩
+          · exact ⟨r, held, rfl⟩
         unique_tcb := fun i1 i2 r1 r2 hne h1 h2 hf1 hf2 => by
           rcases hslot_cases i1 r1 h1 with ⟨hja1, hr1e, -⟩ | ⟨-, hb1⟩
           · subst i1; subst r1; exact False.elim (noPair hf1)

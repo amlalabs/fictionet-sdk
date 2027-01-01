@@ -273,7 +273,7 @@ theorem fw1_iss_kept_adv_procRowOk
     let rest := advRest (slotRecordId at_ c) x.t optRtt u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg)
       (pinReaction c c2 c' ack sg c.now.val)
     (c'.state = .Closing ∨ c'.state = .TimeWait) ∧
-    ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+    ProcRowOk mem laws (config.places (slotRecordId at_ c)) (TcpLayerTopStart.placesOf laws c) key cookieKey deviceMtu s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
   subst hbts
@@ -900,7 +900,7 @@ theorem fw1_iss_kept_adv_procRowOk
   have hearly_runs : TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
       (min c'.recv.edge.val
         (c'.recv.next.val +
-          (((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val))) :=
+          (c'.recv_buffer.size.val - c'.recv_buffer.len.val))) :=
     ⟨by rw [hearly0]; exact Nat.zero_le _,
       by simp [TcpLayerSackInv.boardOf, hearly0, TcpProtoSpec.SackRecovery.Apart],
       fun _ hx => by simp [TcpLayerSackInv.boardOf, hearly0] at hx⟩

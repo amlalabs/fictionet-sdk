@@ -167,6 +167,6 @@ theorem plain_unsent_step
     have kept := sized cs tx more hR
     rw [is] at kept
     exact fits_of_kept hR ((names_after P.step _).mp P.matched.in_names) hcs_nm kept.2 P.fits,
-    .of_slot P.step hR P.reads hRows P.rows P.skips, fun _ => .of_noSyn, fun _ => .of_noSyn⟩
+    .of_slot P.step hR P.reads P.rows P.skips, fun _ => .of_noSyn, fun _ => .of_noSyn⟩
 
 end TcpLayerTopAssemblyDischarges

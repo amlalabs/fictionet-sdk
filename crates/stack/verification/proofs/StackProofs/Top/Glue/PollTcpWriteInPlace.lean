@@ -42,7 +42,8 @@ inductive TcpWriteInPlace (host : Tcp M B G C O) (now : U64) (at_ : Usize) (data
 
 theorem tcp_write_send_at_outcome (law : RowsLawful rowOps) (buffers : PoolProofs.Lawful bR bM)
     (exact_ : BufferAsRefInjective bR) {host next : Tcp M B G C O} {now : U64} {at_ : Usize} {data : Slice U8} {answer}
-    (wf : ∀ row, layer.Rows.row rowOps host.rows at_ = ok (some row) → RingWf buffers row.send_buffer)
+    (wf : ∀ row, layer.Rows.row rowOps host.rows at_ = ok (some row) → row.orphaned = false →
+      RingWf buffers row.send_buffer)
     (run : stream.Tcp.write_send_at mem host now at_ data = ok (answer, next)) :
     TcpWriteInPlace mem host now at_ data answer next := by
   obtain ⟨found, back, -, place⟩ := law.1 host.rows at_
@@ -62,11 +63,11 @@ theorem tcp_write_send_at_outcome (law : RowsLawful rowOps) (buffers : PoolProof
       obtain ⟨_, told⟩ : ∃ te, tcp_error_of e = ok te := by cases e <;> exact ⟨_, TcpEffect.tcp_error_of_eq _⟩
       exact left (TcpEffect.write_send_at_refused mem host now at_ data place owned accepts told)
     | none =>
-      obtain ⟨past, within, -⟩ := TcpLayerTopDataUser.user_send_past_limit_spec eR eM buffers row
+      obtain ⟨past, within, -⟩ := TcpLayerTopDataUser.user_send_past_limit_spec eR eM row
       cases past with
       | true => exact left (TcpEffect.write_send_at_past mem host now at_ data place owned accepts within)
       | false =>
-        have ring := wf row (rowsLawful_row_of_row_mut law place)
+        have ring := wf row (rowsLawful_row_of_row_mut law place) owned
         obtain ⟨count, buffer, written, -⟩ := ring_write_spec buffers row.send_buffer data ring
         have ran := TcpEffect.write_send_at_taken mem host now at_ data place owned accepts within written
         by_cases none_ : count.val = 0

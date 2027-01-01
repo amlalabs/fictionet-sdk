@@ -75,31 +75,34 @@ theorem copy_into_free_spec {B : Type}
     (r : ring.Ring B) (sum : fictionet_codec.checksum.Internet) (data : Slice U8)
     (hwf : RingWf lw r)
     (hcnt : 0 < data.length)
-    (hroom : r.len.val + data.length ≤ (lw.view r.storage).length) :
+    (hroom : r.len.val + data.length ≤ r.size.val) :
     ∃ r' sum',
       ring.Ring.copy_into_free bR bM r sum data = ok (r', sum') ∧
       sum' = data.val.foldl CodecMeaning.ibyte sum ∧
+      r'.size = r.size ∧
       (lw.view r'.storage).length = (lw.view r.storage).length ∧
       r'.start = r.start ∧
       r'.len = r.len ∧
-      ∀ k < r.len.val,
-        (lw.view r'.storage).val[(r.start.val + k) % (lw.view r.storage).length]? =
-          (lw.view r.storage).val[(r.start.val + k) % (lw.view r.storage).length]? := by
-  have hcap_half : (lw.view r.storage).length ≤ Usize.max / 2 := hwf.1
+      ∀ k < r.len.val, ringByteAt lw r' k = ringByteAt lw r k := by
+  have hcap_half : r.size.val ≤ Usize.max / 2 := hwf.sized.1
   have hmax_ge : 4294967295 ≤ Usize.max := by
     rw [Usize.max_def]; rcases System.Platform.numBits_eq with e | e <;> simp [Usize.numBits, e]
   have hsz_data : data.length + 8 ≤ Usize.max := by omega
-  obtain ⟨r', sum', hrun, -, hlen', hstart, hlenr, hsum, hbytes, -⟩ :=
+  obtain ⟨r', sum', hrun, hwf', hlen', hstart, hlenr, hsum, hbytes, -⟩ :=
     TcpLayerTopDataRing.ring_copy_into_free_spec lw r sum data hwf (by omega) hsz_data
-  refine ⟨r', sum', hrun, hsum, hlen', hstart, hlenr, fun k hk => ?_⟩
-  have hcap : 0 < (lw.view r.storage).length := by omega
-  have hl : (lw.view r'.storage).val.length = (lw.view r.storage).val.length := hlen'
+  have stored : (lw.view r.storage).val.length = r.size.val := hwf.stored
+  have hl : (lw.view r'.storage).val.length = r.size.val := hwf'.stored.trans hlen'
+  refine ⟨r', sum', hrun, hsum, UScalar.eq_of_val_eq hlen', hl.trans stored.symm, hstart, hlenr, fun k hk => ?_⟩
+  have hcap : 0 < r.size.val := by omega
   have h1 := congrArg (fun l => l[k]?) hbytes
   simp only [TcpLayerTopDataRing.ringBytes, hstart, hlenr] at h1
   rw [TcpLayerTopDataRing.ringSlice_getElem? (s := (lw.view r'.storage).val)
       (by rw [hl]; exact hcap) hk,
-    TcpLayerTopDataRing.ringSlice_getElem? hcap hk, hl] at h1
-  exact h1
+    TcpLayerTopDataRing.ringSlice_getElem? (stored.symm ▸ hcap) hk, hl, stored] at h1
+  unfold ringByteAt
+  dsimp only
+  rw [hstart, show (lw.view r'.storage).length = _ from hl, show (lw.view r.storage).length = _ from stored,
+    List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, h1]
 
 variable {M Bf Rn Rw Ow : Type}
 

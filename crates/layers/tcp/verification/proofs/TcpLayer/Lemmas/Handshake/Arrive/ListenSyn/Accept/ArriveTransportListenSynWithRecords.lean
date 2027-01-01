@@ -526,7 +526,9 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
             rw [← hclk_inv'.clock_eq]
             exact hclk_inv'.host_time_le e member t time)
           recoverable hn hc0 ended
-      ungiven_places := hrows.ungiven_places.of_slot (new := finalRow) hslot (.inl rowFacts.generation)
+      ungiven_places := hrows.ungiven_places.of_slot (new := finalRow) hslot
+        ((rowFacts.stored.held (LetGo.not_of_state rowFacts.state)).trans
+          ((hrows.slot_wf at_ row hslot).stored.held (LetGo.not_of_state hlis)).symm)
         (fun j r => (hslot2_cases j r).mp)
       unique_tcb := fun i j r1 r2 hij hs1 hs2 hft1 hft2 => by
         have hno_match_ends : ∀ k rk, SlotSome mem s k rk → HasFourTuple rk.state → rk.ends ≠ ends := by

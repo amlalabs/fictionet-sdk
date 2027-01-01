@@ -294,7 +294,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
   · exact hpath0.of_same (fun f t => ⟨hft.mp f, by rw [hstate] at t; exact t⟩) (by rw [hends])
       (by rw [hscold]) (by rw [hcong]) (by rw [hag]) (fun _ => rfl) (sm := by rw [hag]) (ss := fun h => by rwa [hstate] at h)
       (tw := TcpLayerTopRowPath.RowPathCong.tw_same hstate)
-  · exact hsack0.of_same_hist hft.mp hsacked (fun _ _ => rfl) (congrArg (·.una) hsend)
+  · exact hsack0.of_same_hist (waits := hstate.trans) hft.mp hsacked (fun _ _ => rfl) (congrArg (·.una) hsend)
       (Nat.le_of_eq (by rw [hsend])) (by
         rcases hresend with hr | hr
         · exact hsack0.first_owed.frame (es := []) hft.mp

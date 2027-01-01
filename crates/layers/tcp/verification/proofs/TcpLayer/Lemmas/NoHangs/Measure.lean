@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitEmpty
 import TcpLayer.Effect.Output.ProbeAt
 import TcpLayer.Lemmas.NoHangs.Defs
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
@@ -37,7 +38,7 @@ moves `retry_at` past the repair cursor, and it ends within `SND.UNA` plus
 the send buffer's text, below `SND.UNA + rowFlight`. Counting a due timeout at
 `SND.NXT - SND.UNA` rather than a whole flight keeps the cursor and the
 timeout together at most one flight, so a row is at most three flights and
-87 (`rowSilent_le`), within its share of `tcpTicks` (`rowSilent_le_capTicks`:
+87 (`rowSilent_le`), within its share of `tcpTicks` (`rowSilent_le_rowTicks`:
 its send buffer holds at most its capacity). `no_hangs.rs` gives its rows flight arenas, answers segments on
 the wire with ICMP "fragmentation needed", and checks a path repair refused
 and deferred segment by segment (`no_hangs_path_repair_refused`). -/
@@ -421,18 +422,22 @@ theorem sumRows_le_slots (s : Tcp M Bf Rn Rw Ow) (f g : conn.Conn Bf Rn → Nat)
 
 variable {mem}
 
-/-- A row the host holds can still do silently at most its share of
-`tcpTicks`: its send buffer holds at most its capacity (`send_ring`). -/
-theorem rowSilent_le_capTicks {laws : TcpStorageLaws mem} {config : TcpHostConfig}
+/-- A row the host holds can still do silently at most the ticks of its send buffer, which holds at most its capacity. -/
+theorem rowSilent_le_rowTicks {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) {i : Usize} {r : conn.Conn Bf Rn}
     (slot : SlotSome mem s i r) (e : Nat) (marks : Bool) :
-    rowSilent e marks r ≤ capTicks mem r := by
-  obtain ⟨cs, _, hRows, _, _⟩ := rel.toRel.witness
-  obtain ⟨_, hlen, _, _⟩ := (hRows.slot_wf i r slot).send_ring
+    rowSilent e marks r ≤ rowTicks (bufLen mem r.send_buffer.storage) := by
+  obtain ⟨cs, reads, hRows, notBefore, _⟩ := rel.toRel.witness
+  have hlen : r.send_buffer.len.val ≤ ((bufLaw laws).view r.send_buffer.storage).length := by
+    by_cases gone : LetGo r
+    · rw [TcpLayerTopCloseArriveCommon.letGo_empty reads hRows notBefore slot gone]
+      exact Nat.zero_le _
+    · have ring := (hRows.slot_wf i r slot).send_wf gone
+      exact ring.stored ▸ ring.sized.2.1
   have hle := rowSilent_le e marks r
-  unfold capTicks rowTicks
+  unfold rowTicks
   rw [bufLen_eq_view laws]
   unfold rowFlight at hle
   omega
@@ -445,7 +450,7 @@ theorem nhSilent_le_ticks {laws : TcpStorageLaws mem} {config : TcpHostConfig}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (fixed : Fixed mem s₁ s) :
     nhSilent mem now s ≤ tcpTicks mem s₁ := by
   have hrows := sumRows_le_slots mem s (rowSilent (effAt now s) (marksAt (effAt now s) s))
-    (capTicks mem) (fun _ _ slot => rowSilent_le_capTicks rel slot _ _)
+    (capTicks mem) (fun _ _ slot => (rowSilent_le_rowTicks rel slot _ _).trans (Nat.le_add_right _ _))
   have hticks : sumRows mem s.rows (capTicks mem) = rowsTicks mem s₁ :=
     rowsTicks_of_fixed mem fixed
   have howed : s.owed_len.val ≤ owedPlaces mem s := by

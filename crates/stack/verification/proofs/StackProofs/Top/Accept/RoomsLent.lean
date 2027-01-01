@@ -8,6 +8,7 @@ import StackProofs.Top.Glue.PollReturnsTcpTable
 import StackProofs.Top.Accept.TcpRoomKept
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
+import TcpLayer.Top.Calls.IoAnswersCore
 import StackProofs.Top.Glue.PollPublicTcpSplitSendExpiry
 
 /-! # A room in the ledger is lent in the code
@@ -78,7 +79,7 @@ private theorem room_given {m : PublicModel p} (reached : PublicReached p before
       cases is
       have gave := TcpSendRoomCall.of_run p.storage.tcpEntries (written := written) ran
       obtain ⟨loan, named, octets, -, stands, -⟩ := gave.gives p.storage.tcpLayer
-        (fun _ _ place => (open_resolution_rows_ringWf reached.tcp.1 place).1) (length first rfl)
+        (fun _ _ place owned => (TcpTop.row_wf_of_rel reached.tcp.1 place owned).1) (length first rfl)
       exact ⟨loan, named, congrArg (·.val) octets, stands⟩
   | _ => cases is
 

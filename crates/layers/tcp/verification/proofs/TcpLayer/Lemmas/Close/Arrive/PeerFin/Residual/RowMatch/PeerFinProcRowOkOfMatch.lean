@@ -90,7 +90,7 @@ open TcpLayerTopCloseArriveClosingGo (runSack runSackLen)
 open TcpLayerTopCloseArriveClosingGoFields (go_snd_sync_open una_lt_max_of_earliest)
 open TcpLayerTopCloseArriveClosingGoTailAny (pre_text_shape_any)
 open TcpLayerTopDataGeneralGo (aogw_go_tail_shape)
-open TcpLayerTopCloseArrivePeerFin (PeerFinGoStep open_data_state_ne open_data_state6
+open TcpLayerTopCloseArrivePeerFin (PeerFinGoStep open_data_held open_data_state_ne open_data_state6
   open_data_has_four_tuple open_data_ack_go_fields)
 open TcpLayerTopCloseArrivePeerFinInputs
 open TcpLayerTopCloseArriveFinLog (FinInOrder)
@@ -410,14 +410,14 @@ theorem peerFin_ring_of_eq {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hst : IsOpenDataState c.state)
     (hbuf : c'.recv_buffer = c.recv_buffer) (hedge' : c'.recv.edge = c.recv.edge)
     (hnext_ge : c.recv.next.val ≤ c'.recv.next.val) :
-    tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
+    tcpShiftFor c'.recv_buffer.size.val =
         tcpShiftFor (config.receive_bytes (slotRecordId at_ c)).val ∧
       RingWf (bufLaw laws) c'.recv_buffer ∧
-      ((bufLaw laws).view c'.recv_buffer.storage).length = (config.receive_bytes (slotRecordId at_ c)).val ∧
+      c'.recv_buffer.size.val = (config.receive_bytes (slotRecordId at_ c)).val ∧
       c'.recv.edge.val - c'.recv.next.val ≤
-        ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val := by
+        c'.recv_buffer.size.val - c'.recv_buffer.len.val := by
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
-  have w_rr := (hRows.slot_wf at_ c hslot).recv_ring
+  have w_rr := (hRows.slot_wf at_ c hslot).recv_wf (open_data_held hst)
   have w_rc := (hRows.slot_wf at_ c hslot).recv_storage
   have w_four := (hRows.slot_wf at_ c hslot).connected
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_room,
@@ -456,17 +456,17 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (hack_owed' : c'.ack_owed = true) (howes' : c'.owes = true)
     (hcms' : ColdMaskSound c')
     (hclose : c'.reports.close = c.reports.close)
-    (hring' : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
+    (hring' : tcpShiftFor c'.recv_buffer.size.val =
         tcpShiftFor (config.places (slotRecordId at_ c)).receive_bytes.val ∧
       RingWf (bufLaw laws) c'.recv_buffer ∧
-      ((bufLaw laws).view c'.recv_buffer.storage).length = (config.places (slotRecordId at_ c)).receive_bytes.val ∧
+      c'.recv_buffer.size.val = (config.places (slotRecordId at_ c)).receive_bytes.val ∧
       c'.recv.edge.val - c'.recv.next.val ≤
-        ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val)
+        c'.recv_buffer.size.val - c'.recv_buffer.len.val)
     (hearly_cap : ((runsLaw laws).view c'.early.rows).length = (config.places (slotRecordId at_ c)).early_runs.val)
     (hearly_runs : TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
       (min c'.recv.edge.val
         (c'.recv.next.val +
-          (((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val))))
+          (c'.recv_buffer.size.val - c'.recv_buffer.len.val))))
     (hirs' : c'.recv.irs = c.recv.irs) (hedge' : c'.recv.edge = c.recv.edge)
     (hnext_ge : c.recv.next.val ≤ c'.recv.next.val) (hnext_le : c'.recv.next.val ≤ c.recv.edge.val)
     (had_eq : c'.ack_delay_ms = c2.ack_delay_ms) (hch_eq : c'.challenge = c2.challenge)
@@ -529,7 +529,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     let rest := advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
     let inc' := procInc inc (Entry.received x m :: es)
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-    ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l' at_ c' inc' := by
+    ProcRowOk mem laws (config.places (slotRecordId at_ c)) (TcpLayerTopStart.placesOf laws c) key cookieKey deviceMtu s' l' at_ c' inc' := by
   intro es rest inc' l'
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hncl : c.state ≠ .Closed := (open_data_state_ne hst).1
@@ -579,10 +579,12 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     simpa [rest, es] using hr
   have hiss_max := TcpLayerTopDataGeneralEnvTrace.iss_lt_max_of_slot hRows hR hslot
     (open_data_state6 hst) (by rw [hcs_nm]; simp) hmatch0
+  have stored := Stored.of_rings hring'.2.1 g_sr hring'.2.2.1 g_sc hearly_cap g_kc
   refine
-    { toRowClauses := (hRows.rows at_ c hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
+    { places := (placesOf_of_rings hring'.2.1 g_sr hring'.2.2.1 g_sc hearly_cap g_kc).trans ((hRows.slot_wf at_ c hslot).stored.held (open_data_held hst)).symm
+      toRowClauses := (hRows.rows at_ c hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
         .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
-        .recvEdge, .recvStorage, .recvLen, .r2Syn, .ends, .tsOffset, .receiveShift, .scaling,
+        .recvEdge, .recvSize, .recvLen, .r2Syn, .ends, .tsOffset, .receiveShift, .scaling,
         .earlyLen, .offerTimestamps, .activeTsOffer, .stamps]
         (by row_same; rw [htk.next_rtt_config, inRangeFacts.next_rtt_config_kept])
         (by
@@ -631,9 +633,9 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           case sendMaxLeBuf =>
             exact fun _ => f_smb)
       slot_wf := {
-        recv_ring := hring'.2.1, send_ring := g_sr,
-        recv_storage := hring'.2.2.1, send_storage := g_sc, early_rows := hearly_cap,
-        sacked_rows := g_kc, sack_board := g_sb, early_runs := hearly_runs,
+        recv_ring := hring'.2.1.sized, send_ring := g_sr.sized,
+        recv_storage := hring'.2.2.1, send_storage := g_sc,
+        stored, sack_board := g_sb, early_runs := hearly_runs,
         ack_delay_le := g_ad, challenge_le := g_ch, keep_alive_ms_ok := hkam_wf,
         user_timeout_ms_ok := hutm_wf,
         keep_alive_intvl_ms_ok := by

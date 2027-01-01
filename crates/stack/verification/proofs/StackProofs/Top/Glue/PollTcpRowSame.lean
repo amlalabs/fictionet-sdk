@@ -128,10 +128,10 @@ theorem tcpRowSame_steps (laws : TcpStorageLaws Mem) (memory : TcpMemoryLaws tcp
     cases step with
     | called row ran => exact .of_others laws (TcpTop.host_call_others laws row ran) other
     | aborted ran => exact .of_others laws (TcpTop.call_at_others laws (.inr (.inr ⟨_, ran⟩))) other
-    | settled ran =>
-      exact tcpSettled_keep memory .trans (agree_same laws)
-        (fun run => .of_others laws (TcpTop.refit_others laws run) other)
-        (fun run => .of_others laws (TcpTop.settle_others (memoryOf := fun _ => none) (sizes := none) laws run) other) ran
+    | settled ran => exact .of_others laws (ran.others laws memory) other
+    | gaveBack ran =>
+      exact .of_others laws (ran.keep memory (fun held _ run => held.trans (TcpTop.settle_others laws run)) (TcpTop.same_rows rfl))
+        other
   wrote lent stored host _ := by
     refine ⟨fun {_ e} read here => ?_, host ▸ (TcpRowSame.refl laws _).row⟩
     obtain ⟨es, read', now, same⟩ := tcp_entry_elsewhere law lent stored other

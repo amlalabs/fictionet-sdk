@@ -448,8 +448,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                 by rw [hpres.send_buffer]; exact hwf_i.send_ring,
                 by rw [hslot_id_eq, hpres.recv_buffer]; exact hwf_i.recv_storage,
                 by rw [hslot_id_eq, hpres.send_buffer]; exact hwf_i.send_storage,
-                by rw [hslot_id_eq, hpres.early]; exact hwf_i.early_rows,
-                by rw [hslot_id_eq, hpres.sacked]; exact hwf_i.sacked_rows,
+                by rw [hslot_id_eq]; exact hwf_i.stored.kept (hpres.places laws) fun gone => by rwa [LetGo, hpres.state, hpres.orphaned],
                 by simp only [TcpLayerSackInv.SackBoardInv, hpres.sacked, hpres.send]; exact hwf_i.sack_board,
                 by rw [hpres.recv, hpres.recv_buffer, hpres.early]; exact hwf_i.early_runs,
                 hwf.ack_delay_le, hwf.challenge_le, hwf.keep_alive_ms, hwf.user_timeout_ms,
@@ -519,7 +518,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                 let ⟨had, hfa⟩ := hack (TcpLayerTopCloseLog.recoverable_drop_neutral
                   config.receive_bytes key hneu hnd hlat_le hpost)
                 ⟨ackDeadlinesOkCalls_append_left had, finishedAckOkCalls_append_left hfa⟩⟩
-          ungiven_places := hrows.ungiven_places.of_slot hslot (.inl hpres.generation)
+          ungiven_places := hrows.ungiven_places.of_slot hslot (hpres.places laws)
             (fun j r slot => (hslot_cases j r).mp slot)
           unique_tcb := fun j1 j2 r1 r2 hne hs1 hs2 hft1 hft2 => by
             rcases (hslot_cases j1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨_, hs1⟩

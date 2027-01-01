@@ -99,15 +99,17 @@ theorem Unheld.of_call (free : Unheld mem before log) (below : GivenBelow before
       exact fun settled => free _ old prior (settledBefore_of_uncleared quiet settled)
     · exact others rest here there
 
-/-- A settlement: the row of the place it cleared has no generation, and a name of the log has one. -/
+/-- A settlement: the row of the place it cleared has no generation, and a name of the log has one. A place that rests
+keeps its name. -/
 theorem Unheld.of_settle (laws : TcpStorageLaws mem) (free : Unheld mem before log)
     (below : GivenBelow after (log ++ es))
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
     {did : Bool} (run : settleWith mem memoryOf before at_ sizes = ok (did, after))
-    (cleared : ∀ e ∈ es, ∀ place, e.cleared = some place → did = true ∧ place = at_.val) :
+    (cleared : ∀ e ∈ es, ∀ place, e.cleared = some place →
+      did = true ∧ place = at_.val ∧ ¬ PlaceRests mem before at_) :
     Unheld mem after (log ++ es) := by
   intro i row slot settled
-  rcases settle_rows laws counted run with ⟨rfl, rfl, -⟩ | ⟨rfl, over, -⟩
+  rcases settle_rows laws counted run with ⟨rfl, rfl, -⟩ | ⟨rfl, over, -⟩ | ⟨rfl, -, rests, step⟩
   · refine free i row slot (settledBefore_of_uncleared (fun e member => ?_) settled)
     cases place : e.cleared with
     | none => rfl
@@ -121,9 +123,13 @@ theorem Unheld.of_settle (laws : TcpStorageLaws mem) (free : Unheld mem before l
       rw [same.id_eq i] at settled
       rcases settledBefore_of_append settled with was | ⟨e, member, place⟩
       · exact free i old prior was
-      · have was := (cleared e member _ place).2
+      · have was := (cleared e member _ place).2.1
         rw [slotRecordId_row] at was
         exact here (UScalar.eq_of_val_eq was)
+  · refine free.of_holders step.kept.holders (fun e member => ?_) i row slot settled
+    cases place : e.cleared with
+    | none => rfl
+    | some _ => exact ((cleared e member _ place).2.2 rests).elim
 
 /-- The clause can fail: a settlement logged for a place whose row keeps its generation breaks it. -/
 theorem Unheld.control {row : conn.Conn Bf Rn} (slot : SlotSome mem before at_ row)

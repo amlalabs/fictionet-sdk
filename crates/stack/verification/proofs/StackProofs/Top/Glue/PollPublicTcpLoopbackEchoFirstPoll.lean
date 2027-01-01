@@ -94,7 +94,7 @@ structure LoopbackTcpEchoFirstPoll
   sentRing : sent.send_buffer = tx
   sentTxOrigin : sent.send_buffer.start = 0#usize
   sentTxLen : sent.send_buffer.len = 6#usize
-  sentTxCapacity : ((bufLaw vecTcpStorageLaws).view sent.send_buffer.storage).length = 8192
+  sentTxCapacity : LoopbackRing sent.send_buffer
   sentTxWf : RingWf (bufLaw vecTcpStorageLaws) sent.send_buffer
   sentPreserved : LoopbackTcpEchoSentPreserved client sent
   sentAckOwed : sent.incarnation.ack_owed = false
@@ -171,7 +171,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     (tcpNow : ss.tcp.now = 0#u64)
     (turn : ss.tcp.host.turn = loopbackEchoClientTurn extra) (mtu : ss.tcp.host.device_mtu = 1500#u32)
     (origin : client.send_buffer.start = 0#usize) (empty : client.send_buffer.len = 0#usize)
-    (capacity : client.send_buffer.storage.val.length = 8192)
+    (capacity : LoopbackRing client.send_buffer)
     (issEarlier : client.incarnation.send.iss.val < clientSeq.val)
     (timeWait : 0#u64 < client.incarnation.timers.time_wait)
     (idle : 0#u64 < client.incarnation.timers.idle)
@@ -365,7 +365,7 @@ theorem bare_ip_loopback_tcp_echo_first_poll
     (tcpNow : ss.tcp.now = 0#u64)
     (turn : ss.tcp.host.turn = loopbackEchoClientTurn extra) (mtu : ss.tcp.host.device_mtu = 1500#u32)
     (origin : client.send_buffer.start = 0#usize) (empty : client.send_buffer.len = 0#usize)
-    (capacity : client.send_buffer.storage.val.length = 8192)
+    (capacity : LoopbackRing client.send_buffer)
     (issEarlier : client.incarnation.send.iss.val < clientSeq.val)
     (timeWait : 0#u64 < client.incarnation.timers.time_wait)
     (idle : 0#u64 < client.incarnation.timers.idle)

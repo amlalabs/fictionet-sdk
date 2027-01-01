@@ -110,7 +110,8 @@ theorem receive_in_place_plus
       | nothing _ least accepts =>
         refine answer (fun e refused => by rw [accepts] at refused; cases refused)
           (fun _ => ⟨_, _, rfl, least, .inl ⟨rfl, rfl⟩, there⟩) ?_ fun some_ => (some_ accepts).elim
-        have length := ringBytes_length (bufLaw laws) row.recv_buffer (rows.slot_wf nm.row row slot).recv_ring
+        have length := ringBytes_length (bufLaw laws) row.recv_buffer
+          ((rows.slot_wf nm.row row slot).recv_wf (LetGo.not_of_held owned.2))
         rw [List.take_nil]
         exact (List.eq_nil_of_length_eq_zero (by rw [List.length_take, length]; exact least.symm)).symm
       | refused _ refusal told =>
@@ -127,7 +128,7 @@ theorem receive_in_place_plus
           Nat.le_refl _, inClock, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, counted, other, rfl, rfl, rfl⟩
       cases ran with
       | given some_ least consumed octets =>
-        obtain ⟨_, window, scale⟩ := receive_row rows slot
+        obtain ⟨window, scale⟩ := receive_row rows slot
         exact receive_taken live (.inl (by omega)) ⟨_, _, rfl, least, consumed, there⟩ octets window scale
       | nothing _ _ accepts => exact receive_none live (goesOn_of_refusal accepts) there
       | refused _ refusal told =>

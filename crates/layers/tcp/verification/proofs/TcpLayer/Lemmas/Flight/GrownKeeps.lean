@@ -109,7 +109,7 @@ theorem Grown.rows_inv (rows : RowsInv mem laws config key cookieKey deviceMtu s
   · obtain ⟨row, flight, old, moved, rfl⟩ := grown.back tables slot
     exact moved.slot (rows.slot_wf i row old)
   · obtain ⟨row, flight, old, _, rfl⟩ := grown.back tables slot
-    exact ⟨row, old, .inl rfl⟩
+    exact ⟨row, old, rfl⟩
   · obtain ⟨row, flight, old, _, rfl⟩ := grown.back tables slot
     obtain ⟨row', flight', old', _, rfl⟩ := grown.back tables slot'
     exact rows.unique_tcb i j row row' other old old'

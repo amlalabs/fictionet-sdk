@@ -114,11 +114,10 @@ private theorem move_sent_total (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw 
   cases found with
   | none => exact ⟨_, rfl⟩
   | some row =>
-    obtain ⟨octets, _, view, _⟩ := laws.buf row.send_buffer.storage
-    obtain ⟨most, size, _⟩ := TcpTop.flight_runs_for_val octets.len
+    obtain ⟨most, size, _⟩ := TcpTop.flight_runs_for_val row.send_buffer.size
     obtain ⟨runs, more, _⟩ := flight_more_runs_total mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row.flight most
-    simp only [ring.Ring.capacity, view, size, more, bind_ok]
+    simp only [ring.Ring.capacity, size, more, bind_ok]
     cases runs with
     | none => exact ⟨_, rfl⟩
     | some runs =>

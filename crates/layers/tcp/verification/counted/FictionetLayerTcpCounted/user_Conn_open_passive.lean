@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.user_Conn_open_passive
 import all FictionetLayerTcp.Groups.user_Conn_open_passive
 public import FictionetLayerTcpCounted.arrive_Conn_listen_again
 public import FictionetLayerTcpCounted.conn_COLD_LIMITED
+public import FictionetLayerTcpCounted.ring_Ring_reset
 public import FictionetLayerTcpCounted.user_Conn_open_passive_refusal
 public import FictionetLayerTcpCounted.user_Conn_reset_settings
 public import CoreProofs.Lemmas.CountedBound
@@ -49,6 +50,12 @@ def user.Conn.open_passive
                   idle := conn.Idle.Off, wait_v6 := 0#u128, soft_error := none
               }
         }
+    let r ←
+      ring.Ring.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        self2.send_buffer
+    let r1 ←
+      ring.Ring.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        self2.recv_buffer
     let self3 ←
       arrive.Conn.listen_again coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -71,7 +78,9 @@ def user.Conn.open_passive
             recovery_exit := none,
             bound,
             listener_port := (some port),
-            generation
+            generation,
+            send_buffer := r,
+            recv_buffer := r1
         }
     _root_.Counted.C.pure (core.result.Result.Ok (), self3)
   | some e => _root_.Counted.C.pure (core.result.Result.Err e, self)
@@ -87,6 +96,7 @@ theorem user.Conn.open_passive.up
   have := @fictionet_layer_tcp.Counted.user.Conn.open_passive_refusal.up
   have := @fictionet_layer_tcp.Counted.user.Conn.reset_settings.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.up
+  have := @fictionet_layer_tcp.Counted.ring.Ring.reset.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.listen_again.up
   unfold fictionet_layer_tcp.user.Conn.open_passive user.Conn.open_passive
   count_walk
@@ -102,6 +112,7 @@ theorem user.Conn.open_passive.down
   have := @fictionet_layer_tcp.Counted.user.Conn.open_passive_refusal.down
   have := @fictionet_layer_tcp.Counted.user.Conn.reset_settings.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.refresh_cold_mask.down
+  have := @fictionet_layer_tcp.Counted.ring.Ring.reset.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.listen_again.down
   unfold fictionet_layer_tcp.user.Conn.open_passive user.Conn.open_passive
   count_walk

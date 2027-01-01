@@ -175,7 +175,7 @@ theorem in_order_tail
     hrun6, -, -, hyfin, hynext, hylt, hyedge, hyfresh, hyst, hc6f, hc6l, hyT, hyB, -, -, hkrows,
     hfinal⟩ :=
     TcpLayerTopCloseArriveFinTakeKept.open_tail_shape_fin_taken (bufLaw laws) (runsLaw laws)
-      env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
+      env.next_lo env.next_lim env.wnd_le hwf.recv_wf hwf.early_runs hroom hle hedge' hnot hseg
       hrst hsyn hack hfin hverdG hfresh hnoKept hne0 hbytes hgo hrun h2st' h2recv hcms2 htaken
       (TcpLayerGoReplyOpen.go_ack_kept (bufLaw laws) (runsLaw laws) env hgo)
   have hin : rxInWin c arv.segment = true := rxInWin_of_accept hverd
@@ -259,7 +259,9 @@ theorem peerFin_in_order_recv_fields
     hcons5 h5fin h5buf h5early inc.agreed inc.proto (receivedStream (entries inc.log)).length
   have hrcv5 : RcvSyncAt (runsLaw laws) c5 inc.agreed inc.proto := hcg.1.mpr (hmatch0.rcv_sync hft hnss)
   have hbuf5 : RecvBufAt (bufLaw laws) c5 inc.agreed inc.proto
-      (receivedStream (entries inc.log)).length := hcg.2.1.mpr (hmatch0.recv_buf_bytes hft hnss)
+      (receivedStream (entries inc.log)).length := hcg.2.1.mpr (hmatch0.recv_buf_at hft hnss
+        (LetGo.not_of_live (by rcases hst with is | is | is <;> rw [is] <;> nofun)
+          (by rcases hst with is | is | is <;> rw [is] <;> nofun)))
   have hearly5 : RecvEarlyAt (bufLaw laws) (runsLaw laws) c5 inc.agreed inc.proto :=
     hcg.2.2.mpr (hmatch0.recv_early_bytes hft hnss)
   -- The row keeps no FIN, or one at or after the segment's.
@@ -276,7 +278,7 @@ theorem peerFin_in_order_recv_fields
       rw [h5recv, h5fin]
       exact h
   have hmin : min c.recv.edge.val
-      (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
   have hruns := hwf.early_runs
   rw [hmin] at hruns
@@ -317,10 +319,9 @@ theorem peerFin_in_order_recv_fields
     unfold RcvSyncAt at hrcv6 ⊢
     rw [hproto, hagreed, o_rs, o_pfin, o_sa]
     exact hrcv6
-  · change HasFourTuple c'.state → c'.state ≠ .SynSent →
-      RecvBufAt (bufLaw laws) c' inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length
-    intro _ _
+  · intro _ _
     rw [hc']
+    refine RecvBufAt.clause ?_
     unfold RecvBufAt at hbuf6 ⊢
     rw [hproto, hagreed, hdelivered, o_rd, o_po, o_ab]
     exact hbuf6
@@ -367,17 +368,17 @@ theorem peerFin_in_order_ring
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sackLen ce =
         ok (arrive.Reply.None, c'))
     (htaken : c'.recv.fin = true) :
-    (tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
+    (tcpShiftFor c'.recv_buffer.size.val =
         tcpShiftFor (config.places (slotRecordId at_ c)).receive_bytes.val ∧
       RingWf (bufLaw laws) c'.recv_buffer ∧
-      ((bufLaw laws).view c'.recv_buffer.storage).length = (config.places (slotRecordId at_ c)).receive_bytes.val ∧
+      c'.recv_buffer.size.val = (config.places (slotRecordId at_ c)).receive_bytes.val ∧
       c'.recv.edge.val - c'.recv.next.val ≤
-        ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val) ∧
+        c'.recv_buffer.size.val - c'.recv_buffer.len.val) ∧
     ((runsLaw laws).view c'.early.rows).length = (config.places (slotRecordId at_ c)).early_runs.val ∧
     TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
       (min c'.recv.edge.val
         (c'.recv.next.val +
-          (((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val))) ∧
+          (c'.recv_buffer.size.val - c'.recv_buffer.len.val))) ∧
     c'.early.len = 0#usize ∧
     c'.recv.irs = c.recv.irs ∧ c'.recv.edge = c.recv.edge ∧
     c.recv.next.val ≤ c'.recv.next.val ∧ c'.recv.next.val ≤ c.recv.edge.val := by
@@ -413,7 +414,7 @@ theorem peerFin_in_order_ring
   rw [h5buf] at hlenY hblenY
   -- the run table keeps its size across the text stage
   have hmin : min c.recv.edge.val
-      (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
   -- the run table keeps its size across the text stage
   have hrows6 : ((runsLaw laws).view c6.early.rows).length =
@@ -425,7 +426,7 @@ theorem peerFin_in_order_ring
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           (bufLaw laws) (runsLaw laws) c5 sg bytes (by rw [h5st]; exact h2st')
-          (by rw [h5recv]; exact hfresh) hcms5 (by rw [h5buf]; exact hwf.recv_ring)
+          (by rw [h5recv]; exact hfresh) hcms5 (by rw [h5buf]; exact hwf.recv_wf)
           (by rw [h5early, h5recv, h5buf]; exact hwf.early_runs)
           (by rw [h5recv]; exact hle) (by rw [h5recv]; exact env.next_lim)
           (by rw [h5recv]; exact hedge') hbytes

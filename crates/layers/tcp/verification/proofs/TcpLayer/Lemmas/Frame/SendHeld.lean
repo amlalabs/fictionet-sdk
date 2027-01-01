@@ -49,15 +49,7 @@ theorem SendHeld.symm {r r' : conn.Conn Bf Rn} (h : SendHeld lw r r') : SendHeld
 theorem SendHeld.ringWf {r r' : conn.Conn Bf Rn} (h : SendHeld lw r r')
     (hw : RingWf lw r.send_buffer) : RingWf lw r'.send_buffer := by
   obtain ⟨t, rfl, hl, -⟩ := h
-  obtain ⟨h1, h2, h3, h4⟩ := hw
-  have e : (lw.view ({ r.send_buffer with storage := t } : ring.Ring Bf).storage).length =
-      (lw.view r.send_buffer.storage).length := hl
-  exact ⟨by rw [e]; exact h1, by rw [e]; exact h2, by rw [e]; exact h3, by rw [e]; exact h4⟩
-
-theorem SendHeld.length {r r' : conn.Conn Bf Rn} (h : SendHeld lw r r') :
-    (lw.view r'.send_buffer.storage).length = (lw.view r.send_buffer.storage).length := by
-  obtain ⟨t, rfl, hl, -⟩ := h
-  exact hl
+  exact ⟨hw.sized, hl.trans hw.stored⟩
 
 /-- `RowMatchesInc` reads the send ring only through the octets it holds. -/
 theorem rowMatchesInc_of_sendHeld
@@ -86,12 +78,11 @@ theorem rowSlotWfWith_of_sendHeld
     {m m' : Prop} {r r' : conn.Conn Bf Rn}
     (h : SendHeld (bufLaw laws) r r') (w : RowSlotWfWith laws config m r) (hm : m → m') :
     RowSlotWfWith laws config m' r' := by
-  have hring := h.ringWf w.send_ring
-  have hlen := h.length
-  obtain ⟨t, rfl, -, -⟩ := h
+  obtain ⟨t, rfl, length, -⟩ := h
+  have same : Slice.len ((bufLaw laws).view t) = Slice.len ((bufLaw laws).view r.send_buffer.storage) :=
+    UScalar.eq_of_val_eq (by rw [Slice.len_val, Slice.len_val, length])
   exact { w with
-    send_ring := hring
-    send_storage := by rw [hlen]; exact w.send_storage
+    stored := w.stored.kept (by simp only [TcpLayerTopStart.placesOf, same]) id
     listener := fun hst => ⟨(w.listener hst).1, hm (w.listener hst).2⟩
     connected := fun hft => { w.connected hft with matched := hm (w.connected hft).matched } }
 

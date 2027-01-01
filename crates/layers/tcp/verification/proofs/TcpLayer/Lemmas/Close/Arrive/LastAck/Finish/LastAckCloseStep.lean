@@ -356,7 +356,7 @@ theorem lastAck_close_step
   have live := hact.2.1
   have moved : SlotStep deviceMtu mem laws s s' cs cs' l es s'.clock.val i row c' pre inc incF :=
     { slot := hslot, at_row := hget_fi, count := hcnt_f, other := hget_fne, generation_eq := hclose.generation
-      cs_nm := hcs_eq, cs'_nm := hcs'_nm, cs'_other := hcs'_ne, start_eq := rfl, pair_eq := rfl, carried_eq := rfl
+      places := hclose.places, cs_nm := hcs_eq, cs'_nm := hcs'_nm, cs'_other := hcs'_ne, start_eq := rfl, pair_eq := rfl, carried_eq := rfl
       match0 := hrmi, clk_le := hclk_le, reports_owed := fun _ => rfl
       quiet := by
         rw [logged]
@@ -428,7 +428,7 @@ theorem lastAck_close_step
       est_recv_fin := fun established => nomatch hclose.state.symm.trans established
       closed_fin_none := fun _ => hclose.send_fin
       iss_lt := hclose.send_iss ▸ hRows.iss_lt i row hslot
-      rx_shift_eq := by rw [same, hclose.recv_storage]; exact hRows.rx_shift_eq i row hslot
+      rx_shift_eq := by rw [same, hclose.recv_buffer]; exact hRows.rx_shift_eq i row hslot
       retrans_limits_wf := hclose.r2_syn_ms ▸ hRows.retrans_limits_wf i row hslot
       next_rtt_default := hclose.next_rtt_config ▸ hRows.next_rtt_default i row hslot
       syn_una_iss_sync := fun four => by rw [hclose.state] at four; exact four.elim

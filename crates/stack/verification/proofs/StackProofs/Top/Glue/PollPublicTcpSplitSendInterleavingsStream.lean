@@ -200,8 +200,18 @@ theorem tcpSettle_other (laws : TcpStorageLaws mem) {slot at_ : Usize} {host nex
 theorem tcpRefit_other (laws : TcpStorageLaws mem) {slot at_ : Usize} {host next : Host} {replacement} {answer}
     (other : slot ≠ at_) (run : Tcp.refit mem host at_ replacement = ok (answer, next)) :
     TcpRowSendKept mem slot host next := by
-  rcases TcpLayerTopJoin.refit_elsewhere laws run with rfl | ⟨_, settle, same⟩
-  · exact .refl _ _
-  · exact (tcpSettle_other laws other settle).trans fun row read => ⟨row, (same slot other).trans read, .refl row⟩
+  obtain ⟨_, is, same⟩ := TcpLayerTopJoin.refit_elsewhere laws run
+  exact (is.elim (· ▸ .refl _ _) (tcpSettle_other laws other)).trans fun row read =>
+    ⟨row, (same slot other).trans read, .refl row⟩
+
+theorem tcpSettleWith_other (laws : TcpStorageLaws mem) {slot at_ : Usize} {host next : Host} {memoryOf sizes} {answer}
+    (other : slot ≠ at_) (run : TcpLayerTopJoin.settleWith mem memoryOf host at_ sizes = ok (answer, next)) :
+    TcpRowSendKept mem slot host next := by
+  unfold TcpLayerTopJoin.settleWith at run
+  split at run
+  · exact tcpSettle_other laws other run
+  · split at run
+    · exact tcpSettle_other laws other run
+    · exact tcpRefit_other laws other run
 
 end StackGlue.Poll

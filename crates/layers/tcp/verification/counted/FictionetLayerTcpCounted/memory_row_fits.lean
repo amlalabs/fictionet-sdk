@@ -3,7 +3,6 @@ module
 public import FictionetLayerTcp.Groups.memory_row_fits
 import all FictionetLayerTcp.Groups.memory_row_fits
 public import FictionetLayerTcpCounted.memory_lengths_fit
-public import FictionetLayerTcpCounted.ring_Ring_capacity
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,12 +24,10 @@ def memory.row_fits
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
-  let i ←
-    ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row.recv_buffer
-  let i1 ←
-    ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row.send_buffer
+  let s ← _root_.Counted.storage (coreconvertAsRefBSliceU8Inst.as_ref row.recv_buffer.storage)
+  let i := Slice.len s
+  let s1 ← _root_.Counted.storage (coreconvertAsRefBSliceU8Inst.as_ref row.send_buffer.storage)
+  let i1 := Slice.len s1
   memory.lengths_fit i i1
 
 theorem memory.row_fits.up
@@ -40,7 +37,6 @@ theorem memory.row_fits.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E)  :
     Up (fictionet_layer_tcp.memory.row_fits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row) (memory.row_fits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row) := by
-  have := @fictionet_layer_tcp.Counted.ring.Ring.capacity.up
   have := @fictionet_layer_tcp.Counted.memory.lengths_fit.up
   unfold fictionet_layer_tcp.memory.row_fits memory.row_fits
   count_walk
@@ -52,7 +48,6 @@ theorem memory.row_fits.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (row : conn.Conn B E)  :
     Down (fictionet_layer_tcp.memory.row_fits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row) (memory.row_fits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row) := by
-  have := @fictionet_layer_tcp.Counted.ring.Ring.capacity.down
   have := @fictionet_layer_tcp.Counted.memory.lengths_fit.down
   unfold fictionet_layer_tcp.memory.row_fits memory.row_fits
   count_walk

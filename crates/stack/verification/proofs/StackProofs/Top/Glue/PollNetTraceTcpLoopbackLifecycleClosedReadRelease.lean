@@ -56,7 +56,7 @@ theorem ClosedRowAt.release {ss : AppVecSockets} {handle : sockets.TcpHandle} {e
       ok (some row, back) := by rw [at_.rows]; exact place
   have same : back (some row) = ss.tcp.host.rows := (put row).trans at_.rows.symm
   obtain ⟨clean, settle, state, received, sent, receive, send⟩ :=
-    tcp_settle_closed_row_host (mem := vecTcpMemory) vecTcpStorageLaws.rows placed at_.closed rowReports reset prepared
+    tcp_settle_closed_row_host (mem := vecTcpMemory) vecTcpStorageLaws placed at_.closed rowReports reset prepared
   rw [put] at settle
   let leaving : sockets.TcpEntry := { entry with tag := 0#u64, state := .Leaving, opened := none, room := 0#usize }
   let left : Table := { ss.tcp with
@@ -85,7 +85,7 @@ theorem ClosedRowAt.release {ss : AppVecSockets} {handle : sockets.TcpHandle} {e
     unfold sockets.tcp.TcpSockets.free_if_settled
     rw [pull]
     simp only [Std.bind_ok, Std.uncurry_apply_pair]
-    rw [StackEffect.tcpSockets_settle_iff.mpr ⟨_, .keeps rfl settle, rfl⟩, Std.bind_ok, Std.uncurry_apply_pair]
+    rw [StackEffect.tcpSockets_settle_iff.mpr ⟨_, ⟨.keeps rfl, settle⟩, rfl⟩, Std.bind_ok, Std.uncurry_apply_pair]
     simp only [↓reduceIte]
     rw [show vecTcpSocketsMemory.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut left.entries =
       ok (left.entries.slice, fun s => alloc.vec.Vec.mk s) from rfl, Std.bind_ok, Std.uncurry_apply_pair,

@@ -71,38 +71,46 @@ theorem NumbersKept.zero (step : NumbersKept mem opens before after) {i : Usize}
 
 /-! ## A settlement -/
 
-/-- A settlement leaves every other place, and its own where it let nothing go. A place it settled has
-generation 0. -/
+/-- A settlement leaves every other place, and its own where it let nothing go. A place it cleared has
+generation 0, and one that rests and got memory keeps its generation. -/
 theorem settle_held (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
     (run : settleWith mem memoryOf before at_ sizes = ok (did, after)) :
     RowsHeldBut mem (fun i => did = true ∧ i = at_) before after ∧
-      (did = true → ∀ row, SlotSome mem after at_ row → row.generation = 0#u64) := by
+      (did = true → ∀ row, SlotSome mem after at_ row → row.generation = 0#u64 ∨
+        sizes.isSome ∧ ∃ old, SlotSome mem before at_ old ∧ HeldAs old row) := by
   -- Where the table has no count, no place holds a row after the step.
   have held : ∀ {i row}, SlotSome mem after i row →
-      (did = false ∧ after = before) ∨ (did = true ∧ Cleared mem at_ before after) := fun slot => by
+      (did = false ∧ after = before) ∨ (did = true ∧ Cleared mem at_ before after) ∨
+        sizes.isSome ∧ HoldersKept mem before after := fun slot => by
     obtain ⟨n, count, _⟩ := slot
     rcases settle_rows laws ⟨n, (TcpTop.settle_others laws run).count.symm.trans count⟩ run with
-      ⟨no, same, _⟩ | ⟨yes, cleared, _⟩
+      ⟨no, same, _⟩ | ⟨yes, cleared, _⟩ | ⟨-, given, -, step⟩
     · exact .inl ⟨no, same⟩
-    · exact .inr ⟨yes, cleared⟩
+    · exact .inr (.inl ⟨yes, cleared⟩)
+    · exact .inr (.inr ⟨given, step.kept.holders⟩)
   refine ⟨fun i row slot other => ?_, fun yes row slot => ?_⟩
-  · rcases held slot with ⟨_, rfl⟩ | ⟨yes, cleared⟩
+  · rcases held slot with ⟨_, rfl⟩ | ⟨yes, cleared⟩ | ⟨-, kept⟩
     · exact ⟨row, slot, .refl row⟩
     · exact cleared.others.heldBut (opens := fun i => did = true ∧ i = at_) ⟨yes, rfl⟩ i row slot other
-  · rcases held slot with ⟨no, _⟩ | ⟨_, cleared⟩
+    · exact kept.back i row slot
+  · rcases held slot with ⟨no, _⟩ | ⟨_, cleared⟩ | ⟨given, kept⟩
     · rw [no] at yes; cases yes
-    · exact (cleared.fresh row slot).1
+    · exact .inl (cleared.fresh row slot).1
+    · exact .inr ⟨given, kept.back at_ row slot⟩
 
-/-- What `settle_held` says of the generations, where the settled place may be any. -/
+/-- What `settle_held` says of the generations, where the settled place may be any. Without memory
+a settlement only clears. -/
 theorem settle_numbers (laws : TcpStorageLaws mem) {at_ : Usize} {did : Bool}
     (run : settleWith mem memoryOf before at_ sizes = ok (did, after)) :
     NumbersKept mem opens before after ∧
-      (did = true → ∀ row, SlotSome mem after at_ row → row.generation = 0#u64) := by
-  obtain ⟨others, zero⟩ := settle_held laws run
-  refine ⟨fun i row slot _ => ?_, zero⟩
+      (did = true → sizes = none → ∀ row, SlotSome mem after at_ row → row.generation = 0#u64) := by
+  obtain ⟨others, own⟩ := settle_held laws run
+  refine ⟨fun i row slot _ => ?_, fun yes none_ row slot => (own yes row slot).resolve_right fun some_ => ?_⟩
   by_cases settled : did = true ∧ i = at_
-  · obtain ⟨yes, rfl⟩ := settled; exact .inl (zero yes row slot)
+  · obtain ⟨yes, rfl⟩ := settled
+    exact (own yes row slot).imp_right fun ⟨_, old, prior, same⟩ => ⟨old, prior, same.generation⟩
   · exact .inr ((others i row slot settled).imp fun _ found => ⟨found.1, found.2.generation⟩)
+  · rw [none_] at some_; exact nomatch some_.1
 
 /-! ## A call -/
 
@@ -276,6 +284,31 @@ theorem call_keeps_generation (laws : TcpStorageLaws mem) {mtu : U32}
         exact ⟨_, prior, (SameHolder.of_waiter holder.2).generation⟩
       · exact (others.back i row here slot).imp fun _ found => ⟨found.1, found.2.generation⟩
 
+/-- A call that gives no name leaves each row with the generation it had, or with none: it was cleared. -/
+theorem call_numbers (laws : TcpStorageLaws mem) {mtu : U32}
+    (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
+    {now : U64} {question : TcpSettleCall} {answer : TcpSettleAnswer}
+    (run : (tcpHostApiWithSettleOn mem memoryOf mtu).call before now question = ok (answer, after))
+    (unnamed : ∀ who octets, answer ≠ .inl (.Named who, octets)) : NumbersKept mem opens before after := by
+  have kept (none_ : GivesNoNumber answer) : NumbersKept mem opens before after :=
+    fun _ _ slot _ => .inr (call_keeps_generation laws counted run none_ slot)
+  match question with
+  | .inr (.inl (_, _)) =>
+    obtain ⟨⟨_, _⟩, settle, run⟩ := Library.bind_ok_inv run
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+    exact (settle_numbers laws settle).1
+  | .inr (.inr ()) =>
+    obtain ⟨⟨_, _⟩, -, run⟩ := Library.bind_ok_inv run
+    obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
+    exact kept trivial
+  | .inl _ =>
+    obtain ⟨⟨⟨said, octets⟩, _⟩, -, run⟩ := Library.bind_ok_inv run
+    obtain ⟨rfl, -⟩ := Library.ok_pair_inj run
+    cases said with
+    | Named who => exact (unnamed who octets rfl).elim
+    | _ => exact kept trivial
+
 #print axioms call_keeps_generation
+#print axioms call_numbers
 
 end TcpLayerTopJoin

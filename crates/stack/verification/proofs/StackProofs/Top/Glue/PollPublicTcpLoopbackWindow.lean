@@ -40,16 +40,13 @@ theorem loopback_window_shift_left (window : U16) (shift : U8) (unscaled : shift
 
 /-- The window offered with `unread` octets in the buffer and `window` octets left to the edge. -/
 theorem loopback_receive_window_kept (row : LoopbackTcpRow) (window : U16) (unread : Usize)
-    (recvCap : row.recv_buffer.storage.val.length = 8192) (recvLen : row.recv_buffer.len = unread)
+    (recvCap : LoopbackRing row.recv_buffer) (recvLen : row.recv_buffer.len = unread)
     (recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + window.val)
     (sendMss : row.incarnation.agreed.send_mss = 1460#u64)
     (fits : unread.val ≤ 8192) (small : 8192 - unread.val < window.val + 1460) :
     conn.Conn.window_offered bRef bMut eRef eMut row = ok (UScalar.cast .U64 window) := by
   have wide := loopback_window_val window
   have narrow : window.val < 65536 := window.hBounds
-  have read : bRef.as_ref row.recv_buffer.storage = ok row.recv_buffer.storage.slice := rfl
-  have cap : row.recv_buffer.storage.slice.len = 8192#usize :=
-    UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact recvCap)
   have kept : conn.Conn.receive_window bRef bMut eRef eMut row = ok (UScalar.cast .U64 window) := by
     rw [conn.Conn.receive_window_eq, TcpEffect.sub0_eq]
     apply congrArg Result.ok
@@ -60,10 +57,8 @@ theorem loopback_receive_window_kept (row : LoopbackTcpRow) (window : U16) (unre
   have roomNat : room.val = 8192 - unread.val := by have := roomVal.1; change room.val = 8192 - unread.val at this; exact this
   have roomRun : conn.Conn.room bRef bMut eRef eMut row = ok (UScalar.cast .U64 room) := by
     rw [conn.Conn.room_eq]
-    have ringRoom : ring.Ring.room bRef bMut row.recv_buffer = ok room := by
-      unfold ring.Ring.room
-      rw [read, Std.bind_ok, cap, recvLen]
-      exact sub
+    have ringRoom : ring.Ring.room bRef bMut row.recv_buffer = ok room :=
+      recvCap.room (recvLen ▸ roomNat) (recvLen ▸ fits)
     simp only [ringRoom, Std.bind_ok]
   have roomWide : (UScalar.cast .U64 room : U64).val = 8192 - unread.val := by
     rw [UScalar.cast_val_eq, roomNat]
@@ -77,7 +72,7 @@ theorem loopback_receive_window_kept (row : LoopbackTcpRow) (window : U16) (unre
     have val4096 : (8192 : Nat) ⌈/⌉ 2 = 4096 := by decide
     rwa [show half = 4096#usize from UScalar.eq_of_val_eq (val.trans val4096)] at run
   have step : conn.Conn.update_step bRef bMut eRef eMut row = ok 1460#u64 := by
-    rw [conn.Conn.update_step_eq, TcpEffect.capacity_eq read, Std.bind_ok, cap, division, Std.bind_ok]
+    rw [conn.Conn.update_step_eq, TcpEffect.capacity_eq, Std.bind_ok, recvCap.size, division, Std.bind_ok]
     have castHalf : (lift (UScalar.cast .U64 4096#usize) : Result U64) = ok 4096#u64 := by
       have eq : UScalar.cast .U64 4096#usize = 4096#u64 :=
         UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
@@ -96,7 +91,7 @@ theorem loopback_receive_window_kept (row : LoopbackTcpRow) (window : U16) (unre
 
 /-- The window field of a segment sent without window scaling. -/
 theorem loopback_receive_window_field (row : LoopbackTcpRow) (flags : U8) (window : U16) (unread : Usize)
-    (recvCap : row.recv_buffer.storage.val.length = 8192) (recvLen : row.recv_buffer.len = unread)
+    (recvCap : LoopbackRing row.recv_buffer) (recvLen : row.recv_buffer.len = unread)
     (recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + window.val)
     (sendMss : row.incarnation.agreed.send_mss = 1460#u64)
     (shift : row.incarnation.agreed.receive_shift = 0#u8) (notSyn : flags &&& arrive.SYN = 0#u8)

@@ -73,17 +73,17 @@ theorem PublicReached.tcp_moved (reached : PublicReached p before m) (call : Pub
   | tcpSendSlice _ _ _ _ _ ran =>
     rw [StackEffect.tcp_view_send_slice] at ran
     exact made (public_tcp_send_slice_ran p.storage.tcpBuffers (fun _ _ place =>
-      ⟨(open_resolution_rows_ringWf reached.tcp.1 place).1, reached.tcp.1.owned_of_send place⟩) ran)
+      ⟨fun owned => (TcpTop.row_wf_of_rel reached.tcp.1 place owned).1, reached.tcp.1.owned_of_send place⟩) ran)
   | tcpSendRoom _ _ _ _ _ ran length =>
     exact made (reached.tcp_send_room_calls (StackEffect.tcp_view_send_room p.tcp ▸ ran) length).ran
   | tcpSendWritten _ _ _ _ _ ran =>
     rw [StackEffect.tcp_view_send_written] at ran
     exact made (public_tcp_send_written_calls entries p.storage.tcpBuffers
-      (fun _ _ place => (open_resolution_rows_ringWf reached.tcp.1 place).1) ran).choose_spec.2.ran
+      (fun _ _ place owned => (TcpTop.row_wf_of_rel reached.tcp.1 place owned).1) ran).choose_spec.2.ran
   | tcpRecvSlice _ _ _ _ _ _ ran =>
     rw [StackEffect.tcp_view_recv_slice] at ran
-    exact made (public_tcp_recv_slice_ran (fun _ _ place =>
-      (open_resolution_rows_ringWf reached.tcp.1 place).2) ran)
+    exact made (public_tcp_recv_slice_ran (fun _ _ place owned =>
+      (TcpTop.row_wf_of_rel reached.tcp.1 place owned).2.1) ran)
   | tcpConsume _ _ _ _ _ ran =>
     exact made (public_tcp_consume_calls (StackEffect.tcp_view_consume p.tcp ▸ ran)).choose_spec.2.ran
   | tcpPeekSlice _ _ _ _ _ _ ran =>

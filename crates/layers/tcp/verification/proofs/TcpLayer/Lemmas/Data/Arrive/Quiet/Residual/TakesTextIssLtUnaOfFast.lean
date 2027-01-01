@@ -749,7 +749,7 @@ theorem run_of_verdict_case {places : RowPlaces} {net : TcpProtoSpec.Network}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hverdCase : (rxVerd c arv.segment = .accept ∧
-        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+        TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg) ∨
       rxVerd c arv.segment = .outsideWindow) :
     ∃ ce0 : Bool,
       arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -759,7 +759,7 @@ theorem run_of_verdict_case {places : RowPlaces} {net : TcpProtoSpec.Network}
       (ce0 = true → arv.ce = true) ∧
       (arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce0 = true) ∧
       TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce0 ∧
-      TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg := by
+      TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg := by
   rcases hverdCase with ⟨hacc, geom⟩ | hout
   · exact ⟨ce, hrun, hce, fun h0 _ => hce_back h0, Or.inl hacc, geom⟩
   · obtain ⟨hw0, hseqz⟩ := outsideWindow_zeroWindow_of_actionOk (config := places) (key := key)

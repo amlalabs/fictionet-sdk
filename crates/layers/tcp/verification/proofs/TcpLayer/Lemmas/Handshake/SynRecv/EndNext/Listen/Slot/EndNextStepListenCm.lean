@@ -370,7 +370,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       now_le := hn',
       deferred_bit := fun h => absurd hcm h,
       tw_live := fun h => absurd hcm h,
-      rx_storage := rfl, rtt_config := rfl, from_tw := hrs,
+      rx_size := rfl, places := rfl, rtt_config := rfl, from_tw := hrs,
       ends_eq := fun h => absurd h hnft,
       retrans_wf := hRows.retrans_limits_wf at_ row hslot,
       next_rtt_default := hRows.next_rtt_default at_ row hslot,

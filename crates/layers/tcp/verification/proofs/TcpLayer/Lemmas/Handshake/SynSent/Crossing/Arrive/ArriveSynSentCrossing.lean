@@ -244,7 +244,7 @@ theorem arrive_synSent_crossing
   have readsWindow := TcpLayerTopHandshakeSynSentCrossingRow.crossing_window_of_ring
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) { row with now := nativeClock } (rows.slot_wf at_ row slot).recv_ring
+    (bufLaw laws) { row with now := nativeClock } (rows.slot_wf at_ row slot).recv_wf
   obtain ⟨after, rowsFinal, arrival, take, count, atRow, other⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.take_general_synSent_crossing (mtu := deviceMtu) mem laws base net bytes sy
       traffic effective decode segment notIgnored nativeFind slot state sent clockAtMax oldClock

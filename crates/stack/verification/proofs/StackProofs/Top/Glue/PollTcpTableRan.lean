@@ -3,7 +3,6 @@ import StackProofs.Top.Glue.PollTcpAtMtu
 import StackProofs.Top.Glue.PollPublicTcpLifecycleStreamRows
 import StackProofs.Top.Glue.PollClosingSweepRows
 import StackProofs.Effect.Sockets.TcpTableKept
-import StackProofs.Lemmas.TcpSettleAsked
 
 /-! # One table call as its host calls
 
@@ -13,8 +12,6 @@ the host's own, and that one writes the interface's first. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines Machines.Calls Machines.Storage
-open StackEffect (TcpSettled settleSizes)
-open StackEffect.StorageSliceVec (TcpMemoryLaws)
 open TcpLayerTopJoin (OpensWithin TcpSettleCall TcpSettleAnswer holderRow tcpHostApiWithSettleOn)
 
 set_option autoImplicit false
@@ -198,20 +195,6 @@ theorem TcpTableRanCalls.of_settleWith {at_ : Usize} {sizes : Option TcpProtoSpe
   refine .of_call (memoryOf := memoryOf) sized asked ?_ (.inl (any_mtu_keeps ignores ran)) clock
   dsimp only [tcpHostApiWithSettleOn]
   rw [any_mtu_ran ignores ran mtu, Std.bind_ok, Std.uncurry_apply_pair]
-
-/-- A settlement the table ran, with its place, the size it brought and its answer. -/
-theorem TcpTableRanCalls.of_settle (memory : TcpMemoryLaws tcp) {at_ : Usize} {settled : Bool} (asked : opens at_)
-    (ran : TcpSettled tcp one.host at_ settled two.host) (clock : two.now = one.now := by rfl) :
-    ∃ atOpen, tcp.AT_OPEN = ok atOpen ∧
-      TcpTableRanCalls tcp laws mtu opens one [(.inr (.inl (at_, settleSizes atOpen)), .inr (.inl settled))] two := by
-  obtain ⟨atOpen, memoryOf, whether, sized, ran⟩ := ran.asked memory
-  exact ⟨atOpen, whether, .of_settleWith (memoryOf := memoryOf) sized asked ran clock⟩
-
-theorem TcpTableRan.of_settle (memory : TcpMemoryLaws tcp) {at_ : Usize} {settled : Bool} (asked : opens at_)
-    (ran : TcpSettled tcp one.host at_ settled two.host) (clock : two.now = one.now := by rfl) :
-    TcpTableRan tcp laws mtu opens one two :=
-  have ⟨_, _, calls⟩ := TcpTableRanCalls.of_settle memory asked ran clock
-  calls.ran
 
 private theorem ran_of_replay {call : fictionet_interface_streams.tcp.TcpHostCall}
     {answer : fictionet_interface_streams.tcp.TcpHostAnswer} {rows : C} (plain : TcpCallPlain call)

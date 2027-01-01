@@ -44,19 +44,26 @@ theorem refitted_place_opens
     (memory : sizes.HasMemory) (run : Tcp.refit heapMem s 0#usize replacement = ok (true, s'))
     (opened : inPlaceCall heapMem s' 0#u64 (.OpenPassive 0#usize 80#u16 .Any, octets) = ok ((answer, read), s'')) :
     ∃ who, answer = .Named who := by
-  cases TcpEffect.Tcp.refit_cases run with
-  | fitted settle select =>
-    refine settled_place_opens made settle (fun _ slot => ?_) opened
-    obtain ⟨_, _, found, select'⟩ := heap_laws.rows.1 _ 0#usize
-    cases Library.ok_inj (select.symm.trans select')
-    cases Library.ok_inj (slot.choose_spec.2.2.symm.trans found)
+  have ⟨⟨_, readReceive, _⟩, ⟨_, readSend, _⟩, _⟩ := has
+  cases TcpEffect.Tcp.refit_cases readReceive readSend run with
+  | settled _ settle placed =>
+    cases placed
+    all_goals
+      rename_i select
+      refine settled_place_opens made settle (fun _ slot => ?_) opened
+      obtain ⟨_, _, found, select'⟩ := heap_laws.rows.1 _ 0#usize
+      cases Library.ok_inj (slot.choose_spec.2.2.symm.trans found)
+      cases Library.ok_inj (select.symm.trans select')
     refine ⟨_, ((heap_laws.rows.2.1 _ _ _ _ select _).2 0#usize).trans (ite_eq_left rfl), rfl, rfl, rfl, ?_⟩
-    rwa [← MemoryHas.eq_placesOf (laws := heap_laws) (row := TcpEffect.withMemory _ replacement) has]
-  | empty settle select =>
-    refine settled_place_opens made settle (fun _ slot => ?_) opened
-    obtain ⟨_, _, found, select'⟩ := heap_laws.rows.1 _ 0#usize
-    cases Library.ok_inj (select.symm.trans select')
-    cases Library.ok_inj (slot.choose_spec.2.2.symm.trans found)
+    rwa [← MemoryHas.eq_placesOf heap_laws
+      (by simpa only [TcpEffect.withMemory, TcpEffect.onStorage_storage] using has)]
+  | rested _ found rests _ =>
+    obtain ⟨_, inv⟩ := heap_started made
+    obtain ⟨_, _, rows, -⟩ := inv.witness
+    obtain ⟨_, active, -⟩ := active_of_open rows.1
+      (TcpLayerTopDataUserHelpers.slotSome_of_row_some heap_laws ⟨_, heap_count _⟩ found)
+      fun shut => nomatch rests.2.symm.trans shut
+    cases active.in_names
 
 /-- A `Tcp::refit` that keeps a part of the old memory that has an octet is not TCP. -/
 private theorem kept_part_refused (keeps : Keeps)
@@ -75,11 +82,10 @@ private theorem kept_part_refused (keeps : Keeps)
     obtain ⟨_, inv⟩ := heap_started made
     have slot := TcpLayerTopDataUserHelpers.slotSome_of_row_some heap_laws ⟨_, heap_count _⟩ found
     obtain ⟨_, _, ⟨rows, -⟩, -⟩ := inv.witness
-    have wf := rows.slot_wf _ _ slot
     have buffers := heap_place_buffers
     rw [← heap_row_memory inv slot] at buffers
     obtain ⟨sizes, has, memory, fits⟩ := part buffers.1 buffers.2
-      ⟨(Slice.len_val _).trans_le wf.recv_ring.1, (Slice.len_val _).trans_le wf.send_ring.1⟩ empty
+      (rows.slot_wf _ _ slot).stored.fits empty
     obtain rfl : did = true := (new_place_settled tcp_settle_answers made found did s').2 _ sizes has fits run
     exact ⟨rfl, refitted_place_opens made has memory run⟩
 

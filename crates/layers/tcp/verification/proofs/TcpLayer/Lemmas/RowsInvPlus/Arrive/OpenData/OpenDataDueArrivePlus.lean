@@ -501,7 +501,7 @@ theorem openData_due_arrive_plus
     obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
       TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
         ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn)
-        now1 hnsA hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
+        now1 hnsA hwfA.send_wf hwfA.recv_wf a26.1 a17 a18
     have ⟨hnow1, hends1, hrowTick1, hrtoFar1⟩ :
         cT0.now = now1 ∧ cT0.ends = row.ends ∧
         TcpLayerTopDataGeneralRowWith.rowTick mem.coreconvertAsRefSelf_BufferSliceU8Inst

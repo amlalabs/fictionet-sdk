@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Conn.Ops.StartSendingFitted
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -129,21 +130,20 @@ structure AcceptedSynRowFacts {mem : memory.Memory M Bf Rn Rw Ow}
   owes : row'.owes = true
   notDeferred : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
   noAdvice : row'.retrans.negative_advice_owed = false
-  receiveStorageShift : tcpShiftFor ((bufLaw laws).view row'.recv_buffer.storage).length =
+  receiveStorageShift : tcpShiftFor row'.recv_buffer.size.val =
       tcpShiftFor config.receive_bytes.val
   sendWithinBuffer : row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
       (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0)
   recvRing : RingWf (bufLaw laws) row'.recv_buffer
   sendRing : RingWf (bufLaw laws) row'.send_buffer
-  receiveCapacity : ((bufLaw laws).view row'.recv_buffer.storage).length = config.receive_bytes.val
-  sendCapacity : ((bufLaw laws).view row'.send_buffer.storage).length = config.send_bytes.val
-  earlyCapacity : ((runsLaw laws).view row'.early.rows).length = config.early_runs.val
-  sackedCapacity : ((runsLaw laws).view row'.sacked.rows).length = config.runs.val
+  receiveCapacity : row'.recv_buffer.size.val = config.receive_bytes.val
+  sendCapacity : row'.send_buffer.size.val = config.send_bytes.val
+  stored : Stored laws config row'
   sackBoard : TcpLayerSackInv.SackBoardInv (runsLaw laws) row'
   earlyRuns : TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
       (min row'.recv.edge.val
         (row'.recv.next.val +
-          (((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val)))
+          (row'.recv_buffer.size.val - row'.recv_buffer.len.val)))
   ackDelay : row'.ack_delay_ms.val ≤ 200
   challengeBound : row'.challenge.count.val ≤ row'.settings.challenge_limit.val
   keepAliveBound : (row'.keep_alive_ms = seq.FAR ∨
@@ -181,7 +181,7 @@ structure AcceptedSynRowFacts {mem : memory.Memory M Bf Rn Rw Ow}
         (row'.send.una.val ≤ at'.val → at'.val = textStart row' + row'.send_buffer.len.val) ∧
         (at'.val < row'.send.una.val → row'.send_buffer.len.val = 0)) ∧
       row'.recv.edge.val - row'.recv.next.val ≤
-        ((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val ∧
+        row'.recv_buffer.size.val - row'.recv_buffer.len.val ∧
       (row'.retrans.probe_since = seq.FAR ∨ row'.retrans.probe_since.val ≤ row'.now.val))
   timers : AcceptedSynTimers row'
   synR2 : row'.retrans.r2_syn_ms = conn.r2SynMs
@@ -246,16 +246,10 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     exact idle_off_of_settings row.keep_alive_ms row.user_timeout_ms
   have keepReset : row'.reset = .None :=
     h1_rst.trans (hrows.live_no_reset at_ row hslot (by rw [hlis]; exact conn.State.noConfusion))
-  have hring_r : RingWf (bufLaw laws) row'.recv_buffer :=
-    ⟨by rw [h1_rbs]; exact hwf.recv_ring.1,
-     by rw [h1_rbl]; exact Nat.zero_le _,
-     ⟨fun hpos => by rw [h1_rbst]; exact hpos,
-      fun _ => ⟨by rw [h1_rbst]; rfl, by rw [h1_rbl]; rfl⟩⟩⟩
-  have hring_s : RingWf (bufLaw laws) row'.send_buffer :=
-    ⟨by rw [h1_sbs]; exact hwf.send_ring.1,
-     by rw [h1_sbl]; exact Nat.zero_le _,
-     ⟨fun hpos => by rw [h1_sbst]; exact hpos,
-      fun _ => ⟨by rw [h1_sbst]; rfl, by rw [h1_sbl]; rfl⟩⟩⟩
+  have fitted := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_fitted (laws := laws) (row := { row with now := eff }) hwf.stored.fits hacc
+  have places := hwf.stored.held (LetGo.not_of_state hlis)
+  have receiveSize : row'.recv_buffer.size.val = row.recv_buffer.size.val :=
+    (fitted.receive_bytes.trans (congrArg (·.receive_bytes.val) places)).trans hwf.recv_storage.symm
   have hlim : seq.CYCLE.val < seq.LIMIT.val := by simp [seq.CYCLE_eq, seq.LIMIT_eq]
   have hkad : keepAliveDeadline row' = seq.FAR.val := by
     unfold keepAliveDeadline; simp [h1_st]
@@ -267,16 +261,13 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     unfold userTimeoutDeadline; simp [h1_st, h1_una, h1_max, hprb, hund]
   refine ⟨hcms, h1_st, h1_gen, keepReset, h1_rep,
     by rw [h1_rep]; exact hcl_rep, h1_owes, h1_cd, hnega_f,
-    by rw [h1_rbs]; exact hrows.rx_shift_eq at_ row hslot,
+    by rw [receiveSize]; exact hrows.rx_shift_eq at_ row hslot,
     by
       unfold textStart
       rw [h1_iss, h1_una, h1_max, h1_fin]
       exact (Nat.le_max_left _ _).trans (Nat.le_add_right _ _),
-    hring_r, hring_s,
-    by rw [h1_rbs]; exact hwf.recv_storage,
-    by rw [h1_sbs]; exact hwf.send_storage,
-    by rw [h1_er]; exact hwf.early_rows,
-    by rw [h1_sr]; exact hwf.sacked_rows,
+    fitted.receive, fitted.send, fitted.receive_bytes.trans (congrArg (·.receive_bytes.val) places),
+    fitted.send_bytes.trans (congrArg (·.send_bytes.val) places), places ▸ fitted.stored hwf.stored.fits,
     runsInv_zero (runsLaw laws) row'.sacked _ _ h1_sl,
     runsInv_zero (runsLaw laws) row'.early _ _ h1_el,
     by rw [had_eq]; exact hwf.ack_delay_le,
@@ -307,7 +298,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     h1_max.trans h1_iss.symm, h1_una.trans h1_max.symm, hopened, hhold, h1_iss, stamped⟩
   · rw [synR2Eq]
     exact hrows.retrans_limits_wf at_ row hslot
-  · rw [receivedShift, h1_rbs]
+  · rw [receivedShift, receiveSize]
     rw [hrows.rx_shift_eq at_ row hslot]
     rfl
 
@@ -354,7 +345,7 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
     exact
       (hrows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
           .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin,
-          .recvNext, .recvEdge, .recvStorage, .recvLen, .r2Syn, .ends, .tsOffset,
+          .recvNext, .recvEdge, .recvSize, .recvLen, .r2Syn, .ends, .tsOffset,
           .receiveShift, .scaling, .earlyLen, .offerTimestamps, .activeTsOffer, .stamps]
           (by row_same)
           (by
@@ -414,7 +405,7 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale
         decoded.options.sack_permitted sg ends eff deviceMtu hlis hacc).2.2.1
-    refine ⟨rowFacts.recvRing, rowFacts.sendRing, rowFacts.receiveCapacity, rowFacts.sendCapacity, rowFacts.earlyCapacity, rowFacts.sackedCapacity, rowFacts.sackBoard, rowFacts.earlyRuns,
+    refine ⟨rowFacts.recvRing.sized, rowFacts.sendRing.sized, rowFacts.receiveCapacity, rowFacts.sendCapacity, rowFacts.stored, rowFacts.sackBoard, rowFacts.earlyRuns,
       rowFacts.ackDelay, rowFacts.challengeBound, rowFacts.keepAliveBound, rowFacts.userTimeoutBound,
       by simpa [finalRow, hr'_set] using (hrows.slot_wf at_ row hslot).keep_alive_intvl_ms_ok,
       by simpa [finalRow, hr'_set] using (hrows.slot_wf at_ row hslot).keep_alive_probes_ok,

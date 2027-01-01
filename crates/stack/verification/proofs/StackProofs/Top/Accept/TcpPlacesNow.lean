@@ -29,7 +29,7 @@ theorem tcpPlacesNow_le {most : Nat} : tcpPlacesNow s r ≤ most ↔
   induction r.tcpLog generalizing start with
   | nil => simp
   | cons e rest ih =>
-    rcases e with _ | _ | ⟨_, _ | _⟩ | ⟨_, _, _, _ | _⟩ | _ <;>
+    rcases e with _ | _ | ⟨_, _ | _⟩ | ⟨_, _, _, _ | _⟩ | _ | _ <;>
       simp [ih, TcpSettleEv.fitted, and_assoc]
 
 /-- A place that memory was put in is one of them. -/

@@ -222,7 +222,7 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
   have hft : HasFourTuple c.state := by rw [hfw1]; trivial
   have wf0 := slotWf_of_rowsInv hRows hslot
   unfold TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf at wf0
-  have sendRing := wf0.send_ring
+  have sendRing := wf0.send_wf (LetGo.not_of_state hfw1)
   have board := wf0.sack_board
   have hConnected := wf0.connected
   obtain ⟨issCycle, -, -, -, maxLimit, span, -, -, shift, -, -, -, -, -, -, -, rttConfig, rtt,

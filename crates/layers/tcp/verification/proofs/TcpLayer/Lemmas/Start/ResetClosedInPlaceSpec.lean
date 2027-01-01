@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import TcpLayer.Effect.Ring.Clear
+import TcpLayer.Effect.Ring.Reset
 import TcpLayer.Inv.TopInv.RowDefs.FlightWf
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -127,8 +128,8 @@ theorem buffers_fit_spec {B E R : Type}
         rw [present] at read
         obtain rfl := Option.some.inj (Library.ok_inj read)
         obtain ⟨receive, send, answer⟩ := (TcpEffect.row_fits_effect bR bM eR eM row true).mp fits
-        cases Library.ok_inj ((TcpEffect.capacity_lawful lwB _).symm.trans receive)
-        cases Library.ok_inj ((TcpEffect.capacity_lawful lwB _).symm.trans send)
+        cases Library.ok_inj ((lwB.as_ref _).symm.trans receive)
+        cases Library.ok_inj ((lwB.as_ref _).symm.trans send)
         obtain ⟨receive, send⟩ := answer.mp rfl
         rw [← Slice.len_val, ← Slice.len_val, ← TcpEffect.maxHalf_val]
         exact ⟨receive, send⟩
@@ -180,7 +181,9 @@ theorem reset_closed_in_place_spec {B E : Type}
     row'.generation = 0#u64 ∧
     (row'.recv.fin = false ∧ row'.incarnation.ended = none) ∧
     (row'.send.fin = conn.Fin.None ∧ row'.send.iss = seq.CYCLE ∧ row'.send_cold.iw_sent = 0#u64) ∧
-    ColdMaskSound row' := by
+    ColdMaskSound row' ∧
+    (∀ octets, bR.as_ref row.recv_buffer.storage = ok octets → row'.recv_buffer.size = Slice.len octets) ∧
+    (∀ octets, bR.as_ref row.send_buffer.storage = ok octets → row'.send_buffer.size = Slice.len octets) := by
   rewrite [conn.Conn.reset_closed_in_place_eq] at h
   obtain ⟨incarnation, incarnationRun, h⟩ := bind_ok_inv h
   obtain ⟨_, sendRun, h⟩ := bind_ok_inv h
@@ -196,11 +199,10 @@ theorem reset_closed_in_place_spec {B E : Type}
   have hcg_rec : cg.recovery = congestion.Recovery.None := by
     obtain ⟨iw, -, rfl⟩ := (TcpEffect.Congestion.new_effect _ _).mp hcg
     rfl
-  simp only [TcpEffect.ring_clear_eq] at sendRun receiveRun
+  obtain ⟨sendOctets, sendRead, rfl⟩ := TcpEffect.ring_reset_run sendRun
+  obtain ⟨recvOctets, recvRead, rfl⟩ := TcpEffect.ring_reset_run receiveRun
   rw [TcpEffect.runs_clear_eq] at earlyRun sackRun
   rw [TcpEffect.flight_clear_eq] at flightRun
-  obtain rfl := ok_inj sendRun
-  obtain rfl := ok_inj receiveRun
   obtain rfl := ok_inj earlyRun
   obtain rfl := ok_inj sackRun
   obtain rfl := ok_inj flightRun
@@ -210,7 +212,9 @@ theorem reset_closed_in_place_spec {B E : Type}
     ⟨by simp only [conn.Conn.recv, conn.Receiving.EMPTY_eq], rfl⟩,
     ⟨by simp only [conn.Conn.send, conn.Sending.EMPTY_eq],
       by simp only [conn.Conn.send, conn.Sending.EMPTY_eq],
-      by simp only [conn.Conn.send_cold, conn.SendCold.EMPTY_eq]⟩, ?_⟩
+      by simp only [conn.Conn.send_cold, conn.SendCold.EMPTY_eq]⟩, ?_,
+    fun _ read => by cases ok_inj (recvRead.symm.trans read); rfl,
+    fun _ read => by cases ok_inj (sendRead.symm.trans read); rfl⟩
   all_goals try solve
     | simp only [conn.Conn.ack_delay_ms, conn.Conn.user_timeout_ms, conn.Conn.keep_alive_ms,
         conn.Conn.send, conn.Conn.recv, conn.Conn.rtt_config, conn.Conn.state, conn.Conn.cold_mask,
@@ -310,8 +314,8 @@ structure InitialRowFacts
     (config : RowPlaces) (row' : conn.Conn Bf Rn) : Prop where
   recv_ring : RingWf (bufLaw laws) row'.recv_buffer
   send_ring : RingWf (bufLaw laws) row'.send_buffer
-  recv_capacity : ((bufLaw laws).view row'.recv_buffer.storage).length = config.receive_bytes.val
-  send_capacity : ((bufLaw laws).view row'.send_buffer.storage).length = config.send_bytes.val
+  recv_capacity : row'.recv_buffer.size.val = config.receive_bytes.val
+  send_capacity : row'.send_buffer.size.val = config.send_bytes.val
   early_capacity : ((runsLaw laws).view row'.early.rows).length = config.early_runs.val
   sack_capacity : ((runsLaw laws).view row'.sacked.rows).length = config.runs.val
   flight_wf : PlanningFlightWf (runsLaw laws) row'
@@ -319,7 +323,7 @@ structure InitialRowFacts
   early_runs : TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
     (min row'.recv.edge.val
       (row'.recv.next.val +
-        (((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val)))
+        (row'.recv_buffer.size.val - row'.recv_buffer.len.val)))
   state : row'.state = conn.State.Closed
   owes : row'.owes = false
   cold_mask : row'.cold_mask = 0#u8
@@ -333,7 +337,7 @@ structure InitialRowFacts
   user_timeout_ms : row'.user_timeout_ms = seq.FAR
   idle : row'.idle = conn.Idle.Off
   cold_mask_sound : ColdMaskSound row'
-  receive_shift : tcpShiftFor ((bufLaw laws).view row'.recv_buffer.storage).length = tcpShiftFor config.receive_bytes.val
+  receive_shift : tcpShiftFor row'.recv_buffer.size.val = tcpShiftFor config.receive_bytes.val
   receive_span : row'.recv.edge.val - row'.recv.next.val ≤ 1073741824
   keep_alive_at : row'.keep_alive_at = seq.FAR
   user_timeout_at : row'.user_timeout_at = seq.FAR
@@ -351,30 +355,38 @@ structure InitialRowFacts
   no_text : row'.send_buffer.len = 0#usize
   sending : row'.send.fin = conn.Fin.None ∧ row'.send.iss = seq.CYCLE ∧ row'.send_cold.iw_sent = 0#u64
 
+theorem InitialRowFacts.places {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : RowPlaces}
+    {row : conn.Conn Bf Rn} (fresh : InitialRowFacts laws config row) : placesOf laws row = config :=
+  placesOf_of_rings fresh.recv_ring fresh.send_ring fresh.recv_capacity fresh.send_capacity fresh.early_capacity
+    fresh.sack_capacity
+
 /-- A row with buffers no longer than `MAX_HALF`, cleared to CLOSED in place, is a fresh row with the memory it had. -/
 theorem initialRowFacts_of_reset
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
-    (receive : ((bufLaw laws).view row.recv_buffer.storage).length ≤ Usize.max / 2)
-    (send : ((bufLaw laws).view row.send_buffer.storage).length ≤ Usize.max / 2)
+    (fits : BuffersFit (placesOf laws row))
     (hres : conn.Conn.reset_closed_in_place mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row = ok row') :
     InitialRowFacts laws (placesOf laws row) row' := by
   obtain ⟨hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal,
     hrx_st, hrx_s0, hrx_l0, htx_st, htx_s0, htx_l0,
-    he_st, he_l0, hs_st, hs_l0, flightCleared, -, -, hrnext, hredge, hka, hut, hkaa, huta, htwf, hidle, hkao, hrm, hnrc, hret, hwait, hgen, hquiet, hsending, hcms⟩ :=
+    he_st, he_l0, hs_st, hs_l0, flightCleared, -, -, hrnext, hredge, hka, hut, hkaa, huta, htwf, hidle, hkao, hrm, hnrc, hret, hwait, hgen, hquiet, hsending, hcms, receiveSize, sendSize⟩ :=
     reset_closed_in_place_spec _ _ _ _ row row' hres
+  replace receiveSize := receiveSize _ ((bufLaw laws).as_ref _)
+  replace sendSize := sendSize _ ((bufLaw laws).as_ref _)
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
     hst, howes, hcm, hnow, had, htim, hrst, hrep, hchal, hka, hut, hidle, hcms,
-    by rw [hrx_st, placesOf, Slice.len_val],
+    by rw [receiveSize, placesOf],
     by rw [hrnext, hredge]; omega, hkaa, huta, htwf, hkao, hrm, hnrc, hret, hwait, hgen, ⟨hrx_l0, hquiet⟩,
     htx_l0, hsending⟩
-  · refine ⟨by rw [hrx_st]; exact receive, by rw [hrx_l0]; exact Nat.zero_le _,
-      fun hp => by rw [hrx_s0]; exact hp, fun _ => ⟨by simp [hrx_s0], by simp [hrx_l0]⟩⟩
-  · refine ⟨by rw [htx_st]; exact send, by rw [htx_l0]; exact Nat.zero_le _,
-      fun hp => by rw [htx_s0]; exact hp, fun _ => ⟨by simp [htx_s0], by simp [htx_l0]⟩⟩
-  · rw [hrx_st, placesOf, Slice.len_val]
-  · rw [htx_st, placesOf, Slice.len_val]
+  · refine ⟨⟨by rw [receiveSize]; exact fits.1, by rw [hrx_l0]; exact Nat.zero_le _,
+      fun hp => by rw [hrx_s0]; exact hp, fun _ => ⟨by simp [hrx_s0], by simp [hrx_l0]⟩⟩,
+      by rw [hrx_st, receiveSize, Slice.len_val]⟩
+  · refine ⟨⟨by rw [sendSize]; exact fits.2, by rw [htx_l0]; exact Nat.zero_le _,
+      fun hp => by rw [htx_s0]; exact hp, fun _ => ⟨by simp [htx_s0], by simp [htx_l0]⟩⟩,
+      by rw [htx_st, sendSize, Slice.len_val]⟩
+  · rw [receiveSize, placesOf]
+  · rw [sendSize, placesOf]
   · rw [he_st, placesOf, Slice.len_val]
   · rw [hs_st, placesOf, Slice.len_val]
   · refine ⟨?_, ?_⟩

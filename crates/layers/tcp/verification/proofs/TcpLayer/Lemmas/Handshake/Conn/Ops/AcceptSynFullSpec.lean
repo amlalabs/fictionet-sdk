@@ -2,7 +2,7 @@ import TcpLayer.Effect.Arrive.SendMssFor
 import TcpLayer.Effect.Arrive.Agree
 import FictionetLayerTcp
 import TcpLayer.Effect.Seq.Sub0
-import TcpLayer.Effect.Ring.Clear
+import TcpLayer.Effect.Ring.Reset
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -116,7 +116,7 @@ theorem start_sending_with_initial_count_spec {B E : Type}
       c'.sacked.rows = c.sacked.rows ∧
       c'.sacked.len = 0#usize ∧
       c'.agreed.receive_shift.val ≤ 14 ∧
-      c'.agreed.receive_shift.val = tcpShiftFor (lw.view c.recv_buffer.storage).length ∧
+      c'.agreed.receive_shift.val = tcpShiftFor c'.recv_buffer.size.val ∧
       c'.agreed.send_shift = 0#u8 ∧
       c'.agreed.stamps = .Off ∧
       c'.agreed.scaling = .Off ∧
@@ -138,8 +138,8 @@ theorem start_sending_with_initial_count_spec {B E : Type}
   have hstart_eq : start = seq.CYCLE :=
     UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
   rw [hs1, bind_ok]
-  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, TcpEffect.flight_clear_eq, bind_ok,
-      TcpEffect.capacity_lawful lw]
+  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_reset_eq bR bM (lw.as_ref _), TcpEffect.flight_clear_eq, bind_ok,
+      TcpEffect.capacity_eq]
   obtain ⟨sh, hsh, hsh_le, hsh_eq⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
   rw [hsh, bind_ok]
   have hrtt : ∃ t, fictionet_core.rtt.Tcp.new c.next_rtt_config = ok t ∧ t.estimate = none := by
@@ -165,7 +165,7 @@ theorem start_sending_with_initial_count_spec {B E : Type}
     rwa [UScalar.val_and] at hval
   refine ⟨_, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     hstart_eq, hstart_eq, hstart_eq, hstart_eq, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl, rfl, rfl, rfl, hsh_le, by rw [hsh_eq, Slice.len_val],
+    rfl, rfl, rfl, rfl, rfl, hsh_le, hsh_eq,
     rfl, rfl, rfl, rfl, rfl,
     by simp [conn.Timers.NONE_eq], by simp [conn.Timers.NONE_eq],
     by simp [conn.Timers.NONE_eq], by simp [conn.Timers.NONE_eq],
@@ -212,7 +212,7 @@ theorem start_sending_full_spec {B E : Type}
       c'.sacked.rows = c.sacked.rows ∧
       c'.sacked.len = 0#usize ∧
       c'.agreed.receive_shift.val ≤ 14 ∧
-      c'.agreed.receive_shift.val = tcpShiftFor (lw.view c.recv_buffer.storage).length ∧
+      c'.agreed.receive_shift.val = tcpShiftFor c'.recv_buffer.size.val ∧
       c'.agreed.send_shift = 0#u8 ∧
       c'.agreed.stamps = .Off ∧
       c'.agreed.scaling = .Off ∧
@@ -327,7 +327,7 @@ theorem start_sending_spec {B E : Type}
       c'.sacked.rows = c.sacked.rows ∧
       c'.sacked.len = 0#usize ∧
       c'.agreed.receive_shift.val ≤ 14 ∧
-      c'.agreed.receive_shift.val = tcpShiftFor (lw.view c.recv_buffer.storage).length ∧
+      c'.agreed.receive_shift.val = tcpShiftFor c'.recv_buffer.size.val ∧
       c'.agreed.send_shift = 0#u8 ∧
       c'.agreed.stamps = .Off ∧
       c'.agreed.scaling = .Off ∧
@@ -611,7 +611,7 @@ theorem open_active_ecn_spec {B E : Type}
       c'.cc = conn.Cc.DEFAULT ∧
       c'.offer_timestamps = false ∧
       c'.agreed.receive_shift.val ≤ 14 ∧
-      c'.agreed.receive_shift.val = tcpShiftFor (lw.view c.recv_buffer.storage).length ∧
+      c'.agreed.receive_shift.val = tcpShiftFor c'.recv_buffer.size.val ∧
       0 < c'.congestion.mss.val ∧
       0 < c'.congestion.cwnd.val ∧
       c'.timers.retransmit = seq.FAR ∧
@@ -660,8 +660,8 @@ theorem open_active_ecn_spec {B E : Type}
     simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow] at hs1
     obtain ⟨start, urg, hst, -, -⟩ := seat_iss_spec bR bM eR eM _ 0#u32
     rw [hst, bind_ok] at hs1
-    simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, TcpEffect.flight_clear_eq, bind_ok,
-      TcpEffect.capacity_lawful lw] at hs1
+    simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_reset_eq bR bM (lw.as_ref _), TcpEffect.flight_clear_eq, bind_ok,
+      TcpEffect.capacity_eq] at hs1
     obtain ⟨sh, hsh, -, -⟩ := shift_for_spec (Slice.len (lw.view c0.recv_buffer.storage))
     rw [hsh, bind_ok] at hs1
     have hrtt : ∃ t, fictionet_core.rtt.Tcp.new c0.next_rtt_config = ok t := by
@@ -816,10 +816,10 @@ theorem accept_syn_with_mtu_full_spec {B E : Type}
       { c with owes := true, now := now, incarnation.ends := ends, incarnation.tx_base_sum := i4, incarnation.tx_max_len := ml }
   have h1_cold := start_sending_send_cold bR bM eR eM lw _ s1 hs1
   rw [hs1, bind_ok]
-  have hcap_eq : ring.Ring.capacity bR bM s1.recv_buffer = ok (Slice.len (lw.view s1.recv_buffer.storage)) :=
-    TcpEffect.capacity_lawful lw _
+  have hcap_eq : ring.Ring.capacity bR bM s1.recv_buffer = ok s1.recv_buffer.size :=
+    TcpEffect.capacity_eq
   rw [hcap_eq, bind_ok]
-  obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec (Slice.len (lw.view s1.recv_buffer.storage))
+  obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec s1.recv_buffer.size
   rw [hsh, bind_ok]
   have hsq := fromU64U32_val seg.seq
   have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
@@ -863,7 +863,7 @@ theorem accept_syn_with_mtu_full_spec {B E : Type}
       incarnation.state := .SynReceived, incarnation.agreed := a,
       incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := i9, taken := i9 } }
   rw [hm, bind_ok]
-  have hbuf0 : s2.recv_buffer.len.val ≤ (lw.view s2.recv_buffer.storage).length := by
+  have hbuf0 : s2.recv_buffer.len.val ≤ s2.recv_buffer.size.val := by
     rw [h2_recv_buffer]; dsimp only; rw [h1_rbl]; exact Nat.zero_le _
   have hkept0 : (s2.recv.edge.val - s2.recv.next.val) + a.send_mss.val ≤ U64.max := by
     rw [h2_rcv]; dsimp only; rw [ha_mss]
@@ -876,7 +876,7 @@ theorem accept_syn_with_mtu_full_spec {B E : Type}
     have : seg.seq.val < 2 ^ 32 := by scalar_tac
     omega
   obtain ⟨edge', hoff, hnxt_le_ed, hed_le⟩ :=
-    offer_syn_window_spec bR bM eR eM lw
+    offer_syn_window_spec bR bM eR eM
       { s2 with
         incarnation.agreed := a, incarnation.cold_mask := m, incarnation.state := .SynReceived,
         incarnation.send := { s2.send with window := i9, wl1 := s2.recv.irs, max_window := i9, taken := i9 } }

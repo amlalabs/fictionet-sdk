@@ -139,6 +139,13 @@ theorem walkRow_eq {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn) :
   · exact ⟨r.owes, ⟨r.incarnation.cold_mask, r.incarnation.keep_alive_at, r.incarnation.user_timeout_at,
       r.incarnation.timers.idle, r.incarnation.timers.wake⟩, rfl⟩
 
+theorem walkRow_places {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} (b : Bool)
+    (row : conn.Conn Bf Rn) :
+    TcpLayerTopStart.placesOf laws (walkRow b row) = TcpLayerTopStart.placesOf laws row := by
+  obtain ⟨_, _, same⟩ := walkRow_eq b row
+  rw [same]
+  rfl
+
 /-- The host's walk keeps the `COLD_LIMITED` bit: it clears only `COLD_DEFERRED`. -/
 theorem walkRow_limited {Bf Rn : Type} (b : Bool) (r : conn.Conn Bf Rn) :
     ((walkRow b r).cold_mask.val &&& conn.COLD_LIMITED.val) =

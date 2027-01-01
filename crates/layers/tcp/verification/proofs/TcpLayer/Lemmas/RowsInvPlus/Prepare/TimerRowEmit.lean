@@ -401,6 +401,7 @@ theorem timer_row_written_told
       count := hcnt_eq
       other := hother_eq
       generation_eq := hcore.generation_eq
+      places := hcore.places
       host_generation := TcpLayerGeneration.write_chosen_generation hemit
       cs_nm := hcs_nm
       cs'_nm := by simp [cs', nm, TcpLayerTopTimersTickReads.csAppend, inc2]; cases inc; rfl
@@ -559,7 +560,7 @@ theorem timer_row_written_told
           hrm' newFour bounds.iss_le_una (TcpLayerTopInv.span_of_room bounds.send_room)
           rfl hno_rst hseq hdlen hsyn hfin
           (TcpLayerTopEmitSendWireLen.emit_len_eq _ _ _ _ (bufLaw laws) row s'.built hd.len out out'
-            ready0 (hRows.slot_wf at_ row hslot).send_ring hspan0 hwr)
+            ready0 (TcpLayerTopTimersRowEmit.ring_of_text hR hRows hNB hslot hspan0) hspan0 hwr)
           old)
   -- Prove `HostQueueInv`.
   obtain ⟨ost, host0, hq1, hq2, hq3, hq4, hq5⟩ := hq.owed_match
@@ -707,7 +708,7 @@ theorem timer_row_written_told
   refine ⟨s'', out', evs, hemit, hout'_len,
     by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime,
     ⟨row, hslot, .inr ⟨_, tx, more, List.mem_cons_self .., rfl⟩⟩,
-    .of_slot hStep hR hR' hRows hRows'' fun old => sackedSkipOk_sent old (hstepP.skips tx rfl), fun free =>
+    .of_slot hStep hR hR' hRows'' fun old => sackedSkipOk_sent old (hstepP.skips tx rfl), fun free =>
       .one (free.synLeads hq hslot ready0.live hpair_eq),
     fun waits => .one (waits.passes hR hq selected hslot ready0.live hpair_eq)⟩
 

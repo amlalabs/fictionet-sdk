@@ -26,12 +26,20 @@ theorem refit_any_mtu {mtu : U32}
   | false => simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair]
   | true =>
     simp only [↓reduceIte, Std.bind_assoc]
-    refine congrArg _ (funext fun (did, _) => ?_)
-    cases did with
-    | false => simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair]
+    refine congrArg _ (funext fun rests => ?_)
+    cases rests with
     | true =>
-      simp only [↓reduceIte, Std.bind_assoc, Std.bind_ok, uncurry_apply_pair]
+      simp only [↓reduceIte, Std.bind_assoc]
       refine congrArg _ (funext fun (found, _) => ?_)
       cases found <;> simp only [Std.bind_assoc, Std.bind_ok, uncurry_apply_pair]
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_assoc]
+      refine congrArg _ (funext fun (did, _) => ?_)
+      cases did with
+      | false => simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_ok, uncurry_apply_pair]
+      | true =>
+        simp only [↓reduceIte, Std.bind_assoc, Std.bind_ok, uncurry_apply_pair]
+        refine congrArg _ (funext fun (found, _) => ?_)
+        cases found <;> simp only [Std.bind_assoc, Std.bind_ok, uncurry_apply_pair]
 
 end TcpTop

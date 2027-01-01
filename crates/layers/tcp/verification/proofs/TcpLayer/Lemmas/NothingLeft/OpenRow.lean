@@ -52,7 +52,7 @@ theorem row_of_open (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l
     by_cases listens : row.state = .Listen
     · rw [recordAt_listen reads₀ rows present listens] at tcb; exact absurd rfl tcb
     · cases state : row.state <;> trivial
-  obtain ⟨proto, sends, -, closes⟩ := Uniq.calls_every_reading reads₀ reads
+  obtain ⟨proto, sends, -, closes, -⟩ := Uniq.calls_every_reading reads₀ reads
     (fun nm named => ⟨rows.reopen_no_syn_data nm named, rows.listen_start_clean nm named⟩) rel.opened.first
     (fun _ _ logged _ _ _ _ _ call opens => kept_activeOpen_local rel.kept logged call opens)
     (fun _ named _ last => TcpLayerTopHandshakeIcmpNoMatch.canonical_last reads₀ rows named last) named

@@ -75,7 +75,7 @@ structure LastAckCloseRel {mem : memory.Memory M Bf Rn Rw Ow}
   r2_syn_ms : c'.retrans.r2_syn_ms = row.retrans.r2_syn_ms
   reports : c'.reports = { row.reports with close := conn.CloseReport.Normal, pending := true }
   advice : row.retrans.negative_advice_owed = false → c'.retrans.negative_advice_owed = false
-  recv_storage : c'.recv_buffer.storage = row.recv_buffer.storage
+  places : TcpLayerTopStart.placesOf laws c' = TcpLayerTopStart.placesOf laws row
   recv_buffer : c'.recv_buffer = row.recv_buffer
   recv_fin : c'.incarnation.recv.fin = row.incarnation.recv.fin
   orphaned : c'.orphaned = row.orphaned

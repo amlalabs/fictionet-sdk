@@ -264,6 +264,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
             · have hwf := hrows.slot_wf at_ row hslot
               have hcl_old := hwf.closed hcl
               exact { hwf with
+                  stored := hwf.stored.kept rfl fun gone => ⟨gone.1, .inr rfl⟩
                   closed := (fun _ => ⟨rfl, hcl_old.2.1, hcl_old.2.2⟩)
                   listener := (fun h => by cases h)
                   unconnected_empty := fun _ => hwf.unconnected_empty (by rw [hcl]; exact id)
@@ -298,7 +299,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
               · simpa [List.append_assoc] using hfin_t
             obtain ⟨h1, h2⟩ := hack hrec_old
             exact ⟨ackDeadlinesOkCalls_append_left h1, finishedAckOkCalls_append_left h2⟩
-          ungiven_places := hrows.ungiven_places.of_slot (new := row_fl) hslot (.inl rfl)
+          ungiven_places := hrows.ungiven_places.of_slot (new := row_fl) hslot rfl
             (fun j r => (hslot_cases j r).mp)
           unique_tcb := fun i1 i2 r1 r2 hne hs1 hs2 hft1 hft2 => by
             rcases (hslot_cases i1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨-, hs1⟩

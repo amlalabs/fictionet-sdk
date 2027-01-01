@@ -151,15 +151,6 @@ theorem loopback_echo_window_taken (x : LoopbackTcpRow) (position ack offered : 
       exact .inl ⟨rfl, by omega⟩
     rw [ite_eq_right newer, ite_eq_right differ]
 
-/-- The empty 8192-octet ring of a reached row is well formed. -/
-theorem loopback_empty_ring_wf (rb : ring.Ring (alloc.vec.Vec U8))
-    (start : rb.start = 0#usize) (len : rb.len = 0#usize)
-    (cap : rb.storage.val.length = 8192) :
-    RingWf (bufLaw vecTcpStorageLaws) rb := by
-  have capacity := (loopback_ring_view_length rb).trans cap
-  refine ⟨by rw [capacity]; scalar_tac, by rw [capacity, len]; decide,
-    fun _ => by rw [capacity, start]; decide, fun h => by rw [capacity] at h; omega⟩
-
 /-- The native predicted data path on an established loopback row at `at_`
 takes the six echo octets at RCV.NXT acknowledging SND.UNA, from a segment
 advertising `window`. -/
@@ -176,7 +167,7 @@ theorem loopback_echo_predict_data_at
       loopbackEchoWindowLine pre.incarnation.send.wl1 pre.incarnation.send.wl2 recvNext sendSeq =
         ok wl ∧
       rx.start = 0#usize ∧ rx.len = 6#usize ∧
-      ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192 ∧
+      LoopbackRing rx ∧
       RingWf (bufLaw vecTcpStorageLaws) rx ∧
       ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val ∧
       Tcp.take_predicted vecTcpMemory host at_ bytes pos ack wire.offsetFlagsWindowWord
@@ -236,12 +227,10 @@ theorem loopback_echo_predict_data_at
     rw [htv]
     exact wire.payload
   have rxWf : RingWf (bufLaw vecTcpStorageLaws) pre.recv_buffer :=
-    loopback_empty_ring_wf pre.recv_buffer est.recvBufStart est.recvBufLen est.recvBufCap
-  have capView : ((bufLaw vecTcpStorageLaws).view pre.recv_buffer.storage).length = 8192 :=
-    (loopback_ring_view_length _).trans est.recvBufCap
+    est.recvBufCap.wf est.recvBufStart (by rw [est.recvBufLen]; decide)
   obtain ⟨r', sum', copyRun, wf', cap', start', len', sumEq, _, at'⟩ :=
     ring_copy_into_free_spec (bufLaw vecTcpStorageLaws) pre.recv_buffer sumHdr text rxWf
-      (by rw [textEq, loopbackEchoPayload_len, capView, est.recvBufLen]; decide)
+      (by rw [textEq, loopbackEchoPayload_len, est.recvBufCap.size, est.recvBufLen]; decide)
       (by rw [textEq, loopbackEchoPayload_len]; scalar_tac)
   have holdsAll : CodecMeaning.Holds sum' (TcpSegmentRfc.pseudoBytes net bytes.length ++ bytes.val) := by
     have h := CodecMeaning.holds_foldl text.val _ _ holdsHdr
@@ -265,31 +254,30 @@ theorem loopback_echo_predict_data_at
       (UScalar.add_spec (x := recvNext) (y := 6#u64) (by scalar_tac))
     exact ⟨n, hn, by simpa using hv⟩
   let rx : ring.Ring (alloc.vec.Vec U8) := { r' with len := 6#usize }
-  have rxCap : ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192 := cap'.trans capView
+  have filled : LoopbackRing r' := est.recvBufCap.of_size wf' cap'
+  have rxCap : LoopbackRing rx := filled.moved
   have rxBytes : ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val := by
     have startZero : rx.start.val = 0 := by
       show r'.start.val = 0; rw [start', est.recvBufStart]; rfl
     have pos : 0 < ((bufLaw vecTcpStorageLaws).view rx.storage).val.length :=
-      lt_of_lt_of_eq (by decide : 0 < 8192) rxCap.symm
+      lt_of_lt_of_eq (by decide : 0 < 8192) rxCap.view.symm
     apply List.ext_getElem?
     intro j
     by_cases small : j < 6
     · unfold ringBytes
       rw [show rx.len.val = 6 from rfl, ringSlice_getElem? pos small, startZero, Nat.zero_add]
       have reach := at' j (by rw [textEq, loopbackEchoPayload_len]; exact small)
-      rw [est.recvBufStart, est.recvBufLen, capView] at reach
+      rw [est.recvBufStart, est.recvBufLen, est.recvBufCap.size] at reach
       rw [show rx.storage = r'.storage from rfl]
-      have len' : ((bufLaw vecTcpStorageLaws).view r'.storage).val.length = 8192 := cap'.trans capView
+      have len' : ((bufLaw vecTcpStorageLaws).view r'.storage).val.length = 8192 := filled.view
       rw [len', ← textEq]
       simpa using reach
     · have outA : (ringBytes (bufLaw vecTcpStorageLaws) rx).length = 6 := by
         unfold ringBytes; exact ringSlice_length _ _ _ pos
       have outB : loopbackEchoPayload.val.length = 6 := loopbackEchoPayload_len
       rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by omega)]
-  refine ⟨rx, next, wl, nextVal, line, start'.trans est.recvBufStart, rfl, rxCap, ?_, rxBytes, ?_⟩
-  · refine ⟨by rw [rxCap]; scalar_tac, by rw [rxCap]; show (6#usize : Usize).val ≤ 8192; scalar_tac,
-      fun _ => by rw [rxCap]; change r'.start.val < 8192; rw [start', est.recvBufStart]; decide,
-      fun h => by rw [rxCap] at h; omega⟩
+  refine ⟨rx, next, wl, nextVal, line, start'.trans est.recvBufStart, rfl, rxCap,
+    rxCap.wf (start'.trans est.recvBufStart) (show 6 ≤ 8192 by decide), rxBytes, ?_⟩
   have lenEq : bytes.len = 26#usize := UScalar.eq_of_val_eq (by rw [Slice.len_val, size]; rfl)
   have maxLen : pre.incarnation.tx_max_len = 65515#usize := by
     have run := est.txMaxLen
@@ -316,16 +304,7 @@ theorem loopback_echo_predict_data_at
     change (6#u64 : U64).val ≤ left.val
     rw [leftVal]
     exact fits
-  have ringRoom : ring.Ring.room bRef bMut pre.recv_buffer = ok 8192#usize := by
-    have read : bRef.as_ref pre.recv_buffer.storage = ok pre.recv_buffer.storage.slice := rfl
-    have cap : pre.recv_buffer.storage.slice.len = 8192#usize :=
-      UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact est.recvBufCap)
-    obtain ⟨n, hn, hv⟩ := Library.ok_of_spec
-      (Usize.sub_spec (x := 8192#usize) (y := 0#usize) (by scalar_tac))
-    unfold ring.Ring.room
-    rw [read, Std.bind_ok, cap, est.recvBufLen]
-    change ((8192#usize : Usize) - 0#usize : Result Usize) = ok 8192#usize
-    rw [hn]; congr 1; apply UScalar.eq_of_val_eq; simpa using hv
+  have ringRoom : ring.Ring.room bRef bMut pre.recv_buffer = ok 8192#usize := est.recvBufCap.room_empty est.recvBufLen
   have cast8192 : UScalar.cast .U64 (8192#usize : Usize) = 8192#u64 := by
     apply UScalar.eq_of_val_eq; rw [TcpLayerArrive.cast_usize_u64]; rfl
   have cast6 : UScalar.cast .U64 (6#usize : Usize) = 6#u64 := by
@@ -435,7 +414,7 @@ theorem loopback_echo_predict_data_reached
       loopbackEchoWindowLine pre.incarnation.send.wl1 pre.incarnation.send.wl2 recvNext sendSeq =
         ok wl ∧
       rx.start = 0#usize ∧ rx.len = 6#usize ∧
-      ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192 ∧
+      LoopbackRing rx ∧
       RingWf (bufLaw vecTcpStorageLaws) rx ∧
       ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val ∧
       Tcp.take_predicted vecTcpMemory host at_ bytes pos ack wire.offsetFlagsWindowWord
@@ -463,7 +442,7 @@ theorem loopback_echo_predict_data
       loopbackEchoWindowLine pre.incarnation.send.wl1 pre.incarnation.send.wl2 recvNext sendSeq =
         ok wl ∧
       rx.start = 0#usize ∧ rx.len = 6#usize ∧
-      ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192 ∧
+      LoopbackRing rx ∧
       RingWf (bufLaw vecTcpStorageLaws) rx ∧
       ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val ∧
       Tcp.take_predicted vecTcpMemory host at_ bytes pos ack wire.offsetFlagsWindowWord
@@ -497,7 +476,7 @@ theorem loopback_echo_server_take_data_at
       loopbackEchoWindowLine server.incarnation.send.wl1 server.incarnation.send.wl2
         clientSeq serverSeq = ok wl ∧
       rx.start = 0#usize ∧ rx.len = 6#usize ∧
-      ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192 ∧
+      LoopbackRing rx ∧
       RingWf (bufLaw vecTcpStorageLaws) rx ∧
       ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val ∧
       Tcp.take vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)
@@ -578,7 +557,7 @@ theorem loopback_echo_server_take_data_reached
       loopbackEchoWindowLine server.incarnation.send.wl1 server.incarnation.send.wl2
         clientSeq serverSeq = ok wl ∧
       rx.start = 0#usize ∧ rx.len = 6#usize ∧
-      ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192 ∧
+      LoopbackRing rx ∧
       RingWf (bufLaw vecTcpStorageLaws) rx ∧
       ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val ∧
       Tcp.take vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)

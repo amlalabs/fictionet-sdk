@@ -1,3 +1,4 @@
+import TcpLayer.Effect.RowKept.Ring.Reset
 import TcpLayer.Effect.RowKept.Walk
 import TcpLayer.Effect.User.OpenPassive
 import TcpLayer.Effect.RowKept.Arrive.ListenAgain
@@ -42,13 +43,13 @@ theorem «fictionet_layer_tcp.user.Conn.open_passive»
     | _ => have := congrArg (_root_.TcpEffect.runsPlaces coreconvertAsMutESliceRunInst ·.rows) (reset_settings_sacked (by assumption)); kept_facts; kept_close
   · cases (_root_.TcpEffect.open_passive_effect _ _ _ _ _ _ _ _ _).mp h with
     | refused _ => exact .same rfl
-    | listening _ _ _ again =>
+    | listening _ _ _ _ _ again =>
       rw [_root_.TcpEffect.listen_again_eq] at again
       obtain rfl := Library.ok_inj again
       exact .peerless rfl (by rintro (h | h) <;> cases h) (nomatch ·.2) fun _ => rfl
   cases (_root_.TcpEffect.open_passive_effect _ _ _ _ _ _ _ _ _).mp h with
   | refused _ => exact .same rfl rfl
-  | listening _ _ _ again =>
+  | listening _ _ _ _ _ again =>
     intro marked
     rw [_root_.TcpEffect.listen_again_eq] at again
     obtain rfl := Library.ok_inj again

@@ -16,7 +16,6 @@ theorem «fictionet_layer_tcp.ring.Ring.commit» {B : Type} {iR : core.convert.A
   rw [TcpEffect.commit_eq] at h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   cases Library.ok_inj h
   rfl
 

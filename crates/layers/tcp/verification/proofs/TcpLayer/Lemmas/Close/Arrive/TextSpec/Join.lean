@@ -48,7 +48,7 @@ variable {B E : Type}
 theorem join_early_held_before_fin_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (lo : Nat) (hcms : ColdMaskSound c) (hwfB : RingWf lwB c.recv_buffer)
     (hearly : TcpLayerSackInv.RunsInv lwE c.early lo
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hlo_le : lo ≤ c.recv.next.val) (hnext_le : c.recv.next.val ≤ c.recv.edge.val) :
     ∃ (cm : U8) (nxt' : U64) (buf' : ring.Ring B) (early' : assemble.Runs E),
       let beforeFin := { c with
@@ -58,12 +58,12 @@ theorem join_early_held_before_fin_spec (lwB : PoolProofs.Lawful iR iM) (lwE : P
         (if nxt' = c.recv_cold.early_fin ∧ nxt' < c.recv.edge
           then arrive.Conn.arrive_fin iR iM eR eM beforeFin else ok beforeFin) ∧
       c.recv.next.val ≤ nxt'.val ∧
-      nxt'.val ≤ min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) ∧
+      nxt'.val ≤ min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) ∧
       buf'.storage = c.recv_buffer.storage ∧ buf'.start = c.recv_buffer.start ∧
       buf'.len.val = c.recv_buffer.len.val + (nxt'.val - c.recv.next.val) ∧
       RingWf lwB buf' ∧
       TcpLayerSackInv.RunsInv lwE early' nxt'.val
-        (min c.recv.edge.val (nxt'.val + ((lwB.view buf'.storage).length - buf'.len.val))) ∧
+        (min c.recv.edge.val (nxt'.val + (buf'.size.val - buf'.len.val))) ∧
       (lwE.view early'.rows).length = (lwE.view c.early.rows).length ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound { c with
@@ -71,16 +71,16 @@ theorem join_early_held_before_fin_spec (lwB : PoolProofs.Lawful iR iM) (lwE : P
         incarnation.recv.next := nxt', recv_buffer := buf', early := early' } ∧
       assemble.Runs.reached eR eM c.early c.recv.next = ok (nxt', early') := by
   unfold arrive.Conn.join_early_held
-  set hi := min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+  set hi := min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))
   obtain ⟨end_, early', hreach, hend_ge, hend_hi, hlen_le, hearly', hcap'⟩ :=
     runs_reached_total_spec eR eM lwE c.early c.recv.next lo hi hearly hlo_le (by dsimp only [hi]; omega)
   simp only [hreach, bind_ok, uncurry_apply_pair]
   by_cases hgt : end_ > c.recv.next
   · obtain ⟨delta, hdelta, hdeltav⟩ := sub_ok end_ c.recv.next hend_ge
-    have hdelta_le_cap : delta.val ≤ (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+    have hdelta_le_cap : delta.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val := by
       dsimp only [hi] at hend_hi; omega
-    have hcap_lt : (lwB.view c.recv_buffer.storage).length < 2 ^ UScalarTy.Usize.numBits :=
-      slice_len_lt_usize_bits _
+    have hcap_lt : c.recv_buffer.size.val < 2 ^ UScalarTy.Usize.numBits :=
+      c.recv_buffer.size.hBounds
     have hcast_d : (UScalar.cast .Usize delta).val = delta.val := by
       rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
     obtain ⟨buf', hext, hst, hstart, hlen', hwfB'⟩ :=
@@ -89,8 +89,8 @@ theorem join_early_held_before_fin_spec (lwB : PoolProofs.Lawful iR iM) (lwE : P
       incarnation.ack_owed := true,
       incarnation.recv.next := end_, recv_buffer := buf', early := early' }
     obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c1
-    have hhi_eq : min c.recv.edge.val (end_.val + ((lwB.view buf'.storage).length - buf'.len.val)) = hi := by
-      rw [hst, hlen']; dsimp only [hi]; omega
+    have hhi_eq : min c.recv.edge.val (end_.val + (buf'.size.val - buf'.len.val)) = hi := by
+      rw [hwfB'.size_kept hwfB hst, hlen']; dsimp only [hi]; omega
     refine ⟨cm, end_, buf', early', ?_, hend_ge, hend_hi, hst, hstart, by omega, hwfB',
       by rw [hhi_eq]; exact hearly', hcap', hdef, hsound, rfl⟩
     simp only [hgt, ↓reduceIte, hdelta, bind_ok, lift, hext, hcm, c1]
@@ -116,7 +116,7 @@ theorem join_early_held_before_fin_spec (lwB : PoolProofs.Lawful iR iM) (lwE : P
 theorem join_early_held_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (lo : Nat) (hcms : ColdMaskSound c) (hwfB : RingWf lwB c.recv_buffer)
     (hearly : TcpLayerSackInv.RunsInv lwE c.early lo
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hlo_le : lo ≤ c.recv.next.val) (hnext_le : c.recv.next.val ≤ c.recv.edge.val)
     (hnk : ¬ TcpLayerArrive.KeptFin c) :
     ∃ (cm : U8) (nxt' : U64) (buf' : ring.Ring B) (early' : assemble.Runs E),
@@ -125,12 +125,12 @@ theorem join_early_held_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
           incarnation.ack_owed := true, incarnation.cold_mask := cm,
           incarnation.recv.next := nxt', recv_buffer := buf', early := early' } ∧
       c.recv.next.val ≤ nxt'.val ∧
-      nxt'.val ≤ min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) ∧
+      nxt'.val ≤ min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) ∧
       buf'.storage = c.recv_buffer.storage ∧ buf'.start = c.recv_buffer.start ∧
       buf'.len.val = c.recv_buffer.len.val + (nxt'.val - c.recv.next.val) ∧
       RingWf lwB buf' ∧
       TcpLayerSackInv.RunsInv lwE early' nxt'.val
-        (min c.recv.edge.val (nxt'.val + ((lwB.view buf'.storage).length - buf'.len.val))) ∧
+        (min c.recv.edge.val (nxt'.val + (buf'.size.val - buf'.len.val))) ∧
       (lwE.view early'.rows).length = (lwE.view c.early.rows).length ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound { c with
@@ -154,7 +154,7 @@ at exactly the next sequence position inside the receive window. -/
 theorem join_early_held_readback (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (lo : Nat) (sound : ColdMaskSound c) (ring : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early lo
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (lower : lo ≤ c.recv.next.val) (window : c.recv.next.val ≤ c.recv.edge.val)
     (edge : c.recv.edge.val ≤ seq.LIMIT.val) :
     ∃ beforeFin final, arrive.Conn.join_early_held iR iM eR eM c = ok final ∧

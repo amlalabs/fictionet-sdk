@@ -31,6 +31,7 @@ inductive TcpRowStep (tcp : sockets.TcpMemory TM TE B G C O) (at_ : Usize)
   | aborted {now said}
       (ran : fictionet_layer_tcp.stream.Tcp.abort_at tcp.fictionet_layer_tcpmemoryMemoryInst host now at_ = ok (said, next))
   | settled {did} (ran : StackEffect.TcpSettled tcp host at_ did next)
+  | gaveBack (ran : StackEffect.TcpGaveBack tcp host at_ next)
 
 /-- The marks of the table that a room rests on: these steps leave them, or say that the table was touched. -/
 structure TcpMarksOn (s b : Table) : Prop where
@@ -73,8 +74,8 @@ theorem release (run : sockets.tcp.TcpSockets.release tcp s at_ = ok b) : R s b 
   rcases StackEffect.tcpSockets_release_iff.mp run with ⟨_, removed⟩ | ⟨_, _, _, name_, called, ends⟩
   · exact keep.remove removed
   · have row := congrArg some (StackEffect.tcpSockets_name_at_row name_)
-    rcases ends with ⟨_, left⟩ | ⟨_, removed⟩
-    · refine keep.trans ?_ (keep.leave left)
+    rcases ends with ⟨_, _, _, left, back, rfl⟩ | ⟨_, removed⟩
+    · refine keep.trans ?_ (keep.trans (keep.leave left) (keep.asked (.gaveBack back) rfl ⟨rfl, rfl, id⟩))
       exact keep.asked (.called (call := .Release _) row called) rfl ⟨rfl, rfl, id⟩
     · refine keep.trans ?_ (keep.remove removed)
       exact keep.asked (.called (call := .Release _) row called) rfl ⟨rfl, rfl, id⟩

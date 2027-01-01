@@ -258,7 +258,7 @@ private theorem Fld.row_frame_generic (f : Fld) {lwB : PoolProofs.Lawful bR bM}
         forall_eq_or_imp, forall_eq, Part.Same, List.not_mem_nil, IsEmpty.forall_iff,
         implies_true] at hs
       simpa only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
-        rowRepairHistory, keptPeerFin, hs, textStart, rowPhase, OfferOpens] using h
+        rowRepairHistory, keptPeerFin, hs, textStart, rowPhase, OfferOpens, LetGo] using h
 
 theorem kaOwedRxsDue_of_row_frame {lwB : PoolProofs.Lawful bR bM}
     {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat}

@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Recoverable.ClosedAck
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Settle.Rehoused
 import TcpLayer.Lemmas.Settle.Resized
 import TcpLayer.Lemmas.Start.ResetClosedInPlaceSpec
 import TcpLayer.Top.Join.RowsKept
@@ -31,11 +32,11 @@ import TcpLayer.Effect.Conn.SettingsDefault
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Lemmas.Cookie.Tag
 
-/-! # A clean CLOSED row changes for a fresh one
+/-! # A clean CLOSED row changes for a fresh one, and a row in TIME-WAIT gets other memory
 
 `swap_keeps`: `TcpTopInvPlus` holds after a step that changes only the host's
 rows and its prepared choice, when the new table is no shorter, every row the new table holds is the row
-the old table held in the same place or a fresh CLOSED row
+the old table held in the same place, on other memory when it rests (`Rehoused`), or a fresh CLOSED row
 (`TcpLayerTopStart.InitialRowFacts`), and every row the old table held is
 still there or was a CLOSED row that owes no reset and has no report pending
 (`ClosedClean`). The log, what crossed, the names and the host's generation are
@@ -98,12 +99,13 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
     (more : ∀ n n', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t = ok n' → n.val ≤ n'.val)
     (added : ∀ j r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) ∧
-          config'.places (slotRecordId j r) = config.places (slotRecordId j r) ∨
+      (∃ old, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some old) ∧ Rehoused laws old r ∧
+          config'.places (slotRecordId j r) = config.places (slotRecordId j r)) ∨
         InitialRowFacts laws (config'.places (slotRecordId j r)) r)
     (removed : ∀ j r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) →
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) ∨ ClosedClean r)
-    (ungiven : UngivenPlaces mem config' { s with rows := t, prepared := p })
+      (∃ next, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some next) ∧ Rehoused laws r next) ∨
+        ClosedClean r)
+    (ungiven : UngivenPlaces laws config' { s with rows := t, prepared := p })
     (limits : config'.toConfig = config.toConfig)
     (sizes : SameFor (names (toHostLog l)) (tcpNamedConfigOf config.receive_bytes deviceMtu)
       (tcpNamedConfigOf config'.receive_bytes deviceMtu)) :
@@ -113,29 +115,31 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
   obtain ⟨n, counted, -⟩ := hRows.count_ok
   obtain ⟨n', counted', -⟩ := id size
-  have places : ∀ j r, SlotSome mem s' j r → (SlotSome mem s j r ∧
+  have back : ∀ j r, SlotSome mem s' j r → (∃ old, SlotSome mem s j old ∧ Rehoused laws old r ∧
       config'.places (slotRecordId j r) = config.places (slotRecordId j r)) ∨
         InitialRowFacts laws (config'.places (slotRecordId j r)) r := by
     rintro j r ⟨_, -, -, hr⟩
-    exact (added j r hr).imp_left fun kept =>
-      ⟨TcpLayerTopJoin.slotSome_of_read laws ⟨n, counted⟩ kept.1, kept.2⟩
-  have back : ∀ j r, SlotSome mem s' j r →
-      SlotSome mem s j r ∨ InitialRowFacts laws (config'.places (slotRecordId j r)) r :=
-    fun j r hs => (places j r hs).imp_left And.left
-  have fwd : ∀ j r, SlotSome mem s j r → SlotSome mem s' j r ∨ ClosedClean r := by
+    exact (added j r hr).imp_left fun ⟨old, held, moved, same⟩ =>
+      ⟨old, TcpLayerTopJoin.slotSome_of_read laws ⟨n, counted⟩ held, moved, same⟩
+  have fwd : ∀ j r, SlotSome mem s j r → (∃ next, SlotSome mem s' j next ∧ Rehoused laws r next) ∨ ClosedClean r := by
     rintro j r ⟨m, hm, hlt, hr⟩
-    rcases removed j r hr with hr1 | hc
-    · exact Or.inl ⟨n', counted', hlt.trans_le (more m n' hm counted'), hr1⟩
-    · exact Or.inr hc
-  have active_back : ∀ cs j r c, ActiveRowInc deviceMtu mem laws s' cs l j r c → ActiveRowInc deviceMtu mem laws s cs l j r c := by
-    rintro cs j r c ⟨hs, hne, hlast, hm⟩
-    rcases back j r hs with hs0 | hf
-    · exact ⟨hs0, hne, hlast, hm⟩
+    exact (removed j r hr).imp_left fun ⟨next, held, moved⟩ =>
+      ⟨next, ⟨n', counted', hlt.trans_le (more m n' hm counted'), held⟩, moved⟩
+  have active_back : ∀ j r c, ActiveRowInc deviceMtu mem laws s' cs l j r c →
+      ∃ old, ActiveRowInc deviceMtu mem laws s cs l j old c ∧ Rehoused laws old r := by
+    rintro j r c ⟨hs, hne, hlast, hm⟩
+    rcases back j r hs with ⟨_, hs0, moved, -⟩ | hf
+    · refine ⟨_, ?_, moved⟩
+      obtain ⟨c0, active, -⟩ := active_of_open hRows hs0 (by cases moved <;> exact hne)
+      cases moved <;> (cases active.2.2.1.symm.trans hlast; exact active)
     · exact absurd hf.state hne
-  have owns_back : ∀ nm c, ActiveRowOwns deviceMtu mem laws s l nm c → ActiveRowOwns deviceMtu mem laws s' l nm c := by
-    rintro nm c ⟨j, r, hs, hne, hid, hm⟩
-    rcases fwd j r hs with hs1 | hc
-    · exact ⟨j, r, hs1, hne, hid, hm⟩
+  have owns_back : ∀ nm, ∀ c ∈ cs nm, ActiveRowOwns deviceMtu mem laws s l nm c → ActiveRowOwns deviceMtu mem laws s' l nm c := by
+    rintro nm c member ⟨j, r, hs, hne, hid, hm⟩
+    rcases fwd j r hs with ⟨next, hs1, moved⟩ | hc
+    · refine ⟨j, next, hs1, ?_⟩
+      cases moved with
+      | same => exact ⟨hne, hid, hm⟩
+      | moved rests _ => exact ⟨hne, hid, (Waits.of_rests hR hRows hNB hs rests member hm).matches hm⟩
     · exact absurd hc.closed hne
   have hClk : ClockInv mem laws config' key cookieKey deviceMtu s l := H.clock_inv.resized limits
   have hR' := sizes.reads hR
@@ -148,20 +152,20 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
         exact fun m hm => (hClk.turn_bound n counted).imp_right (·.trans_le (more n m counted hm))
       case row_now_le =>
         intro i r hs
-        rcases back i r hs with hs0 | hf
-        · exact hClk.row_now_le i r hs0
+        rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+        · cases moved <;> exact (hClk.row_now_le i _ hs0 :)
         · simp [hf.now]
       case row_ecn_hold_clock =>
         intro i r hs
-        rcases back i r hs with hs0 | hf
-        · exact hClk.row_ecn_hold_clock i r hs0
+        rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+        · cases moved <;> exact (hClk.row_ecn_hold_clock i _ hs0 :)
         · intro four
           rw [hf.state] at four
           exact False.elim four
       case row_fresh_isn =>
         intro i r hs
-        rcases back i r hs with hs0 | hf
-        · exact hClk.row_fresh_isn i r hs0
+        rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+        · cases moved <;> exact (hClk.row_fresh_isn i _ hs0 :)
         · exact FreshIsnClock.of_closed hf.state
   · -- HostQueueInv
     obtain ⟨ost, host, hlen, hring, hnd, haborts, hrows⟩ := hq.owed_match
@@ -170,73 +174,90 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
       { owed_match := ⟨ost, host, hlen, hring, hnd,
           (fun nm entry hin => by
             obtain ⟨i, r, ends, sq, tos, hop, tp, tv, te, hs, hid, hrst, hm⟩ := haborts nm entry hin
-            rcases fwd i r hs with hs1 | hc
-            · exact ⟨i, r, ends, sq, tos, hop, tp, tv, te, hs1, hid, hrst, hm⟩
+            rcases fwd i r hs with ⟨next, hs1, moved⟩ | hc
+            · cases moved <;> exact ⟨i, _, ends, sq, tos, hop, tp, tv, te, hs1, hid, hrst, hm⟩
             · rw [hc.reset] at hrst; cases hrst),
           fun i r ends sq tos hop tp tv te hs hrst => by
-            rcases back i r hs with hs0 | hf
-            · exact hrows i r ends sq tos hop tp tv te hs0 hrst
+            rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+            · cases moved <;> exact (hrows i _ ends sq tos hop tp tv te hs0 hrst :)
             · rw [hf.reset] at hrst; cases hrst⟩
         deferred_rows_sync := fun ⟨i, r, hs, hne, hbit⟩ => by
-          rcases back i r hs with hs0 | hf
-          · exact hq.deferred_rows_sync ⟨i, r, hs0, hne, hbit⟩
+          rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+          · cases moved <;> exact hq.deferred_rows_sync ⟨i, _, hs0, hne, hbit⟩
           · exact absurd hf.state hne
         deferred_row_logged := fun i r hs hne hbit => by
-          rcases back i r hs with hs0 | hf
-          · exact hq.deferred_row_logged i r hs0 hne hbit
+          rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+          · cases moved <;> exact (hq.deferred_row_logged i _ hs0 hne hbit :)
           · exact absurd hf.state hne
         deferred_timers := fun i r hs hne hbit => by
-          rcases back i r hs with hs0 | hf
-          · exact hq.deferred_timers i r hs0 hne hbit
+          rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+          · have past := hq.deferred_timers i _ hs0
+            cases moved with
+            | same => exact past hne hbit
+            | moved => exact { past hne hbit with }
           · exact absurd hf.state hne
         deferred_owed_imp := hq.deferred_owed_imp
         deferred_mask_bits := hq.deferred_mask_bits
         deferred_at_far := hq.deferred_at_far
         reports_owed_sound := fun h0 i r hs => by
-          rcases back i r hs with hs0 | hf
-          · exact hq.reports_owed_sound h0 i r hs0
+          rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+          · cases moved <;> exact (hq.reports_owed_sound h0 i _ hs0 :)
           · rw [hf.reports]; simp [conn.Reports.EMPTY_eq]
         advice_owed_sound := fun h0 i r hs => by
-          rcases back i r hs with hs0 | hf
-          · exact hq.advice_owed_sound h0 i r hs0
+          rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+          · cases moved <;> exact (hq.advice_owed_sound h0 i _ hs0 :)
           · rw [hf.retrans]; simp [conn.RetransLimits.DEFAULT_eq]
         pending_reports_match := ⟨prs, hprs, hprs_nd,
           fun i r hs => by
-            rcases back i r hs with hs0 | hf
-            · exact hprs_iff i r hs0
+            rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+            · cases moved <;> exact (hprs_iff i _ hs0 :)
             · rw [hf.no_reports, hf.reports]; simp [conn.Reports.EMPTY_eq],
           fun nm rp => by
             rw [hprs_mem nm rp]
             constructor
             · rintro ⟨i, r, hs, hid, hr⟩
-              rcases fwd i r hs with hs1 | hc
-              · exact ⟨i, r, hs1, hid, hr⟩
+              rcases fwd i r hs with ⟨next, hs1, moved⟩ | hc
+              · cases moved <;> exact ⟨i, _, hs1, hid, hr⟩
               · have hnone : rowPendingReports r = [] := by
                   by_contra hne
                   have := (hprs_iff i r hs).mpr hne
                   rw [hc.pending] at this; cases this
                 rw [hnone] at hr; cases hr
             · rintro ⟨i, r, hs, hid, hr⟩
-              rcases back i r hs with hs0 | hf
-              · exact ⟨i, r, hs0, hid, hr⟩
+              rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+              · cases moved <;> exact ⟨i, _, hs0, hid, hr⟩
               · rw [hf.no_reports] at hr; cases hr⟩ }
   · -- RowsInv
     exact
       (hRows.keep_same_history
-        (activeBack := fun i r c ha => ⟨r, active_back cs i r c ha, rfl, rfl⟩)
+        (activeBack := fun i r c ha => by
+          obtain ⟨old, was, moved⟩ := active_back i r c ha
+          exact ⟨old, was, by cases moved <;> exact ⟨rfl, rfl⟩⟩)
       { count_ok := size
         rows := fun i r hs => by
-          rcases places i r hs with ⟨hs0, same⟩ | hf
-          · exact same ▸ hRows.rows i r hs0
+          rcases back i r hs with ⟨old, hs0, moved, same⟩ | hf
+          · rw [same]
+            cases moved with
+            | same => exact hRows.rows i r hs0
+            | moved rests _ => exact rehoused_clauses (hRows.rows i _ hs0)
           · exact hf.rowClauses
         reopen_no_syn_data := hRows.reopen_no_syn_data
         listen_start_clean := hRows.listen_start_clean
         all_syns_ws := hRows.all_syns_ws
         slot_wf := fun i r hs => by
-          rcases places i r hs with ⟨hs0, same⟩ | facts
-          · exact same ▸ hRows.slot_wf i r hs0
-          · refine ⟨facts.recv_ring, facts.send_ring, facts.recv_capacity, facts.send_capacity,
-              facts.early_capacity, facts.sack_capacity, facts.sack_board, facts.early_runs,
+          rcases back i r hs with ⟨old, hs0, moved, same⟩ | facts
+          · rw [same]
+            cases moved with
+            | same => exact hRows.slot_wf i r hs0
+            | moved rests fits =>
+              have wf := hRows.slot_wf i _ hs0
+              obtain ⟨c, active, -⟩ := active_of_open hRows hs0 (by rw [show old.state = .TimeWait from rests.2]; nofun)
+              have waits := Waits.of_rests hR hRows hNB hs0 rests (List.mem_of_getLast? active.2.2.1) active.2.2.2
+              exact TcpLayerTopFrameRows.RowSlotWfWith.map_matched (waits.slot fits wf) fun ⟨inc, last, is, given⟩ => ⟨inc, last, by
+                cases active.2.2.1.symm.trans last; exact waits.matches is, given⟩
+          · refine ⟨facts.recv_ring.sized, facts.send_ring.sized, facts.recv_capacity, facts.send_capacity,
+              .of_rings facts.recv_ring facts.send_ring facts.recv_capacity facts.send_capacity facts.early_capacity
+                facts.sack_capacity, facts.sack_board, facts.early_runs,
               ?_, ?_, Or.inl facts.keep_alive_ms, Or.inl facts.user_timeout_ms,
               (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
               (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.2),
@@ -254,61 +275,81 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
             · intro hlis; rw [facts.state] at hlis; cases hlis
             · intro hft; rw [facts.state] at hft; exact False.elim hft
         closed_inc_ended := fun nm hnm c hc hno =>
-          closedInc_resized hRows hClk hR' hnm hc (hRows.closed_inc_ended nm hnm c hc fun ho => hno (owns_back nm c ho))
+          closedInc_resized hRows hClk hR' hnm hc (hRows.closed_inc_ended nm hnm c hc fun ho => hno (owns_back nm c hc ho))
         ungiven_places := ungiven
         unique_tcb := fun i j r1 r2 hij hs1 hs2 hf1 hf2 => by
-          rcases back i r1 hs1 with h1 | f1
-          · rcases back j r2 hs2 with h2 | f2
-            · exact hRows.unique_tcb i j r1 r2 hij h1 h2 hf1 hf2
+          rcases back i r1 hs1 with ⟨_, h1, moved1, -⟩ | f1
+          · rcases back j r2 hs2 with ⟨_, h2, moved2, -⟩ | f2
+            · cases moved1 <;> cases moved2 <;> exact (hRows.unique_tcb i j _ _ hij h1 h2 hf1 hf2 :)
             · rw [f2.state] at hf2; exact False.elim hf2
           · rw [f1.state] at hf1; exact False.elim hf1
-        reopen_saved_sync := fun i r c ha =>
-          hRows.reopen_saved_sync i r c (active_back cs i r c ha) })
+        reopen_saved_sync := fun i r c ha => by
+          obtain ⟨old, was, moved⟩ := active_back i r c ha
+          cases moved <;> exact (hRows.reopen_saved_sync i _ c was :) })
   · -- RecordsInv
     intro i r hs
-    rcases back i r hs with hs0 | hf
-    · exact hRec i r hs0
+    rcases back i r hs with ⟨old, hs0, moved, -⟩ | hf
+    · cases moved with
+      | same => exact hRec i r hs0
+      | moved rests _ =>
+        have state : old.state = .TimeWait := rests.2
+        obtain ⟨c, active, -⟩ := active_of_open hRows hs0 (by rw [state]; nofun)
+        exact ⟨(Waits.of_rests hR hRows hNB hs0 rests (List.mem_of_getLast? active.2.2.1) active.2.2.2).records
+          active.2.2.1 (hRec i _ hs0).1, .of_four (by rw [show (rehouse old _).state = .TimeWait from state]; trivial)⟩
     · exact ⟨LastRecords.of_not_four (fun four => by rw [hf.state] at four; exact four),
         .of_unnumbered hf.unnumbered hf.empty⟩
   · -- NotBeforeInv
     exact
-      { rto_floor := fun i r c ha => hNB.rto_floor i r c (active_back cs i r c ha)
-        persist_floor := fun i r c ha => hNB.persist_floor i r c (active_back cs i r c ha)
-        persist_at_una := fun i r c ha => hNB.persist_at_una i r c (active_back cs i r c ha)
-        time_wait_exact := fun i r c ha => hNB.time_wait_exact i r c (active_back cs i r c ha)
+      { rto_floor := fun i r c ha => by
+          obtain ⟨old, was, moved⟩ := active_back i r c ha
+          cases moved <;> exact (hNB.rto_floor i _ c was :)
+        persist_floor := fun i r c ha => by
+          obtain ⟨old, was, moved⟩ := active_back i r c ha
+          cases moved <;> exact (hNB.persist_floor i _ c was :)
+        persist_at_una := fun i r c ha => by
+          obtain ⟨old, was, moved⟩ := active_back i r c ha
+          cases moved <;> exact (hNB.persist_at_una i _ c was :)
+        time_wait_exact := fun i r c ha => by
+          obtain ⟨old, was, moved⟩ := active_back i r c ha
+          cases moved <;> exact (hNB.time_wait_exact i _ c was :)
         time_wait_only := fun i r hs hne => by
-          rcases back i r hs with hs0 | hf
-          · exact hNB.time_wait_only i r hs0 hne
+          rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+          · cases moved <;> exact (hNB.time_wait_only i _ hs0 hne :)
           · exact ⟨by rw [hf.timers]; simp [conn.Timers.NONE_eq], hf.tw_at_far⟩
         user_timeout_valid := fun i r hs hne => by
-          rcases back i r hs with hs0 | hf
-          · exact hNB.user_timeout_valid i r hs0 hne
+          rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+          · cases moved <;> exact (hNB.user_timeout_valid i _ hs0 hne :)
           · exact absurd hf.user_timeout_at hne
         idle_positive_and_eligible := fun i r hs hne => by
-          rcases back i r hs with hs0 | hf
-          · exact hNB.idle_positive_and_eligible i r hs0 hne
+          rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+          · cases moved <;> exact (hNB.idle_positive_and_eligible i _ hs0 hne :)
           · rw [hf.timers] at hne; simp [conn.Timers.NONE_eq] at hne
         idle_deadlines_exact := fun i r hs => by
-          rcases back i r hs with hs0 | hf
-          · exact hNB.idle_deadlines_exact i r hs0
+          rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+          · cases moved <;> exact (hNB.idle_deadlines_exact i _ hs0 :)
           · exact ⟨by rw [hf.timers, hf.keep_alive_at, hf.user_timeout_at]; simp [conn.Timers.NONE_eq],
               fun _ => hf.keep_alive_owed, fun _ => ⟨hf.keep_alive_at, hf.user_timeout_at, hf.keep_alive_owed⟩,
               fun hon => (by rw [hf.idle] at hon; cases hon), KaOwedDue.of_no hf.keep_alive_owed⟩
         rtt_min_floor := fun i r hs => by
-          rcases back i r hs with hs0 | hf
-          · exact hNB.rtt_min_floor i r hs0
+          rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+          · cases moved <;> exact (hNB.rtt_min_floor i _ hs0 :)
           · exact ⟨by rw [hf.rtt_config]; decide, hf.rtt_config⟩
         timers_wake_eq := fun i r hs => by
-          rcases back i r hs with hs0 | hf
-          · exact hNB.timers_wake_eq i r hs0
+          rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+          · cases moved <;> exact (hNB.timers_wake_eq i _ hs0 :)
           · rw [hf.timers]; simp [conn.Timers.NONE_eq] }
   · -- DueInv
     exact
       TcpLayerTopFrameHostDue.due_after_rows (Nat.le_refl s.clock.val) (fun _ _ => id) hDue
-        (fun i r c ha => .inr (active_back cs i r c ha))
+        (fun i r c ha => by
+          obtain ⟨old, was, moved⟩ := active_back i r c ha
+          cases moved with
+          | same => exact .inr was
+          | moved _ _ => exact .inl (TcpLayerTopFrameHostDue.changedDue_of_frame hDue was.1 (fun _ => was) le_rfl (fun _ _ => id)
+              (fun _ => (hDue.window_waits i old c was).of_frame id) fun _ => (hDue.resend_kept i old c was).of_frame id))
         (fun i r hs hne => by
-          rcases back i r hs with hs0 | hf
-          · exact hDue.pending_reset_tracked i r hs0 hne
+          rcases back i r hs with ⟨_, hs0, moved, -⟩ | hf
+          · cases moved <;> exact (hDue.pending_reset_tracked i _ hs0 hne :)
           · exact absurd hf.reset hne)
 
 #print axioms swap_keeps

@@ -129,7 +129,7 @@ theorem seated_final_procRowOk
     (hclock : eff.val < seq.FAR.val)
     (hxp : y.d.throttled = rxReplyPaced (TcpEffect.cookieSynAckSent seatedRow sent eff) y.seg
       .process := by rfl) :
-    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm s sm y ym ++ rest)) at_ c'
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm s sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm s sm y ym es) := by
   -- the seated row
   obtain ⟨st0, -, -, gen0, -, now0, -⟩ :=
@@ -215,7 +215,7 @@ theorem seated_final_procRowOk
     recv.hnoKept hbytes hgo hrun rfl hdata op.ackTaken hacc hnxt hrwnd hq (fun _ => htsv) hinv hinw hxt
     hes hone hwire hnpo (by rw [hid]; exact hawaits)
     (by rw [hid', hid]; exact named) hecn (by rw [now0]; exact hclock) hxp
-  rw [hid] at hok
+  rw [hid, seated_places run] at hok
   rw [TcpLayerCookieInv.open_log_eq, TcpLayerCookieInv.openInc_eq_procInc]
   exact hok
 

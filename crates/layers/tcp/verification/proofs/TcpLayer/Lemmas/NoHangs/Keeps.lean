@@ -97,10 +97,10 @@ theorem call_kept {s s' : Tcp M Bf Rn Rw Ow} {l h now q x}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (e : (tcpHostApi mem).call s now q = ok (x, s'))
     (noEcn : ¬ OffersEcn q.1) (opens : Dials q.1 → scope.opens) : HostKept mem scope s s' := by
   obtain ⟨_, _, rows, _, _⟩ := rel.toRel.witness
-  refine in_place_call_kept laws e noEcn opens (.refl _) fun i row read => ?_
+  refine in_place_call_kept laws e noEcn opens (.refl _) fun i row read held => ?_
   obtain ⟨n, counted, _⟩ := rows.count_ok
   by_cases inside : i.val < n.val
-  · exact (rows.slot_wf i row ⟨n, counted, inside, read⟩).send_ring
+  · exact (rows.slot_wf i row ⟨n, counted, inside, read⟩).send_wf
   · rw [laws.rows.2.2.1 s.rows n i counted (by omega)] at read
     cases Library.ok_inj read
 

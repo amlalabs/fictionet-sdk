@@ -1,4 +1,3 @@
-import TcpLayer.Effect.Ring.Capacity
 import TcpLayer.Lemmas.Start.KeyedStart
 import TcpLayer.Lemmas.Start.RowPlaces
 
@@ -21,7 +20,7 @@ theorem buffer_sizes_of_read (laws : TcpStorageLaws mem) {at_ : Usize} {row : co
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row)) :
     Tcp.buffer_sizes mem s at_ =
       ok (some { receive_bytes := (placesOf laws row).receive_bytes, send_bytes := (placesOf laws row).send_bytes }) := by
-  simp only [Tcp.buffer_sizes, read, Std.bind_ok, TcpEffect.capacity_lawful (bufLaw laws), placesOf]
+  simp only [Tcp.buffer_sizes, read, Std.bind_ok, (bufLaw laws).as_ref, placesOf]
 
 /-- `Tcp::buffer_sizes` tells the sizes of the row's memory. -/
 theorem buffer_sizes_eq_places (laws : TcpStorageLaws mem) {at_ : Usize} {row : conn.Conn Bf Rn}

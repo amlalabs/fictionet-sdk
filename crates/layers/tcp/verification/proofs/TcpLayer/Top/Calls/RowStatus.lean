@@ -153,7 +153,7 @@ theorem open_row_room (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
       (toHostLog (project l)) ds (tcpCookieTags cookieKey))
     (now : current (ds (tcpNameId nm)) (subLog (tcpNameId nm) (toHostLog (project l))).length = some (c, log)) :
     ∃ can, stream.Tcp.row_can_send mem s nm.row = ok can ∧
-      (can = false ↔ TcpLayerAnswers.sendSize laws row + ackedStreamOffset c.agreed (proj (entries log)) ≤
+      (can = false ↔ TcpLayerAnswers.sendSize row + ackedStreamOffset c.agreed (proj (entries log)) ≤
         written (entries log)) := by
   have may' := Library.ok_inj ((row_may_send_some read).symm.trans may)
   have open_ : row.incarnation.state ≠ .Closed := fun closed => by
@@ -166,7 +166,7 @@ theorem open_row_room (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
   obtain ⟨cs, own, rows, -⟩ := base.witness
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   have ring := (rows.rows.slot_wf nm.row row slot).send_ring
-  obtain ⟨room, free, size⟩ := TcpLayerTopDataRing.ring_room_spec (bufLaw laws) row.send_buffer ring
+  obtain ⟨room, free, size⟩ := TcpLayerTopDataRing.ring_room_spec row.send_buffer ring
   refine ⟨_, row_can_send_some read free, ?_⟩
   have notAcked : ourFinAcked c.agreed (proj (entries log)) = false := by
     have state := said.state
@@ -184,7 +184,7 @@ theorem open_row_room (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
     rw [none_]
   have queued := said.queued
   rw [notAcked] at queued
-  have fits : row.send_buffer.len.val ≤ ((bufLaw laws).view row.send_buffer.storage).length := ring.2.1
+  have fits : row.send_buffer.len.val ≤ row.send_buffer.size.val := ring.2.1
   rw [may', Bool.true_and, decide_eq_false_iff_not]
   unfold TcpLayerAnswers.sendSize
   simp only [Bool.false_eq_true, ite_false] at queued

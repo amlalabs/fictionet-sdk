@@ -25,9 +25,8 @@ theorem loopback_echo_reached_server_initial_fields
     (data : LoopbackFinalAckServerTimers row serverPort clientPort) :
     LoopbackTcpEchoInitialFields { row with settings.ack_delay_ms := 0#u64 }
       serverPort clientPort sendSeq recvSeq := by
-  have cap : row.recv_buffer.storage.val.length = 8192 := by
-    rw [data.recvBufStorage]
-    exact loopback_tcp_buf_len
+  have cap : LoopbackRing row.recv_buffer := by
+    exact data.recvBufRing
   have txWarm : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8 := by
     apply UScalar.eq_of_val_eq
     rw [UScalar.val_and]
@@ -97,9 +96,8 @@ theorem loopback_echo_server_application_from_reached_ack
       (loopbackPureAckSentRow (loopbackEchoReceivedRow { row with settings.ack_delay_ms := 0#u64 }
         received.rx received.next received.line)) first.sent extra scratch) := by
   have fields := loopback_echo_reached_server_initial_fields state una max recv bound quiet data
-  have cap : row.send_buffer.storage.val.length = 8192 := by
-    rw [data.reply.sendStorage]
-    exact loopback_tcp_buf_len
+  have cap : LoopbackRing row.send_buffer := by
+    exact data.reply.sendBufRing
   have rxWarm : row.incarnation.cold_mask &&& conn.COLD_RX = 0#u8 := by
     apply UScalar.eq_of_val_eq
     rw [UScalar.val_and]

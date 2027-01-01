@@ -315,7 +315,7 @@ theorem finish_write_total {B E : Type}
     (lwB : PoolProofs.Lawful bR bM)
     (c : conn.Conn B E) (b : output.Built) (out s2 : Slice U8)
     (back : Slice U8 → Slice U8) (text : Usize) (sum : fictionet_codec.checksum.Internet)
-    (hwf : RingWf lwB c.send_buffer)
+    (hwf : 0 < b.plan.text.val → RingWf lwB c.send_buffer)
     (hspan : TcpLayerSegmentFin.PlanTextSpan c b.plan)
     (hol : out.length = b.header.val + text.val)
     (htv : text.val = b.plan.text.val)
@@ -387,7 +387,7 @@ theorem finish_write_total {B E : Type}
         exact Nat.lt_of_le_of_lt hlt_b c.send_buffer.len.hBounds
       obtain ⟨sum1, s6, hct, hs6l, hsum1⟩ :=
         TcpLayerTopDataRing.copy_text_total eR eM lwB c sum (UScalar.cast .Usize i5) s4
-          hwf (by rw [hoff_val, hs4_len, htv]; omega) (by rw [hs4_len]; omega)
+          (hwf htpos) (by rw [hoff_val, hs4_len, htv]; omega) (by rw [hs4_len]; omega)
       rw [hct, bind_ok]
       simp only [uncurry_apply_pair]
       have hs6vl : s6.val.length = text.val := hs6l.trans hs4_len

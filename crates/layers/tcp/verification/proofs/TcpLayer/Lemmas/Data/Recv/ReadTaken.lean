@@ -57,7 +57,7 @@ theorem read_taken (s : Tcp M Bf Rn Rw Ow) (now : U64) {place : Usize} {out : Sl
     rw [List.length_take, runs, length]; omega
   have outLen : out.val.length = out.length := rfl
   refine ⟨count, row', written, by
-      rw [run, (TcpEffect.consume_nonempty_eq (bufLaw laws) given held).trans consumed, Std.bind_ok], consumed, given,
+      rw [run, (TcpEffect.consume_nonempty_eq given held).trans consumed, Std.bind_ok], consumed, given,
     by rw [Slice.len_val]; exact counted, ?_, ?_, ?_, rest, UScalar.eq_of_val_eq (by simpa using deferred),
     fun no => Bool.eq_false_of_not_eq_true fun yes => by rw [owes yes] at no; cases no⟩
   · change written.val.length = _

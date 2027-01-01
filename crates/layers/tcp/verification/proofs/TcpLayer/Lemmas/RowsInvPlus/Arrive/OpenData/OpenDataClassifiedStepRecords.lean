@@ -405,7 +405,7 @@ theorem openData_classified_step_records
       hclk_s' rfl rfl rfl rfl rfl rfl rfl rfl rfl ecount hother' at_final
       rfl rfl (by show TcpLayerTopCloseSpec.resetOwes row0.reset = false; rw [hnr0]; rfl)
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
-      hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
+      hwf.recv_ring hwf.send_ring.cleared
       rfl rfl rfl rfl rfl rfl hdef0 hsound
       (by change row0.now.val ≤ s.clock.val; rw [hnow_row, hclk_s])
       ⟨rfl, rfl, rfl, rfl⟩ (fun _ read => by rw [env.rcv] at read; cases read; rfl)

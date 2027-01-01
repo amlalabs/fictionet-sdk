@@ -441,8 +441,8 @@ theorem predictedRow_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
     (hest : row.state = .Established) : PredictedRow laws row := by
   have hft : HasFourTuple row.state := by rw [hest]; trivial
   have hwf := hRows.slot_wf i row hslot
-  have hrx := hwf.recv_ring
-  have htx := hwf.send_ring
+  have hrx := hwf.recv_wf
+  have htx := hwf.send_wf
   have hsack := hwf.sack_board
   have hY := hwf.connected
   obtain ⟨hiss_lo, hiss_una, huna_nxt, hnxt_max, hmax_lim, hflight, -, -, hsh, -,

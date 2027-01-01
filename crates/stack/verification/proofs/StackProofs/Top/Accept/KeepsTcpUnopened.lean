@@ -47,7 +47,7 @@ theorem TcpTableOf.reported {set set' : p.Sockets} (table : TcpTableOf o s set g
       leaving := fun row _ now is => by
         obtain ⟨e, was, rfl⟩ := (at_ row _).1 now
         obtain ⟨x, mem, on, had⟩ := table.leaving row e was ((keeps _ _).1.symm.trans is)
-        exact ⟨x, mem, on, had.step held id⟩
+        exact ⟨x, mem, on, had.step held.kept id⟩
       tcpRows := fun row _ now => by
         obtain ⟨e, was, rfl⟩ := (at_ row _).1 now
         rw [(keeps _ _).2.2.1]

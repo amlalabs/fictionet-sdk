@@ -19,9 +19,15 @@ namespace TcpLayerAcceptance
 /-- While the place 0 has an open connection, a settlement of it is answered `false`, also one that brings memory. -/
 theorem memory_for_an_open_place_refused (sizes : Option RowPlaces) (ring : Nat) :
     ¬ (true = true ↔
-      ¬ Unsettled (fun _ => [itsLog]) true ring [.base (.host (.conn 2 anOpen))] 0 ∧ BuffersFit sizes) := by
+      (¬ Unsettled (fun _ => [itsLog]) true ring [.base (.host (.conn 2 anOpen))] 0 ∨
+        sizes.isSome ∧ PlaceWaits (fun _ => [itsLog]) [.base (.host (.conn 2 anOpen))] 0) ∧ BuffersFit sizes) := by
   have holds : (recordAt (fun _ => [itsLog]) [HostEv.conn 2 anOpen] 2).tcbs.isEmpty = false := by decide +kernel
-  refine fun answered => (answered.mp rfl).1 (.open_ ⟨2, by decide +kernel, by decide, fun none_ => ?_⟩)
+  refine fun answered => (answered.mp rfl).1.elim (fun settled => settled (.open_ ⟨2, by decide +kernel, by decide, fun none_ => ?_⟩))
+    fun ⟨_, _, named, _, _, _, now, _, _, gone⟩ => ?_
+  case refine_2 =>
+    obtain rfl := List.mem_singleton.mp named
+    cases now
+    exact nomatch gone
   change recordAt (fun _ => [itsLog]) [HostEv.conn 2 anOpen] 2 = _ at none_
   rw [none_] at holds
   cases holds

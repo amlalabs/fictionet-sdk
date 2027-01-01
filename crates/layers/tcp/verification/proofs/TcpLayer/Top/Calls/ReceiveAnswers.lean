@@ -124,7 +124,7 @@ theorem receive_takes_unread (rel : TcpRel mem laws config key cookieKey deviceM
       (is : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row')) :
       RingWf (bufLaw laws) row'.recv_buffer := by
     obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans is))
-    exact (rows.rows.slot_wf nm.row row slot).recv_ring
+    exact (rows.rows.slot_wf nm.row row slot).recv_wf
   obtain ⟨x, s', es, ran, after, -⟩ :=
     (tcp_meets_open_resolution_with_settle (memoryOf := fun _ => none) (laws := laws)).call now (.inl (.ReceiveRead nm count, data)) trivial before
   obtain ⟨⟨⟨answer, out⟩, s₁⟩, call, ran⟩ := Library.bind_ok_inv ran
@@ -136,7 +136,7 @@ theorem receive_takes_unread (rel : TcpRel mem laws config key cookieKey deviceM
     unfold TcpEffect.receiveRefusal
     exact ite_eq_left (show 0 < row.recv_buffer.len.val by omega))
   obtain rfl : n = count := UScalar.eq_of_val_eq (by omega)
-  obtain ⟨a, b, readable, -, holds⟩ := TcpLayerTopDataRecv.tcp_readable_spec mem laws s nm fun _ => ring
+  obtain ⟨a, b, readable, -, holds⟩ := TcpLayerTopDataRecv.tcp_readable_spec mem laws s nm fun _ is _ => ring is
   have octets : out = TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer := by
     dsimp only [inPlaceCall] at call
     obtain ⟨⟨a', b'⟩, front, call⟩ := Library.bind_ok_inv call
@@ -147,7 +147,7 @@ theorem receive_takes_unread (rel : TcpRel mem laws config key cookieKey deviceM
     obtain ⟨is, -⟩ := Library.ok_pair_inj call
     exact (congrArg Prod.snd is).symm.trans ((holds row read).1 owned)
   refine ⟨out, _, es, call, by rw [octets], ?_, after⟩
-  rw [octets, List.length_take, TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row.recv_buffer (ring read)]
+  rw [octets, List.length_take, TcpLayerTopDataRing.ringBytes_length (bufLaw laws) row.recv_buffer (ring read)]
   omega
 
 end TcpTop

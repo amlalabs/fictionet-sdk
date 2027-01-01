@@ -300,7 +300,7 @@ theorem shift_for_loop_ok (capacity : Usize) (shift : U8)
   have := TcpEffect.shiftForGo_le capacity.val (14 - shift.val) shift.val
   omega
 
-theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
+theorem offer_window_fresh_ok (c : conn.Conn B E)
     (hlen0 : c.recv_buffer.len = 0#usize)
     (hnext : c.incarnation.recv.next.val < 2 ^ 34) :
     ∃ edge : U64,
@@ -309,22 +309,20 @@ theorem offer_window_fresh_ok (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E
       edge.val - c.incarnation.recv.next.val ≤ 1073725440 ∧
       edge.val < seq.LIMIT.val - 1 ∧
       edge.val - c.incarnation.recv.next.val ≤ 65535 * 2 ^ c.incarnation.agreed.receive_shift.val ∧
-      edge.val - c.incarnation.recv.next.val ≤ (lwB.view c.recv_buffer.storage).length := by
+      edge.val - c.incarnation.recv.next.val ≤ c.recv_buffer.size.val := by
   have hmax64 : UScalar.max UScalarTy.U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   unfold arrive.Conn.offer_syn_window; rewrite [conn.Conn.room_eq]
-  rw [TcpEffect.room_lawful lwB, hlen0]
-  set sl := lwB.view c.recv_buffer.storage
-  obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len sl) (y := 0#usize) (Nat.zero_le _))
+  rw [TcpEffect.room_eq, hlen0]
+  obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec (UScalar.sub_spec (x := c.recv_buffer.size) (y := 0#usize) (Nat.zero_le _))
   rw [hrm, bind_ok, bind_ok]
   obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 rm) 65535#u64
   have hfld_le : fld.val ≤ 65535 := by have : (65535#u64).val = 65535 := rfl; omega
-  have hfld_cap : fld.val ≤ sl.length := by
-    have hc : (UScalar.cast .U64 rm : U64).val ≤ sl.length := by
+  have hfld_cap : fld.val ≤ c.recv_buffer.size.val := by
+    have hc : (UScalar.cast .U64 rm : U64).val ≤ c.recv_buffer.size.val := by
       rw [UScalar.cast_val_eq]
-      have hrm_le : rm.val ≤ sl.length := by have := Slice.len_val sl; omega
-      exact Nat.le_trans (Nat.mod_le _ _) hrm_le
+      exact Nat.le_trans (Nat.mod_le _ _) (by omega)
     omega
   obtain ⟨edge, hedge, hedgev⟩ := ok_of_spec (UScalar.add_spec (x := c.incarnation.recv.next) (y := fld)
     (by rw [hmax64]; omega))

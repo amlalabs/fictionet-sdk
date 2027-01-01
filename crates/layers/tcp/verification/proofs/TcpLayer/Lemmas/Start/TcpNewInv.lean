@@ -97,7 +97,8 @@ theorem tcp_new_inv_keyed_with_planning_flight
     obtain ⟨receive, send⟩ := hfit_all i hi_lt row0 hrow0
     change InitialRowFacts laws (rowPlaces mem arenas.rows (nameRow (slotRecordId i row'))) row'
     rw [TcpLayerTopJoin.slotRecordId_row, rowPlaces_of_read laws hrow0]
-    exact initialRowFacts_of_reset laws receive send hres
+    exact initialRowFacts_of_reset laws
+      (by simpa only [BuffersFit, placesOf, Slice.len_val] using ⟨receive, send⟩) hres
   refine ⟨?_, fun i row slot => (hrow_facts i row _ slot rfl).flight_wf, rfl, rfl, rfl,
     fun i row slot => hrow_facts i row _ slot rfl⟩
   refine
@@ -193,8 +194,9 @@ theorem tcp_new_inv_keyed_with_planning_flight
         timers_kept := .nil
         slot_wf := fun i row hslot => by
           have facts := hrow_facts i row _ hslot rfl
-          refine ⟨facts.recv_ring, facts.send_ring, facts.recv_capacity, facts.send_capacity,
-            facts.early_capacity, facts.sack_capacity, facts.sack_board, facts.early_runs,
+          refine ⟨facts.recv_ring.sized, facts.send_ring.sized, facts.recv_capacity, facts.send_capacity,
+            .of_rings facts.recv_ring facts.send_ring facts.recv_capacity facts.send_capacity facts.early_capacity
+              facts.sack_capacity, facts.sack_board, facts.early_runs,
             ?_, ?_, Or.inl facts.keep_alive_ms, Or.inl facts.user_timeout_ms,
             (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
             (by rw [facts.default_settings.2]; exact conn.Settings.DEFAULT_keep_alive_bounds.2),
@@ -212,8 +214,12 @@ theorem tcp_new_inv_keyed_with_planning_flight
           · intro hlis; rw [facts.state] at hlis; cases hlis
           · intro hft; rw [facts.state] at hft; exact False.elim hft
         closed_inc_ended := fun _ hm => by simp [toHostLog, names] at hm
-        ungiven_places := fun i row _ g _ =>
-          congrArg (rowPlaces mem arenas.rows) ((TcpLayerTopJoin.tcpNameId_row _).trans (TcpLayerTopJoin.slotRecordId_row i row).symm)
+        ungiven_places := fun i row slot g _ =>
+          have facts := hrow_facts i row _ slot rfl
+          (congrArg (rowPlaces mem arenas.rows) ((TcpLayerTopJoin.tcpNameId_row ⟨i, g⟩).trans
+            (TcpLayerTopJoin.slotRecordId_row i row).symm)).trans
+            (placesOf_of_rings facts.recv_ring facts.send_ring facts.recv_capacity facts.send_capacity
+              facts.early_capacity facts.sack_capacity).symm
         unique_tcb := fun _ _ r1 _ _ hs1 _ hft1 => by
           have hst := (hrow_facts _ r1 _ hs1 rfl).state
           rw [hst] at hft1; exact False.elim hft1

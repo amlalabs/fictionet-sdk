@@ -448,11 +448,18 @@ theorem settle_leaves {x1} (kept : TableKept tcp N s) :
     Answers (sockets.tcp.TcpSockets.settle tcp s x1) (fun r => TableKept tcp N r.2) := by
   rintro ⟨_, _⟩ ran
   obtain ⟨_, settled, rfl⟩ := StackEffect.tcpSockets_settle_iff.mp ran
-  exact kept.host fun laws memory _ idle =>
-    have ⟨_, _, _, _, settle⟩ := settled.asked memory
-    idle.settle laws settle
+  exact kept.host fun laws memory _ idle => settled.keep (I := (TcpTop.IdleUntil _ · _)) memory (fun idle _ run => idle.settle laws run) idle
 
 macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine settle_leaves ?_); table_same)
+
+/-- `give_memory_back` settles the row with memory that has no place. -/
+theorem give_memory_back_leaves {x1} (kept : TableKept tcp N s) :
+    Answers (sockets.tcp.TcpSockets.give_memory_back tcp s x1) (fun r => TableKept tcp N r) := by
+  intro _ ran
+  obtain ⟨_, back, rfl⟩ := StackEffect.tcpSockets_give_memory_back_iff.mp ran
+  exact kept.host fun laws memory _ idle => back.keep (I := (TcpTop.IdleUntil _ · _)) memory (fun idle _ run => idle.settle laws run) idle
+
+macro_rules | `(tactic| table_known) => `(tactic| (with_reducible refine give_memory_back_leaves ?_); table_same)
 
 /-- `free_if_settled` frees the entry of a row the layer has settled. -/
 theorem free_if_settled_leaves {x1} (kept : TableKept tcp N s) :

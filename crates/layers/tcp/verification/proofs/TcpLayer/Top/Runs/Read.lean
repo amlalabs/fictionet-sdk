@@ -23,8 +23,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 private theorem receive_ring (rel : TcpRel mem laws config key cookieKey deviceMtu s log h) {i : Usize}
     {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) :
-    RingWf (bufLaw laws) row.recv_buffer ∧
-      ((bufLaw laws).view row.recv_buffer.storage).length = ((config.after log).receive_bytes (slotRecordId i row)).val := by
+    RingSized row.recv_buffer ∧
+      row.recv_buffer.size.val = ((config.after log).receive_bytes (slotRecordId i row)).val := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, _, rows, -⟩ := base.witness
   have wf := rows.rows.slot_wf i row slot
@@ -69,10 +69,10 @@ private theorem ready_cases (rel : TcpRel mem laws config key cookieKey deviceMt
       obtain ⟨-, _, base, -⟩ := id rel
       obtain ⟨_, _, rows, -⟩ := base.witness
       have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
-      obtain ⟨wf, size⟩ := receive_ring rel slot
+      have size := (receive_ring rel slot).2
       rw [slotRecordId_owned owned] at size
       exact .inr ⟨row, slot, owned, by simpa using (owned_runs rel read owned runs).2,
-        size ▸ TcpLayerTopDataRing.ring_front_first (bufLaw laws) row.recv_buffer wf ready⟩
+        size ▸ TcpLayerTopDataRing.ring_front_first (bufLaw laws) row.recv_buffer (row_wf_of_rel rel read owned.2).2.1 ready⟩
 
 /-- The two runs that are shown fit in the ring. -/
 theorem readable_fits (rel : TcpRel mem laws config key cookieKey deviceMtu s log h)
@@ -80,10 +80,10 @@ theorem readable_fits (rel : TcpRel mem laws config key cookieKey deviceMtu s lo
     first.length + second.length ≤ ((config.after log).places (tcpNameId nm)).receive_bytes.val := by
   rcases ready_cases rel runs with none_ | ⟨row, slot, owned, total, -⟩
   · omega
-  · obtain ⟨wf, size⟩ := receive_ring rel slot
+  · obtain ⟨sized, size⟩ := receive_ring rel slot
     rw [slotRecordId_owned owned] at size
     change _ = ((config.after log).places (tcpNameId nm)).receive_bytes.val at size
-    have := wf.2.1
+    have := sized.2.1
     omega
 
 /-- The first run that is shown holds. -/

@@ -62,25 +62,30 @@ theorem callSteps_onlyAborts (q : HostQ) (t : Nat) (x : HostA) : OnlyAborts (cal
   | Status nm => change OnlyAborts (statusSteps nm data t x); unfold statusSteps; only_aborts
   | Set nm setting => change OnlyAborts (setSteps nm setting data t x); unfold setSteps; only_aborts
 
-/-- The step of a settlement: whether it cleared the row, and whether the row owed a reset. -/
+/-- The step of a settlement: whether it was done, and whether the row was in TIME-WAIT or owed a reset. -/
 def settleSteps (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (sizes : Option RowPlaces) : Bool → List TcpSettleEv
   | false => [.settleNoop at_.val sizes]
   | true => match rowAt mem s at_ with
     | none => []
-    | some row => match row.reset with
-      | .None => [.settleClean at_.val sizes]
-      | .Owed .. => [.settleFlush at_.val s.clock.val (tcpNameId { row := at_, generation := row.generation }) sizes]
+    | some row => match row.state, row.reset with
+      | .TimeWait, _ => sizes.toList.map (.settleWaits at_.val)
+      | _, .None => [.settleClean at_.val sizes]
+      | _, .Owed .. => [.settleFlush at_.val s.clock.val (tcpNameId { row := at_, generation := row.generation }) sizes]
 
 theorem settleSteps_of {at_ : Usize} {sizes : Option RowPlaces} {did : Bool} {e : TcpSettleEv}
     (event : SettleEvent mem s at_ sizes did e) : settleSteps mem s at_ sizes did = [e] := by
   cases event with
   | noop => rfl
-  | clean read free => simp only [settleSteps, rowAt_of_read read, free]
-  | @flush row read owes =>
+  | clean read shut free => simp only [settleSteps, rowAt_of_read read, shut, free]
+  | @flush row read shut owes =>
     cases is : row.reset with
     | None => exact (owes is).elim
-    | Owed => simp only [settleSteps, rowAt_of_read read, is]
+    | Owed => simp only [settleSteps, rowAt_of_read read, shut, is]
+  | waits rests given =>
+    obtain ⟨_, read, -, waits⟩ := rests
+    subst given
+    simp only [settleSteps, rowAt_of_read read, conn.Conn.state, waits, Option.toList_some, List.map_cons, List.map_nil]
 
 /-- **The steps that a call puts in TCP's log**, from the host before it, the time, the question and
 the answer. The log before the call is not read. An answer that is none to the question has no steps.
@@ -117,7 +122,7 @@ theorem hostSteps_onlyAborts (q : TcpSettleCall) (a : TcpSettleAnswer) :
   · change OnlyAborts (project (settleSteps mem s at_ sizes did))
     unfold settleSteps
     repeat' split
-    all_goals first | exact .nil | exact OnlyAborts.one (e := .flushAbort _ _) rfl
+    all_goals first | exact .nil | exact OnlyAborts.one (e := .flushAbort _ _) rfl | (cases sizes <;> exact .nil)
   · exact .nil
   · exact .nil
   · exact .nil

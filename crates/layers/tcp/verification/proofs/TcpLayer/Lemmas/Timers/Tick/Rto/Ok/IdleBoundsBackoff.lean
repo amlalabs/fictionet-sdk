@@ -773,6 +773,11 @@ theorem slot_step_backoff {config : RowPlaces} {s s' : Tcp M Bf Rn Rw Ow}
     count := update.count
     other := update.other
     generation_eq := fields.generation_eq
+    places := by
+      have receive : row.recv_buffer = r.recv_buffer := unchanged .recvBuffer (by decide)
+      have send : row.send_buffer = r.send_buffer := unchanged .sendBuffer (by decide)
+      have early : row.early = r.early := unchanged .recvEarly (by decide)
+      simp only [TcpLayerTopStart.placesOf, receive, send, early, fields.sacked_eq]
     cs_nm := last
     cs'_nm := ?_
     cs'_other := ?_

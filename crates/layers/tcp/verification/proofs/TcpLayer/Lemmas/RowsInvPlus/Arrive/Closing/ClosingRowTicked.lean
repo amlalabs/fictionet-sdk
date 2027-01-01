@@ -66,10 +66,12 @@ theorem closing_row_ticked {start after1 : Tcp M Bf Rn Rw Ow} {l l1 : List (Call
     (hNbA.time_wait_only i row hslot
       ⟨(IsCloseOrOpenState.of_closing state).ne_timeWait, Or.inl (by
         cases hst : row.state <;> simp [hst] at state ⊢)⟩).2
+  have held : ¬ LetGo row :=
+    LetGo.not_of_live (IsCloseOrOpenState.of_closing state).ne_timeWait (IsCloseOrOpenState.of_closing state).ne_closed
   obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn)
-      now1 hnsA hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
+      now1 hnsA (hwfA.send_wf held) (hwfA.recv_wf held) a26.1 a17 a18
   have state1 : cT0.state = .Closing ∨ cT0.state = .LastAck := curState ▸ state
   have h4t1 : HasFourTuple cT0.state := (IsCloseOrOpenState.of_closing state1).four
   by_cases hdue1 : row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val

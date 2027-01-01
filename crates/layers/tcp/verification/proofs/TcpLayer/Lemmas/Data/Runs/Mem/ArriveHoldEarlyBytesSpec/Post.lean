@@ -43,7 +43,7 @@ def arrive_hold_early_bytes_spec_Post {B E : Type}
     c'.recv_cold.early_fin ≠ seq.FAR → ∀ p, held.1 ≤ p → p < held.2 →
       inBoard (boardOf (lwE.view c'.early.rows) c'.early.len) p) ∧
   RingWf lwB c'.recv_buffer ∧
-  (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+  c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
   c'.recv_buffer.start = c.recv_buffer.start ∧
   c'.recv_buffer.len = c.recv_buffer.len ∧
   ringBytes lwB c'.recv_buffer = ringBytes lwB c.recv_buffer ∧

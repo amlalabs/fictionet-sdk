@@ -203,7 +203,7 @@ theorem synRecv_go_ack_send {M B E Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
-  have sendRing := wf0.send_ring
+  have sendRing := wf0.send_wf (LetGo.not_of_state state)
   have board := wf0.sack_board
   have hConnected := wf0.connected
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, _, _,
@@ -321,9 +321,9 @@ theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -408,9 +408,9 @@ theorem synRecv_go_edge_sync {M B E Rw Ow : Type}
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}

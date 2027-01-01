@@ -318,7 +318,7 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     (hcms : ColdMaskSound c) (hwf_rx : RingWf lwB c.recv_buffer)
     (hinv_early : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
     (hedge_lt : c.recv.edge.val < seq.LIMIT.val)
     (hnot_at_next : ¬ TcpLayerTopDataRunsMem.inBoard
@@ -405,8 +405,8 @@ theorem arrive_text_fin_board (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   have hstages0 := arrive_text_stages iR iM eR eM c (finFree sg) bytes pos hstate
     (by rw [finFree_syn]; exact hsyn) hpos
   have hbuf : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
-    have h1 := hwf_rx.1
-    have h2 := hwf_rx.2.1
+    have h1 := hwf_rx.sized.1
+    have h2 := hwf_rx.sized.2.1
     have h3 := TcpLayerTopDataRing.usize_max_le_u64_max
     simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h3
     omega

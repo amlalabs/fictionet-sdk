@@ -70,8 +70,8 @@ theorem consume_closed (lw : PoolProofs.Lawful bR bM) (row : conn.Conn B E) (cou
             rw [consumed] at trim
             obtain rfl := Library.ok_inj trim
             omega
-        have := wf.1
-        have := wf.2.1
+        have := wf.sized.1
+        have := wf.sized.2.1
         omega
       obtain ⟨o, a, state⟩ := remember_owes eR eM remember small
       unfold TcpEffect.consumeWindowUpdate at update

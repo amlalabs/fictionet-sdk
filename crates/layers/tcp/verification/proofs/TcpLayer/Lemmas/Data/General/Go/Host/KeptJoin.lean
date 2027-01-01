@@ -82,7 +82,7 @@ theorem go_kept_join_send_cong {B E : Type}
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -93,7 +93,7 @@ theorem go_kept_join_send_cong {B E : Type}
     (hest : c.state = .Established) (hrfin : c.recv.fin = false)
     (kept : TcpLayerArrive.KeptFin c)
     (finOk : (sg.flags &&& arrive.FIN) = 0#u8 ∨
-      TcpLayerTopCloseArrivePeerFinKeptJoin.FinPastKept iR iM lwB c sg textPosition)
+      TcpLayerTopCloseArrivePeerFinKeptJoin.FinPastKept c sg textPosition)
     (hverd : rxVerd c arv.segment = .accept)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (lifted : seq.lift_seq c.recv.next sg.seq = ok position)
@@ -106,7 +106,7 @@ theorem go_kept_join_send_cong {B E : Type}
       held.1 ≤ c.recv.next.val + min
         (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
           (c.recv.edge.val - c.recv.next.val))
-          ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+          (c.recv_buffer.size.val - c.recv_buffer.len.val))
         (c.recv_cold.early_fin.val - c.recv.next.val)) :
     c'.send = c2.send ∧ c'.congestion = c2.congestion ∧ c'.state = .CloseWait := by
   let view := fun x : conn.Conn B E => (x.send, x.congestion)

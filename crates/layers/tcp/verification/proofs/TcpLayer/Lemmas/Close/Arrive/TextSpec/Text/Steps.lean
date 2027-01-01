@@ -658,7 +658,7 @@ theorem join_early_held_open_frame (lwB : PoolProofs.Lawful iR iM)
     (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
     (sound : ColdMaskSound c) (ring : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early lo
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (lower : lo ≤ c.recv.next.val) (window : c.recv.next.val ≤ c.recv.edge.val)
     (bounded : c.recv.edge.val ≤ seq.LIMIT.val)
     (run : arrive.Conn.join_early_held iR iM eR eM c = ok final) :
@@ -685,15 +685,14 @@ theorem join_early_held_open_frame (lwB : PoolProofs.Lawful iR iM)
 
 /-- The accepted portion of an in-order segment ends before the run
 that backs the active peer FIN. -/
-def CappedTextBeforeFinRun (lwB : PoolProofs.Lawful iR iM)
-    (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
+def CappedTextBeforeFinRun (lwE : PoolProofs.Lawful eR eM) (c : conn.Conn B E)
     (seg : arrive.Seg) (position : U64) : Prop :=
   ∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
     held.2 = c.recv_cold.early_fin.val ∧
     c.recv.next.val + min
       (min (min (seg.text.val - (c.recv.next.val - position.val))
         (c.recv.edge.val - c.recv.next.val))
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+        (c.recv_buffer.size.val - c.recv_buffer.len.val))
       (c.recv_cold.early_fin.val - c.recv.next.val) < held.1
 
 /-- Exact receive-ring and run-table readback for in-order text that
@@ -713,7 +712,7 @@ def PendingFinReceiveBytes (lwB : PoolProofs.Lawful iR iM)
       (max position.val c.recv.next.val ≤ q ∧ q < min (position.val + seg.text.val) c.recv.edge.val)) ∧
   ¬ inBoard board final.recv.next.val ∧
   (c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val →
+      c.recv_buffer.size.val - c.recv_buffer.len.val →
     ¬ (max position.val c.recv.next.val ≤ final.recv.next.val ∧
       final.recv.next.val < min (position.val + seg.text.val) c.recv.edge.val)) ∧
   (∀ q, inBoard remaining q ↔ inBoard board q ∧ final.recv.next.val ≤ q) ∧
@@ -726,7 +725,7 @@ def PendingFinReceiveBytes (lwB : PoolProofs.Lawful iR iM)
   (∀ q, inBoard remaining q →
     ringByteAt lwB final.recv_buffer (final.recv_buffer.len.val + (q - final.recv.next.val)) =
       ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + (q - c.recv.next.val))) ∧
-  (lwB.view final.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+  final.recv_buffer.size.val = c.recv_buffer.size.val ∧
   (lwE.view final.early.rows).length = (lwE.view c.early.rows).length
 
 #print axioms arrive_fin_open_step

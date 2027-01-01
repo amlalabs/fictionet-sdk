@@ -97,7 +97,7 @@ abbrev KeptJoinTextFw (laws : TcpStorageLaws mem) (c : conn.Conn Bf Rn) (arv : A
         held.1 ≤ c.recv.next.val + min
           (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
             (c.recv.edge.val - c.recv.next.val))
-            (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+            (c.recv_buffer.size.val - c.recv_buffer.len.val))
           (c.recv_cold.early_fin.val - c.recv.next.val)
 
 /-- On a `KeptJoinTextFw` step, a segment whose FIN the run leaves untaken carries no FIN: its text
@@ -186,7 +186,7 @@ theorem kept_join_step_fw
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
   have hfin0 :=
-    TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept hseg hsyn
+    TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg hfin hkept hseg hsyn
       env.next_lim lifted textLifted inOrder newText (by
         have hroomK := (hwf.connected hft).window_storage
         exact hroomK)
@@ -240,7 +240,7 @@ theorem kept_join_step_fw
       (runsLaw laws) h5recv h5fw stageRing stageRuns stageFin
       (TcpLayerTopDataGeneralGo.go_stage_mask (bufLaw laws) (runsLaw laws) env hgo hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
-      hwf.recv_ring hwf.early_runs hedge' hrfin hkept lifted textLifted inOrder newText hfin0
+      hwf.recv_wf hwf.early_runs hedge' hrfin hkept lifted textLifted inOrder newText hfin0
       hbytes reaches hc6
   obtain ⟨-, -, hncl⟩ := htail hA
   have hnc : c6.state ≠ .Closed := by

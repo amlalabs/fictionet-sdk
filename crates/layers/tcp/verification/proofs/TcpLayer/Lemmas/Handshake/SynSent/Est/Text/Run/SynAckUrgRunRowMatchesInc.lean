@@ -99,13 +99,13 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     (room : ∀ v, arrive.Conn.send_mss_for bR bM eR eM { c with owes := true } mss
       (core.option.Option.is_some seg.stamps) = ok v → v ≠ 0#u64)
     (shiftOk : shift.val ≤ 14)
-    (hshiftC : shift.val = tcpShiftFor (lwB.view c.recv_buffer.storage).length)
+    (hshiftC : shift.val = tcpShiftFor c.recv_buffer.size.val)
     (hfit : seg.at.val + seg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack seg bytes shift = ok (rep, after))
     (urgSet : ((seg.flags &&& arrive.URG) != 0#u8) = true)
     (finOk : (((seg.flags &&& arrive.FIN) != 0#u8) = false ∧ x.seg.header.flags.fin = false) ∨
       (((seg.flags &&& arrive.FIN) != 0#u8) = true ∧ x.seg.header.flags.fin = true ∧
-        min (lwB.view c.recv_buffer.storage).length 65535 ≤ seg.text.val))
+        min c.recv_buffer.size.val 65535 ≤ seg.text.val))
     (htext65 : seg.text.val < 65535)
     -- the log before the `<SYN,ACK>`
     (hnp : NoProc inc.proto)
@@ -115,7 +115,7 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
     (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (hsa0 : sentAcks inc.agreed inc.proto = [])
     (hsynw : ∃ syn, (ourSyns inc.proto).getLast? = some syn ∧
-      syn.header.window.toNat = min (lwB.view c.recv_buffer.storage).length 65535)
+      syn.header.window.toNat = min c.recv_buffer.size.val 65535)
     -- the processed `<SYN,ACK>`
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
     (hurg : x.seg.header.flags.urg = true)
@@ -216,9 +216,9 @@ theorem synAck_urg_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCo
   have hedgeEq : offered.recv.edge = e' := by rw [← hoff]
   have hnextO : offered.recv.next = nxt := by
     show offered.incarnation.recv.next = nxt; rw [o_recv]
-  set C := (lwB.view c.recv_buffer.storage).length with hC
-  have hYcap : (lwB.view Y.recv_buffer.storage).length = C := by
-    show (lwB.view acked.recv_buffer.storage).length = _; rw [ybuf]
+  set C := c.recv_buffer.size.val with hC
+  have hYcap : Y.recv_buffer.size.val = C := by
+    show acked.recv_buffer.size.val = _; rw [ybuf]
   have hYnext : Y.recv.next = nxt := by
     show acked.incarnation.recv.next = nxt; rw [yrecv]
   -- The receive shift after `agree`: 0, or the one `shift_for` picks.

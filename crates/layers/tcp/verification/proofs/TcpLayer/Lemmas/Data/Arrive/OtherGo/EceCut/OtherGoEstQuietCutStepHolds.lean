@@ -175,7 +175,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true) (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed (ownConfig cfgOf (slotRecordId at_ c)) secret traceNet tolPpm inc.agreed inc.proto)
     (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
@@ -261,13 +261,13 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
       rw [same] at hlt
       exact Nat.lt_irrefl _ hlt
   have timer := TcpLayerTopDataGeneralGoSameAck.same_ack_retransmit
-    (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe
+    (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf timerWf.early_runs recvRoom recvLe
     (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes sameUna
   have hunack := TcpLayerTopDataGeneralGoSameAck.go_slice_unack
-    (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe
+    (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf timerWf.early_runs recvRoom recvLe
     (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
   have paced := TcpLayerGoPaced.paced_slice
-    (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe
+    (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf timerWf.early_runs recvRoom recvLe
     (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
     (x := x) rfl rfl rfl rfl rfl m (es := []) (fun _ h => by cases h)
   have hrtimer1 : Fld.retrans_timer_ge_lastSend.holds deviceMtu (bufLaw laws) (runsLaw laws)
@@ -297,7 +297,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
       (TcpLayerTopDataGeneralGoSameAckCong.quietReaction_no_loss c c' _ _ t y h))
     (hsettle := fun _ cleared act => by
       have hka := TcpLayerTopDataGeneralGoReact.same_ack_karn_active_quiet (bufLaw laws)
-        (runsLaw laws) env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv (fun h _ => hquietc h)
+        (runsLaw laws) env hmatch0 timerWf.recv_wf timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv (fun h _ => hquietc h)
       rw [hka, act] at cleared
       cases cleared) (contained := hrec.records.1.rto_est_sync) (x := x) (rs := rs)
     hrel hR hRows hNB hDue hslot hcs_nm hmatch0 env hnow hrecv hdec hsg harv hdisc hce hce_back
@@ -352,7 +352,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
         rw [← hesdef]
         exact TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_slice (u := u) (bufLaw laws)
-          (runsLaw laws) env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe (by omega) hseg
+          (runsLaw laws) env hmatch0 timerWf.recv_wf timerWf.early_runs recvRoom recvLe (by omega) hseg
           hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes oldSynAcked rfl hnoadv hquietc
           hrecKept hsentKept (decide (eceCut c sg)) (fun hne => hlatch _ hne)
       have hkarn : Fld.karn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
@@ -360,7 +360,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
         rw [← hesdef]
         exact TcpLayerTopDataGeneralGoReact.same_ack_karn_quiet (optUrg := u) (bufLaw laws)
-          (runsLaw laws) env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe (by omega) hseg
+          (runsLaw laws) env hmatch0 timerWf.recv_wf timerWf.early_runs recvRoom recvLe (by omega) hseg
           hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv (fun h _ => hquietc h) ⟨sameUna, sameMax⟩
           (by rw [t_agr])
           (fun e he => quietReact_reaction (quietReaction_quiet c c' c.now.val (decide (eceCut c sg)) e he))
@@ -369,7 +369,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
         rw [← hesdef]
         exact TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_sync_quiet (hsfin := hrec.records.2.1.fin_past_iss (TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest)) (u := u) (bufLaw laws)
-          (runsLaw laws) env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe (by omega) hseg
+          (runsLaw laws) env hmatch0 timerWf.recv_wf timerWf.early_runs recvRoom recvLe (by omega) hseg
           hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv oldSynAcked rfl rfl rfl hestL1
           hrb.ecn_off_quiet (fun ack h => hquietc ack ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2⟩) (fun hc => TcpLayerTopEceCutReaction.eceCut_mayMark hrec.records.2.1 hft
             (by rcases hest with e | e | e <;> rw [e] <;> intro h0 <;> cases h0)
@@ -381,7 +381,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) :=
         TcpLayerTopDataGeneralGoSameAckFields.same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws)
-          env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack
+          env hmatch0 timerWf.recv_wf timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack
           hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv rfl rfl rfl
           (fun e he => quietEntry_react (hesQ e he))
       have halive : Fld.alive_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
@@ -402,7 +402,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
                 (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
           rw [← hesdef]
           obtain ⟨epochView, _, _, _, _, _, _⟩ :=
-            go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+            go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
               timerWf.early_runs recvRoom recvLe (by omega)
               hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
           simp only [ackView, Prod.mk.injEq] at epochView
@@ -420,7 +420,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
         have hne : c.state ≠ .TimeWait := fun h0 => by
           rcases hest with e | e | e <;> rw [e] at h0 <;> cases h0
         obtain ⟨cutView, _, _, _, _, _, _⟩ :=
-          go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+          go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
             timerWf.early_runs recvRoom recvLe (by omega)
             hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
         simp only [ackView, Prod.mk.injEq] at cutView
@@ -434,7 +434,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
         -- the cut moves `reduced_until` past the old marker
         have hru : c'.ecn.reduced_until ≠ c.ecn.reduced_until := by
           obtain ⟨-, -, -, -, -, -, hcutE, -⟩ := same_ack_ecn_row (x := x) (bufLaw laws)
-            (runsLaw laws) env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe (by omega)
+            (runsLaw laws) env hmatch0 timerWf.recv_wf timerWf.early_runs recvRoom recvLe (by omega)
             hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv
           have h1 := (hcutE hcut).2.1
           have hg := hcut.2

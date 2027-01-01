@@ -94,7 +94,7 @@ variable {Bf Rn : Type} {deviceMtu : U32}
 abbrev Unread (lwB : PoolProofs.Lawful bR bM) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   rcvdData inc.agreed inc.proto =
       (receivedStream (entries inc.log)).length + row.recv_buffer.len.val ∧
-    (∀ k, k < row.recv_buffer.len.val →
+    (¬ LetGo row → ∀ k, k < row.recv_buffer.len.val →
       let at_ := (receivedStream (entries inc.log)).length + k
       let b := ringByteAt lwB row.recv_buffer k
       (peerOctets inc.agreed inc.proto)[at_]? = some (some b) ∧

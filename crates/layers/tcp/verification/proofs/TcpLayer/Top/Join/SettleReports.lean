@@ -30,15 +30,14 @@ private theorem settle_reports (run : Tcp.settle mem s at_ = ok (did, t)) : t.re
     | (have bound := Library.bind_ok_inv run; obtain ⟨_, call, run⟩ := bound
        rw [← flush_row_reset_reports call]))
 
-theorem settleWith_reports (run : settleWith mem memoryOf s at_ sizes = ok (did, t)) : t.reports_owed = s.reports_owed := by
-  cases sizes with
-  | none => exact settle_reports run
-  | some sizes =>
-    rw [settleWith] at run
-    split at run
-    · exact settle_reports run
-    · cases TcpEffect.Tcp.refit_cases run with
-      | long => rfl
-      | kept settle | fitted settle | empty settle => have kept := settle_reports settle; exact kept
+theorem settleWith_reports (laws : TcpLayerTopInv.TcpStorageLaws mem)
+    (run : settleWith mem memoryOf s at_ sizes = ok (did, t)) : t.reports_owed = s.reports_owed := by
+  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨mid, settle, rfl | ⟨-, step⟩⟩ | ⟨-, -, -, step⟩
+  · rfl
+  · exact settle_reports settle
+  · obtain ⟨_, rfl⟩ := step.host
+    exact (settle_reports settle :)
+  · obtain ⟨_, rfl⟩ := step.host
+    rfl
 
 end TcpLayerTopJoin

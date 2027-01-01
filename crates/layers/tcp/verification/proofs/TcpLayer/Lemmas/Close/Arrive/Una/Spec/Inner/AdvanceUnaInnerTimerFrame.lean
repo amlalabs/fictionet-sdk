@@ -123,7 +123,7 @@ theorem advance_una_inner_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
         TcpLayerEdge.Same c.incarnation.send c'.incarnation.send) ∧
       c'.incarnation.send.max_window = c.incarnation.send.max_window ∧ c'.incarnation.send.fin = c.incarnation.send.fin ∧
       RingWf lwB c'.send_buffer ∧
-      (lwB.view c'.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
+      c'.send_buffer.size.val = c.send_buffer.size.val ∧
       c'.send_buffer.len.val = c.send_buffer.len.val - ackedNat ∧
       (∀ k, k < c'.send_buffer.len.val →
         ringByteAt lwB c'.send_buffer k = ringByteAt lwB c.send_buffer (ackedNat + k)) ∧

@@ -86,12 +86,12 @@ theorem kept_join_ring_fw
     (hkf1 : TextAckKept c sg)
     (hrfin : c.recv.fin = false)
     (hslice : KeptJoinTextFw laws c arv sg) :
-    tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
+    tcpShiftFor c'.recv_buffer.size.val =
         tcpShiftFor (config.receive_bytes (slotRecordId at_ c)).val ∧
       RingWf (bufLaw laws) c'.recv_buffer ∧
-      ((bufLaw laws).view c'.recv_buffer.storage).length = (config.receive_bytes (slotRecordId at_ c)).val ∧
+      c'.recv_buffer.size.val = (config.receive_bytes (slotRecordId at_ c)).val ∧
       c'.recv.edge.val - c'.recv.next.val ≤
-        ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val := by
+        c'.recv_buffer.size.val - c'.recv_buffer.len.val := by
   obtain ⟨-, -, -, -, hnext', -, hedge', -, -, -, -, -, _, _, beforeFin, -, -, hb, hring, -⟩ :=
     TcpLayerTopDataArriveOtherGoKeptFinWait.kept_join_step_fw hRows hslot env hseg hrst hsyn hack
       hfin hgo hrun hbytes hkf1 hrfin hslice

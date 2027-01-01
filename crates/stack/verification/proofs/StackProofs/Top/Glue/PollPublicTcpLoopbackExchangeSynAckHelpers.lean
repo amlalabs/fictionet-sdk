@@ -79,21 +79,14 @@ theorem loopback_syn_ack_header_len (serverPort clientPort : U16) (srvIss32 cliA
     rwa [hEq] at hr
 
 theorem loopback_syn_ack_window_8192 (row : LoopbackTcpRow) (cliNext64 cliEdge64 : U64)
-    (hBuf : row.recv_buffer.storage = loopbackTcpBuf)
+    (hBuf : LoopbackRing row.recv_buffer)
     (hLen : row.recv_buffer.len = 0#usize)
     (hNext : row.incarnation.recv.next = cliNext64)
     (hEdge : row.incarnation.recv.edge = cliEdge64)
     (hDiff : cliEdge64.val = cliNext64.val + 8192) :
     output.Conn.window_field bRef bMut eRef eMut row (arrive.SYN ||| arrive.ACK) = ok 8192#u16 := by
   have hWin : conn.Conn.window_offered bRef bMut eRef eMut row = ok 8192#u64 := by
-    have hAsRef : bRef.as_ref row.recv_buffer.storage = ok row.recv_buffer.storage.slice := rfl
-    have hSLen : row.recv_buffer.storage.slice.len = 8192#usize := by
-      apply UScalar.eq_of_val_eq; rw [Slice.len_val, hBuf]; exact loopback_tcp_buf_len
-    have hRoom8192 : ring.Ring.room bRef bMut row.recv_buffer = ok 8192#usize := by
-      unfold ring.Ring.room; rw [hAsRef, Std.bind_ok, hSLen, hLen]
-      obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec
-        (Usize.sub_spec (x := 8192#usize) (y := 0#usize) (by change 0 ≤ 8192; omega))
-      rwa [show v = 8192#usize from UScalar.eq_of_val_eq (by simpa using hvv)] at hv
+    have hRoom8192 : ring.Ring.room bRef bMut row.recv_buffer = ok 8192#usize := hBuf.room_empty hLen
     have hSat8192 : core.num.U64.saturating_sub cliEdge64 cliNext64 = 8192#u64 :=
       UScalar.eq_of_val_eq (by rw [TcpLayerScoreboard.sat_val]; change cliEdge64.val - cliNext64.val = 8192; omega)
     have hCast : UScalar.cast .U64 (8192#usize : Usize) = 8192#u64 :=

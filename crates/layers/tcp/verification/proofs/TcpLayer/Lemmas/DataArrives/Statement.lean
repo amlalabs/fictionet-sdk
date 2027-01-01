@@ -45,8 +45,8 @@ structure DataTaken (laws : TcpStorageLaws mem) (b : conn.Conn Bf Rn) (text : Li
   next : a.recv.next.val = b.recv.next.val + text.length
   bytes : ringBytes (bufLaw laws) a.recv_buffer = ringBytes (bufLaw laws) b.recv_buffer ++ text
   ring : RingWf (bufLaw laws) a.recv_buffer
-  storage : ((bufLaw laws).view a.recv_buffer.storage).length =
-    ((bufLaw laws).view b.recv_buffer.storage).length
+  storage : a.recv_buffer.size.val =
+    b.recv_buffer.size.val
   newer : TcpEffect.updateWindowNewer b b.recv.next b.send.una = true →
     a.send.window.val = window.val * 2 ^ b.agreed.send_shift.val ∧
       a.send.wl1 = b.recv.next ∧ a.send.wl2 = b.send.una

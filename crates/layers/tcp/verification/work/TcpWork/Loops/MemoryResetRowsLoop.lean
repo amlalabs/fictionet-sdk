@@ -25,7 +25,7 @@ theorem memory.reset_rows_loop_rounds_le {B : Type _} {E : Type _} {R : Type _}
         coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
         fictionet_corelayerRowsRConnInst rows count «at»)
       (((count).val - «at».val) * (4 + congestion.Congestion.new.cost +
-        fictionet_core.Counted.rtt.Tcp.new.cost + 2 * ring.Ring.clear.cost +
+        fictionet_core.Counted.rtt.Tcp.new.cost + 2 * ring.Ring.reset.cost +
         2 * assemble.Runs.clear.cost + flight.Flight.clear.cost)) := by
   generalize hk : (count).val - «at».val = k
   induction k using Nat.strong_induction_on generalizing rows «at» with
@@ -39,7 +39,7 @@ theorem memory.reset_rows_loop_rounds_le {B : Type _} {E : Type _} {R : Type _}
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
         fictionet_corelayerRowsRConnInst rows count nxt) (((count).val - nxt.val) *
         (4 + congestion.Congestion.new.cost + fictionet_core.Counted.rtt.Tcp.new.cost +
-          2 * ring.Ring.clear.cost + 2 * assemble.Runs.clear.cost + flight.Flight.clear.cost)) :=
+          2 * ring.Ring.reset.cost + 2 * assemble.Runs.clear.cost + flight.Flight.clear.cost)) :=
       fun rows => ih _ (by scalar_tac) rows nxt rfl
     clear ih
     bound_done

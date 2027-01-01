@@ -1,4 +1,4 @@
-import RfcFormTcpRowPlaces
+import TcpLayer.Inv.TopInv.RowDefs.PlacesOf
 import TcpLayer.Inv.TopInv.RowDefs.SendEnds
 import TcpLayer.Inv.TopInv.RowDefs.RowMatchesInc
 import TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf
@@ -60,7 +60,7 @@ structure ConnectedRowWfWith
     (row.send.una.val ≤ at'.val → at'.val = textStart row + row.send_buffer.len.val) ∧
     (at'.val < row.send.una.val → row.send_buffer.len.val = 0)
   window_storage : row.recv.edge.val - row.recv.next.val ≤
-    ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val
+    row.recv_buffer.size.val - row.recv_buffer.len.val
   probe_since : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ row.now.val
   matched : matched
 
@@ -68,17 +68,16 @@ structure ConnectedRowWfWith
 structure RowSlotWfWith
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) (config : RowPlaces)
     (matched : Prop) (row : conn.Conn Bf Rn) : Prop where
-  recv_ring : RingWf (bufLaw laws) row.recv_buffer
-  send_ring : RingWf (bufLaw laws) row.send_buffer
-  recv_storage : ((bufLaw laws).view row.recv_buffer.storage).length = config.receive_bytes.val
-  send_storage : ((bufLaw laws).view row.send_buffer.storage).length = config.send_bytes.val
-  early_rows : ((runsLaw laws).view row.early.rows).length = config.early_runs.val
-  sacked_rows : ((runsLaw laws).view row.sacked.rows).length = config.runs.val
+  recv_ring : RingSized row.recv_buffer
+  send_ring : RingSized row.send_buffer
+  recv_storage : row.recv_buffer.size.val = config.receive_bytes.val
+  send_storage : row.send_buffer.size.val = config.send_bytes.val
+  stored : Stored laws config row
   sack_board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row
   early_runs : TcpLayerSackInv.RunsInv (runsLaw laws) row.early row.recv.next.val
     (min row.recv.edge.val
       (row.recv.next.val +
-        (((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val)))
+        (row.recv_buffer.size.val - row.recv_buffer.len.val)))
   ack_delay_le : row.ack_delay_ms.val ≤ 200
   challenge_le : row.challenge.count.val ≤ row.settings.challenge_limit.val
   keep_alive_ms_ok : row.keep_alive_ms = seq.FAR ∨
@@ -136,7 +135,8 @@ theorem RowSlotWfWith.frame
     (flight : row'.flight = row.flight := by rfl)
     (initial : row'.send_cold.iw_sent = row.send_cold.iw_sent := by rfl)
     (ends : ¬ HasFourTuple row'.state → ¬ HasFourTuple row.state := by exact id)
-    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff := by rfl) :
+    (handoff : row'.retrans.first_handoff = row.retrans.first_handoff := by rfl)
+    (letGo : LetGo row → LetGo row' := by exact id) :
     RowSlotWfWith laws config matched' row' where
   deferred_first := by rw [handoff, send]; exact h.deferred_first
   unconnected_empty := h.unconnected_empty.of_frame ends (by rw [send_buffer]) handoff
@@ -145,8 +145,7 @@ theorem RowSlotWfWith.frame
   send_ring := by rw [send_buffer]; exact h.send_ring
   recv_storage := by rw [recv_buffer]; exact h.recv_storage
   send_storage := by rw [send_buffer]; exact h.send_storage
-  early_rows := by rw [early]; exact h.early_rows
-  sacked_rows := by rw [sacked]; exact h.sacked_rows
+  stored := h.stored.kept (by simp only [TcpLayerTopStart.placesOf, recv_buffer, send_buffer, early, sacked]) letGo
   sack_board := by simpa only [TcpLayerSackInv.SackBoardInv, send, sacked] using h.sack_board
   early_runs := by rw [recv, recv_buffer, early]; exact h.early_runs
   ack_delay_le := by rw [ack_delay_ms]; exact h.ack_delay_le
@@ -160,6 +159,52 @@ theorem RowSlotWfWith.frame
   listener := listener
   connected := connected
   flight := by rw [flight, send, send_buffer]; exact h.flight
+
+section stored
+
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : RowPlaces} {matched : Prop}
+  {row : conn.Conn Bf Rn} (h : RowSlotWfWith laws config matched row)
+  (held : ¬ LetGo row := by not_let_go)
+include h held
+
+/-! The memory of a slot's row that is not let go. -/
+
+theorem RowSlotWfWith.recv_wf : RingWf (bufLaw laws) row.recv_buffer :=
+  ⟨h.recv_ring, by rw [h.recv_storage, ← h.stored.held held]; exact (Slice.len_val _).symm⟩
+
+theorem RowSlotWfWith.send_wf : RingWf (bufLaw laws) row.send_buffer :=
+  ⟨h.send_ring, by rw [h.send_storage, ← h.stored.held held]; exact (Slice.len_val _).symm⟩
+
+theorem RowSlotWfWith.early_rows : ((runsLaw laws).view row.early.rows).length = config.early_runs.val := by
+  rw [← h.stored.held held]; exact (Slice.len_val _).symm
+
+theorem RowSlotWfWith.sacked_rows : ((runsLaw laws).view row.sacked.rows).length = config.runs.val := by
+  rw [← h.stored.held held]; exact (Slice.len_val _).symm
+
+end stored
+
+/-- A row whose rings lie on their storages has memory of the size `places` when its numbers and its tables do. -/
+theorem placesOf_of_rings {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {places : RowPlaces}
+    {row : conn.Conn Bf Rn} (recv : RingWf (bufLaw laws) row.recv_buffer) (send : RingWf (bufLaw laws) row.send_buffer)
+    (receive_bytes : row.recv_buffer.size.val = places.receive_bytes.val)
+    (send_bytes : row.send_buffer.size.val = places.send_bytes.val)
+    (early_runs : ((runsLaw laws).view row.early.rows).length = places.early_runs.val)
+    (runs : ((runsLaw laws).view row.sacked.rows).length = places.runs.val) :
+    TcpLayerTopStart.placesOf laws row = places := by
+  have len {α : Type} {octets : Slice α} {size : Usize} (is : octets.length = size.val) : Slice.len octets = size :=
+    UScalar.eq_of_val_eq ((Slice.len_val _).trans is)
+  simp only [TcpLayerTopStart.placesOf, len (recv.stored.trans receive_bytes), len (send.stored.trans send_bytes),
+    len early_runs, len runs]
+
+/-- A row whose rings lie on their storages is stored at the size of its numbers and its tables. -/
+theorem Stored.of_rings {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {places : RowPlaces}
+    {row : conn.Conn Bf Rn} (recv : RingWf (bufLaw laws) row.recv_buffer) (send : RingWf (bufLaw laws) row.send_buffer)
+    (receive_bytes : row.recv_buffer.size.val = places.receive_bytes.val)
+    (send_bytes : row.send_buffer.size.val = places.send_bytes.val)
+    (early_runs : ((runsLaw laws).view row.early.rows).length = places.early_runs.val)
+    (runs : ((runsLaw laws).view row.sacked.rows).length = places.runs.val) : Stored laws places row :=
+  have same := placesOf_of_rings recv send receive_bytes send_bytes early_runs runs
+  ⟨same ▸ ⟨receive_bytes ▸ recv.sized.1, send_bytes ▸ send.sized.1⟩, fun _ => same⟩
 
 /-- The flight table of a slot's row as the planner's premise. -/
 theorem RowSlotWfWith.planning

@@ -94,18 +94,17 @@ theorem tsSent_text0 {B E : Type} {pl : output.Plan} {now : U64} {x y : conn.Con
 theorem window_offered_bounds {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM)
     (c : conn.Conn B E)
-    (hbuf_le : c.recv_buffer.len.val ≤ (lw.view c.recv_buffer.storage).length)
+    (hbuf_le : c.recv_buffer.len.val ≤ c.recv_buffer.size.val)
     (hsh : c.incarnation.agreed.receive_shift.val ≤ 14)
     (hedge_1g : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
     (hedge_room : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤
-      (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnxt_le : c.incarnation.recv.next.val ≤ c.incarnation.recv.edge.val)
     (hedge_lt : c.incarnation.recv.edge.val < seq.LIMIT.val - 1) :
     ∃ w : U64,
       conn.Conn.window_offered bR bM eR eM c = ok w ∧
-      w.val ≤ (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val ∧
+      w.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val ∧
       c.incarnation.recv.next.val +
         min (w.val >>> c.incarnation.agreed.receive_shift.val) 65535 *
           2 ^ c.incarnation.agreed.receive_shift.val < seq.LIMIT.val - 1 ∧
@@ -140,24 +139,23 @@ theorem window_offered_bounds {B E : Type}
     rw [hkept_val] at h1 ⊢
     omega
   rewrite [conn.Conn.window_offered_eq, conn.Conn.receive_window_eq, conn.Conn.room_eq]
-  simp only [TcpEffect.sub0_eq, lift, bind_ok, lw.as_ref, TcpEffect.room_lawful lw]
+  simp only [TcpEffect.sub0_eq, lift, bind_ok, TcpEffect.room_eq]
   obtain ⟨rm, hrm, hrmv⟩ := ok_of_spec
-    (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)
-      (by simpa [Slice.len_val] using hbuf_le))
+    (UScalar.sub_spec (x := c.recv_buffer.size) (y := c.recv_buffer.len) hbuf_le)
   rw [hrm, bind_ok]
   simp only [lift, bind_ok]
   have hrm_le : (UScalar.cast .U64 rm).val ≤
-      (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
-    rw [← Slice.len_val, ← hrmv.1, UScalar.cast_val_eq]
+      c.recv_buffer.size.val - c.recv_buffer.len.val := by
+    rw [← hrmv.1, UScalar.cast_val_eq]
     exact Nat.mod_le _ _
   by_cases heq : UScalar.cast .U64 rm = core.num.U64.saturating_sub c.incarnation.recv.edge c.incarnation.recv.next
   · simp only [heq, ↓reduceIte]
     exact ⟨_, rfl, by rw [hkept_val]; exact hedge_room, hkept_ok, by rw [hkept_val]; omega⟩
   · simp only [heq, ↓reduceIte]
     rewrite [conn.Conn.update_step_eq]
-    simp only [lw.as_ref, TcpEffect.capacity_lawful lw, bind_ok]
+    simp only [TcpEffect.capacity_eq, bind_ok]
     obtain ⟨half, hhalf, _, hhalf_hi⟩ := ok_of_spec
-      (core.num.Usize.div_ceil.spec_bounds (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))
+      (core.num.Usize.div_ceil.spec_bounds c.recv_buffer.size 2#usize (by decide))
     rw [hhalf, bind_ok]
     simp only [lift, bind_ok]
     obtain ⟨step, hstep, hstepv⟩ := TcpEffect.min64_exists
@@ -165,12 +163,12 @@ theorem window_offered_bounds {B E : Type}
     rw [hstep, bind_ok]
     have hhalf_le : (UScalar.cast .U64 half).val ≤ 9223372036854775808 := by
       rw [UScalar.cast_val_eq]
-      have hlen_lt : (Slice.len (lw.view c.recv_buffer.storage)).val < 2 ^ 64 := by
-        have hb := (Slice.len (lw.view c.recv_buffer.storage)).hBounds
+      have hlen_lt : c.recv_buffer.size.val < 2 ^ 64 := by
+        have hb := c.recv_buffer.size.hBounds
         rcases System.Platform.numBits_eq with e | e
-        · change (Slice.len (lw.view c.recv_buffer.storage)).val < 2 ^ System.Platform.numBits at hb
+        · change c.recv_buffer.size.val < 2 ^ System.Platform.numBits at hb
           rw [e] at hb; omega
-        · change (Slice.len (lw.view c.recv_buffer.storage)).val < 2 ^ System.Platform.numBits at hb
+        · change c.recv_buffer.size.val < 2 ^ System.Platform.numBits at hb
           rw [e] at hb; omega
       have h2 : (2#usize : Usize).val = 2 := by scalar_tac
       rw [h2] at hhalf_hi
@@ -210,7 +208,7 @@ theorem window_offered_bounds {B E : Type}
         have hlim1 : (1#u64 : U64).val ≤ seq.LIMIT.val := by simp [seq.LIMIT_eq]
         obtain ⟨j3, hj3, hj3v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.LIMIT) (y := 1#u64) hlim1)
         rw [hj0, bind_ok, hj1, bind_ok, lift, bind_ok, hj3, bind_ok]
-        have hj1_le_rm : j1.val ≤ (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by omega
+        have hj1_le_rm : j1.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val := by omega
         split
         · rename_i hlt_lim
           have hlt_v : (core.num.U64.saturating_add c.incarnation.recv.next j1).val < j3.val := hlt_lim
@@ -273,19 +271,18 @@ theorem window_offered_bounds {B E : Type}
 private theorem build_nonSyn_window_bounds {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lwB : PoolProofs.Lawful bR bM)
     (c : conn.Conn B E) (pl : output.Plan) (b : output.Built)
     (hnosyn : (pl.flags &&& arrive.SYN) = 0#u8)
-    (hwf_rb : RingWf lwB c.recv_buffer)
+    (hwf_rb : RingSized c.recv_buffer)
     (hrx_sh : c.incarnation.agreed.receive_shift.val ≤ 14)
     (hedge_1g : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
     (hedge_room : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnxt_le : c.incarnation.recv.next.val ≤ c.incarnation.recv.edge.val)
     (hedge_lt : c.incarnation.recv.edge.val < seq.LIMIT.val - 1)
     (hb : output.Conn.build bR bM eR eM c pl = ok (some b)) :
     b.window.val * 2 ^ c.incarnation.agreed.receive_shift.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val ∧
+      c.recv_buffer.size.val - c.recv_buffer.len.val ∧
     b.window.val * 2 ^ c.incarnation.agreed.receive_shift.val ≤ 1073741824 ∧
     b.window.val * 2 ^ c.incarnation.agreed.receive_shift.val ≤
       65535 * 2 ^ c.incarnation.agreed.receive_shift.val ∧
@@ -308,7 +305,7 @@ private theorem build_nonSyn_window_bounds {B E : Type}
     obtain ⟨_, _, bounded, _, room, space, width, limit⟩ :=
       TcpEffect.tryRoundedWindow_some_values bR bM eR eM hrx_sh roundedRun
     obtain ⟨actualRoom, actualRead, roomVal⟩ :=
-      TcpLayerTopDataUser.conn_room_spec eR eM lwB c hwf_rb
+      TcpLayerTopDataUser.conn_room_spec eR eM c hwf_rb
     have sameRoom := ok_inj (space.symm.trans actualRead)
     cases sameRoom
     have castVal : b.window.val = rounded.val := by
@@ -322,7 +319,7 @@ private theorem build_nonSyn_window_bounds {B E : Type}
       scaledBound, limit⟩
   simp only [Option.getD_none] at hbw_eq
   obtain ⟨w, hw, hw_room, hw_lim, -⟩ :=
-    window_offered_bounds bR bM eR eM lwB c hwf_rb.2.1 hrx_sh hedge_1g hedge_room hnxt_le hedge_lt
+    window_offered_bounds bR bM eR eM c hwf_rb.2.1 hrx_sh hedge_1g hedge_room hnxt_le hedge_lt
   obtain rfl := ok_inj (hw.symm.trans hw_run)
   have hsh_lt : c.incarnation.agreed.receive_shift.val < UScalarTy.U64.numBits := by
     simp [UScalarTy.numBits]; omega
@@ -365,18 +362,17 @@ unscaled: output.rs `window_field`) obeys every receive-window invariant. -/
 private theorem build_syn_window_bounds {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lwB : PoolProofs.Lawful bR bM)
     (c : conn.Conn B E) (pl : output.Plan) (b : output.Built)
     (hsyn : (pl.flags &&& arrive.SYN) ≠ 0#u8)
-    (hwf_rb : RingWf lwB c.recv_buffer)
+    (hwf_rb : RingSized c.recv_buffer)
     (hrx_sh : c.incarnation.agreed.receive_shift.val ≤ 14)
     (hedge_1g : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
     (hedge_room : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnxt_le : c.incarnation.recv.next.val ≤ c.incarnation.recv.edge.val)
     (hedge_lt : c.incarnation.recv.edge.val < seq.LIMIT.val - 1)
     (hb : output.Conn.build bR bM eR eM c pl = ok (some b)) :
-    b.window.val ≤ (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val ∧
+    b.window.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val ∧
     b.window.val ≤ 1073741824 ∧
     b.window.val ≤ 65535 * 2 ^ c.incarnation.agreed.receive_shift.val ∧
     c.incarnation.recv.next.val + b.window.val < seq.LIMIT.val - 1 := by
@@ -392,7 +388,7 @@ private theorem build_syn_window_bounds {B E : Type}
     | syn _ ho hc => exact ⟨_, _, rfl, ho, hc⟩
     | scaled hnosyn _ _ _ _ => exact absurd hnosyn hsyn
   obtain ⟨w, hw, hw_room, -, hw_syn⟩ :=
-    window_offered_bounds bR bM eR eM lwB c hwf_rb.2.1 hrx_sh hedge_1g hedge_room hnxt_le hedge_lt
+    window_offered_bounds bR bM eR eM c hwf_rb.2.1 hrx_sh hedge_1g hedge_room hnxt_le hedge_lt
   obtain rfl := ok_inj (hw.symm.trans hw_run)
   obtain ⟨fld, hfld, hfldv⟩ := TcpEffect.min64_exists w 65535#u64
   obtain rfl := ok_inj (hfld.symm.trans hfld_run)
@@ -503,7 +499,6 @@ owed ACK and the delayed-ACK timer clear and the offered window is recorded (`of
 theorem sent_ack_step {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lwB : PoolProofs.Lawful bR bM)
     (c self4 self5 : conn.Conn B E) (b : output.Built) (endSeq : U64)
     (next : U64) (flight : flight.Flight E) (idle tc0 : Bool)
     (built : output.Conn.build bR bM eR eM c b.plan = ok (some b))
@@ -513,10 +508,10 @@ theorem sent_ack_step {B E : Type}
     (hao : self4.incarnation.ack_owed = c.incarnation.ack_owed)
     (hlas : self4.incarnation.last_ack_sent = c.incarnation.last_ack_sent)
     (htm : self4.incarnation.timers = c.incarnation.timers)
-    (hwf_rb : RingWf lwB c.recv_buffer)
+    (hwf_rb : RingSized c.recv_buffer)
     (hrx_sh : c.incarnation.agreed.receive_shift.val ≤ 14)
     (hedge_room : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hedge_1g : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
     (hedge_sh : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤
       65535 * 2 ^ c.incarnation.agreed.receive_shift.val)
@@ -568,7 +563,7 @@ theorem sent_ack_step {B E : Type}
       self5.incarnation.recv.unacknowledged = 0#u8 ∧
       c.incarnation.recv.edge.val ≤ self5.incarnation.recv.edge.val ∧
       self5.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) ∧
+        (c.recv_buffer.size.val - c.recv_buffer.len.val) ∧
       self5.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824 ∧
       self5.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 65535 * 2 ^ c.incarnation.agreed.receive_shift.val ∧
       self5.incarnation.recv.edge.val < seq.LIMIT.val - 1 ∧
@@ -599,7 +594,7 @@ theorem sent_ack_step {B E : Type}
       obtain rfl := ok_inj (how.symm.trans hc0)
       have hsyn_pl : (b.plan.flags &&& arrive.SYN) ≠ 0#u8 := fun h =>
         hsyn (by unfold TcpEffect.sentSynFin; exact (syn_fin_syn_eq b.plan.flags).mpr h)
-      obtain ⟨hbw_rm, hbw_1g, hbw_sh, hbw_lim⟩ := build_syn_window_bounds lwB c b.plan b hsyn_pl
+      obtain ⟨hbw_rm, hbw_1g, hbw_sh, hbw_lim⟩ := build_syn_window_bounds c b.plan b hsyn_pl
         hwf_rb hrx_sh hedge_1g hedge_room hnxt_le hedge_lt built
       have hedge'_v : edge'.val = max c.incarnation.recv.edge.val
           (c.incarnation.recv.next.val + b.window.val) := by
@@ -628,7 +623,7 @@ theorem sent_ack_step {B E : Type}
         (by change self4.incarnation.recv.next.val < _; rw [hrcv]; omega)
       obtain rfl := ok_inj (hof.symm.trans hc0)
       have hnosyn_pl : (b.plan.flags &&& arrive.SYN) = 0#u8 := (syn_fin_syn_eq b.plan.flags).mp (by exact hsf)
-      obtain ⟨hbw_rm, hbw_1g, hbw_sh, hbw_lim⟩ := build_nonSyn_window_bounds lwB c b.plan b hnosyn_pl
+      obtain ⟨hbw_rm, hbw_1g, hbw_sh, hbw_lim⟩ := build_nonSyn_window_bounds c b.plan b hnosyn_pl
         hwf_rb hrx_sh hedge_1g hedge_room hnxt_le hedge_lt built
       have hedge'_v : edge'.val = max c.incarnation.recv.edge.val
           (c.incarnation.recv.next.val + b.window.val * 2 ^ c.incarnation.agreed.receive_shift.val) := by

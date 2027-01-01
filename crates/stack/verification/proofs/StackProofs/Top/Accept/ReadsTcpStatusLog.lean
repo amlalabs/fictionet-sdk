@@ -61,7 +61,8 @@ theorem tcpStatus_canSend (stands : StandsWith codeOffsets s n before m g r) (ha
   have memory : (s.tcp.after r.tcpLog).places (tcpNameId ⟨nm.row, row.generation⟩) = connectionMemory s r nm := by
     rw [seen.generation]
     rfl
-  rw [seen.said.can_send, seen.said.may_send, (TcpTop.row_wf_of_rel rel seen.at_.rowAt).2.2, memory, ← not_le]
+  obtain ⟨wf, -, size⟩ := TcpTop.row_wf_of_rel rel seen.at_.rowAt seen.at_.owned
+  rw [seen.said.can_send, seen.said.may_send, wf.stored, size, memory, ← not_le]
   refine and_congr_right fun ⟨is, fin⟩ => not_congr ⟨fun full => ⟨nm, hasNm, ?_⟩, ?_⟩
   all_goals
     have open_ : row.incarnation.state ≠ .Closed ∧ row.incarnation.state ≠ .Listen := by

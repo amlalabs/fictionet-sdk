@@ -32,7 +32,7 @@ structure BareIpLoopbackServerSynAckFields
       pc.val + after.incarnation.ends.local_port.val + after.incarnation.ends.remote_port.val
   txMaxLen : fictionet_proto_tcp.segment.max_segment_len after.incarnation.ends.network =
     ok after.incarnation.tx_max_len
-  recvBufStorage : after.recv_buffer.storage = loopbackTcpBuf
+  recvBufRing : LoopbackRing after.recv_buffer
   recvBufLen : after.recv_buffer.len = 0#usize
   recvFin : after.incarnation.recv.fin = false
   recvEdgeOffset : after.incarnation.recv.edge.val = after.incarnation.recv.next.val + 8192
@@ -58,7 +58,7 @@ structure BareIpLoopbackServerSynAckFields
   sendMss : after.incarnation.agreed.send_mss = 1460#u64
   reset : after.reset = .None
   cwnd : after.incarnation.congestion.cwnd.val = 4380
-  sendBufStorage : after.send_buffer.storage = loopbackTcpBuf
+  sendBufRing : LoopbackRing after.send_buffer
   iwSentZero : after.incarnation.send_cold.iw_sent = 0#u64
 
 /-- The send ring, flight, SACK scoreboard and RTT state read by the native

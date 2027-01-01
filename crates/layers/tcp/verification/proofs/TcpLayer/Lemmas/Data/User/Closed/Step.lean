@@ -108,11 +108,11 @@ theorem closed_dataUser_step
     (deferred : mask.val &&& conn.COLD_DEFERRED.val =
       row.cold_mask.val &&& conn.COLD_DEFERRED.val)
     (storage : buffer.storage = row.recv_buffer.storage)
-    (ring : RingWf (bufLaw laws) buffer)
+    (size : buffer.size = row.recv_buffer.size) (ring : RingSized buffer)
     (runs : TcpLayerSackInv.RunsInv (runsLaw laws) row.early row.recv.next.val
       (min row.recv.edge.val
         (row.recv.next.val +
-          (((bufLaw laws).view buffer.storage).length - buffer.len.val))))
+          (buffer.size.val - buffer.len.val))))
     (hlast_ok : ∀ net, network last.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf (config.receive_bytes (tcpNameId nm)) deviceMtu) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened
@@ -316,7 +316,7 @@ theorem closed_dataUser_step
     rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨hne, hs⟩
     · rw [hrep, hadv, shape]
       exact slotInv_closed_user (slotInv_of_invs hclock hqueue hrows hnb hdue hslot) closed later
-        (by rw [hclk]; exact inClock) (shape ▸ maskSound) deferred storage ring runs
+        (hclk ▸ inClock) (shape ▸ maskSound) deferred storage size ring runs
     · exact TcpLayerTopTimersTickLogParts.slotInv_append_other_mono (xs := [⟨none, none, .entry e⟩])
         (by rfl) (by
           intro x member
@@ -473,7 +473,8 @@ theorem closed_dataUser_step
         (by rw [hproto_last', List.append_nil]))
       (fun _ hnm => (hnames_eq _).mp hnm)
       ⟨?_, fun i r0 hs' => (hall i r0 hs').toRowClauses, hreop_clean', hlisten_clean', ?_,
-        fun i r0 hs' => (hall i r0 hs').slot_wf, ?_, hrows.ungiven_places.of_slot hslot (.inl hr_gen)
+        fun i r0 hs' => (hall i r0 hs').slot_wf, ?_, hrows.ungiven_places.of_slot hslot
+          (by rw [shape]; simp only [TcpLayerTopStart.placesOf, closedRead, storage])
           (fun i r0 hs' => (hslot_rel i r0 hs').imp_left (.imp_left .symm)), ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro nm' hnm' inc hinc hcr

@@ -207,9 +207,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.has_rx_ack_window = false;
         self.incarnation.last_rx_ack_window = 0;
         self.sacked.clear();
-        self.send_buffer.clear();
+        self.send_buffer.reset();
         self.flight.clear();
-        self.recv_buffer.clear();
+        self.recv_buffer.reset();
         self.early.clear();
         self.incarnation.recv_cold = RecvCold::EMPTY;
         self.incarnation.recv.unacknowledged = 0;
@@ -424,7 +424,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `RemoteSocketUnspecified` in LISTEN (section 3.10.1, LISTEN STATE:
     /// "If the remote socket was not specified, then return "error: remote
     /// socket unspecified""), `ConnectionAlreadyExists` in the states after.
-    pub(crate) const fn open_passive(
+    pub(crate) fn open_passive(
         &mut self,
         port: u16,
         bound: Bound,
@@ -446,6 +446,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.opened = Opened::Passive;
         self.recovery_exit = None;
         self.generation = generation;
+        // The memory may have come in TIME-WAIT, after the sizes.
+        self.send_buffer.reset();
+        self.recv_buffer.reset();
         self.listen_again();
         Ok(())
     }
@@ -520,7 +523,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// refuses with `InsufficientResources` when it holds.
     #[inline]
     #[must_use]
-    pub(crate) fn send_past_limit(&self) -> bool {
+    pub(crate) const fn send_past_limit(&self) -> bool {
         let cap = self.send_buffer.capacity() as u64;
         self.incarnation
             .send
@@ -599,7 +602,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// read that freed nothing owes nothing. Nothing else a pull sends
     /// changes with the room read.
     #[inline]
-    pub(crate) fn consume(&mut self, count: usize) {
+    pub(crate) const fn consume(&mut self, count: usize) {
         let freed = if count < self.recv_buffer.len {
             count
         } else {
@@ -634,7 +637,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// receive window from at most half the buffer.
     #[cold]
     #[inline(never)]
-    fn consume_window_update(&mut self, offered: u64) {
+    const fn consume_window_update(&mut self, offered: u64) {
         let next = self.window_offered();
         let shift = self.incarnation.agreed.receive_shift;
         let scaled = crate::seq::min64(next >> shift, 65_535) << shift;
@@ -647,7 +650,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Variant of [`Self::consume`] when the caller already proved `count > 0`
     /// and `self.recv_buffer.len > 0`.
     #[inline]
-    pub(crate) fn consume_nonempty(&mut self, count: usize) {
+    pub(crate) const fn consume_nonempty(&mut self, count: usize) {
         if (count >= self.recv_buffer.len) & (self.early.len == 0) {
             self.recv_buffer.clear();
         } else {
@@ -843,7 +846,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// buffer, simply return "error: insufficient resources""), or when
     /// `send_past_limit` holds.
     #[inline]
-    pub(crate) fn send_written_urgent(
+    pub(crate) const fn send_written_urgent(
         &mut self,
         count: usize,
         urgent: bool,

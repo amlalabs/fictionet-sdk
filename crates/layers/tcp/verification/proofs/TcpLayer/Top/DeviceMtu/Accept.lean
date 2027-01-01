@@ -520,7 +520,9 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
               exact hnot ⟨j, rj, (hslot2_cases j rj).mpr (Or.inr ⟨hja, hsj⟩), hne_cl, hid,
                 by rw [hrmtu_other n hnm_ne hrmj.in_names]; exact hrm_other _ _ _ _ hnm_ne hrmj⟩
           exact hrows0.closed_inc_ended n hn_l c0 hc_old hnot_old
-        ungiven_places := hrows0.ungiven_places.of_slot hslot (.inl finalFacts.generation)
+        ungiven_places := hrows0.ungiven_places.of_slot (new := finalRow) hslot
+          ((finalWf.stored.held (LetGo.not_of_state finalFacts.state)).trans
+            ((hrows0.slot_wf at_ row hslot).stored.held (LetGo.not_of_state hlis)).symm)
           (fun j r => (hslot2_cases j r).mp)
         unique_tcb := fun i j r1 r2 hij hs1 hs2 hft1 hft2 => by
           have hno_match_ends : ∀ k rk, SlotSome mem s k rk → HasFourTuple rk.state → rk.ends ≠ ends := by

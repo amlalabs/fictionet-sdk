@@ -289,7 +289,7 @@ theorem StandsWith.status_row (stands : StandsWith codeOffsets s n before m g r)
   have at_ : TcpLiveAt p.tcp before.sockets.tcp h slot entry row :=
     { selected := selected.selected, place := selected.row, entryAt := selected.read, tag := selected.tag
       opened := by rw [isOpened, same, ← named], rowAt := here ▸ read, owned := held }
-  obtain ⟨_, answered, fields⟩ := tcpSockets_status_live p.storage.tcpLayer at_ (TcpTop.row_wf_of_rel rel read).1
+  obtain ⟨_, answered, fields⟩ := tcpSockets_status_live p.storage.tcpLayer at_ (TcpTop.row_wf_of_rel rel read held).1
   obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (answered.symm.trans status))
   exact ⟨row, read, ⟨same, held⟩, fields.state, here ▸ selected.selected⟩
 

@@ -73,22 +73,23 @@ theorem refitted {at_ : Usize} (step : Refitted mem at_ s s') : PutOffOnly mem t
   have counted := put.counted.imp fun _ => step.count.trans
   have back {i row} (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows i = ok (some row)) :
       ∃ old, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some old) ∧
-        (row = old ∨ ∃ memory, row = TcpEffect.withMemory old memory) := by
+        (row = old ∨ ∃ memory receive send, row = TcpEffect.withMemory old memory receive send) := by
     obtain ⟨old, prior, same⟩ := step.back i row (slotSome_of_read laws counted read)
     exact ⟨old, prior.choose_spec.2.2, same.imp_right And.right⟩
   refine ⟨counted, fun now_ i row read marked => ?_, fun on now_ => (put.reset on now_).kept .of_same,
     fun i row read => ?_, put.plain.owed⟩
-  · obtain ⟨old, prior, rfl | ⟨_, rfl⟩⟩ := back read <;> exact (put.rows now_ prior :) marked
-  · obtain ⟨old, prior, rfl | ⟨_, rfl⟩⟩ := back read
+  · obtain ⟨old, prior, rfl | ⟨_, _, _, rfl⟩⟩ := back read <;> exact (put.rows now_ prior :) marked
+  · obtain ⟨old, prior, rfl | ⟨_, _, _, rfl⟩⟩ := back read
     · exact put.plain.rows i _ prior
     · exact { put.plain.rows i old prior with }
 
 theorem settle {at_ : Usize} {settled : Bool} (run : settleWith mem memoryOf s at_ sizes = ok (settled, s')) :
     PutOffOnly mem t Q s' := by
-  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, step⟩⟩
+  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, step⟩⟩ | ⟨-, -, -, step⟩
   · exact put
   · exact put.kept (TcpLayerSettle.settle_kept laws settle (.refl _))
   · exact (put.kept (TcpLayerSettle.settle_kept laws settle (.refl _))).refitted laws step
+  · exact put.refitted laws step
 
 theorem prepare {offer} (run : (tcpTakes mem).LayerInst.prepare s now = ok (offer, s')) : PutOffOnly mem t Q s' :=
   put.kept (prepare_kept laws put.counted.choose_spec run (Nat.zero_le _) (.refl _))

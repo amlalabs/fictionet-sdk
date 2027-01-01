@@ -571,7 +571,7 @@ theorem emit_syn_sent_syns_and_ts_stamps
     have hempty : row.state = .SynSent → row.recv_buffer.len.val = 0 := fun hss => by
       rw [((hRows.pre_sync_clean at_ row hslot).2.2 hss).2.1]; rfl
     exact TcpLayerTopTimersRowEmitActive.syn_sent_syns_after_emit (tx := tx) (more := more)
-      hrm0 hcore ready hspan hbuf hwf0.recv_ring hempty hrm0.syn_sent_edge (fun hss => (hreads.syn_sent hss).stamps_off)
+      hrm0 hcore ready hspan hbuf hwf0.recv_wf hempty hrm0.syn_sent_edge (fun hss => (hreads.syn_sent hss).stamps_off)
       (fun _ => hb4) (by rw [htx_seg]; exact hsyn) (by rw [htx_seg]; exact hack_bit)
       hb5 hb6 hb7 hwr (by rw [htx_seg]; exact hencs) hoff hss'
   · dsimp only [Fld.holds]

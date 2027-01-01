@@ -1,5 +1,5 @@
 import TcpLayer.Effect.Output.TickWaiter
-import TcpLayer.Effect.Ring.Clear
+import TcpLayer.Effect.Ring.Reset
 import TcpLayer.Effect.User.SeatIss
 import TcpLayer.Effect.User.AcceptSyn
 import TcpLayer.Effect.User.StartSending
@@ -50,8 +50,7 @@ theorem start_sending_fresh {row next : conn.Conn B E}
   match start_sending_to_run iR iM eR eM run with
   | .started (seatIss := seat) (clearRecv := clear) (settleIdle := settle) (startIdle := idle)
       (refreshColdMask := refresh) .. =>
-    rw [ring_clear_eq] at clear
-    obtain rfl := Result.ok_injective clear
+    obtain ⟨_, -, rfl⟩ := ring_reset_run clear
     rw [start_idle_eq] at idle
     obtain rfl := Result.ok_injective idle
     rw [TcpLayerSettleIdle.settle_idle_eq] at settle

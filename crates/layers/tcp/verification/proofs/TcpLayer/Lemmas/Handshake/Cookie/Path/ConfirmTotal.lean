@@ -145,15 +145,14 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
             mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpLayerTopInv.bufLaw laws) row (some peerMss)
             none fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg peerIsn) ends now (mtu)
         obtain ⟨held, heldOk, -⟩ := TcpLayerAcceptable.ok_of_spec
-          (UScalar.sub_spec (x := Slice.len ((TcpLayerTopInv.bufLaw laws).view
-            (cookieEdged accepted).recv_buffer.storage)) (y := (cookieEdged accepted).recv_buffer.len)
+          (UScalar.sub_spec (x := (cookieEdged accepted).recv_buffer.size) (y := (cookieEdged accepted).recv_buffer.len)
             (by have z : (cookieEdged accepted).recv_buffer.len = 0#usize := rbl
                 rw [z]; simp))
         have room : conn.Conn.room mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst (cookieEdged accepted) =
               ok (UScalar.cast .U64 held) := by
-          rw [conn.Conn.room_eq, TcpEffect.room_lawful (TcpLayerTopInv.bufLaw laws), heldOk, bind_ok]
+          rw [conn.Conn.room_eq, TcpEffect.room_eq, heldOk, bind_ok]
         have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
         have hfrom := TcpLayerTopHandshakeConnOps.fromU64U32_val (core.num.U32.wrapping_sub sg.ack 1#u32)
         obtain ⟨start, add, hstart⟩ := TcpLayerAcceptable.ok_of_spec

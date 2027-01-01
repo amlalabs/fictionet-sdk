@@ -160,7 +160,7 @@ private theorem client_echoed (echo : LoopbackTcpEchoFourthFifth ifc ss packet s
     recvEdge := by
       change echo.receiver.incarnation.recv.edge.val = serverEnd.val + 8186
       exact Eq.trans row.edge (congrArg (fun at_ : U64 => at_.val + 8186) received)
-    recvCapacity := row.recvCap, early := more.earlyLen, sendMss := row.sendMss, sendShift := more.sendShift
+    recvCapacity := row.recvCap.moved, early := more.earlyLen, sendMss := row.sendMss, sendShift := more.sendShift
     receiveShift := row.receiveShift, stamps := row.stamps, ecn := more.agreedEcn
     retransmitTimer := echo.receiverRetransmit, persistTimer := row.persistTimer, ackTimer := row.ackTimer
     idleTimer := echo.receiverIdleTimer
@@ -215,7 +215,7 @@ theorem after_echo (echo : LoopbackTcpEchoFourthFifth ifc ss packet serverSent (
     server := RowBetween.server_echoed ready more read echo.serverUna echo.serverNext echo.serverMax echo.serverSentEmpty
       echo.serverRecvBuffer echo.serverRecv echo.serverOwes echo.serverWake owned
     serverFin := ⟨read.fin.trans ready.sendFin, by rw [echo.serverRecv]; exact more.recvFin⟩
-    serverSends := read.sendCapacity.trans ready.sendCapacity
+    serverSends := read.sendCapacity ready.sendCapacity
     serverReports := read.reports.trans ready.reports
     serverWaits := read.timeWait
     serverWake := read.wakeFar armed

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerTcp.Groups.ring_Ring
+public import FictionetLayerTcp.Groups.ring_Ring_room
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,13 +28,13 @@ def ring.Ring.commit
   (self : ring.Ring B) (count : Std.Usize) :
   Result (ring.Ring B)
   := do
-  let s ← coreconvertAsRefBSliceU8Inst.as_ref self.storage
-  let i := Slice.len s
-  let room ← i - self.len
+  let room ←
+    ring.Ring.room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      self
   let count1 ← if count < room
                  then ok count
                  else ok room
-  let i1 ← self.len + count1
-  ok { self with len := i1 }
+  let i ← self.len + count1
+  ok { self with len := i }
 
 end fictionet_layer_tcp

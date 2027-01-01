@@ -225,7 +225,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
     rw [hR.ends]
   have hSeatedWin : output.Conn.window_field bRef bMut eRef eMut serverSynRcvd fl = ok 8192#u16 :=
     loopback_syn_ack_window_8192 serverSynRcvd cliNext64 cliEdge64
-      hR.recvBufStorage hR.recvBufLen hR.recvNext hR.recvEdge hCliEdge
+      hR.recvBufRing hR.recvBufLen hR.recvNext hR.recvEdge hCliEdge
   have hSeatedOut : output.Conn.outgoing bRef bMut eRef eMut serverSynRcvd synAckPlan 8192#u16 =
       ok (loopbackSynAckOutgoing serverPort clientPort srvIss32 cliAck32) :=
     loopback_syn_ack_outgoing_eq serverSynRcvd serverPort clientPort srvIss32 cliAck32 srvIss64
@@ -747,7 +747,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
       recvBufStart := ?_
       txBaseSum := ?_
       txMaxLen := ?_
-      recvBufStorage := ?_
+      recvBufRing := ?_
       recvBufLen := ?_
       recvFin := by change serverSynRcvd.incarnation.recv.fin = _; exact hR.recvFin
       recvEdgeOffset := ?_
@@ -780,9 +780,9 @@ theorem bare_ip_loopback_native_syn_ack_tx
         rw [ite_eq_right (fun h => noRewind h.1)]
         change serverSynRcvd.incarnation.congestion.cwnd.val = _
         exact hR.cwnd
-      sendBufStorage := by
-        change serverSynRcvd.send_buffer.storage = _
-        exact hR.sendBufStorage
+      sendBufRing := by
+        change LoopbackRing serverSynRcvd.send_buffer
+        exact hR.sendBufRing
       iwSentZero := by
         change serverSynRcvd.incarnation.send_cold.iw_sent = _
         exact hR.iwSentZero }
@@ -806,7 +806,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
     · change fictionet_proto_tcp.segment.max_segment_len serverSynRcvd.incarnation.ends.network =
         ok serverSynRcvd.incarnation.tx_max_len
       exact hR.txMaxLen
-    · change serverSynRcvd.recv_buffer.storage = _; exact hR.recvBufStorage
+    · change LoopbackRing serverSynRcvd.recv_buffer; exact hR.recvBufRing
     · change serverSynRcvd.recv_buffer.len = _; exact hR.recvBufLen
     · change serverSynRcvd.incarnation.recv.edge.val = serverSynRcvd.incarnation.recv.next.val + 8192
       rw [hR.recvEdge, hR.recvNext]

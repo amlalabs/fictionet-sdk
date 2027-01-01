@@ -331,7 +331,7 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             exact hnot ⟨i, { r with reports := rs }, hsl', hst, hid,
               rmi_reports hen hm hhost⟩
           · exact hnot ⟨j, r0, hsl', hst, hid, rmi_now hm hhost r0.now (Nat.le_refl _)⟩
-        ungiven_places := hrows.ungiven_places.of_slot (new := { r with reports := rs }) hslI (.inl rfl)
+        ungiven_places := hrows.ungiven_places.of_slot (new := { r with reports := rs }) hslI rfl
           (fun j r hs => (hslotBack j r hs).imp_left (.imp .symm .symm))
         unique_tcb := fun j k r1 r2 hjk hs1 hs2 hf1 hf2 => by
           rcases hslotBack j r1 hs1 with ⟨hji, hr1⟩ | ⟨-, hs10⟩ <;>

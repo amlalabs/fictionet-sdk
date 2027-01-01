@@ -283,7 +283,7 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
       ∃ v e, seg.stamps = some (v, e) ∧ c'.ts_recent = v ∧ c'.recv_cold.ts_recent_at = now) ∧
     (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → 1000 ≤ c'.rtt_config.minimum.val) ∧
     c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val ∧
-    c'.recv.edge.val - c'.recv.next.val ≤ (lw.view c'.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ c'.recv_buffer.size.val - c'.recv_buffer.len.val ∧
     c'.retrans.probe_since = seq.FAR ∧
     c'.retrans.negative_advice_owed = false ∧
     c'.probe_answered = conn.Answered.No ∧
@@ -305,7 +305,7 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
     c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
     c'.agreed.receive_shift.val =
       (match c'.agreed.scaling with
-       | .On => tcpShiftFor (lw.view c'.recv_buffer.storage).length
+       | .On => tcpShiftFor c'.recv_buffer.size.val
        | .Off => 0) ∧
     c'.agreed.sack =
       (match (generalizing := false) sack_perm with
@@ -346,8 +346,8 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
       s1_ece, s1_cwr, s1_th, s1_red, s1_karn, s1_urg, s1_ps, s1_nega, s1_pa, s1_hraw, s1_unack,
       s1_rcfg, s1_rto, s1_sst, s1_tsb, s1_tsba, s1_urga, s1_r1m, s1_ecn_off, s1_r2syn⟩ := hs1_facts
   obtain ⟨capacity, capacityRead, h⟩ := bind_ok_inv h
-  have capacityEq : capacity = Slice.len (lw.view s1.recv_buffer.storage) := by
-    rw [TcpEffect.capacity_lawful lw] at capacityRead
+  have capacityEq : capacity = s1.recv_buffer.size := by
+    rw [TcpEffect.capacity_eq] at capacityRead
     exact (ok_inj capacityRead).symm
   obtain ⟨shift, shiftOk, shiftBound, shiftValue⟩ := shift_for_spec capacity
   rw [shiftOk, bind_ok] at h
@@ -416,7 +416,7 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
   obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM accepted
   have hcms_m := refresh_cold_mask_sound bR bM eR eM accepted m hm
   rw [hm, bind_ok] at h
-  have hbuf0 : s2.recv_buffer.len.val ≤ (lw.view s2.recv_buffer.storage).length := by
+  have hbuf0 : s2.recv_buffer.len.val ≤ s2.recv_buffer.size.val := by
     rw [s2_buffer]
     change s1.recv_buffer.len.val ≤ _
     rw [s1_rbl]
@@ -432,10 +432,10 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
     rw [U64.max_eq]
     omega
   let s3 : conn.Conn B E := { accepted with incarnation.cold_mask := m }
-  obtain ⟨edge', hoff, _, hedge, room⟩ := offer_syn_window_bounds bR bM eR eM lw s3 hbuf0 hnxt0
-  have hed_room : edge'.val - i8.val ≤ (lw.view s1.recv_buffer.storage).length := by
+  obtain ⟨edge', hoff, _, hedge, room⟩ := offer_syn_window_bounds bR bM eR eM s3 hbuf0 hnxt0
+  have hed_room : edge'.val - i8.val ≤ s1.recv_buffer.size.val := by
     change edge'.val - s2.recv.next.val ≤
-      (lw.view s2.recv_buffer.storage).length - s2.recv_buffer.len.val at room
+      s2.recv_buffer.size.val - s2.recv_buffer.len.val at room
     rw [s2_rcv, s2_buffer] at room
     exact room.trans (Nat.sub_le _ _)
   have edgeBound : edge'.val ≤ i8.val + 65535 := by
@@ -506,7 +506,7 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
     fun hon => s2_stamps (by rwa [← ha_st]),
     by rw [s2_rcfg]; exact s1_rmin,
     by show edge'.val - s2.recv.next.val ≤ 65535 * 2 ^ a.receive_shift.val; rw [s2_rcv]; exact hedge_diff_sh,
-    by show edge'.val - s2.recv.next.val ≤ (lw.view s2.recv_buffer.storage).length - s2.recv_buffer.len.val
+    by show edge'.val - s2.recv.next.val ≤ s2.recv_buffer.size.val - s2.recv_buffer.len.val
        rw [s2_rcv, s2_buffer]; dsimp only [s1_pre]; rw [s1_rbl]
        have hz : (0#usize : Usize).val = 0 := rfl
        rw [hz, Nat.sub_zero]; exact hed_room,
@@ -536,7 +536,7 @@ theorem accept_syn_with_mtu_estimator_spec {B E : Type}
     by
       change a.receive_shift.val =
         (match a.scaling with
-         | .On => tcpShiftFor (lw.view s2.recv_buffer.storage).length
+         | .On => tcpShiftFor s2.recv_buffer.size.val
          | .Off => 0)
       rw [ha_rs, ha_sc, s2_receive_shift, s2_buffer]
       dsimp only [s1_pre]
@@ -639,7 +639,7 @@ theorem accept_syn_with_mtu_listen_spec {B E : Type}
       ∃ v e, seg.stamps = some (v, e) ∧ c'.ts_recent = v ∧ c'.recv_cold.ts_recent_at = now) ∧
     (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → 1000 ≤ c'.rtt_config.minimum.val) ∧
     c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val ∧
-    c'.recv.edge.val - c'.recv.next.val ≤ (lw.view c'.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ c'.recv_buffer.size.val - c'.recv_buffer.len.val ∧
     c'.retrans.probe_since = seq.FAR ∧
     c'.retrans.negative_advice_owed = false ∧
     c'.probe_answered = conn.Answered.No ∧
@@ -661,7 +661,7 @@ theorem accept_syn_with_mtu_listen_spec {B E : Type}
     c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
     c'.agreed.receive_shift.val =
       (match c'.agreed.scaling with
-       | .On => tcpShiftFor (lw.view c'.recv_buffer.storage).length
+       | .On => tcpShiftFor c'.recv_buffer.size.val
        | .Off => 0) ∧
     c'.agreed.sack =
       (match (generalizing := false) sack_perm with

@@ -57,7 +57,7 @@ theorem arrive_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM
     (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
     (mask : ColdMaskSound c) (ringWf : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early lo
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val < seq.LIMIT.val)
     (fresh : c.recv.fin = false)
     (positionRun : seq.lift_seq c.recv.next seg.seq = ok position)
@@ -70,7 +70,7 @@ theorem arrive_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM
       run.2 = c.recv_cold.early_fin.val ∧
       run.1 ≤ c.recv.next.val + min
         (min (min (seg.text.val - (c.recv.next.val - textPos.val)) (c.recv.edge.val - c.recv.next.val))
-          ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+          (c.recv_buffer.size.val - c.recv_buffer.len.val))
         (c.recv_cold.early_fin.val - c.recv.next.val)) :
     ∃ (beforeFin afterFin final : conn.Conn B E),
       arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final ∧
@@ -123,8 +123,8 @@ theorem arrive_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM
         reports := s.reports, incarnation.recv_cold := s.recv_cold } := by
     by_cases flag : ((seg.flags &&& arrive.URG) != 0#u8) = true
     · have bounded : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
-        have h1 := ringWf.2.1
-        have h2 := ringWf.1
+        have h1 := ringWf.sized.2.1
+        have h2 := ringWf.sized.1
         have max : Usize.max < 2 ^ 64 := by
           rw [Usize.max_def]
           rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, h]
@@ -235,7 +235,7 @@ theorem arrive_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : Po
     (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
     (mask : ColdMaskSound c) (ringWf : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early lo
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val < seq.LIMIT.val)
     (fresh : c.recv.fin = false)
     (positionRun : seq.lift_seq c.recv.next seg.seq = ok position)
@@ -248,7 +248,7 @@ theorem arrive_text_reaches_backed_fin (lwB : PoolProofs.Lawful iR iM) (lwE : Po
       run.2 = c.recv_cold.early_fin.val ∧
       run.1 ≤ c.recv.next.val + min
         (min (min (seg.text.val - (c.recv.next.val - textPos.val)) (c.recv.edge.val - c.recv.next.val))
-          ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+          (c.recv_buffer.size.val - c.recv_buffer.len.val))
         (c.recv_cold.early_fin.val - c.recv.next.val)) :
     ∃ (beforeFin afterFin final : conn.Conn B E),
       arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final ∧

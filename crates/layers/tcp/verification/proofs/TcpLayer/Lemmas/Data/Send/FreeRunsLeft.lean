@@ -20,9 +20,9 @@ theorem free_runs_size {B : Type} {bR : core.convert.AsRef B (Slice U8)}
     {back : Option (Slice U8 × Slice U8) → ring.Ring B}
     (run : ring.Ring.free_runs_mut bR bM r = ok (runs, back)) :
     match runs with
-    | none => (lw.view r.storage).length - r.len.val = 0
+    | none => r.size.val - r.len.val = 0
     | some (first, second) => 0 < first.length ∧
-        first.length + second.length = (lw.view r.storage).length - r.len.val := by
+        first.length + second.length = r.size.val - r.len.val := by
   have sub {x y z : Usize} (h : x - y = ok z) : z.val = x.val - y.val := by
     have fact := UScalar.sub_equiv x y
     rw [h] at fact
@@ -37,7 +37,7 @@ theorem free_runs_size {B : Type} {bR : core.convert.AsRef B (Slice U8)}
     exact ⟨la, lb⟩
   have placed {s whole : Slice U8} {last at_ : Usize} {put : Slice U8 → B} (view : bR.as_ref r.storage = ok s)
       (borrow : bM.as_mut r.storage = ok (whole, put)) (held : r.start + r.len = ok last)
-      (wrap : ring.wrap last (Slice.len s) = ok at_) (some_ : 0 < (lw.view r.storage).length) :
+      (wrap : ring.wrap last (Slice.len s) = ok at_) (some_ : 0 < r.size.val) :
       s = lw.view r.storage ∧ whole = s ∧ at_.val < s.length := by
     obtain rfl := Library.ok_inj ((lw.as_ref r.storage).symm.trans view)
     obtain ⟨_, seen, _⟩ := lw.as_mut r.storage
@@ -46,13 +46,12 @@ theorem free_runs_size {B : Type} {bR : core.convert.AsRef B (Slice U8)}
       have fact := UScalar.add_equiv r.start r.len
       rw [held] at fact
       exact fact.2.1
-    obtain ⟨_, len, start, _⟩ := wf
+    obtain ⟨_, len, start, _⟩ := wf.sized
     have start := start some_
-    obtain ⟨_, same, _, lt⟩ := TcpEffect.wrap_mod last (Slice.len (lw.view r.storage))
-      (by rw [Slice.len_val]; exact some_) (by rw [Slice.len_val]; omega)
+    obtain ⟨_, same, _, lt⟩ := TcpEffect.wrap_mod last r.size some_ (by omega)
+    rw [← wf.size_eq] at wrap
     obtain rfl := Library.ok_inj (wrap.symm.trans same)
-    rw [Slice.len_val] at lt
-    exact ⟨rfl, rfl, lt⟩
+    exact ⟨rfl, rfl, by rwa [wf.stored]⟩
   have positive {x : Usize} (h : ¬ x = 0#usize) : 0 < x.val := by
     by_contra zero
     exact h (UScalar.eq_of_val_eq (by simpa using zero))
@@ -60,16 +59,17 @@ theorem free_runs_size {B : Type} {bR : core.convert.AsRef B (Slice U8)}
   | full view free zero _ =>
     obtain rfl := Library.ok_inj ((lw.as_ref r.storage).symm.trans view)
     have := sub free
-    rw [zero, Slice.len_val] at this
+    rw [zero, Slice.len_val, wf.stored] at this
     exact this.symm
   | within view free nonzero held wrap borrow cut after fits lendFirst lendSecond _ =>
     have room := sub free
     have some_ := positive nonzero
     have view' := Library.ok_inj ((lw.as_ref r.storage).symm.trans view)
-    obtain ⟨rfl, rfl, inside⟩ := placed view borrow held wrap (by rw [view', ← Slice.len_val]; omega)
+    obtain ⟨rfl, rfl, inside⟩ := placed view borrow held wrap (by rw [← wf.stored, view', ← Slice.len_val]; omega)
     have toEnd := sub after
-    rw [Slice.len_val] at room toEnd
+    rw [Slice.len_val, wf.stored] at room toEnd
     have fits : _ ≤ _ := UScalar.le_equiv _ _ |>.mp fits
+    have stored := wf.stored
     obtain ⟨headLen, tailLen⟩ := cutAt (by omega) cut
     obtain ⟨firstLen, _⟩ := cutAt (by omega) lendFirst
     obtain ⟨secondLen, _⟩ := cutAt (by simp) lendSecond
@@ -79,12 +79,13 @@ theorem free_runs_size {B : Type} {bR : core.convert.AsRef B (Slice U8)}
     have room := sub free
     have some_ := positive nonzero
     have view' := Library.ok_inj ((lw.as_ref r.storage).symm.trans view)
-    obtain ⟨rfl, rfl, inside⟩ := placed view borrow held wrap (by rw [view', ← Slice.len_val]; omega)
+    obtain ⟨rfl, rfl, inside⟩ := placed view borrow held wrap (by rw [← wf.stored, view', ← Slice.len_val]; omega)
     have toEnd := sub after
     have over := sub wrapped
-    rw [Slice.len_val] at room toEnd
+    rw [Slice.len_val, wf.stored] at room toEnd
     have passes : ¬ _ ≤ _ := fun le => passes (UScalar.le_equiv _ _ |>.mpr le)
-    obtain ⟨_, len, start, _⟩ := wf
+    obtain ⟨_, len, start, _⟩ := wf.sized
+    have stored := wf.stored
     obtain ⟨headLen, tailLen⟩ := cutAt (by omega) cut
     obtain ⟨secondLen, _⟩ := cutAt (by omega) lendSecond
     exact ⟨by omega, by omega⟩
@@ -114,7 +115,7 @@ theorem free_runs_left {B : Type} {bR : core.convert.AsRef B (Slice U8)}
   · obtain ⟨la, lb⟩ := same
     dsimp only at size
     have fits : (a'.val ++ b'.val).length ≤ Usize.max := by
-      have cap := wf.1
+      have cap := wf.sized.1
       have : (a'.val ++ b'.val).length = a'.length + b'.length := List.length_append
       omega
     obtain ⟨_, _, again, r', written, kept, len, -, bytes, _⟩ :=

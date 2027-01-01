@@ -52,7 +52,7 @@ open UdpLayerSim UdpLayerTop
 open fictionet_interface_streams.tcp (TcpName)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv (SlotSome)
-open TcpLayerTopJoin (RowsHeldBut)
+open TcpLayerTopJoin (NumbersKept)
 
 set_option autoImplicit false
 
@@ -154,17 +154,16 @@ structure GivenOf {im : IpMemory} (face : ifaceOn! lm im) (g : Program) : Prop w
   asked : ∃ list, iface.InterfaceOf.ip_addrs lm.mem im.mem face = ok list ∧ list.val = g.asked
   routes : ∃ list, iface.InterfaceOf.routes lm.mem im.mem face = ok list ∧ list.val = g.routes
 
-/-- The row a socket left still holds the connection the socket had. -/
+/-- The row a socket left still holds the connection the socket had, or it was cleared. -/
 def LeftRow (table : p.TcpTable) (x : U32 × TcpName) : Prop :=
   x.2.row = UScalar.cast .Usize x.1 ∧ ∀ row,
-    SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host x.2.row row → row.generation = x.2.generation
+    SlotSome p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host x.2.row row →
+      row.generation = 0#u64 ∨ row.generation = x.2.generation
 
 theorem LeftRow.step {one two : p.TcpTable} {x : U32 × TcpName} {opens : Usize → Prop} (left : LeftRow one x)
-    (held : RowsHeldBut p.tcp.fictionet_layer_tcpmemoryMemoryInst opens one.host two.host) (other : ¬ opens x.2.row) :
+    (kept : NumbersKept p.tcp.fictionet_layer_tcpmemoryMemoryInst opens one.host two.host) (other : ¬ opens x.2.row) :
     LeftRow two x :=
-  ⟨left.1, fun row slot => by
-    obtain ⟨old, was, same⟩ := held x.2.row row slot other
-    exact same.generation.trans (left.2 old was)⟩
+  ⟨left.1, fun row slot => (kept x.2.row row slot other).elim .inl fun ⟨old, was, same⟩ => same ▸ left.2 old was⟩
 
 /-- What the log says of a connection the program knows the end of: it is over, or, after a CLOSE, its user ended
 it. An ABORT and a reset leave no connection (RFC 9293 3.10.5, 3.10.7.4). -/

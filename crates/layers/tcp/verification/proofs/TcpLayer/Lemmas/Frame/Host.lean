@@ -107,6 +107,7 @@ structure SlotStep (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw 
   other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j
   generation_eq : row'.generation = row.generation
+  places : TcpLayerTopStart.placesOf laws row' = TcpLayerTopStart.placesOf laws row := by first | rfl | assumption
   host_generation : s'.generation = s.generation := by first | rfl | assumption
   cs_nm : cs (slotRecordId at_ row) = init ++ [inc]
   cs'_nm : cs' (slotRecordId at_ row) = init ++ [inc2]
@@ -600,7 +601,7 @@ theorem rowsInv_after_agreed
     { count_ok := ?_, rows := ?_, reopen_no_syn_data := hreop_clean',
       listen_start_clean := listenClean, all_syns_ws := ?_, slot_wf := ?_,
       closed_inc_ended := ?_,
-      ungiven_places := hRows.ungiven_places.of_slot H.slot (.inl H.generation_eq)
+      ungiven_places := hRows.ungiven_places.of_slot H.slot H.places
         (fun j r hs => (slot_after H j r hs).imp_left (.imp .symm .symm))
         (H.host_generation.ge),
       unique_tcb := ?_, reopen_saved_sync := ?_ }
@@ -624,8 +625,6 @@ theorem rowsInv_after_agreed
       have a2 := (hRows.slot_wf i r0 hs).send_ring
       have a3 := (hRows.slot_wf i r0 hs).recv_storage
       have a4 := (hRows.slot_wf i r0 hs).send_storage
-      have a5 := (hRows.slot_wf i r0 hs).early_rows
-      have a6 := (hRows.slot_wf i r0 hs).sacked_rows
       have a7 := (hRows.slot_wf i r0 hs).sack_board
       have a8 := (hRows.slot_wf i r0 hs).early_runs
       have a9 := (hRows.slot_wf i r0 hs).ack_delay_le

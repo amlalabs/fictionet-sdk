@@ -344,7 +344,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
   have hUnaIss : row.send.una = row.send.iss := (h.syn_una_iss_sync four).1 hOrState
   have hUnaMax : row.send.una.val = row.send.max.val := by rw [hUnaIss, hMaxIss]
   have hUrg : row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val :=
-    send_buf_len_le_u64_sub_limit h.slot_wf.send_ring
+    send_buf_len_le_u64_sub_limit h.slot_wf.send_wf
   have hEqNow : seated = { row with
       now := row.now,
       incarnation.send := { row.incarnation.send with

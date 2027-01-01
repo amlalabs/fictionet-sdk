@@ -51,10 +51,10 @@ open TcpLayerSackInv (boardOf RunsInv)
 theorem ringByteAt_of_write_spec {B : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (data : Slice U8)
-    (hwf : RingWf lw r) (hfit : data.length ≤ (lw.view r.storage).length - r.len.val) :
+    (hwf : RingWf lw r) (hfit : data.length ≤ r.size.val - r.len.val) :
     ∃ taken r', ring.Ring.write bR bM r data = ok (taken, r') ∧
       RingWf lw r' ∧
-      (lw.view r'.storage).length = (lw.view r.storage).length ∧
+      r'.size.val = r.size.val ∧
       taken.val = data.length ∧
       r'.start = r.start ∧
       r'.len.val = r.len.val + data.length ∧
@@ -67,26 +67,28 @@ theorem ringByteAt_of_write_spec {B : Type}
     have h1 := (ringByteAt_eq_of_ringBytes_getElem? lw r' hwf' (k := k) (by omega)).1.symm
     have h2 := (ringByteAt_eq_of_ringBytes_getElem? lw r hwf (k := k) hk).1
     have hlen_rb : (ringBytes lw r).length = r.len.val :=
-      ringSlice_length (lw.view r.storage).val r.start.val r.len.val (by show 0 < (lw.view r.storage).length; have := hwf.2.1; omega)
+      ringSlice_length (lw.view r.storage).val r.start.val r.len.val (by have := hwf.stored; have := hwf.sized.2.1; change 0 < (lw.view r.storage).length; omega)
     have hrb_k : (ringBytes lw r')[k]? = (ringBytes lw r)[k]? := by
       rw [hrb', List.getElem?_append_left (by omega)]
     have hget_eq := Option.some.inj (h1.trans (hrb_k.trans h2))
     unfold ringByteAt
-    have hpos1 : (lw.view r'.storage).length ≠ 0 := by have := hwf'.2.1; omega
-    have hpos2 : (lw.view r.storage).length ≠ 0 := by have := hwf.2.1; omega
-    simp only [hpos1, hpos2, ↓reduceIte, hget_eq]
+    have hpos1 : r'.size.val ≠ 0 := by have := hwf'.sized.2.1; omega
+    have hpos2 : r.size.val ≠ 0 := by have := hwf.sized.2.1; omega
+    simp only [hwf'.stored, hwf.stored, hpos1, hpos2, ↓reduceIte] at hget_eq ⊢
+    rw [hget_eq]
   · intro j hj
     have h1 := (ringByteAt_eq_of_ringBytes_getElem? lw r' hwf' (k := r.len.val + j) (by omega)).1
     have hlen_rb : (ringBytes lw r).length = r.len.val :=
-      ringSlice_length (lw.view r.storage).val r.start.val r.len.val (by show 0 < (lw.view r.storage).length; have := hwf.2.1; omega)
+      ringSlice_length (lw.view r.storage).val r.start.val r.len.val (by have := hwf.stored; have := hwf.sized.2.1; change 0 < (lw.view r.storage).length; omega)
     have hrb_j : (ringBytes lw r')[r.len.val + j]? = some (data.val.getD j 0#u8) := by
       rw [hrb', List.getElem?_append_right (by omega), hlen_rb, Nat.add_sub_cancel_left]
       have hlt_t : j < (data.val.take taken.val).length := by rw [List.length_take]; show j < min taken.val data.length; omega
       rw [List.getElem?_eq_getElem hlt_t, List.getElem_take, List.getD_eq_getElem _ _ (show j < data.val.length from hj)]
     have hget_eq := Option.some.inj (h1.symm.trans hrb_j)
     unfold ringByteAt
-    have hpos1 : (lw.view r'.storage).length ≠ 0 := by have := hwf'.2.1; omega
-    simp only [hpos1, ↓reduceIte, hget_eq]
+    have hpos1 : r'.size.val ≠ 0 := by have := hwf'.sized.2.1; omega
+    simp only [hwf'.stored, hpos1, ↓reduceIte] at hget_eq ⊢
+    rw [hget_eq]
 
 /-- Postcondition of `arrive.Conn.take_text` (no-FIN segment) on an open pre-FIN row. -/
 structure TakeTextBytesPost {B E : Type}
@@ -110,7 +112,7 @@ structure TakeTextBytesPost {B E : Type}
     recv_buffer := c'.recv_buffer
     early := c'.early }
   ring : RingWf lwB c'.recv_buffer
-  storage : (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length
+  storage : c'.recv_buffer.size.val = c.recv_buffer.size.val
   start : c'.recv_buffer.start = c.recv_buffer.start
   next_lower : c.recv.next.val ≤ c'.recv.next.val
   next_upper : c'.recv.next.val ≤ c.recv.edge.val
@@ -184,7 +186,7 @@ theorem take_text_nofin_early_nonempty_spec {B E : Type}
     (hwf_rx : RingWf lwB c.recv_buffer)
     (hinv_early : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
     (hedge_lt : c.recv.edge.val < seq.LIMIT.val)
     (hle_pos : pos_u.val ≤ c.recv.next.val)
@@ -223,11 +225,11 @@ theorem take_text_nofin_early_nonempty_spec {B E : Type}
   have hcext_nxt : c_ext.recv.next = i7 := by rw [hc_ext]
   have hcext_cm : c_ext.cold_mask = c.cold_mask := by rw [hc_ext]; dsimp only; rw [hc_ueq]
   have hcext_tm : c_ext.timers = c.timers := by rw [hc_ext]; dsimp only; rw [hc_ueq]
-  have hr1_cap : (lwB.view r1.storage).length = (lwB.view c.recv_buffer.storage).length := by
-    rw [hr1_st, hcap_u]
+  have hr1_cap : r1.size.val = c.recv_buffer.size.val := by
+    rw [hr1_wf.size_kept hwf_u hr1_st, hcap_u]
   have hr1_len_eq : r1.len.val = c.recv_buffer.len.val + cnt.val := by rw [hr1_len, hlen_u]; omega
   have hhi_room_ext : c.recv.edge.val - c_ext.recv.next.val ≤
-      (lwB.view c_ext.recv_buffer.storage).length - c_ext.recv_buffer.len.val := by
+      c_ext.recv_buffer.size.val - c_ext.recv_buffer.len.val := by
     rw [hcext_nxt, hcext_buf, hr1_cap, hr1_len_eq]; omega
   have hnxt_le_ext : c_ext.recv.next.val ≤ c.recv.edge.val := by rw [hcext_nxt]; omega
   obtain ⟨c_j, hc_j, hc_jeq, hwf_j, hst_j, hstart_j, hinv_j, hcapE_j, hge_j, hle_j, hlen_j, hring_j, hcov_j, hnot_j, hmem_j⟩ :=
@@ -307,7 +309,7 @@ theorem take_text_nofin_early_nonempty_spec {B E : Type}
       rw [hs1, hs2]
       exact hc3_c,
     ring := by rw [hc3_buf]; exact hwf_j,
-    storage := by rw [hc3_buf, hst_j, hcext_buf]; exact hr1_cap,
+    storage := by rw [hc3_buf]; exact (hwf_j.size_kept hr1_wf (hst_j.trans (congrArg _ hcext_buf))).trans hr1_cap,
     start := by rw [hc3_buf, hstart_j, hcext_buf, hr1_start, hst_u],
     next_lower := by rw [hc3_nxt]; clear received hc3_c hc_ext hc_j hc_j' hc_u hc3 hc3eq hc_jeq hc_ueq; omega,
     next_upper := by rw [hc3_nxt]; exact hle_j,
@@ -338,7 +340,7 @@ theorem take_text_nofin_early_nonempty_spec {B E : Type}
   · intro k hk
     dsimp only
     rw [hring_c3_u]
-    have hk_lt : k < (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+    have hk_lt : k < c.recv_buffer.size.val - c.recv_buffer.len.val := by
       rw [hc3_nxt] at hk; omega
     have hby := hbytes_u k hk_lt
     rw [hby]
@@ -361,7 +363,7 @@ theorem take_text_nofin_early_nonempty_spec {B E : Type}
     have hidx_eq : c3.recv_buffer.len.val + (q - c3.recv.next.val) = c.recv_buffer.len.val + (q - c.recv.next.val) := by
       rw [hc3_len, hc3_nxt]; omega
     rw [hidx_eq, hring_c3_u, ite_eq_left_of_eq_true _ _ (eq_true hin0)]
-    have hk_lt : q - c.recv.next.val < (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+    have hk_lt : q - c.recv.next.val < c.recv_buffer.size.val - c.recv_buffer.len.val := by
       obtain ⟨run0, hrun0, h1, h2⟩ := hin0
       have hbd := hinv_early.within run0 hrun0; omega
     have hby := hbytes_u (q - c.recv.next.val) hk_lt
@@ -477,10 +479,10 @@ theorem arrive_urgent_stage_spec {B E : Type}
     simp only [hu, ↓reduceIte]
     obtain ⟨c1, hc1, hc1eq, hcons1, hurg1, hsig1, hrep_t, hrep_f⟩ :=
       arrive_note_urgent_exact_spec bR bM eR eM c seg c.recv.next
-        (by have := hwf_rx.1; have := hwf_rx.2.1; omega) hnext_lt
+        (by have := hwf_rx.sized.1; have := hwf_rx.sized.2.1; omega) hnext_lt
     obtain ⟨c1', hc1', -, hdef1, -⟩ :=
       arrive_note_urgent_spec bR bM eR eM c seg c.recv.next
-        (by have := hwf_rx.1; have := hwf_rx.2.1; omega) hnext_lt
+        (by have := hwf_rx.sized.1; have := hwf_rx.sized.2.1; omega) hnext_lt
     have heq1 : c1 = c1' := TcpLayerArrive.ok_inj (hc1.symm.trans hc1')
     have hel1 : c1.recv_cold.early_last = c.recv_cold.early_last ∧
         c1.recv_cold.sack_recent = c.recv_cold.sack_recent ∧

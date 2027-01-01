@@ -174,10 +174,10 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     (hpos : position.val ≤ x.incarnation.recv.next.val)
     (hsk : x.incarnation.recv.next.val - position.val < sg.text.val) (htext : sg.text.val < 65536)
     (h : arrive.Conn.take_text iR iM eR eM x sg bytes position = ok (whole, d)) :
-    ∃ st, iR.as_ref x.recv_buffer.storage = ok st ∧
-      ∀ y : U64, y.val = x.incarnation.recv.next.val + takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) →
+    (∀ octets, iR.as_ref x.recv_buffer.storage = ok octets → octets.length = x.recv_buffer.size.val) →
+      ∀ y : U64, y.val = x.incarnation.recv.next.val + takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (x.recv_buffer.size.val - x.recv_buffer.len.val) →
       let finHere := (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
-        takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) = sg.text.val - (x.incarnation.recv.next.val - position.val) ∧
+        takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (x.recv_buffer.size.val - x.recv_buffer.len.val) = sg.text.val - (x.incarnation.recv.next.val - position.val) ∧
         y.val < x.incarnation.recv.edge.val
       ∃ en : U64, (x.early.len = 0#usize ∨ finHere → en = y) ∧
         (x.early.len ≠ 0#usize → ¬ finHere →
@@ -192,7 +192,8 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
         ((x.early.len ≠ 0#usize ∧ ¬ finHere ∧
             en = x.incarnation.recv_cold.early_fin ∧ en.val < x.incarnation.recv.edge.val) → d.incarnation.recv.fin = true) ∧
         d.incarnation.recv.edge = x.incarnation.recv.edge ∧ (x.incarnation.state ≠ .SynReceived → d.incarnation.state ≠ .SynReceived) ∧
-        whole = decide (takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) = sg.text.val - (x.incarnation.recv.next.val - position.val)) := by
+        whole = decide (takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (x.recv_buffer.size.val - x.recv_buffer.len.val) = sg.text.val - (x.incarnation.recv.next.val - position.val)) := by
+  intro stored
   cases (TcpEffect.take_text_effect iR iM eR eM x sg bytes position whole d).mp h with
   | early past _ =>
     exact absurd (show x.incarnation.recv.next.val < position.val from past) (Nat.not_lt.mpr hpos)
@@ -210,30 +211,27 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
   rw [hw] at hw'
   have e1 := ok_inj hw'
   subst e1
-  obtain ⟨st, hst, hi3v, hlen⟩ := room_val iR iM eR eM _ _ hi3
+  obtain ⟨hi3v, hlen⟩ := room_val iR iM eR eM _ _ hi3
   obtain ⟨t1, t2, t3, t4⟩ := text_taken_frame iR iM eR eM _ _ hy2
   have hW : count.val = min (min (sg.text.val - (x.incarnation.recv.next.val - position.val))
-      (x.incarnation.recv.edge.val - x.incarnation.recv.next.val)) (st.length - x.recv_buffer.len.val) := by
+      (x.incarnation.recv.edge.val - x.incarnation.recv.next.val)) (x.recv_buffer.size.val - x.recv_buffer.len.val) := by
     rw [hcv, hoffv, hskv, hwv, hi3v]
   cases receive with
   | @plain _ sl r i7 he0 hsl hwr hi7 =>
-    have hn : count.val = takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) := by
+    have hn : count.val = takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (x.recv_buffer.size.val - x.recv_buffer.len.val) := by
       rw [hW]; unfold takenCount
       rw [ite_eq_right (fun hc => hc.1 he0)]
       omega
     obtain ⟨-, -, hsll⟩ := TcpEffect.textFrom_inv hsl
-    obtain ⟨st', hst', htk⟩ := ring_write_count iR iM _ _ _ _ hwr
-    rw [hst] at hst'
-    have e2 := ok_inj hst'
-    subst e2
+    have htk := ring_write_count iR iM _ _ _ _ stored hwr
     have htkv : taken.val = count.val := by
       rw [htk]
       split
       · rename_i h0; rw [hcv, hi3v, h0]; simp
       · rw [hsll]; omega
     have hi7v : i7.val = x.incarnation.recv.next.val + count.val := by rw [hi7, htkv]
-    refine ⟨st, hst, fun y hy => ⟨y, fun _ => rfl, fun hne _ => absurd he0 hne, ?_, fun _ => ⟨?_, ?_⟩,
-      fun hj => absurd he0 hj.1, ?_, fun hs => ?_, ?_⟩⟩
+    refine fun y hy => ⟨y, fun _ => rfl, fun hne _ => absurd he0 hne, ?_, fun _ => ⟨?_, ?_⟩,
+      fun hj => absurd he0 hj.1, ?_, fun hs => ?_, ?_⟩
     · rw [t1]
       simp only [he0, ne_eq, eq_self_iff_true, not_true_eq_false, false_and,
         ↓reduceIte, Nat.add_zero, max_self]
@@ -249,7 +247,7 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
       · intro he; apply UScalar.eq_of_val_eq; omega
   | @around _ frm sl s2 _ r i7 hne0 hfrm hcapped hsl hs2w hr hi7 hs3 =>
     have hfrmv := fin_room_val iR iM eR eM x frm hfrm
-    have hn : taken.val = takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) := by
+    have hn : taken.val = takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (x.recv_buffer.size.val - x.recv_buffer.len.val) := by
       rw [hcapped, hW]
       unfold takenCount
       by_cases hle : x.incarnation.recv.next.val ≤ x.incarnation.recv_cold.early_fin.val
@@ -262,7 +260,7 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
       have both := (TcpLayerHas.has_eq sg.flags arrive.FIN).symm.trans (has_fin sg.flags)
       exact ok_inj both
     have hwhole_eq : decide (taken = off) =
-        decide (takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) = sg.text.val - (x.incarnation.recv.next.val - position.val)) := by
+        decide (takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (x.recv_buffer.size.val - x.recv_buffer.len.val) = sg.text.val - (x.incarnation.recv.next.val - position.val)) := by
       rw [← hn]
       simp only [decide_eq_decide]
       constructor
@@ -272,9 +270,9 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
     · rename_i hfh_b
       have hs3_eq := ok_inj hs3
       subst hs3_eq
-      have hhere : ∀ y : U64, y.val = x.incarnation.recv.next.val + takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) →
+      have hhere : ∀ y : U64, y.val = x.incarnation.recv.next.val + takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (x.recv_buffer.size.val - x.recv_buffer.len.val) →
           (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
-          takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) = sg.text.val - (x.incarnation.recv.next.val - position.val) ∧
+          takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (x.recv_buffer.size.val - x.recv_buffer.len.val) = sg.text.val - (x.incarnation.recv.next.val - position.val) ∧
           y.val < x.incarnation.recv.edge.val := by
         intro y hy
         simp only [Bool.and_eq_true, decide_eq_true_eq, hbf_eq] at hfh_b
@@ -286,8 +284,8 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
           rw [w4, hi7v, hn] at h1
           omega
         exact ⟨hfh_b.1.1, by rw [← hn]; exact hce, hlt⟩
-      refine ⟨st, hst, fun y hy => ⟨y, fun _ => rfl, fun _ hnf => absurd (hhere y hy) hnf, ?_,
-        fun _ => ⟨?_, ?_⟩, fun hj => absurd (hhere y hy) hj.2.1, ?_, fun hs => ?_, ?_⟩⟩
+      refine fun y hy => ⟨y, fun _ => rfl, fun _ hnf => absurd (hhere y hy) hnf, ?_,
+        fun _ => ⟨?_, ?_⟩, fun hj => absurd (hhere y hy) hj.2.1, ?_, fun hs => ?_, ?_⟩
       · rw [t1]
         obtain ⟨hh1, hh2, hh3⟩ := hhere y hy
         simp only [hh1, hh2, hh3, and_self, not_true_eq_false, false_and, and_false,
@@ -304,9 +302,9 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
       simp only at hre j3 jsr jno jyes
       rw [w2] at hre; rw [w4] at j3 jno jyes; rw [w5] at jsr jno; rw [w3] at jno jyes
       rw [wrc] at jno jyes
-      have hnot : ∀ y : U64, y.val = x.incarnation.recv.next.val + takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) →
+      have hnot : ∀ y : U64, y.val = x.incarnation.recv.next.val + takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (x.recv_buffer.size.val - x.recv_buffer.len.val) →
           ¬ ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
-          takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (st.length - x.recv_buffer.len.val) = sg.text.val - (x.incarnation.recv.next.val - position.val) ∧
+          takenCount x (sg.text.val - (x.incarnation.recv.next.val - position.val)) (x.recv_buffer.size.val - x.recv_buffer.len.val) = sg.text.val - (x.incarnation.recv.next.val - position.val) ∧
           y.val < x.incarnation.recv.edge.val) := by
         rintro y hy ⟨hf1, hf2, hf3⟩
         apply hfh_b
@@ -314,7 +312,7 @@ theorem take_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Slice
         refine ⟨⟨hf1, UScalar.eq_of_val_eq (by omega)⟩, ?_⟩
         show i7.val < s2.recv.edge.val
         rw [w4, hi7v, hn]; omega
-      refine ⟨st, hst, fun y hy => ?_⟩
+      intro y hy
       have hy7 : i7.val = y.val := by rw [hy, hi7v, hn]
       refine ⟨en, fun hor => ?_, fun _ _ => ?_, ?_, fun hj => ⟨?_, ?_⟩, fun hj => ?_, ?_, fun hs => ?_, ?_⟩
       · exfalso
@@ -362,11 +360,11 @@ theorem arrive_text_inorder_from (x d : conn.Conn B E) (sg : arrive.Seg) (bytes 
     (htext : sg.text.val < 65536)
     (hWndPos : 0 < x.incarnation.recv.edge.val - x.incarnation.recv.next.val)
     (h : arrive.Conn.arrive_text iR iM eR eM x sg bytes = ok d) :
-    ∃ st, iR.as_ref x.recv_buffer.storage = ok st ∧
+    (∀ octets, iR.as_ref x.recv_buffer.storage = ok octets → octets.length = x.recv_buffer.size.val) →
       ∀ y : U64, y.val = x.incarnation.recv.next.val +
-          takenCount x (sg.text.val - (x.incarnation.recv.next.val - start)) (st.length - x.recv_buffer.len.val) →
+          takenCount x (sg.text.val - (x.incarnation.recv.next.val - start)) (x.recv_buffer.size.val - x.recv_buffer.len.val) →
       let finHere := (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
-        takenCount x (sg.text.val - (x.incarnation.recv.next.val - start)) (st.length - x.recv_buffer.len.val) =
+        takenCount x (sg.text.val - (x.incarnation.recv.next.val - start)) (x.recv_buffer.size.val - x.recv_buffer.len.val) =
           sg.text.val - (x.incarnation.recv.next.val - start) ∧
         y.val < x.incarnation.recv.edge.val
       ∃ en : U64, (x.early.len = 0#usize ∨ finHere → en = y) ∧
@@ -375,6 +373,7 @@ theorem arrive_text_inorder_from (x d : conn.Conn B E) (sg : arrive.Seg) (bytes 
         d.incarnation.recv.next.val = max en.val y.val +
           (if (finHere ∨ (x.early.len ≠ 0#usize ∧ ¬ finHere ∧ en = x.incarnation.recv_cold.early_fin ∧ en.val < x.incarnation.recv.edge.val)) ∧ x.incarnation.recv.fin = false
             then 1 else 0) := by
+  intro stored
   have hstate := hst
   have takes : TcpEffect.takesText x.incarnation.state = true := by
     rcases hst with hs | hs | hs <;> rw [hs] <;> rfl
@@ -411,10 +410,9 @@ theorem arrive_text_inorder_from (x d : conn.Conn B E) (sg : arrive.Seg) (bytes 
       exact absurd hWpos (by decide)
     | atNext _ empty | away _ empty => simp [empty] at hsk
     | ignored notTakes => exact absurd (takes.symm.trans notTakes) (by decide)
-  obtain ⟨st, hst, hk⟩ := take_text_inorder iR iM eR eM _ _ sg bytes tp wh'
-    (by rw [hu1f.1, startAt]; exact hpos) (by rw [hu1f.1, startAt]; exact hsk) htext ht
-  rw [hu1f.2.2.1] at hst
-  refine ⟨st, hst, fun y hy => ?_⟩
+  have hk := take_text_inorder iR iM eR eM _ _ sg bytes tp wh'
+    (by rw [hu1f.1, startAt]; exact hpos) (by rw [hu1f.1, startAt]; exact hsk) htext ht (by rw [hu1f.2.2.1]; exact stored)
+  intro y hy
   have hTC : ∀ a b, takenCount u1 a b = takenCount x a b := fun a b =>
     takenCount_congr u1 x a b hu1f.2.1 hu1f.1 (by rw [hu1f.2.2.2.1]) hu1ef
   simp only [hTC] at hk
@@ -456,17 +454,17 @@ theorem arrive_text_inorder_from (x d : conn.Conn B E) (sg : arrive.Seg) (bytes 
     · exact (arrive_fin_next iR iM eR eM _ _ hf2).2 hy1ns
     · exact hy1ns
   have hFH : ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
-          takenCount x (sg.text.val - (x.incarnation.recv.next.val - start)) (st.length - x.recv_buffer.len.val) =
+          takenCount x (sg.text.val - (x.incarnation.recv.next.val - start)) (x.recv_buffer.size.val - x.recv_buffer.len.val) =
             sg.text.val - (x.incarnation.recv.next.val - start) ∧
           y.val < x.incarnation.recv.edge.val) ↔ ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin && wh') = true ∧
       y.val < x.incarnation.recv.edge.val := by
     rw [k4]; simp only [Bool.and_eq_true, decide_eq_true_eq, and_assoc]
   have hy2v := inorder_next_after_take iR iM eR eM x y1' y2 _ wh' en y ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
-          takenCount x (sg.text.val - (x.incarnation.recv.next.val - start)) (st.length - x.recv_buffer.len.val) =
+          takenCount x (sg.text.val - (x.incarnation.recv.next.val - start)) (x.recv_buffer.size.val - x.recv_buffer.len.val) =
             sg.text.val - (x.incarnation.recv.next.val - start) ∧
           y.val < x.incarnation.recv.edge.val)
     (x.early.len ≠ 0#usize ∧ ¬ ((TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
-          takenCount x (sg.text.val - (x.incarnation.recv.next.val - start)) (st.length - x.recv_buffer.len.val) =
+          takenCount x (sg.text.val - (x.incarnation.recv.next.val - start)) (x.recv_buffer.size.val - x.recv_buffer.len.val) =
             sg.text.val - (x.incarnation.recv.next.val - start) ∧
           y.val < x.incarnation.recv.edge.val) ∧
       en = x.incarnation.recv_cold.early_fin ∧ en.val < x.incarnation.recv.edge.val)
@@ -485,11 +483,11 @@ theorem arrive_text_inorder (x d : conn.Conn B E) (sg : arrive.Seg) (bytes : Sli
     (htext : sg.text.val < 65536)
     (hWndPos : 0 < x.incarnation.recv.edge.val - x.incarnation.recv.next.val)
     (h : arrive.Conn.arrive_text iR iM eR eM x sg bytes = ok d) :
-    ∃ st, iR.as_ref x.recv_buffer.storage = ok st ∧
+    (∀ octets, iR.as_ref x.recv_buffer.storage = ok octets → octets.length = x.recv_buffer.size.val) →
       ∀ y : U64, y.val = x.incarnation.recv.next.val +
-          takenCount x (sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val)) (st.length - x.recv_buffer.len.val) →
+          takenCount x (sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val)) (x.recv_buffer.size.val - x.recv_buffer.len.val) →
       let finHere := (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true ∧
-        takenCount x (sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val)) (st.length - x.recv_buffer.len.val) =
+        takenCount x (sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val)) (x.recv_buffer.size.val - x.recv_buffer.len.val) =
           sg.text.val - (x.incarnation.recv.next.val - lifted x.incarnation.recv.next.val sg.seq.val) ∧
         y.val < x.incarnation.recv.edge.val
       ∃ en : U64, (x.early.len = 0#usize ∨ finHere → en = y) ∧

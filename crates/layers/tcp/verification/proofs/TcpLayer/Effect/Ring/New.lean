@@ -12,9 +12,10 @@ set_option autoImplicit false
 namespace TcpEffect
 
 theorem ring_new_eq {B : Type} (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (storage : B) :
-    ring.Ring.new bR bM storage = ok { storage, start := 0#usize, len := 0#usize } := by
+    {storage : B}
+    {octets : Slice U8} (read : bR.as_ref storage = ok octets) :
+    ring.Ring.new bR bM storage = ok { storage, size := Slice.len octets, start := 0#usize, len := 0#usize } := by
   unfold ring.Ring.new
-  rfl
+  rw [read, bind_ok]
 
 end TcpEffect

@@ -30,7 +30,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem readable_ok (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (nm : TcpName) :
     ∃ first second, stream.Tcp.readable mem s nm = ok (first, second) := by
   obtain ⟨first, second, run, -⟩ :=
-    TcpLayerTopDataRecv.tcp_readable_spec mem laws s nm fun _ r => (row_wf_of_rel rel r).2.1
+    TcpLayerTopDataRecv.tcp_readable_spec mem laws s nm fun _ r owned => (row_wf_of_rel rel r owned.2).2.1
   exact ⟨first, second, run⟩
 
 /-- Octets are ready only on a row the name owns. -/
@@ -40,7 +40,7 @@ private theorem runs_owned (rel : TcpRel mem laws config key cookieKey deviceMtu
     ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) ∧
       TcpEffect.ownsName row nm.generation := by
   obtain ⟨_, _, again, missing, holds⟩ :=
-    TcpLayerTopDataRecv.tcp_readable_spec mem laws s nm fun _ r => (row_wf_of_rel rel r).2.1
+    TcpLayerTopDataRecv.tcp_readable_spec mem laws s nm fun _ r owned => (row_wf_of_rel rel r owned.2).2.1
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (runs.symm.trans again)
   obtain ⟨found, _, read, _⟩ := laws.rows.1 s.rows nm.row
   cases found with
@@ -87,7 +87,7 @@ theorem readable_second_nil_of_first_nil (rel : TcpRel mem laws config key cooki
   obtain ⟨row, read, owned⟩ := runs_owned rel runs fun none_ => some_ (List.append_eq_nil_iff.mp none_).2
   have length := (owned_runs rel read owned runs).2
   obtain ⟨_, _, ready, -, front⟩ := ready_runs (eR := mem.coreconvertAsRefSelf_RunsSliceRunInst)
-    (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst) (bufLaw laws) (row_wf_of_rel rel read).2.1
+    (eM := mem.coreconvertAsMutSelf_RunsSliceRunInst) (bufLaw laws) (row_wf_of_rel rel read owned.2).2.1
     (length ▸ List.length_pos_of_ne_nil fun none_ => some_ (List.append_eq_nil_iff.mp none_).2)
   have live := (TcpEffect.readable_effect mem s nm _).mpr
     (.live ((TcpEffect.named_effect mem s nm (some row)).mpr (.live read owned)) ready)
@@ -341,7 +341,7 @@ theorem read_recv_at_outcome_top (rel : TcpRel mem laws config key cookieKey dev
   · obtain ⟨rfl, -⟩ := Library.ok_pair_inj (ran.symm.trans (read_recv_at_no_room place owned.2 unread full))
     exact ⟨nofun, fun _ _ some_ => by omega, fun _ _ same some_ => by cases same; exact absurd some_ (by decide)⟩
   obtain ⟨front, back_, count, written, ready, size, holds, took⟩ :=
-    read_recv_at_ready (bufLaw laws) place owned.2 (row_wf_of_rel rel read).2.1 unread room
+    read_recv_at_ready (bufLaw laws) place owned.2 (row_wf_of_rel rel read owned.2).2.1 unread room
   rw [took] at ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨rfl, rest⟩ := Library.ok_pair_inj ran

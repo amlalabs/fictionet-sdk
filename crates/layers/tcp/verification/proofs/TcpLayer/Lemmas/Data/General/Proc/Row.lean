@@ -21,7 +21,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The row a `.process` arrival leaves (`TcpLayerTopDataGeneralProcRow`)
 
-`ProcRowOk mem laws config key s' l' at_ row' inc'`: the row `row'` now in slot
+`ProcRowOk mem laws config sizes key s' l' at_ row' inc'`: the row `row'` now in slot
 `at_` of host `s'`, with `inc'` the last incarnation of its record after the
 log `l'`, meets every per-slot clause of `RowsInv`, `NotBeforeInv` and
 `DueInv`, each stated at that one slot: the clause's body with `i := at_`,
@@ -55,7 +55,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The per-slot clauses of `TcpTopRel`'s row invariants at slot `at_`, for the
 row `row'` whose record's last incarnation is `inc'`. -/
 structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : RowPlaces) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (laws : TcpStorageLaws mem) (config sizes : RowPlaces) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg))
     (at_ : Usize) (row' : conn.Conn Bf Rn) (inc' : Inc Msg)
     : Prop extends RowClauses laws config key row' where
@@ -63,6 +63,8 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
   slot_wf : RowSlotWfWith laws config
     (RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row') row' inc' ∧
       row'.generation.val > 0) row'
+  /-- The memory of the row has the sizes `sizes`, those before the step. -/
+  places : TcpLayerTopStart.placesOf laws row' = sizes
   -- NotBeforeInv, at slot `at_`
   rto_floor : row'.timers.retransmit ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row'.now.val ∧
@@ -156,9 +158,9 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- The record of a row past SYN-SENT has PAWS on. -/
 theorem ProcRowOk.paws {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : RowPlaces} {key : Std.Array U8 32#usize} {s' : Tcp M Bf Rn Rw Ow}
+    {config sizes : RowPlaces} {key : Std.Array U8 32#usize} {s' : Tcp M Bf Rn Rw Ow}
     {l' : List (CallsEv Msg)} {at_ : Usize} {row' : conn.Conn Bf Rn} {inc' : Inc Msg}
-    (ok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ row' inc')
+    (ok : ProcRowOk mem laws config sizes key cookieKey deviceMtu s' l' at_ row' inc')
     (tuple : HasFourTuple row'.state) (sent : row'.state ≠ .SynSent) : inc'.agreed.pawsEnabled = true :=
   ((ok.slot_wf.connected tuple).matched.1.agreed_sync tuple sent).2.2.2.2.1
 

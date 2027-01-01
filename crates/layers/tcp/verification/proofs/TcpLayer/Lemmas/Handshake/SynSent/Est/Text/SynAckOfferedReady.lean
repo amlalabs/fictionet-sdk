@@ -229,7 +229,6 @@ marker, and its receive edge lies in `[RCV.NXT, RCV.NXT + 65535 * 2^14]`
 theorem synAck_offered_ready {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM)
     (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
     (sack_perm : fictionet_proto_tcp.segment.Permitted)
     (seg : arrive.Seg) (shift : U8) (ack : U64)
@@ -275,7 +274,7 @@ theorem synAck_offered_ready {B E : Type}
               ack_owed := true },
             changed := true } =
         ok offered)
-    (bufLe : c.recv_buffer.len.val ≤ (lw.view c.recv_buffer.storage).length) :
+    (bufLe : c.recv_buffer.len.val ≤ c.recv_buffer.size.val) :
     ColdMaskSound offered ∧
       offered.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin ∧
       nxt.val ≤ offered.incarnation.recv.edge.val ∧
@@ -305,13 +304,13 @@ theorem synAck_offered_ready {B E : Type}
   have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hseqb : seg.seq.val < 4294967296 := by have := seg.seq.hBounds; simpa using this
   have nxtBound : nxt.val < 2 ^ 34 := by omega
-  obtain ⟨edge', hrun, -, hle, hub⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM lw
+  obtain ⟨edge', hrun, -, hle, hub⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM
     { acked with
         incarnation := { acked.incarnation with
           ack_owed := true },
         changed := true }
     (by
-      show acked.recv_buffer.len.val ≤ (lw.view acked.recv_buffer.storage).length
+      show acked.recv_buffer.len.val ≤ acked.recv_buffer.size.val
       rw [k3.recv_buffer, a_rbuf, k0.recv_buffer]; exact bufLe)
     rsA
     (by
@@ -426,10 +425,10 @@ structure SynAckAfter {B E : Type}
   deferred : (after.cold_mask.val &&& conn.COLD_DEFERRED.val) =
     (offered.cold_mask.val &&& conn.COLD_DEFERRED.val)
   ring : RingWf lwB after.recv_buffer
-  receiveSize : (lwB.view after.recv_buffer.storage).length =
-    (lwB.view offered.recv_buffer.storage).length
-  sendSize : (lwB.view after.send_buffer.storage).length =
-    (lwB.view offered.send_buffer.storage).length
+  receiveSize : after.recv_buffer.size.val =
+    offered.recv_buffer.size.val
+  sendSize : after.send_buffer.size.val =
+    offered.send_buffer.size.val
   earlySize : (lwE.view after.early.rows).length = (lwE.view offered.early.rows).length
   sackSize : (lwE.view after.sacked.rows).length = (lwE.view offered.sacked.rows).length
   limit : after.recv.next.val < seq.LIMIT.val
@@ -437,7 +436,7 @@ structure SynAckAfter {B E : Type}
   window : after.recv.next.val ≤ after.recv.edge.val
   runs : TcpLayerSackInv.RunsInv lwE after.early after.recv.next.val
     (min after.recv.edge.val
-      (after.recv.next.val + ((lwB.view after.recv_buffer.storage).length - after.recv_buffer.len.val)))
+      (after.recv.next.val + (after.recv_buffer.size.val - after.recv_buffer.len.val)))
   persist : after.timers.persist = offered.timers.persist ∨ after.timers.persist = seq.FAR
   now : after.now = offered.now
   rtt : after.rtt = offered.rtt
@@ -470,13 +469,12 @@ theorem synAck_skip {B E : Type} {offered : conn.Conn B E} {seg : arrive.Seg}
 
 /-- The held runs of a row with none satisfy `RunsInv` for any bounds. -/
 theorem runs_of_empty {B E : Type}
-    {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
-    (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+    (lwE : PoolProofs.Lawful eR eM)
     {offered : conn.Conn B E} (hearly : offered.early.len = 0#usize) :
     TcpLayerSackInv.RunsInv lwE offered.early offered.recv.next.val
       (min offered.recv.edge.val (offered.recv.next.val +
-        ((lwB.view offered.recv_buffer.storage).length - offered.recv_buffer.len.val))) := by
+        (offered.recv_buffer.size.val - offered.recv_buffer.len.val))) := by
   have e : ({ offered.early with len := 0#usize } : assemble.Runs E) = offered.early := by
     rw [← hearly]
   rw [← e]

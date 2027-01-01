@@ -26,7 +26,8 @@ theorem WellFormedRow.of_slot {laws : TcpStorageLaws mem} {config : RowPlaces} {
       row.state = .FinWait2) → row.recv.fin = false)
     (ourFinAcked : (row.state = .FinWait2 ∨ row.state = .TimeWait) →
       ∃ at_, row.send.fin = .Sent at_ ∧ at_.val < row.send.una.val)
-    (cap : row.congestion.cwnd.val ≤ 1073725440 ∧ row.congestion.ssthresh.val ≤ 1073725440) (live : HasFourTuple row.state) : WellFormedRow laws row := by
+    (cap : row.congestion.cwnd.val ≤ 1073725440 ∧ row.congestion.ssthresh.val ≤ 1073725440) (live : HasFourTuple row.state)
+    (held : ¬ LetGo row) : WellFormedRow laws row := by
   have c := slot.connected live
   have synAcked : (row.state = .Established ∨ row.state = .FinWait2 ∨ row.state = .CloseWait ∨
       row.state = .LastAck ∨ row.state = .TimeWait) → row.send.iss.val < row.send.una.val := by
@@ -37,7 +38,7 @@ theorem WellFormedRow.of_slot {laws : TcpStorageLaws mem} {config : RowPlaces} {
       rcases (clauses.syn_una_iss_sync live).2 same with h | h | h | h <;>
         rcases s with s | s | s | s | s <;> rw [h] at s <;> cases s
   exact {
-    mask := clauses.cold_mask_sound, sendRing := slot.send_ring, flight := slot.flight.planning
+    mask := clauses.cold_mask_sound, sendRing := slot.send_wf held, flight := slot.flight.planning
     sacked := slot.sack_board
     issMin := c.iss_min, issUna := c.iss_le_una
     unaMax := Nat.le_trans c.una_le_next c.next_le_max, maxLimit := c.max_lt_limit
@@ -45,7 +46,7 @@ theorem WellFormedRow.of_slot {laws : TcpStorageLaws mem} {config : RowPlaces} {
     shift := c.send_shift_le, congestion := c.congestion_wf, windowCap := cap,
     sendRoom := Nat.le_trans (Nat.le_add_right _ _) c.send_room.1
     rttConfig := c.config_valid, rtt := c.estimate_bounded
-    recvRing := slot.recv_ring, edgeLimit := by have := c.edge_lt_limit; omega
+    recvRing := slot.recv_wf held, edgeLimit := by have := c.edge_lt_limit; omega
     synAcked, finState := clauses.est_fin_none, peerFinFresh
     unaNext := c.una_le_next, finSent := c.fin_sent, ourFinAcked }
 
@@ -53,8 +54,8 @@ theorem wellFormed_of_reachable {laws : TcpStorageLaws mem} {config : TcpHostCon
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (reachable : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) (live : HasFourTuple row.state) :
-    WellFormedRow laws row := by
+    {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row) (live : HasFourTuple row.state)
+    (held : ¬ LetGo row) : WellFormedRow laws row := by
   obtain ⟨cs, reads, rows, _⟩ := reachable.witness
   obtain ⟨inc, last, matched, _⟩ := ((rows.rows.slot_wf i row slot).connected live).matched
   have cap := (rows.reads slot last).cwnd_le_largest live
@@ -69,7 +70,7 @@ theorem wellFormed_of_reachable {laws : TcpStorageLaws mem} {config : TcpHostCon
         (rows.reads slot last).recv_fin_state text
   exact .of_slot (rows.rows.slot_wf i row slot) (rows.rows.rows i row slot) fresh
     (fun acked => (TcpLayerTopDataGeneralGoTakesText.finAcked_una_eq_max_of_wf record (rows.rows.slot_wf i row slot)
-      (rows.rows.rows i row slot) matched acked).2.2) cap live
+      (rows.rows.rows i row slot) matched acked).2.2) cap live held
 
 #print axioms wellFormed_of_reachable
 

@@ -27,7 +27,7 @@ namespace TcpLayerCookieRecords
 theorem seatRecordsHyp : SeatRecordsHyp := by
   intro M Bf Rn Rw Ow mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
     free seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' ym ctx
-    s' l' at' l2 nm2 hok named
+    s' l' at' l2 nm2 _ hok named
   have clean : ∀ e ∈ entries inc.log, TcpLayerCookieTrace.ListenEntry e := fun e he =>
     TcpLayerCookieTrace.listenEntry_of_listenEntryOk (ctx.op.clean.2.2.1 e he)
   have hes := cookieEs_ackObs y.t (TcpLayerTopDataGeneralGoTextUrg.urgentReport
@@ -38,7 +38,7 @@ theorem seatRecordsHyp : SeatRecordsHyp := by
 theorem seatRetryHyp : SeatRetryHyp := by
   intro M Bf Rn Rw Ow mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted
     free seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' ym
-    init ctx _ s' l' at' l2 nm2 hok named
+    init ctx _ s' l' at' l2 nm2 _ hok named
   have clean : ∀ e ∈ entries inc.log, TcpLayerCookieTrace.ListenEntry e := fun e he =>
     TcpLayerCookieTrace.listenEntry_of_listenEntryOk (ctx.op.clean.2.2.1 e he)
   have hes := cookieEs_ackObs y.t (TcpLayerTopDataGeneralGoTextUrg.urgentReport

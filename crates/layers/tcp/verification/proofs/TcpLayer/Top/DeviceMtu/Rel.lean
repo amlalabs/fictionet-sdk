@@ -86,7 +86,7 @@ structure MtuRowsInv (mem : memory.Memory M Bf Rn Rw Ow)
   count_ok : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n ∧
     config.connections.val ≤ n.val ∧ NoMemoryPast config n
   rows : ∀ i row, SlotSome mem s i row → RowClauses laws (config.places (slotRecordId i row)) key row
-  ungiven_places : UngivenPlaces mem config s
+  ungiven_places : UngivenPlaces laws config s
   reopen_no_syn_data : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
     ∀ y m, (inc.start = .reopened ∧
       inc.carried.getLast? = some (.entry (.received y m))) →
@@ -440,7 +440,7 @@ theorem mtuWitness_of_same_fields {config : TcpHostConfig} {incMtu : Nat → Nat
     unfold MtuActiveRowOwns; simp only [hslot]
   refine ⟨⟨by rw [hR]; exact hrows.count_ok,
       fun i row hs => hrows.rows i row ((hslot i row).mp hs),
-      hrows.ungiven_places.of_slots (fun i row hs => ⟨row, (hslot i row).mp hs, .inl rfl⟩) hG.ge,
+      hrows.ungiven_places.of_slots (fun i row hs => ⟨row, (hslot i row).mp hs, rfl⟩) hG.ge,
       hrows.reopen_no_syn_data, hrows.listen_start_clean, hrows.all_syns_ws,
       fun i row hs => hrows.slot_wf i row ((hslot i row).mp hs),
       fun nm hnm inc hinc hno => hrows.closed_inc_ended nm hnm inc hinc (fun h => hno ((howns nm inc).mpr h)),

@@ -5,8 +5,9 @@ import NetProofs.Top.Calls.Connect
 import NetProofs.Top.Calls.Listen
 import NetProofs.Top.ListenRefused
 import NetProofs.Top.OpenFull
+import StackProofs.Top.Accept.TcpWaitingBare
 
-/-! # The table of the TCP sockets grows until the heap refuses, and a free row has no memory
+/-! # The table of the TCP sockets grows until the heap refuses, and a row that needs no memory has none
 
 Each call that finds no place asked `add_tcp` for a socket and was refused. The steps before and after that one call keep
 what is counted (`HeapOnward`), so what it left says why. -/
@@ -140,5 +141,10 @@ theorem memory_goes_back : MemoryGoesBack := by
   obtain ⟨i, rfl⟩ : ∃ i : Usize, i.val = row := ⟨.ofNatCore row (by scalar_tac), UScalar.ofNatCore_val_eq _⟩
   exact public_net_free_rows_bare start calls ((owned_tcp_at_open later).trans gives) (table_as_ref _)
     ((slice_getElem?_eq_val _ _).trans here) free
+
+theorem waiting_has_no_memory : WaitingHasNoMemory := by
+  intro A G D acquire driver later grows n row entry gives ⟨_, _, ⟨start⟩, ⟨calls⟩⟩ here left waits
+  exact public_net_waiting_rows_bare start calls ((owned_tcp_at_open later).trans gives) (table_as_ref _)
+    ((slice_getElem?_eq_val _ _).trans here) left waits
 
 end NetAccept

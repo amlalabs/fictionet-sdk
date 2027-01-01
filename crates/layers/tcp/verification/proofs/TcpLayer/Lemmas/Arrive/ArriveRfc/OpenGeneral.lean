@@ -49,6 +49,8 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     (hM : c.incarnation.send.max_window.val < 1073741824)
     (hsent : c.incarnation.state = .SynReceived → c.incarnation.send.max ≠ c.incarnation.send.iss)
     (hI : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
+    (hR : c.incarnation.state ≠ .TimeWait → c.incarnation.state ≠ .Closed →
+      ∃ octets, iR.as_ref c.recv_buffer.storage = ok octets ∧ octets.length = c.recv_buffer.size.val)
     (h : arrive.Conn.arrive_open_general iR iM eR eM c sg bytes = ok (reply, c')) :
     let rcvNxt := UInt32.ofNat c.incarnation.recv.next.val
     let rcvWnd := c.incarnation.recv.edge.val - c.incarnation.recv.next.val
@@ -912,13 +914,15 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     rw [hskv, hdl'] at hsk
     have hef2 : c2.incarnation.recv_cold.early_fin = c.incarnation.recv_cold.early_fin :=
       fin2.trans (arrive_ack_go_ef iR iM eR eM c sg _ c1 hU2 hst hsr hsy hc1)
-    obtain ⟨st, hst', hk⟩ := arrive_text_inorder_from iR iM eR eM c2 _ sg bytes hs2
+    obtain ⟨st, hst', sized⟩ := hR (fun is => by simp [is] at hst) (fun is => by simp [is] at hst)
+    have hk := arrive_text_inorder_from iR iM eR eM c2 _ sg bytes hs2
       (by rw [hr2]; exact hB2) start (by rw [hr2, ← hsyn]; exact hstart) (by rw [hr2]; exact startLe)
       (by rw [hr2]; exact hsk) htext (by rw [hr2]; exact hWndPos) hc3
+      (by rw [hb2]; exact fun _ read => TcpLayerArrive.ok_inj (hst'.symm.trans read) ▸ sized)
     have hTC : ∀ a b, takenCount c2 a b = takenCount c a b := fun a b =>
       takenCount_congr c2 c a b (by rw [hr2]) (by rw [hr2]) (by rw [he2]) hef2
     simp only [hTC] at hk
-    rw [hb2] at hst' hk
+    rw [hb2, ← sized] at hk
     rw [hr2, he2, hef2] at hk
     refine ⟨st, hst', fun y hy => ?_⟩
     obtain ⟨en, he0, he, hn⟩ := hk y hy

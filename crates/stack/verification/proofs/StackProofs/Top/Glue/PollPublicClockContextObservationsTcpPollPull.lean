@@ -157,7 +157,7 @@ theorem pull_tcp_tcp_polled {ss after : Socks} {now : U64} (bound : now.val ≤ 
     ⟨count, entries, (tcp_pull_reports_numbered · pull),
       fun laws counted => (tcp_pull_reports_to_run tcp pull).1.chosen laws counted, fun quiet => pending ▸ quiet, fun _ _ idle =>
       (tcp_pull_reports_to_run tcp pull).1.never_wakes tcpRows idle (stack_time_low bound), clock.trans,
-      fun laws same => ⟨touched ▸ same, (tcp_pull_reports_to_run tcp pull).1.over_back laws⟩⟩ ?_
+      fun laws same => ⟨touched ▸ same, (tcp_pull_reports_to_run tcp pull).1.none_ends laws⟩⟩ ?_
   cases more <;> simp only [Bool.or_false, Bool.or_true]
   · exact .refl _
   · exact .of_host rfl rfl rfl (fun _ => .refl _) (fun _ _ => .refl _) id id fun _ same => nomatch same

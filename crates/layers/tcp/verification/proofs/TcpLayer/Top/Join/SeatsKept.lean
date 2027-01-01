@@ -42,18 +42,19 @@ theorem settle_seats (laws : TcpStorageLaws mem) (run : settleWith mem memoryOf 
     SeatsKept mem before after := by
   have kept {n} (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n) :
       SeatsKept mem before after := by
-    rcases settle_rows laws ⟨n, counted⟩ run with ⟨_, rfl, _⟩ | ⟨_, cleared, _⟩
+    rcases settle_rows laws ⟨n, counted⟩ run with ⟨_, rfl, _⟩ | ⟨_, cleared, _⟩ | ⟨_, _, _, step⟩
     · exact (HoldersKept.refl _).seats
     · exact cleared.seats
+    · exact step.rows.seats
   exact ⟨fun i old slot => (kept slot.choose_spec.1).row i old slot, fun n counted => (kept counted).count n counted⟩
 
 /-- A settlement of an unopened row lets it go. -/
 theorem settle_unopened (laws : TcpStorageLaws mem) (run : settleWith mem memoryOf before at_ sizes = ok (did, after))
     (sized : SettleSized mem memoryOf sizes) (fits : LengthsFit sizes) {row : conn.Conn Bf Rn} (slot : SlotSome mem before at_ row) (unopened : TcpEffect.Unopened row) : did = true := by
-  rcases settle_rows laws (slot.imp fun _ held => held.1) run with ⟨_, _, busy⟩ | ⟨did, _⟩
+  rcases settle_rows laws (slot.imp fun _ held => held.1) run with ⟨_, _, busy⟩ | ⟨did, _⟩ | ⟨did, _⟩
   · obtain ⟨_, _, _, read⟩ := slot
     exact (busy sized fits ⟨row, read, unopened.closed, unopened.reports, .inl unopened.reset⟩).elim
-  · exact did
+  all_goals exact did
 
 theorem SeatsKept.of_call (laws : TcpStorageLaws mem) {mtu : U32}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)

@@ -204,7 +204,8 @@ theorem rel_of_slot_update_observed_unreopened {s s' : Tcp M Bf Rn Rw Ow} {l : L
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val →
       TcpLayerTopInv.TimersPast da row' := by dtw_step)
     (hreopen : row'.reopen = row.reopen ∨
-      (row'.reopen.from_tw = false ∧ row.state ≠ .SynReceived)) :
+      (row'.reopen.from_tw = false ∧ row.state ≠ .SynReceived))
+    (hplaces : TcpLayerTopStart.placesOf laws row' = TcpLayerTopStart.placesOf laws row := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInv mem laws config key cookieKey deviceMtu s' cs l ∧
       NotBeforeInv deviceMtu mem laws s' cs l ∧ DueInv deviceMtu mem laws s' cs l := by
   have hci := hRel.clock_inv
@@ -353,7 +354,7 @@ theorem rel_of_slot_update_observed_unreopened {s s' : Tcp M Bf Rn Rw Ow} {l : L
       slot_wf := fun j r hs => (hall j r hs).slot_wf
       closed_inc_ended := fun nm hnm inc hinc hno =>
         hRows.closed_inc_ended nm hnm inc hinc (hnot_owns nm inc hinc hno)
-      ungiven_places := hRows.ungiven_places.of_slot hslot (.inl hgen)
+      ungiven_places := hRows.ungiven_places.of_slot hslot hplaces
         (fun j r found => ((hcases j r).mp found).imp_left (.imp Eq.symm Eq.symm))
         (hup.generation.ge)
       unique_tcb := fun i j r1 r2 hij hs1 hs2 hf1 hf2 => by
@@ -414,7 +415,8 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
     (hdtw : ∀ da, TcpLayerTopInv.TimersPast da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val →
       TcpLayerTopInv.TimersPast da row' := by dtw_step)
-    (hreopen : row'.reopen = row.reopen := by first | rfl | assumption) :
+    (hreopen : row'.reopen = row.reopen := by first | rfl | assumption)
+    (hplaces : TcpLayerTopStart.placesOf laws row' = TcpLayerTopStart.placesOf laws row := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInv mem laws config key cookieKey deviceMtu s' cs l ∧
       NotBeforeInv deviceMtu mem laws s' cs l ∧ DueInv deviceMtu mem laws s' cs l := by
   exact rel_of_slot_update_observed_unreopened hRel hR hRows hnb hdue hslot hup hro hao
@@ -448,7 +450,8 @@ theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Ca
     (hdtw : ∀ da, TcpLayerTopInv.TimersPast da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val →
       TcpLayerTopInv.TimersPast da row' := by dtw_step)
-    (hreopen : row'.reopen = row.reopen := by first | rfl | assumption) :
+    (hreopen : row'.reopen = row.reopen := by first | rfl | assumption)
+    (hplaces : TcpLayerTopStart.placesOf laws row' = TcpLayerTopStart.placesOf laws row := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInv mem laws config key cookieKey deviceMtu s' cs l ∧
       NotBeforeInv deviceMtu mem laws s' cs l ∧ DueInv deviceMtu mem laws s' cs l :=
   rel_of_slot_update_observed_with_records hRel hR hRows hnb hdue hslot hup hro hao
@@ -482,7 +485,8 @@ theorem rel_of_slot_update {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hdtw : ∀ da, TcpLayerTopInv.TimersPast da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 → da.val ≤ s.clock.val →
       TcpLayerTopInv.TimersPast da row' := by dtw_step)
-    (hreopen : row'.reopen = row.reopen := by first | rfl | assumption) :
+    (hreopen : row'.reopen = row.reopen := by first | rfl | assumption)
+    (hplaces : TcpLayerTopStart.placesOf laws row' = TcpLayerTopStart.placesOf laws row := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' l h := by
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
   exact (rel_of_slot_update_with_records hRel hR hRows hnb hdue hslot hup hro hao

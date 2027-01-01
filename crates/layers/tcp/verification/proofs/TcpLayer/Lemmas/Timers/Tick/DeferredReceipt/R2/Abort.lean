@@ -97,7 +97,7 @@ open TcpLayerTopTimersTickCloseRel (closeEntries closeEntries_close proj_closeEn
   tick_close_rel_of_cs)
 open TcpLayerTopTimersTickCloseSlot (slotInv_closed)
 open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldRx_close_row
-  ringWf_cleared runsInv_cleared)
+  runsInv_cleared)
 open TcpLayerTopTimersTickCloseR2Row (idle_kept_shape coldMaskSound_r2_cleared
   coldMaskSound_clearLimitedTransmit tick_tail_closed)
 open TcpLayerTopTimersCloseRfc (TimerCloseKind TimerCloseCond timerCloseEntries
@@ -382,7 +382,7 @@ theorem deferred_r2_abort_branch
       (by rw [hrowF]; exact congrArg (·.rows) rr.early)
       (by rw [hrowF]; exact congrArg (·.rows) rr.sacked)
       (by rw [hrowF, rr.recv_buffer]; exact hS.slot_wf.recv_ring)
-      (by rw [hrowF, rr.send_buffer]; exact ringWf_cleared hS.slot_wf.send_ring)
+      (by rw [hrowF, rr.send_buffer]; exact hS.slot_wf.send_ring.cleared)
       (by rw [hrowF]; exact runsInv_cleared _ _ _ _)
       (by rw [hrowF]; exact runsInv_cleared _ _ _ _)
       (by rw [hrowF]; exact congrArg (·.edge) rr.recv)
@@ -412,7 +412,11 @@ theorem deferred_r2_abort_branch
         exact hS.slot_wf.initial_none.of_frame (congrArg (·.iss) rr.send) (congrArg (·.iw_sent) rr.send_cold)
           (congrArg (·.max.val) rr.send).ge)
       (hhandoff := by rw [hrowF]) (hempty := by rw [hrowF])
+      (recv_size := by rw [hrowF]; exact congrArg (·.size) rr.recv_buffer)
+      (send_size := by rw [hrowF]; exact congrArg (·.size) rr.send_buffer)
+      (orphaned := fun gone => by rw [hrowF]; exact rr.orphaned.trans gone)
   have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
+    (hplaces := by rw [hrowF]; simp only [TcpLayerTopStart.placesOf, rr.recv_buffer, rr.send_buffer, rr.early, rr.sacked])
     (timer := .of_no_text (by cases fresh <;> rfl) hft (by cases fresh <;> rfl))
     (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
     (callQuiet := fun e he => CallsEv.callQuiet_of_above_nil (hsilent e he).2.1)

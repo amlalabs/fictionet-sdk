@@ -18,17 +18,19 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces} {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle} {at_ : Usize} {did : Bool}
 
-/-- A settlement answers `true` exactly for a place that is over, when the buffers that came with the call are not too
-long: its row is CLOSED, has no report to pull, and owes no reset or the host has room for it. When it answers `false`
-nothing changed. -/
+/-- A settlement answers `true` exactly for a place that is over, or that rests when memory came with the call, when the
+buffers that came are not too long. A place is over when its row is CLOSED, has no report to pull, and owes no reset or
+the host has room for it. When it answers `false` nothing changed. -/
 theorem settle_answer (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (sized : SettleSized mem memoryOf sizes)
     (run : settleWith mem memoryOf s at_ sizes = ok (did, s')) :
-    (did = true ↔ PlaceOver mem s at_ ∧ LengthsFit sizes) ∧ (did = false → s' = s) := by
+    (did = true ↔ (PlaceOver mem s at_ ∨ sizes.isSome ∧ PlaceRests mem s at_) ∧ LengthsFit sizes) ∧ (did = false → s' = s) := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, -, rows, -⟩ := base.witness
-  rcases settle_rows laws (rows.rows.count_ok.imp fun _ => And.left) run with ⟨rfl, same, no⟩ | ⟨rfl, -, yes⟩
-  · exact ⟨⟨nofun, fun yes => (no sized yes.2 yes.1).elim⟩, fun _ => same⟩
-  · exact ⟨⟨fun _ => ⟨yes, settleWith_fits sized run⟩, fun _ => rfl⟩, nofun⟩
+  rcases settle_rows laws (rows.rows.count_ok.imp fun _ => And.left) run with
+    ⟨rfl, same, no⟩ | ⟨rfl, -, yes⟩ | ⟨rfl, given, yes, -⟩
+  · exact ⟨⟨nofun, fun ⟨yes, fits⟩ => (yes.elim (no sized fits) (settleWith_busy sized run fits)).elim⟩, fun _ => same⟩
+  · exact ⟨⟨fun _ => ⟨.inl yes, settleWith_fits sized run⟩, fun _ => rfl⟩, nofun⟩
+  · exact ⟨⟨fun _ => ⟨.inr ⟨given, yes⟩, settleWith_fits sized run⟩, fun _ => rfl⟩, nofun⟩
 
 /-- A settlement always returns, with one event in the log, which the row of the place decides
 (`SettleEvent`), and the call and its answer in the history. -/

@@ -193,7 +193,7 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         hRows.closed_inc_ended nm hnm inc hinc (fun hown => hno (howns_fwd nm inc hown))
       ungiven_places := hRows.ungiven_places.of_slots fun i r hs => by
         obtain ⟨old, held, rfl⟩ := hslot_back i r hs
-        exact ⟨old, held, .inl (TcpLayerTopTimersDeferred.walkRow_generation _ old)⟩
+        exact ⟨old, held, TcpLayerTopTimersDeferred.walkRow_places b old⟩
       unique_tcb := fun i j r1 r2 hij hs1 hs2 => by
         obtain ⟨o1, h1, rfl⟩ := hslot_back i r1 hs1
         obtain ⟨o2, h2, rfl⟩ := hslot_back j r2 hs2

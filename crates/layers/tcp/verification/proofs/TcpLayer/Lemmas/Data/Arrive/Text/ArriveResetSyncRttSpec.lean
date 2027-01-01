@@ -219,7 +219,7 @@ theorem arrive_join_early_held_spec {B E : Type}
     (hwf_buf : RingWf lwB c.recv_buffer)
     (hinv_early : RunsInv lwE c.early lo hi)
     (hnext_le : c.recv.next.val ≤ hi)
-    (hhi_room : hi - c.recv.next.val ≤ (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) :
+    (hhi_room : hi - c.recv.next.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val) :
     ∃ c', arrive.Conn.join_early_held bR bM eR eM c =
         (if c'.recv.next = c.recv_cold.early_fin ∧ c'.recv.next < c.recv.edge
           then arrive.Conn.arrive_fin bR bM eR eM c' else ok c') ∧
@@ -249,8 +249,8 @@ theorem arrive_join_early_held_spec {B E : Type}
     simp only [hgt, ↓reduceIte]
     obtain ⟨diff, hdiff, hdiffv, -⟩ := ok_of_spec
       (UScalar.sub_spec (x := end_) (y := c.recv.next) (by omega))
-    have hdiff_le : diff.val ≤ (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by omega
-    have hdiff_us : diff.val ≤ Usize.max := by have := hwf_buf.1; omega
+    have hdiff_le : diff.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val := by omega
+    have hdiff_us : diff.val ≤ Usize.max := by have := hwf_buf.sized.1; omega
     have hcast : (UScalar.cast .Usize diff).val = diff.val := cast_u64_usize diff hdiff_us
     obtain ⟨r1, hr1, hr1_st, hr1_start, hr1_wf, hr1_len⟩ :=
       ring_extend_spec lwB c.recv_buffer (UScalar.cast .Usize diff) hwf_buf
@@ -288,12 +288,12 @@ theorem arrive_write_uncovered_spec {B E : Type}
     (hinv_early : RunsInv lwE c.early lo hi)
     (hstart_ge : c.recv.next.val ≤ start_pos.val)
     (hfit : (start_pos.val - c.recv.next.val) + data.length ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hend_u64 : start_pos.val + data.length ≤ U64.max) :
     ∃ c', arrive.Conn.write_uncovered bR bM eR eM c start_pos data = ok c' ∧
       c' = { c with recv_buffer := c'.recv_buffer } ∧
       RingWf lwB c'.recv_buffer ∧
-      (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+      c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
       c'.recv_buffer.start = c.recv_buffer.start ∧
       c'.recv_buffer.len = c.recv_buffer.len ∧
       ringBytes lwB c'.recv_buffer = ringBytes lwB c.recv_buffer := by
@@ -313,7 +313,7 @@ theorem arrive_write_uncovered_spec {B E : Type}
     rw [Slice.len_val] at this; rw [Usize.max_def, hnb]; omega
   have hloop : ∀ (fuel : Nat) (r : ring.Ring B) (cur : U64) (i : Usize),
       RingWf lwB r →
-      (lwB.view r.storage).length = (lwB.view c.recv_buffer.storage).length →
+      r.size.val = c.recv_buffer.size.val →
       r.start = c.recv_buffer.start →
       r.len = c.recv_buffer.len →
       ringBytes lwB r = ringBytes lwB c.recv_buffer →
@@ -323,7 +323,7 @@ theorem arrive_write_uncovered_spec {B E : Type}
       ∃ r' cur', arrive.Conn.write_uncovered_loop bR bM eR r c.early.rows
           start_pos data c.recv.next end_pos cur i c.early.len = ok (r', cur') ∧
         RingWf lwB r' ∧
-        (lwB.view r'.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+        r'.size.val = c.recv_buffer.size.val ∧
         r'.start = c.recv_buffer.start ∧
         r'.len = c.recv_buffer.len ∧
         ringBytes lwB r' = ringBytes lwB c.recv_buffer ∧
@@ -379,7 +379,7 @@ theorem arrive_write_uncovered_spec {B E : Type}
                   ring.Ring.write_at bR bM r off s1
                 else ok r) = ok r1 ∧
                 RingWf lwB r1 ∧
-                (lwB.view r1.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+                r1.size.val = c.recv_buffer.size.val ∧
                 r1.start = c.recv_buffer.start ∧
                 r1.len = c.recv_buffer.len ∧
                 ringBytes lwB r1 = ringBytes lwB c.recv_buffer := by
@@ -389,7 +389,7 @@ theorem arrive_write_uncovered_spec {B E : Type}
                 obtain ⟨j1, hj1, hj1v, -⟩ := ok_of_spec (UScalar.sub_spec (x := cur) (y := c.recv.next) (by omega))
                 obtain ⟨j2, hj2, hj2v, -⟩ := ok_of_spec (UScalar.sub_spec (x := cur) (y := start_pos) hcur)
                 obtain ⟨j3, hj3, hj3v, -⟩ := ok_of_spec (UScalar.sub_spec (x := run.start) (y := start_pos) (by omega))
-                have hj1_us : j1.val ≤ Usize.max := by have := hwf_buf.1; omega
+                have hj1_us : j1.val ≤ Usize.max := by have := hwf_buf.sized.1; omega
                 have hj2_us : j2.val ≤ Usize.max := by omega
                 have hj3_us : j3.val ≤ Usize.max := by omega
                 have hj1c : (UScalar.cast .Usize j1).val = j1.val := cast_u64_usize j1 hj1_us
@@ -401,8 +401,8 @@ theorem arrive_write_uncovered_spec {B E : Type}
                     (by change (UScalar.cast .Usize j2).val ≤ (UScalar.cast .Usize j3).val; omega)
                     (by dsimp only; omega))
                 dsimp only at hs1l
-                have hrm_eq : (lwB.view r.storage).length - r.len.val =
-                    (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+                have hrm_eq : r.size.val - r.len.val =
+                    c.recv_buffer.size.val - c.recv_buffer.len.val := by
                   rw [hcap, hlen]
                 obtain ⟨r1, hr1, hwf1, hcap1, hst1, hlen1, hrb1, -, -⟩ :=
                   ring_write_at_spec lwB r (UScalar.cast .Usize j1) s1 hwf (by rw [hrm_eq]; omega)
@@ -433,7 +433,7 @@ theorem arrive_write_uncovered_spec {B E : Type}
     simp only [htail, ↓reduceIte]
     obtain ⟨j2, hj2, hj2v, -⟩ := ok_of_spec (UScalar.sub_spec (x := cur) (y := c.recv.next) (by omega))
     obtain ⟨j3, hj3, hj3v, -⟩ := ok_of_spec (UScalar.sub_spec (x := cur) (y := start_pos) hcur_ge)
-    have hj2_us : j2.val ≤ Usize.max := by have := hwf_buf.1; omega
+    have hj2_us : j2.val ≤ Usize.max := by have := hwf_buf.sized.1; omega
     have hj3_us : j3.val ≤ Usize.max := by omega
     have hj2c : (UScalar.cast .Usize j2).val = j2.val := cast_u64_usize j2 hj2_us
     have hj3c : (UScalar.cast .Usize j3).val = j3.val := cast_u64_usize j3 hj3_us
@@ -441,8 +441,8 @@ theorem arrive_write_uncovered_spec {B E : Type}
       (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
         { start := UScalar.cast .Usize j3 } data (by dsimp only; omega))
     dsimp only at hsl
-    have hrm_r : (lwB.view r.storage).length - r.len.val =
-        (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+    have hrm_r : r.size.val - r.len.val =
+        c.recv_buffer.size.val - c.recv_buffer.len.val := by
       rw [hcap_r, hlen_r]
     obtain ⟨r1, hr1, hwf1, hcap1, hst1, hlen1, hrb1, -, -⟩ :=
       ring_write_at_spec lwB r (UScalar.cast .Usize j2) s hwf_r (by rw [hrm_r]; omega)

@@ -58,7 +58,8 @@ private theorem fitted_refused (grows : Grows later) (counts : CountsRefusals la
   | refused ran => cases Library.ok_inj (run.symm.trans ran); exact (Nat.le_add_right _ _).trans (told counts)
   | fits ran refit =>
     cases Library.ok_inj (run.symm.trans ran)
-    exact ((Nat.le_add_right _ _).trans (told counts)).trans_eq (congrArg refusals (TcpTop.refit_rows (heap_written _) rfl refit).symm)
+    have kept := TcpTop.refit_rows (heap_written _) rfl (owned_tcp_lawful grows) refit
+    exact ((Nat.le_add_right _ _).trans (told counts)).trans_eq (congrArg refusals kept.symm)
 
 private theorem add_refused (counts : CountsRefusals later refusals) {ss after : (Here).Sockets} {buffers answer}
     (sized : StackEffect.TcpTableSized (ownedTcp later) ss.tcp)
@@ -85,7 +86,7 @@ private theorem add_refused (counts : CountsRefusals later refusals) {ss after :
 
 private theorem heap_steps (grows : Grows later) {at_ : Usize} : TcpStepsKeep (ownedTcp later) at_
     fun (before after : (Here).TcpTable) => after.host.rows.heap = before.host.rows.heap :=
-  rows_kept_steps (part := fictionet_net.iface.heap.OnHeap.heap) heap_written fun gives {rows : (Here).C} {_ _} asked => by
+  rows_kept_steps (Here).storage.tcpLayer (part := fictionet_net.iface.heap.OnHeap.heap) heap_written fun gives {rows : (Here).C} {_ _} asked => by
     obtain ⟨_, _, ran, -, -, same⟩ := tcp_memory_offers (refusals := fun _ => 0) grows sockets.layout.TcpPlaces.NONE rows.heap
     have run : (ownedTcp later).row_memory rows .NONE = _ := thenOk ran rfl
     cases Library.ok_inj (run.symm.trans asked)

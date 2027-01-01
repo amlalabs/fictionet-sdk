@@ -71,21 +71,11 @@ theorem tcpOcts_take_getD {B : Type} {bR : core.convert.AsRef B (Slice U8)}
     {bM : core.convert.AsMut B (Slice U8)} (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B)
     (wf : RingWf lw r) {n i : Nat} (inside : n ≤ r.len.val) (lt : i < n) :
     (tcpOcts ((ringBytes lw r).take n)).getD i 0 = ringByteAt lw r i := by
-  have stored : 0 < (lw.view r.storage).length := by have := wf.2.1; omega
-  have length : (ringBytes lw r).length = r.len.val := ringSlice_length _ _ _ stored
+  have length := ringBytes_length lw r wf
   have at_ := (ringByteAt_eq_of_ringBytes_getElem? lw r wf (by omega : i < r.len.val)).2
   rw [← at_, tcpOcts_getD _ _ (by rw [List.length_take, length]; omega),
     tcpOcts_getD _ _ (by rw [length]; omega), List.getD_eq_getElem?_getD,
     List.getD_eq_getElem?_getD, List.getElem?_take_of_lt lt]
-
-theorem ringBytes_length {B : Type} {bR : core.convert.AsRef B (Slice U8)}
-    {bM : core.convert.AsMut B (Slice U8)} (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B)
-    (wf : RingWf lw r) : (ringBytes lw r).length = r.len.val := by
-  by_cases stored : 0 < (lw.view r.storage).length
-  · exact ringSlice_length _ _ _ stored
-  · have zero := (wf.2.2.2 (by omega)).2
-    show (ringSlice _ _ r.len.val).length = _
-    rw [zero, ringSlice_zero, List.length_nil]
 
 /-- The unread octets after the first `n` were given. -/
 theorem ringByteAt_dropped {B : Type} {bR : core.convert.AsRef B (Slice U8)}
@@ -224,6 +214,7 @@ theorem closed_receive
     rw [← owned.1, zero] at positive
     exact absurd positive (by decide)
   have slotWf := hrows.slot_wf nm.row row hslot
+  have unread := slotWf.recv_wf (LetGo.not_of_held owned.2)
   have record := hreads.1 (tcpNameId nm) named
   have nonempty : cs (tcpNameId nm) ≠ [] := by
     obtain ⟨⟨c, rest, is, _⟩, _⟩ := record
@@ -289,9 +280,10 @@ theorem closed_receive
         hrel.kept.allowed.2.2.2.2.2.2 hreads hrows hnb hdue now now1 nm row row' init last ent
         entry hnow1 at_ hslot owned.1 closed split named endOk.not_back wrote.clock
         wrote.owed wrote.start wrote.len wrote.key wrote.turn wrote.reports wrote.advice wrote.mask
-        wrote.deferred wrote.count wrote.other read shape later inClock sound deferred storage ring
+        wrote.deferred wrote.count wrote.other read shape later inClock sound deferred storage
+        (UScalar.eq_of_val_eq (ring.size_kept unread storage)) ring.sized
         (by
-          rw [storage]
+          rw [ring.size_kept unread storage]
           have runs := slotWf.early_runs
           exact ⟨runs.len_le, runs.apart, fun x listed =>
             ⟨(runs.within x listed).1, Nat.le_trans (runs.within x listed).2 (by omega)⟩⟩)
@@ -324,7 +316,7 @@ theorem closed_receive
     refine finish (.refused t (.receive []) why) (.symm (TcpLayerTopRowsInvPlus.receiveSteps_refused
       (let ⟨_, _, _, read⟩ := hslot; read) owned numbered (reason te converted))) (.inr (.inr (.inr ⟨t, [], why, rfl⟩))) rfl
       { row with now := rowNow } row.recv_buffer row.incarnation.recv_cold row.incarnation.cold_mask
-      read rfl ((hrows.cold_mask_sound nm.row row hslot)) rfl rfl slotWf.recv_ring (Nat.le_refl _)
+      read rfl ((hrows.cold_mask_sound nm.row row hslot)) rfl rfl unread (Nat.le_refl _)
       (.of_closed_refused (inc := last) (init := init) (split ▸ ends) closed numbered rfl rfl rfl rfl rfl rfl (withEntry_entries last _)
         (fun _ _ isEnd => told_of_refusal closed refusal converted (reason te converted) isEnd) rfl)
       ?_ ?_
@@ -353,7 +345,7 @@ theorem closed_receive
     rcases left with ⟨zero, rfl⟩ | consumed
     · refine finish (.user t (.receive (tcpOcts (out.take n.val)))) rfl (.inr (.inl ⟨t, _, rfl⟩)) rfl
         { row with now := rowNow } row.recv_buffer row.incarnation.recv_cold row.incarnation.cold_mask read rfl
-        (hrows.cold_mask_sound nm.row row hslot) rfl rfl slotWf.recv_ring (Nat.le_refl _)
+        (hrows.cold_mask_sound nm.row row hslot) rfl rfl unread (Nat.le_refl _)
         (.of_closed_read (inc := last) (init := init) (split ▸ ends) closed numbered
           (by rw [zero, List.take_zero]; exact Nat.zero_add _)
           (fun k _ => by rw [zero, List.take_zero]; exact congrArg _ (Nat.zero_add k).symm)
@@ -365,13 +357,13 @@ theorem closed_receive
     obtain ⟨buffer, cold, mask, run, ring, storage, len, dropped, deferred⟩ :=
       consume_closed mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := rowNow } n closed
-        slotWf.recv_ring window
+        unread window
     rw [run] at consumed
     obtain rfl := Library.ok_inj consumed
     have sound := (TcpLayerTopDataUser.user_consume_urgent_and_cold _ _ (bufLaw laws)
-      { row with now := rowNow } _ n slotWf.recv_ring run (hrows.cold_mask_sound nm.row row hslot)).1
+      { row with now := rowNow } _ n unread run (hrows.cold_mask_sound nm.row row hslot)).1
     have given : (tcpOcts ((ringBytes (bufLaw laws) row.recv_buffer).take n.val)).length = n.val := by
-      rw [tcpOcts_length, List.length_take, ringBytes_length _ _ slotWf.recv_ring]
+      rw [tcpOcts_length, List.length_take, ringBytes_length _ _ unread]
       exact Nat.min_eq_left inside
     refine finish (.user t (.receive (tcpOcts ((ringBytes (bufLaw laws) row.recv_buffer).take n.val))))
       (by rw [← first]; rfl) (.inr (.inl ⟨t, _, rfl⟩)) rfl _ buffer cold mask read rfl sound deferred storage ring
@@ -385,7 +377,7 @@ theorem closed_receive
           omega)
         (fun k lt => by
           rw [given]
-          refine (ringByteAt_dropped (bufLaw laws) slotWf.recv_ring ring dropped len lt).trans ?_
+          refine (ringByteAt_dropped (bufLaw laws) unread ring dropped len lt).trans ?_
           change ringByteAt _ _ (min n.val row.recv_buffer.len.val + k) = _
           rw [Nat.min_eq_left inside])
         rfl rfl rfl rfl rfl (withEntry_entries last _)) ?_ ?_
@@ -394,7 +386,7 @@ theorem closed_receive
         time (.inr answer) trivial ?_ trivial
       refine ⟨by rw [given]; omega, fun i lt => ?_⟩
       rw [given] at lt
-      rw [tcpOcts_take_getD (bufLaw laws) row.recv_buffer slotWf.recv_ring inside lt]
+      rw [tcpOcts_take_getD (bufLaw laws) row.recv_buffer unread inside lt]
       exact keeps.bytes i (by omega)
     · intro allowed
       rw [← first] at allowed ⊢

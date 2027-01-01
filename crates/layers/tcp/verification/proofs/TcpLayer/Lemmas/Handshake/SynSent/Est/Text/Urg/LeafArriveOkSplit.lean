@@ -209,7 +209,7 @@ theorem leafArriveOk_split {P Q : Nat → arrive.Seg → Prop}
       obtain rfl := ok_inj hsg'
       exact hr
     have hP := (controls hb0 ha0 hn0 hd0 hdec0).2.2.2.2.2 sg segment
-    by_cases hQ : Q (min ((bufLaw laws).view row.recv_buffer.storage).length 65535) sg
+    by_cases hQ : Q (min row.recv_buffer.size.val 65535) sg
     · exact yes rel target state sent quiet (lift _ (onlySeg _ ⟨hP, hQ⟩))
     · exact no rel target state sent quiet (lift _ (onlySeg _ ⟨hP, hQ⟩))
   · -- `b` is no TCP datagram this host decodes: every guard holds vacuously.

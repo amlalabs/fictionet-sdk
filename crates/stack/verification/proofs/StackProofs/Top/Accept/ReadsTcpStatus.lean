@@ -49,10 +49,10 @@ theorem tcpStatus_shown (stands : StandsWith codeOffsets s n before m g r) (mint
     have rel := tcpRel_of_reached stands.reached stands.records stands.holds
     obtain ⟨_, _, _, rowAt⟩ := id there
     have is := tcpSockets_status_unopened p.storage.tcpLayer place never rowAt
-      (stands.reached.tcpLive.unopened slot row there held.generation) (TcpTop.row_wf_of_rel rel rowAt).1
+      (stands.reached.tcpLive.unopened slot row there held.generation) (TcpTop.row_wf_of_rel rel rowAt held.owned).1
     have sized : TcpProtoSpec.HostCalls.rowPlaces p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host.rows
         slot.val = g.tcpMemory handle := by
-      rw [TcpTop.row_places_of_rel rel rowAt, ← memory, Program.memory, hasNm]
+      rw [TcpTop.row_places_of_rel rel rowAt held.owned, ← memory, Program.memory, hasNm]
       simp [placeMemory, Settings.after, TcpProtoSpec.HostCalls.tcpNameId,
         held.generation, place.place]
     rw [sized] at is

@@ -42,7 +42,7 @@ def unackedRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
       last_keep_alive := seq.FAR
       send := { row.incarnation.send with una := 4294967296#u64, window := 1#u64 }
       recv := { row.incarnation.recv with edge := 4294967298#u64 } }
-    recv_buffer := { storage := sl [0#u8], start := 0#usize, len := 0#usize } }
+    recv_buffer := { storage := sl [0#u8], size := 1#usize, start := 0#usize, len := 0#usize } }
 
 private theorem text_reads : TcpProtoSpec.decode (.ipv4 (UScalar.bv (0#u32)) (UScalar.bv (0#u32)))
     ((sl textBytes).val.map (fun b : U8 => UInt8.ofNat (UScalar.val b))) = .ok textRead := by
@@ -99,12 +99,12 @@ private theorem unacked_row_takes : ∃ out,
   clear paws
   simp only [conn.Conn.receive_window_eq, TcpEffect.sub0_eq, bind_ok]
   have one : UScalar.cast .U64 1#usize = 1#u64 := UScalar.eq_of_val_eq (cast_usize_u64 1#usize)
-  have ring : TcpLayerTopInv.RingWf buffer { storage := sl [0#u8], start := 0#usize, len := 0#usize } := by
-    refine ⟨?_, ?_, ?_, ?_⟩ <;> simp [buffer, sl]
+  have ring : TcpLayerTopInv.RingWf buffer { storage := sl [0#u8], size := 1#usize, start := 0#usize, len := 0#usize } := by
+    refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_⟩ <;> simp [buffer, sl]
     scalar_tac
   refine andThen (P := (·.val = 1)) (by
-    obtain ⟨r, run, is⟩ := TcpLayerTopDataUser.conn_room_spec asRefRuns asMutRuns buffer unackedRow ring
-    exact ⟨r, run, by rw [is]; simp [buffer, unackedRow, sl]⟩) fun room is => ?_
+    obtain ⟨r, run, is⟩ := TcpLayerTopDataUser.conn_room_spec asRefRuns asMutRuns unackedRow ring.sized
+    exact ⟨r, run, by rw [is]; rfl⟩) fun room is => ?_
   obtain rfl : room = 1#u64 := UScalar.eq_of_val_eq is
   rw [one, ite_eq_left (by decide +kernel)]
   refine andThen (TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec _ _ (Nat.zero_le _)) fun offered _ => ?_
@@ -118,7 +118,7 @@ private theorem unacked_row_takes : ∃ out,
     { start := 20#usize, «end» := stop } (sl textBytes) (by simp [stopAt]) (by simp [stopAt, sl, textBytes]))) fun text textIs => ?_
   refine andThen (P := (·.1.val = 1)) (by
     obtain ⟨n, r, run, -, -, is, -⟩ := TcpLayerTopDataRing.ring_write_spec buffer _ text ring
-    exact ⟨(n, r), run, by rw [is, textIs.2]; simp [buffer, sl, stopAt]⟩) fun ⟨taken, wrote⟩ all => ?_
+    exact ⟨(n, r), run, by rw [is, textIs.2]; simp [stopAt]⟩) fun ⟨taken, wrote⟩ all => ?_
   dsimp only at all
   simp only [uncurry_apply_pair]
   refine andThen (ok_of_spec (UScalar.add_spec (by rw [cast_usize_u64, all]; scalar_tac))) fun next nextIs => ?_
@@ -133,7 +133,7 @@ private theorem unacked_row_takes : ∃ out,
 
 open TcpLayerArrive in
 /-- **Without `ISS < SND.UNA` in ESTABLISHED, `arrive_rfc` is false.** `unackedRow` and `textBytes`
-meet its other premises, which stand here in its order. The ACK check answers the segment with an ACK,
+meet its other premises, which stand here in its order but for the storage, the last of the third part. The ACK check answers the segment with an ACK,
 which leaves RCV.NXT where it is, but the row takes the octet. -/
 theorem established_unacked_takes_text :
     let c := unackedRow
@@ -147,12 +147,13 @@ theorem established_unacked_takes_text :
       4294967296 ≤ send.una.val ∧ send.una.val < 2 ^ 62 ∧
       send.una.val ≤ send.max.val ∧ send.max.val ≤ send.una.val + 1073741824 ∧
       send.max_window.val < 1073741824 ∧ (c.incarnation.state = .SynReceived → send.max ≠ send.iss) ∧
-      send.iss.val ≤ send.una.val) ∧
+      send.iss.val ≤ send.una.val ∧
+      ∃ octets, asRef.as_ref c.recv_buffer.storage = ok octets ∧ octets.length = c.recv_buffer.size.val) ∧
     (c.incarnation.state = .Established ∧ ¬ send.iss.val < send.una.val) ∧
     TcpProtoSpec.ackAction true false checkUna⟦c, false⟧ (UInt32.ofNat send.max.val) reachOf⟦c, false⟧
       textRead.header.ack = .replyAck ∧
     ∃ out, arrive.Conn.arrive_open asRef asMut asRefRuns asMutRuns c textSeg (sl textBytes) = ok out ∧
       out.1 = .None ∧ out.2.incarnation.recv.next.val = recv.next.val + 1 :=
-  ⟨text_reads, text_decodes, by simp [unackedRow, row], ⟨rfl, by decide +kernel⟩, by decide +kernel, unacked_row_takes⟩
+  ⟨text_reads, text_decodes, by simp [unackedRow, row, asRef, sl], ⟨rfl, by decide +kernel⟩, by decide +kernel, unacked_row_takes⟩
 
 end TcpLayerAcceptance

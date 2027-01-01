@@ -153,7 +153,7 @@ private structure Advanced (laws : TcpStorageLaws mem) (x : conn.Conn Bf Rn) (ac
   len : y.send_buffer.len.val = x.send_buffer.len.val - acked
   storage : y.send_buffer.storage = x.send_buffer.storage
   start : y.send_buffer.start.val = if x.send_buffer.len.val ≤ acked then 0
-    else (x.send_buffer.start.val + acked) % ((bufLaw laws).view x.send_buffer.storage).length
+    else (x.send_buffer.start.val + acked) % x.send_buffer.size.val
   receiver : y.recv = x.recv ∧ y.recv_buffer = x.recv_buffer ∧ y.early = x.early
   connection : y.agreed = x.agreed ∧ y.ends = x.ends ∧ y.tx_base_sum = x.tx_base_sum ∧
     y.tx_max_len = x.tx_max_len
@@ -275,7 +275,7 @@ private theorem advancing (laws : TcpStorageLaws mem) {b x : conn.Conn Bf Rn} {a
     rw [UScalar.cast_val_eq, same, Nat.mod_eq_of_lt fits]
   have placed : y.send_buffer.storage = x.send_buffer.storage ∧ y.send_buffer.start.val =
       if x.send_buffer.len.val ≤ textAcked x ack then 0 else
-        (x.send_buffer.start.val + textAcked x ack) % ((bufLaw laws).view x.send_buffer.storage).length := by
+        (x.send_buffer.start.val + textAcked x ack) % x.send_buffer.size.val := by
     cases buffer with
     | clear all cleared =>
       have all : x.send_buffer.len.val ≤ (UScalar.cast .Usize acked).val := all
@@ -287,7 +287,7 @@ private theorem advancing (laws : TcpStorageLaws mem) {b x : conn.Conn Bf Rn} {a
       obtain ⟨r, again, storage, _, _, start, _⟩ := TcpLayerTopDataRing.ring_consume_spec
         (bufLaw laws) x.send_buffer (UScalar.cast .Usize acked) xSendRing
       obtain rfl := ok_inj (again.symm.trans consumed)
-      have room := xSendRing.2.1
+      have room := xSendRing.sized.2.1
       refine ⟨storage, (start (by omega)).trans ?_⟩
       rw [Nat.min_eq_left part.le, counted, ite_eq_right (by rw [← counted]; omega)]
   refine ⟨y, outer, ⟨state, ?_, len, placed.1, placed.2, ⟨recv, storage⟩, ⟨agreed, ends, baseSum, maxLen⟩,
@@ -388,7 +388,7 @@ private structure Acked (laws : TcpStorageLaws mem) (b : conn.Conn Bf Rn) (ack :
   len : z.send_buffer.len.val = b.send_buffer.len.val - textAcked b ack
   storage : z.send_buffer.storage = b.send_buffer.storage
   start : z.send_buffer.start.val = if b.send_buffer.len.val ≤ textAcked b ack then 0
-    else (b.send_buffer.start.val + textAcked b ack) % ((bufLaw laws).view b.send_buffer.storage).length
+    else (b.send_buffer.start.val + textAcked b ack) % b.send_buffer.size.val
   receiver : z.recv = b.recv ∧ z.recv_buffer = b.recv_buffer ∧ z.early = b.early
   connection : z.agreed = b.agreed ∧ z.ends = b.ends ∧ z.tx_base_sum = b.tx_base_sum ∧
     z.tx_max_len = b.tx_max_len

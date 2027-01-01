@@ -257,7 +257,7 @@ theorem synAck_text_recv_buf_bytes {lwB : PoolProofs.Lawful bR bM}
     TcpLayerTopHandshakeEstRxTrace.receivedStream_estBurst, hrs,
     rcvdData_synText hnp htaken hfinx hpos hk hest, hlen, hfin, hsig]
   intro _ _
-  refine ⟨by simp, by simp [hnext], fun h => (by cases h), fun j hj => ?_⟩
+  refine ⟨by simp, by simp [hnext], fun h => (by cases h), fun _ j hj => ?_⟩
   simp only [List.length_nil, Nat.zero_add]
   rw [hbytes j hj, ← hdata j hj]
   exact ⟨peerOctets_synText hnp htaken hsyn hfinx hpos hk hkd hd hest j hj,
@@ -447,7 +447,7 @@ theorem synAck_textOff_recv_buf_bytes' {lwB : PoolProofs.Lawful bR bM}
     TcpLayerTopHandshakeEstRxTrace.receivedStream_estBurst, hrs,
     rcvdData_synText' hnp htaken hoff hpos hk hest, hlen, hfin]
   intro _ _
-  refine ⟨by simp, by simp [hnext], fun h _ => by simp [hcons h], fun j hj => ?_⟩
+  refine ⟨by simp, by simp [hnext], fun h _ => by simp [hcons h], fun _ j hj => ?_⟩
   simp only [List.length_nil, Nat.zero_add]
   rw [hbytes j hj, ← hdata j hj]
   exact ⟨peerOctets_synText' hnp htaken hsyn hoff hpos hk hkd hd hest j hj,
@@ -573,7 +573,7 @@ theorem synAck_textFin_recv_buf_bytes {lwB : PoolProofs.Lawful bR bM}
     TcpLayerTopHandshakeEstRxTrace.receivedStream_estBurst, hrs,
     rcvdData_synTextFin hnp htaken hfinx hlenx hpos hd hest, hlen, hfin]
   intro _ _
-  refine ⟨by simp, by simp only [hnext, ↓reduceIte]; omega, (fun _ hf => by cases hf), fun j hj => ?_⟩
+  refine ⟨by simp, by simp only [hnext, ↓reduceIte]; omega, (fun _ hf => by cases hf), fun _ j hj => ?_⟩
   simp only [List.length_nil, Nat.zero_add]
   rw [hbytes j hj, ← hdata j hj]
   exact ⟨peerOctets_synTextFin hnp htaken hsyn hfinx hdd hlenx hpos hd hest j hj,
@@ -660,7 +660,7 @@ theorem synAck_textOff_recv_buf_bytes {lwB : PoolProofs.Lawful bR bM}
     TcpLayerTopHandshakeEstRxTrace.receivedStream_estBurst, hrs,
     rcvdData_synText' hnp htaken hoff hpos hk hest, hlen, hfin, hsig]
   intro _ _
-  refine ⟨by simp, by simp [hnext], fun h => (by cases h), fun j hj => ?_⟩
+  refine ⟨by simp, by simp [hnext], fun h => (by cases h), fun _ j hj => ?_⟩
   simp only [List.length_nil, Nat.zero_add]
   rw [hbytes j hj, ← hdata j hj]
   exact ⟨peerOctets_synText' hnp htaken hsyn hoff hpos hk hkd hd hest j hj,

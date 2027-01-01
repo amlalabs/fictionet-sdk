@@ -3,7 +3,7 @@ import TcpLayer.Effect.User.StartSending
 import TcpLayer.Effect.RowKept.Alive.SettleIdle
 import TcpLayer.Effect.RowKept.Alive.StartIdle
 import TcpLayer.Effect.RowKept.Conn.RefreshColdMask
-import TcpLayer.Effect.RowKept.Ring.Clear
+import TcpLayer.Effect.RowKept.Ring.Reset
 import TcpLayer.Effect.RowKept.User.SeatIss
 
 /-! # `user::Conn::start_sending` keeps its row (`RowKept`)

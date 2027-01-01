@@ -151,7 +151,7 @@ theorem arrive_text_kept_fin_off (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     (hcms : ColdMaskSound c) (hwf_rx : RingWf lwB c.recv_buffer)
     (hinv_early : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
     (hedge_lt : c.recv.edge.val < seq.LIMIT.val)
     (hnot_at_next : ¬ TcpLayerTopDataRunsMem.inBoard
@@ -189,8 +189,8 @@ theorem arrive_text_kept_fin_off (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   have hstages0 := TcpLayerTopCloseArriveFinTake.arrive_text_stages iR iM eR eM c (finFree sg)
     bytes pos hstate (by rw [finFree_syn]; exact hsyn) hpos
   have hbuf : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
-    have h1 := hwf_rx.1
-    have h2 := hwf_rx.2.1
+    have h1 := hwf_rx.sized.1
+    have h2 := hwf_rx.sized.2.1
     have h3 := TcpLayerTopDataRing.usize_max_le_u64_max
     simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h3
     omega
@@ -306,9 +306,9 @@ theorem arrive_text_kept_fin_off (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       have hgt' : pos > c1.recv.next := hgt1
       have hearlyMin : TcpLayerSackInv.RunsInv lwE c1.early c1.recv.next.val
           (min c1.recv.edge.val (c1.recv.next.val +
-            ((lwB.view c1.recv_buffer.storage).length - c1.recv_buffer.len.val))) := by
+            (c1.recv_buffer.size.val - c1.recv_buffer.len.val))) := by
         have hm : min c1.recv.edge.val (c1.recv.next.val +
-            ((lwB.view c1.recv_buffer.storage).length - c1.recv_buffer.len.val)) =
+            (c1.recv_buffer.size.val - c1.recv_buffer.len.val)) =
             c1.recv.edge.val := by
           rw [hb1, hn1v, he1v]; omega
         rw [hm, hearly1, hn1v, he1v]; exact hinv_early
@@ -391,7 +391,7 @@ theorem arrive_text_kept_untaken_twin (lwB : PoolProofs.Lawful iR iM) (lwE : Poo
     (hcms : ColdMaskSound c) (hwf_rx : RingWf lwB c.recv_buffer)
     (hinv_early : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hwin_le_rm : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_le_edge : c.recv.next.val ≤ c.recv.edge.val)
     (hedge_lt : c.recv.edge.val < seq.LIMIT.val)
     (hnot_at_next : ¬ TcpLayerTopDataRunsMem.inBoard

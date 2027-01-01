@@ -99,7 +99,7 @@ structure TextKeep (lwB : PoolProofs.Lawful iR iM) (c d : conn.Conn B E) : Prop 
   close : d.reports.close = c.reports.close
   next : c.recv.next.val ≤ d.recv.next.val
   used : d.recv_buffer.len.val + c.recv.next.val ≤ c.recv_buffer.len.val + d.recv.next.val
-  storage : (lwB.view d.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length
+  storage : d.recv_buffer.size.val = c.recv_buffer.size.val
   edge : d.recv.edge = c.recv.edge
 
 theorem TextKeep.refl (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E) : TextKeep lwB c c :=
@@ -288,7 +288,7 @@ theorem synAck_text_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     (ring : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (fresh : c.incarnation.recv.fin = false) (hnk : ¬ TcpLayerArrive.KeptFin c)
     (window : c.recv.next.val ≤ c.recv.edge.val) (edge : c.recv.edge.val < seq.LIMIT.val)
     (fits : seg.at.val + seg.text.val ≤ bytes.length)
@@ -302,8 +302,8 @@ theorem synAck_text_keep (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     TextKeep lwB c final := by
   have bounded := Nat.lt_of_le_of_lt window edge
   have bufferBound : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
-    have used := ring.2.1
-    have storage := ring.1
+    have used := ring.sized.2.1
+    have storage := ring.sized.1
     have usizeBound : Usize.max < 2 ^ 64 := by
       rw [Usize.max_def]
       rcases System.Platform.numBits_eq with bits | bits <;> simp [Usize.numBits, bits]

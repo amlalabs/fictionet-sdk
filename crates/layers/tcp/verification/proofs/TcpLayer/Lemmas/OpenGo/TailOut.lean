@@ -105,7 +105,7 @@ theorem tail_out {net : TcpProtoSpec.Network}
     have hedge : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le edgeLimit (Nat.sub_le _ _)
     have hnot := TcpLayerTopDataEarlyAbove.not_inBoard_of_runs (hm.early_above_next four)
     refine Or.inr ⟨h2st', hrfin, ?_⟩
-    exact TcpLayerTopOpenGoTail.openTailOut (bufLaw laws) (runsLaw laws) henv hwf.recv_ring
+    exact TcpLayerTopOpenGoTail.openTailOut (bufLaw laws) (runsLaw laws) henv (hwf.recv_wf (TcpLayerTopDataGeneralGoTakesText.TakesText.held hop))
       hwf.early_runs hroom hle hedge hnot hseg hflags.1 hflags.2.1 hflags.2.2 gv hrfin
       hbytes hack hrun h2st'
 

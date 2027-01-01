@@ -51,8 +51,8 @@ theorem active_every_reading (rel : TcpTopRel mem laws config key cookieKey devi
       receivedStream (entries inc.log) = receivedStream (entries d.log) ∧
       (entries inc.log).any Entry.closeCall = (entries d.log).any Entry.closeCall ∧
       Uniq.ProtoRel inc.proto d.proto := by
-  obtain ⟨d, last, some_, same⟩ := open_every_reading rel own rows reads active
-  exact ⟨d, lastLog_of_last last some_, same⟩
+  obtain ⟨d, last, some_, alike, sent, given, closed, -, proto⟩ := open_every_reading rel own rows reads active
+  exact ⟨d, lastLog_of_last last some_, alike, sent, given, closed, proto⟩
 
 end Open
 

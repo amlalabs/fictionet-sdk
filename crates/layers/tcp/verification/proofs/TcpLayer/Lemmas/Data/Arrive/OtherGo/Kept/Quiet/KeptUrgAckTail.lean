@@ -448,10 +448,10 @@ theorem kept_urg_tail_keep
   have hedge := (hwf.connected hft).edge_lt_limit
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   obtain ⟨sent, congested, closed⟩ :=
-    TcpLayerTopDataGeneralGoHost.go_kept_join_send_cong (bufLaw laws) (runsLaw laws) env hwf.recv_ring
+    TcpLayerTopDataGeneralGoHost.go_kept_join_send_cong (bufLaw laws) (runsLaw laws) env hwf.recv_wf
       hwf.early_runs hedge' hseg hrst hsyn hack hgo hrun hest
       (hRows.est_recv_fin at_ c hslot hest) hkept
-      (TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept
+      (TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg hfin hkept
         hseg hsyn env.next_lim lifted textLifted inOrder newText (by
         have hroomK := (hwf.connected hft).window_storage
         exact hroomK)

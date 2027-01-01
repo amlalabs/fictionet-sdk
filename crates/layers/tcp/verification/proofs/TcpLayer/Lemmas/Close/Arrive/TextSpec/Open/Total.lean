@@ -61,7 +61,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
     (hno_fin : c.recv.fin = false)
     (hcms : ColdMaskSound c) (hwfB : RingWf lwB c.recv_buffer)
     (hearly : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hnext_le : c.recv.next.val ≤ c.recv.edge.val)
     (hrx_lim : c.recv.next.val < seq.LIMIT.val) (hedge_lim : c.recv.edge.val < seq.LIMIT.val)
     (hat_fit : seg.at.val + seg.text.val ≤ bytes.length)
@@ -74,15 +74,15 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (match c'.state with | .Closed => 0 | _ => (c.cold_mask.val &&& conn.COLD_DEFERRED.val)) ∧
       RingWf lwB c'.recv_buffer ∧
-      (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
-      (lwB.view c'.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
+      c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
+      c'.send_buffer.size.val = c.send_buffer.size.val ∧
       (lwE.view c'.early.rows).length = (lwE.view c.early.rows).length ∧
       (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       -- RCV.NXT stays at most the receive edge, so the closing `reset` never runs
       (c'.recv.next.val < seq.LIMIT.val ∧ c'.recv.edge = c.recv.edge ∧
         c'.recv.next.val ≤ c'.recv.edge.val ∧
         TcpLayerSackInv.RunsInv lwE c'.early c'.recv.next.val
-          (min c'.recv.edge.val (c'.recv.next.val + ((lwB.view c'.recv_buffer.storage).length - c'.recv_buffer.len.val)))) ∧
+          (min c'.recv.edge.val (c'.recv.next.val + (c'.recv_buffer.size.val - c'.recv_buffer.len.val)))) ∧
       (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
       (c'.timers.persist ≠ seq.FAR → c'.send.next = c.send.next ∧ c'.send.una = c.send.una) ∧
       c'.now = c.now ∧ c'.rtt = c.rtt ∧
@@ -108,7 +108,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
   obtain ⟨tpos, htpos, htposv⟩ := add_ok pos (core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8))
     (by rw [u64_max_eq]; omega)
   have hbuf_lt : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
-    have h1 := hwfB.2.1; have h2 := hwfB.1
+    have h1 := hwfB.sized.2.1; have h2 := hwfB.sized.1
     have hmax_le : Usize.max < 2 ^ 64 := by
       rw [Usize.max_def]; rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, h]
     omega
@@ -155,12 +155,12 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
       s2.state = c.state ∧ ColdMaskSound s2 ∧
       (s2.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       RingWf lwB s2.recv_buffer ∧
-      (lwB.view s2.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+      s2.recv_buffer.size.val = c.recv_buffer.size.val ∧
       s2.recv.edge = c.recv.edge ∧ s2.recv.next.val ≤ s2.recv.edge.val ∧
       s2.recv.fin = false ∧
       (((seg.flags &&& arrive.FIN) != 0#u8 ∧ whole = true ∧ s2.recv.next.val < s2.recv.edge.val) ∨
         TcpLayerSackInv.RunsInv lwE s2.early s2.recv.next.val
-          (min s2.recv.edge.val (s2.recv.next.val + ((lwB.view s2.recv_buffer.storage).length - s2.recv_buffer.len.val)))) ∧
+          (min s2.recv.edge.val (s2.recv.next.val + (s2.recv_buffer.size.val - s2.recv_buffer.len.val)))) ∧
       (lwE.view s2.early.rows).length = (lwE.view c.early.rows).length ∧
       s2.send = c.send ∧ s2.send_buffer = c.send_buffer ∧
       s2.sacked = c.sacked ∧ s2.timers.persist = c.timers.persist ∧
@@ -214,14 +214,14 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
       s3.state ≠ .Closed ∧ s3.state ≠ .SynReceived ∧ ColdMaskSound s3 ∧
       (s3.cold_mask.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       RingWf lwB s3.recv_buffer ∧
-      (lwB.view s3.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
-      (lwB.view s3.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
+      s3.recv_buffer.size.val = c.recv_buffer.size.val ∧
+      s3.send_buffer.size.val = c.send_buffer.size.val ∧
       (lwE.view s3.early.rows).length = (lwE.view c.early.rows).length ∧
       (lwE.view s3.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       s3.recv.edge = c.recv.edge ∧
       s3.recv.next.val ≤ s3.recv.edge.val ∧
       TcpLayerSackInv.RunsInv lwE s3.early s3.recv.next.val
-        (min s3.recv.edge.val (s3.recv.next.val + ((lwB.view s3.recv_buffer.storage).length - s3.recv_buffer.len.val))) := by
+        (min s3.recv.edge.val (s3.recv.next.val + (s3.recv_buffer.size.val - s3.recv_buffer.len.val))) := by
     have h2_nc : s2.state ≠ .Closed := by rw [h2_st]; rcases hstate with h | h | h <;> (rw [h]; intro hx; cases hx)
     have h2_nsr : s2.state ≠ .SynReceived := by rw [h2_st]; rcases hstate with h | h | h <;> (rw [h]; intro hx; cases hx)
     by_cases hfw : ((seg.flags &&& arrive.FIN) != 0#u8) && whole
@@ -240,7 +240,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
               x.early = { s2.early with len := 0#usize, dropped := 0#u64 } →
               (lwE.view x.early.rows).length = (lwE.view c.early.rows).length ∧
               TcpLayerSackInv.RunsInv lwE x.early x.recv.next.val
-                (min x.recv.edge.val (x.recv.next.val + ((lwB.view x.recv_buffer.storage).length - x.recv_buffer.len.val))) := by
+                (min x.recv.edge.val (x.recv.next.val + (x.recv_buffer.size.val - x.recv_buffer.len.val))) := by
             intro x hx
             refine ⟨by rw [hx, h2_ecap], ?_⟩
             have h0 : x.early.len.val = 0 := by rw [hx]; rfl
@@ -368,7 +368,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
       · have hnr : ¬ (s2.recv.next.val < s2.recv.edge.val) := by
           simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hroom; exact hroom.2
         have hear2 : TcpLayerSackInv.RunsInv lwE s2.early s2.recv.next.val
-            (min s2.recv.edge.val (s2.recv.next.val + ((lwB.view s2.recv_buffer.storage).length - s2.recv_buffer.len.val))) := by
+            (min s2.recv.edge.val (s2.recv.next.val + (s2.recv_buffer.size.val - s2.recv_buffer.len.val))) := by
           rcases h2_ear_or with ⟨_, _, hlt⟩ | hinv
           · exact absurd hlt hnr
           · exact hinv
@@ -376,7 +376,7 @@ theorem arrive_text_open_total_timer_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
         refine ⟨{ s2 with incarnation.ack_owed := true }, by simp only [hfw, hroom, Bool.false_eq_true, ↓reduceIte], h2_nc, h2_nsr, hcms3, h2_def,
           h2_bwf, h2_bcap, by rw [h2_sbuf], h2_ecap, by rw [h2_sk], h2_ed, ⟨h2_nle, hear2⟩⟩
     · have hear2 : TcpLayerSackInv.RunsInv lwE s2.early s2.recv.next.val
-          (min s2.recv.edge.val (s2.recv.next.val + ((lwB.view s2.recv_buffer.storage).length - s2.recv_buffer.len.val))) := by
+          (min s2.recv.edge.val (s2.recv.next.val + (s2.recv_buffer.size.val - s2.recv_buffer.len.val))) := by
         rcases h2_ear_or with ⟨h1, h2, _⟩ | hinv
         · exfalso; apply hfw; simp only [Bool.and_eq_true, h1, h2, and_self]
         · exact hinv
@@ -497,7 +497,7 @@ theorem arrive_text_open_total_frame_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
     (hno_fin : c.recv.fin = false)
     (hcms : ColdMaskSound c) (hwfB : RingWf lwB c.recv_buffer)
     (hearly : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hnext_le : c.recv.next.val ≤ c.recv.edge.val)
     (hrx_lim : c.recv.next.val < seq.LIMIT.val) (hedge_lim : c.recv.edge.val < seq.LIMIT.val)
     (hat_fit : seg.at.val + seg.text.val ≤ bytes.length)
@@ -510,15 +510,15 @@ theorem arrive_text_open_total_frame_spec (lwB : PoolProofs.Lawful iR iM) (lwE :
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (match c'.state with | .Closed => 0 | _ => (c.cold_mask.val &&& conn.COLD_DEFERRED.val)) ∧
       RingWf lwB c'.recv_buffer ∧
-      (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
-      (lwB.view c'.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
+      c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
+      c'.send_buffer.size.val = c.send_buffer.size.val ∧
       (lwE.view c'.early.rows).length = (lwE.view c.early.rows).length ∧
       (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       (c'.state ≠ .Closed →
         c'.recv.next.val < seq.LIMIT.val ∧ c'.recv.edge = c.recv.edge ∧
         c'.recv.next.val ≤ c'.recv.edge.val ∧
         TcpLayerSackInv.RunsInv lwE c'.early c'.recv.next.val
-          (min c'.recv.edge.val (c'.recv.next.val + ((lwB.view c'.recv_buffer.storage).length - c'.recv_buffer.len.val)))) ∧
+          (min c'.recv.edge.val (c'.recv.next.val + (c'.recv_buffer.size.val - c'.recv_buffer.len.val)))) ∧
       (c'.timers.persist = c.timers.persist ∨ c'.timers.persist = seq.FAR) ∧
       (c'.timers.persist ≠ seq.FAR → c'.send.next = c.send.next ∧ c'.send.una = c.send.una) := by
   obtain ⟨final, run, sound, deferred, ring, receiveSize, sendSize, earlySize, sackSize,
@@ -535,7 +535,7 @@ theorem arrive_text_open_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolP
     (hno_fin : c.recv.fin = false)
     (hcms : ColdMaskSound c) (hwfB : RingWf lwB c.recv_buffer)
     (hearly : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hnext_le : c.recv.next.val ≤ c.recv.edge.val)
     (hrx_lim : c.recv.next.val < seq.LIMIT.val) (hedge_lim : c.recv.edge.val < seq.LIMIT.val)
     (hat_fit : seg.at.val + seg.text.val ≤ bytes.length)
@@ -548,15 +548,15 @@ theorem arrive_text_open_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolP
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (match c'.state with | .Closed => 0 | _ => (c.cold_mask.val &&& conn.COLD_DEFERRED.val)) ∧
       RingWf lwB c'.recv_buffer ∧
-      (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
-      (lwB.view c'.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
+      c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
+      c'.send_buffer.size.val = c.send_buffer.size.val ∧
       (lwE.view c'.early.rows).length = (lwE.view c.early.rows).length ∧
       (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       (c'.state ≠ .Closed →
         c'.recv.next.val < seq.LIMIT.val ∧ c'.recv.edge = c.recv.edge ∧
         c'.recv.next.val ≤ c'.recv.edge.val ∧
         TcpLayerSackInv.RunsInv lwE c'.early c'.recv.next.val
-          (min c'.recv.edge.val (c'.recv.next.val + ((lwB.view c'.recv_buffer.storage).length - c'.recv_buffer.len.val)))) := by
+          (min c'.recv.edge.val (c'.recv.next.val + (c'.recv_buffer.size.val - c'.recv_buffer.len.val)))) := by
   obtain ⟨final, run, sound, deferred, ring, receiveSize, sendSize, earlySize, sackSize, bounds, _, _⟩ :=
     arrive_text_open_total_frame_spec iR iM eR eM lwB lwE c seg bytes hstate hno_fin
       hcms hwfB hearly hnext_le hrx_lim hedge_lim hat_fit hskip_usize hnk htext

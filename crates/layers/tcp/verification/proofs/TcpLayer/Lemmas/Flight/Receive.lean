@@ -58,7 +58,7 @@ theorem go_tail_open_preserves_planning_flight
     (cold : ColdMaskSound row) (ring : RingWf bufferLaw row.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv flightLaw row.early row.recv.next.val
       (min row.recv.edge.val (row.recv.next.val +
-        ((bufferLaw.view row.recv_buffer.storage).length - row.recv_buffer.len.val))))
+        (row.recv_buffer.size.val - row.recv_buffer.len.val))))
     (window : row.recv.next.val ≤ row.recv.edge.val) (edge : row.recv.edge.val < seq.LIMIT.val)
     (fits : seg.at.val + seg.text.val ≤ bytes.length)
     (tail : TcpEffect.GoTail iR iM eR eM row seg bytes ce acc length out) :
@@ -249,7 +249,7 @@ theorem arrive_open_general_preserves_planning_flight
     (receiveRing : RingWf bufferLaw row.recv_buffer)
     (earlyRuns : TcpLayerSackInv.RunsInv flightLaw row.early row.recv.next.val
       (min row.recv.edge.val (row.recv.next.val +
-        ((bufferLaw.view row.recv_buffer.storage).length - row.recv_buffer.len.val))))
+        (row.recv_buffer.size.val - row.recv_buffer.len.val))))
     (window : row.recv.next.val ≤ row.recv.edge.val) (edge : row.recv.edge.val < seq.LIMIT.val)
     (fits : seg.at.val + seg.text.val ≤ bytes.length)
     (native : arrive.Conn.arrive_open_general_with iR iM eR eM row seg bytes sack sackLen ce =

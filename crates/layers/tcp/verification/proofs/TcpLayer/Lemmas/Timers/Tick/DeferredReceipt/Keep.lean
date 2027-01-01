@@ -59,7 +59,7 @@ open TcpLayerTopTimersTickCloseRel (closeEntries closeEntries_close proj_closeEn
   tick_close_rel_of_cs)
 open TcpLayerTopTimersTickCloseSlot (slotInv_closed)
 open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldRx_close_row
-  ringWf_cleared runsInv_cleared)
+  runsInv_cleared)
 open TcpLayerTopTimersTickCloseR2Row (idle_kept_shape coldMaskSound_r2_cleared
   coldMaskSound_clearLimitedTransmit tick_tail_closed)
 open TcpLayerTopTimersCloseRfc (TimerCloseKind TimerCloseCond timerCloseEntries

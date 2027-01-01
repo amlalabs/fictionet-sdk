@@ -19,8 +19,8 @@ theorem row_sizes_of_rel (rel : TcpRel mem laws config key cookieKey deviceMtu s
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row)) :
     (rowPlaces mem s.rows slot.val).receive_bytes.val ≤ Usize.max / 2 ∧
       (rowPlaces mem s.rows slot.val).send_bytes.val ≤ Usize.max / 2 := by
-  obtain ⟨send, receive, -⟩ := row_wf_of_rel rel read
+  obtain ⟨_, wf⟩ := slot_wf_of_rel rel read
   rw [TcpLayerTopStart.rowPlaces_of_read laws read]
-  exact ⟨(Slice.len_val _).trans_le receive.1, (Slice.len_val _).trans_le send.1⟩
+  exact wf.stored.fits
 
 end TcpTop

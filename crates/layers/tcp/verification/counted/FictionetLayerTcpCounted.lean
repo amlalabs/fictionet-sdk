@@ -499,6 +499,7 @@ public import FictionetLayerTcpCounted.ring_Ring_copy_into_free
 public import FictionetLayerTcpCounted.ring_Ring_extend
 public import FictionetLayerTcpCounted.ring_Ring_free_runs_mut
 public import FictionetLayerTcpCounted.ring_Ring_front
+public import FictionetLayerTcpCounted.ring_Ring_reset
 public import FictionetLayerTcpCounted.ring_Ring_room
 public import FictionetLayerTcpCounted.ring_Ring_run_at
 public import FictionetLayerTcpCounted.ring_Ring_write

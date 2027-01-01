@@ -39,7 +39,7 @@ theorem arrive_hold_early_bytes_spec_empty {B E : Type}
     (hlim : TcpEffect.HoldLimit bR bM eR eM c position offset lim)
     (hinside : ¬ offset ≥ lim)
     (hcnt : TcpEffect.HoldCount text offset lim cnt)
-    (count : arrive_hold_early_bytes_spec_Count c (lwB.view c.recv_buffer.storage).length
+    (count : arrive_hold_early_bytes_spec_Count c c.recv_buffer.size.val
       at_ text bytes position offset cnt)
     (ahead : c.recv.next.val ≤ position.val)
     (ringWf : RingWf lwB c.recv_buffer)
@@ -88,7 +88,7 @@ theorem arrive_hold_early_bytes_spec_empty {B E : Type}
       arrive_record_sack_recent_spec bR bM eR eM c0 run.start run.«end»
     have sameRing : c1.recv_buffer = c.recv_buffer := by rw [recordedEq]
     have fits : (UScalar.cast .Usize offset).val + s.length ≤
-        (lwB.view c1.recv_buffer.storage).length - c1.recv_buffer.len.val := by
+        c1.recv_buffer.size.val - c1.recv_buffer.len.val := by
       rw [sameRing, sliceLen, count.offset_usize]
       exact count.room
     obtain ⟨r1, written, writtenWf, writtenCap, writtenStart, writtenLen, writtenBytes, -, writtenAt, -⟩ :=

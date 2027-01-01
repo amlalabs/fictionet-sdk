@@ -124,7 +124,7 @@ theorem TcpTableLive.fresh_listens (live : TcpTableLive p m ss.tcp) (numbered : 
     obtain ⟨_, _, rel⟩ := live
     rcases tcp_listen_refused rel found stands listen with (bare | last | ⟨late, there, same, owes, -⟩) | ⟨open_, -⟩
     · refine listens.1.bare_before rel (tcp_listen_bring_none entries listen asks) bare ?_
-      rwa [TcpTop.row_places_of_rel rel there.choose_spec.2.2] at filled
+      rwa [TcpTop.row_places_of_rel rel there.choose_spec.2.2 unopened.owned] at filled
     · obtain ⟨_, again, no⟩ := TcpTop.names_left_spec p.tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host
       cases Library.ok_inj (left.symm.trans again)
       exact no.mp rfl ((congrArg (·.generation) grown.host).symm.trans <|

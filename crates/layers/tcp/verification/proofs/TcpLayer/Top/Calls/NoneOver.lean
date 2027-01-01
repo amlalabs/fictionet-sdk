@@ -61,13 +61,17 @@ theorem NoneOver.of_settle (none_ : NoneOver mem t s)
     (run : settleWith mem memoryOf s at_ sizes = ok (did, after)) : NoneOver mem t after := by
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, -, rows, -⟩ := base.witness
-  rcases settle_rows laws (rows.rows.count_ok.imp fun _ => And.left) run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
+  rcases settle_rows laws (rows.rows.count_ok.imp fun _ => And.left) run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩ | ⟨-, -, -, step⟩
   · exact none_
   · intro i row slot open_
     by_cases here : i = at_
     · subst here
       exact absurd (cleared.closed row slot) open_
     · exact none_ i row ((cleared.elsewhere i row here).mp slot) open_
+  · intro i row slot open_
+    obtain ⟨old, prior, rfl | ⟨-, _, _, _, rfl⟩⟩ := step.rows.back i row slot
+    · exact none_ i _ prior open_
+    · exact none_ i old prior open_
 
 section readings
 

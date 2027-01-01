@@ -113,9 +113,9 @@ theorem one_after {t rows : Rw} {i : Usize} {b a : conn.Conn Bf Rn}
 go), the length falls by `k`, the storage stays. -/
 theorem ringBytes_drop {B : Type} {bR : core.convert.AsRef B (Slice U8)}
     {bM : core.convert.AsMut B (Slice U8)} (lw : PoolProofs.Lawful bR bM) {r r' : ring.Ring B}
-    {k : Nat} (storage : r'.storage = r.storage) (len : r'.len.val = r.len.val - k)
+    {k : Nat} (stored : (lw.view r.storage).length = r.size.val) (storage : r'.storage = r.storage) (len : r'.len.val = r.len.val - k)
     (start : r'.start.val = if r.len.val ≤ k then 0
-      else (r.start.val + k) % (lw.view r.storage).length) :
+      else (r.start.val + k) % r.size.val) :
     ringBytes lw r' = (ringBytes lw r).drop k := by
   unfold ringBytes
   rw [storage, ringSlice_drop, len]
@@ -124,6 +124,7 @@ theorem ringBytes_drop {B : Type} {bR : core.convert.AsRef B (Slice U8)}
     rw [this, ringSlice_zero, ringSlice_zero]
   · rw [start]
     simp only [all, ↓reduceIte]
+    rw [← stored]
     exact ringSlice_mod _ _ _
 
 /-! ## The row after stays quiet -/

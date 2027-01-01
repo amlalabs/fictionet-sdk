@@ -203,6 +203,11 @@ theorem failed_active_back
   rw [← waitFailureFields_row] at live latest matching
   exact ⟨old, ⟨slot, live, latest, matching⟩, rfl⟩
 
+private theorem failIfWaiting_places (token : U128) (row : conn.Conn Bf Rn) :
+    TcpLayerTopStart.placesOf laws (TcpEffect.failIfWaiting token row) = TcpLayerTopStart.placesOf laws row := by
+  unfold TcpEffect.failIfWaiting
+  split <;> rfl
+
 theorem failed_rows
     {s next : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {log : List (CallsEv Msg)} {token : U128}
@@ -223,7 +228,7 @@ theorem failed_rows
         closed_inc_ended := ?_
         ungiven_places := before.ungiven_places.of_slots (fun i row present => by
           obtain ⟨old, held, rfl⟩ := (slots i row).mp present
-          exact ⟨old, held, .inl (by rw [← waitFailureFields_row])⟩)
+          exact ⟨old, held, failIfWaiting_places token old⟩)
           (generation.ge)
         unique_tcb := ?_
         reopen_saved_sync := ?_ }

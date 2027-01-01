@@ -47,11 +47,11 @@ theorem unread_grows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   have slot' := slotSome_of_read laws (rows'.rows.count_ok.imp fun _ => And.left) read'
   have is : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [owned.1]
   have is' : slotRecordId nm.row row' = tcpNameId nm := by unfold slotRecordId; rw [owned'.1]
-  have ring := (rows.rows.slot_wf nm.row row slot).recv_ring
+  have ring := (rows.rows.slot_wf nm.row row slot).recv_wf (LetGo.not_of_held owned.2)
   -- A row with nothing unread has nothing to compare.
   by_cases some_ : row.recv_buffer.len = 0#usize
   · have empty : unreadOf laws row = [] := by
-      have := TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row.recv_buffer ring
+      have := TcpLayerTopDataRing.ringBytes_length (bufLaw laws) row.recv_buffer ring
       rw [some_] at this
       unfold unreadOf
       rw [List.eq_nil_of_length_eq_zero (this.trans rfl)]
@@ -68,6 +68,7 @@ theorem unread_grows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
         owned.2 inNames fun gone => some_ (TcpLayerAcceptance.row_of_given_up before slot numbered owned.2 gone).2.1
       exact ⟨inc, last, inNames, same⟩
     · obtain ⟨inc, active, -, same, -⟩ := unread_of_open own rows.rows base.opened slot closed
+        (LetGo.not_of_held owned.2)
       exact ⟨inc, active.2.2.1, active.in_names, same⟩
   have at_ : (cs (slotRecordId nm.row row))[(cs (slotRecordId nm.row row)).length - 1]? = some inc := by
     rwa [← List.getLast?_eq_getElem?]
@@ -88,6 +89,7 @@ theorem unread_grows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
       rw [is'] at last' notFresh
       exact ⟨now, last', same', notFresh⟩
     · obtain ⟨now, active', -, same', notFresh⟩ := unread_of_open own' rows'.rows base'.opened slot' closed
+        (LetGo.not_of_held owned'.2)
       have last' := active'.2.2.1
       rw [is'] at last' notFresh
       exact ⟨now, last', same', notFresh⟩
@@ -104,7 +106,7 @@ theorem unread_grows (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
     change (peerOctets inc.agreed inc.proto).length - _ = _ at octets
     have length : (unreadOf laws row).length = row.recv_buffer.len.val := by
       unfold unreadOf tcpOcts
-      rw [List.length_map, TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row.recv_buffer ring]
+      rw [List.length_map, TcpLayerTopDataRing.ringBytes_length (bufLaw laws) row.recv_buffer ring]
     exact some_ (UScalar.eq_of_val_eq (by change _ = 0; omega))
   have two := own'.1 _ inNames'
   have openFirst := base'.opened.first (tcpNameId nm)

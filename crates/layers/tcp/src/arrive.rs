@@ -359,7 +359,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Keeps the window already offered by our SYN and awaits its SYN,ACK.
-    fn mark_crossed_syn(&mut self) {
+    const fn mark_crossed_syn(&mut self) {
         if self.incarnation.send.iss < self.incarnation.send.max {
             // Our first SYN already offered an unscaled window. The peer's
             // SYN tells us where that window starts.
@@ -993,7 +993,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// The window this end offers from now on: `window_offered`, scaled,
     /// and never shrinking (section 3.8.6.2.2).
-    pub(crate) fn offer_window(&mut self) {
+    pub(crate) const fn offer_window(&mut self) {
         let shift = self.incarnation.agreed.receive_shift;
         let field = min64(self.window_offered() >> shift, 65535);
         let edge = self.incarnation.recv.next + (field << shift);
@@ -1002,7 +1002,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// The window a SYN,ACK offers, unscaled (RFC 7323 section 2.2), offered
     /// from RCV.NXT: no scaling is in force before that SYN,ACK has gone.
-    pub(crate) fn offer_syn_window(&mut self) {
+    pub(crate) const fn offer_syn_window(&mut self) {
         self.incarnation.recv.edge = self.incarnation.recv.next + min64(self.room(), 65535);
     }
 

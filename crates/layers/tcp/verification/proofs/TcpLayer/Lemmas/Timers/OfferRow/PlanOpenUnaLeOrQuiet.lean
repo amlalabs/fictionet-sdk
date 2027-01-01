@@ -230,8 +230,8 @@ theorem options_total (lwE : PoolProofs.Lawful eR eM)
           (.sack_zero_cap hsyn hbase_run htry hcap hpos)⟩
 
 /-- `conn.Conn.window_offered` never errors on a row whose window is at most 2^30. -/
-private theorem window_offered_total_any (lwB : PoolProofs.Lawful bR bM)
-    (row : conn.Conn B E) (hRing : RingWf lwB row.recv_buffer)
+private theorem window_offered_total_any
+    (row : conn.Conn B E) (hRing : RingSized row.recv_buffer)
     (hShift : row.incarnation.agreed.receive_shift.val ≤ 14)
     (hWnd : row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824)
     (hNxt : row.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
@@ -239,7 +239,7 @@ private theorem window_offered_total_any (lwB : PoolProofs.Lawful bR bM)
       rewrite [conn.Conn.window_offered_eq, conn.Conn.receive_window_eq]
       obtain ⟨kept, hkept, hkeptv⟩ := TcpLayerTopTimersPlan.sub0_exists
         row.incarnation.recv.edge row.incarnation.recv.next
-      obtain ⟨rm, hrm⟩ := room_total bR bM eR eM lwB row hRing
+      obtain ⟨rm, hrm⟩ := room_total bR bM eR eM row hRing
       rw [hkept, bind_ok, hrm, bind_ok]
       by_cases heq : rm = kept
       · simp only [heq, ↓reduceIte]; exact ⟨kept, rfl⟩
@@ -247,20 +247,20 @@ private theorem window_offered_total_any (lwB : PoolProofs.Lawful bR bM)
         have hstep : ∃ step, conn.Conn.update_step bR bM eR eM row = ok step ∧
             step.val ≤ 9223372036854775808 := by
           rewrite [conn.Conn.update_step_eq]
-          rw [TcpEffect.capacity_lawful lwB, bind_ok]
+          rw [TcpEffect.capacity_eq, bind_ok]
           obtain ⟨q, hq, _, hq_hi⟩ := ok_of_spec
-            (core.num.Usize.div_ceil.spec_bounds (Slice.len (lwB.view row.recv_buffer.storage)) 2#usize (by decide))
+            (core.num.Usize.div_ceil.spec_bounds row.recv_buffer.size 2#usize (by decide))
           rw [hq, bind_ok]
           simp only [lift, bind_ok]
           obtain ⟨mn, hmn, hmnv⟩ := TcpEffect.min64_exists
             (UScalar.cast .U64 q) row.incarnation.agreed.send_mss
           refine ⟨mn, hmn, ?_⟩
-          have hlen_lt : (Slice.len (lwB.view row.recv_buffer.storage)).val < 2 ^ 64 := by
-            have hb := (Slice.len (lwB.view row.recv_buffer.storage)).hBounds
+          have hlen_lt : row.recv_buffer.size.val < 2 ^ 64 := by
+            have hb := row.recv_buffer.size.hBounds
             rcases System.Platform.numBits_eq with e | e
-            · change (Slice.len (lwB.view row.recv_buffer.storage)).val < 2 ^ System.Platform.numBits at hb
+            · change row.recv_buffer.size.val < 2 ^ System.Platform.numBits at hb
               rw [e] at hb; omega
-            · change (Slice.len (lwB.view row.recv_buffer.storage)).val < 2 ^ System.Platform.numBits at hb
+            · change row.recv_buffer.size.val < 2 ^ System.Platform.numBits at hb
               rw [e] at hb; omega
           have h2 : (2#usize : Usize).val = 2 := by scalar_tac
           rw [h2] at hq_hi
@@ -317,23 +317,23 @@ private theorem window_offered_total_any (lwB : PoolProofs.Lawful bR bM)
           · simp only [hnear, ↓reduceIte]; exact ⟨rm, rfl⟩
         · simp only [hge, ↓reduceIte]; exact ⟨kept, rfl⟩
 
-theorem window_field_total (lwB : PoolProofs.Lawful bR bM)
+theorem window_field_total
     (row : conn.Conn B E) (flags : U8)
-    (hRing : RingWf lwB row.recv_buffer)
+    (hRing : RingSized row.recv_buffer)
     (hShift : row.incarnation.agreed.receive_shift.val ≤ 14)
     (hWnd : row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824)
     (hNxt : row.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ win, output.Conn.window_field bR bM eR eM row flags = ok win := by
   by_cases hsyn : (flags &&& arrive.SYN) = 0#u8
-  · obtain ⟨w, hw⟩ := window_offered_total_any bR bM eR eM lwB row hRing hShift hWnd hNxt
+  · obtain ⟨w, hw⟩ := window_offered_total_any bR bM eR eM row hRing hShift hWnd hNxt
     have hs64 : row.incarnation.agreed.receive_shift.val < 64 := by omega
     obtain ⟨ws, hws, _, _⟩ := ok_of_spec
       (U64.ShiftRight_spec w row.incarnation.agreed.receive_shift hs64)
     obtain ⟨mn, hmn, _⟩ := TcpEffect.min64_exists ws 65535#u64
     obtain ⟨_, choice⟩ := TcpEffect.tryRoundedWindow_total bR bM eR eM row mn hs64
-      (room_total bR bM eR eM lwB row hRing)
+      (room_total bR bM eR eM row hRing)
     exact ⟨_, (TcpEffect.window_field_effect bR bM eR eM row flags _).mpr (.scaled hsyn hw hws hmn choice)⟩
-  · obtain ⟨w, hw⟩ := window_offered_total_any bR bM eR eM lwB row hRing hShift hWnd hNxt
+  · obtain ⟨w, hw⟩ := window_offered_total_any bR bM eR eM row hRing hShift hWnd hNxt
     obtain ⟨mn, hmn, _⟩ := TcpEffect.min64_exists w 65535#u64
     exact ⟨_, (TcpEffect.window_field_effect bR bM eR eM row flags _).mpr (.syn hsyn hw hmn)⟩
 

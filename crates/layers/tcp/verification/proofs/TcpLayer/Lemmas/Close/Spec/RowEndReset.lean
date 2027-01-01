@@ -46,7 +46,7 @@ theorem unread_none (received : ReceiveDataOk inc.agreed (entries inc.log))
   have given := TcpLayerTopDataUserHelpers.receivedStream_le_rcvdData_of_trace received
   change _ ≤ rcvdData inc.agreed inc.proto at given
   have zero : row.recv_buffer.len.val = 0 := by rw [len]; rfl
-  exact ⟨by omega, fun k lt => by omega, by rw [noFin, fin]; rfl⟩
+  exact ⟨by omega, fun _ k lt => by omega, by rw [noFin, fin]; rfl⟩
 
 /-- The peer's reset closed the row. -/
 theorem rowEnd_of_reset (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)

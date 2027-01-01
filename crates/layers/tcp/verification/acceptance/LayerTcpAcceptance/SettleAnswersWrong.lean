@@ -51,7 +51,8 @@ private theorem no_row_settled {settle : Settle} {refit : Refit} (claim : Settle
   have start := start topHost (Library.ok_inj (given.symm.trans top_starts))
   obtain ⟨cs, reads⟩ := reads_nil topMem topInit
   have wrong {sizes} (answer : SettlementAnswer topMem topInit topHost [] 0#usize sizes did s') : did ≠ true :=
-    fun yes => ((answer.2 none (sl1 owedRst) rfl rfl cs reads).mp yes).1 (.noRow rfl)
+    fun yes => ((answer.2 none (sl1 owedRst) rfl rfl cs reads).mp yes).1.elim (fun settled => settled (.noRow rfl))
+      fun ⟨_, _, inside, _⟩ => nomatch inside
   obtain ⟨settled, refitted⟩ := (meets topMemoryOf topInit).2 topHost [] [] start 0#usize did s'
   exact ⟨fun run => wrong (settled run), fun replacement sizes has run => wrong (refitted replacement sizes has run)⟩
 
@@ -120,7 +121,7 @@ theorem new_place_settled {settle : Settle} {refit : Refit} (claim : SettleAnswe
   obtain ⟨ring, -, held, -⟩ := heap_laws.owed s.owed
   have right {sizes} (answer : SettlementAnswer heapMem heapInit s [] 0#usize sizes did s') (fits : BuffersFit sizes) :
       did = true :=
-    (answer.2 (some row) ring found held cs reads).mpr ⟨fun cause => (nomatch unsettled_nil cause), fits⟩
+    (answer.2 (some row) ring found held cs reads).mpr ⟨.inl fun cause => (nomatch unsettled_nil cause), fits⟩
   obtain ⟨settled, refitted⟩ := (meets heapMemoryOf heapInit).2 s [] [] start 0#usize did s'
   exact ⟨fun run => right (settled run) trivial,
     fun replacement sizes has fits run => right (refitted replacement sizes has run) fits⟩

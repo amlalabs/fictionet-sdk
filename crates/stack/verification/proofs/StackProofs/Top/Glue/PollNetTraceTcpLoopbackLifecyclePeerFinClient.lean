@@ -257,7 +257,7 @@ theorem RowBetween.fin_wait_two {offered : U16} (ack : LoopbackFinWaitTwoAckRead
     rw [ack.recv, frame.row]
     exact r.recvEdge
   recvCapacity := by
-    change after.recv_buffer.storage.val.length = 8192
+    change LoopbackRing after.recv_buffer
     rw [ack.recvRing, frame.row]
     exact r.recvCapacity
   early := by

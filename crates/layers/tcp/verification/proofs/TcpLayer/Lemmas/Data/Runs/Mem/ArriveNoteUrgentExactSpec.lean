@@ -53,15 +53,15 @@ theorem arrive_write_uncovered_bytes_spec_gap {B E : Type}
     (r : ring.Ring B) (cur cur1 : U64) (run : assemble.Run)
     (hwf_buf : RingWf lwB c.recv_buffer)
     (hfit : (start_pos.val - c.recv.next.val) + data.length ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hstart_ge : c.recv.next.val ≤ start_pos.val)
     (hendv : end_pos.val = start_pos.val + data.length)
     (hdata_us : data.length ≤ Usize.max)
-    (hwf : RingWf lwB r) (hcap : (lwB.view r.storage).length = (lwB.view c.recv_buffer.storage).length)
+    (hwf : RingWf lwB r) (hcap : r.size.val = c.recv_buffer.size.val)
     (hst : r.start = c.recv_buffer.start) (hlen : r.len = c.recv_buffer.len)
     (hrb : ringBytes lwB r = ringBytes lwB c.recv_buffer)
     (hcur : start_pos.val ≤ cur.val)
-    (hbytes : ∀ k, k < (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val →
+    (hbytes : ∀ k, k < c.recv_buffer.size.val - c.recv_buffer.len.val →
       let p := c.recv.next.val + k
       ringByteAt lwB r (c.recv_buffer.len.val + k) =
         if start_pos.val ≤ p ∧ p < min cur.val end_pos.val ∧ ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) p then
@@ -84,9 +84,9 @@ theorem arrive_write_uncovered_bytes_spec_gap {B E : Type}
             (core.slice.index.SliceIndexRangeUsizeSlice U8) data { start := d_from, «end» := d_to }
           ring.Ring.write_at bR bM r off s1
         else ok r) = ok r1 ∧
-        RingWf lwB r1 ∧ (lwB.view r1.storage).length = (lwB.view c.recv_buffer.storage).length ∧ r1.start = c.recv_buffer.start ∧
+        RingWf lwB r1 ∧ r1.size.val = c.recv_buffer.size.val ∧ r1.start = c.recv_buffer.start ∧
         r1.len = c.recv_buffer.len ∧ ringBytes lwB r1 = ringBytes lwB c.recv_buffer ∧
-        (∀ k, k < (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val →
+        (∀ k, k < c.recv_buffer.size.val - c.recv_buffer.len.val →
           let p := c.recv.next.val + k
           ringByteAt lwB r1 (c.recv_buffer.len.val + k) =
             if start_pos.val ≤ p ∧ p < min cur1.val end_pos.val ∧ ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) p then
@@ -94,7 +94,7 @@ theorem arrive_write_uncovered_bytes_spec_gap {B E : Type}
             else ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + k)) := by
   classical
   set b := boardOf (lwE.view c.early.rows) c.early.len with hb_def
-  set cap := (lwB.view c.recv_buffer.storage).length
+  set cap := c.recv_buffer.size.val
   set blen := c.recv_buffer.len.val
   by_cases hgap : cur < run.start
   · have hgapv : cur.val < run.start.val := hgap
@@ -102,7 +102,7 @@ theorem arrive_write_uncovered_bytes_spec_gap {B E : Type}
     obtain ⟨j1, hj1, hj1v, -⟩ := ok_of_spec (UScalar.sub_spec (x := cur) (y := c.recv.next) (by omega))
     obtain ⟨j2, hj2, hj2v, -⟩ := ok_of_spec (UScalar.sub_spec (x := cur) (y := start_pos) hcur)
     obtain ⟨j3, hj3, hj3v, -⟩ := ok_of_spec (UScalar.sub_spec (x := run.start) (y := start_pos) (by omega))
-    have hj1c : (UScalar.cast .Usize j1).val = j1.val := cast_u64_usize j1 (by have := hwf_buf.1; omega)
+    have hj1c : (UScalar.cast .Usize j1).val = j1.val := cast_u64_usize j1 (by have := hwf_buf.sized.1; omega)
     have hj2c : (UScalar.cast .Usize j2).val = j2.val := cast_u64_usize j2 (by omega)
     have hj3c : (UScalar.cast .Usize j3).val = j3.val := cast_u64_usize j3 (by omega)
     obtain ⟨s1, hs1, hs1v, hs1l⟩ := ok_of_spec
@@ -177,16 +177,16 @@ theorem arrive_write_uncovered_bytes_spec_loop {B E : Type}
     (hinv_early : RunsInv lwE c.early lo hi)
     (hstart_ge : c.recv.next.val ≤ start_pos.val)
     (hfit : (start_pos.val - c.recv.next.val) + data.length ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hendv : end_pos.val = start_pos.val + data.length)
     (hdata_us : data.length ≤ Usize.max) :
     ∀ (fuel : Nat) (r : ring.Ring B) (cur : U64) (i : Usize),
-        RingWf lwB r → (lwB.view r.storage).length = (lwB.view c.recv_buffer.storage).length → r.start = c.recv_buffer.start →
+        RingWf lwB r → r.size.val = c.recv_buffer.size.val → r.start = c.recv_buffer.start →
         r.len = c.recv_buffer.len → ringBytes lwB r = ringBytes lwB c.recv_buffer →
         start_pos.val ≤ cur.val → i.val ≤ c.early.len.val → c.early.len.val - i.val ≤ fuel →
         (∀ j, j < i.val → ∀ (hl : j < (lwE.view c.early.rows).val.length),
           ((lwE.view c.early.rows).val[j]'hl).«end».val ≤ cur.val) →
-        (∀ k, k < (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val →
+        (∀ k, k < c.recv_buffer.size.val - c.recv_buffer.len.val →
           let p := c.recv.next.val + k
           ringByteAt lwB r (c.recv_buffer.len.val + k) =
             if start_pos.val ≤ p ∧ p < min cur.val end_pos.val ∧ ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) p then
@@ -194,11 +194,11 @@ theorem arrive_write_uncovered_bytes_spec_loop {B E : Type}
             else ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + k)) →
         ∃ r' cur', arrive.Conn.write_uncovered_loop bR bM eR r c.early.rows
             start_pos data c.recv.next end_pos cur i c.early.len = ok (r', cur') ∧
-          RingWf lwB r' ∧ (lwB.view r'.storage).length = (lwB.view c.recv_buffer.storage).length ∧ r'.start = c.recv_buffer.start ∧
+          RingWf lwB r' ∧ r'.size.val = c.recv_buffer.size.val ∧ r'.start = c.recv_buffer.start ∧
           r'.len = c.recv_buffer.len ∧ ringBytes lwB r' = ringBytes lwB c.recv_buffer ∧
           start_pos.val ≤ cur'.val ∧
           (∀ p, cur'.val ≤ p → p < end_pos.val → ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) p) ∧
-          (∀ k, k < (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val →
+          (∀ k, k < c.recv_buffer.size.val - c.recv_buffer.len.val →
             let p := c.recv.next.val + k
             ringByteAt lwB r' (c.recv_buffer.len.val + k) =
               if start_pos.val ≤ p ∧ p < min cur'.val end_pos.val ∧ ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) p then
@@ -206,7 +206,7 @@ theorem arrive_write_uncovered_bytes_spec_loop {B E : Type}
               else ringByteAt lwB c.recv_buffer (c.recv_buffer.len.val + k)) := by
   classical
   set b := boardOf (lwE.view c.early.rows) c.early.len with hb_def
-  set cap := (lwB.view c.recv_buffer.storage).length
+  set cap := c.recv_buffer.size.val
   set blen := c.recv_buffer.len.val
   have hok_early : SliceRunsOk (lwE.view c.early.rows).val c.early.len.val lo hi :=
     runsInv_to_sliceRunsOk hinv_early
@@ -316,17 +316,17 @@ theorem arrive_write_uncovered_bytes_spec {B E : Type}
     (hinv_early : RunsInv lwE c.early lo hi)
     (hstart_ge : c.recv.next.val ≤ start_pos.val)
     (hfit : (start_pos.val - c.recv.next.val) + data.length ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hend_u64 : start_pos.val + data.length ≤ U64.max) :
     ∃ c', arrive.Conn.write_uncovered bR bM eR eM c start_pos data = ok c' ∧
       c' = { c with recv_buffer := c'.recv_buffer } ∧
       RingWf lwB c'.recv_buffer ∧
-      (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+      c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
       c'.recv_buffer.start = c.recv_buffer.start ∧
       c'.recv_buffer.len = c.recv_buffer.len ∧
       ringBytes lwB c'.recv_buffer = ringBytes lwB c.recv_buffer ∧
       (∀ k, k < c.recv_buffer.len.val → ringByteAt lwB c'.recv_buffer k = ringByteAt lwB c.recv_buffer k) ∧
-      (∀ k, k < (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val →
+      (∀ k, k < c.recv_buffer.size.val - c.recv_buffer.len.val →
         let p := c.recv.next.val + k
         ringByteAt lwB c'.recv_buffer (c.recv_buffer.len.val + k) =
           if start_pos.val ≤ p ∧ p < start_pos.val + data.length ∧
@@ -349,7 +349,7 @@ theorem arrive_write_uncovered_bytes_spec {B E : Type}
   have hloop := arrive_write_uncovered_bytes_spec_loop lwB lwE c start_pos data end_pos lo hi
     hwf_buf hinv_early hstart_ge hfit (by rw [hendv, hlen64]) hdata_us
   set b := boardOf (lwE.view c.early.rows) c.early.len with hb_def
-  set cap := (lwB.view c.recv_buffer.storage).length
+  set cap := c.recv_buffer.size.val
   set blen := c.recv_buffer.len.val
   have hok_early : SliceRunsOk (lwE.view c.early.rows).val c.early.len.val lo hi :=
     runsInv_to_sliceRunsOk hinv_early
@@ -370,15 +370,16 @@ theorem arrive_write_uncovered_bytes_spec {B E : Type}
     have h2 := (ringByteAt_eq_of_ringBytes_getElem? lwB c.recv_buffer hwf_buf hk).1
     have hget_eq := Option.some.inj (h1.trans (by rw [hrb_f]; exact h2))
     unfold ringByteAt
-    have hpos1 : (lwB.view r_fin.storage).length ≠ 0 := by have := hwf_f.2.1; rw [hlen_f] at this; dsimp only [blen] at hk; omega
-    have hpos2 : (lwB.view c.recv_buffer.storage).length ≠ 0 := by have := hwf_buf.2.1; dsimp only [blen] at hk; omega
-    simp only [hpos1, hpos2, ↓reduceIte, hget_eq]
+    have hpos1 : r_fin.size.val ≠ 0 := by have := hwf_f.sized.2.1; rw [hlen_f] at this; dsimp only [blen] at hk; omega
+    have hpos2 : c.recv_buffer.size.val ≠ 0 := by have := hwf_buf.sized.2.1; dsimp only [blen] at hk; omega
+    simp only [hwf_f.stored, hwf_buf.stored, hpos1, hpos2, ↓reduceIte] at hget_eq ⊢
+    rw [hget_eq]
   by_cases htail : cur < end_pos
   · have htailv : cur.val < end_pos.val := htail
     simp only [htail, ↓reduceIte]
     obtain ⟨j2, hj2, hj2v, -⟩ := ok_of_spec (UScalar.sub_spec (x := cur) (y := c.recv.next) (by omega))
     obtain ⟨j3, hj3, hj3v, -⟩ := ok_of_spec (UScalar.sub_spec (x := cur) (y := start_pos) hcur_ge)
-    have hj2c : (UScalar.cast .Usize j2).val = j2.val := cast_u64_usize j2 (by have := hwf_buf.1; omega)
+    have hj2c : (UScalar.cast .Usize j2).val = j2.val := cast_u64_usize j2 (by have := hwf_buf.sized.1; omega)
     have hj3c : (UScalar.cast .Usize j3).val = j3.val := cast_u64_usize j3 (by omega)
     obtain ⟨s, hs, hsv, hsl⟩ := ok_of_spec
       (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
@@ -431,7 +432,7 @@ theorem arrive_join_early_held_bytes_spec {B E : Type}
     (hwf_buf : RingWf lwB c.recv_buffer)
     (hinv_early : RunsInv lwE c.early lo hi)
     (hnext_le : c.recv.next.val ≤ hi)
-    (hhi_room : hi - c.recv.next.val ≤ (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) :
+    (hhi_room : hi - c.recv.next.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val) :
     ∃ c', arrive.Conn.join_early_held bR bM eR eM c =
         (if c'.recv.next = c.recv_cold.early_fin ∧ c'.recv.next < c.recv.edge
           then arrive.Conn.arrive_fin bR bM eR eM c' else ok c') ∧
@@ -460,7 +461,7 @@ theorem arrive_join_early_held_bytes_spec {B E : Type}
   · have hgtv : c.recv.next.val < end_.val := hgt
     simp only [hgt, ↓reduceIte]
     obtain ⟨diff, hdiff, hdiffv, -⟩ := ok_of_spec (UScalar.sub_spec (x := end_) (y := c.recv.next) (by omega))
-    have hcast : (UScalar.cast .Usize diff).val = diff.val := cast_u64_usize diff (by have := hwf_buf.1; omega)
+    have hcast : (UScalar.cast .Usize diff).val = diff.val := cast_u64_usize diff (by have := hwf_buf.sized.1; omega)
     obtain ⟨r1, hr1, hr1_st, hr1_start, hr1_wf, hr1_len⟩ :=
       ring_extend_spec lwB c.recv_buffer (UScalar.cast .Usize diff) hwf_buf
     set c1 := { c with incarnation.ack_owed := true, incarnation.recv.next := end_, recv_buffer := r1, early := r }

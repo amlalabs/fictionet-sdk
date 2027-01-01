@@ -419,7 +419,7 @@ theorem rowRecords_of_rowStepOk
       (by rw [hpres.ends]) (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.agreed]) (sm := by rw [hpres.agreed]) (ss := fun h => by rwa [hpres.state] at h)
       (tw := TcpLayerTopRowPath.RowPathCong.tw_same hpres.state)
       hlog (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
-  · exact sack0.of_append (fun hf => hpres.state ▸ hf) (by rw [hpres.sacked])
+  · exact sack0.of_append (waits := hpres.state.trans) (fun hf => hpres.state ▸ hf) (by rw [hpres.sacked])
       hagreed hlog
       (fun e he _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)

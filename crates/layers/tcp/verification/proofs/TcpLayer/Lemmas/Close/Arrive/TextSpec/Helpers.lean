@@ -104,7 +104,7 @@ theorem setSlice_getElem_inside {α : Type} [Inhabited α] (l s : List α) (i j 
 theorem ring_extend_total_spec {B : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (lwB : PoolProofs.Lawful iR iM) (r : ring.Ring B) (count : Usize)
-    (hwf : RingWf lwB r) (hfit : count.val ≤ (lwB.view r.storage).length - r.len.val) :
+    (hwf : RingWf lwB r) (hfit : count.val ≤ r.size.val - r.len.val) :
     ∃ r' : ring.Ring B,
       ring.Ring.extend iR iM r count = ok r' ∧
       r'.storage = r.storage ∧ r'.start = r.start ∧

@@ -89,7 +89,7 @@ theorem text_open_accept {B E : Type}
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_lo : 4294967296 ≤ c.recv.next.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val)
     (hspan : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -385,7 +385,7 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
     (ring : RingWf lwB c.recv_buffer)
     (runs : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val < seq.LIMIT.val)
     (fresh : c.recv.fin = false)
     (positionRun : seq.lift_seq c.recv.next sg.seq = ok position)
@@ -400,7 +400,7 @@ theorem advancing_ack_joins_retained_fin {B E : Type}
       held.1 ≤ c.recv.next.val + min
         (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
           (c.recv.edge.val - c.recv.next.val))
-          ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+          (c.recv_buffer.size.val - c.recv_buffer.len.val))
         (c.recv_cold.early_fin.val - c.recv.next.val)) :
     c2.send.una = ack ∧ reply = .None ∧ final.state = .CloseWait ∧
     final.recv.fin = true ∧ final.recv.next.val = c.recv_cold.early_fin.val + 1 ∧
@@ -485,7 +485,7 @@ theorem retained_fin_receive_of_row {B E : Type}
     (position : textPosition.val = lifted c.recv.next.val sg.seq.val)
     (runs : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (consumed : final.recv.fin = true) (next : final.recv.next.val = c.recv_cold.early_fin.val + 1)
     (received : TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes textPosition)
     (ring : final.recv_buffer = beforeFin.recv_buffer) (empty : final.early.len = 0#usize)
@@ -525,7 +525,7 @@ theorem retained_fin_receive_of_row {B E : Type}
           lifted c.recv.next.val arv.segment.header.seq.toNat + arv.segment.data.length) by
       rw [segment.seq_toNat, ← segment.text]; exact finPast) verdict rfl
     rfl rfl env.peer_syn establishedAfter env.rcv oldNext pending marker fresh kept env.next_lo
-    env.wnd_le position inQueue acks remainder (rowMatch.recv_buf_bytes connected notSynSent)
+    env.wnd_le position inQueue acks remainder (rowMatch.recv_buf_at connected notSynSent)
     early runs outputQueue consumed next received ring empty edge irs
 
 /-- An accepted partial receive that stops before the backed peer FIN: the
@@ -554,11 +554,11 @@ theorem pending_fin_receive_queue {B E Secret : Type}
     (verdict : TcpLayerTopDataGeneralRx.rxVerd c arv.segment = .accept)
     (fresh : c.recv.fin = false) (kept : TcpLayerArrive.KeptFin c)
     (room : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (position : textPosition.val = lifted c.recv.next.val sg.seq.val)
     (runs : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (pending : final.recv.fin = false)
     (short : final.recv.next.val < c.recv_cold.early_fin.val)
     (native : TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes iR iM eR eM
@@ -592,7 +592,7 @@ theorem pending_fin_receive_queue {B E Secret : Type}
     obtain ⟨_, _, _, _, _, _, _, _, _, _, events⟩ := history
     have valid : RecvOk net (cfgOf secret) inc.agreed before r := (events _ seen).2.2.2.2.2.2
     exact valid.2.2.2.2.2.1
-  have priorBuf := rowMatch.recv_buf_bytes connected notSynSent
+  have priorBuf := rowMatch.recv_buf_at connected notSynSent establishedRow.held
   have priorSync := rowMatch.rcv_sync connected notSynSent
   exact receive_from_pending_fin_prefix lwB lwE (x := x)
     segment data noSyn noFin verdict rfl rfl rfl env.peer_syn establishedAfter fresh kept
@@ -711,7 +711,7 @@ theorem retained_fin_queue_without_new_positions {B E Secret : Type}
   obtain ⟨ackWindows, remaining⟩ := sentAcks_advance inc.agreed inc.proto x c.recv.next.val c.recv.next.val
     c.recv.edge.val env.peer_syn nextRx (Nat.le_refl _) nextEdge env.wnd_le remainder
   refine ⟨queueOk, ?_, ?_, ?_, recvBuf_without_new_positions lwB env.rcv newState keepsQueue
-    noPositions (rowMatch.recv_buf_bytes connected notSynSent)⟩
+    noPositions (rowMatch.recv_buf_at connected notSynSent establishedRow.held)⟩
   · refine ⟨{ rs with queued := x.d.queued }, newState, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [finalRecv]; exact next
     · rw [finalRecv]; exact done

@@ -317,7 +317,7 @@ abbrev KeptJoinSlice {mem : memory.Memory M Bf Rn Rw Ow}
         held.1 ≤ c.recv.next.val + min
           (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
             (c.recv.edge.val - c.recv.next.val))
-            (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+            (c.recv_buffer.size.val - c.recv_buffer.len.val))
           (c.recv_cold.early_fin.val - c.recv.next.val)
 
 /-- The ESTABLISHED quiet ACK (SEG.ACK at or below SND.UNA: the same ACK or an
@@ -342,7 +342,7 @@ abbrev KeptJoinQuietSlice {mem : memory.Memory M Bf Rn Rw Ow}
         held.1 ≤ c.recv.next.val + min
           (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
             (c.recv.edge.val - c.recv.next.val))
-            (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+            (c.recv_buffer.size.val - c.recv_buffer.len.val))
           (c.recv_cold.early_fin.val - c.recv.next.val)
 
 /-- `KeptJoinSlice` and `KeptJoinQuietSlice` with URG set (RFC 9293 section
@@ -367,7 +367,7 @@ abbrev KeptJoinUrgSlice {mem : memory.Memory M Bf Rn Rw Ow}
         held.1 ≤ c.recv.next.val + min
           (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
             (c.recv.edge.val - c.recv.next.val))
-            (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+            (c.recv_buffer.size.val - c.recv_buffer.len.val))
           (c.recv_cold.early_fin.val - c.recv.next.val)
 
 /-- The arms of `dataQuietGoPlusStep_of_arms` where the in-order text
@@ -417,7 +417,7 @@ abbrev EstSackEntrySlice {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (_ack : U64) : Prop :=
   c.state = .Established ∧ rxVerd c arv.segment = .accept ∧
-    TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
+    TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg ∧
     arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
     ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
       TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window) ∧
@@ -444,7 +444,7 @@ abbrev FinWaitSameSlice {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
   (c.state = .FinWait1 ∨ c.state = .FinWait2) ∧ rxVerd c arv.segment = .accept ∧
-    TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
+    TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg ∧
     c.send.iss.val < c.send.una.val ∧ ¬ c.send.una.val < ack.val ∧
     ((arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
         (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
@@ -470,7 +470,7 @@ abbrev EstAdvCutSlice {mem : memory.Memory M Bf Rn Rw Ow}
     (ack : U64) : Prop :=
   TcpLayerTopDataGeneralGoTakesText.AdvKept c sg ∧ TcpLayerTopDataGeneralGoTakesText.FinKept c sg ∧
     ((rxVerd c arv.segment = .accept ∧
-        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+        TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg) ∨
       rxVerd c arv.segment = .outsideWindow) ∧
     c.send.una.val < ack.val ∧ ¬ advEntered c c2 ack ∧ eceCut c sg
 
@@ -482,7 +482,7 @@ abbrev EstQuietCutSlice {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) (c c2 _c' : conn.Conn Bf Rn) (arv : Arrival) (sg : arrive.Seg)
     (ack : U64) : Prop :=
   c.state = .Established ∧ rxVerd c arv.segment = .accept ∧
-    TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
+    TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg ∧
     (ack.val < c.send.una.val ∨
       (arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
         ¬ (sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
@@ -500,7 +500,7 @@ abbrev TakesTextQuietSlice {mem : memory.Memory M Bf Rn Rw Ow}
   TcpLayerTopDataGeneralGoTakesText.TakesText c.state ∧ c.send.iss.val < c.send.una.val ∧
     (¬ c.send.una.val < ack.val ∨ c.state = .FinWait2) ∧
     ((rxVerd c arv.segment = .accept ∧
-        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+        TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg) ∨
       rxVerd c arv.segment = .outsideWindow)
 
 /-- The arms of `dataQuietGoPlusStep_of_arms` at an advancing ACK that takes the SACK entry
@@ -514,7 +514,7 @@ abbrev EstAdvEntrySlice {mem : memory.Memory M Bf Rn Rw Ow}
     (ack : U64) : Prop :=
   TcpLayerTopDataGeneralGoTakesText.AdvKept c sg ∧ TcpLayerTopDataGeneralGoTakesText.FinKept c sg ∧
     ((rxVerd c arv.segment = .accept ∧
-        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+        TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg) ∨
       rxVerd c arv.segment = .outsideWindow) ∧
     c.send.una.val < ack.val ∧ advEntered c c2 ack
 
@@ -529,7 +529,7 @@ abbrev FinWait1AdvSlice {mem : memory.Memory M Bf Rn Rw Ow}
     (ack : U64) : Prop :=
   c.state = .FinWait1 ∧
     ((rxVerd c arv.segment = .accept ∧
-        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+        TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg) ∨
       rxVerd c arv.segment = .outsideWindow) ∧
     c.send.iss.val < c.send.una.val ∧ c.send.una.val < ack.val ∧
     ¬ advEntered c c2 ack ∧ ¬ eceCut c sg
@@ -545,7 +545,7 @@ abbrev Fw1IssAdvSlice {mem : memory.Memory M Bf Rn Rw Ow}
     (ack : U64) : Prop :=
   c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ c.send.una.val < ack.val ∧
     ((rxVerd c arv.segment = .accept ∧
-        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+        TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg) ∨
       rxVerd c arv.segment = .outsideWindow)
 
 /-- The FIN-WAIT-1 arms of `dataQuietGoPlusStep_of_arms` at an advancing ACK past our SYN
@@ -561,7 +561,7 @@ abbrev Fw1FinAckedMarkSlice {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopDataGeneralGoTakesText.finAckedBy c ack = true ∧
     (advEntered c c2 ack ∨ eceCut c sg) ∧
     ((rxVerd c arv.segment = .accept ∧
-        TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg) ∨
+        TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg) ∨
       rxVerd c arv.segment = .outsideWindow)
 
 /-- A FIN-WAIT-1 ACK past our SYN, quiet (SEG.ACK at or below SND.UNA) or advancing, on a row with
@@ -587,7 +587,7 @@ abbrev KeptJoinFw1QuietSlice {mem : memory.Memory M Bf Rn Rw Ow}
           held.1 ≤ c.recv.next.val + min
             (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
               (c.recv.edge.val - c.recv.next.val))
-              (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+              (c.recv_buffer.size.val - c.recv_buffer.len.val))
             (c.recv_cold.early_fin.val - c.recv.next.val))
 
 /-- The FIN-WAIT-2 step whose in-order text reaches a retained FIN (`KeptFin`): any ACK (on
@@ -612,7 +612,7 @@ abbrev KeptJoinFw2Slice {mem : memory.Memory M Bf Rn Rw Ow}
           held.1 ≤ c.recv.next.val + min
             (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
               (c.recv.edge.val - c.recv.next.val))
-              (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+              (c.recv_buffer.size.val - c.recv_buffer.len.val))
             (c.recv_cold.early_fin.val - c.recv.next.val))
 
 /-- The FIN-WAIT-1 step on the row a CLOSE in SYN-RECEIVED left (SND.UNA = ISS, RFC 9293 section
@@ -637,7 +637,7 @@ abbrev KeptJoinFw1IssSlice {mem : memory.Memory M Bf Rn Rw Ow}
           held.1 ≤ c.recv.next.val + min
             (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
               (c.recv.edge.val - c.recv.next.val))
-              (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+              (c.recv_buffer.size.val - c.recv_buffer.len.val))
             (c.recv_cold.early_fin.val - c.recv.next.val))
 
 #print axioms third_budget_of_gt_one

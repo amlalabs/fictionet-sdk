@@ -391,8 +391,8 @@ theorem synRecv_reset_step_plus
     (hreopen_tw : row'.tw_at_far = false)
     (hreports : row'.reports = { row.reports with close := .Refused, pending := true })
     (hrx_edge : row'.recv.edge = row.recv.edge) (hrx_next : row'.recv.next = row.recv.next)
-    (hrx_wf : RingWf (bufLaw laws) row'.recv_buffer)
-    (htx_wf : RingWf (bufLaw laws) row'.send_buffer)
+    (hrx_wf : RingSized row'.recv_buffer)
+    (htx_wf : RingSized row'.send_buffer)
     (hrx_st : row'.recv_buffer.storage = row.recv_buffer.storage)
     (htx_st : row'.send_buffer.storage = row.send_buffer.storage)
     (hearly_rows : row'.early.rows = row.early.rows)
@@ -405,6 +405,9 @@ theorem synRecv_reset_step_plus
     (hsettings : row'.settings = row.settings := by first | rfl | assumption)
     (htx_empty : row'.send_buffer.len = 0#usize := by first | rfl | assumption)
     (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
+    (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption)
+    (hrx_size : row'.recv_buffer.size = row.recv_buffer.size := by first | rfl | assumption)
+    (htx_size : row'.send_buffer.size = row.send_buffer.size := by first | rfl | assumption)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
@@ -441,7 +444,7 @@ theorem synRecv_reset_step_plus
     hut_at hka_at hka_owed hrtt_cfg hut_ms hka_ms hidle hack_delay hchal hreopen_tw
     (Or.inr ⟨rfl, rfl⟩) hrep_ph hreports hrx_edge hrx_next hrx_wf htx_wf hrx_st htx_st
     hearly_rows hsacked_rows hearly_len hsacked_len hdef0 hcold' hnow'
-    (hsettings := hsettings) (hflight := hflight)
+    (hsettings := hsettings) (hflight := hflight) (horphaned := horphaned) (hrx_size := hrx_size) (htx_size := htx_size)
   have records' := recordsInv_gone hRowsPlus.2 hs'_cnt hs'_other hslot hs'_at
     (by rw [hstate]; exact id) off
     (fun _ => by

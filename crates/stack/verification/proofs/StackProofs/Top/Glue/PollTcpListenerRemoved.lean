@@ -5,6 +5,7 @@ import StackProofs.Top.Glue.PollTcpLeavingSwept
 import StackProofs.Top.Glue.PollTcpRowsNumberedCalls
 import StackProofs.Top.Glue.PollTcpStateAtRow
 import StackProofs.Top.Glue.PollTcpTableRanCloseEntries
+import StackProofs.Lemmas.TcpSettledRows
 import TcpLayer.Top.Calls.ListenAborted
 import TcpLayer.Top.Calls.OpenKeeps
 import TcpLayer.Top.Wake.SettleClears
@@ -16,6 +17,7 @@ wait before. The host counts no new name. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open TcpLayerTopInv (SlotSome)
+open fictionet_layer_tcp (Tcp)
 
 set_option autoImplicit false
 
@@ -55,13 +57,18 @@ private theorem remove_listening (live : TcpTableLive p m one) {row : fictionet_
   obtain ⟨_, _, rel⟩ := (after.of_host rfl).ran pulls.ran
   obtain ⟨_, _, -, -, quiet, -⟩ := tcp_pull_reports_rows laws.rows (Machines.Storage.RowsAgree.refl _ _) pulled
   have told := TcpTop.reports_none rel quiet there
-  obtain ⟨_, _, -, sized, settle⟩ := settle.asked memory
-  obtain rfl : did = true := Bool.eq_true_of_not_eq_false fun no =>
-    (TcpTop.settle_left laws (no ▸ settle) sized (StackEffect.settleSizes_fit _) there).2 told over
-  obtain ⟨_, _, rfl⟩ := (TcpTop.settle_clears laws ⟨_, there.choose_spec.1⟩
-    (fun _ again _ => .inl (TcpLayerTopJoin.SlotSome.unique there again ▸ over.2)) settle).host
+  obtain ⟨⟨_, there, over, told⟩, owed', number'⟩ := settle.keep (I := fun host : Tcp p.TM p.B p.G p.C p.O =>
+      (∃ row, SlotSome Mem host slot row ∧ TcpTop.RowOver row ∧ row.reports.pending = false) ∧
+        host.owed_len = mid.host.owed_len ∧ host.generation = mid.host.generation) memory (fun held _ run => by
+      obtain ⟨⟨row, there, over, told⟩, same⟩ := held
+      refine ⟨TcpTop.settle_over laws run there over told, ?_⟩
+      obtain ⟨_, _, rfl⟩ := (TcpTop.settle_clears laws ⟨_, there.choose_spec.1⟩
+        (fun _ again _ => .inl (TcpLayerTopJoin.SlotSome.unique there again ▸ over.2)) run).host
+      exact same) ⟨⟨_, there, over, told⟩, rfl, rfl⟩
+  obtain rfl : did = true := Bool.eq_true_of_not_eq_false fun no => (no ▸ settle).left laws there told over
   obtain ⟨_, _, _, lent, rfl⟩ := ends.resolve_left fun no => nomatch no.1
-  exact ⟨fun leaves => (leaving_freed p.storage.tcpEntries lent rfl leaves).1 rfl, kept.owed_len.trans owed, kept.generation.trans number⟩
+  exact ⟨fun leaves => (leaving_freed p.storage.tcpEntries lent rfl leaves).1 rfl, owed'.trans (kept.owed_len.trans owed),
+    number'.trans (kept.generation.trans number)⟩
 
 /-- `remove` of a listening socket frees its entry, and no other entry changes its state, tag or generation. -/
 theorem socketSet_remove_tcp_listening (live : TcpTableLive p m ss.tcp) (table : TcpRowsNumbered p.tcp ss.tcp)
@@ -76,7 +83,7 @@ theorem socketSet_remove_tcp_listening (live : TcpTableLive p m ss.tcp) (table :
         if i = slot then e'.state = .Free else e'.state = e.state ∧ e'.tag = e.tag := by
   obtain ⟨calls, named, -⟩ := public_tcp_remove_calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) p.storage.tcpLayer.rows
     p.storage.tcpMemory run
-  obtain ⟨-, -, -, -, _, _, _, _, _, _, settled, again, -, -, -, readLast, length, gone, others⟩ :=
+  obtain ⟨-, -, -, -, _, _, _, _, _, settled, again, -, -, -, readLast, length, gone, others⟩ :=
     public_tcp_remove_ok_entries p.storage.tcpEntries run named read
   cases Library.ok_inj (row.symm.trans again)
   rcases StackEffect.socketSet_remove_tcp_iff.mp run with ⟨-, no, -⟩ | ⟨_, _, again, removed, -, rfl⟩

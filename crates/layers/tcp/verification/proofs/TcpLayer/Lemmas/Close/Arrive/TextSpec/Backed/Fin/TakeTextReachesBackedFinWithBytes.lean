@@ -58,7 +58,7 @@ def BackedFinReceiveBytes {B E : Type}
     (c beforeFin : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (position : U64) : Prop :=
   let board := TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len
   RingWf lwB beforeFin.recv_buffer ∧
-  (lwB.view beforeFin.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+  beforeFin.recv_buffer.size.val = c.recv_buffer.size.val ∧
   beforeFin.recv_buffer.start = c.recv_buffer.start ∧
   beforeFin.recv_buffer.len.val = c.recv_buffer.len.val + (c.recv_cold.early_fin.val - c.recv.next.val) ∧
   (∀ q, c.recv.next.val ≤ q → q < c.recv_cold.early_fin.val →
@@ -90,7 +90,7 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
     (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (position : U64) (lo : Nat)
     (ringWf : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early lo
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val ≤ seq.LIMIT.val)
     (fresh : c.recv.fin = false)
     (inOrder : position.val ≤ c.recv.next.val)
@@ -101,7 +101,7 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
       run.2 = c.recv_cold.early_fin.val ∧
       run.1 ≤ c.recv.next.val + min
         (min (min (seg.text.val - (c.recv.next.val - position.val)) (c.recv.edge.val - c.recv.next.val))
-          ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+          (c.recv_buffer.size.val - c.recv_buffer.len.val))
         (c.recv_cold.early_fin.val - c.recv.next.val)) :
     ∃ (whole : Bool) (beforeFin afterFin final : conn.Conn B E),
       arrive.Conn.take_text iR iM eR eM c seg bytes position = ok (whole, final) ∧
@@ -154,7 +154,7 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
   obtain ⟨window, windowRun, windowValue⟩ := receive_window_total iR iM eR eM c
   change window.val = c.recv.edge.val - c.recv.next.val at windowValue
   obtain ⟨limited, limitRun, limitValue⟩ := TcpEffect.min64_exists (UScalar.cast .U64 offered) window
-  obtain ⟨space, spaceRun, spaceValue⟩ := conn_room_total iR iM eR eM lwB c ringWf
+  obtain ⟨space, spaceRun, spaceValue⟩ := conn_room_total iR iM eR eM c ringWf.sized
   obtain ⟨roomLimited, roomRun, roomValue⟩ := TcpEffect.min64_exists limited space
   rw [cast_u64_usize, offeredLen, windowValue] at limitValue
   rw [limitValue, spaceValue] at roomValue
@@ -163,7 +163,7 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
     dsimp only [count]
     rw [UScalar.cast_val_eq]
     apply Nat.mod_eq_of_lt
-    have capacity := slice_len_lt_usize_bits (lwB.view c.recv_buffer.storage)
+    have capacity := UScalar.hBounds c.recv_buffer.size
     omega
   obtain ⟨finRoom, finRoomRun, finRoomValue⟩ := TcpLayerArrive.fin_room_spec iR iM eR eM c
   change finRoom.val = (if c.recv.next.val ≤ c.recv_cold.early_fin.val then
@@ -176,7 +176,7 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
     dsimp only [capped]
     rw [UScalar.cast_val_eq]
     apply Nat.mod_eq_of_lt
-    have capacity := slice_len_lt_usize_bits (lwB.view c.recv_buffer.storage)
+    have capacity := UScalar.hBounds c.recv_buffer.size
     omega
   have maxBytes := usize_max_ge_slice_len bytes
   obtain ⟨from_, fromRun, fromValue⟩ := add_ok seg.at skipped (by omega)
@@ -186,7 +186,7 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
       (by change from_.val ≤ to_.val; omega)
       (by change to_.val ≤ bytes.length; omega))
   dsimp only at sliceContents sliceLen
-  let high := min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+  let high := min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))
   have highLe : high ≤ seq.LIMIT.val := (Nat.le_min.mp (Nat.le_refl high)).1.trans edge
   have starts : c.recv.next.val ≤ high :=
     Nat.le_min.mpr ⟨finAhead.trans finInside.le, Nat.le_add_right _ _⟩
@@ -205,7 +205,7 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
       ok { c with recv_buffer := written } := writeRun0.trans (congrArg ok writtenEq)
   obtain ⟨extended, extendRun, extendStorage, extendStart, extendLen, extendWf⟩ :=
     ring_extend_total_spec iR iM lwB written capped writtenWf (by
-      change capped.val ≤ (lwB.view writtenRow0.recv_buffer.storage).length - writtenRow0.recv_buffer.len.val
+      change capped.val ≤ writtenRow0.recv_buffer.size.val - writtenRow0.recv_buffer.len.val
       rw [writtenCapacity, writtenLen]
       omega)
   have wide : (UScalar.cast .U64 capped).val = capped.val := cast_u64_usize capped
@@ -215,8 +215,8 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
     omega)
   let writtenRow : conn.Conn B E := { c with incarnation.recv.next := newNext, recv_buffer := extended }
   have nextBelow : newNext.val ≤ high := by dsimp only [high]; omega
-  have fits : high - newNext.val ≤ (lwB.view extended.storage).length - extended.len.val := by
-    rw [extendStorage, writtenCapacity, extendLen, writtenLen]
+  have fits : high - newNext.val ≤ extended.size.val - extended.len.val := by
+    rw [extendWf.size_kept writtenWf extendStorage, writtenCapacity, extendLen, writtenLen]
     dsimp only [high]
     omega
   have backed' : ∃ run ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
@@ -288,8 +288,7 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
   have ringBytes : BackedFinReceiveBytes lwB lwE c beforeFin seg bytes position := by as_aux_lemma =>
     refine ⟨joinedWf, ?_, ?_, composedLen, coverage, ?_, ?_⟩
     · change beforeFin.recv_buffer.storage = extended.storage at joinedStorage
-      rw [joinedStorage, extendStorage]
-      exact writtenCapacity
+      exact (joinedWf.size_kept writtenWf (joinedStorage.trans extendStorage)).trans writtenCapacity
     · change beforeFin.recv_buffer.start = extended.start at joinedStart
       rw [joinedStart, extendStart]
       exact writtenStart
@@ -299,9 +298,9 @@ theorem take_text_reaches_backed_fin_with_bytes (lwB : PoolProofs.Lawful iR iM) 
     · intro k hk
       dsimp only
       have finishCapacity : c.recv_cold.early_fin.val ≤
-          c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) :=
+          c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val) :=
         finishFits.trans (Nat.min_le_right _ _)
-      have available : k < (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+      have available : k < c.recv_buffer.size.val - c.recv_buffer.len.val := by
         have upper := Nat.sub_le_sub_right finishCapacity c.recv.next.val
         rw [Nat.add_sub_cancel_left] at upper
         exact hk.trans_le upper

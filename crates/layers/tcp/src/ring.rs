@@ -7,8 +7,11 @@ use fictionet_codec::checksum::Internet;
 /// end. The storage `B` is the caller's (an array, a boxed slice).
 #[derive(Clone, Debug)]
 pub struct Ring<B> {
-    /// The storage, its length the ring's capacity.
+    /// The storage, `size` octets long, or of any length in the row of a
+    /// released connection in TIME-WAIT (`Tcp::refit`).
     pub(crate) storage: B,
+    /// The ring's capacity.
+    pub(crate) size: usize,
     /// Where the first octet lies.
     pub(crate) start: usize,
     /// How many octets the ring holds.
@@ -26,9 +29,11 @@ const fn wrap(at: usize, capacity: usize) -> usize {
 impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
     /// An empty ring on `storage`.
     #[must_use]
-    pub(crate) const fn new(storage: B) -> Self {
+    pub(crate) fn new(storage: B) -> Self {
+        let size = storage.as_ref().len();
         Self {
             storage,
+            size,
             start: 0,
             len: 0,
         }
@@ -37,15 +42,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
     /// The capacity.
     #[inline]
     #[must_use]
-    pub(crate) fn capacity(&self) -> usize {
-        self.storage.as_ref().len()
+    pub(crate) const fn capacity(&self) -> usize {
+        self.size
     }
 
     /// The free room.
     #[inline]
     #[must_use]
-    pub(crate) fn room(&self) -> usize {
-        self.storage.as_ref().len() - self.len
+    pub(crate) const fn room(&self) -> usize {
+        self.size - self.len
+    }
+
+    /// An empty ring on the storage it has.
+    pub(crate) fn reset(&mut self) {
+        self.size = self.storage.as_ref().len();
+        self.clear();
     }
 
     /// Empties the ring.
@@ -100,8 +111,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
 
     /// Counts `count` more octets past the held ones as held: octets
     /// written earlier by `write_at`.
-    pub(crate) fn extend(&mut self, count: usize) {
-        let room = self.storage.as_ref().len() - self.len;
+    pub(crate) const fn extend(&mut self, count: usize) {
+        let room = self.room();
         self.len += if count < room { count } else { room };
     }
 
@@ -151,12 +162,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
     /// out-of-order octets lie past `start + len` may reset `start` to zero
     /// once `len == 0`.
     #[inline]
-    pub(crate) fn consume(&mut self, count: usize) {
-        let capacity = self.storage.as_ref().len();
+    pub(crate) const fn consume(&mut self, count: usize) {
         let taken = if count < self.len { count } else { self.len };
         self.len -= taken;
-        if capacity > 0 {
-            self.start = wrap(self.start + taken, capacity);
+        if self.size > 0 {
+            self.start = wrap(self.start + taken, self.size);
         }
     }
 
@@ -218,8 +228,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>> Ring<B> {
     }
 
     /// Counts `count` octets written into the room in place as held.
-    pub(crate) fn commit(&mut self, count: usize) {
-        let room = self.storage.as_ref().len() - self.len;
+    pub(crate) const fn commit(&mut self, count: usize) {
+        let room = self.room();
         self.len += if count < room { count } else { room };
     }
 }

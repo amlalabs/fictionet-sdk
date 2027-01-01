@@ -87,7 +87,7 @@ theorem ProgramOf.frame_tcp {o : Offsets} {s : Settings} {state state' : p.State
     obtain ⟨e, at_, -, state_, -, -⟩ := rows.back row e' at'
     rw [same.leaving]
     obtain ⟨x, mem, is, had⟩ := before.leaving row e at_ (state_.symm.trans left)
-    exact ⟨x, mem, is, had.step (opens := fun _ => False) kept.holders.heldBut id⟩
+    exact ⟨x, mem, is, had.step (opens := fun _ => False) kept.holders.numbers id⟩
   tcpRows := by
     intro row e' at'
     obtain ⟨e, at_, -, -, generation, -⟩ := rows.back row e' at'

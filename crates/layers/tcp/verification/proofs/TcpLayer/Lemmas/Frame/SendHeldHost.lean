@@ -115,8 +115,10 @@ theorem witness_of_rowsHeld {config : TcpHostConfig} {key : Std.Array U8 32#usiz
         closed_inc_ended := fun nm hnm inc hinc hna =>
           hrows.closed_inc_ended nm hnm inc hinc (fun h => hna (H.owns_fwd h))
         ungiven_places := hrows.ungiven_places.of_slots fun i r₁ hs => by
-          obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
-          exact ⟨r, hs0, .inl rfl⟩
+          obtain ⟨r, hs0, t, rfl, size, -⟩ := H.slot_back hs
+          have len : Slice.len ((bufLaw laws).view t) = Slice.len ((bufLaw laws).view r.send_buffer.storage) :=
+            UScalar.eq_of_val_eq (by rw [Slice.len_val, Slice.len_val, size])
+          exact ⟨r, hs0, by simp only [TcpLayerTopStart.placesOf, len]⟩
         unique_tcb := fun i j r1 r2 hne hs1 hs2 => by
           obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs1
           obtain ⟨r', hs0', t', rfl, -, -⟩ := H.slot_back hs2

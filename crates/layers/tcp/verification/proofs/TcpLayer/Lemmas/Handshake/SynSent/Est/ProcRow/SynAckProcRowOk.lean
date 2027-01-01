@@ -141,7 +141,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))
       (slotRecordId at_ row) after (synAckInc inc a' x m rtt cg none)) :
-    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))
@@ -155,8 +155,6 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have o_swf := (hRows.slot_wf at_ row hslot).send_ring
   have o_rcap := (hRows.slot_wf at_ row hslot).recv_storage
   have o_scap := (hRows.slot_wf at_ row hslot).send_storage
-  have o_ecap := (hRows.slot_wf at_ row hslot).early_rows
-  have o_kcap := (hRows.slot_wf at_ row hslot).sacked_rows
   have o_sack := (hRows.slot_wf at_ row hslot).sack_board
   have o_ad := (hRows.slot_wf at_ row hslot).ack_delay_le
   have o_ch := (hRows.slot_wf at_ row hslot).challenge_le
@@ -190,7 +188,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     hmasked, hack1, hacked, hoffered, sound, -, lower, upper, stage, -⟩ :=
     TcpLayerTopHandshakeSynSentEstText.synAck_after_facts _ _ _ _ (bufLaw laws) (runsLaw laws)
       { row with now := clock } mss ws sack seg bytes shift ack ackSet lifted good echoOk accepts noRst
-      synSet room shiftOk o_rfin o_elen far o_rwf hlt hfit hrun
+      synSet room shiftOk o_rfin o_elen far ((hRows.slot_wf at_ row hslot).recv_wf (LetGo.not_of_state hst)) hlt hfit hrun
   have hafter : after = offered := by
     unfold TcpLayerTopHandshakeSynSentEstText.SynAckTextStage at stage
     rw [hbare] at stage
@@ -294,7 +292,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       agreedRow.incarnation.ecn.enabled seg.flags).receive_shift.val ≤ 14
     rw [TcpLayerTopHandshakeSynSentEstRow.synAckAgreed_receive_shift]
     exact a_rs
-  obtain ⟨-, e_room, e_win⟩ := offer_window_room _ _ _ _ (bufLaw laws)
+  obtain ⟨-, e_room, e_win⟩ := offer_window_room _ _ _ _
     { acked with
         incarnation := { acked.incarnation with
           ack_owed := true },
@@ -320,7 +318,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hrunsA : TcpLayerSackInv.RunsInv (runsLaw laws) after.early after.recv.next.val
       (min after.recv.edge.val
         (after.recv.next.val +
-          (((bufLaw laws).view after.recv_buffer.storage).length - after.recv_buffer.len.val))) := by
+          (after.recv_buffer.size.val - after.recv_buffer.len.val))) := by
     have h0 : after.early.len = 0#usize := by rw [hA_early]; exact o_elen
     refine ⟨by rw [h0]; exact Nat.zero_le _, ?_, ?_⟩
     · rw [h0]; simp [TcpLayerSackInv.boardOf, TcpProtoSpec.SackRecovery.Apart]
@@ -463,7 +461,10 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨rfl, rfl, rfl⟩
   have hA_os : after.retrans.retry_since = row.retrans.retry_since := hf.retry_since
   ------------------------------------------------------------------
+  have sizes : TcpLayerTopStart.placesOf laws after = TcpLayerTopStart.placesOf laws row := by
+    simp only [TcpLayerTopStart.placesOf, hA_rbuf, hA_sbuf, hA_early, hA_sacked]
   exact {
+    places := sizes
     toRowClauses := (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
         .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
         .recvEdge, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
@@ -528,7 +529,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     slot_wf := by
       refine ⟨by rw [hA_rbuf]; exact o_rwf, by rw [hA_sbuf]; exact o_swf,
         by rw [hA_rbuf]; exact o_rcap, by rw [hA_sbuf]; exact o_scap,
-        by rw [hA_early]; exact o_ecap, by rw [hA_sacked]; exact o_kcap, hsackA, hrunsA,
+        (hRows.slot_wf at_ row hslot).stored.kept sizes (absurd · (LetGo.not_of_state hst)), hsackA, hrunsA,
         by show after.settings.ack_delay_ms.val ≤ 200; rw [hA_settings]; exact o_ad,
         by
           rw [show after.challenge = row.challenge from hf.challenge, hA_settings]

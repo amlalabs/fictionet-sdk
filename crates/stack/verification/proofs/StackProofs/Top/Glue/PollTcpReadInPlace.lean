@@ -69,7 +69,8 @@ inductive TcpReadInPlace (host : Tcp M B G C O) (now : U64) (at_ : Usize) (out :
 theorem tcp_read_recv_at_outcome (law : RowsLawful rowOps)
     (buffers : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     {host next : Tcp M B G C O} {now : U64} {at_ : Usize} {out written : Slice U8} {answer}
-    (wf : ∀ row, layer.Rows.row rowOps host.rows at_ = ok (some row) → RingWf buffers row.recv_buffer)
+    (wf : ∀ row, layer.Rows.row rowOps host.rows at_ = ok (some row) → row.orphaned = false →
+      RingWf buffers row.recv_buffer)
     (run : stream.Tcp.read_recv_at mem host now at_ out = ok (answer, next, written)) :
     TcpReadInPlace mem host now at_ out answer next written := by
   obtain ⟨found, back, read, place⟩ := law.1 host.rows at_
@@ -92,13 +93,13 @@ theorem tcp_read_recv_at_outcome (law : RowsLawful rowOps)
   rcases Nat.eq_zero_or_pos out.length with none_ | room
   · exact left (.noRoom row read unread none_) (TcpTop.read_recv_at_no_room place held unread none_)
   obtain ⟨first, second, count, written', ready, counted, bytes, reads⟩ :=
-    TcpTop.read_recv_at_ready buffers place held (wf row read) unread room
+    TcpTop.read_recv_at_ready buffers place held (wf row read held) unread room
   obtain ⟨row1, consumed, run⟩ := Library.bind_ok_inv (reads.symm.trans run)
   obtain ⟨rfl, rest⟩ := Library.ok_pair_inj run
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj rest
   have some_ : 0 < count.val := by omega
   exact .took row row1 back first second _ count place held ready counted some_ bytes
-    (user_conn_consume_eq_nonempty buffers some_ (by omega) consumed)
+    (user_conn_consume_eq_nonempty some_ (by omega) consumed)
 
 #print axioms tcp_read_recv_at_outcome
 

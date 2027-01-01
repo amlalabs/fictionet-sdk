@@ -60,7 +60,7 @@ theorem seated_window_waits
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieSynAckSent seatedRow sent eff) sg
       bytes sack sackLen ce = ok (reply, c'))
-    (hok : ProcRowOk mem laws (config.places nm) key cookieKey deviceMtu s' l' at_ c' (openInc inc p a r rm s sm y ym es))
+    {sizes : RowPlaces} (hok : ProcRowOk mem laws (config.places nm) sizes key cookieKey deviceMtu s' l' at_ c' (openInc inc p a r rm s sm y ym es))
     (opened : c'.state = .Established)
     (wake : PersistWake c'.now c') (react : ∀ e ∈ es, ReactEntry e) (dated : ∀ e ∈ es, e.time = y.t) :
     WindowWaits c' (openInc inc p a r rm s sm y ym es).agreed (entries (openInc inc p a r rm s sm y ym es).log) := by

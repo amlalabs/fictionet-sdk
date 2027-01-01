@@ -213,7 +213,7 @@ theorem tcp_pure_ack_arrives (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow}
   · refine {
       state := taken.state, una := taken.una, next := taken.next, sent := ⟨taken.max, taken.iss⟩,
       fin := taken.fin.2, windowNew := taken.windowNew, windowOld := taken.windowOld,
-      toSend := ringBytes_drop _ taken.textStorage taken.textLen taken.textStart,
+      toSend := ringBytes_drop _ quiet.sound.sendRing.stored taken.textStorage taken.textLen taken.textStart,
       toRead := by unfold toRead; rw [taken.receiver.2.1]
       receiver := taken.receiver.1, agreed := taken.connection.1,
       same := ⟨taken.connection.2.1, taken.owner.1⟩,
@@ -240,8 +240,7 @@ theorem tcp_pure_ack_arrives (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow}
 
 #print axioms tcp_pure_ack_arrives
 
-/-- The well-formed clause of `QuietRow` holds for every live row of every reachable host,
-on any lawful storage: heap and fixed memory alike. -/
+/-- The well-formed clause of `QuietRow` holds for every live row of every reachable host that is not let go, on any lawful storage: heap and fixed memory alike. -/
 example := @TcpLayerPureAck.wellFormed_of_reachable
 
 /-- The send checksum and segment-length clause of `QuietRow` holds for every live row of

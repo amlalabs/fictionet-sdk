@@ -19,7 +19,7 @@ def receiveWindow (row : conn.Conn Bf Rn) : Nat := row.recv.edge.val - row.recv.
 
 /-- How many octets the receive buffer can still hold. -/
 noncomputable def receiveRoom (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) : Nat :=
-  ((bufLaw laws).view row.recv_buffer.storage).length - (toRead laws row).length
+  row.recv_buffer.size.val - (toRead laws row).length
 
 /-- When TCP next sends an ACK on this connection: now, at a delayed-ACK time, or none
 (RFC 9293 3.8.6.3, RFC 1122 4.2.3.2). -/

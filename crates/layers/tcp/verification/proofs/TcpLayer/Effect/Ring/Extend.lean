@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Ring.Room
 import TcpLayer.Lemmas.Data.Ring.UpTo
 
 /-! # `Ring::extend`, the one place proofs read it
@@ -19,11 +20,10 @@ namespace TcpEffect
 theorem extend_eq {B : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (r : ring.Ring B) (count : Usize) :
     ring.Ring.extend iR iM r count = (do
-      let storage ← iR.as_ref r.storage
-      let room ← Slice.len storage - r.len
+      let room ← r.size - r.len
       let len ← r.len + upTo count room
       ok { r with len := len }) := by
   unfold ring.Ring.extend
-  simp only [upTo_ok, bind_ok]
+  simp only [room_eq, upTo_ok, bind_ok]
 
 end TcpEffect

@@ -1,8 +1,10 @@
 import StackProofs.Effect.Sockets.TcpPullReports
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollTcpHostRanRelated
+import StackProofs.Top.Glue.PollTcpTableRanGiveBack
 import StackProofs.Top.Glue.PollTcpTableRanPull
 import TcpLayer.Top.Calls.PullsEnd
+import TcpLayer.Top.Calls.RowMemory
 import TcpLayer.Top.Wake.TextTimed
 
 /-! # The host calls of the TCP table return
@@ -111,16 +113,6 @@ theorem TcpTableLive.open_active (live : TcpTableLive p m one) (set : one.host.d
   rw [own] at ran
   exact ⟨answer, next, ran⟩
 
-/-- A row settles, or is refused to. -/
-theorem TcpTableLive.settle (live : TcpTableLive p m one) (at_ : Usize) :
-    ∃ settled next, StackEffect.TcpSettled p.tcp one.host at_ settled next := by
-  obtain ⟨_, memoryOf, _, sized, is⟩ := StackEffect.tcpSettled_iff p.storage.tcpMemory one.host
-  simp only [is]
-  refine returns_at_own_mtu (mtu := m.base.mtu) (TcpTop.settleWith_any_mtu at_ _) ?_
-  obtain ⟨_, ran⟩ := api_returns memoryOf live 0#u64 (.inr (.inl (at_, _))) sized
-  obtain ⟨_, own, _⟩ := Library.bind_ok_inv ran
-  exact ⟨_, own⟩
-
 /-- TCP answers whether a row takes memory that has the places it is said to have. -/
 theorem TcpTableLive.refit (live : TcpTableLive p m one) (at_ : Usize) {given : memory.RowMemory p.B p.G}
     {places : TcpProtoSpec.HostCalls.RowPlaces}
@@ -132,6 +124,36 @@ theorem TcpTableLive.refit (live : TcpTableLive p m one) (at_ : Usize) {given : 
   obtain ⟨_, ran⟩ := api_returns (fun _ => some given) live 0#u64 (.inr (.inl (at_, some places))) ⟨given, rfl, has⟩
   obtain ⟨_, own, _⟩ := Library.bind_ok_inv ran
   exact ⟨_, own⟩
+
+/-- A row gives back what it needs no more. -/
+theorem TcpTableLive.give_back (live : TcpTableLive p m one) (at_ : Usize) :
+    ∃ next, StackEffect.TcpGaveBack p.tcp one.host at_ next := by
+  obtain ⟨atOpen, whether⟩ := p.storage.tcpMemory.atOpen
+  cases atOpen with
+  | false => exact ⟨_, .keeps whether⟩
+  | true =>
+    obtain ⟨has, asked, -⟩ := TcpTop.has_memory_answers p.storage.tcpLayer one.host at_
+    cases has with
+    | false => exact ⟨_, .bare whether asked⟩
+    | true =>
+      obtain ⟨_, _, given, -, sized, always⟩ := p.storage.tcpMemory.rowMemory one.host.rows .NONE
+      obtain ⟨some_, rfl⟩ := always whether rfl
+      obtain ⟨_, rfl⟩ := Option.isSome_iff_exists.mp some_
+      obtain ⟨_, _, refit⟩ := live.refit at_ (sized _ rfl)
+      exact ⟨_, .offers whether asked (.fits given refit)⟩
+
+/-- A row settles, or is refused to. -/
+theorem TcpTableLive.settle (live : TcpTableLive p m one) (at_ : Usize) :
+    ∃ settled next, StackEffect.TcpSettled p.tcp one.host at_ settled next := by
+  obtain ⟨mid, back⟩ := live.give_back at_
+  obtain ⟨_, -, calls⟩ := back.calls (laws := p.storage.tcpLayer) (mtu := m.base.mtu) (opens := fun _ => True)
+    p.storage.tcpMemory trivial
+  obtain ⟨_, _, run⟩ := returns_at_own_mtu (mtu := m.base.mtu)
+    (TcpTop.settleWith_any_mtu (memoryOf := fun _ => none) at_ none) (by
+      obtain ⟨_, ran⟩ := api_returns (fun _ => none) (live.ran calls.ran) 0#u64 (.inr (.inl (at_, none))) trivial
+      obtain ⟨_, own, _⟩ := Library.bind_ok_inv ran
+      exact ⟨_, own⟩)
+  exact ⟨_, _, back, run⟩
 
 /-- The table has a number of rows. -/
 theorem TcpTableLive.count (live : TcpTableLive p m one) : ∃ n, layer.Rows.count

@@ -64,8 +64,8 @@ theorem taken_of_row (laws : TcpStorageLaws mem) {b y : conn.Conn Bf Rn} {text :
     (next : y.recv.next.val = b.recv.next.val + text.length)
     (bytes : ringBytes (bufLaw laws) y.recv_buffer = ringBytes (bufLaw laws) b.recv_buffer ++ text)
     (ring : RingWf (bufLaw laws) y.recv_buffer)
-    (storage : ((bufLaw laws).view y.recv_buffer.storage).length =
-      ((bufLaw laws).view b.recv_buffer.storage).length)
+    (storage : y.recv_buffer.size.val =
+      b.recv_buffer.size.val)
     (newer : TcpEffect.updateWindowNewer b b.recv.next b.send.una = true →
       y.send.window.val = window.val * 2 ^ b.agreed.send_shift.val ∧
         y.send.wl1 = b.recv.next ∧ y.send.wl2 = b.send.una)
@@ -109,7 +109,7 @@ theorem predicted_takes_data (laws : TcpStorageLaws mem) {t : Tcp M Bf Rn Rw Ow}
     (low : b.recv.next.val < 2 ^ 61) (recvRing : RingWf (bufLaw laws) b.recv_buffer)
     (long : 20 < bytes.length)
     (fitsWindow : bytes.length - 20 ≤ b.recv.edge.val - b.recv.next.val)
-    (fitsRoom : bytes.length - 20 ≤ ((bufLaw laws).view b.recv_buffer.storage).length - b.recv_buffer.len.val)
+    (fitsRoom : bytes.length - 20 ≤ b.recv_buffer.size.val - b.recv_buffer.len.val)
     {i20 i22 i24 i26 i28 total : U64} {sum : fictionet_codec.checksum.Internet}
     (a20 : b.tx_base_sum + UScalar.cast .U64 (Slice.len bytes) = ok i20)
     (a22 : i20 + core.convert.num.FromU64U32.from seqWire = ok i22)
@@ -143,8 +143,8 @@ theorem predicted_takes_data (laws : TcpStorageLaws mem) {t : Tcp M Bf Rn Rw Ow}
     show 0 < text.val; rw [textVal, Slice.len_val]; show 0 < bytes.length - 20; omega
   have textLen : text.val = bytes.length - 20 := by rw [textVal, Slice.len_val]; rfl
   obtain ⟨room, roomRun, roomVal, -⟩ := ok_of_spec (UScalar.sub_spec
-    (x := Slice.len ((bufLaw laws).view b.recv_buffer.storage)) (y := b.recv_buffer.len)
-    (by rw [Slice.len_val]; exact recvRing.2.1))
+    (x := b.recv_buffer.size) (y := b.recv_buffer.len)
+    recvRing.sized.2.1)
   obtain ⟨hi, hiRun, hiVal, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec b.incarnation.recv.next 61#i32
     (by decide) (by decide))
   have hiZero : hi = 0#u64 := by
@@ -158,12 +158,12 @@ theorem predicted_takes_data (laws : TcpStorageLaws mem) {t : Tcp M Bf Rn Rw Ow}
     exact fitsWindow
   have roomFits : UScalar.cast .U64 text ≤ UScalar.cast .U64 room := by
     show (UScalar.cast .U64 text).val ≤ (UScalar.cast .U64 room).val
-    rw [TcpLayerArrive.cast_usize_u64, TcpLayerArrive.cast_usize_u64, roomVal, Slice.len_val, textLen]
+    rw [TcpLayerArrive.cast_usize_u64, TcpLayerArrive.cast_usize_u64, roomVal, textLen]
     exact fitsRoom
   simp only [uncurry_apply_pair, st, fn, il, sp, at_, awake, bind_ok, lenLe, el, ka, sw, ow,
     decide_true, Bool.true_and, Bool.and_true, ↓reduceIte, noOpt,
     Bool.false_eq_true, not_false_eq_true, lift, a20, a22, a24, a26, a28, aTotal, textRun, textPos,
-    acked, conn.Conn.room_eq, TcpEffect.room_lawful (bufLaw laws), roomRun, hiRun, hiZero]
+    acked, conn.Conn.room_eq, TcpEffect.room_eq, roomRun, hiRun, hiZero]
   have windowRun : ∀ x : conn.Conn Bf Rn, conn.Conn.receive_window mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst x =
@@ -200,7 +200,7 @@ theorem predicted_takes_data (laws : TcpStorageLaws mem) {t : Tcp M Bf Rn Rw Ow}
   have textEq : Slice.len s1 = text := by
     apply UScalar.eq_of_val_eq; rw [Slice.len_val]; exact s1Length
   obtain ⟨n, nRun, nVal, writeRun⟩ := TcpLayerTopDataTakePredictedRing.write_of_copy_into_free (bufLaw laws)
-    b.recv_buffer r sum sum1 s1 (by rw [s1Length, textLen]; omega) (by rw [s1Length, textLen]; exact fitsRoom)
+    b.recv_buffer r recvRing.stored sum sum1 s1 (by rw [s1Length, textLen]; omega) (by rw [s1Length, textLen]; exact fitsRoom)
     sizeOk copyRun
   have nRun' : r.len + text = ok n := by rw [len', ← textEq]; exact nRun
   obtain ⟨n25, n25Run, n25Val⟩ := ok_of_spec (UScalar.add_spec (x := b.incarnation.recv.next)
@@ -234,8 +234,6 @@ theorem predicted_takes_data (laws : TcpStorageLaws mem) {t : Tcp M Bf Rn Rw Ow}
     show bytes.length - 20 ≤ s1.length
     omega
   have ringOk : RingWf (bufLaw laws) { r with len := n } := by rw [rEq]; exact ringWf''
-  have storageOk : ((bufLaw laws).view ({ r with len := n } : ring.Ring Bf).storage).length =
-      ((bufLaw laws).view b.recv_buffer.storage).length := storage'
   simp only [nowRun, shifted', maxRun, bind_ok, TcpEffect.update_window_scaled_eq]
   generalize hU : TcpEffect.recordWindow _ _ _ _ = row1
   unfold TcpEffect.recordWindow at hU
@@ -257,7 +255,7 @@ theorem predicted_takes_data (laws : TcpStorageLaws mem) {t : Tcp M Bf Rn Rw Ow}
       · exact textNext
       · exact ringAfter
       · exact ringOk
-      · exact storageOk
+      · exact storage'
       · first
           | exact fun _ => ⟨scaledVal, rfl, rfl⟩
           | exact fun h => absurd h newerRun

@@ -1419,7 +1419,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `early` (the early text held) and `sacked` (the scoreboard). Use
     /// [`Self::closed_with_flight`] to track packets for selective PMTU repair.
     #[must_use]
-    pub const fn closed(rx: B, tx: B, early: E, sacked: E) -> Self {
+    pub fn closed(rx: B, tx: B, early: E, sacked: E) -> Self {
         Self::with_flight_arena(rx, tx, early, sacked, None)
     }
 
@@ -1427,11 +1427,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// [`crate::flight_runs_for`] sizes the storage for its send buffer.
     /// An empty flight table disables selective PMTU retransmissions.
     #[must_use]
-    pub const fn closed_with_flight(rx: B, tx: B, early: E, sacked: E, flights: E) -> Self {
+    pub fn closed_with_flight(rx: B, tx: B, early: E, sacked: E, flights: E) -> Self {
         Self::with_flight_arena(rx, tx, early, sacked, Some(flights))
     }
 
-    const fn with_flight_arena(rx: B, tx: B, early: E, sacked: E, flights: Option<E>) -> Self {
+    fn with_flight_arena(rx: B, tx: B, early: E, sacked: E, flights: Option<E>) -> Self {
         Self {
             incarnation: Incarnation::EMPTY,
             recovery_exit: None,
@@ -1455,10 +1455,23 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Gives a cleared row `memory` in place of its own.
+    /// Whether the row needs its memory no more though it is not CLOSED: its
+    /// connection was released and is in TIME-WAIT. It has nothing to send, and
+    /// of the octets left unread only the number counts.
+    pub(crate) const fn rests(&self) -> bool {
+        self.orphaned & matches!(self.incarnation.state, State::TimeWait)
+    }
+
+    /// Gives a cleared row, or one that `rests`, `memory` in place of its own.
+    /// The connection of a row that `rests` keeps the sizes and the lengths it
+    /// had: the window it offers comes from them.
     pub(crate) fn set_memory(&mut self, memory: RowMemory<B, E>) {
-        self.recv_buffer = Ring::new(memory.receive);
-        self.send_buffer = Ring::new(memory.send);
+        self.recv_buffer.storage = memory.receive;
+        self.send_buffer.storage = memory.send;
+        if !self.rests() {
+            self.recv_buffer.reset();
+            self.send_buffer.reset();
+        }
         self.early = Runs::new(memory.early);
         self.sacked = Runs::new(memory.scoreboard);
         self.flight = Flight::new(Some(memory.flights));
@@ -1467,7 +1480,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Reinitializes the row while retaining its backing allocations.
     #[cold]
     #[inline(never)]
-    pub(crate) const fn reset_closed_in_place(&mut self) {
+    pub(crate) fn reset_closed_in_place(&mut self) {
         self.incarnation = Incarnation::EMPTY;
         self.recovery_exit = None;
         self.settings = Settings::DEFAULT;
@@ -1482,8 +1495,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.generation = 0;
         self.reports = Reports::EMPTY;
         self.reopen = ReopenState::NONE;
-        self.send_buffer.clear();
-        self.recv_buffer.clear();
+        self.send_buffer.reset();
+        self.recv_buffer.reset();
         self.early.clear();
         self.sacked.clear();
         self.flight.clear();
@@ -1940,7 +1953,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The window this end offers now, before scaling: the free room of
     /// the receive buffer.
     #[must_use]
-    pub(crate) fn room(&self) -> u64 {
+    pub(crate) const fn room(&self) -> u64 {
         self.recv_buffer.room() as u64
     }
 
@@ -1949,7 +1962,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// and this end's own Eff.snd.MSS ("the receiver must use its own
     /// Eff.snd.MSS").
     #[must_use]
-    pub(crate) fn update_step(&self) -> u64 {
+    pub(crate) const fn update_step(&self) -> u64 {
         min64(
             self.recv_buffer.capacity().div_ceil(2) as u64,
             self.incarnation.agreed.send_mss,
@@ -1982,7 +1995,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// satisfies: RCV.BUFF - RCV.USER - RCV.WND >= min( Fr * RCV.BUFF,
     /// Eff.snd.MSS )"; then RCV.BUFF - RCV.USER, the free room.
     #[must_use]
-    pub(crate) fn window_offered(&self) -> u64 {
+    pub(crate) const fn window_offered(&self) -> u64 {
         let kept = self.receive_window();
         let room = self.room();
         if room == kept {

@@ -68,7 +68,7 @@ structure RowBetween (row : LoopbackTcpRow) (state : conn.State) (localPort remo
   -- receiving
   received : row.incarnation.recv.next = recvNext
   recvEdge : row.incarnation.recv.edge.val = recvNext.val + room
-  recvCapacity : row.recv_buffer.storage.val.length = 8192
+  recvCapacity : LoopbackRing row.recv_buffer
   early : row.early.len = 0#usize
   -- what the two ends agreed on
   sendMss : row.incarnation.agreed.send_mss = 1460#u64
@@ -146,7 +146,7 @@ structure AfterSend (server client : sockets.TcpHandle) (serverPort clientPort :
   serverFin : serverRow.incarnation.send.fin = .None ∧ serverRow.incarnation.recv.fin = false
   serverReports : serverRow.reports = conn.Reports.EMPTY
   serverWaits : serverRow.incarnation.timers.time_wait = seq.FAR
-  serverSends : serverRow.send_buffer.storage.val.length = 8192
+  serverSends : LoopbackRing serverRow.send_buffer
   holds : Holds serverRow
   client : RowBetween clientRow .Established clientPort serverPort clientSeq serverSeq 8180 8186
   clientFin : clientRow.incarnation.send.fin = .None ∧ clientRow.incarnation.recv.fin = false
@@ -170,7 +170,7 @@ structure AfterFin (server client : sockets.TcpHandle) (serverPort clientPort : 
   serverReports : serverRow.reports = conn.Reports.EMPTY
   serverWaits : serverRow.incarnation.timers.time_wait = seq.FAR
   serverHot : serverRow.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
-  serverSends : serverRow.send_buffer.storage.val.length = 8192
+  serverSends : LoopbackRing serverRow.send_buffer
   holds : Holds serverRow
   client : RowBetween clientRow .FinWait2 clientPort serverPort clientSeq serverSeq 8179 8186
   clientFin : clientRow.incarnation.send.fin = .Sent clientFinAt ∧ clientRow.incarnation.recv.fin = false
@@ -187,9 +187,9 @@ structure AfterClose (server client : sockets.TcpHandle) (spare : Option (Loopba
   closed : serverRow.incarnation.state = .Closed
   owned : serverRow.orphaned = false
   finished : serverRow.incarnation.recv.fin = true
-  serverSends : serverRow.send_buffer.storage.val.length = 8192
+  serverSends : LoopbackRing serverRow.send_buffer
   holds : Holds serverRow
-  recvCapacity : serverRow.recv_buffer.storage.val.length = 8192
+  recvCapacity : LoopbackRing serverRow.recv_buffer
   serverNow : serverRow.now = 0#u64
   serverOwes : serverRow.owes = false
   serverReset : serverRow.reset = .None

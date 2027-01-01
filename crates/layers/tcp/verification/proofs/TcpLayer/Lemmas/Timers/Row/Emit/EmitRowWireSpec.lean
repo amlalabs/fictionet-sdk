@@ -13,6 +13,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Timers.Row.Emit.TextRing
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -188,13 +189,12 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
         s''.turn = 0#usize ∨ s''.turn.val < n.val) := by
   obtain ⟨row, hslot, ready, _, hspan, _, heff_eq, hrow_now, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
-  obtain ⟨_, _, rows, _, _⟩ := rel'.witness
-  have rowWf := rows.slot_wf at_ row hslot
+  obtain ⟨_, reads, rows, notBefore, _⟩ := rel'.witness
   have flightRows : RowsFlightWf laws s' := rows.flight_wf
   obtain ⟨out', hwr, hout'_len⟩ := write_total_of_ready
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) row s'.built hd.len out ready rowWf.send_ring hspan hout
+    (bufLaw laws) row s'.built hd.len out ready (ring_of_text reads rows notBefore hslot hspan) hspan hout
   obtain ⟨row', hsent, hcore, _⟩ :=
     prepared_sent_total_of_slot rel' hslot ready hspan (flightRows at_ row hslot)
   -- Execute `Tcp.write_chosen mem s' now out`.

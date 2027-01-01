@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.assemble_Runs
-public import FictionetLayerTcp.Groups.ring_Ring_capacity
 public import FictionetLayerTcp.Groups.memory_lengths_fit
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,12 +32,10 @@ def memory.row_fits
   assemble.Run)) (row : conn.Conn B E) :
   Result Bool
   := do
-  let i ←
-    ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row.recv_buffer
-  let i1 ←
-    ring.Ring.capacity coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst row.send_buffer
+  let s ← coreconvertAsRefBSliceU8Inst.as_ref row.recv_buffer.storage
+  let i := Slice.len s
+  let s1 ← coreconvertAsRefBSliceU8Inst.as_ref row.send_buffer.storage
+  let i1 := Slice.len s1
   memory.lengths_fit i i1
 
 end fictionet_layer_tcp

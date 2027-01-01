@@ -15,8 +15,8 @@ namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- `row` is closed and keeps nothing of a connection, on the memory of `was`. -/
-structure RowCleared (was row : conn.Conn Bf Rn) : Prop where
+/-- `row` is closed and keeps nothing of a connection, on the memory of `was`, whose buffers `bR` reads. -/
+structure RowCleared (bR : core.convert.AsRef Bf (Slice U8)) (was row : conn.Conn Bf Rn) : Prop where
   state : row.incarnation.state = .Closed
   resend : row.incarnation.resend = .No
   wake : row.incarnation.timers.wake = seq.FAR
@@ -32,8 +32,10 @@ structure RowCleared (was row : conn.Conn Bf Rn) : Prop where
   reset : row.reset = .None
   generation : row.generation = 0#u64
   reports : row.reports = conn.Reports.EMPTY
-  receive : row.recv_buffer = { was.recv_buffer with start := 0#usize, len := 0#usize }
-  send : row.send_buffer = { was.send_buffer with start := 0#usize, len := 0#usize }
+  receive : ∃ octets, bR.as_ref was.recv_buffer.storage = ok octets ∧
+    row.recv_buffer = { was.recv_buffer with size := Slice.len octets, start := 0#usize, len := 0#usize }
+  send : ∃ octets, bR.as_ref was.send_buffer.storage = ok octets ∧
+    row.send_buffer = { was.send_buffer with size := Slice.len octets, start := 0#usize, len := 0#usize }
   early : row.early.rows = was.early.rows
   scoreboard : row.sacked.rows = was.sacked.rows
   flights : row.flight.arena = was.flight.arena
@@ -44,7 +46,8 @@ structure NewHost (mem : memory.Memory M Bf Rn Rw Ow) (arenas : memory.Arenas M 
   count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count arenas.rows
   rows : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
-    ∃ was, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row arenas.rows i = ok (some was) ∧ RowCleared was row
+    ∃ was, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row arenas.rows i = ok (some was) ∧
+      RowCleared mem.coreconvertAsRefSelf_BufferSliceU8Inst was row
   /-- Rows made from the same row are the same. -/
   alike : ∀ i j one two, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some one) →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some two) →
@@ -67,16 +70,21 @@ structure NewHost (mem : memory.Memory M Bf Rn Rw Ow) (arenas : memory.Arenas M 
 
 private theorem rowCleared_of_reset {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {was row : conn.Conn Bf Rn} (run : conn.Conn.reset_closed_in_place bR bM eR eM was = ok row) : RowCleared was row := by
+    {was row : conn.Conn Bf Rn} (run : conn.Conn.reset_closed_in_place bR bM eR eM was = ok row) :
+    RowCleared bR was row := by
   rw [conn.Conn.reset_closed_in_place_eq] at run
   obtain ⟨_, empty, run⟩ := Library.bind_ok_inv run
-  simp only [TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq, bind_ok] at run
+  obtain ⟨_, send, run⟩ := Library.bind_ok_inv run
+  obtain ⟨_, receive, run⟩ := Library.bind_ok_inv run
+  have send := TcpEffect.ring_reset_run send
+  have receive := TcpEffect.ring_reset_run receive
+  simp only [TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq, bind_ok] at run
   cases Library.ok_inj run
   rw [conn.Incarnation.EMPTY_eq] at empty
   obtain ⟨_, -, empty⟩ := Library.bind_ok_inv empty
   obtain ⟨_, -, empty⟩ := Library.bind_ok_inv empty
   cases Library.ok_inj empty
-  constructor <;> first | rfl | simp only [conn.Timers.NONE_eq, conn.SendCold.EMPTY_eq, conn.RetransLimits.DEFAULT_eq]
+  constructor <;> first | rfl | assumption | simp only [conn.Timers.NONE_eq, conn.SendCold.EMPTY_eq, conn.RetransLimits.DEFAULT_eq]
 
 /-- What a run of `Tcp::new` gave. -/
 theorem new_is {mem : memory.Memory M Bf Rn Rw Ow}

@@ -581,7 +581,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
           refine ⟨k1, k2, fun owed => ?_⟩
           have before : 0 < (ackAllowance inc.agreed inc.proto).1 ∨
               (owedReplies inc.agreed inc.proto).any Reply.isAck = true ∨
-              OfferOpens (bufLaw laws) row := by
+              OfferOpens row := by
             rcases hstay.ack_owed_withheld held owed with old | armed
             · exact k3 old
             · exact Or.inl (Nat.lt_of_lt_of_le (hrmi.ack_timer_unacked h4t hnsr armed) k1)
@@ -696,9 +696,9 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         have hrb0 := hrmi.recv_buf_bytes h4t hnsr
         rw [hag', hent', hproto', hstr'.2.1, hstay.recv, hstay.recv_buf_len, hstay.recv_cold_urg, hstay.recv_cold_cons,
           rcvdData_snoc_tw hrs hdone hq]
-        refine ⟨hrb0.1, hrb0.2.1, hrb0.2.2.1, fun k hk => ?_⟩
+        refine ⟨hrb0.1, hrb0.2.1, hrb0.2.2.1, fun held k hk => ?_⟩
         rw [hstay.recv_buf_byte (bufLaw laws) k]
-        obtain ⟨hp0, ha0⟩ := hrb0.2.2.2 k hk
+        obtain ⟨hp0, ha0⟩ := hrb0.2.2.2 (fun gone => held ⟨hstay.orphaned.trans gone.1, .inl hstay.state⟩) k hk
         refine ⟨?_, acceptedBytes_snoc_sub ha0⟩
         unfold peerOctets at hp0 ⊢
         rw [recvOctets_snoc_tw_stream hrs hdone hq]; exact hp0

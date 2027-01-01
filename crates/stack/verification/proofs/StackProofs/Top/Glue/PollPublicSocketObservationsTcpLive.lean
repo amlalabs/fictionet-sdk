@@ -43,9 +43,10 @@ theorem tcpSockets_live_observations {tcp : sockets.TcpMemory TM TE B G C O}
     by_contra past
     cases Library.ok_inj (at_.rowAt.symm.trans (laws.rows.2.2.1 _ _ slot count (Nat.le_of_not_lt past)))
   have wf := rows.slot_wf slot row ⟨n, count, inside, at_.rowAt⟩
-  exact ⟨tcpSockets_status_live laws at_ wf.send_ring,
-    tcpSockets_peek_live laws at_ wf.recv_ring,
-    tcpSockets_peek_slice_live laws entries at_ wf.recv_ring⟩
+  have owned := TcpLayerTopInv.LetGo.not_of_held at_.owned
+  exact ⟨tcpSockets_status_live laws at_ (wf.send_wf owned),
+    tcpSockets_peek_live laws at_ (wf.recv_wf owned),
+    tcpSockets_peek_slice_live laws entries at_ (wf.recv_wf owned)⟩
 
 theorem vecTcpSockets_live_observations {table} {handle : sockets.TcpHandle} {slot : Usize}
     {entry : sockets.TcpEntry} {row} {config key cookieKey deviceMtu cs l}

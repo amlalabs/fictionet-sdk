@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Conn.Ops.StartSendingFitted
 import TcpLayer.Lemmas.OurSynsWs
 import TcpLayer.Lemmas.Handshake.Open.Unended
 import TcpLayer.Lemmas.DeviceMtu.Fresh
@@ -94,7 +95,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
   rw [hgen_fl] at hg_val
   obtain ⟨res, row', hop, hop_cl, -, -⟩ := TcpLayerTopHandshakeConnSpecs.open_passive_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row lp cb g
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row lp cb g
   obtain ⟨rfl, hr'_st, hr'_lp, hr'_rp, hr'_bnd, hr'_op, hr'_gen, hr'_owes, hr'_now, hr'_nag, hr'_idl,
       hr'_ad, hr'_ka, hr'_ut, hr'_kaa, hr'_uta, hr'_ret, hr'_tos, hr'_hl, hr'_ch, hr'_ecn, hr'_cc,
       hr'_ts, hr'_rst, hr'_rep, hr'_tm, hr'_ack, hr'_sfin, hr'_rfin, hr'_sbs, hr'_sbst, hr'_sbl,
@@ -109,7 +110,9 @@ theorem TcpEventMtuOpenRel.step_open_passive
     rw [TcpEffect.reset_settings_eq, bind_ok] at run
     obtain ⟨mask, refresh, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec _ _ _ _
       (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
-    rw [refresh, bind_ok, TcpEffect.listen_again_eq, bind_ok] at run
+    rw [refresh, bind_ok] at run
+    iterate 2 (obtain ⟨_, -, run⟩ := Library.bind_ok_inv run)
+    rw [TcpEffect.listen_again_eq, bind_ok] at run
     exact ⟨(congrArg (fun x => x.2.send.iss) (ok_inj run)).symm,
       (congrArg (fun x => x.2.send_cold.iw_sent) (ok_inj run)).symm⟩
   have hr'_iss := hr'_sent.1
@@ -157,7 +160,8 @@ theorem TcpEventMtuOpenRel.step_open_passive
     rw [hthl, TcpLayerTopHandshakeHostLog.names_append]; rfl
   obtain ⟨cs0, incMtu0, hreads0, hrows0, hrecs0, hnb0, hdue0⟩ := rel.witness
   have hgen_val : row'.generation.val = s.generation.val + 1 := by rw [hr'_gen]; exact hg_val
-  have memoryKept : (config.along dynLog).places (slotRecordId at_ row') = (config.along dynLog).places (slotRecordId at_ row) :=
+  have fitted := TcpLayerTopHandshakeConnOps.open_passive_fitted (laws := laws) (hrows0.slot_wf at_ row hslot).stored.fits hop
+  have memoryKept : (config.along dynLog).places (slotRecordId at_ row') = TcpLayerTopStart.placesOf laws row :=
     hrows0.ungiven_places at_ row hslot _ (.inr ((Nat.lt_succ_self _).trans_eq hgen_val.symm))
   have hfresh : nm ∉ names (toHostLog l) := fun hmem => by
     have := hrows0.gen_mono at_ row'.generation hmem; omega
@@ -338,7 +342,8 @@ theorem TcpEventMtuOpenRel.step_open_passive
       rows := fun j rj hsj => by
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · rw [memoryKept]
-          refine (hrows0.rows at_ row hslot).frame
+          have receiveSize := UScalar.eq_of_val_eq fitted.receive_bytes
+          refine ((hrows0.rows at_ row hslot).resized hcl _).frame
             [.coldMask, .coldTx, .coldRx, .state, .closeReport, .sendFin, .sendLen, .recvFin,
               .recvLen, .r2Syn, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
               .offerTimestamps, .activeTsOffer, .stamps] ?_ ?_
@@ -388,8 +393,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
         · have hwf := hrows0.slot_wf at_ row hslot
           rw [memoryKept, show slotRecordId at_ row' = nm from rfl, hrmtu_nm]
-          refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
-            (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sck]; exact hwf.sacked_rows),
+          refine ⟨fitted.receive.sized, fitted.send.sized, fitted.receive_bytes, fitted.send_bytes, fitted.stored hwf.stored.fits,
             ?_, ?_, (by rw [hr'_ad]; simp), (by rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT_eq]),
             Or.inl hr'_ka, Or.inl hr'_ut,
             (by rw [hr'_set]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
@@ -402,10 +406,6 @@ theorem TcpEventMtuOpenRel.step_open_passive
             hwf.initial_none.of_frame hr'_iss hr'_sent.2 (by rw [hr'_smax]), fun _ =>
               ⟨hr'_sbl, by rw [hr'_ret, conn.RetransLimits.DEFAULT_eq]⟩,
             fun put => by rw [hr'_ret, conn.RetransLimits.DEFAULT_eq] at put; cases put⟩
-          · exact ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
-              fun hp => by rw [hr'_rbst]; exact hp, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
-          · exact ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,
-              fun hp => by rw [hr'_sbst]; exact hp, fun _ => ⟨by simp [hr'_sbst], by simp [hr'_sbl]⟩⟩
           · have hsb := hwf.sack_board; unfold TcpLayerSackInv.SackBoardInv at hsb ⊢
             rw [hr'_sck, hr'_suna, hr'_smax]; exact hsb
           · exact { len_le := by rw [hr'_el]; exact Nat.zero_le _
@@ -433,7 +433,7 @@ theorem TcpEventMtuOpenRel.step_open_passive
             by rw [hr'_st]; simp, rfl, by rw [hrmtu_nm]; exact hrm_new⟩)
         · simp only [cs', hnn, ↓reduceIte] at hc0
           exact hrows0.closed_inc_ended n (hn.resolve_right hnn) c0 hc0 (fun ho => hna (hown_mpr n c0 ho))
-      ungiven_places := hrows0.ungiven_places.of_slot hslot (.inr (.inr ((Nat.lt_succ_self _).trans_eq hgen_val.symm)))
+      ungiven_places := hrows0.ungiven_places.of_slot hslot fitted.places
         (fun j r => (hslot_cases j r).mp)
         ((Nat.le_succ _).trans_eq hg_val.symm)
       unique_tcb := fun i1 i2 r1 r2 hne hs1 hs2 hft1 hft2 => by

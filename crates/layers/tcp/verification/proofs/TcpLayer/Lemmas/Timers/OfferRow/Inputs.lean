@@ -174,10 +174,8 @@ theorem offerRow_seatClean_urgent_active_of_pos {inc : Inc Msg} {row : conn.Conn
   exact hPos
 
 /-- The send buffer leaves room for `seq.LIMIT` below `U64.max`. -/
-theorem send_buf_len_le_u64_sub_limit {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {lwB : PoolProofs.Lawful bR bM} {row : conn.Conn Bf Rn}
-    (hRing : RingWf lwB row.send_buffer) :
+theorem send_buf_len_le_u64_sub_limit {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (hRing : RingSized row.send_buffer) :
     row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val := by
   have hle : row.send_buffer.len.val ≤ Usize.max / 2 := Nat.le_trans hRing.2.1 hRing.1
   have husize : Usize.max ≤ U64.max := by

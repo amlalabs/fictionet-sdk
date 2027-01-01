@@ -641,7 +641,7 @@ def EstJoinGeomCase (deviceMtu : Aeneas.Std.U32) : Prop :=
     OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
     SegRel sg arv.segment → arv.segment.header.flags.syn = false →
     c.state = .Established → rxVerd c arv.segment = .accept → c.recv.fin = false →
-    ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg →
+    ¬ TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg →
     KeptJoinCase laws c c2 c' arv sg ack
 
 /-- FIN-WAIT-1 at SND.UNA = ISS, accepted SYN-free text outside `TailGeometry` on a row that keeps
@@ -657,7 +657,7 @@ def Fw1IssJoinGeomCase (deviceMtu : Aeneas.Std.U32) : Prop :=
     SegRel sg arv.segment → arv.segment.header.flags.syn = false →
     c.state = .FinWait1 → c.send.una = c.send.iss →
     rxVerd c arv.segment = .accept → c.recv.fin = false →
-    ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg →
+    ¬ TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg →
     KeptJoinFw1IssSlice laws c c2 c' arv sg ack
 
 /-- FIN-WAIT-2 accepted SYN-free text outside `TailGeometry` on a row that keeps no FIN of its own
@@ -672,7 +672,7 @@ def Fw2JoinGeomCase (deviceMtu : Aeneas.Std.U32) : Prop :=
     OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
     SegRel sg arv.segment → arv.segment.header.flags.syn = false →
     c.state = .FinWait2 → rxVerd c arv.segment = .accept →
-    ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg →
+    ¬ TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg →
     KeptJoinFw2Slice laws c c2 c' arv sg ack
 
 /-- FIN-WAIT-1 past our SYN, accepted SYN-free text outside `TailGeometry` on a row that keeps no
@@ -688,7 +688,7 @@ def Fw1JoinGeomCase (deviceMtu : Aeneas.Std.U32) : Prop :=
     SegRel sg arv.segment → arv.segment.header.flags.syn = false →
     c.state = .FinWait1 → c.send.iss.val < c.send.una.val →
     rxVerd c arv.segment = .accept → c.recv.fin = false →
-    ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg →
+    ¬ TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg →
     KeptJoinFw1QuietSlice laws c c2 c' arv sg ack
 
 #print axioms retrans_timer_ge_lastSend_of_timer_eq

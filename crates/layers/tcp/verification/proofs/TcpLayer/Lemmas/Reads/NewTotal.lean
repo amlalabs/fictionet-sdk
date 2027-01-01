@@ -28,7 +28,7 @@ theorem row_fits_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (row : conn.
   obtain ⟨rx, _, rxRead, _⟩ := laws.buf row.recv_buffer.storage
   obtain ⟨tx, _, txRead, _⟩ := laws.buf row.send_buffer.storage
   refine ⟨_, (TcpEffect.row_fits_effect ..).mpr
-    (.read (TcpEffect.capacity_eq rxRead) (TcpEffect.capacity_eq txRead) decide_eq_true_iff), ?_⟩
+    (.read rxRead txRead decide_eq_true_iff), ?_⟩
   have most (b : Slice U8) : Slice.len b ≤ TcpEffect.maxHalf ↔ b.length ≤ Usize.max / 2 := by
     rw [← Slice.len_val b, ← TcpEffect.maxHalf_val]
     exact Iff.rfl
@@ -118,7 +118,7 @@ theorem reset_rows_answers (laws : TcpLayerTopInv.TcpStorageLaws mem) (counts : 
       cases o with
       | none => exact ⟨_, .empty read, trivial⟩
       | some row =>
-        obtain ⟨cleared, reset⟩ := TcpLayerSettle.reset_closed_in_place_total (mem := mem) row
+        obtain ⟨cleared, reset⟩ := TcpLayerSettle.reset_closed_in_place_total laws row
         exact ⟨_, .present read reset, trivial⟩) (fun _ _ _ _ => trivial)
   exact ⟨out, TcpEffect.reset_rows_effect.mpr (.reset counted fold)⟩
 

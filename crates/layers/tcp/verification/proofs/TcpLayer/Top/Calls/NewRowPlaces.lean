@@ -25,6 +25,8 @@ theorem new_row_places {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpLayerTopIn
     rw [rowPlaces_of_none read, rowPlaces_of_none (laws.rows.2.2.1 arenas.rows n i given outside)]
   · obtain ⟨was, given, cleared⟩ := (new_is laws.rows made).rows i row read
     rw [rowPlaces_of_read laws read, rowPlaces_of_read laws given]
-    simp only [placesOf, cleared.receive, cleared.send, cleared.early, cleared.scoreboard]
+    obtain ⟨_, -, receive⟩ := cleared.receive
+    obtain ⟨_, -, send⟩ := cleared.send
+    simp only [placesOf, receive, send, cleared.early, cleared.scoreboard]
 
 end TcpTop

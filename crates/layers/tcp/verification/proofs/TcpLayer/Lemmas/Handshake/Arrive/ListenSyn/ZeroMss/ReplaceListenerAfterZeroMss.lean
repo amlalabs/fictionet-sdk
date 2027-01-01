@@ -568,13 +568,13 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [shape, layout]; exact (congrArg conn.Ends.local_port endpoints).trans port)
     (by rw [shape, layout]; exact keepSettings)
     (by rw [shape, layout]; exact opened)
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear acceptedFacts.recvRing
-  · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear acceptedFacts.sendRing
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [shape, layout]; exact acceptedFacts.recvRing.sized.cleared
+  · rw [shape, layout]; exact acceptedFacts.sendRing.sized.cleared
   · rw [sameOwner, shape, layout]; exact acceptedFacts.receiveCapacity
   · rw [sameOwner, shape, layout]; exact acceptedFacts.sendCapacity
-  · rw [sameOwner, shape, layout]; exact acceptedFacts.earlyCapacity
-  · rw [sameOwner, shape, layout]; exact acceptedFacts.sackedCapacity
+  · rw [sameOwner, shape, layout]
+    exact acceptedFacts.stored.kept rfl (absurd · (LetGo.not_of_state acceptedFacts.state))
   · rw [shape, layout]; exact acceptedFacts.sackBoard
   · rw [shape, layout]
     exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) accepted.early _ _ _ rfl
@@ -630,7 +630,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, _, reset, advice, shift, window, timers, r2⟩ :
       accepted.state = .SynReceived ∧ accepted.generation = row.generation ∧
       accepted.reset = .None ∧ accepted.retrans.negative_advice_owed = false ∧
-      tcpShiftFor ((bufLaw laws).view accepted.recv_buffer.storage).length =
+      tcpShiftFor accepted.recv_buffer.size.val =
         tcpShiftFor (config.places (slotRecordId slot row)).receive_bytes.val ∧
       accepted.recv.edge.val - accepted.recv.next.val ≤ 1073741824 ∧
       AcceptedSynTimers accepted ∧ accepted.retrans.r2_syn_ms = conn.r2SynMs := by
@@ -693,7 +693,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       advice_owed_sound := fun _ => by rw [shape, layout]; exact advice
       toRowClauses := old.toRowClauses.frame [.coldMask, .coldTx, .coldRx, .state, .reset,
           .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
-          .recvEdge, .recvStorage, .recvLen, .r2Syn, .ends, .tsOffset, .receiveShift, .scaling,
+          .recvEdge, .recvSize, .recvLen, .r2Syn, .ends, .tsOffset, .receiveShift, .scaling,
           .earlyLen, .offerTimestamps, .activeTsOffer, .stamps]
         (by row_same)
         (by

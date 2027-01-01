@@ -267,7 +267,7 @@ def SynAckUrgProcRowOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg)
       (slotRecordId at_ row) after (synAckInc inc a' x m rtt cg urg)),
-    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg)
       at_ after (synAckInc inc a' x m rtt cg urg)
@@ -318,7 +318,7 @@ theorem synAck_urgProcOut
           urgent := true, urgent_remaining := after.reports.urgent_remaining, pending := true } ∧
       after.reports.urgent_remaining.val = n)
     (hadvice : after.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
-    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg)
       at_ after (synAckInc inc a' x m rtt cg urg))

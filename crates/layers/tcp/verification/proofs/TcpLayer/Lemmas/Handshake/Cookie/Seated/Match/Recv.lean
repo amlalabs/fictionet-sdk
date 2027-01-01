@@ -120,7 +120,7 @@ theorem seat_recv_buf_bytes (h : SEAT) :
   · intro hu _
     change accepted.recv_cold.urgent_signaled = true at hu
     rw [h.acc.urgentSignaled] at hu; cases hu
-  · intro k hk
+  · intro _ k hk
     change k < accepted.recv_buffer.len.val at hk
     rw [h.acc.recvLen] at hk
     exact absurd hk (Nat.not_lt_zero _)

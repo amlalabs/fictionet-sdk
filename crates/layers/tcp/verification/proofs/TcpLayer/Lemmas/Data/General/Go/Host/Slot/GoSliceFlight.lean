@@ -34,7 +34,7 @@ theorem go_slice_flight {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful
     (receiveRing : RingWf lwB c.recv_buffer)
     (earlyRuns : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (window : c.recv.next.val ≤ c.recv.edge.val) (edge : c.recv.edge.val < seq.LIMIT.val)
     (fits : seg.at.val + seg.text.val ≤ bytes.length)
     (native : arrive.Conn.arrive_open_general_with iR iM eR eM c seg bytes sack sackLen ce =

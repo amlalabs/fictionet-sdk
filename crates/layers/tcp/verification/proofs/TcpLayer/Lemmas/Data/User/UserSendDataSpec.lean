@@ -132,63 +132,62 @@ theorem receive_window_spec {B E : Type}
 theorem conn_room_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) (hwf : RingWf lw c.recv_buffer) :
+    (c : conn.Conn B E) (hwf : RingSized c.recv_buffer) :
     ∃ rm : U64, conn.Conn.room bR bM eR eM c = ok rm ∧
-      rm.val = (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+      rm.val = c.recv_buffer.size.val - c.recv_buffer.len.val := by
   rewrite [conn.Conn.room_eq]
-  obtain ⟨r, hr, hrv⟩ := ring_room_spec lw c.recv_buffer hwf
+  obtain ⟨r, hr, hrv⟩ := ring_room_spec c.recv_buffer hwf
   rw [hr, bind_ok]
   exact ⟨UScalar.cast .U64 r, rfl, by rw [cast_usize_u64, hrv]⟩
 
 theorem update_step_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) :
+    (c : conn.Conn B E) :
     ∃ step : U64, conn.Conn.update_step bR bM eR eM c = ok step ∧
-      step.val = min ((lw.view c.recv_buffer.storage).length ⌈/⌉ 2) c.incarnation.agreed.send_mss.val := by
+      step.val = min (c.recv_buffer.size.val ⌈/⌉ 2) c.incarnation.agreed.send_mss.val := by
   rewrite [conn.Conn.update_step_eq]
   obtain ⟨half, hhalf, hhalfv⟩ := ok_of_spec
-    (core.num.Usize.div_ceil.spec (Slice.len (lw.view c.recv_buffer.storage)) 2#usize (by decide))
+    (core.num.Usize.div_ceil.spec c.recv_buffer.size 2#usize (by decide))
   obtain ⟨st, hst, hstv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 half) c.incarnation.agreed.send_mss
-  simp only [TcpEffect.capacity_lawful lw, hhalf, lift, hst, bind_ok]
+  simp only [TcpEffect.capacity_eq, hhalf, lift, hst, bind_ok]
   refine ⟨st, rfl, ?_⟩
-  rw [hstv, cast_usize_u64, hhalfv, Slice.len_val]
+  rw [hstv, cast_usize_u64, hhalfv]
   rfl
 
 /-- conn.rs `window_offered`, its value (`wndOffered`). -/
 theorem window_offered_val {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E)
-    (hwf : RingWf lw c.recv_buffer)
+    (c : conn.Conn B E) (hwf : RingSized c.recv_buffer)
     (hkept : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
     (hsh : c.incarnation.agreed.receive_shift.val ≤ 14)
     (hnxt : c.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ w : U64, conn.Conn.window_offered bR bM eR eM c = ok w ∧
-      w.val = wndOf ((lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      w.val = wndOf (c.recv_buffer.size.val - c.recv_buffer.len.val)
         (c.incarnation.recv.edge.val - c.incarnation.recv.next.val) c.incarnation.recv.next.val
         c.incarnation.agreed.receive_shift.val
-        (min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val) := by
+        (min ((c.recv_buffer.size.val + 1) / 2) c.incarnation.agreed.send_mss.val) := by
   obtain ⟨kept, hk, hkv⟩ := receive_window_spec bR bM eR eM c
-  obtain ⟨room, hr, hrv⟩ := conn_room_spec eR eM lw c hwf
+  obtain ⟨room, hr, hrv⟩ := conn_room_spec eR eM c hwf
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   rewrite [conn.Conn.window_offered_eq]
   unfold wndOf
   rw [hk, bind_ok, hr, bind_ok]
   by_cases heq : room = kept
   · simp only [heq, ↓reduceIte]
-    have h1 : (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val =
+    have h1 : c.recv_buffer.size.val - c.recv_buffer.len.val =
         c.incarnation.recv.edge.val - c.incarnation.recv.next.val := by
       rw [← hrv, ← hkv, heq]
     exact ⟨kept, rfl, by rw [ite_eq_left h1, hkv]⟩
-  · have hne : (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val ≠
+  · have hne : c.recv_buffer.size.val - c.recv_buffer.len.val ≠
         c.incarnation.recv.edge.val - c.incarnation.recv.next.val := fun h =>
       heq (UScalar.eq_of_val_eq (by rw [hrv, hkv]; exact h))
     simp only [heq, ↓reduceIte]
     rw [ite_eq_right hne]
-    obtain ⟨step, hs, hsv⟩ := update_step_spec eR eM lw c
+    obtain ⟨step, hs, hsv⟩ := update_step_spec eR eM c
     rw [Nat.ceilDiv_eq_add_pred_div] at hsv
-    have hstep : step.val = min (((lw.view c.recv_buffer.storage).length + 1) / 2)
+    have hstep : step.val = min ((c.recv_buffer.size.val + 1) / 2)
         c.incarnation.agreed.send_mss.val := by
       rw [hsv]; congr 1
     have hs64 : step.val ≤ Usize.max / 4 + 1 := by
@@ -204,8 +203,8 @@ theorem window_offered_val {B E : Type}
     split
     · rename_i hge
       have hge' : c.incarnation.recv.edge.val - c.incarnation.recv.next.val +
-          min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val ≤
-          (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+          min ((c.recv_buffer.size.val + 1) / 2) c.incarnation.agreed.send_mss.val ≤
+          c.recv_buffer.size.val - c.recv_buffer.len.val := by
         have h := (TcpLayerTopTimersTickRow.uscalar_ge_iff room sum).mp hge
         omega
       rw [ite_eq_left hge']
@@ -257,7 +256,7 @@ theorem window_offered_val {B E : Type}
         · rename_i hlt
           have hlt' : (core.num.U64.saturating_add c.incarnation.recv.next bounded).val < limit.val := hlt
           have hcond : c.incarnation.recv.next.val +
-              min ((lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+              min (c.recv_buffer.size.val - c.recv_buffer.len.val)
                 (65535 * 2 ^ c.incarnation.agreed.receive_shift.val) < 4611686018427387904 - 1 := by
             rw [hsat] at hlt'
             rw [← hrv, ← hceil_eq, ← hboundedv]
@@ -267,7 +266,7 @@ theorem window_offered_val {B E : Type}
         · rename_i hlt
           have hlt' : ¬ (core.num.U64.saturating_add c.incarnation.recv.next bounded).val < limit.val := hlt
           have hcond : ¬ c.incarnation.recv.next.val +
-              min ((lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+              min (c.recv_buffer.size.val - c.recv_buffer.len.val)
                 (65535 * 2 ^ c.incarnation.agreed.receive_shift.val) < 4611686018427387904 - 1 := by
             rw [hsat] at hlt'
             rw [← hrv, ← hceil_eq, ← hboundedv]
@@ -289,8 +288,8 @@ theorem window_offered_val {B E : Type}
         exact ⟨room, rfl, hrv⟩
     · rename_i hge
       have hge' : ¬ c.incarnation.recv.edge.val - c.incarnation.recv.next.val +
-          min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val ≤
-          (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+          min ((c.recv_buffer.size.val + 1) / 2) c.incarnation.agreed.send_mss.val ≤
+          c.recv_buffer.size.val - c.recv_buffer.len.val := by
         have h : ¬ sum.val ≤ room.val := fun h =>
           hge ((TcpLayerTopTimersTickRow.uscalar_ge_iff room sum).mpr h)
         omega
@@ -384,17 +383,16 @@ cycle reaches `LIMIT`. -/
 theorem user_send_past_limit_spec {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) :
+    (c : conn.Conn B E) :
     ∃ b, user.Conn.send_past_limit bR bM eR eM c = ok b ∧
-      (b = false ↔ c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 +
+      (b = false ↔ c.incarnation.send.una.val + c.send_buffer.size.val + 4 +
         seq.CYCLE.val < seq.LIMIT.val) := by
-  have hcap : ring.Ring.capacity bR bM c.send_buffer = ok (Slice.len (lw.view c.send_buffer.storage)) := by
-    exact TcpEffect.capacity_lawful lw c.send_buffer
+  have hcap : ring.Ring.capacity bR bM c.send_buffer = ok c.send_buffer.size := by
+    exact TcpEffect.capacity_eq
   rw [TcpEffect.send_past_limit_eq bR bM eR eM hcap]
   refine ⟨_, rfl, ?_⟩
   unfold TcpEffect.pastLimit
-  have hc := cast_usize_u64 (Slice.len (lw.view c.send_buffer.storage))
-  rw [Slice.len_val] at hc
+  have hc := cast_usize_u64 c.send_buffer.size
   have hmax : UScalar.max .U64 = 18446744073709551615 := by
     rw [UScalar.max_def]; simp [UScalarTy.numBits]
   have hl : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
@@ -412,14 +410,11 @@ the start stay. -/
 theorem ring_commit_spec {B : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (count : Usize) (hwf : RingWf lw r)
-    (hle : count.val ≤ (lw.view r.storage).length - r.len.val) :
+    (hle : count.val ≤ r.size.val - r.len.val) :
     ∃ r', ring.Ring.commit bR bM r count = ok r' ∧
       r' = { r with len := r'.len } ∧ r'.len.val = r.len.val + count.val ∧ RingWf lw r' := by
-  obtain ⟨hcap, hlen, hpos, hzero⟩ := hwf
-  obtain ⟨rm, hrm, hrmv, -⟩ := ok_of_spec
-    (UScalar.sub_spec (x := Slice.len (lw.view r.storage)) (y := r.len)
-      (by rw [Slice.len_val]; exact hlen))
-  rw [Slice.len_val] at hrmv
+  obtain ⟨⟨hcap, hlen, hpos, hzero⟩, stored⟩ := hwf
+  obtain ⟨rm, hrm, hrmv, -⟩ := ok_of_spec (UScalar.sub_spec (x := r.size) (y := r.len) hlen)
   have hcnt : (if count < rm then ok count else ok rm : Result Usize) = ok count := by
     by_cases h : count < rm
     · simp [h]
@@ -429,14 +424,14 @@ theorem ring_commit_spec {B : Type}
   obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec
     (UScalar.add_spec (x := r.len) (y := count) (by rw [usize_max_eq]; omega))
   refine ⟨{ r with len := i1 },
-    (by rw [TcpEffect.commit_eq, lw.as_ref, bind_ok, hrm, bind_ok, TcpEffect.upTo_of hcnt, hi1, bind_ok]),
-    rfl, by omega, hcap,
-    by show i1.val ≤ (lw.view r.storage).length; omega,
+    (by rw [TcpEffect.commit_eq, hrm, bind_ok, TcpEffect.upTo_of hcnt, hi1, bind_ok]),
+    rfl, by omega, ⟨hcap,
+    by show i1.val ≤ r.size.val; omega,
     fun h => hpos h, fun h => ⟨(hzero h).1, by
-      have h' : (lw.view r.storage).length = 0 := h
+      have h' : r.size.val = 0 := h
       have := (hzero h').2
       show i1.val = 0
-      omega⟩⟩
+      omega⟩⟩, stored⟩
 
 /-- SEND in place (`Conn::send_written_urgent`): refused as `send_refusal`, `send_past_limit`
 or a room smaller than `count` says, with the row unchanged; taken, it holds `count` more
@@ -449,7 +444,7 @@ theorem user_send_written_spec {B E : Type}
     (hwf : RingWf lw c.send_buffer) :
     ∃ res c', user.Conn.send_written_urgent bR bM eR eM c count urgent = ok (res, c') ∧
       RingWf lw c'.send_buffer ∧
-      (lw.view c'.send_buffer.storage).length = (lw.view c.send_buffer.storage).length ∧
+      c'.send_buffer.size.val = c.send_buffer.size.val ∧
       (c'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) =
         (c.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       (c'.incarnation.cold_mask.val &&& conn.COLD_LIMITED.val) =
@@ -459,13 +454,13 @@ theorem user_send_written_spec {B E : Type}
         ((user.Conn.send_refusal c = ok (some e)) ∨
          (user.Conn.send_refusal c = ok none ∧
           e = .InsufficientResources ∧
-          (seq.LIMIT.val ≤ c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 +
+          (seq.LIMIT.val ≤ c.incarnation.send.una.val + c.send_buffer.size.val + 4 +
               seq.CYCLE.val ∨
-            (lw.view c.send_buffer.storage).length - c.send_buffer.len.val < count.val)))) ∧
+            c.send_buffer.size.val - c.send_buffer.len.val < count.val)))) ∧
       (res = .Ok () →
         user.Conn.send_refusal c = ok none ∧
-        count.val ≤ (lw.view c.send_buffer.storage).length - c.send_buffer.len.val ∧
-        c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 + seq.CYCLE.val <
+        count.val ≤ c.send_buffer.size.val - c.send_buffer.len.val ∧
+        c.incarnation.send.una.val + c.send_buffer.size.val + 4 + seq.CYCLE.val <
           seq.LIMIT.val ∧
         c' = { TcpEffect.plainRow c count c'.send_buffer with
           owes := c'.owes
@@ -493,29 +488,29 @@ theorem user_send_written_spec {B E : Type}
       fun e' he' => ⟨rfl, Or.inl (by cases he'; exact ho)⟩,
       fun hok => by cases hok⟩
   | none =>
-    obtain ⟨pl, hpl, hplv⟩ := user_send_past_limit_spec eR eM lw c
+    obtain ⟨pl, hpl, hplv⟩ := user_send_past_limit_spec (bR := bR) (bM := bM) eR eM c
     rcases Bool.eq_false_or_eq_true pl with rfl | rfl
-    · have hpast : seq.LIMIT.val ≤ c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 +
+    · have hpast : seq.LIMIT.val ≤ c.incarnation.send.una.val + c.send_buffer.size.val + 4 +
           seq.CYCLE.val := by
         have := hplv; simp only [Bool.true_eq_false, false_iff, not_lt] at this; exact this
       exact ⟨.Err .InsufficientResources, c, (hrun _).mpr (.pastLimit ho hpl), hwf, rfl, rfl, rfl,
         fun e' he' => ⟨rfl, Or.inr ⟨ho, by cases he'; rfl, Or.inl hpast⟩⟩,
         fun hok => by cases hok⟩
-    have hlim : c.incarnation.send.una.val + (lw.view c.send_buffer.storage).length + 4 + seq.CYCLE.val <
+    have hlim : c.incarnation.send.una.val + c.send_buffer.size.val + 4 + seq.CYCLE.val <
         seq.LIMIT.val := hplv.mp rfl
-    obtain ⟨rm, hrm, hrmv⟩ := ring_room_spec lw c.send_buffer hwf
+    obtain ⟨rm, hrm, hrmv⟩ := ring_room_spec c.send_buffer hwf.sized
     by_cases hgt : count > rm
-    · have hgtv : (lw.view c.send_buffer.storage).length - c.send_buffer.len.val < count.val := by
+    · have hgtv : c.send_buffer.size.val - c.send_buffer.len.val < count.val := by
         have : rm.val < count.val := hgt
         rw [hrmv] at this; exact this
       exact ⟨.Err .InsufficientResources, c, (hrun _).mpr (.noRoom ho hpl hrm hgt), hwf, rfl, rfl, rfl,
         fun e' he' => ⟨rfl, Or.inr ⟨ho, by cases he'; rfl, Or.inr hgtv⟩⟩,
         fun hok => by cases hok⟩
-    have hle : count.val ≤ (lw.view c.send_buffer.storage).length - c.send_buffer.len.val := by
+    have hle : count.val ≤ c.send_buffer.size.val - c.send_buffer.len.val := by
       have : ¬ rm.val < count.val := hgt
       rw [hrmv] at this; omega
     obtain ⟨r', hcm, hr'eq, hlen', hwf'⟩ := ring_commit_spec lw c.send_buffer count hwf hle
-    have hcap' : (lw.view r'.storage).length = (lw.view c.send_buffer.storage).length := by
+    have hcap' : r'.size.val = c.send_buffer.size.val := by
       rw [hr'eq]
     have hcount_owes : 0 < count.val → TcpEffect.sendOwes c count = true := by
       intro hpos

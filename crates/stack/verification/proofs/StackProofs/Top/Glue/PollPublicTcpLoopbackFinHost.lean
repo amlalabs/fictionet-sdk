@@ -37,7 +37,7 @@ structure LoopbackFinReady (row : LoopbackTcpRow) : Prop where
   receiveShift : row.incarnation.agreed.receive_shift = 0#u8
   recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186
   recvEmpty : row.recv_buffer.len = 0#usize
-  recvCapacity : row.recv_buffer.storage.val.length = 8192
+  recvCapacity : LoopbackRing row.recv_buffer
   sendMss : row.incarnation.agreed.send_mss = 1460#u64
   stamps : row.incarnation.agreed.stamps = .Off
   network : row.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address
@@ -65,7 +65,7 @@ structure LoopbackFinOperativeReady (row : LoopbackTcpRow) : Prop where
   receiveShift : row.incarnation.agreed.receive_shift = 0#u8
   recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186
   recvEmpty : row.recv_buffer.len = 0#usize
-  recvCapacity : row.recv_buffer.storage.val.length = 8192
+  recvCapacity : LoopbackRing row.recv_buffer
   sendMss : row.incarnation.agreed.send_mss = 1460#u64
   stamps : row.incarnation.agreed.stamps = .Off
   network : row.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address

@@ -30,10 +30,12 @@ theorem TcpTablePolled.name_kept {table : p.TcpTable} {set : p.Sockets} {reads :
   have frame : TcpRowsFrame p.tcp (Machines.callTime reads) fun now : p.TcpTable => (∃ n, (Rows).count now.host.rows = ok n) ∧
       TcpTop.NameKept p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host now.host nm :=
     { phase := fun held _ _ ⟨counted, kept⟩ => ⟨held.count ▸ counted, kept.trans (.of_holders held.holders)⟩
-      settled := fun ⟨_, ⟨_, _, _, _, settle⟩, _⟩ ⟨counted, kept⟩ =>
+      settled := fun ⟨_, settled, _⟩ kept => settled.keep
+        (I := fun now => (∃ n, (Rows).count now.rows = ok n) ∧
+          TcpTop.NameKept p.tcp.fictionet_layer_tcpmemoryMemoryInst table.host now nm) p.storage.tcpMemory (fun ⟨counted, kept⟩ _ settle =>
         ⟨(TcpTop.settle_others p.storage.tcpLayer settle).count ▸ counted,
-          kept.trans (.of_settle p.storage.tcpLayer numbered counted settle)⟩ }
-  exact (frame.polled p.storage.tcpLayer p.storage.tcpEntries p.storage.tcpMemory moved ⟨counted, .refl _⟩).2
+          kept.trans (.of_settle p.storage.tcpLayer numbered counted settle)⟩) kept }
+  exact (frame.polled p.storage.tcpLayer p.storage.tcpEntries moved ⟨counted, .refl _⟩).2
 
 theorem PublicReached.name_kept (reached : PublicReached p before m) (call : PublicCall p before after)
     (named : tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project m.tcpLog))) :

@@ -144,8 +144,8 @@ theorem arrive_reset_step_with
     (hreports : row'.reports = { row.reports with close := crep, pending := true })
     (hrx_edge : row'.recv.edge = row.recv.edge)
     (hrx_next : row'.recv.next = row.recv.next)
-    (hrx_wf : RingWf (bufLaw laws) row'.recv_buffer)
-    (htx_wf : RingWf (bufLaw laws) row'.send_buffer)
+    (hrx_wf : RingSized row'.recv_buffer)
+    (htx_wf : RingSized row'.send_buffer)
     (hrx_st : row'.recv_buffer.storage = row.recv_buffer.storage)
     (htx_st : row'.send_buffer.storage = row.send_buffer.storage)
     (hearly_rows : row'.early.rows = row.early.rows)
@@ -166,7 +166,10 @@ theorem arrive_reset_step_with
     (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption)
     (hmax_kept : row'.send.max = row.send.max := by first | rfl | assumption)
     (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption)
-    (hfirst : row'.retrans.first_handoff = .None := by first | rfl | assumption) :
+    (hfirst : row'.retrans.first_handoff = .None := by first | rfl | assumption)
+    (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption)
+    (hrx_size : row'.recv_buffer.size = row.recv_buffer.size := by first | rfl | assumption)
+    (htx_size : row'.send_buffer.size = row.send_buffer.size := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -674,6 +677,7 @@ theorem arrive_reset_step_with
       exact hRows.listen_start_clean nm0 oldNamed inc0 member listens
   have H : SlotStep deviceMtu mem laws s s' cs cs2 l [ev1, ev2] t at_ row row' init inc inc2 :=
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,
+      places := by simp only [TcpLayerTopStart.placesOf, hrx_st, htx_st, hearly_rows, hsacked_rows],
       generation_eq := hgen, host_generation := hs'_gen, cs_nm := hcs_nm,
       cs'_nm := by rw [hcs2_eq, ite_eq_left rfl],
       cs'_other := fun n different => by rw [hcs2_eq, ite_eq_right different],
@@ -704,7 +708,7 @@ theorem arrive_reset_step_with
           est_recv_fin := fun impossible => by rw [hstate] at impossible; cases impossible
           closed_fin_none := fun _ => hfin_none
           iss_lt := by rw [hiss_kept]; exact hRows.iss_lt at_ row hslot
-          rx_shift_eq := by rw [hrec_id', hrx_st]; exact hRows.rx_shift_eq at_ row hslot
+          rx_shift_eq := by rw [hrec_id', hrx_size]; exact hRows.rx_shift_eq at_ row hslot
           retrans_limits_wf := by rw [hretrans_lim]; exact hRows.retrans_limits_wf at_ row hslot
           next_rtt_default := by rw [hnext_rtt]; exact hRows.next_rtt_default at_ row hslot
           syn_una_iss_sync := fun live => (noTuple live).elim
@@ -733,8 +737,8 @@ theorem arrive_reset_step_with
       rw [hrec_id']
       exact (hRows.slot_wf at_ row hslot).ended hrx_wf htx_wf htx_empty (hruns_empty row'.sacked hsacked_len)
         (hruns_empty row'.early hearly_len) (by rw [howes, hreset, hlive_rst]) hdef0 hstate htimers hrx_st htx_st
-        hearly_rows hsacked_rows hack_delay hsettings hchal hka_ms hut_ms hidle hflight hiss_kept hmax_kept
-        hinitial_kept hfirst
+        hrx_size htx_size hearly_rows hsacked_rows hack_delay hsettings hchal hka_ms hut_ms hidle hflight hiss_kept
+        hmax_kept hinitial_kept hfirst horphaned.trans
     · intro _
       have named : slotRecordId at_ row' ∈ names (toHostLog (l ++ [ev1, ev2])) := by
         rw [hrec_id']

@@ -133,10 +133,10 @@ theorem live_dataUser_step_invs
     (hr_room : row'.send_buffer.len = row.send_buffer.len ∨ (HasFourTuple row.state ∧ row.send.fin = .None))
     (hr_zwp : 0 < row'.send_buffer.len.val → 0 < row.send_buffer.len.val ∨ row'.owes = true)
     (hr_cold : ColdMaskSound row')
-    (hr_rxsh : tcpShiftFor ((bufLaw laws).view row'.recv_buffer.storage).length =
+    (hr_rxsh : tcpShiftFor row'.recv_buffer.size.val =
       tcpShiftFor (config.places (slotRecordId nm.row row)).receive_bytes.val)
-    (hr_rbuf_cap : ((bufLaw laws).view row'.recv_buffer.storage).length =
-      ((bufLaw laws).view row.recv_buffer.storage).length)
+    (hr_rbuf_cap : row'.recv_buffer.size.val =
+      row.recv_buffer.size.val)
     (hr_presync :
       (row'.state = .Closed →
         row'.recv.edge.val - row'.recv.next.val ≤ 1073741824) ∧
@@ -165,6 +165,7 @@ theorem live_dataUser_step_invs
     (hr_slot_wf' :
       RowSlotWfWith laws (config.places (slotRecordId nm.row row)) (row'.generation.val > 0) row')
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
+    (hr_places : TcpLayerTopStart.placesOf laws row' = TcpLayerTopStart.placesOf laws row := by first | rfl | assumption)
     (hr_next_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption)
@@ -572,7 +573,7 @@ theorem live_dataUser_step_invs
       (firsts := hrows.first_values.sends (inc' := last') (added := []) (fun n => (hnames_eq n).mp) hcs_nm
         (by simp [cs', last']) (fun n ne _ => by simp [cs', ne]) rfl
         (by rw [hproto_last', List.append_nil])) (fun _ hnm => (hnames_eq _).mp hnm)
-      ⟨?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, hrows.ungiven_places.of_slot hslot (.inl hr_gen)
+      ⟨?_, ?_, hreop_clean', hlisten_clean', ?_, ?_, ?_, hrows.ungiven_places.of_slot hslot hr_places
         (fun i r0 hs' => (hslot_rel i r0 hs').imp_left (.imp_left .symm)), ?_, ?_⟩
     · obtain ⟨n, hc, hle⟩ := hrows.count_ok; exact ⟨n, by rw [hcnt]; exact hc, hle⟩
     · intro i r0 hs'
@@ -580,7 +581,7 @@ theorem live_dataUser_step_invs
       · rw [place]
         refine (hrows.rows nm.row row hslot).frame
           [.coldMask, .coldTx, .coldRx, .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge,
-            .recvStorage, .recvLen, .earlyLen] ?_ ?_
+            .recvSize, .recvLen, .earlyLen] ?_ ?_
         · row_same <;> simp only [hr_state, hr_reset, hr_reports, hr_fin, hr_retrans, hr_next_rtt,
             hr_una, hr_iss, hr_agreed, hr_ends, hr_ts_offset, hr_active, hr_settings]
         · row_rest

@@ -759,7 +759,11 @@ theorem rowMatchesInc_after_emit_part2
     dsimp only [Fld.holds, TcpLayerTopFrame.appendOwn_agreed, conn.Conn.recv, conn.Conn.recv_cold]
     rw [hproto', hrs_eq, hrcvd, hacc, hpo, hcore.recv_buffer_eq, hcore.recv_next_eq, hcore.recv_fin_eq, hcore.recv_irs_eq,
       hcore.recv_cold_eq]
-    exact hrm0.recv_buf_bytes hft (fun h => hnss' (hss_iff.mpr h))
+    obtain ⟨count, next, consumed, octets⟩ := hrm0.recv_buf_bytes hft (fun h => hnss' (hss_iff.mpr h))
+    refine ⟨count, next, consumed, fun held => octets fun ⟨gone, waits⟩ => held ⟨hcore.orphaned_eq.trans gone, ?_⟩⟩
+    rcases hcore.state_step with same | ⟨was, -⟩ | ⟨was, -⟩ | ⟨was, -⟩
+    · exact waits.imp same.trans same.trans
+    all_goals exact absurd ⟨gone, waits⟩ (LetGo.not_of_state was)
   ·
     intro _ hnss' hrf'
     have hrc : rcvUpOffset inc.agreed (inc.proto ++ [.sent tx]) = rcvUpOffset inc.agreed inc.proto := by

@@ -237,7 +237,7 @@ private theorem written_taken (stands : StandsWith codeOffsets s n before m g r)
   obtain ⟨held, loan, rfl, octets, lent⟩ := stands.lent handle fun none_ =>
     positive (UScalar.eq_of_val_eq (Nat.le_zero.mp (by simpa [none_] using fits)))
   obtain ⟨_, _, _, _, ran', -, -, -, taken, -⟩ := lent.commit p.storage.tcpLayer p.storage.tcpEntries
-    (fun _ _ place => (open_resolution_rows_ringWf stands.reached.tcp.1 place).1) count
+    (fun _ _ place owned => (TcpTop.row_wf_of_rel stands.reached.tcp.1 place owned).1) count
   obtain ⟨rfl, -⟩ := Library.ok_pair_inj (ran.symm.trans ran')
   exact ⟨taken.mpr (fits.trans_eq (congrArg List.length octets).symm), held, loan, rfl, octets, lent⟩
 

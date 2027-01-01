@@ -27,13 +27,13 @@ namespace TcpLayerCookieInv
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : RowPlaces} {key : Std.Array U8 32#usize} {s' : Tcp M Bf Rn Rw Ow}
+  {config sizes : RowPlaces} {key : Std.Array U8 32#usize} {s' : Tcp M Bf Rn Rw Ow}
   {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)} {at_ : Usize} {row' : conn.Conn Bf Rn}
   {inc' : Inc Msg}
 
 /-- The `NotBeforeInv` clauses of the slot, from its `ProcRowOk` and its persist timer. -/
 theorem changedNotBefore_of_procRowOk
-    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ row' inc') (wake : PersistWake s'.clock row') :
+    (hok : ProcRowOk mem laws config sizes key cookieKey deviceMtu s' l' at_ row' inc') (wake : PersistWake s'.clock row') :
     ChangedNotBefore deviceMtu mem laws s' cs' l' at_ row' inc' where
   rto_floor := fun _ => hok.rto_floor
   persist_floor := fun _ => hok.persist_floor
@@ -49,7 +49,7 @@ theorem changedNotBefore_of_procRowOk
 /-- The `DueInv` clauses of the slot, from its `ProcRowOk`: no expiry waits for its answer, and no octet has been
 counted for Timestamps yet. -/
 theorem changedDue_of_procRowOk
-    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ row' inc')
+    (hok : ProcRowOk mem laws config sizes key cookieKey deviceMtu s' l' at_ row' inc')
     (answered : RetransmittedOnExpiry inc'.agreed (entries inc'.log)) (stamps : row'.send_cold.ts_bytes_at = 0#u64)
     (waits : WindowWaits row' inc'.agreed (entries inc'.log)) :
     ChangedDue deviceMtu mem laws s' cs' l' at_ row' inc' where

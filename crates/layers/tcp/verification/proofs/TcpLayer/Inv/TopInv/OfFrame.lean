@@ -17,6 +17,7 @@ import TcpLayer.Effect.Alive.OweKeepAlive
 import TcpLayer.Inv.TopInv.ListenerDiffserv
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Ring.Read
 import TcpLayer.Lemmas.Timers.Waits
 
 open Aeneas Aeneas.Std Result
@@ -95,15 +96,35 @@ def SlotSome (mem : memory.Memory M Bf Rn Rw Ow)
 def slotRecordId {Bf Rn : Type} (i : Usize) (row : conn.Conn Bf Rn) : Nat :=
   tcpNameId { row := i, generation := row.generation }
 
-/-- Ring buffer well-formedness (`Ring<B>` on lawful slice storage, bounded by `MAX_HALF`). -/
-def RingWf {B : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) : Prop :=
-  let cap := (lw.view r.storage).length
+/-- The numbers of a ring agree: it holds no more than its size, which is at most `MAX_HALF`, and starts inside it. -/
+def RingSized {B : Type} (r : ring.Ring B) : Prop :=
+  let cap := r.size.val
   cap ≤ Usize.max / 2 ∧
   r.len.val ≤ cap ∧
   (cap > 0 → r.start.val < cap) ∧
   (cap = 0 → r.start.val = 0 ∧ r.len.val = 0)
+
+/-- An emptied ring. -/
+theorem RingSized.cleared {B : Type} {r : ring.Ring B} (sized : RingSized r) :
+    RingSized { r with start := 0#usize, len := 0#usize } :=
+  ⟨sized.1, Nat.zero_le _, id, fun _ => ⟨rfl, rfl⟩⟩
+
+/-- The numbers of a ring agree, and its storage is as long as its size says. -/
+structure RingWf {B : Type}
+    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) : Prop where
+  sized : RingSized r
+  stored : (lw.view r.storage).length = r.size.val
+
+theorem RingWf.size_eq {B : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {lw : PoolProofs.Lawful bR bM} {r : ring.Ring B} (wf : RingWf lw r) : r.size = Slice.len (lw.view r.storage) :=
+  UScalar.eq_of_val_eq (by rw [Slice.len_val, wf.stored])
+
+theorem RingWf.read {B : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+    {lw : PoolProofs.Lawful bR bM} {r : ring.Ring B} (wf : RingWf lw r) : TcpEffect.RingRead bR r := by
+  intro octets read
+  cases Library.ok_inj ((lw.as_ref _).symm.trans read)
+  exact wf.stored
 
 /-- Logical octet at offset `k` (`0 ≤ k < r.len.val`) of ring buffer `r`. -/
 noncomputable def ringByteAt {B : Type}
@@ -138,20 +159,20 @@ theorem room_span_mono {m u u' r : Nat} (hu : u ≤ u') (h : m - u + r ≤ 10737
     m - u' + r ≤ 1073741826 := by
   omega
 
-/-- A released row retains the FIN-WAIT-2 setting read at its release entry. -/
+/-- A released row retains the FIN-WAIT-2 setting read at its release entry, which comes after a protocol event. -/
 def OrphanReleaseRecorded {Message B E : Type} (row : conn.Conn B E)
     (tr : List (Entry Message)) : Prop :=
   ∃ j t, tr[j]? = some (.user t .release) ∧
-    (settingsNow tcpEndpointConfig (tr.take j)).finTimeoutMs = row.settings.fin_timeout_ms.val
+    (settingsNow tcpEndpointConfig (tr.take j)).finTimeoutMs = row.settings.fin_timeout_ms.val ∧ proj (tr.take j) ≠ []
 
 theorem OrphanReleaseRecorded.append {Message B E : Type} {row next : conn.Conn B E}
     {tr es : List (Entry Message)} (release : OrphanReleaseRecorded row tr)
     (setting : next.settings.fin_timeout_ms = row.settings.fin_timeout_ms) :
     OrphanReleaseRecorded next (tr ++ es) := by
-  obtain ⟨j, t, entry, read⟩ := release
+  obtain ⟨j, t, entry, read, begun⟩ := release
   have inLog := (List.getElem?_eq_some_iff.1 entry).1
   exact ⟨j, t, by rwa [List.getElem?_append_left inLog],
-    by rw [List.take_append_of_le_length (Nat.le_of_lt inLog), setting]; exact read⟩
+    by rw [List.take_append_of_le_length (Nat.le_of_lt inLog), setting]; exact ⟨read, begun⟩⟩
 
 theorem OrphanReleaseRecorded.before_received {Message B E : Type}
     {row next : conn.Conn B E} {tr es : List (Entry Message)} {x : Rx} {m : RecvMore}
@@ -159,7 +180,7 @@ theorem OrphanReleaseRecorded.before_received {Message B E : Type}
     (reactions : ∀ e ∈ es, e.isReaction = true)
     (setting : next.settings.fin_timeout_ms = row.settings.fin_timeout_ms) :
     OrphanReleaseRecorded row tr := by
-  obtain ⟨j, t, entry, read⟩ := release
+  obtain ⟨j, t, entry, read, begun⟩ := release
   have before : j < tr.length := by
     by_contra outside
     rw [List.getElem?_append_right (Nat.le_of_not_gt outside)] at entry
@@ -167,17 +188,17 @@ theorem OrphanReleaseRecorded.before_received {Message B E : Type}
     · cases impossible
     · cases reactions _ reaction
   rw [List.getElem?_append_left before] at entry
-  rw [List.take_append_of_le_length (Nat.le_of_lt before), setting] at read
-  exact ⟨j, t, entry, read⟩
+  rw [List.take_append_of_le_length (Nat.le_of_lt before)] at read begun
+  exact ⟨j, t, entry, read.trans (congrArg UScalar.val setting), begun⟩
 
 theorem OrphanReleaseRecorded.snoc_release {Message B E : Type} {row : conn.Conn B E}
     {tr : List (Entry Message)} {t : Nat}
-    (setting : row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig tr).finTimeoutMs) :
-    OrphanReleaseRecorded row (tr ++ [.user t .release]) := by
+    (setting : row.settings.fin_timeout_ms.val = (settingsNow tcpEndpointConfig tr).finTimeoutMs)
+    (begun : proj tr ≠ []) : OrphanReleaseRecorded row (tr ++ [.user t .release]) := by
   refine ⟨tr.length, t, ?_, ?_⟩
   · simp [List.getElem?_append_right (Nat.le_refl tr.length)]
   · rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-    exact setting.symm
+    exact ⟨setting.symm, begun⟩
 
 /-- The row and its incarnation agree on the exact programmed deadline,
 including whether the deadline lands on the final clock. -/

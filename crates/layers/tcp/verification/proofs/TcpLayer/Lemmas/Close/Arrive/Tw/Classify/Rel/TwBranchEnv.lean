@@ -53,11 +53,6 @@ theorem recv_buf_byte {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert
     ringByteAt lw c'.recv_buffer k = ringByteAt lw row.recv_buffer k := by
   rw [h.recv_buffer]
 
-theorem recv_buf_wf {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel deviceMtu row c' now1 inc x)
-    (wf : RingWf lw row.recv_buffer) : RingWf lw c'.recv_buffer := by
-  rw [h.recv_buffer]; exact wf
-
 /-- A row without ECN keeps its ECN-Echo flag: the CWR clear and the CE set are both gated
 on `agreed.ecn = On`. -/
 theorem ece_off (h : TwStayRel deviceMtu row c' now1 inc x) (off : row.agreed.ecn = conn.Ecn.Off) :

@@ -473,7 +473,7 @@ theorem loopback_echo_client_predict_ack_with_reply_fields
       cwnd := Nat.le_trans (Nat.le_trans (by decide) before.cwndFloor) grown
       sendStart := TcpEffect.advance_una_inner_hot_drained_start bRef bMut eRef eMut (row := c) advInner cf.coldHot
         noFast advLenZero
-      sendCapacity := advCapacity.trans before.sendCapacity
+      sendCapacity := before.sendCapacity.of_size advRing advCapacity
       ackDelay := by rw [advSettings]; exact cf.ackDelayZero
       timerHold := by rw [advEcn]; exact cf.timerHold
       rttConfig := advConfig.trans before.rttConfig

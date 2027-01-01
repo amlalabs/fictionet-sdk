@@ -218,7 +218,7 @@ theorem offer_tail_single_pass_plus_syn_unsent
   obtain ⟨ob, hob⟩ := TcpLayerTopTimersOfferRow.build_total
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) (runsLaw laws) seated synPlan hRing hEarly hShift hWnd
+    (runsLaw laws) seated synPlan hRing hEarly hShift hWnd
     hNxt
   have hNotLt : ¬ (synPlan.seq < seated.incarnation.send.max) := by
     rw [hSeatEq]; exact Nat.lt_irrefl _

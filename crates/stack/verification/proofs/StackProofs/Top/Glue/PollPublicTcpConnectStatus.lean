@@ -44,7 +44,7 @@ theorem tcp_connect_status {before after : p.TcpTable} {i i' : p.Iface} {m : Pub
       tag := tag
       opened := by rw [opened, same.generation, generation]
       rowAt := now
-      owned := same.orphaned.trans owned } (left.rings now).1
+      owned := same.orphaned.trans owned } (left.rings now (same.orphaned.trans owned)).1
   have state : last.incarnation.state = .SynSent := same.state.trans sent
   obtain ⟨here, far, made, own, peer⟩ := fields.ends (by rw [state]; nofun) (by rw [state]; nofun)
   rw [same.ends, ends] at made own peer

@@ -114,7 +114,7 @@ open TcpLayerTopTimersTickCloseRel (closeEntries closeEntries_close proj_closeEn
   tick_close_rel_of_cs)
 open TcpLayerTopTimersTickCloseSlot (slotInv_closed)
 open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldRx_close_row
-  ringWf_cleared runsInv_cleared)
+  runsInv_cleared)
 open TcpLayerTopTimersTickCloseR2Row (idle_kept_shape coldMaskSound_r2_cleared
   coldMaskSound_clearLimitedTransmit tick_tail_closed)
 open TcpLayerTopTimersCloseRfc (TimerCloseKind TimerCloseCond timerCloseEntries
@@ -502,6 +502,8 @@ theorem deferred_return_listen_branch
   have endProto : endedRecord.proto = inc.proto ++ [.closed t .toListenTimeout] :=
     TcpLayerTopTimersTickReturnEnded.proto_endIncListen inc t fresh (passiveReturnAbandon row)
   have framed := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_records
+    (hplaces := (rfl : _ = TcpLayerTopStart.placesOf laws ready).trans
+      (by simp only [TcpLayerTopStart.placesOf, rr.recv_buffer, rr.send_buffer, rr.early, rr.sacked]))
     (cs' := records) (ie := endedRecord) (cn := listenAfter inc)
     (unanswered := (TcpLayerTopTimersTickCloseLog.closeEvs_resets fun e member =>
       TcpLayerTopTimersTickCloseLog.closeEntry_unanswered (hE e member)).unanswered)

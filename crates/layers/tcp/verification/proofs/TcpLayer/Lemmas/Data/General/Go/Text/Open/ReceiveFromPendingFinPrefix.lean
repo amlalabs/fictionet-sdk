@@ -194,7 +194,7 @@ theorem receive_from_completed_retained_fin {B E : Type}
       w.1 = UInt32.ofNat c.recv.next.val ∧ w.2 ≤ c.recv.edge.val - c.recv.next.val)
     (hbuf : RecvBufAt lwB c a p dl) (hearly : RecvEarlyAt lwB lwE c a p)
     (runs : RunsInv lwE c.early c.recv.next.val
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (outputQueue : x.d.queued = boardSeqs (boardOf (lwE.view c6.early.rows) c6.early.len))
     (finished : c6.recv.fin = true) (finalNext : c6.recv.next.val = c.recv_cold.early_fin.val + 1)
     (take : TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes textPosition)
@@ -367,12 +367,12 @@ theorem receive_from_pending_fin_prefix {B E : Type}
     (liftable : 4294967296 ≤ c.recv.next.val)
     (span : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (room : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (queueHistory : ∀ before r after, p = before ++ .received r :: after → ReceiveQueueOk a before r)
     (pos : textPosition.val = lifted c.recv.next.val sg.seq.val)
     (sync : RcvSyncAt lwE c a p) (buffer : RecvBufAt lwB c a p dl) (early : RecvEarlyAt lwB lwE c a p)
     (runs : RunsInv lwE c.early c.recv.next.val
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (backing : ∃ run ∈ boardOf (lwE.view c.early.rows) c.early.len,
       run.2 = c.recv_cold.early_fin.val)
     (outputQueue : x.d.queued = boardSeqs (boardOf (lwE.view final.early.rows) final.early.len) ++
@@ -581,13 +581,13 @@ structure PendingFinReceiveGeometry {B E : Type}
   edge : final.recv.edge = c.recv.edge
   irs : final.recv.irs = c.recv.irs
   ring : RingWf lwB final.recv_buffer
-  receive_capacity : (lwB.view final.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length
+  receive_capacity : final.recv_buffer.size.val = c.recv_buffer.size.val
   early_capacity : (lwE.view final.early.rows).length = (lwE.view c.early.rows).length
   room : final.recv.edge.val - final.recv.next.val ≤
-    (lwB.view final.recv_buffer.storage).length - final.recv_buffer.len.val
+    final.recv_buffer.size.val - final.recv_buffer.len.val
   runs : RunsInv lwE final.early final.recv.next.val
     (min final.recv.edge.val (final.recv.next.val +
-      ((lwB.view final.recv_buffer.storage).length - final.recv_buffer.len.val)))
+      (final.recv_buffer.size.val - final.recv_buffer.len.val)))
   early_above_next :
     ∀ held ∈ boardOf (lwE.view final.early.rows) final.early.len, final.recv.next.val < held.1
 
@@ -600,7 +600,7 @@ theorem pending_fin_receive_geometry {B E : Type}
     {c final : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {position : U64}
     (kept : TcpLayerArrive.KeptFin c) (short : final.recv.next.val < c.recv_cold.early_fin.val)
     (room : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (native : TcpLayerTopCloseArriveTextSpec.PendingFinReceiveBytes iR iM eR eM lwB lwE
       c final sg bytes position) :
     PendingFinReceiveGeometry lwB lwE c final := by
@@ -609,11 +609,11 @@ theorem pending_fin_receive_geometry {B E : Type}
     rw [edge]
     exact short.le.trans kept.2.le
   have finalRoom : final.recv.edge.val - final.recv.next.val ≤
-      (lwB.view final.recv_buffer.storage).length - final.recv_buffer.len.val := by
+      final.recv_buffer.size.val - final.recv_buffer.len.val := by
     rw [edge, buffers, len]
     omega
   have upper : min final.recv.edge.val (final.recv.next.val +
-      ((lwB.view final.recv_buffer.storage).length - final.recv_buffer.len.val)) = c.recv.edge.val := by
+      (final.recv_buffer.size.val - final.recv_buffer.len.val)) = c.recv.edge.val := by
     rw [Nat.min_eq_left (by omega), edge]
   have gap : ¬ inBoard (boardOf (lwE.view final.early.rows) final.early.len) final.recv.next.val :=
     fun member => oldGap ((retained final.recv.next.val).mp member).1

@@ -112,6 +112,8 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
     (hM : c.incarnation.send.max_window.val < 1073741824)
     (hsent : c.incarnation.state = .SynReceived → c.incarnation.send.max ≠ c.incarnation.send.iss)
     (hI : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
+    (hR : c.incarnation.state ≠ .TimeWait → c.incarnation.state ≠ .Closed →
+      ∃ octets, iR.as_ref c.recv_buffer.storage = ok octets ∧ octets.length = c.recv_buffer.size.val)
     (h : arrive.Conn.arrive_open_general iR iM eR eM c sg bytes = ok (reply, c')) :
     let rcvNxt := UInt32.ofNat c.incarnation.recv.next.val
     let rcvWnd := c.incarnation.recv.edge.val - c.incarnation.recv.next.val
@@ -248,7 +250,7 @@ theorem arrive_open_general_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U
                 en.val < c.incarnation.recv.edge.val)) ∧ c.incarnation.recv.fin = false then 1 else 0)) := by
   rw [resetStateAfter_eq]
   exact ArriveRfcInternal.arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c'
-    (by cases net <;> exact hdec) hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent hI h
+    (by cases net <;> exact hdec) hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent hI hR h
 
 /-- RFC 9293 section 3.10.7.4 with RFC 7323 section 5.3 and RFC 5961, for
 the octets `bytes` that `rfc/tcp` decodes to the segment `s`, decoded by the
@@ -569,7 +571,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       obtain ⟨W, hWe, hWv⟩ := receive_window_eq iR iM eR eM c
       rw [hWe, bind_ok] at h
       obtain ⟨rm, hrm, h⟩ := bind_ok_inv h
-      obtain ⟨st, hst, hrmv, hlen⟩ := room_val iR iM eR eM c rm hrm
+      obtain ⟨hrmv, hlen⟩ := room_val iR iM eR eM c rm hrm
       split at h
       · rename_i hdata
         simp only [Bool.and_eq_true, decide_eq_true_eq] at hdata
@@ -579,7 +581,7 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         have htxt_win : sg.text.val ≤ rcvWnd := by
           have := (uscalar_le_iff _ _).mp hle_win
           omega
-        have htxt_room : sg.text.val ≤ st.length - c.recv_buffer.len.val := by
+        have htxt_room : sg.text.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val := by
           have := (uscalar_le_iff _ _).mp hle_room
           omega
         have hinW : TcpProtoSpec.acceptableWith true true rcvNxt rcvWnd s = true := by
@@ -631,13 +633,12 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
         obtain ⟨hsll, -, -⟩ := index_range_len _ _ _ _ hsl
         rw [add_ok _ _ _ hi12] at hsll
         obtain ⟨⟨taken, r⟩, hwr, h⟩ := bind_ok_inv h
-        obtain ⟨st', hst', htk⟩ := ring_write_count iR iM _ _ _ _ hwr
-        rw [c1buf, hst] at hst'
-        obtain rfl := ok_inj hst'
+        obtain ⟨st, hst, sized⟩ := hR (by simp [hst_est]) (by simp [hst_est])
+        have stored : TcpEffect.RingRead iR c.recv_buffer := fun _ read => ok_inj (hst.symm.trans read) ▸ sized
         have htkv : taken.val = sg.text.val := by
-          rw [htk]
-          have hst_ne : st.length ≠ 0 := by omega
-          simp only [hst_ne, ↓reduceIte, hsll, c1buf]
+          rw [ring_write_count iR iM _ _ _ _ (c1buf ▸ stored) hwr, c1buf]
+          have some_ : c.recv_buffer.size.val ≠ 0 := by omega
+          simp only [some_, ↓reduceIte, hsll]
           omega
         obtain ⟨i14, hi14, h⟩ := bind_ok_inv h
         have hi14v : i14.val = c.incarnation.recv.next.val + sg.text.val := by
@@ -663,16 +664,15 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           fun _ _ old _ => absurd old.1 (by simp [hf_syn]),
           fun _ _ _ _ hact => by rw [hack_proc] at hact; simp at hact,
           fun _ _ _ _ hsr _ => by rw [hst_est] at hsr; simp at hsr,
-          fun _ _ _ _ _ _ _ _ => ?_⟩
-        refine ⟨st, hst, fun y hy => ?_⟩
+          fun _ _ _ _ _ _ _ _ => ⟨st, hst, fun y hy => ?_⟩⟩
         have hcap : cap = s.data.length - skip := ite_eq_right_iff.mpr (fun hc => absurd hearly0 hc.1)
         have hy_eq : y.val = c.incarnation.recv.next.val + sg.text.val := by
-          rw [hy, hcap, hskip0, hdl']; omega
+          rw [hy, hcap, hskip0, hdl', sized]; omega
         refine ⟨y, fun _ => rfl, fun hne => absurd hearly0 hne, ?_⟩
         · simp only [hf_fin, hearly0, Bool.false_eq_true, false_and, ne_eq, not_true_eq_false,
             or_self, ↓reduceIte, Nat.add_zero, max_self]
           rw [hc'n, hy_eq]
-      · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent hI h
+      · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent hI hR h
     · rename_i htext_zero
       have htxt0 : sg.text.val = 0 := by
         have := mt (uscalar_lt_iff 0#usize sg.text).mpr htext_zero
@@ -720,8 +720,8 @@ theorem arrive_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
           fun _ _ _ _ hact => by rw [hack_proc] at hact; simp at hact,
           fun _ _ _ _ hsr _ => by rw [hst_est] at hsr; simp at hsr,
           fun _ _ _ _ _ _ _ hsk => by rw [hdl', htxt0] at hsk; omega⟩
-      · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent hI h
-  · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent hI h
+      · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent hI hR h
+  · exact arrive_open_general_rfc iR iM eR eM c net bytes s d sg reply c' hdec hd hsg hB hB2 hW hU hU2 hN hN2 hM hsent hI hR h
 
 end TcpLayerArrive
 

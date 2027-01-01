@@ -28,7 +28,16 @@ local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_co
 
 /-- Every ring of the table's connections is well formed. -/
 def TcpSendRingsWf (laws : TcpStorageLaws TcpMem) (table : TcpSocks) : Prop :=
-  ∀ slot conn, (TcpRows).row table.host.rows slot = ok (some conn) → RingWf (bufLaw laws) conn.send_buffer
+  ∀ slot conn, (TcpRows).row table.host.rows slot = ok (some conn) → conn.orphaned = false →
+    RingWf (bufLaw laws) conn.send_buffer
+
+/-- A row that matches a name is its program's. -/
+theorem tcpMatches_owned {conn : conn.Conn B G} {generation : U64}
+    (owner : fictionet_layer_tcp.conn.Conn.matches_name (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst
+      (TcpMem).coreconvertAsMutSelf_BufferSliceU8Inst (TcpMem).coreconvertAsRefSelf_RunsSliceRunInst
+      (TcpMem).coreconvertAsMutSelf_RunsSliceRunInst conn generation = ok true) : conn.orphaned = false := by
+  rw [fictionet_layer_tcp.conn.Conn.matches_name_eq] at owner
+  exact ((TcpEffect.matchesName_iff conn _).mp (Library.ok_inj owner)).2
 
 /-- The row of a named connection: it is there, and the name is its owner's. -/
 theorem TcpSendNamed.owner (laws : TcpStorageLaws TcpMem) {table : TcpSocks} {slot : Usize} {entry : sockets.TcpEntry}
@@ -102,7 +111,7 @@ theorem tcp_send_written_rows (laws : TcpStorageLaws TcpMem) {host next : Tcp TM
   | taken _ _ _ _ commit =>
     obtain ⟨_, room, _, _, buffer, len, _⟩ := accepted rfl
     obtain ⟨said', next'⟩ := Library.ok_pair_inj ran
-    exact whole _ _ said' next' (.inl ⟨rfl, congrArg (TcpEffect.plainRow row count) buffer, room, len,
+    exact whole _ _ said' next' (.inl ⟨rfl, congrArg (TcpEffect.plainRow row count) buffer, by rw [wf.stored]; exact room, len,
       ringBytes_counted (bufLaw laws) (by rw [buffer]) (by rw [buffer]) len⟩)
   | refused _ | pastLimit _ _ | noRoom _ _ _ _ =>
     obtain ⟨e, _, ran⟩ := Library.bind_ok_inv ran
@@ -125,12 +134,13 @@ theorem TcpSendRoomCall.filled (laws : TcpStorageLaws TcpMem) {before after : Tc
   | @room _ _ _ _ _ second _ selected named state lent nonempty left kept =>
     cases (TcpEffect.send_room_effect _ _ _ _ _).mp lent with
     | @live conn restore _ write owned free =>
+      have live := TcpEffect.named_mut_live owned
       obtain ⟨_, _, owned', _, _, put⟩ :=
         TcpLayerTopDataSendRoom.named_mut_spec TcpMem laws before.host _
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (owned.symm.trans owned')
       obtain ⟨read, written'⟩ := put conn rfl
       rw [named.row] at read written'
-      have ring := wf _ _ read
+      have ring := wf _ _ read live.2.2
       obtain ⟨room, run, whole⟩ := freeRuns_lent (bufLaw laws) ring free
       have fits : first.length ≤ ((bufLaw laws).view conn.send_buffer.storage).length - conn.send_buffer.len.val := by
         rw [run]; exact Nat.min_le_left _ _
@@ -145,7 +155,7 @@ theorem TcpSendRoomCall.filled (laws : TcpStorageLaws TcpMem) {before after : Tc
         exact (List.take_left' rfl).symm
       · obtain ⟨_, _, lent', rows', shape, held, _⟩ :=
           TcpLayerTopDataSendRoom.send_room_write_spec TcpMem laws before.host _ written
-            (fun row at_ => wf _ row at_)
+            (fun row at_ owns => wf _ row at_ owns.2)
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (lent.symm.trans lent')
         obtain ⟨over, rest⟩ := writtenOver_runs (second := second) length
         unfold TcpLayerTopDataSendRoom.roomWritten at shape
@@ -171,7 +181,7 @@ theorem TcpSendWrittenCall.host (laws : TcpStorageLaws TcpMem) {before after : T
   | called selected _ _ _ named ran _ _ =>
     obtain ⟨conn, read, owner⟩ := named.owner laws
     have at_ := named.row
-    exact .inr ⟨_, _, _, selected, rfl, at_ ▸ tcp_send_written_rows laws (wf _ _ read) (at_ ▸ read) owner ran⟩
+    exact .inr ⟨_, _, _, selected, rfl, at_ ▸ tcp_send_written_rows laws (wf _ _ read (tcpMatches_owned owner)) (at_ ▸ read) owner ran⟩
 
 /-- An accepted count takes exactly the octets that lie past the held ones now. -/
 theorem TcpSendWrittenCall.accepted (laws : TcpStorageLaws TcpMem) {before after : TcpSocks}
@@ -189,7 +199,7 @@ theorem TcpSendWrittenCall.accepted (laws : TcpStorageLaws TcpMem) {before after
   | @called _ _ _ _ said selected _ _ _ named ran _ _ =>
     obtain ⟨conn, read, owner⟩ := named.owner laws
     have at_ := named.row
-    have wrote := at_ ▸ tcp_send_written_rows laws (wf _ _ read) (at_ ▸ read) owner ran
+    have wrote := at_ ▸ tcp_send_written_rows laws (wf _ _ read (tcpMatches_owned owner)) (at_ ▸ read) owner ran
     obtain rfl : said = .Taken := by cases said <;> first | rfl | cases answered
     obtain ⟨_, conn', read', after', outcome⟩ := wrote.row
     obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans read'))

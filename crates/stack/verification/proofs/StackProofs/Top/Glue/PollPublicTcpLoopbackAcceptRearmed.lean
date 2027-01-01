@@ -63,16 +63,6 @@ def BareIpLoopbackThreeHandshake.listener
     (socket : sockets.TcpHandle) : sockets.listener.Listening :=
   listenerOfOne (some socket) ⟨none, serverPort⟩ loopbackTcpBuffers loopbackListenerTcpOptions
 
-private theorem three_fixture_spare_send_ring
-    (fixture : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey) :
-    RingWf (bufLaw vecTcpStorageLaws) fixture.closedRow.send_buffer := by
-  have view : (bufLaw vecTcpStorageLaws).view fixture.closedRow.send_buffer.storage =
-      fixture.closedRow.send_buffer.storage.slice :=
-    (Result.ok_injective ((bufLaw vecTcpStorageLaws).as_ref fixture.closedRow.send_buffer.storage)).symm
-  unfold RingWf
-  rw [view, fixture.closedSendBuf, loopback_tcp_buf_len, fixture.closedSendLen, fixture.closedSendStart]
-  scalar_tac
-
 private theorem three_open_client_entry_tag
     {fixture : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids loopbackZeroInstant id tcpKey udpKey}
     (opened : BareIpLoopbackTcpThreeOpenedState fixture serverPort clientPort)
@@ -193,7 +183,7 @@ theorem bare_ip_loopback_three_tcp_rearm_with_continuity
       first second serverPort serverNonzero serverIndex clientIndex actualServerTag clientTag
       established.rows actualEntries firstNamed secondNamed alone actualCount actualClock established.polled.tcpNow
       actualGeneration established.serverState acknowledged fixture.closedState
-      fixture.closedPending fixture.closedReset fixture.closedNow (three_fixture_spare_send_ring fixture)
+      fixture.closedPending fixture.closedReset fixture.closedNow
       ⟨by rw [fixture.closedRecvBuf]; exact loopback_tcp_buf_len, by rw [fixture.closedSendBuf]; exact loopback_tcp_buf_len⟩
   refine ⟨after, fresh, listening, status, first, second, accepted, index, freshServer, freshClient, tag,
     rows, entriesAfter, generation, count, rowServer, rowClient, listenState, listenPort, listenGeneration,

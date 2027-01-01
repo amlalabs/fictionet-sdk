@@ -76,8 +76,7 @@ theorem release_call_reads {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)
     let released := TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t .release)]
     HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.release t nm false])) (fun n => if n = nm then init ++ [released] else cs n) (tcpCookieTags cookieKey) ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries released.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
-    OrphanReleaseRecorded row (entries released.log) := by
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries released.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have member : inc ∈ cs nm := by rw [last]; simp
   obtain ⟨net, networkEq, own, trace⟩ := (hreads.1 nm matched.in_names).2.2.2.2.2.2.2.2 inc member
   have entryTimes := entries_time_le_of_host hreads matched.in_names member times
@@ -88,13 +87,11 @@ theorem release_call_reads {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)
       entryTimes (Or.inr rfl) (by intro impossible; cases impossible)
   obtain ⟨reads', _, _⟩ := TcpLayerTopHandshakeStatusSet.hostReads_snoc_status_setting_or_release
     hreads (Or.inr rfl) matched.in_names last matched.not_ended times networkEq own trace' complete
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨?_, ?_⟩
   · rw [toHostLog_append]
     exact reads'
   · rw [TcpLayerTopFrame.appendOwn_entries]
     exact pending
-  · rw [TcpLayerTopFrame.appendOwn_entries]
-    exact .snoc_release matched.settings_reads.2.2.2.1
 
 /-- Releasing an existing FIN-WAIT-2 row arms the deadline at that release. -/
 theorem release_finWait2_arming {l : List (CallsEv Msg)} {nm : Nat}
@@ -156,15 +153,24 @@ theorem release_finWait2_arming {l : List (CallsEv Msg)} {nm : Nat}
     rw [TcpLayerTopHandshakeStatusSet.rtoAfter_snoc_user _ _ _ _ _ (by decide)]
     exact (matched.rto_sync live).1
 
+/-- A connection that has begun has a protocol event in its log. -/
+theorem proto_of_begun {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc) (begun : rowPhase row ≠ .start) :
+    inc.proto ≠ [] := fun none_ => begun (by rw [← matched.phase_eq, none_]; rfl)
+
 /-- The armed row matches the incarnation with its release entry. -/
 theorem release_same_state_match     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat}
     (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
-    (notListen : row.state ≠ .Listen)
+    (begun : rowPhase row ≠ .start)
     (bounds : HasFourTuple row.state → TcpLayerTopFrame.RowBounds row)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.user t .release]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [.release t nm false]) nm
       (TcpEffect.releasedRow row) (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t .release)]) := by
+  have sameProto : proj (entries (inc.log ++ [.entry (.user t .release)])) = inc.proto := by
+    rw [TcpLayerTopHandshakeStatusSet.entries_snoc_entry,
+      TcpLayerTopHandshakeUserTrace.proj_snoc_user _ _ _ (by decide)]
+    rfl
   apply TcpLayerTopFrame.rowMatchesInc_frame_extendLast matched bounds [.orphaned]
     (kept := .calls :: .settingsRead :: .windowProbes :: TcpLayerTopStatusSetFrame.statusSetKept)
   · intro part kept
@@ -183,10 +189,19 @@ theorem release_same_state_match     {l : List (CallsEv Msg)} {nm : Nat} {row : 
     case orphan_release =>
       intro _ _ _
       rw [TcpLayerTopFrame.appendOwn_entries, ← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]
-      exact .snoc_release matched.settings_reads.2.2.2.1
+      exact .snoc_release matched.settings_reads.2.2.2.1 (proto_of_begun matched begun)
+    case recv_buf_bytes =>
+      rw [← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]
+      intro four sent
+      have ⟨count, next, consumed, octets⟩ := matched.recv_buf_bytes four sent
+      dsimp only
+      rw [TcpLayerTopFrame.appendOwn_agreed, Conn.proto, TcpLayerTopFrame.appendOwn_log, sameProto,
+        TcpLayerTopHandshakeStatusSet.entries_snoc_entry,
+        TcpLayerTopDataUserHelpers.receivedStream_snoc_nonReceive _ (e := .user t .release) nofun]
+      exact ⟨count, next, consumed, fun held => octets fun ⟨_, over⟩ => held ⟨rfl, over⟩⟩
     case listen_sync =>
       rw [← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]
-      exact fun listening => (notListen listening).elim
+      exact fun listening => (begun (by unfold rowPhase; rw [listening])).elim
     case syn_recv_listen_carried =>
       rw [← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]
       intro received passive
@@ -196,10 +211,6 @@ theorem release_same_state_match     {l : List (CallsEv Msg)} {nm : Nat} {row : 
       have carried : listenCarried (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t .release)]).agreed
           (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t .release)]).log = listenCarried inc.agreed inc.log := by
         rw [TcpLayerTopFrame.appendOwn_agreed, TcpLayerTopFrame.appendOwn_log]
-        have sameProto : proj (entries (inc.log ++ [.entry (.user t .release)])) = inc.proto := by
-          rw [TcpLayerTopHandshakeStatusSet.entries_snoc_entry,
-            TcpLayerTopHandshakeUserTrace.proj_snoc_user _ _ _ (by decide)]
-          rfl
         rw [TcpLayerTopRowsInvPlusHost.listenCarried_snoc_user_of_ne_start _ _ _ _
           (by rw [sameProto]; exact phaseRead)]
         rfl
@@ -288,7 +299,7 @@ private theorem release_prefix_step
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (nb : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)
-    (notClosed : row.state ≠ .Closed) (notListen : row.state ≠ .Listen)
+    (notClosed : row.state ≠ .Closed) (begun : rowPhase row ≠ .start)
     (write : TcpLayerTopTimersTickFrame.SlotUpdate mem (TcpLayerStepClock.stepped s now) after nm.row
       (TcpEffect.releasedRow { row with now := (TcpLayerStepClock.stepped s now).clock }))
     (prepared : after.prepared = s.prepared) (built : after.built = s.built)
@@ -360,10 +371,10 @@ private theorem release_prefix_step
           entries inc.log ++ [event] := TcpLayerTopFrame.appendOwn_entries inc _
       rw [appended] at obligations
       rw [TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]
-      refine ⟨release_same_state_match (rmi_now old rfl clock earlier) notListen bounds obligations, ?_⟩
+      refine ⟨release_same_state_match (rmi_now old rfl clock earlier) begun bounds obligations, ?_⟩
       rw [appended]
       rw [← TcpLayerTopHandshakeStatusSet.sameStateUserRow_release]
-      exact .snoc_release old.settings_reads.2.2.2.1)
+      exact .snoc_release old.settings_reads.2.2.2.1 (proto_of_begun old begun))
     rfl (fun _ _ _ => .inr)
     (by simpa only [stepped] using write.generation)
   obtain ⟨atTime, host, related, witness⟩ := step
@@ -456,14 +467,14 @@ theorem call_release_same_state
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (nb : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)
-    (notClosed : row.state ≠ .Closed) (notListen : row.state ≠ .Listen)
+    (notClosed : row.state ≠ .Closed) (begun : rowPhase row ≠ .start)
     (refusal : row.send.fin ≠ .None ∨ TcpLayerTopCloseSpec.ClosingState row.state) :
     TcpLayerTopRowsInvPlus.CallStepsRecords mem laws config key cookieKey deviceMtu s cs l h now (.Release nm, data)
       (TcpLayerTopRowsInvPlus.releaseSteps mem s nm data) := by
   obtain ⟨after, native, write, prepared, built, reports, advice⟩ :=
     release_same_state_native now nm data rel slot owned notClosed refusal
   obtain ⟨atTime, _, allows, records, reads', rows', nb', due', _, recordStep, _⟩ :=
-    release_prefix_step now nm data rel reads rows nb due slot owned notClosed notListen
+    release_prefix_step now nm data rel reads rows nb due slot owned notClosed begun
       write prepared built reports advice
   obtain ⟨related, onTime⟩ := allows (lastRulesOk_snoc_release rel.kept.allowed.2.2.2.2.2.2
     fun _ others _ _ now => TcpLayerAcceptance.closed_every_reading rel reads rows slot notClosed refusal others now)
@@ -594,8 +605,9 @@ theorem call_release_sync_records
       (TcpLayerTopRowsInvPlus.releaseSteps mem s nm data) := by
   have notClosed : row.state ≠ .Closed := by
     rcases synchronized with state | state | state <;> rw [state] <;> exact conn.State.noConfusion
-  have notListen : row.state ≠ .Listen := by
-    rcases synchronized with state | state | state <;> rw [state] <;> exact conn.State.noConfusion
+  have begun : rowPhase row ≠ .start := by
+    unfold rowPhase
+    rcases synchronized with state | state | state <;> rw [state] <;> exact Phase.noConfusion
   obtain ⟨eff, clock, time, later, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let before : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have seated : before = TcpLayerStepClock.stepped s now := by
@@ -672,7 +684,7 @@ theorem call_release_sync_records
     · rfl
   obtain ⟨_, prefixInv, _, prefixCs, reads, rows, nb, due, recorded, prefixRecords, unchanged, init, inc, oldLogs,
     newLogs⟩ :=
-    release_prefix_step now nm data rel oldReads oldRows oldNb oldDue slot owned notClosed notListen ready
+    release_prefix_step now nm data rel oldReads oldRows oldNb oldDue slot owned notClosed begun ready
       (by rw [prefixHostEq]) (by rw [prefixHostEq]) stageReports (by rw [prefixHostEq])
   have afterRows : TcpLayerTopCloseSpec.RowSet mem prefixState.rows nextRows nm.row next := by
     rw [prefixHostEq]

@@ -27,8 +27,9 @@ def ring.Ring.Insts.CoreCloneClone.clone
   Result (ring.Ring B)
   := do
   let t ← corecloneCloneInst.clone self.storage
-  let i ← lift (core.clone.impls.CloneUsize.clone self.start)
-  let i1 ← lift (core.clone.impls.CloneUsize.clone self.len)
-  ok { storage := t, start := i, len := i1 }
+  let i ← lift (core.clone.impls.CloneUsize.clone self.size)
+  let i1 ← lift (core.clone.impls.CloneUsize.clone self.start)
+  let i2 ← lift (core.clone.impls.CloneUsize.clone self.len)
+  ok { storage := t, size := i, start := i1, len := i2 }
 
 end fictionet_layer_tcp

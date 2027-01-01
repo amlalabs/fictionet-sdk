@@ -485,7 +485,7 @@ def CrossingRowOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal at_ = ok (some after) →
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j) →
-    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu
       { base with
         clock := clock
         rows := rowsFinal

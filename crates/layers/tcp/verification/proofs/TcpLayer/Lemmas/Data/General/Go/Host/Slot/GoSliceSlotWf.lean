@@ -107,7 +107,7 @@ abbrev SlotSenderGeometry {mem : memory.Memory M Bf Rn Rw Ow}
       TxChecksumAndMtuOk c' ∧
       CongestionWf c'.congestion c'.cc.cubic ∧
       RingWf (bufLaw laws) c'.send_buffer ∧
-      ((bufLaw laws).view c'.send_buffer.storage).length = config.send_bytes.val ∧
+      c'.send_buffer.size.val = config.send_bytes.val ∧
       seq.CYCLE.val ≤ c'.send.iss.val ∧ c'.send.iss.val ≤ c'.send.una.val ∧
       c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val ∧
       c'.send.max.val < seq.LIMIT.val ∧ (c'.send.max.val - c'.send.una.val + finRoom c'.send.fin ≤ 1073741826 ∧ sendEnd c' + 3 + isnRoom c' ≤ seq.LIMIT.val) ∧
@@ -232,7 +232,7 @@ theorem go_ack_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
   have r_mw : c'.send.max_window.val ≤ 1073725440 := by
     rw [e_send, mw2]; exact Nat.max_le.mpr ⟨w_mw, hsegw⟩
   have r_sk : ((runsLaw laws).view c'.sacked.rows).length = (config.places (slotRecordId at_ c)).runs.val := by
-    rw [e_sk, skl2]; exact hwf.sacked_rows
+    rw [e_sk, skl2]; exact hwf.sacked_rows (TcpLayerTopDataGeneralGoTakesText.TakesText.held hest)
   have r_sb : TcpLayerSackInv.SackBoardInv (runsLaw laws) c' := by
     show TcpLayerSackInv.RunsInv (runsLaw laws) c'.sacked (c'.send.una.val + 1) c'.send.max.val
     rw [e_sk, e_send]; exact sk2
@@ -352,7 +352,7 @@ theorem go_slice_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     SlotSenderGeometry laws (config.places (slotRecordId at_ c)) c' := by
@@ -362,7 +362,7 @@ theorem go_slice_slot_rest {mem : memory.Memory M Bf Rn Rw Ow}
   have hedge := (hwf.connected hft).edge_lt_limit
   have hroom := (hwf.connected hft).window_storage
   obtain ⟨view, rtt, -, -, -, -, -, isnView, -⟩ :=
-    go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs
+    go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 (hwf.recv_wf (TcpLayerTopDataGeneralGoTakesText.TakesText.held hest)) hwf.early_runs
       hroom hle (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
   exact (go_ack_slot_rest hRows hslot env hgo hest hkf1 view rtt isnView).1
 
@@ -411,7 +411,7 @@ theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TailGeometry (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
@@ -434,8 +434,8 @@ theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
     (c'.reports.close = c.reports.close ∧
       (arv.segment.header.flags.urg = false → c'.reports = c.reports)) ∧
     c'.generation = c.generation ∧
-    ((bufLaw laws).view c'.recv_buffer.storage).length =
-      ((bufLaw laws).view c.recv_buffer.storage).length ∧
+    c'.recv_buffer.size.val =
+      c.recv_buffer.size.val ∧
     (c'.send.fin ≠ conn.Fin.None → c'.owes = true) ∧
     (c'.send.next.val - c'.send.una.val < c'.send_buffer.len.val → c'.owes = true) ∧
     c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val ∧
@@ -516,7 +516,7 @@ theorem go_slice_tail_owes_general {mem : memory.Memory M Bf Rn Rw Ow}
     ⟨by rw [hc']; exact h6close.trans (congrArg conn.Reports.close h5rep),
       fun hurg => by rw [hc']; exact (h6rep hurg).trans h5rep⟩,
     by rw [hc']; exact h6gen.trans h5gen,
-    by rw [hc']; show ((bufLaw laws).view c6.recv_buffer.storage).length = _; rw [h6len, h5buffer],
+    by rw [hc']; show c6.recv_buffer.size.val = _; rw [h6len, h5buffer],
     fun hf => ?_, fun hlt => ?_, unaNext, nextMax,
     by rw [hc', htext]; exact hhas5, by rw [hc', htext]; exact hwindow5,
     by rw [hc']; exact hsettings6.trans hsettings5, ?_⟩
@@ -586,7 +586,7 @@ theorem slot_keeps_no_fin {mem : memory.Memory M Bf Rn Rw Ow}
   have hedge := (hwf.connected hft).edge_lt_limit
   have room := (hwf.connected hft).window_storage
   exact TcpLayerTopDataGeneralGo.go_slice_keeps_no_fin (bufLaw laws) (runsLaw laws) env hmatch0
-    hwf.recv_ring hwf.early_runs room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
+    (hwf.recv_wf (TcpLayerTopDataGeneralGoTakesText.TakesText.held hest)) hwf.early_runs room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest
     hkf1 hrfin hfin0 hverd hbytes hnoKept
 
 open TcpLayerTopDataGeneralGo in
@@ -624,7 +624,7 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TailGeometry (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
@@ -647,15 +647,15 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
     (RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' →
       RingWf (bufLaw laws) c'.recv_buffer ∧
       RingWf (bufLaw laws) c'.send_buffer ∧
-      ((bufLaw laws).view c'.recv_buffer.storage).length = (config.places (slotRecordId at_ c')).receive_bytes.val ∧
-      ((bufLaw laws).view c'.send_buffer.storage).length = (config.places (slotRecordId at_ c')).send_bytes.val ∧
+      c'.recv_buffer.size.val = (config.places (slotRecordId at_ c')).receive_bytes.val ∧
+      c'.send_buffer.size.val = (config.places (slotRecordId at_ c')).send_bytes.val ∧
       ((runsLaw laws).view c'.early.rows).length = (config.places (slotRecordId at_ c')).early_runs.val ∧
       ((runsLaw laws).view c'.sacked.rows).length = (config.places (slotRecordId at_ c')).runs.val ∧
       TcpLayerSackInv.SackBoardInv (runsLaw laws) c' ∧
       TcpLayerSackInv.RunsInv (runsLaw laws) c'.early c'.recv.next.val
         (min c'.recv.edge.val
           (c'.recv.next.val +
-            (((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val))) ∧
+            (c'.recv_buffer.size.val - c'.recv_buffer.len.val))) ∧
       c'.ack_delay_ms.val ≤ 200 ∧
       c'.challenge.count.val ≤ c'.settings.challenge_limit.val ∧
       (c'.state = .Closed →
@@ -691,13 +691,13 @@ theorem go_slice_slot_wf {mem : memory.Memory M Bf Rn Rw Ow}
           (c'.send.una.val ≤ at'.val → at'.val = textStart c' + c'.send_buffer.len.val) ∧
           (at'.val < c'.send.una.val → c'.send_buffer.len.val = 0)) ∧
         c'.recv.edge.val - c'.recv.next.val ≤
-          ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
+          c'.recv_buffer.size.val - c'.recv_buffer.len.val ∧
         RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
           c'.generation.val > 0)) := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
   have w_rb := hwf.recv_storage
-  have w_er := hwf.early_rows
+  have w_er := hwf.early_rows (TcpLayerTopDataGeneralGoTakesText.TakesText.held hest)
   have w_ss := (hwf.connected hft).send_shift_le
   have w_rs := (hwf.connected hft).receive_shift_le
   have w_cirs := (hwf.connected hft).irs_min

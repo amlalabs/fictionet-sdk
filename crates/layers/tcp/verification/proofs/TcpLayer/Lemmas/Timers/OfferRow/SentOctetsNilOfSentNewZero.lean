@@ -178,15 +178,12 @@ theorem fill_sack_loop1_total (max_blocks : Usize)
   exact ⟨_, (TcpEffect.fill_sack_loop1_iff max_blocks rows len i (opts, used, out) _).mpr
     ⟨(opts', used', out'), hloop, rfl⟩⟩
 
-theorem room_total (lwB : PoolProofs.Lawful bR bM)
-    (row : conn.Conn B E) (hRing : RingWf lwB row.recv_buffer) :
+theorem room_total (row : conn.Conn B E) (hRing : RingSized row.recv_buffer) :
     ∃ r, conn.Conn.room bR bM eR eM row = ok r := by
   rewrite [conn.Conn.room_eq]
-  rw [TcpEffect.room_lawful lwB]
-  have hle : row.recv_buffer.len.val ≤ (Slice.len (lwB.view row.recv_buffer.storage)).val := by
-    rw [Slice.len_val]; exact hRing.2.1
+  rw [TcpEffect.room_eq]
   obtain ⟨d, hd, _⟩ := ok_of_spec
-    (Usize.sub_spec (x := Slice.len (lwB.view row.recv_buffer.storage)) (y := row.recv_buffer.len) hle)
+    (Usize.sub_spec (x := row.recv_buffer.size) (y := row.recv_buffer.len) hRing.2.1)
   rw [hd, bind_ok]
   exact ⟨_, rfl⟩
 

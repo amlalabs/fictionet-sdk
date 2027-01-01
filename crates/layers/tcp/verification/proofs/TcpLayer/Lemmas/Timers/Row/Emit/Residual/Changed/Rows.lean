@@ -149,8 +149,6 @@ theorem changedRows_after_emit
   have w_sb := hwf0.send_ring
   have w_rc := hwf0.recv_storage
   have w_sc := hwf0.send_storage
-  have w_er := hwf0.early_rows
-  have w_sr := hwf0.sacked_rows
   have w_sack := hwf0.sack_board
   have w_early := hwf0.early_runs
   have w_ackd := hwf0.ack_delay_le
@@ -416,7 +414,7 @@ theorem changedRows_after_emit
   have hedge_bounds' :
       row.incarnation.recv.edge.val ≤ row'.incarnation.recv.edge.val ∧
       row'.incarnation.recv.edge.val - row'.incarnation.recv.next.val ≤
-        ((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val ∧
+        row'.recv_buffer.size.val - row'.recv_buffer.len.val ∧
       row'.incarnation.recv.edge.val - row'.incarnation.recv.next.val ≤ 1073741824 ∧
       row'.incarnation.recv.edge.val - row'.incarnation.recv.next.val ≤
         65535 * 2 ^ row'.incarnation.agreed.receive_shift.val ∧
@@ -610,8 +608,10 @@ theorem changedRows_after_emit
           by rw [hcore.send_buffer_eq]; exact w_sb,
           by rw [hid, hcore.recv_buffer_eq]; exact w_rc,
           by rw [hid, hcore.send_buffer_eq]; exact w_sc,
-          by rw [hid, hcore.early_eq]; exact w_er,
-          by rw [hid, hcore.sacked_eq]; exact w_sr,
+          by
+            rw [hid]
+            exact hwf0.stored.kept hcore.places fun ⟨gone, waits⟩ =>
+              ⟨hcore.orphaned_eq.trans gone, waits.imp hcore.closing_state.2.mpr (absurd · hnc)⟩,
           ?_, ?_,
           by dsimp only [conn.Conn.ack_delay_ms]; rw [hcore.settings_eq]; exact w_ackd,
           by dsimp only [conn.Conn.challenge]; rw [hcore.challenge_eq, hcore.settings_eq]; exact w_chal,

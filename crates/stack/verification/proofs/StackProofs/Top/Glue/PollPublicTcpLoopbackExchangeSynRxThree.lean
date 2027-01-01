@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Ring.Reset
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePoll1Three
 import StackProofs.Top.Glue.PollPublicTcpLoopbackInitialReports
 
@@ -57,7 +58,8 @@ theorem loopback_three_find_for_syn
     rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok] at hPass
     obtain ⟨_, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut
       (TcpEffect.passiveInitialState (TcpEffect.settingsReset { f.closedRow with orphaned := false }))
-    rw [hm, Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at hPass
+    rw [hm, Std.bind_ok, TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok,
+    TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at hPass
     have hRow : rowL0 = _ := (Prod.mk.inj (Result.ok_injective hPass)).2.symm
     rw [hEq, hRow]; rfl
   refine (TcpLayerFindFor.find_for_effect (mem := vecTcpMemory) synTx.hostAfter net

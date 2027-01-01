@@ -686,7 +686,7 @@ theorem crossingRowOk_of
   obtain ⟨_, edgeWidth, _⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.crossing_window_bounds (bufLaw laws)
       { row with now := clock } after.recv.next after.recv.edge
-      (rows.slot_wf at_ row slot).recv_ring windowLimit edgeAfter
+      (rows.slot_wf at_ row slot).recv_wf windowLimit edgeAfter
   have hkf : keptPeerFin after = none := by
     have hef : after.recv_cold.early_fin.val = 18446744073709551615 := by
       show after.incarnation.recv_cold.early_fin.val = _

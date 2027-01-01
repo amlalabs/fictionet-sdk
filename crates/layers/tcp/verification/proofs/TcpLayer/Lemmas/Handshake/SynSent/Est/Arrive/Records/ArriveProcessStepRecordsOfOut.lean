@@ -271,7 +271,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
   · exact sack.of_quiet (es := []) (inc' := inc) (fun _ => four)
       (by rintro (syn | syn) <;> rcases st' with e | e <;> cases e.symm.trans syn) rfl (List.append_nil _).symm
       (fun _ hm => nomatch hm) send sacked resend (by rw [congestion]) (by rw [sendCold])
-      (by rw [congestion]) (by rw [sendCold])
+      (by rw [congestion]) (by rw [sendCold]) fun waits => nomatch est.symm.trans waits
 
 #print axioms rowRecords_of_text_taken
 

@@ -454,7 +454,8 @@ theorem ringByteAt_eq_of_ringBytes_getElem? {B : Type}
     {k : Nat} (hk : k < r.len.val) :
     (ringBytes lw r)[k]? = some ((lw.view r.storage).val.getD ((r.start.val + k) % (lw.view r.storage).length) 0#u8) ∧
     (tcpOcts (ringBytes lw r)).getD k 0 = ringByteAt lw r k := by
-  have hcap_pos : 0 < (lw.view r.storage).length := by have := hwf.2.1; omega
+  have hcap_pos : 0 < (lw.view r.storage).length := by
+    have := hwf.sized.2.1; rw [hwf.stored]; omega
   have hcap_ne : (lw.view r.storage).length ≠ 0 := by omega
   have hlen : (ringBytes lw r).length = r.len.val := ringSlice_length _ _ _ hcap_pos
   have hmod : (r.start.val + k) % (lw.view r.storage).length < (lw.view r.storage).length :=

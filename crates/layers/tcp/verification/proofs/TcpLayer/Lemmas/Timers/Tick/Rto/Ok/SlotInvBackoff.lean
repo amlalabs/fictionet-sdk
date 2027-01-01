@@ -118,8 +118,10 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
   have sendRing := slot.slot_wf.send_ring
   have recvCap := slot.slot_wf.recv_storage
   have sendCap := slot.slot_wf.send_storage
-  have runCap := slot.slot_wf.early_rows
-  have sackCap := slot.slot_wf.sacked_rows
+  have orphaned : row.orphaned = r.orphaned := kept .orphaned (by decide)
+  have stored := slot.slot_wf.stored.kept (next := row)
+    (by simp only [TcpLayerTopStart.placesOf, recvBuf, sendBuf, early, fields.sacked_eq])
+    fun ⟨gone, over⟩ => ⟨orphaned.trans gone, state ▸ over⟩
   have recvRuns := slot.slot_wf.early_runs
   have ackDelay := slot.slot_wf.ack_delay_le
   have challenge := slot.slot_wf.challenge_le
@@ -135,14 +137,13 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
     exact TcpLayerSackInv.runs_clear_inv
       (runsLaw laws) r.sacked _ (row.send.una.val + 1) row.send.max.val rfl
   refine ⟨recvBuf.symm ▸ recvRing, sendBuf.symm ▸ sendRing, recvBuf.symm ▸ recvCap,
-    sendBuf.symm ▸ sendCap, early.symm ▸ runCap, ?_, sack, ?_, fields.ack_delay_eq.symm ▸ ackDelay,
+    sendBuf.symm ▸ sendCap, stored, sack, ?_, fields.ack_delay_eq.symm ▸ ackDelay,
     by rw [fields.challenge_eq, (backoff_kept slot branch run).1]; exact challenge, ?_, ?_, ?_, ?_, ?_,
     fun closed => (TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft live closed).elim,
     fun listening => (TcpLayerTopTimersTickCalmIdle.ne_listen_of_ft live listening).elim, ?_,
     by rw [backoffRun.effects.flight, iss, una, maxSent, sendBuf]; exact slot.slot_wf.flight.cancelled,
     slot.slot_wf.initial_none.of_frame iss fields.iw_sent_eq (by rw [maxSent]),
     .of_four live, by rw [fields.handoff_eq, una, maxSent]; exact slot.slot_wf.deferred_first⟩
-  · rw [fields.sacked_eq]; exact sackCap
   · rwa [early, recvNext, recvEdge, recvBuf]
   · exact (kept .keepAliveMs (by decide) : row.keep_alive_ms = r.keep_alive_ms).symm ▸ keepAlive
   · exact (kept .userTimeoutMs (by decide) : row.user_timeout_ms = r.user_timeout_ms).symm ▸ userTimeout

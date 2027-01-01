@@ -104,13 +104,13 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
     (hsend_st : row1.send_buffer.storage = row0.send_buffer.storage)
     (hearly_rows : row1.early.rows = row0.early.rows)
     (hsacked_rows : row1.sacked.rows = row0.sacked.rows)
-    (hrecv_wf : RingWf (bufLaw laws) row1.recv_buffer)
-    (hsend_wf : RingWf (bufLaw laws) row1.send_buffer)
+    (hrecv_wf : RingSized row1.recv_buffer)
+    (hsend_wf : RingSized row1.send_buffer)
     (hsack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row1)
     (hruns : TcpLayerSackInv.RunsInv (runsLaw laws) row1.early row1.recv.next.val
       (min row1.recv.edge.val
         (row1.recv.next.val +
-          (((bufLaw laws).view row1.recv_buffer.storage).length - row1.recv_buffer.len.val))))
+          (row1.recv_buffer.size.val - row1.recv_buffer.len.val))))
     (hedge : row1.recv.edge = row0.recv.edge)
     (hnext : row1.recv.next = row0.recv.next)
     (hack_delay : row1.ack_delay_ms = row0.ack_delay_ms)
@@ -137,7 +137,10 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
     (hinitial : InitialNone row1.send.iss row1.send.max row1.send_cold.iw_sent := by
       first | initial_kept | assumption)
     (hhandoff : row1.retrans.first_handoff = .None := by first | rfl | assumption)
-    (hempty : row1.send_buffer.len = 0#usize := by first | rfl | assumption) :
+    (hempty : row1.send_buffer.len = 0#usize := by first | rfl | assumption)
+    (recv_size : row1.recv_buffer.size = row0.recv_buffer.size := by first | rfl | assumption)
+    (send_size : row1.send_buffer.size = row0.send_buffer.size := by first | rfl | assumption)
+    (orphaned : row0.orphaned = true → row1.orphaned = true := by first | exact id | assumption) :
     SlotInv laws config key cookieKey deviceMtu cs' l' clk ro' ao' i row1 := by
   obtain ⟨hN1, hN2, hN3, hN4, hN5, hN6⟩ := timers_none
   have hnot4 : ¬ HasFourTuple row1.state := by rw [hst]; simp [HasFourTuple]
@@ -145,8 +148,6 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
   have hnotA : ∀ {inc : Inc Msg}, ¬ ActiveAt deviceMtu laws cs' l' i row1 inc := fun ha => ha.1 hst
   have hrl := h0.slot_wf.recv_storage
   have hsl := h0.slot_wf.send_storage
-  have hel := h0.slot_wf.early_rows
-  have hsal := h0.slot_wf.sacked_rows
   have hackd := h0.slot_wf.ack_delay_le
   have hka0 := h0.slot_wf.keep_alive_ms_ok
   have hut0 := h0.slot_wf.user_timeout_ms_ok
@@ -164,7 +165,7 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
       est_recv_fin := fun established => by rw [hst] at established; cases established
       closed_fin_none := fun _ => hfin_none
       iss_lt := by rw [hiss_kept]; exact h0.iss_lt
-      rx_shift_eq := by rw [hrecv_st]; exact h0.rx_shift_eq
+      rx_shift_eq := by rw [recv_size]; exact h0.rx_shift_eq
       retrans_limits_wf := by rw [hr2s]; exact h0.retrans_limits_wf
       next_rtt_default := by rw [hnext_rtt]; exact h0.next_rtt_default
       syn_una_iss_sync := fun h => absurd h hnot4
@@ -173,8 +174,10 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
       pre_sync_clean := ⟨fun _ => by rw [hedge, hnext]; exact oldWindow,
         fun h => absurd h hnotL, fun h => by rw [hst] at h; cases h⟩
       send_max_le_buf := fun h => absurd h hnot4
-      slot_wf := ⟨hrecv_wf, hsend_wf, by rw [hrecv_st]; exact hrl, by rw [hsend_st]; exact hsl,
-        by rw [hearly_rows]; exact hel, by rw [hsacked_rows]; exact hsal, hsack, hruns,
+      slot_wf := ⟨hrecv_wf, hsend_wf, by rw [recv_size]; exact hrl, by rw [send_size]; exact hsl,
+        h0.slot_wf.stored.kept
+          (by simp only [TcpLayerTopStart.placesOf, hrecv_st, hsend_st, hearly_rows, hsacked_rows])
+          fun gone => ⟨orphaned gone.1, .inr hst⟩, hsack, hruns,
         by rw [hack_delay]; exact hackd, challenge,
         by rw [hka_ms]; exact hka0, by rw [hut_ms]; exact hut0,
         by rw [hka_intvl]; exact h0.slot_wf.keep_alive_intvl_ms_ok,
@@ -229,13 +232,13 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     (hsend_st : row1.send_buffer.storage = row0.send_buffer.storage)
     (hearly_rows : row1.early.rows = row0.early.rows)
     (hsacked_rows : row1.sacked.rows = row0.sacked.rows)
-    (hrecv_wf : RingWf (bufLaw laws) row1.recv_buffer)
-    (hsend_wf : RingWf (bufLaw laws) row1.send_buffer)
+    (hrecv_wf : RingSized row1.recv_buffer)
+    (hsend_wf : RingSized row1.send_buffer)
     (hsack : TcpLayerSackInv.SackBoardInv (runsLaw laws) row1)
     (hruns : TcpLayerSackInv.RunsInv (runsLaw laws) row1.early row1.recv.next.val
       (min row1.recv.edge.val
         (row1.recv.next.val +
-          (((bufLaw laws).view row1.recv_buffer.storage).length - row1.recv_buffer.len.val))))
+          (row1.recv_buffer.size.val - row1.recv_buffer.len.val))))
     (hedge : row1.recv.edge = row0.recv.edge)
     (hnext : row1.recv.next = row0.recv.next)
     (hack_delay : row1.ack_delay_ms = row0.ack_delay_ms)
@@ -263,10 +266,13 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     (hinitial : InitialNone row1.send.iss row1.send.max row1.send_cold.iw_sent := by
       first | initial_kept | assumption)
     (hhandoff : row1.retrans.first_handoff = .None := by first | rfl | assumption)
-    (hempty : row1.send_buffer.len = 0#usize := by first | rfl | assumption) :
+    (hempty : row1.send_buffer.len = 0#usize := by first | rfl | assumption)
+    (recv_size : row1.recv_buffer.size = row0.recv_buffer.size := by first | rfl | assumption)
+    (send_size : row1.send_buffer.size = row0.send_buffer.size := by first | rfl | assumption)
+    (orphaned : row0.orphaned = true → row1.orphaned = true := by first | exact id | assumption) :
     SlotInv laws config key cookieKey deviceMtu cs' l' clk ro' ao' i row1 := by
   apply slotInv_closed_of_challenge_count (hfin_none := hfin_none) (hiss_kept := hiss_kept) (hinitial := hinitial) (hhandoff := hhandoff)
-    (hempty := hempty)
+    (hempty := hempty) (recv_size := recv_size) (send_size := send_size) (orphaned := orphaned)
     h0 (h0.slot_wf.connected hft).window_limit hst hnow hro hao hcold hrecv_st hsend_st
     hearly_rows hsacked_rows hrecv_wf hsend_wf hsack hruns hedge hnext hack_delay ?_
     hka_ms hut_ms hidle hr2s hrtt_cfg hnext_rtt howes htimers hdef htwf hka_at hut_at hkao hka_intvl hka_probes

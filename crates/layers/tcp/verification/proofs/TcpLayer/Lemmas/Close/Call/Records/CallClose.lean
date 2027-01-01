@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Close.Call.Records.CallClose.Early
+import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -41,13 +42,20 @@ theorem call_release_records
   · obtain ⟨row, read, named⟩ := live
     have slot := slot_of_row rel read
     by_cases refusal : row.send.fin ≠ .None ∨ TcpLayerTopCloseSpec.ClosingState row.state
-    · have notListen : row.state ≠ .Listen := by
-        intro listen
-        rcases refusal with fin | closing
-        · exact fin ((rows.rows nm.row row slot).pre_sync_clean.2.1 listen).1
-        · rw [listen] at closing
-          exact closing
-      exact call_release_same_state now nm data rel reads rows nb due slot named.2 named.1 notListen refusal
+    · have begun : rowPhase row ≠ .start := by
+        unfold rowPhase
+        cases state : row.state with
+        | Closed => exact (named.1 state).elim
+        | Listen =>
+          exact (refusal.resolve_right (by rw [state]; exact id) ((rows.rows nm.row row slot).pre_sync_clean.2.1 state).1).elim
+        | SynSent =>
+          obtain ⟨inc, active, -⟩ := active_of_open rows slot named.1
+          obtain ⟨_, _, _, trace⟩ := (reads.1 _ active.in_names).2.2.2.2.2.2.2.2 inc (List.mem_of_getLast? active.2.2.1)
+          exact (refusal.resolve_right (by rw [state]; exact id)
+            (TcpLayerTopHandshakeSynSentDropRow.fin_none_of_synSent state active.2.2.2 trace.user_calls_state
+              trace.close_call)).elim
+        | _ => exact Phase.noConfusion
+      exact call_release_same_state now nm data rel reads rows nb due slot named.2 named.1 begun refusal
     · have empty : row.send.fin = .None := by
         by_contra fin
         exact refusal (Or.inl fin)

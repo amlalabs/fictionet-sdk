@@ -115,8 +115,8 @@ theorem arrive_reset_step_rel
     (hreports : row'.reports = { row.reports with close := crep, pending := true })
     (hrx_edge : row'.recv.edge = row.recv.edge)
     (hrx_next : row'.recv.next = row.recv.next)
-    (hrx_wf : RingWf (bufLaw laws) row'.recv_buffer)
-    (htx_wf : RingWf (bufLaw laws) row'.send_buffer)
+    (hrx_wf : RingSized row'.recv_buffer)
+    (htx_wf : RingSized row'.send_buffer)
     (hrx_st : row'.recv_buffer.storage = row.recv_buffer.storage)
     (htx_st : row'.send_buffer.storage = row.send_buffer.storage)
     (hearly_rows : row'.early.rows = row.early.rows)
@@ -137,7 +137,10 @@ theorem arrive_reset_step_rel
     (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption)
     (hmax_kept : row'.send.max = row.send.max := by first | rfl | assumption)
     (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption)
-    (hfirst : row'.retrans.first_handoff = .None := by first | rfl | assumption) :
+    (hfirst : row'.retrans.first_handoff = .None := by first | rfl | assumption)
+    (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption)
+    (hrx_size : row'.recv_buffer.size = row.recv_buffer.size := by first | rfl | assumption)
+    (htx_size : row'.send_buffer.size = row.send_buffer.size := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

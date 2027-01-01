@@ -76,6 +76,6 @@ theorem OpenResolutionRelWithSettle.sizes_kept {s s' : Tcp M Bf Rn Rw Ow} {log e
   have none_ := List.flatMap_eq_nil_iff.mp above e member
   cases e with
   | base | settleNoop | pullReport => rfl
-  | settleClean | settleFlush => cases none_
+  | settleClean | settleFlush | settleWaits => cases none_
 
 end TcpLayerTopJoin

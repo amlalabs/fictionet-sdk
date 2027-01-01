@@ -74,8 +74,9 @@ theorem tcp_host_call_work
       obtain ⟨eff, hclk, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
       rw [hclk, bind_ok]
       obtain ⟨answer, after, ran, _⟩ := TcpLayerTopDataUser.tcp_host_receive_spec mem laws
-        { s with clock := eff } eff nm k fun row read => TcpLayerTopDataRecv.receive_row rows.1
-          (TcpLayerTopJoin.slotSome_of_read laws ⟨n, hn⟩ read)
+        { s with clock := eff } eff nm k fun row read =>
+          have slot := TcpLayerTopJoin.slotSome_of_read laws ⟨n, hn⟩ read
+          ⟨fun _ => (rows.1.slot_wf nm.row row slot).recv_wf, TcpLayerTopDataRecv.receive_row rows.1 slot⟩
       exact ⟨_, ran⟩
     obtain ⟨x, s', es, hcall, -⟩ :=
       TcpLayerTopAssemblyDischarges.call_step_plus now (call, Slice.new U8) admitted receive inv

@@ -145,7 +145,7 @@ private theorem owned_tcp_constructor (config : memory.Config) (key : Array U8 3
     {rows : alloc.vec.Vec LoopbackTcpRow} (each : ∀ one ∈ rows.slice.val, one = row) (some_ : 0 < rows.slice.val.length)
     (places : config.connections = rows.slice.len) (resets : config.resets = 4#usize) :
     ∃ closed tcp, Tcp.new vecTcpMemory config { rows, owed := loopbackTcpOwed } key = ok (some tcp) ∧
-      TcpTop.NewHost vecTcpMemory { rows, owed := loopbackTcpOwed } key tcp ∧ TcpTop.RowCleared row closed ∧
+      TcpTop.NewHost vecTcpMemory { rows, owed := loopbackTcpOwed } key tcp ∧ TcpTop.RowCleared bRef row closed ∧
       tcp.rows.slice.val = List.replicate rows.slice.val.length closed := by
   obtain ⟨tcp, made, new⟩ := TcpTop.new_host vecTcpStorageLaws TcpTop.vecs_count (tcp_arenas_fit on each places resets) key
   have length : tcp.rows.slice.val.length = rows.slice.val.length := by
@@ -172,8 +172,7 @@ private theorem vec_ext {α : Type} {one two : alloc.vec.Vec α} (same : one.sli
 
 private theorem initial_closed_row :
     ∃ row, TcpEffect.RowOn loopbackTcpBuf loopbackTcpBuf loopbackTcpRuns loopbackTcpRuns row :=
-  (TcpEffect.closed_with_flight_on bRef bMut eRef eMut loopbackTcpBuf loopbackTcpBuf loopbackTcpRuns loopbackTcpRuns
-    tcpSentRuns).imp fun _ => And.right
+  (TcpEffect.closed_with_flight_on (bR := bRef) bMut eRef eMut loopbackTcpRuns loopbackTcpRuns tcpSentRuns rfl rfl).imp fun _ => And.right
 
 /-- Constructive two-row owned `Vec` TCP host constructor with exact initial
 host and row readbacks. -/
@@ -214,10 +213,12 @@ theorem owned_tcp_two_row_constructor_and_mask (key : Array U8 32#usize) :
     (fun one (member : one ∈ [row, row]) => by simpa using member)
     (Nat.succ_pos 1) rfl rfl
   have rows : tcp.rows = loopbackTwoTcpRows closed closed := vec_ext copies
+  obtain ⟨_, -, receive⟩ := cleared.receive
+  obtain ⟨_, -, send⟩ := cleared.send
   exact ⟨row, closed, tcp, made, rows ▸ vec_count _, rows, new.generation, new.clock, new.owed_len, new.prepared, new.turn,
     new.key, new.cookies, new.deferred_mask, new.reports_owed, cleared.state, cleared.reports ▸ by unfold conn.Reports.EMPTY; rfl,
-    cleared.reset, cleared.orphaned, cleared.owes, cleared.changed, cleared.generation, cleared.now, by rw [cleared.receive],
-    by rw [cleared.receive, on.receive], by rw [cleared.send, on.send], by rw [cleared.early, on.early],
+    cleared.reset, cleared.orphaned, cleared.owes, cleared.changed, cleared.generation, cleared.now, by rw [receive],
+    by rw [receive, on.receive], by rw [send, on.send], by rw [cleared.early, on.early],
     by rw [cleared.scoreboard, on.sacked], cleared.next_rtt_config, cleared.resend, cleared.cold_mask⟩
 
 theorem owned_tcp_two_row_constructor (key : Array U8 32#usize) :
@@ -307,11 +308,13 @@ theorem owned_tcp_three_row_constructor_with_wake_and_mask (key : Array U8 32#us
     (fun one (member : one ∈ [row, row, row]) => by simpa using member)
     (Nat.succ_pos 2) rfl rfl
   have rows : tcp.rows = loopbackThreeTcpRows closed closed closed := vec_ext copies
+  obtain ⟨_, -, receive⟩ := cleared.receive
+  obtain ⟨_, -, send⟩ := cleared.send
   exact ⟨row, closed, tcp, made, rows ▸ vec_count _, rows, new.generation, new.clock, new.owed_len, new.prepared, new.turn,
     new.key, new.cookies, new.deferred_mask, new.reports_owed, cleared.state, cleared.reports ▸ by unfold conn.Reports.EMPTY; rfl,
-    cleared.reset, cleared.orphaned, cleared.owes, cleared.changed, cleared.generation, cleared.now, by rw [cleared.receive],
-    by rw [cleared.receive, on.receive], by rw [cleared.send, on.send], by rw [cleared.early, on.early],
-    by rw [cleared.scoreboard, on.sacked], cleared.next_rtt_config, cleared.resend, by rw [cleared.send], by rw [cleared.send], cleared.wake,
+    cleared.reset, cleared.orphaned, cleared.owes, cleared.changed, cleared.generation, cleared.now, by rw [receive],
+    by rw [receive, on.receive], by rw [send, on.send], by rw [cleared.early, on.early],
+    by rw [cleared.scoreboard, on.sacked], cleared.next_rtt_config, cleared.resend, by rw [send], by rw [send], cleared.wake,
     cleared.cold_mask⟩
 
 theorem owned_tcp_three_row_constructor_with_wake (key : Array U8 32#usize) :

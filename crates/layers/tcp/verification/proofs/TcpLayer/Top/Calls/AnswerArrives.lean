@@ -36,14 +36,14 @@ theorem flags_octet {f : U8} {n : Nat} (small_ : n < 256) (is : Flags.ofNat f.va
   · have high : 2 ^ 8 ≤ 2 ^ i := Nat.pow_le_pow_right (by decide) (Nat.le_of_not_lt low)
     rw [Nat.testBit_lt_two_pow (small.trans_le high), Nat.testBit_lt_two_pow (small_.trans_le high)]
 
-/-- The row of a dial can run its timers, unless it is in SYN-RECEIVED. -/
+/-- The row of a dial can run its timers, unless it is in SYN-RECEIVED or released in TIME-WAIT. -/
 theorem DialledRow.timed (dialled : DialledRow laws config key cookieKey deviceMtu s l nm row cs c net)
-    (four : HasFourTuple row.incarnation.state) (half : row.incarnation.state ≠ .SynReceived) :
-    Timed (bufLaw laws) row := by
+    (four : HasFourTuple row.incarnation.state) (half : row.incarnation.state ≠ .SynReceived)
+    (held : ¬ LetGo row) : Timed (bufLaw laws) row := by
   obtain ⟨slot, -, last, -⟩ := dialled.active
   have whole := dialled.rows.slot_wf _ _ slot
   have wf := whole.connected four
-  exact ⟨half, whole.send_ring, whole.recv_ring, wf.congestion_wf.1, wf.config_valid, wf.estimate_bounded⟩
+  exact ⟨half, whole.send_wf held, whole.recv_wf held, wf.congestion_wf.1, wf.config_valid, wf.estimate_bounded⟩
 
 /-- The text of a segment without options starts behind the 20 octets of its header. -/
 theorem plain_data {bytes : Bytes} {seg : Segment} (accept : Received net bytes (.accept seg))
@@ -65,7 +65,7 @@ theorem DialledRow.waits (dialled : DialledRow laws config key cookieKey deviceM
     (sent : .sent tx ∈ ranIn (toHostLog (project l)) (tcpNameId nm)) (syn : tx.seg.header.flags.syn = true) :
     row.incarnation.state = .SynSent ∧ row.send.iss.val < row.send.max.val ∧
       tx.seg.header.seq = UInt32.ofNat row.send.iss.val ∧
-      tx.seg.header.window.toNat = min ((bufLaw laws).view row.recv_buffer.storage).length 65535 := by
+      tx.seg.header.window.toNat = min row.recv_buffer.size.val 65535 := by
   have matched := dialled.active.2.2.2
   obtain ⟨waits, selected⟩ := synSent_of_no_syn dialled.events (not_received (dialled.ran ▸ unheard))
     (dialled.ran ▸ sent) syn
@@ -144,7 +144,7 @@ theorem answer_arrives (rel : TcpRel mem laws config key cookieKey deviceMtu s l
   have clauses := was.rows.rows _ _ prior
   obtain ⟨-, empty, most, -, -⟩ := clauses.pre_sync_clean.2.2 state
   have una := (clauses.syn_una_iss_sync four).1 (.inl state)
-  have timed := was.timed four (by rw [state]; nofun)
+  have timed := was.timed four (by rw [state]; nofun) (LetGo.not_of_state state)
   have header := accept.2.2.2.2.2.1
   obtain ⟨_, _, _, _, sg, next', there, arrival⟩ := rowArrival laws run reads over accept plain
     (by rw [header, flags]; rfl) enters

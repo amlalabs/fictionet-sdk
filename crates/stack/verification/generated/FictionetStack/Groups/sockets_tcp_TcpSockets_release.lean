@@ -6,6 +6,7 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpHostCall
 public import FictionetLayerTcp.Groups.Tcp_host_call
 public import FictionetStack.Groups.sockets_tcp_TcpSockets
 public import FictionetStack.Groups.sockets_layout_TcpPlaces
+public import FictionetStack.Groups.sockets_tcp_TcpSockets_give_memory_back
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_name_at
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_leave
 public import FictionetStack.Groups.sockets_tcp_TcpSockets_remove
@@ -61,8 +62,10 @@ def sockets.tcp.TcpSockets.release
       ok ({ self with host := t }, b)
   if released
   then
-    sockets.tcp.TcpSockets.leave TcpMemoryInst { self1 with called := true }
-      «at»
+    let self2 ←
+      sockets.tcp.TcpSockets.leave TcpMemoryInst { self1 with called := true }
+        «at»
+    sockets.tcp.TcpSockets.give_memory_back TcpMemoryInst self2 «at»
   else sockets.tcp.TcpSockets.remove TcpMemoryInst self1 «at»
 
 end fictionet_stack

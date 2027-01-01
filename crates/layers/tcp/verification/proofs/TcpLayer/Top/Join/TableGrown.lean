@@ -33,16 +33,13 @@ theorem RowWithoutMemory.fresh {row : conn.Conn Bf Rn} (made : RowWithoutMemory 
     InitialRowFacts laws ⟨0#usize, 0#usize, 0#usize, 0#usize⟩ row ∧ row.orphaned = false := by
   obtain ⟨receive, send, early, scoreboard, flights, has, made⟩ := made
   obtain ⟨owned, clear⟩ := TcpEffect.closed_with_flight_clear made
-  obtain ⟨_, again, on⟩ := TcpEffect.closed_with_flight_on mem.coreconvertAsRefSelf_BufferSliceU8Inst
-    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-    mem.coreconvertAsMutSelf_RunsSliceRunInst receive send early scoreboard flights
+  obtain ⟨_, again, on⟩ := TcpEffect.closed_with_flight_on mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst early scoreboard flights
+    has.1.choose_spec.1 has.2.1.choose_spec.1
   cases Library.ok_inj (made.symm.trans again)
   have places : ⟨0#usize, 0#usize, 0#usize, 0#usize⟩ = placesOf laws row :=
     MemoryHas.eq_placesOf laws (by rw [on.receive, on.send, on.early, on.sacked]; exact has)
-  have none_ {b : Slice U8} (empty : 0#usize = Slice.len b) : b.length ≤ Usize.max / 2 := by
-    rw [← Slice.len_val, ← empty]; exact Nat.zero_le _
-  exact ⟨places ▸ initialRowFacts_of_reset laws (none_ (congrArg RowPlaces.receive_bytes places))
-    (none_ (congrArg RowPlaces.send_bytes places)) clear, owned⟩
+  exact ⟨places ▸ initialRowFacts_of_reset laws (places ▸ ⟨Nat.zero_le _, Nat.zero_le _⟩) clear, owned⟩
 
 theorem RowWithoutMemory.closed {row : conn.Conn Bf Rn} (laws : TcpStorageLaws mem) (made : RowWithoutMemory mem row) :
     row.state = .Closed :=
@@ -86,8 +83,8 @@ private theorem top_grown {l : List (CallsEv Msg)} {h : List LayerEv}
     · exact .inr ⟨by omega, List.mem_of_getElem? (Library.ok_inj read)⟩
   refine TcpLayerSettle.swap_keeps rows s.prepared H
     ⟨n', counted', by omega, fun i past => none_ i (by omega)⟩ (fun m m' counted₁ counted₂ => ?_)
-    (fun i row read => (place read).imp (⟨·, rfl⟩) fun ⟨past, member⟩ => ?_)
-    (fun i row read => .inl ?_) (fun i row ⟨_, _, _, read⟩ g ungiven => ?_) rfl .refl
+    (fun i row read => (place read).imp (⟨_, ·, .same, rfl⟩) fun ⟨past, member⟩ => ?_)
+    (fun i row read => .inl ⟨row, ?_, .same⟩) (fun i row ⟨_, _, _, read⟩ g ungiven => ?_) rfl .refl
   · cases Library.ok_inj (counted.symm.trans counted₁)
     cases Library.ok_inj (counted'.symm.trans counted₂)
     omega
@@ -95,9 +92,9 @@ private theorem top_grown {l : List (CallsEv Msg)} {h : List LayerEv}
     cases Library.ok_inj (counted.symm.trans counted₁)
     rw [reads i, ite_eq_left inside]
     exact read
-  · rcases place read with read | ⟨past, -⟩
+  · rcases place read with read | ⟨past, member⟩
     · exact before.ungiven_places i row (slotSome_of_read laws ⟨n, counted⟩ read) g ungiven
-    · exact (none_ i past g).trans (none_ i past row.generation).symm
+    · exact (none_ i past g).trans (without row member).fresh.1.places.symm
   · rw [slotRecordId, none_ i past]
     exact (without row member).fresh.1
 

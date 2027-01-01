@@ -141,7 +141,12 @@ theorem TcpTableLive.release (live : TcpTableLive p m one) (at_ : Usize) :
       live.ran (.of_host_call (call := .Release nm) ⟨nofun, nofun⟩ nofun (fun _ _ => trivial) ran)
     simp only [ran, Std.bind_ok, uncurry_apply_pair]
     cases answer with
-    | Taken => simpa using tcp_leave_returns { one with host, called := true } at_
+    | Taken =>
+      obtain ⟨left, leaves⟩ := tcp_leave_returns { one with host, called := true } at_
+      obtain ⟨_, back⟩ := (after.of_host (two := left) (by rw [tcp_leave_host leaves])).give_back at_
+      simp only [leaves, StackEffect.tcpSockets_give_memory_back_iff.mpr ⟨_, back, rfl⟩, Std.bind_ok, uncurry_apply_pair,
+        ↓reduceIte]
+      exact ⟨_, rfl⟩
     | Named _ | Received _ | Status _ | Refused _ => simpa using after.remove at_
 
 theorem PublicReached.releaseTcp_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)

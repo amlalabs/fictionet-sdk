@@ -26,8 +26,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {slot : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
 /-- The octets the row's send buffer can hold. -/
-noncomputable def sendSize (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) : Nat :=
-  ((bufLaw laws).view row.send_buffer.storage).length
+def sendSize (row : conn.Conn Bf Rn) : Nat :=
+  row.send_buffer.size.val
 
 /-- SEND on the place `who.row`, which holds `row`. The host `t` has the rows of `s`. -/
 theorem send_answer (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -38,12 +38,12 @@ theorem send_answer (rows : RowsInv mem laws config key cookieKey deviceMtu s cs
     (ownsName row who.generation →
       (∀ e, sendRefusal row = some e → ∃ told, tcp_error_of e = ok told ∧ answer = .Refused told) ∧
       (sendRefusal row = none →
-        (answer = .Taken ∧ row.send_buffer.len.val + count.val ≤ sendSize laws row) ∨
+        (answer = .Taken ∧ row.send_buffer.len.val + count.val ≤ sendSize row) ∨
         (answer = .Refused .InsufficientResources ∧
-          (sendSize laws row < row.send_buffer.len.val + count.val ∨
-            seq.LIMIT.val ≤ row.send.una.val + sendSize laws row + 4 + seq.CYCLE.val)))) := by
+          (sendSize row < row.send_buffer.len.val + count.val ∨
+            seq.LIMIT.val ≤ row.send.una.val + sendSize row + 4 + seq.CYCLE.val)))) := by
   have holds := slot.choose_spec.2.2
-  have ring := (rows.slot_wf who.row row slot).send_ring
+  have ring (held : ownsName row who.generation) := (rows.slot_wf who.row row slot).send_wf (LetGo.not_of_held held.2)
   obtain ⟨given, after, ran, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, found⟩ :=
     TcpLayerTopDataUser.tcp_host_send_spec mem laws t now who count urgent (by
       intro other read
@@ -56,15 +56,15 @@ theorem send_answer (rows : RowsInv mem laws config key cookieKey deviceMtu s cs
   obtain ⟨res, row', sent, -, taken, refused⟩ := owned is
   obtain ⟨res', next, sent', -, -, -, -, fails, fits⟩ := TcpLayerTopDataUser.user_send_written_spec
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) { row with now := if now > row.now then now else row.now } count urgent ring
+    (bufLaw laws) { row with now := if now > row.now then now else row.now } count urgent (ring is)
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (sent.symm.trans sent')
-  have held : row.send_buffer.len.val ≤ sendSize laws row := ring.2.1
+  have held : row.send_buffer.len.val ≤ sendSize row := (ring is).sized.2.1
   simp only [send_refusal_eq, ok.injEq] at fails fits
   change (∀ e, res = .Err e → _ ∧ (sendRefusal row = some e ∨ sendRefusal row = none ∧ _ ∧
-    (_ ≤ row.send.una.val + sendSize laws row + 4 + seq.CYCLE.val ∨
-      sendSize laws row - row.send_buffer.len.val < count.val))) at fails
+    (_ ≤ row.send.una.val + sendSize row + 4 + seq.CYCLE.val ∨
+      sendSize row - row.send_buffer.len.val < count.val))) at fails
   change (res = .Ok () → sendRefusal row = none ∧
-    count.val ≤ sendSize laws row - row.send_buffer.len.val ∧ _) at fits
+    count.val ≤ sendSize row - row.send_buffer.len.val ∧ _) at fits
   cases res with
   | Ok _ =>
     obtain ⟨none_, room, -⟩ := fits rfl
@@ -160,8 +160,8 @@ theorem send_connected
 stream's last position within reach of the send buffer. -/
 theorem positions_used {acked : Nat} (start : acked + row.send.iss.val + 1 = textStart row)
     (iss : row.send.iss.val < 2 * seq.CYCLE.val)
-    (past : seq.LIMIT.val ≤ row.send.una.val + sendSize laws row + 4 + seq.CYCLE.val) :
-    2 ^ 62 - 3 * 2 ^ 32 - 4 ≤ acked + sendSize laws row := by
+    (past : seq.LIMIT.val ≤ row.send.una.val + sendSize row + 4 + seq.CYCLE.val) :
+    2 ^ 62 - 3 * 2 ^ 32 - 4 ≤ acked + sendSize row := by
   have below : row.send.una.val ≤ textStart row := Nat.le_max_left _ _
   rw [seq.CYCLE_val] at iss past
   rw [seq.LIMIT_val] at past

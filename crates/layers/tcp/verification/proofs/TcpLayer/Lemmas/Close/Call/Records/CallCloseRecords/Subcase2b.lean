@@ -318,7 +318,7 @@ theorem call_close_early_subcase2b
     rcases hearly with hst | hst <;> rw [hst]
     · exact hwfI.ended hwfI.recv_ring hwfI.send_ring (hwfI.unconnected_empty.listen hst) hwfI.sack_board
         hwfI.early_runs (by simp [hlive_nr]) (coldMask_clear_deferred_iw r.cold_mask).1
-    · exact hwfI.ended hwfI.recv_ring (ringWf_clear hwfI.send_ring) rfl hwfI.sack_board hwfI.early_runs
+    · exact hwfI.ended hwfI.recv_ring hwfI.send_ring.cleared rfl hwfI.sack_board hwfI.early_runs
         (by simp [hlive_nr]) (coldMask_clear_deferred_iw r.cold_mask).1
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
@@ -607,7 +607,7 @@ theorem call_close_early_subcase2b
         exact ⟨hend0, hpack, fun hrec' =>
           closed_inc_ack_of_recoverable hR2' (hreop' n hn) (hls' n hn)
             (hall_syns' n hn c hc') (by rw [hlat', ht_eq]; exact hhost_le') hrec' hn hc' hend0⟩
-    ungiven_places := hrows.ungiven_places.of_slot hslI (.inl hgen1)
+    ungiven_places := hrows.ungiven_places.of_slot hslI (by rw [hr1_eq']; cases r.state <;> rfl)
       (fun j r hs => (hslotBack j r hs).imp_left (.imp .symm .symm))
     unique_tcb := fun j1 j2 r1' r2' hj12 hs1 hs2 hf1 hf2 => by
       rcases hslotBack j1 r1' hs1 with ⟨rfl, rfl⟩ | ⟨_, hs10⟩

@@ -161,7 +161,10 @@ where
     B: AsRef<[u8]> + AsMut<[u8]>,
     E: AsRef<[Run]> + AsMut<[Run]>,
 {
-    lengths_fit(row.recv_buffer.capacity(), row.send_buffer.capacity())
+    lengths_fit(
+        row.recv_buffer.storage.as_ref().len(),
+        row.send_buffer.storage.as_ref().len(),
+    )
 }
 
 /// Whether buffers of `receive` and `send` octets are each at most

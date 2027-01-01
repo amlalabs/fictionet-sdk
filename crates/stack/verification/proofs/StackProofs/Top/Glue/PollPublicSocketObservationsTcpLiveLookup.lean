@@ -1,7 +1,6 @@
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveState
 import StackProofs.Top.Glue.PollTcpRecvNone
 import TcpLayer.Effect.Tcp.TcpStateOf
-import TcpLayer.Effect.Ring.Room
 import TcpLayer.Top.Calls.Reads
 import TcpLayer.Top.Calls.Status
 import FictionetStack.Groups.sockets_tcp_RecvError
@@ -26,7 +25,8 @@ theorem tcpUnreadRuns_of_front {refB : core.convert.AsRef B (Slice U8)} {mutB : 
     ∃ first second, ring.Ring.front refB mutB buffer buffer.len = ok (first, second) ∧
       TcpUnreadRuns law buffer first second := by
   obtain ⟨first, second, run, octets⟩ := ring_front_spec law buffer wf
-  obtain ⟨_, held, start, zero⟩ := wf
+  obtain ⟨⟨_, held, start, zero⟩, stored⟩ := wf
+  rw [← stored] at held start zero
   have total : first.length + second.length = buffer.len.val := by
     have := congrArg List.length octets
     rw [List.length_append] at this
@@ -69,16 +69,6 @@ theorem tcpUnreadRuns_of_front {refB : core.convert.AsRef B (Slice U8)} {mutB : 
     obtain rfl := Library.ok_inj ((show _ = ok first from toEnd).symm.trans cut)
     have : first.length = (law.view buffer.storage).length - buffer.start.val := length
     omega
-
-/-- The free octets of a send buffer. -/
-theorem tcpSendRoom_of_wf {refB : core.convert.AsRef B (Slice U8)} {mutB : core.convert.AsMut B (Slice U8)}
-    (law : PoolProofs.Lawful refB mutB) (buffer : ring.Ring B) (wf : RingWf law buffer) :
-    ∃ room, ring.Ring.room refB mutB buffer = ok room ∧
-      room.val = (law.view buffer.storage).length - buffer.len.val := by
-  obtain ⟨room, roomEq, roomVal, _⟩ := Library.ok_of_spec
-    (Usize.sub_spec (x := Slice.len (law.view buffer.storage)) (y := buffer.len)
-      (by rw [Slice.len_val]; exact wf.2.1))
-  exact ⟨room, (TcpEffect.room_lawful law buffer).trans roomEq, by rw [roomVal, Slice.len_val]⟩
 
 /-- The entry names the row's connection. -/
 theorem TcpLiveAt.name_at {table : TcpSocks} {handle : sockets.TcpHandle} {slot : Usize}
@@ -126,8 +116,8 @@ theorem TcpLiveAt.layer_status (laws : TcpStorageLaws tcp.fictionet_layer_tcpmem
       stream.Tcp.status tcp.fictionet_layer_tcpmemoryMemoryInst table.host ⟨slot, row.generation⟩ =
         ok (some status) := by
   obtain ⟨status, run, said, room⟩ :=
-    TcpTop.status_live laws (nm := ⟨slot, row.generation⟩) at_.rowAt ⟨rfl, at_.owned⟩ live sends.2.1
-  refine ⟨status, ?_, said, room, run⟩
+    TcpTop.status_live (nm := ⟨slot, row.generation⟩) at_.rowAt ⟨rfl, at_.owned⟩ live sends.sized.2.1
+  refine ⟨status, ?_, said, by rw [room, sends.stored], run⟩
   have stateOf := said.state
   cases at' : row.incarnation.state <;> rw [at', TcpEffect.tcp_state_of_eq] at stateOf <;>
     first

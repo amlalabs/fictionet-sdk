@@ -133,7 +133,7 @@ theorem takenBy_receive (laws : TcpStorageLaws mem) {row : conn.Conn Bf Rn}
     takenBy (.inl (.ReceiveRead nm count, data))
       (.inl (.Received count, TcpLayerTopDataRing.ringBytes (bufLaw laws) row.recv_buffer)) i =
         if i = nm.row then count.val else 0 := by
-  simp only [takenBy, List.length_take, TcpLayerTopDataRecv.ringBytes_length _ _ ring, min_eq_left held]
+  simp only [takenBy, List.length_take, TcpLayerTopDataRing.ringBytes_length _ _ ring, min_eq_left held]
 
 #print axioms RunHolds.call
 #print axioms RunHolds.opened

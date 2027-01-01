@@ -35,7 +35,7 @@ theorem established_every_reading (rel : TcpRel mem laws config key cookieKey de
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   obtain ⟨inc, active, -⟩ := active_of_open rows.rows slot fun closed => nomatch is.symm.trans closed
   have record_ : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [named]
-  obtain ⟨d, last, -, -, -, -, -, proto⟩ := open_every_reading base.toRel own rows.rows reads active
+  obtain ⟨d, last, -, -, -, -, -, -, proto⟩ := open_every_reading base.toRel own rows.rows reads active
   have going := (Uniq.ended_protoRel proto).symm.trans active.2.2.2.not_ended
   have length := congrArg List.length (reads.1 _ active.in_names).2.2.2.2.2.1
   rw [List.length_map] at length

@@ -203,7 +203,7 @@ theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey deviceM
   -- the receive tail keeps the ACK check's send side, congestion, RTT and ECN steps
   obtain ⟨hrt', -, -, -, tSend, -, tState, tRtt, -, -, -, -, -, -, -, tAgr, tCold, tView, -,
       tState2, -, -, -, tWin, tLast, -⟩ :=
-    TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+    TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun0 ht hk.kept hrfin geom (hfin.untaken) hverd
       hbytes
   simp only [TcpLayerTopDataGeneralGoHost.ackView, Prod.mk.injEq] at tView
@@ -216,7 +216,7 @@ theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey deviceM
   have tEnds : c'.ends = c2.ends := tView.2.2.2.2.2.2.1
   have tFour : HasFourTuple c'.state := by rw [tStateC]; exact hft
   obtain ⟨-, tEcn, -⟩ := TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail (bufLaw laws)
-    (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo
+    (runsLaw laws) env hmatch0 hwf.recv_wf hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo
     hrun0 ht hk.kept hrfin
     geom (hfin.untaken) hverd hbytes
   have hreact : ∀ q (optUrg : Option Nat),

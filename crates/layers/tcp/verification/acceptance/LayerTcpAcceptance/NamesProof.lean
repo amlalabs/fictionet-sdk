@@ -125,20 +125,20 @@ theorem GivesOf.open_says (given : GivesOf mem laws c s l h) (present : SlotSome
     ∃ status room back, stream.Tcp.status mem s who = ok (some status) ∧
       stream.Tcp.send_room mem s who = ok (room, back) ∧ ∀ ds, Reads mem c l ds →
       ∃ last, lastLog (ds (tcpNameId who)) = some last ∧
-        StatusSays (sendSize laws row) last.agreed (entries last.log)
+        StatusSays (sendSize row) last.agreed (entries last.log)
           (recordAt ds (toHostLog (project l)) (tcpNameId who)) status ∧
         match room with
-        | none => sendSize laws row = unacked last.agreed (entries last.log)
+        | none => sendSize row = unacked last.agreed (entries last.log)
         | some (first, second) => standsOf (recordAt ds (toHostLog (project l)) (tcpNameId who)) ≠ .closed ∧
             0 < first.length ∧
-              first.length + second.length + unacked last.agreed (entries last.log) = sendSize laws row := by
+              first.length + second.length + unacked last.agreed (entries last.log) = sendSize row := by
   have empty := given.2.listens _ _ present
   obtain ⟨⟨-, _, base, -⟩, -⟩ := given
   obtain ⟨cs, own, rows, -⟩ := base.witness
   have is : slotRecordId who.row row = tcpNameId who := by unfold slotRecordId; rw [owned.1]
-  have ring := (rows.rows.slot_wf _ _ present).send_ring
-  have fits : row.send_buffer.len.val ≤ sendSize laws row := ring.2.1
-  obtain ⟨status, isStatus, of, free⟩ := status_live laws present.choose_spec.2.2 owned open_ fits
+  have ring := (rows.rows.slot_wf _ _ present).send_wf (LetGo.not_of_held owned.2)
+  have fits : row.send_buffer.len.val ≤ sendSize row := ring.sized.2.1
+  obtain ⟨status, isStatus, of, free⟩ := status_live present.choose_spec.2.2 owned open_ fits
   obtain ⟨room, back, isRoom, runs⟩ := room_open laws present ⟨open_, owned⟩ ring
   refine ⟨status, room, back, isStatus, isRoom, fun ds reads => ?_⟩
   obtain ⟨inc, active, -⟩ := active_of_open rows.rows present open_
@@ -185,7 +185,7 @@ theorem GivesOf.names (given : GivesOf mem laws c s l h) (who : TcpName) :
   · have there {row : conn.Conn Bf Rn} := slotSome_of_read (i := who.row) (row := row) laws (counted_of_rel rel)
     obtain ⟨_, rows⟩ := given.rows
     obtain ⟨r, run, nothing⟩ := names_nothing (who := who) laws
-      (fun row read => (rows.slot_wf _ _ (there read)).recv_ring) fun row read owned =>
+      (fun row read owned => (rows.slot_wf _ _ (there read)).recv_wf (LetGo.not_of_held owned.2)) fun row read owned =>
         closed_of_not_held given (there read) owned.2 (by
           unfold slotRecordId
           rw [owned.1]

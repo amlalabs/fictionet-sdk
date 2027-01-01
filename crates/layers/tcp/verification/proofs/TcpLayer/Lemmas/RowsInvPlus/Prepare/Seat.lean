@@ -518,9 +518,10 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
   · exact hpath0.of_same (fun _ t => ⟨four0, by rw [hSeatNowEq] at t; exact t⟩) (by rw [hSeatNowEq])
       hsc_pm (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (fun _ => rfl) (sm := by rw [hSeatNowEq]) (ss := fun h => by rw [hSeatNowEq] at h; exact h)
   · have empty := TcpLayerSackInv.sacked_len_zero_of_una_eq_max board huna_max0
+    have live : row.state ≠ .TimeWait := by rcases hState with h | h <;> rw [h] <;> nofun
     exact
       .of_empty (by subst hSeatNowEq; exact empty)
-        (fun _ => by subst hSeatNowEq; exact hsack0.report_nil four0 (by rw [huna_max0]) empty)
+        (fun _ => by subst hSeatNowEq; exact hsack0.report_nil four0 live (by rw [huna_max0]) empty)
         (TcpLayerTopRowSack.FirstOwed.of_none_out (by subst hSeatNowEq; exact Nat.le_refl _))
         (fun _ => by
           subst hSeatNowEq

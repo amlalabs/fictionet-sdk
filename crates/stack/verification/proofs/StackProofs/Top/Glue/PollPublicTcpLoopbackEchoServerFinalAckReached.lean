@@ -29,7 +29,7 @@ theorem loopback_echo_third_sent_server_final_ack_fields
     (sendBound : serverSeq.val + 6 ≤ seq.LIMIT.val)
     (recvBound : clientNext.val < 2 ^ 61)
     (advanced : clientNext.val = base.incarnation.recv.next.val + 6)
-    (rx : ring.Ring (alloc.vec.Vec U8)) (capacity : rx.storage.val.length = 8192)
+    (rx : ring.Ring (alloc.vec.Vec U8)) (capacity : LoopbackRing rx)
     (line : U64 × U64)
     (third : LoopbackTcpEchoThirdPoll ifc ss packet host
       (loopbackEchoClearedReceive
@@ -95,7 +95,7 @@ theorem loopback_echo_third_sent_server_final_ack_fields
     rtt := ?_
     noFar := before.twAtFar.trans quiet.twAtFar
     reports := before.reports.trans ordinary.reports
-    sendCapacity := (loopback_ring_view_length _).symm.trans third.sentTxCapacity }
+    sendCapacity := third.sentTxCapacity }
   · rw [before.sendIss]
     exact ordinary.reply.issFloor
   · rw [before.sendIss, ← sendSeq]
@@ -121,7 +121,7 @@ theorem loopback_echo_third_sent_server_final_ack_fields
   · rw [received]
     rfl
   · rw [received]
-    exact capacity
+    exact capacity.moved
   · rw [before.early]
     exact ordinary.earlyLen
   · apply UScalar.eq_of_val_eq
@@ -175,12 +175,8 @@ private theorem server_final_ack_from_third
   have advanced : received.next.val = base.incarnation.recv.next.val + 6 := by
     rw [recvSeq]
     exact received.advance
-  have capacity := received.capacity
-  have storage := (bufLaw vecTcpStorageLaws).as_ref received.rx.storage
-  change ok received.rx.storage.slice = ok ((bufLaw vecTcpStorageLaws).view received.rx.storage) at storage
-  rw [← Result.ok_injective storage] at capacity
   exact loopback_echo_third_sent_server_final_ack_fields quiet ordinary sendSeq sendBound recvBound
-    advanced received.rx capacity received.line third
+    advanced received.rx received.capacity received.line third
 
 /-- The exact later ACK input on the original two-slot arena. -/
 theorem bare_ip_loopback_third_echo_server_final_ack_fields

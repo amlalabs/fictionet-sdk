@@ -622,7 +622,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         cases rtt <;> cases urg <;> simp [TcpLayerTopHandshakeEstRxTrace.estTail] at he),
       TcpLayerTopRowSack.sackReport_snoc_not_agreed places a' _ hsa]
   have sackA : TcpLayerTopRowSack.RowSackCong lwE after (synAckInc inc a' x m rtt cg urg) :=
-    oldSack.of_unreported fourC h.sacked
+    oldSack.of_unreported fourC (by rw [hst]; nofun) h.sacked
       (fun places => TcpLayerTopRowSack.sackReport_not_agreed places _ _ hsa)
       (fun places => by
         rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_agreed,

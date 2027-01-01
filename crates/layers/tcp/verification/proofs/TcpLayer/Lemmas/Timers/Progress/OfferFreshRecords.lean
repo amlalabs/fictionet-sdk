@@ -213,19 +213,6 @@ theorem slotInv_planned_nothing
         (nothingBuffered inc (hback inc ha) four (nextUna four same) buffered).elim
       pending_reset_tracked := fun reset => (reset noReset).elim
       pending_report_pullable := fun inc ha => h.pending_report_pullable inc (hback inc ha) }
-  have h1 := h.slot_wf.recv_ring
-  have h2 := h.slot_wf.send_ring
-  have h3 := h.slot_wf.recv_storage
-  have h4 := h.slot_wf.send_storage
-  have h5 := h.slot_wf.early_rows
-  have h6 := h.slot_wf.sacked_rows
-  have h7 := h.slot_wf.sack_board
-  have h8 := h.slot_wf.early_runs
-  have h9 := h.slot_wf.ack_delay_le
-  have h10 := h.slot_wf.challenge_le
-  have h11 := h.slot_wf.keep_alive_ms_ok
-  have h12 := h.slot_wf.user_timeout_ms_ok
-  have h13 := h.slot_wf.idle_off_iff
   have closed := h.slot_wf.closed
   have listen := h.slot_wf.listener
   have bounds := h.slot_wf.connected

@@ -228,7 +228,7 @@ theorem held_future_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       (callQuiet := fun e he => by rw [List.mem_singleton] at he; rw [he]; rfl)
       (s := s) (s' := raiseFlags row1 { s with rows := back (some row1) })
       (l := l) (h := h) (at_ := at_) (row := row) (row' := row1)
-      (es := [e0]) (xs := [tag]) (cs := cs) (recordsFit := recordStep)
+      (es := [e0]) (xs := [tag]) (cs := cs) (recordsFit := recordStep) (hplaces := by rw [hrow1, hr2eq]; exact keptIdleFields.places)
       (stillReopen := fun _ => by rw [hrow1, hr2eq]; exact keptIdleFields.reopen)
       (ordinary := by
         intro n x u member impossible
@@ -401,6 +401,7 @@ theorem held_future_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
                 at_row := hup.at_row
                 count := hup.count
                 other := hup.other
+                places := by rw [hrow1, hr2eq]; exact keptIdleFields.places
                 generation_eq := g2
                 cs_nm := hcs
                 cs'_nm := newLast

@@ -223,7 +223,7 @@ theorem GivesOf.writeAt (given : GivesOf mem laws c s l h) (now : U64) (place : 
     cases fin : row.incarnation.send.fin <;> rw [fin] at refusal <;> cases refusal
   have accepts := (TcpEffect.send_refusal_eq row).trans (congrArg ok refusal)
   obtain ⟨past, limit, below⟩ := TcpLayerTopDataUser.user_send_past_limit_spec
-    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row
+    mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
   cases past with
   | true =>
     refine ⟨_, _, TcpEffect.write_send_at_past mem s now place data select owned refusal limit, rfl,
@@ -237,7 +237,7 @@ theorem GivesOf.writeAt (given : GivesOf mem laws c s l h) (now : U64) (place : 
     obtain ⟨_, rows⟩ := given.rows
     obtain ⟨count, held, copied, ran, taken, room, sent, octets, still⟩ := TcpLayerTopDataSend.write_taken
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) data
-      (rows.slot_wf place row present).send_ring refusal limit
+      (rows.slot_wf place row present).send_wf refusal limit
     refine ⟨_, _, TcpEffect.write_send_at_taken mem s now place data select owned refusal limit ran, rfl, fun no => ?_,
       fun who at_ named => ⟨⟨?_, fun zero => ?_⟩, fun cs reads => ?_⟩⟩
     · exact (live (closed_of_not_held given present owned (no ⟨place, row.generation⟩ rfl)).1).elim

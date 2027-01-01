@@ -54,9 +54,9 @@ def EcnTurnsOff (sg : arrive.Seg) : Prop :=
     ¬((TcpProtoSpec.Flags.ofNat sg.flags.val).ece = true ∧
       (TcpProtoSpec.Flags.ofNat sg.flags.val).cwr = false)
 
-theorem ring_capacity_val (lw : PoolProofs.Lawful iR iM) (r : ring.Ring B) :
-    ∃ cap : Usize, ring.Ring.capacity iR iM r = ok cap ∧ cap.val = (lw.view r.storage).length := by
-  exact ⟨_, TcpEffect.capacity_lawful lw r, Slice.len_val _⟩
+theorem ring_capacity_val (r : ring.Ring B) :
+    ∃ cap : Usize, ring.Ring.capacity iR iM r = ok cap ∧ cap.val = r.size.val := by
+  exact ⟨_, TcpEffect.capacity_eq, rfl⟩
 
 /-- `crossing_syn_ack` on a row marked `Arrived`. -/
 theorem crossing_syn_ack_take (lw : PoolProofs.Lawful iR iM) (c c' : conn.Conn B E)

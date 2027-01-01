@@ -132,7 +132,7 @@ theorem loopback_echo_six_bytes_build_window
 The reached receive ring is still empty and has space for 8192 bytes. -/
 theorem loopback_echo_six_bytes_build_fast
     {row : LoopbackTcpRow} {sendSeq recvNext : U64}
-    (recvCap : row.recv_buffer.storage.val.length = 8192)
+    (recvCap : LoopbackRing row.recv_buffer)
     (recvLen : row.recv_buffer.len = 0#usize)
     (recvEdge : row.incarnation.recv.edge.val = recvNext.val + 8192)
     (recvNextEq : row.incarnation.recv.next = recvNext)
@@ -149,15 +149,7 @@ theorem loopback_echo_six_bytes_build_fast
   let built : output.Built := { plan := plan, header := 20#usize, window := 8192#u16 }
   have offered : conn.Conn.window_offered bRef bMut eRef eMut queued = ok 8192#u64 := by
     have buf : queued.recv_buffer = row.recv_buffer := rfl
-    have read : bRef.as_ref row.recv_buffer.storage = ok row.recv_buffer.storage.slice := rfl
-    have cap : row.recv_buffer.storage.slice.len = 8192#usize :=
-      UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact recvCap)
-    have room : ring.Ring.room bRef bMut row.recv_buffer = ok 8192#usize := by
-      unfold ring.Ring.room
-      rw [read, Std.bind_ok, cap, recvLen]
-      obtain ⟨v, run, val⟩ := Library.ok_of_spec
-        (Usize.sub_spec (x := 8192#usize) (y := 0#usize) (by scalar_tac))
-      rwa [show v = 8192#usize from UScalar.eq_of_val_eq (by simpa using val)] at run
+    have room : ring.Ring.room bRef bMut row.recv_buffer = ok 8192#usize := recvCap.room_empty recvLen
     have kept : core.num.U64.saturating_sub queued.incarnation.recv.edge queued.incarnation.recv.next =
         8192#u64 := UScalar.eq_of_val_eq (by
       rw [Library.u64_saturating_sub_val]
@@ -198,7 +190,7 @@ theorem loopback_echo_six_bytes_build
 /-- Six received bytes leave the previous right edge 8186 bytes ahead. The
 native window is 8186 before and after the application consumes those bytes. -/
 theorem loopback_echo_receive_window_8186 (row : LoopbackTcpRow)
-    (recvCap : row.recv_buffer.storage.val.length = 8192)
+    (recvCap : LoopbackRing row.recv_buffer)
     (recvLen : row.recv_buffer.len = 0#usize ∨ row.recv_buffer.len = 6#usize)
     (recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186)
     (sendMss : row.incarnation.agreed.send_mss = 1460#u64) :
@@ -211,7 +203,7 @@ theorem loopback_echo_receive_window_8186 (row : LoopbackTcpRow)
 
 /-- The retained six-byte receive-window advertisement fits the unscaled TCP field. -/
 theorem loopback_echo_receive_window_field_8186 (row : LoopbackTcpRow) (flags : U8)
-    (recvCap : row.recv_buffer.storage.val.length = 8192)
+    (recvCap : LoopbackRing row.recv_buffer)
     (recvLen : row.recv_buffer.len = 0#usize ∨ row.recv_buffer.len = 6#usize)
     (recvEdge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186)
     (sendMss : row.incarnation.agreed.send_mss = 1460#u64)

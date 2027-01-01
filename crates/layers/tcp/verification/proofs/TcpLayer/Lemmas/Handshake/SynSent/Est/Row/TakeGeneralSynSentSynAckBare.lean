@@ -391,7 +391,6 @@ segment: the result is `Reply.None` with the row `offered`, or with what
 theorem arrive_syn_sent_synAck_run {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM)
     (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
     (sack_perm : fictionet_proto_tcp.segment.Permitted)
     (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (ack v : U64)
@@ -409,7 +408,7 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
     (hvalid : (RttProofs.config c.rtt_config).Valid)
     (hbnd : (RttProofs.tcp c.rtt).Bounded)
     (table : ∀ una ack, TcpLayerTopCloseArriveAckSpec.TableAnswers eR eM c una ack)
-    (bufLe : c.recv_buffer.len.val ≤ (lw.view c.recv_buffer.storage).length) :
+    (bufLe : c.recv_buffer.len.val ≤ c.recv_buffer.size.val) :
     ∃ offered : conn.Conn B E,
       arrive.Conn.arrive_syn_sent bR bM eR eM c mss ws sack_perm seg bytes shift =
         (if (((seg.flags &&& arrive.URG) != 0#u8) || (seg.text > 0#usize)) ||
@@ -511,13 +510,13 @@ theorem arrive_syn_sent_synAck_run {B E : Type}
     exact a_rs
   have one : (1#u64 : U64).val = 1 := rfl
   have nxtBound : nxt.val < 2 ^ 34 := by rw [hnxtv, hirsv, hcast, hcyc, one]; omega
-  obtain ⟨edge, hoffered, -⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM lw
+  obtain ⟨edge, hoffered, -⟩ := TcpLayerTopHandshakeConnOps.offer_window_spec bR bM eR eM
     { acked with
         incarnation := { acked.incarnation with
           ack_owed := true },
         changed := true }
     (by
-      show acked.recv_buffer.len.val ≤ (lw.view acked.recv_buffer.storage).length
+      show acked.recv_buffer.len.val ≤ acked.recv_buffer.size.val
       rw [k3.recv_buffer, a_rbuf, k0.recv_buffer]; exact bufLe)
     rsA
     (by
@@ -581,8 +580,6 @@ no URG, text or FIN: the row `arrive_syn_sent` returns (in ESTABLISHED, by
 with no reply. -/
 theorem take_general_synSent_synAck_bare {mtu : U32}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (sy : Syns) (traffic : U8) (now : U64)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
@@ -615,7 +612,7 @@ theorem take_general_synSent_synAck_bare {mtu : U32}
     (hbnd : (RttProofs.tcp row.rtt).Bounded)
     (table : ∀ una ack, TcpLayerTopCloseArriveAckSpec.TableAnswers
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row una ack)
-    (bufLe : row.recv_buffer.len.val ≤ (lw.view row.recv_buffer.storage).length)
+    (bufLe : row.recv_buffer.len.val ≤ row.recv_buffer.size.val)
     (bare : ((((sg.flags &&& arrive.URG) != 0#u8) || (sg.text > 0#usize)) ||
       ((sg.flags &&& arrive.FIN) != 0#u8)) = false) :
     ∃ (after : conn.Conn Bf Rn) (rows_final : Rw),
@@ -638,7 +635,7 @@ theorem take_general_synSent_synAck_bare {mtu : U32}
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   obtain ⟨after, run⟩ := arrive_syn_sent_synAck_run mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-    mem.coreconvertAsMutSelf_RunsSliceRunInst lw { row with now := clock } decoded.options.mss
+    mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } decoded.options.mss
     decoded.options.window_scale decoded.options.sack_permitted sg bytes row.agreed.receive_shift
     ack v ackSet lifted good echoOk accepts noRst synSet mssv nonzero shiftOk hvalid hbnd table bufLe
   rw [bare] at run

@@ -1,5 +1,5 @@
 import StackProofs.Effect.AddTcp
-import StackProofs.Top.Glue.PollTcpTableRan
+import StackProofs.Top.Glue.PollTcpTableRanGiveBack
 
 /-! # `add_tcp` as host calls
 
@@ -34,16 +34,10 @@ inductive TcpRowCalls (tcp : sockets.TcpMemory TM TE B G C O) (buffers : sockets
         [(.inr (.inl (at_, some (memoryPlaces places))), .inr (.inl did))]
 
 variable (tcp) in
-/-- The host calls that give the row at `at_` memory of the size asked for, read off the path of `fitted_row`: none where
-the storage refuses it. -/
+/-- The host calls that give the row at `at_` memory of the size asked for. -/
 def tcpFitCalls (table : TcpSocks) (buffers : sockets.layout.TcpBuffers) (at_ : Usize) : Result (List (TcpSettleCall × TcpSettleAnswer)) := do
   let places ← sockets.layout.TcpPlaces.at_open buffers
-  let (memory, rows) ← tcp.row_memory table.host.rows places
-  match memory with
-  | none => ok []
-  | some memory => do
-    let (did, _) ← fictionet_layer_tcp.Tcp.refit tcp.fictionet_layer_tcpmemoryMemoryInst { table.host with rows } at_ memory
-    ok [(.inr (.inl (at_, some (memoryPlaces places))), .inr (.inl did))]
+  tcpRefitCalls tcp table.host at_ places
 
 variable (tcp) in
 /-- The host calls of `add`, read off its own path: where a row takes its memory at an open, those that give it to the free
@@ -60,23 +54,17 @@ def tcpAddCalls (table : TcpSocks) (buffers : sockets.layout.TcpBuffers) : Resul
       if more then tcpFitCalls tcp larger buffers rows else ok []
   else ok []
 
-theorem TcpRowFitted.calls (memory : TcpMemoryLaws tcp) {larger : TcpSocks} {at_ places found host}
+theorem tcp_fit_calls (memory : TcpMemoryLaws tcp) {larger : TcpSocks} {at_ places found host}
     (gives : tcp.AT_OPEN = ok true) {opens : Usize → Prop} (open_ : opens at_)
     (asked : sockets.layout.TcpPlaces.at_open buffers = ok places)
     (fitted : TcpRowFitted tcp larger.host at_ places found host) :
     ∃ calls, tcpFitCalls tcp larger buffers at_ = ok calls ∧ TcpRowCalls tcp buffers found calls ∧
       TcpTableRanCalls tcp laws mtu opens larger calls { larger with host } := by
-  obtain ⟨_, _, brought, same, has, -⟩ := memory.rowMemory larger.host.rows places
-  have rows (rows) (is : rows = _) : TcpTableRanCalls tcp laws mtu opens larger [] { larger with host := { larger.host with rows } } := ⟨.rows (is ▸ same) (.nil _), .inl rfl, rfl⟩
-  cases fitted with
-  | refused refused =>
-    exact ⟨[], by simp only [tcpFitCalls, asked, refused, Std.bind_ok, uncurry_apply_pair], .none fun _ => rfl,
-      rows _ (Library.ok_pair_inj (refused.symm.trans brought)).2⟩
-  | fits given refit =>
-    obtain ⟨is, same⟩ := Library.ok_pair_inj (given.symm.trans brought)
-    exact ⟨_, by simp only [tcpFitCalls, asked, given, refit, Std.bind_ok, uncurry_apply_pair],
-      .settled gives asked, (rows _ same).trans (.of_settleWith (memoryOf := fun _ => some _)
-        ⟨_, rfl, has _ is.symm⟩ open_ refit)⟩
+  obtain ⟨calls, named, are, ran⟩ := fitted.calls (laws := laws) (mtu := mtu) memory open_
+  refine ⟨calls, by simp only [tcpFitCalls, asked, named, Std.bind_ok], ?_, ran⟩
+  rcases are with ⟨rfl, rfl⟩ | ⟨_, rfl, rfl⟩
+  · exact .none fun _ => rfl
+  · exact .settled gives asked
 
 /-- Only a free row is settled. -/
 theorem TcpRowGiven.calls (memory : TcpMemoryLaws tcp) {larger fitted : TcpSocks} {found : Option Usize}
@@ -85,7 +73,7 @@ theorem TcpRowGiven.calls (memory : TcpMemoryLaws tcp) {larger fitted : TcpSocks
   cases given with
   | kept | full => exact ⟨[], .refl _⟩
   | fitted gives free asked fit =>
-    obtain ⟨calls, -, -, ran⟩ := TcpRowFitted.calls memory gives
+    obtain ⟨calls, -, -, ran⟩ := tcp_fit_calls memory gives
       (opens := (sockets.tcp.TcpSockets.free tcp larger · = ok true)) free asked fit
     exact ⟨calls, ran⟩
 
@@ -100,7 +88,7 @@ theorem _root_.StackEffect.TcpRowFound.calls (memory : TcpMemoryLaws tcp) {befor
     exact ⟨_, [], .same laws.rows _, by simp only [tcpAddCalls, keeps, Std.bind_ok, Bool.false_eq_true, ↓reduceIte],
       .none fun gives => (nomatch Library.ok_inj (keeps.symm.trans gives)), .refl _⟩
   | free gives counted looked asked fit =>
-    obtain ⟨calls, are, settles, ran⟩ := TcpRowFitted.calls (laws := laws) (mtu := mtu) memory gives
+    obtain ⟨calls, are, settles, ran⟩ := tcp_fit_calls (laws := laws) (mtu := mtu) memory gives
       (opens := fun _ => True) trivial asked fit
     exact ⟨_, calls, .same laws.rows _, by simp only [tcpAddCalls, gives, counted, looked, are, Std.bind_ok, ↓reduceIte],
       settles, ran⟩
@@ -108,7 +96,7 @@ theorem _root_.StackEffect.TcpRowFound.calls (memory : TcpMemoryLaws tcp) {befor
     exact ⟨_, [], grew gives ran, by simp only [tcpAddCalls, gives, counted, looked, ran, Std.bind_ok, uncurry_apply_pair,
       Bool.false_eq_true, ↓reduceIte], .none fun _ => rfl, .refl _⟩
   | made gives counted looked ran asked fit =>
-    obtain ⟨calls, are, settles, fits⟩ := TcpRowFitted.calls (laws := laws) (mtu := mtu) memory gives
+    obtain ⟨calls, are, settles, fits⟩ := tcp_fit_calls (laws := laws) (mtu := mtu) memory gives
       (opens := fun _ => True) trivial asked fit
     exact ⟨_, calls, grew gives ran, by simp only [tcpAddCalls, gives, counted, looked, ran, are, Std.bind_ok,
       uncurry_apply_pair, ↓reduceIte], settles, fits⟩

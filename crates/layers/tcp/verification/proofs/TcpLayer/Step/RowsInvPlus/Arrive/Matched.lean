@@ -117,7 +117,7 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
     (by simp [he, CallsEv.above, HostEv.above, tookAbove, answer])
     (by simp [he, CallsEv.up, HostEv.up, ups, answer])
     (by simp [he, CallsEv.down, HostEv.down, downs, answer]) reads rows notBefore due
-  obtain ⟨s_out, took, same | ⟨at_, row, r_buf, back, slot, early0, bufLen, bufStart, bufLive,
+  obtain ⟨s_out, took, same | ⟨at_, row, r_buf, back, slot, early0, bufSize, bufView, bufStart, bufLen,
       bufBytes, rowMut, out⟩⟩ :=
     TcpLayerTopHandshakeArriveDiscarded.take_decode_error_shape now eff net bytes sy traffic decErr rows
       decode clock
@@ -146,7 +146,7 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
       simp
     obtain ⟨rel', rows', notBefore', due'⟩ := tcpTopRel_replace_recv_buf_free_with
       (s_a := { s1 with rows := back (some row2) }) (s_b := s1)
-      at_ row r_buf early0 bufLen bufStart bufLive bufBytes
+      at_ row r_buf early0 bufSize bufView bufStart bufLen bufBytes
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl count2 other atRow slot rel1 reads1 rows1
       notBefore1 due1
     have stable :
@@ -160,12 +160,7 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
       · exact .inl (other i selected)
     exact ⟨{ s1 with rows := back (some row2) }, [.host he], finish .Dropped _ took,
       ⟨⟨rel', ⟨cs, reads1, rows', notBefore', due',
-        fun hold => recordsInv_replace_recv_buf hold count2 other slot atRow bufLive
-          (fun k lt => by
-            unfold ringByteAt
-            dsimp only
-            rw [bufStart, bufLen, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD,
-              bufBytes k lt])⟩⟩, (ClearsWaits.of_stable stable).toRetiresWaits⟩,
+        fun hold => recordsInv_replace_recv_buf hold count2 other slot atRow bufLen bufBytes⟩⟩, (ClearsWaits.of_stable stable).toRetiresWaits⟩,
       atNow, onTime⟩
 
 /-- **A unicast segment that does not decode, carried.** The type of

@@ -36,9 +36,9 @@ structure SeatedReceive {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLa
   hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824
   hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
     (min c.recv.edge.val
-      (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)))
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)))
   hroom : c.recv.edge.val - c.recv.next.val ≤
-    ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val
+    c.recv_buffer.size.val - c.recv_buffer.len.val
   hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val
   hrfin : c.recv.fin = false
   hnoKept : ¬ TcpLayerArrive.KeptFin c

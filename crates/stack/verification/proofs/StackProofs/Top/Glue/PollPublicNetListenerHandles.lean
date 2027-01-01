@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.TcpGiveUp
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
 
 /-! # Translated TCP `listen`, `leave`, `remove_tcp`, and `release_tcp` handle proofs
@@ -375,28 +376,20 @@ theorem socketSet_release_tcp_invalidates_handle
     obtain ⟨ts', hRelease, hRel⟩ := Library.bind_ok_inv hRel
     cases (Library.ok_pair_inj hRel).2
     obtain ⟨es, e, hRef, hSlot, hAt, _⟩ := tcpSockets_row_of_ok_iff.mp hRow
-    unfold sockets.tcp.TcpSockets.release at hRelease
-    obtain ⟨o, _, hRelease⟩ := Library.bind_ok_inv hRelease
-    obtain ⟨⟨ts1, released⟩, hStep, hRelease⟩ := Library.bind_ok_inv hRelease
-    have hSame1 : ts1.set = ss.tcp.set ∧ ts1.count = ss.tcp.count ∧ ts1.entries = ss.tcp.entries := by
-      cases o with
-      | none => cases Library.ok_inj hStep; exact ⟨rfl, rfl, rfl⟩
-      | some _ => pop hStep; pop hStep; cases Library.ok_inj hStep; exact ⟨rfl, rfl, rfl⟩
-    cases released with
-    | true =>
-      have ⟨hS, hC, hLSpec⟩ := tcpSockets_leave_slot_spec entriesLaw hRelease
-      obtain ⟨es1, hRef1, _, hAt1, _⟩ := hLSpec es (hSame1.2.2.symm ▸ hRef)
+    obtain ⟨-, removed⟩ | ⟨_, _, _, -, -, ⟨-, left, _, leave, -, rfl⟩ | ⟨-, removed⟩⟩ :=
+      StackEffect.tcpSockets_release_iff.mp hRelease
+    on_goal 2 =>
+      have ⟨hS, hC, hLSpec⟩ := tcpSockets_leave_slot_spec entriesLaw leave
+      obtain ⟨es1, hRef1, _, hAt1, _⟩ := hLSpec es hRef
       obtain ⟨e1, hE1, hTag0, _, _⟩ := hAt1 e hAt
-      have hErr : sockets.tcp.TcpSockets.row_of tcp ts' h = ok (.Err ()) := by
+      have hErr : sockets.tcp.TcpSockets.row_of tcp left h = ok (.Err ()) := by
         apply tcpSockets_row_of_err_of_ne hRef1
         intro e2 hE2; rw [← hSlot] at hE2
         cases Option.some.inj (hE1.symm.trans hE2); rw [hTag0]; exact hNz.symm
-      exact ⟨rfl, hS.trans hSame1.1, hC.trans (by rw [hSame1.2.1]), hErr,
-        tcpSockets_status_err_of_row_of_err hErr⟩
-    | false =>
-      have p := tcpSockets_remove_invalidates_handle entriesLaw hNz hSlot
-        ⟨es, hSame1.2.2.symm ▸ hRef, e, hAt⟩ hRelease
-      exact ⟨rfl, p.1.trans hSame1.1, p.2.1.trans (by rw [hSame1.2.1]), p.2.2.1, p.2.2.2.1⟩
+      exact ⟨rfl, hS, hC, hErr, tcpSockets_status_err_of_row_of_err hErr⟩
+    all_goals
+      have p := tcpSockets_remove_invalidates_handle entriesLaw hNz hSlot (by exact ⟨es, hRef, e, hAt⟩) removed
+      exact ⟨rfl, p.1, p.2.1, p.2.2.1, p.2.2.2.1⟩
 
 end NetListenerHandles
 

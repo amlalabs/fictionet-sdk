@@ -441,7 +441,7 @@ in-order new text, URG set or clear, whose capped take stops before the FIN's
 backing run (`CappedTextBeforeFinRun`), or a retained FIN and a segment
 without text, URG set or clear (`KeptFinEmpty`), or a retained FIN and text
 that does not reach RCV.NXT in order (`KeptFinOffNext`). -/
-abbrev TailGeometry (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+abbrev TailGeometry (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (sg : arrive.Seg) : Prop :=
   (¬ TcpLayerArrive.KeptFin c) ∨
     (TcpLayerArrive.KeptFin c ∧
@@ -451,7 +451,7 @@ abbrev TailGeometry (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
           ok textPosition ∧
         textPosition.val ≤ c.recv.next.val ∧
         c.recv.next.val - textPosition.val < sg.text.val ∧
-        TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun iR iM eR eM lwB lwE c sg textPosition) ∨
+        TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun eR eM lwE c sg textPosition) ∨
     KeptFinEmpty c sg ∨ KeptFinOffNext c sg
 
 /-- A row that keeps no FIN puts none in the decision's queue. -/

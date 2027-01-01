@@ -211,7 +211,7 @@ structure PureAckTaken (laws : TcpStorageLaws mem) (b : conn.Conn Bf Rn) (ack : 
   textStorage : a.send_buffer.storage = b.send_buffer.storage
   textStart : a.send_buffer.start.val =
     if b.send_buffer.len.val ≤ textAcked b ack then 0
-    else (b.send_buffer.start.val + textAcked b ack) % ((bufLaw laws).view b.send_buffer.storage).length
+    else (b.send_buffer.start.val + textAcked b ack) % b.send_buffer.size.val
   receiver : a.recv = b.recv ∧ a.recv_buffer = b.recv_buffer ∧ a.early = b.early
   connection : a.agreed = b.agreed ∧ a.ends = b.ends ∧ a.tx_base_sum = b.tx_base_sum ∧
     a.tx_max_len = b.tx_max_len

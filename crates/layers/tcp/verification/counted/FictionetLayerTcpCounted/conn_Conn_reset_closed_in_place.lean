@@ -5,7 +5,7 @@ import all FictionetLayerTcp.Groups.conn_Conn_reset_closed_in_place
 public import FictionetLayerTcpCounted.assemble_Runs_clear
 public import FictionetLayerTcpCounted.conn_Incarnation_EMPTY
 public import FictionetLayerTcpCounted.flight_Flight_clear
-public import FictionetLayerTcpCounted.ring_Ring_clear
+public import FictionetLayerTcpCounted.ring_Ring_reset
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,10 +29,10 @@ def conn.Conn.reset_closed_in_place
   _root_.Counted.tick.{0}
   let i ← conn.Incarnation.EMPTY
   let r ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    ring.Ring.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.send_buffer
   let r1 ←
-    ring.Ring.clear coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    ring.Ring.reset coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       self.recv_buffer
   let r2 ←
     assemble.Runs.clear coreconvertAsRefESliceRunInst
@@ -72,7 +72,7 @@ theorem conn.Conn.reset_closed_in_place.up
   assemble.Run)) (self : conn.Conn B E)  :
     Up (fictionet_layer_tcp.conn.Conn.reset_closed_in_place coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (conn.Conn.reset_closed_in_place coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.conn.Incarnation.EMPTY.up
-  have := @fictionet_layer_tcp.Counted.ring.Ring.clear.up
+  have := @fictionet_layer_tcp.Counted.ring.Ring.reset.up
   have := @fictionet_layer_tcp.Counted.assemble.Runs.clear.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.clear.up
   unfold fictionet_layer_tcp.conn.Conn.reset_closed_in_place conn.Conn.reset_closed_in_place
@@ -86,7 +86,7 @@ theorem conn.Conn.reset_closed_in_place.down
   assemble.Run)) (self : conn.Conn B E)  :
     Down (fictionet_layer_tcp.conn.Conn.reset_closed_in_place coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (conn.Conn.reset_closed_in_place coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) := by
   have := @fictionet_layer_tcp.Counted.conn.Incarnation.EMPTY.down
-  have := @fictionet_layer_tcp.Counted.ring.Ring.clear.down
+  have := @fictionet_layer_tcp.Counted.ring.Ring.reset.down
   have := @fictionet_layer_tcp.Counted.assemble.Runs.clear.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.clear.down
   unfold fictionet_layer_tcp.conn.Conn.reset_closed_in_place conn.Conn.reset_closed_in_place

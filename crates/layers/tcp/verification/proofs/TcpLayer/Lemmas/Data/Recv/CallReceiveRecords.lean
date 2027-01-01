@@ -115,14 +115,14 @@ theorem call_receive_records
   have hcnt_ex : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n :=
     let ⟨n, hc, _⟩ := hrows.count_ok; ⟨n, hc⟩
   have hwf_recv : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
-      RingWf (bufLaw laws) row.recv_buffer ∧
+      (TcpEffect.ownsName row nm.generation → RingWf (bufLaw laws) row.recv_buffer) ∧
       row.recv.edge.val - row.recv.next.val ≤ 1073741824 ∧
       (row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 →
         row.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2) := by
     intro row hr
     rw [hs1_rows] at hr
     have hslot := slotSome_of_row_some laws hcnt_ex hr
-    refine ⟨(hrows.slot_wf nm.row row hslot).recv_ring, ?_, ?_⟩
+    refine ⟨fun owned => (hrows.slot_wf nm.row row hslot).recv_wf, ?_, ?_⟩
     · cases hst : row.state with
       | Closed => exact (hrows.pre_sync_clean nm.row row hslot).1 hst
       | Listen => exact (hrows.pre_sync_clean nm.row row hslot).2.1 hst |>.2.2.2

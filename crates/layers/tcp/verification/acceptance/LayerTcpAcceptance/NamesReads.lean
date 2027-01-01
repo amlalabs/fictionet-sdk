@@ -36,14 +36,14 @@ theorem room_open (laws : TcpStorageLaws mem) (present : SlotSome mem s who.row 
     (live : TcpEffect.namesLiveRow who row) (ring : RingWf (bufLaw laws) row.send_buffer) :
     ∃ room back, stream.Tcp.send_room mem s who = ok (room, back) ∧
       match room with
-      | none => sendSize laws row = row.send_buffer.len.val
+      | none => sendSize row = row.send_buffer.len.val
       | some (first, second) => 0 < first.length ∧
-          first.length + second.length + row.send_buffer.len.val = sendSize laws row := by
+          first.length + second.length + row.send_buffer.len.val = sendSize row := by
   obtain ⟨seat, back, read, select⟩ := laws.rows.1 s.rows who.row
   obtain rfl := Library.ok_inj (read.symm.trans present.choose_spec.2.2)
   obtain ⟨runs, put, free, -⟩ := TcpLayerTopDataSendRoom.free_runs_left (bufLaw laws) row.send_buffer ring
   have size := TcpLayerTopDataSendRoom.free_runs_size (bufLaw laws) ring free
-  have fits : row.send_buffer.len.val ≤ sendSize laws row := ring.2.1
+  have fits : row.send_buffer.len.val ≤ sendSize row := ring.sized.2.1
   refine ⟨runs, _, (TcpEffect.send_room_effect mem s who _ _).mpr
     (.live (named := (TcpEffect.named_mut_effect mem s who _ _).mpr (.live (lookup := select) (current := live)))
       (free := free)), ?_⟩
@@ -69,7 +69,7 @@ theorem room_none (laws : TcpStorageLaws mem)
 /-- The reads of a name whose row, if any, is CLOSED and keeps nothing. -/
 theorem names_nothing (laws : TcpStorageLaws mem)
     (rings : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows who.row = ok (some row) →
-      RingWf (bufLaw laws) row.recv_buffer)
+      TcpEffect.ownsName row who.generation → RingWf (bufLaw laws) row.recv_buffer)
     (gone : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows who.row = ok (some row) →
       TcpEffect.ownsName row who.generation → row.incarnation.state = .Closed ∧
         row.recv_buffer.len = 0#usize ∧ row.incarnation.recv.fin = false ∧ row.incarnation.ended = none) :
@@ -85,7 +85,7 @@ theorem names_nothing (laws : TcpStorageLaws mem)
     | some row =>
       by_cases owned : TcpEffect.ownsName row who.generation
       · refine List.eq_nil_of_length_eq_zero ?_
-        rw [(held row read).1 owned, TcpLayerTopDataRecv.ringBytes_length _ _ (rings row read), (gone row read owned).2.1]
+        rw [(held row read).1 owned, TcpLayerTopDataRing.ringBytes_length _ _ (rings row read owned), (gone row read owned).2.1]
         rfl
       · exact (held row read).2 owned
   have refusal : stream.Tcp.read_refusal mem s who = ok (some .ConnectionDoesNotExist) := by

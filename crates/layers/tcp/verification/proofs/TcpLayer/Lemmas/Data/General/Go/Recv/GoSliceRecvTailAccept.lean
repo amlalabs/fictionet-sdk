@@ -102,9 +102,9 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hrecv : Received net bts (.accept arv.segment)) (hseg : SegRel sg arv.segment)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
@@ -119,7 +119,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
     (hsui : c.send.una = c.send.iss →
       c.state = .SynSent ∨ c.state = .SynReceived ∨ c.state = .FinWait1 ∨ c.state = .Closing)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TailGeometry lwB lwE c sg)
+    (hgeometry : TailGeometry lwE c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : rxVerd c arv.segment = .accept)
@@ -202,11 +202,11 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
     inc.agreed inc.proto (receivedStream (entries inc.log)).length
   have hrcv5 : RcvSyncAt lwE c5 inc.agreed inc.proto := hcg.1.mpr (hm.rcv_sync hft hnss)
   have hbuf5 : RecvBufAt lwB c5 inc.agreed inc.proto (receivedStream (entries inc.log)).length :=
-    hcg.2.1.mpr (hm.recv_buf_bytes hft hnss)
+    hcg.2.1.mpr (hm.recv_buf_at hft hnss hest.held)
   have hearly5 : RecvEarlyAt lwB lwE c5 inc.agreed inc.proto :=
     hcg.2.2.mpr (hm.recv_early_bytes hft hnss)
   have hmin : min c.recv.edge.val
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
   have hrunsMin := hruns
   rw [hmin] at hruns
@@ -295,7 +295,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
       have hruns5 : RunsInv lwE c5.early c5.recv.next.val c5.recv.edge.val := by
         rw [stageRuns, h5recv]; exact hruns
       have hroom5 : c5.recv.edge.val - c5.recv.next.val ≤
-          (lwB.view c5.recv_buffer.storage).length - c5.recv_buffer.len.val := by
+          c5.recv_buffer.size.val - c5.recv_buffer.len.val := by
         rw [stageRing, h5recv]; exact hroom
       have hnot5 : ¬ inBoard (boardOf (lwE.view c5.early.rows) c5.early.len) c5.recv.next.val := by
         rw [stageRuns, h5recv]; exact hnot
@@ -470,7 +470,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
           c5.recv_cold.early_fin.val < c5.recv.edge.val
         rw [h5recv, stageFin]
         exact kept
-      have stops : TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun iR iM eR eM lwB lwE
+      have stops : TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun eR eM lwE
           c5 sg textPosition := by
         unfold TcpLayerTopCloseArriveTextSpec.CappedTextBeforeFinRun at *
         rw [h5recv, stageRing, stageRuns, stageFin]

@@ -48,10 +48,10 @@ private theorem row_of_name {other : Usize} {found : conn.Conn Bf Rn} (there : S
 
 /-- A CLOSED row with nothing unread says nothing. -/
 private theorem saysNothing_of_closed (place : SlotSome mem s slot row) (closed : row.state = .Closed)
-    (empty : row.recv_buffer.len = 0#usize) (ring : RingWf (bufLaw laws) row.send_buffer) :
+    (empty : row.recv_buffer.len = 0#usize) (ring : RingSized row.send_buffer) :
     SaysNothing mem s slot := by
   have closed : row.incarnation.state = .Closed := closed
-  obtain ⟨room, free, -⟩ := TcpLayerTopDataRing.ring_room_spec _ _ ring
+  obtain ⟨room, free, -⟩ := TcpLayerTopDataRing.ring_room_spec _ ring
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact row_state_closed (row_read place) closed
   · rw [row_unread_some (row_read place), empty]
@@ -178,7 +178,7 @@ private theorem unread_of_held
     refine ⟨?_, fun k lt => absurd lt (Nat.not_lt_zero k)⟩
     simp [readyIn, zero]
   obtain ⟨octets, bytes, -⟩ := held_of_match matched four first
-  exact ⟨by unfold readyIn; omega, fun k lt => (bytes k lt).2⟩
+  exact ⟨by unfold readyIn; omega, fun k lt => (bytes (LetGo.not_of_held current) k lt).2⟩
 
 /-- `row_unread` and `row_ready` of a held connection: the octets received in order that RECEIVE has not
 given (RFC 9293 3.10.3), and whether there are any, CLOSED or not. -/
@@ -239,9 +239,9 @@ theorem place_can_send
       (can = true ↔ ((state = some .Established ∨ state = some .CloseWait) ∧
         (entries inc.log).any Entry.closeCall = false) ∧
           written (entries inc.log) - ackedStreamOffset inc.agreed inc.proto <
-            ((bufLaw laws).view row.send_buffer.storage).length) := by
+            row.send_buffer.size.val) := by
   have wf := rows.rows.slot_wf slot row place
-  obtain ⟨room, free, total⟩ := TcpLayerTopDataRing.ring_room_spec _ _ wf.send_ring
+  obtain ⟨room, free, total⟩ := TcpLayerTopDataRing.ring_room_spec _ wf.send_ring
   have iff := sendsIn_iff rows place last
   refine ⟨_, _, row_state_some (row_read place), row_can_send_some (row_read place) free, ?_⟩
   rw [Bool.and_eq_true, iff, decide_eq_true_iff]
@@ -298,16 +298,16 @@ theorem readable_held {who : TcpName}
       ∀ i < (first.val ++ second.val).length,
         ((receivedStream (entries inc.log)).length + i, (tcpOcts (first.val ++ second.val)).getD i 0) ∈
           acceptedBytes inc.agreed inc.proto := by
-  have wf := (rows.rows.slot_wf who.row row place).recv_ring
+  have wf := (rows.rows.slot_wf who.row row place).recv_wf (LetGo.not_of_held owned.2)
   have same : slotRecordId who.row row = tcpNameId who := by unfold slotRecordId; rw [owned.1]
   obtain ⟨size, bytes⟩ := unread_of_held rows place (same ▸ last) reads (same ▸ named)
     (owned.1 ▸ numbered) owned.2 kept
   obtain ⟨first, second, run, -, found⟩ := TcpLayerTopDataRecv.tcp_readable_spec mem laws s who
-    fun other there => by
+    fun other there _ => by
       obtain rfl : other = row := Option.some.inj (Library.ok_inj (there.symm.trans (row_read place)))
       exact wf
   have octets := (found row (row_read place)).1 owned
-  have length := TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row.recv_buffer wf
+  have length := TcpLayerTopDataRing.ringBytes_length (bufLaw laws) row.recv_buffer wf
   refine ⟨first, second, run, ?_, ?_⟩ <;> rw [octets, length]
   · exact size
   · intro i lt

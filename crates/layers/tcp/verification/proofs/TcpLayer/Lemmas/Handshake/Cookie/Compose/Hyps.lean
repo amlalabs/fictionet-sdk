@@ -71,8 +71,8 @@ def SeatRecordsHyp : Prop :=
     SeatCtx mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss peerIsn accepted free
       seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' →
     ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {at' : Usize}
-      {l2 : List (CallsEv Msg)} {nm2 : Nat},
-    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places nm) key cookieKey deviceMtu s' l' at' c'
+      {l2 : List (CallsEv Msg)} {nm2 : Nat} {sizes : RowPlaces},
+    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places nm) sizes key cookieKey deviceMtu s' l' at' c'
       (openOf (TcpEffect.cookieSynAckSent seatedRow sent eff) c' sg inc p a r rm s sm y ym) →
     TcpLayerTopHandshakeSynRecvGoMatch.SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws) l2 nm2 c'
       (TcpLayerTopDataGeneralGoLog.procInc (seatInc inc p a r rm s sm)
@@ -97,8 +97,8 @@ def SeatRetryHyp : Prop :=
       seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' →
     cs nm = init ++ [inc] →
     ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {at' : Usize}
-      {l2 : List (CallsEv Msg)} {nm2 : Nat},
-    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places nm) key cookieKey deviceMtu s' l' at' c'
+      {l2 : List (CallsEv Msg)} {nm2 : Nat} {sizes : RowPlaces},
+    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places nm) sizes key cookieKey deviceMtu s' l' at' c'
       (openOf (TcpEffect.cookieSynAckSent seatedRow sent eff) c' sg inc p a r rm s sm y ym) →
     TcpLayerTopHandshakeSynRecvGoMatch.SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws) l2 nm2 c'
       (TcpLayerTopDataGeneralGoLog.procInc (seatInc inc p a r rm s sm)

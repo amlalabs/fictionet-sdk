@@ -629,7 +629,7 @@ theorem ack_sack {ds : fictionet_proto_tcp.segment.Summary}
       rw [hc0sk, hc0una, hc0max]; exact henv.sacked
     · change c0.send.una.val ≤ c0.send.next.val
       rw [hc0una, hc0next]; exact ((hRows.slot_wf at_ c hslot).connected hft).una_le_next
-  refine ⟨fun _ => ?_, fun _ => hok2.counted, fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_, first,
+  refine ⟨fun _ => ?_, fun _ _ => hok2.counted, fun _ => ?_, fun _ => ?_, fun _ => ?_, fun _ => ?_, first,
     fun _ => cursor, fun _ => hdups_both.1, fun _ => hdups_both.2⟩
   · exact hok2.covered (by rw [smax]; omega) fun run member => (hinv2.within run member).1
   · exact hok2.right

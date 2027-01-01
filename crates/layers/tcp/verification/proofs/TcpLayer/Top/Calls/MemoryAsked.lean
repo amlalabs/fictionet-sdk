@@ -31,7 +31,7 @@ theorem fitted_asked (rel : TcpRel mem laws config key cookieKey deviceMtu s l h
   have asked : .settle slot (some memory) ∈ es.flatMap (tcpForm config key cookieKey deviceMtu).above :=
     List.mem_flatMap.mpr ⟨e, member, by
       cases e <;> simp only [TcpSettleEv.fitted, reduceCtorEq, Option.ite_none_right_eq_some] at fitted <;>
-        obtain ⟨rfl, rfl⟩ := fitted <;> exact List.mem_singleton_self _⟩
+        obtain ⟨rfl, same⟩ := fitted <;> cases same <;> exact List.mem_singleton_self _⟩
   obtain ⟨_, w, inside, reads⟩ | none_ :=
     TcpLayerTopRouteFree.mem_tookAbove _ _ _ ((rel.1.step rel'.1).2.1 ▸ asked)
   · match w with
@@ -79,7 +79,7 @@ theorem entry_fitted {at_ : Usize} {memory : RowPlaces} (rel : TcpRel mem laws c
   refine ⟨e, member, ?_⟩
   cases e with
   | settleNoop => cases settled_answer rel rel' member (List.mem_singleton_self _)
-  | settleClean | settleFlush => cases List.mem_singleton.mp here; exact ite_eq_left rfl
+  | settleClean | settleFlush | settleWaits => cases List.mem_singleton.mp here; exact ite_eq_left rfl
   | base _ =>
     obtain ⟨_, -, no⟩ := List.mem_map.mp here
     cases no
@@ -99,7 +99,7 @@ theorem row_places_unnumbered (rel : TcpRel mem laws config key cookieKey device
     rowPlaces mem s.rows slot.val = (config.after l).places (tcpNameId ⟨slot, 0#u64⟩) := by
   have ⟨_, base, _⟩ := rel.2
   have ⟨_, _, rows, _⟩ := base.witness
-  rw [rows.rows.ungiven_places slot row (slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read) _ (.inl rfl)]
-  exact row_places_of_rel rel read
+  exact (TcpLayerTopStart.rowPlaces_of_read laws read).trans
+    (rows.rows.ungiven_places slot row (slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read) _ (.inl rfl)).symm
 
 end TcpTop

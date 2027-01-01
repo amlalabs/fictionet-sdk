@@ -102,16 +102,13 @@ theorem tcpSockets_status_closeWait_empty
     simp [hOpened]
   have hRoomOk : ∃ rm, ring.Ring.room vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst
       vecTcpMemory.coreconvertAsMutSelf_BufferSliceU8Inst row.send_buffer = ok rm := by
-    unfold ring.Ring.room
-    rw [show vecTcpMemory.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.send_buffer.storage =
-      ok row.send_buffer.storage.slice from rfl, Std.bind_ok, hSendEmpty]
-    have ⟨rm, hRm, _⟩ := Library.ok_of_spec (Usize.sub_spec (x := row.send_buffer.storage.slice.len) (y := 0#usize) (by scalar_tac))
-    exact ⟨rm, hRm⟩
+    have ⟨rm, hRm, _⟩ := Library.ok_of_spec (Usize.sub_spec (x := row.send_buffer.size) (y := 0#usize) (by scalar_tac))
+    exact ⟨rm, TcpEffect.room_eq.trans (hSendEmpty ▸ hRm)⟩
   obtain ⟨rm, hRm⟩ := hRoomOk
   obtain ⟨stTcp, hTcpSt, hReady0, hQueued0⟩ : ∃ stTcp,
       stream.Tcp.status vecTcpMemory ts.host { row := 0#usize, generation := row.generation } = ok (some stTcp) ∧
       stTcp.ready = 0#usize ∧ stTcp.queued = 0#usize := by
-    obtain ⟨status, run, said, _⟩ := TcpTop.status_live vecTcpStorageLaws
+    obtain ⟨status, run, said, _⟩ := TcpTop.status_live
       (nm := { row := 0#usize, generation := row.generation }) hRow0 ⟨rfl, hNotOrph⟩ (by simp [hCw])
       (by rw [hSendEmpty]; exact Nat.zero_le _)
     exact ⟨status, run, said.ready.trans hRecvEmpty, said.queued.trans hSendEmpty⟩

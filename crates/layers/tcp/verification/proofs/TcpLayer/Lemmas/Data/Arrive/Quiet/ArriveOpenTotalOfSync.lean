@@ -245,8 +245,6 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
     exact arrive_open_general_with_sync_total_spec c seg bytes _ _ _ state wf sound fit text
   have slots := wf
   unfold SlotWf at slots
-  have recvRing := slots.recv_ring
-  have sendRing := slots.send_ring
   have sackBoard := slots.sack_board
   have connected := slots.connected
   obtain ⟨issFloor, issUna, unaNext, nextMax, maxLimit, _, _, _, shift, _, irsFloor, irsNext,
@@ -312,13 +310,18 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
     | None => rfl
     | Queued => simp [hf] at hpred
     | Sent _ => simp [hf] at hpred
+  have established : c.state = .Established := by
+    by_contra other
+    simp [show c.incarnation.state ≠ .Established from other] at hpred
+  have recvRing := slots.recv_wf
+  have sendRing := slots.send_wf
   refine exists_ite (fun _ => ?_) (fun _ => ?_)
   · -- Predicted data branch (`seg.text > 0#usize`)
     obtain ⟨i9, hi9⟩ := seq_wire_ok c.incarnation.send.una
     refine exists_bind_ok hi9 ?_
     obtain ⟨i10, hi10, -⟩ := TcpLayerTopDataUser.receive_window_spec iR iM eR eM c
     refine exists_bind_ok hi10 ?_
-    obtain ⟨i11, hi11, -⟩ := TcpLayerTopDataUser.conn_room_spec eR eM (bufLaw laws) c recvRing
+    obtain ⟨i11, hi11, -⟩ := TcpLayerTopDataUser.conn_room_spec eR eM c recvRing.sized
     refine exists_bind_ok hi11 ?_
     refine exists_ite (fun _ => ?_) (fun _ => hgen)
     obtain ⟨offered, hoff, -⟩ :=
@@ -680,7 +683,7 @@ def DataQuietGoInputs (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.
       (optUrg = none →
         c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
       (∀ n, optUrg = some n → UrgentSet c.reports c'.reports n) ∧
-      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l' at_ c' inc' ∧
+      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ c)) (TcpLayerTopStart.placesOf laws c) key cookieKey deviceMtu s' l' at_ c' inc' ∧
       TcpLayerTopRowRecovery.RtoEst c' inc' ∧
       (∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
 

@@ -27,7 +27,8 @@ theorem TcpTableLive.settled (live : TcpTableLive p m one) (at_ : Usize) :
       ∀ two : p.TcpTable, two.host = next → two.now = one.now → TcpTableLive p m two := by
   obtain ⟨settled, next, run⟩ := live.settle at_
   exact ⟨settled, next, run, fun two same clock =>
-    live.ran (two := two) (opens := fun _ => True) (.of_settle p.storage.tcpMemory trivial (by rw [same]; exact run) clock)⟩
+    live.ran (TcpTableRanCalls.of_settle (two := two) (opens := fun _ => True) p.storage.tcpMemory trivial
+      (by rw [same]; exact run) clock).choose_spec.2.ran⟩
 
 private theorem swept_returns (rows : Usize) : ∀ (left : Nat) {table : p.TcpTable} (at_ : Usize),
     rows.val - at_.val ≤ left → TcpTableLive p m table →

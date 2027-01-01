@@ -572,6 +572,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
     rw [toHostLog_append, names_append, List.mem_append]
     simp only [ev, toHostLog, names, List.mem_singleton]
     exact ⟨fun h0 => h0.elim id (fun heq => heq ▸ hmatch0.in_names), Or.inl⟩
+  have sizes : TcpLayerTopStart.placesOf laws row' = TcpLayerTopStart.placesOf laws row := by
+    simp only [TcpLayerTopStart.placesOf, hrecvBuf, hsendBuf, hearly, hsacked]
   have H : SlotStep deviceMtu mem laws s s' cs cs' l [ev] x.t at_ row row' init inc inc' :=
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,
       generation_eq := hgen, host_generation := hs'_gen, cs_nm := hcs_nm, cs'_nm := ite_eq_left rfl,
@@ -611,7 +613,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
         rw [hrec_id']; simp [cs', inc']
       refine ⟨by rw [hrecvBuf]; exact hwf0.recv_ring, by rw [hsendBuf]; exact hwf0.send_ring,
         by rw [hrec_id', hrecvBuf]; exact hwf0.recv_storage, by rw [hrec_id', hsendBuf]; exact hwf0.send_storage,
-        by rw [hrec_id', hearly]; exact hwf0.early_rows, by rw [hrec_id', hsacked]; exact hwf0.sacked_rows,
+        by rw [hrec_id']; exact hwf0.stored.kept sizes fun gone => by rwa [LetGo, hstate, horphaned],
         by
           change TcpLayerSackInv.RunsInv (runsLaw laws) row'.sacked (row'.send.una.val + 1) row'.send.max.val
           rw [hsacked, hs_una, hs_max]

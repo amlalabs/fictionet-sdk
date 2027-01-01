@@ -1,4 +1,3 @@
-import StorageLaws
 import TcpLayer.Effect.Conn.ReceiveWindow
 import TcpLayer.Effect.Conn.RefreshColdMask
 import TcpLayer.Effect.Ring.Capacity
@@ -21,7 +20,7 @@ variable {B E : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.
   {rR : core.convert.AsRef E (Slice assemble.Run)} {rM : core.convert.AsMut E (Slice assemble.Run)}
 
 /-- Taking some of the unread octets, `consume_nonempty` and `consume` are one. -/
-theorem consume_nonempty_eq (law : PoolProofs.Lawful bR bM) {row : conn.Conn B E} {count : Usize}
+theorem consume_nonempty_eq {row : conn.Conn B E} {count : Usize}
     (some_ : 0 < count.val) (held : count.val ≤ row.recv_buffer.len.val) :
     user.Conn.consume_nonempty bR bM rR rM row count = user.Conn.consume bR bM rR rM row count := by
   have freed : (if count < row.recv_buffer.len then ok count else ok row.recv_buffer.len) = ok count := by
@@ -47,7 +46,7 @@ theorem consume_nonempty_eq (law : PoolProofs.Lawful bR bM) {row : conn.Conn B E
   obtain ⟨window, windowRun⟩ : ∃ w, conn.Conn.receive_window bR bM rR rM next = ok w :=
     ⟨_, (conn.Conn.receive_window_eq ..).trans (sub0_eq ..)⟩
   obtain ⟨capacity, capacityRun⟩ : ∃ c, ring.Ring.capacity bR bM next.recv_buffer = ok c :=
-    ⟨_, capacity_lawful law next.recv_buffer⟩
+    ⟨_, capacity_eq⟩
   rw [windowRun, Std.bind_ok, capacityRun, Std.bind_ok]
   have more : count > 0#usize := some_
   cases state : next.incarnation.state <;>

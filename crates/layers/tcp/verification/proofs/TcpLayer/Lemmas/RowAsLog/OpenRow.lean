@@ -53,7 +53,7 @@ theorem unread_octets_of {a : Agreed} {p : List Event} {row : conn.Conn Bf Rn} {
       (peerOctets a p)[given + k]? = some (some (ringByteAt (bufLaw laws) row.recv_buffer k))) :
     (peerOctets a p).drop given = (tcpOcts (ringBytes (bufLaw laws) row.recv_buffer)).map some := by
   have length := TcpLayerTopDataProcRfc.peerOctets_length_eq_rcvdData a p
-  have ringLength := TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) row.recv_buffer ring
+  have ringLength := TcpLayerTopDataRing.ringBytes_length (bufLaw laws) row.recv_buffer ring
   have octs : (tcpOcts (ringBytes (bufLaw laws) row.recv_buffer)).length = row.recv_buffer.len.val := by
     unfold tcpOcts
     rw [List.length_map, ringLength]
@@ -174,11 +174,11 @@ theorem unread_octets
     (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) :
+    (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (held : ¬ LetGo row) :
     (peerOctets inc.agreed inc.proto).drop (receivedStream (entries inc.log)).length =
       (tcpOcts (ringBytes (bufLaw laws) row.recv_buffer)).map some := by
   obtain ⟨count, octets, -⟩ := TcpLayerTopCloseRowEnd.unread_of_slot reads rows active.1 active.2.1
     (List.mem_of_getLast? active.2.2.1) active.2.2.2
-  exact unread_octets_of (rows.slot_wf i row active.1).recv_ring count fun k inside => (octets k inside).1
+  exact unread_octets_of ((rows.slot_wf i row active.1).recv_wf held) count fun k inside => (octets held k inside).1
 
 end TcpLayerRowAsLog

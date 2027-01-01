@@ -109,7 +109,7 @@ theorem openEnv_of_slot
     ∃ rs, OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) row inc.agreed inc.proto rs := by
   obtain ⟨hft, hnss, hntw⟩ := four_of hst
   have hwf := hRows.slot_wf i row hslot
-  have hsend_wf := hwf.send_ring
+  have hsend_wf := hwf.send_wf (by rcases hst with h | h | h | h | h | h <;> exact LetGo.not_of_state h)
   have hsack := hwf.sack_board
   have hchal := hwf.challenge_le
   have hY := hwf.connected

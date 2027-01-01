@@ -81,7 +81,7 @@ theorem text_fin_zero_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val)
     (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hnot_at_next : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
@@ -173,7 +173,7 @@ theorem text_fin_zero (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val)
     (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hnot_at_next : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
@@ -239,7 +239,7 @@ theorem fin_zero_untaken (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val)
     (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hnot_at_next : ¬ inBoard (boardOf (lwE.view c.early.rows) c.early.len) c.recv.next.val)
@@ -306,7 +306,7 @@ theorem text_kept_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_lo : 4294967296 ≤ c.recv.next.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val)
     (hspan : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -455,8 +455,8 @@ theorem text_kept_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
   have hstages := TcpLayerTopCloseArriveFinTake.arrive_text_stages iR iM eR eM c sg bytes pos hstate
     hsyn' hpos
   have hbuf : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
-    have h1 := hwf.1
-    have h2 := hwf.2.1
+    have h1 := hwf.sized.1
+    have h2 := hwf.sized.2.1
     have h3 := TcpLayerTopDataRing.usize_max_le_u64_max
     simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h3
     omega
@@ -591,7 +591,7 @@ theorem text_kept_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
         · have hpast : c1.recv_cold.early_fin.val < pos.val + sg.text.val := by omega
           rw [(hsplit.2 hpast).1] at htake
           have hroomE : min c1.recv.edge.val (c1.recv.next.val +
-              ((lwB.view c1.recv_buffer.storage).length - c1.recv_buffer.len.val)) =
+              (c1.recv_buffer.size.val - c1.recv_buffer.len.val)) =
               c1.recv.edge.val := by rw [hb1, hn1, he1]; omega
           have hrk' : rk ∈ boardOf (lwE.view c1.early.rows) c1.early.len := by
             rw [hearly1]; exact hrk
@@ -612,7 +612,7 @@ theorem text_kept_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
                 have hm : c.recv_cold.early_fin.val - c.recv.next.val ≤
                     min (min (min (sg.text.val - (c.recv.next.val - pos.val))
                       (c.recv.edge.val - c.recv.next.val))
-                      ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+                      (c.recv_buffer.size.val - c.recv_buffer.len.val))
                       (c.recv_cold.early_fin.val - c.recv.next.val) :=
                   Nat.le_min.mpr ⟨Nat.le_min.mpr ⟨Nat.le_min.mpr ⟨sub_le_text (by rw [← hk1v]; exact hpast) hle_pos,
                     Nat.sub_le_sub_right (Nat.le_of_lt hkf2) _⟩,

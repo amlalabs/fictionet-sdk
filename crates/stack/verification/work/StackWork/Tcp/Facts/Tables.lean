@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitEmpty
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 
 /-! # A row's tables within their places, read off the invariant
@@ -5,7 +6,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 For a row in a slot, under `TcpTopInvPlus`: its SACK scoreboard and its early
 runs hold at most their tables' places (`RunsInv.len_le`), its flight at most
 its arena's places (`FlightCapWf`), its send buffer at most its storage's
-octets (`RingWf`), and, with a four-tuple, SND.NXT lies at most two past
+octets (`RingWf`; a row that is let go holds none, `letGo_empty`), and, with a four-tuple, SND.NXT lies at most two past
 SND.UNA and the send buffer's octets (`send_max_le_buf`, `iss_le_una`: the
 SYN's and the FIN's places). -/
 
@@ -39,7 +40,7 @@ theorem row_tables {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key cook
     (HasFourTuple row.incarnation.state →
       row.incarnation.send.next.val - row.incarnation.send.una.val ≤
         row.send_buffer.len.val + 2) := by
-  obtain ⟨cs, -, plus, -, -⟩ := inv.witness
+  obtain ⟨cs, reads, plus, notBefore, -⟩ := inv.witness
   have rows := plus.1
   have wf := rows.slot_wf i row slot
   refine ⟨wf.sack_board.len_le, wf.early_runs.len_le, ?_, ?_, ?_⟩
@@ -58,9 +59,10 @@ theorem row_tables {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key cook
           omega
         · have := (hp (by omega)).2
           omega
-  · have ring := wf.send_ring
-    unfold RingWf at ring
-    exact ring.2.1
+  · by_cases gone : LetGo row
+    · rw [TcpLayerTopCloseArriveCommon.letGo_empty reads rows notBefore slot gone]
+      exact Nat.zero_le _
+    · exact (wf.send_wf gone).stored ▸ wf.send_ring.2.1
   · intro hft
     have hb := (rows.rows i row slot).send_max_le_buf hft
     have hiss := (wf.connected hft).iss_le_una

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.PollTcpTableRanGiveBack
 import StackProofs.Top.Glue.PollTcpTableRanPull
 import StackProofs.Top.Glue.PollTcpTableHostKept
 import StackProofs.Effect.Sockets.Close
@@ -8,7 +9,6 @@ import StackProofs.Effect.Sockets.TcpGiveUp
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines.Storage
-open StackEffect (settleSizes)
 open StackEffect.StorageSliceVec (TcpMemoryLaws)
 
 set_option autoImplicit false
@@ -27,14 +27,14 @@ local notation "TcpRows" =>
 local notation "HostCalls" => List (TcpLayerTopJoin.TcpSettleCall × TcpLayerTopJoin.TcpSettleAnswer)
 
 variable (tcp) in
-/-- The host calls of `free_if_settled`: those of `pull_reports` at the clock of the table, then the one
-settlement at the place, with the size it brings and the answer the host gave. -/
+/-- The host calls of `free_if_settled`: those of `pull_reports` at the clock of the table, then those by which the row
+gives memory back, and the settlement at the place with the answer the host gave. -/
 def tcpFreeIfSettledCalls (ts : TcpSocks) (at_ : Usize) : Result HostCalls := do
   let pulls ← tcpPullCalls tcp ts.now ts
   let pulled ← sockets.tcp.TcpSockets.pull_reports tcp ts ts.now
-  let atOpen ← tcp.AT_OPEN
+  let back ← tcpGiveBackCalls tcp pulled.2.host at_
   let settled ← sockets.tcp.TcpSockets.settle tcp pulled.2 at_
-  ok (pulls ++ [(.inr (.inl (at_, settleSizes atOpen)), .inr (.inl settled.1))])
+  ok (pulls ++ (back ++ [(.inr (.inl (at_, none)), .inr (.inl settled.1))]))
 
 /-- `free_if_settled` makes the host calls `tcpFreeIfSettledCalls` names. -/
 theorem tcp_free_if_settled_calls (memory : TcpMemoryLaws tcp) {ts ts' : TcpSocks} {at_ : Usize}
@@ -43,11 +43,11 @@ theorem tcp_free_if_settled_calls (memory : TcpMemoryLaws tcp) {ts ts' : TcpSock
       TcpTableRanCalls tcp laws mtu (fun _ => True) ts calls ts' := by
   obtain ⟨_, mid, did, host, pulled, settle, freed⟩ := StackEffect.tcpSockets_free_if_settled_iff.mp run
   obtain ⟨pulls, named, ran⟩ := tcp_pull_reports_calls (laws := laws) (mtu := mtu) (opens := fun _ => True) pulled
-  obtain ⟨atOpen, whether, settled⟩ := TcpTableRanCalls.of_settle (laws := laws) (mtu := mtu) (opens := fun _ => True)
+  obtain ⟨_, back, settled⟩ := TcpTableRanCalls.of_settle (laws := laws) (mtu := mtu) (opens := fun _ => True)
     memory (one := mid) (two := { mid with host }) trivial settle
   have settle := StackEffect.tcpSockets_settle_iff.mpr ⟨_, settle, rfl⟩
   rcases freed with ⟨-, rfl⟩ | ⟨-, _, _, -, rfl⟩ <;>
-    exact ⟨_, by simp only [tcpFreeIfSettledCalls, named, pulled, whether, settle, Std.bind_ok],
+    exact ⟨_, by simp only [tcpFreeIfSettledCalls, named, pulled, back, settle, Std.bind_ok],
       (ran.trans settled).then_host rfl⟩
 
 private theorem tcp_leave_kept {ts ts' : TcpSocks} {at_ : Usize}
@@ -159,7 +159,8 @@ theorem public_tcp_abort_ran (law : RowsLawful TcpRows) {ts ts' : TcpSocks} {h :
 
 variable (tcp) in
 /-- The host calls of `release`: for a row with no name those of `remove`; else the RELEASE of the name,
-at the clock of the table, and, when the host did not take it, those of `remove` after it. -/
+at the clock of the table, and after it those by which the row gives memory back, or, when the host did not take it, those
+of `remove`. -/
 def tcpReleaseCalls (ts : TcpSocks) (at_ : Usize) : Result HostCalls := do
   let named ← sockets.tcp.TcpSockets.name_at tcp ts at_
   match named with
@@ -167,7 +168,9 @@ def tcpReleaseCalls (ts : TcpSocks) (at_ : Usize) : Result HostCalls := do
   | some nm =>
     let said ← Tcp.host_call tcp.fictionet_layer_tcpmemoryMemoryInst ts.host ts.now (.Release nm)
     match said.1 with
-    | .Taken => ok [(.inl (.Release nm, tcpNoOctets), .inl (said.1, []))]
+    | .Taken => do
+      let back ← tcpGiveBackCalls tcp said.2 at_
+      ok ((.inl (.Release nm, tcpNoOctets), .inl (said.1, [])) :: back)
     | _ => do
       let rest ← tcpRemoveCalls tcp { ts with host := said.2 } at_
       ok ((.inl (.Release nm, tcpNoOctets), .inl (said.1, [])) :: rest)
@@ -184,9 +187,11 @@ theorem tcp_release_calls (law : RowsLawful TcpRows) (memory : TcpMemoryLaws tcp
   · have asked : TcpTableRanCalls tcp laws mtu (fun _ => True) ts
         [(.inl (.Release nm, tcpNoOctets), .inl (answer, []))] { ts with host } :=
       .of_host_call (call := .Release nm) ⟨nofun, nofun⟩ nofun (fun _ _ => trivial) call
-    rcases done with ⟨rfl, left⟩ | ⟨other, removed⟩
-    · have kept := tcp_leave_kept left
-      exact ⟨_, by simp only [tcpReleaseCalls, name_, Std.bind_ok, call], asked.then_host kept.1 kept.2⟩
+    rcases done with ⟨rfl, left, _, leave, gave, rfl⟩ | ⟨other, removed⟩
+    · obtain ⟨same, clock⟩ : left.host = host ∧ left.now = ts.now := tcp_leave_kept leave
+      obtain ⟨_, back, ran⟩ := gave.calls (laws := laws) (mtu := mtu) (opens := fun _ => True) memory trivial
+      rw [same] at back
+      exact ⟨_, by simp only [tcpReleaseCalls, name_, Std.bind_ok, call, back, List.singleton_append], (asked.then_host same clock).trans ran⟩
     · obtain ⟨rest, named, ran⟩ := tcp_remove_calls (laws := laws) (mtu := mtu) law memory removed
       refine ⟨_, ?_, asked.trans ran⟩
       cases answer <;> first

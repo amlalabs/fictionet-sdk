@@ -154,7 +154,7 @@ theorem arrive_join_held_fin_at_reached {B E : Type}
     (c : conn.Conn B E) (lo hi : Nat)
     (ringWf : RingWf lwB c.recv_buffer) (runs : TcpLayerSackInv.RunsInv lwE c.early lo hi)
     (nextLe : c.recv.next.val ≤ hi)
-    (room : hi - c.recv.next.val ≤ (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+    (room : hi - c.recv.next.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val)
     {held : assemble.Runs E}
     (reached : assemble.Runs.reached eR eM c.early c.recv.next = ok (c.recv_cold.early_fin, held))
     (inside : c.recv_cold.early_fin < c.recv.edge)

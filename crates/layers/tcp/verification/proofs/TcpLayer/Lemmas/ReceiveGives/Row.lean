@@ -29,17 +29,17 @@ variable {laws : TcpStorageLaws mem}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {w : List LayerEv} {cs : Nat → List (Inc Msg)}
   {i : Usize} {row : conn.Conn Bf Rn}
 
-/-- An open row, and the log of its connection. No log that starts afresh after another has a connection. -/
+/-- An open row that is not let go, and the log of its connection. No log that starts afresh after another has a connection. -/
 theorem unread_of_open
     (own : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (openFirst : OpenedLog (toHostLog l))
-    (slot : SlotSome mem s i row) (open_ : row.incarnation.state ≠ .Closed) :
+    (slot : SlotSome mem s i row) (open_ : row.incarnation.state ≠ .Closed) (held : ¬ LetGo row) :
     ∃ inc, ActiveRowInc deviceMtu mem laws s cs l i row inc ∧ ended inc.proto = false ∧
       rest inc.agreed (entries inc.log) = (unreadOf laws row).map some ∧
       ∀ k, (cs (slotRecordId i row))[k + 1]? = some inc → inc.start ≠ .fresh := by
   obtain ⟨inc, active, -⟩ := active_of_open rows slot open_
-  exact ⟨inc, active, active.2.2.2.not_ended, unread_octets own rows active,
+  exact ⟨inc, active, active.2.2.2.not_ended, unread_octets own rows active held,
     begun_not_fresh (own.1 _ active.in_names) (openFirst.first _) (Uniq.passiveFirst_of_hostRules own.2 _)
       (begun_of_match active.2.2.2 open_)⟩
 
@@ -77,6 +77,6 @@ theorem unread_of_closed
   · obtain ⟨_, next, -⟩ := Uniq.returnsToListen_of_hostReads own named _ inc at_ over h
     have := (List.getElem?_eq_some_iff.mp next).1
     omega
-  · exact unread_octets_of (rows.1.slot_wf i row slot).recv_ring held.octets fun k inside => (held.bytes k inside).1
+  · exact unread_octets_of ((rows.1.slot_wf i row slot).recv_wf (LetGo.not_of_held owned)) held.octets fun k inside => (held.bytes k inside).1
 
 end TcpLayerReceiveGives

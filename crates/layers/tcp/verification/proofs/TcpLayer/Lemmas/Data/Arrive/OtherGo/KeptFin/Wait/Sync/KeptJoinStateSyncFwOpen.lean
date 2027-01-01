@@ -117,7 +117,7 @@ theorem retained_fin_receive_of_open_row_sync {B E : Type}
     {rs : ReceiveState} {bts : Bytes} {arv : Arrival}
     (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
     (rowMatch : RowMatchesInc deviceMtu lwB lwE l nm c inc)
-    (connected : HasFourTuple c.state) (notSynSent : c.state ≠ .SynSent)
+    (connected : HasFourTuple c.state) (notSynSent : c.state ≠ .SynSent) (held : ¬ LetGo c)
     (synced : (established inc.agreed inc.proto ||
       ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true)
     (segment : SegRel sg arv.segment)
@@ -132,7 +132,7 @@ theorem retained_fin_receive_of_open_row_sync {B E : Type}
     (position : textPosition.val = lifted c.recv.next.val sg.seq.val)
     (runs : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
-        ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (consumed : final.recv.fin = true) (next : final.recv.next.val = c.recv_cold.early_fin.val + 1)
     (received : TcpLayerTopCloseArriveTextSpec.BackedFinReceiveBytes lwB lwE c beforeFin sg bytes textPosition)
     (ring : final.recv_buffer = beforeFin.recv_buffer) (empty : final.early.len = 0#usize)
@@ -173,7 +173,7 @@ theorem retained_fin_receive_of_open_row_sync {B E : Type}
           lifted c.recv.next.val arv.segment.header.seq.toNat + arv.segment.data.length) by
       rw [segment.seq_toNat, ← segment.text]; exact finPast) verdict rfl
     rfl rfl env.peer_syn (TcpLayerTopDataGeneralGoTextOpen.synchronized_after inc.agreed inc.proto x env.peer_syn synced) env.rcv oldNext pending marker fresh kept env.next_lo
-    env.wnd_le position inQueue acks remainder (rowMatch.recv_buf_bytes connected notSynSent)
+    env.wnd_le position inQueue acks remainder (rowMatch.recv_buf_at connected notSynSent held)
     early runs outputQueue consumed next received ring empty edge irs
 
 end receive
@@ -309,7 +309,8 @@ theorem kept_join_recv_fw_open
     exact value0
   have hruns := (hRows.slot_wf at_ c hslot).early_runs
   obtain ⟨hq, h1, h2, h3⟩ := retained_fin_receive_of_open_row_sync
-    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hft hnss hsync hseg hdata hsyn (by
+    (bufLaw laws) (runsLaw laws) (bts := bts) env hmatch0 hft hnss
+    (by rcases hfw with is | is <;> exact LetGo.not_of_state is) hsync hseg hdata hsyn (by
       obtain ⟨-, k0, -, p0', t0', l0', tl0', i0', n0', -⟩ := hslice
       exact TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.spec hfin k0 hseg hB2 noSynBit l0' tl0' i0' n0') hverd
     hrfin hkept hpos hruns hrfin' hnext' hb hring hearly0 hedge' hirs' ceHonored samp
@@ -320,7 +321,7 @@ theorem kept_join_recv_fw_open
   obtain ⟨r1, r2, r3⟩ := TcpLayerTopDataGeneralGoTextRecv.rx_payload_procInc (c6 := c') (c' := c')
     (m := m) (fun e he => TcpLayerTopDataGeneralGoAckObs.burstEntry_of_react (hes e he)) hnr rfl rfl
     rfl rfl h1 h2 h3
-  refine ⟨hq, fun _ _ => r1, fun _ _ => r2, fun _ _ => r3, ?_, ?_⟩
+  refine ⟨hq, fun _ _ => r1, fun _ _ => r2.clause, fun _ _ => r3, ?_, ?_⟩
   · intro _ k hk
     rw [hearly0] at hk; simp at hk
   · intro _ h

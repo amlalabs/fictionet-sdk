@@ -4,6 +4,7 @@ import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicTcpReportReads
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsReturns
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
+import TcpLayer.Top.Calls.IoAnswersCore
 
 /-! # The TCP report reads, and the octets written into the send room: the calls return -/
 
@@ -32,7 +33,7 @@ theorem PublicReached.tcpSendWritten_returns (reached : PublicReached p before m
     (PublicAsk.tcpSendWritten handle minted count : PublicAsk p).Returns before := by
   simp only [PublicAsk.Returns, StackEffect.tcp_view_send_written]
   have rings : TcpSendRingsWf p.storage.tcpLayer before.sockets.tcp :=
-    fun _ _ read => (open_resolution_rows_ringWf reached.tcp.1 read).1
+    fun _ _ read owned => (TcpTop.row_wf_of_rel reached.tcp.1 read owned).1
   obtain ⟨answer, after, run, _⟩ :=
     tcpSockets_send_written_returns p.storage.tcpLayer p.storage.tcpEntries rings handle count
   exact ⟨answer, after, run⟩

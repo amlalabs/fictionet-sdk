@@ -1,4 +1,5 @@
 import StackProofs.Effect.AddTcp
+import StackProofs.Effect.Sockets.TcpGiveUp
 import StackProofs.Top.Glue.PollPublicReachedSettingsTable
 import FictionetStack
 
@@ -149,21 +150,11 @@ theorem release_tcp (frame : TcpEntryFrame tcp I) {ss after : Socks} {handle ans
     simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at run
     obtain ⟨_, released, run⟩ := Library.bind_ok_inv run
     cases (Library.ok_pair_inj run).2
-    unfold sockets.tcp.TcpSockets.release at released
-    obtain ⟨o, _, released⟩ := Library.bind_ok_inv released
-    obtain ⟨⟨mid, done⟩, called, released⟩ := Library.bind_ok_inv released
-    simp only [uncurry_apply_pair] at released
-    have first : I mid := by
-      cases o with
-      | none => cases (Library.ok_pair_inj called).1; exact start
-      | some _ =>
-        obtain ⟨⟨_, _⟩, _, called⟩ := Library.bind_ok_inv called
-        simp only [uncurry_apply_pair] at called
-        pop called
-        cases (Library.ok_pair_inj called).1; exact frame.same start rfl
-    split at released
-    · exact frame.leave released (frame.same first rfl)
-    · exact frame.remove released first
+    obtain ⟨-, removed⟩ | ⟨_, _, _, -, -, ⟨-, _, _, left, -, rfl⟩ | ⟨-, removed⟩⟩ :=
+      StackEffect.tcpSockets_release_iff.mp released
+    · exact frame.remove removed start
+    · exact frame.same (frame.leave left (frame.same start rfl)) rfl
+    · exact frame.remove removed (frame.same start rfl)
 
 end TcpEntryFrame
 

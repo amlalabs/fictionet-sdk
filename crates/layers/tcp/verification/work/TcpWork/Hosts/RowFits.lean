@@ -2,7 +2,7 @@ import FictionetLayerTcpCounted.memory_row_fits
 
 /-! # Work of `memory.row_fits`
 
-One step, two ring capacities and the check of both (`memory.lengths_fit`). -/
+One step, the storage of two rings and the check of both lengths (`memory.lengths_fit`). -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -19,7 +19,7 @@ theorem memory.row_fits.work (coreconvertAsRefBSliceU8Inst : core.convert.AsRef 
     (row : conn.Conn B E) :
     Bounded (memory.row_fits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row)
-      (1 + 2 * ring.Ring.capacity.cost + memory.lengths_fit.cost) := by
+      (3 + memory.lengths_fit.cost) := by
   unfold memory.row_fits
   bound_done
 

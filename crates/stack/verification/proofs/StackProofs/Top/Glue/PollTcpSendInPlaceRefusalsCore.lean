@@ -76,33 +76,21 @@ theorem stream_send_room_unchanged_rows_agree
     {back : Option (Slice U8 × Slice U8) → fictionet_layer_tcp.Tcp M B G C O}
     (hwf : ∀ row,
       layer.Rows.row mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst host.rows nm.row =
-        ok (some row) → RingWf (bufLaw laws) row.send_buffer)
+        ok (some row) → row.orphaned = false → RingWf (bufLaw laws) row.send_buffer)
     (hRun : stream.Tcp.send_room mem host nm = ok (o, back)) :
     back o = { host with rows := (back o).rows } ∧
     RowsAgree mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst (back o).rows host.rows := by
-  unfold stream.Tcp.send_room at hRun
-  obtain ⟨⟨oNm, nmBack⟩, hNm, hRun⟩ := Library.bind_ok_inv hRun; simp only [Std.uncurry_apply_pair] at hRun
-  unfold stream.Tcp.named_mut at hNm
-  obtain ⟨⟨oRow, rowBack⟩, hRowMut, hNm⟩ := Library.bind_ok_inv hNm; simp only [Std.uncurry_apply_pair] at hNm
-  have hRead := rowsLawful_row_of_row_mut laws.rows hRowMut
-  cases oRow with
-  | none =>
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hNm; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hRun
-    exact ⟨rfl, rowsLawful_row_mut_unchanged laws.rows hRowMut⟩
-  | some row =>
-    obtain ⟨b, _, hNm⟩ := Library.bind_ok_inv hNm
-    obtain ⟨b1, _, hNm⟩ := Library.bind_ok_inv hNm
-    split at hNm
-    · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hNm; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hRun
-      exact ⟨rfl, rowsLawful_row_mut_unchanged laws.rows hRowMut⟩
-    · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hNm
-      obtain ⟨⟨o1, fBack⟩, hFr, hRun⟩ := Library.bind_ok_inv hRun; simp only [Std.uncurry_apply_pair] at hRun
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hRun
-      have hEqBuf := free_runs_write_empty_eq (bufLaw laws) inj (hwf row hRead) hFr
-      have hSame : ({ row with send_buffer := fBack o1 } : conn.Conn B G) = row := by
-        cases row; simp only [hEqBuf]
-      dsimp only; rw [hSame]
-      exact ⟨rfl, rowsLawful_row_mut_unchanged laws.rows hRowMut⟩
+  cases (TcpEffect.send_room_effect _ _ _ _ _).mp hRun with
+  | missing named =>
+    cases (TcpEffect.named_mut_effect _ _ _ _ _).mp named with
+    | missing lookup | stale lookup _ => exact ⟨rfl, rowsLawful_row_mut_unchanged laws.rows lookup⟩
+  | live named free =>
+    cases (TcpEffect.named_mut_effect _ _ _ _ _).mp named with
+    | live lookup current =>
+      have same := free_runs_write_empty_eq (bufLaw laws) inj
+        (hwf _ (rowsLawful_row_of_row_mut laws.rows lookup) current.2.2) free
+      simp only [same, Option.orElse_some]
+      exact ⟨trivial, rowsLawful_row_mut_unchanged laws.rows lookup⟩
 
 end TcpSendRoomRowsHeld
 
@@ -124,7 +112,7 @@ theorem tcp_send_room_refused_rows_agree
     (inj : BufferAsRefInjective (TcpMem).coreconvertAsRefSelf_BufferSliceU8Inst)
     {ts : TcpSocks} {h : sockets.TcpHandle} {err : sockets.tcp.SendError}
     {back : core.result.Result (Slice U8) sockets.tcp.SendError → TcpSocks}
-    (hwf : ∀ at_ row, layer.Rows.row TcpRows ts.host.rows at_ = ok (some row) →
+    (hwf : ∀ at_ row, layer.Rows.row TcpRows ts.host.rows at_ = ok (some row) → row.orphaned = false →
       RingWf (bufLaw laws) row.send_buffer)
     (hRoom : sockets.tcp_data.TcpSockets.send_room tcp ts h = ok (.Err err, back))
     (w : core.result.Result (Slice U8) sockets.tcp.SendError) :

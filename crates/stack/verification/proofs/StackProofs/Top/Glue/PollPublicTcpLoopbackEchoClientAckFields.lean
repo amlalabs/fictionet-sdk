@@ -50,7 +50,7 @@ structure LoopbackEchoClientAckRowFields (row : LoopbackTcpRow)
     ok row.incarnation.tx_max_len
   recvBufStart : row.recv_buffer.start = 0#usize
   recvBufLen : row.recv_buffer.len = 0#usize
-  recvBufCap : row.recv_buffer.storage.val.length = 8192
+  recvBufCap : LoopbackRing row.recv_buffer
   earlyLen : row.early.len = 0#usize
   sendBufLen : row.send_buffer.len = 6#usize
   ackOwed : row.incarnation.ack_owed = false
@@ -94,7 +94,7 @@ structure LoopbackEchoClientReplyBeforeAck (row : LoopbackTcpRow) : Prop where
   first : row.incarnation.send.una.val ≤ row.incarnation.send.iss.val + 1
   cwndFloor : 1460 ≤ row.incarnation.congestion.cwnd.val
   cwndCap : row.incarnation.congestion.cwnd.val ≤ 1073725440
-  sendCapacity : ((bufLaw vecTcpStorageLaws).view row.send_buffer.storage).length = 8192
+  sendCapacity : LoopbackRing row.send_buffer
 
 /-- What the client's next six octets read of the row once its first six are acknowledged. -/
 structure LoopbackEchoClientAgainFields (row : LoopbackTcpRow) : Prop where
@@ -102,7 +102,7 @@ structure LoopbackEchoClientAgainFields (row : LoopbackTcpRow) : Prop where
   initialClear : row.incarnation.cold_mask.val &&& conn.COLD_IW.val = 0
   cwnd : 6 ≤ row.incarnation.congestion.cwnd.val
   sendStart : row.send_buffer.start = 0#usize
-  sendCapacity : ((bufLaw vecTcpStorageLaws).view row.send_buffer.storage).length = 8192
+  sendCapacity : LoopbackRing row.send_buffer
   ackDelay : row.settings.ack_delay_ms = 0#u64
   timerHold : row.incarnation.ecn.timer_hold = false
   rttConfig : row.incarnation.rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT

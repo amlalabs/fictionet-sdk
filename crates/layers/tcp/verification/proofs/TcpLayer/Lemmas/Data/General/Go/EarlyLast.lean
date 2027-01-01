@@ -63,9 +63,9 @@ theorem earlyLastNewest_of_text {B E : Type}
     (hseg : SegRel sg x.seg) (hsyn : x.seg.header.flags.syn = false)
     (hwfB : RingWf lwB c.recv_buffer)
     (hearly : RunsInv lwE c.early c.recv.next.val (min c.recv.edge.val
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_lo : 4294967296 ≤ c.recv.next.val) (hnext_le : c.recv.next.val ≤ c.recv.edge.val)
     (hedge : c.recv.edge.val < seq.LIMIT.val) (hspan : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hrxn : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
@@ -87,7 +87,7 @@ theorem earlyLastNewest_of_text {B E : Type}
   intro _ hlen y hy _
   rw [hproto, hagreed, TcpLayerTopSackNewest.newestOctet_append_nonrx _ _ _ hps] at hy
   have hhi : min c.recv.edge.val
-      (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
         c.recv.edge.val := by omega
   rw [hhi] at hearly
   have hbind : (receiveState a p).bind (·.fin) = keptPeerFin c := by

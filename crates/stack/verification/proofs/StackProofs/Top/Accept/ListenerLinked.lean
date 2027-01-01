@@ -28,7 +28,7 @@ theorem StandsWith.linked (stands : StandsWith o s n before m g r) (tagged : ∀
     StandsWith o s n (before.withTcp table) m { g with follows := put g.follows h next } r := by
   have entries := (tcp_set_next_kept ran).entries
   have frame := fun slot => tcpSockets_set_next_frame p.storage.tcpEntries slot ran
-  have leaving := stands.leaving.set_next ran
+  have leaving := stands.leaving.step (.set_next ran)
   obtain ⟨last, rfl⟩ : ∃ last, table = { before.sockets.tcp with entries := last } := ⟨_, set_next_only ran⟩
   exact { stands with
     reached := stands.reached.tcpFacade rfl

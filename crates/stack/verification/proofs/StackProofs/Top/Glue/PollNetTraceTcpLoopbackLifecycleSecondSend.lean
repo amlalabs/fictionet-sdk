@@ -99,7 +99,7 @@ theorem second_send (distinct : serverPort ≠ clientPort)
       exact plain)) rare)
     build t.quiet t.ifaceNow t.unchanged t.config t.udpError t.noUdp t.pending t.room t.rows lookup t.owed t.deferred
     t.reportsOwed t.clock t.micros t.tableNow t.turn t.mtu e.again.sendStart e.client.sendEmpty
-    ((loopback_ring_view_length e.clientRow.send_buffer).symm.trans e.again.sendCapacity)
+    e.again.sendCapacity
     (by
       have past : e.clientRow.incarnation.send.iss.val < e.clientRow.incarnation.send.una.val := e.client.pastIss
       rwa [e.client.sendUna] at past)

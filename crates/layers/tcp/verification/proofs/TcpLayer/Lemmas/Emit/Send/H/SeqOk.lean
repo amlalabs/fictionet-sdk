@@ -169,17 +169,15 @@ theorem row_data_stream {B E : Type}
   have hk : pl.seq.val - row.send.una.val + i < row.send_buffer.len.val := by omega
   rw [hbytes _ hk]
   congr 1
-  obtain ⟨-, hlen_cap, hstart, -⟩ := hring
+  obtain ⟨⟨-, hlen_cap, hstart, -⟩, stored⟩ := hring
   have hcpos : 0 < (lwB.view row.send_buffer.storage).length := by
-    change row.send_buffer.len.val ≤ (lwB.view row.send_buffer.storage).length at hlen_cap
+    change row.send_buffer.len.val ≤ row.send_buffer.size.val at hlen_cap
     omega
-  have hstart' : row.send_buffer.start.val < (lwB.view row.send_buffer.storage).length :=
-    hstart hcpos
-  have hwin := TcpLayerTopTimersRowEmitStreamSendData.ring_window_getD
-    (lwB.view row.send_buffer.storage).val
+  have hstart' := (hstart (stored ▸ hcpos)).trans_eq stored.symm
+  have hwin := TcpLayerTopTimersRowEmitStreamSendData.ring_window_getD (lwB.view row.send_buffer.storage).val
     (lwB.view row.send_buffer.storage).length row.send_buffer.start.val
     (pl.seq.val - row.send.una.val) i seg.data.length rfl hstart' hi
-    (by change row.send_buffer.len.val ≤ (lwB.view row.send_buffer.storage).length at hlen_cap
+    (by change row.send_buffer.len.val ≤ row.send_buffer.size.val at hlen_cap
         omega)
   have hmod : (row.send_buffer.start.val + (pl.seq.val - row.send.una.val) + i) %
       (lwB.view row.send_buffer.storage).length < (lwB.view row.send_buffer.storage).val.length :=
@@ -209,9 +207,8 @@ theorem data_stream
   have hst' : st = (bufLaw laws).view row.send_buffer.storage :=
     (TcpLayerScoreboard.ok_inj (((bufLaw laws).as_ref row.send_buffer.storage).symm.trans hst)).symm
   subst hst'
-  have hring : RingWf (bufLaw laws) row.send_buffer := (C.hRows.slot_wf at_ row C.hslot).send_ring
   obtain ⟨hune, hend, -⟩ := C.hspan htext
-  exact row_data_stream s'.built.plan seg C.hrm0 C.hft hring hune hend C.hdlen hdata
+  exact row_data_stream s'.built.plan seg C.hrm0 C.hft (C.ring htext) hune hend C.hdlen hdata
 
 /-! ## Facts of a planned text -/
 

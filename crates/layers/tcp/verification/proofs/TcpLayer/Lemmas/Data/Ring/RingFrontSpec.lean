@@ -32,8 +32,9 @@ theorem ring_front_spec {B : Type}
       a.val ++ b.val = ringBytes lw r := by
   set st := lw.view r.storage with hst_def
   have hcapv : (Slice.len st).val = st.length := Slice.len_val _
-  obtain ⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩ := hwf
-  rw [← hst_def] at hwf_cap hwf_len hwf_pos hwf_zero
+  obtain ⟨⟨hwf_cap, hwf_len, hwf_pos, hwf_zero⟩, stored⟩ := hwf
+  rw [← hst_def] at stored
+  rw [← stored] at hwf_cap hwf_len hwf_pos hwf_zero
   by_cases hc : r.len = 0#usize
   · have h0 : r.len.val = 0 := by rw [hc]; rfl
     refine ⟨Array.to_slice (Std.Array.empty U8), Array.to_slice (Std.Array.empty U8),
@@ -111,8 +112,9 @@ theorem ring_front_first {B : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (wf : RingWf lw r) {first second : Slice U8}
     (front : ring.Ring.front bR bM r r.len = ok (first, second)) :
-    first.length = min r.len.val ((lw.view r.storage).length - r.start.val) := by
-  obtain ⟨-, held, inside, none_⟩ := wf
+    first.length = min r.len.val (r.size.val - r.start.val) := by
+  obtain ⟨⟨-, held, inside, none_⟩, stored⟩ := wf
+  rw [← stored] at held inside none_ ⊢
   have size := Slice.len_val (lw.view r.storage)
   cases (TcpEffect.front_effect _ _ _ _ _).mp front with
   | empty _ zero =>
@@ -121,7 +123,7 @@ theorem ring_front_first {B : Type}
   | @whole _ stop _ view _ stopAt fits part =>
     obtain rfl := Library.ok_inj ((lw.as_ref r.storage).symm.trans view)
     have reach := Library.add_val stopAt
-    have fits : stop.val ≤ (Slice.len (lw.view r.storage)).val := fits
+    have fits : stop.val ≤ (lw.view r.storage).length := fits
     obtain ⟨_, cut, -, length⟩ := ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
       { start := r.start, «end» := stop } (lw.view r.storage)
       (by change r.start.val ≤ stop.val; omega) (by change stop.val ≤ (lw.view r.storage).length; omega))
@@ -130,7 +132,7 @@ theorem ring_front_first {B : Type}
   | split view _ stopAt past toEnd _ _ =>
     obtain rfl := Library.ok_inj ((lw.as_ref r.storage).symm.trans view)
     have reach := Library.add_val stopAt
-    have past : ¬ _ ≤ (Slice.len (lw.view r.storage)).val := past
+    have past : ¬ _ ≤ (lw.view r.storage).length := past
     obtain ⟨_, cut, -, length⟩ := ok_of_spec (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
       { start := r.start } (lw.view r.storage) (by change r.start.val ≤ (lw.view r.storage).length; omega))
     obtain rfl := Library.ok_inj ((show _ = ok _ from toEnd).symm.trans cut)

@@ -18,6 +18,7 @@ data accepted". -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerAcceptable (acceptable_spec lifted nativeOk ok_of_spec)
+open TcpLayerTopInv (RingWf)
 open TcpProtoSpec (Flags)
 open TcpLayerRowTimers TcpLayerTopDataGeneralOpenBranch TcpLayerTopDataGeneralPredicted
 open TcpLayerTopDataGeneralPredictedFall
@@ -43,7 +44,8 @@ structure Takes (lawful : PoolProofs.Lawful iR iM) (c : conn.Conn B E) : Prop wh
   limit : c.incarnation.recv.next.val < seq.LIMIT.val
   window : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824
   room : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤
-    (lawful.view c.recv_buffer.storage).length - c.recv_buffer.len.val
+    c.recv_buffer.size.val - c.recv_buffer.len.val
+  ring : RingWf lawful c.recv_buffer
   iss : seq.CYCLE.val ≤ c.incarnation.send.iss.val
   una : c.incarnation.send.iss.val < c.incarnation.send.una.val
   sent : c.incarnation.send.una.val ≤ c.incarnation.send.max.val
@@ -147,13 +149,12 @@ theorem general_takes_text (takes : Takes lawful c) (text : NextText c sg)
     rw [received] at below
     exact (synced_ne (arrive_text_host iR iM eR eM textRun
       (by rcases inOpen with is | is | is <;> simp [is, Synced]) below).2.1).1
-  obtain ⟨storage, view, took⟩ := TcpLayerArrive.arrive_text_inorder iR iM eR eM entered taken sg bytes
+  have took := TcpLayerArrive.arrive_text_inorder iR iM eR eM entered taken sg bytes
     inOpen noSyn (by rw [recvIn]; exact limit)
-    (by rw [recvIn, here]) (by rw [recvIn, here]; omega) short (by rw [recvIn]; omega) textRun
-  obtain rfl := Library.ok_inj ((lawful.as_ref _).symm.trans view)
+    (by rw [recvIn, here]) (by rw [recvIn, here]; omega) short (by rw [recvIn]; omega) textRun (by rw [ringIn]; exact takes.ring.read)
   have all : TcpLayerArrive.takenCount entered (sg.text.val - (entered.incarnation.recv.next.val -
       lifted entered.incarnation.recv.next.val sg.seq.val))
-      ((lawful.view entered.recv_buffer.storage).length - entered.recv_buffer.len.val) = sg.text.val := by
+      (entered.recv_buffer.size.val - entered.recv_buffer.len.val) = sg.text.val := by
     simp only [TcpLayerArrive.takenCount, recvIn, here, ringIn, earlyIn, early, ne_eq, not_true_eq_false, false_and,
       ↓reduceIte]
     omega

@@ -300,9 +300,11 @@ The network keeps the allocator, for its tables of TCP and UDP sockets and for i
 ICMP messages. A table grows when a socket is opened and there is no place for it.
 That heap too may refuse any request, and the table then holds what it held. A
 socket takes the memory for its buffers when it is opened, and gives it back when
-its place is free again. A connection with many small packets on their way asks for
-a larger table of them when it sends. When that is refused, it keeps the table it
-has, with every packet in it
+its place is free again, or earlier: a connection in TIME-WAIT that the program
+closed has no memory for the four minutes it waits
+([ConnectionsGrow.lean](../crates/net/verification/proofs/NetProofs/Acceptance/ConnectionsGrow.lean)). A
+connection with many small packets on their way asks for a larger table of them when
+it sends. When that is refused, it keeps the table it has, with every packet in it
 ([`grow_sent_refused`](../crates/layers/tcp/verification/proofs/TcpLayer/Lemmas/Flight/GrowRefused.lean)).
 On memory that gives every larger table, each segment and the growth after it leave the
 packets and send times that a table of the full size has

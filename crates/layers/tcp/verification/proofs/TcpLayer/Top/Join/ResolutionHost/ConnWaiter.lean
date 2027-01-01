@@ -115,8 +115,8 @@ private theorem consumeTrim_empty {row : conn.Conn B E} {count : Usize} {trimmed
       have zero : (0#usize).val = 0 := rfl
       exact UScalar.eq_of_val_eq (by omega)
     cases (consume_effect iR iM _ _ _).mp run with
-    | around _ rest _ _ _ => exact none_ rest
-    | bare _ rest _ => exact none_ rest
+    | around rest _ _ _ => exact none_ rest
+    | bare rest _ => exact none_ rest
 
 private theorem consumeTrim_start {row : conn.Conn B E} {count : Usize} {trimmed : ring.Ring B}
     (run : consumeTrim iR iM row count = ok trimmed) :

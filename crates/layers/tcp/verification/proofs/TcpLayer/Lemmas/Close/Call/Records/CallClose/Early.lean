@@ -68,7 +68,7 @@ private theorem release_early_endpoint {l : List (CallsEv Msg)} {cs : Nat → Li
         NoPendingEndpointObligations tcpEndpointConfig inc.agreed
           (closed ++ [.report t .closing]) inc.start.isReopened (cookie := released.own.any Ev.isRebuilt)) := by
   intro ev released host record tr first closed
-  obtain ⟨reads', obligations, _⟩ := release_call_reads reads matched last times complete
+  obtain ⟨reads', obligations⟩ := release_call_reads reads matched last times complete
   have hostReads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig host record (tcpCookieTags cookieKey) := by
     rw [toHostLog_append] at reads'
     exact reads'
@@ -421,10 +421,10 @@ private theorem early_release_slot {config : RowPlaces}
   intro next
   have sendStorage : next.send_buffer.storage = row.send_buffer.storage := by
     cases clear <;> rfl
-  have sendRing : RingWf (bufLaw laws) next.send_buffer := by
+  have sendRing : RingSized next.send_buffer := by
     cases clear
     · exact old.slot_wf.send_ring
-    · exact TcpLayerTopTimersTickCloseRow.ringWf_cleared old.slot_wf.send_ring
+    · exact old.slot_wf.send_ring.cleared
   exact TcpLayerTopTimersTickCloseSlot.slotInv_closed_of_challenge_count (row1 := next) old window rfl (Nat.le_refl _)
     (fun h => (Bool.or_eq_false_iff.mp h).2) old.advice_owed_sound
     (TcpLayerTopTimersTickCloseSlot.coldMaskSound_closed rfl
@@ -436,6 +436,7 @@ private theorem early_release_slot {config : RowPlaces}
     rfl rfl rfl old.slot_wf.challenge_le rfl rfl rfl rfl rfl rfl
     rfl rfl (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1 rfl rfl rfl rfl
     (hempty := by cases clear; exacts [empty rfl, rfl])
+    (send_size := by cases clear <;> rfl) (orphaned := fun _ => rfl)
 
 private theorem early_release_frame
     {before after : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
@@ -545,7 +546,7 @@ private theorem early_release_frame
     simp [records, other]
   have keepName : records n = init ++ [record] := by simp [records]
   have result := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
-    (xs := tags) (recordsFit := fun result => result = records)
+    (xs := tags) (recordsFit := fun result => result = records) (hplaces := by cases clear <;> rfl)
     (stillReopen := fun nonclosed => (nonclosed rfl).elim)
     (way := by cases report <;> exact Or.inl rfl)
     (resets := by cases report <;> exact .of_none rfl)

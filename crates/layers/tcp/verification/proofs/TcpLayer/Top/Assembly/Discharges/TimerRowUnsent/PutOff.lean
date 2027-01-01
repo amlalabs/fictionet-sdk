@@ -48,10 +48,10 @@ theorem put_off_step {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h :
   have chosen := ChosenRow.of_prepare now hd at_ H.toRel prep selected H'.toRel row slot
   obtain ⟨s'', run, waited, atTime, onTime⟩ := timerRowDeferred_plus now hd at_ H prep selected H' H'
   obtain ⟨clock, _, -, slot', -, -, wait⟩ := deferred_slot laws selected slot run
-  obtain ⟨cs, -, rows, -, -⟩ := H'.witness
+  obtain ⟨cs, reads, rows, notBefore, -⟩ := H'.witness
   obtain ⟨inc, -, matched, -⟩ := ((rows.1.slot_wf at_ row slot).connected chosen.ready.live).matched
   obtain ⟨_, out, seg, -, -, -, -, -, -, text, syn, fin, down⟩ :=
-    chosen_segment rows.1 chosen (matched.pair_eq chosen.ready.live)
+    chosen_segment rows.1 chosen (TcpLayerTopTimersRowEmit.ring_of_text reads rows.1 notBefore slot chosen.span) (matched.pair_eq chosen.ready.live)
   let tx : Tx :=
     { t := s''.clock.val
       seg := seg

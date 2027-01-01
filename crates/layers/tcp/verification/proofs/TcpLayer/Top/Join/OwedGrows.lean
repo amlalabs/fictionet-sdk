@@ -128,10 +128,11 @@ variable (laws)
 
 theorem settle_owed_grows {did : Bool} (run : settleWith mem memoryOf before at_ sizes = ok (did, after)) :
     OwedGrows laws before after := by
-  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, ⟨_, rfl⟩, -⟩⟩
+  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, ⟨_, rfl⟩, -⟩⟩ | ⟨-, -, -, ⟨_, rfl⟩, -⟩
   · exact .of_same rfl
   · exact settle_alone_grows settle
   · exact (settle_alone_grows settle).trans (.of_same rfl)
+  · exact .of_same rfl
 
 /-- `Tcp::refit` alone, whatever memory it brings. -/
 theorem refit_owed_grows {replacement : memory.RowMemory Bf Rn} {did : Bool}

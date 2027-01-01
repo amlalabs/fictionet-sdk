@@ -37,9 +37,8 @@ theorem owedGrows_steps (laws : TcpStorageLaws Mem) (memory : TcpMemoryLaws tcp)
     cases step with
     | called row ran => exact TcpTop.host_call_owed_grows row ran
     | aborted ran => exact TcpTop.abort_at_owed_grows ran
-    | settled ran =>
-      exact tcpSettled_keep (H := TcpTop.OwedGrows laws) memory .trans (fun _ => .of_same rfl) (TcpTop.refit_owed_grows laws)
-        (TcpTop.settle_owed_grows (memoryOf := fun _ => none) (sizes := none) laws) ran
+    | settled ran => exact ran.keep memory (fun held _ run => held.trans (TcpTop.settle_owed_grows laws run)) (.of_same rfl)
+    | gaveBack ran => exact ran.keep memory (fun held _ run => held.trans (TcpTop.settle_owed_grows laws run)) (.of_same rfl)
   wrote _ _ host _ := host ▸ .of_same rfl
 
 theorem _root_.StackGlue.Poll.ListenerStep.owed_grows {known : sockets.TcpHandle → Prop}

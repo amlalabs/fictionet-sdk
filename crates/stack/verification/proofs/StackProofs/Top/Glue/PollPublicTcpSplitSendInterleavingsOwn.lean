@@ -148,10 +148,8 @@ theorem TcpRoomFilled.run {B : Type} {bR : core.convert.AsRef B (Slice U8)} {bM 
     have := Nat.mod_lt (before.start.val + before.len.val) room
     unfold tcpFirstRun at whole
     omega
-  refine ⟨?_, nonempty, by rw [start, len, size]; exact place, ?_, fun i lt => ?_⟩
-  · unfold RingWf at wf ⊢
-    rw [start, len, size]
-    exact wf
+  refine ⟨⟨by rw [filled.ring]; exact wf.sized, (size.trans wf.stored).trans (by rw [filled.ring])⟩, nonempty,
+    by rw [start, len, size]; exact place, ?_, fun i lt => ?_⟩
   · unfold tcpFirstRun at whole ⊢
     rw [start, len, size]
     exact whole
@@ -186,7 +184,7 @@ theorem TcpSendRoomCall.gives (laws : TcpStorageLaws TcpMem) {before after : Tcp
     obtain ⟨_, same, takes⟩ := yes.mp (Library.ok_inj (asked.symm.trans state))
     obtain rfl := Option.some.inj same
     have sending : TcpTop.TakesSend (bufLaw laws) { conn with send_buffer := buffer } :=
-      ⟨takes.state, takes.fin, by rw [lent.size]; exact takes.sequence⟩
+      ⟨takes.state, takes.fin, by rw [lent.ring]; exact takes.sequence⟩
     let loan : TcpRoomLoan :=
       ⟨handle, slot', connection.generation, before.epoch,
         (conn.send_buffer.start.val + conn.send_buffer.len.val) %
@@ -194,7 +192,7 @@ theorem TcpSendRoomCall.gives (laws : TcpStorageLaws TcpMem) {before after : Tcp
     have at_ := kept.selects selected' rfl
     have selects := TcpEntryAt.of_entries (after := after) (by rfl) at_
     have run : TcpRoomRun (bufLaw laws) loan buffer :=
-      lent.run (wf _ _ read) (by change 0 < written.length; omega) (by change written.length = _; omega) rfl
+      lent.run (wf _ _ read own.1) (by change 0 < written.length; omega) (by change written.length = _; omega) rfl
     refine ⟨loan, rfl, rfl, rfl, ⟨⟨_, selects, named.opened, ?_, rfl⟩, by rw [left], by rw [left], by rw [left],
       _, now, own.2, own.1, sending, run⟩, ?_⟩
     · change (Slice.len first).val = written.length
@@ -234,8 +232,8 @@ theorem TcpRoomStands.room_not_refused {laws : TcpStorageLaws TcpMem} {loan : Tc
   | noConnection other unnamed =>
     have live : TcpEntryLive entry conn := ⟨by rw [generation]; exact opened, owned, by
       rcases sending.state with state | state | state | state <;> (rw [state]; simp)⟩
-    have wf : ∀ other, (TcpRows).row before.host.rows loan.slot = ok (some other) →
-        RingWf (bufLaw laws) other.send_buffer := fun other seen => by
+    have wf : ∀ other, (TcpRows).row before.host.rows loan.slot = ok (some other) → other.orphaned = false →
+        RingWf (bufLaw laws) other.send_buffer := fun other seen _ => by
       obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans seen))
       exact run.wf
     rcases tcpSockets_send_name_returns laws wf selected with ⟨_, _, _, named⟩ | ⟨dead, _⟩

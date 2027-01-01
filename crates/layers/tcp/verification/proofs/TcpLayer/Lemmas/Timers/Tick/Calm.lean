@@ -182,6 +182,13 @@ theorem PlainMain.frame {row main : conn.Conn Bf Rn} {now : U64} (plain : PlainM
         (congrArg (·.probe_ms) same.retrans) (congrArg (·.una_since) same.retrans)
         (TcpEffect.rtoMs_congr same.rtt) (.inl (stays.trans same.timers_persist))
 
+/-- The main step of a plain tick keeps the memory of the row. -/
+theorem PlainMain.places {row main : conn.Conn Bf Rn} {now : U64} (plain : PlainMain row main now) :
+    TcpLayerTopStart.placesOf laws main = TcpLayerTopStart.placesOf laws row := by
+  rcases plain with rfl | ⟨idle, _, _, _, _, kept, _, _, _, rfl⟩
+  · rfl
+  · exact (idleKept_fields kept).places
+
 end
 
 #print axioms slotInv_plain_main

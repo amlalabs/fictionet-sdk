@@ -21,8 +21,7 @@ def ring.Ring.capacity
   C Std.Usize
   := counted_do
   _root_.Counted.tick.{0}
-  let s ← _root_.Counted.storage (coreconvertAsRefBSliceU8Inst.as_ref self.storage)
-  _root_.Counted.C.pure (Slice.len s)
+  _root_.Counted.C.pure self.size
 
 theorem ring.Ring.capacity.up
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice

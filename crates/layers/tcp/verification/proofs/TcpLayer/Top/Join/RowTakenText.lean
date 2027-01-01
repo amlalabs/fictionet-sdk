@@ -86,7 +86,7 @@ theorem RowTaken.answered (taken : RowTaken mem net bytes syns decoded row next)
     (answer : NextAnswer row sg) (made : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (unscaled : decoded.options.window_scale = none) (enters : syn_ignored sg.flags syns net = ok false) :
     next.incarnation.state = .Closed ∧ TcpEffect.StaysEmpty row next ∨
-      Offered next (2 ^ 32 + sg.seq.val) (min ((bufLaw laws).view row.recv_buffer.storage).length 65535) := by
+      Offered next (2 ^ 32 + sg.seq.val) (min row.recv_buffer.size.val 65535) := by
   induction taken with
   | closed gone empty => exact .inl ⟨gone, empty⟩
   | ignored seg ignore =>

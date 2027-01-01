@@ -68,16 +68,14 @@ theorem TcpEntryInUse.written (used : TcpEntryInUse tcp one i) {es : Slice socke
     · next own => exact stays own e
     · exact inUse
 
-variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
-include laws
+variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) (memory : StackEffect.StorageSliceVec.TcpMemoryLaws tcp)
+include laws memory
 
 private theorem TcpEntrySettled.held_or_bare (settled : TcpEntrySettled tcp at_ one two) (gives : tcp.AT_OPEN = ok true)
     (counted : ∃ n, (Mem).fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count one.host.rows = ok n)
     (was : TcpHeldOrBare tcp one i) : TcpHeldOrBare tcp two i := by
-  obtain ⟨did, ⟨_, _, atOpen, sized, settle⟩, entries⟩ := settled
-  cases Library.ok_inj (gives.symm.trans atOpen)
-  have bare := TcpTop.settle_empties laws (i := i) counted sized
-    (by rw [sockets.layout.TcpPlaces.NONE]; simp [TcpProtoSpec.HostCalls.RowPlaces.HasMemory]) settle
+  obtain ⟨did, settled, entries⟩ := settled
+  have bare := settled.bare laws memory gives (i := i) counted
   rcases was with used | none_
   · rcases entries with ⟨rfl, same⟩ | ⟨rfl, _, _, lent, wrote⟩
     · exact .inl (used.of_meta tcpEntries (.of_entries same))
@@ -99,8 +97,7 @@ theorem TcpRowsSettled.held_or_bare {start : Nat} (settled : TcpRowsSettled tcp 
   | refl => exact ⟨kept.count ▸ counted, .inl (used.of_meta tcpEntries entries)⟩
   | tail _ step ih =>
     obtain ⟨_, settled⟩ := step
-    refine ⟨?_, settled.held_or_bare tcpEntries laws gives ih.1 ih.2⟩
-    obtain ⟨_, ⟨_, _, _, _, settle⟩, _⟩ := settled
-    exact (TcpTop.settle_others laws settle).count ▸ ih.1
+    refine ⟨?_, settled.held_or_bare tcpEntries laws memory gives ih.1 ih.2⟩
+    exact (settled.choose_spec.1.others laws memory).count ▸ ih.1
 
 end StackGlue.Poll

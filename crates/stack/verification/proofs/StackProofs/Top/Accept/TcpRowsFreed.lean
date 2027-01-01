@@ -45,13 +45,13 @@ private theorem remove_freed (live : TcpTableLive p m one) (used : InUse one i)
     (opens := fun _ => False) (.of_abort_at laws.rows abort)
   obtain ⟨_, counted⟩ := related_counted rel
   obtain ⟨_, _, lent, rfl⟩ := StackEffect.tcpSockets_leave_iff.mp left
-  exact (free_if_settled_settles (start := 0) laws entries p.storage.tcpMemory freed).held_or_bare entries laws gives
+  exact (free_if_settled_settles (start := 0) laws entries freed).held_or_bare entries laws p.storage.tcpMemory gives
     ⟨_, counted⟩ (TcpEntryInUse.written entries (one := one) used lent rfl fun _ _ => nofun)
 
 private theorem release_freed (live : TcpTableLive p m one) (used : InUse one i)
     (run : sockets.tcp.TcpSockets.release p.tcp one slot = ok two) : TcpHeldOrBare p.tcp two i := by
   rcases StackEffect.tcpSockets_release_iff.mp run with
-    ⟨_, removed⟩ | ⟨who, answer, host, -, call, ⟨-, left⟩ | ⟨-, removed⟩⟩
+    ⟨_, removed⟩ | ⟨who, answer, host, -, call, ⟨-, _, _, left, -, rfl⟩ | ⟨-, removed⟩⟩
   · exact remove_freed gives live used removed
   · obtain ⟨_, _, lent, rfl⟩ := StackEffect.tcpSockets_leave_iff.mp left
     exact .inl (TcpEntryInUse.written p.storage.tcpEntries (one := one) used lent rfl fun _ _ => nofun)
@@ -192,7 +192,7 @@ theorem _root_.StackGlue.Poll.PublicReached.tcp_held_or_bare (reached : PublicRe
   have sized := table.seated.sized
   have counted := sized.imp fun _ ⟨_, counted, _⟩ => counted
   have moved {reads : U64} {start : p.TcpTable} (moved : TcpTablePolled p.tcp p.udp reads start after.sockets) :=
-    (moved.settles laws entries p.storage.tcpMemory).held_or_bare entries laws gives (i := i)
+    (moved.settles laws entries).held_or_bare entries laws p.storage.tcpMemory gives (i := i)
   have on {handle : sockets.TcpHandle} (same : TcpCallKept p.tcp handle before.sockets.tcp after.sockets.tcp) :
       TcpHeldOrBare p.tcp after.sockets.tcp i := .inl (used.of_meta entries same.kept.entries)
   have listener (many : call.onListener = true) : TcpHeldOrBare p.tcp after.sockets.tcp i := by

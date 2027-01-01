@@ -21,7 +21,7 @@ structure TakesSend {B E : Type} {bR : core.convert.AsRef B (Slice U8)} {bM : co
   state : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived ∨
     row.incarnation.state = .Established ∨ row.incarnation.state = .CloseWait
   fin : row.incarnation.send.fin = .None
-  sequence : row.incarnation.send.una.val + (law.view row.send_buffer.storage).length + 4 + seq.CYCLE.val <
+  sequence : row.incarnation.send.una.val + row.send_buffer.size.val + 4 + seq.CYCLE.val <
     seq.LIMIT.val
 
 /-- The call returns, and says yes exactly of a place with a row that takes a SEND. -/
@@ -36,8 +36,9 @@ theorem row_takes_send_iff {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn R
   | none => exact ⟨false, rfl, by simp⟩
   | some row =>
     obtain ⟨refusal, refused, accepts, -⟩ := TcpLayerTopDataUser.user_send_refusal_spec row
-    obtain ⟨past, limit, within⟩ := TcpLayerTopDataUser.user_send_past_limit_spec
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row
+    obtain ⟨past, limit, within⟩ := TcpLayerTopDataUser.user_send_past_limit_spec (bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
+      (bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
     have both : TakesSend (bufLaw laws) row ↔ refusal = none ∧ past = false := by
       rw [accepts, within]
       exact ⟨fun ⟨state, fin, sequence⟩ => ⟨⟨fin, state⟩, sequence⟩,

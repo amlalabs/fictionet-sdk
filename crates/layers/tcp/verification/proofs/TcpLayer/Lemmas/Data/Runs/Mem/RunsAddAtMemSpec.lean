@@ -450,16 +450,16 @@ theorem ringByteAt_write_at_spec {B : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (offset : Usize) (data : Slice U8)
     (hwf : RingWf lw r)
-    (hfit : offset.val + data.length ≤ (lw.view r.storage).length - r.len.val) :
+    (hfit : offset.val + data.length ≤ r.size.val - r.len.val) :
     ∃ r', ring.Ring.write_at bR bM r offset data = ok r' ∧
       RingWf lw r' ∧
-      (lw.view r'.storage).length = (lw.view r.storage).length ∧
+      r'.size.val = r.size.val ∧
       r'.start = r.start ∧ r'.len = r.len ∧
       ringBytes lw r' = ringBytes lw r ∧
       (∀ k, k < r.len.val → ringByteAt lw r' k = ringByteAt lw r k) ∧
       (∀ j, j < data.length →
         ringByteAt lw r' (r.len.val + offset.val + j) = UInt8.ofNat (data.val.getD j 0#u8).val) ∧
-      (∀ k, k < (lw.view r.storage).length - r.len.val →
+      (∀ k, k < r.size.val - r.len.val →
         (k < offset.val ∨ offset.val + data.length ≤ k) →
         ringByteAt lw r' (r.len.val + k) = ringByteAt lw r (r.len.val + k)) := by
   obtain ⟨r', hr', hwf', hcap', hst', hlen', hrb', hwr, hrem⟩ :=
@@ -470,24 +470,25 @@ theorem ringByteAt_write_at_spec {B : Type}
     have h2 := (ringByteAt_eq_of_ringBytes_getElem? lw r hwf hk).1
     have hget_eq := Option.some.inj (h1.trans (by rw [hrb']; exact h2))
     unfold ringByteAt
-    have hpos1 : (lw.view r'.storage).length ≠ 0 := by have := hwf'.2.1; rw [hlen'] at this; omega
-    have hpos2 : (lw.view r.storage).length ≠ 0 := by have := hwf.2.1; omega
+    have hpos1 : (lw.view r'.storage).length ≠ 0 := by
+      have := hwf'.sized.2.1; rw [hlen'] at this; rw [hwf'.stored]; omega
+    have hpos2 : (lw.view r.storage).length ≠ 0 := by have := hwf.sized.2.1; rw [hwf.stored]; omega
     simp only [hpos1, hpos2, ↓reduceIte, hget_eq]
   · intro j hj
-    have hpos : 0 < (lw.view r'.storage).length := by omega
+    have hpos : 0 < (lw.view r'.storage).length := by rw [hwf'.stored]; omega
     have hget := hwr j hj
     have hdj : data.val[j]? = some (data.val[j]'hj) := List.getElem?_eq_getElem hj
     rw [hdj] at hget
     have hidx : r'.start.val + (r.len.val + offset.val + j) = r.start.val + r.len.val + offset.val + j := by
       rw [hst']; omega
     have hget' : (lw.view r'.storage).val[(r'.start.val + (r.len.val + offset.val + j)) % (lw.view r'.storage).length]? =
-        some (data.val[j]'hj) := by rw [hidx, hcap']; exact hget
+        some (data.val[j]'hj) := by rw [hidx, hwf'.stored, hcap']; exact hget
     rw [ringByteAt_of_getElem? lw r' _ _ hpos hget', List.getD_eq_getElem _ _ hj]
   · intro k hk hdisj
-    apply ringByteAt_eq_of_slot_eq lw r' r (r.len.val + k) hcap'
+    apply ringByteAt_eq_of_slot_eq lw r' r (r.len.val + k) (hwf'.stored.trans (hcap'.trans hwf.stored.symm))
     have hidx : r'.start.val + (r.len.val + k) = r.start.val + r.len.val + k := by rw [hst']; omega
     have hidx2 : r.start.val + (r.len.val + k) = r.start.val + r.len.val + k := by omega
-    rw [hidx, hidx2, hcap']
+    rw [hidx, hidx2, hwf'.stored, hwf.stored, hcap']
     exact hrem k hk hdisj
 
 #print axioms runs_add_at_mem_spec

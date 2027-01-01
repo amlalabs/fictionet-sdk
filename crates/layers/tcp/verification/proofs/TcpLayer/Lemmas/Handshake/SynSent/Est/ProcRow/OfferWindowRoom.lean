@@ -192,11 +192,11 @@ variable {B E : Type}
 
 /-- `conn.Conn.window_offered` returns the window already offered or the
 ring's room (RFC 9293 section 3.8.6.2.2, receiver SWS avoidance). -/
-theorem window_offered_le (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) {w : U64}
-    (hbuf_le : c.recv_buffer.len.val ≤ (lw.view c.recv_buffer.storage).length)
+theorem window_offered_le (c : conn.Conn B E) {w : U64}
+    (hbuf_le : c.recv_buffer.len.val ≤ c.recv_buffer.size.val)
     (h : conn.Conn.window_offered bR bM eR eM c = ok w) :
     w.val ≤ max (c.incarnation.recv.edge.val - c.incarnation.recv.next.val)
-      ((lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val) := by
+      (c.recv_buffer.size.val - c.recv_buffer.len.val) := by
   rewrite [conn.Conn.window_offered_eq] at h
   obtain ⟨kept, hk, h⟩ := bind_ok_inv h
   obtain ⟨room, hr, h⟩ := bind_ok_inv h
@@ -204,15 +204,14 @@ theorem window_offered_le (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) {w 
     rewrite [conn.Conn.receive_window_eq] at hk; simp only [TcpEffect.sub0_eq] at hk
     rw [← ok_inj hk]
     exact TcpLayerScoreboard.sat_val _ _
-  have hrv : room.val ≤ (lw.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+  have hrv : room.val ≤ c.recv_buffer.size.val - c.recv_buffer.len.val := by
     rewrite [conn.Conn.room_eq] at hr
-    simp only [bind_ok, lw.as_ref, TcpEffect.room_lawful lw] at hr
+    simp only [bind_ok, TcpEffect.room_eq] at hr
     obtain ⟨rm, hrm, hrmv⟩ := TcpLayerAcceptable.ok_of_spec
-      (UScalar.sub_spec (x := Slice.len (lw.view c.recv_buffer.storage)) (y := c.recv_buffer.len)
-        (by simpa [Slice.len_val] using hbuf_le))
+      (UScalar.sub_spec (x := c.recv_buffer.size) (y := c.recv_buffer.len) hbuf_le)
     rw [hrm] at hr
     simp only [bind_ok] at hr
-    rw [← ok_inj hr, UScalar.cast_val_eq, ← Slice.len_val, ← hrmv.1]
+    rw [← ok_inj hr, UScalar.cast_val_eq, ← hrmv.1]
     exact Nat.mod_le _ _
   have key : w = kept ∨ w = room ∨ w.val ≤ room.val := by
     split at h
@@ -287,19 +286,19 @@ theorem window_offered_le (lw : PoolProofs.Lawful bR bM) (c : conn.Conn B E) {w 
 RCV.WND's edge to RCV.NXT plus the window `window_offered` gives, rounded down
 to the scale and at most the largest scaled window: at most the ring's room and
 at most 65535 * 2^Rcv.Wind.Shift (RFC 7323 section 2.3). -/
-theorem offer_window_room (lw : PoolProofs.Lawful bR bM) (d d' : conn.Conn B E)
-    (hbuf_le : d.recv_buffer.len.val ≤ (lw.view d.recv_buffer.storage).length)
+theorem offer_window_room (d d' : conn.Conn B E)
+    (hbuf_le : d.recv_buffer.len.val ≤ d.recv_buffer.size.val)
     (hsh : d.incarnation.agreed.receive_shift.val ≤ 14)
     (he : d.incarnation.recv.edge = d.incarnation.recv.next)
     (h : arrive.Conn.offer_window bR bM eR eM d = ok d') :
     d'.incarnation.recv.next = d.incarnation.recv.next ∧
     d'.incarnation.recv.edge.val - d'.incarnation.recv.next.val ≤
-      (lw.view d'.recv_buffer.storage).length - d'.recv_buffer.len.val ∧
+      d'.recv_buffer.size.val - d'.recv_buffer.len.val ∧
     d'.incarnation.recv.edge.val - d'.incarnation.recv.next.val ≤
       65535 * 2 ^ d'.incarnation.agreed.receive_shift.val := by
   cases (TcpEffect.offer_window_effect bR bM eR eM d d').mp h with
   | @offered w wsh fld fsh ed mx hw hwsh hfld hfsh hed hmx =>
-    have hwle := window_offered_le bR bM eR eM lw d hbuf_le hw
+    have hwle := window_offered_le bR bM eR eM d hbuf_le hw
     have hsh_lt : d.incarnation.agreed.receive_shift.val < UScalarTy.U64.numBits := by
       simp [UScalarTy.numBits]; omega
     obtain ⟨wsh', hwsh', hwshv, -⟩ := TcpLayerAcceptable.ok_of_spec
@@ -340,7 +339,7 @@ theorem offer_window_room (lw : PoolProofs.Lawful bR bM) (d d' : conn.Conn B E)
     have hev : d.incarnation.recv.edge.val = d.incarnation.recv.next.val := by rw [he]
     refine ⟨rfl, ?_, ?_⟩
     · show mx.val - d.incarnation.recv.next.val ≤
-        (lw.view d.recv_buffer.storage).length - d.recv_buffer.len.val
+        d.recv_buffer.size.val - d.recv_buffer.len.val
       rw [hmxv, hedv, hev]
       rw [hev, Nat.sub_self] at hwle
       omega

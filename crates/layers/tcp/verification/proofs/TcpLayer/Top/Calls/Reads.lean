@@ -146,11 +146,12 @@ theorem ready_runs {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.As
     (law : PoolProofs.Lawful bR bM) (wf : RingWf law row.recv_buffer) (unread : 0 < row.recv_buffer.len.val) :
     ∃ first second, stream.ready_of bR bM eR eM row = ok (first, second) ∧
       first.length + second.length = row.recv_buffer.len.val ∧ 0 < first.length := by
-  have cap : 0 < (law.view row.recv_buffer.storage).length := by have := wf.2.1; omega
+  have size := wf.sized.2.1
+  have cap : 0 < (law.view row.recv_buffer.storage).length := by rw [wf.stored]; omega
   obtain ⟨first, second, front, octets⟩ := TcpLayerTopDataRing.ring_front_spec law row.recv_buffer wf
   have total := congrArg List.length octets
   rw [List.length_append, TcpLayerTopDataRing.ringBytes, TcpLayerTopDataRing.ringSlice_length _ _ _ cap] at total
-  have start := wf.2.2.1 cap
+  have start := wf.sized.2.2.1 (by omega)
   exact ⟨first, second, front, total, by rw [TcpLayerTopDataRing.ring_front_first law _ wf front]; omega⟩
 
 /-- Octets are ready and there is room: the next ones, as many as fit, go to the front of `out` and are consumed

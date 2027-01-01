@@ -172,6 +172,9 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       (∃ pc, fictionet_proto_tcp.segment.pseudo_const r.incarnation.ends.network = ok pc ∧
         r.incarnation.tx_base_sum.val = pc.val + r.incarnation.ends.local_port.val + r.incarnation.ends.remote_port.val) ∧
       fictionet_proto_tcp.segment.max_segment_len r.incarnation.ends.network = ok r.incarnation.tx_max_len)
+    (hstored : ∀ r, some r ∈ rs → r.incarnation.state = .Established →
+      ∃ octets, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref r.recv_buffer.storage = ok octets ∧
+        octets.length = r.recv_buffer.size.val)
     (admitted : ((match dgram.delivery with | .Unicast => false | _ => true) ||
       (match network with
         | .V4 src dst => TcpProtoSpec.Network.ipv4 dst.bv src.bv
@@ -503,11 +506,9 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
               mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref row.recv_buffer.storage = ok st_buf ∧
               0 < st_buf.length := by
             unfold conn.Conn.room ring.Ring.room at hi31
-            simp only [lift, bind_ok] at hi31
             obtain ⟨r_room, hrr, hi31⟩ := bind_ok_inv hi31
-            obtain ⟨st_buf, hst_buf, hrr⟩ := bind_ok_inv hrr
+            obtain ⟨st_buf, hst_buf, hsized⟩ := hstored row hmem_row hst_est
             have hsub := (TcpLayerArrive.sub_ok _ _ _ hrr).2
-            simp only [Slice.len_val] at hsub
             have hi31v : i31.val = r_room.val := by
               rw [← ok_inj hi31, TcpLayerArrive.cast_usize_u64]
             exact ⟨st_buf, hst_buf, by omega⟩

@@ -178,8 +178,10 @@ theorem NameKept.of_call (below : nm.generation.val ≤ before.generation.val) {
 theorem NameKept.of_settle (laws : TcpStorageLaws mem) (numbered : nm.generation ≠ 0#u64) {at_ : Usize}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
     {did : Bool} (run : settleWith mem memoryOf before at_ sizes = ok (did, after)) : NameKept mem before after nm := by
-  rcases settle_rows laws counted run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
+  rcases settle_rows laws counted run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩ | ⟨-, -, -, step⟩
   · exact .refl _
+  rotate_left
+  · exact .of_holders step.kept.holders
   intro row slot same
   by_cases here : nm.row = at_
   · exact (numbered (same.symm.trans (cleared.fresh row (here ▸ slot)).1)).elim

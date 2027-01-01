@@ -276,6 +276,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (row := row) (row' := main)
       (es := [e0]) (xs := [x0]) (recordsFit := timing)
       (timer := .of_no_text rfl hft rfl)
+      (hplaces := by rw [hrow1, hr2eq]; exact keptIdleFields.places)
       (stillReopen := fun _ => by rw [hrow1, hr2eq]; exact keptIdleFields.reopen)
       (ordinary := by
         intro n tag u member impossible
@@ -433,7 +434,8 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
               s.clock.val at_ row main pre inc inc' := by
           refine
             { slot := hslot, at_row := hup.at_row, count := hup.count, other := hup.other,
-              generation_eq := g2, cs_nm := hcs, cs'_nm := ?_, cs'_other := ?_,
+              generation_eq := g2, places := by rw [hrow1, hr2eq]; exact keptIdleFields.places,
+              cs_nm := hcs, cs'_nm := ?_, cs'_other := ?_,
               start_eq := rfl, pair_eq := rfl, carried_eq := rfl, match0 := hm,
               quiet := ?_, clk_le := by rw [hup.clock], reports_owed := raiseFlags_ro }
           · change postCs nm = pre ++ [inc']

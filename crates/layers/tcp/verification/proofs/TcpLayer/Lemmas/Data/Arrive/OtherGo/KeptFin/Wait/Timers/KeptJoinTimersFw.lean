@@ -204,7 +204,7 @@ theorem kept_join_timers_fw
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
   have hfin0 :=
-    TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept hseg hsyn
+    TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg hfin hkept hseg hsyn
       env.next_lim lifted textLifted inOrder newText (by
         have hroomK := (hwf.connected hft).window_storage
         exact hroomK)
@@ -309,7 +309,7 @@ theorem kept_join_timers_fw
   obtain ⟨-, -, -, -, -, -, owed6, -, -, unack6, -, -, -, mask6, -⟩ :=
     TcpLayerTopDataGeneralGoKeptJoinFw.go_text_stage_joins_retained_fin_fw (bufLaw laws)
       (runsLaw laws) h5recv h5fw stageRing stageRuns stageFin mask5
-      hwf.recv_ring hwf.early_runs hedge' hrfin hkept lifted textLifted inOrder newText hfin0
+      hwf.recv_wf hwf.early_runs hedge' hrfin hkept lifted textLifted inOrder newText hfin0
       hbytes reaches hc6
   have keptC5 : TcpLayerArrive.KeptFin c5 := by
     change c5.recv.next.val ≤ c5.recv_cold.early_fin.val ∧
@@ -323,7 +323,7 @@ theorem kept_join_timers_fw
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) (runsLaw laws)
       c5 sg bytes position textPosition (Or.inr h5fw) mask5
-      (by rw [stageRing]; exact hwf.recv_ring) (by rw [stageRuns, h5recv, stageRing]; exact hwf.early_runs)
+      (by rw [stageRing]; exact hwf.recv_wf) (by rw [stageRuns, h5recv, stageRing]; exact hwf.early_runs)
       keptC5 (by rw [h5recv]; exact hedge') (by rw [h5recv]; exact hrfin)
       (by rw [h5recv]; exact lifted) textLifted (by rw [h5recv]; exact inOrder)
       (by rw [h5recv]; exact newText)

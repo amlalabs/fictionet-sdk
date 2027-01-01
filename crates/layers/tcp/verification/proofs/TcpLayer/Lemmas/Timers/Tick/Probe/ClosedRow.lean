@@ -132,7 +132,7 @@ theorem slotInv_probeClosed {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
     SlotInv laws config key cookieKey deviceMtu cs' l' clk true true i (probeClosed row) := by
   exact slotInv_closed (row0 := row) (row1 := probeClosed row) slot four rfl slot.row_now_le
     (fun no => by cases no) (fun no => by cases no) (coldMaskSound_probeClosed slot.cold_mask_sound r1)
-    rfl rfl rfl rfl slot.slot_wf.recv_ring (ringWf_cleared slot.slot_wf.send_ring)
+    rfl rfl rfl rfl slot.slot_wf.recv_ring slot.slot_wf.send_ring.cleared
     (runsInv_cleared _ _ _ _) (runsInv_cleared _ _ _ _) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     rfl rfl (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1 rfl rfl rfl rfl rfl rfl
     (hflight := rfl)

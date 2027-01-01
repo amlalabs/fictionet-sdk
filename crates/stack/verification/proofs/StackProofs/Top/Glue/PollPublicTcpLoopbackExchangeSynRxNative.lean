@@ -1,3 +1,5 @@
+import TcpLayer.Effect.Ring.Reset
+import TcpLayer.Effect.Ring.Room
 import TcpLayer.Lemmas.Calls.TakeSegSpec.Decode
 import TcpLayer.Top.Answers.NothingToSend
 import StackProofs.Top.Glue.PollPublicTcpLoopbackInitialReports
@@ -73,7 +75,8 @@ theorem loopback_find_for_syn
     rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok] at hPass
     obtain ⟨_, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut
       (TcpEffect.passiveInitialState (TcpEffect.settingsReset { f.closedRow with orphaned := false }))
-    rw [hm, Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at hPass
+    rw [hm, Std.bind_ok, TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok,
+    TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at hPass
     have hRow : rowL0 = _ := (Prod.mk.inj (Result.ok_injective hPass)).2.symm
     rw [hEq, hRow]; rfl
   refine (TcpLayerFindFor.find_for_effect (mem := vecTcpMemory) synTx.hostAfter net
@@ -158,7 +161,7 @@ structure LoopbackSynRcvdReadyFields (row : LoopbackTcpRow)
   urgentActive : row.incarnation.send_cold.urgent_active = false
   recovery : row.incarnation.congestion.recovery = .None
   sendBufLen : row.send_buffer.len = 0#usize
-  recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
+  recvBufRing : LoopbackRing row.recv_buffer
   recvBufStart : row.recv_buffer.start = 0#usize
   txBaseSum : ∃ pc, fictionet_proto_tcp.segment.pseudo_const row.incarnation.ends.network = ok pc ∧
     row.incarnation.tx_base_sum.val =
@@ -179,7 +182,7 @@ structure LoopbackSynRcvdReadyFields (row : LoopbackTcpRow)
   nativeColdRx : TcpLayerTopInv.coldRx row = false
   r1Clear : row.incarnation.retrans.r1_advised = false
   cwnd : row.incarnation.congestion.cwnd.val = 4380
-  sendBufStorage : row.send_buffer.storage = loopbackTcpBuf
+  sendBufRing : LoopbackRing row.send_buffer
   iwSentZero : row.incarnation.send_cold.iw_sent = 0#u64
 private theorem loopback_armed_listen_timers (row : LoopbackTcpRow)
     (hSet : row.settings = { conn.Settings.DEFAULT with ack_delay_ms := 10#u64 })
@@ -395,13 +398,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
   obtain ⟨clrFl, hClrFl, hClrFlRetry⟩ : ∃ cf, flight.Flight.clear seated.flight = ok cf ∧ cf.retry_end = 0#u64 := by
     rw [TcpEffect.flight_clear_eq]
     exact ⟨_, rfl, rfl⟩
-  have hCap8192 : ring.Ring.capacity bRef bMut recvBuf0 = ok 8192#usize := by
-    unfold ring.Ring.capacity
-    have hAsRef : bRef.as_ref recvBuf0.storage = ok recvBuf0.storage.slice := rfl
-    rw [hAsRef, Std.bind_ok]
-    congr 1; apply UScalar.eq_of_val_eq; rw [Slice.len_val]
-    change listenRow.recv_buffer.storage.slice.length = 8192
-    rw [hListenFields.2.1]; exact loopback_tcp_buf_len
+  have hCap8192 : ring.Ring.capacity bRef bMut recvBuf0 = ok 8192#usize := hListenFields.2.1.moved.capacity
   have hShift0 : output.shift_for 8192#usize = ok 0#u8 := by
     rw [TcpEffect.shift_for_eq]; rfl
   have hRttNew : ∃ rtt, fictionet_core.rtt.Tcp.new seated.next_rtt_config = ok rtt ∧ rtt.rto = 1000#u128 := by
@@ -421,7 +418,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
   let started := { idled with incarnation := { idled.incarnation with cold_mask := mStart } }
   have hStartSending : user.Conn.start_sending bRef bMut eRef eMut sRow = ok started :=
     (TcpEffect.start_sending_effect bRef bMut eRef eMut sRow started).mpr
-      (.started hSeat0 (TcpEffect.runs_clear_eq eRef eMut seated.sacked) rfl hClrFl rfl
+      (.started hSeat0 (TcpEffect.runs_clear_eq eRef eMut seated.sacked) hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.reset hClrFl hListenFields.2.1.reset
         (TcpEffect.runs_clear_eq eRef eMut seated.early) hCap8192 hShift0 hRtt0 hCg0
         (TcpLayerSettleIdle.settle_idle_eq bRef bMut eRef eMut initRow)
         (TcpEffect.start_idle_eq bRef bMut eRef eMut settled) hRefrStart)
@@ -495,18 +492,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
   let refrFinal := { preSynRcvd with incarnation := { preSynRcvd.incarnation with cold_mask := mFinal } }
   have hRoomFinal : conn.Conn.room bRef bMut eRef eMut refrFinal = ok 8192#u64 := by
     rw [conn.Conn.room_eq]
-    have hRngRoom : ring.Ring.room bRef bMut refrFinal.recv_buffer = ok 8192#usize := by
-      unfold ring.Ring.room
-      have hAsRef : bRef.as_ref refrFinal.recv_buffer.storage = ok refrFinal.recv_buffer.storage.slice := rfl
-      rw [hAsRef, Std.bind_ok]
-      have hSLen : refrFinal.recv_buffer.storage.slice.len = 8192#usize := by
-        apply UScalar.eq_of_val_eq; rw [Slice.len_val]
-        change listenRow.recv_buffer.storage.slice.length = 8192
-        rw [hListenFields.2.1]; exact loopback_tcp_buf_len
-      rw [hSLen]
-      obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec
-        (Usize.sub_spec (x := 8192#usize) (y := 0#usize) (by change 0 ≤ 8192; omega))
-      rwa [show v = 8192#usize from UScalar.eq_of_val_eq (by simpa using hvv)] at hv
+    have hRngRoom : ring.Ring.room bRef bMut refrFinal.recv_buffer = ok 8192#usize := hListenFields.2.1.moved.room_empty rfl
     rw [hRngRoom, Std.bind_ok]
     congr 1; exact UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
   obtain ⟨cliEdge64, hAddEdge, hCliEdgeVal⟩ := Library.ok_of_spec
@@ -745,7 +731,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       urgentActive := by change conn.SendCold.EMPTY.urgent_active = false; unfold conn.SendCold.EMPTY; rfl
       recovery := hRecovery
       sendBufLen := rfl
-      recvBufStorage := hListenFields.2.1
+      recvBufRing := hListenFields.2.1.moved
       recvBufStart := rfl
       txBaseSum := ⟨pseudo, hPseudo, by
         change baseSum.val = pseudo.val + serverPort.val + clientPort.val
@@ -773,7 +759,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
         change cgAgree.cwnd.val = 4380
         rw [hCwndOpen]
         rfl
-      sendBufStorage := hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+      sendBufRing := hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.moved
       iwSentZero := by change conn.SendCold.EMPTY.iw_sent = _; unfold conn.SendCold.EMPTY; rfl }
   · change listenRow.incarnation.last_keep_alive = seq.FAR
     exact hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -792,17 +778,7 @@ theorem bare_ip_loopback_tcp_syn_rx_in_table_with_mask_and_reports
       rw [hvEq]
       exact RttSpec.FiniteTcp.initial_bounded _ hCfgFits
     refine ⟨?_, ?_, ?_, ?_, ?_, hRttBound⟩
-    · change RingWf (bufLaw vecTcpStorageLaws) sendBuf0
-      unfold RingWf
-      have hBuf : sendBuf0.storage = loopbackTcpBuf := hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-      have hCap : ((bufLaw vecTcpStorageLaws).view sendBuf0.storage).length = 8192 := by
-        have hView : (bufLaw vecTcpStorageLaws).view sendBuf0.storage = sendBuf0.storage.slice :=
-          (Result.ok_injective ((bufLaw vecTcpStorageLaws).as_ref sendBuf0.storage)).symm
-        rw [hView, hBuf]; exact loopback_tcp_buf_len
-      rw [hCap]
-      change 8192 ≤ Usize.max / 2 ∧ 0 ≤ 8192 ∧ (8192 > 0 → 0 < 8192) ∧
-        (8192 = 0 → 0 = 0 ∧ 0 = 0)
-      scalar_tac
+    · exact hListenFields.2.2.2.2.2.2.2.2.2.2.2.2.2.2.moved.wf rfl (Nat.zero_le _)
     · intro iss una top textBound
       change FlightWf (runsLaw vecTcpStorageLaws) clrFl iss una top textBound
       rw [TcpEffect.flight_clear_eq] at hClrFl

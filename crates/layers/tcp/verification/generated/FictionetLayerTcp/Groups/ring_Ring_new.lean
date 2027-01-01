@@ -27,6 +27,8 @@ def ring.Ring.new
   (storage : B) :
   Result (ring.Ring B)
   := do
-  ok { storage, start := 0#usize, len := 0#usize }
+  let s ← coreconvertAsRefBSliceU8Inst.as_ref storage
+  let size := Slice.len s
+  ok { storage, size, start := 0#usize, len := 0#usize }
 
 end fictionet_layer_tcp

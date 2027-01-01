@@ -57,21 +57,18 @@ theorem receive_window_total (c : conn.Conn B E) :
     ∃ w : U64, conn.Conn.receive_window iR iM eR eM c = ok w ∧ w.val = c.recv.edge.val - c.recv.next.val := by
   rewrite [conn.Conn.receive_window_eq]; exact seq_sub0_spec c.recv.edge c.recv.next
 
-theorem conn_room_total (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E)
-    (hwfB : RingWf lwB c.recv_buffer) :
+theorem conn_room_total (c : conn.Conn B E) (hwfB : RingSized c.recv_buffer) :
     ∃ rm : U64, conn.Conn.room iR iM eR eM c = ok rm ∧
-      rm.val = (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+      rm.val = c.recv_buffer.size.val - c.recv_buffer.len.val := by
   rewrite [conn.Conn.room_eq]
-  obtain ⟨rm, hrm, hrmv⟩ := sub_ok (lwB.view c.recv_buffer.storage).len c.recv_buffer.len
-    (by simpa [Slice.len_val] using hwfB.2.1)
-  simp only [Slice.len_val] at hrmv
-  refine ⟨UScalar.cast .U64 rm, by simp only [TcpEffect.room_lawful lwB, bind_ok, hrm], by rw [cast_u64_usize, hrmv]⟩
+  obtain ⟨rm, hrm, hrmv⟩ := sub_ok c.recv_buffer.size c.recv_buffer.len hwfB.2.1
+  refine ⟨UScalar.cast .U64 rm, by simp only [TcpEffect.room_eq, bind_ok, hrm], by rw [cast_u64_usize, hrmv]⟩
 
 theorem hold_early_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (at_ text : Usize) (bytes : Slice U8) (position : U64)
     (hcms : ColdMaskSound c) (hwfB : RingWf lwB c.recv_buffer)
     (hearly : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hnext_le : c.recv.next.val ≤ c.recv.edge.val) (hedge_lim : c.recv.edge.val ≤ seq.LIMIT.val)
     (hpos_gt : c.recv.next.val < position.val) (hat_fit : at_.val + text.val ≤ bytes.length) :
     ∃ (cm : U8) (buf' : ring.Ring B) (early' : assemble.Runs E) (rcold' : conn.RecvCold),
@@ -80,11 +77,11 @@ theorem hold_early_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           incarnation.ack_owed := true, incarnation.cold_mask := cm,
           recv_buffer := buf', early := early', incarnation.recv_cold := rcold' } ∧
       buf'.start = c.recv_buffer.start ∧ buf'.len = c.recv_buffer.len ∧
-      (lwB.view buf'.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+      buf'.size.val = c.recv_buffer.size.val ∧
       RingWf lwB buf' ∧
       (∀ k, k < c.recv_buffer.len.val → ringByteAt lwB buf' k = ringByteAt lwB c.recv_buffer k) ∧
       TcpLayerSackInv.RunsInv lwE early' c.recv.next.val
-        (min c.recv.edge.val (c.recv.next.val + ((lwB.view buf'.storage).length - buf'.len.val))) ∧
+        (min c.recv.edge.val (c.recv.next.val + (buf'.size.val - buf'.len.val))) ∧
       (lwE.view early'.rows).length = (lwE.view c.early.rows).length ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound { c with
@@ -94,9 +91,9 @@ theorem hold_early_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
       rcold'.ts_recent_at = c.recv_cold.ts_recent_at := by
   obtain ⟨off, hoff, hoffv⟩ := sub_ok position c.recv.next (by omega)
   obtain ⟨win, hwin, hwinv⟩ := receive_window_total iR iM eR eM { c with incarnation.ack_owed := true }
-  obtain ⟨rm, hrm, hrmv⟩ := conn_room_total iR iM eR eM lwB { c with incarnation.ack_owed := true } hwfB
+  obtain ⟨rm, hrm, hrmv⟩ := conn_room_total iR iM eR eM { c with incarnation.ack_owed := true } hwfB.sized
   change win.val = c.recv.edge.val - c.recv.next.val at hwinv
-  change rm.val = (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val at hrmv
+  change rm.val = c.recv_buffer.size.val - c.recv_buffer.len.val at hrmv
   obtain ⟨lim0, hlim0, hlim0v⟩ := TcpEffect.min64_exists win rm
   obtain ⟨frm, hfrm, -⟩ := TcpLayerArrive.fin_room_spec iR iM eR eM { c with incarnation.ack_owed := true }
   obtain ⟨lim, hlim, hlimv'⟩ := TcpEffect.min64_exists lim0 frm
@@ -113,8 +110,8 @@ theorem hold_early_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
     obtain ⟨rem, hrem, hremv⟩ := sub_ok lim off (by omega)
     obtain ⟨cnt, hcnt, hcntv⟩ := TcpEffect.min64_exists (UScalar.cast .U64 text) rem
     have htxt_u64 : (UScalar.cast .U64 text).val = text.val := cast_u64_usize text
-    have hcap_lt : (lwB.view c.recv_buffer.storage).length < 2 ^ UScalarTy.Usize.numBits :=
-      slice_len_lt_usize_bits _
+    have hcap_lt : c.recv_buffer.size.val < 2 ^ UScalarTy.Usize.numBits :=
+      UScalar.hBounds _
     have hcnt_u : (UScalar.cast .Usize cnt).val = cnt.val := by
       rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
     have hoff_u : (UScalar.cast .Usize off).val = off.val := by
@@ -128,7 +125,7 @@ theorem hold_early_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
         { start := at_, «end» := at_end } bytes
         (by change at_.val ≤ at_end.val; omega) (by change at_end.val ≤ bytes.length; omega))
     dsimp only at hsl_len
-    set hi := min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+    set hi := min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))
     have hpos_lo : c.recv.next.val ≤ position.val := by omega
     have hend_hi : end_p.val ≤ hi := by dsimp only [hi]; omega
     have count_ : TcpEffect.HoldCount text off lim cnt := .mk hrem hcnt
@@ -162,14 +159,14 @@ theorem hold_early_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           recv_buffer := buf1, early := early1,
           incarnation.recv_cold := { s1_pre.recv_cold with sack_recent := sr, sack_recent_len := srl } }
         obtain ⟨cm, hcm, hdef, hsound⟩ := refresh_cold_mask_spec iR iM eR eM c_fin
-        have hhi_eq : min c.recv.edge.val (c.recv.next.val + ((lwB.view buf1.storage).length - buf1.len.val)) = hi := by
+        have hhi_eq : min c.recv.edge.val (c.recv.next.val + (buf1.size.val - buf1.len.val)) = hi := by
           rw [hcp1, hln1]
         exact ⟨cm, buf1, early1, c_fin.recv_cold,
           TcpEffect.hold_early_of_run iR iM eR eM
             (.first limit_ hge count_ he0 hend_p hadd (lwE.as_ref early1.rows) hrun hsr hat_end slice
               hwa hcm),
           hst1, hln1, hcp1, hwf1,
-          fun k hk => hout1 k (by have := hwfB.2.1; omega) (Or.inl (by omega)),
+          fun k hk => hout1 k (by have := hwfB.sized.2.1; omega) (Or.inl (by omega)),
           by rw [hhi_eq]; exact hearly1, hcap1, hdef, hsound, rfl, rfl, rfl⟩
     · have he_pos : 0 < c.early.len.val := by
         have : c.early.len.val ≠ 0 := fun hv => he0 (UScalar.eq_of_val_eq hv); omega
@@ -187,13 +184,13 @@ theorem hold_early_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
           write_uncovered_total_spec iR iM eR eM lwB lwE { c with incarnation.ack_owed := true }
             position sl hwfB hearly.len_le (by exact hpos_lo)
             (by change position.val + sl.length ≤ c.recv.next.val +
-                ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val); omega)
+                (c.recv_buffer.size.val - c.recv_buffer.len.val); omega)
             (by omega)
         obtain ⟨o, early1, hadd1, hearly1, hcap1, -, hidx1⟩ :=
           runs_add_at_total eR eM lwE c.early position end_p c.recv.next.val hi hearly hpos_lo
             hend_hi
         have hhi_eq : min c.recv.edge.val
-            (c.recv.next.val + ((lwB.view buf1.storage).length - buf1.len.val)) = hi := by
+            (c.recv.next.val + (buf1.size.val - buf1.len.val)) = hi := by
           rw [hcp1, hln1]
         cases o with
         | none =>

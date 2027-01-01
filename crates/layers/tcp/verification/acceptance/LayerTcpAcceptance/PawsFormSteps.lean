@@ -73,9 +73,8 @@ theorem paws_onTime (given : GivesOf mem laws c s l h) (given' : GivesOf mem law
 /-- In a turn of the host nothing is settled, so each place keeps its memory. -/
 theorem after_turn (given : GivesOf mem laws c s l h) (given' : GivesOf mem laws c s' (l ++ es) h) :
     (c.host mem).after (l ++ es) = (c.host mem).after l :=
-  after_append_quiet _ fun e member _ => by_contra fun some_ =>
-    nomatch (uncleared (xs := []) given.1 (by rw [List.append_nil]; exact given'.1) (fun _ _ => List.not_mem_nil) e
-      member).symm.trans (cleared_of_fitted some_)
+  after_append_quiet _ fun e member => (unsettled (xs := []) given.1 (by rw [List.append_nil]; exact given'.1)
+    (fun _ _ => List.not_mem_nil) e member).2
 
 section Rest
 

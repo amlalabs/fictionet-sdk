@@ -346,7 +346,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h' : List LayerEv}
         closed_inc_ended := ?_
         ungiven_places := hrows.ungiven_places.of_slots (fun i r' slot =>
           let ⟨r, held, bumped⟩ := slot_back hs slot
-          ⟨r, held, .inl (by rw [bumped.1])⟩)
+          ⟨r, held, let ⟨_, is, _⟩ := bumped_cases bumped; is ▸ rfl⟩)
           (hs.generation.ge)
         unique_tcb := ?_
         reopen_saved_sync := ?_ }

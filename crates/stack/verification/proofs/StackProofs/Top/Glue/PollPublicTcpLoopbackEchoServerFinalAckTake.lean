@@ -380,7 +380,7 @@ theorem loopback_echo_server_predict_final_ack_with_readback
       warm := ?_
       cold := loopback_echo_ack_cold_mask adv endSeq wl1 wl2 taken advStamps advWin advCold had has
       sendRing := advRing
-      sendCapacity := (loopback_ring_view_length _).symm.trans (advCapacity.trans (loopback_ring_view_length _))
+      sendCapacity := fun full => full.of_size advRing advCapacity
       flight := RowFlightWf.of_frame table rfl rfl advUna.symm rfl rfl
       sackedEmpty := sackLen
       congestion := advCongestion

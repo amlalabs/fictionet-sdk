@@ -30,7 +30,7 @@ structure AfterEcho (server client : sockets.TcpHandle) (serverPort clientPort :
   clientBound : clientSeq.val + 6 < 2 ^ 34
   server : RowBetween serverRow .Established serverPort clientPort serverSeq clientSeq 8186 8186
   serverFin : serverRow.incarnation.send.fin = .None ∧ serverRow.incarnation.recv.fin = false
-  serverSends : serverRow.send_buffer.storage.val.length = 8192
+  serverSends : LoopbackRing serverRow.send_buffer
   serverReports : serverRow.reports = conn.Reports.EMPTY
   serverWaits : serverRow.incarnation.timers.time_wait = seq.FAR
   serverWake : serverRow.incarnation.timers.wake = seq.FAR
@@ -142,7 +142,7 @@ theorem RowBetween.acknowledges
     (fin : row.incarnation.send.fin = .None) (wake : row.incarnation.timers.wake = seq.FAR)
     (warm : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8)
     (rx : ring.Ring (alloc.vec.Vec U8)) (next : U64) (line : U64 × U64)
-    (length : rx.len = 6#usize) (capacity : ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192)
+    (length : rx.len = 6#usize) (capacity : LoopbackRing rx)
     (advance : next.val = recvNext.val + 6) :
     LoopbackTcpEchoAckFields (loopbackEchoReceivedRowAt row rx next line 8186#u16) 8180#u16 where
   state := h.state
@@ -171,7 +171,7 @@ theorem RowBetween.acknowledges
     change row.incarnation.recv.edge.val = next.val + 8180
     have edge := h.recvEdge
     omega
-  recvCap := (loopback_ring_view_length rx).symm.trans capacity
+  recvCap := capacity
   recvLen := length
   sendMss := h.sendMss
   coldClear := warm
@@ -184,7 +184,7 @@ theorem RowBetween.acknowledges
 theorem RowBetween.holding
     (h : RowBetween row .Established localPort remotePort una recvNext 8186 8186)
     (rx : ring.Ring (alloc.vec.Vec U8)) (next : U64) (line : U64 × U64)
-    (capacity : ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192)
+    (capacity : LoopbackRing rx)
     (advance : next.val = recvNext.val + 6) :
     RowBetween (loopbackPureAckSentRow (loopbackEchoReceivedRowAt row rx next line 8186#u16)) .Established
       localPort remotePort una next 8186 8180 := by
@@ -200,7 +200,7 @@ theorem RowBetween.holding
     sendWindow := ⟨h.sendWindow.1, loopback_received_row_open (rx := rx) (next := next) h.sendWindow.2 (by decide)⟩
     sendRing := h.sendRing, retry := h.retry, flight := h.flight, sackedEmpty := h.sackedEmpty
     congestion := h.congestion, rttConfig := h.rttConfig, rtt := h.rtt, rto := h.rto, timerHold := h.timerHold
-    received := rfl, recvEdge := edge, recvCapacity := (loopback_ring_view_length rx).symm.trans capacity
+    received := rfl, recvEdge := edge, recvCapacity := capacity
     early := h.early, sendMss := h.sendMss, sendShift := h.sendShift, receiveShift := h.receiveShift
     stamps := h.stamps, ecn := h.ecn, retransmitTimer := h.retransmitTimer, persistTimer := h.persistTimer
     ackTimer := h.ackTimer, idleTimer := h.idleTimer, wake := h.wake, cold := h.cold, warm := h.warm

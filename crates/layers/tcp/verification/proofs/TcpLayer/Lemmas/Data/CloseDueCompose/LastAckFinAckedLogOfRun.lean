@@ -706,8 +706,8 @@ theorem arrive_open_sync_total {config : RowPlaces}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c seg bytes = ok (.None, final) := by
   have h4t : HasFourTuple c.state := open_four hopen
   have hwf0 := wf
-  have wfRx := wf.recv_ring
-  have wfTx := wf.send_ring
+  have wfRx := wf.recv_wf (open_data_held hopen)
+  have wfTx := wf.send_wf (open_data_held hopen)
   have hsacked := wf.sack_board
   have bounds := wf.connected
   obtain ⟨issLo, issUna, unaNext, nextMax, maxLim, span, -, -, sendShift, -, -, -, recvEdge,

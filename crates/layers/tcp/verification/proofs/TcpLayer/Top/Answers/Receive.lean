@@ -43,7 +43,7 @@ theorem receive_answer (rows : RowsInv mem laws config key cookieKey deviceMtu s
       intro other read
       rw [same, holds] at read
       obtain rfl := Option.some.inj (Library.ok_inj read)
-      exact TcpLayerTopDataRecv.receive_row rows slot)
+      exact ⟨fun _ => (rows.slot_wf who.row row slot).recv_wf, TcpLayerTopDataRecv.receive_row rows slot⟩)
   obtain ⟨rfl, -⟩ := Library.ok_pair_inj (run.symm.trans ran)
   obtain ⟨stale, owned⟩ := found row (by rw [same]; exact holds)
   refine ⟨fun no => (stale no).1, fun is => ⟨fun e why => ((owned is).1 e why).1, fun none_ => ?_⟩⟩

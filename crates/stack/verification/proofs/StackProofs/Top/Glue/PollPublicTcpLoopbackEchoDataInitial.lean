@@ -31,7 +31,7 @@ structure LoopbackTcpEchoSendFields (row : LoopbackTcpRow)
     row.incarnation.tx_base_sum.val = pc.val + localPort.val + remotePort.val
   txMaxLen : fictionet_proto_tcp.segment.max_segment_len row.incarnation.ends.network =
     ok row.incarnation.tx_max_len
-  recvCap : row.recv_buffer.storage.val.length = 8192
+  recvCap : LoopbackRing row.recv_buffer
   recvLen : row.recv_buffer.len = 0#usize
   stampsOff : row.incarnation.agreed.stamps = .Off
   txWarm : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8
@@ -80,7 +80,7 @@ theorem loopback_echo_data_host_readback
     (localPort remotePort : U16) (sendSeq recvNext : U64)
     (window : U16) (fields : LoopbackTcpEchoSendFields row localPort remotePort sendSeq recvNext window)
     (tx : ring.Ring (alloc.vec.Vec U8)) (start : tx.start = 0#usize) (len : tx.len = 6#usize)
-    (capacity : ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192)
+    (capacity : LoopbackRing tx)
     (wf : RingWf (bufLaw vecTcpStorageLaws) tx)
     (bytes : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val)
     (planned : output.Conn.plan bRef bMut eRef eMut { row with owes := true, send_buffer := tx } =
@@ -181,7 +181,7 @@ theorem loopback_echo_initial_data_host_readback
     (localPort remotePort : U16) (sendSeq recvNext : U64)
     (window : U16) (fields : LoopbackTcpEchoInitialFields row localPort remotePort sendSeq recvNext window)
     (tx : ring.Ring (alloc.vec.Vec U8)) (start : tx.start = 0#usize) (len : tx.len = 6#usize)
-    (capacity : ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192)
+    (capacity : LoopbackRing tx)
     (wf : RingWf (bufLaw vecTcpStorageLaws) tx)
     (bytes : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val)
     (build : let queued := { row with owes := true, send_buffer := tx }

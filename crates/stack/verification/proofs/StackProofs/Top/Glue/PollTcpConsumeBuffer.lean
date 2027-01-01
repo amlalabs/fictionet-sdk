@@ -55,7 +55,7 @@ theorem consume_recv_buffer (law : PoolProofs.Lawful bR bM) {row next : conn.Con
       have size : (ringBytes law row.recv_buffer).length = row.recv_buffer.len.val := by
         by_cases cap : 0 < (law.view row.recv_buffer.storage).length
         · exact ringSlice_length _ _ _ cap
-        · have := wf.2.2.2 (Nat.eq_zero_of_not_pos cap)
+        · have := wf.sized.2.2.2 (wf.stored.symm.trans (Nat.eq_zero_of_not_pos cap))
           simp [ringBytes, TcpLayerTopDataRing.ringSlice, this.2]
       refine ⟨wf', by rw [none_]; change 0 = _; omega, ?_⟩
       rw [empty, List.drop_eq_nil_of_le (by omega)]

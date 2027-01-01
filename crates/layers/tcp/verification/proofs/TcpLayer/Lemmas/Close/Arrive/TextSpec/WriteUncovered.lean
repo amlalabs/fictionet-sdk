@@ -48,12 +48,12 @@ private theorem write_uncovered_loop_total (lwB : PoolProofs.Lawful iR iM) (lwE 
       len.val - i.val ≤ fuel → i.val ≤ len.val →
       RingWf lwB r →
       start_pos.val ≤ cur.val → cur.val ≤ end_pos.val →
-      end_pos.val - base.val ≤ (lwB.view r.storage).length - r.len.val →
+      end_pos.val - base.val ≤ r.size.val - r.len.val →
       ∃ (r' : ring.Ring B) (cur' : U64),
         TcpEffect.WriteUncoveredLoopRun iR iM eR t start_pos data base end_pos len ⟨r, cur, i⟩
           (r', cur') ∧
         r'.start = r.start ∧ r'.len = r.len ∧
-        (lwB.view r'.storage).length = (lwB.view r.storage).length ∧
+        r'.size.val = r.size.val ∧
         RingWf lwB r' ∧ start_pos.val ≤ cur'.val ∧
         (∀ k, k < r.len.val → ringByteAt lwB r' k = ringByteAt lwB r k) := by
   intro fuel
@@ -89,7 +89,7 @@ private theorem write_uncovered_loop_total (lwB : PoolProofs.Lawful iR iM) (lwE 
               TcpEffect.WriteUncoveredStep iR iM eR t start_pos data base end_pos len
                 ⟨r, cur, i⟩ ⟨r1, run.«end», i1⟩ ∧
               r1.start = r.start ∧ r1.len = r.len ∧
-              (lwB.view r1.storage).length = (lwB.view r.storage).length ∧
+              r1.size.val = r.size.val ∧
               RingWf lwB r1 ∧
               (∀ k, k < r.len.val → ringByteAt lwB r1 k = ringByteAt lwB r k) := by
             by_cases h3 : cur < run.start
@@ -97,7 +97,7 @@ private theorem write_uncovered_loop_total (lwB : PoolProofs.Lawful iR iM) (lwE 
               obtain ⟨j1, hj1, hj1v⟩ := sub_ok cur base (by omega)
               obtain ⟨j2, hj2, hj2v⟩ := sub_ok cur start_pos hsc
               obtain ⟨j3, hj3, hj3v⟩ := sub_ok run.start start_pos (by omega)
-              have hcap_lt : (lwB.view r.storage).length < 2 ^ UScalarTy.Usize.numBits := slice_len_lt_usize_bits _
+              have hcap_lt : r.size.val < 2 ^ UScalarTy.Usize.numBits := UScalar.hBounds _
               have hdata_lt : data.length < 2 ^ UScalarTy.Usize.numBits := slice_len_lt_usize_bits _
               have hoff_v : (UScalar.cast .Usize j1).val = j1.val := by
                 rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
@@ -119,7 +119,7 @@ private theorem write_uncovered_loop_total (lwB : PoolProofs.Lawful iR iM) (lwE 
               exact ⟨r1,
                 .write hilt hclt (lwE.as_ref t) hrun hextends hrun_lt_end h3 hj1 hj2 hj3 hs1' hwa hi1,
                 hst1, hln1, hcp1, hwf1,
-                fun k hk => hout1 k (by have := hwf.2.1; omega) (Or.inl (by omega))⟩
+                fun k hk => hout1 k (by have := hwf.sized.2.1; omega) (Or.inl (by omega))⟩
             · exact ⟨r,
                 .overlap hilt hclt (lwE.as_ref t) hrun hextends hrun_lt_end (Nat.le_of_not_lt h3) hi1,
                 rfl, rfl, rfl, hwf, fun _ _ => rfl⟩
@@ -146,13 +146,13 @@ theorem write_uncovered_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
     (hwfB : RingWf lwB c.recv_buffer)
     (hlenE : c.early.len.val ≤ (lwE.view c.early.rows).length)
     (hbase_st : c.recv.next.val ≤ start_pos.val)
-    (hfit : start_pos.val + data.length ≤ c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+    (hfit : start_pos.val + data.length ≤ c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))
     (hlim : start_pos.val + data.length ≤ seq.LIMIT.val) :
     ∃ r' : ring.Ring B,
       arrive.Conn.write_uncovered iR iM eR eM c start_pos data =
         ok { c with recv_buffer := r' } ∧
       r'.start = c.recv_buffer.start ∧ r'.len = c.recv_buffer.len ∧
-      (lwB.view r'.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+      r'.size.val = c.recv_buffer.size.val ∧
       RingWf lwB r' ∧
       (∀ k, k < c.recv_buffer.len.val → ringByteAt lwB r' k = ringByteAt lwB c.recv_buffer k) := by
   have hcast_d : (UScalar.cast .U64 data.len).val = data.length := by
@@ -168,7 +168,7 @@ theorem write_uncovered_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
   · have hltv : cur1.val < end_pos.val := hlt
     obtain ⟨j2, hj2, hj2v⟩ := sub_ok cur1 c.recv.next (by omega)
     obtain ⟨j3, hj3, hj3v⟩ := sub_ok cur1 start_pos hsc1
-    have hcap_lt : (lwB.view r1.storage).length < 2 ^ UScalarTy.Usize.numBits := slice_len_lt_usize_bits _
+    have hcap_lt : r1.size.val < 2 ^ UScalarTy.Usize.numBits := UScalar.hBounds _
     have hdata_lt : data.length < 2 ^ UScalarTy.Usize.numBits := slice_len_lt_usize_bits _
     have hoff_v : (UScalar.cast .Usize j2).val = j2.val := by
       rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
@@ -187,7 +187,7 @@ theorem write_uncovered_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
       (TcpEffect.write_uncovered_effect iR iM eR eM c start_pos data { c with recv_buffer := r2 }).mpr
         (.tail hend hloop hlt hj2 hj3 hs' hwa),
       hst2.trans hst1, hln2.trans hln1, hcp2.trans hcp1, hwf2,
-      fun k hk => (hout2 k (by rw [hcp1]; have := hwfB.2.1; omega) (Or.inl (by rw [hln1]; omega))).trans (hby1 k hk)⟩
+      fun k hk => (hout2 k (by rw [hcp1]; have := hwfB.sized.2.1; omega) (Or.inl (by rw [hln1]; omega))).trans (hby1 k hk)⟩
   · exact ⟨r1,
       (TcpEffect.write_uncovered_effect iR iM eR eM c start_pos data { c with recv_buffer := r1 }).mpr
         (.covered hend hloop (Nat.le_of_not_lt hlt)),

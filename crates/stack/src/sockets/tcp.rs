@@ -807,12 +807,18 @@ impl<TM: TcpMemory> TcpSockets<TM> {
     /// Whether the row at `at` settled ([`Tcp::settle`]). It has then given its
     /// memory back, when rows take it at the open.
     fn settle(&mut self, at: usize) -> bool {
+        self.give_memory_back(at);
+        self.host.settle(at)
+    }
+
+    /// Gives back the memory of the row at `at` when rows take it at the open and
+    /// the row needs it no more ([`Tcp::refit`]).
+    fn give_memory_back(&mut self, at: usize) {
         if TM::AT_OPEN
+            && self.host.has_memory(at)
             && let Some(none) = TM::row_memory(self.host.memory_mut(), &TcpPlaces::NONE)
         {
-            self.host.refit(at, none)
-        } else {
-            self.host.settle(at)
+            self.host.refit(at, none);
         }
     }
 
@@ -1038,6 +1044,7 @@ impl<TM: TcpMemory> TcpSockets<TM> {
         }
         self.called = true;
         self.leave(at);
+        self.give_memory_back(at);
     }
 
     /// Frees the leaving entry at `at` when its row owes nothing.

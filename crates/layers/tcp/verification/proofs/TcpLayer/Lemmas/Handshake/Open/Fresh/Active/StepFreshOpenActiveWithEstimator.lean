@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Conn.Ops.StartSendingFitted
 import RfcFormTcpCalls.LastRules
 import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Inv.TopInv.RowDefs.WindowWaitsOpening
@@ -224,7 +225,11 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
   have hinc_log : entries inc.log = [.user t uc] := rfl
   have hinc_proto : inc.proto = [] := rfl
   have hgen_val : row'.generation.val = s.generation.val + 1 := by rw [hr'_gen]; exact hg_val
-  have memoryKept : config.places (slotRecordId at_ row') = config.places (slotRecordId at_ row) :=
+  have fitted := TcpLayerTopHandshakeConnOps.open_active_with_mtu_fitted (laws := laws) (hrows0.slot_wf at_ row hslot).stored.fits hoa
+  have receiveSize := UScalar.eq_of_val_eq fitted.receive_bytes
+  have receiveShift : tcpShiftFor row'.recv_buffer.size.val = tcpShiftFor (TcpLayerTopStart.placesOf laws row).receive_bytes.val :=
+    congrArg tcpShiftFor fitted.receive_bytes
+  have memoryKept : config.places (slotRecordId at_ row') = TcpLayerTopStart.placesOf laws row :=
     hrows0.ungiven_places at_ row hslot _ (.inr ((Nat.lt_succ_self _).trans_eq hgen_val.symm))
   have hfresh : nm ∉ names (toHostLog l) := by
     intro hmem; have hle := hrows0.gen_mono at_ row'.generation hmem; omega
@@ -513,7 +518,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
           rows := fun j rj hsj => by
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
             · rw [memoryKept]
-              refine (hrows0.rows at_ row hslot).frame
+              refine ((hrows0.rows at_ row hslot).resized hcl _).frame
                 [.coldMask, .coldTx, .coldRx, .state, .closeReport, .sendFin, .sendUna, .sendIss,
                   .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge, .recvLen, .r2Syn, .ends,
                   .tsOffset, .receiveShift, .scaling, .earlyLen, .offerTimestamps, .activeTsOffer,
@@ -542,12 +547,12 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                 case tsOffsetSync => exact TsOffsetSync.of_not_may hr'_noOffer
                 case receiveShiftSync =>
                   exact fun _ => by
-                    rw [hr'_st]; exact hr'_rsh_eq.trans (hrows0.rx_shift_eq at_ row hslot)
+                    rw [hr'_st]; exact hr'_rsh_eq.trans receiveShift
                 case preSyncClean =>
                   exact ⟨(fun h => by rw [hr'_st] at h; cases h),
                     (fun h => by rw [hr'_st] at h; cases h),
                     (fun _ => ⟨hr'_rfin, hr'_rbl, by rw [hr'_max, hr'_iss]; omega,
-                      hr'_rsh_eq.trans (hrows0.rx_shift_eq at_ row hslot), hr'_el⟩)⟩
+                      hr'_rsh_eq.trans receiveShift, hr'_el⟩)⟩
                 case sendMaxLeBuf =>
                   exact fun _ => by
                     change row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
@@ -586,8 +591,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
             rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
             · rw [memoryKept]
               have hwf := hrows0.slot_wf at_ row hslot
-              refine ⟨?_, ?_, (by rw [hr'_rbs]; exact hwf.recv_storage), (by rw [hr'_sbs]; exact hwf.send_storage),
-                (by rw [hr'_er]; exact hwf.early_rows), (by rw [hr'_sr]; exact hwf.sacked_rows),
+              refine ⟨fitted.receive.sized, fitted.send.sized, fitted.receive_bytes, fitted.send_bytes, fitted.stored hwf.stored.fits,
                 ?_, ?_, (by rw [hr'_ad]; simp), (by rw [hr'_ch]; simp [conn.ChallengeLimit.DEFAULT_eq]),
                 Or.inl hr'_ka, Or.inl hr'_ut,
                 (by rw [hr'_set]; exact conn.Settings.DEFAULT_keep_alive_bounds.1),
@@ -603,10 +607,6 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                 fun _ => (TcpLayerTopHandshakeOpenMtu.open_active_mtu_flight _ _ _ _ hoa).2,
                 .of_four (by rw [hr'_st]; trivial),
                 fun _ => by rw [hr'_una, hr'_max]⟩
-              · refine ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
-                  fun hpos => by rw [hr'_rbst]; exact hpos, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩
-              · refine ⟨by rw [hr'_sbs]; exact hwf.send_ring.1, by rw [hr'_sbl]; exact Nat.zero_le _,
-                  fun hpos => by rw [hr'_sbst]; exact hpos, fun _ => ⟨by simp [hr'_sbst], by simp [hr'_sbl]⟩⟩
               · exact
                   { len_le := by rw [hr'_sl]; exact Nat.zero_le _
                     apart := by rw [hr'_sl]; simp [TcpLayerSackInv.boardOf, TcpProtoSpec.SackRecovery.Apart]
@@ -664,7 +664,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                 (host_time_le_latest_snoc (fun a ha ta hta => Nat.le_trans (hRel.clock_inv.host_time_le a ha ta hta)
                   (by rw [hRel.clock_inv.clock_eq]; exact Nat.le_max_right _ _)) rfl hlat_eq)
                 hrec' hn_new hc0_new hend⟩
-          ungiven_places := hrows0.ungiven_places.of_slot hslot (.inr (.inr ((Nat.lt_succ_self _).trans_eq hgen_val.symm)))
+          ungiven_places := hrows0.ungiven_places.of_slot hslot fitted.places
             (fun j r => (hslot_cases j r).mp)
             ((Nat.le_succ _).trans_eq hg_val.symm)
           unique_tcb := fun i1 i2 r1 r2 hne hs1 hs2 hft1 hft2 => by

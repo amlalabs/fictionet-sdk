@@ -89,11 +89,11 @@ theorem free_runs_write_spec {B : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (w : List U8) (hwf : RingWf lw r) :
     ∃ o back, ring.Ring.free_runs_mut bR bM r = ok (o, back) ∧
-      (o = none → (lw.view r.storage).length - r.len.val = 0 ∧ back none = r) ∧
+      (o = none → r.size.val - r.len.val = 0 ∧ back none = r) ∧
       ∀ a b, o = some (a, b) →
         let r' := back (some (writtenOver a w, writtenOver b (w.drop a.val.length)))
         r' = { r with storage := r'.storage } ∧
-        0 < (lw.view r.storage).length ∧
+        0 < r.size.val ∧
         (lw.view r'.storage).length = (lw.view r.storage).length ∧
         let st := lw.view r.storage
         let at_ := (r.start.val + r.len.val) % st.length
@@ -103,7 +103,8 @@ theorem free_runs_write_spec {B : Type}
           if at_ ≤ p ∧ p < at_ + first then w[p - at_]?
           else if p < cnt - first then w[first + p]?
           else st.val[p]? := by
-  obtain ⟨hcap, hlen, hpos, hzero⟩ := hwf
+  obtain ⟨⟨hcap, hlen, hpos, hzero⟩, stored⟩ := hwf
+  rw [← stored] at hcap hlen hpos hzero ⊢
   have hcapv : (Slice.len (lw.view r.storage)).val = (lw.view r.storage).length := Slice.len_val _
   obtain ⟨room, hroom, hroomv, -⟩ := ok_of_spec
     (UScalar.sub_spec (x := Slice.len (lw.view r.storage)) (y := r.len) (by rw [hcapv]; exact hlen))
@@ -158,7 +159,7 @@ theorem free_runs_write_spec {B : Type}
       (sab1 (writtenOver a w, s2)) (by rw [hhead1l, hhl]) (by rw [htail1l, htl])
     have hview := hback0 (sab (sab2 (writtenOver b (w.drop a.val.length), s3), sab1 (writtenOver a w, s2)))
       (by rw [hs6l])
-    refine ⟨rfl, hcap_pos, by simp only [TcpEffect.handedBack]; rw [hview, hs6l], ?_⟩
+    refine ⟨rfl, hcap_pos, by dsimp only [TcpEffect.handedBack]; rw [hview, hs6l], ?_⟩
     dsimp only [TcpEffect.handedBack]
     intro p hp
     rw [hview, hs6v, hhead1v, htail1v]
@@ -221,7 +222,7 @@ theorem free_runs_write_spec {B : Type}
       (by rw [hhead1l, hhl]) (by rw [hwa, htl])
     have hview := hback0 (sab (sab1 (writtenOver b (w.drop a.val.length), s2), writtenOver a w))
       (by rw [hs5l])
-    refine ⟨rfl, hcap_pos, by simp only [TcpEffect.handedBack]; rw [hview, hs5l], ?_⟩
+    refine ⟨rfl, hcap_pos, by dsimp only [TcpEffect.handedBack]; rw [hview, hs5l], ?_⟩
     dsimp only [TcpEffect.handedBack]
     intro p hp
     rw [hview, hs5v, hhead1v, getElem?_append3, writtenOver_getElem?, writtenOver_getElem?]

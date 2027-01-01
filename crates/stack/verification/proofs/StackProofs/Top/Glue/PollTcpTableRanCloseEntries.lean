@@ -7,8 +7,6 @@ import StackProofs.Top.Glue.PollTcpTableRanClose
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_tcp
 open Machines.Storage
 
-open StackEffect (settleSizes)
-
 set_option autoImplicit false
 
 namespace StackGlue.Poll
@@ -89,9 +87,9 @@ theorem tcp_free_if_settled_entries
     (named : tcpFreeIfSettledCalls tcp ts at_ = ok calls)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
     ts'.set = ts.set ∧ ts'.count = ts.count ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
-    ∃ es' pulls atOpen settled,
-      calls = pulls ++ [(.inr (.inl (at_, settleSizes atOpen)), .inr (.inl settled))] ∧
-      (∀ c ∈ pulls, ∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∧
+    ∃ es' clears settled,
+      calls = clears ++ [(.inr (.inl (at_, none)), .inr (.inl settled))] ∧
+      (∀ c ∈ clears, TcpClearCall tcp at_ c) ∧
       tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
       es'.length = es.length ∧
       (∀ e, es[at_]? = some e →
@@ -100,28 +98,35 @@ theorem tcp_free_if_settled_entries
       (∀ (j : Usize) (e₀ : sockets.TcpEntry), j ≠ at_ → es[j]? = some e₀ →
         es'[j]? = some (tcpEntryAfterCalls j e₀ calls)) := by
   obtain ⟨_, _, settled, _, pulled, settle, freed⟩ := StackEffect.tcpSockets_free_if_settled_iff.mp run
+  obtain ⟨gave, _⟩ := id settle
   have settle := StackEffect.tcpSockets_settle_iff.mpr ⟨_, settle, rfl⟩
   unfold tcpFreeIfSettledCalls at named
   obtain ⟨pulls, pullNamed, named⟩ := Library.bind_ok_inv named
   rw [pulled, Std.bind_ok] at named
-  obtain ⟨_, _, named⟩ := Library.bind_ok_inv named
+  obtain ⟨back, backNamed, named⟩ := Library.bind_ok_inv named
   rw [settle, Std.bind_ok] at named
   obtain rfl := Library.ok_inj named
   obtain ⟨hS, hC, hN, hEp, hPulls, es1, hRef1, hLen1, hAt1⟩ :=
     tcp_pull_reports_entries entriesLaw pulled pullNamed read
-  have pullsAlone (j e sizes) : tcpEntryAfterCalls j e (pulls ++ [(.inr (.inl (at_, sizes)), .inr (.inl settled))]) =
-      tcpEntryAfterCalls j e pulls := tcpEntryAfterCalls_append ..
+  have backs := tcpGiveBackCalls_clear backNamed
+  have clears : ∀ c ∈ pulls ++ back, TcpClearCall tcp at_ c := List.forall_mem_append.mpr
+    ⟨fun c mem => have ⟨_, is⟩ := hPulls c mem; is ▸ .pull, fun c mem => (backs c mem).1⟩
+  have pullsAlone (j e) : tcpEntryAfterCalls j e (pulls ++ (back ++ [(.inr (.inl (at_, none)), .inr (.inl settled))])) =
+      tcpEntryAfterCalls j e pulls := by
+    rw [tcpEntryAfterCalls_append, tcpEntryAfterCalls_of_no_reports]
+    refine List.forall_mem_append.mpr ⟨fun c mem _ => (backs c mem).2 _, List.forall_mem_singleton.mpr nofun⟩
   simp only [pullsAlone]
   rcases freed with ⟨rfl, rfl⟩ | ⟨rfl, _, _, lent, rfl⟩
-  · exact ⟨hS, hC, hN, hEp, es1, pulls, _, false, rfl, hPulls, hRef1, hLen1, hAt1 at_, fun j e₀ _ => hAt1 j e₀⟩
+  · exact ⟨hS, hC, hN, hEp, es1, pulls ++ back, false, (List.append_assoc ..).symm, clears, hRef1, hLen1, hAt1 at_,
+      fun j e₀ _ => hAt1 j e₀⟩
   · obtain ⟨es2, hRef2, hLen2, hAt2, hOther2⟩ :=
       row_written entriesLaw hRef1 lent at_ fun e => { e with state := .Free }
-    exact ⟨hS, hC, hN, hEp, es2, pulls, _, true, rfl, hPulls, hRef2, hLen2.trans hLen1,
+    exact ⟨hS, hC, hN, hEp, es2, pulls ++ back, true, (List.append_assoc ..).symm, clears, hRef2, hLen2.trans hLen1,
       fun e here => hAt2 _ (hAt1 at_ e here), fun j e₀ other here => (hOther2 j other).trans (hAt1 j e₀ here)⟩
 
 /-- `remove` clears row `at_` to `Leaving` or `Free` with tag 0, `opened := none`, `room := 0` and
 generation kept, updates every other row by the reports pulled in `tcpRemoveCalls`, and its calls
-are one `Abort` followed by pulls and one `settle`. -/
+are one `Abort` and then those that settle the row. -/
 theorem tcp_remove_entries
     (entriesLaw : SliceLawful tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst
       tcp.coreconvertAsMutSelf_EntriesSliceTcpEntryInst)
@@ -130,11 +135,11 @@ theorem tcp_remove_entries
     (named : tcpRemoveCalls tcp ts at_ = ok calls)
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts.entries = ok es) :
     ts'.set = ts.set ∧ ts'.now = ts.now ∧ ts'.epoch = ts.epoch ∧
-    ∃ es' number ans pulls atOpen settled,
+    ∃ es' number ans clears settled,
       calls = (.inl (.Abort ⟨at_, number⟩, tcpNoOctets), .inl (ans, [])) ::
-        (pulls ++ [(.inr (.inl (at_, settleSizes atOpen)), .inr (.inl settled))]) ∧
+        (clears ++ [(.inr (.inl (at_, none)), .inr (.inl settled))]) ∧
       (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
-      (∀ c ∈ pulls, ∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∧
+      (∀ c ∈ clears, TcpClearCall tcp at_ c) ∧
       tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
       es'.length = es.length ∧
       (∀ e, es[at_]? = some e →
@@ -150,13 +155,13 @@ theorem tcp_remove_entries
   obtain rfl := Library.ok_inj named
   obtain ⟨number, ans, rfl, answered⟩ := tcpAbortAtCall_answered asked
   obtain ⟨hS1, hN1, hEp1, es1, hRef1, hLen1, hAt1, hOther1⟩ := tcp_leave_entries entriesLaw leave read
-  obtain ⟨hS2, _, hN2, hEp2, es2, pulls, atOpen, settled, rfl, hPulls, hRef2, hLen2, hAt2, hOther2⟩ :=
+  obtain ⟨hS2, _, hN2, hEp2, es2, clears, settled, rfl, hClears, hRef2, hLen2, hAt2, hOther2⟩ :=
     tcp_free_if_settled_entries entriesLaw freed restNamed hRef1
-  refine ⟨hS2.trans hS1, hN2.trans hN1, hEp2.trans hEp1, es2, number, ans, pulls, atOpen, settled, rfl, answered, hPulls, hRef2,
+  refine ⟨hS2.trans hS1, hN2.trans hN1, hEp2.trans hEp1, es2, number, ans, clears, settled, rfl, answered, hClears, hRef2,
     hLen2.trans hLen1, fun e here => ⟨_, hAt2 _ (hAt1 e here), ?_⟩,
     fun j e₀ other here => hOther2 j e₀ other ((hOther1 j other).trans here)⟩
   obtain ⟨state, tag, generation, opened, -, -, room, -⟩ := tcpEntryAfterCalls_keeps at_ (StackEffect.entryLeft e)
-    (pulls ++ [(.inr (.inl (at_, settleSizes atOpen)), .inr (.inl settled))])
+    (clears ++ [(.inr (.inl (at_, none)), .inr (.inl settled))])
   cases settled <;> exact ⟨tag, opened, room, generation, by first | exact state | rfl⟩
 
 /-- What `remove_tcp` leaves in the table when it answers `Ok ()`. -/
@@ -169,12 +174,12 @@ theorem public_tcp_remove_ok_entries
     (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss.tcp.entries = ok es) :
     ss' = { ss with tcp := ss'.tcp } ∧
     ss'.tcp.set = ss.tcp.set ∧ ss'.tcp.now = ss.tcp.now ∧ ss'.tcp.epoch = ss.tcp.epoch ∧
-    ∃ slot es' number ans pulls atOpen settled,
+    ∃ slot es' number ans clears settled,
       sockets.tcp.TcpSockets.row_of tcp ss.tcp h = ok (.Ok slot) ∧
       calls = (.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (ans, [])) ::
-        (pulls ++ [(.inr (.inl (slot, settleSizes atOpen)), .inr (.inl settled))]) ∧
+        (clears ++ [(.inr (.inl (slot, none)), .inr (.inl settled))]) ∧
       (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
-      (∀ c ∈ pulls, ∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∧
+      (∀ c ∈ clears, TcpClearCall tcp slot c) ∧
       tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ss'.tcp.entries = ok es' ∧
       es'.length = es.length ∧
       (∀ e, es[slot]? = some e →
@@ -185,16 +190,17 @@ theorem public_tcp_remove_ok_entries
   rcases StackEffect.socketSet_remove_tcp_iff.mp run with ⟨-, no, -⟩ | ⟨slot, _, row, removed, -, rfl⟩
   · cases no
   simp only [tcpRemoveTcpCalls, row, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at named
-  obtain ⟨hS, hN, hEp, es', number, ans, pulls, atOpen, settled, kept⟩ := tcp_remove_entries entriesLaw removed named read
-  exact ⟨rfl, hS, hN, hEp, slot, es', number, ans, pulls, atOpen, settled, row, kept⟩
+  obtain ⟨hS, hN, hEp, es', number, ans, clears, settled, kept⟩ := tcp_remove_entries entriesLaw removed named read
+  exact ⟨rfl, hS, hN, hEp, slot, es', number, ans, clears, settled, row, kept⟩
 
-/-- `release` ends with RELEASE taken and the entry left, or removes the entry, after a RELEASE the host
-refused where the entry had a name. -/
+/-- `release` ends with RELEASE taken, the entry left and the memory given back that the row needs no more, or removes the
+entry, after a RELEASE the host refused where the entry had a name. -/
 private theorem tcp_release_cases {ts ts' : TcpSocks} {at_ : Usize} {calls : HostCalls}
     (run : sockets.tcp.TcpSockets.release tcp ts at_ = ok ts') (named : tcpReleaseCalls tcp ts at_ = ok calls) :
     (∃ nm host, sockets.tcp.TcpSockets.name_at tcp ts at_ = ok (some nm) ∧
-      calls = [(.inl (.Release nm, tcpNoOctets), .inl (.Taken, []))] ∧
-      sockets.tcp.TcpSockets.leave tcp { ts with host, called := true } at_ = ok ts') ∨
+      ∃ left back, sockets.tcp.TcpSockets.leave tcp { ts with host, called := true } at_ = ok left ∧
+        ts' = { left with host := ts'.host } ∧ tcpGiveBackCalls tcp host at_ = ok back ∧
+        calls = (.inl (.Release nm, tcpNoOctets), .inl (.Taken, [])) :: back) ∨
     ∃ first host rest,
       (first = [] ∧ sockets.tcp.TcpSockets.name_at tcp ts at_ = ok none ∨
         ∃ nm, sockets.tcp.TcpSockets.name_at tcp ts at_ = ok (some nm) ∧
@@ -209,8 +215,9 @@ private theorem tcp_release_cases {ts ts' : TcpSocks} {at_ : Usize} {calls : Hos
     dsimp only at named
     rw [call, Std.bind_ok] at named
     rcases TcpTop.host_call_release_answer call with rfl | rfl
-    · rcases done with ⟨-, left⟩ | ⟨other, -⟩
-      · exact .inl ⟨nm, host, name_, (Library.ok_inj named).symm, left⟩
+    · rcases done with ⟨-, left, _, leave, -, rfl⟩ | ⟨other, -⟩
+      · obtain ⟨back, gave, named⟩ := Library.bind_ok_inv named
+        exact .inl ⟨nm, host, name_, left, back, leave, rfl, gave, (Library.ok_inj named).symm⟩
       · exact absurd rfl other
     · obtain ⟨rest, restNamed, named⟩ := Library.bind_ok_inv named
       rcases done with ⟨no, -⟩ | ⟨-, removed⟩
@@ -237,28 +244,33 @@ theorem public_tcp_release_ok_entries
       (∀ (j : Usize) (e₀ : sockets.TcpEntry), j ≠ slot → es[j]? = some e₀ →
         es'[j]? = some (tcpEntryAfterCalls j e₀ calls)) ∧
       ((∃ nm, sockets.tcp.TcpSockets.name_at tcp ss.tcp slot = ok (some nm) ∧
-          calls = [(.inl (.Release nm, tcpNoOctets), .inl (.Taken, []))]) ∨
-       (∃ prefix_ number ans pulls atOpen settled,
+          ∃ back, calls = (.inl (.Release nm, tcpNoOctets), .inl (.Taken, [])) :: back ∧
+            ∀ c ∈ back, TcpClearCall tcp slot c) ∨
+       (∃ prefix_ number ans clears settled,
           (prefix_ = [] ∧ sockets.tcp.TcpSockets.name_at tcp ss.tcp slot = ok none ∨
            ∃ nm, sockets.tcp.TcpSockets.name_at tcp ss.tcp slot = ok (some nm) ∧
              prefix_ = [(.inl (.Release nm, tcpNoOctets), .inl (.Refused .ConnectionDoesNotExist, []))]) ∧
           calls = prefix_ ++ (.inl (.Abort ⟨slot, number⟩, tcpNoOctets), .inl (ans, [])) ::
-            (pulls ++ [(.inr (.inl (slot, settleSizes atOpen)), .inr (.inl settled))]) ∧
+            (clears ++ [(.inr (.inl (slot, none)), .inr (.inl settled))]) ∧
           (ans = .Taken ∨ ∃ e, ans = .Refused e) ∧
-          (∀ c ∈ pulls, ∃ p, c = (.inr (.inr ()), .inr (.inr p))) ∧
+          (∀ c ∈ clears, TcpClearCall tcp slot c) ∧
           (settled = true → ∀ e, es[slot]? = some e → ∃ e', es'[slot]? = some e' ∧ e'.state = .Free))) := by
   rcases StackEffect.socketSet_release_tcp_iff.mp run with ⟨-, no, -⟩ | ⟨slot, _, row, released, -, rfl⟩
   · cases no
   simp only [tcpReleaseTcpCalls, row, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok] at named
   rcases tcp_release_cases released named with
-    ⟨nm, _, name_, rfl, left⟩ | ⟨first, _, _, before, rfl, removed, restNamed⟩
-  · obtain ⟨hS, hN, hEp, es', hRef, hLen, hAt, hOther⟩ := tcp_leave_entries entriesLaw left read
+    ⟨nm, _, name_, left, back, leave, is, gave, rfl⟩ | ⟨first, _, _, before, rfl, removed, restNamed⟩
+  · obtain ⟨hS, hN, hEp, es', hRef, hLen, hAt, hOther⟩ := tcp_leave_entries entriesLaw leave read
+    have backs := tcpGiveBackCalls_clear gave
+    rw [is]
     exact ⟨rfl, hS, hN, hEp, slot, es', row, hRef, hLen, fun e here => ⟨_, hAt e here, rfl, rfl, rfl, rfl, .inl rfl⟩,
-      fun j e₀ other here => (hOther j other).trans here, .inl ⟨nm, name_, rfl⟩⟩
-  · obtain ⟨hS, hN, hEp, es', number, ans, pulls, atOpen, settled, rfl, answered, hPulls, hRef, hLen, hAt, hOther⟩ :=
+      fun j e₀ other here => by
+        rw [tcpEntryAfterCalls_of_no_reports _ _ (List.forall_mem_cons.mpr ⟨fun _ => Sum.inl_ne_inr, fun c mem _ => (backs c mem).2 _⟩)]
+        exact (hOther j other).trans here, .inl ⟨nm, name_, back, rfl, fun c mem => (backs c mem).1⟩⟩
+  · obtain ⟨hS, hN, hEp, es', number, ans, clears, settled, rfl, answered, hClears, hRef, hLen, hAt, hOther⟩ :=
       tcp_remove_entries entriesLaw removed restNamed read
     refine ⟨rfl, hS, hN, hEp, slot, es', row, hRef, hLen, fun e here => ?_, fun j e₀ other here => ?_,
-      .inr ⟨first, number, ans, pulls, atOpen, settled, before, rfl, answered, hPulls, fun yes e here => ?_⟩⟩
+      .inr ⟨first, number, ans, clears, settled, before, rfl, answered, hClears, fun yes e here => ?_⟩⟩
     · obtain ⟨e', here', tag, opened, room, generation, state⟩ := hAt e here
       exact ⟨e', here', tag, opened, room, generation, by cases settled <;> simp_all⟩
     · rw [hOther j e₀ other here]

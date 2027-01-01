@@ -91,7 +91,7 @@ structure CloseGoRowClauses {mem : memory.Memory M Bf Rn Rw Ow}
   est_fin_none : c'.state = .Established → c'.send.fin = .None
   closed_fin_none : c'.state = .Closed → c'.send.fin = .None
   iss_lt : c'.send.iss.val < 2 * seq.CYCLE.val
-  rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
+  rx_shift_eq : tcpShiftFor c'.recv_buffer.size.val =
     tcpShiftFor config.receive_bytes.val
   retrans_limits_wf : c'.retrans.r2_syn_ms = conn.r2SynMs
   next_rtt_default : c'.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT

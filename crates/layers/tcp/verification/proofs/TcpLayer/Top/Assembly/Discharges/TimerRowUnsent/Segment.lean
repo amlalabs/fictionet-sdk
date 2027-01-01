@@ -25,7 +25,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The octets and the segment of the chosen row's plan, and the request that asks IP to take it. -/
 theorem chosen_segment (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (chosen : ChosenRow mem s at_ hd row) {pair : Pair Address} (ends : endsToPair row.ends = pair) :
+    (chosen : ChosenRow mem s at_ hd row) (ring : 0 < s.built.plan.text.val → RingWf (bufLaw laws) row.send_buffer)
+    {pair : Pair Address} (ends : endsToPair row.ends = pair) :
     ∃ (out out' : Slice U8) (seg : TcpProtoSpec.Segment), out'.length = hd.len.val ∧
       output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built out =
@@ -48,7 +49,7 @@ theorem chosen_segment (rows : RowsInv mem laws config key cookieKey deviceMtu s
   obtain ⟨out', wrote, full⟩ := TcpLayerTopTimersRowEmit.write_total_of_ready
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) row s.built hd.len out ready (rows.slot_wf at_ row chosen.slot).send_ring chosen.span room
+    (bufLaw laws) row s.built hd.len out ready ring chosen.span room
   obtain ⟨seg, encodes, _, seq, ack, text, syn, fin, _⟩ :=
     TcpLayerTopTimersRowEmit.row_wire_spec hd at_ row pair out out' rows chosen.slot ready chosen.span tos send
       class_ ends full wrote

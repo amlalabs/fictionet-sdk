@@ -297,15 +297,11 @@ theorem rowRecords_tw_stay
       (by rw [stay.send_cold]) (by rw [stay.congestion]) (by rw [stay.agreed]) hent
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
       (by rw [stay.agreed]) (fun s => by rw [stay.state] at s; cases s) (fun _ => hfour),
-    TcpLayerTopRowSack.RowSackCong.of_empty (by rw [stay.sacked]; exact empty) ?_
-      (TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [stay.send_una, stay.send_max, huna_max]))
-      (fun _ => by
-        rw [stay.send_cold]
-        exact old.2.2.2.sack_dups_idle hfour (Nat.le_of_eq (congrArg UScalar.val huna_max.symm)))
-      (fun _ => .of_answered (by unfold TcpLayerSackInv.Unanswered; rw [stay.state]; nofun)
+    TcpLayerTopRowSack.RowSackCong.of_waiting stay.state (by rw [stay.sacked]; exact empty) ?_
+      (by rw [stay.send_una, stay.send_max, huna_max])
+      (by rw [stay.send_cold]; exact old.2.2.2.sack_dups_idle hfour (Nat.le_of_eq (congrArg UScalar.val huna_max.symm)))
+      (.of_answered (by unfold TcpLayerSackInv.Unanswered; rw [stay.state]; nofun)
         (by rw [stay.send_cold, stay.send_next]; exact (old.2.2.2.cursor hfour).mark))⟩
-  intro _
-  obtain ⟨blocks, runs⟩ := Prod.mk.inj (old.2.2.2.report_nil hfour (by rw [huna_max]) empty)
   -- the segment cannot report text past SND.NXT, and SND.UNA is there
   have valid : validSackBlocks inc.agreed (entries inc.log) x = [] := by
     unfold validSackBlocks
@@ -317,10 +313,10 @@ theorem rowRecords_tw_stay
       rw [TcpLayerTopRowSackMerge.lt32_ofNat_false_of_le32 block.right valid.2] at valid
       exact Bool.false_ne_true valid.1.2
     · rfl
-  rw [stay.sacked, hent]
-  show (sackedBlocksSinceRto inc.agreed _, sackedRuns _ inc.agreed _) = _
-  rw [sackedBlocksSinceRto_snoc, sackedRuns_snoc, blocks, runs]
-  simp [sackHistStep, sackRunsStep, valid]
+  rw [hent]
+  show sackedBlocksSinceRto inc.agreed _ = []
+  rw [sackedBlocksSinceRto_snoc, old.2.2.2.hist_nil_of_una_eq_max hfour (by rw [huna_max])]
+  simp [sackHistStep, valid]
 
 /-- `LastRecords` preserved across `TwStayRel` onto `pre ++ [extendLast inc (.entry (.received x m))]`. -/
 theorem lastRecords_tw_stay

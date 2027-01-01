@@ -62,6 +62,12 @@ variable {TM TE B G C O : Type} {tcp : sockets.TcpMemory TM TE B G C O}
   {ts : sockets.tcp.TcpSockets TM TE B G C O} {handle : sockets.TcpHandle} {slot count : Usize} {data : Slice U8}
   {settles : Usize → Prop}
 
+private theorem TcpClearCall.plain (settled : tcp.AT_OPEN = ok true → settles slot) {c : TcpSettleCall × TcpSettleAnswer}
+    (clear : TcpClearCall tcp slot c) : PlainCall settles c.1 := by
+  cases clear with
+  | pull => trivial
+  | back gives => exact ⟨settled gives, StackEffect.noPlaces_bare⟩
+
 private theorem tcpAbortAtCall_plain {call : TcpSettleCall × TcpSettleAnswer}
     (asked : tcpAbortAtCall tcp ts.host ts.now slot = ok call) : PlainCall settles call.1 := by
   obtain ⟨_, _, asked⟩ := Library.bind_ok_inv asked
@@ -118,22 +124,18 @@ private theorem tcpRemoveCalls_plain (settled : tcp.AT_OPEN = ok true → settle
   refine .bind fun _ asked => .bind fun _ _ => .bind fun left _ => .bind fun rest freed => .done ?_
   obtain ⟨pulls, named, freed⟩ := Library.bind_ok_inv freed
   obtain ⟨_, pulled, freed⟩ := Library.bind_ok_inv freed
-  obtain ⟨atOpen, whether, freed⟩ := Library.bind_ok_inv freed
+  obtain ⟨_, gave, freed⟩ := Library.bind_ok_inv freed
   obtain ⟨_, _, freed⟩ := Library.bind_ok_inv freed
   cases Library.ok_inj freed
   obtain ⟨_, _, read, _⟩ := entries left.entries
   have pull := (tcp_pull_reports_entries entries pulled named read).2.2.2.2.1
   simp only [List.mem_cons, List.mem_append, List.not_mem_nil, or_false]
-  rintro c (rfl | mem | rfl)
+  rintro c (rfl | mem | mem | rfl)
   · exact tcpAbortAtCall_plain asked
   · obtain ⟨_, rfl⟩ := pull c mem
     trivial
-  · cases atOpen with
-    | false => trivial
-    | true =>
-      refine ⟨settled whether, ?_⟩
-      rw [sockets.layout.TcpPlaces.NONE]
-      simp [TcpProtoSpec.HostCalls.RowPlaces.HasMemory]
+  · exact (tcpGiveBackCalls_clear gave c mem).1.plain settled
+  · trivial
 
 omit entries in
 /-- The row that a call goes on with is the one of its handle. -/
@@ -165,7 +167,10 @@ theorem tcpReleaseTcpCalls_plain : PlainCalls (fun at_ => tcp.AT_OPEN = ok true 
   · exact tcpRemoveCalls_plain entries settled
   refine .bind fun _ _ => ?_
   split
-  · exact .done (by simp [PlainCall])
+  · refine .bind fun _ gave => .done fun c mem => ?_
+    rcases List.mem_cons.mp mem with rfl | mem
+    · trivial
+    · exact (tcpGiveBackCalls_clear gave c mem).1.plain settled
   refine .bind fun rest removed => .done fun c mem => ?_
   rcases List.mem_cons.mp mem with rfl | mem
   · trivial

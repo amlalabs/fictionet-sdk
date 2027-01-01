@@ -251,8 +251,8 @@ theorem arrive_open_sync_total_est_data
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
       obtain ⟨i11, hi11, -⟩ := TcpLayerTopDataUser.conn_room_spec
-        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        (bufLaw laws) c wfRx
+        (bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst) (bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c wfRx.sized
       simp only [lift, hi9, hi10, hi11, bind_ok]
       split
       · obtain ⟨offered, hoff, -, -⟩ := TcpLayerAcceptable.ok_of_spec
@@ -348,8 +348,8 @@ theorem arrive_open_sync_total_est_data
           mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
         obtain ⟨i11, hi11, -⟩ := TcpLayerTopDataUser.conn_room_spec
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-          (bufLaw laws) c wfRx
+          (bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst) (bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c wfRx.sized
         simp only [lift, hi9, hi10, hi11, bind_ok]
         split
         · obtain ⟨offered, hoff, -, -⟩ := TcpLayerAcceptable.ok_of_spec

@@ -182,7 +182,8 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (callQuiet : ∀ e ∈ es, e.callQuiet = true := by call_quiet)
     (way : ∀ {p : List Event}, HostOneWay p (toHostLog es) := by exact Or.inl rfl)
     (resets : QueuesResets es := by exact .of_none rfl)
-    (timer : TimerFirst (HasFourTuple row.state) xs := by exact TimerFirst.none rfl) :
+    (timer : TimerFirst (HasFourTuple row.state) xs := by exact TimerFirst.none rfl)
+    (hplaces : TcpLayerTopStart.placesOf laws row' = TcpLayerTopStart.placesOf laws row := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h' ∧
       ∃ cs',
         HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig

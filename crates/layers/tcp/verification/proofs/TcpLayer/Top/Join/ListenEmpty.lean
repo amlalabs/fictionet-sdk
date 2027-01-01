@@ -52,9 +52,10 @@ theorem ListensEmpty.of_call (empty : ListensEmpty mem before) {call answer}
 theorem ListensEmpty.of_settle (laws : TcpStorageLaws mem) (empty : ListensEmpty mem before) {at_ : Usize}
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count before.rows = ok n)
     {did : Bool} (run : settleWith mem memoryOf before at_ sizes = ok (did, after)) : ListensEmpty mem after := by
-  rcases settle_rows laws counted run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩
+  rcases settle_rows laws counted run with ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩ | ⟨-, -, -, step⟩
   · exact empty
   · exact empty.of_but cleared.others fun row slot listening =>
       nomatch (cleared.closed row slot).symm.trans listening
+  · exact empty.of_holders step.kept.holders
 
 end TcpLayerTopJoin

@@ -215,7 +215,7 @@ theorem take_general_go_slice_react
     have hwf := hRows.slot_wf at_ c hslot
     have hle := (hwf.connected hft).next_le_edge
     have hedge := (hwf.connected hft).edge_lt_limit
-    exact go_slice_cold_mask_sound (bufLaw laws) (runsLaw laws) env hwf.recv_ring
+    exact go_slice_cold_mask_sound (bufLaw laws) (runsLaw laws) env hwf.recv_wf
       hwf.early_runs hle (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hverd) hbytes
   obtain ⟨hready, t_st, t_agr, t_reset, -, t_r2s, t_tso, t_ends, t_rep, t_gen, t_slen,
     t_fin, t_len, t_un, t_nm, -, -, -, -, t_iss, t_una, -, -, t_rtt, -, -, -, -, -, t_est'⟩ :=
@@ -425,7 +425,7 @@ theorem take_general_go_slice_react
       (by rw [t_st]; intro hss; rw [hest] at hss; cases hss) t_ends t_tso (by rw [t_agr])
   have h_live_no_close_report : c'.state ≠ .Closed → c'.reports.close = conn.CloseReport.None :=
     fun _ => by rw [t_rep.1]; exact hRows.live_no_close_report at_ c hslot hncl0
-  have h_rx_shift_eq : tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
+  have h_rx_shift_eq : tcpShiftFor c'.recv_buffer.size.val =
       tcpShiftFor (config.places (slotRecordId at_ c')).receive_bytes.val := by
     rw [t_slen, sameName]; exact hRows.rx_shift_eq at_ c hslot
   obtain ⟨-, -, -, h_slot_wf⟩ :=
@@ -438,11 +438,11 @@ theorem take_general_go_slice_react
   have oldRtoFloor := (timerWf.connected hft).rto_min
   have oldRtoCap := (timerWf.connected hft).rto_max
   have recvRoom := (timerWf.connected hft).window_storage
-  have rtoRange := go_slice_rto_range (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+  have rtoRange := go_slice_rto_range (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
     timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes oldSynAcked (hNB.rtt_min_floor at_ c hslot).2 oldRtoFloor oldRtoCap
   obtain ⟨persist, -, state, nowEq, configEq⟩ :=
-    go_slice_persist (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+    go_slice_persist (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
       timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
       (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
   have persistFloor : c'.timers.persist ≠ seq.FAR →
@@ -452,9 +452,9 @@ theorem take_general_go_slice_react
       env.probe_late (hNB.persist_floor at_ c inc hactive) finite
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sendSpace⟩ :=
     go_slice_slot_rest hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
-  have hok : ProcRowOk mem laws (config.places (slotRecordId at_ c)) key cookieKey deviceMtu s' l' at_ c' inc' := by
+  have hok : ProcRowOk mem laws (config.places (slotRecordId at_ c)) (TcpLayerTopStart.placesOf laws c) key cookieKey deviceMtu s' l' at_ c' inc' := by
     rw [← congrArg config.places sameName]
-    exact same_ack_procRowOk_react (s' := s')
+    exact same_ack_procRowOk_react (s' := s') (sameName := sameName)
       (cfgOf := fun _ : Unit => tcpNamedConfigOf config.receive_bytes deviceMtu key) hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept)
       (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf (config.receive_bytes (slotRecordId at_ c)) deviceMtu key) hnoKept)

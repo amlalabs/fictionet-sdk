@@ -61,7 +61,7 @@ private theorem listening_state {iR iM eR eM} {row next : conn.Conn Bf Rn} {port
     (run : user.Conn.open_passive iR iM eR eM row port bound generation = ok (.Ok (), next)) :
     ¬ TcpEffect.Opened next.incarnation.state := by
   cases (TcpEffect.open_passive_effect iR iM eR eM row port bound generation _).mp run with
-  | listening _ _ _ listen =>
+  | listening _ _ _ _ _ listen =>
     rw [TcpEffect.listen_again_eq] at listen
     obtain rfl := Library.ok_inj listen
     simp [TcpEffect.Opened]

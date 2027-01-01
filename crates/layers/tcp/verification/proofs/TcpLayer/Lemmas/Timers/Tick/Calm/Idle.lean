@@ -166,6 +166,7 @@ structure IdleKeptFields {B E : Type} (row row' : conn.Conn B E) : Prop where
   retry_since : row'.retrans.retry_since = row.retrans.retry_since
   recv_cold : row'.recv_cold = row.recv_cold
   send_buffer : row'.send_buffer = row.send_buffer
+  recv_buffer : row'.recv_buffer = row.recv_buffer
   early : row'.early = row.early
   settings : row'.settings = row.settings
   last_send : row'.last_send = row.last_send
@@ -226,12 +227,18 @@ theorem idleKept_fields {B E : Type} {row row' : conn.Conn B E} {now : U64}
         retry_since := rfl
         recv_cold := rfl
         send_buffer := rfl
+        recv_buffer := rfl
         early := rfl
         settings := rfl
         last_send := rfl
         probes_unanswered := rfl
         challenge := rfl
         flight := rfl }
+
+theorem IdleKeptFields.places {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {row row' : conn.Conn Bf Rn} (same : IdleKeptFields row row') :
+    TcpLayerTopStart.placesOf laws row' = TcpLayerTopStart.placesOf laws row := by
+  simp only [TcpLayerTopStart.placesOf, same.recv_buffer, same.send_buffer, same.early, same.sacked]
 
 /-- `RowMatchesInc` across `idle_due` with `closed = false`. -/
 theorem rmi_idle_kept {Bf Rn : Type}

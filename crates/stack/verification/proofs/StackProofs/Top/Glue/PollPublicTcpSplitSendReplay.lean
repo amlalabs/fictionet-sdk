@@ -69,7 +69,8 @@ theorem tcp_send_written_replay (laws : TcpStorageLaws mem)
     {connection : fictionet_interface_streams.tcp.TcpName} {count : Usize} {conn : conn.Conn B G}
     {said : fictionet_interface_streams.tcp.TcpHostAnswer}
     (agree : RowsAgree RowsOps host.rows other)
-    (wf : ∀ row, (RowsOps).row host.rows connection.row = ok (some row) → RingWf (bufLaw laws) row.send_buffer)
+    (wf : ∀ row, (RowsOps).row host.rows connection.row = ok (some row) → row.orphaned = false →
+      RingWf (bufLaw laws) row.send_buffer)
     (read : (RowsOps).row host.rows connection.row = ok (some conn))
     (ran : Tcp.host_call mem host now (.SendWritten connection count false) = ok (said, next)) :
     let octets := tcpWrittenOctets (bufLaw laws) conn.send_buffer count
@@ -86,10 +87,11 @@ theorem tcp_send_written_replay (laws : TcpStorageLaws mem)
   have octetsVal : octets.val = content := Slice.from_val _ _
   have length : octets.length = count.val := by show octets.val.length = _; rw [octetsVal, size]
   have len : Slice.len octets = count := UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact length)
-  have wf' : ∀ row, (RowsOps).row other connection.row = ok (some row) → RingWf (bufLaw laws) row.send_buffer :=
+  have wf' : ∀ row, (RowsOps).row other connection.row = ok (some row) → row.orphaned = false →
+      RingWf (bufLaw laws) row.send_buffer :=
     fun row at_ => wf row ((agree.row _).trans at_)
   obtain ⟨room, back, lent, _⟩ :=
-    TcpLayerTopDataSendRoom.send_room_write_spec mem laws { host with rows := other } connection octets wf'
+    TcpLayerTopDataSendRoom.send_room_write_spec mem laws { host with rows := other } connection octets (fun row at_ owns => wf' row at_ owns.2)
   obtain ⟨fields, same⟩ := stream_send_room_unchanged_rows_agree laws buffers wf' lent
   have over : TcpLayerTopDataSendRoom.roomWritten back room octets = back room := by
     unfold TcpLayerTopDataSendRoom.roomWritten
@@ -104,7 +106,7 @@ theorem tcp_send_written_replay (laws : TcpStorageLaws mem)
         obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (owned.symm.trans owned')
         have at_ := (put row rfl).1
         obtain rfl := Option.some.inj (Library.ok_inj (((agree.row _).symm.trans read).symm.trans at_))
-        obtain ⟨_, _, whole⟩ := freeRuns_lent (bufLaw laws) (wf _ read) free'
+        obtain ⟨_, _, whole⟩ := freeRuns_lent (bufLaw laws) (wf _ read (TcpEffect.named_mut_live owned).2.2) free'
         obtain ⟨one, two⟩ := writtenOver_own (first := first) (second := second)
           (past := List.replicate count.val 0#u8) (count := count.val) octets
           (octetsVal.trans (congrArg (fun l : List U8 => (l ++ List.replicate count.val 0#u8).take count.val) whole.symm))

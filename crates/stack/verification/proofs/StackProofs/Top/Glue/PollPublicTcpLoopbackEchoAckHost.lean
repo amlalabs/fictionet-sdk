@@ -40,7 +40,7 @@ structure LoopbackTcpEchoAckFields (row : LoopbackTcpRow) (window : U16 := 8186#
   receiveShift : row.incarnation.agreed.receive_shift = 0#u8
   edge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + window.val
   near : 8192 < window.val + 6 + 1460 := by decide
-  recvCap : row.recv_buffer.storage.val.length = 8192
+  recvCap : LoopbackRing row.recv_buffer
   recvLen : row.recv_buffer.len = 6#usize
   sendMss : row.incarnation.agreed.send_mss = 1460#u64
   coldClear : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8

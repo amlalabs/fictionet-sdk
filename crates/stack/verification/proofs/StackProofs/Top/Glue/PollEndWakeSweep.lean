@@ -39,8 +39,7 @@ private theorem swept_keeps (memory : TcpMemoryLaws tcp) {rows i : Usize}
   | over => exact ⟨held, rfl, rfl⟩
   | stays _ _ _ _ ih => exact ih held
   | owes _ _ _ run _ ih | frees _ _ _ run _ _ ih =>
-    obtain ⟨_, _, _, sized, run⟩ := run.asked memory
-    exact ih (settle held sized run)
+    exact ih (run.keep memory settle held)
 
 /-- **The sweep** keeps what a pull at the time of the table and a clearing keep, and the times of the table. -/
 theorem finish_egress_poll_keeps (memory : TcpMemoryLaws tcp)

@@ -117,7 +117,7 @@ theorem seat_rowsInv
     -- The final row.
     (hr'_gen : c'.generation = row.generation) (hft' : HasFourTuple c'.state)
     (hns' : c'.state ≠ .SynSent)
-    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s2
+    (hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s2
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm sx sm y ym es)) :
     RowsInv mem laws config key cookieKey deviceMtu s2
@@ -327,7 +327,7 @@ theorem seat_rowsInv
     { count_ok := ?_, rows := ?_, reopen_no_syn_data := reopenNoSynData,
       listen_start_clean := listenStartClean, all_syns_ws := allSynsWs, slot_wf := ?_,
       closed_inc_ended := ?_,
-      ungiven_places := hrows.ungiven_places.of_slot hslot (.inl hr'_gen)
+      ungiven_places := hrows.ungiven_places.of_slot hslot hok.places
         (fun j r hs => (TcpLayerCookieInv.slot_back hs2_cnt hs2_ne hs2_at j r hs).imp_left (.imp .symm .symm)),
       unique_tcb := ?_, reopen_saved_sync := ?_ }
   · obtain ⟨n0, h1, h2⟩ := hrows.count_ok

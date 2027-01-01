@@ -496,6 +496,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         · have hwf := hRows.slot_wf j row hslot'
           obtain ⟨_, htim, hcm⟩ := hwf.closed hclosed
           refine { hwf with
+              stored := hwf.stored.kept rfl fun gone => ⟨gone.1, .inr rfl⟩
               closed := (fun _ => ⟨by simp [r2], htim, hcm⟩)
               listener := (fun hl => by cases hl)
               connected := (fun hf => False.elim hf)
@@ -527,7 +528,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             (by rw [← hci.clock_eq]; exact hclk_le) hrec')
           ⟨TcpLayerTopRecoverable.ackDeadlinesOkCalls_append_right ha,
            TcpLayerTopRecoverable.finishedAckOkCalls_append_right hf⟩⟩
-      ungiven_places := hRows.ungiven_places.of_slot (new := r2) hslot' (.inl rfl)
+      ungiven_places := hRows.ungiven_places.of_slot (new := r2) hslot' rfl
         (fun j r hs => ((hslot_iff j r).mp hs).imp_left (.imp .symm .symm))
       unique_tcb := fun i j r1 r2' hij hs1 hs2 hf1 hf2 => by
         rcases (hslot_iff i r1).1 hs1 with ⟨rfl, rfl⟩ | ⟨_, hs10⟩

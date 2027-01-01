@@ -149,7 +149,7 @@ theorem RowBetween.close_wait (received : LoopbackFinReceived row after) (readba
       change after.incarnation.recv.edge.val = next.val + 8179
       rw [received.edge, r.recvEdge, nextAt, Nat.add_assoc]
     recvCapacity := by
-      change after.recv_buffer.storage.val.length = 8192
+      change LoopbackRing after.recv_buffer
       rw [received.recvRing]
       exact r.recvCapacity
     early := arrival.early

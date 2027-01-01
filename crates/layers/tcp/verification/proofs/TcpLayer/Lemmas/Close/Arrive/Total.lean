@@ -54,6 +54,9 @@ theorem SyncState.connected {state : conn.State} (sync : SyncState state) : HasF
 theorem SyncState.not_syn {state : conn.State} (sync : SyncState state) : state ≠ .SynReceived := by
   rcases sync with h | h | h | h | h | h <;> simp [h]
 
+theorem SyncState.held {row : conn.Conn B E} (sync : SyncState row.state) : ¬ LetGo row := by
+  rcases sync with is | is | is | is | is | is <;> exact LetGo.not_of_state is
+
 /-- On Go the ACK step preserves the receive sequence state and stays past the handshake. -/
 theorem sync_ack_text_input
     (c : conn.Conn B E) (seg : arrive.Seg)
@@ -67,7 +70,7 @@ theorem sync_ack_text_input
       (∀ reply, step ≠ .Reset reply) ∧
       (step = .Go → next.recv = c.recv ∧ next.state ≠ .SynReceived) := by
   unfold SlotWf at wf
-  have ring := wf.send_ring
+  have ring := wf.send_wf state.held
   have board := wf.sack_board
   have bounds := wf.connected
   obtain ⟨iss, issUna, unaNext, nextMax, maxLimit, span, _, _, shift, _, _, _, recvEdge,
@@ -142,7 +145,7 @@ theorem arrive_open_general_with_sync_total_spec
       mem.coreconvertAsMutSelf_RunsSliceRunInst c seg bytes sack sackLen ce = ok (.None, next) := by
   have slots := wf
   unfold SlotWf at slots
-  have ring := slots.recv_ring
+  have ring := slots.recv_wf state.held
   have held := slots.early_runs
   have connected := slots.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, irsFloor, irsNext, nextEdge, window, _, edgeLimit, _⟩ :=

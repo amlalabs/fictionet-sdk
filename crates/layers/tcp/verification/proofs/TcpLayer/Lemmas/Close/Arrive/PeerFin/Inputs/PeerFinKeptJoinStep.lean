@@ -100,7 +100,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- All 7 host fields of `PeerFinGoInputs` follow directly from `peerFin_go_row_fields`
 once `c'.recv.next.val < seq.LIMIT.val` (in particular, from `ProcRowOk` + `HasFourTuple c'.state`). -/
-theorem peerFin_go_host_fields_of_procRowOk {config : RowPlaces} {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
+theorem peerFin_go_host_fields_of_procRowOk {config sizes : RowPlaces} {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
@@ -119,7 +119,7 @@ theorem peerFin_go_host_fields_of_procRowOk {config : RowPlaces} {s' : Tcp M Bf 
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sackLen ce =
         ok (arrive.Reply.None, c'))
-    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' l' at_ c' inc')
+    (hok : ProcRowOk mem laws config sizes key cookieKey deviceMtu s' l' at_ c' inc')
     (hfour' : HasFourTuple c'.state) :
     c'.generation = c.generation ∧ c'.ends = c.ends ∧
     c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧ c'.now = c.now ∧

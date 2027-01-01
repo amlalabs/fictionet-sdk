@@ -93,7 +93,7 @@ theorem send_buf_len_le_u64_sub_limit {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {row : conn.Conn Bf Rn}
     (hRing : RingWf lwB row.send_buffer) :
     row.send_buffer.len.val ≤ U64.max - seq.LIMIT.val := by
-  have hle : row.send_buffer.len.val ≤ Usize.max / 2 := Nat.le_trans hRing.2.1 hRing.1
+  have hle : row.send_buffer.len.val ≤ Usize.max / 2 := Nat.le_trans hRing.sized.2.1 hRing.sized.1
   have husize : Usize.max ≤ U64.max := by
     rw [Usize.max_def, U64.max_def]
     rcases System.Platform.numBits_eq with h | h <;> simp [Usize.numBits, U64.numBits, h]

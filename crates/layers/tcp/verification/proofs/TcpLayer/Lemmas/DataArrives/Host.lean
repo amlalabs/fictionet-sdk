@@ -26,18 +26,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 local notation "rowOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 
-/-- A well-formed ring holds as many octets as its length says. -/
-theorem ringBytes_length {B : Type} {bR : core.convert.AsRef B (Slice U8)}
-    {bM : core.convert.AsMut B (Slice U8)} (lw : PoolProofs.Lawful bR bM) {r : ring.Ring B}
-    (wf : RingWf lw r) : (ringBytes lw r).length = r.len.val := by
-  obtain ⟨-, -, -, empty⟩ := wf
-  unfold ringBytes ringSlice
-  split
-  · rename_i zero
-    simp only [List.length_nil]
-    exact ((empty zero).2).symm
-  · simp
-
 /-- Header prediction takes a segment with text at RCV.NXT on an ESTABLISHED row: the host
 answers the row and writes back the row `DataTaken` describes. -/
 theorem host_takes_fast (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i : Usize}
@@ -63,7 +51,7 @@ theorem host_takes_fast (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i :
     (recvRing : RingWf (bufLaw laws) b.recv_buffer) (longer : 20 < bytes.length)
     (fitsWindow : bytes.length - 20 ≤ b.recv.edge.val - b.recv.next.val)
     (fitsRoom : bytes.length - 20 ≤
-      ((bufLaw laws).view b.recv_buffer.storage).length - b.recv_buffer.len.val) :
+      b.recv_buffer.size.val - b.recv_buffer.len.val) :
     ∃ a flows, Tcp.take mem h net bytes syns traffic now mtu =
         ok (.Row i, { h with clock := TcpLayerStepClock.effNow h now, rows := put (some a),
                              flows := flows }) ∧
@@ -120,7 +108,7 @@ theorem host_takes_data (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i :
     (tx : TxChecksumAndMtuOk b)
     (size : bytes.length = 20 + text.length)
     (fits : text.length ≤ b.recv.edge.val - b.recv.next.val ∧
-      text.length ≤ ((bufLaw laws).view b.recv_buffer.storage).length -
+      text.length ≤ b.recv_buffer.size.val -
         (ringBytes (bufLaw laws) b.recv_buffer).length)
     (short : ∃ m, fictionet_proto_tcp.segment.max_segment_len net = ok m ∧ bytes.length ≤ m.val)
     (ends : MatchesPeerConn b net sp dp)
@@ -152,7 +140,7 @@ theorem host_takes_data (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i :
       b.incarnation.ends.network ends.2.2.2).2.1
     have e : m = b.tx_max_len := Library.ok_inj (msl.symm.trans (flip.symm.trans tx.2))
     rw [← e]; exact le
-  have held := ringBytes_length (bufLaw laws) recvRing
+  have held := ringBytes_length (bufLaw laws) _ recvRing
   have fin : b.send.fin = .None := sound.finState state
   by_cases low : b.recv.next.val < 2 ^ 61
   · obtain ⟨a, flows, run, taken⟩ := host_takes_fast laws borrow counted one unmarked ends tx words long good

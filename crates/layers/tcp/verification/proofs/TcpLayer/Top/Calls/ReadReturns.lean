@@ -32,9 +32,10 @@ theorem read_recv_at_returns (rel : TcpRel mem laws config key cookieKey deviceM
   · exact ⟨_, _, _, read_recv_at_no_room select owned unread room⟩
   obtain ⟨-, _, base, -⟩ := rel
   obtain ⟨_, _, rows, -⟩ := base.witness
-  obtain ⟨ring, window, scale⟩ := TcpLayerTopDataRecv.receive_row rows.rows
-    (slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read)
-  obtain ⟨_, _, _, ran, -⟩ := TcpLayerTopDataRecv.read_taken laws t now select owned unread room ring window scale
+  have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
+  obtain ⟨window, scale⟩ := TcpLayerTopDataRecv.receive_row rows.rows slot
+  obtain ⟨_, _, _, ran, -⟩ := TcpLayerTopDataRecv.read_taken laws t now select owned unread room
+    ((rows.rows.slot_wf _ row slot).recv_wf (LetGo.not_of_held owned)) window scale
   exact ⟨_, _, _, ran⟩
 
 end TcpTop

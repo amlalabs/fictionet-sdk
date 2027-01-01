@@ -189,7 +189,7 @@ def SynWindowOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) :
     cs (slotRecordId at_ row) = init ++ [inc] →
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
     ∃ syn, (ourSyns inc.proto).getLast? = some syn ∧
-      syn.header.window.toNat = min ((bufLaw laws).view row.recv_buffer.storage).length 65535
+      syn.header.window.toNat = min row.recv_buffer.size.val 65535
 
 /-- `SynWindowOk` holds: the row's match gives the window of every SYN of ours
 (`RowMatchesInc.syn_sent_syns`), and a SYN-SENT row whose SYN was sent
@@ -278,7 +278,7 @@ def SynAckTextProcRowOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.St
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))
       (slotRecordId at_ row) after (synAckInc inc a' x m rtt cg none)),
-    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))

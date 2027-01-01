@@ -325,6 +325,8 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
   refine passive_reset_report_step_rel (cs' := final) (endedInc := ending) (nextInc := next) (nextAgreed := rfl) rel reads rows notBefore due oldSlot state oldRecord matched action
     update arrivalClock stampActual reportFlag (fun a => by rwa [adviceFlag])
     (by subst same; rfl) (by subst same; rfl) (by subst same; rfl) (by subst same; rfl)
+    ((slotRecords.2.1.slot_wf.stored.held (LetGo.not_of_state listening)).trans
+      ((rows.slot_wf slot row oldSlot).stored.held (LetGo.not_of_state state)).symm)
     (by subst same; exact clear)
     (Or.inl listening) nonempty reportStill lower (by rw [amount]) notClosed
     (fun closed => nomatch listening.symm.trans closed) ?_ ?_ ?_

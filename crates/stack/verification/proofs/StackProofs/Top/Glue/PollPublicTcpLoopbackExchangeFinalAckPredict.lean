@@ -201,7 +201,7 @@ theorem bare_ip_loopback_tcp_predict_final_ack_with_timers
       txBaseSum := ?_
       txMaxLen := ?_
       recvBufStart := (congrArg ring.Ring.start data.recvBuffer).trans fields.recvBufStart
-      recvBufStorage := (congrArg ring.Ring.storage data.recvBuffer).trans fields.recvBufStorage
+      recvBufRing := data.recvBuffer ▸ fields.recvBufRing
       recvBufLen := (congrArg ring.Ring.len data.recvBuffer).trans fields.recvBufLen
       earlyLen := (congrArg assemble.Runs.len data.early).trans early
       reportsPending := noReport

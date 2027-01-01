@@ -1,6 +1,6 @@
-import StackProofs.Effect.Sockets.FinishEgressPoll
 import StackProofs.Top.Glue.PollClosingSweep
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
+import StackProofs.Top.Glue.PollTcpEnded
 import StackProofs.Top.Glue.PollTcpLeavingSwept
 import StackProofs.Top.Glue.PollTcpSeated
 
@@ -8,7 +8,7 @@ import StackProofs.Top.Glue.PollTcpSeated
 
 `TcpLeavingKept`: with the mark `touched` off no such row is over, and with the mark `pending` off there is none. A poll
 keeps it (`TcpTablePolled.leaving_kept`): a phase that ends a connection marks the table touched, and the sweep that
-takes the mark back settles the rows. -/
+takes the mark back settles the rows. A step that lets no socket go keeps it too (`TcpLeavingStays`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines.Storage
@@ -37,18 +37,27 @@ theorem TcpLeavingKept.of_none (none_ : ∀ i, sockets.tcp.TcpSockets.leaving tc
     TcpLeavingKept tcp one :=
   ⟨fun _ i _ leaves => (none_ i leaves).elim, fun _ => none_⟩
 
-/-- The frame: no socket leaves, no mark is taken back, and with `touched` off no row that leaves is ended. -/
-theorem TcpLeavingKept.step (kept : TcpLeavingKept tcp one)
-    (back : ∀ i, sockets.tcp.TcpSockets.leaving tcp two i = ok true →
-      sockets.tcp.TcpSockets.leaving tcp one i = ok true)
-    (pending : two.pending = false → one.pending = false) (touched : two.touched = false → one.touched = false)
-    (over : two.touched = false → ∀ i row, sockets.tcp.TcpSockets.leaving tcp one i = ok true →
-      SlotSome Mem two.host i row → TcpTop.RowOver row → ∃ old, SlotSome Mem one.host i old ∧ TcpTop.RowOver old) :
+/-- A step that lets no socket go: none leaves, no mark is taken back, and a row that leaves stands as it stood. With
+`touched` off it owes a reset if it did. -/
+structure TcpLeavingStays (tcp : sockets.TcpMemory TM TE B G C O) (one two : sockets.tcp.TcpSockets TM TE B G C O) :
+    Prop where
+  leaves : ∀ i, sockets.tcp.TcpSockets.leaving tcp two i = ok true → sockets.tcp.TcpSockets.leaving tcp one i = ok true
+  pending : two.pending = false → one.pending = false
+  touched : two.touched = false → one.touched = false
+  rows : ∀ i row, sockets.tcp.TcpSockets.leaving tcp one i = ok true →
+    SlotSome tcp.fictionet_layer_tcpmemoryMemoryInst two.host i row →
+    ∃ old, SlotSome tcp.fictionet_layer_tcpmemoryMemoryInst one.host i old ∧ TcpTop.StandsAs old row ∧
+      (two.touched = false → row.reset = .None → old.reset = .None)
+
+theorem TcpLeavingStays.refl (one : sockets.tcp.TcpSockets TM TE B G C O) : TcpLeavingStays tcp one one :=
+  ⟨fun _ => id, id, id, fun _ row _ slot => ⟨row, slot, ⟨rfl, rfl⟩, fun _ => id⟩⟩
+
+theorem TcpLeavingKept.step (kept : TcpLeavingKept tcp one) (stays : TcpLeavingStays tcp one two) :
     TcpLeavingKept tcp two where
   left off i row leaves slot is := by
-    obtain ⟨old, held, was⟩ := over off i row (back i leaves) slot is
-    exact kept.left (touched off) i old (back i leaves) held was
-  gone off i leaves := kept.gone (pending off) i (back i leaves)
+    obtain ⟨old, held, stands, owed⟩ := stays.rows i row (stays.leaves i leaves) slot
+    exact kept.left (stays.touched off) i old (stays.leaves i leaves) held ⟨stands.state.symm.trans is.1, owed off is.2⟩
+  gone off i leaves := kept.gone (stays.pending off) i (stays.leaves i leaves)
 
 /-- No entry leaves that the table was asked for. -/
 theorem TcpSeated.none_leaving (seated : TcpSeated tcp one)
@@ -95,10 +104,21 @@ theorem leaving_of_meta (same : TcpEntriesMetaEq tcp one two) {i : Usize}
 variable (laws : TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst)
 include laws
 
+/-- A phase of a poll that ends no connection. -/
+theorem TcpSocketsPolled.leaving_stays {reads : U64} (moved : TcpSocketsPolled tcp reads one two)
+    (none_ : TcpTop.NoneEnds Mem one.host two.host) : TcpLeavingStays tcp one two where
+  leaves _ := leaving_of_meta tcpEntries moved.entries
+  pending := moved.pending
+  touched off := (moved.untouched laws off).1
+  rows i row _ slot := (none_ i row slot).imp fun _ ⟨held, stands, owed⟩ => ⟨held, stands, fun _ => owed⟩
+
 theorem TcpSocketsPolled.leaving_kept {reads : U64} (moved : TcpSocketsPolled tcp reads one two)
-    (kept : TcpLeavingKept tcp one) : TcpLeavingKept tcp two :=
-  kept.step (fun _ => leaving_of_meta tcpEntries moved.entries) moved.pending (fun off => (moved.untouched laws off).1)
-    fun off i row _ => (moved.untouched laws off).2 i row
+    (kept : TcpLeavingKept tcp one) : TcpLeavingKept tcp two := by
+  cases touched : two.touched with
+  | false => exact kept.step (moved.leaving_stays tcpEntries laws (moved.untouched laws touched).2)
+  | true =>
+    exact ⟨fun off => (nomatch touched.symm.trans off), fun off i leaves =>
+      kept.gone (moved.pending off) i (leaving_of_meta tcpEntries moved.entries leaves)⟩
 
 /-- The sweep that ends a poll. -/
 theorem finish_egress_poll_leaving (memory : TcpMemoryLaws tcp) {swept : Bool}
@@ -107,32 +127,13 @@ theorem finish_egress_poll_leaving (memory : TcpMemoryLaws tcp) {swept : Bool}
     (told : after.tcp.host.reports_owed = false → ∀ i row, SlotSome Mem after.tcp.host i row →
       row.reports.pending = false)
     (kept : TcpLeavingKept tcp before.tcp) : TcpLeavingKept tcp after.tcp := by
-  have marks := finish_egress_poll_bookkeeping laws.rows sweep
-  replace sweep := StackEffect.socketSet_finish_egress_poll_ran sweep
-  obtain ⟨_, _, sweep, -, -, rfl⟩ := sweep
-  unfold sockets.upper.SocketSet.finish_tcp_poll at sweep
-  cases touched : before.tcp.touched with
-  | false =>
-    rw [touched, ite_eq_right Bool.false_ne_true] at sweep
-    cases Library.ok_inj sweep
-    exact kept
-  | true =>
-    rw [touched, ite_eq_left rfl] at sweep
-    obtain ⟨⟨_, _, _⟩, ended, sweep⟩ := Library.bind_ok_inv sweep
-    simp only [Std.uncurry_apply_pair] at sweep
-    cases pending : before.tcp.pending with
-    | false =>
-      rw [pending, ite_eq_right Bool.false_ne_true] at sweep
-      cases Library.ok_inj sweep
-      exact .of_none fun i leaves => kept.gone pending i
-        (leaving_of_meta tcpEntries (roomsEnded_metaEq tcpEntries (StackEffect.rooms_ended ended)) leaves)
-    | true =>
-      rw [pending, ite_eq_left rfl] at sweep
-      obtain ⟨⟨_, _⟩, settle, sweep⟩ := Library.bind_ok_inv sweep
-      cases Library.ok_inj sweep
-      exact ⟨fun _ => settle_pending_left laws tcpEntries memory settle
-          (told (tcp_settle_pending_reports laws.rows memory settle)),
-        fun off => seated.none_leaving (marks.pendingWake touched pending off).1⟩
+  cases finish_egress_poll_ended tcpEntries sweep with
+  | untouched _ same => exact same ▸ kept
+  | unasked off _ entries => exact .of_none fun i leaves => kept.gone off i (leaving_of_meta tcpEntries entries leaves)
+  | settled touched pending _ _ settle =>
+    have marks := finish_egress_poll_bookkeeping laws.rows sweep
+    exact ⟨fun _ => settle_pending_left laws tcpEntries memory settle (told (tcp_settle_pending_reports laws memory settle)),
+      fun off => seated.none_leaving (marks.pendingWake touched pending off).1⟩
 
 /-- A poll. -/
 theorem TcpTablePolled.leaving_kept {reads : U64} (moved : TcpTablePolled tcp udp reads one after)

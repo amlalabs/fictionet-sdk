@@ -88,7 +88,7 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) (slotRecordId at_ row)
       (finalRow row eff k) (crossingInc inc a' x m)) :
-    ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s' (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_
+    ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s' (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_
       (finalRow row eff k) (crossingInc inc a' x m) := by
   have hst := F.state
   have hft : HasFourTuple row.state := by rw [hst]; trivial
@@ -140,6 +140,7 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     show k.cmss.val ≤ 65535
     rw [F.ts_keep.2.2.2.2.2]; exact c1
   exact {
+    places := rfl
     toRowClauses := (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .stamps,
         .receiveShift, .scaling, .recvFin, .recvNext, .recvEdge, .recvLen, .earlyLen,
         .offerTimestamps, .activeTsOffer]

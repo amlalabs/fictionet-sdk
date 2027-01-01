@@ -198,7 +198,7 @@ theorem peerFin_in_order_log
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   have hruns := hwf.early_runs
   have hmin : min c.recv.edge.val
-      (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
   rw [hmin] at hruns
   set b0 := TcpLayerSackInv.boardOf ((runsLaw laws).view c.early.rows) c.early.len with hb0

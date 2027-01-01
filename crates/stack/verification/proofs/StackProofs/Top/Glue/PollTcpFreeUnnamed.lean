@@ -110,14 +110,14 @@ theorem TcpFreeUnnamed.write (free : TcpFreeUnnamed tcp one)
     · exact .inl ⟨fun e here => unused' e
         (by rw [slice_set_opt_some_getElem?_ne esRef at_ i new (Ne.symm eq)]; exact here), id⟩
 
-theorem tcpFreeUnnamed_frame {start : Nat} (laws : TcpLayerTopInv.TcpStorageLaws Mem) : TcpRowsFrame tcp start (TcpFreeUnnamed tcp) where
+theorem tcpFreeUnnamed_frame {start : Nat} (laws : TcpLayerTopInv.TcpStorageLaws Mem)
+    (memory : StackEffect.StorageSliceVec.TcpMemoryLaws tcp) : TcpRowsFrame tcp start (TcpFreeUnnamed tcp) where
   phase held _ entries free := free.keep (opens := fun _ => False) tcpEntries held.holders.numbers entries fun _ no => no.elim
   settled := by
-    rintro _ _ _ ⟨_, ⟨_, _, _, _, settle⟩, ⟨rfl, entries⟩ | ⟨rfl, _, _, lent, wrote⟩⟩ free
-    · exact free.keep (opens := fun _ => False) tcpEntries (settle_numbers laws settle).1 (.of_entries entries)
+    rintro _ _ _ ⟨_, settled, ⟨rfl, entries⟩ | ⟨rfl, _, _, lent, wrote⟩⟩ free
+    · exact free.keep (opens := fun _ => False) tcpEntries (settled.numbers laws memory) (.of_entries entries)
         fun _ no => no.elim
-    · exact free.write tcpEntries (settle_numbers laws settle).1 lent wrote fun _ _ _ =>
-        (settle_numbers (opens := fun _ => False) laws settle).2 rfl
+    · exact free.write tcpEntries (settled.numbers laws memory) lent wrote fun _ _ _ _ slot => settled.zero laws rfl slot
 
 end
 

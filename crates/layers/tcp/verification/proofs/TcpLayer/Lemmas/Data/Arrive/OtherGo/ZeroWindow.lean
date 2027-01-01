@@ -158,7 +158,7 @@ theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey dev
   have hc_le : c.now.val ≤ s'.clock.val := by rw [hnow, hclk]
   have hret_imp : arv.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood := by
     rw [hrr]; intro h0; cases h0
-  have geom : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg :=
+  have geom : TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg :=
     Or.inl hnoKept
   have history : TcpLayerArrive.KeptFin c → ValidTraceUntimed
       (ownConfig (fun _ => tcpNamedConfigOf config.receive_bytes deviceMtu key) (slotRecordId at_ c)) () _ 0

@@ -120,7 +120,7 @@ theorem reset_slot_inv {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
   exact TcpLayerTopTimersTickCloseSlot.slotInv_closed old tuple rfl old.row_now_le
     hro hao sound rfl rfl rfl rfl
     recv
-    (TcpLayerTopTimersTickCloseRow.ringWf_cleared send)
+    send.cleared
     (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _)
     (TcpLayerTopTimersTickCloseRow.runsInv_cleared _ _ _ _)
     rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl

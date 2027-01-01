@@ -45,7 +45,7 @@ theorem StandsWith.left_before (stands : StandsWith codeOffsets s n before m g r
     ⟨es₀, held₀, by rw [slice_getElem?_eq_val, slotVal] at here₀; exact here₀⟩ leaves₀
   refine ⟨x, member, rfl, place, fun now slot => ?_⟩
   obtain ⟨old, prior, as_⟩ := rows now (place ▸ slot)
-  exact as_.generation.trans (same old (place ▸ prior))
+  exact as_.generation ▸ same old (place ▸ prior)
 
 /-- `ProgramOf.leaving` after a poll that ends with its sweep. -/
 theorem StandsWith.leaving_polled (stands : StandsWith codeOffsets s n before m g r)
@@ -65,7 +65,9 @@ theorem StandsWith.leaving_polled (stands : StandsWith codeOffsets s n before m 
   obtain ⟨now_, slot⟩ := (stands.reached.tcpTableKept stands.table call).seated.row es held (UScalar.cast .Usize x.1) e
     here
   exact (stands.reached.leaving_kept reached stands.table stands.leaving call).left untouched _ now_ (leaving_entry.mpr ⟨es, e, held, here, leaves⟩) slot
-    (TcpTop.row_over rel nothing reads now over (place ▸ slot) (number now_ (place ▸ slot)))
+    ((number now_ (place ▸ slot)).elim
+      (fun zero => have bare := rel.unopened _ now_ slot zero; ⟨bare.closed, bare.reset⟩)
+      (TcpTop.row_over rel nothing reads now over (place ▸ slot)))
 
 #print axioms TcpSlotPolled.untouched
 #print axioms StandsWith.left_before

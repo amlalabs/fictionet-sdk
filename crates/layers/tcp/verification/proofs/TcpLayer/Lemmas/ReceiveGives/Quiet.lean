@@ -68,13 +68,19 @@ private theorem in_log (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀) {
   obtain ⟨k, at_⟩ := List.mem_iff_getElem?.mp inZ
   exact ⟨z, k, at_, List.mem_append_right _ own⟩
 
+/-- A call that the log of a record reads is one of the record's events. -/
+theorem call_logged {es : List (Ev M)} (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
+    (inside : ∀ e ∈ es, e ∈ tl.map Tagged.ev) {t : Nat} {c : UserCall} (member : Entry.user t c ∈ entries es) :
+    Ev.entry (.user t c) ∈ es :=
+  user_entry_mem (fun rebuilt => by
+    obtain ⟨z, k, at_, inLog⟩ := in_log reads (inside _ rebuilt)
+    exact rebuilt_call_not_mem reads at_ inLog) member
+
 /-- Events of a record without a RECEIVE give no octet. -/
 theorem none_given {es : List (Ev M)} (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)
     (inside : ∀ e ∈ es, e ∈ tl.map Tagged.ev) (none_ : ∀ t d, Ev.entry (.user t (.receive d)) ∉ es) :
     receivedStream (entries es) = [] :=
-  receivedStream_nil fun t d member => (none_ t d (user_entry_mem (fun rebuilt => by
-    obtain ⟨z, k, at_, inLog⟩ := in_log reads (inside _ rebuilt)
-    exact rebuilt_call_not_mem reads at_ inLog) member)).elim
+  receivedStream_nil fun t d member => (none_ t d (call_logged reads inside member)).elim
 
 /-- Quiet events of a record have no arrival for the protocol and give no octet. -/
 theorem Quiet.reads {es : List (Ev M)} (quiet : Quiet es) (reads : RecReads cfgOf secret tolPpm cfg tl zs s h₀)

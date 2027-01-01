@@ -58,7 +58,7 @@ theorem free_runs_write_ring {B : Type}
       (lw.view r'.storage).length = (lw.view r.storage).length ∧
       ringBytes lw r' = ringBytes lw r ∧
       (∀ k, k < r.len.val → ringByteAt lw r' k = ringByteAt lw r k) ∧
-      (d.val.length ≤ (lw.view r.storage).length - r.len.val → ∀ lnew : Usize,
+      (d.val.length ≤ r.size.val - r.len.val → ∀ lnew : Usize,
         lnew.val = r.len.val + d.val.length →
         ringBytes lw { r' with len := lnew } = ringBytes lw r ++ d.val) := by
   obtain ⟨o, back, hfr, hnone, hsome⟩ := free_runs_write_spec lw r d.val hwf
@@ -78,7 +78,8 @@ theorem free_runs_write_ring {B : Type}
       at heq hlen' hget ⊢
     generalize R'.storage = t at heq hlen' hget
     subst heq
-    obtain ⟨hcap, hlen, hst, -⟩ := hwf
+    obtain ⟨⟨hcap, hlen, hst, -⟩, stored⟩ := id hwf
+    rw [← stored] at hcap hlen hst hpos ⊢
     have hcapne : (lw.view r.storage).length ≠ 0 := by omega
     have hdl : d.length = d.val.length := rfl
     obtain ⟨cntU, hcntv⟩ : ∃ c : Usize,
@@ -96,7 +97,7 @@ theorem free_runs_write_ring {B : Type}
       ((r.start.val + r.len.val) % (lw.view r.storage).length)
       (min cntU.val ((lw.view r.storage).length -
         (r.start.val + r.len.val) % (lw.view r.storage).length))
-      ⟨hcap, hlen, hst, fun h => absurd h hcapne⟩ hpos (by omega) (by omega) hlnew0 rfl
+      hwf hpos (by omega) (by omega) hlnew0 rfl
       (Nat.mod_lt _ hpos) rfl hlen' (fun p hp => by rw [hcntv]; exact hget p hp)
     have hrb_len : (ringBytes lw r).length = r.len.val := ringSlice_length _ _ _ hpos
     have hRB : ringBytes lw { r with storage := t } = ringBytes lw r := by
@@ -195,13 +196,13 @@ the octets written makes the send ring hold the octets it held then `d`. -/
 theorem send_room_write_spec (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (nm : fictionet_interface_streams.tcp.TcpName) (d : Slice U8)
     (hwf : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
-      RingWf (bufLaw laws) row.send_buffer) :
+      TcpEffect.ownsName row nm.generation → RingWf (bufLaw laws) row.send_buffer) :
     ∃ room back, stream.Tcp.send_room mem s nm = ok (room, back) ∧
       ∃ rows₁, roomWritten back room d = { s with rows := rows₁ } ∧
         RowsHeld mem laws s rows₁ ∧
         ∀ r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows₁ nm.row = ok (some r₁) →
           r₁.state ≠ .Closed → TcpEffect.ownsName r₁ nm.generation →
-          d.val.length ≤ ((bufLaw laws).view r₁.send_buffer.storage).length -
+          d.val.length ≤ r₁.send_buffer.size.val -
             r₁.send_buffer.len.val →
           ∀ lnew : Usize, lnew.val = r₁.send_buffer.len.val + d.val.length →
             ringBytes (bufLaw laws) { r₁.send_buffer with len := lnew } =
@@ -222,7 +223,7 @@ theorem send_room_write_spec (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStor
   | some row =>
     obtain ⟨hrow, hset⟩ := hsome row rfl
     obtain ⟨o1, fback, hfr, R', hR', heq, hlen', hRB, hbyte, hwrit⟩ :=
-      free_runs_write_ring (bufLaw laws) row.send_buffer d (hwf row hrow)
+      free_runs_write_ring (bufLaw laws) row.send_buffer d (hwf row hrow (TcpEffect.named_mut_live hnm).2)
     obtain ⟨back, hres, hbk⟩ : ∃ back, stream.Tcp.send_room mem s nm = ok (o1, back) ∧
         ∀ o2, back o2 = nback (some { row with send_buffer := fback o2 }) := by
       exact ⟨_, (TcpEffect.send_room_effect mem s nm _ _).mpr (.live (named := hnm) (free := hfr)), fun _ => rfl⟩
@@ -251,9 +252,9 @@ theorem send_room_write_spec (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStor
       rw [hat] at h1
       obtain rfl := Option.some.inj (ok_inj h1)
       have hRlen : R'.len = row.send_buffer.len := by rw [heq]
-      have hd' : d.val.length ≤ ((bufLaw laws).view R'.storage).length - R'.len.val := hd
+      have hd' : d.val.length ≤ R'.size.val - R'.len.val := hd
       have hl' : lnew.val = R'.len.val + d.val.length := hl
-      rw [hlen', hRlen] at hd'
+      rw [show R'.size = row.send_buffer.size by rw [heq], hRlen] at hd'
       rw [hRlen] at hl'
       show ringBytes (bufLaw laws) { R' with len := lnew } = ringBytes (bufLaw laws) R' ++ d.val
       rw [hwrit hd' lnew hl', hRB]

@@ -755,7 +755,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
             · simp only [cs', hnn, ↓reduceIte] at hc0; exact hrows.all_syns_ws n hn c0 hc0 hnc)
         obtain ⟨net0, _, _, htr0⟩ := (hreads'.1 n ((hnames_iff n).mpr hn)).incOk c0 hc0
         exact ⟨hack', finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls htr0.2.2.2.2.1 hend hack'⟩
-      ungiven_places := hrows.ungiven_places.of_slot (new := row') hslot (.inl rfl)
+      ungiven_places := hrows.ungiven_places.of_slot (new := row') hslot rfl
         (fun j r => (hslot_cases j r).mp)
       unique_tcb := fun i1 i2 r1 r2 hne hs1 hs2 hft1 hft2 => by
         rcases (hslot_cases i1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨_, hs1⟩

@@ -121,7 +121,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
     (hfreshSeat : row.reopen.from_tw = false →
       FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val / 1000 ≤ s'.clock.val)
     (hopen_a : row.incarnation.opened = .Active) :
-    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
+    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s'
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       at_ after (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
@@ -131,8 +131,6 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
   have o_swf := (hRows.slot_wf at_ row hslot).send_ring
   have o_rcap := (hRows.slot_wf at_ row hslot).recv_storage
   have o_scap := (hRows.slot_wf at_ row hslot).send_storage
-  have o_ecap := (hRows.slot_wf at_ row hslot).early_rows
-  have o_kcap := (hRows.slot_wf at_ row hslot).sacked_rows
   have o_sack := (hRows.slot_wf at_ row hslot).sack_board
   have o_ad := (hRows.slot_wf at_ row hslot).ack_delay_le
   have o_ch := (hRows.slot_wf at_ row hslot).challenge_le
@@ -242,7 +240,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
   have hrunsA : TcpLayerSackInv.RunsInv (runsLaw laws) after.early after.recv.next.val
       (min after.recv.edge.val
         (after.recv.next.val +
-          (((bufLaw laws).view after.recv_buffer.storage).length - after.recv_buffer.len.val))) := by
+          (after.recv_buffer.size.val - after.recv_buffer.len.val))) := by
     have h0 : after.early.len = 0#usize := by rw [hA_early]; exact o_elen
     refine ⟨by rw [h0]; exact Nat.zero_le _, ?_, ?_⟩
     · rw [h0]; simp [TcpLayerSackInv.boardOf, TcpProtoSpec.SackRecovery.Apart]
@@ -310,7 +308,10 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨on, four, unprobed, waits, later⟩ := live user
       exact ⟨⟨n_idle.trans hidr, .inr ⟨user, on, four, unprobed, waits⟩⟩,
         min (min after.retrans.retry_since.val after.retrans.probe_since.val) after.keep_alive_from.val, by omega, by rw [e_idle, e_ut]; exact later⟩
+  have sizes : TcpLayerTopStart.placesOf laws after = TcpLayerTopStart.placesOf laws row := by
+    simp only [TcpLayerTopStart.placesOf, hA_rbuf, n_sbuf, hA_early, n_sacked]
   exact {
+    places := sizes
     toRowClauses := (hRows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
         .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
         .recvEdge, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
@@ -361,7 +362,7 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
     slot_wf := by
       refine ⟨by rw [hA_rbuf]; exact o_rwf, by rw [n_sbuf]; exact o_swf,
         by rw [hA_rbuf]; exact o_rcap, by rw [n_sbuf]; exact o_scap,
-        by rw [hA_early]; exact o_ecap, by rw [n_sacked]; exact o_kcap, hsackA, hrunsA,
+        (hRows.slot_wf at_ row hslot).stored.kept sizes (absurd · (LetGo.not_of_state hst)), hsackA, hrunsA,
         by show after.settings.ack_delay_ms.val ≤ 200; rw [n_settings]; exact o_ad,
         by rw [n_ch, n_settings]; exact o_ch,
         by rw [hA_kam]; exact o_kam, by rw [hA_utm]; exact o_utm,

@@ -103,8 +103,6 @@ section CoreActiveFields
 for every non-`SynSent` row, `output.Conn.plan` sets `ACK = 1`, so `output.Conn.sent` clears
 `ack_owed := false` and `recv.unacknowledged := 0#u8`, closing all three clauses directly. -/
 theorem ack_allowance_sync_after_emit {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {lwB : PoolProofs.Lawful bR bM}
     {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {tx : Tx} {more : SendMore}
     (hcore : SentCorePreserved row row')
@@ -118,7 +116,7 @@ theorem ack_allowance_sync_after_emit {Bf Rn : Type}
       (row'.ack_owed = true →
         0 < (ackAllowance inc2.agreed inc2.proto).1 ∨
         (owedReplies inc2.agreed inc2.proto).any Reply.isAck = true ∨
-        OfferOpens lwB row') := by
+        OfferOpens row') := by
   intro inc2 _ hnss'
   have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hag2 : inc2.agreed = inc.agreed := rfl

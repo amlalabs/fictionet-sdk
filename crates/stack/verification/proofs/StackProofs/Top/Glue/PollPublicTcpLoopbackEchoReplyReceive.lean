@@ -52,7 +52,7 @@ theorem loopback_echo_client_take_reply
       loopbackEchoWindowLine client.incarnation.send.wl1 client.incarnation.send.wl2
         serverSeq clientSeq = ok wl ∧
       rx.start = 0#usize ∧ rx.len = 6#usize ∧
-      ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192 ∧
+      LoopbackRing rx ∧
       RingWf (bufLaw vecTcpStorageLaws) rx ∧
       ringBytes (bufLaw vecTcpStorageLaws) rx = loopbackEchoPayload.val ∧
       Tcp.take vecTcpMemory host (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address)

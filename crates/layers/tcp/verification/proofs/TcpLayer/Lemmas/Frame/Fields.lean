@@ -198,7 +198,7 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
       (!s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row ∧
       s.isEcnSetup = (match row.ecn.enabled with | .On => true | .Off => false) ∧
       s.isNonEcnSetup = (match row.ecn.enabled with | .Off => true | .On => false) ∧
-      s.header.window.toNat = min (lwB.view row.recv_buffer.storage).length 65535 ∧
+      s.header.window.toNat = min row.recv_buffer.size.val 65535 ∧
       s.hasSackPermitted = true
   | .syn_recv_passive => row.state = .SynReceived →
     (TcpProtoSpec.passiveOpen inc.proto = true ↔ row.opened = conn.Opened.Passive)
@@ -495,7 +495,7 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
     (row.ack_owed = true →
       0 < (ackAllowance inc.agreed inc.proto).1 ∨
       (owedReplies inc.agreed inc.proto).any Reply.isAck = true ∨
-      OfferOpens lwB row)
+      OfferOpens row)
   | .ack_owed_read => HasFourTuple row.state → row.state ≠ .SynSent → row.ack_owed = true →
     (ackAllowance inc.agreed inc.proto).1 = 0 →
     (owedReplies inc.agreed inc.proto).any Reply.isAck = false →
@@ -593,10 +593,10 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
       row.recv.irs.val + 1 + rcvdData inc.agreed inc.proto ∧
     (row.recv_cold.urgent_signaled = true → row.recv.fin = false →
       row.recv_cold.consumed.val = row.recv.irs.val + 1 + delivered) ∧
-    ∀ k, k < row.recv_buffer.len.val →
+    (¬ LetGo row → ∀ k, k < row.recv_buffer.len.val →
       let b := ringByteAt lwB row.recv_buffer k
       (peerOctets inc.agreed inc.proto)[delivered + k]? = some (some b) ∧
-      (delivered + k, b) ∈ acceptedBytes inc.agreed inc.proto
+      (delivered + k, b) ∈ acceptedBytes inc.agreed inc.proto)
   | .recv_early_bytes => HasFourTuple row.state → row.state ≠ .SynSent →
     ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
       ∀ p, r.1 ≤ p → p < r.2 →

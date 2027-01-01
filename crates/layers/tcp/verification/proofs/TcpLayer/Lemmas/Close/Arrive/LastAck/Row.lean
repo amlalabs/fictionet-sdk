@@ -146,13 +146,11 @@ theorem lastAck_close_row_fin_acked {mem : memory.Memory M Bf Rn Rw Ow}
     | None => rfl
     | Deferred => exact absurd (congrArg UScalar.val (hwf.deferred_first (timer.handoff put))) unacked.ne
   refine ⟨hdrop, ⟨at', hsent, hacked⟩, h11, ?_⟩
-  have a1 := hwf.recv_ring
-  have a2 := hwf.send_ring
-  have a3 := hwf.recv_storage
-  have a4 := hwf.send_storage
-  have a5 := hwf.early_rows
-  have a6 := hwf.sacked_rows
-  have a7 := hwf.sack_board
+  have held : ¬ LetGo c := LetGo.not_of_state hla
+  have receiveSize := (congrArg (·.size.val) hrecvBuf).trans hwf.recv_storage
+  have sendSize := h7.trans hwf.send_storage
+  have places := placesOf_of_rings (by rw [hrecvBuf]; exact hwf.recv_wf held) h6 receiveSize sendSize
+    (by rw [hearly]; exact hwf.early_rows held) (h9.trans (hwf.sacked_rows held))
   have a8 := hwf.early_runs
   have a9 := hwf.ack_delay_le
   have a10 := hwf.challenge_le
@@ -175,7 +173,7 @@ theorem lastAck_close_row_fin_acked {mem : memory.Memory M Bf Rn Rw Ow}
       r2_syn_ms := h46
       reports := hrep
       advice := fun hn => by show c2.retrans.negative_advice_owed = false; rw [h48]; exact hn
-      recv_storage := by show c2.recv_buffer.storage = _; rw [hrecvBuf]
+      places := places.trans (hwf.stored.held held).symm
       recv_buffer := hrecvBuf
       recv_fin := congrArg (·.fin) h15
       orphaned := inRangeFacts.orphaned_kept
@@ -187,12 +185,9 @@ theorem lastAck_close_row_fin_acked {mem : memory.Memory M Bf Rn Rw Ow}
       send_iss := inRangeFacts.iss_kept
       send_empty := empty
       slot_wf := fun cs l => by
-        refine ⟨?_, h6, ?_, ?_, ?_, ?_, h8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try dsimp only
-        · rw [hrecvBuf]; exact a1
-        · rw [hrecvBuf]; exact a3
-        · rw [h7]; exact a4
-        · rw [hearly]; exact a5
-        · rw [h9]; exact a6
+        refine ⟨by rw [hrecvBuf]; exact hwf.recv_ring, h6.sized, receiveSize, sendSize,
+          ⟨places ▸ (hwf.stored.held held) ▸ hwf.stored.fits, fun _ => places⟩,
+          h8, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> try dsimp only
         · rw [h15, hrecvBuf, hearly]; exact a8
         · rw [h26]; exact a9
         · rw [h40, h44]; exact a10

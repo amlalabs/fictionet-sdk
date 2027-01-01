@@ -187,8 +187,8 @@ def row : conn.Conn (Slice U8) (Slice assemble.Run) where
   reopen := defReopen
   flight := TcpEffect.flightNew none
   sacked := noRuns
-  send_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
-  recv_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
+  send_buffer := { storage := sl [], size := 0#usize, start := 0#usize, len := 0#usize }
+  recv_buffer := { storage := sl [], size := 0#usize, start := 0#usize, len := 0#usize }
   early := noRuns
 
 def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
@@ -261,8 +261,8 @@ def rowA : conn.Conn (Slice U8) (Slice assemble.Run) where
   reopen := defReopen
   flight := TcpEffect.flightNew none
   sacked := noRuns
-  send_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
-  recv_buffer := { storage := sl [], start := 0#usize, len := 0#usize }
+  send_buffer := { storage := sl [], size := 0#usize, start := 0#usize, len := 0#usize }
+  recv_buffer := { storage := sl [], size := 0#usize, start := 0#usize, len := 0#usize }
   early := noRuns
 
 def rowT : conn.Conn (Slice U8) (Slice assemble.Run) :=

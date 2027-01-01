@@ -93,6 +93,7 @@ theorem receive_gives_unread (rel : TcpRel mem laws config key cookieKey deviceM
         numbered' owned.2 inNames gone
       exact ⟨inc, last, inNames, same, notFresh⟩
     · obtain ⟨inc, active, -, same, notFresh⟩ := unread_of_open own rows.rows base.opened slot closed
+        (LetGo.not_of_held owned.2)
       exact ⟨inc, active.2.2.1, active.in_names, same, notFresh⟩
   rw [is] at last inNames notFresh
   rw [← (sameFor_after config l es deviceMtu).own inNames] at two
@@ -124,7 +125,7 @@ theorem receive_before_open (rel : TcpRel mem laws config key cookieKey deviceMt
   obtain ⟨cs, own, rows, -⟩ := base.witness
   have slot := slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read
   obtain ⟨inc, active, -, same, -⟩ := unread_of_open own rows.rows base.opened slot
-    (fun closed => by rw [closed] at waits; rcases waits with h | h | h <;> cases h)
+    (fun closed => by rw [closed] at waits; rcases waits with h | h | h <;> cases h) (LetGo.not_of_held owned.2)
   have stage : phase inc.agreed inc.proto = rowPhase row := active.2.2.2.phase_eq
   have before : phase inc.agreed inc.proto ≠ .synchronized := by
     rw [stage]

@@ -136,7 +136,9 @@ theorem tcpSockets_release_no_room (laws : TcpStorageLaws TcpMem) (law : SliceLa
   cases released with
   | true =>
     simp only [↓reduceIte] at ran
-    exact tcpSockets_leave_room law (by exact read) held ran
+    obtain ⟨_, leave, ran⟩ := Library.bind_ok_inv ran
+    obtain ⟨_, _, rfl⟩ := StackEffect.tcpSockets_give_memory_back_iff.mp ran
+    exact (tcpSockets_leave_room law (by exact read) held leave).kept (.of_same rfl)
   | false => exact tcpSockets_remove_no_room laws law read held ran
 
 /-! ### The two calls of the socket set -/

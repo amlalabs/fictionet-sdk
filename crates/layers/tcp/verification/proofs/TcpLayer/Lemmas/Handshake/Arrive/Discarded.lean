@@ -89,14 +89,12 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
           (back : Option (conn.Conn Bf Rn) → Rw),
           SlotSome mem s at_ row ∧
           row.early.len = 0#usize ∧
+          r_buf.size = row.recv_buffer.size ∧
           ((bufLaw laws).view r_buf.storage).length = ((bufLaw laws).view row.recv_buffer.storage).length ∧
           r_buf.start = row.recv_buffer.start ∧
           r_buf.len = row.recv_buffer.len ∧
           (∀ k, k < row.recv_buffer.len.val →
-            ((bufLaw laws).view r_buf.storage).val[(row.recv_buffer.start.val + k) %
-              ((bufLaw laws).view row.recv_buffer.storage).length]? =
-            ((bufLaw laws).view row.recv_buffer.storage).val[(row.recv_buffer.start.val + k) %
-              ((bufLaw laws).view row.recv_buffer.storage).length]?) ∧
+            ringByteAt (bufLaw laws) r_buf k = ringByteAt (bufLaw laws) row.recv_buffer k) ∧
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back) ∧
           s_out = { s with clock := eff, rows := back (some { row with recv_buffer := r_buf }) }) := by
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
@@ -271,14 +269,12 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                   (back : Option (conn.Conn Bf Rn) → Rw),
                   SlotSome mem s at_ row ∧
                   row.early.len = 0#usize ∧
+                  r_buf.size = row.recv_buffer.size ∧
                   ((bufLaw laws).view r_buf.storage).length = ((bufLaw laws).view row.recv_buffer.storage).length ∧
                   r_buf.start = row.recv_buffer.start ∧
                   r_buf.len = row.recv_buffer.len ∧
                   (∀ k, k < row.recv_buffer.len.val →
-                    ((bufLaw laws).view r_buf.storage).val[(row.recv_buffer.start.val + k) %
-                      ((bufLaw laws).view row.recv_buffer.storage).length]? =
-                    ((bufLaw laws).view row.recv_buffer.storage).val[(row.recv_buffer.start.val + k) %
-                      ((bufLaw laws).view row.recv_buffer.storage).length]?) ∧
+                    ringByteAt (bufLaw laws) r_buf k = ringByteAt (bufLaw laws) row.recv_buffer k) ∧
                   mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back) ∧
                   s_out = { s1 with rows := back (some { row with recv_buffer := r_buf }) }) := by
           intro st_v fin_v idl_v hst_e hfin_e hidl_e
@@ -301,14 +297,12 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                   (back : Option (conn.Conn Bf Rn) → Rw),
                   SlotSome mem s at_ row ∧
                   row.early.len = 0#usize ∧
+                  r_buf.size = row.recv_buffer.size ∧
                   ((bufLaw laws).view r_buf.storage).length = ((bufLaw laws).view row.recv_buffer.storage).length ∧
                   r_buf.start = row.recv_buffer.start ∧
                   r_buf.len = row.recv_buffer.len ∧
                   (∀ k, k < row.recv_buffer.len.val →
-                    ((bufLaw laws).view r_buf.storage).val[(row.recv_buffer.start.val + k) %
-                      ((bufLaw laws).view row.recv_buffer.storage).length]? =
-                    ((bufLaw laws).view row.recv_buffer.storage).val[(row.recv_buffer.start.val + k) %
-                      ((bufLaw laws).view row.recv_buffer.storage).length]?) ∧
+                    ringByteAt (bufLaw laws) r_buf k = ringByteAt (bufLaw laws) row.recv_buffer k) ∧
                   mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back) ∧
                   s_out = { s1 with rows := back (some { row with recv_buffer := r_buf }) }) := by
           intro hfive K hKn hKd
@@ -486,14 +480,14 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                         row = ok w ∧
-                        w.val = ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val := by
+                        w.val = row.recv_buffer.size.val - row.recv_buffer.len.val := by
                       rewrite [conn.Conn.room_eq]
-                      rw [TcpEffect.room_lawful (bufLaw laws)]
+                      rw [TcpEffect.room_eq]
                       obtain ⟨d, hd, hdv, -⟩ := ok_of_spec (UScalar.sub_spec
-                        (x := Slice.len ((bufLaw laws).view row.recv_buffer.storage)) (y := row.recv_buffer.len)
-                        (by rw [Slice.len_val]; exact hwf_row.recv_ring.2.1))
+                        (x := row.recv_buffer.size) (y := row.recv_buffer.len)
+                        hwf_row.recv_ring.2.1)
                       rw [hd, bind_ok]
-                      exact ⟨UScalar.cast .U64 d, rfl, by rw [TcpLayerArrive.cast_usize_u64, hdv, Slice.len_val]⟩
+                      exact ⟨UScalar.cast .U64 d, rfl, by rw [TcpLayerArrive.cast_usize_u64, hdv]⟩
                     obtain ⟨i33, hi33, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec row.recv.next 61#i32 (by decide) (by decide))
                     rw [hlift, bind_ok, hw_una, bind_ok, hrwnd, bind_ok, hrm, bind_ok, hi33, bind_ok]
                     by_cases hdata_cond :
@@ -501,7 +495,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                           (UScalar.cast .U64 text <= rwnd)) && (UScalar.cast .U64 text <= rm)) && (i33 = 0#u64)) = true
                     · rw [ite_eq_left_of_eq_true _ _ (eq_true hdata_cond)]
                       simp only [Bool.and_eq_true, decide_eq_true_eq] at hdata_cond
-                      have htext_le_rm : text.val ≤ ((bufLaw laws).view row.recv_buffer.storage).length - row.recv_buffer.len.val := by
+                      have htext_le_rm : text.val ≤ row.recv_buffer.size.val - row.recv_buffer.len.val := by
                         have h1 : (UScalar.cast .U64 text).val ≤ rm.val := hdata_cond.1.2
                         rw [TcpLayerArrive.cast_usize_u64, hrmv] at h1; exact h1
                       obtain ⟨s2, hs2, hs2v, hs2l⟩ := ok_of_spec
@@ -511,8 +505,8 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                         have hbl : bytes.length = bytes.val.length := rfl
                         have hsl : s2.length = s2.val.length := rfl
                         omega
-                      obtain ⟨r_buf, sum1, hcopy, hsum1, hblen, hbst, hbrl, hblive⟩ :=
-                        copy_into_free_spec (bufLaw laws) row.recv_buffer sum_hdr s2 hwf_row.recv_ring
+                      obtain ⟨r_buf, sum1, hcopy, hsum1, hblen, hbview, hbst, hbrl, hblive⟩ :=
+                        copy_into_free_spec (bufLaw laws) row.recv_buffer sum_hdr s2 hwf_row.recv_wf
                           (by rw [hs2_len]; exact htext_gt0) (by rw [hs2_len]; have := hwf_row.recv_ring.2.1; omega)
                       have hholds_all : CodecMeaning.Holds sum1 (TcpSegmentRfc.pseudoBytes net bytes.length ++ bytes.val) := by
                         have h1 := CodecMeaning.holds_foldl s2.val _ _ hhdr_holds
@@ -525,7 +519,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                         hbne_u16 v 0#u16 hv_ne, ite_eq_left_of_eq_true _ _ (eq_true rfl), hrow_eta_recv]
                       simp only [bind_ok, uncurry_apply_pair, hafter]
                       exact ⟨{ s1 with rows := back (some { row with recv_buffer := r_buf }) }, rfl,
-                        Or.inr ⟨at_, row, r_buf, back, hslot, hearly0, hblen, hbst, hbrl, hblive, hmut1_row, rfl⟩⟩
+                        Or.inr ⟨at_, row, r_buf, back, hslot, hearly0, hblen, hbview, hbst, hbrl, hblive, hmut1_row, rfl⟩⟩
                     · rw [ite_eq_right_of_eq_false _ _ (eq_false hdata_cond)]; simp only [bind_ok, uncurry_apply_pair]; rw [htg_drop _ rfl]
                       exact ⟨_, rfl, Or.inl heq_row⟩
                   · rw [ite_eq_right_of_eq_false _ _ (eq_false htext_pos)]

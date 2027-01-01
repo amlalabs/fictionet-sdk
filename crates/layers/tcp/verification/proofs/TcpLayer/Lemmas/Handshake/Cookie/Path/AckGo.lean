@@ -56,7 +56,7 @@ theorem accept_ack_synAcked_total
         ok (step, next) := by
   have connected : HasFourTuple c.state := by rw [show c.state = .SynReceived from state]; trivial
   have hConnected := wf.connected
-  let sendRing := wf.send_ring
+  let sendRing := wf.send_wf (LetGo.not_of_state state)
   let board := wf.sack_board
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, _, _,
     nxtEdge, _, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ :=

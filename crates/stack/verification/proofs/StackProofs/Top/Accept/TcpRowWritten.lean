@@ -224,7 +224,7 @@ theorem TcpTableOf.written (table : TcpTableOf o s set g r) (written : TcpRowWri
       · exact (here.gone in_).2.2 left
     · obtain ⟨e₀, was, rfl⟩ := (written.others _ _ row_).1 at_
       obtain ⟨x, mem, is, had⟩ := table.leaving row e₀ was ((keeps _ _).1.symm.trans left)
-      exact ⟨x, same.leaving x mem, is, had.step held (had.1 ▸ slot_apart (is ▸ row_))⟩
+      exact ⟨x, same.leaving x mem, is, had.step held.kept (had.1 ▸ slot_apart (is ▸ row_))⟩
   · change e.generation.val = g'.tcpRows.count row
     rw [rows]
     by_cases row_ : row = h.row

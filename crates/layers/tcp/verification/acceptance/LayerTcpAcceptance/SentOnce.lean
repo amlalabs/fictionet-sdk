@@ -42,7 +42,7 @@ def fourRow (sentAt : U64) : conn.Conn (Slice U8) (Slice assemble.Run) :=
         rtt_config := fictionet_core.rtt.TcpConfig.DEFAULT },
     now := 120#u64,
     flight := fourTable sentAt,
-    send_buffer := { storage := sl [1#u8, 2#u8, 3#u8, 4#u8], start := 0#usize, len := 4#usize } }
+    send_buffer := { storage := sl [1#u8, 2#u8, 3#u8, 4#u8], size := 4#usize, start := 0#usize, len := 4#usize } }
 
 /-- Sent once. -/
 def sentOnceLog : List (Entry Unit) :=

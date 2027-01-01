@@ -67,7 +67,7 @@ structure OfferRowPlusInputs (row : conn.Conn Bf Rn) (clk : U64) : Prop
 `DueInv.unacked_rto_armed` when the row owes nothing and from `RowReads.rto_armed`
 otherwise (the row's clock is at most the host clock); `seatClean` and
 `seatNoHandoff` from `RowReads.seat_reads`, and the send buffer bound from its
-`RingWf`. -/
+`RingSized`. -/
 theorem offerRowPlusInputs_of_residual
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) {i : Usize} {row : conn.Conn Bf Rn}

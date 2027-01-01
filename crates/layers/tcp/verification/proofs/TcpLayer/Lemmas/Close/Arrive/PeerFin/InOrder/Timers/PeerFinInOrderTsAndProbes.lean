@@ -193,7 +193,7 @@ theorem peerFin_in_order_early_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
   obtain ⟨-, d3, d4, d5, d0, d6, dx, -, -, -, -, -, h5st, h5recv, h5buf, h5early, h5fin', hcms5,
     hrun6, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hkrows, hfinal⟩ :=
     TcpLayerTopCloseArriveFinTakeKept.open_tail_shape_fin_taken (bufLaw laws) (runsLaw laws)
-      env.next_lo env.next_lim env.wnd_le hwf.recv_ring hwf.early_runs hroom hle hedge' hnot hseg
+      env.next_lo env.next_lim env.wnd_le hwf.recv_wf hwf.early_runs hroom hle hedge' hnot hseg
       hrst hsyn hack hfin (Or.inl hverd) hfresh hnoKept hne0 hbytes hgo hrun h2st' h2recv hcms2
       htaken
       (TcpLayerGoReplyOpen.go_ack_kept (bufLaw laws) (runsLaw laws) env hgo)
@@ -228,7 +228,7 @@ theorem peerFin_in_order_early_rows {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         (bufLaw laws) (runsLaw laws) d5 sg bytes (by rw [h5st]; exact h2st')
-        (by rw [h5recv]; exact hfresh) hcms5 (by rw [h5buf]; exact hwf.recv_ring)
+        (by rw [h5recv]; exact hfresh) hcms5 (by rw [h5buf]; exact hwf.recv_wf)
         (by rw [h5early, h5recv, h5buf]; exact hwf.early_runs) (by rw [h5recv]; exact hle)
         (by rw [h5recv]; exact env.next_lim) (by rw [h5recv]; exact hedge') hbytes hskip hnk5
         (Nat.lt_of_le_of_lt hseg.text_le (by decide))

@@ -70,7 +70,7 @@ theorem send_named {count : Usize} {urgent : Bool}
     (run : Tcp.host_send mem (stepped s now) (effNow s now) who count urgent = ok (answer, s'))
     {stands : Stands}
     (stand : stands = match row.state with | .Listen => .listens | _ => .connected) :
-    SendAnswer (sendSize laws row) inc.agreed (entries inc.log) count.val answer stands := by
+    SendAnswer (sendSize row) inc.agreed (entries inc.log) count.val answer stands := by
   obtain ⟨-, owned⟩ := send_answer rows (by rw [stepped_eq]) active.1 run
   obtain ⟨refused, fits⟩ := owned named
   by_cases listens : row.state = .Listen
@@ -89,11 +89,11 @@ theorem send_named {count : Usize} {urgent : Bool}
   have called := closeCall_iff rows active
   change if (entries inc.log).any Entry.closeCall = true then answer = .Refused .ConnectionClosing
     else (answer = .Taken ∧ written (entries inc.log) -
-          ackedStreamOffset inc.agreed (proj (entries inc.log)) + count.val ≤ sendSize laws row) ∨
+          ackedStreamOffset inc.agreed (proj (entries inc.log)) + count.val ≤ sendSize row) ∨
       (answer = .Refused .InsufficientResources ∧
-        (sendSize laws row < written (entries inc.log) -
+        (sendSize row < written (entries inc.log) -
             ackedStreamOffset inc.agreed (proj (entries inc.log)) + count.val ∨
-          streamEnd ≤ ackedStreamOffset inc.agreed (proj (entries inc.log)) + sendSize laws row))
+          streamEnd ≤ ackedStreamOffset inc.agreed (proj (entries inc.log)) + sendSize row))
   by_cases none_ : row.send.fin = .None
   · obtain ⟨free, queued, start⟩ := before none_
     rw [ite_eq_right fun some_ => called.mp some_ none_, queued]
@@ -136,17 +136,14 @@ theorem send_in_place {count : Usize} {urgent : Bool} {octets : Slice U8} {read 
     (run : inPlaceCall mem s now (.SendWritten who count urgent, octets) = ok ((answer, read), s'))
     {stands : Stands}
     (stand : stands = match row.state with | .Listen => .listens | _ => .connected) :
-    SendAnswer (sendSize laws row) inc.agreed (entries inc.log) octets.val.length answer stands := by
+    SendAnswer (sendSize row) inc.agreed (entries inc.log) octets.val.length answer stands := by
   obtain ⟨rows₁, held, sent⟩ := in_place_send (laws := laws) (fun other found => by
     obtain rfl := Option.some.inj (Library.ok_inj (active.1.choose_spec.2.2.symm.trans found))
-    exact (rows.slot_wf who.row row active.1).send_ring) run
+    exact fun _ => (rows.slot_wf who.row row active.1).send_wf) run
   obtain ⟨rowsAfter, -, -⟩ := witness_of_rowsHeld held rows bounds due
-  obtain ⟨row₁, active₁, storage, rfl, size, -⟩ := active_of_held held active
+  obtain ⟨row₁, active₁, _, rfl, -⟩ := active_of_held held active
   have answered := send_named reads rowsAfter active₁ named sent stand
   rw [Slice.len_val] at answered
-  have same : sendSize laws { row with send_buffer := { row.send_buffer with storage := storage } } =
-    sendSize laws row := size
-  rw [same] at answered
   exact answered
 
 /-- A record not given up whose last connection ended is held after its end. -/

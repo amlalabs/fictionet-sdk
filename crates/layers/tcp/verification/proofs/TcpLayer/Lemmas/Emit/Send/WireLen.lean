@@ -208,7 +208,7 @@ theorem data_mss_cold_extra (c : conn.Conn B E) (m : U64) (k : Usize)
 theorem emit_len_eq (lwB : PoolProofs.Lawful iR iM)
     (c : conn.Conn B E) (b : output.Built) (len : Usize) (out out' : Slice U8)
     (ready : PreparedRowReady iR iM eR eM c b len)
-    (hwf : RingWf lwB c.send_buffer)
+    (hwf : 0 < b.plan.text.val → RingWf lwB c.send_buffer)
     (hspan : TcpLayerSegmentFin.PlanTextSpan c b.plan)
     (hwr : output.Conn.write iR iM eR eM c b out = ok (true, out')) :
     (tcpOcts out'.val).length = b.header.val + b.plan.text.val := by
@@ -238,7 +238,7 @@ Timestamps option octets and SendMSS, when its text fits `data_mss`. -/
 theorem emit_len_le (lwB : PoolProofs.Lawful iR iM) (lw : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (b : output.Built) (len : Usize) (out out' : Slice U8)
     (ready : PreparedRowReady iR iM eR eM c b len)
-    (hwf : RingWf lwB c.send_buffer)
+    (hwf : 0 < b.plan.text.val → RingWf lwB c.send_buffer)
     (hspan : TcpLayerSegmentFin.PlanTextSpan c b.plan)
     (hwr : output.Conn.write iR iM eR eM c b out = ok (true, out'))
     (hpos : 0 < b.plan.text.val)
@@ -340,7 +340,7 @@ Timestamps and SACK-permitted, so at most 40 octets. -/
 theorem syn_len_le (lwB : PoolProofs.Lawful iR iM) (lw : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (b : output.Built) (len : Usize) (out out' : Slice U8)
     (ready : PreparedRowReady iR iM eR eM c b len)
-    (hwf : RingWf lwB c.send_buffer)
+    (hwf : 0 < b.plan.text.val → RingWf lwB c.send_buffer)
     (hspan : TcpLayerSegmentFin.PlanTextSpan c b.plan)
     (hwr : output.Conn.write iR iM eR eM c b out = ok (true, out'))
     (hsyn : b.plan.flags.val.testBit 1 = true) :
@@ -373,7 +373,7 @@ most the fixed header and the Timestamps octets. -/
 theorem bare_len_le (lwB : PoolProofs.Lawful iR iM) (lw : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (b : output.Built) (len : Usize) (out out' : Slice U8)
     (ready : PreparedRowReady iR iM eR eM c b len)
-    (hwf : RingWf lwB c.send_buffer)
+    (hwf : 0 < b.plan.text.val → RingWf lwB c.send_buffer)
     (hspan : TcpLayerSegmentFin.PlanTextSpan c b.plan)
     (hwr : output.Conn.write iR iM eR eM c b out = ok (true, out'))
     (hsyn : b.plan.flags.val.testBit 1 = false) (h0 : b.plan.text.val = 0) :

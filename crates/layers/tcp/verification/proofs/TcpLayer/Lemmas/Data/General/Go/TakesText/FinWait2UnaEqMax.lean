@@ -81,6 +81,12 @@ theorem takesText_established : TakesText .Established := Or.inl rfl
 theorem takesText_finWait1 : TakesText .FinWait1 := Or.inr (Or.inl rfl)
 theorem takesText_finWait2 : TakesText .FinWait2 := Or.inr (Or.inr rfl)
 
+/-- A row that takes text is not let go. -/
+theorem TakesText.held {B E : Type} {row : conn.Conn B E} (open_ : TakesText row.state) : ¬ LetGo row := by
+  rcases open_ with is | is | is <;> exact LetGo.not_of_state is
+
+macro_rules | `(tactic| not_let_go) => `(tactic| exact TakesText.held ‹TakesText _›)
+
 theorem TakesText.of_established {st : conn.State} (h : st = .Established) : TakesText st :=
   Or.inl h
 
@@ -476,6 +482,8 @@ theorem IssAdv.not_of_not_adv {c : conn.Conn B E} {sg : arrive.Seg} {ack : U64}
 theorem AdvKept.takesText {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
     TakesText c.state :=
   k.1.elim (fun h => Or.inl h) (fun h => Or.inr (Or.inl h))
+
+macro_rules | `(tactic| not_let_go) => `(tactic| exact (AdvKept.takesText ‹AdvKept _ _›).held)
 
 theorem AdvKept.kept {c : conn.Conn B E} {sg : arrive.Seg} (k : AdvKept c sg) :
     TextAckKept c sg := k.2.1

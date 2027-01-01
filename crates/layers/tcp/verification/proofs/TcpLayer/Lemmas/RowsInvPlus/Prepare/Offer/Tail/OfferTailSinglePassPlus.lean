@@ -422,7 +422,7 @@ theorem offer_tail_single_pass_plus
             mem.coreconvertAsMutSelf_RunsSliceRunInst { row2 with now := effNow s now } plan = ok ob := by
           refine TcpLayerTopTimersOfferRow.build_total mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) (runsLaw laws)
+            mem.coreconvertAsMutSelf_RunsSliceRunInst (runsLaw laws)
             { row2 with now := effNow s now } plan hRing hEarly hShift hWnd
             hNxt
         have finishNowBump :
@@ -695,7 +695,7 @@ theorem offer_tail_single_pass_plus
                 obtain ⟨ob, hob⟩ := TcpLayerTopTimersOfferRow.build_total
                   mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
                   mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-                  (bufLaw laws) (runsLaw laws) nextRow ack hRing hEarly hShift hWnd
+                  (runsLaw laws) nextRow ack hRing hEarly hShift hWnd
                   hNxt
                 have hRmiAck : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row) row inc →
                     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row) nextRow inc :=

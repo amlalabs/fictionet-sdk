@@ -562,7 +562,7 @@ theorem finish_tw_reset
   have hslotWf_cl : SlotWf laws (config.places (slotRecordId i c')) deviceMtu cs' l' i c' := by
     have wf := hRows.slot_wf i row hslot
     rw [hid_c']
-    exact wf.ended (by rw [hrst.recv_buf]; exact wf.recv_ring) (by rw [hrst.send_buf]; exact ringWf_clear wf.send_ring)
+    exact wf.ended (by rw [hrst.recv_buf]; exact wf.recv_ring) (by rw [hrst.send_buf]; exact wf.send_ring.cleared)
       (by rw [hrst.send_buf])
       (by
         unfold TcpLayerSackInv.SackBoardInv
@@ -572,9 +572,10 @@ theorem finish_tw_reset
         rw [hrst.recv_early]
         exact TcpLayerSackInv.runs_clear_inv (runsLaw laws) row.early _ _ _ rfl)
       (by rw [hrst.owes, hrst.reset]) hrst.cold_def0 hrst.state hrst.timers (by rw [hrst.recv_buf])
-      (by rw [hrst.send_buf]) (by rw [hrst.recv_early]) (by rw [hrst.sacked]) hrst.ack_delay_ms hrst.settings
+      (by rw [hrst.send_buf]) (by rw [hrst.recv_buf]) (by rw [hrst.send_buf]) (by rw [hrst.recv_early]) (by rw [hrst.sacked]) hrst.ack_delay_ms hrst.settings
       hrst.challenge hrst.keep_alive_ms hrst.user_timeout_ms hrst.idle hrst.flight hrst.send_iss hrst.send_max
       (congrArg (·.iw_sent) hrst.send_cold) (by rw [hrst.retrans])
+      fun gone => hrst.orphaned.trans gone
   -- `RowsInv`
   have hreop_no_data' : ∀ nm ∈ names (toHostLog l'), ∀ inc0 ∈ cs' nm,
       ∀ y0 m0, (inc0.start = .reopened ∧
@@ -624,6 +625,7 @@ theorem finish_tw_reset
       count := hcnt_f
       other := hget_fne
       generation_eq := hrst.generation
+      places := by rw [TcpLayerTopStart.placesOf, hrst.recv_buf, hrst.send_buf, hrst.recv_early, hrst.sacked]; rfl
       host_generation := rfl
       cs_nm := hcs_eq
       cs'_nm := hcs'_nm

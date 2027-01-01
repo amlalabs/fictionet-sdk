@@ -422,7 +422,7 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
   have timedSlot := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_now_bump
     (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot) hle
   have wf0 := timedSlot
-  have sendRing := wf0.send_ring
+  have sendRing := wf0.send_wf (LetGo.not_of_state hsr)
   have board := wf0.sack_board
   have hConnected := wf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, rttConfig, rtt, _, _, _, _, _, _, _,

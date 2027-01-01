@@ -118,8 +118,8 @@ structure LoopbackClientQuietEstabFields (row : LoopbackTcpRow)
   rttBounded : (RttProofs.tcp row.incarnation.rtt).Bounded
   sendBufLen : row.send_buffer.len = 0#usize
   sendBufOrigin : row.send_buffer.start = 0#usize
-  sendBufStorage : row.send_buffer.storage = loopbackTcpBuf
-  recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
+  sendBufRing : LoopbackRing row.send_buffer
+  recvBufRing : LoopbackRing row.recv_buffer
   receiveShift : row.incarnation.agreed.receive_shift = 0#u8
   sendMss : row.incarnation.agreed.send_mss = 1460#u64
   stamps : row.incarnation.agreed.stamps = .Off
@@ -166,18 +166,11 @@ theorem loopback_send_of_with_ack :
   rfl
 
 private theorem loopback_window_offered_8192_at_full (row : LoopbackTcpRow)
-    (hBuf : row.recv_buffer.storage = loopbackTcpBuf)
+    (hBuf : LoopbackRing row.recv_buffer)
     (hLen : row.recv_buffer.len = 0#usize)
     (hDiff : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8192) :
     conn.Conn.window_offered bRef bMut eRef eMut row = ok 8192#u64 := by
-  have hAsRef : bRef.as_ref row.recv_buffer.storage = ok row.recv_buffer.storage.slice := rfl
-  have hSLen : row.recv_buffer.storage.slice.len = 8192#usize := by
-    apply UScalar.eq_of_val_eq; rw [Slice.len_val, hBuf]; exact loopback_tcp_buf_len
-  have hRoom8192 : ring.Ring.room bRef bMut row.recv_buffer = ok 8192#usize := by
-    unfold ring.Ring.room; rw [hAsRef, Std.bind_ok, hSLen, hLen]
-    obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec
-      (Usize.sub_spec (x := 8192#usize) (y := 0#usize) (by scalar_tac))
-    rwa [show v = 8192#usize from UScalar.eq_of_val_eq (by simpa using hvv)] at hv
+  have hRoom8192 : ring.Ring.room bRef bMut row.recv_buffer = ok 8192#usize := hBuf.room_empty hLen
   have hKept8192 : core.num.U64.saturating_sub row.incarnation.recv.edge row.incarnation.recv.next =
       8192#u64 := UScalar.eq_of_val_eq (by
     rw [TcpLayerScoreboard.sat_val]; have h8 : (8192#u64 : U64).val = 8192 := rfl; omega)
@@ -286,7 +279,7 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
   have hPlan : output.Conn.plan bRef bMut eRef eMut clientEstab = ok (.Segment ackPlan) :=
     (TcpEffect.plan_effect bRef bMut eRef eMut _ _).mpr (.opened (Or.inl hE.state) hPlanOpen)
   have hWinOff : conn.Conn.window_offered bRef bMut eRef eMut clientEstab = ok 8192#u64 :=
-    loopback_window_offered_8192_at_full clientEstab hE.recvBufStorage hE.recvBufLen
+    loopback_window_offered_8192_at_full clientEstab hE.recvBufRing hE.recvBufLen
       (by rw [hE.recvEdge, hE.recvNext]; exact hSrvEdgeVal)
   have hShr0 : (8192#u64 >>> 0#u8 : Result U64) = ok 8192#u64 := by
     obtain ⟨v, hv, hvv, _⟩ := Library.ok_of_spec (U64.ShiftRight_spec 8192#u64 0#u8 (by decide))
@@ -518,8 +511,8 @@ theorem loopback_conn_ack_tx_and_mask (clientEstab : LoopbackTcpRow)
     agreedEcn := hE.agreedEcn, ackOwed := rfl, owes := rfl,
     generation := hE.generation, owned := hE.owned, now := hE.now, timers := hTimers8, twAtFar := hE.twAtFar, reset := hE.reset,
     reportsPending := hE.reportsPending, recvBufLen := hE.recvBufLen, sendBufLen := hE.sendBufLen,
-    sendBufOrigin := hE.sendBufOrigin, sendBufStorage := hE.sendBufStorage,
-    recvBufStorage := hE.recvBufStorage, receiveShift := hE.receiveShift,
+    sendBufOrigin := hE.sendBufOrigin, sendBufRing := hE.sendBufRing,
+    recvBufRing := hE.recvBufRing, receiveShift := hE.receiveShift,
     sendMss := hE.sendMss, stamps := hE.stamps, initialWndSent := hE.initialWndSent,
     cwnd := hE.cwnd, rtoFloor := hE.rtoFloor, rtoCap := hE.rtoCap, keepAliveFar := hE.keepAliveFar, txBaseSum := hE.txBaseSum,
     txMaxLen := hE.txMaxLen,

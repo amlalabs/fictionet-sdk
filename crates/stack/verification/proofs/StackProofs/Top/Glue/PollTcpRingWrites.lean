@@ -51,8 +51,11 @@ private theorem ring_mod_index_decomp {cap start p : Nat} (hcap : 0 < cap)
 theorem ring_write_zero_eq (lw : PoolProofs.Lawful bR bM) (inj : BufferAsRefInjective bR)
     {r r' : ring.Ring B} {data : Slice U8} (hwf : RingWf lw r)
     (hw : ring.Ring.write bR bM r data = ok (0#usize, r')) : r' = r := by
-  obtain ⟨taken, r1, hw1, _, hlen, _, hstart, hlen1, hbytes, hout⟩ :=
+  obtain ⟨taken, r1, hw1, hwf1, hsize, _, hstart, hlen1, hbytes, hout⟩ :=
     ring_write_spec lw r data hwf
+  have hlen := hwf1.stored.trans (hsize.trans hwf.stored.symm)
+  obtain ⟨-, -, hwfStart, -⟩ := hwf.sized
+  rw [← hwf.stored] at hwfStart hout
   obtain ⟨h0, rfl⟩ := Library.ok_pair_inj (hw1.symm.trans hw)
   have ht0 : taken.val = 0 := by rw [h0]; rfl
   have hlenEq : r1.len = r.len := UScalar.eq_of_val_eq (by omega)
@@ -62,7 +65,7 @@ theorem ring_write_zero_eq (lw : PoolProofs.Lawful bR bM) (inj : BufferAsRefInje
     intro p
     by_cases hp : p < (lw.view r.storage).length
     · have hcap : 0 < (lw.view r.storage).length := by omega
-      have hstartLt : r.start.val < (lw.view r.storage).length := hwf.2.2.1 hcap
+      have hstartLt : r.start.val < (lw.view r.storage).length := hwfStart hcap
       have hdecomp := ring_mod_index_decomp hcap hstartLt hp
       set i := (p + (lw.view r.storage).length - r.start.val) % (lw.view r.storage).length
       by_cases hi : i < r.len.val
@@ -90,7 +93,7 @@ theorem ring_write_zero_eq (lw : PoolProofs.Lawful bR bM) (inj : BufferAsRefInje
   have hstor := ring_storage_eq_of_views lw inj hstEq
   cases r; cases r1
   simp only [ring.Ring.mk.injEq] at hstart hlenEq hstor ⊢
-  exact ⟨hstor, hstart, hlenEq⟩
+  exact ⟨hstor, UScalar.eq_of_val_eq hsize, hstart, hlenEq⟩
 
 /-- Writing `count > 0` bytes with `Ring.write` matches `Ring.free_runs_mut` +
 `writtenOver` (with `data.take count`) + `Ring.commit count`. -/
@@ -107,13 +110,17 @@ theorem ring_write_pos_eq_free_runs_commit (lw : PoolProofs.Lawful bR bM)
       ring.Ring.commit bR bM rMid count = ok r' ∧
       Slice.len payload = count := by
   intro payload
-  obtain ⟨taken, r1, hw1, _, hlen, htaken, hstart, hlen1, hbytes, hout⟩ :=
+  obtain ⟨taken, r1, hw1, hwf1, hsize, htaken, hstart, hlen1, hbytes, hout⟩ :=
     ring_write_spec lw r data hwf
+  have hlen := hwf1.stored.trans (hsize.trans hwf.stored.symm)
+  have hstored := hwf.stored
+  obtain ⟨-, -, hwfStart, -⟩ := hwf.sized
+  rw [← hstored] at htaken hwfStart hout
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hw1.symm.trans hw)
   have hcountLeData : taken.val ≤ data.length := by omega
   have hcountLeRoom : taken.val ≤ (lw.view r.storage).length - r.len.val := by omega
   have hcap : 0 < (lw.view r.storage).length := by omega
-  have hstartLt : r.start.val < (lw.view r.storage).length := hwf.2.2.1 hcap
+  have hstartLt : r.start.val < (lw.view r.storage).length := hwfStart hcap
   have hpv : payload.val = data.val.take taken.val := Slice.from_val _ _
   have hPayLen : payload.val.length = taken.val := by
     rw [hpv, List.length_take]
@@ -229,13 +236,10 @@ theorem ring_write_pos_eq_free_runs_commit (lw : PoolProofs.Lawful bR bM)
       rw [hmidEq, hStorEq]
     have hCommit : ring.Ring.commit bR bM rMid taken = ok r1 := by
       rw [hrMidEq]
-      unfold ring.Ring.commit
+      unfold ring.Ring.commit ring.Ring.room
       dsimp only
-      rw [lw.as_ref r1.storage, Std.bind_ok]
-      have hCap1 : (Slice.len (lw.view r1.storage)).val = (lw.view r.storage).length := by
-        rw [Slice.len_val]; exact hlen
       obtain ⟨rm, hrm, hrmv, -⟩ := TcpLayerAcceptable.ok_of_spec
-        (UScalar.sub_spec (x := Slice.len (lw.view r1.storage)) (y := r.len) (by omega))
+        (UScalar.sub_spec (x := r.size) (y := r.len) (by omega))
       rw [hrm, Std.bind_ok]
       have hcnt1 : (if taken < rm then ok taken else ok rm) = ok taken := by
         by_cases hlt : taken < rm
@@ -249,9 +253,10 @@ theorem ring_write_pos_eq_free_runs_commit (lw : PoolProofs.Lawful bR bM)
         (UScalar.add_spec (x := r.len) (y := taken) (by scalar_tac))
       rw [hln, Std.bind_ok]
       have hlnEq : ln = r1.len := UScalar.eq_of_val_eq (by omega)
+      have hsizeEq := UScalar.eq_of_val_eq hsize
       cases r; cases r1
-      dsimp only at hstart hlnEq
-      subst hstart; subst hlnEq; rfl
+      dsimp only at hstart hlnEq hsizeEq
+      subst hstart hlnEq hsizeEq; rfl
     exact ⟨a, b, back, hfree, hrMidEq, hCommit, hSliceLen⟩
 
 /-- `user.Conn.consume` equals `user.Conn.consume_nonempty` when
@@ -259,7 +264,6 @@ theorem ring_write_pos_eq_free_runs_commit (lw : PoolProofs.Lawful bR bM)
 theorem user_conn_consume_eq_nonempty {E : Type}
     {rR : core.convert.AsRef E (Slice assemble.Run)}
     {rM : core.convert.AsMut E (Slice assemble.Run)}
-    (bufLw : PoolProofs.Lawful bR bM)
     {row row1 : conn.Conn B E} {count : Usize}
     (hPos : 0 < count.val) (hLe : count.val ≤ row.recv_buffer.len.val)
     (hNon : user.Conn.consume_nonempty bR bM rR rM row count = ok row1) :
@@ -293,7 +297,6 @@ theorem user_conn_consume_eq_nonempty {E : Type}
     exact ⟨_, rfl⟩
   have hCap : ∃ c, ring.Ring.capacity bR bM self1.recv_buffer = ok c := by
     unfold ring.Ring.capacity
-    rw [bufLw.as_ref self1.recv_buffer.storage, Std.bind_ok]
     exact ⟨_, rfl⟩
   obtain ⟨w, hw⟩ := hRw
   obtain ⟨c, hc⟩ := hCap

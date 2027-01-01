@@ -435,13 +435,13 @@ theorem take_general_go_same_ack_quiet
     by_contra notPast
     have same : c.send.una = c.send.iss := UScalar.eq_of_val_eq (by have := env.iss_le_una; omega)
     rcases states same with h | h | h | h <;> rw [hest] at h <;> cases h
-  have timer := same_ack_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+  have timer := same_ack_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
     timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes sameUna
-  have hunack := go_slice_unack (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+  have hunack := go_slice_unack (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
     timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
-  have paced := TcpLayerGoPaced.paced_slice (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+  have paced := TcpLayerGoPaced.paced_slice (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
     timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
     (x := x) (by rw [hx]; rfl) (by rw [hx]; rfl) (by rw [hx]; rfl) (by rw [hx]; rfl) (by rw [hx]; rfl) m (es := []) (fun _ h => by cases h)
@@ -499,7 +499,7 @@ theorem take_general_go_same_ack_quiet
     rw [hinc']
     subst hx
     exact TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_slice (u := none) (bufLaw laws)
-      (runsLaw laws) env hmatch0 timerWf.recv_ring
+      (runsLaw laws) env hmatch0 timerWf.recv_wf
       timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
       (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
       oldSynAcked rfl hnoadv (fun h ⟨a, b, g, _⟩ => hquietc h ⟨a, b, g⟩) hrecKept (Or.inl hsentKept) (decide (eceCut c sg)) hlatch
@@ -507,7 +507,7 @@ theorem take_general_go_same_ack_quiet
       (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     obtain ⟨view, _, _, _, _, _, _⟩ :=
-      go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+      go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
         timerWf.early_runs recvRoom recvLe (by omega)
         hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
     simp only [ackView, Prod.mk.injEq] at view
@@ -517,7 +517,7 @@ theorem take_general_go_same_ack_quiet
   have hkarn : Fld.karn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
-    exact TcpLayerTopDataGeneralGoReact.same_ack_karn_quiet (optUrg := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+    exact TcpLayerTopDataGeneralGoReact.same_ack_karn_quiet (optUrg := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
       timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
       (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv (fun h _ ⟨a, b, g, _⟩ => hquietc h ⟨a, b, g⟩)
       ⟨sameUna, sameMax⟩ (by rw [t_agr])
@@ -529,14 +529,14 @@ theorem take_general_go_same_ack_quiet
   have hecn : Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
-    exact same_ack_ecn_sync_quiet (hsfin := fun at' h => by rw [hRows.est_fin_none at_ c hslot hest] at h; cases h) (u := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+    exact same_ack_ecn_sync_quiet (hsfin := fun at' h => by rw [hRows.est_fin_none at_ c hslot hest] at h; cases h) (u := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
       timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
       (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv oldSynAcked rfl rfl rfl hestL1 hoff
       (fun ack hf => hquietc ack ⟨hf.1, hf.2.1, hf.2.2.1⟩) hmay hrecKept hcwL
   have howed : Fld.owed_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
-    exact same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+    exact same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
       timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
       (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv rfl rfl rfl (fun e he => quietReact_react (quietReaction_quiet c c' _ _ e he))
   have keepHold : c.ecn.timer_hold = true → c'.ecn.timer_hold = true := by
@@ -545,7 +545,7 @@ theorem take_general_go_same_ack_quiet
       same_ack_ecn_row
         (x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
           (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
-        (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+        (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
         timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
         (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv
     exact retained
@@ -567,7 +567,7 @@ theorem take_general_go_same_ack_quiet
     · -- the cut: the record within the cut (`same_ack_cut_cong`) and `.cwndReduced`, the cut
       -- moving `reduced_until` (`same_ack_ecn_row`)
       obtain ⟨cutView, _, _, _, _, _, _⟩ :=
-        go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+        go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
           timerWf.early_runs recvRoom recvLe (by omega)
           hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
       simp only [ackView, Prod.mk.injEq] at cutView
@@ -584,7 +584,7 @@ theorem take_general_go_same_ack_quiet
           same_ack_ecn_row
             (x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c)
               (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
-            (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+            (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
             timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
             (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv
         have h1 := (hcutE hcut).2.1
@@ -616,7 +616,7 @@ theorem take_general_go_same_ack_quiet
           (fun _ he => nomatch he) ?_
         obtain ⟨⟨c0, h0, hcw, -⟩, -⟩ := hmatch0.cong_sync hft hestL
         obtain ⟨view, _, _, _, _, _, _⟩ :=
-          go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+          go_slice_ack_view_with_retransmit (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
             timerWf.early_runs recvRoom recvLe (by omega)
             hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
         simp only [ackView, Prod.mk.injEq] at view
@@ -641,7 +641,7 @@ theorem take_general_go_same_ack_quiet
     hnoadv hce_back hnet m hlocal hret samp hsamp hfits hfresh _ (quietReaction_quiet c c' c.now.val (decide (eceCut c sg))) (fun e he => quietReaction_time c c' c.now.val (decide (eceCut c sg)) e he) hstep hx hinc' hl' hb
     keepHold (open_fields (hsc := hsc) (by
       rw [hinc']
-      exact (TcpLayerGoPaced.paced_slice (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
+      exact (TcpLayerGoPaced.paced_slice (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_wf
     timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
         (x := x) (by rw [hx]; rfl) (by rw [hx]; rfl) (by rw [hx]; rfl) (by rw [hx]; rfl)
@@ -655,7 +655,7 @@ theorem take_general_go_same_ack_quiet
       omega)) contained
     (fun _ cleared act => by
       have hka := TcpLayerTopDataGeneralGoReact.same_ack_karn_active_quiet (bufLaw laws)
-        (runsLaw laws) env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe (by omega)
+        (runsLaw laws) env hmatch0 timerWf.recv_wf timerWf.early_runs recvRoom recvLe (by omega)
         hseg hrst hsyn hack hgo hrun (Or.inl hest)
         (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
         (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv (fun h _ h' => hquietc h ⟨h'.1, h'.2.1, h'.2.2.1⟩)

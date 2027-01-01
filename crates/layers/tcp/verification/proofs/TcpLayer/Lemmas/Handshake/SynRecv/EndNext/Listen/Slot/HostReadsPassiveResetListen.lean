@@ -558,13 +558,6 @@ theorem listenRow_cold {Bf Rn : Type} (row : conn.Conn Bf Rn) (rs : conn.ReopenS
     simp only [coldRx, listenRow, hrs, Bool.or_eq_true, Bool.false_eq_true, false_or, or_false] at hr ⊢
     tauto
 
-theorem ringWf_clear {B : Type}
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
-    (lw : PoolProofs.Lawful bR bM) (r : ring.Ring B) (h : RingWf lw r) :
-    RingWf lw { r with start := 0#usize, len := 0#usize } := by
-  obtain ⟨h1, _, _, _⟩ := h
-  refine ⟨h1, by simp, fun hc => by simpa using hc, fun _ => ⟨by simp, by simp⟩⟩
-
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `SlotWf` holds after the row's clock moves forward (`row.now := n'`), as
@@ -605,8 +598,9 @@ theorem listenRow_slotWf {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, hgen⟩ := hF hft
   refine { hwf with
-      recv_ring := ringWf_clear _ _ a1
-      send_ring := ringWf_clear _ _ a2
+      recv_ring := a1.cleared
+      send_ring := a2.cleared
+      stored := hwf.stored.kept rfl fun gone => absurd gone (LetGo.not_of_state hst)
       flight := FlightSlotWf.of_cleared _ _ _ _ _ _
       unconnected_empty := fun _ => ⟨rfl, rfl⟩
       deferred_first := fun put => nomatch put

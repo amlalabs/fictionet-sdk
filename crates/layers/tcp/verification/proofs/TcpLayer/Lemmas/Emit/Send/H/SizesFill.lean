@@ -239,7 +239,7 @@ theorem segSize_of_ctx
   -- The octets on the wire.
   have hlen := (encodes_length C.hencs).1
   have hL := TcpLayerTopEmitSendWireLen.emit_len_le _ _ _ _ (bufLaw laws) (runsLaw laws) row
-    s'.built hd.len out out' C.ready (C.hRows.slot_wf at_ row C.hslot).send_ring C.hspan C.hwr hpos
+    s'.built hd.len out out' C.ready C.ring C.hspan C.hwr hpos
     (textFits_of_ctx C hpos)
   obtain ⟨dm, hdm, htdm⟩ := textFits_of_ctx C hpos hpos
   have hdms := TcpLayerSegmentOut.data_mss_le _ _ _ _ row dm hdm
@@ -389,7 +389,7 @@ theorem bytes_le_path
       cfgPath deviceMtu (config.receive_bytes (slotRecordId at_ row)) key (rowIpVersion row) inc.proto := by
   show (tcpOcts out'.val).length ≤ _
   have hft := C.hft
-  have hwf := (C.hRows.slot_wf at_ row C.hslot).send_ring
+  have hwf := C.ring
   have hsynb := TcpLayerTopTimersRowEmitActive.synMask_testBit s'.built.plan.flags
   by_cases htw : row.state = .TimeWait
   · obtain ⟨h0, hsf⟩ := C.hff.tw_ack_only htw

@@ -58,14 +58,17 @@ theorem rows_shown {A G D : Type} {acquire : Bool} {driver : device.Device D}
       Library.ok_inj ((on_heap_row _ i).symm.trans read)
     obtain ⟨asked, among, places, rx, tx, early, sacked, flights, sizes, rxLong, txLong, -, sackedLong, long, made⟩ :=
       row_asked new.tcpRows.1 held
-    obtain ⟨_, ran, onRow⟩ := TcpEffect.closed_with_flight_on
-      (alloc.vec.Vec.Insts.CoreConvertAsRefSlice U8) (alloc.vec.Vec.Insts.CoreConvertAsMutSlice U8)
+    obtain ⟨_, ran, onRow⟩ := TcpEffect.closed_with_flight_on (bR := alloc.vec.Vec.Insts.CoreConvertAsRefSlice U8)
+      (alloc.vec.Vec.Insts.CoreConvertAsMutSlice U8)
       (alloc.vec.Vec.Insts.CoreConvertAsRefSlice fictionet_layer_tcp.assemble.Run)
-      (alloc.vec.Vec.Insts.CoreConvertAsMutSlice fictionet_layer_tcp.assemble.Run) rx tx early sacked flights
+      (alloc.vec.Vec.Insts.CoreConvertAsMutSlice fictionet_layer_tcp.assemble.Run) (rx := rx) (tx := tx) early sacked flights rfl
+      rfl
     cases Library.ok_inj (ran.symm.trans made)
     refine ⟨asked, among, places, sizes, ?_, ?_, ?_, flights, same.flights.trans (TcpEffect.closed_with_flight_flights made), ?_⟩
-    · rw [same.receive, onRow.receive, show rx.slice.val = _ from rxLong, List.length_replicate]
-    · rw [same.send, onRow.send, show tx.slice.val = _ from txLong, List.length_replicate]
+    · obtain ⟨_, -, receive⟩ := same.receive
+      rw [receive, onRow.receive, show rx.slice.val = _ from rxLong, List.length_replicate]
+    · obtain ⟨_, -, send⟩ := same.send
+      rw [send, onRow.send, show tx.slice.val = _ from txLong, List.length_replicate]
     · rw [same.scoreboard, onRow.sacked, show sacked.slice.val = _ from sackedLong, List.length_replicate]
     · rw [show flights.slice.val = _ from long, List.length_replicate]
 

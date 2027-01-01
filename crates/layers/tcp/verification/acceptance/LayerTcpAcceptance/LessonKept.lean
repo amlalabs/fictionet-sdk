@@ -107,10 +107,11 @@ theorem lesson_keeps (laws : TcpStorageLaws mem) {Rel : HostRel M Bf Rn Rw Ow}
       obtain ⟨⟨_, _⟩, called, run⟩ := Library.bind_ok_inv run <;>
       obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
     · exact kept.of_same (in_place_keeps_lesson called)
-    · rcases settleWith_cases laws called with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, ⟨_, rfl⟩, -⟩⟩
+    · rcases settleWith_cases laws called with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, ⟨_, rfl⟩, -⟩⟩ | ⟨-, -, -, ⟨_, rfl⟩, -⟩
       · exact kept
       · exact kept.of_same (settle_keeps_lesson mem settle)
       · exact kept.of_same (settle_keeps_lesson mem settle :)
+      · exact kept.of_same rfl
     · exact kept.of_same (pull_keeps_lesson mem called)
   pull rel kept run := kept.of_same (pull_keeps_lesson mem run)
   header {_ _ _ _ rq _} := nomatch rq

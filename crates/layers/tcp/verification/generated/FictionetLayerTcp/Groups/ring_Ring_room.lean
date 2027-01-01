@@ -27,8 +27,6 @@ def ring.Ring.room
   (self : ring.Ring B) :
   Result Std.Usize
   := do
-  let s ← coreconvertAsRefBSliceU8Inst.as_ref self.storage
-  let i := Slice.len s
-  i - self.len
+  self.size - self.len
 
 end fictionet_layer_tcp

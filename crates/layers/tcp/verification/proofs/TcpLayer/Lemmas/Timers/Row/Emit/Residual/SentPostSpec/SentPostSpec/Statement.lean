@@ -95,7 +95,7 @@ structure SentPost {B E : Type}
     c1.incarnation.recv.unacknowledged = 0#u8 ∧
     c.incarnation.recv.edge.val ≤ c1.incarnation.recv.edge.val ∧
     c1.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤
-      ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val) ∧
+      (c.recv_buffer.size.val - c.recv_buffer.len.val) ∧
     c1.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824 ∧
     c1.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 65535 * 2 ^ c.incarnation.agreed.receive_shift.val ∧
     c1.incarnation.recv.edge.val < seq.LIMIT.val - 1 ∧

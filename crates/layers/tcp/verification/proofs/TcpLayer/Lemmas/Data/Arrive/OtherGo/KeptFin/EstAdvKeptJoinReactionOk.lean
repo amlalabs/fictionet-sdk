@@ -158,7 +158,7 @@ abbrev KeptJoinText (laws : TcpStorageLaws mem) (c : conn.Conn Bf Rn) (arv : Arr
         held.1 ≤ c.recv.next.val + min
           (min (min (sg.text.val - (c.recv.next.val - textPosition.val))
             (c.recv.edge.val - c.recv.next.val))
-            (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+            (c.recv_buffer.size.val - c.recv_buffer.len.val))
           (c.recv_cold.early_fin.val - c.recv.next.val)
 
 theorem keptJoinText_of_slice {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
@@ -214,10 +214,10 @@ theorem kept_join_tail_keep
   have hedge := (hwf.connected hft).edge_lt_limit
   have hedge' : c.recv.edge.val < seq.LIMIT.val := Nat.lt_of_lt_of_le hedge (Nat.sub_le _ _)
   obtain ⟨sent, congested, closed⟩ :=
-    TcpLayerTopDataGeneralGoHost.go_kept_join_send_cong (bufLaw laws) (runsLaw laws) env hwf.recv_ring
+    TcpLayerTopDataGeneralGoHost.go_kept_join_send_cong (bufLaw laws) (runsLaw laws) env hwf.recv_wf
       hwf.early_runs hedge' hseg hrst hsyn hack hgo hrun hest
       (hRows.est_recv_fin at_ c hslot hest) hkept
-      (TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept
+      (TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg hfin hkept
         hseg hsyn env.next_lim lifted textLifted inOrder newText (by
         have hroomK := (hwf.connected hft).window_storage
         exact hroomK)
@@ -406,7 +406,7 @@ theorem kept_join_step
   have hsyn' : (Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hack' : (Flags.ofNat sg.flags.val).ack = true := by rw [← hfl]; exact hack
   have hfin0 :=
-    TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg _ _ (bufLaw laws) hfin hkept hseg hsyn
+    TcpLayerTopCloseArrivePeerFinKeptJoin.KeptFinOk.native_seg hfin hkept hseg hsyn
       env.next_lim lifted textLifted inOrder newText (by
         have hroomK := (hwf.connected hft).window_storage
         exact hroomK)
@@ -458,7 +458,7 @@ theorem kept_join_step
       h5recv ((h5st.eq_of_ne (by rw [hest]; intro e; cases e)).trans hest) stageRing stageRuns stageFin
       (TcpLayerTopDataGeneralGo.go_stage_mask (bufLaw laws) (runsLaw laws) env hgo hc3 (hc4a hA)
         (fun hs => hc4b (fun _ => hs)) (hc5a hA) hc5b)
-      hwf.recv_ring hwf.early_runs hedge' hrfin hkept lifted textLifted inOrder newText hfin0
+      hwf.recv_wf hwf.early_runs hedge' hrfin hkept lifted textLifted inOrder newText hfin0
       hbytes reaches hc6
   obtain ⟨-, -, hncl⟩ := htail hA
   obtain ⟨_u, -, hc'eq⟩ := hncl (by rw [closed]; intro h; cases h)
@@ -760,12 +760,12 @@ theorem kept_join_ring
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinText laws c arv sg)
     (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) :
-    tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
+    tcpShiftFor c'.recv_buffer.size.val =
         tcpShiftFor (config.places (slotRecordId at_ c)).receive_bytes.val ∧
       RingWf (bufLaw laws) c'.recv_buffer ∧
-      ((bufLaw laws).view c'.recv_buffer.storage).length = (config.places (slotRecordId at_ c)).receive_bytes.val ∧
+      c'.recv_buffer.size.val = (config.places (slotRecordId at_ c)).receive_bytes.val ∧
       c'.recv.edge.val - c'.recv.next.val ≤
-        ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val := by
+        c'.recv_buffer.size.val - c'.recv_buffer.len.val := by
   obtain ⟨-, -, -, -, hnext', -, hedge', -, -, -, -, -, _, _, beforeFin, -, -, hb, hring, -⟩ :=
     kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
   obtain ⟨hwf', hlen, -, hblen, -⟩ := hb

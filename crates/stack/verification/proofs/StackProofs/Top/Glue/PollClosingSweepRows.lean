@@ -154,14 +154,14 @@ private theorem swept_frame {s out : TS} {rows at_ : Usize} (walk : StackEffect.
   | owes _ _ _ _ _ ih | frees _ _ _ _ _ _ ih => rw [ih]
 
 /-- The walk settles rows, which leaves TCP's mark of reports. -/
-private theorem swept_reports (memory : TcpMemoryLaws tcp) {s out : TS} {rows at_ : Usize}
+private theorem swept_reports (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) (memory : TcpMemoryLaws tcp) {s out : TS} {rows at_ : Usize}
     (walk : StackEffect.Swept tcp rows at_ s out) : out.host.reports_owed = s.host.reports_owed := by
   induction walk with
   | over => rfl
   | stays _ _ _ _ ih => exact ih
   | owes _ _ _ settle _ ih | frees _ _ _ settle _ _ ih =>
-    obtain ⟨_, _, _, _, settle⟩ := settle.asked memory
-    exact ih.trans (TcpLayerTopJoin.settleWith_reports settle)
+    exact ih.trans (settle.keep (I := fun host => host.reports_owed = _) memory
+      (fun same _ run => (TcpLayerTopJoin.settleWith_reports laws run).trans same) rfl)
 
 /-- `settle_pending` keeps the count, the clock and the marks but its own. Where it takes its mark down no entry leaves,
 and with no socket named TCP has no deadline. -/
@@ -200,13 +200,13 @@ theorem tcp_settle_pending_frame (law : Machines.Storage.RowsLawful rowOps) {s o
   · exact fun _ => ⟨marks _ none_, fun zero => absurd zero some_⟩
 
 /-- `settle_pending` leaves TCP no report. -/
-theorem tcp_settle_pending_reports (law : Machines.Storage.RowsLawful rowOps) (memory : TcpMemoryLaws tcp)
+theorem tcp_settle_pending_reports (laws : TcpLayerTopInv.TcpStorageLaws tcp.fictionet_layer_tcpmemoryMemoryInst) (memory : TcpMemoryLaws tcp)
     {s out : TS} {told : Bool} (run : sockets.tcp.TcpSockets.settle_pending tcp s = ok (told, out)) :
     out.host.reports_owed = false := by
   obtain ⟨_, _, sweep, _, marked⟩ := StackEffect.tcpSockets_settle_pending_iff.mp run
   obtain ⟨_, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep
-  obtain ⟨_, _, _, _, quiet, _⟩ := tcp_pull_reports_rows law (RowsAgree.refl rowOps _) pull
-  rcases marked with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact (swept_reports memory walk).trans quiet
+  obtain ⟨_, _, _, _, quiet, _⟩ := tcp_pull_reports_rows laws.rows (RowsAgree.refl rowOps _) pull
+  rcases marked with ⟨_, rfl⟩ | ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact (swept_reports laws memory walk).trans quiet
 
 #print axioms tcp_pull_reports_rows
 

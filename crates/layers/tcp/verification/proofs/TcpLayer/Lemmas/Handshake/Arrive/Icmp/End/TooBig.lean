@@ -442,6 +442,7 @@ theorem path_cut_records {mem : memory.Memory M Bf Rn Rw Ow}
       at_ row row1 init incPath next := by
     refine
       { slot := selectedPath
+        places := by rw [rowShape]; rfl
         generation_eq := generation
         host_generation := by rw [TcpLayerStepClock.stepped_generation]; exact update.generation
         cs_nm := selected

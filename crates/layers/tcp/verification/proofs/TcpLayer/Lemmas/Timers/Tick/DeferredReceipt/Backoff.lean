@@ -39,7 +39,7 @@ open TcpLayerTopTimersTickCloseRel (closeEntries closeEntries_close proj_closeEn
   tick_close_rel_of_cs)
 open TcpLayerTopTimersTickCloseSlot (slotInv_closed)
 open TcpLayerTopTimersTickCloseRow (tick_premises bumped_le coldRx_close_row
-  ringWf_cleared runsInv_cleared)
+  runsInv_cleared)
 open TcpLayerTopTimersTickCloseR2Row (idle_kept_shape coldMaskSound_r2_cleared
   coldMaskSound_clearLimitedTransmit tick_tail_closed)
 open TcpLayerTopTimersCloseRfc (TimerCloseKind TimerCloseCond timerCloseEntries
@@ -695,7 +695,7 @@ theorem deferred_backoff_branch
         slot_wf := by
           have w := hS.slot_wf
           exact
-            w.frame_flight hwf.recv_buffer hwf.send_buffer hwf.early hwf.sacked hwf.recv hwf.send hwf.ack_delay_ms
+            w.frame_flight (letGo := fun ⟨gone, over⟩ => ⟨hwf.orphaned.trans gone, hwf.state ▸ over⟩) hwf.recv_buffer hwf.send_buffer hwf.early hwf.sacked hwf.recv hwf.send hwf.ack_delay_ms
               hwf.settings hwf.challenge hwf.keep_alive_ms hwf.user_timeout_ms hwf.idle
               (fun hc => absurd (hwf.state.symm.trans hc) hlive)
               (fun hl => absurd (hwf.state.symm.trans hl) (ne_listen_of_ft hft))
@@ -787,6 +787,7 @@ theorem deferred_backoff_branch
     have hstep : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s installed cs cs' l es s.clock.val
         at_ row row1 pre inc inc' :=
       { slot := hslot, at_row := hup.at_row, count := hup.count, other := hup.other,
+        places := by simp only [TcpLayerTopStart.placesOf, hwf.recv_buffer, hwf.send_buffer, hwf.early, hwf.sacked],
         generation_eq := hwf.generation,
         cs_nm := hcs,
         cs'_nm := by
@@ -877,6 +878,7 @@ theorem deferred_backoff_branch
           exact orphanDeadlineStep_backoff logEq rfl hwf.state hwf.orphaned
             hwf.timers_time_wait hwf.tw_at_far)
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
+      (hplaces := by simp only [TcpLayerTopStart.placesOf, hwf.recv_buffer, hwf.send_buffer, hwf.early, hwf.sacked])
       (timer := by rw [hentriesB]; exact TcpLayerTopTimersTickRtoRmiLog.backoff_timer hft)
       (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
       (callQuiet := fun e he => CallsEv.callQuiet_of_above_nil (hsilent e he).2.1)

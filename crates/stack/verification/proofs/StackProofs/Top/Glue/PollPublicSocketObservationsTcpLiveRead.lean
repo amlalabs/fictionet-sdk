@@ -21,7 +21,8 @@ private theorem runs_empty {refB : core.convert.AsRef B (Slice U8)} {mutB : core
     {law : PoolProofs.Lawful refB mutB} {buffer : ring.Ring B} {first second : Slice U8} (wf : RingWf law buffer)
     (runs : TcpUnreadRuns law buffer first second) :
     core.slice.Slice.is_empty first = ok (decide (buffer.len = 0#usize)) ∧ (buffer.len = 0#usize ↔ first.length = 0) := by
-  obtain ⟨_, held, start, zero⟩ := wf
+  obtain ⟨⟨_, held, start, zero⟩, stored⟩ := wf
+  rw [← stored] at held start zero
   have firstRun := runs.firstRun
   have none_ : buffer.len = 0#usize ↔ first.length = 0 := by
     constructor
@@ -100,7 +101,7 @@ theorem TcpLivePeekSlice.length {refB : core.convert.AsRef B (Slice U8)} {mutB :
   | copied count written unread counted bytes =>
     have positive : 0 < (law.view row.recv_buffer.storage).val.length := by
       by_contra none_
-      exact unread (UScalar.eq_of_val_eq (wf.2.2.2 (Nat.eq_zero_of_not_pos none_)).2)
+      exact unread (UScalar.eq_of_val_eq (wf.sized.2.2.2 (wf.stored.symm.trans (Nat.eq_zero_of_not_pos none_))).2)
     have size : (ringBytes law row.recv_buffer).length = row.recv_buffer.len.val := ringSlice_length _ _ _ positive
     change written.val.length = out.val.length
     have : out.val.length = out.length := rfl

@@ -259,6 +259,7 @@ theorem size_refusal_send_lowered_step
       other := fun j hj => by
         change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some w)) j = _
         rw [hread_back j]; simp [hj]
+      places := by rw [rowShape]; rfl
       generation_eq := by rw [rowShape]
       cs_nm := hcs_nm
       cs'_nm := by rw [hcs']; exact Function.update_self _ _ _

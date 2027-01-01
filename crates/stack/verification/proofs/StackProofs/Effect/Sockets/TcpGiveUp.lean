@@ -102,15 +102,16 @@ theorem tcpSockets_remove_iff :
       simp only [Option.getD_none, Option.getD_some, Bool.false_or, Bool.true_or] at left <;>
       simp only [abort, left, freed, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
 
-/-- The layer is told RELEASE under the name the entry opened. A row it does not take, and an entry that
-opened none, is removed. -/
+/-- The layer is told RELEASE under the name the entry opened, and the row gives back the memory it needs no more. A row
+it does not take, and an entry that opened none, is removed. -/
 theorem tcpSockets_release_iff :
     sockets.tcp.TcpSockets.release tcp s i = ok b ↔
       (sockets.tcp.TcpSockets.name_at tcp s i = ok none ∧ sockets.tcp.TcpSockets.remove tcp s i = ok b) ∨
       ∃ socketName answer host, sockets.tcp.TcpSockets.name_at tcp s i = ok (some socketName) ∧
         fictionet_layer_tcp.Tcp.host_call tcp.fictionet_layer_tcpmemoryMemoryInst s.host s.now (.Release socketName) =
           ok (answer, host) ∧
-        ((answer = .Taken ∧ sockets.tcp.TcpSockets.leave tcp { s with host, called := true } i = ok b) ∨
+        ((answer = .Taken ∧ ∃ left next, sockets.tcp.TcpSockets.leave tcp { s with host, called := true } i = ok left ∧
+            TcpGaveBack tcp left.host i next ∧ b = { left with host := next }) ∨
           (answer ≠ .Taken ∧ sockets.tcp.TcpSockets.remove tcp { s with host } i = ok b)) := by
   unfold sockets.tcp.TcpSockets.release
   constructor
@@ -127,10 +128,15 @@ theorem tcpSockets_release_iff :
       cases answer <;> simp only [Std.bind_ok, uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at call <;>
         obtain ⟨rfl, rfl⟩ := call <;>
         simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at run <;>
-        first | exact .inl ⟨rfl, run⟩ | exact .inr ⟨nofun, run⟩
-  · rintro (⟨name_, removed⟩ | ⟨socketName, answer, host, name_, release, ⟨rfl, left⟩ | ⟨other, removed⟩⟩)
+        first
+        | exact .inr ⟨nofun, run⟩
+        | (obtain ⟨left, leave, run⟩ := Library.bind_ok_inv run
+           obtain ⟨next, back, rfl⟩ := tcpSockets_give_memory_back_iff.mp run
+           exact .inl ⟨rfl, left, next, leave, back, rfl⟩)
+  · rintro (⟨name_, removed⟩ | ⟨socketName, answer, host, name_, release, ⟨rfl, _, _, left, back, rfl⟩ | ⟨other, removed⟩⟩)
     · simp only [name_, removed, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-    · simp only [name_, release, left, Std.bind_ok, uncurry_apply_pair, ↓reduceIte]
+    · simp only [name_, release, left, tcpSockets_give_memory_back_iff.mpr ⟨_, back, rfl⟩, Std.bind_ok,
+        uncurry_apply_pair, ↓reduceIte]
     · cases answer <;> first
         | exact absurd rfl other
         | simp only [name_, release, removed, Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]

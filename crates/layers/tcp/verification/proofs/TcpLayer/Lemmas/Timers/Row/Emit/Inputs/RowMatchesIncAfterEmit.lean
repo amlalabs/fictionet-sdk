@@ -449,7 +449,7 @@ theorem emit_syn_window {B E : Type}
     (hring : RingWf lw c.recv_buffer) (hempty : c.recv_buffer.len.val = 0)
     (hnext : c.incarnation.recv.next = seq.CYCLE)
     (hedge : c.incarnation.recv.edge = c.incarnation.recv.next) :
-    seg.header.window.toNat = min (lw.view c.recv_buffer.storage).length 65535 := by
+    seg.header.window.toNat = min c.recv_buffer.size.val 65535 := by
   obtain ⟨-, -, -, -, hwin, -⟩ :=
     write_ports_rst_and_data iR iM eR eM c b len out out' seg ready hspan hbuf hwr hencs
   have hw := window_field_syn iR iM eR eM lw c b.plan.flags b.window hsyn hring hempty hnext hedge

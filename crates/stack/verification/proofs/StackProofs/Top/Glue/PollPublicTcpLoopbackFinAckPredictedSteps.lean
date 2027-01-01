@@ -47,7 +47,7 @@ private theorem predicted_fin_advance_with_row_frame
       TcpLayerArrive.AdvanceUnaFlightPost bRef bMut eRef eMut { input with recovery_exit := none } z ack ∧
       z.reports = row.reports ∧ z.reset = row.reset ∧ z.generation = row.generation ∧
       RingWf (bufLaw vecTcpStorageLaws) z.send_buffer ∧
-      z.send_buffer.storage.val.length = row.send_buffer.storage.val.length ∧ z.recv_buffer = row.recv_buffer ∧ z.orphaned = row.orphaned := by
+      (LoopbackRing row.send_buffer → LoopbackRing z.send_buffer) ∧ z.recv_buffer = row.recv_buffer ∧ z.orphaned = row.orphaned := by
   let raw := loopbackPredictedFinAckInput row seg offered
   let input : LoopbackTcpRow := { raw with recovery_exit := none }
   let ack := row.incarnation.send.max
@@ -94,7 +94,7 @@ private theorem predicted_fin_advance_with_row_frame
     exact run
   exact ⟨z, call, state, una, sendNext, max, sendWindow, wl2.2.1, wl2.2.2, wl1, wl2.1, fin, recv, agreed, emptyAfter,
     hasWindow, window, idle, clock, flight, reports, reset, generation, ring,
-    (loopback_ring_view_length _).symm.trans (capacity.trans (loopback_ring_view_length _)), received, owner.1⟩
+    fun full => full.of_size ring capacity, received, owner.1⟩
 
 /-- Exact row data retained by the native final ACK before draining. -/
 structure LoopbackLastAckRowReadback (before after : LoopbackTcpRow) : Prop where
@@ -109,7 +109,7 @@ structure LoopbackLastAckRowReadback (before after : LoopbackTcpRow) : Prop wher
   ownership : after.orphaned = before.orphaned
   sendEmpty : after.send_buffer.len = 0#usize
   sendRing : RingWf (bufLaw vecTcpStorageLaws) after.send_buffer
-  sendCapacity : after.send_buffer.storage.val.length = before.send_buffer.storage.val.length
+  sendCapacity : LoopbackRing before.send_buffer → LoopbackRing after.send_buffer
 
 private theorem predicted_fin_window
     (row z : LoopbackTcpRow) (seg : arrive.Seg) (offered : U64)

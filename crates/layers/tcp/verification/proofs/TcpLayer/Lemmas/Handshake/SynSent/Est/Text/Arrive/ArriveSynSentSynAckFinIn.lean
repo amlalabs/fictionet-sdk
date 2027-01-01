@@ -155,7 +155,7 @@ theorem arrive_synSent_synAck_finIn
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckFinInGuard mem ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row
-        decoded bytes (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))
+        decoded bytes (min row.recv_buffer.size.val 65535))
     (facts : (SynSentFactsOk cookieKey deviceMtu)) (react : (SynAckReactOk cookieKey deviceMtu)) (synw : (SynWindowOk cookieKey deviceMtu))
     (procRow : (SynAckTextProcRowOk cookieKey deviceMtu)) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
@@ -343,7 +343,7 @@ theorem arrive_synSent_synAck_finIn
     · show ack.val ≤ row.send.max.val
       omega
   -- The native run.
-  have hwf := (rows.slot_wf at_ row slot).recv_ring
+  have hwf := (rows.slot_wf at_ row slot).recv_wf (LetGo.not_of_state state)
   obtain ⟨fx, sackCong⟩ := facts baseRel reads rows records slot state sent list matched
   have rowR : TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) row inc :=
     (records.records at_ row slot).last inc (by rw [list]; simp)
@@ -400,7 +400,7 @@ theorem arrive_synSent_synAck_finIn
     TcpLayerTopHandshakeSynSentEstFields.synSentSnd_of_match matchedC state sent maxBound una
   -- The native row and its match.
   have hshiftC : row.agreed.receive_shift.val =
-      tcpShiftFor ((bufLaw laws).view c.recv_buffer.storage).length :=
+      tcpShiftFor c.recv_buffer.size.val :=
     shiftWanted.trans (rows.rx_shift_eq at_ row slot).symm
   -- The processed `<SYN,ACK>`.
   have hackmod : ack.val % 4294967296 = sg.ack.val := by

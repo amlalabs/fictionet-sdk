@@ -1,3 +1,4 @@
+import TcpLayer.Effect.Tcp.SettleRefused
 import TcpLayer.Top.Calls.NameOver
 
 /-! # A row with nothing left
@@ -56,9 +57,24 @@ theorem row_over (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
 theorem settle_left (laws : TcpStorageLaws mem) (run : settleWith mem memoryOf s at_ sizes = ok (false, after))
     (sized : SettleSized mem memoryOf sizes) (fits : LengthsFit sizes) (slot : SlotSome mem s at_ row) :
     after = s ∧ (row.reports.pending = false → ¬ RowOver row) := by
-  rcases settle_rows laws (slot.imp fun _ => And.left) run with ⟨-, rfl, left⟩ | ⟨done, -⟩
+  rcases settle_rows laws (slot.imp fun _ => And.left) run with ⟨-, rfl, left⟩ | ⟨done, -⟩ | ⟨done, -⟩
   · exact ⟨rfl, fun told over => left sized fits ⟨row, slot.choose_spec.2.2, over.1, told, .inl over.2⟩⟩
-  · cases done
+  all_goals cases done
+
+/-- A settlement leaves such a row, with no report to pull, one. -/
+theorem settle_over (laws : TcpStorageLaws mem) {did : Bool} (run : settleWith mem memoryOf s at_ sizes = ok (did, after))
+    (slot : SlotSome mem s at_ row) (over : RowOver row) (told : row.reports.pending = false) :
+    ∃ row, SlotSome mem after at_ row ∧ RowOver row ∧ row.reports.pending = false := by
+  rcases settle_rows laws (slot.imp fun _ => And.left) run with
+    ⟨-, rfl, -⟩ | ⟨-, cleared, -⟩ | ⟨-, -, ⟨_, read, rests⟩, -⟩
+  · exact ⟨row, slot, over, told⟩
+  · obtain ⟨row, slot⟩ := cleared.seat row slot
+    exact ⟨row, slot, ⟨cleared.closed row slot, cleared.unowed row slot⟩, cleared.told row slot⟩
+  · cases Library.ok_inj (slot.choose_spec.2.2.symm.trans read)
+    simp [TcpEffect.Rests, over.1] at rests
+
+/-- A settlement without memory that is refused leaves the host as it was. -/
+theorem settle_same (run : Tcp.settle mem s at_ = ok (false, after)) : after = s := TcpEffect.Tcp.settle_refused run
 
 #print axioms row_over
 #print axioms settle_left

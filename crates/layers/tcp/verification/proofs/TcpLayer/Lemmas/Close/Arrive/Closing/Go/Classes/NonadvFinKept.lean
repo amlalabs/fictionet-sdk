@@ -246,7 +246,7 @@ def Out (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
       burstEs c.now.val optRtt none optCong emit) rr ∧
   AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
     (xOf (runsLaw laws) c bts arv sg ack tv) m optRtt none optCong emit (inc.own.any Ev.isRebuilt) ∧
-  ProcRowOk mem laws config key cookieKey deviceMtu s'
+  ProcRowOk mem laws config (TcpLayerTopStart.placesOf laws c) key cookieKey deviceMtu s'
     (logOf l (slotRecordId at_ c) inc (xOf (runsLaw laws) c bts arv sg ack tv) m optRtt optCong emit rr) at_ c'
     (incOf inc (xOf (runsLaw laws) c bts arv sg ack tv) m optRtt optCong emit rr) ∧
   TcpLayerTopRowRecovery.RtoEst c' (incOf inc (xOf (runsLaw laws) c bts arv sg ack tv) m optRtt optCong emit rr) ∧

@@ -82,10 +82,10 @@ theorem user_consume_spec {B E : Type}
         0 < min count.val c.recv_buffer.len.val ∧
         c.incarnation.recv.edge.val - c.incarnation.recv.next.val <
           wndScaled
-            (wndOf ((lw.view c.recv_buffer.storage).length - c'.recv_buffer.len.val)
+            (wndOf (c.recv_buffer.size.val - c'.recv_buffer.len.val)
               (c.incarnation.recv.edge.val - c.incarnation.recv.next.val) c.incarnation.recv.next.val
               c.incarnation.agreed.receive_shift.val
-              (min (((lw.view c.recv_buffer.storage).length + 1) / 2) c.incarnation.agreed.send_mss.val))
+              (min ((c.recv_buffer.size.val + 1) / 2) c.incarnation.agreed.send_mss.val))
             c.incarnation.agreed.receive_shift.val) ∧
       (c.state = .SynReceived → c'.ack_owed = c.ack_owed) := by
   simp only [TcpEffect.consume_eq, TcpEffect.consumeTrim, TcpEffect.consumeRemember, TcpEffect.consumeWindowUpdate]
@@ -115,9 +115,10 @@ theorem user_consume_spec {B E : Type}
       obtain ⟨r, hr, hst, -, hlen0, hwf', hrb⟩ := ring_clear_spec lw c.recv_buffer hwf
       refine ⟨r, hr, hwf', hst, by rw [hlen0]; have h0 : (0#usize).val = 0 := rfl; omega, ?_⟩
       rw [hrb]
-      by_cases hcap0 : (lw.view c.recv_buffer.storage).length = 0
-      · simp [ringBytes, ringSlice, show (lw.view c.recv_buffer.storage).val.length = 0 from hcap0]
-      · have hpos : 0 < (lw.view c.recv_buffer.storage).val.length := Nat.pos_of_ne_zero hcap0
+      by_cases hcap0 : c.recv_buffer.size.val = 0
+      · simp [ringBytes, ringSlice, show (lw.view c.recv_buffer.storage).val.length = 0 from hwf.stored.trans hcap0]
+      · have hpos : 0 < (lw.view c.recv_buffer.storage).val.length :=
+          Nat.pos_of_ne_zero (hwf.stored.trans_ne hcap0)
         rw [List.drop_eq_nil_of_le (by rw [ringBytes, ringSlice_length _ _ _ hpos]; omega)]
     · simp only [hclr, Bool.false_eq_true, ↓reduceIte]
       obtain ⟨r, hr, hst, hwf', hlen', -, hrb⟩ := ring_consume_spec lw c.recv_buffer count hwf
@@ -135,7 +136,7 @@ theorem user_consume_spec {B E : Type}
     by_cases hcold : ((c.incarnation.cold_mask &&& conn.COLD_RX) != 0#u8) = true
     · simp only [hcold, ↓reduceIte]
       obtain ⟨c1, hc1, hc1eq, hdef, -, -, -, -, -, hlim, hiw, -⟩ := user_consume_cold_spec bR bM eR eM c0
-        (by show r.len.val ≤ Usize.max / 2; have := hwf_r.1; have := hwf_r.2.1; omega)
+        (by show r.len.val ≤ Usize.max / 2; have := hwf_r.sized.1; have := hwf_r.sized.2.1; omega)
       exact ⟨c1, hc1, hc1eq, hdef, hlim, hiw⟩
     · simp only [hcold, Bool.false_eq_true, ↓reduceIte]
       exact ⟨c0, rfl, rfl, rfl, rfl, rfl⟩
@@ -148,8 +149,8 @@ theorem user_consume_spec {B E : Type}
   have hc1_ack : c1.incarnation.ack_owed = c.incarnation.ack_owed := by rw [hc1eq]
   obtain ⟨off, hoff, hoffv⟩ := receive_window_spec bR bM eR eM c1
   rw [hoff, bind_ok]
-  have hcap_eq : ring.Ring.capacity bR bM c1.recv_buffer = ok (Slice.len (lw.view c1.recv_buffer.storage)) :=
-    TcpEffect.capacity_lawful lw _
+  have hcap_eq : ring.Ring.capacity bR bM c1.recv_buffer = ok c1.recv_buffer.size :=
+    TcpEffect.capacity_eq
   rw [hcap_eq, bind_ok]
   have hstep {α β : Type} {m : Result α} {a : α} {f : α → Result β} (hm : m = ok a) :
       Std.bind m f = f a := by rw [hm, bind_ok]
@@ -189,14 +190,14 @@ theorem user_consume_spec {B E : Type}
       have h2 : (2#u64).val = 2 := by decide
       rw [h64, h2]; omega))
   rw [hi2, bind_ok]
-  set cap64 := UScalar.cast .U64 (Slice.len (lw.view c1.recv_buffer.storage))
+  set cap64 := UScalar.cast .U64 c1.recv_buffer.size
   by_cases hle : i2 <= cap64
   · simp only [hle, ↓reduceIte]
     have hc1_sh : c1.incarnation.agreed.receive_shift = c.incarnation.agreed.receive_shift := by rw [hc1eq]
     have hc1_mss : c1.incarnation.agreed.send_mss = c.incarnation.agreed.send_mss := by rw [hc1eq]
     have hsh64 : c1.incarnation.agreed.receive_shift.val < 64 := by rw [hc1_sh]; omega
-    obtain ⟨next, hnext, hnextv⟩ := window_offered_val eR eM lw c1
-      (by rw [hc1_buffer]; exact hwf_r) (by rw [hc1_recv]; exact hw) (by rw [hc1_sh]; exact hsh)
+    obtain ⟨next, hnext, hnextv⟩ := window_offered_val eR eM c1
+      (by rw [hc1_buffer]; exact hwf_r.sized) (by rw [hc1_recv]; exact hw) (by rw [hc1_sh]; exact hsh)
       (by rw [hc1_recv]; exact hlimit receives)
     obtain ⟨i3, hi3, hi3v, -⟩ := ok_of_spec
       (U64.ShiftRight_spec next c1.incarnation.agreed.receive_shift hsh64)
@@ -231,7 +232,7 @@ theorem user_consume_spec {B E : Type}
           rw [hc1_buffer]
           have hsc_eq : sc.val = wndScaled next.val c.incarnation.agreed.receive_shift.val := hsc_val
           rw [hsc_eq, hnextv] at hsc_gt
-          simpa only [hc1_buffer, hc1_recv, hc1_sh, hc1_mss, c0, hst_r] using hsc_gt⟩,
+          simpa only [hc1_buffer, hc1_recv, hc1_sh, hc1_mss, c0, hwf_r.size_kept hwf hst_r] using hsc_gt⟩,
         fun hs => by rw [show c.incarnation.state = .SynReceived from hs] at receives; simp at receives⟩
     · simp only [hgt, ↓reduceIte]
       refine ⟨c1, rfl, by rw [hc1eq], by rw [hc1_buffer]; exact hwf_r, by rw [hc1_buffer]; exact hst_r,
@@ -253,7 +254,7 @@ theorem tcp_host_receive_spec
     (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (hwf : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
-      RingWf (bufLaw laws) row.recv_buffer ∧
+      (TcpEffect.ownsName row nm.generation → RingWf (bufLaw laws) row.recv_buffer) ∧
       row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824 ∧
       (row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 →
         row.incarnation.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2)) :
@@ -369,7 +370,7 @@ theorem tcp_host_receive_spec
         obtain ⟨row1, hcons, shape, -, -, -, -, -, -, -, -, -, -, -⟩ := user_consume_spec
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
-          (bufLaw laws) { row with now := now' } n hwf_rx hwin_rx
+          (bufLaw laws) { row with now := now' } n (hwf_rx hgen_eq) hwin_rx
           (fun state => (hsh_rx state).1) (fun state => (hsh_rx state).2)
         simp only [hn_eq, hcons, bind_ok, uncurry_apply_pair]
         obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row1
@@ -394,7 +395,7 @@ theorem tcp_host_send_spec
     (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize) (urgent : Bool)
     (hwf : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
-      RingWf (bufLaw laws) row.send_buffer) :
+      TcpEffect.ownsName row nm.generation → RingWf (bufLaw laws) row.send_buffer) :
     ∃ ans s', Tcp.host_send mem s now nm count urgent = ok (ans, s') ∧
       (RowsPlanningFlightWf laws s → RowsPlanningFlightWf laws s') ∧
       s'.clock = s.clock ∧ s'.generation = s.generation ∧
@@ -464,7 +465,7 @@ theorem tcp_host_send_spec
       obtain ⟨res, row', hsd, -, -, -, -, -, -⟩ := user_send_written_spec
         mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
-        (bufLaw laws) { row with now := now' } count urgent (hwf row hrow)
+        (bufLaw laws) { row with now := now' } count urgent (hwf row hrow hgen_eq)
       simp only [hsd, bind_ok, uncurry_apply_pair]
       obtain ⟨hcnt, hread⟩ := laws.rows.2.1 s.rows nm.row row back hmut row'
       have keepsFlight (keep : RowsPlanningFlightWf laws s) :
@@ -474,7 +475,7 @@ theorem tcp_host_send_spec
         have clocked : PlanningFlightWf (runsLaw laws) { row with now := now' } :=
           (keep nm.row row present).kept rfl rfl rfl
         exact user_send_written_preserves_planning_flight
-          (before := { row with now := now' }) (hwf row hrow) clocked hsd
+          (before := { row with now := now' }) (hwf row hrow hgen_eq) clocked hsd
       cases res with
       | Ok u =>
         cases u
@@ -508,7 +509,7 @@ theorem tcp_host_call_send_preserves_planning_flight
     {s after : Tcp M Bf Rn Rw Ow} {answer : fictionet_interface_streams.tcp.TcpHostAnswer}
     {now : U64} {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize} {urgent : Bool}
     (buffer : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
-      RingWf (bufLaw laws) row.send_buffer)
+      TcpEffect.ownsName row nm.generation → RingWf (bufLaw laws) row.send_buffer)
     (flight : RowsPlanningFlightWf laws s)
     (native : Tcp.host_call mem s now (.SendWritten nm count urgent) = ok (answer, after)) :
     RowsPlanningFlightWf laws after := by
@@ -529,7 +530,7 @@ theorem tcp_host_call_receive_preserves_planning_flight
     {s after : Tcp M Bf Rn Rw Ow} {answer : fictionet_interface_streams.tcp.TcpHostAnswer}
     {now : U64} {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize}
     (ready : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row) →
-      RingWf (bufLaw laws) row.recv_buffer ∧
+      (TcpEffect.ownsName row nm.generation → RingWf (bufLaw laws) row.recv_buffer) ∧
       row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824 ∧
       (row.incarnation.state = .Established ∨ row.incarnation.state = .FinWait1 ∨ row.incarnation.state = .FinWait2 →
         row.incarnation.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2))
@@ -559,10 +560,10 @@ theorem user_consume_urgent_and_cold {B E : Type}
     (h : user.Conn.consume bR bM eR eM c count = ok c')
     (hcm : ColdMaskSound c) :
     ColdMaskSound c' ∧
-    (0 < c.early.len.val → 0 < (lw.view c.recv_buffer.storage).length →
+    (0 < c.early.len.val → 0 < c.recv_buffer.size.val →
       c'.recv_buffer.start.val =
         (c.recv_buffer.start.val + min count.val c.recv_buffer.len.val) %
-          (lw.view c.recv_buffer.storage).length) ∧
+          c.recv_buffer.size.val) ∧
     (c.incarnation.recv_cold.urgent_signaled = false → c'.incarnation.recv_cold.urgent_signaled = false) ∧
     (c.incarnation.recv_cold.urgent_signaled = true →
       c'.incarnation.recv_cold.consumed.val =
@@ -577,10 +578,10 @@ theorem user_consume_urgent_and_cold {B E : Type}
   obtain ⟨_, -, h⟩ := bind_ok_inv h
   obtain ⟨r, hr, h⟩ := bind_ok_inv h
   have hr_props : RingWf lw r ∧
-      (0 < c.early.len.val → 0 < (lw.view c.recv_buffer.storage).length →
+      (0 < c.early.len.val → 0 < c.recv_buffer.size.val →
         r.start.val =
           (c.recv_buffer.start.val + min count.val c.recv_buffer.len.val) %
-            (lw.view c.recv_buffer.storage).length) := by
+            c.recv_buffer.size.val) := by
     by_cases hclr : ((count >= c.recv_buffer.len) && (c.early.len = 0#usize)) = true
     · simp only [hclr, ↓reduceIte] at hr
       obtain ⟨r0, hr0, -, -, -, hwf0, -⟩ := ring_clear_spec lw c.recv_buffer hwf
@@ -614,7 +615,7 @@ theorem user_consume_urgent_and_cold {B E : Type}
     by_cases hcold : ((c.incarnation.cold_mask &&& conn.COLD_RX) != 0#u8) = true
     · simp only [hcold, ↓reduceIte] at hc1
       obtain ⟨c1', hc1', hc1'eq, -, hcons, hlast, htsra, hurg, marker, -, -, hinv⟩ := user_consume_cold_spec bR bM eR eM c0
-        (by show r.len.val ≤ Usize.max / 2; have := hwf_r.1; have := hwf_r.2.1; omega)
+        (by show r.len.val ≤ Usize.max / 2; have := hwf_r.sized.1; have := hwf_r.sized.2.1; omega)
       rw [hc1'] at hc1; obtain rfl := ok_inj hc1
       refine ⟨hc1'eq, user_consume_cold_sound bR bM eR eM c0 c1' hc1' hcm0,
         fun huf => by rw [hurg, huf]; split <;> rfl,

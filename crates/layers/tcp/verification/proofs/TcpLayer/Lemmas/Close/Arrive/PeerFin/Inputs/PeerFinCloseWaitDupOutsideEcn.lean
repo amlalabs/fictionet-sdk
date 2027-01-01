@@ -800,7 +800,7 @@ def PeerFinKeptJoinCase {mem : memory.Memory M Bf Rn Rw Ow}
   TcpLayerArrive.KeptFin c ∧
     c.recv_cold.early_fin.val < TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val ∧
     rxVerd c arv.segment = .accept ∧
-    ¬ TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg ∧
+    ¬ TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg ∧
     (c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
 
 #print axioms peerFin_go_acks_new

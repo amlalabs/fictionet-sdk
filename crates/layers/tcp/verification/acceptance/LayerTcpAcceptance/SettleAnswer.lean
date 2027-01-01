@@ -1,3 +1,4 @@
+import LayerTcpAcceptance.PlaceWaits
 import LayerTcpAcceptance.SettledGone
 import TcpLayer.Lemmas.Handshake.Icmp.NoMatch
 import TcpLayer.Top.Calls.Settle
@@ -153,7 +154,8 @@ theorem lengthsFit_iff {sizes : Option RowPlaces} : LengthsFit sizes ↔ Buffers
   | some sizes => exact lengthsFit_some
 
 /-- What a settlement answers in a state of the release theorem's relation, under every reading of
-its log: `true` exactly when no `Unsettled` cause holds and the buffers are not too long, and `false` changes nothing. -/
+its log: `true` exactly when no `Unsettled` cause holds, or memory came for a place that waits, and the buffers are not
+too long, and `false` changes nothing. -/
 theorem settle_answers_of_rel (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {at_ : Usize} {did : Bool}
     {memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)} {sizes : Option RowPlaces} (sized : SettleSized mem memoryOf sizes)
     (run : settleWith mem memoryOf s at_ sizes = ok (did, s')) :
@@ -162,9 +164,11 @@ theorem settle_answers_of_rel (rel : TcpRel mem laws config key cookieKey device
         mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok ring →
         ∀ cs, HostReads (tcpNamedConfigOf (config.after l).receive_bytes deviceMtu) key 0 tcpEndpointConfig
             (toHostLog (project l)) cs (tcpCookieTags cookieKey) →
-          (did = true ↔ ¬ Unsettled cs row.isSome ring.val.length l at_.val ∧ BuffersFit sizes) := by
+          (did = true ↔ (¬ Unsettled cs row.isSome ring.val.length l at_.val ∨ sizes.isSome ∧ PlaceWaits cs l at_.val) ∧
+            BuffersFit sizes) := by
   obtain ⟨answer, same⟩ := settle_answer rel sized run
-  refine ⟨same, fun row ring read taken cs reads => answer.trans (and_congr ?_ lengthsFit_iff)⟩
+  refine ⟨same, fun row ring read taken cs reads => answer.trans
+    (and_congr (or_congr ?_ (and_congr_right fun _ => placeWaits_iff rel reads)) lengthsFit_iff)⟩
   obtain ⟨-, _, base, -⟩ := rel
   cases row with
   | none => exact ⟨fun ⟨_, found, _⟩ => (by cases Library.ok_inj (read.symm.trans found)), fun settled => (settled (.noRow rfl)).elim⟩

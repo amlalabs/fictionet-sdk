@@ -108,7 +108,7 @@ theorem host_open_passive_named (mem : memory.Memory M Bf Rn Rw Ow)
   obtain ⟨r, c2, run, initialized, -, -⟩ :=
     TcpLayerTopHandshakeConnSpecs.open_passive_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c1 port b g
+      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpLayerTopInv.bufLaw laws) c1 port b g
   rw [(initialized c1Closed).result] at run
   refine ⟨g, _, (TcpLayerHostOpenPassive.host_open_passive_effect mem s atIdx port tbound _ _).mpr
     (.opened memory slot noRefusal reusable flush next slot1 readBound run), by rw [gVal, sameGen]⟩

@@ -68,7 +68,7 @@ structure LoopbackClientSynSentAfterTxFields (row : LoopbackTcpRow)
   activeTsMode : row.incarnation.send_cold.active_ts_offer = .Current
   pathMss : row.incarnation.send_cold.path_mss = seq.FAR
   urgentActive : row.incarnation.send_cold.urgent_active = false
-  recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
+  recvBufRing : LoopbackRing row.recv_buffer
   recvBufLen : row.recv_buffer.len = 0#usize
   recvUrgent : row.incarnation.recv_cold.urgent_signaled = false
   recvBufOrigin : row.recv_buffer.start = 0#usize
@@ -77,7 +77,7 @@ structure LoopbackClientSynSentAfterTxFields (row : LoopbackTcpRow)
   sackedLen : row.sacked.len = 0#usize
   sendBufLen : row.send_buffer.len = 0#usize
   sendBufOrigin : row.send_buffer.start = 0#usize
-  sendBufStorage : row.send_buffer.storage = loopbackTcpBuf
+  sendBufRing : LoopbackRing row.send_buffer
   earlyLen : row.early.len = 0#usize
   congRecovery : row.incarnation.congestion.recovery = .None
   retryEnd : row.flight.retry_end = 0#u64
@@ -126,7 +126,7 @@ theorem loopback_native_syn_tx_row_after_fields_and_mask
           (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) = ok pc ∧
         source.incarnation.tx_base_sum.val = pc.val + clientPort.val + serverPort.val) ∧
       source.incarnation.tx_max_len = 65515#usize ∧
-      source.send_buffer.start = 0#usize ∧ source.send_buffer.storage = loopbackTcpBuf ∧
+      source.send_buffer.start = 0#usize ∧ LoopbackRing source.send_buffer ∧
       source.recv_buffer.start = 0#usize ∧
       (∀ iss una maxBound textBound,
         FlightWf (runsLaw vecTcpStorageLaws) source.flight iss una maxBound textBound) ∧
@@ -168,9 +168,8 @@ theorem loopback_native_syn_tx_row_after_fields_and_mask
             exact closedSendStorage
           · obtain rfl := Result.ok_injective hSeat
             exact closedSendStorage
-        have clearSend : ring.Ring.clear bRef bMut seated.send_buffer =
-            ok { seated.send_buffer with start := 0#usize, len := 0#usize } := rfl
-        have clearedSend := Result.ok_injective (hClrTx.symm.trans clearSend)
+        have clearedSend := Result.ok_injective (hClrTx.symm.trans
+          (TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _)))
         have hSeatedSet : seated.settings = conn.Settings.DEFAULT := by
           unfold user.Conn.seat_iss at hSeat
           obtain ⟨_, _, hSeat⟩ := Library.bind_ok_inv (by simpa [lift] using hSeat)
@@ -254,17 +253,16 @@ theorem loopback_native_syn_tx_row_after_fields_and_mask
           rw [hStartEq, hIdleEq, hSettleEq]
           change sendBuffer.start = _
           rw [clearedSend]
-        · change started.send_buffer.storage = _
+        · change LoopbackRing started.send_buffer
           rw [hStartEq, hIdleEq, hSettleEq]
-          change sendBuffer.storage = _
+          change LoopbackRing sendBuffer
           rw [clearedSend]
-          exact seatedSendStorage
+          exact .of_reset seatedSendStorage
         · change started.recv_buffer.start = _
           rw [hStartEq, hIdleEq, hSettleEq]
           change recvBuffer.start = _
-          have clearRecv : ring.Ring.clear bRef bMut seated.recv_buffer =
-              ok { seated.recv_buffer with start := 0#usize, len := 0#usize } := rfl
-          rw [Result.ok_injective (hClrRx.symm.trans clearRecv)]
+          rw [Result.ok_injective (hClrRx.symm.trans
+            (TcpEffect.ring_reset_eq _ _ ((bufLaw vecTcpStorageLaws).as_ref _)))]
         · intro iss una maxBound textBound
           change FlightWf _ started.flight _ _ _ _
           rw [hStartEq, hIdleEq, hSettleEq]
@@ -311,7 +309,7 @@ theorem loopback_native_syn_tx_row_after_fields_and_mask
             · obtain rfl := Result.ok_injective hSeat; rfl
           rw [seatedMask]
   obtain ⟨hOpenSet, hOpenRttCfg, hOpenRttBnd, hOpenSendCold, hOpenAgreedEcn, hOpenEarly0,
-    hOpenCongRec, hOpenTxBase, hOpenTxMax, sendOrigin, sendStorage, recvOrigin, emptyFlight, sackedLen, recvUrgent, limitedMask⟩ := hOpenFields
+    hOpenCongRec, hOpenTxBase, hOpenTxMax, sendOrigin, sendBufRing, recvOrigin, emptyFlight, sackedLen, recvUrgent, limitedMask⟩ := hOpenFields
   have hOpenPathMss : source.incarnation.send_cold.path_mss = seq.FAR := by
     rw [hOpenSendCold]; unfold conn.SendCold.EMPTY; rfl
   obtain ⟨iss32', iss64', rowSeated', hSeat, _, _, _, -, -, hSeatedEq'⟩ :=
@@ -493,7 +491,7 @@ theorem loopback_native_syn_tx_row_after_fields_and_mask
     activeTsMode := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.incarnation.send_cold.active_ts_offer = _; rw [hSeatedSC]; exact hS.activeTsMode)
     pathMss := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.incarnation.send_cold.path_mss = _; rw [hSeatedSC]; exact hOpenPathMss)
     urgentActive := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.incarnation.send_cold.urgent_active = _; rw [hSeatedSC]; exact hS.urgentActive)
-    recvBufStorage := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.recv_buffer.storage = _; rw [hSeatedEq']; exact hS.recvBufStorage)
+    recvBufRing := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change LoopbackRing rowSeated'.recv_buffer; rw [hSeatedEq']; exact hS.recvBufRing)
     recvBufLen := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.recv_buffer.len = _; rw [hSeatedEq']; exact hS.recvBufLen)
     recvUrgent := by
       rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow
@@ -512,9 +510,9 @@ theorem loopback_native_syn_tx_row_after_fields_and_mask
     sendBufOrigin := by
       rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow
       split <;> (change rowSeated'.send_buffer.start = _; rw [hSeatedEq']; exact sendOrigin)
-    sendBufStorage := by
+    sendBufRing := by
       rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow
-      split <;> (change rowSeated'.send_buffer.storage = _; rw [hSeatedEq']; exact sendStorage)
+      split <;> (change LoopbackRing rowSeated'.send_buffer; rw [hSeatedEq']; exact sendBufRing)
     earlyLen := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.early.len = _; rw [hSeatedEq']; exact hOpenEarly0)
     congRecovery := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.incarnation.congestion.recovery = _; rw [hSeatedEq']; exact hOpenCongRec)
     retryEnd := by rw [hRowAfterEq]; unfold rowAfter' TcpEffect.sentFinalRow; split <;> (change rowSeated'.flight.retry_end = _; rw [hSeatedEq']; exact hS.flightRetryEnd)
@@ -624,21 +622,13 @@ theorem loopback_three_syn_tx_row_after_fields
 /-- When the 8192-byte receive ring is empty and `RCV.NXT = RCV.EDGE` well below
 `seq.LIMIT`, `conn.Conn.window_offered` returns `8192#u64`. -/
 theorem loopback_window_offered_8192_at_eq (row : LoopbackTcpRow)
-    (hBuf : row.recv_buffer.storage = loopbackTcpBuf)
+    (hBuf : LoopbackRing row.recv_buffer)
     (hLen : row.recv_buffer.len = 0#usize)
     (hNext : row.incarnation.recv.next = row.incarnation.recv.edge)
     (hEdgeLim : row.incarnation.recv.edge.val ≤ seq.CYCLE.val + 2 ^ 32 + 1) :
     conn.Conn.window_offered bRef bMut eRef eMut row = ok 8192#u64 := by
-  have hAsRef : bRef.as_ref row.recv_buffer.storage = ok row.recv_buffer.storage.slice := rfl
-  have hSLen : row.recv_buffer.storage.slice.len = 8192#usize := by
-    apply UScalar.eq_of_val_eq; rw [Slice.len_val, hBuf]; exact loopback_tcp_buf_len
-  have hCap8192 : ring.Ring.capacity bRef bMut row.recv_buffer = ok 8192#usize := by
-    unfold ring.Ring.capacity; rw [hAsRef, Std.bind_ok, hSLen]
-  have hRoom8192 : ring.Ring.room bRef bMut row.recv_buffer = ok 8192#usize := by
-    unfold ring.Ring.room; rw [hAsRef, Std.bind_ok, hSLen, hLen]
-    obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec
-      (Usize.sub_spec (x := 8192#usize) (y := 0#usize) (by scalar_tac))
-    rwa [show v = 8192#usize from UScalar.eq_of_val_eq (by simpa using hvv)] at hv
+  have hCap8192 : ring.Ring.capacity bRef bMut row.recv_buffer = ok 8192#usize := hBuf.capacity
+  have hRoom8192 : ring.Ring.room bRef bMut row.recv_buffer = ok 8192#usize := hBuf.room_empty hLen
   simp only [conn.Conn.window_offered_eq, conn.Conn.receive_window_eq, conn.Conn.room_eq,
     conn.Conn.update_step_eq, TcpEffect.sub0_eq, Std.bind_ok, hRoom8192, hCap8192, hNext]
   have hHalf : core.num.Usize.div_ceil 8192#usize 2#usize = ok 4096#usize := by

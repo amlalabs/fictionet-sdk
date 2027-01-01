@@ -19,17 +19,19 @@ variable {M Bf Rn Rw Ow : Type}
 theorem RowSlotWfWith.ended
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : RowPlaces}
     {matched matched' : Prop} {row row' : conn.Conn Bf Rn} (h : RowSlotWfWith laws config matched row)
-    (recv_ring : RingWf (bufLaw laws) row'.recv_buffer) (send_ring : RingWf (bufLaw laws) row'.send_buffer)
+    (recv_ring : RingSized row'.recv_buffer) (send_ring : RingSized row'.send_buffer)
     (empty : row'.send_buffer.len = 0#usize)
     (sack_board : TcpLayerSackInv.SackBoardInv (runsLaw laws) row')
     (early_runs : TcpLayerSackInv.RunsInv (runsLaw laws) row'.early row'.recv.next.val
       (min row'.recv.edge.val (row'.recv.next.val +
-        (((bufLaw laws).view row'.recv_buffer.storage).length - row'.recv_buffer.len.val))))
+        (row'.recv_buffer.size.val - row'.recv_buffer.len.val))))
     (owes : row'.owes = (match row'.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true))
     (cold : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (state : row'.state = .Closed := by rfl) (timers : row'.timers = conn.Timers.NONE := by rfl)
     (recv_storage : row'.recv_buffer.storage = row.recv_buffer.storage := by rfl)
     (send_storage : row'.send_buffer.storage = row.send_buffer.storage := by rfl)
+    (recv_size : row'.recv_buffer.size = row.recv_buffer.size := by rfl)
+    (send_size : row'.send_buffer.size = row.send_buffer.size := by rfl)
     (early : row'.early.rows = row.early.rows := by rfl) (sacked : row'.sacked.rows = row.sacked.rows := by rfl)
     (ack_delay_ms : row'.ack_delay_ms = row.ack_delay_ms := by rfl)
     (settings : row'.settings = row.settings := by rfl) (challenge : row'.challenge = row.challenge := by rfl)
@@ -39,14 +41,15 @@ theorem RowSlotWfWith.ended
     (flight : row'.flight = TcpEffect.flightCleared row.flight := by rfl)
     (iss : row'.send.iss = row.send.iss := by rfl) (max : row'.send.max = row.send.max := by rfl)
     (initial : row'.send_cold.iw_sent = row.send_cold.iw_sent := by rfl)
-    (handoff : row'.retrans.first_handoff = .None := by rfl) :
+    (handoff : row'.retrans.first_handoff = .None := by rfl)
+    (orphaned : row.orphaned = true → row'.orphaned = true := by exact id) :
     RowSlotWfWith laws config matched' row' where
   recv_ring := recv_ring
   send_ring := send_ring
-  recv_storage := by rw [recv_storage]; exact h.recv_storage
-  send_storage := by rw [send_storage]; exact h.send_storage
-  early_rows := by rw [early]; exact h.early_rows
-  sacked_rows := by rw [sacked]; exact h.sacked_rows
+  recv_storage := by rw [recv_size]; exact h.recv_storage
+  send_storage := by rw [send_size]; exact h.send_storage
+  stored := h.stored.kept (by simp only [TcpLayerTopStart.placesOf, recv_storage, send_storage, early, sacked])
+    fun gone => ⟨orphaned gone.1, .inr state⟩
   sack_board := sack_board
   early_runs := early_runs
   ack_delay_le := by rw [ack_delay_ms]; exact h.ack_delay_le

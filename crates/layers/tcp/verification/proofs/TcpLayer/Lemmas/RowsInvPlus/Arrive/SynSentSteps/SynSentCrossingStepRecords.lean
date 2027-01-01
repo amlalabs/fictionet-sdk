@@ -523,7 +523,7 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
       have ha_dups : after.send_cold.sack_dups = c2.send_cold.sack_dups := by rw [afterShape]
       rw [ha_dups, agreeKeep.1, heardParts.1]
       exact hrow0
-    exact sack.of_unreported fourTuple hsacked_after
+    exact sack.of_unreported fourTuple (by rw [state]; nofun) hsacked_after
       (fun places => TcpLayerTopRowSack.sackReport_not_agreed places _ _ hsa)
       (fun places => by
         rw [crossingInc_entries]
@@ -573,7 +573,7 @@ theorem synSent_crossing_step_records
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hrep_row : row'.reports = row.reports)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
-    (hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s'
+    (hok : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s'
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       at_ row' (crossingInc inc a' x m))
     (hrecords : RowRecords deviceMtu (runsLaw laws) row inc →

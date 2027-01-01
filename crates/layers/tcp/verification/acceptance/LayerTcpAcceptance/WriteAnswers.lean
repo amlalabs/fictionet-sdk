@@ -75,7 +75,7 @@ theorem GivesOf.write_refused (given : GivesOf mem laws c s l h) (reads : Reads 
   obtain ⟨own, -, rows, bounds, due⟩ := base.witness
   obtain ⟨rows₁, written, sent⟩ := in_place_send (laws := laws) (fun other found => by
     obtain rfl := Option.some.inj (Library.ok_inj (present.choose_spec.2.2.symm.trans found))
-    exact (rows.rows.slot_wf who.row row present).send_ring) asked
+    exact fun _ => (rows.rows.slot_wf who.row row present).send_wf) asked
   obtain ⟨rowsAfter, -, -⟩ := witness_of_rowsHeld written rows.rows bounds due
   obtain ⟨row₁, present₁, _, rfl, -, -⟩ := written.slot_fwd present
   obtain ⟨_, said, is⟩ := ((send_answer rowsAfter (by rw [stepped_eq]) present₁ sent).2 named).1 e refusal
@@ -86,9 +86,9 @@ connection are used up. -/
 theorem GivesOf.write_accepted (given : GivesOf mem laws c s l h) (reads : Reads mem c l cs)
     (present : SlotSome mem s who.row row) (held : NameHeld l (tcpNameId who)) (accepts : sendRefusal row = none)
     {count : Nat} {o : core.result.Result Usize TcpError}
-    (said : (∃ n, o = .Ok n ∧ n.val = min count (sendSize laws row - row.send_buffer.len.val)) ∨
+    (said : (∃ n, o = .Ok n ∧ n.val = min count (sendSize row - row.send_buffer.len.val)) ∨
       (o = .Err .InsufficientResources ∧
-        seq.LIMIT.val ≤ row.send.una.val + sendSize laws row + 4 + seq.CYCLE.val)) :
+        seq.LIMIT.val ≤ row.send.una.val + sendSize row + 4 + seq.CYCLE.val)) :
     ∃ last, lastLog (cs (tcpNameId who)) = some last ∧
       WriteAnswer (sendOctets mem c l (tcpNameId who)) last.agreed (entries last.log) count o
         (standsOf (recordAt cs (toHostLog (project l)) (tcpNameId who))) := by

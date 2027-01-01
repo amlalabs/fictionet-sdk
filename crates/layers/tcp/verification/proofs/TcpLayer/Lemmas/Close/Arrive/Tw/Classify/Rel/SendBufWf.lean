@@ -206,25 +206,18 @@ variable {Bf Rn : Type} {row c' : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg} 
 theorem send_buf_len (h : TwStayRel deviceMtu row c' now1 inc x) : c'.send_buffer.len = row.send_buffer.len := by
   rw [h.send_buf]
 
-theorem send_buf_storage (h : TwStayRel deviceMtu row c' now1 inc x) :
-    c'.send_buffer.storage = row.send_buffer.storage := by
-  rw [h.send_buf]
-
 theorem send_buf_byte {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     (lw : PoolProofs.Lawful bR bM) (h : TwStayRel deviceMtu row c' now1 inc x) (k : Nat) :
     ringByteAt lw c'.send_buffer k = ringByteAt lw row.send_buffer k := by
   rw [h.send_buf]
 
-theorem send_buf_wf {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    (lw : PoolProofs.Lawful bR bM) (h : TwStayRel deviceMtu row c' now1 inc x)
-    (wf : RingWf lw row.send_buffer) : RingWf lw c'.send_buffer := by
-  rw [h.send_buf]; exact wf
+/-- The step moves no memory. -/
+theorem places {M Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (h : TwStayRel deviceMtu row c' now1 inc x) :
+    TcpLayerTopStart.placesOf laws c' = TcpLayerTopStart.placesOf laws row := by
+  simp only [TcpLayerTopStart.placesOf, h.send_buf, h.recv_buffer, h.early, h.sacked]
 
 theorem recv_buf_len (h : TwStayRel deviceMtu row c' now1 inc x) : c'.recv_buffer.len = row.recv_buffer.len := by
-  rw [h.recv_buffer]
-
-theorem recv_buf_storage (h : TwStayRel deviceMtu row c' now1 inc x) :
-    c'.recv_buffer.storage = row.recv_buffer.storage := by
   rw [h.recv_buffer]
 
 end TwStayRel

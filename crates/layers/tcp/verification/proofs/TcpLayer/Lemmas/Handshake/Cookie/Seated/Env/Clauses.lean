@@ -48,7 +48,7 @@ theorem seated_rowClauses
   exact
     (run.rows.rows at_ row run.slot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
         .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin,
-        .recvNext, .recvEdge, .recvStorage, .recvLen, .r2Syn, .ends, .tsOffset,
+        .recvNext, .recvEdge, .recvSize, .recvLen, .r2Syn, .ends, .tsOffset,
         .receiveShift, .scaling, .earlyLen, .offerTimestamps, .activeTsOffer, .stamps]
       (by row_same)
       (by

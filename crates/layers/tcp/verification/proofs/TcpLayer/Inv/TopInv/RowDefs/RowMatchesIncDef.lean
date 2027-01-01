@@ -4,6 +4,7 @@ import TcpLayer.Inv.TopInv.RowDefs.EdgeSync
 import TcpLayer.Inv.TopInv.RowDefs.EndsAndIss
 import TcpLayer.Inv.TopInv.OurSynsWs
 import TcpLayer.Inv.TopInv.RowDefs.KeepAliveRests
+import TcpLayer.Inv.TopInv.RowDefs.PlacesOf
 import TcpLayer.Inv.TopInv.RowDefs.WholeRto
 import TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync
 import TcpLayer.Effect.Conn.InvalidAckPaced
@@ -67,7 +68,7 @@ structure RowMatchesInc {Bf Rn : Type}
       (!s.tsValues.isEmpty) = TcpLayerUser.connSynTimestampOffer row ∧
       s.isEcnSetup = (match row.ecn.enabled with | .On => true | .Off => false) ∧
       s.isNonEcnSetup = (match row.ecn.enabled with | .Off => true | .On => false) ∧
-      s.header.window.toNat = min (lwB.view row.recv_buffer.storage).length 65535 ∧
+      s.header.window.toNat = min row.recv_buffer.size.val 65535 ∧
       s.hasSackPermitted = true
   syn_recv_passive  : row.state = .SynReceived →
     (TcpProtoSpec.passiveOpen inc.proto = true ↔ row.opened = conn.Opened.Passive)
@@ -395,7 +396,7 @@ structure RowMatchesInc {Bf Rn : Type}
     (row.ack_owed = true →
       0 < (ackAllowance inc.agreed inc.proto).1 ∨
       (owedReplies inc.agreed inc.proto).any Reply.isAck = true ∨
-      OfferOpens lwB row)
+      OfferOpens row)
   /-- An ACK owed with no ACK credit left and no owed acknowledgment is a window update owed
   to a RECEIVE that returned octets since the last ACK-bearing segment sent (user.rs
   `consume` owes one only when it freed octets; RFC 5681 section 4.2). -/
@@ -520,10 +521,10 @@ structure RowMatchesInc {Bf Rn : Type}
       row.recv.irs.val + 1 + rcvdData inc.agreed inc.proto ∧
     (row.recv_cold.urgent_signaled = true → row.recv.fin = false →
       row.recv_cold.consumed.val = row.recv.irs.val + 1 + delivered) ∧
-    ∀ k, k < row.recv_buffer.len.val →
+    (¬ LetGo row → ∀ k, k < row.recv_buffer.len.val →
       let b := ringByteAt lwB row.recv_buffer k
       (peerOctets inc.agreed inc.proto)[delivered + k]? = some (some b) ∧
-      (delivered + k, b) ∈ acceptedBytes inc.agreed inc.proto
+      (delivered + k, b) ∈ acceptedBytes inc.agreed inc.proto)
   recv_early_bytes  : HasFourTuple row.state → row.state ≠ .SynSent →
     ∀ r ∈ TcpLayerSackInv.boardOf (lwE.view row.early.rows) row.early.len,
       ∀ p, r.1 ≤ p → p < r.2 →

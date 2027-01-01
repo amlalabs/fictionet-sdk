@@ -66,6 +66,13 @@ theorem TcpNamedNumbered.step (named : TcpNamedNumbered tcp one) (held : RowsHel
     rw [same]
     exact (named es read i e old here was prior).kept same_
 
+/-- No connection is on the row of an entry in use that keeps none. -/
+theorem TcpNamedNumbered.unopened (named : TcpNamedNumbered tcp one) {es} {i : Usize} {e row}
+    (read : tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref one.entries = ok es) (here : es[i]? = some e)
+    (inUse : e.state = .Named) (unopened : e.opened = none) (slot : SlotSome Mem one.host i row) :
+    row.generation = 0#u64 :=
+  (unopened ▸ named es read i e row here inUse slot : HeldFor none row).generation
+
 theorem TcpNamedNumbered.same (named : TcpNamedNumbered tcp one) (host : two.host = one.host)
     (entries : two.entries = one.entries) : TcpNamedNumbered tcp two := by
   unfold TcpNamedNumbered

@@ -49,7 +49,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {scope : Tcp
   {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
 
 /-- `Conn::reset_closed_in_place` always succeeds on any row. -/
-theorem reset_closed_in_place_total (row : conn.Conn Bf Rn) :
+theorem reset_closed_in_place_total (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) :
     ∃ row',
       conn.Conn.reset_closed_in_place
         mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -68,7 +68,7 @@ theorem reset_closed_in_place_total (row : conn.Conn Bf Rn) :
     unfold fictionet_core.rtt.Tcp.new
     simp [lift, rtoVal]
   simp only [conn.Conn.reset_closed_in_place_eq, conn.Incarnation.EMPTY_eq, hcg, hrtt, bind_ok,
-    TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq]
+    TcpEffect.ring_reset_eq _ _ ((bufLaw laws).as_ref _), TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq]
   exact ⟨_, rfl⟩
 
 private theorem reset_closed_in_place_wait_v6 {row row' : conn.Conn Bf Rn}
@@ -112,10 +112,10 @@ theorem reset_in_place_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
       ∃ row, SlotSome mem { s with rows := back (some row2), prepared := p } at_ row ∧
         InitialRowFacts laws (config.places (slotRecordId at_ row)) row := by
   obtain ⟨_, -, ⟨hRows, -⟩, -, -⟩ := H.witness
-  have hwf := hRows.slot_wf at_ row hslot
+  have fits := (hRows.slot_wf at_ row hslot).stored.fits
+  have cleared := initialRowFacts_of_reset laws fits hres
   have fresh : InitialRowFacts laws (config.places (slotRecordId at_ row2)) row2 := by
-    have cleared := (initialRowFacts_of_reset laws hwf.recv_ring.1 hwf.send_ring.1 hres)
-    rw [show slotRecordId at_ row2 = tcpNameId ⟨at_, 0#u64⟩ by rw [slotRecordId, cleared.unnumbered], hRows.ungiven_places at_ row hslot 0#u64 (.inl rfl), hwf.places]
+    rw [show slotRecordId at_ row2 = tcpNameId ⟨at_, 0#u64⟩ by rw [slotRecordId, cleared.unnumbered], hRows.ungiven_places at_ row hslot 0#u64 (.inl rfl)]
     exact cleared
   obtain ⟨count, rows⟩ := laws.rows.2.1 s.rows at_ row back hmut row2
   obtain ⟨n, counted, inside, hrowAt⟩ := hslot
@@ -132,21 +132,21 @@ theorem reset_in_place_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
       obtain rfl := Option.some.inj (ok_inj hx)
       exact .inr (hj ▸ fresh)
     · simp only [hj, ↓reduceIte] at hx
-      exact .inl ⟨hx, rfl⟩
+      exact .inl ⟨_, hx, .same, rfl⟩
   · intro j x hx
     by_cases hj : j = at_
     · subst hj
       rw [hrowAt] at hx
       obtain rfl := Option.some.inj (ok_inj hx)
       exact .inr clean
-    · exact .inl (by rw [rows j]; simp only [hj, ↓reduceIte]; exact hx)
+    · exact .inl ⟨x, by rw [rows j, ite_eq_right hj]; exact hx, .same⟩
   · by_cases hj : j = at_
     · subst hj
       obtain ⟨-, -, -, read⟩ := hx
       rw [rows j, ite_eq_left rfl] at read
       obtain rfl := Option.some.inj (ok_inj read)
-      exact ⟨row, ⟨n, counted, inside, hrowAt⟩, .inr (.inl fresh.unnumbered)⟩
-    · exact ⟨x, elsewhere j x hx hj, .inl rfl⟩
+      exact ⟨row, ⟨n, counted, inside, hrowAt⟩, cleared.places⟩
+    · exact ⟨x, elsewhere j x hx hj, rfl⟩
 
 /-- Pure helper computing the `prepared` field cleared by `Tcp::settle`. -/
 private def clearedPrepared (prep : Prepared) (at_ : Usize) : Prepared :=
@@ -161,10 +161,10 @@ inductive SettleAdds (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
   | stays : SettleAdds mem s at_ latest false []
   | clean {row : conn.Conn Bf Rn}
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
-      (free : row.reset = .None) : SettleAdds mem s at_ latest true []
+      (shut : row.state = .Closed) (free : row.reset = .None) : SettleAdds mem s at_ latest true []
   | flush {row : conn.Conn Bf Rn}
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
-      (owes : row.reset ≠ .None) :
+      (shut : row.state = .Closed) (owes : row.reset ≠ .None) :
       SettleAdds mem s at_ latest true [.flushAbort latest (slotRecordId at_ row)]
 
 /-- `Tcp::settle` returns, keeps `TcpTopInvPlus` and the clock, and leaves a fresh row in the place it clears. -/
@@ -221,7 +221,7 @@ theorem settle_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
       | false =>
         cases hrst : row.reset with
         | None =>
-          obtain ⟨row2, hres⟩ := reset_closed_in_place_total (mem := mem) row
+          obtain ⟨row2, hres⟩ := reset_closed_in_place_total laws row
           let p1 := clearedPrepared s.prepared at_
           let s' : Tcp M Bf Rn Rw Ow := { s with rows := back0 (some row2), prepared := p1 }
           have hrun : Tcp.settle mem s at_ = ok (true, s') := by
@@ -244,7 +244,7 @@ theorem settle_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
                   hmut0, hres, s', p1, clearedPrepared, hsPrep]
           obtain ⟨hH', fresh⟩ :=
             reset_in_place_keeps p1 H hslot ⟨hst, hrst, hpend⟩ hmut0 hres
-          exact ⟨true, s', [], hrun, rfl, (fun hc => by cases hc), .clean hrow0 hrst,
+          exact ⟨true, s', [], hrun, rfl, (fun hc => by cases hc), .clean hrow0 hst hrst,
             (by rw [List.append_nil]; exact hH'), fun _ => fresh⟩
         | Owed ends sq tos hop tp tv te =>
           have hos := (owedLaw laws).as_ref s.owed
@@ -278,7 +278,7 @@ theorem settle_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
               simp only [↓reduceIte] at hEq
               exact ok_inj hEq
             subst ho1
-            obtain ⟨row2, hres⟩ := reset_closed_in_place_total (mem := mem) row_fl
+            obtain ⟨row2, hres⟩ := reset_closed_in_place_total laws row_fl
             let p1 := clearedPrepared s_fl.prepared at_
             let s' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back1 (some row2), prepared := p1 }
             have hrun : Tcp.settle mem s at_ = ok (true, s') := by
@@ -305,7 +305,7 @@ theorem settle_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
             obtain ⟨hH', fresh⟩ :=
               reset_in_place_keeps p1 hRel_fl' hslot_fl ⟨rfl, rfl, hpend⟩ hmut1 hres
             exact ⟨true, s', [ev_fl], hrun, hfl_clk, (fun hc => by cases hc),
-              .flush hrow0 (by rw [hrst]; exact nofun), hH', fun _ => fresh⟩
+              .flush hrow0 hst (by rw [hrst]; exact nofun), hH', fun _ => fresh⟩
 
 /-- `Tcp::settle` preserves IPv6 resolution waiters: any row reset in place has
 `wait_v6 = 0`. -/
@@ -430,11 +430,14 @@ theorem settle_waiters_accounted (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn
     (accounted : TcpLayerTopJoin.WaitersAccounted (mem := mem) s waits)
     (run : TcpLayerTopJoin.settleWith mem memoryOf s at_ sizes = ok (settled, s')) :
     TcpLayerTopJoin.WaitersAccounted (mem := mem) s' waits := by
-  rcases TcpLayerTopJoin.settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, step⟩⟩
+  have refitted {mid} (step : TcpLayerTopJoin.Refitted mem at_ mid s') : TcpLayerTopJoin.WaiterKept mem mid s' :=
+    fun i row slot _ => by
+      obtain ⟨old, prior, rfl | ⟨-, _, _, _, rfl⟩⟩ := step.rows.back i row slot <;> exact ⟨_, prior, rfl, rfl⟩
+  rcases TcpLayerTopJoin.settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, step⟩⟩ | ⟨-, -, -, step⟩
   · exact accounted
   · exact accounted.of_waiterKept (settle_waiter_kept laws settle)
-  · refine accounted.of_waiterKept ((settle_waiter_kept laws settle).trans fun i row slot _ => ?_)
-    obtain ⟨old, prior, rfl | ⟨-, _, rfl⟩⟩ := step.rows.back i row slot <;> exact ⟨_, prior, rfl, rfl⟩
+  · exact (accounted.of_waiterKept (settle_waiter_kept laws settle)).of_waiterKept (refitted step)
+  · exact accounted.of_waiterKept (refitted step)
 
 #print axioms reset_closed_in_place_total
 #print axioms reset_in_place_keeps

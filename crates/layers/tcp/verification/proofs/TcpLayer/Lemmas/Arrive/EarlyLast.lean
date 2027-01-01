@@ -101,7 +101,7 @@ theorem hold_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (hwfB : RingWf lwB c.recv_buffer)
     (hearly : RunsInv lwE c.early lo c.recv.edge.val) (hlo : lo ≤ position.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hedge : c.recv.edge.val < 18446744073709551615)
     (hpos : c.recv.next.val ≤ position.val)
     (q : Nat) (h1 : position.val ≤ q) (h2 : q < position.val + text.val)
@@ -127,11 +127,11 @@ theorem hold_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
         (upToFin := hfr) (leastOfAll := hlim') .. =>
       have hoffv : off.val = position.val - c.recv.next.val := (sub_ok_val hoff).2
       obtain ⟨w, hw, hwv0⟩ := TcpLayerTopDataUser.receive_window_spec iR iM eR eM (TcpEffect.owing c)
-      obtain ⟨r0, hr0, hr0v0⟩ := TcpLayerTopDataUser.conn_room_spec eR eM lwB (TcpEffect.owing c) hwfB
+      obtain ⟨r0, hr0, hr0v0⟩ := TcpLayerTopDataUser.conn_room_spec eR eM (TcpEffect.owing c) hwfB.sized
       obtain ⟨f0, hf0, hf0v0⟩ := TcpLayerArrive.fin_room_spec iR iM eR eM (TcpEffect.owing c)
       have hwv : win.val = c.recv.edge.val - c.recv.next.val := by
         rw [← ok_inj (hw.symm.trans hwin)]; exact hwv0
-      have hr0v : rm.val = (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val := by
+      have hr0v : rm.val = c.recv_buffer.size.val - c.recv_buffer.len.val := by
         rw [← ok_inj (hr0.symm.trans hrm)]; exact hr0v0
       have hf0v : fr.val = (if c.recv.next.val ≤ c.recv_cold.early_fin.val then
           c.recv_cold.early_fin.val - c.recv.next.val else 18446744073709551615) := by
@@ -408,7 +408,7 @@ theorem arrive_text_early_last (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (hwfB : RingWf lwB c.recv_buffer)
     (hearly : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnext_le : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hspan : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (q : Nat) (hpast : c.recv.next.val < lifted c.recv.next.val sg.seq.val)

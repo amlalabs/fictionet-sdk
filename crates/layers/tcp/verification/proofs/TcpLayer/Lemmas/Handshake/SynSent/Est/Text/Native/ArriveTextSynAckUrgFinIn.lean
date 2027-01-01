@@ -57,7 +57,7 @@ theorem arrive_text_synAck_urgFinIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn
     (hfin : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true)
     (hwf : RingWf lwB c.recv_buffer)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hin : sg.text.val < c.recv.edge.val - c.recv.next.val)
     (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hfit : sg.at.val + sg.text.val ≤ bytes.length)
@@ -89,7 +89,7 @@ theorem arrive_text_synAck_urgFinIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn
     c'.recv.next.val = c.recv.next.val + sg.text.val + 1 ∧
     c'.recv_buffer.len.val = sg.text.val ∧
     RingWf lwB c'.recv_buffer ∧
-    (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+    c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
     (∀ j, j < sg.text.val →
       ringByteAt lwB c'.recv_buffer j = UInt8.ofNat (bytes.val.getD (sg.at.val + j) 0#u8).val) ∧
     ((c'.recv.unacknowledged = c.recv.unacknowledged ∧ c'.timers.ack = c.timers.ack) ∨
@@ -119,7 +119,7 @@ theorem arrive_text_synAck_urgFinIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn
   subst htp_eq
   obtain ⟨c1, hc1, hc1eq, hcons1, hurg1, hsig1, hrepT, hrepF⟩ :=
     TcpLayerTopDataRunsMem.arrive_note_urgent_exact_spec bR bM eR eM c sg c.recv.next
-      (by have := hwf.1; omega) hnext_lt
+      (by have := hwf.sized.1; omega) hnext_lt
   obtain ⟨hts1, hef1⟩ := note_urgent_rest c c1 sg c.recv.next hc1
   have urgentNote : c1 = r1 := by
     cases urgent with
@@ -236,7 +236,7 @@ theorem arrive_text_synAck_urgFinIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn
       rw [heq4]; show c3.recv_buffer.len.val = _
       rw [hl3, e_buf, e_edge, e_next, hlen0v, Nat.zero_add, hmin]
     · rw [heq4]; exact hwf3
-    · rw [heq4]; show (lwB.view c3.recv_buffer.storage).length = _; rw [hcap3, e_buf]
+    · rw [heq4]; show c3.recv_buffer.size.val = _; rw [hcap3, e_buf]
     · intro j hj
       rw [heq4]
       have := hnew3 j (by rw [e_edge, e_next, hmin]; exact hj)
@@ -292,7 +292,7 @@ theorem arrive_text_synAck_urgFinIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn
     · rw [heq4]; exact hef1
     · rw [heq4, htx0]; show c1.recv_buffer.len.val = 0; rw [e_buf, hlen0v]
     · rw [heq4]; show RingWf lwB c1.recv_buffer; rw [e_buf]; exact hwf
-    · rw [heq4]; show (lwB.view c1.recv_buffer.storage).length = _; rw [e_buf]
+    · rw [heq4]; show c1.recv_buffer.size.val = _; rw [e_buf]
     · intro j hj; omega
     · left
       rw [heq4]

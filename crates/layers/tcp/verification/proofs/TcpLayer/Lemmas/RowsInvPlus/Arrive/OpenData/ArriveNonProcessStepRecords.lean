@@ -440,8 +440,9 @@ theorem arrive_nonProcess_step_records
     | true =>
       have h0 := hRows.reopen_saved_sync at_ row inc hact0 hftw
       exact absurd h0.1 hne_st.2.2.2.1
-  have hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) key cookieKey deviceMtu s' (l ++ [ev]) at_ row' inc' :=
-    { cold_mask_sound := hcold'
+  have hok : ProcRowOk mem laws (config.places (slotRecordId at_ row)) (TcpLayerTopStart.placesOf laws row) key cookieKey deviceMtu s' (l ++ [ev]) at_ row' inc' :=
+    { places := rfl
+      cold_mask_sound := hcold'
       live_no_reset := hRows.live_no_reset at_ row hslot
       live_no_close_report := hRows.live_no_close_report at_ row hslot
       est_fin_none := hRows.est_fin_none at_ row hslot
@@ -655,8 +656,8 @@ theorem arrive_reset_step_records
     (htw_far : row'.tw_at_far = false)
     (hreports : row'.reports = { row.reports with close := .Aborted, pending := true })
     (hrecv_edge : row'.recv = row.recv)
-    (hring_recv : RingWf (bufLaw laws) row'.recv_buffer)
-    (hring_send : RingWf (bufLaw laws) row'.send_buffer)
+    (hring_recv : RingSized row'.recv_buffer)
+    (hring_send : RingSized row'.send_buffer)
     (hrx_st : row'.recv_buffer.storage = row.recv_buffer.storage)
     (htx_st : row'.send_buffer.storage = row.send_buffer.storage)
     (hearly_rows : row'.early.rows = row.early.rows)
@@ -679,7 +680,10 @@ theorem arrive_reset_step_records
     (hiss_kept : row'.send.iss = row.send.iss := by first | rfl | assumption)
     (hmax_kept : row'.send.max = row.send.max := by first | rfl | assumption)
     (hinitial_kept : row'.send_cold.iw_sent = row.send_cold.iw_sent := by first | rfl | assumption)
-    (hfirst : row'.retrans.first_handoff = .None := by first | rfl | assumption) :
+    (hfirst : row'.retrans.first_handoff = .None := by first | rfl | assumption)
+    (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption)
+    (hrx_size : row'.recv_buffer.size = row.recv_buffer.size := by first | rfl | assumption)
+    (htx_size : row'.send_buffer.size = row.send_buffer.size := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

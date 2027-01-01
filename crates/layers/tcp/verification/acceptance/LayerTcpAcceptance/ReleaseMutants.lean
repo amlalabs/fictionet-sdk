@@ -71,7 +71,7 @@ private theorem calls_of_above_nil {config : TcpHostConfig} {key : Std.Array U8 
     obtain ⟨calls, rfl⟩ := ih none_above.2
     cases e with
     | base e₀ => exact ⟨e₀ :: calls, rfl⟩
-    | settleNoop | settleClean | settleFlush | pullReport =>
+    | settleNoop | settleClean | settleFlush | settleWaits | pullReport =>
       exact absurd none_above.1 (List.cons_ne_nil _ _)
 
 /-- A layer that drops an arrival without a word does not meet the release theorem: RFC 9293

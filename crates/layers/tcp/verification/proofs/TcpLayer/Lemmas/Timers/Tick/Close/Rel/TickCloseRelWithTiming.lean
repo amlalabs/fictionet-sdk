@@ -193,7 +193,8 @@ theorem tick_close_rel_of_entries {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
       RetransmittedOnExpiry inc.agreed
         (entries inc.log ++ events) ∧
       ActiveOpenSentOk net inc.agreed
-        (entries inc.log ++ events)) :
+        (entries inc.log ++ events))
+    (hplaces : TcpLayerTopStart.placesOf laws row1 = TcpLayerTopStart.placesOf laws row := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey deviceMtu s'
       (l ++ events.map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) h ∧
@@ -367,7 +368,8 @@ theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
       RetransmittedOnExpiry inc.agreed
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r) ∧
       ActiveOpenSentOk net inc.agreed
-        (entries inc.log ++ closeEntries now.val adv fresh expired cause r)) :
+        (entries inc.log ++ closeEntries now.val adv fresh expired cause r))
+    (hplaces : TcpLayerTopStart.placesOf laws row1 = TcpLayerTopStart.placesOf laws row := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
       (l ++ (closeEntries now.val adv fresh expired cause r).map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) h ∧

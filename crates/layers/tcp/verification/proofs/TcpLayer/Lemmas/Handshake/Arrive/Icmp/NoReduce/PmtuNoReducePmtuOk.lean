@@ -739,7 +739,7 @@ theorem rowRecords_of_pmtu_no_reduce {Bf Rn : Type}
         (Nat.le_trans h0 (TcpLayerTopRowReads.le_initialWindow _))
       subst hshape
       exact cap.2 h0
-  · exact sack.of_append (by rw [hshape]; exact id) (by rw [hshape]) hag hlog
+  · exact sack.of_append (waits := by rw [hshape]; exact id) (by rw [hshape]; exact id) (by rw [hshape]) hag hlog
       (fun e he => (quiet e he).2.1)
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact nofun)
       (by rw [hshape]) (by rw [hshape])

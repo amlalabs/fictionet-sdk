@@ -53,7 +53,7 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8) (position : U64)
     (hcms : ColdMaskSound c) (hwfB : RingWf lwB c.recv_buffer)
     (hearly : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hnext_le : c.recv.next.val ≤ c.recv.edge.val) (hedge_lim : c.recv.edge.val ≤ seq.LIMIT.val)
     (hat_fit : seg.at.val + seg.text.val ≤ bytes.length)
     (hskip_usize : c.recv.next.val - position.val < 2 ^ UScalarTy.Usize.numBits)
@@ -66,13 +66,13 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
           incarnation.recv := { c.recv with next := nxt', unacknowledged := unack' }, recv_buffer := buf', early := early',
           incarnation.recv_cold := rcold' }) ∧
       c.recv.next.val ≤ nxt'.val ∧ nxt'.val ≤ c.recv.edge.val ∧
-      (lwB.view buf'.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+      buf'.size.val = c.recv_buffer.size.val ∧
       RingWf lwB buf' ∧
       buf'.len.val = c.recv_buffer.len.val + (nxt'.val - c.recv.next.val) ∧
       (∀ k, k < c.recv_buffer.len.val → ringByteAt lwB buf' k = ringByteAt lwB c.recv_buffer k) ∧
       (((seg.flags &&& arrive.FIN) != 0#u8 ∧ whole = true ∧ nxt'.val < c.recv.edge.val) ∨
         TcpLayerSackInv.RunsInv lwE early' nxt'.val
-          (min c.recv.edge.val (nxt'.val + ((lwB.view buf'.storage).length - buf'.len.val)))) ∧
+          (min c.recv.edge.val (nxt'.val + (buf'.size.val - buf'.len.val)))) ∧
       (lwE.view early'.rows).length = (lwE.view c.early.rows).length ∧
       (cm.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
       ColdMaskSound { c with
@@ -110,11 +110,11 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       change win.val = c.recv.edge.val - c.recv.next.val at hwinv
       obtain ⟨offd, hoffd, hoffdv⟩ := sub_ok seg.text skip (by omega)
       obtain ⟨i2, hi2, hi2v⟩ := TcpEffect.min64_exists (UScalar.cast .U64 offd) win
-      obtain ⟨rm, hrm, hrmv⟩ := conn_room_total iR iM eR eM lwB c hwfB
+      obtain ⟨rm, hrm, hrmv⟩ := conn_room_total iR iM eR eM c hwfB.sized
       obtain ⟨i4, hi4, hi4v⟩ := TcpEffect.min64_exists i2 rm
       have hoffd_u64 : (UScalar.cast .U64 offd).val = offd.val := cast_u64_usize offd
-      have hcap_lt : (lwB.view c.recv_buffer.storage).length < 2 ^ UScalarTy.Usize.numBits :=
-        slice_len_lt_usize_bits _
+      have hcap_lt : c.recv_buffer.size.val < 2 ^ UScalarTy.Usize.numBits :=
+        UScalar.hBounds _
       have hcnt_v : (UScalar.cast .Usize i4).val = i4.val := by
         rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by omega)
       set cnt := UScalar.cast .Usize i4
@@ -135,12 +135,12 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
           TcpEffect.TakeTextReceived iR iM eR eM c seg.flags bytes offd cnt fr
             { c with incarnation.ack_owed := ao1, incarnation.cold_mask := cm1, incarnation.recv.next := nxt', recv_buffer := buf', early := early' } cnt ∧
           c.recv.next.val ≤ nxt'.val ∧ nxt'.val ≤ c.recv.edge.val ∧
-          (lwB.view buf'.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+          buf'.size.val = c.recv_buffer.size.val ∧
           RingWf lwB buf' ∧ buf'.len.val = c.recv_buffer.len.val + (nxt'.val - c.recv.next.val) ∧
           (∀ k, k < c.recv_buffer.len.val → ringByteAt lwB buf' k = ringByteAt lwB c.recv_buffer k) ∧
           (((seg.flags &&& arrive.FIN) != 0#u8 ∧ decide (cnt = offd) = true ∧ nxt'.val < c.recv.edge.val) ∨
             TcpLayerSackInv.RunsInv lwE early' nxt'.val
-              (min c.recv.edge.val (nxt'.val + ((lwB.view buf'.storage).length - buf'.len.val)))) ∧
+              (min c.recv.edge.val (nxt'.val + (buf'.size.val - buf'.len.val)))) ∧
           (lwE.view early'.rows).length = (lwE.view c.early.rows).length ∧
           (cm1.val &&& conn.COLD_DEFERRED.val) = (c.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
           ColdMaskSound { c with incarnation.ack_owed := ao1, incarnation.cold_mask := cm1, incarnation.recv.next := nxt', recv_buffer := buf', early := early' } ∧
@@ -151,7 +151,7 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
           have hsl_eq : sl.len = cnt := UScalar.eq_of_val_eq (by rw [Slice.len_val, hsl_len]; omega)
           have he0_v : c.early.len.val = 0 := by rw [he0]; rfl
           have hearly' : TcpLayerSackInv.RunsInv lwE c.early nxt1.val
-              (min c.recv.edge.val (nxt1.val + ((lwB.view buf'.storage).length - buf'.len.val))) :=
+              (min c.recv.edge.val (nxt1.val + (buf'.size.val - buf'.len.val))) :=
             ⟨hearly.len_le, hearly.apart, fun x hx => by simp [TcpLayerSackInv.boardOf, he0_v] at hx⟩
           have hcms' : ColdMaskSound { c with incarnation.recv.next := nxt1, recv_buffer := buf' } := by
             constructor <;> [exact hcms.1; exact hcms.2]
@@ -174,9 +174,9 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
             have h1 : ringByteAt lwB buf2 k = ringByteAt lwB buf1 k := by
               unfold ringByteAt; rw [hst2, hstart2]
             exact h1.trans (hby1 k hk)
-          have hhi_eq : min c.recv.edge.val (nxt1.val + ((lwB.view buf2.storage).length - buf2.len.val)) =
-              min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) := by
-            rw [hst2, hcp1, hln2, hln1]; omega
+          have hhi_eq : min c.recv.edge.val (nxt1.val + (buf2.size.val - buf2.len.val)) =
+              min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) := by
+            rw [hwf2.size_kept hwf1 hst2, hcp1, hln2, hln1]; omega
           let c_mid : conn.Conn B E := { c with incarnation.recv.next := nxt1, recv_buffer := buf2 }
           have hcms_mid : ColdMaskSound c_mid := by constructor <;> [exact hcms.1; exact hcms.2]
           by_cases hskip_join : (((seg.flags &&& arrive.FIN) != 0#u8) && (cnt = offd)) && (nxt1 < c.recv.edge)
@@ -184,7 +184,7 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hsp
             exact ⟨c.ack_owed, c.cold_mask, nxt1, buf2, c.early,
               .around he0 hroomR hwithin hsl_text hwu hext hnxt1_eq (ite_eq_left hskip_join),
-              by omega, by omega, by rw [hst2, hcp1], hwf2, by rw [hln2, hln1]; omega, hby2,
+              by omega, by omega, (hwf2.size_kept hwf1 hst2).trans hcp1, hwf2, by rw [hln2, hln1]; omega, hby2,
               Or.inl ⟨hsp.1.1, decide_eq_true hsp.1.2, hsp.2⟩, rfl, rfl, hcms_mid, fun h => h⟩
           · obtain ⟨cm', nxt', buf', early', hje, hge', hle', hst', hstart', hlen', hwf', hearly', hcapE', hdef', hcms'⟩ :=
               join_early_held_total_spec iR iM eR eM lwB lwE c_mid c.recv.next.val hcms_mid hwf2
@@ -204,11 +204,11 @@ theorem take_text_total_spec (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
               exact h1.trans (hby2 k hk)
             change nxt1.val ≤ nxt'.val at hge'
             change nxt'.val ≤ min c.recv.edge.val
-              (nxt1.val + ((lwB.view buf2.storage).length - buf2.len.val)) at hle'
+              (nxt1.val + (buf2.size.val - buf2.len.val)) at hle'
             exact ⟨true, cm', nxt', buf', early',
               .around he0 hroomR hwithin hsl_text hwu hext hnxt1_eq
                 ((ite_eq_right hskip_join).trans hje), by omega, (Nat.le_min.mp hle').1,
-              by rw [hst', hst2, hcp1], hwf', by rw [hlen', hln2, hln1]; omega, hby',
+              (hwf'.size_kept hwf1 (hst'.trans hst2)).trans hcp1, hwf', by rw [hlen', hln2, hln1]; omega, hby',
               Or.inr hearly', hcapE', hdef', hcms', fun _ => rfl⟩
       obtain ⟨ao1, cm1, nxt', buf', early', hmid_ok, hge', hle', hcp', hwf', hlen', hby', hearly_or, hcapE', hdef', hcms1,
         hmono1⟩ := hmid

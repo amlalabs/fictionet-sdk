@@ -252,7 +252,7 @@ structure LoopbackEchoReceiveRowFieldsAt (row : LoopbackTcpRow)
     ok row.incarnation.tx_max_len
   recvBufStart : row.recv_buffer.start = 0#usize
   recvBufLen : row.recv_buffer.len = 0#usize
-  recvBufCap : row.recv_buffer.storage.val.length = 8192
+  recvBufCap : LoopbackRing row.recv_buffer
   earlyLen : row.early.len = 0#usize
   wakeLater : row.incarnation.timers.wake > 0#u64
   keepAliveFar : row.incarnation.last_keep_alive = seq.FAR

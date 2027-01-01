@@ -202,7 +202,7 @@ theorem peerFinKeptPlus_of_goPlus
   obtain ⟨cT, htc, -, -, -, -, -, -, -, -, -, hendsT, -, -⟩ :=
     TcpLayerTopDataTick.output_tick_spec (bufLaw laws) (runsLaw laws)
       ({ row with now := if now1 > row.now then now1 else row.now } : conn.Conn Bf Rn)
-      now1 hnsA hwfA.send_ring hwfA.recv_ring a26.1 a17 a18
+      now1 hnsA hwfA.send_wf hwfA.recv_wf a26.1 a17 a18
   have hopen1 : IsOpenDataState cT0.state := by rw [curState]; exact openRow
   have h4t1 : HasFourTuple cT0.state := open_data_has_four_tuple hopen1
   have ⟨hnow1, hends1, hrowTick1⟩ :
@@ -495,7 +495,7 @@ theorem peerFinKeptPlus_of_goPlus
       rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl (Or.inl ⟨rfl, rfl⟩)
       (by rw [env.phase]; rfl) rfl rfl rfl
-      hwf.recv_ring (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
+      hwf.recv_ring hwf.send_ring.cleared
       rfl rfl rfl rfl rfl rfl hdef0 hsound
       (by change cT0.now.val ≤ after1.clock.val; rw [hnow1, hclk1])
     obtain ⟨hR1, hAt, hOT⟩ := H

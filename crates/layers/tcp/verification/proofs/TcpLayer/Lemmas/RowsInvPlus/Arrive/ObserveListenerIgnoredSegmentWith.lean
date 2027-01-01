@@ -76,15 +76,12 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
     {l' : List (CallsEv Msg)} {h' : List LayerEv} {cs : Nat → List (Inc Msg)}
     (at_ : Usize) (row : conn.Conn Bf Rn) (r_buf : ring.Ring Bf)
     (hearly0 : row.early.len = 0#usize)
-    (hbuf_len : ((bufLaw laws).view r_buf.storage).length =
-      ((bufLaw laws).view row.recv_buffer.storage).length)
+    (hbuf_len : r_buf.size = row.recv_buffer.size)
+    (hbuf_view : ((bufLaw laws).view r_buf.storage).length = ((bufLaw laws).view row.recv_buffer.storage).length)
     (hbuf_st : r_buf.start = row.recv_buffer.start)
     (hbuf_rl : r_buf.len = row.recv_buffer.len)
-    (hbuf_live : ∀ k < row.recv_buffer.len.val,
-      ((bufLaw laws).view r_buf.storage).val[(row.recv_buffer.start.val + k) %
-        ((bufLaw laws).view row.recv_buffer.storage).length]? =
-      ((bufLaw laws).view row.recv_buffer.storage).val[(row.recv_buffer.start.val + k) %
-        ((bufLaw laws).view row.recv_buffer.storage).length]?)
+    (hbyte_eq : ∀ k < row.recv_buffer.len.val,
+      ringByteAt (bufLaw laws) r_buf k = ringByteAt (bufLaw laws) row.recv_buffer k)
     (h_o : s_a.owed = s_b.owed) (h_os : s_a.owed_start = s_b.owed_start)
     (h_ol : s_a.owed_len = s_b.owed_len) (h_k : s_a.key = s_b.key)
     (h_t : s_a.turn = s_b.turn) (h_rep : s_a.reports_owed = s_b.reports_owed)
@@ -108,10 +105,10 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
     TcpTopRel mem laws config key cookieKey deviceMtu s_a l' h' ∧ RowsInv mem laws config key cookieKey deviceMtu s_a cs l' ∧
       NotBeforeInv deviceMtu mem laws s_a cs l' ∧ DueInv deviceMtu mem laws s_a cs l' := by
   let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
-  have hbyte_eq : ∀ k < row.recv_buffer.len.val,
-      ringByteAt (bufLaw laws) r_buf k = ringByteAt (bufLaw laws) row.recv_buffer k := by
-    intro k hk; unfold ringByteAt; dsimp only
-    rw [hbuf_st, hbuf_len, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, hbuf_live k hk]
+  have places : TcpLayerTopStart.placesOf laws row2 = TcpLayerTopStart.placesOf laws row := by
+    have len : Slice.len ((bufLaw laws).view r_buf.storage) = Slice.len ((bufLaw laws).view row.recv_buffer.storage) :=
+      UScalar.eq_of_val_eq (by rw [Slice.len_val, Slice.len_val, hbuf_view])
+    simp only [TcpLayerTopStart.placesOf, row2, len]
   have hboard_nil : TcpLayerSackInv.boardOf ((runsLaw laws).view row.early.rows) row.early.len = [] := by
     rw [hearly0]; simp [TcpLayerSackInv.boardOf]
   have hrm_iff : ∀ inc,
@@ -128,7 +125,7 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
           recv_buf_bytes := fun hf hns => by
             obtain ⟨h1, h2, h3, h4⟩ := hrm.recv_buf_bytes hf hns
             dsimp only [row2] at h1 h2 h3 h4; rw [hbuf_rl] at h1 h4
-            exact ⟨h1, h2, h3, fun k hk => by rw [← hbyte_eq k hk]; exact h4 k hk⟩
+            exact ⟨h1, h2, h3, fun held k hk => by rw [← hbyte_eq k hk]; exact h4 held k hk⟩
           recv_early_bytes := fun _ _ r hr => by rw [hboard_nil] at hr; cases hr
           syn_sent_syns := fun hs o ho => by
             have h := hrm.syn_sent_syns hs o ho; dsimp only [row2] at h; rwa [hbuf_len] at h }
@@ -141,7 +138,7 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
           recv_buf_bytes := fun hf hns => by
             obtain ⟨h1, h2, h3, h4⟩ := hrm.recv_buf_bytes hf hns
             dsimp only [row2]; rw [hbuf_rl]
-            exact ⟨h1, h2, h3, fun k hk => by rw [hbyte_eq k hk]; exact h4 k hk⟩
+            exact ⟨h1, h2, h3, fun held k hk => by rw [hbyte_eq k hk]; exact h4 held k hk⟩
           recv_early_bytes := fun _ _ r hr => by
             dsimp only [row2] at hr; rw [hboard_nil] at hr; cases hr
           syn_sent_syns := fun hs o ho => by
@@ -155,7 +152,7 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
     { clock := h_clk, owed := h_o, owed_start := h_os, owed_len := h_ol, key_eq := h_k, turn := h_t,
       deferred_mask := h_dm, deferred_at := h_da, count := hcnt_ab, other := h_rne, at_row := h_rat_a }
     (fun h => h_rep.trans h) (fun h => h_adv.trans h) rfl rfl rfl rfl rfl rfl rfl rfl
-    (fun inc hrm => (hrm_iff inc).mpr hrm) (fun hinv => ?_)
+    (fun inc hrm => (hrm_iff inc).mpr hrm) (hplaces := places) (fun hinv => ?_)
   rw [h_clk, h_rep, h_adv]
   exact
     { hinv with
@@ -164,7 +161,8 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
       slot_wf := by
         have hwf := hinv.slot_wf
         refine { hwf with
-            recv_ring := by dsimp only [row2]; unfold RingWf; rw [hbuf_len, hbuf_st, hbuf_rl]; exact hwf.recv_ring
+            recv_ring := by dsimp only [row2]; unfold RingSized; rw [hbuf_len, hbuf_st, hbuf_rl]; exact hwf.recv_ring
+            stored := hwf.stored.kept places id
             recv_storage := by dsimp only [row2]; rw [hbuf_len]; exact hwf.recv_storage
             early_runs := by dsimp only [row2]; rw [hbuf_len, hbuf_rl]; exact hwf.early_runs
             listener := fun hl => by
@@ -724,7 +722,10 @@ theorem replace_listener_after_zero_mss_with
   have newPending : rowPendingReports listener = rowPendingReports row := by
     unfold rowPendingReports; rw [newReports]
   have noTuple : ¬ HasFourTuple listener.state := by rw [state]; exact id
+  have sameId : slotRecordId slot listener = slotRecordId slot row := TcpLayerTopCloseRowEnd.recordId_same newGen
   refine TcpLayerTopTimersTickFrame.rel_of_slot_update_observed_unreopened
+    (hplaces := (sameId ▸ newFacts.slot_wf.stored.held (LetGo.not_of_state state)).trans
+      (slotFacts.slot_wf.stored.held (LetGo.not_of_state listening)).symm)
     (hdtw := fun _ _ _ put => by
       change (listener.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 at put
       rw [shape] at put
@@ -740,7 +741,7 @@ theorem replace_listener_after_zero_mss_with
       (unended := fun quiet => listener_unended quiet accepts restore shape)
       (sameListener := listener_keeps_port accepts restore shape) matched listening state newBound newPort
       (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
-  · rw [← congrArg config.places (TcpLayerTopCloseRowEnd.recordId_same newGen)]
+  · rw [← congrArg config.places sameId]
     simpa only [update.clock, reports, advice] using newFacts
 
 

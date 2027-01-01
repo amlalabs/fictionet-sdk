@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Arrive.Common.TimeWaitEmpty
 import TcpLayer.Lemmas.Row.EmitRecords.Ctx.EmitRecCtx
 import TcpLayer.Lemmas.Row.Sack.RunsFree
 import TcpLayer.Lemmas.Sack.PlanUnsacked
@@ -19,19 +20,24 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx sent : Tx} {more : SendMore} {end1 : U64}
 
-/-- For the places of the row's own run table. -/
+/-- For the places of the connection's run table. -/
 theorem emit_skips
     (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx
       more end1)
     (carries : sent.seg = seg) :
-    SackedSkipAtSend ((runsLaw laws).view row.sacked.rows).length inc.agreed (entries inc.log) sent := by
+    SackedSkipAtSend (config.runs (slotRecordId at_ row)) inc.agreed (entries inc.log) sent := by
   intro run counted y within
   rw [carries, C.hdlen] at within
   have text : 0 < s'.built.plan.text.val := Nat.pos_of_ne_zero fun none => by
     rw [none, TcpLayerTopDataProcPos.inRange32_iff_nat] at within
     exact Nat.not_lt_zero _ within
-  obtain ⟨low, -, noSyn⟩ := C.hspan text
+  obtain ⟨low, queued, noSyn⟩ := C.hspan text
   have slot := C.hRowsP.1.slot_wf at_ row C.hslot
+  have open_ : row.state ≠ .TimeWait := fun waits => by
+    rw [TcpLayerTopCloseArriveCommon.timeWait_empty C.hR C.hRowsP.1 C.hNB C.hslot waits] at queued
+    exact absurd (queued.trans (Nat.add_zero _).le) (by omega)
+  rw [TcpHostConfig.runs, ← slot.sacked_rows (LetGo.not_of_live open_ fun over => by
+    have four := C.hfour; rw [over] at four; exact four)] at counted
   have live := slot.connected C.hfour
   have board := slot.sack_board
   have records := C.hRowsP.sack (inc := inc) C.hslot (by rw [C.hcs_nm]; simp)
@@ -53,7 +59,7 @@ theorem emit_skips
   have atMost := C.ready.plan_facts.seq_le_max
   refine TcpLayerTopRowSack.RunsAre.free (U := row.incarnation.send.una.val)
     (M := row.incarnation.send.max.val + 65535) (by dsimp only [conn.Conn.send] at window; omega)
-    (records.sack_runs C.hfour) board.apart
+    (records.sack_runs C.hfour open_) board.apart
     (fun q member => ⟨(board.above q member).le, (board.within q member).2.trans (Nat.le_add_right _ _)⟩)
     ⟨low, by omega⟩ free run counted y ?_
   rwa [TcpProtoSpec.Segment.firstDataSeq, C.hsyn, noSyn, C.hseq] at within

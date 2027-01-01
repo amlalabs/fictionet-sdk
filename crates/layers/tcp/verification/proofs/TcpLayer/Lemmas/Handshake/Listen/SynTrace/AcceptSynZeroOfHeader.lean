@@ -1,5 +1,5 @@
 import TcpSegment
-import TcpLayer.Effect.Ring.Clear
+import TcpLayer.Effect.Ring.Reset
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -109,8 +109,8 @@ theorem start_sending_listen_readback {B E : Type}
   have hstart_eq : start = seq.CYCLE :=
     UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
   rw [hseat, bind_ok] at hs1
-  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, TcpEffect.flight_clear_eq, bind_ok,
-    TcpEffect.capacity_lawful lw] at hs1
+  simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_reset_eq bR bM (lw.as_ref _), TcpEffect.flight_clear_eq, bind_ok,
+    TcpEffect.capacity_eq] at hs1
   obtain ⟨sh, hsh, hsh_le, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
   rw [hsh, bind_ok] at hs1
   have hrtt_ex : ∃ rt, fictionet_core.rtt.Tcp.new c.next_rtt_config = ok rt ∧

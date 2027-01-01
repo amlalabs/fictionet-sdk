@@ -49,7 +49,6 @@ theorem TimeKept.of_send {count : Usize} {urgent : Bool} {answer : core.result.R
 private theorem commit_none {old held : ring.Ring B} {count : Usize} (none_ : count = 0#usize)
     (commit : ring.Ring.commit iR iM old count = ok held) : held = old := by
   rw [commit_eq] at commit
-  obtain ⟨_, _, commit⟩ := Library.bind_ok_inv commit
   obtain ⟨room, _, commit⟩ := Library.bind_ok_inv commit
   obtain ⟨len, add, commit⟩ := Library.bind_ok_inv commit
   obtain rfl := Library.ok_inj commit

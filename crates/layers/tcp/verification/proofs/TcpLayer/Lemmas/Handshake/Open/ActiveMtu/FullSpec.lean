@@ -124,7 +124,7 @@ theorem open_active_mtu_full_spec (lw : PoolProofs.Lawful iR iM)
       c'.cc = conn.Cc.DEFAULT ∧
       c'.offer_timestamps = false ∧
       c'.agreed.receive_shift.val ≤ 14 ∧
-      c'.agreed.receive_shift.val = tcpShiftFor (lw.view c.recv_buffer.storage).length ∧
+      c'.agreed.receive_shift.val = tcpShiftFor c'.recv_buffer.size.val ∧
       0 < c'.congestion.mss.val ∧
       0 < c'.congestion.cwnd.val ∧
       c'.timers.retransmit = seq.FAR ∧

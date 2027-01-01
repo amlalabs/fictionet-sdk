@@ -36,12 +36,12 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
     (maskSound : ColdMaskSound (closedRead row now buffer cold mask))
     (deferred : mask.val &&& conn.COLD_DEFERRED.val =
       row.cold_mask.val &&& conn.COLD_DEFERRED.val)
-    (storage : buffer.storage = row.recv_buffer.storage)
-    (ring : RingWf (bufLaw laws) buffer)
+    (storage : buffer.storage = row.recv_buffer.storage) (size : buffer.size = row.recv_buffer.size)
+    (ring : RingSized buffer)
     (runs : TcpLayerSackInv.RunsInv (runsLaw laws) row.early row.recv.next.val
       (min row.recv.edge.val
         (row.recv.next.val +
-          (((bufLaw laws).view buffer.storage).length - buffer.len.val)))) :
+          (buffer.size.val - buffer.len.val)))) :
     SlotInv laws config key cookieKey deviceMtu cs' l' clk' ro ao i
       (closedRead row now buffer cold mask) := by
   have is : (closedRead row now buffer cold mask).state = .Closed := closed
@@ -63,8 +63,8 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
       est_recv_fin := fun state => by rw [is] at state; cases state
       closed_fin_none := fun _ => h.closed_fin_none closed
       rx_shift_eq := by
-        change tcpShiftFor ((bufLaw laws).view buffer.storage).length = _
-        rw [storage]
+        change tcpShiftFor buffer.size.val = _
+        rw [size]
         exact h.rx_shift_eq
       syn_una_iss_sync := fun four => absurd four no4
       ts_offset_sync := fun four => absurd four no4
@@ -76,12 +76,10 @@ theorem slotInv_closed_user {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
         { recv_ring := ring
           send_ring := h.slot_wf.send_ring
           recv_storage := by
-            rw [show (closedRead row now buffer cold mask).recv_buffer.storage =
-              row.recv_buffer.storage from storage]
+            rw [show (closedRead row now buffer cold mask).recv_buffer.size = row.recv_buffer.size from size]
             exact h.slot_wf.recv_storage
           send_storage := h.slot_wf.send_storage
-          early_rows := h.slot_wf.early_rows
-          sacked_rows := h.slot_wf.sacked_rows
+          stored := h.slot_wf.stored.kept (by simp only [TcpLayerTopStart.placesOf, closedRead, storage]) id
           sack_board := h.slot_wf.sack_board
           early_runs := runs
           ack_delay_le := h.slot_wf.ack_delay_le

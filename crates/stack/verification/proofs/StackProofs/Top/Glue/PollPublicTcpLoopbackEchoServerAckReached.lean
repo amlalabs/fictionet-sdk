@@ -24,7 +24,7 @@ theorem loopback_echo_reached_server_ack_fields
     (quiet : LoopbackFinalAckServerQuiet row)
     (data : LoopbackFinalAckServerTimers row serverPort clientPort)
     (rx : ring.Ring (alloc.vec.Vec U8)) (next : U64) (line : U64 × U64)
-    (rxLen : rx.len = 6#usize) (rxCap : ((bufLaw vecTcpStorageLaws).view rx.storage).length = 8192)
+    (rxLen : rx.len = 6#usize) (rxCap : LoopbackRing rx)
     (advance : next.val = recvNext.val + 6) :
     LoopbackTcpEchoAckFields
       (loopbackEchoReceivedRow { row with settings.ack_delay_ms := 0#u64 } rx next line) := by
@@ -32,11 +32,6 @@ theorem loopback_echo_reached_server_ack_fields
     have beforeEdge := data.recvEdge
     rw [beforeNext] at beforeEdge
     omega
-  have cap : rx.storage.val.length = 8192 := by
-    have native := (bufLaw vecTcpStorageLaws).as_ref rx.storage
-    change ok rx.storage.slice = ok ((bufLaw vecTcpStorageLaws).view rx.storage) at native
-    rw [← Library.ok_inj native] at rxCap
-    exact rxCap
   have hot : row.incarnation.cold_mask &&& conn.COLD_TX = 0#u8 := by
     apply UScalar.eq_of_val_eq
     rw [UScalar.val_and]
@@ -60,7 +55,7 @@ theorem loopback_echo_reached_server_ack_fields
     wake := data.wakeFar
     receiveShift := data.ordinary.receiveShift
     edge := edge
-    recvCap := cap
+    recvCap := rxCap
     recvLen := rxLen
     sendMss := data.ordinary.sendMss
     coldClear := hot

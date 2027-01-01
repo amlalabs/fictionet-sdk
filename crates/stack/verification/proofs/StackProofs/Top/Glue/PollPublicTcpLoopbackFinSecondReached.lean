@@ -25,7 +25,7 @@ structure LoopbackFinPeerBeforeFields (row : LoopbackTcpRow) (unread : Usize := 
   persistTimer : row.incarnation.timers.persist = seq.FAR
   wake : 0#u64 < row.incarnation.timers.wake
   receiveShift : row.incarnation.agreed.receive_shift = 0#u8
-  recvCap : row.recv_buffer.storage.val.length = 8192
+  recvCap : LoopbackRing row.recv_buffer
   recvLen : row.recv_buffer.len = unread
   sendMss : row.incarnation.agreed.send_mss = 1460#u64
   early : row.early.len = 0#usize

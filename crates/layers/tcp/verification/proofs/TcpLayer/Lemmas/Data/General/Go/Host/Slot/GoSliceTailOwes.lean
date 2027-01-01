@@ -83,7 +83,7 @@ theorem go_slice_tail_owes {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TailGeometry (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed cfgOf secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
@@ -107,8 +107,8 @@ theorem go_slice_tail_owes {mem : memory.Memory M Bf Rn Rw Ow}
     (c'.reports.close = c.reports.close ∧
       (arv.segment.header.flags.urg = false → c'.reports = c.reports)) ∧
     c'.generation = c.generation ∧
-    ((bufLaw laws).view c'.recv_buffer.storage).length =
-      ((bufLaw laws).view c.recv_buffer.storage).length ∧
+    c'.recv_buffer.size.val =
+      c.recv_buffer.size.val ∧
     (c'.send.fin ≠ conn.Fin.None → c'.owes = true) ∧
     (c'.send.next.val - c'.send.una.val < c'.send_buffer.len.val → c'.owes = true) ∧
     c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val ∧
@@ -140,7 +140,7 @@ theorem go_slice_tail_owes {mem : memory.Memory M Bf Rn Rw Ow}
   have outstanding := (hwf.connected hft).retry_since
   have room := (hwf.connected hft).window_storage
   obtain ⟨-, -, una, -, now, state, -, -, -, -, iss, maxSeq, buffer, fin, rtt, -, urgent, -⟩ :=
-    go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+    go_slice_keep (bufLaw laws) (runsLaw laws) env hmatch0 (hwf.recv_wf (TcpLayerTopDataGeneralGoTakesText.TakesText.held hest))
       hwf.early_runs room hle (by have := hedge; omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry
       hfin hverd hnoadv hbytes hwf.keep_alive_ms_ok
       hwf.user_timeout_ms_ok

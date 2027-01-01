@@ -82,7 +82,7 @@ theorem accept_syn_full_spec {B E : Type}
       ∃ v e, seg.stamps = some (v, e) ∧ c'.ts_recent = v ∧ c'.recv_cold.ts_recent_at = now) ∧
     (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → 1000 ≤ c'.rtt_config.minimum.val) ∧
     c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val ∧
-    c'.recv.edge.val - c'.recv.next.val ≤ (lw.view c'.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ c'.recv_buffer.size.val - c'.recv_buffer.len.val ∧
     c'.retrans.probe_since = seq.FAR ∧
     c'.retrans.negative_advice_owed = false ∧
     c'.probe_answered = conn.Answered.No ∧
@@ -104,7 +104,7 @@ theorem accept_syn_full_spec {B E : Type}
     c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
     c'.agreed.receive_shift.val =
       (match c'.agreed.scaling with
-       | .On => tcpShiftFor (lw.view c'.recv_buffer.storage).length
+       | .On => tcpShiftFor c'.recv_buffer.size.val
        | .Off => 0) ∧
     c'.agreed.sack =
       (match (generalizing := false) sack_perm with
@@ -172,7 +172,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
       ∃ v e, seg.stamps = some (v, e) ∧ c'.ts_recent = v ∧ c'.recv_cold.ts_recent_at = now) ∧
     (c.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT → 1000 ≤ c'.rtt_config.minimum.val) ∧
     c'.recv.edge.val - c'.recv.next.val ≤ 65535 * 2 ^ c'.agreed.receive_shift.val ∧
-    c'.recv.edge.val - c'.recv.next.val ≤ (lw.view c'.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
+    c'.recv.edge.val - c'.recv.next.val ≤ c'.recv_buffer.size.val - c'.recv_buffer.len.val ∧
     c'.retrans.probe_since = seq.FAR ∧
     c'.retrans.negative_advice_owed = false ∧
     c'.probe_answered = conn.Answered.No ∧
@@ -194,7 +194,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     c'.retrans.r2_syn_ms = c.retrans.r2_syn_ms ∧
     c'.agreed.receive_shift.val =
       (match c'.agreed.scaling with
-       | .On => tcpShiftFor (lw.view c'.recv_buffer.storage).length
+       | .On => tcpShiftFor c'.recv_buffer.size.val
        | .Off => 0) ∧
     c'.agreed.sack =
       (match (generalizing := false) sack_perm with

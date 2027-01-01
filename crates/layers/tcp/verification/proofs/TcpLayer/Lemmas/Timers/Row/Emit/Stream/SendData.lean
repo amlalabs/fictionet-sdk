@@ -98,7 +98,7 @@ theorem row_sendData_new {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (pl : output.Plan) (seg : Segment)
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (h4 : HasFourTuple row.state)
-    (hring : RingWf lwB row.send_buffer)
+    (hring : 0 < pl.text.val → RingWf lwB row.send_buffer)
     (hspan : TcpLayerSegmentFin.PlanTextSpan row pl)
     (hiss : 0 < pl.text.val → row.send.iss.val < row.send.una.val)
     (hseq_max : pl.seq.val ≤ row.send.max.val)
@@ -167,16 +167,15 @@ theorem row_sendData_new {Bf Rn : Type}
   rw [hsum, hbytes _ hk]
   congr 1
   -- the octet
-  obtain ⟨-, hlen_cap, hstart, -⟩ := hring
+  obtain ⟨⟨-, hlen_cap, hstart, -⟩, stored⟩ := hring htpos
   have hcpos : 0 < (lwB.view row.send_buffer.storage).length := by
-    change row.send_buffer.len.val ≤ (lwB.view row.send_buffer.storage).length at hlen_cap
+    change row.send_buffer.len.val ≤ row.send_buffer.size.val at hlen_cap
     omega
-  have hstart' : row.send_buffer.start.val < (lwB.view row.send_buffer.storage).length :=
-    hstart hcpos
+  have hstart' := (hstart (stored ▸ hcpos)).trans_eq stored.symm
   have hwin := ring_window_getD (lwB.view row.send_buffer.storage).val
     (lwB.view row.send_buffer.storage).length row.send_buffer.start.val
     (pl.seq.val - row.send.una.val) i seg.data.length rfl hstart' hi
-    (by change row.send_buffer.len.val ≤ (lwB.view row.send_buffer.storage).length at hlen_cap
+    (by change row.send_buffer.len.val ≤ row.send_buffer.size.val at hlen_cap
         omega)
   have hmod : (row.send_buffer.start.val + (pl.seq.val - row.send.una.val) + i) %
       (lwB.view row.send_buffer.storage).length < (lwB.view row.send_buffer.storage).val.length :=
@@ -232,7 +231,7 @@ theorem emit_sendData_new {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (b : output.Built) (len : Usize) (out out' : Slice U8) (x : Tx)
     (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (h4 : HasFourTuple row.state)
-    (hring : RingWf lwB row.send_buffer)
+    (hring : 0 < b.plan.text.val → RingWf lwB row.send_buffer)
     (hff : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row b.plan)
     (ready : PreparedRowReady bR bM eR eM row b len)
     (hspan : TcpLayerSegmentFin.PlanTextSpan row b.plan)

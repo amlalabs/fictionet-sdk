@@ -108,16 +108,22 @@ theorem of_held_text_waits (from_ : scope.start ≤ callTime now) (run : Tcp.hel
     NumbersKept mem scope s s' :=
   .of_kept (held_text_waits_kept laws run from_ (.refl _))
 
+/-- Other memory in a row leaves the numbers. -/
+theorem of_refitted {at_ : Usize} (counted : Counted mem s) (step : Refitted mem at_ s s') : NumbersKept mem scope s s' := by
+  obtain ⟨⟨_, rfl⟩, rows⟩ := step
+  refine ⟨⟨rfl, rfl, rfl, le_rfl⟩, rows.count, fun i row read => ?_⟩
+  obtain ⟨old, ⟨_, _, _, prior⟩, number⟩ := rows.back i row (slotSome_of_read laws (counted.imp fun _ => rows.count.trans) read)
+  exact ⟨old, prior, by rcases number with rfl | ⟨-, _, _, _, rfl⟩ <;> exact .same rfl⟩
+
 theorem of_settle {memoryOf sizes} {at_ : Usize} {did : Bool} (counted : Counted mem s)
     (run : settleWith mem memoryOf s at_ sizes = ok (did, s')) : NumbersKept mem scope s s' := by
-  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨mid, settle, same | ⟨-, ⟨_, is⟩, fitted⟩⟩
+  have settled {mid} (settle : Tcp.settle mem s at_ = ok (did, mid)) : NumbersKept mem scope s mid :=
+    .of_kept (TcpLayerSettle.settle_kept laws settle (.refl _))
+  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, step⟩⟩ | ⟨-, -, -, step⟩
   · exact .refl _
-  all_goals have settled : NumbersKept mem scope s mid := .of_kept (TcpLayerSettle.settle_kept laws settle (.refl _))
-  · exact same ▸ settled
-  · refine settled.trans ⟨is ▸ ⟨rfl, rfl, rfl, le_rfl⟩, fitted.count, fun i row read => ?_⟩
-    obtain ⟨old, ⟨_, _, _, prior⟩, number⟩ :=
-      fitted.back i row (slotSome_of_read laws ((settled.counted counted).imp fun _ => fitted.count.trans) read)
-    exact ⟨old, prior, by rcases number with rfl | ⟨-, _, rfl⟩ <;> exact .same rfl⟩
+  · exact settled settle
+  · exact (settled settle).trans (.of_refitted laws ((settled settle).counted counted) step)
+  · exact .of_refitted laws counted step
 
 omit laws in
 /-- `deferred` leaves what chooses a number, and steps the clock. -/

@@ -50,9 +50,9 @@ theorem synRecv_go_kept_none {M Rw Ow : Type}
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -76,7 +76,7 @@ theorem synRecv_go_kept_none {M Rw Ow : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
-  have recvRing := wf0.recv_ring
+  have recvRing := wf0.recv_wf (LetGo.not_of_state state)
   have hConnected := wf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
@@ -99,7 +99,7 @@ theorem synRecv_go_kept_none {M Rw Ow : Type}
     rw [h5recv, h5fin]
     exact hnoKept
   have hmin : min c.recv.edge.val
-      (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
   have hruns' := hruns
   rw [hmin] at hruns'
@@ -134,9 +134,9 @@ theorem synRecv_go_recv_fields_fin {M Rw Ow : Type}
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -177,7 +177,7 @@ theorem synRecv_go_recv_fields_fin {M Rw Ow : Type}
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_ack_row state wf hgo
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, -, -⟩ := synRecv_go_ack_send state wf hgo
   have wf0 := wf
-  have recvRing := wf0.recv_ring
+  have recvRing := wf0.recv_wf (LetGo.not_of_state state)
   have hConnected := wf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
@@ -203,7 +203,7 @@ theorem synRecv_go_recv_fields_fin {M Rw Ow : Type}
     hcons5 h5fin h5buf h5early inc.agreed inc.proto (receivedStream (entries inc.log)).length
   have hrcv5 : RcvSyncAt (runsLaw laws) c5 inc.agreed inc.proto := hcg.1.mpr (hm.rcv_sync hft hnss)
   have hbuf5 : RecvBufAt (bufLaw laws) c5 inc.agreed inc.proto
-      (receivedStream (entries inc.log)).length := hcg.2.1.mpr (hm.recv_buf_bytes hft hnss)
+      (receivedStream (entries inc.log)).length := hcg.2.1.mpr (hm.recv_buf_at hft hnss (LetGo.not_of_state state))
   have hearly5 : RecvEarlyAt (bufLaw laws) (runsLaw laws) c5 inc.agreed inc.proto :=
     hcg.2.2.mpr (hm.recv_early_bytes hft hnss)
   have noKept5 : ¬ TcpLayerArrive.KeptFin c5 := by
@@ -212,7 +212,7 @@ theorem synRecv_go_recv_fields_fin {M Rw Ow : Type}
     rw [h5recv, h5fin]
     exact hnoKept
   have hmin : min c.recv.edge.val
-      (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+      (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
       c.recv.edge.val := by omega
   rw [hmin] at hruns
   have hq6 : x.d.queued = boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
@@ -294,10 +294,9 @@ theorem synRecv_go_recv_fields_fin {M Rw Ow : Type}
     unfold RcvSyncAt at hrcv6 ⊢
     rw [hproto, hagreed, o_rs, o_pfin, o_sa]
     exact hrcv6
-  · change HasFourTuple c'.state → c'.state ≠ .SynSent →
-      RecvBufAt (bufLaw laws) c' inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length
-    intro _ _
+  · intro _ _
     rw [hc']
+    refine RecvBufAt.clause ?_
     unfold RecvBufAt at hbuf6 ⊢
     rw [hproto, hagreed, hdelivered, o_rd, o_po, o_ab]
     exact hbuf6
@@ -330,9 +329,9 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -379,7 +378,7 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
     have h3 := h3Fin hfin
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
     have wf0 := wf
-    have recvRing := wf0.recv_ring
+    have recvRing := wf0.recv_wf (LetGo.not_of_state state)
     have hConnected := wf0.connected
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
     have edge : c.recv.edge.val < seq.LIMIT.val := by omega
@@ -407,7 +406,7 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
       hcons5 h5fin h5buf h5early inc.agreed inc.proto (receivedStream (entries inc.log)).length
     have hrcv5 : RcvSyncAt (runsLaw laws) c5 inc.agreed inc.proto := hcg.1.mpr (hm.rcv_sync hft hnss)
     have hbuf5 : RecvBufAt (bufLaw laws) c5 inc.agreed inc.proto
-        (receivedStream (entries inc.log)).length := hcg.2.1.mpr (hm.recv_buf_bytes hft hnss)
+        (receivedStream (entries inc.log)).length := hcg.2.1.mpr (hm.recv_buf_at hft hnss (LetGo.not_of_state state))
     have hearly5 : RecvEarlyAt (bufLaw laws) (runsLaw laws) c5 inc.agreed inc.proto :=
       hcg.2.2.mpr (hm.recv_early_bytes hft hnss)
     have noKept5 : ¬ TcpLayerArrive.KeptFin c5 := by
@@ -416,7 +415,7 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
       rw [h5recv, h5fin]
       exact hnoKept
     have hmin : min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
         c.recv.edge.val := by omega
     have hkn := synRecv_go_kept_none state wf hlo hwnd hruns hroom hnot hseg hrst past hack hfin
       hverd hrfin hnoKept hbytes hgo hrun
@@ -493,10 +492,9 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
       unfold RcvSyncAt at hrcv6 ⊢
       rw [hproto, hagreed, o_rs, o_pfin, o_sa]
       exact hrcv6
-    · change HasFourTuple c'.state → c'.state ≠ .SynSent →
-        RecvBufAt (bufLaw laws) c' inc'.agreed inc'.proto (receivedStream (entries inc'.log)).length
-      intro _ _
+    · intro _ _
       rw [hc']
+      refine RecvBufAt.clause ?_
       unfold RecvBufAt at hbuf6 ⊢
       rw [hproto, hagreed, hdelivered, o_rd, o_po, o_ab]
       exact hbuf6
@@ -523,9 +521,9 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -552,7 +550,7 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
-  have recvRing := wf0.recv_ring
+  have recvRing := wf0.recv_wf (LetGo.not_of_state state)
   have hConnected := wf0.connected
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, nxtEdge, _, _, edgeLimit, _⟩ := hConnected hft
   have edge : c.recv.edge.val < seq.LIMIT.val := by omega
@@ -576,7 +574,7 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
       rw [h5recv, h5fin]
       exact hnoKept
     have hmin : min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)) =
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val)) =
         c.recv.edge.val := by omega
     have hruns' := hruns
     rw [hmin] at hruns'
@@ -591,7 +589,7 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
     rw [hc6] at hrun6
     obtain rfl := TcpLayerArrive.ok_inj hrun6
     have hroom5 : c5.recv.edge.val - c5.recv.next.val ≤
-        ((bufLaw laws).view c5.recv_buffer.storage).length - c5.recv_buffer.len.val := by
+        c5.recv_buffer.size.val - c5.recv_buffer.len.val := by
       rw [h5recv, h5buf]; exact hroom
     obtain ⟨-, -, -, b_runs, -, -, b_edge6, -, -, -, -, -, b_next_clear, -, -⟩ :=
       TcpLayerTopDataGeneralGoTextBounds.text_open_bounds (bufLaw laws) (runsLaw laws) post hroom5
@@ -641,7 +639,7 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
         owes := c'.owes } :=
       TcpLayerTopHandshakeSynRecvGoTail.final_row final
     have room5 : c5.recv.edge.val - c5.recv.next.val ≤
-        ((bufLaw laws).view c5.recv_buffer.storage).length - c5.recv_buffer.len.val := by
+        c5.recv_buffer.size.val - c5.recv_buffer.len.val := by
       rw [h5buf, h5recv]
       exact hroom
     obtain ⟨-, -, -, runs, -, -, b_edge0, -, -, -, -, -, nextClear, -, -⟩ :=

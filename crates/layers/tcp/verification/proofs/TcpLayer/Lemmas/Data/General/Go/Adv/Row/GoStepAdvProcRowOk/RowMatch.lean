@@ -164,7 +164,7 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
         ok (arrive.Reply.None, c'))
     -- the slice
     (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed (ownConfig cfgOf (slotRecordId at_ c)) secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
@@ -330,7 +330,7 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨t_rt, -, -, t_wake, t_send, t_now, t_st, t_rtt, t_cfg, t_retrans, t_os, t_reopen,
     t_idle, t_kam, t_utm, -, t_cold, ackTail, -, -, storageFrame, t_off, t_on, -, -,
     t_ans⟩ :=
-    TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+    TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept
       hrfin hgeometry hfin hverd hbytes
   have t_stA : c'.state = TcpLayerTopDataGeneralGoTakesText.ackedState c ack :=
@@ -646,10 +646,7 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hproto, hagreed, o_rs, o_pfin, o_sa]
         exact h
       case recv_buf_bytes =>
-        change HasFourTuple c'.state → c'.state ≠ .SynSent →
-          TcpLayerTopDataGeneralGoTextSpec.RecvBufAt (bufLaw laws) c' inc'.agreed inc'.proto
-            (receivedStream (entries inc'.log)).length
-        intro _ _
+        refine fun _ _ => TcpLayerTopDataGeneralGoTextSpec.RecvBufAt.clause (lwB := bufLaw laws) ?_
         have h := t_buf
         rw [← hx] at h
         unfold TcpLayerTopDataGeneralGoTextSpec.RecvBufAt at h ⊢
@@ -809,13 +806,13 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hinc', hid]
         rw [hx]
         exact ts_sync_react hes (TcpLayerTopDataGeneralGo.go_slice_ts_sync (bufLaw laws) (runsLaw laws)
-          (l' := l) (nm' := slotRecordId at_ c) env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge'
+          (l' := l) (nm' := slotRecordId at_ c) env hmatch0 hwf.recv_wf hwf.early_runs hroom hle hedge'
           hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes _ _ samp m)
       case ack_allowance_sync =>
         exact ack_allowance_sync_react hmatch0.butKarn hft hnss (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)
           hproto hagreed hact_x
           (TcpLayerTopDataGeneralGoSameAck.go_slice_unack (bufLaw laws) (runsLaw laws) env hmatch0
-            hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin
+            hwf.recv_wf hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin
             hverd hbytes) paced.withheld
       case invalid_ack_sync =>
         rw [hinc']
@@ -836,7 +833,7 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
         change UnackedRxLe c'.state c'.recv.next.val c'.recv.edge.val inc'.agreed inc'.proto
         rw [hproto, hagreed]
         exact TcpLayerTopDataGeneralGoSameAckFields.go_slice_unacked_rx_le (bufLaw laws)
-          (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack
+          (runsLaw laws) env hmatch0 hwf.recv_wf hwf.early_runs hroom hle hedge' hseg hrst hsyn hack
           hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
           (fun r h => by obtain ⟨t, ht⟩ := hws _ h; cases ht)
           (by
@@ -858,7 +855,7 @@ theorem goStep_adv_rowMatch {mem : memory.Memory M Bf Rn Rw Ow}
         obtain ⟨rs1, hrs1, -, -, hkept, -, hsa, -⟩ := hmatch0.rcv_sync hft hnss
         exact TcpLayerTopDataGeneralGoEarlyLast.earlyLastNewest_of_text (bufLaw laws)
           (runsLaw laws) h6 krecv kbuf kearly kfin (kmove.takesText hest.takesText) hrfin
-          (by rw [hx]; exact hseg) hno_syn hwf.recv_ring hwf.early_runs
+          (by rw [hx]; exact hseg) hno_syn hwf.recv_wf hwf.early_runs
           (hwf.connected hft).window_storage env.next_lo hle (by omega) env.wnd_le
           (by rw [hx]; rfl) (by rw [hx]; rfl) env.peer_syn hrs1 (hkept hrfin) hsa hproto hagreed
           (fun e he => by obtain ⟨t, rfl⟩ := hws e he; rfl) (by rw [rowEq]) (by rw [rowEq])

@@ -35,12 +35,12 @@ theorem write_send_at_returns (rel : TcpRel mem laws config key cookieKey device
         exact ⟨_, _, TcpEffect.write_send_at_refused mem s now place data select owned refusal told⟩
       | none =>
         obtain ⟨past, limit, -⟩ := TcpLayerTopDataUser.user_send_past_limit_spec
-          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row
+          mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row
         cases past with
         | true => exact ⟨_, _, TcpEffect.write_send_at_past mem s now place data select owned refusal limit⟩
         | false =>
           obtain ⟨_, _, _, wrote, -⟩ := TcpLayerTopDataSend.write_taken mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) data (row_wf_of_rel rel read).1 refusal limit
+            mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) data (row_wf_of_rel rel read owned).1 refusal limit
           exact ⟨_, _, TcpEffect.write_send_at_taken mem s now place data select owned refusal limit wrote⟩
 
 /-- `send_room` returns, for every name. -/
@@ -51,7 +51,7 @@ theorem send_room_returns (rel : TcpRel mem laws config key cookieKey deviceMtu 
   | none => exact ⟨_, _, (TcpEffect.send_room_effect mem s nm _ _).mpr (.missing named)⟩
   | some row =>
     obtain ⟨_, _, free, -⟩ := TcpLayerTopDataSendRoom.free_runs_left (bufLaw laws) row.send_buffer
-      (row_wf_of_rel rel (live row rfl).1).1
+      (row_wf_of_rel rel (live row rfl).1 (TcpEffect.named_mut_live named).2.2).1
     exact ⟨_, _, (TcpEffect.send_room_effect mem s nm _ _).mpr (.live named free)⟩
 
 end TcpTop

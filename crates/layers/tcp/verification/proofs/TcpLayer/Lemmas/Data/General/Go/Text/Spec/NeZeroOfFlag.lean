@@ -13,6 +13,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowDefs.RowMatchesIncDef
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Lists.RecvOctetsHeldSubsetQueued
@@ -20,6 +21,7 @@ import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
 import TcpLayer.Lemmas.Data.Proc.Pos
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
+import TcpLayer.Lemmas.Frame.ButKarn
 import TcpLayer.Lemmas.Scoreboard
 
 open Aeneas Aeneas.Std Result
@@ -98,6 +100,34 @@ def RecvBufAt (lwB : PoolProofs.Lawful iR iM) (row : conn.Conn B E) (a : Agreed)
     let b := ringByteAt lwB row.recv_buffer k
     (peerOctets a p)[delivered + k]? = some (some b) ∧
     (delivered + k, b) ∈ acceptedBytes a p
+
+/-- `RowMatchesInc.recv_buf_bytes` of a row that holds what `RecvBufAt` says. -/
+theorem RecvBufAt.clause {lwB : PoolProofs.Lawful iR iM} {row : conn.Conn B E} {a : Agreed} {p : List Event}
+    {delivered : Nat} (held : RecvBufAt lwB row a p delivered) :
+    rcvdData a p = delivered + row.recv_buffer.len.val ∧
+    row.recv.next.val - (if row.recv.fin then 1 else 0) = row.recv.irs.val + 1 + rcvdData a p ∧
+    (row.recv_cold.urgent_signaled = true → row.recv.fin = false →
+      row.recv_cold.consumed.val = row.recv.irs.val + 1 + delivered) ∧
+    (¬ LetGo row → ∀ k, k < row.recv_buffer.len.val →
+      let b := ringByteAt lwB row.recv_buffer k
+      (peerOctets a p)[delivered + k]? = some (some b) ∧ (delivered + k, b) ∈ acceptedBytes a p) :=
+  ⟨held.1, held.2.1, held.2.2.1, fun _ => held.2.2.2⟩
+
+/-- A row that is not let go holds what `RecvBufAt` says. -/
+theorem _root_.TcpLayerTopFrame.RowMatchesIncButKarn.recv_buf_at {deviceMtu : U32} {lwB : PoolProofs.Lawful iR iM}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (HostCalls.CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : HostForm.Inc Msg}
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) (four : HasFourTuple row.state) (sent : row.state ≠ .SynSent)
+    (held : ¬ LetGo row := by not_let_go) :
+    RecvBufAt lwB row inc.agreed inc.proto (receivedStream (entries inc.log)).length :=
+  have clause := hm.recv_buf_bytes four sent
+  ⟨clause.1, clause.2.1, clause.2.2.1, clause.2.2.2 held⟩
+
+theorem _root_.TcpLayerTopInv.RowMatchesInc.recv_buf_at {deviceMtu : U32} {lwB : PoolProofs.Lawful iR iM}
+    {lwE : PoolProofs.Lawful eR eM} {l : List (HostCalls.CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : HostForm.Inc Msg}
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (four : HasFourTuple row.state) (sent : row.state ≠ .SynSent)
+    (held : ¬ LetGo row := by not_let_go) :
+    RecvBufAt lwB row inc.agreed inc.proto (receivedStream (entries inc.log)).length :=
+  hm.butKarn.recv_buf_at four sent held
 
 /-- `RowMatchesInc.recv_early_bytes`'s body for row `row` and log `p`. -/
 def RecvEarlyAt (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)

@@ -120,7 +120,7 @@ theorem loopback_native_server_close_release_after_second
   obtain ⟨released, releasedRow, outEntries, release, rowEq, _, _, _, udp, tcpSet, count, pending, touched,
     called, config, room, host, view, length, _, others, stale, _, input, dueAt, tcpNow, entriesEq⟩ :=
     socketSet_release_tcp_closeWait_queued_with_writeback (tcp := vecTcpSocketsMemory) (udp := udpSockMem) (row := queued)
-      vecTcpStorageLaws law tagNonzero closedLookup rfl afterCloseAt opened rowRead rfl owned rfl
+      vecTcpStorageLaws law rfl tagNonzero closedLookup rfl afterCloseAt opened rowRead rfl owned rfl
   rw [effNow_idle clockBound, max_eq_right rowClockBound] at rowEq
   rw [effNow_idle clockBound] at host
   have sliceEq : released.tcp.entries.slice = outEntries := Library.ok_inj view

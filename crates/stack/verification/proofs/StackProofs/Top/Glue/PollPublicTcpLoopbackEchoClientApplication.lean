@@ -21,7 +21,7 @@ private abbrev tcpRows := vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnIns
 
 private theorem loopback_echo_recv_wide (row : LoopbackTcpRow)
     (edge : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186)
-    (cap : row.recv_buffer.storage.val.length = 8192) :
+    (cap : LoopbackRing row.recv_buffer) :
     ∃ (win cap : U64),
       conn.Conn.receive_window bRef bMut eRef eMut (loopbackEchoClearedReceive row) = ok win ∧
       ring.Ring.capacity bRef bMut (loopbackEchoClearedReceive row).recv_buffer = ok (UScalar.cast .Usize cap) ∧
@@ -34,10 +34,7 @@ private theorem loopback_echo_recv_wide (row : LoopbackTcpRow)
     change row.incarnation.recv.edge.val - row.incarnation.recv.next.val = 8186
     rw [edge]
     omega
-  have nativeCap : ring.Ring.capacity bRef bMut (loopbackEchoClearedReceive row).recv_buffer = ok 8192#usize := by
-    rw [TcpEffect.capacity_eq (s := row.recv_buffer.storage.slice) rfl]
-    congr 1
-    exact UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact cap)
+  have nativeCap : ring.Ring.capacity bRef bMut (loopbackEchoClearedReceive row).recv_buffer = ok 8192#usize := cap.moved.capacity
   have convert : UScalar.cast .Usize (8192#u64 : U64) = 8192#usize := by
     apply UScalar.eq_of_val_eq
     rw [UScalar.cast_val_eq]
@@ -82,7 +79,7 @@ theorem bare_ip_loopback_tcp_echo_client_application_after_ack
     (fields : LoopbackTcpEchoAckFields receiver)
     (owned : receiver.orphaned = false)
     (rxStart : receiver.recv_buffer.start = 0#usize)
-    (rxCap : ((bufLaw vecTcpStorageLaws).view receiver.recv_buffer.storage).length = 8192)
+    (rxCap : LoopbackRing receiver.recv_buffer)
     (rxWf : RingWf (bufLaw vecTcpStorageLaws) receiver.recv_buffer)
     (rxBytes : ringBytes (bufLaw vecTcpStorageLaws) receiver.recv_buffer = loopbackEchoPayload.val)
     (early : receiver.early.len = 0#usize) (cold : receiver.incarnation.cold_mask &&& conn.COLD_RX = 0#u8) :

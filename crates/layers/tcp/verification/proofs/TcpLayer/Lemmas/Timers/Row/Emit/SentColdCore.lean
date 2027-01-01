@@ -285,7 +285,7 @@ theorem write_total_of_ready {B E : Type}
     (lwB : PoolProofs.Lawful bR bM)
     (c : conn.Conn B E) (b : output.Built) (len : Usize) (out : Slice U8)
     (ready : PreparedRowReady bR bM eR eM c b len)
-    (hwf : RingWf lwB c.send_buffer)
+    (hwf : 0 < b.plan.text.val → RingWf lwB c.send_buffer)
     (hspan : TcpLayerSegmentFin.PlanTextSpan c b.plan)
     (hout : out.length = len.val) :
     ∃ out', output.Conn.write bR bM eR eM c b out = ok (true, out') ∧

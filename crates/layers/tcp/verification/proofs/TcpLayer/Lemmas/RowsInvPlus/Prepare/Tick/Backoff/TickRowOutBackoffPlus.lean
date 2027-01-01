@@ -448,7 +448,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         NotBeforeInv deviceMtu mem laws installed cs' (l ++ evs) ∧
         DueInv deviceMtu mem laws installed cs' (l ++ evs) ∧
         (∀ n, n ≠ slotRecordId i r → cs' n = cs n) ∧ cs' = records := by
-    refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
+    refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags) (hplaces := step.places)
       (timer := TcpLayerTopTimersTickRtoRmiLog.backoff_timer four)
       (resets := TcpLayerTopTimersTickCloseLog.closeEvs_resets fun e member => by
         rcases TcpLayerTopTimersTickRtoRmiLog.mem_backoff member with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> rfl)

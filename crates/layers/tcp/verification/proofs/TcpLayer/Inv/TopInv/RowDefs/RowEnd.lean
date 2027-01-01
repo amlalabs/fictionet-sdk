@@ -325,7 +325,7 @@ theorem held_of_match {deviceMtu : U32}
     (synced : row.state ≠ .SynSent) :
     rcvdData inc.agreed inc.proto =
         (receivedStream (entries inc.log)).length + row.recv_buffer.len.val ∧
-      (∀ k, k < row.recv_buffer.len.val →
+      (¬ LetGo row → ∀ k, k < row.recv_buffer.len.val →
         let at_ := (receivedStream (entries inc.log)).length + k
         let b := ringByteAt lwB row.recv_buffer k
         (peerOctets inc.agreed inc.proto)[at_]? = some (some b) ∧
@@ -343,7 +343,7 @@ theorem RowEnd.of_closing {init' : List (Inc Msg)} {es : List (Entry Msg)}
     (gaveBefore : gaveUp inc = true → row.orphaned = true)
     (held : rcvdData inc.agreed inc.proto =
         (receivedStream (entries inc.log)).length + row.recv_buffer.len.val ∧
-      (∀ k, k < row.recv_buffer.len.val →
+      (¬ LetGo row → ∀ k, k < row.recv_buffer.len.val →
         let at_ := (receivedStream (entries inc.log)).length + k
         let b := ringByteAt lwB row.recv_buffer k
         (peerOctets inc.agreed inc.proto)[at_]? = some (some b) ∧
@@ -379,11 +379,13 @@ theorem RowEnd.of_closing {init' : List (Inc Msg)} {es : List (Entry Msg)}
     unfold gaveUp at gave
     rw [over', gave]
     rfl
-  refine .snoc ⟨⟨fun _ _ => ?_, fun gone current => ?_⟩, notBack, begun.append log start⟩
+  refine .snoc ⟨⟨fun _ current => ?_, fun gone current => ?_⟩, notBack, begun.append log start⟩
     fun _ zero => (numbered zero).elim
   · exact
       { octets := by rw [same.octets, same.given, buffer]; exact held.1
-        bytes := by rw [same.peer, same.accepted, same.given, buffer]; exact held.2.1
+        bytes := by
+          rw [same.peer, same.accepted, same.given, buffer]
+          exact held.2.1 (LetGo.not_of_held (orphaned.symm.trans current))
         fin := by rw [same.fin]; exact held.2.2.trans fin.symm
         why := why
         reset := reset

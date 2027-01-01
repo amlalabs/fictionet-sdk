@@ -278,6 +278,8 @@ theorem step_status_or_setting_conn_plus
       count := hcnt_eq
       other := fun j hj => by rw [hrow_eq j]; simp [hj]
       generation_eq := hpres.generation
+      places := by
+        simp only [TcpLayerTopStart.placesOf, hpres.recv_buffer, hpres.send_buffer, hpres.early, hpres.sacked]
       host_generation := hs'_gen
       cs_nm := hcs_nm
       cs'_nm := by simp [cs', nm]
@@ -311,7 +313,7 @@ theorem step_status_or_setting_conn_plus
         refine ⟨hpres.recv_buffer ▸ hwf_i.recv_ring, hpres.send_buffer ▸ hwf_i.send_ring,
           by rw [hid_eq, hpres.recv_buffer]; exact hwf_i.recv_storage,
           by rw [hid_eq, hpres.send_buffer]; exact hwf_i.send_storage,
-          by rw [hid_eq, hpres.early]; exact hwf_i.early_rows, by rw [hid_eq, hpres.sacked]; exact hwf_i.sacked_rows,
+          by rw [hid_eq]; exact hwf_i.stored.kept (hpres.places laws) fun gone => (LetGo.not_of_held owned gone).elim,
           by unfold TcpLayerSackInv.SackBoardInv
              change TcpLayerSackInv.RunsInv (runsLaw laws) row'.sacked (row'.send.una.val + 1) row'.send.max.val
              rw [hpres.sacked, hpres.send]; exact hwf_i.sack_board,

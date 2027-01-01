@@ -179,12 +179,10 @@ theorem send_of_with_wit (tos : U8) (hl : Option U8) :
 /-- `Conn::send_past_limit` on a row with an empty send queue and SND.UNA far below `LIMIT`: SEND is not
 refused for the sequence ceiling. -/
 theorem send_past_limit_small (c : conn.Conn (Slice U8) (Slice assemble.Run))
-    (h0 : (Slice.len c.send_buffer.storage).val = 0)
+    (h0 : c.send_buffer.size.val = 0)
     (hu : c.incarnation.send.una.val < 1099511627776) :
     user.Conn.send_past_limit asRef asMut asRefRuns asMutRuns c = ok false := by
-  have hcap : ring.Ring.capacity asRef asMut c.send_buffer = ok (Slice.len c.send_buffer.storage) := by
-    exact TcpEffect.capacity_eq (show asRef.as_ref c.send_buffer.storage = ok c.send_buffer.storage from rfl)
-  rw [TcpEffect.send_past_limit_eq asRef asMut asRefRuns asMutRuns hcap]
+  rw [TcpEffect.send_past_limit_eq asRef asMut asRefRuns asMutRuns TcpEffect.capacity_eq]
   congr 1
   unfold TcpEffect.pastLimit
   apply decide_eq_false
@@ -208,24 +206,18 @@ theorem send_written_urgent_row_wit (rep : conn.Reports) (sc : conn.SendCold) :
   have hrefusal : user.Conn.send_refusal c = ok none := by
     simp [TcpEffect.send_refusal_eq, TcpEffect.sendRefusal, c, row]
   have hpast : user.Conn.send_past_limit asRef asMut asRefRuns asMutRuns c = ok false :=
-    send_past_limit_small _ (by simp [c, row, sl]) (by simp [c, row])
-  have hlen : ∀ h, Slice.len (sl ([] : List U8) h) = 0#usize := fun _ =>
-    UScalar.eq_of_val_eq (by simp [sl])
+    send_past_limit_small _ (by simp [c, row]) (by simp [c, row])
   obtain ⟨s0, hs0, hs0v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.sub_spec (x := 0#usize) (y := 0#usize) (by decide))
   have hs0_0 : s0 = 0#usize := UScalar.eq_of_val_eq (by simpa using hs0v)
   obtain ⟨a0, ha0, ha0v⟩ := TcpLayerAcceptable.ok_of_spec (UScalar.add_spec (x := 0#usize) (y := 0#usize) (by scalar_tac))
   have ha0_0 : a0 = 0#usize := UScalar.eq_of_val_eq (by simpa using ha0v)
   have hroom : ring.Ring.room asRef asMut c.send_buffer = ok 0#usize := by
-    rw [TcpEffect.room_query_eq]
-    simp only [c, row]
-    rw [show asRef.as_ref (sl ([] : List U8)) = ok (sl ([] : List U8)) from rfl, bind_ok]
-    simp only [hlen, hs0, hs0_0]
+    rw [TcpEffect.room_eq]
+    simp only [c, row, hs0, hs0_0]
   have hcommit : ring.Ring.commit asRef asMut c.send_buffer 0#usize =
       ok { c.send_buffer with len := 0#usize } := by
     rw [TcpEffect.commit_eq]
-    simp only [c, row]
-    rw [show asRef.as_ref (sl ([] : List U8)) = ok (sl ([] : List U8)) from rfl, bind_ok]
-    simp only [hlen, hs0, hs0_0, ha0, ha0_0, bind_ok, TcpEffect.upTo, lt_irrefl, ↓reduceIte]
+    simp only [c, row, hs0, hs0_0, ha0, ha0_0, bind_ok, TcpEffect.upTo, lt_irrefl, ↓reduceIte]
   have hmax : seq.max64 c.incarnation.send.una
       (core.num.U64.saturating_add c.incarnation.send.iss 1#u64) = ok 4294967297#u64 := by
     simp only [c, row]
@@ -401,8 +393,8 @@ def pairHost : Tcp Unit (Slice U8) (Slice assemble.Run)
 
 
 theorem pair_memory : Tcp.has_memory pairMem pairHost 0#usize = ok true := by
-  simp [Tcp.has_memory, pairMem, pairRows, pairHost, closedSliceRow, row, ring.Ring.capacity, assemble.Runs.capacity,
-    asRef, asRefRuns, noRuns]
+  simp [Tcp.has_memory, pairMem, pairRows, pairHost, closedSliceRow, row, assemble.Runs.capacity, asRef,
+    asRefRuns, noRuns]
 
 
 theorem pair_reusable : Tcp.row_reusable pairMem pairHost 0#usize = ok true := by

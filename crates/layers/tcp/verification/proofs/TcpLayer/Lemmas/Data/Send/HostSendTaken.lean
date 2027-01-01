@@ -87,7 +87,7 @@ theorem send_written_live_step
     (hnow_mono : row.now.val ≤ at_.val) (hnow_le : at_.val ≤ now1.val)
     (hwrit : ∀ r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r₁) →
       r₁.state ≠ .Closed → TcpEffect.ownsName r₁ nm.generation →
-      data.val.length ≤ ((bufLaw laws).view r₁.send_buffer.storage).length - r₁.send_buffer.len.val →
+      data.val.length ≤ r₁.send_buffer.size.val - r₁.send_buffer.len.val →
       ∀ lnew : Usize, lnew.val = r₁.send_buffer.len.val + data.val.length →
         ringBytes (bufLaw laws) { r₁.send_buffer with len := lnew } =
           ringBytes (bufLaw laws) r₁.send_buffer ++ data.val)
@@ -112,11 +112,12 @@ theorem send_written_live_step
   have hpathOk := hrel.kept.allowed.2.2.2.2.2.2
   set row0 : conn.Conn Bf Rn := { row with now := at_ }
   have hwf0 := hrows.slot_wf nm.row row hslot
+  have notGone : ¬ LetGo row := LetGo.not_of_held owned.2
   obtain ⟨res0, row0', hsd0, hwf_sbuf', hscap', hdef', hlim', -, hok_spec⟩ :=
     user_send_written_spec
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row0 (Slice.len data) urgent hwf0.send_ring
+      (bufLaw laws) row0 (Slice.len data) urgent hwf0.send_wf
   rw [hsd0] at hsd
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hsd)
   obtain ⟨oref, href, href_none, -, -, -⟩ := user_send_refusal_spec row0
@@ -127,7 +128,7 @@ theorem send_written_live_step
   have hlen' : row0'.send_buffer.len.val = row.send_buffer.len.val + data.val.length := by
     rw [hlen'0, hdlen]
   have hroom_ok : data.val.length ≤
-      ((bufLaw laws).view row.send_buffer.storage).length - row.send_buffer.len.val := by
+      row.send_buffer.size.val - row.send_buffer.len.val := by
     have h0 := hroom_ok0
     rw [hdlen] at h0
     exact h0
@@ -166,6 +167,10 @@ theorem send_written_live_step
       hnot_cl trivial trivial
   -- Field projections from `hrow'_eq`
   have hr_state : row0'.state = row.state := by rw [hrow'_eq]
+  have sizes : TcpLayerTopStart.placesOf laws row0' = TcpLayerTopStart.placesOf laws row :=
+    (placesOf_of_rings (by rw [hrow'_eq]; exact hwf0.recv_wf notGone) hwf_sbuf' (by rw [hrow'_eq]; exact hwf0.recv_storage)
+      (by rw [hscap']; exact hwf0.send_storage) (by rw [hrow'_eq]; exact hwf0.early_rows notGone)
+      (by rw [hrow'_eq]; exact hwf0.sacked_rows notGone)).trans (hwf0.stored.held notGone).symm
   have hr_gen : row0'.generation = row.generation := by rw [hrow'_eq]
   have hr_ends : row0'.ends = row.ends := by rw [hrow'_eq]
   have hr_bound : row0'.bound = row.bound := by rw [hrow'_eq]
@@ -197,7 +202,7 @@ theorem send_written_live_step
   have rttBounds := (hrows.connected hslot hft)
   have hcold' : ColdMaskSound row0' :=
     user_send_written_cold_sound _ _ (bufLaw laws) row0 row0' (Slice.len data) urgent (.Ok ())
-      hwf0.send_ring hsd0 (hrows.cold_mask_sound nm.row row hslot)
+      hwf0.send_wf hsd0 (hrows.cold_mask_sound nm.row row hslot)
   -- Prove `RowMatchesInc` for `(row0', last')`
   have hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) (tcpNameId nm) row0' last' := by
     have hlog0 : last.log = last.carried ++ last.own := rfl
@@ -300,7 +305,7 @@ theorem send_written_live_step
           have hlim_val : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
           have hmax_lt : row.send.max.val < seq.LIMIT.val := hfw.max_lt_limit
           have hbuf_le : row0'.send_buffer.len.val ≤ Usize.max / 2 :=
-            Nat.le_trans hwf_sbuf'.2.1 hwf_sbuf'.1
+            Nat.le_trans hwf_sbuf'.sized.2.1 hwf_sbuf'.sized.1
           have husize_le : Usize.max ≤ U64.max := usize_max_le_u64_max
           have hts_sat : (if row0.send.una >= core.num.U64.saturating_add row0.send.iss 1#u64
               then row0.send.una else core.num.U64.saturating_add row0.send.iss 1#u64).val =
@@ -403,17 +408,15 @@ theorem send_written_live_step
         obtain ⟨hs_len, hs_at⟩ := (TcpLayerTopFrame.rowMatchesInc_field hmatch0 .send_buf_bytes) hft
         refine ⟨by rw [List.length_append, tcpOcts_length, hs_len, hlen_eq]; omega, fun k hk => ?_⟩
         rw [hlen_eq] at hk
-        have hpos' : 0 < ((bufLaw laws).view row0'.send_buffer.storage).length := by have := hwf_sbuf'.2.1; omega
         have hrb'_len : (ringBytes (bufLaw laws) row0'.send_buffer).length = row0'.send_buffer.len.val :=
-          ringSlice_length _ _ _ hpos'
+          ringBytes_length _ _ hwf_sbuf'
+        have hrb0_len : (ringBytes (bufLaw laws) row.send_buffer).length = row.send_buffer.len.val :=
+          ringBytes_length _ _ hwf0.send_wf
         by_cases hk0 : k < row.send_buffer.len.val
-        · have hpos0 : 0 < ((bufLaw laws).view row.send_buffer.storage).length := by have := hwf0.send_ring.2.1; omega
-          have hrb0_len : (ringBytes (bufLaw laws) row.send_buffer).length = row.send_buffer.len.val :=
-            ringSlice_length _ _ _ hpos0
-          rw [List.getElem?_append_left (by rw [hs_len]; omega), hs_at k hk0]
+        · rw [List.getElem?_append_left (by rw [hs_len]; omega), hs_at k hk0]
           congr 1
           have h1 := ringByteAt_eq_of_ringBytes_getElem? (bufLaw laws) row0'.send_buffer hwf_sbuf' (by rw [hlen_eq]; omega)
-          have h2 := ringByteAt_eq_of_ringBytes_getElem? (bufLaw laws) row.send_buffer hwf0.send_ring hk0
+          have h2 := ringByteAt_eq_of_ringBytes_getElem? (bufLaw laws) row.send_buffer hwf0.send_wf hk0
           have hget : (ringBytes (bufLaw laws) row0'.send_buffer)[k]? = (ringBytes (bufLaw laws) row.send_buffer)[k]? := by
             rw [hrb', List.getElem?_append_left (by rw [hrb0_len]; exact hk0)]
           rw [← h1.2, ← h2.2,
@@ -422,10 +425,6 @@ theorem send_written_live_step
               List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, hget]
         · have hge0 : row.send_buffer.len.val ≤ k := by omega
           have hdk : k - row.send_buffer.len.val < data.val.length := by omega
-          have hrb0_len : (ringBytes (bufLaw laws) row.send_buffer).length = row.send_buffer.len.val := by
-            by_cases hcap0 : ((bufLaw laws).view row.send_buffer.storage).length = 0
-            · have := hwf0.send_ring.2.2.2 hcap0; rw [this.2]; simp [ringBytes, ringSlice, hcap0]
-            · exact ringSlice_length _ _ _ (Nat.pos_of_ne_zero hcap0)
           rw [hfin_none] at hs_len ⊢
           simp only [Nat.sub_zero] at hs_len ⊢
           rw [List.getElem?_append_right (by rw [hs_len]; omega)]
@@ -442,7 +441,8 @@ theorem send_written_live_step
       change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .recv_buf_bytes
       exact fun _ hne => by
         rw [hent_eq, hproto_eq, hr_recv, hr_rbuf, hr_rcold, receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
-        exact hmatch0.recv_buf_bytes hft (hr_state ▸ hne)
+        obtain ⟨count, next, consumed, octets⟩ := hmatch0.recv_buf_bytes hft (hr_state ▸ hne)
+        exact ⟨count, next, consumed, fun _ => octets notGone⟩
     case rx_urgent_floor =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0' last' .rx_urgent_floor
       exact fun _ hne hnf => by
@@ -465,7 +465,7 @@ theorem send_written_live_step
       (hr_taken := by rw [hrow'_eq]) (hr_edge := by rw [hrow'_eq]) (hr_owner := by rw [hrow'_eq]) (hr_isn := by rw [hrow'_eq]) (hr_active := by rw [hrow'_eq]) (hr_chosen := by rw [hrow'_eq])
       (hr_ka_owed := by rw [hrow'_eq]) (hr_ka_from := by rw [hrow'_eq]) (hr_lka := by rw [hrow'_eq])
       (hr_next_rtt := by rw [hrow'_eq])
-      (hr_lh := by rw [hrow'_eq])
+      (hr_lh := by rw [hrow'_eq]) (hr_places := sizes)
       (hr_first := by rw [hrow'_eq]) (hr_ack_syn := fun _ => by rw [hrow'_eq])
       hrel.clock_inv hrel.host_queue hicmp hpathOk hreads hrows hnb hdue
       now now1 nm row row0' init last ent hent_du hnow1_val rfl hslot owned.1 hcl hsplit_c hmatch0
@@ -495,11 +495,10 @@ theorem send_written_live_step
       (by rw [hr_state, hr_recv]; exact hrows.est_recv_fin nm.row row hslot)
       (fun _ => by rw [hr_max, hr_ts, hr_fin, hfin_none, hlen', show row0.send_buffer.len = row.send_buffer.len from rfl]; simp; omega)
       htr_ok hmatch' (by
-        refine ⟨by rw [hr_rbuf]; exact hwf0.recv_ring, hwf_sbuf',
+        refine ⟨by rw [hr_rbuf]; exact hwf0.recv_ring, hwf_sbuf'.sized,
           by rw [hr_rbuf]; exact hwf0.recv_storage,
           by rw [hscap']; exact hwf0.send_storage,
-          by rw [hr_early]; exact hwf0.early_rows,
-          by rw [show row0'.sacked = row.sacked from by rw [hrow'_eq]]; exact hwf0.sacked_rows,
+          hwf0.stored.kept sizes (absurd · notGone),
           by
             have hsack_eq : row0'.sacked = row.sacked := by rw [hrow'_eq]
             unfold TcpLayerSackInv.SackBoardInv
@@ -528,12 +527,12 @@ theorem send_written_live_step
             ⟨by rw [hr_max, hr_una, hr_fin]; exact hfw.send_room.1, by
               -- SEND succeeded only below `Conn::send_past_limit`: the queue ends within its
               -- capacity of SND.UNA + 1, and `isnRoom` is at most CYCLE.
-              have hlim' : row.send.una.val + ((bufLaw laws).view row.send_buffer.storage).length + 4 +
+              have hlim' : row.send.una.val + row.send_buffer.size.val + 4 +
                   seq.CYCLE.val < seq.LIMIT.val := hlim_ok
               have hroom' : data.length ≤
-                  ((bufLaw laws).view row.send_buffer.storage).length - row.send_buffer.len.val := hroom_ok
+                  row.send_buffer.size.val - row.send_buffer.len.val := hroom_ok
               have hiu : row.send.iss.val ≤ row.send.una.val := hfw.iss_le_una
-              have hlc : row.send_buffer.len.val ≤ ((bufLaw laws).view row.send_buffer.storage).length :=
+              have hlc : row.send_buffer.len.val ≤ row.send_buffer.size.val :=
                 hwf0.send_ring.2.1
               have hcy := isnRoom_le row0'
               unfold sendEnd textStart
@@ -611,7 +610,7 @@ theorem send_written_live_step
           (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_pre h (by rw [hrow'_eq]; exact id)
             (by rw [hrow'_eq]) (by rw [hrow'_eq]) (fun _ => Or.inl hfin_none)
             (fun b => by
-              rw [send_written_iw_kept _ _ (bufLaw laws) row0 row0' (Slice.len data) urgent _ hwf0.send_ring hsd0]
+              rw [send_written_iw_kept _ _ (bufLaw laws) row0 row0' (Slice.len data) urgent _ hwf0.send_wf hsd0]
               exact b)
             (by rw [hrow'_eq]) (by rw [hrow'_eq]; exact fun a b => ⟨a, b⟩)
             (TcpLayerTopRowIwCount.IwLogKept.rfl _) (by rw [hrow'_eq]; exact id))
@@ -703,7 +702,7 @@ theorem host_send_live_taken
     (hnow_mono : row.now.val ≤ at_.val) (hnow_le : at_.val ≤ now1.val)
     (hwrit : ∀ r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r₁) →
       r₁.state ≠ .Closed → TcpEffect.ownsName r₁ nm.generation →
-      data.val.length ≤ ((bufLaw laws).view r₁.send_buffer.storage).length - r₁.send_buffer.len.val →
+      data.val.length ≤ r₁.send_buffer.size.val - r₁.send_buffer.len.val →
       ∀ lnew : Usize, lnew.val = r₁.send_buffer.len.val + data.val.length →
         ringBytes (bufLaw laws) { r₁.send_buffer with len := lnew } =
           ringBytes (bufLaw laws) r₁.send_buffer ++ data.val)

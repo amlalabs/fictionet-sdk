@@ -37,25 +37,22 @@ theorem memory_of_settlement {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
   have unnamed nm : nm ∉ names (toHostLog (project l)) := fun named =>
     (opened nm named).elim (fun given => have ⟨a, asks, _⟩ := asked_of_nameGiven given; unasked a asks)
       fun gone => have ⟨a, asks⟩ := asked_of_givenUp gone (unreclaimed nm); unasked a asks
-  have gives {e : TcpSettleEv} (member : e ∈ l) {slot : Nat} (cleared : e.cleared = some slot) :
+  have gives {e : TcpSettleEv} (member : e ∈ l)
+      (settles : .settled true ∈ (settleForm (c.host mem) c.key c.cookieKey c.deviceMtu.val).up e) :
       e.fitted at_.val = some sizes := by
     cases e with
-    | settleClean | settleFlush =>
+    | settleClean | settleFlush | settleWaits =>
       cases asked _ (List.mem_flatMap.mpr ⟨_, member, .head _⟩)
       exact ite_eq_left rfl
-    | _ => cases cleared
+    | _ => simp [settleForm, tcpForm, openResolutionFormWithSettle, formWithSettle] at settles
   obtain ⟨u, _, told, -, made⟩ := List.forall₂_cons_left_iff.mp up
   obtain rfl : u = .settled true := by cases u <;> cases told; rfl
   obtain ⟨e, member, answered⟩ := List.mem_flatMap.mp ((congrArg (TcpSettleUp.settled true ∈ ·) made).mpr (.head _))
-  have cleared : ∃ slot, e.cleared = some slot := by
-    cases e with
-    | settleClean | settleFlush => exact ⟨_, rfl⟩
-    | _ => simp [settleForm, tcpForm, openResolutionFormWithSettle, formWithSettle] at answered
   have place : nameRow (tcpNameId ⟨at_, 0#u64⟩) = at_.val := tcpNameId_row _
-  refine placesAfter_given (l := []) (unnamed _) ⟨e, member, place ▸ gives member cleared.choose_spec⟩ ?_
+  refine placesAfter_given (l := []) (unnamed _) ⟨e, member, place ▸ gives member answered⟩ ?_
   intro e member other fitted
   rw [place] at fitted
-  exact Option.some.inj (fitted.symm.trans (gives member (cleared_of_fitted (by rw [fitted]; nofun))))
+  exact Option.some.inj (fitted.symm.trans (gives member (asked_of_settled (.inr (by rw [fitted]; nofun))).2))
 
 /-- A TCP host on `heapMem`. -/
 abbrev HeapHost := Tcp Unit (alloc.vec.Vec U8) (alloc.vec.Vec assemble.Run) (alloc.vec.Vec HeapRow) (alloc.vec.Vec Owed)
@@ -82,7 +79,7 @@ theorem heap_row_memory
     (slot : SlotSome heapMem s 0#usize row) :
     TcpLayerTopStart.placesOf heap_laws row = placeMemory heapMem heapInit [] 0#usize := by
   obtain ⟨_, _, ⟨rows, -⟩, -⟩ := inv.witness
-  exact (rows.slot_wf _ _ slot).places.symm.trans (rows.ungiven_places _ _ slot _ (.inl rfl)).symm
+  exact (rows.ungiven_places _ _ slot _ (.inl rfl)).symm
 
 /-- After a settlement of the first place of a new host, an OPEN of the place is named when the cleared row there has
 memory, whichever that is. -/

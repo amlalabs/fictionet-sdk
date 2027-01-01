@@ -1,4 +1,7 @@
+import StackProofs.Top.Glue.PollPublicTcpLoopbackRing
 import StackProofs.Top.Glue.PollPublicTcpLoopbackExchangePollOps
+import TcpLayer.Effect.Ring.Reset
+import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.SendOfWith
 import TcpLayer.Effect.Output.Outgoing
@@ -130,7 +133,8 @@ theorem loopback_listen_row_quiet_fields_from_open
   rw [Std.bind_ok, TcpEffect.reset_settings_eq, Std.bind_ok] at hPass
   obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq bRef bMut eRef eMut
     (TcpEffect.passiveInitialState (TcpEffect.settingsReset { closedRow with orphaned := false }))
-  rw [hm, Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at hPass
+  rw [hm, Std.bind_ok, TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok,
+    TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _), Std.bind_ok, TcpEffect.listen_again_eq, Std.bind_ok] at hPass
   have hRow : rowL0 = _ := (Prod.mk.inj (Result.ok_injective hPass)).2.symm
   rw [hEq, hRow]
   refine ⟨?_, rfl, closedOwes, ⟨closedReset, closedNow⟩⟩
@@ -186,7 +190,7 @@ structure LoopbackSynSentReadyFields (row : LoopbackTcpRow) (serverPort clientPo
   sendFin : row.incarnation.send.fin = .None
   urgentActive : row.incarnation.send_cold.urgent_active = false
   sendBufLen : row.send_buffer.len = 0#usize
-  recvBufStorage : row.recv_buffer.storage = loopbackTcpBuf
+  recvBufRing : LoopbackRing row.recv_buffer
   recvBufLen : row.recv_buffer.len = 0#usize
   recvNext : row.incarnation.recv.next = seq.CYCLE
   recvEdge : row.incarnation.recv.edge = seq.CYCLE
@@ -369,21 +373,11 @@ theorem loopback_syn_sent_row_ready_fields_from_open
           exact ⟨closedRecvBuf, closedNextRtt, rfl, closedReset, rfl, closedResend, rfl, rfl⟩
         · obtain rfl := Result.ok_injective hSeat
           exact ⟨closedRecvBuf, closedNextRtt, rfl, closedReset, rfl, closedResend, rfl, rfl⟩
-      have hRxClrEq : ∀ (r : ring.Ring (alloc.vec.Vec U8)),
-          ring.Ring.clear bRef bMut r = ok { r with start := 0#usize, len := 0#usize } := fun _ => rfl
-      rw [hRxClrEq] at hClrRx; obtain rfl := Result.ok_injective hClrRx
-      rw [hRxClrEq] at hClrTx; obtain rfl := Result.ok_injective hClrTx
+      rw [TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _)] at hClrRx; obtain rfl := Result.ok_injective hClrRx
+      rw [TcpEffect.ring_reset_eq _ _ ((TcpLayerTopInv.bufLaw vecTcpStorageLaws).as_ref _)] at hClrTx; obtain rfl := Result.ok_injective hClrTx
       rw [TcpEffect.runs_clear_eq] at hClrEa; obtain rfl := Result.ok_injective hClrEa
-      have hRecStorage : seated.recv_buffer.storage = loopbackTcpBuf := hSeatedFields.1
-      have hCapEq : cap = 8192#usize := by
-        unfold ring.Ring.capacity at hCap
-        have hAsRef : bRef.as_ref seated.recv_buffer.storage = ok seated.recv_buffer.storage.slice := rfl
-        rw [hAsRef, Std.bind_ok] at hCap
-        have hCapV := Result.ok_injective hCap
-        rw [← hCapV]
-        apply UScalar.eq_of_val_eq
-        rw [Slice.len_val, hRecStorage]
-        exact loopback_tcp_buf_len
+      have hCapEq : cap = 8192#usize :=
+        Result.ok_injective (hCap.symm.trans (LoopbackRing.of_reset hSeatedFields.1).capacity)
       rw [hCapEq] at hShift
       have hShift0 : shift = 0#u8 := by
         rw [TcpEffect.shift_for_eq] at hShift
@@ -494,7 +488,7 @@ theorem loopback_syn_sent_row_ready_fields_from_open
         sendFin := by rw [hRefrEq]; change started.incarnation.send.fin = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl
         urgentActive := by rw [hRefrEq]; change started.incarnation.send_cold.urgent_active = _; rw [hStSendCold]; unfold conn.SendCold.EMPTY; rfl
         sendBufLen := by rw [hRefrEq]; change started.send_buffer.len = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl
-        recvBufStorage := by rw [hRefrEq]; change started.recv_buffer.storage = _; rw [hStartEq, hIdleEq, hSettleEq]; exact hRecStorage
+        recvBufRing := by rw [hRefrEq]; change LoopbackRing started.recv_buffer; rw [hStartEq, hIdleEq, hSettleEq]; exact .of_reset hSeatedFields.1
         recvBufLen := by rw [hRefrEq]; change started.recv_buffer.len = _; rw [hStartEq, hIdleEq, hSettleEq]; rfl
         recvNext := by rw [hRefrEq]
         recvEdge := by rw [hRefrEq]
@@ -568,22 +562,14 @@ theorem loopback_syn_sent_row_ready_fields
 
 theorem loopback_syn_row_window_8192 (row : LoopbackTcpRow) (flags : U8)
     (hSyn : (flags &&& arrive.SYN) ≠ 0#u8)
-    (hBuf : row.recv_buffer.storage = loopbackTcpBuf)
+    (hBuf : LoopbackRing row.recv_buffer)
     (hLen : row.recv_buffer.len = 0#usize)
     (hNext : row.incarnation.recv.next = row.incarnation.recv.edge)
     (hEdgeLim : row.incarnation.recv.edge.val ≤ seq.CYCLE.val + 2 ^ 32 + 1) :
     output.Conn.window_field bRef bMut eRef eMut row flags = ok 8192#u16 := by
   have hWin : conn.Conn.window_offered bRef bMut eRef eMut row = ok 8192#u64 := by
-    have hAsRef : bRef.as_ref row.recv_buffer.storage = ok row.recv_buffer.storage.slice := rfl
-    have hSLen : row.recv_buffer.storage.slice.len = 8192#usize := by
-      apply UScalar.eq_of_val_eq; rw [Slice.len_val, hBuf]; exact loopback_tcp_buf_len
-    have hCap8192 : ring.Ring.capacity bRef bMut row.recv_buffer = ok 8192#usize := by
-      unfold ring.Ring.capacity; rw [hAsRef, Std.bind_ok, hSLen]
-    have hRoom8192 : ring.Ring.room bRef bMut row.recv_buffer = ok 8192#usize := by
-      unfold ring.Ring.room; rw [hAsRef, Std.bind_ok, hSLen, hLen]
-      obtain ⟨v, hv, hvv⟩ := Library.ok_of_spec
-        (Usize.sub_spec (x := 8192#usize) (y := 0#usize) (by scalar_tac))
-      rwa [show v = 8192#usize from UScalar.eq_of_val_eq (by simpa using hvv)] at hv
+    have hCap8192 : ring.Ring.capacity bRef bMut row.recv_buffer = ok 8192#usize := hBuf.capacity
+    have hRoom8192 : ring.Ring.room bRef bMut row.recv_buffer = ok 8192#usize := hBuf.room_empty hLen
     simp only [conn.Conn.window_offered_eq, conn.Conn.receive_window_eq, conn.Conn.room_eq,
       conn.Conn.update_step_eq, TcpEffect.sub0_eq, Std.bind_ok, hRoom8192, hCap8192, hNext]
     have hSat0 : core.num.U64.saturating_sub row.incarnation.recv.edge row.incarnation.recv.edge =

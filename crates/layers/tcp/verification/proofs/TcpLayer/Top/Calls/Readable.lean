@@ -56,7 +56,7 @@ theorem readable_total_len
   rw [sumLen]
   by_cases cap : 0 < (lw.view conn.recv_buffer.storage).length
   · exact TcpLayerTopDataRing.ringSlice_length _ _ _ cap
-  · have empty := ring.2.2.2 (Nat.eq_zero_of_not_pos cap)
+  · have empty := ring.sized.2.2.2 (ring.stored ▸ Nat.eq_zero_of_not_pos cap)
     simp [TcpLayerTopDataRing.ringBytes, TcpLayerTopDataRing.ringSlice, empty.2]
 
 end TcpTop

@@ -516,7 +516,7 @@ theorem close_go_slot_rows {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c')) :
     RingWf (bufLaw laws) c'.send_buffer ∧
-    ((bufLaw laws).view c'.send_buffer.storage).length = (config.places (slotRecordId at_ c)).send_bytes.val ∧
+    c'.send_buffer.size.val = (config.places (slotRecordId at_ c)).send_bytes.val ∧
     ((runsLaw laws).view c'.sacked.rows).length = (config.places (slotRecordId at_ c)).runs.val ∧
     c'.ack_delay_ms.val ≤ 200 ∧
     c'.challenge.count.val ≤ c'.settings.challenge_limit.val ∧
@@ -533,7 +533,7 @@ theorem close_go_slot_rows {mem : memory.Memory M Bf Rn Rw Ow}
       hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have w_sc := (hRows.slot_wf at_ c hslot).send_storage
-  have w_kc := (hRows.slot_wf at_ c hslot).sacked_rows
+  have w_kc := (hRows.slot_wf at_ c hslot).sacked_rows (by rcases hst with h | h | h <;> exact LetGo.not_of_state h)
   have w_ad := (hRows.slot_wf at_ c hslot).ack_delay_le
   have w_ch := (hRows.slot_wf at_ c hslot).challenge_le
   have w_four := (hRows.slot_wf at_ c hslot).connected

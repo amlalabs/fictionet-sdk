@@ -478,13 +478,12 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
         slot_wf := fun j rj hsj => by
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hji, hsj⟩
           · have hst_eq : row'.state = row.state := hpres.state
-            have hwf_s : RingWf (bufLaw laws) row'.recv_buffer ∧ RingWf (bufLaw laws) row'.send_buffer := by
-              rw [hpres.recv_buffer, hpres.send_buffer]; exact ⟨hwf_i.recv_ring, hwf_i.send_ring⟩
-            refine ⟨hwf_s.1, hwf_s.2,
+            refine ⟨by rw [hpres.recv_buffer]; exact hwf_i.recv_ring, by rw [hpres.send_buffer]; exact hwf_i.send_ring,
               by rw [hslot_id_eq, hpres.recv_buffer]; exact hwf_i.recv_storage,
               by rw [hslot_id_eq, hpres.send_buffer]; exact hwf_i.send_storage,
-              by rw [hslot_id_eq, hpres.early]; exact hwf_i.early_rows,
-              by rw [hslot_id_eq, hpres.sacked]; exact hwf_i.sacked_rows,
+              by
+                rw [hslot_id_eq]
+                exact hwf_i.stored.kept (hpres.places laws) fun gone => (LetGo.not_of_held owned gone).elim,
               by
                 change TcpLayerSackInv.SackBoardInv (runsLaw laws) shape
                 simpa only [TcpLayerSackInv.SackBoardInv, hpres.sacked, hpres.send] using hwf_i.sack_board,
@@ -609,7 +608,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
           obtain ⟨he, hclosed, _⟩ := hrows.closed_inc_ended n hn c0 hc0_old hnot_own_old
           exact ⟨he, hclosed, TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv
             hclock' hreads' hreopen_clean hlisten_clean hn' hc0 he⟩
-        ungiven_places := hrows.ungiven_places.of_slot (new := row') hslot (.inl hpres.generation)
+        ungiven_places := hrows.ungiven_places.of_slot (new := row') hslot (hpres.places laws)
           (fun j r => (hslot_cases j r).mp)
         unique_tcb := fun j1 j2 r1 r2 hne hs1 hs2 hft1 hft2 => by
           rcases (hslot_cases j1 r1).mp hs1 with ⟨rfl, rfl⟩ | ⟨h1, hs1⟩

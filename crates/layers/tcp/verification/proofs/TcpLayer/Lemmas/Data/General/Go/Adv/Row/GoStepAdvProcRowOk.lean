@@ -162,7 +162,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         ok (arrive.Reply.None, c'))
     -- the slice
     (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg) (hrfin : c.recv.fin = false)
-    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg)
+    (hgeometry : TcpLayerTopDataGeneralGo.TailGeometry (runsLaw laws) c sg)
     (history : TcpLayerArrive.KeptFin c →
       ValidTraceUntimed (ownConfig cfgOf (slotRecordId at_ c)) secret traceNet tolPpm inc.agreed inc.proto)
     (hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment) (hverd : TcpLayerTopDataGeneralRx.AcceptOrZeroWindow c arv.segment ce)
@@ -238,13 +238,14 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     -- at SND.UNA = ISS, the fields the ACK of our SYN reads off the log it establishes
     (hissRow : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg →
       IssAdvRow deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c c' inc inc' x) :
-    ProcRowOk mem laws (config.places (slotRecordId at_ c')) key cookieKey deviceMtu s' l' at_ c' inc' ∧
+    ProcRowOk mem laws (config.places (slotRecordId at_ c')) (TcpLayerTopStart.placesOf laws c) key cookieKey deviceMtu s' l' at_ c' inc' ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ :=
     segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hft : HasFourTuple c.state := hest.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot
+  have notGone : ¬ LetGo c := by rcases hest.takesText with h | h | h <;> exact LetGo.not_of_state h
   have hle := (hwf.connected hft).next_le_edge
   have hedge := (hwf.connected hft).edge_lt_limit
   have o_rlo := (hwf.connected hft).rto_min
@@ -335,7 +336,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   -- The receive tail.
   obtain ⟨t_rt, -, -, t_wake, t_send, t_now, t_st, t_rtt, t_cfg, t_retrans, t_os, t_reopen,
     t_idle, t_kam, t_utm, -, t_cold, ackTail, -, -, storageFrame, t_off, t_on, -, -⟩ :=
-    TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+    TcpLayerTopDataGeneralGoAdvTail.go_tail_keep (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept
       hrfin hgeometry hfin hverd hbytes
   have t_stA : c'.state = TcpLayerTopDataGeneralGoTakesText.ackedState c ack :=
@@ -368,22 +369,22 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have rtoRange : 1000 ≤ c'.rtt.rto.val ∧ c'.rtt.rto.val ≤ 60000 := by
     by_cases hia : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg
     · exact (hissRow hia).rto_range
-    exact go_slice_rto_range (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+    exact go_slice_rto_range (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun
       hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes (hsa_of hia)
       (hNB.rtt_min_floor at_ c hslot).2 o_rlo o_rhi
   have t_hold : c'.ecn.timer_hold = c2.ecn.timer_hold := by
     rw [(TcpLayerTopDataGeneralGoSameAckFields.go_slice_ecn_tail (bufLaw laws) (runsLaw laws) env
-      hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun
+      hmatch0 hwf.recv_wf hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun
       hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes).2.1]
     unfold TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe TcpLayerTopDataGeneralGo.tailEcn
     repeat' split
     all_goals rfl
   obtain ⟨persist, closingFrame, -, -, configEq⟩ :=
-    go_slice_persist (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+    go_slice_persist (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf
       hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun
       hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes
-  have frame := go_slice_ack_view (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring
+  have frame := go_slice_ack_view (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf
     hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun
     hest hrfin hgeometry hfin hverd hbytes
   -- The receive side of `slot_wf`, given the processed row's match.
@@ -466,7 +467,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hinc']
       exact karn_cleared_by_rtt_reaction (bufLaw laws) (runsLaw laws) hcl.2.1 hes sample
     · have h := go_slice_advancing_karn_received (l' := l') (x := x) (m := m) (es := es)
-        (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge'
+        (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf hwf.early_runs hroom hle hedge'
         hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin hverd hbytes hlift hadv
         (fun h1 h2 => by
           cases h3 : c.karn.active
@@ -539,7 +540,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     by_cases hia : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg
     · exact ⟨(hissRow hia).rto, (hissRow hia).contained⟩
     have hobs := go_slice_advancing_rtt_observation (bufLaw laws) (runsLaw laws) env hmatch0
-      hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin
+      hwf.recv_wf hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest hrfin hgeometry hfin
       hverd hbytes hlift hadv (hsa_of hia)
     have hrto := TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_rto_sync (l' := l')
       (nm' := slotRecordId at_ c') (m := m) (t := c.now.val) hmatch0 hft (hest_old_of hia) t_est' hes2
@@ -755,7 +756,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     intro t0 ht0
     rw [hinc'] at ht0
     obtain ⟨sameNow, hlt, harm⟩ := go_slice_advancing_unacked_rto_armed (bufLaw laws)
-      (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack
+      (runsLaw laws) env hmatch0 hwf.recv_wf hwf.early_runs hroom hle hedge' hseg hrst hsyn hack
       hgo hrun hest hrfin hgeometry hfin hverd hbytes hlift hadv hes hUnaX hNxtX t0 ht0
     have live : c.state ≠ .TimeWait := hest.takesText.ne_timeWait
     exact ⟨hlt, ack_rto_armed_at_host harm hHoldClock hft live o_rhi hclk hnow'
@@ -787,15 +788,18 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     exact (h_unacked_core _ heo).2.imp id Or.inl
   rw [congrArg config.places hid]
   refine ⟨{
+    places :=
+      let ⟨w1, w2, w3, w4, w5, w6, _⟩ := h_slot_wf hmatch'
+      (placesOf_of_rings w1 w2 w3 w4 w5 w6).trans (by rw [hid]; exact (hwf.stored.held notGone).symm)
     toRowClauses := (hRows.rows at_ c hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
         .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin, .recvNext,
-        .recvEdge, .recvStorage, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
+        .recvEdge, .recvSize, .recvLen, .ends, .tsOffset, .receiveShift, .scaling, .earlyLen,
         .offerTimestamps, .activeTsOffer, .stamps]
       (by row_same <;> first | exact t_r2s.1 | exact t_r2s.2)
       (by
         row_rest
         case coldMaskSound =>
-          exact go_slice_cold_mask_sound (bufLaw laws) (runsLaw laws) env hwf.recv_ring
+          exact go_slice_cold_mask_sound (bufLaw laws) (runsLaw laws) env hwf.recv_wf
             hwf.early_runs hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hverd hbytes
         case liveNoReset =>
           exact fun _ => t_reset.trans (hRows.live_no_reset at_ c hslot (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h))
@@ -835,13 +839,13 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     slot_wf := by
       obtain ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w14, w15, w16⟩ := h_slot_wf hmatch'
       rw [hid] at w3 w4 w5 w6
-      refine ⟨w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, by rw [k_kam]; exact o_kam,
+      refine ⟨w1.sized, w2.sized, w3, w4, .of_rings w1 w2 w3 w4 w5 w6, w7, w8, w9, w10, by rw [k_kam]; exact o_kam,
         by rw [k_utm]; exact o_utm,
         by rw [h_settings]; exact hwf.keep_alive_intvl_ms_ok,
         by rw [h_settings]; exact hwf.keep_alive_probes_ok,
         by rw [k_idle, k_kam, k_utm]; exact o_iff, w14, w15,
         fun hft' => ?_,
-        TcpLayerTopDataGeneralClassify.go_slice_flight env (hest.1.imp_right Or.inl) hwf.recv_ring
+        TcpLayerTopDataGeneralClassify.go_slice_flight env (hest.1.imp_right Or.inl) hwf.recv_wf
           hwf.early_runs hle hedge' hbytes hrun,
         TcpLayerOuter.open_general_initial_none hwf.initial_none hrun k_iss k_max,
         .of_four ht'.hasFourTuple,
@@ -929,7 +933,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     pending_report_pullable := h_pending_report_pullable
     from_tw_clear := by rw [t_reopen]; exact w_from_tw
     ecn_hold_clock := ack_hold_source_at_host
-      (go_slice_hold_source (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_ring hwf.early_runs
+      (go_slice_hold_source (bufLaw laws) (runsLaw laws) env hmatch0 hwf.recv_wf hwf.early_runs
         hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes)
       hHoldClock hft (by rcases hest.1 with he | he <;> rw [he] <;> intro h <;> cases h) o_rhi rtoRange.2
       (hRows.connected hslot hft).rto_min rtoRange.1 hclk hnow'

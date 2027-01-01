@@ -57,7 +57,7 @@ theorem spent_of_nothing (rel : TcpRel mem laws config key cookieKey deviceMtu s
     List.eq_nil_of_length_eq_zero ((TcpLayerTopDataProcRfc.peerOctets_length_eq_rcvdData _ _).trans none_)
   have length := congrArg List.length unread
   rw [rest, show proj (entries inc.log) = inc.proto from rfl, empty, List.drop_nil, List.length_map, unreadOf, tcpOcts,
-    List.length_map, TcpLayerTopDataRecv.ringBytes_length (bufLaw laws) _ (rows.rows.slot_wf _ _ slot).recv_ring]
+    List.length_map, TcpLayerTopDataRing.ringBytes_length (bufLaw laws) _ ((rows.rows.slot_wf _ _ slot).recv_wf (LetGo.not_of_held owned))]
     at length
   exact UScalar.eq_of_val_eq length.symm
 

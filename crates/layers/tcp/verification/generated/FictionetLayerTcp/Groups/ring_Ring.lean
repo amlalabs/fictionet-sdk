@@ -23,6 +23,7 @@ namespace fictionet_layer_tcp
     Visibility: public -/
 structure ring.Ring (B : Type _) where
   storage : B
+  size : Std.Usize
   start : Std.Usize
   len : Std.Usize
 

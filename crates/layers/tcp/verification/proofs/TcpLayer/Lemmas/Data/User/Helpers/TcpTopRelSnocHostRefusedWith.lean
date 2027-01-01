@@ -311,8 +311,8 @@ theorem tcpTopRel_snoc_hostRefused_with
         (by rw [hto_eq]; exact hrows.listen_start_clean) hnm hinc hend⟩
     · refine hrows.ungiven_places.of_slots (fun i row' hs' => ?_) hhost_gen.ge
       rcases hslot_rel i row' hs' with hs | ⟨row0, hs0, -, rfl⟩
-      · exact ⟨row', hs, .inl rfl⟩
-      · exact ⟨row0, hs0, .inl rfl⟩
+      · exact ⟨row', hs, rfl⟩
+      · exact ⟨row0, hs0, rfl⟩
     · intro i j r1 r2 hne hs1 hs2 hf1 hf2
       rcases hslot_rel i r1 hs1 with h1 | ⟨_, _, hcl, rfl⟩
       · rcases hslot_rel j r2 hs2 with h2 | ⟨_, _, hcl, rfl⟩

@@ -976,7 +976,7 @@ theorem go_records {net : TcpProtoSpec.Network}
       hrepD hsackD hseg hflags.2.2
       (ack_firstOwed hR hRows hslot hst hcs hm hrec henv hack hout x hx es hlog hes k hseg
         hflags.2.1 hflags.2.2)
-    exact hs2.of_same_hist (fun _ => four2) hsacked (fun _ _ => rfl)
+    exact hs2.of_same_hist (waits := fun rests => by_contra fun live => (htmr live).2 rests) (fun _ => four2) hsacked (fun _ _ => rfl)
       (by rw [k.send]) (Nat.le_of_eq (by rw [k.send]))
       (hs2.first_owed.frame (es := []) (fun _ => four2)
         (fun hf => by

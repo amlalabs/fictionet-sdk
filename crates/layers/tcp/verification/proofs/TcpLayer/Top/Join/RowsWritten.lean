@@ -90,12 +90,17 @@ theorem settle_rows {did : Bool} (run : Tcp.settle mem before at_ = ok (did, aft
     | (obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; first | exact held | exact writes (by assumption) (by assumption) _)
     | (obtain ⟨_, flush, run⟩ := Library.bind_ok_inv run; have flushed := flush_rows writes held flush))
 
-theorem refit_rows {replacement : memory.RowMemory Bf Rn} {did : Bool}
+theorem refit_rows (laws : TcpStorageLaws mem) {replacement : memory.RowMemory Bf Rn} {did : Bool}
     (run : Tcp.refit mem before at_ replacement = ok (did, after)) : I after.rows := by
-  cases TcpEffect.Tcp.refit_cases run with
+  have placed {mid receive send} (held : I mid.rows) (step : TcpEffect.Tcp.Placed mem at_ replacement receive send mid after) :
+      I after.rows := by
+    cases step with
+    | fitted slot | empty slot => exact writes slot held _
+  cases TcpEffect.Tcp.refit_cases ((bufLaw laws).as_ref _) ((bufLaw laws).as_ref _) run with
   | long => exact held
   | kept settle => exact settle_rows writes held settle
-  | fitted settle slot | empty settle slot => exact writes slot (settle_rows writes held settle) _
+  | settled _ settle step => exact placed (settle_rows writes held settle) step
+  | rested _ _ _ step => exact placed held step
 
 omit held in
 private theorem pull_loop_rows (left : Nat) {rows rows' : Rw} {owed owed' : Bool} {count from_ : Usize} {report}

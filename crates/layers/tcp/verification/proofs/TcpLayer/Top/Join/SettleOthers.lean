@@ -1,4 +1,4 @@
-import TcpLayer.Effect.Tcp.Settle
+import TcpLayer.Effect.Tcp.SettleWritten
 import TcpLayer.Top.Join.ResolutionHost.HostOpen
 import TcpLayer.Top.Join.SettleWith
 
@@ -45,52 +45,24 @@ theorem flush_others (laws : TcpStorageLaws mem) (flush : Tcp.flush_row_reset me
 
 private theorem settle_alone_others (laws : TcpStorageLaws mem) {did : Bool} (run : Tcp.settle mem before at_ = ok (did, after)) :
     OthersSame mem at_ before after := by
-  rw [TcpEffect.Tcp.settle_eq] at run
-  obtain ⟨o, _, run⟩ := Library.bind_ok_inv run
-  cases o with
-  | none => obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact same_rows rfl
-  | some row =>
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    split at run
-    · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact same_rows rfl
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      split at run
-      · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        obtain ⟨⟨o1, back⟩, select, run⟩ := Library.bind_ok_inv run
-        cases o1 with
-        | none =>
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-          exact written_back laws select (row := row) rfl
-        | some old =>
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-          exact written_back laws select rfl
-      · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-        dsimp only at run
-        split at run
-        · obtain ⟨_, rfl⟩ := Library.ok_pair_inj run; exact same_rows rfl
-        · obtain ⟨_, flush, run⟩ := Library.bind_ok_inv run
-          obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-          obtain ⟨⟨o1, back⟩, select, run⟩ := Library.bind_ok_inv run
-          refine (flush_others laws flush).trans ?_
-          cases o1 with
-          | none =>
-            obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-            exact written_back laws select (row := row) rfl
-          | some old =>
-            obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-            obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
-            exact written_back laws select rfl
+  rcases TcpEffect.Tcp.settle_written run with rfl | ⟨mid, _, _, flushed, select, wrote⟩
+  · exact same_rows rfl
+  have moved : OthersSame mem at_ before mid := by
+    rcases flushed with rfl | flush
+    · exact same_rows rfl
+    · exact flush_others laws flush
+  rcases wrote with ⟨rfl, wrote⟩ | ⟨_, _, rfl, -, wrote⟩
+  · exact moved.trans (same_rows (wrote.trans (laws.rows.2.2.2 _ _ _ select)))
+  · exact moved.trans (written_back laws select wrote)
 
 theorem settle_others (laws : TcpStorageLaws mem) {did : Bool}
     (run : settleWith mem memoryOf before at_ sizes = ok (did, after)) : OthersSame mem at_ before after := by
-  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, -, rows⟩⟩
+  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, -, rows⟩⟩ | ⟨-, -, -, -, rows⟩
   · exact same_rows rfl
   · exact settle_alone_others laws settle
   · exact (settle_alone_others laws settle).comp rows fun _ _ _ _ first same other =>
       (same.resolve_right fun here => other here.1).trans (first other)
+  · exact rows.mono fun _ _ _ same other => same.resolve_right fun here => other here.1
 
 /-- `Tcp::refit` alone, whatever memory it brings. -/
 theorem refit_others (laws : TcpStorageLaws mem) {replacement : memory.RowMemory Bf Rn} {did : Bool}

@@ -407,15 +407,16 @@ theorem mtu_accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     TcpEffect.undelivered_none (h1_max.trans h1_una.symm) hfh unprobed
   have hutd : userTimeoutDeadline row' = seq.FAR.val := by
     unfold userTimeoutDeadline; simp [hprb, hund]
+  have fitted := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_fitted (laws := laws) (row := { row with now := eff })
+    hwf.stored.fits hacc
+  have places := hwf.stored.held (LetGo.not_of_state hlis)
+  have receiveSize : row'.recv_buffer.size.val = row.recv_buffer.size.val :=
+    (fitted.receive_bytes.trans (congrArg (·.receive_bytes.val) places)).trans hwf.recv_storage.symm
   refine ⟨hcms, h1_st, h1_gen, keepReset, h1_rep, by rw [h1_rep]; exact hcl_rep, h1_owes, h1_cd, hnega_f,
-    by rw [h1_rbs]; exact hcl_row.rx_shift_eq,
+    by rw [receiveSize]; exact hcl_row.rx_shift_eq,
     by unfold textStart; rw [h1_iss, h1_una, h1_max, h1_fin]; exact (Nat.le_max_left _ _).trans (Nat.le_add_right _ _),
-    ⟨by rw [h1_rbs]; exact hwf.recv_ring.1, by rw [h1_rbl]; exact Nat.zero_le _,
-      ⟨fun hp => by rw [h1_rbst]; exact hp, fun _ => ⟨by rw [h1_rbst]; rfl, by rw [h1_rbl]; rfl⟩⟩⟩,
-    ⟨by rw [h1_sbs]; exact hwf.send_ring.1, by rw [h1_sbl]; exact Nat.zero_le _,
-      ⟨fun hp => by rw [h1_sbst]; exact hp, fun _ => ⟨by rw [h1_sbst]; rfl, by rw [h1_sbl]; rfl⟩⟩⟩,
-    by rw [h1_rbs]; exact hwf.recv_storage, by rw [h1_sbs]; exact hwf.send_storage,
-    by rw [h1_er]; exact hwf.early_rows, by rw [h1_sr]; exact hwf.sacked_rows,
+    fitted.receive, fitted.send, fitted.receive_bytes.trans (congrArg (·.receive_bytes.val) places),
+    fitted.send_bytes.trans (congrArg (·.send_bytes.val) places), places ▸ fitted.stored hwf.stored.fits,
     runsInv_zero (runsLaw laws) row'.sacked _ _ h1_sl, runsInv_zero (runsLaw laws) row'.early _ _ h1_el,
     by rw [had_eq]; exact hwf.ack_delay_le, by rw [hch_eq]; simp [conn.ChallengeLimit.DEFAULT_eq],
     by rw [hka_eq]; exact hwf.keep_alive_ms_ok, by rw [hut_eq]; exact hwf.user_timeout_ms_ok, idlePolicy,
@@ -433,7 +434,7 @@ theorem mtu_accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
       by rw [hro_eq]; exact hftw_f, hkad, hutd, hrtt_min hcl_row.next_rtt_default,
       hrcfg_eq hcl_row.next_rtt_default, by rw [h1_tw, h1_tr, h1_ta, h1_ttw, h1_tp, hidle_f]⟩,
     by rw [synR2Eq]; exact hcl_row.retrans_limits_wf,
-    by rw [receivedShift, h1_rbs, hcl_row.rx_shift_eq]; rfl,
+    by rw [receivedShift, receiveSize, hcl_row.rx_shift_eq]; rfl,
     h1_ends, h1_now, h1_una.trans h1_iss.symm, hed_diff, h1_isn,
     h1_max.trans h1_iss.symm, h1_una.trans h1_max.symm, hopened, hhold, h1_iss, stamped⟩
 
@@ -484,7 +485,7 @@ theorem mtu_accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
       exact TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_next_rtt_config _ _ _ _ hacc
     exact (hrows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
       .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin,
-      .recvNext, .recvEdge, .recvStorage, .recvLen, .r2Syn, .ends, .tsOffset,
+      .recvNext, .recvEdge, .recvSize, .recvLen, .r2Syn, .ends, .tsOffset,
       .receiveShift, .scaling, .earlyLen, .offerTimestamps, .activeTsOffer, .stamps]
       (by row_same)
       (by
@@ -525,8 +526,8 @@ theorem mtu_accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
         (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale
         decoded.options.sack_permitted sg ends eff deviceMtu hlis hacc).2.2.1
     have sending := TcpLayerListenMtu.accept_syn_with_mtu_flight (row' := row') hacc
-    refine ⟨rowFacts.recvRing, rowFacts.sendRing, rowFacts.receiveCapacity, rowFacts.sendCapacity,
-      rowFacts.earlyCapacity, rowFacts.sackedCapacity, rowFacts.sackBoard, rowFacts.earlyRuns,
+    refine ⟨rowFacts.recvRing.sized, rowFacts.sendRing.sized, rowFacts.receiveCapacity, rowFacts.sendCapacity,
+      rowFacts.stored, rowFacts.sackBoard, rowFacts.earlyRuns,
       rowFacts.ackDelay, rowFacts.challengeBound, rowFacts.keepAliveBound, rowFacts.userTimeoutBound,
       by simpa [finalRow, hr'_set] using (hrows.slot_wf at_ row hslot).keep_alive_intvl_ms_ok,
       by simpa [finalRow, hr'_set] using (hrows.slot_wf at_ row hslot).keep_alive_probes_ok,

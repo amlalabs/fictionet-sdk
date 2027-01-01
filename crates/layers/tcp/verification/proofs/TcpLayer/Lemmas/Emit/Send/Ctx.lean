@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
+import TcpLayer.Lemmas.Timers.Row.Emit.TextRing
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
@@ -147,6 +148,9 @@ variable (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at
 include C
 
 theorem hft : HasFourTuple row.state := C.ready.live
+
+theorem ring : 0 < s'.built.plan.text.val → RingWf (bufLaw laws) row.send_buffer :=
+  TcpLayerTopTimersRowEmit.ring_of_text C.hR C.hRows C.hNB C.hslot C.hspan
 
 theorem hplan : PlanFlagFacts row s'.built.plan ∧
     HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

@@ -62,7 +62,7 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
         (0 < sg.text.val ∨ c.recv.edge.val = c.recv.next.val)))
     (hwf : RingWf lwB c.recv_buffer)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hfit : sg.at.val + sg.text.val ≤ bytes.length)
     (h : arrive.Conn.arrive_text bR bM eR eM c sg bytes = ok c') :
@@ -88,7 +88,7 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
     c'.recv.next.val = c.recv.next.val + min sg.text.val (c.recv.edge.val - c.recv.next.val) ∧
     c'.recv_buffer.len.val = min sg.text.val (c.recv.edge.val - c.recv.next.val) ∧
     RingWf lwB c'.recv_buffer ∧
-    (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+    c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
     (∀ j, j < min sg.text.val (c.recv.edge.val - c.recv.next.val) →
       ringByteAt lwB c'.recv_buffer j = UInt8.ofNat (bytes.val.getD (sg.at.val + j) 0#u8).val) ∧
     ((c'.recv.unacknowledged = c.recv.unacknowledged ∧ c'.timers.ack = c.timers.ack) ∨
@@ -136,7 +136,7 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
   simp only [Bool.true_and, Bool.and_self, hfin0', eq_self_iff_true, ↓reduceIte, sameState] at h
   obtain ⟨c1, hc1, hc1eq, hcons1, hurg1, hsig1, hrepT, hrepF⟩ :=
     TcpLayerTopDataRunsMem.arrive_note_urgent_exact_spec bR bM eR eM c sg c.recv.next
-      (by have := hwf.1; omega) hnext_lt
+      (by have := hwf.sized.1; omega) hnext_lt
   obtain ⟨hts1, hef1⟩ := note_urgent_rest c c1 sg c.recv.next hc1
   rw [hc1, bind_ok] at h
   have e_early : c1.early = c.early := by rw [hc1eq]
@@ -304,7 +304,7 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
             by rw [heq]; exact hsig1', by rw [heq]; exact hts1, by rw [heq]; exact hef1,
             by show c3.recv.next.val = _; rw [hn3, e_edge, e_next],
             by show c3.recv_buffer.len.val = _; rw [hl3, e_buf, e_edge, e_next, hlen0v, Nat.zero_add],
-            hwf3, by show (lwB.view c3.recv_buffer.storage).length = _; rw [hcap3, e_buf],
+            hwf3, by show c3.recv_buffer.size.val = _; rw [hcap3, e_buf],
             fun j hj => ?_, Or.inr (by show c3.recv.unacknowledged = _; rw [hun3, e_unack]),
             fun _ => rfl, by show c3.timers.retransmit = _; rw [hrt3, e_timers],
             by show c3.timers.persist = _; rw [hper3, e_timers], fun hn => ?_, fun hn => ?_⟩
@@ -393,7 +393,7 @@ theorem arrive_text_synAck_urg (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Conn
         by show c1.recv.next.val = _; rw [e_next, Nat.add_zero],
         by show c1.recv_buffer.len.val = _; rw [e_buf, hlen0v],
         by show RingWf lwB c1.recv_buffer; rw [e_buf]; exact hwf,
-        by show (lwB.view c1.recv_buffer.storage).length = _; rw [e_buf],
+        by show c1.recv_buffer.size.val = _; rw [e_buf],
         fun j hj => absurd hj (Nat.not_lt_zero _),
         Or.inl ⟨e_unack, by show c1.timers.ack = _; rw [e_timers]⟩, fun _ => rfl,
         by show c1.timers.retransmit = _; rw [e_timers],
@@ -413,7 +413,7 @@ theorem arrive_text_synAck_finIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
     (hfin : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true)
     (hwf : RingWf lwB c.recv_buffer)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hin : sg.text.val < c.recv.edge.val - c.recv.next.val)
     (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hfit : sg.at.val + sg.text.val ≤ bytes.length)
@@ -433,7 +433,7 @@ theorem arrive_text_synAck_finIn (lwB : PoolProofs.Lawful bR bM) {c c' : conn.Co
     c'.recv.next.val = c.recv.next.val + sg.text.val + 1 ∧
     c'.recv_buffer.len.val = c.recv_buffer.len.val + sg.text.val ∧
     RingWf lwB c'.recv_buffer ∧
-    (lwB.view c'.recv_buffer.storage).length = (lwB.view c.recv_buffer.storage).length ∧
+    c'.recv_buffer.size.val = c.recv_buffer.size.val ∧
     (∀ j, j < sg.text.val →
       ringByteAt lwB c'.recv_buffer (c.recv_buffer.len.val + j) =
         UInt8.ofNat (bytes.val.getD (sg.at.val + j) 0#u8).val) ∧

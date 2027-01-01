@@ -29,6 +29,13 @@ theorem TcpUnopened.numbers {asks : TcpHostCall → Prop} {slot : Usize} {aborts
   | pull | refused => trivial
   | abort => exact OpensWithin.numbers (by exact nofun) _
 
+theorem TcpUnopened.unnamed {asks : TcpHostCall → Prop} {slot : Usize} {aborts : Prop}
+    {c : TcpSettleCall × TcpSettleAnswer} (unopened : TcpUnopened asks slot aborts c) :
+    ∀ who octets, c.2 ≠ .inl (.Named who, octets) := by
+  cases unopened with
+  | pull | refused => nofun
+  | abort _ _ said => rcases said with rfl | ⟨_, rfl⟩ <;> nofun
+
 theorem TcpUnopened.not_set {slot : Usize} {aborts : Prop} {c : TcpSettleCall × TcpSettleAnswer}
     (unopened : TcpUnopened (opensCall · = true) slot aborts c) (nm setting data) :
     c.1 ≠ .inl (.Set nm setting, data) := by

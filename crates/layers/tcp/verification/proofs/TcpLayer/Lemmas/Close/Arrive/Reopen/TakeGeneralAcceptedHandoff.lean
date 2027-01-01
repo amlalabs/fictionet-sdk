@@ -678,6 +678,7 @@ theorem AcceptedHandoff.listener_slot_wf {config : RowPlaces}
     (by rw [shape]) (by rw [shape]) (by rw [shape])
     (fun h => (notClosed h).elim) (fun h => (notListen h).elim) ?_ (by rw [shape])
     (initial := by rw [shape]) (handoff := by rw [shape]) (ends := fun gone _ => gone (four_of_live notClosed notListen))
+    (letGo := by rw [shape]; exact id)
   intro connected
   have before := ordinary.connected (by rw [shape] at connected; exact connected)
   have matched := liftMatch before.matched

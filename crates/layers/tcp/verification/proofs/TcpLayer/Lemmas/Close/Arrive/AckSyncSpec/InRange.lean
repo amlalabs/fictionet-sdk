@@ -64,7 +64,7 @@ structure AckInRange (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
   rtt_config_kept : c'.rtt_config = c.rtt_config
   next_rtt_config_kept : c'.next_rtt_config = c.next_rtt_config
   send_ring : RingWf lwB c'.send_buffer
-  send_storage_length : (lwB.view c'.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length
+  send_storage_length : c'.send_buffer.size.val = c.send_buffer.size.val
   sacked_runs : TcpLayerSackInv.RunsInv lwE c'.sacked (c'.send.una.val + 1) c'.send.max.val
   sack_storage_length : (lwE.view c'.sacked.rows).length = (lwE.view c.sacked.rows).length
   iss_kept : c'.send.iss = c.send.iss

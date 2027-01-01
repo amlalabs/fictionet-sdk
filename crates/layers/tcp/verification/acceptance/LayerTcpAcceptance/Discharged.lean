@@ -5,8 +5,7 @@ import TcpLayer.Effect.Memory.BuffersFit
 import TcpLayer.Effect.Memory.MaxHalf
 import TcpLayer.Effect.Memory.ResetRows
 import TcpLayer.Effect.Memory.RowFits
-import TcpLayer.Effect.Ring.Capacity
-import TcpLayer.Effect.Ring.Clear
+import TcpLayer.Effect.Ring.Reset
 import TcpLayer.Effect.Assemble.RunsClear
 import TcpLayer.Effect.Flight.Clear
 import TcpLayer.Effect.Conn.ResetClosedInPlace
@@ -105,8 +104,8 @@ theorem buffer4096_len : Slice.len buffer4096 = 4096#usize := by
 CLOSED (`memory::reset_rows`). -/
 def borrowRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with
-    recv_buffer := { storage := buffer4096, start := 0#usize, len := 0#usize }
-    send_buffer := { storage := buffer4096, start := 0#usize, len := 0#usize }
+    recv_buffer := { storage := buffer4096, size := 4096#usize, start := 0#usize, len := 0#usize }
+    send_buffer := { storage := buffer4096, size := 4096#usize, start := 0#usize, len := 0#usize }
     early := noRuns
     sacked := noRuns }
 
@@ -134,14 +133,8 @@ theorem borrowRow_fits :
   have small : (4096#usize : Usize) ≤ TcpEffect.maxHalf := by
     change 4096 ≤ TcpEffect.maxHalf.val
     rw [TcpEffect.maxHalf_val]; scalar_tac
-  have view : borrowMem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref buffer4096 = ok buffer4096 := rfl
-  have cap : ∀ r : ring.Ring (Slice U8), r.storage = buffer4096 →
-      ring.Ring.capacity borrowMem.coreconvertAsRefSelf_BufferSliceU8Inst
-        borrowMem.coreconvertAsMutSelf_BufferSliceU8Inst r = ok 4096#usize := by
-    intro r hr
-    rw [TcpEffect.capacity_eq (s := buffer4096) (by rw [hr]; exact view), buffer4096_len]
-  exact (TcpEffect.row_fits_effect _ _ _ _ _ _).mpr
-    (.read (cap _ rfl) (cap _ rfl) (iff_of_true rfl ⟨small, small⟩))
+  rw [← buffer4096_len] at small
+  exact (TcpEffect.row_fits_effect _ _ _ _ _ _).mpr (.read rfl rfl (iff_of_true rfl ⟨small, small⟩))
 
 theorem borrowRow_resets :
     ∃ cleared, conn.Conn.reset_closed_in_place borrowMem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -155,7 +148,9 @@ theorem borrowRow_resets :
   obtain ⟨t, ht⟩ := rtt
   rw [conn.Conn.reset_closed_in_place_eq, conn.Incarnation.EMPTY_eq,
     TcpEffect.Congestion.new_of_iw iw, bind_ok, ht, bind_ok, bind_ok]
-  simp only [TcpEffect.ring_clear_eq, TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq, bind_ok]
+  rw [TcpEffect.ring_reset_eq _ _ (octets := buffer4096) rfl, bind_ok,
+    TcpEffect.ring_reset_eq _ _ (octets := buffer4096) rfl, bind_ok]
+  simp only [TcpEffect.runs_clear_eq, TcpEffect.flight_clear_eq, bind_ok]
   exact ⟨_, rfl⟩
 
 /-- `Tcp::new` accepts the borrowed storage, its limits and its arenas. -/

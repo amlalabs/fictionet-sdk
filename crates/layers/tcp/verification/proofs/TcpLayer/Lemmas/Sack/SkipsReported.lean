@@ -64,10 +64,9 @@ theorem SkipsKept.of_slot {cs cs' : Nat → List (Inc Msg)} {time : Nat} {at_ : 
       (tcpCookieTags cookieKey))
     (reads' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (log ++ es)) cs' (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs log)
     (rows' : RowsInv mem laws config key cookieKey deviceMtu next cs' (log ++ es))
-    (grown : SackedSkipOk ((runsLaw laws).view row.sacked.rows).length inc.agreed (entries inc.log) →
-      SackedSkipOk ((runsLaw laws).view row.sacked.rows).length inc'.agreed (entries inc'.log)) :
+    (grown : SackedSkipOk (config.runs (slotRecordId at_ row)) inc.agreed (entries inc.log) →
+      SackedSkipOk (config.runs (slotRecordId at_ row)) inc'.agreed (entries inc'.log)) :
     SkipsKept config key cookieKey deviceMtu log es := by
   intro skips
   have read := hostSackedSkipOk_of_reading (sackRuns := config.runs) (es := []) reads' (TcpLayerTopRefusals.cleanStarts rows')
@@ -76,8 +75,6 @@ theorem SkipsKept.of_slot {cs cs' : Nat → List (Inc Msg)} {time : Nat} {at_ : 
   have before := skips cs reads n ((TcpLayerTopFrameHost.names_after step n).mp named)
   by_cases same : n = slotRecordId at_ row
   · subst same
-    have sacked := (rows.slot_wf at_ row step.slot).sacked_rows
-    rw [TcpHostConfig.runs, ← sacked] at before ⊢
     rw [step.cs_nm] at before
     rw [step.cs'_nm] at member
     rcases List.mem_append.mp member with old | new

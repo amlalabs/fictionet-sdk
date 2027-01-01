@@ -188,8 +188,8 @@ structure PlainOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws me
   pathMss : row'.send_cold.path_mss = row.send_cold.path_mss
   congMss : row'.congestion.mss = row.congestion.mss
   plain : TcpLayerTopTimersRowUnsentCond.PlainTx tx
-  skips : SackedSkipOk ((runsLaw laws).view row.sacked.rows).length inc.agreed (entries inc.log) →
-    SackedSkipOk ((runsLaw laws).view row.sacked.rows).length inc2.agreed (entries inc2.log)
+  skips : SackedSkipOk (config.runs (slotRecordId at_ row)) inc.agreed (entries inc.log) →
+    SackedSkipOk (config.runs (slotRecordId at_ row)) inc2.agreed (entries inc2.log)
 
 /-- The plain step of `Layer.unsent` on a chosen row, but the calls kept. -/
 theorem plain_unsent_core
@@ -292,7 +292,7 @@ theorem plain_unsent_core
   have hpair_eq : endsToPair row.ends = inc.pair := hrm0.pair_eq ready0.live
   -- the segment's bytes, as an emit would put them
   obtain ⟨out0, out', seg, hout'_len, hwr, hout0, hencs, hseq, hack, hdlen, hsyn, hfin, hdown⟩ :=
-    chosen_segment hRows C hpair_eq
+    chosen_segment hRows C (TcpLayerTopTimersRowEmit.ring_of_text hR hRows hNB hslot C.span) hpair_eq
   have hstepP := res.step hR hRowsP hNB hDue hslot hslot_emit hcnt_emit hother_emit
     hs_emit_clk hs_emit_ro hs_emit_ao ready0 hfinOk0 hspan0 hrow_now0 hwr hsent hcore_after
     hcs_nm hrm0 hencs hseq hack hdlen hsyn hfin ⟨h, rel'⟩ C.plan C.selected C.twLive
@@ -641,6 +641,7 @@ theorem plain_unsent_core
       at_row := hr''_at
       count := hcnt_eq
       other := hother_eq
+      places := by simp only [TcpLayerTopStart.placesOf, hcore.recv_buffer_eq, hcore.send_buffer_eq, hcore.early_eq, hcore.sacked_eq]
       generation_eq := hcore.generation_eq
       cs_nm := hcs_nm
       cs'_nm := by
@@ -795,7 +796,7 @@ theorem plain_unsent_core
           hrm_emit hft_after bounds.iss_le_una (TcpLayerTopInv.span_of_room bounds.send_room)
           rfl hno_rst hseq hdlen hsyn hfin
           (TcpLayerTopEmitSendWireLen.emit_len_eq _ _ _ _ (bufLaw laws) row s'.built hd.len out0 out'
-            ready0 (hRows.slot_wf at_ row hslot).send_ring hspan0 hwr)
+            ready0 (TcpLayerTopTimersRowEmit.ring_of_text hR hRows hNB hslot hspan0) hspan0 hwr)
           old)
       (fun expiry => TcpLayerTopTimersRowEmitResidual.expiry_after_sent expiry
         ready0.live htr0.1 hrm0.phase_eq

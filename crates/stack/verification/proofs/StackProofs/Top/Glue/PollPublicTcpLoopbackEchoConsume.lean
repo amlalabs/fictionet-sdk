@@ -43,7 +43,7 @@ theorem loopback_echo_consume_six_row (row : LoopbackTcpRow)
     (state : row.incarnation.state = .Established) (len : row.recv_buffer.len = 6#usize)
     (early : row.early.len = 0#usize) (cold : row.incarnation.cold_mask &&& conn.COLD_RX = 0#u8)
     (retained : row.incarnation.recv.edge.val = row.incarnation.recv.next.val + 8186)
-    (capacity : row.recv_buffer.storage.val.length = 8192) :
+    (capacity : LoopbackRing row.recv_buffer) :
     user.Conn.consume bRef bMut eRef eMut row 6#usize = ok (loopbackEchoClearedReceive row) := by
   let cleared := loopbackEchoClearedReceive row
   have trim : consumeTrim bRef bMut row 6#usize = ok cleared.recv_buffer := by
@@ -63,10 +63,7 @@ theorem loopback_echo_consume_six_row (row : LoopbackTcpRow)
     change row.incarnation.recv.edge.val - row.incarnation.recv.next.val = 8186
     rw [retained]
     omega
-  have cap : ring.Ring.capacity bRef bMut cleared.recv_buffer = ok 8192#usize := by
-    rw [TcpEffect.capacity_eq (s := row.recv_buffer.storage.slice) rfl]
-    congr 1
-    exact UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact capacity)
+  have cap : ring.Ring.capacity bRef bMut cleared.recv_buffer = ok 8192#usize := capacity.moved.capacity
   have doubled : (2#u64 : U64) * 8186#u64 = ok 16372#u64 := by
     obtain ⟨product, run, value⟩ := Library.ok_of_spec
       (UScalar.mul_spec (x := 2#u64) (y := 8186#u64) (by scalar_tac))

@@ -1,5 +1,5 @@
 import FictionetLayerTcp
-import TcpLayer.Effect.Ring.Clear
+import TcpLayer.Effect.Ring.Reset
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -102,6 +102,7 @@ theorem refresh_cold_mask_lim {B E : Type}
 theorem open_passive_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
     (row : conn.Conn B E) (port : U16) (bound : conn.Bound) (generation : U64) :
     ∃ r row', user.Conn.open_passive bR bM eR eM row port bound generation = ok (r, row') ∧
       (row.state = .Closed → PassiveOpenInitialized row row' port bound generation r) ∧
@@ -117,7 +118,8 @@ theorem open_passive_spec {B E : Type}
     rw [TcpEffect.reset_settings_eq, bind_ok]
     obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM
       (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
-    rw [hm, bind_ok, TcpEffect.listen_again_eq, bind_ok]
+    rw [hm, bind_ok, TcpEffect.ring_reset_eq _ _ (lw.as_ref _), bind_ok, TcpEffect.ring_reset_eq _ _ (lw.as_ref _), bind_ok,
+      TcpEffect.listen_again_eq, bind_ok]
     refine ⟨.Ok (), _, rfl, (fun _ => ?_), (fun h => by cases h), (fun h => by simp [HasFourTuple] at h)⟩
     constructor <;> simp only [TcpEffect.passiveInitialState, TcpEffect.settingsReset,
       conn.Settings.DEFAULT_eq, conn.ChallengeLimit.DEFAULT_eq, conn.RetransLimits.DEFAULT_eq, hreop_none]

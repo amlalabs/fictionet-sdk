@@ -35,7 +35,7 @@ theorem bare_ip_loopback_tcp_echo_queue_of_row
     (state : client.incarnation.state = .Established) (fin : client.incarnation.send.fin = .None)
     (owned : client.orphaned = false)
     (origin : client.send_buffer.start = 0#usize) (ringEmpty : client.send_buffer.len = 0#usize)
-    (capacityActual : client.send_buffer.storage.val.length = 8192)
+    (capacityActual : LoopbackRing client.send_buffer)
     (sendBound : client.incarnation.send.una.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val)
     (opened : client.incarnation.send.window ≠ 0#u64) :
     ∃ tx,
@@ -50,32 +50,25 @@ theorem bare_ip_loopback_tcp_echo_queue_of_row
         loopbackEchoPayload = ok (.Ok 6#usize, after) ∧
       tcpRows.row after.host.rows (loopbackEchoQueueSlot serverSends) = ok (some row) ∧
       tx.start = 0#usize ∧ tx.len = 6#usize ∧
-      ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192 ∧
+      LoopbackRing tx ∧
       RingWf (bufLaw vecTcpStorageLaws) tx ∧
       ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val := by
   let law := bufLaw vecTcpStorageLaws
   let before := client.send_buffer
-  have capacity : (law.view before.storage).length = 8192 := by
-    have read := law.as_ref before.storage
-    change ok before.storage.slice = ok (law.view before.storage) at read
-    rw [← Library.ok_inj read]
-    exact capacityActual
   have empty : before.len = 0#usize := ringEmpty
-  have ring : RingWf law before := by
-    refine ⟨by rw [capacity]; scalar_tac, by rw [capacity, empty]; decide,
-      fun _ => by rw [capacity, origin]; decide, fun h => by rw [capacity] at h; omega⟩
-  have fits : loopbackEchoPayload.length ≤ (law.view before.storage).length - before.len.val := by
-    rw [loopbackEchoPayload_len, empty, capacity]
+  have ring : RingWf law before := capacityActual.wf origin (by rw [ringEmpty]; decide)
+  have fits : loopbackEchoPayload.length ≤ before.size.val - before.len.val := by
+    rw [loopbackEchoPayload_len, empty, capacityActual.size]
     decide
-  have below : client.incarnation.send.una.val + (law.view before.storage).length + 4 +
+  have below : client.incarnation.send.una.val + before.size.val + 4 +
       seq.CYCLE.val < seq.LIMIT.val := by
-    rwa [capacity]
+    rwa [capacityActual.size]
   have accepts : TcpEffect.sendRefusal client = none := by
     simp [TcpEffect.sendRefusal, state, fin]
   obtain ⟨past, limitRead, limitIff⟩ :=
     TcpLayerTopDataUser.user_send_past_limit_spec
       vecTcpMemory.coreconvertAsRefSelf_RunsSliceRunInst
-      vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst law client
+      vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst client
   have notPast := limitIff.2 below
   subst past
   obtain ⟨take, tx, write, txRing, txCap, count, start, len, bytes, _⟩ :=
@@ -99,7 +92,7 @@ theorem bare_ip_loopback_tcp_echo_queue_of_row
     cases serverSends with
     | false => exact loopbackTcpRowsOf_row1 _ _ _
     | true => exact loopbackTcpRowsOf_row0 _ _ _
-  refine ⟨tx, ?_, readAfter, start.trans origin, txLen, txCap.trans capacity, txRing, txBytes⟩
+  refine ⟨tx, ?_, readAfter, start.trans origin, txLen, capacityActual.of_size txRing txCap, txRing, txBytes⟩
   let row := { client with owes := true, send_buffer := tx }
   have selected : ∃ put, tcpRows.row_mut ss.tcp.host.rows (loopbackEchoQueueSlot serverSends) =
       ok (some client, put) ∧ ∀ row', put (some row') = loopbackEchoQueueRows serverSends server row' extra := by
@@ -146,7 +139,7 @@ theorem bare_ip_loopback_tcp_echo_client_queue_of_row
     (state : client.incarnation.state = .Established) (fin : client.incarnation.send.fin = .None)
     (owned : client.orphaned = false)
     (origin : client.send_buffer.start = 0#usize) (ringEmpty : client.send_buffer.len = 0#usize)
-    (capacityActual : client.send_buffer.storage.val.length = 8192)
+    (capacityActual : LoopbackRing client.send_buffer)
     (sendBound : client.incarnation.send.una.val + 8192 + 4 + seq.CYCLE.val < seq.LIMIT.val)
     (opened : client.incarnation.send.window ≠ 0#u64) :
     ∃ tx,
@@ -161,7 +154,7 @@ theorem bare_ip_loopback_tcp_echo_client_queue_of_row
         loopbackEchoPayload = ok (.Ok 6#usize, after) ∧
       tcpRows.row after.host.rows 1#usize = ok (some row) ∧
       tx.start = 0#usize ∧ tx.len = 6#usize ∧
-      ((bufLaw vecTcpStorageLaws).view tx.storage).length = 8192 ∧
+      LoopbackRing tx ∧
       RingWf (bufLaw vecTcpStorageLaws) tx ∧
       ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val :=
   bare_ip_loopback_tcp_echo_queue_of_row ss hClient false server client extra layout lookup roomGiven state fin

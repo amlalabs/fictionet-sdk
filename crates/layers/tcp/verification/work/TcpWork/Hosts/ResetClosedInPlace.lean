@@ -3,7 +3,7 @@ import FictionetLayerTcpCounted.conn_Conn_reset_closed_in_place
 /-! # Work of `conn.Conn.reset_closed_in_place`
 
 The empty incarnation (one step, a new congestion state and a new RTT
-estimator), two ring clears, two run clears and a flight clear: the same for
+estimator), two ring resets, two run clears and a flight clear: the same for
 every row. -/
 
 open Aeneas Aeneas.Std Result Counted
@@ -30,7 +30,7 @@ theorem conn.Conn.reset_closed_in_place.work
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
       self)
       (2 + congestion.Congestion.new.cost + fictionet_core.Counted.rtt.Tcp.new.cost +
-        2 * ring.Ring.clear.cost + 2 * assemble.Runs.clear.cost + flight.Flight.clear.cost) := by
+        2 * ring.Ring.reset.cost + 2 * assemble.Runs.clear.cost + flight.Flight.clear.cost) := by
   unfold conn.Conn.reset_closed_in_place
   bound_done
 

@@ -2983,8 +2983,8 @@ impl<M: Memory> Tcp<M> {
     pub fn has_memory(&self, at: usize) -> bool {
         match self.rows.row(at) {
             Some(row) => {
-                (row.recv_buffer.capacity() > 0)
-                    | (row.send_buffer.capacity() > 0)
+                !row.recv_buffer.storage.as_ref().is_empty()
+                    | !row.send_buffer.storage.as_ref().is_empty()
                     | (row.sacked.capacity() > 0)
             }
             None => false,
@@ -3088,8 +3088,8 @@ impl<M: Memory> Tcp<M> {
     pub fn buffer_sizes(&self, at: usize) -> Option<BufferSizes> {
         match self.rows.row(at) {
             Some(row) => Some(BufferSizes {
-                receive_bytes: row.recv_buffer.capacity(),
-                send_bytes: row.send_buffer.capacity(),
+                receive_bytes: row.recv_buffer.storage.as_ref().len(),
+                send_bytes: row.send_buffer.storage.as_ref().len(),
             }),
             None => None,
         }
@@ -3180,10 +3180,22 @@ impl<M: Memory> Tcp<M> {
         true
     }
 
+    /// Whether the connection at `at` was released and is in TIME-WAIT
+    /// ([`conn::Conn::rests`]).
+    fn rests(&self, at: usize) -> bool {
+        match self.rows.row(at) {
+            Some(row) => row.rests(),
+            None => false,
+        }
+    }
+
     /// Settles the row at `at` as [`Self::settle`] does and puts `replacement`
     /// in place of its memory, which is dropped. `false` when the row does not
     /// settle, or when [`Self::new`] would refuse the buffers: the row then
     /// keeps its memory, and `replacement` is dropped.
+    ///
+    /// A row in TIME-WAIT whose connection was released needs no memory: it takes
+    /// `replacement` too, for its next connection, and waits on as before.
     ///
     /// With buffers and a scoreboard of no place at all, a row has no memory for
     /// a connection: OPEN refuses it until it is given some.
@@ -3193,8 +3205,10 @@ impl<M: Memory> Tcp<M> {
         if !memory::lengths_fit(
             replacement.receive.as_ref().len(),
             replacement.send.as_ref().len(),
-        ) || !self.settle(at)
-        {
+        ) {
+            return false;
+        }
+        if !self.rests(at) && !self.settle(at) {
             return false;
         }
         if let Some(row) = self.rows.row_mut(at) {
@@ -3527,7 +3541,7 @@ const fn listening_network(bound: Bound) -> Network {
 /// STATUS of `row` (RFC 9293 section 3.10.6), or `None` in CLOSED.
 /// Inlined: a caller that reads one field of it computes only that one.
 #[inline]
-pub(crate) fn tcp_status_of<B: AsRef<[u8]> + AsMut<[u8]>, E>(
+pub(crate) const fn tcp_status_of<B: AsRef<[u8]> + AsMut<[u8]>, E>(
     row: &Conn<B, E>,
 ) -> Option<TcpStatus> {
     let Some(state) = tcp_state_of(row.incarnation.state) else {

@@ -114,8 +114,8 @@ theorem closed_read_runs : ClosedReadRuns := by
       omega
     scalar_tac
   obtain ⟨reuse, facts, still⟩ := reuse_of_freed (client := client) hello out (by rw [host]) entries
-    (cleanRoom ⟨(congrArg (·.val.length) stored).trans start.recvCapacity,
-      start.serverSends⟩) cleanClosed unread unsent table.serverSlot table.serverMinted
+    (cleanRoom ⟨(congrArg (·.val.length) stored).trans start.recvCapacity.stored,
+      start.serverSends.stored⟩) cleanClosed unread unsent table.serverSlot table.serverMinted
     (by rw [set_]; exact (congrArg (sockets.tag_of · _) kept.set).trans table.serverMint) table.serverGeneration few
     table.clientMinted table.clientSlot table.clientTag.symm start.clientWaits start.clientRing port listener listens
   let r : ClosedRead server client out ss := {

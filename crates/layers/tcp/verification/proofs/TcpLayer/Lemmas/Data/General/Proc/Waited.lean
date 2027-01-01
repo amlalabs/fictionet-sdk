@@ -18,12 +18,12 @@ set_option autoImplicit false
 namespace TcpLayerTopDataGeneralProcRow
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : RowPlaces} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+  {config sizes : RowPlaces} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
-theorem ProcRowOk.waited (ok : ProcRowOk mem laws config key cookieKey deviceMtu s l at_ row inc)
+theorem ProcRowOk.waited (ok : ProcRowOk mem laws config sizes key cookieKey deviceMtu s l at_ row inc)
     (live : row.state ≠ .Closed) :
-    ProcRowOk mem laws config key cookieKey deviceMtu s l at_ (TcpEffect.waitedRow row) inc := by
+    ProcRowOk mem laws config sizes key cookieKey deviceMtu s l at_ (TcpEffect.waitedRow row) inc := by
   by_cases listen : row.state = .Listen
   · rw [TcpEffect.waitedRow_idle (ok.slot_wf.unconnected_empty.listen listen)
       (TcpEffect.finUnsent_none row (ok.pre_sync_clean.2.1 listen).1)]

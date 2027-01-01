@@ -4,7 +4,8 @@ import TcpLayer.Top.Join.NamesSettle
 
 /-! # What a settlement leaves in the table
 
-A place that was settled holds a row that is `RowClear`, and every other place holds the row it held. -/
+A place that was settled holds a row that is `RowClear`, or the row it held on other memory, and every other place holds
+the row it held. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostCalls TcpLayerTopInv TcpLayerTopJoin
@@ -28,19 +29,25 @@ structure RowClear (row : conn.Conn Bf Rn) : Prop where
   unmarked : row.incarnation.cold_mask = 0#u8
 
 /-- `next` is the host `s` after the place `at_` was settled, or was not. -/
-structure SettleClears (mem : memory.Memory M Bf Rn Rw Ow) (at_ : Usize) (did : Bool) (s next : Tcp M Bf Rn Rw Ow) :
+structure SettleClears (mem : memory.Memory M Bf Rn Rw Ow) (at_ : Usize) (s next : Tcp M Bf Rn Rw Ow) :
     Prop where
   host : ∃ rows prepared, next = { s with rows, prepared }
   count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count next.rows =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
-  rows : ∀ i row, SlotSome mem next i row → RowClear row ∨ (did = true → i ≠ at_) ∧ SlotSome mem s i row
+  rows : ∀ i row, SlotSome mem next i row → RowClear row ∨ ∃ old, SlotSome mem s i old ∧
+    (row = old ∨ i = at_ ∧ TcpEffect.Rests old ∧ ∃ memory receive send, row = TcpEffect.withMemory old memory receive send)
 
 private theorem settle_alone_clears (laws : TcpStorageLaws mem)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (idle : ∀ row, SlotSome mem s at_ row → row.incarnation.state = .Closed → row.reset = .None ∨ FullRing mem s)
-    (run : settleWith mem memoryOf s at_ none = ok (did, next)) : SettleClears mem at_ did s next := by
-  rcases settle_rows laws counted run with ⟨rfl, rfl, -⟩ | ⟨rfl, -, row, read, shut, told, over⟩
+    (run : settleWith mem memoryOf s at_ none = ok (did, next)) : (∃ rows prepared, next = { s with rows, prepared }) ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count next.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
+      ∀ i row, SlotSome mem next i row → RowClear row ∨ (did = true → i ≠ at_) ∧ SlotSome mem s i row := by
+  rcases settle_rows laws counted run with ⟨rfl, rfl, -⟩ | ⟨rfl, -, row, read, shut, told, over⟩ | ⟨-, none_, -⟩
   · exact ⟨⟨_, _, rfl⟩, rfl, fun _ row slot => .inr ⟨nofun, slot⟩⟩
+  rotate_left
+  · cases none_
   have slot : SlotSome mem s at_ row := slotSome_of_read laws counted read
   have none_ : row.reset = .None := by
     by_contra some_
@@ -78,16 +85,21 @@ private theorem settle_alone_clears (laws : TcpStorageLaws mem)
 theorem settle_clears (laws : TcpStorageLaws mem)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (idle : ∀ row, SlotSome mem s at_ row → row.incarnation.state = .Closed → row.reset = .None ∨ FullRing mem s)
-    (run : settleWith mem memoryOf s at_ sizes = ok (did, next)) : SettleClears mem at_ did s next := by
-  rcases settleWith_cases laws run with ⟨rfl, rfl, -⟩ | ⟨_, settle, rfl | ⟨rfl, ⟨rows, rfl⟩, step⟩⟩
-  · exact ⟨⟨_, _, rfl⟩, rfl, fun _ row slot => .inr ⟨nofun, slot⟩⟩
-  · exact settle_alone_clears (memoryOf := memoryOf) laws counted idle settle
+    (run : settleWith mem memoryOf s at_ sizes = ok (did, next)) : SettleClears mem at_ s next := by
+  rcases settleWith_cases laws run with ⟨rfl, rfl, -⟩ | ⟨_, settle, rfl | ⟨rfl, ⟨_, rfl⟩, step⟩⟩ | ⟨-, -, ⟨_, read, rests⟩, ⟨_, rfl⟩, step⟩
+  · exact ⟨⟨_, _, rfl⟩, rfl, fun _ row slot => .inr ⟨row, slot, .inl rfl⟩⟩
+  · obtain ⟨host, count, cleared⟩ := settle_alone_clears (memoryOf := memoryOf) laws counted idle settle
+    exact ⟨host, count, fun i row slot => (cleared i row slot).imp_right fun ⟨_, prior⟩ => ⟨row, prior, .inl rfl⟩⟩
   · obtain ⟨⟨_, _, rfl⟩, count, cleared⟩ := settle_alone_clears (memoryOf := memoryOf) laws counted idle settle
     refine ⟨⟨_, _, rfl⟩, step.count.trans count, fun i row slot => ?_⟩
-    obtain ⟨old, prior, same⟩ := step.back i row slot
-    rcases same with rfl | ⟨rfl, _, rfl⟩
-    · exact cleared i _ prior
+    obtain ⟨old, prior, rfl | ⟨rfl, _, _, _, rfl⟩⟩ := step.back i row slot
+    · exact (cleared i _ prior).imp_right fun ⟨_, prior⟩ => ⟨_, prior, .inl rfl⟩
     · obtain ⟨closed, owes, reset, timers, timeout, unmarked⟩ := (cleared i old prior).resolve_right (·.1 rfl rfl)
       exact .inl ⟨closed, owes, reset, timers, timeout, unmarked⟩
+  · refine ⟨⟨_, _, rfl⟩, step.count, fun i row slot => .inr ?_⟩
+    obtain ⟨old, prior, same | ⟨rfl, memory⟩⟩ := step.back i row slot
+    · exact ⟨old, prior, .inl same⟩
+    · obtain rfl := Option.some.inj (Library.ok_inj (read.symm.trans prior.choose_spec.2.2))
+      exact ⟨_, prior, .inr ⟨rfl, rests, memory⟩⟩
 
 end TcpTop

@@ -77,7 +77,7 @@ theorem arrive_text_fin_past_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     (hcms : ColdMaskSound c) (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val c.recv.edge.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hle : c.recv.next.val ≤ c.recv.edge.val) (hedge : c.recv.edge.val < seq.LIMIT.val)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hfresh : c.recv.fin = false) (hkept : TcpLayerArrive.KeptFin c)
@@ -97,8 +97,8 @@ theorem arrive_text_fin_past_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
       (TcpLayerTopCloseArriveFinTake.finFree sg) bytes pos hstate hsynF hpos,
     TcpLayerTopCloseArriveFinTake.urgStep_finFree]
   have hbuf : c.recv_buffer.len.val < 2 ^ 64 - 1 := by
-    have h1 := hwf.1
-    have h2 := hwf.2.1
+    have h1 := hwf.sized.1
+    have h2 := hwf.sized.2.1
     have h3 := TcpLayerTopDataRing.usize_max_le_u64_max
     simp only [U64.max_def, U64.numBits, UScalarTy.numBits] at h3
     omega
@@ -141,7 +141,7 @@ theorem arrive_text_fin_past_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
   obtain ⟨heq, hwhole⟩ := hsplit.2 (by omega)
   rw [heq]
   have hroomE : min c1.recv.edge.val (c1.recv.next.val +
-      ((lwB.view c1.recv_buffer.storage).length - c1.recv_buffer.len.val)) =
+      (c1.recv_buffer.size.val - c1.recv_buffer.len.val)) =
       c1.recv.edge.val := by rw [hb1, hn1, he1]; omega
   have hrk' : rk ∈ boardOf (lwE.view c1.early.rows) c1.early.len := by
     rw [hearly1]; exact hrk
@@ -161,7 +161,7 @@ theorem arrive_text_fin_past_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
         have hm : c.recv_cold.early_fin.val - c.recv.next.val ≤
             min (min (min (sg.text.val - (c.recv.next.val - pos.val))
               (c.recv.edge.val - c.recv.next.val))
-              ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+              (c.recv_buffer.size.val - c.recv_buffer.len.val))
               (c.recv_cold.early_fin.val - c.recv.next.val) := by
           refine Nat.le_min.mpr ⟨Nat.le_min.mpr ⟨Nat.le_min.mpr ⟨by omega, by omega⟩, by omega⟩,
             Nat.le_refl _⟩
@@ -214,13 +214,13 @@ theorem finFree_and_syn (sg : arrive.Seg) :
 /-- The FIN of a segment past the FIN the row keeps (`KeptFin`), with no SYN, the window's room
 at least the window (the row's own bound): the case `arrive_text_reaches_backed_fin_past` adds to
 `arrive_text_reaches_backed_fin_with_bytes`. -/
-def FinPastKept (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn B E) (seg : arrive.Seg)
+def FinPastKept (c : conn.Conn B E) (seg : arrive.Seg)
     (textPos : U64) : Prop :=
   (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = true ∧
     (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = false ∧
     c.recv_cold.early_fin.val < textPos.val + seg.text.val ∧
     c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val ∧
+      c.recv_buffer.size.val - c.recv_buffer.len.val ∧
     seg.text.val < 2 ^ 62
 
 /-- **`arrive_text_reaches_backed_fin_with_bytes` for a segment without FIN or with a FIN past
@@ -230,20 +230,20 @@ theorem arrive_text_reaches_backed_fin_past (lwB : PoolProofs.Lawful iR iM) (lwE
     (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
     (mask : ColdMaskSound c) (ringWf : RingWf lwB c.recv_buffer)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
-      (min c.recv.edge.val (c.recv.next.val + ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+      (min c.recv.edge.val (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (kept : TcpLayerArrive.KeptFin c) (edge : c.recv.edge.val < seq.LIMIT.val)
     (fresh : c.recv.fin = false)
     (positionRun : seq.lift_seq c.recv.next seg.seq = ok position)
     (textPosRun : position + core.convert.num.FromU64Bool.from ((seg.flags &&& arrive.SYN) != 0#u8) = ok textPos)
     (inOrder : textPos.val ≤ c.recv.next.val)
     (newText : c.recv.next.val - textPos.val < seg.text.val)
-    (finOk : (seg.flags &&& arrive.FIN) = 0#u8 ∨ FinPastKept iR iM lwB c seg textPos)
+    (finOk : (seg.flags &&& arrive.FIN) = 0#u8 ∨ FinPastKept c seg textPos)
     (fit : seg.at.val + seg.text.val ≤ bytes.length)
     (backed : ∃ run ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
       run.2 = c.recv_cold.early_fin.val ∧
       run.1 ≤ c.recv.next.val + min
         (min (min (seg.text.val - (c.recv.next.val - textPos.val)) (c.recv.edge.val - c.recv.next.val))
-          ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val))
+          (c.recv_buffer.size.val - c.recv_buffer.len.val))
         (c.recv_cold.early_fin.val - c.recv.next.val)) :
     ∃ (beforeFin afterFin final : conn.Conn B E),
       arrive.Conn.arrive_text iR iM eR eM c seg bytes = ok final ∧
@@ -297,7 +297,7 @@ theorem arrive_text_reaches_backed_fin_past (lwB : PoolProofs.Lawful iR iM) (lwE
     exact UScalar.eq_of_val_eq (by rw [htpv, h0]; rfl)
   subst hpos
   have hroomE : min c.recv.edge.val (c.recv.next.val +
-      ((lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)) = c.recv.edge.val := by
+      (c.recv_buffer.size.val - c.recv_buffer.len.val)) = c.recv.edge.val := by
     have := kept.1; have := kept.2; omega
   have hruns : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val c.recv.edge.val := by
     rw [← hroomE]; exact runs
@@ -351,7 +351,7 @@ theorem textPosition_val_of_lift {c : conn.Conn B E} {sg : arrive.Seg} {position
   exact value0
 
 /-- A FIN that is absent or past the kept one, read for the text stage: no FIN, or `FinPastKept`. -/
-theorem KeptFinOk.native (lwB : PoolProofs.Lawful iR iM) {c : conn.Conn B E} {sg : arrive.Seg}
+theorem KeptFinOk.native {c : conn.Conn B E} {sg : arrive.Seg}
     {fin : Bool} {textPosition : U64}
     (h : fin = false ∨ (fin = true ∧ c.recv_cold.early_fin.val <
       TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val + sg.text.val))
@@ -359,9 +359,9 @@ theorem KeptFinOk.native (lwB : PoolProofs.Lawful iR iM) {c : conn.Conn B E} {sg
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (hpos : textPosition.val = TcpLayerAcceptable.lifted c.recv.next.val sg.seq.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (htext : sg.text.val < 2 ^ 62) :
-    (sg.flags &&& arrive.FIN) = 0#u8 ∨ FinPastKept iR iM lwB c sg textPosition := by
+    (sg.flags &&& arrive.FIN) = 0#u8 ∨ FinPastKept c sg textPosition := by
   rcases h with h0 | ⟨h1, hp⟩
   · exact Or.inl (TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_fin sg.flags)
       (by rw [← hfl]; exact h0))
@@ -371,7 +371,7 @@ theorem KeptFinOk.native (lwB : PoolProofs.Lawful iR iM) {c : conn.Conn B E} {sg
 
 /-- `KeptFinOk` read for the text stage on the kept-join receive geometry (text from at or before
 RCV.NXT past it): no FIN, or a FIN past the kept one (`FinPastKept`). -/
-theorem KeptFinOk.native_seg (lwB : PoolProofs.Lawful iR iM) {c c' : conn.Conn B E}
+theorem KeptFinOk.native_seg {c c' : conn.Conn B E}
     {sg : arrive.Seg} {s : TcpProtoSpec.Segment} {position textPosition : U64}
     (h : TcpLayerTopDataGeneralGoTakesText.KeptFinOk c c' sg s)
     (kept : TcpLayerArrive.KeptFin c)
@@ -384,9 +384,9 @@ theorem KeptFinOk.native_seg (lwB : PoolProofs.Lawful iR iM) {c c' : conn.Conn B
     (inOrder : textPosition.val ≤ c.recv.next.val)
     (newText : c.recv.next.val - textPosition.val < sg.text.val)
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      (lwB.view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (htext : sg.text.val < 2 ^ 62) :
-    (sg.flags &&& arrive.FIN) = 0#u8 ∨ FinPastKept iR iM lwB c sg textPosition := by
+    (sg.flags &&& arrive.FIN) = 0#u8 ∨ FinPastKept c sg textPosition := by
   have hfl : s.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
   have hsyn' : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false := by rw [← hfl]; exact hsyn
   have hB2 : c.recv.next.val < 2 ^ 62 := by
@@ -394,7 +394,7 @@ theorem KeptFinOk.native_seg (lwB : PoolProofs.Lawful iR iM) {c c' : conn.Conn B
     exact hlim
   have hsyn0 : (sg.flags &&& arrive.SYN) = 0#u8 :=
     TcpLayerTopDataGeneralGoTextSpec.and_zero_of_flag (TcpLayerArrive.has_syn sg.flags) hsyn'
-  exact KeptFinOk.native iR iM lwB
+  exact KeptFinOk.native
     (h.cases_join kept hseg hB2 hsyn0 lifted textLifted inOrder newText)
     (congrArg TcpProtoSpec.Flags.fin hfl) hsyn'
     (textPosition_val_of_lift hB2 lifted textLifted hsyn0) hroom htext

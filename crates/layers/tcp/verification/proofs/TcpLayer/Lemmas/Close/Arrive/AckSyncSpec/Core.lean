@@ -172,7 +172,7 @@ theorem accept_ack_stage_core
       CongestionWf r.congestion r.cc.cubic ∧
       (RttProofs.tcp r.rtt).Bounded ∧ (r.rtt_config = c.rtt_config ∧ r.next_rtt_config = c.next_rtt_config) ∧
       RingWf lwB r.send_buffer ∧
-      (lwB.view r.send_buffer.storage).length = (lwB.view c.send_buffer.storage).length ∧
+      r.send_buffer.size.val = c.send_buffer.size.val ∧
       TcpLayerSackInv.RunsInv lwE r.sacked (r.send.una.val + 1) r.send.max.val ∧
       (lwE.view r.sacked.rows).length = (lwE.view c.sacked.rows).length ∧
       r.send.iss = c.send.iss ∧

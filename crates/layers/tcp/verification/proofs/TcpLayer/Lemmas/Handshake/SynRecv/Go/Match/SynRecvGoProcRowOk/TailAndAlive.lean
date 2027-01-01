@@ -59,9 +59,9 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -80,21 +80,21 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
     ColdMaskSound c' ∧
     RingWf (bufLaw laws) c'.recv_buffer ∧ RingWf (bufLaw laws) c'.send_buffer ∧
-    ((bufLaw laws).view c'.recv_buffer.storage).length =
-      ((bufLaw laws).view c.recv_buffer.storage).length ∧
-    ((bufLaw laws).view c'.send_buffer.storage).length =
-      ((bufLaw laws).view c.send_buffer.storage).length ∧
+    c'.recv_buffer.size.val =
+      c.recv_buffer.size.val ∧
+    c'.send_buffer.size.val =
+      c.send_buffer.size.val ∧
     ((runsLaw laws).view c'.early.rows).length = ((runsLaw laws).view c.early.rows).length ∧
     ((runsLaw laws).view c'.sacked.rows).length = ((runsLaw laws).view c.sacked.rows).length ∧
     TcpLayerSackInv.SackBoardInv (runsLaw laws) c' ∧
     RunsInv (runsLaw laws) c'.early c'.recv.next.val
       (min c'.recv.edge.val
-        (c'.recv.next.val + (((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val))) ∧
+        (c'.recv.next.val + (c'.recv_buffer.size.val - c'.recv_buffer.len.val))) ∧
     c'.ack_delay_ms = c.ack_delay_ms ∧ c'.challenge = c.challenge ∧
     c'.recv.irs = c.recv.irs ∧ c.recv.next.val ≤ c'.recv.next.val ∧
     c'.recv.next.val ≤ c'.recv.edge.val ∧ c'.recv.edge = c.recv.edge ∧
     c'.recv.edge.val - c'.recv.next.val ≤
-      ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val ∧
+      c'.recv_buffer.size.val - c'.recv_buffer.len.val ∧
     c'.send.una.val ≤ c'.send.next.val ∧ c'.send.next.val ≤ c'.send.max.val ∧
     c'.send.window.val ≤ 1073741824 ∧ c'.send.max_window.val ≤ 1073725440 ∧
     c'.rtt_config = c.rtt_config ∧ (RttProofs.tcp c'.rtt).Bounded ∧
@@ -119,8 +119,8 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have connected : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
-  have recvRing := wf0.recv_ring
-  have sendRing := wf0.send_ring
+  have recvRing := wf0.recv_wf (LetGo.not_of_state state)
+  have sendRing := wf0.send_wf (LetGo.not_of_state state)
   have board := wf0.sack_board
   have hConnected := wf0.connected
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, maxWindow, shift, _, _, _,
@@ -372,7 +372,7 @@ theorem synRecv_go_tail_rows {M Rw Ow : Type}
       c'.keep_alive_from = c6.keep_alive_from := by
     rw [hc']; exact ⟨rfl, rfl, rfl⟩
   have hroom' : c'.recv.edge.val - c'.recv.next.val ≤
-      ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val := by
+      c'.recv_buffer.size.val - c'.recv_buffer.len.val := by
     rw [hedge', hnextR, e_rb, rlen6]
     exact room6
   refine ⟨?_, by rw [e_rb]; exact ring6, by rw [e_sb]; exact ring2,
@@ -528,9 +528,9 @@ theorem synRecv_go_alive_sync {M Rw Ow : Type}
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -618,9 +618,9 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
-        (c.recv.next.val + (((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val))))
+        (c.recv.next.val + (c.recv_buffer.size.val - c.recv_buffer.len.val))))
     (hroom : c.recv.edge.val - c.recv.next.val ≤
-      ((bufLaw laws).view c.recv_buffer.storage).length - c.recv_buffer.len.val)
+      c.recv_buffer.size.val - c.recv_buffer.len.val)
     (hnot : ¬ inBoard (boardOf ((runsLaw laws).view c.early.rows) c.early.len) c.recv.next.val)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}

@@ -1,6 +1,6 @@
 import Endpoints
 import TcpLayer.Effect.Conn.KarnRttOff
-import TcpLayer.Effect.Ring.Clear
+import TcpLayer.Effect.Ring.Reset
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -245,7 +245,9 @@ theorem open_passive_send_iss {B E : Type}
   rw [TcpEffect.reset_settings_eq, bind_ok] at h
   obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM
     (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
-  rw [hm, bind_ok, TcpEffect.listen_again_eq, bind_ok] at h
+  rw [hm, bind_ok] at h
+  iterate 2 (obtain ⟨_, -, h⟩ := Library.bind_ok_inv h)
+  rw [TcpEffect.listen_again_eq, bind_ok] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
   rfl
 
@@ -267,7 +269,9 @@ theorem open_passive_first_segments {B E : Type}
   rw [TcpEffect.reset_settings_eq, bind_ok] at h
   obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM
     (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
-  rw [hm, bind_ok, TcpEffect.listen_again_eq, bind_ok] at h
+  rw [hm, bind_ok] at h
+  iterate 2 (obtain ⟨_, -, h⟩ := Library.bind_ok_inv h)
+  rw [TcpEffect.listen_again_eq, bind_ok] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
   exact ⟨kept, rfl⟩
 
@@ -291,7 +295,9 @@ theorem open_passive_cold_mask_sound {B E : Type}
   obtain ⟨m, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM
     (TcpEffect.passiveInitialState (TcpEffect.settingsReset { row with orphaned := false }))
   have hsound := refresh_cold_mask_sound bR bM eR eM _ m hm
-  rw [hm, bind_ok, TcpEffect.listen_again_eq, bind_ok] at h
+  rw [hm, bind_ok] at h
+  iterate 2 (obtain ⟨_, -, h⟩ := Library.bind_ok_inv h)
+  rw [TcpEffect.listen_again_eq, bind_ok] at h
   have hftw := reopenState_none_spec
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
   obtain ⟨htx_eq, hrx_eq⟩ := cold_mask_clear_deferred_tx_rx m
@@ -379,8 +385,8 @@ theorem open_active_extra_spec {B E : Type}
       have hstart_eq : start = seq.CYCLE :=
         UScalar.eq_of_val_eq (by have hz : (0#u32 : U32).val = 0 := rfl; rw [hstartv, hz, Nat.add_zero])
       rw [hseat, bind_ok] at hs1
-      simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, TcpEffect.flight_clear_eq,
-        bind_ok, TcpEffect.capacity_lawful lw] at hs1
+      simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_reset_eq bR bM (lw.as_ref _), TcpEffect.flight_clear_eq,
+        bind_ok, TcpEffect.capacity_eq] at hs1
       obtain ⟨sh, hsh, -, -⟩ := shift_for_spec (Slice.len (lw.view c.recv_buffer.storage))
       rw [hsh, bind_ok] at hs1
       have htc_eq : c.next_rtt_config =
@@ -489,7 +495,9 @@ theorem open_passive_next_rtt_config {B E : Type}
   rw [TcpEffect.reset_settings_eq, bind_ok] at h
   obtain ⟨_, hm, -⟩ := refresh_cold_mask_spec bR bM eR eM
     (TcpEffect.passiveInitialState (TcpEffect.settingsReset { c with orphaned := false }))
-  rw [hm, bind_ok, TcpEffect.listen_again_eq, bind_ok] at h
+  rw [hm, bind_ok] at h
+  iterate 2 (obtain ⟨_, -, h⟩ := Library.bind_ok_inv h)
+  rw [TcpEffect.listen_again_eq, bind_ok] at h
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
   rfl
 

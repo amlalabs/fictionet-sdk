@@ -37,15 +37,21 @@ theorem settle_call_rows {s s' : Tcp M Bf Rn Rw Ow} {l h now q x}
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
   · have kept := call_kept rel call (noEcn _ rfl) (opens _ rfl)
     exact ⟨kept.choice, fun _ _ => of_kept kept⟩
-  · rcases settleWith_cases laws call with ⟨-, rfl, -⟩ | ⟨mid, settle, after⟩
+  · have settled {did mid} (settle : Tcp.settle mem s place = ok (did, mid)) :=
+      TcpLayerSettle.settle_kept (scope := scope) laws settle (.refl _)
+    have refitted {mid next} (kept : HostKept mem scope s mid) (step : Refitted mem place mid next) :
+        SameChoice s next ∧ ∀ i row, SlotSome mem next i row → ∃ old, SlotSome mem s i old ∧
+          TcpRowKept.MarkKept row old ∧ TcpRowKept.NumberKept (callSeat scope s next) row old := by
+      obtain ⟨⟨_, rfl⟩, step⟩ := step
+      refine ⟨{ kept.choice with }, fun i row slot => ?_⟩
+      obtain ⟨old, prior, rfl | ⟨-, _, _, _, rfl⟩⟩ := step.back i row slot
+      · exact of_kept kept prior
+      · exact (of_kept kept prior).imp fun _ found => found.imp_right fun kept => ⟨kept.1, kept.2.written⟩
+    rcases settleWith_cases laws call with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, step⟩⟩ | ⟨-, -, -, step⟩
     · exact ⟨.refl _, fun _ _ => of_kept (.refl _)⟩
-    · have kept := TcpLayerSettle.settle_kept (scope := scope) laws settle (.refl _)
-      obtain rfl | ⟨-, ⟨_, rfl⟩, step⟩ := after
-      · exact ⟨kept.choice, fun _ _ => of_kept kept⟩
-      · refine ⟨{ kept.choice with }, fun i row slot => ?_⟩
-        obtain ⟨old, prior, rfl | ⟨-, _, rfl⟩⟩ := step.back i row slot
-        · exact of_kept kept prior
-        · exact (of_kept kept prior).imp fun _ found => found.imp_right fun kept => ⟨kept.1, kept.2.written⟩
+    · exact ⟨(settled settle).choice, fun _ _ => of_kept (settled settle)⟩
+    · exact refitted (settled settle) step
+    · exact refitted (.refl _) step
   · obtain ⟨_, _, rows, _, _⟩ := rel.toRel.witness
     have kept := pull_kept (scope := scope) laws rows.count_ok.choose_spec.1 (.refl _) call
     exact ⟨kept.choice, fun _ _ => of_kept kept⟩

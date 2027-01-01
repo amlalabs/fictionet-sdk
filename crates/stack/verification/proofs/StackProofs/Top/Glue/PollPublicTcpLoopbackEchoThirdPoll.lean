@@ -51,7 +51,7 @@ structure LoopbackTcpEchoThirdPoll (ifc : ifaceOn! lm im) (ss : AppVecSockets) (
   sentRing : sent.send_buffer = tx
   sentTxOrigin : sent.send_buffer.start = 0#usize
   sentTxLen : sent.send_buffer.len = 6#usize
-  sentTxCapacity : ((bufLaw vecTcpStorageLaws).view sent.send_buffer.storage).length = 8192
+  sentTxCapacity : LoopbackRing sent.send_buffer
   sentTxWf : RingWf (bufLaw vecTcpStorageLaws) sent.send_buffer
   txPayload : ringBytes (bufLaw vecTcpStorageLaws) tx = loopbackEchoPayload.val
   sentPreserved : LoopbackTcpEchoSentPreserved server sent

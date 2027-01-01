@@ -41,6 +41,12 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 /-! ## Shared `TcpTopRel` stepper for updating one live slot with `SettingPreserves` -/
 
+/-- A setting leaves the row its memory. -/
+theorem _root_.TcpLayerTopHandshakeRowSpecs.SettingPreserves.places {M Bf Rn Rw Ow : Type}
+    {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem) {row next : conn.Conn Bf Rn}
+    (kept : SettingPreserves row next) : TcpLayerTopStart.placesOf laws next = TcpLayerTopStart.placesOf laws row := by
+  simp only [TcpLayerTopStart.placesOf, kept.recv_buffer, kept.send_buffer, kept.early, kept.sacked]
+
 /-- The 9 mutable per-connection settings conjuncts of `RowMatchesInc.settings_sync`. -/
 def SettingsMatch {Bf Rn : Type} (tr : List (Entry Msg)) (row : conn.Conn Bf Rn) : Prop :=
   nagleOn tcpEndpointConfig tr = (match row.nagle with | .On => true | .Off => false) ∧

@@ -20,6 +20,7 @@ import TcpLayer.Effect.Arrive.UpdateWindow
 import TcpLayer.Effect.Arrive.UpdateWindowScaled
 import TcpLayer.Effect.Congestion.SackWindow
 import TcpLayer.Effect.Ring.Write
+import TcpLayer.Effect.Ring.Read
 import TcpLayer.Effect.Ring.Room
 import TcpLayer.Effect.Conn.Room
 import TcpLayer.Effect.Conn.SetAck
@@ -446,19 +447,25 @@ variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.
 
 /-! ## In-order text -/
 
+/-- `Ring::write` takes no more than it is given. -/
+theorem ring_write_le {r r' : ring.Ring B} {data : Slice U8} {taken : Usize}
+    (run : ring.Ring.write iR iM r data = ok (taken, r')) : taken.val ≤ data.length := by
+  cases (TcpEffect.write_effect iR iM r data _).mp run with
+  | empty => exact Nat.zero_le _
+  | copy _ _ _ take => rw [← take, TcpEffect.upTo_val, Slice.len_val]; exact Nat.min_le_left _ _
+
 /-- `Ring::write` takes as much as the room holds. -/
-theorem ring_write_count (r r' : ring.Ring B) (data : Slice U8) (taken : Usize)
+theorem ring_write_count (r r' : ring.Ring B) (data : Slice U8) (taken : Usize) (stored : TcpEffect.RingRead iR r)
     (h : ring.Ring.write iR iM r data = ok (taken, r')) :
-    ∃ st, iR.as_ref r.storage = ok st ∧
-      taken.val = (if st.length = 0 then 0 else min data.length (st.length - r.len.val)) := by
+    taken.val = (if r.size.val = 0 then 0 else min data.length (r.size.val - r.len.val)) := by
   cases (TcpEffect.write_effect iR iM r data _).mp h with
   | @empty st hst h0 =>
-    refine ⟨st, hst, ?_⟩
+    rw [← stored _ hst]
     have : st.length = 0 := by
       have := congrArg (fun x : Usize => x.val) h0; simpa using this
     simp [this]
   | @copy st room count _ _ _ _ _ _ _ _ _ _ _ _ _ hst h0 hroom take _ _ _ _ _ _ _ _ _ _ _ =>
-    refine ⟨st, hst, ?_⟩
+    rw [← stored _ hst]
     have hne : st.length ≠ 0 := by
       intro e; apply h0; apply UScalar.eq_of_val_eq; simpa using e
     obtain ⟨hle, hrv⟩ := sub_ok _ _ _ hroom
@@ -470,20 +477,15 @@ theorem ring_write_count (r r' : ring.Ring B) (data : Slice U8) (taken : Usize)
     simp [hne]
 
 theorem room_val (x : conn.Conn B E) (v : U64) (h : conn.Conn.room iR iM eR eM x = ok v) :
-    ∃ st, iR.as_ref x.recv_buffer.storage = ok st ∧
-      v.val = st.length - x.recv_buffer.len.val ∧ x.recv_buffer.len.val ≤ st.length := by
+    v.val = x.recv_buffer.size.val - x.recv_buffer.len.val ∧ x.recv_buffer.len.val ≤ x.recv_buffer.size.val := by
   rewrite [conn.Conn.room_eq] at h
   obtain ⟨i, hi, h⟩ := bind_ok_inv h
-  rw [TcpEffect.room_query_eq] at hi
-  obtain ⟨st, hst, hi⟩ := Library.bind_ok_inv hi
+  rw [TcpEffect.room_eq] at hi
   obtain ⟨hle, hv⟩ := sub_ok _ _ _ hi
-  refine ⟨st, hst, ?_, by simpa using hle⟩
+  refine ⟨?_, hle⟩
   rw [← ok_inj h, UScalar.cast_val_eq, hv]
-  simp only [Slice.len_val, UScalarTy.numBits]
-  apply Nat.mod_eq_of_lt
-  have hb : i.val < 2 ^ 64 := usize_lt i
-  simp only [Slice.len_val] at hv
-  omega
+  have below : i.val < 2 ^ 64 := usize_lt i
+  exact Nat.mod_eq_of_lt (by simp only [UScalarTy.numBits]; omega)
 
 theorem text_taken_frame (y d : conn.Conn B E) (h : arrive.Conn.text_taken iR iM eR eM y = ok d) :
     d.incarnation.recv.next = y.incarnation.recv.next ∧ d.incarnation.recv.fin = y.incarnation.recv.fin ∧ d.incarnation.recv.edge = y.incarnation.recv.edge ∧ d.incarnation.state = y.incarnation.state := by

@@ -308,7 +308,7 @@ theorem idleRestartReceipt_plus
         TcpLayerTopRowSack.RowSackCong.of_quiet hOldRec.2.2.2
           (fun four => hframe.state ▸ four) (.of_state hframe.state) rfl hent' hquiet_rec
           (by rw [hframe.send]) (by rw [hframe.sacked]) (by rw [hframe.eq]) hframe.recovery
-          (by rw [hframe.eq]) hframe.mss (by rw [hframe.eq]) ⟩
+          (by rw [hframe.eq]) hframe.mss (by rw [hframe.eq]) hframe.state.trans⟩
     · have hslot0 : SlotSome mem s j r' := by
         obtain ⟨cnt', hcnt', hlt', hread'⟩ := hs'
         have hread0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r') := by

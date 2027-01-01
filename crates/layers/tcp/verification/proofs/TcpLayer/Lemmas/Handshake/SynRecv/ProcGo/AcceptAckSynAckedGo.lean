@@ -184,7 +184,6 @@ theorem accept_ack_synAcked_go {M B E Rw Ow : Type}
     step = .Go := by
   have connected : HasFourTuple c.state := by rw [show c.state = .SynReceived from state]; trivial
   have hConnected := wf.connected
-  let sendRing := wf.send_ring
   let board := wf.sack_board
   obtain ⟨issCycle, issUna, unaNxt, nxtMax, maxLimit, span, _, _, shift, _, _, _,
     nxtEdge, _, _, edgeLimit, rttConfig, rtt, _, _, _, _, _, _, _, congestion, _⟩ :=
@@ -210,7 +209,7 @@ theorem accept_ack_synAcked_go {M B E Rw Ow : Type}
       (by rcases openedState with e | f
           · exact Or.inl e
           · exact Or.inr (Or.inl f))
-      mask sendRing (FlightSlotWf.planning (row := opened) wf.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      mask (wf.send_wf (LetGo.not_of_state state)) (FlightSlotWf.planning (row := opened) wf.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨sameStep, -⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans run'))
   subst sameStep

@@ -77,7 +77,7 @@ theorem arrive_synSent_synAck_textOut
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckTextOutGuard mem ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row
-        decoded bytes (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))
+        decoded bytes (min row.recv_buffer.size.val 65535))
     (facts : (SynSentFactsOk cookieKey deviceMtu)) (react : (SynAckReactOk cookieKey deviceMtu)) (synw : (SynWindowOk cookieKey deviceMtu))
     (procRow : (SynAckTextProcRowOk cookieKey deviceMtu)) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b :=

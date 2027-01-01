@@ -466,7 +466,7 @@ theorem synAck_recv_buf_bytes {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     TcpLayerTopHandshakeEstRxTrace.receivedStream_estBurst, hrs, rcvdData_synAck_bare hnp htaken hlen,
     hlen0, hfin, hsig]
   intro _ _
-  refine ⟨by simp, ?_, fun h => (by cases h), fun k hk => (by simp at hk)⟩
+  refine ⟨by simp, ?_, fun h => (by cases h), fun _ k hk => (by simp at hk)⟩
   simp [hnext]
 
 /-- A SYN-SENT row keeps no peer FIN out of order (`early_fin_below_edge`). -/

@@ -141,9 +141,9 @@ theorem pull_keeps_timed {now : U64} {up} (run : (tcpTakes mem).pull s now = ok 
 
 theorem settle_keeps_timed (laws : TcpStorageLaws mem) {at_ : Usize} {done : Bool}
     (run : settleWith mem memoryOf s at_ sizes = ok (done, s')) : s'.text_untimed = s.text_untimed := by
-  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, ⟨_, rfl⟩, -⟩⟩
-  · rfl
-  all_goals exact congrArg Prod.snd (TcpEffect.PathLesson.settle_keeps_aside mem settle)
+  rcases settleWith_cases laws run with ⟨-, rfl, -⟩ | ⟨_, settle, rfl | ⟨-, ⟨_, rfl⟩, -⟩⟩ | ⟨-, -, -, ⟨_, rfl⟩, -⟩
+  case inr.inl.inl | inr.inl.inr => exact congrArg Prod.snd (TcpEffect.PathLesson.settle_keeps_aside mem settle)
+  all_goals rfl
 
 theorem TextTimed.of_pull (timed : TextTimed mem s) (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {now : U64} {up} (run : (tcpTakes mem).pull s now = ok (up, s'))

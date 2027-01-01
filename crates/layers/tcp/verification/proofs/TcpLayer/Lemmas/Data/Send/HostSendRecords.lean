@@ -43,7 +43,7 @@ theorem host_send_records
     (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (hwrit : ∀ r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r₁) →
       r₁.state ≠ .Closed → TcpEffect.ownsName r₁ nm.generation →
-      data.val.length ≤ ((bufLaw laws).view r₁.send_buffer.storage).length - r₁.send_buffer.len.val →
+      data.val.length ≤ r₁.send_buffer.size.val - r₁.send_buffer.len.val →
       ∀ lnew : Usize, lnew.val = r₁.send_buffer.len.val + data.val.length →
         ringBytes (bufLaw laws) { r₁.send_buffer with len := lnew } =
           ringBytes (bufLaw laws) r₁.send_buffer ++ data.val) :
@@ -87,10 +87,10 @@ theorem host_send_records
   have hcnt_ex : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n :=
     let ⟨n, hc, _⟩ := hrows.count_ok; ⟨n, hc⟩
   have hwf_send : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
-      RingWf (bufLaw laws) row.send_buffer := by
-    intro row hr
+      TcpEffect.ownsName row nm.generation → RingWf (bufLaw laws) row.send_buffer := by
+    intro row hr owned
     rw [hs1_rows] at hr
-    exact (hrows.slot_wf nm.row row (slotSome_of_row_some laws hcnt_ex hr)).send_ring
+    exact (hrows.slot_wf nm.row row (slotSome_of_row_some laws hcnt_ex hr)).send_wf
   obtain ⟨ans, s2, hsend, _, h2_clk, h2_gen, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep, h2_adv,
     h2_dm, h2_da, h2_ck, h2_dev, h2_cnt, h2_other, h2_none, h2_some⟩ :=
     tcp_host_send_spec mem laws s1 now1 nm (Slice.len data) urgent hwf_send
@@ -153,7 +153,7 @@ theorem host_send_records
         user_send_written_spec
           mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst
-          (bufLaw laws) row0 (Slice.len data) urgent hwf0.send_ring
+          (bufLaw laws) row0 (Slice.len data) urgent hwf0.send_wf
       rw [hsd0] at hsd
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hsd)
       by_cases hcl : row.state = .Closed
