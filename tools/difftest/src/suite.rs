@@ -1218,7 +1218,9 @@ fn render_cell(out: &mut String, c: &Cell, verbose: bool) {
     for u in &c.unsettled {
         let _ = writeln!(out, "  not settled: {u}");
     }
-    for v in &c.violations {
+    let is_recovery = c.scenario.starts_with("recovery-");
+    let listed = |v: &&Violation| !(is_recovery && v.rule == "measured");
+    for v in c.violations.iter().filter(listed) {
         let kind = if v.must() { "rule" } else { "note" };
         let _ = writeln!(
             out,
@@ -1241,6 +1243,25 @@ fn render_cell(out: &mut String, c: &Cell, verbose: bool) {
             "    ... {} more frames (pcap written)",
             c.trace.len() - shown
         );
+    }
+}
+
+/// What each sender did on the same path, one below the other.
+fn render_recovery(out: &mut String, cells: &[Cell]) {
+    let mut lines: Vec<(&str, &str, &str, &str)> = cells
+        .iter()
+        .filter(|c| c.scenario.starts_with("recovery-"))
+        .flat_map(|c| {
+            let measured = c.violations.iter().filter(|v| v.rule == "measured");
+            measured.map(|v| {
+                let (seed, what) = v.detail.split_once(": ").unwrap_or(("", &v.detail));
+                (c.scenario.as_str(), seed, c.pairing.heading(), what)
+            })
+        })
+        .collect();
+    lines.sort_unstable();
+    for (name, seed, who, what) in lines {
+        let _ = writeln!(out, "{name:<32} {seed:<10} {who:<12} {what}");
     }
 }
 
@@ -1391,6 +1412,7 @@ pub fn render(cells: &[Cell], started: Instant, verbose: bool) -> String {
     {
         render_cell(&mut out, c, verbose);
     }
+    render_recovery(&mut out, cells);
     render_summary(&mut out, cells, started);
     out
 }

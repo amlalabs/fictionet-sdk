@@ -11,6 +11,8 @@
 //! checks on every frame. Runs on the in-process stacks on a simulated
 //! clock, and on Linux in the guest (column `linux`) as the reference.
 
+mod recovery;
+
 use std::collections::BTreeMap;
 use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
@@ -21,7 +23,7 @@ use crate::link::Direction;
 use crate::monitor::{Event, Monitor, Violation};
 use crate::probe::{HARNESS_IP, arp_reply, arp_request_for_harness, tcp_to};
 use crate::scenarios::{SUBJECT_MAC, peer_host};
-use crate::stack::{Received, Stack, TcpOptions, TcpState};
+use crate::stack::{Congestion, Received, Stack, TcpOptions, TcpState};
 use crate::suite::{Cell, Kind, Options, Pairing, Turns};
 use crate::vm::Vm;
 use crate::wire::{self, Segment, Tcp, flag};
@@ -122,6 +124,17 @@ const SEND: Send = Send {
 
 type Script = fn(&mut Remote<'_>) -> Result<(), String>;
 
+/// How a case runs on Linux.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnLinux {
+    /// Not at all.
+    Never,
+    /// Once.
+    Once,
+    /// For each of `--seeds` seeds, to be read beside the others.
+    EachSeed,
+}
+
 /// A case: the connection, the application and the harness's script.
 pub struct Case {
     /// Its name.
@@ -134,14 +147,15 @@ pub struct Case {
     /// wraps the sequence space (in-process stacks whose ISS a host seed
     /// can put there).
     pub wrap: bool,
-    /// Whether it runs on Linux too (the guest's application sends the
-    /// stream in one go: cases with timed small writes do not).
-    pub linux: bool,
+    /// Whether it runs on Linux too.
+    pub linux: OnLinux,
     /// The script: the receiving end.
     pub script: Script,
     /// Whether the harness draws at random (losses): in-process, the
     /// case runs once for each of `--seeds` seeds.
     pub seeds: bool,
+    /// The sender's congestion control (`None`: its default).
+    pub congestion: Option<Congestion>,
 }
 
 /// The connection as the harness sees it, and its frames.
@@ -258,14 +272,15 @@ impl SimWire {
         kind: Kind,
         seed: u64,
         (port, harness): (u16, u16),
-        open: &Open,
-        app: &Send,
+        case: &Case,
         turns: &Turns,
     ) -> Self {
+        let (open, app) = (&case.open, &case.send);
         let options = TcpOptions {
             tx_bytes: app.tx_bytes,
             nagle: app.nagle,
             timestamps: open.ts,
+            congestion: case.congestion.unwrap_or(Congestion::Reno),
             ..TcpOptions::default()
         };
         let mut config = peer_host(seed);
@@ -560,6 +575,8 @@ pub struct Remote<'w> {
     backlog: Vec<Tcp>,
     /// The state of the harness's own random draws (random losses).
     rng: u64,
+    /// The run's seed.
+    seed: u64,
     /// The harness's ACKs lost at random in a row, up to now.
     acks_lost_in_row: u32,
     /// ECN, as the harness keeps it.
@@ -657,6 +674,18 @@ impl Remote<'_> {
         } else {
             Vec::new()
         };
+        self.frame_with(flags, seq, ack, window, payload, &sack)
+    }
+
+    fn frame_with(
+        &mut self,
+        flags: u8,
+        seq: u32,
+        ack: u32,
+        window: u32,
+        payload: usize,
+        sack: &[(u32, u32)],
+    ) -> Vec<u8> {
         let flags = if self.ecn.agreed && self.ecn.echo && flags & flag::ACK != 0 {
             flags | flag::ECE
         } else {
@@ -669,7 +698,7 @@ impl Remote<'_> {
             ack,
             flags,
             window: self.field(window),
-            options: self.options(&sack),
+            options: self.options(sack),
             payload: vec![b'h'; payload],
             bad_checksum: false,
         };
@@ -2608,9 +2637,10 @@ pub fn all() -> Vec<Case> {
         open: OPEN,
         send: SEND,
         wrap: false,
-        linux: true,
+        linux: OnLinux::Once,
         script,
         seeds: false,
+        congestion: None,
     };
     let mut all = vec![
         case("snd-plain", plain),
@@ -2925,7 +2955,7 @@ pub fn all() -> Vec<Case> {
                 every_us: 2000,
                 ..SEND
             },
-            linux: false,
+            linux: OnLinux::Never,
             ..case("snd-nagle-small-writes", nagle)
         },
         Case {
@@ -2936,7 +2966,7 @@ pub fn all() -> Vec<Case> {
                 nagle: false,
                 ..SEND
             },
-            linux: false,
+            linux: OnLinux::Never,
             ..case("snd-nagle-off-small-writes", |r| {
                 bulk(
                     r,
@@ -2974,7 +3004,7 @@ pub fn all() -> Vec<Case> {
                 every_us: 5000,
                 ..SEND
             },
-            linux: false,
+            linux: OnLinux::Never,
             ..case("snd-write-during-recovery", |r| {
                 bulk(
                     r,
@@ -3106,7 +3136,7 @@ pub fn all() -> Vec<Case> {
             tx_bytes: 128 * 1024,
             ..SEND
         },
-        linux: false,
+        linux: OnLinux::Never,
         ..case("snd-idle-restart", idle_restart)
     });
     for (name, open) in [
@@ -3144,7 +3174,7 @@ pub fn all() -> Vec<Case> {
             every_us: 1000,
             ..SEND
         },
-        linux: false,
+        linux: OnLinux::Never,
         seeds: true,
         ..case("snd-chaos-small-writes", chaos)
     });
@@ -3202,7 +3232,7 @@ pub fn all() -> Vec<Case> {
             nagle: false,
             ..SEND
         },
-        linux: false,
+        linux: OnLinux::Never,
         ..case("snd-syn-lost-nagle-off-small-writes", |r| {
             bulk(
                 r,
@@ -3283,6 +3313,7 @@ pub fn all() -> Vec<Case> {
             ..case(name, policy)
         });
     }
+    all.extend(recovery::cases(case));
     all.sort_by_key(|c| c.name);
     all
 }
@@ -3301,7 +3332,7 @@ fn wrap_seed(
     let near = case.send.total;
     (from..from + tries).find(|seed| {
         let segments = {
-            let mut w = SimWire::new(kind, *seed, (port, harness), &case.open, &case.send, turns);
+            let mut w = SimWire::new(kind, *seed, (port, harness), case, turns);
             w.run(100, harness)
         };
         segments.iter().find(|t| t.has(flag::SYN)).is_some_and(|t| {
@@ -3452,7 +3483,7 @@ fn wanted(options: &Options) -> Vec<(usize, Case)> {
 type Found = (Vec<String>, Vec<(&'static str, String)>, u32, u16);
 
 /// Runs `case` on `w`.
-fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16), rng: u64) -> Found {
+fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16), seed: u64) -> Found {
     let mut r = Remote {
         w,
         ours: ports.1,
@@ -3475,7 +3506,8 @@ fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16), rng: u64) -> Found
         our_fin: None,
         our_fin_acked: false,
         backlog: Vec::new(),
-        rng: rng | 1,
+        rng: seed | 1,
+        seed,
         acks_lost_in_row: 0,
         ecn: Ecn::default(),
         notes: Vec::new(),
@@ -3485,15 +3517,39 @@ fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16), rng: u64) -> Found
     (problems, r.notes, r.snd_nxt, r.theirs)
 }
 
+/// The cell of a case's `runs`, one a seed: the first that failed or else
+/// the first, with how many failed and what was measured in each.
+fn one_cell(case: &Case, mut runs: Vec<(u64, Cell)>) -> Option<Cell> {
+    let all = runs.len();
+    let failed = runs.iter().filter(|(_, c)| !c.passed()).count();
+    let shown = runs.iter().position(|(_, c)| !c.passed()).unwrap_or(0);
+    let mut measured = Vec::new();
+    if case.seeds {
+        for (seed, c) in &mut runs {
+            let found = c.violations.extract_if(.., |v| v.rule == "measured");
+            measured.extend(found.map(|v| Violation {
+                detail: format!("seed {seed}: {}", v.detail),
+                ..v
+            }));
+        }
+    }
+    let (seed, mut c) = runs.into_iter().nth(shown)?;
+    c.violations.extend(measured);
+    if failed > 0 && case.seeds {
+        c.problems.insert(0, format!("seed {seed}"));
+        c.problems
+            .insert(0, format!("failed with {failed} of {all} seeds"));
+    }
+    Some(c)
+}
+
 fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
     let kind = pairing.subject();
     let mut cells = Vec::new();
     for (index, case) in wanted(options) {
         let ports = (27_000 + index as u16, 47_000 + index as u16);
         let rounds = if case.seeds { options.seeds.max(1) } else { 1 };
-        // The first seed that fails is the one reported, with how many did.
-        let mut first: Option<Cell> = None;
-        let mut failed = 0;
+        let mut runs = Vec::new();
         for round in 0..rounds {
             let draw = options.seed + round;
             let mut seed = draw * 1000 + 500 + index as u64;
@@ -3506,10 +3562,10 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
             }
             let name = format!("{} {} seed {seed}", case.name, pairing.heading());
             let turns = options.turns.of(name);
-            let mut w = SimWire::new(kind, seed, ports, &case.open, &case.send, &turns);
+            let mut w = SimWire::new(kind, seed, ports, &case, &turns);
             let (problems, notes, ..) = run_case(&mut w, &case, ports, draw);
             let events = w.take_events();
-            let mut c = cell(
+            let c = cell(
                 (&case, draw),
                 pairing,
                 (problems, notes),
@@ -3517,23 +3573,9 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
                 w.state(),
                 options,
             );
-            if !c.passed() {
-                failed += 1;
-                if case.seeds {
-                    c.problems.insert(0, format!("seed {draw}"));
-                }
-            }
-            if first.as_ref().is_none_or(|f| f.passed() && !c.passed()) {
-                first = Some(c);
-            }
+            runs.push((draw, c));
         }
-        if let Some(mut c) = first {
-            if failed > 0 && case.seeds {
-                c.problems
-                    .insert(0, format!("failed with {failed} of {rounds} seeds"));
-            }
-            cells.push(c);
-        }
+        cells.extend(one_cell(&case, runs));
     }
     cells
 }
@@ -3541,75 +3583,113 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
 fn run_linux(options: &Options, vm: &mut Vm) -> Vec<Cell> {
     let mut cells = Vec::new();
     for (index, case) in wanted(options) {
-        if !case.linux || case.wrap {
+        if case.linux == OnLinux::Never || case.wrap {
             continue;
         }
-        let ports = (28_000 + index as u16, 48_000 + index as u16);
-        for (key, value) in [
-            (
-                "net/ipv4/tcp_timestamps",
-                if case.open.ts { "1" } else { "0" },
-            ),
-            ("net/ipv4/tcp_sack", "1"),
-            ("net/ipv4/tcp_window_scaling", "1"),
-            ("net/ipv4/tcp_invalid_ratelimit", "0"),
-            ("net/ipv4/tcp_ecn", if case.open.ecn { "1" } else { "0" }),
-            ("net/ipv4/tcp_no_metrics_save", "1"),
-        ] {
-            let _ = vm.run(
-                &format!("sysctl key={key} value={value}"),
-                Duration::from_secs(5),
-            );
-        }
-        vm.flush_frames();
-        let mut command = format!(
-            "tcp connect addr=10.0.0.1 port={} sport={} mode=source bytes={} seed={SEED} timeout_ms=90000 sndbuf={}",
-            ports.1, ports.0, case.send.total, case.send.tx_bytes
-        );
-        if !case.send.nagle {
-            command.push_str(" nodelay");
-        }
-        let id = vm.command(&command);
-        let mut w = LinuxWire {
-            vm,
-            start: Instant::now(),
-            events: Vec::new(),
-            id,
-            end: None,
-            port: ports.1,
-            early: Vec::new(),
+        let rounds = if case.linux == OnLinux::EachSeed {
+            options.seeds.max(1)
+        } else {
+            1
         };
-        let (problems, notes, snd_nxt, theirs) = run_case(&mut w, &case, ports, options.seed);
-        let events = w.take_events();
-        // What is left of the connection goes, so it does not send into
-        // the next case.
-        let reset = Segment {
-            sport: ports.1,
-            dport: theirs,
-            seq: snd_nxt,
-            ack: 0,
-            flags: flag::RST,
-            window: 0,
-            options: Vec::new(),
-            payload: Vec::new(),
-            bad_checksum: false,
-        };
-        w.vm.send_frame(&wire::build_tcp4(
-            (SUBJECT_MAC, GUEST_MAC),
-            HARNESS_IP,
-            GUEST_V4,
-            &reset,
-        ));
-        cells.push(cell(
-            (&case, options.seed),
-            Pairing::Linux,
-            (problems, notes),
-            &events,
-            None,
-            options,
-        ));
+        let runs = (0..rounds).map(|round| {
+            // A port of its own: the one before may be in TIME-WAIT.
+            let port = 28_000 + index as u16 + (round % 100) as u16 * 200;
+            let seed = options.seed + round;
+            let c = on_linux(&case, (port, 48_000 + index as u16), seed, options, vm);
+            (seed, c)
+        });
+        let runs = runs.collect();
+        cells.extend(one_cell(&case, runs));
     }
     cells
+}
+
+/// Sets Linux's TCP for `case`.
+fn set_linux(case: &Case, vm: &mut Vm) {
+    let on = |on| if on { "1" } else { "0" };
+    let congestion = match case.congestion {
+        Some(Congestion::Reno) => "reno",
+        Some(Congestion::Cubic) | None => "cubic",
+    };
+    for (key, value) in [
+        ("net/ipv4/tcp_timestamps", on(case.open.ts)),
+        ("net/ipv4/tcp_sack", "1"),
+        ("net/ipv4/tcp_window_scaling", "1"),
+        ("net/ipv4/tcp_invalid_ratelimit", "0"),
+        ("net/ipv4/tcp_ecn", on(case.open.ecn)),
+        ("net/ipv4/tcp_congestion_control", congestion),
+        ("net/ipv4/tcp_no_metrics_save", "1"),
+        // A path's size found in the case before is forgotten.
+        ("net/ipv4/route/flush", "1"),
+    ] {
+        let _ = vm.run(
+            &format!("sysctl key={key} value={value}"),
+            Duration::from_secs(5),
+        );
+    }
+}
+
+/// Runs `case` on Linux in the guest.
+fn on_linux(case: &Case, ports: (u16, u16), seed: u64, options: &Options, vm: &mut Vm) -> Cell {
+    set_linux(case, vm);
+    vm.flush_frames();
+    let Send {
+        total,
+        chunk,
+        every_us,
+        nagle,
+        tx_bytes,
+    } = case.send;
+    let mode = if every_us > 0 {
+        format!("trickle write={chunk} every_us={every_us}")
+    } else {
+        "source".into()
+    };
+    let command = format!(
+        "tcp connect addr=10.0.0.1 port={} sport={} bytes={total} seed={SEED} timeout_ms=90000 sndbuf={tx_bytes} mode={mode}{}",
+        ports.1,
+        ports.0,
+        if nagle { "" } else { " nodelay" }
+    );
+    let id = vm.command(&command);
+    let mut w = LinuxWire {
+        vm,
+        start: Instant::now(),
+        events: Vec::new(),
+        id,
+        end: None,
+        port: ports.1,
+        early: Vec::new(),
+    };
+    let (problems, notes, snd_nxt, theirs) = run_case(&mut w, case, ports, seed);
+    let events = w.take_events();
+    // What is left of the connection goes, so it does not send into
+    // the next case.
+    let reset = Segment {
+        sport: ports.1,
+        dport: theirs,
+        seq: snd_nxt,
+        ack: 0,
+        flags: flag::RST,
+        window: 0,
+        options: Vec::new(),
+        payload: Vec::new(),
+        bad_checksum: false,
+    };
+    w.vm.send_frame(&wire::build_tcp4(
+        (SUBJECT_MAC, GUEST_MAC),
+        HARNESS_IP,
+        GUEST_V4,
+        &reset,
+    ));
+    cell(
+        (case, seed),
+        Pairing::Linux,
+        (problems, notes),
+        &events,
+        None,
+        options,
+    )
 }
 
 /// Runs every case on each in-process stack under test and, when
