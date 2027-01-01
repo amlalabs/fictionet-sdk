@@ -12,9 +12,12 @@ equation below writes the state after as the one before with the fields that may
 The network holds no device: a call without one sends and receives nothing. A datagram that waits and has no way by the new
 routes is dropped by the next poll, which tells its socket: `ProgramMeetsRfc` says so of the poll.
 
+Of TCP it says which two of its calls are made: the device's MTU is set, and the layer below lets go (`Layer::unblocked`).
+What a connection then answers, sends and waits for is what TCP makes of these two calls, and nothing is done to it besides:
+`RoutesPutWrong.lean` has what comes of a segment or a keep-alive time that is lost.
+
 Not said here: a message that the host itself owes (ICMP) may end when its source or its way is gone, and what a router
-or a neighbor told may be asked again; and a connection that is told may work out anew when its keep-alive or its user
-timeout is due (`TcpTold`). -/
+or a neighbor told may be asked again. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open StackGlue.Poll NetCalls
@@ -28,18 +31,6 @@ structure EachHeld {Rows Row : Type} (rows : layer.Rows Rows Row) (E : Row → R
   count : rows.count after = rows.count before
   none_ : ∀ i, rows.row before i = ok none → rows.row after i = ok none
   some_ : ∀ i old, rows.row before i = ok (some old) → ∃ new, rows.row after i = ok (some new) ∧ E old new
-
-/-- A connection that is told it may send: what may differ is whether it owes a segment, the mark that it waits, and the
-timers that hang on that mark. -/
-def TcpTold {B G : Type} (old new : fictionet_layer_tcp.conn.Conn B G) : Prop :=
-  new = { old with
-    owes := new.owes
-    incarnation := { old.incarnation with
-      cold_mask := new.incarnation.cold_mask
-      keep_alive_at := new.incarnation.keep_alive_at
-      user_timeout_at := new.incarnation.user_timeout_at
-      timers := { old.incarnation.timers with
-        idle := new.incarnation.timers.idle, wake := new.incarnation.timers.wake } } }
 
 /-- A UDP socket that is told the addresses and that it may send. The datagrams it received are the same. Those it queued are
 the same in the same order, and of each only the check of its source against the addresses may differ. -/
@@ -57,23 +48,22 @@ section
 
 variable {p : PublicProfile}
 
-/-- The sockets are told the addresses and sizes in force, and that they may send. TCP reads its input again and works out
-anew when it is next due (`due_at`, `input`, `touched`). All other fields of the set and of the two layers are the same: the
-handles, the clock, the resets owed and the refusals to report among them. -/
-structure SocketsTold (before after : p.Sockets) : Prop where
+/-- The sockets are told the addresses and sizes that `core` has in force, and that they may send.
+The set asks TCP again when it is next due (`due_at`, `input`, `touched`). All other fields of the set and of UDP are the same:
+the handles, the clock and the refusals to report among them. -/
+structure SocketsTold (core : p.Iface) (before after : p.Sockets) : Prop where
+  tcp : let mem := p.tcp.fictionet_layer_tcpmemoryMemoryInst
+    ∃ sized, fictionet_layer_tcp.Tcp.set_device_mtu mem before.tcp.host (iface.context.Context.device_ip_mtu core.cx) = ok sized ∧
+      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem sized =
+        ok after.tcp.host
   rest : after = { before with
     config_gen := after.config_gen
     tcp := { before.tcp with
-      due_at := after.tcp.due_at, input := after.tcp.input, touched := after.tcp.touched
-      host := { before.tcp.host with
-        rows := after.tcp.host.rows, device_mtu := after.tcp.host.device_mtu
-        deferred_mask := after.tcp.host.deferred_mask, deferred_at := after.tcp.host.deferred_at } }
+      due_at := after.tcp.due_at, input := after.tcp.input, touched := after.tcp.touched, host := after.tcp.host }
     udp := { before.udp with
       udp := { before.udp.udp with
         rows := after.udp.udp.rows, source4 := after.udp.udp.source4, source6 := after.udp.udp.source6
         addresses := after.udp.udp.addresses, deferred_at := after.udp.udp.deferred_at } } }
-  tcpRows : EachHeld p.tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst TcpTold
-    before.tcp.host.rows after.tcp.host.rows
   udpRows : EachHeld p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst
     (UdpTold p.udp.fictionet_layer_udpmemoryMemoryInst) before.udp.udp.rows after.udp.udp.rows
 
@@ -97,7 +87,9 @@ structure RoutesPut (before after : NetOf p) : Prop where
   clock : after.iface.core.stack.last_now = before.iface.core.stack.last_now
   /-- The fragments that wait for the rest of their packet. -/
   fragments : after.iface.core.stack.ip.reasm = before.iface.core.stack.ip.reasm
-  sockets : SocketsTold before.sockets after.sockets
+  /-- There is no "if the sockets have not heard of it yet": on a network that a program can reach, routes that are newly put
+  in force always reach them (`set_routes_puts`, in `Top/RoutesPut.lean`). -/
+  sockets : before.iface.core.changed = true → SocketsTold after.iface.core before.sockets after.sockets
 
 /-- The network with the routes given last in force. -/
 def routed (n : NetOf p) : Result (NetOf p) := do
