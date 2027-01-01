@@ -4,6 +4,7 @@
 //! 9293 has it wait. [`judge`](mod@super::judge) asks here for a connection it found
 //! stuck or broken, so the failure goes to the end that caused it.
 
+use super::ack_numbers::WINDOW_MAX;
 use super::judge::{Class, Finding, Level, Who};
 use super::plan::{Open, Scenario};
 use super::world::{Outcome, other};
@@ -790,11 +791,13 @@ fn fin_wait_2_given_up(seen: &[Seen]) -> Option<String> {
         x.way == Direction::Out && !x.sent && !t.is_empty() && !t.has(flag::SYN)
     })?;
     // A reset of ours that reached it first ended the connection (RFC 9293
-    // 3.10.7.4; 1400000151017: our user timeout's ABORT, then a SYN).
-    if seen[heard..heard + ours]
-        .iter()
-        .any(|x| x.way == Direction::Out && !x.sent && x.tcp.has(flag::RST))
-    {
+    // 3.10.7.4; 1400000151017: our user timeout's ABORT, then a SYN), but
+    // not one outside every window: "silently drop the segment" (there;
+    // 300230299234: a forged one).
+    if seen[heard..heard + ours].iter().any(|x| {
+        let past = x.tcp.seq.wrapping_sub(fin.tcp.ack);
+        x.way == Direction::Out && !x.sent && x.tcp.has(flag::RST) && past < WINDOW_MAX
+    }) {
         return None;
     }
     let answer = seen[heard + ours..]
@@ -3320,6 +3323,11 @@ mod tests {
             seen(57_000, Out, false, (500, 101, flag::RST | flag::ACK, 0)),
         );
         assert!(fin_wait_2_given_up(&ours_first).is_none());
+        // 300230299234 (ours>freertos): a forged reset no window reaches.
+        let mut far = run(flag::RST);
+        let reset = (1_610_613_236, 101, flag::RST | flag::ACK, 0);
+        far.insert(3, seen(4, Out, false, reset));
+        assert!(fin_wait_2_given_up(&far).is_some());
     }
 
     #[test]

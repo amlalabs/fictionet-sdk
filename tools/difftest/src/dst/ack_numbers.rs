@@ -14,7 +14,7 @@ use crate::stack::TcpState;
 use crate::wire::flag;
 
 /// The largest window there is (RFC 7323 2.3: a shift of 14).
-const WINDOW_MAX: u32 = 65_535 << 14;
+pub(super) const WINDOW_MAX: u32 = 65_535 << 14;
 
 /// The delay of an ACK "MUST be less than 0.5 seconds" (RFC 9293 3.8.6.3).
 const HALF_SECOND_US: i64 = 500_000;
