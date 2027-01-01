@@ -98,6 +98,22 @@ private theorem checked_room {count : Result (Option Usize)} {startBytes needed 
         }⟩
       · simp at read
 
+private theorem checked_response {count : Result (Option Usize)} {start needed : Usize} {buffer : B}
+    (read : (do
+      let fields ← count
+      let size ← match fields with
+        | none => ok none
+        | some used => ok (Usize.checked_add start used)
+      match size with
+      | none => ok none
+      | some required =>
+        let bytes ← aR.as_ref buffer
+        if Slice.len bytes < required then ok size else ok none) = ok (some needed)) :
+    Nonempty (CheckedRoom aR count start needed buffer) := by
+  obtain ⟨fields, measured, read⟩ := bind_eq_ok.mp read
+  apply checked_room aR
+  cases fields <;> simpa only [measured, bind_ok] using read
+
 private theorem counted_section {head : H} {lines used : Usize}
     (read : rules.fields_room hH head lines = ok (some used)) :
     FieldSectionBytes hH head used.val ∧ 0 < used.val := by
@@ -166,13 +182,14 @@ theorem short_room_counts {cmd : Command B H} {needed : Usize}
       simp only [rules.Http1.short_room, live, ↓reduceIte, octetsRead, methodRead, targetRead,
         lift, bind_ok, checked.counted, checked.sum, readable, enough bytes fits]
   | Response head context version status reason room kind drain =>
+    simp only [rules.Http1.response_length, Aeneas.Std.bind_assoc] at read
     obtain ⟨octets, octetsRead, read⟩ := bind_eq_ok.mp read
     obtain ⟨reasonView, reasonRead, read⟩ := bind_eq_ok.mp read
     obtain ⟨facts, factsRead, read⟩ := bind_eq_ok.mp read
     obtain ⟨oldest, oldestRead, read⟩ := bind_eq_ok.mp read
     obtain ⟨extra, extraRead, read⟩ := bind_eq_ok.mp read
     simp only [lift, bind_ok] at read
-    obtain ⟨checked⟩ := checked_room aR read
+    obtain ⟨checked⟩ := checked_response aR read
     obtain ⟨fields, positive⟩ := counted_section hH checked.counted
     have total := checked_after_saturating positive checked.sum
     refine ⟨{
@@ -229,7 +246,7 @@ theorem short_room_counts {cmd : Command B H} {needed : Usize}
         omega
     · intro buffer bytes readable fits
       simp only [lift, bind_ok] at extraRead
-      simp only [rules.Http1.short_room, live, ↓reduceIte, octetsRead, reasonRead, factsRead,
+      simp only [rules.Http1.short_room, rules.Http1.response_length, live, ↓reduceIte, octetsRead, reasonRead, factsRead,
         oldestRead, bind_ok, extraRead, lift, checked.counted, checked.sum, readable, enough bytes fits]
   | FinishWith trailers room =>
     simp only [lift, bind_ok] at read

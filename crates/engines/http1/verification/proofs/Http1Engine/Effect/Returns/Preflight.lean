@@ -52,6 +52,21 @@ private theorem fields_room (calls : HeadCalls hH) (h : H) (lines : Usize) :
   · exact ⟨_, rfl⟩
   · exact field_count hH calls h _ _ _ _
 
+/-- Measuring a response returns even if a field is missing or the count overflows. -/
+theorem response_length_returns (calls : HeadCalls hH) (h : H)
+    (version : fictionet_proto_http1.http1.start.Version) (status : U16)
+    (reason : fictionet_codec.parse.Span) (kind : fictionet_proto_http1.http1.head.BodyKind) (drain : Bool) :
+    Returns (rules.Http1.response_length aR aM cB hH kK cC s h version status reason kind drain) := by
+  obtain ⟨bytes, view⟩ := calls.octets h
+  obtain ⟨_, part⟩ := part_returns bytes reason.start reason.end
+  obtain ⟨_, facts⟩ := CountedFields.facts_returns calls h
+  obtain ⟨_, first⟩ := Http1Timeout.oldest_returns s
+  simp only [rules.Http1.response_length, view, part, facts, first, lift, bind_ok]
+  refine CodecInputProofs.bind_total _ _ ?_ fun extra => ?_
+  · repeat' first | exact ⟨_, rfl⟩ | split | simp only [closes_response_body, bind_ok, uncurry_apply_pair]
+  · refine CodecInputProofs.bind_total _ _ (fields_room hH calls _ _) fun counted => ?_
+    cases counted <;> exact ⟨_, rfl⟩
+
 theorem short_room_returns (calls : HeadCalls hH)
     (reads : ∀ b, Returns (aR.as_ref b)) (cmd : Command B H) :
     Returns (rules.Http1.short_room aR aM cB hH kK cC s cmd) := by
@@ -72,17 +87,11 @@ theorem short_room_returns (calls : HeadCalls hH)
     obtain ⟨_, count⟩ := fields_room hH calls h LINES
     simp only [lift, read, count, bind_ok]
     repeat' first | exact ⟨_, rfl⟩ | split
-  case Response h _ _ _ reason room _ _ =>
-    obtain ⟨bytes, view⟩ := calls.octets h
-    obtain ⟨_, part⟩ := part_returns bytes reason.start reason.end
-    obtain ⟨_, facts⟩ := CountedFields.facts_returns calls h
-    obtain ⟨_, first⟩ := Http1Timeout.oldest_returns s
+  case Response h _ version status reason room kind drain =>
+    obtain ⟨_, measured⟩ := response_length_returns aR aM cB hH kK cC s calls h version status reason kind drain
     obtain ⟨_, read⟩ := reads room
-    simp only [view, part, facts, first, lift, read, bind_ok]
-    refine CodecInputProofs.bind_total _ _ ?_ fun extra => ?_
-    · repeat' first | exact ⟨_, rfl⟩ | split | simp only [closes_response_body, bind_ok, uncurry_apply_pair]
-    · refine CodecInputProofs.bind_total _ _ (fields_room hH calls _ _) fun counted => ?_
-      repeat' first | exact ⟨_, rfl⟩ | split
+    simp only [measured, read, bind_ok]
+    repeat' first | exact ⟨_, rfl⟩ | split
   all_goals exact ⟨_, rfl⟩
 
 end Http1EngineReturns
