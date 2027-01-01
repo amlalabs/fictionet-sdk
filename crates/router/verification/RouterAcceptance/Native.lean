@@ -237,6 +237,13 @@ cases found, are less than a third of this. -/
 def stepsOf (slots mtu : Nat) (n : Sizes) : Nat :=
   (n.ports + 1) * (slots + 1) * (1024 * slots + 4096 * n.ports + 128 * (n.routes + mtu + n.length) + 131072)
 
+/-- The most steps of making a router or replacing its routes: `stepsOf`, and sorting the routes in place. The sort merges
+runs of 1, 2, 4 and so on, and each of these passes goes through the routes once for every halving of a run. Counted for
+every size from 3 to 1,024 routes, the worst list takes between 0.42 and 0.65 of what is allowed for the sort: the cost
+grows by the same law, and a tighter bound would only make the proof longer. -/
+def routeStepsOf (slots mtu : Nat) (n : Sizes) : Nat :=
+  stepsOf slots mtu n + n.routes * (Nat.log 2 n.routes + 1) * (Nat.log 2 n.routes + 18)
+
 /-- The most polls until the router rests. One that leaves something to do at once has dropped a packet that waited and
 told its sender, and fewer packets wait than there are slots. -/
 def roundsOf (slots : Nat) : Nat := slots + 1

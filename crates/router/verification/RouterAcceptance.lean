@@ -43,7 +43,8 @@ theorem router_answers {driver : fictionet_stack.device.Device D} {rule : rules.
     (working : Working driver) (replying : Replying rule)
     (ports : Keeps portRoom portsIn) (routes : Keeps routeRoom routesIn) (places : Keeps slotRoom slotsIn) :
     Answers (native driver portRoom routeRoom slotRoom portsIn routesIn slots rule)
-      (stepsOf (slotsIn slots).length MTU.val) (roundsOf (slotsIn slots).length) :=
+      (stepsOf (slotsIn slots).length MTU.val) (routeStepsOf (slotsIn slots).length MTU.val)
+      (roundsOf (slotsIn slots).length) :=
   RouterProofs.Top.router_answers slots working replying ports routes places
 
 end RouterAccept

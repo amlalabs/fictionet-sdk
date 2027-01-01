@@ -2,9 +2,10 @@ import RouterAcceptance.Calls
 
 /-! # No crash and no hang
 
-`Answers r steps rounds`: every call of the router `r` returns, in every state its public calls lead to, after at
-most `steps sizes` steps when nothing that goes into it is larger than `sizes`; and with nothing coming in, the router
-no longer asks to be polled at once after `rounds` polls.
+`Answers r steps routeSteps rounds`: every call of the router `r` returns, in every state its public calls lead to,
+after at most `steps sizes` steps (or `routeSteps sizes` when making a router or replacing its routes) when nothing
+that goes into it is larger than `sizes`; and with nothing coming in, the router no longer asks to be polled at once
+after `rounds` polls.
 
 A caller has to do nothing for this but give a rule and devices whose own calls return. The rule may answer
 differently each time. The steps count its calls too, also those about the router's own messages. -/
@@ -61,17 +62,23 @@ def Within (n : Sizes) (run : List (Call D R × Seen)) : Prop :=
 /-- A poll at `now`, with nothing coming in. -/
 def Quiet (now : Instant) (step : Call D R × Seen) : Prop := step.1 = .poll now ∧ ∀ p, step.2.came p = []
 
-/-- **No crash and no hang.** A bound holds for every answer a call may have, not only for one. -/
-structure Answers (r : Router D R) (steps : Sizes → Nat) (rounds : Nat) : Prop where
+/-- Whether the call replaces the router's routes. -/
+def Call.setsRoutes : Call D R → Bool
+  | .setRoutes _ => true
+  | _ => false
+
+/-- **No crash and no hang.** A bound holds for every answer a call may have, not only for one. `steps` bounds every
+call that leaves the routes as they are, and `poll_at`; `routeSteps` bounds making a router and `set_routes`. -/
+structure Answers (r : Router D R) (steps routeSteps : Sizes → Nat) (rounds : Nat) : Prop where
   /-- Making a router returns: with one, or with an error. -/
   makes : ∀ {ports routes}, r.Fits ports routes → ∀ program,
     (∃ made taken, r.Made ports routes program made taken) ∧
-      ∀ made taken n, r.Made ports routes program made taken → Small n ports routes → taken ≤ steps n
+      ∀ made taken n, r.Made ports routes program made taken → Small n ports routes → taken ≤ routeSteps n
   /-- So does every call of a router. -/
   returns : ∀ {ports routes program made taken run s}, r.Made ports routes program (some made) taken →
     Runs r made run s → ∀ call, r.Can s call → (∃ seen after, r.Does s call seen after) ∧
       ∀ seen after n, r.Does s call seen after → Small n ports routes → Within n run → Within n [(call, seen)] →
-        seen.steps ≤ steps n
+        seen.steps ≤ if call.setsRoutes then routeSteps n else steps n
   /-- So does the question when to poll. -/
   asked : ∀ {ports routes program made taken run s}, r.Made ports routes program (some made) taken →
     Runs r made run s → ∀ now, (∃ at_ took, r.PollAt s now at_ took) ∧

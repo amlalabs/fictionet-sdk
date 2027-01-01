@@ -141,9 +141,12 @@ def View.Leads (r : RouteBy) (a : Octets) : Prop :=
   r ∈ v.routes ∧ inForce v.now r = true ∧ (∃ set, v.At r.1.val set) ∧
     Covers (octetsOf r.2.cidr.address) r.2.cidr.length.val a ∧ (octetsOf r.2.via_router).length = a.length
 
-/-- It is one with the longest prefix (Longest Match, RFC 1812 section 5.2.4.3). -/
+/-- It is the first in the program's order among the routes in force with the longest prefix (Longest Match,
+RFC 1812 section 5.2.4.3). -/
 def View.Longest (r : RouteBy) (a : Octets) : Prop :=
-  v.Leads r a ∧ ∀ r', v.Leads r' a → r'.2.cidr.length.val ≤ r.2.cidr.length.val
+  v.Leads r a ∧ (∀ r', v.Leads r' a → r'.2.cidr.length.val ≤ r.2.cidr.length.val) ∧
+    ∃ before after, v.routes = before ++ r :: after ∧
+      ∀ r' ∈ before, v.Leads r' a → r'.2.cidr.length.val < r.2.cidr.length.val
 
 /-- `a` is one address of another machine that is not only of one link. -/
 def View.Far (source : Origin) (a : Octets) : Prop := ¬ LinkLocal a ∧ ¬ Group a ∧ ¬ v.Mine source a
