@@ -366,6 +366,27 @@ fn keep_alive_answered_below(seen: &[Seen], closed: Option<i64>) -> Option<Strin
     ))
 }
 
+/// Whether the last ACK of the stack under test is of all that the peer's
+/// segments brought it, and of no more: only then is an ACK that the peer
+/// misses lost on the way. With its window shut it owes none.
+fn acknowledged_rightly(seen: &[Seen]) -> bool {
+    let ours = |x: &Seen| x.way == Direction::Out && x.sent && x.tcp.has(flag::ACK);
+    let Some(last) = seen.iter().rposition(ours) else {
+        return true;
+    };
+    let ack = seen[last].tcp.ack;
+    let past = |x: &Seen| lt(ack, x.tcp.seq.wrapping_add(x.tcp.len()));
+    let (sent, came): (Vec<_>, Vec<_>) = seen[..last]
+        .iter()
+        .filter(|x| x.way == Direction::In && !x.tcp.has(flag::RST))
+        .partition(|x| x.sent);
+    let owed = came.iter().any(|x| !lt(ack, x.tcp.seq) && past(x));
+    let made_up = sent
+        .iter()
+        .all(|x| lt(x.tcp.seq.wrapping_add(x.tcp.len()), ack));
+    !made_up && (!owed || seen[last].tcp.window == 0)
+}
+
 /// Whether the peer may have closed by R2 before `until`, its `fin` not
 /// acknowledged till then. It closes at a timeout, sending nothing (RFC 9293
 /// 3.8.3 (b): at R2 "close the connection"; Linux `tcp_write_timeout` calls
@@ -419,7 +440,8 @@ fn fin_given_up(seen: &[Seen]) -> Option<String> {
         .filter(|x| x.sent && x.way == Direction::In && x.at > last)
         .map(|x| x.at)
         .next()?;
-    (next - last > SILENCE_US && !fin_past_r2(seen, fin, next)).then(|| {
+    let silent = next - last > SILENCE_US && !fin_past_r2(seen, fin, next);
+    (silent && acknowledged_rightly(seen)).then(|| {
         format!(
             "the peer left its FIN at {} unacknowledged, sent nothing from {last} to {next} us, and then a reset",
             end.wrapping_sub(1)
@@ -978,10 +1000,12 @@ fn fin_resent_at_once(seen: &[Seen]) -> Option<String> {
         times = if again { times + 1 } else { 1 };
         last = Some((x.tcp.seq, x.at));
         if times == 100 {
-            return Some(format!(
-                "the peer sent the FIN at {} a hundred times to {} us, each less than 10 ms after the one before",
-                x.tcp.seq, x.at
-            ));
+            return acknowledged_rightly(seen).then(|| {
+                format!(
+                    "the peer sent the FIN at {} a hundred times to {} us, each less than 10 ms after the one before",
+                    x.tcp.seq, x.at
+                )
+            });
         }
     }
     None
@@ -1778,7 +1802,8 @@ fn fin_reset_early(told: bool, seen: &[Seen]) -> Option<String> {
         .last()
         .is_some_and(|x| x.way == Direction::Out && !x.sent);
     let after = seen[k].at - fin.at;
-    (told && !reset && !acknowledged && answers && (0..R2_US).contains(&after)).then(|| {
+    let early = !reset && !acknowledged && answers && (0..R2_US).contains(&after);
+    (told && early && acknowledged_rightly(before)).then(|| {
         format!(
             "the peer's FIN at {} was never acknowledged, and {} ms after it the peer answers a segment with a reset: the connection was given up before R2",
             end.wrapping_sub(1),
@@ -2813,6 +2838,19 @@ mod tests {
         };
         assert!(fin_resent_at_once(&run(1)).is_some());
         assert!(fin_resent_at_once(&run(200)).is_none(), "a timer's");
+        // Planted faults of the stack under test: each FIN that came is
+        // answered with an ACK of another number.
+        let answered = |ack: u32| {
+            let fin = (100, 500, flag::FIN | flag::ACK, 0);
+            let all = (0..120).flat_map(|at| {
+                let ours = seen(at, Out, true, (500, ack, flag::ACK, 0));
+                [seen(at, In, true, fin), seen(at, In, false, fin), ours]
+            });
+            fin_resent_at_once(&all.collect::<Vec<_>>()).is_some()
+        };
+        assert!(answered(101));
+        assert!(!answered(100), "control: the FIN not acknowledged");
+        assert!(!answered(102), "control: an ACK past the FIN");
     }
 
     #[test]
@@ -3012,6 +3050,13 @@ mod tests {
         assert!(fin_reset_early(false, &run(25_000, false)).is_none());
         assert!(fin_reset_early(true, &run(25_000, true)).is_none());
         assert!(fin_reset_early(true, &run(125_000, false)).is_none());
+        let mut ours = run(25_000, false);
+        ours.insert(1, seen(2, In, false, (100, 500, flag::FIN | flag::ACK, 0)));
+        ours.insert(2, seen(2, Out, true, (500, 100, flag::ACK, 0)));
+        assert!(
+            fin_reset_early(true, &ours).is_none(),
+            "control: the FIN came and we did not acknowledge it"
+        );
     }
 
     #[test]
@@ -3200,6 +3245,13 @@ mod tests {
         // 300230160203 (ours>freertos): 25 copies within 0.2 ms, then none
         // for 192 s, which no retransmission timer does.
         assert!(fin_given_up(&until(&[1; 25], 192_000)).is_some());
+        let mut ours = until(&[1; 25], 192_000);
+        ours.insert(25, seen(2, In, false, (100, 500, flag::FIN | flag::ACK, 0)));
+        ours.insert(26, seen(2, Out, true, (500, 100, flag::ACK, 0)));
+        assert!(
+            fin_given_up(&ours).is_none(),
+            "control: the FIN came and we did not acknowledge it"
+        );
         // 1426500007688 (gvisor>ours): the last send at 95 s, the reset at
         // 195 s: its timer may have closed it past R2.
         assert!(fin_given_up(&until(&[&backoff[..], &[90_000]].concat(), 177_000)).is_none());
