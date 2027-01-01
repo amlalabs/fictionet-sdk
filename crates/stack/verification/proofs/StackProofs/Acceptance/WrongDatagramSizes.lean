@@ -74,6 +74,15 @@ private theorem start_of_nil {c : fictionet_layer_ip.Config} {start : IpEvolvedS
   | nil made => exact made
   | next => simp at is
 
+/-- Before the first event of IP no path has an estimate, so the link's MTU counts. -/
+theorem takes_at_start {st : IpEvolvedState} {path : PathKey} (run : ControlRun s.ip (ipStart s) [] st) (leaves : insideOnly e = false)
+    (v4 : path.ipv6 = false) : takes s st e path = s.ip.mtu.val := by
+  obtain ⟨-, -, -, -, -, -, ⟨-, -, -, -, -, -, -, -, -, -, -, -, empty, -⟩, -⟩ := start_of_nil run
+  simp only [takes, leaves, Bool.false_eq_true, ite_false, pathTakes]
+  rw [empty]
+  simp [v4, HostPaths.sendLimit, discovers, Pmtu4Cache.limit, Pmtu4Cache.empty, State.cfg6, HostConfig.withLinkMtu6,
+    IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Hosts.now, RfcFormIpReading.ipHostAt]
+
 /-- The first datagram, to an IPv4 address on the link: what goes is the MTU without IP's header. -/
 theorem other_length_refuted {req : SendRequest} {n : Nat} {most : U32} (first : r.ipLog = [e]) (refused : udpTooLong e = some req)
     (v4 : req.ipv6 = false) (leaves : insideOnly e = false) (told : toldTooLarge r.ended = [(n, most)])
@@ -82,13 +91,8 @@ theorem other_length_refuted {req : SendRequest} {n : Nat} {most : U32} (first :
   have each := holds.udpSizes.2
   rw [EachTold, told, first, show tooLong [e] = [(0, e, req)] by simp [tooLong, refused], List.forall₂_cons] at each
   obtain ⟨⟨-, st, run, names⟩, -⟩ := each
-  obtain ⟨-, -, -, -, -, -, ⟨-, -, -, -, -, -, -, -, -, -, -, -, empty, -⟩, -⟩ := start_of_nil run
-  simp only [takes, leaves, Bool.false_eq_true, ite_false, pathTakes] at names
-  rw [empty] at names
-  simp [show (req.send []).ipv6 = false from v4, v4, sendKey, HostPaths.sendLimit, discovers, Pmtu4Cache.limit, Pmtu4Cache.empty,
-    State.cfg6, HostConfig.withLinkMtu6, IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Hosts.now,
-        RfcFormIpReading.ipHostAt] at names
-  omega
+  rw [takes_at_start run leaves v4, v4] at names
+  exact other names
 
 theorem whole_mtu_refuted {req : SendRequest} {n : Nat} {most : U32} (first : r.ipLog = [e]) (refused : udpTooLong e = some req)
     (v4 : req.ipv6 = false) (leaves : insideOnly e = false) (told : toldTooLarge r.ended = [(n, most)])

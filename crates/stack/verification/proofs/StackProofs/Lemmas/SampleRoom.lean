@@ -15,7 +15,8 @@ namespace StackEffect
 theorem sampleOwned_room : LinkRoom LinkLayerAcceptance.ownedArenas :=
   ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
-private theorem filled {T : Type} (n : Nat) (x : T) (fits : (List.replicate n x).length ≤ Usize.max) :
+/-- Memory filled with `n` of a thing has `n` places. -/
+theorem filled {T : Type} (n : Nat) (x : T) (fits : (List.replicate n x).length ≤ Usize.max) :
     (placesOf (alloc.vec.Vec.Insts.CoreConvertAsRefSlice T) ⟨Slice.from (List.replicate n x) fits⟩).length = n := by
   change (Slice.from (List.replicate n x) fits).val.length = n
   rw [Slice.from_val, List.length_replicate]
@@ -39,15 +40,18 @@ private theorem sampleIp_messages : (placesOf IpMemory.owned.messagesRef sampleI
 theorem sampleIp_waiting : 8 ≤ (placesOf IpMemory.owned.messagesRef sampleIp.messages).length := by
   rw [sampleIp_messages]; decide
 
+/-- It puts datagrams of 1,480 octets of data back together. -/
+theorem sampleIp_data : StackDifftest.arenaData sampleIp = 1480 := by
+  rw [StackDifftest.arenaData, show (placesOf IpMemory.owned.reassemblyRef sampleIp.reassembly).length = 8965 from filled ..]
+  decide
+
 theorem sampleIp_room : StackDifftest.ArenasSuit sampleIp 1500 := by
-  have octets : (placesOf IpMemory.owned.reassemblyRef sampleIp.reassembly).length = 8965 := filled ..
   have replies : (placesOf IpMemory.owned.messageBytesRef sampleIp.message_bytes).length = 24320 := filled ..
-  have data : StackDifftest.arenaData sampleIp = 1480 := by rw [StackDifftest.arenaData, octets]; decide
   have messages : StackDifftest.arenaMessages sampleIp = 16 := sampleIp_messages
   refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [data]; constructor <;> decide
+  · rw [sampleIp_data]; constructor <;> decide
   · rw [messages]; decide
   · rw [messages]; scalar_tac
-  · rw [data, messages, replies]
+  · rw [sampleIp_data, messages, replies]
 
 end StackEffect
