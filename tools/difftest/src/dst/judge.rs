@@ -222,7 +222,7 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
             "RFC 9293 3.7.1 (Eff.snd.MSS = SendMSS + 20 - 20 - 12 octets of TSopt: no room for data)",
         ));
     }
-    if c.open == Open::Simultaneous && !side.synchronized() {
+    if c.open == Open::Simultaneous && !syn_acknowledged(out, c, side) {
         v.push((
             "simultaneous-open-timing",
             "RFC 9293 3.5: SYNs that do not cross find the other port CLOSED (3.10.7.1)",
@@ -378,6 +378,31 @@ fn spoilers(s: &Scenario, out: &Outcome, i: usize) -> Vec<(&'static str, &'stati
     v.sort_unstable();
     v.dedup();
     v
+}
+
+/// Whether the peer acknowledged our SYN. CLOSE in SYN-RECEIVED enters
+/// FIN-WAIT-1 before that (RFC 9293 3.10.4), so there the wire tells it: an
+/// ACK past our ISN that arrived. Every other synchronized state has it.
+fn syn_acknowledged(out: &Outcome, c: &super::plan::Conn, side: &SubjectSide) -> bool {
+    if !side.synchronized() {
+        return false;
+    }
+    if !side.entered(TcpState::FinWait1) || side.entered(TcpState::Established) {
+        return true;
+    }
+    let all = segments(out);
+    let iss = segments_of(&all, c)
+        .find(|(_, d, sent, _, t)| *d == Direction::Out && *sent && t.has(flag::SYN))
+        .map(|x| x.4.seq);
+    iss.is_some_and(|iss| {
+        segments_of(&all, c).any(|(_, d, sent, _, t)| {
+            *d == Direction::In
+                && !*sent
+                && t.has(flag::ACK)
+                && !t.has(flag::RST | flag::SYN)
+                && (t.ack.wrapping_sub(iss) as i32) > 0
+        })
+    })
 }
 
 /// Whether the stack under test sent the peer's own port anything but a
@@ -7726,19 +7751,34 @@ mod tests {
 
     #[test]
     fn a_simultaneous_open_that_opened_excuses_nothing_after_it() {
+        use TcpState::{Established, FinWait1, SynReceived, SynSent};
         // Planted fault (ours>gvisor, 300510000016 and 300510000017): the
         // peer's FIN never acknowledged, after a simultaneous open.
         let mut s = plain();
         s.conns[0].open = Open::Simultaneous;
-        let hangs = |reached: TcpState| {
-            let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+        let syn = ev(&s, 1, Direction::Out, true, 77, 0, flag::SYN, 0, &[]);
+        let heard = |flags| ev(&s, 2, Direction::In, false, 0, 78, flags, 0, &[]);
+        let hangs = |reached: &[TcpState], heard| {
+            let mut out = outcome(&s, vec![syn.clone(), heard], EdgeLog::default());
             out.peer[0] = None;
+            out.elapsed = 300_000_000;
             out.peer_ended = vec![false; out.peer_ended.len()];
-            out.subject[0].states = vec![(0, TcpState::SynSent), (900, reached)];
+            out.subject[0].states = (0..).zip(reached.iter().copied()).collect();
             rules(&s, &out).contains(&"hang")
         };
-        assert!(hangs(TcpState::FinWait1));
-        assert!(!hangs(TcpState::SynReceived), "control: it never opened");
+        let (crossing, ack) = (heard(flag::SYN), heard(flag::ACK));
+        let opened = [SynSent, SynReceived, Established, FinWait1];
+        assert!(hangs(&opened, crossing.clone()));
+        assert!(
+            !hangs(&opened[..2], crossing.clone()),
+            "control: it never opened"
+        );
+        // ours>freertos, 300230203846: closed in SYN-RECEIVED, and the peer
+        // reset the crossing SYN, so ours was never acknowledged.
+        let closed = [SynSent, SynReceived, FinWait1];
+        assert!(!hangs(&closed, crossing));
+        // Planted fault: ours silent in FIN-WAIT-1 after that ACK.
+        assert!(hangs(&closed, ack));
     }
 
     #[test]
