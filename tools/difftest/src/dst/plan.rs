@@ -1115,9 +1115,8 @@ pub struct DrawSettings {
     /// without ACKs out of range (reruns of round 17 seeds).
     pub round17: bool,
     /// `DST_NO_V6_SMALLER_PATH=1`: a scenario with a smaller path (an MTU
-    /// change or a Packet Too Big) is all IPv4, so lwIP, which sits out
-    /// IPv6 with a smaller path (`dst::v6_fragments`), takes part (round 9
-    /// lwIP top-ups).
+    /// change or a Packet Too Big) is all IPv4 (reruns of round 9's seeds
+    /// with lwIP, which sat out IPv6 with a smaller path then).
     pub no_v6_smaller_path: bool,
     /// `DST_PROFILE=stress`: every seed's scenario is `stressed`
     /// (in-process only).
@@ -2830,27 +2829,22 @@ mod tests {
     }
 
     #[test]
-    fn a_smaller_path_on_ipv4_only_lets_lwip_take_part() {
-        // Round 9: seeds whose IPv6 and smaller path keep lwIP out
-        // (`dst::v6_fragments`) take part once they are all IPv4.
-        let mut kept_out = 0;
+    fn a_smaller_path_on_ipv4_only_leaves_no_ipv6_connection() {
+        let mut changed = 0;
         for seed in 8_000_001..8_003_001 {
             let s = generate(seed, 300, &DrawSettings::from_env());
-            if !crate::dst::v6_fragments(&s) {
-                continue;
-            }
             let smaller_path = s
                 .events
                 .iter()
                 .any(|e| matches!(e.net, Net::Mtu(_) | Net::Icmp(_, _, Icmp::TooBig(_))));
+            let v6 = s.conns.iter().any(|c| c.v6);
             let s = ipv4_when_the_path_shrinks(s);
-            if smaller_path {
-                kept_out += 1;
-                assert!(!crate::dst::v6_fragments(&s), "seed {seed}");
+            if smaller_path && v6 {
+                changed += 1;
                 assert!(s.conns.iter().all(|c| !c.v6), "seed {seed}");
             }
         }
-        assert!(kept_out > 0);
+        assert!(changed > 0);
     }
 
     #[test]

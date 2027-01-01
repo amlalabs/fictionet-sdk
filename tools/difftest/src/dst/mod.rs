@@ -241,41 +241,12 @@ fn drawn_peer(seed: u64) -> Kind {
     stacks[r.weighted(&weights)]
 }
 
-/// Whether the scenario can make IPv6 fragments.
-///
-/// lwIP 2.1.3, as built here, aborts the process in `ip6_reass` (`ip6_frag.c:655`, "moving
-/// p->payload to ip6 header failed", seed 77) and crashes in `ip6_frag`
-/// fragmenting its own TCP segment after a Packet Too Big (seed 10819),
-/// so lwIP sits those out.
-#[must_use]
-pub fn v6_fragments(scenario: &Scenario) -> bool {
-    let udp = scenario.udp.iter().any(|u| match u.udp {
-        plan::Udp::Inbound { v6, fragments, .. } => v6 && fragments.is_some(),
-        plan::Udp::Outbound { v6, size, .. } => v6 && size + 48 > 1500,
-    });
-    let smaller_path = scenario
-        .events
-        .iter()
-        .any(|e| matches!(e.net, Net::Mtu(_) | Net::Icmp(_, _, plan::Icmp::TooBig(_))));
-    let pings = scenario
-        .pings
-        .iter()
-        .any(|p| p.v6 && (p.pieces.is_some() || p.size + 48 > 1500));
-    let strays = scenario
-        .strays
-        .iter()
-        .any(|x| matches!(x.kind, strays::Kind::OtherFamily(plan::Icmp::TooBig(_), _)));
-    udp || pings || ((smaller_path || strays) && scenario.conns.iter().any(|c| c.v6))
-}
-
-/// Whether the stack cannot run the scenario: lwIP those of
-/// [`v6_fragments`], rattle-network a device MTU under 1280 octets, the
-/// least it takes for IPv4 too (`rn_new` refuses it), Formal-TCPIP one
-/// over 1500, the most it takes (`fsa_host_init_if` refuses it), and
-/// `FreeRTOS-Plus-TCP` any but the 1500 it is built with.
+/// Whether the stack cannot run the scenario: rattle-network a device MTU
+/// under 1280 octets, the least it takes for IPv4 too (`rn_new` refuses
+/// it), Formal-TCPIP one over 1500, the most it takes (`fsa_host_init_if`
+/// refuses it), and `FreeRTOS-Plus-TCP` any but the 1500 it is built with.
 fn sits_out(kind: Kind, scenario: &Scenario) -> bool {
     match stack_name(kind) {
-        "lwip" => v6_fragments(scenario),
         "rattle" => scenario.mtu < 1280,
         "formal" => scenario.mtu > 1500,
         "freertos" => scenario.mtu != 1500,
@@ -1150,12 +1121,12 @@ pub struct Summary {
     pub distinct: BTreeMap<Key, Distinct>,
     /// Seeds run in-process, and against Linux.
     pub seeds: (u64, u64),
-    /// Seeds lwIP sat out (IPv6 fragments abort it).
-    pub lwip_skipped: u64,
     /// Seeds rattle-network sat out (an MTU under 1280 octets).
     pub rattle_skipped: u64,
     /// Seeds Formal-TCPIP sat out (an MTU over 1500 octets).
     pub formal_skipped: u64,
+    /// Seeds FreeRTOS-Plus-TCP sat out (an MTU other than 1500 octets).
+    pub freertos_skipped: u64,
     /// Every run.
     pub log: RunLog,
     /// What the plans reached, counted.
@@ -1664,9 +1635,9 @@ pub fn run_all(o: &DstOptions) -> (String, bool) {
                             let mut stacks = in_process_stacks().into_iter();
                             u64::from(stacks.any(|k| stack_name(k) == name && sits_out(k, &s)))
                         };
-                        sum.lwip_skipped += sat_out("lwip");
                         sum.rattle_skipped += sat_out("rattle");
                         sum.formal_skipped += sat_out("formal");
+                        sum.freertos_skipped += sat_out("freertos");
                     }
                 }
             });
@@ -1982,13 +1953,6 @@ fn render(summary: &mut Summary, o: &DstOptions, started: Instant) -> String {
         summary.seeds.1,
         started.elapsed().as_secs_f64()
     );
-    if summary.lwip_skipped > 0 {
-        let _ = writeln!(
-            t,
-            "  lwIP sat out {} seeds that can make IPv6 fragments (it aborts in ip6_reass, ip6_frag.c:655, seed 77; crashes in ip6_frag, seed 10819)",
-            summary.lwip_skipped
-        );
-    }
     if summary.rattle_skipped > 0 {
         let _ = writeln!(
             t,
@@ -2001,6 +1965,13 @@ fn render(summary: &mut Summary, o: &DstOptions, started: Instant) -> String {
             t,
             "  Formal-TCPIP sat out {} seeds with a device MTU over 1500 octets (it takes none)",
             summary.formal_skipped
+        );
+    }
+    if summary.freertos_skipped > 0 {
+        let _ = writeln!(
+            t,
+            "  FreeRTOS-Plus-TCP sat out {} seeds with a device MTU other than 1500 octets (the one it is built with)",
+            summary.freertos_skipped
         );
     }
     for (p, n) in &summary.runs {
