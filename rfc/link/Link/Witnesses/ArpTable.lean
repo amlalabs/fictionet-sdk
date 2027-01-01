@@ -11,19 +11,17 @@ def heldSince0 : TimedTable := [(⟨0x0800, [10, 0, 0, 2], [2, 0, 0, 0, 0, 2]⟩
 /-- The same pair at 02:00:00:00:00:03. -/
 def moved : Entry := ⟨0x0800, [10, 0, 0, 2], [2, 0, 0, 0, 0, 3]⟩
 
-/-- With no lock time the new address supersedes the old one at once. -/
-example : learned 0 999 heldSince0 moved = [(moved, ⟨999, 999, true⟩)] := by decide
-
-/-- With Linux's second it does from 1,000 ms on. -/
-example : learned 1000 999 heldSince0 moved = heldSince0 := by decide
-
-example : learned 1000 1000 heldSince0 moved = [(moved, ⟨1000, 1000, true⟩)] := by decide
+/-- The new address supersedes the old one at once. -/
+example : learned 1 heldSince0 moved = [(moved, ⟨1, 1, true⟩)] := by decide
 
 /-- A pair with no entry is added. -/
-example : learned 1000 5 [] moved = [(moved, ⟨5, 5, true⟩)] := by decide
+example : learned 5 [] moved = [(moved, ⟨5, 5, true⟩)] := by decide
 
-/-- The same pair learned again starts both its times again. -/
-example : learned 1000 1600 heldSince0 heldSince0[0].1 = [(heldSince0[0].1, ⟨1600, 1600, true⟩)] := by decide
+/-- The same pair learned again starts its timeout again, and not its lock time. -/
+example : learned 1600 heldSince0 heldSince0[0].1 = [(heldSince0[0].1, ⟨1600, 0, true⟩)] := by decide
+
+/-- It starts both when the pair was not a confirmed one. -/
+example : learned 1600 [(moved, ⟨0, 0, false⟩)] moved = [(moved, ⟨1600, 1600, true⟩)] := by decide
 
 /-- A table that forgets a request half a second old is refused. -/
 example : ¬ Remembers 500 [([10, 0, 0, 2], 0)] [] := by

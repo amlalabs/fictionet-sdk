@@ -1,3 +1,4 @@
+import Link.Spec.ArpTable
 import RfcFormLinkReading
 
 /-! # Link's rules, with the settings a program changes
@@ -86,13 +87,13 @@ def fromStation (hw : _root_.Link.Bytes) (q : _root_.Link.Calls.State) : _root_.
 def withoutReplies (address : _root_.Link.Bytes) (q : _root_.Link.Calls.State) : _root_.Link.Calls.State :=
   { q with arp := { q.arp with owed := q.arp.owed.filter fun owed => decide (owed.reply.packet.spa ≠ address) } }
 
-/-- `address` is at `mac`, as of now. The pair ends the count of the requests for `address` and the hold after a failed lookup
-of it, as one that a packet gives does (`Link.Station.State.learns`): the next lookup counts its own. -/
+/-- `address` is at `mac`, as of now (`Link.Arp.learned`). The pair ends the count of the requests for `address` and the
+hold after a failed lookup of it, as one that a packet gives does (`Link.Station.State.learns`): the next lookup counts
+its own. -/
 def withNeighbour (address mac : _root_.Link.Bytes) (q : _root_.Link.Calls.State) : _root_.Link.Calls.State :=
   { q with
     arp := { q.arp with
-      table := q.arp.table.filter (fun entry => decide (entry.1.spa ≠ address)) ++
-        [(⟨_root_.Link.Eth.etherTypeIPv4, address, mac⟩, ⟨q.arp.clock, q.arp.clock, true⟩)]
+      table := _root_.Link.Arp.learned q.arp.clock q.arp.table ⟨_root_.Link.Eth.etherTypeIPv4, address, mac⟩
       unanswered := q.arp.unanswered.filter fun request => decide (request.1 ≠ address) }
     failed4 := q.failed4.filter fun row => decide (row.1 ≠ address) }
 

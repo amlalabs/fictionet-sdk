@@ -138,8 +138,8 @@ def confirms (st : Station) (p : Packet) : Bool :=
 structure Times where
   /-- When its pair was last merged or added. Its timeout runs from then. -/
   merged : Nat
-  /-- When its hardware address last changed, was first confirmed or was given
-  by the program. Its lock time runs from then. -/
+  /-- When its hardware address last changed or was first confirmed. Its lock
+  time runs from then. -/
   changed : Nat
   /-- Whether its hardware address is a confirmed one. -/
   confirmed : Bool

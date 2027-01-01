@@ -441,12 +441,13 @@ def Resets (g : Program) (call : ProgramCall) : Prop :=
     | _ => False)
 
 /-- Why Link did not learn a neighbour the program named: there is no Ethernet, the address is not of
-one station, its pair in the table changed less than a second ago (`rfc/link/DEVIATIONS.md`, "ARP merge lock time"),
-or the places of the table are all taken: by a pair, by a request with no answer, or by the time of a request made less than a
-second ago, which spaces the next one (RFC 1122 2.3.2.1). -/
-def NotLearned (s : Settings) (r : Records) (address : List UInt8) : Prop :=
+one station, the table has this same pair already, confirmed and merged at this very time, or the places of the table
+are all taken: by a pair, by a request with no answer, or by the time of a request made less than a second ago, which
+spaces the next one (RFC 1122 2.3.2.1). -/
+def NotLearned (s : Settings) (r : Records) (address mac : List UInt8) : Prop :=
   s.medium = .Ip ∨ 224 ≤ (address.headD 0).toNat ∨ LinkNow s r fun q => address ∈ q.broadcasts ∨
-    (∃ entry ∈ q.state.arp.table, entry.1.spa = address ∧ q.state.arp.clock < entry.2.changed + 1000) ∨
+    (∃ entry ∈ q.state.arp.table, entry.1 = ⟨_root_.Link.Eth.etherTypeIPv4, address, mac⟩ ∧
+      entry.2.confirmed = true ∧ q.state.arp.clock ≤ entry.2.merged) ∨
     ((∀ entry ∈ q.state.arp.table, entry.1.spa ≠ address) ∧
       s.neighbours ≤ q.state.arp.table.length + q.state.arp.unanswered.length +
       (q.state.arp.asked.filter fun x => decide (q.state.arp.clock < x.2 + 1000 ∧ x.1 ∉ q.state.arp.unanswered.map Prod.fst ∧
@@ -486,7 +487,8 @@ structure SettingsAsked (s : Settings) (g : Program) (r : Records) (step : Step)
     address = FictionetSpec.Ip.natBytes 4 a.val ∧ mac = m.val.map _root_.Link.ofWire
   learns : ∀ a m, step.call = .learn4 a m →
     let address := FictionetSpec.Ip.natBytes 4 a.val
-    .neighbour address (m.val.map _root_.Link.ofWire) ∈ more.linkLog ∨ NotLearned s r address
+    let mac := m.val.map _root_.Link.ofWire
+    .neighbour address mac ∈ more.linkLog ∨ NotLearned s r address mac
   /-- Link's addresses change only when the interface's do: in the call that sets them, and in the
   first poll after new routes. It then holds the ones shown: an IPv6 address it holds already stays
   as it is, and a new one is tested. -/

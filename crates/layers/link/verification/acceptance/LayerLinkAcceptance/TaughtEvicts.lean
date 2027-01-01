@@ -77,7 +77,7 @@ theorem on_full_table (gone : U32) (rule : TaughtRule (evicts gone)) :
   obtain ⟨lost, given, table⟩ := (taught.station one).2 noPlace
   refine ⟨s, lost, rows, given, fun x => ?_⟩
   have before : (tableAt s 8).Perm fullTable := by rw [← full_table]; exact rows.filterMap _
-  have learned : ∀ y, y ∈ Link.Arp.learned LOCK_MS.val 8 (tableAt s 8) (entryOf newcomer neighbourMac) ↔
+  have learned : ∀ y, y ∈ Link.Arp.learned 8 (tableAt s 8) (entryOf newcomer neighbourMac) ↔
       y ∈ fullTable ++ [pair newcomer 8] := by
     intro y
     have fresh : ¬ ∃ z ∈ tableAt s 8, Link.Arp.SamePair (entryOf newcomer neighbourMac) z := by

@@ -40,13 +40,11 @@ def SamePair (e : Entry) (x : Entry × Times) : Prop := x.1.pro = e.pro ∧ x.1.
 
 instance (e : Entry) (x : Entry × Times) : Decidable (SamePair e x) := inferInstanceAs (Decidable (_ ∧ _))
 
-/-- The table `tbl` once the triplet `e` is learned at `now`: its entry gets the hardware address and the time, or `e` is
-added. An entry that changed less than `lockMs` ago keeps another hardware address (Linux `arp_process`, `locktime`:
-`mergeOverrides`, and "ARP merge lock time" in `DEVIATIONS.md`; RFC 826 has no such time, `lockMs = 0`). -/
-def learned (lockMs now : Nat) (tbl : TimedTable) (e : Entry) : TimedTable :=
+/-- The table `tbl` once the program gives the triplet `e` at `now`: its entry gets the hardware address at once, and the
+times of a confirmed pair merged then, or `e` is added (Linux `neigh_add` with a replace: `NEIGH_UPDATE_F_OVERRIDE`). -/
+def learned (now : Nat) (tbl : TimedTable) (e : Entry) : TimedTable :=
   if ∃ x ∈ tbl, SamePair e x then
-    tbl.map fun x =>
-      if SamePair e x ∧ (x.1.sha = e.sha ∨ x.2.changed + lockMs ≤ now) then (e, ⟨now, now, true⟩) else x
+    tbl.map fun x => if SamePair e x then (e, x.2.merge now (x.1.sha != e.sha) true) else x
   else tbl ++ [(e, ⟨now, now, true⟩)]
 
 /-- An entry with a timeout of `timeout` is in date at `now`. The timeout runs from its last merge: "this timeout should

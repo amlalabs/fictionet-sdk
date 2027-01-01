@@ -3,7 +3,7 @@ import LayerLinkAcceptance.TaughtFull
 /-! # A link that `TaughtRule` refuses at the last number of the clock
 
 `unread` is the link that ships, but it merges a pair at the number it is given. At the last one no pair is in date, so
-there it replaces a pair updated a millisecond ago. -/
+there it takes the pair it holds for a new one, and writes that number as its time. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -48,7 +48,7 @@ private theorem unread_replaces {s s' : LinkMemory.owned.State} (filled : Filled
   generalize rows : LinkLearn.rows _ = after at table
   cases table with
   | group group => exact absurd group (one s (by decide))
-  | locked _ _ _ live | merged _ _ _ live => exact absurd live (none_live _)
+  | merged _ _ _ live => exact absurd live (none_live _)
   | full _ new _ | added _ new _ _ => exact absurd rfl (new _ mine nofun)
   | renewed _ at_ =>
     refine List.mem_filterMap.mpr ⟨_, (congrArg (_ ∈ ·) rows).mpr
@@ -68,7 +68,7 @@ theorem unread_refuted : ¬ TaughtRule unread := by
     rw [List.singleton_append, List.filterMap_cons, unused_rows]
     simp [pairAt, timesOf, held, pair, kept_past, lastTime, U64.max_eq]
   have after := ((taught.station (one s (by decide))).1 ⟨_, mine, .inl ⟨nofun, rfl⟩⟩ _).mp (unread_replaces filled ran)
-  rw [before, show LOCK_MS.val = 1000 by simp [LOCK_MS]] at after
+  rw [before] at after
   exact absurd after (by decide)
 
 end LinkTaught

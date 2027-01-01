@@ -59,13 +59,13 @@ is, why, and whether it is meant to go away. Kinds are as in
   the last request for its target for a second. While every place is kept so,
   the request for one more target waits.
 
-  A pair the program names (`learn_neighbour4`) is merged as one from a peer's
-  ARP packet that is not gratuitous (next section); one for a group or broadcast
-  address is not taken. If its address has a place already (its pair in date or
-  not, or its lookup under way), the pair goes there, and a place that was this
-  host's stays this host's. Otherwise it takes a free place. With none free it
-  takes the place of a lookup of this host's whose first request is not written
-  yet, unless a request for that address went within the last second; a peer's
+  A pair the program names (`learn_neighbour4`) replaces a held one at once
+  ("Taught ARP pairs" below); one for a group or broadcast address is not
+  taken. If its address has a place already (its pair in date or not, or its
+  lookup under way), the pair goes there, and a place that was this host's
+  stays this host's. Otherwise it takes a free place. With none free it takes
+  the place of a lookup of this host's whose first request is not written yet,
+  unless a request for that address went within the last second; a peer's
   packet never does this. That lookup starts again when its datagram is next
   tried. With no such lookup the pair takes the place of a peer's pair, least
   recently updated first. In a place it took from the free ones, a lookup or a
@@ -164,10 +164,11 @@ is, why, and whether it is meant to go away. Kinds are as in
 ## Taught ARP pairs
 
 - **Does:** a user of the link can teach it an IPv4 pair (`Link::learn`). The
-  pair is merged as one that an ARP reply confirms (`Arp.learned`), the lock time
-  included, so within `LOCK_MS` of the entry's last change another hardware
-  address is not taken. Each pair taken starts the lock time again, the same one
-  too. "Bounded ARP table" (above) says which place it takes
+  pair is merged as one that an ARP reply confirms, but it replaces a held
+  hardware address at once, within `LOCK_MS` of the entry's last change too
+  (`Arp.learned`). Another hardware address, or the first confirmation of the
+  one held, starts the lock time; the same confirmed pair again starts only the
+  timeout again. "Bounded ARP table" (above) says which place it takes
   and when it has none. A pair for a multicast address, the limited broadcast
   address or a directed broadcast address of the interface is not taken. The
   sender filter below is not applied to it.
@@ -175,16 +176,14 @@ is, why, and whether it is meant to go away. Kinds are as in
   source and no group addresses.
 - **Kind:** Chooses.
 - **Why:** a DHCP server answers a client that cannot answer ARP yet at the
-  hardware address the client gave (RFC 2131 section 4.1). Linux has neither
-  limit for a pair that the user sets (v6.12, `arp_req_set` in `net/ipv4/arp.c`
-  and `neigh_add` with a replace, which call `__neigh_update` in
+  hardware address the client gave (RFC 2131 section 4.1). Linux merges a pair
+  that the user sets this way (v6.12, `arp_req_set` in `net/ipv4/arp.c` and
+  `neigh_add` with a replace, which call `__neigh_update` in
   `net/core/neighbour.c` with `NEIGH_UPDATE_F_OVERRIDE` and
-  `NEIGH_UPDATE_F_ADMIN`): it replaces the held one at once, and one that
-  changes neither the hardware address nor the entry's state does not start the
-  lock time again. A user's pair's rank in the bounded table is this link's own
-  choice. Linux `arp_constructor`
-  (`net/ipv4/arp.c`) gives a multicast or broadcast address its fixed hardware
-  address and asks no ARP for it.
+  `NEIGH_UPDATE_F_ADMIN`). A user's pair's rank in the bounded table is this
+  link's own choice. Linux `arp_constructor` (`net/ipv4/arp.c`) gives a
+  multicast or broadcast address its fixed hardware address and asks no ARP for
+  it.
 - **Goes away:** no.
 
 ## ARP sender hardware address filter

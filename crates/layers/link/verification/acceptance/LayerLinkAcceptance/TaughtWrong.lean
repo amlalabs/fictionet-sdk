@@ -77,7 +77,7 @@ theorem table_taught {s s' : LinkMemory.owned.State} {merged : Bool} (start : Li
     (taught : Taught s 0#u64 neighbour neighbourMac merged s') :
     ∀ x, x ∈ tableAt s' 0 ↔ x = (entryOf neighbour neighbourMac, ⟨0, 0, true⟩) := by
   have whole := (taught.station (not_group start)).1 (has_place start)
-  have is : Link.Arp.learned LOCK_MS.val 0 (tableAt s 0) (entryOf neighbour neighbourMac) =
+  have is : Link.Arp.learned 0 (tableAt s 0) (entryOf neighbour neighbourMac) =
       [(entryOf neighbour neighbourMac, ⟨0, 0, true⟩)] := by
     rw [new_table start]
     simp [Link.Arp.learned]

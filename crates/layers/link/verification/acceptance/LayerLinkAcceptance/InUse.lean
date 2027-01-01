@@ -1,4 +1,5 @@
 import LayerLinkAcceptance.Calls
+import LinkLayer.Top.ArpReads
 import LinkLayer.Top.Learned
 import LinkLayer.Top.Deps.Crossed
 import LinkLayer.Top.Form.Requests
@@ -206,12 +207,14 @@ structure Settings (c₀ : _root_.Link.Calls.Config) (calls : Calls m) (config :
     | .Ip, some _ => calls.set_hardware_addr s address = ok (false, s)
   /-- The caller teaches an IPv4 neighbour, and `Learned` says what the ARP table makes of it. On
   Ethernet the rules' table has the pair from then on, or `Learned` had a reason to leave the link as it
-  was. -/
+  was. The rules merge the pair into the one they hold, so the pairs the bounded table had given up by then
+  ("Bounded ARP table" in `rfc/link/DEVIATIONS.md`) go out of it first. -/
   learn : ∀ {limit s t l h} (address : U32) (mac : Std.Array U8 6#usize), Ahead limit s t l h →
     ∃ merged s', calls.learn s address mac t .Yes .Told = ok (merged, s') ∧
       LinkLearn.Learned s t address mac s' ∧
       match medium with
-      | .Ethernet => s' = s ∨ Ahead limit s' t (l ++ [.directLearn4 address mac t]) h
+      | .Ethernet => s' = s ∨ ∃ forgot : List _root_.Link.Calls.Ev, (∀ e ∈ forgot, ArpForgetShown { s with now := t } e) ∧
+          Ahead limit s' t (l ++ forgot.map .normal ++ [.directLearn4 address mac t]) h
       | .Ip => Ahead limit s' t l h
 
 /-- **The link in the running stack**. The first clause has the configurations the stack makes: the default one, with

@@ -6,8 +6,8 @@ import Link.Spec.ArpTable
 
 `TaughtRule` says it with `Arp.learned`, `Arp.InDate`, `Arp.Remembers` (RFC 826; RFC 1122 2.3.2.1) and `Arp.Resolves`
 (RFC 826, Packet Generation). The table of this link has a fixed number of places: `HasPlace` says when there is one for
-the pair, and `GivenUp` which pair is given up without one ("Bounded ARP table" in `rfc/link/DEVIATIONS.md`). That a pair
-the user gives waits out the lock time, and what a group address gets, is our choice ("Taught ARP pairs" there). -/
+the pair, and `GivenUp` which pair is given up without one ("Bounded ARP table" in `rfc/link/DEVIATIONS.md`). What a group
+address gets is our choice ("Taught ARP pairs" there). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -69,7 +69,7 @@ def GivenUp (s : m.State) (t : Nat) (e : Arp.Entry) (x : Arp.Entry × Arp.Times)
 /-- The table once `address` was taught at `mac` at `t`. With a place for the pair it is the one of RFC 826. Without one
 it is that table but for the pair given up. -/
 def TableTaught (s : m.State) (t : Nat) (address : U32) (mac : Std.Array U8 6#usize) (after : Arp.TimedTable) : Prop :=
-  let learned := Arp.learned LOCK_MS.val t (tableAt s t) (entryOf address mac)
+  let learned := Arp.learned t (tableAt s t) (entryOf address mac)
   (HasPlace s t address → ∀ x, x ∈ after ↔ x ∈ learned) ∧
     (¬ HasPlace s t address → ∃ lost, GivenUp s t (entryOf address mac) lost ∧ ∀ x, x ∈ after ↔ x ∈ learned ∧ x ≠ lost)
 
