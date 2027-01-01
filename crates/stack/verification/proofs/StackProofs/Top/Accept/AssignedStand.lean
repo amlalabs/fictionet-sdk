@@ -128,7 +128,7 @@ theorem AssignedStand.carried (stand : AssignedStand before m) (reached : Public
   have same := (linkConfigRuns_agree first first').2
   refine (reads'.assigned6 a).mp (assigned_of_runs rest ?_ ?_ ?_ spares ?_)
   · exact linkConfigRuns_ownNodup first'
-  · rw [LinkLayerProgress.Untimed, ← same.own_eq]; exact reads.untimed
+  · exact fun own here => reads.untimed own (same.own_eq ▸ here)
   · intro owed
     rw [← same.owedUp_perm.mem_iff, toldAssigned, ip6Of_toList, reads.told6] at owed
     exact (stand.told a owed).elim

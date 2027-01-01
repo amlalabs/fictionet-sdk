@@ -208,7 +208,8 @@ private theorem refused_in_poll6 (c : CallRan o s n call m next seen entries cal
   obtain ⟨a, rfl⟩ : ∃ a : _root_.Link.Nd.Ip6, a.toList = hop := ⟨⟨hop.toArray, by simpa using long⟩, by simp⟩
   obtain ⟨past, later, q, cs, log, setters, noAny, within, ran, runs, ⟨⟨x, has⟩, on⟩, refused⟩ := refused_at c normal refused some_
   obtain ⟨had, was⟩ := own_before runs fun e here => quiet e (within e here)
-  obtain ⟨own, here, is, -⟩ := LinkLayerProgress.assigned_iff.mp has
+  simp only [_root_.Link.Calls.NdState.assigned, List.any_eq_true, Bool.and_eq_true, beq_iff_eq] at has
+  obtain ⟨own, here, is, -⟩ := has
   rw [log]
   exact refused_lost6 ran (fun ev here => setters ev (List.mem_append_left _ here))
     (fun ev here => noAny ev (List.mem_append_left _ here))
