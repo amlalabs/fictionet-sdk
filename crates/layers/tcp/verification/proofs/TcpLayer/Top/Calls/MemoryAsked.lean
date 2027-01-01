@@ -99,7 +99,7 @@ theorem row_places_unnumbered (rel : TcpRel mem laws config key cookieKey device
     rowPlaces mem s.rows slot.val = (config.after l).places (tcpNameId ⟨slot, 0#u64⟩) := by
   have ⟨_, base, _⟩ := rel.2
   have ⟨_, _, rows, _⟩ := base.witness
-  rw [row_places_of_rel rel read,
-    rows.rows.ungiven_places slot row (slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read) _ (.inl rfl)]
+  rw [rows.rows.ungiven_places slot row (slotSome_of_read laws (rows.rows.count_ok.imp fun _ => And.left) read) _ (.inl rfl)]
+  exact row_places_of_rel rel read
 
 end TcpTop

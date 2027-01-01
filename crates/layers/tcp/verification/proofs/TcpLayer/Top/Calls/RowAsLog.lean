@@ -2,6 +2,7 @@ import LayerTcpAcceptance.SettledGone
 import LayerTcpAcceptance.StatusSaysProof
 import TcpLayer.Lemmas.RowAsLog.OpenRow
 import TcpLayer.Top.Calls.Relation
+import TcpLayer.Top.Calls.Status
 import TcpLayer.Top.Join.ListenEmpty
 
 /-! # An open row reads as its log reads
@@ -72,7 +73,8 @@ structure RowReads (laws : TcpStorageLaws mem) (row : conn.Conn Bf Rn) (c : Inc 
   closed : row.send.fin ≠ .None ↔ (entries log).any Entry.closeCall = true
   ends : match row.incarnation.state with
     | .Listen => awaited = some ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
-    | _ => c.pair = endsToPair row.ends
+    | _ => ∀ here there, addresses_of row.ends.network = ok (here, there) →
+      c.pair = ⟨⟨tcpToAddr here, .ofNat row.ends.local_port.val⟩, ⟨tcpToAddr there, .ofNat row.ends.remote_port.val⟩⟩
 
 variable {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {cookieKey : Option TcpCookieKey} {deviceMtu : U32} {s : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv}
@@ -212,7 +214,10 @@ theorem open_row_reads (rel : TcpRel mem laws config key cookieKey deviceMtu s l
   · split
     · next listens_ => exact is ▸ (matched.listen_sync listens_).2.2.2.1
     · next past =>
+      intro here there made
       have one := tcbs past
+      rw [show endsToPair row.ends = ⟨⟨tcpToAddr here, _⟩, ⟨tcpToAddr there, _⟩⟩ from
+        (addresses_of_pair made).trans (by cases here <;> cases there <;> rfl)] at one
       unfold Uniq.tcbsOf at one
       rw [going] at one
       simp only [Bool.false_eq_true, ite_false] at one

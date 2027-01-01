@@ -2,9 +2,7 @@ import StackProofs.Effect.Sockets.TcpConnectTaken
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveStatus
 import StackProofs.Top.Glue.PollPublicTcpFinishOpen
 import StackProofs.Top.Glue.PollReturnsTcpRowReads
-import AddressOctets
-import TcpLayer.Effect.Tcp.AddressesOf
-import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Top.Calls.NetworkOf
 import TcpLayer.Top.Calls.OpenActive
 
 /-! # What `status` tells of a TCP socket just told to connect -/
@@ -17,17 +15,6 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {p : PublicProfile}
-
-/-- A network has the two addresses it was made of. -/
-private theorem addresses_of_network_of {source remote here there : addresses.Address}
-    {network : fictionet_proto_tcp.segment.Network} (made : network_of source remote = ok (some network))
-    (read : addresses_of network = ok (here, there)) : here = source ∧ there = remote := by
-  rw [TcpEffect.network_of_eq] at made
-  cases source <;> cases remote <;> simp only [lift, Std.bind_ok, Result.ok.injEq, Option.some.injEq, reduceCtorEq] at made
-  all_goals
-    subst made
-    simp only [TcpEffect.addresses_of_v4, TcpEffect.addresses_of_v6, AddressOctets.u32_to_from, AddressOctets.u128_to_from] at read
-    exact (Library.ok_pair_inj read).imp Eq.symm Eq.symm
 
 /-- After a connect that was taken, `status` tells a socket in SYN-SENT between the ends chosen. -/
 theorem tcp_connect_status {before after : p.TcpTable} {i i' : p.Iface} {m : PublicModel p}
@@ -61,9 +48,7 @@ theorem tcp_connect_status {before after : p.TcpTable} {i i' : p.Iface} {m : Pub
   have state : last.incarnation.state = .SynSent := same.state.trans sent
   obtain ⟨here, far, made, own, peer⟩ := fields.ends (by rw [state]; nofun) (by rw [state]; nofun)
   rw [same.ends, ends] at made own peer
-  obtain ⟨rfl, rfl⟩ := addresses_of_network_of pair made
+  obtain ⟨rfl, rfl⟩ := TcpTop.addresses_of_network_of pair made
   exact ⟨_, drawn, port, chosen, nonzero, fixed, status, told, by rw [fields.state, state]; rfl, own, peer⟩
-
-#print axioms tcp_connect_status
 
 end StackGlue.Poll

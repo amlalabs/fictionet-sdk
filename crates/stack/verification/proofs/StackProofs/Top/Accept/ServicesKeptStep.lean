@@ -29,7 +29,7 @@ theorem CallRan.servicesKept (c : CallRan codeOffsets s n call m next seen entri
     by_cases named : tcpNameId nm ∈ names (toHostLog (TcpLayerTopJoin.project m.tcpLog))
     · exact services nm fun closed => open_ ((with_.reached.name_kept call named).closed closed)
     · have none_ : recordOf r (tcpNameId nm) = [] := by
-        rw [recordOf, with_.records.tcpLog]; exact TcpLayerTopInv.subLog_nil_of_not_mem_names named
+        rw [recordOf, with_.records.tcpLog]; exact not_named named
       rw [serviceNow, none_, (noSetOn_userCalls fun setting data there =>
         subLog_ne_nil _ (with_.sets nm setting data there) none_ : NoSetOn nm (userCalls r.tcpEvents)).settingNow]
       rfl
@@ -48,7 +48,5 @@ theorem CallRan.servicesKept (c : CallRan codeOffsets s n call m next seen entri
       (fun setting => by rw [givenOf_ask]; cases setting <;> rfl)
       (fun _ there setting data why out is => open_ (over nm setting data why out (is ▸ there)))
       (Nat.eq_of_mul_eq_mul_right (by decide : 0 < 4) ((Nat.mul_comm _ _).trans past)) (onRecord.given (tcpNameId nm))
-
-#print axioms CallRan.servicesKept
 
 end StackAccept

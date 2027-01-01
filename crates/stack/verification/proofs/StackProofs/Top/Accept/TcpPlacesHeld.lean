@@ -51,7 +51,7 @@ theorem ProgramOf.memory_placed (program : ProgramOf o s before g r) (table : Pu
   | some nm =>
     obtain ⟨numbered, row, read, same, -⟩ := program.row_owns table named
     have on := (TcpTop.row_places_of_rel rel read).symm.trans (TcpTop.row_places_unnumbered rel read)
-    rw [TcpLayerTopInv.slotRecordId, same] at on
+    rw [same] at on
     have place : tcpNameId ⟨nm.row, 0#u64⟩ = h.row.val * 2 ^ 64 := by
       rw [(program.tcpTable.name_row named).2]; simp [tcpNameId]
     rw [Program.memory, named]

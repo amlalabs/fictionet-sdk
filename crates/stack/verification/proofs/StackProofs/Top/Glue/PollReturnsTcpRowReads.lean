@@ -1,7 +1,8 @@
 import StackProofs.Top.Glue.PollReturnsTcpOpen
 import StackProofs.Top.Glue.PollPublicTcpLifecycleRingBridge
 import StackProofs.Top.Glue.PollPublicSocketObservationsTcpLiveLookup
-import TcpLayer.Effect.Tcp.TcpErrorOf
+import TcpLayer.Top.Calls.IoReadAnswers
+import TcpLayer.Top.Runs.Read
 
 /-! # What the socket table reads of a row returns
 
@@ -29,30 +30,13 @@ theorem TcpTableLive.rings (live : TcpTableLive p m one) {at_ : Usize} {row : co
   obtain ⟨_, _, rel⟩ := live
   exact open_resolution_rows_ringWf rel read
 
-theorem tcp_named_returns (table : p.TcpTable) (nm : fictionet_interface_streams.tcp.TcpName) :
-    ∃ found, stream.Tcp.named TcpMem table.host nm = ok found ∧
-      ∀ row, found = some row → rowAt table.host.rows nm.row = ok (some row) := by
-  obtain ⟨found, read⟩ := tcp_row_read table nm.row
-  cases found with
-  | none => exact ⟨_, (TcpEffect.named_effect _ _ _ _).mpr (.missing read), fun _ same => by cases same⟩
-  | some row =>
-    by_cases owns : TcpEffect.ownsName row nm.generation
-    · exact ⟨_, (TcpEffect.named_effect _ _ _ _).mpr (.live read owns), fun _ same => by cases same; exact read⟩
-    · exact ⟨_, (TcpEffect.named_effect _ _ _ _).mpr (.stale read owns), fun _ same => by cases same⟩
-
 /-- The two runs of a receive ring are no longer than a slice can be. -/
 theorem TcpTableLive.readable_small (live : TcpTableLive p m one) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ first second, stream.Tcp.readable TcpMem one.host nm = ok (first, second) ∧
       first.length + second.length ≤ Usize.max := by
-  unfold stream.Tcp.readable
-  obtain ⟨found, read, held⟩ := tcp_named_returns one nm
-  simp only [read, Std.bind_ok]
-  cases found with
-  | none => exact ⟨_, _, by simp only [lift, Std.bind_ok]; rfl, Nat.zero_le _⟩
-  | some row =>
-    obtain ⟨first, second, run, runs⟩ := tcpUnreadRuns_of_front (bufLaw p.storage.tcpLayer) row.recv_buffer
-      (live.rings (held row rfl)).2
-    exact ⟨first, second, run, by rw [runs.total]; scalar_tac⟩
+  obtain ⟨_, _, rel⟩ := live
+  obtain ⟨first, second, runs⟩ := TcpTop.readable_ok (s := tcpAtMtu one.host m.base.mtu) rel nm
+  exact ⟨first, second, runs, (TcpTop.readable_fits rel runs).trans (by scalar_tac)⟩
 
 theorem TcpTableLive.readable (live : TcpTableLive p m one) (nm : fictionet_interface_streams.tcp.TcpName) :
     ∃ first second, stream.Tcp.readable TcpMem one.host nm = ok (first, second) := by
@@ -60,7 +44,7 @@ theorem TcpTableLive.readable (live : TcpTableLive p m one) (nm : fictionet_inte
   exact ⟨first, second, run⟩
 
 theorem tcp_error_returns (error : user.CallError) : ∃ said, tcp_error_of error = ok said := by
-  rw [TcpEffect.tcp_error_of_eq]
+  unfold tcp_error_of
   cases error <;> exact ⟨_, rfl⟩
 
 theorem tcp_recv_error_returns (error : fictionet_interface_streams.tcp.TcpError) :
@@ -104,54 +88,33 @@ theorem TcpTableLive.layer_status (live : TcpTableLive p m one) (nm : fictionet_
 
 theorem tcp_row_unread_returns (table : p.TcpTable) (at_ : Usize) :
     ∃ count, stream.Tcp.row_unread TcpMem table.host at_ = ok count := by
-  unfold stream.Tcp.row_unread
-  obtain ⟨found, read⟩ := tcp_row_read table at_
-  simp only [read, Std.bind_ok]
-  cases found <;> exact ⟨_, rfl⟩
+  obtain ⟨_ | _, read⟩ := tcp_row_read table at_
+  · exact ⟨_, (TcpTop.row_reads_none read).2.1⟩
+  · exact ⟨_, TcpTop.row_unread_some read⟩
 
 theorem tcp_row_ready_returns (table : p.TcpTable) (at_ : Usize) :
     ∃ ready, stream.Tcp.row_ready TcpMem table.host at_ = ok ready := by
-  unfold stream.Tcp.row_ready
-  obtain ⟨count, read⟩ := tcp_row_unread_returns table at_
-  simp only [read, Std.bind_ok]
-  exact ⟨_, rfl⟩
+  obtain ⟨_ | _, read⟩ := tcp_row_read table at_
+  · exact ⟨_, (TcpTop.row_reads_none read).2.2.1⟩
+  · exact ⟨_, TcpTop.row_ready_some read⟩
 
 theorem tcp_row_may_recv_returns (table : p.TcpTable) (at_ : Usize) :
     ∃ may, stream.Tcp.row_may_recv TcpMem table.host at_ = ok may := by
-  unfold stream.Tcp.row_may_recv
-  obtain ⟨found, read⟩ := tcp_row_read table at_
-  simp only [read, Std.bind_ok]
-  cases found with
-  | none => exact ⟨_, rfl⟩
-  | some row =>
-    dsimp only
-    cases row.incarnation.state <;> simp
+  obtain ⟨_ | _, read⟩ := tcp_row_read table at_
+  · exact ⟨_, (TcpTop.row_reads_none read).2.2.2.2.1⟩
+  · exact ⟨_, TcpTop.row_may_recv_some read⟩
 
 theorem tcp_row_may_send_returns (table : p.TcpTable) (at_ : Usize) :
     ∃ may, stream.Tcp.row_may_send TcpMem table.host at_ = ok may := by
-  unfold stream.Tcp.row_may_send
-  obtain ⟨found, read⟩ := tcp_row_read table at_
-  simp only [read, Std.bind_ok]
-  cases found with
-  | none => exact ⟨_, rfl⟩
-  | some row =>
-    dsimp only
-    cases row.incarnation.state <;> cases row.incarnation.send.fin <;> simp
+  obtain ⟨_ | _, read⟩ := tcp_row_read table at_
+  · exact ⟨_, (TcpTop.row_reads_none read).2.2.2.1⟩
+  · exact ⟨_, TcpTop.row_may_send_some read⟩
 
 theorem TcpTableLive.row_can_send (live : TcpTableLive p m one) (at_ : Usize) :
     ∃ can, stream.Tcp.row_can_send TcpMem one.host at_ = ok can := by
-  unfold stream.Tcp.row_can_send
-  obtain ⟨found, read⟩ := tcp_row_read one at_
-  simp only [read, Std.bind_ok]
-  cases found with
-  | none => exact ⟨_, rfl⟩
-  | some row =>
-    obtain ⟨room, free, _⟩ := tcpSendRoom_of_wf (bufLaw p.storage.tcpLayer) row.send_buffer (live.rings read).1
-    simp only [free]
-    cases row.incarnation.state <;> cases row.incarnation.send.fin <;> simp
-
-#print axioms TcpTableLive.readable
-#print axioms TcpTableLive.layer_status
-#print axioms TcpTableLive.row_can_send
+  obtain ⟨_ | row, read⟩ := tcp_row_read one at_
+  · exact ⟨_, (TcpTop.row_reads_none read).2.2.2.2.2.1⟩
+  · obtain ⟨_, free, _⟩ := tcpSendRoom_of_wf (bufLaw p.storage.tcpLayer) row.send_buffer (live.rings read).1
+    exact ⟨_, TcpTop.row_can_send_some read free⟩
 
 end StackGlue.Poll

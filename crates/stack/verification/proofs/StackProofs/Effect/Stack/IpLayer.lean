@@ -1,5 +1,4 @@
 import FictionetStack
-import TcpLayer.Effect.Conn.Constants
 import Ip.Facts.ProtoSpec
 import TcpProtoSpec
 import StackProofs.Lemmas.IpLayerNew
@@ -44,17 +43,17 @@ theorem tcp_mss_fits_ip_payload_max_rfc (im : IpMemory) (arenas : im.Arenas) (mt
   have hmax : ip.host.payload_max = (p4, p6) := Library.ok_inj ((reads ip rfl).symm.trans hp')
   have hmin' : 1280 ≤ mtu.val := hmin
   refine ⟨ip, hrun, ?_, ?_, ?_⟩
-  · rw [hmax, fictionet_layer_tcp.conn.MSS_V6_val]
-    unfold TcpProtoSpec.fixedHeaderLen
-    show _ ≤ p6.val
+  · rw [hmax]
+    unfold fictionet_layer_tcp.conn.MSS_V6 TcpProtoSpec.fixedHeaderLen
+    show 1220 + _ ≤ p6.val
     omega
   · rw [hmax]
     show p6.val + 40 = mtu.val
     omega
   · intro h1500
-    rw [hmax, fictionet_layer_tcp.conn.MSS_V4_val]
-    unfold TcpProtoSpec.fixedHeaderLen
-    show _ ≤ p4.val
+    rw [hmax]
+    unfold fictionet_layer_tcp.conn.MSS_V4 TcpProtoSpec.fixedHeaderLen
+    show 1460 + _ ≤ p4.val
     omega
 
 end StackDifftest

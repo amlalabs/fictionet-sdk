@@ -19,7 +19,8 @@ def between : Down → Address × Address
   | .reply source destination .. | .conn source destination .. => (source, destination)
 
 /-- What the segment of `e` passed in the queue between its own two addresses goes by another next hop. -/
-def PassesApart (o : Offsets) (s : Settings) (r : Records) (done : List TcpSettleEv) (e : CallsEv Msg) : Prop :=
+def PassesApart (o : Offsets) (s : Settings) (r : Records) (done : List TcpSettleEv)
+    (e : CallsEv fictionet_interface_datagrams.IcmpMessage) : Prop :=
   SynPasses (fun reply => ∀ d ∈ e.down, between d = (reply.way.1, reply.way.2.1) →
     ByAnotherHop s r (done.flatMap (tcpRules o s).down).length (serviceOf reply)) (project done) e
 

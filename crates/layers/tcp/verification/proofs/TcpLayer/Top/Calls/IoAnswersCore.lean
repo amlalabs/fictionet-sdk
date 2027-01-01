@@ -332,7 +332,7 @@ private theorem slot_wf_of_rel (rel : TcpRel mem laws config key cookieKey devic
 theorem row_places_of_rel (rel : TcpRel mem laws config key cookieKey deviceMtu s l h)
     {slot : Usize} {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row)) :
-    rowPlaces mem s.rows slot.val = (config.after l).places (slotRecordId slot row) :=
+    rowPlaces mem s.rows slot.val = (config.after l).places (tcpNameId ⟨slot, row.generation⟩) :=
   let ⟨_, wf⟩ := slot_wf_of_rel rel read
   (TcpLayerTopStart.rowPlaces_of_read laws read).trans wf.places.symm
 
@@ -341,7 +341,8 @@ theorem row_wf_of_rel (rel : TcpRel mem laws config key cookieKey deviceMtu s l 
     {slot : Usize} {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows slot = ok (some row)) :
     RingWf (bufLaw laws) row.send_buffer ∧ RingWf (bufLaw laws) row.recv_buffer ∧
-      ((bufLaw laws).view row.send_buffer.storage).length = ((config.after l).places (slotRecordId slot row)).send_bytes.val := by
+      ((bufLaw laws).view row.send_buffer.storage).length =
+        ((config.after l).places (tcpNameId ⟨slot, row.generation⟩)).send_bytes.val := by
   obtain ⟨_, wf⟩ := slot_wf_of_rel rel read
   exact ⟨wf.send_ring, wf.recv_ring, wf.send_storage⟩
 

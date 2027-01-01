@@ -58,8 +58,8 @@ theorem tcpStatus_canSend (stands : StandsWith codeOffsets s n before m g r) (ha
     (seen : TcpSeen p before g handle nm entry row status) :
     status.can_send = true ↔ status.may_send = true ∧ ¬ BufferFull codeOffsets s r g handle := by
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
-  have memory : (s.tcp.after r.tcpLog).places (TcpLayerTopInv.slotRecordId nm.row row) = connectionMemory s r nm := by
-    rw [TcpLayerTopInv.slotRecordId, seen.generation]
+  have memory : (s.tcp.after r.tcpLog).places (tcpNameId ⟨nm.row, row.generation⟩) = connectionMemory s r nm := by
+    rw [seen.generation]
     rfl
   rw [seen.said.can_send, seen.said.may_send, (TcpTop.row_wf_of_rel rel seen.at_.rowAt).2.2, memory, ← not_le]
   refine and_congr_right fun ⟨is, fin⟩ => not_congr ⟨fun full => ⟨nm, hasNm, ?_⟩, ?_⟩
@@ -153,10 +153,5 @@ theorem tcpStatus_queued (stands : StandsWith codeOffsets s n before m g r) (has
     obtain ⟨c', log', now', said⟩ := all cs reads
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (now.symm.trans now'))
     exact said.queued
-
-#print axioms tcpStatus_maySend
-#print axioms tcpStatus_canSend
-#print axioms tcpStatus_state
-#print axioms tcpStatus_queued
 
 end StackAccept

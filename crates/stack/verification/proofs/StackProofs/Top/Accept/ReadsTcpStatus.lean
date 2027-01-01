@@ -53,7 +53,7 @@ theorem tcpStatus_shown (stands : StandsWith codeOffsets s n before m g r) (mint
     have sized : TcpProtoSpec.HostCalls.rowPlaces p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host.rows
         slot.val = g.tcpMemory handle := by
       rw [TcpTop.row_places_of_rel rel rowAt, ← memory, Program.memory, hasNm]
-      simp [placeMemory, Settings.after, TcpLayerTopInv.slotRecordId, TcpProtoSpec.HostCalls.tcpNameId,
+      simp [placeMemory, Settings.after, TcpProtoSpec.HostCalls.tcpNameId,
         held.generation, place.place]
     rw [sized] at is
     exact core.result.Result.Ok.inj (Library.ok_inj (ran.symm.trans is))
@@ -92,7 +92,5 @@ theorem readsTrue_tcpStatus (stands : StandsWith codeOffsets s n before m g r) (
   have held := (stands.program.tcps handle).mpr
     ⟨entry, minted, ⟨es, read, by rw [← place.place]; exact here⟩, place.tag⟩
   exact ⟨held, tcpStatusOf stands minted (stands.memory_known handle held) ran⟩
-
-#print axioms readsTrue_tcpStatus
 
 end StackAccept

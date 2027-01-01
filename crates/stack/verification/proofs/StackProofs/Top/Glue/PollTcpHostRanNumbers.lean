@@ -8,6 +8,7 @@ import TcpLayer.Top.Join.HoldersInPlace
 import TcpLayer.Top.Join.ListenEmptySteps
 import TcpLayer.Top.Join.SeatsKept
 import TcpLayer.Top.Join.Unopened
+import TcpLayer.Top.Wake.TextTimed
 
 /-! # The host calls of one call on the table change who holds no row but those they open, release or settle
 
@@ -40,11 +41,8 @@ local notation "Related" => TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws
 
 theorem related_counted {log : List TcpLayerTopJoin.TcpSettleEv} {events : List LayerEvSettle}
     (live : Related host log events) :
-    ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok n := by
-  obtain ⟨_, _, top, _⟩ := live
-  obtain ⟨_, _, rows, _, _⟩ := top.witness
-  obtain ⟨n, count, _⟩ := rows.1.count_ok
-  exact ⟨n, count⟩
+    ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count host.rows = ok n :=
+  TcpTop.rows_counted live
 
 /-- Each call of the list asks for rows of `opens` alone. -/
 theorem TcpHostRan.within (ran : TcpHostRan mem laws deviceMtu opens now host calls last) :

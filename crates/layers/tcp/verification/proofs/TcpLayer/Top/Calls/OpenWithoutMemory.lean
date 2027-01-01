@@ -44,7 +44,9 @@ theorem Bare.on_record {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key
     ¬ ((config.after log).places (tcpNameId nm)).HasMemory := by
   obtain ⟨row, slot, named, none_⟩ := bare
   have read := slot.choose_spec.2.2
-  rw [show tcpNameId nm = slotRecordId nm.row row by rw [slotRecordId, named], ← row_places_of_rel rel read,
+  obtain ⟨place, generation⟩ := nm
+  obtain rfl : row.generation = generation := named
+  rw [← row_places_of_rel rel read,
     rowPlaces_of_read laws read]
   exact (no_memory_iff laws slot).mp none_
 
