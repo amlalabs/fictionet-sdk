@@ -41,7 +41,7 @@ pub struct Seen {
 
 /// The connection's segments, and when the peer asked the link for the
 /// listener's address.
-fn read(s: &Scenario, out: &Outcome, i: usize) -> (Vec<Seen>, Vec<i64>) {
+pub(super) fn read(s: &Scenario, out: &Outcome, i: usize) -> (Vec<Seen>, Vec<i64>) {
     let c = &s.conns[i];
     let listener = crate::scenarios::subject_ip(c.v6);
     let (mut seen, mut asked) = (Vec::new(), Vec::new());
@@ -369,7 +369,7 @@ fn keep_alive_answered_below(seen: &[Seen], closed: Option<i64>) -> Option<Strin
 /// Whether the last ACK of the stack under test is of all that the peer's
 /// segments brought it, and of no more: only then is an ACK that the peer
 /// misses lost on the way. With its window shut it owes none.
-fn acknowledged_rightly(seen: &[Seen]) -> bool {
+pub(super) fn acknowledged_rightly(seen: &[Seen]) -> bool {
     let ours = |x: &Seen| x.way == Direction::Out && x.sent && x.tcp.has(flag::ACK);
     let Some(last) = seen.iter().rposition(ours) else {
         return true;
@@ -381,9 +381,8 @@ fn acknowledged_rightly(seen: &[Seen]) -> bool {
         .filter(|x| x.way == Direction::In && !x.tcp.has(flag::RST))
         .partition(|x| x.sent);
     let owed = came.iter().any(|x| !lt(ack, x.tcp.seq) && past(x));
-    let made_up = sent
-        .iter()
-        .all(|x| lt(x.tcp.seq.wrapping_add(x.tcp.len()), ack));
+    let below = |x: &&Seen| lt(x.tcp.seq.wrapping_add(x.tcp.len()), ack);
+    let made_up = !sent.is_empty() && sent.iter().all(below);
     !made_up && (!owed || seen[last].tcp.window == 0)
 }
 

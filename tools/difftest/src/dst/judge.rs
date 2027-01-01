@@ -2389,7 +2389,10 @@ fn peer_stopped_retransmitting(s: &Scenario, out: &Outcome, i: usize) -> Option<
     else {
         return None;
     };
-    if !seq_lt(ack, max_end) || out.elapsed - last_tx <= SILENCE_US {
+    if !seq_lt(ack, max_end)
+        || out.elapsed - last_tx <= SILENCE_US
+        || !super::peer_faults::acknowledged_rightly(&super::peer_faults::read(s, out, i).0)
+    {
         return None;
     }
     Some(finding(
@@ -8727,7 +8730,8 @@ mod tests {
     #[test]
     fn peer_going_silent_with_unacked_data_attributes_hang_to_peer() {
         let s = plain();
-        let make = |extra: Option<crate::monitor::Event>| {
+        let (o, i, a) = (Direction::Out, Direction::In, flag::ACK);
+        let make = |extra: Vec<crate::monitor::Event>| {
             let mut out = outcome(&s, Vec::new(), EdgeLog::default());
             // Past the largest RTO, 120 s, after the last send at 11 s.
             out.elapsed = 140_000_000;
@@ -8747,7 +8751,6 @@ mod tests {
                 bad: None,
                 err: "none".into(),
             });
-            let (o, i, a) = (Direction::Out, Direction::In, flag::ACK);
             out.events = vec![
                 ev(&s, 11_000_000, o, true, 100, 1090, a, 0, &[]),
                 ev(&s, 11_000_500, o, false, 100, 1090, a, 0, &[]),
@@ -8761,35 +8764,34 @@ mod tests {
                 .iter()
                 .any(|f| f.rule == "peer-stopped-retransmitting" && f.who == Who::Peer)
         };
-        assert!(has_rule(&make(None)));
+        assert!(has_rule(&make(Vec::new())));
+        // A planted fault of the stack under test (300520000006, ours>lwip).
+        let came = |ack: u32| {
+            vec![
+                ev(&s, 11_001_500, i, false, 1090, 100, a, 90, &[]),
+                ev(&s, 11_001_600, o, true, 100, ack, a, 0, &[]),
+            ]
+        };
+        assert!(has_rule(&make(came(1180))), "the ACK was lost");
+        assert!(
+            !has_rule(&make(came(1179))),
+            "control: ours acknowledged less"
+        );
         // The ACK of all its octets comes to it, be it in the network's
         // replay of a segment (200003016720, smol>ours).
-        let replay = |ack: u32| {
-            let (o, a) = (Direction::Out, flag::ACK);
-            ev(&s, 11_002_000, o, false, 100, ack, a, 0, &[])
-        };
-        assert!(!has_rule(&make(Some(replay(1180)))));
-        assert!(has_rule(&make(Some(replay(1170)))), "control: not of all");
-        assert!(has_rule(&make(Some(replay(1181)))), "control: never sent");
-        let active = ev(
-            &s,
-            100_000_000,
-            Direction::In,
-            true,
-            1090,
-            100,
-            flag::ACK,
-            90,
-            &[],
-        );
+        let replay = |ack: u32| ev(&s, 11_002_000, o, false, 100, ack, a, 0, &[]);
+        assert!(!has_rule(&make(vec![replay(1180)])));
+        assert!(has_rule(&make(vec![replay(1170)])), "control: not of all");
+        assert!(has_rule(&make(vec![replay(1181)])), "control: never sent");
+        let active = ev(&s, 100_000_000, i, true, 1090, 100, a, 90, &[]);
         assert!(
-            !has_rule(&make(Some(active))),
+            !has_rule(&make(vec![active])),
             "control: peer still sending"
         );
         let mut lost = replay(1180);
         (lost.sent, lost.dropped) = (true, true);
         assert!(
-            has_rule(&make(Some(lost))),
+            has_rule(&make(vec![lost])),
             "an ACK the link dropped acknowledged nothing"
         );
     }
