@@ -18,38 +18,12 @@ use fictionet_net::{Net, OwnedNet, Secrets};
 use fictionet_web::{Limits, Server, Turn, Visit};
 use fictionet_web_app_reddit::{HOST, NewUser, Reddit, Start};
 
+#[path = "../../web-apps/common/tests/support/loopback.rs"]
+mod loopback;
+
 #[test]
 fn curl_logs_in_then_reads_the_inbox() {
-    // Start this test binary again in its own user and network namespaces.
-    // If either setup step fails there must be no listener and no curl.
-    let namespace = std::fs::read_link("/proc/self/ns/net").unwrap();
-    let Some(parent) = std::env::var_os("FICTIONET_CURL_PARENT_NET") else {
-        let status = Command::new("unshare")
-            .args(["-Urn", "--"])
-            .arg(std::env::current_exe().unwrap())
-            .arg("--nocapture")
-            .env("FICTIONET_CURL_PARENT_NET", namespace)
-            .status()
-            .unwrap();
-        assert!(status.success(), "isolated curl test failed: {status}");
-        return;
-    };
-    assert_ne!(namespace.as_os_str(), parent);
-    let devices = std::fs::read_to_string("/proc/net/dev").unwrap();
-    let names: Vec<_> = devices
-        .lines()
-        .filter_map(|s| s.split_once(':'))
-        .map(|(name, _)| name.trim())
-        .collect();
-    assert_eq!(names, ["lo"]);
-    assert!(
-        Command::new("ip")
-            .args(["link", "set", "lo", "up"])
-            .status()
-            .unwrap()
-            .success()
-    );
-    login();
+    loopback::run(login);
 }
 
 fn network(device: &mut Loopback) -> (OwnedNet, fictionet_net::TcpStream, Server<Reddit>) {

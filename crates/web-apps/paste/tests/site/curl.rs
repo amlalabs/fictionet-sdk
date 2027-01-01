@@ -7,6 +7,9 @@ use std::sync::Mutex;
 
 use fictionet_web_app_paste::{DPASTE, HOST, Pastes};
 
+#[path = "../../../common/tests/support/loopback.rs"]
+mod loopback;
+
 #[path = "../../examples/serve/http.rs"]
 mod http;
 
@@ -45,6 +48,10 @@ fn curl(site: &Mutex<Pastes>, host: &str, path: &str, args: &[&str], stdin: &str
 
 #[test]
 fn curl_posts_lists_reads_and_removes_a_paste() {
+    loopback::run(posts_lists_reads_and_removes_a_paste);
+}
+
+fn posts_lists_reads_and_removes_a_paste() {
     let site = Mutex::new(super::site());
     let api = "/api/api_post.php";
     let post = |path: &str, args: &[&str]| {
@@ -113,6 +120,10 @@ fn curl_posts_lists_reads_and_removes_a_paste() {
 
 #[test]
 fn curl_sends_stdin_in_a_multipart_field_and_can_delete_an_owned_item() {
+    loopback::run(sends_stdin_in_a_multipart_field_and_can_delete_an_owned_item);
+}
+
+fn sends_stdin_in_a_multipart_field_and_can_delete_an_owned_item() {
     let site = Mutex::new(super::site());
     let text = "  if (a && b) {\n    return '中';\n  }\n";
     let path = "/api/v2/";

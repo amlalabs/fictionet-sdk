@@ -6,6 +6,11 @@ dpaste-ts, snoowrap and browsers. Start the example server and the
 client inside the same namespace. A host override, proxy setting or
 request hook alone can still let a client reach the real service.
 
+For a Rust integration test, put both the server setup and the client
+invocation inside [`loopback::run`](tests/support/loopback.rs). It starts
+only that test in the new namespace and checks that `lo` is the sole
+interface before either end can open a socket.
+
 Fetch build dependencies before entering the namespace. For example,
 from the root of the repository on Linux, run the paste tests with
 
