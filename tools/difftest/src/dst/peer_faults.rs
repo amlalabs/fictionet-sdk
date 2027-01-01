@@ -191,7 +191,9 @@ pub fn acks_below_its_sequence(seen: &[Seen]) -> Option<String> {
 /// 300230235842, 300230334720 (ours>freertos): `FreeRTOS`, its FIN sent, sent
 /// its window on the FIN's own number and answered the probes the same way
 /// or not at all. 300230243809, 300230242030: on a copy of the FIN itself, and a right
-/// one 18 s later, when the user timeout had `closed` the connection.
+/// one 18 s later, when the user timeout had `closed` the connection. Nor is
+/// the window of an ACK below SND.UNA read: "If SND.UNA =< SEG.ACK =< SND.NXT,
+/// the send window should be updated" (300230051810, a forged one).
 fn window_below_its_sequence(seen: &[Seen], closed: i64) -> Option<String> {
     // All it holds is below `next`.
     let below = |t: &Tcp, next: u32| {
@@ -200,6 +202,7 @@ fn window_below_its_sequence(seen: &[Seen], closed: i64) -> Option<String> {
     let mut snd_max: Option<u32> = None;
     let mut rcv_nxt: Option<u32> = None;
     let mut ours_max: Option<u32> = None;
+    let mut una: Option<u32> = None;
     let mut low = Vec::new();
     let mut shut = false;
     let mut opened: Option<(u32, u16, i64)> = None;
@@ -235,8 +238,11 @@ fn window_below_its_sequence(seen: &[Seen], closed: i64) -> Option<String> {
                     }
                     continue;
                 }
-                shut = t.window == 0;
-                opened = None;
+                if una.is_none_or(|u| !lt(t.ack, u)) {
+                    una = Some(t.ack);
+                    shut = t.window == 0;
+                    opened = None;
+                }
                 // What we acknowledge at once is taken before the next one.
                 let taken = seen[k..]
                     .iter()
@@ -1640,10 +1646,12 @@ fn timed_out_unanswered(seen: &[Seen], timeout: i64, closed: i64) -> Option<Stri
     })
 }
 
-/// Three segments or more of ours below the peer's RCV.NXT reached it, and it
-/// sent nothing within 0.5 s of most of them: a keep-alive of its own may
-/// follow one by chance (300230110900). Each is owed an ACK, a probe of
-/// a closed window too. 300210330184 (ours>freertos): `FreeRTOS` opened its
+/// Three segments or more of ours, below the peer's RCV.NXT or text at it,
+/// reached it, and it sent nothing within 0.5 s of most of them: a keep-alive
+/// of its own may follow one by chance (300230110900). Each is owed an ACK,
+/// a probe of a closed window too, and text it takes within 0.5 s (MUST-58):
+/// gVisor left 128 octets at RCV.NXT, the window it offered, without one
+/// (300202061320). 300210330184 (ours>freertos): `FreeRTOS` opened its
 /// window only on segments on its FIN's own number, which are below RCV.NXT
 /// once the FIN came, so their window is not read; and it answered no probe.
 fn probes_unanswered(seen: &[Seen]) -> Option<String> {
@@ -1663,7 +1671,10 @@ fn probes_unanswered(seen: &[Seen]) -> Option<String> {
             && !x.sent
             && !t.has(flag::SYN)
             && !t.has(flag::RST)
-            && nxt.is_some_and(|n| lt(t.seq, n) && !lt(n, t.seq.wrapping_add(t.len())))
+            && nxt.is_some_and(|n| {
+                lt(t.seq, n) && !lt(n, t.seq.wrapping_add(t.len()))
+                    || t.seq == n && !t.payload.is_empty()
+            })
         {
             let answered = seen[k + 1..]
                 .iter()
@@ -1679,7 +1690,7 @@ fn probes_unanswered(seen: &[Seen]) -> Option<String> {
     let (first, last) = (asked.first()?, asked.last()?);
     (asked.len() >= 3 && asked.len() > 2 * answers && last - first > 1_000_000).then(|| {
         format!(
-            "{} segments below its RCV.NXT, the first at {first} us and the last at {last} us, got no answer of the peer's within 0.5 s; {answers} did",
+            "{} segments below its RCV.NXT or with text at it, the first at {first} us and the last at {last} us, got no answer of the peer's within 0.5 s; {answers} did",
             asked.len()
         )
     })
@@ -2002,7 +2013,7 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
         ),
         (
             "probes-unanswered",
-            "RFC 9293 3.10.7.4 first check (a segment not acceptable is answered with an ACK), 3.8.6.1 (\"When the receiving TCP peer has a zero window and a segment arrives, it must still send an acknowledgment showing its next expected sequence number and current window\")",
+            "RFC 9293 3.10.7.4 first check (a segment not acceptable is answered with an ACK), 3.8.6.3 (MUST-58: an ACK within 0.5 s), 3.8.6.1 (\"When the receiving TCP peer has a zero window and a segment arrives, it must still send an acknowledgment showing its next expected sequence number and current window\")",
             matches!(class, Class::Stuck | Class::Broken)
                 .then(|| probes_unanswered(&seen))
                 .flatten(),
@@ -2983,6 +2994,59 @@ mod tests {
         by_chance.extend([2_000, 5_000, 9_000, 17_000].map(probe));
         by_chance.push(seen(17_410, In, true, (100, 500, flag::ACK, 0)));
         assert!(probes_unanswered(&by_chance).is_some());
+    }
+
+    #[test]
+    fn text_at_rcv_nxt_a_peer_never_answers_is_its_fault() {
+        // 300202061320 (ours>gvisor): 128 octets at RCV.NXT, the window
+        // gVisor offers, come again and again. Its own text goes on between
+        // them, twice by chance soon after one.
+        let run = |after: i64| {
+            let mut run = vec![seen(1, In, true, (100, 500, flag::ACK, 0))];
+            for (at, soon) in [
+                (1_000, true),
+                (3_000, true),
+                (7_000, false),
+                (15_000, false),
+                (31_000, false),
+                (63_000, false),
+                (123_000, false),
+            ] {
+                run.push(seen(at, Out, false, (500, 101, flag::ACK, 128)));
+                let wait = if soon { 16 } else { after };
+                run.push(seen(at + wait, In, true, (100, 500, flag::ACK, 924)));
+            }
+            probes_unanswered(&run).is_some()
+        };
+        assert!(run(2_016));
+        assert!(!run(10), "control: each answered");
+    }
+
+    #[test]
+    fn a_window_on_an_ack_below_snd_una_opens_nothing() {
+        // 300230051810 (ours>freertos): a window of 0, a forged ACK 2^30
+        // below SND.UNA with a window of 1024, then windows of 319 only on
+        // the number below FreeRTOS's SND.NXT.
+        let run = |forged: u32| {
+            let window = |at, way, sent, what, window| {
+                let mut x = seen(at, way, sent, what);
+                x.tcp.window = window;
+                x
+            };
+            let mut all = vec![
+                seen(0, Out, true, (500, 100, flag::ACK, 319)),
+                window(1, In, true, (100, 819, flag::ACK, 0), 0),
+                window(2, In, false, (100, 819, flag::ACK, 0), 0),
+                window(1_000, In, false, (100, forged, flag::ACK, 0), 1024),
+            ];
+            for at in [1_100, 2_100, 4_100] {
+                all.push(window(at, In, true, (99, 819, flag::ACK, 0), 319));
+                all.push(window(at + 1, In, false, (99, 819, flag::ACK, 0), 319));
+            }
+            window_below_its_sequence(&all, i64::MAX).is_some()
+        };
+        assert!(run(819_u32.wrapping_sub(1 << 30)));
+        assert!(!run(819), "control: an ACK at SND.UNA opens it");
     }
 
     #[test]

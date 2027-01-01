@@ -1705,8 +1705,8 @@ fn windows_read(segs: &[Seg], a: Agreed) -> Vec<(i64, u32)> {
             }
         } else if syn.is_some_and(|syn| k >= syn)
             && !t.has(flag::RST)
-            && !(t.has(flag::ACK) && nxt.is_some_and(|n| lt(n, t.ack)))
-            && !(t.has(flag::ACK) && una.is_some_and(|u| lt(t.ack, u)))
+            && !(t.has(flag::ACK)
+                && (nxt.is_some_and(|n| lt(n, t.ack)) || una.is_some_and(|u| lt(t.ack, u))))
         {
             if t.has(flag::ACK) {
                 una = Some(t.ack);
