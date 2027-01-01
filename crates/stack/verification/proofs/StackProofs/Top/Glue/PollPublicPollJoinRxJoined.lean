@@ -130,133 +130,22 @@ theorem publicJoined_told {links : p.link.State → List PollLinkEv → Prop}
   obtain rfl := Library.ok_inj (ran.symm.trans (pair_unblocked_socket_eq p.tcp p.udp turn holder told).1)
   exact ⟨h₁, h₂, net, reached, frame⟩
 
-/-- UDP gives up what it waits for, when no one below has anything: one report of its own
-is one item above it. -/
-theorem publicJoined_udpPull {s : Layers} {H} {u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr} {result}
-    (at_ : PublicJoinedSince m host T (PublicAtMost p T) heard takes s H)
-    (ran : (udpTakes PUdp).pull s.upper.second T = ok (result, u)) :
-    ∃ more, PublicJoinedSince m host T (PublicAtMost p T) heard takes { s with upper := { s.upper with second := u } }
-      (H ++ more) ∧
-      NoFrames more ∧ outs more = udpTold (pulledReports result) := by
-  obtain ⟨netRun, pairRun, net, ⟨⟨tcpRun, udpRun, tcp, udp, merged⟩, got⟩, linked, below, came_, down, out,
-    above, lost, defers⟩ :=
-    at_
-  obtain ⟨answer, written, native, kept⟩ := (udpLaws m).1.pull T trivial udp
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (native.symm.trans ran)
-  cases answer with
-  | Nothing =>
-    exact ⟨[], by
-      rw [List.append_nil]
-      exact ⟨netRun, pairRun, net, ⟨⟨tcpRun, udpRun, tcp, by simpa [pulled] using kept, merged⟩, got⟩, linked, below,
-        came_,
-        down, out, above, lost, defers⟩, .nil, rfl⟩
-  | Taken =>
-    exact ⟨[], by
-      rw [List.append_nil]
-      exact ⟨netRun, pairRun, net, ⟨⟨tcpRun, udpRun, tcp, by simpa [pulled] using kept, merged⟩, got⟩, linked, below,
-        came_,
-        down, out, above, lost, defers⟩, .nil, rfl⟩
-  | Up x =>
-    refine ⟨[.up (.record (.Second x))], ⟨netRun, pairRun ++ [.up (.record (.Second x))], net,
-      ⟨⟨tcpRun, udpRun ++ [.up (.record x)], tcp, kept, .second [.up (.record x)] merged (by simp) (by simp)⟩,
-        by simpa using got⟩,
-      ⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ⟨by simp, by simp⟩, rfl⟩
-    · simpa using linked.up
-    · simpa using linked.down
-    · simpa using linked.failed
-    · simpa using linked.waiting
-    · simpa using below
-    · simpa using came_
-    · simpa using down
-    · simpa using out
-    · simpa using above
-    · rcases lost with none_ | held
-      · left; simpa using none_
-      · right; exact held
-    · exact ⟨by simpa using defers.lower, by simpa using defers.upper, by simpa using defers.resolving,
-        by simpa using defers.failed⟩
-
-/-- Reports of UDP, pulled one after the other. -/
-private theorem publicJoined_udpPulls {s : Layers} {H} {u : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr} {reports}
-    (pulls : UdpPulls PUdp T s.upper.second reports u) (at_ : PublicJoinedSince m host T (PublicAtMost p T) heard takes s H)
-    (none_ : NoFrames H) :
-    ∃ H', PublicJoinedSince m host T (PublicAtMost p T) heard takes { s with upper := { s.upper with second := u } } H' ∧
-      NoFrames H' ∧ outs H' = outs H ++ udpTold reports := by
-  generalize origin : s.upper.second = start at pulls
-  induction pulls generalizing s H at_ none_ with
-  | nil _ => cases origin; exact ⟨H, at_, none_, (List.append_nil _).symm⟩
-  | @cons _ mid _ report _ pull _ ih =>
-    cases origin
-    obtain ⟨more, kept, quiet, made⟩ := publicJoined_udpPull udpLaws at_ pull
-    obtain ⟨H', last, still, up⟩ := ih (s := { s with upper := { s.upper with second := mid } }) kept (none_.append quiet) rfl
-    exact ⟨H', last, still, by rw [up, outs_append, made, List.append_assoc, udpTold, udpTold, udpTold, List.map_append]⟩
-
-variable {origin : p.State}
-
 include spec linkMtu cap
 
-/-- IP gave up a lookup. Both transports hear it, UDP reports the errors it makes of it,
-and both are told that they may send. -/
-private theorem publicJoined_failed :
-    FailedV6ReportReplay p.tcp p.udp (fun tick set (state : Layers) => tick = T ∧
-      ∃ H, PublicJoinedSince m host T (PublicAtMost p T) heard takes state H ∧ NoFrames H ∧
-        (outs H ≠ [] → SocketsMarked set) ∧ EntriesTold origin.sockets set (outs H)) := by
-  rintro l0 l1 i0 i1 i2 s middle after control turn now hop rec _ _ _ ⟨rfl, history, chain, none_,
-    _, written⟩ pull delivered read
-    _ lost owed callback resume
-  let before : Layers := ⟨⟨l0, i0, control.networkPending⟩, socketPair s turn control.holder, control.transportPending⟩
-  let lower : Network p.link p.ip := ⟨l1, i2, control.networkPending⟩
-  have netPull : (networkTakes p.link p.ip).pull before.lower now = ok (.Taken, ⟨l1, i1, control.networkPending⟩) :=
-    chain_pull_up_done (ipTakes p.ip) (ipTakes p.ip).LayerInst p.link.takes StackDriven.Prepare.linkTold
-      (StackDriven.Prepare.ipLearns p.ip) pull (deliver_link_up_notice_true_to_arrive delivered) rfl
-  have netRead : (networkTakes p.link p.ip).LayerInst.take_failed_v6 ⟨l1, i1, control.networkPending⟩ =
-      ok (some hop, lower) :=
-    chain_take_failed_v6 (ipTakes p.ip) (ipTakes p.ip).LayerInst p.link.takes StackDriven.Prepare.linkTold
-      (StackDriven.Prepare.ipLearns p.ip) read
-  obtain ⟨udpAfter, reports, failed, refusals, noted, tcpEntries⟩ :=
-    socket_failed_v6_reported p.tcp p.udp turn control.holder callback
-  let pair : TransportPair p.TM p.UM p.B p.G p.C p.O p.U p.P p.Rows p.Addr :=
-    { socketPair middle turn control.holder with second := udpAfter }
-  obtain ⟨actual, actualRun, notified⟩ := chain_failed_pull_at
-    ((publicNet_lawful spec linkMtu cap).unlessoned (ci := ipLessonCall) (ai := ipLessonAnswer))
-    ((publicOuter_lookups spec udpLaws).unlessoned ipLessonCall ipLessonAnswer) rfl chain netPull netRead
-  have told : PublicJoinedSince m host now (PublicAtMost p now) heard takes
-    (⟨lower, pair, control.transportPending⟩ : Layers) history
-    := by
-    have same := Library.ok_inj (actualRun.symm.trans failed)
-    change actual = pair at same
-    rw [← same]
-    exact notified
-  obtain ⟨H, joined, quiet, up⟩ := publicJoined_udpPulls udpLaws
-    (s := ⟨lower, pair, control.transportPending⟩) refusals.toPulls told none_
-  have errors := UdpErrorsKept.pulled refusals.toPulls noted
-  refine ⟨rfl, H, publicJoined_told udpLaws joined resume, quiet, fun _ =>
-    (unblocked_kept resume).marked (.inl (failed_v6_error_marks callback lost owed)), ?_⟩
-  rw [up]
-  simpa using (written.trans ⟨tcpEntries, reports, rfl, errors⟩).trans (.none (unblocked_kept resume))
-
-/-- The notices Link owes, each handed up and heard, until Link has none. -/
-theorem publicJoined_drain {s : p.Iface} {next : stackOn! p.link p.ip} {after : p.Sockets} {control : Control}
+/-- The notices Link owes, each handed up and heard, until Link has none. They give the program nothing: what UDP says
+of a failed lookup comes with its next pull. -/
+theorem publicJoined_drain {s : p.Iface} {next : stackOn! p.link p.ip} {before after : p.Sockets} {control : Control}
     (now : s.stack.last_now = T)
-    (at_ : PublicJoinedSince m host T (PublicAtMost p T) heard takes (joinedView s origin.sockets control) [])
-    (ran : Stack.drain_link_up p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s.stack origin.sockets = ok (next, after)) :
-    ∃ H, PublicJoinedSince m host T (PublicAtMost p T) heard takes (joinedView { s with stack := next } after control) H ∧
-      NoFrames H ∧ (outs H ≠ [] → SocketsMarked after) ∧
-      EntriesTold origin.sockets after (outs H) := by
+    (at_ : PublicJoinedSince m host T (PublicAtMost p T) heard takes (joinedView s before control) [])
+    (ran : Stack.drain_link_up p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s.stack before = ok (next, after)) :
+    PublicJoinedSince m host T (PublicAtMost p T) heard takes (joinedView { s with stack := next } after control) [] := by
   subst now
-  obtain ⟨_, ⟨_, H, chain, none_, told⟩, stopped, _, _, _⟩ :=
+  obtain ⟨_, chain, stopped, _, _, _⟩ :=
     drain_link_up_replays p.tcp p.udp (control := control)
-      (Inv := fun tick set (state : Layers) => tick = s.stack.last_now ∧
-        ∃ H, PublicJoinedSince m host s.stack.last_now (PublicAtMost p s.stack.last_now) heard takes state H ∧ NoFrames H ∧
-          (outs H ≠ [] → SocketsMarked set) ∧ EntriesTold origin.sockets set (outs H))
-      (by
-        rintro tick _ _ _ _ _ ⟨rfl, H, live, none_, marks, written⟩ taken read kept
-        exact ⟨rfl, _, publicJoined_pull spec linkMtu cap udpLaws live taken read, none_, kept.marked ∘ marks,
-          by simpa using written.trans (.none kept)⟩)
-      ⟨rfl, [], at_, .nil, fun up => (up rfl).elim, .none (.refl _)⟩ ran
-      (publicJoined_failed spec linkMtu cap udpLaws)
+      (Inv := fun state : Layers =>
+        PublicJoinedSince m host s.stack.last_now (PublicAtMost p s.stack.last_now) heard takes state [])
+      (publicJoined_pull spec linkMtu cap udpLaws) at_ ran
   have native := network_pull_nothing_of_link_pull (ip := next.ip) (inner := control.networkPending) stopped
-  refine ⟨H, ?_, none_, told⟩
   unfold PublicJoinedSince PublicJoinedOver PublicJoinedAs at chain ⊢
   exact chain_lower_pull_none_at ((publicNet_lawful spec linkMtu cap).unlessoned.pull _ rfl) chain native
 

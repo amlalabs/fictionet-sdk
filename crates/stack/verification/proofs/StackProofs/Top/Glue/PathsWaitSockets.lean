@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FailedV6
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Top.Glue.PollEndWakeSweep
@@ -5,7 +6,6 @@ import StackProofs.Top.Glue.PollEntrySocketSyncReplay
 import StackProofs.Acceptance.PublicProfile
 import StackProofs.Top.Glue.PollPublicReachedSettingsFrame
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressGuardedPullAllTransports
-import StackProofs.Top.Glue.SocketUdpDrains
 import TcpLayer.Top.Calls.PutOffOnly
 import TcpLayer.Top.Calls.PutOffOnlyKept
 
@@ -49,8 +49,7 @@ theorem sync {t' : Nat} {Q' : Option fictionet_layer_tcp.Owed → fictionet_prot
 
 theorem failed_v6 {now : U64} {hop : U128} (run : (socketUpper p.tcp p.udp).failed_v6 ss now hop = ok after) :
     SegmentsPutOff p t Q after := by
-  obtain ⟨_, _, _, failed, -, -, -, same⟩ := socket_failed_v6_eq run
-  rw [same]
+  obtain ⟨_, _, failed, -, rfl⟩ := StackEffect.socket_failed_v6_iff.mp run
   exact TcpTop.PutOffOnly.failed_v6 (now := now) p.storage.tcpLayer put failed
 
 theorem learned {answer} (run : (socketUpper p.tcp p.udp).too_big_taken ss = ok (answer, after)) :

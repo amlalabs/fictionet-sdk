@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Top.Glue.PollReturnsTcpHost
-import StackProofs.Top.Glue.PollReturnsUdpDrain
 import StackProofs.Top.Glue.PollNetTraceConcreteProfile
 import StackProofs.Top.Glue.SocketSync
 

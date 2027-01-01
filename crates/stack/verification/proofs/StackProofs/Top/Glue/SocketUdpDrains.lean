@@ -1,12 +1,9 @@
-import CoreProofs.Lemmas.Loop.Admissible
 import StackProofs.Top.Glue.SocketUdpNotes
-import FictionetStack.Groups.sockets_upper_SocketSet_report_failed_v6_loop
-import FictionetStack.Groups.sockets_SocketSet_Insts_Fictionet_stackUpper_failed_v6
 import StackProofs.Effect.Sockets.UdpPullAll
 
-/-! # The loops that pull UDP, with the reports they take
+/-! # The loop that pulls UDP, with the reports it takes
 
-Each native loop is a run of UDP's own pulls. The set it leaves is the native `note_error` run on
+The native loop is a run of UDP's own pulls. The set it leaves is the native `note_error` run on
 the refusals those pulls handed up (`UdpSetAfter`). -/
 
 open Aeneas Aeneas.Std Result
@@ -30,67 +27,13 @@ inductive UdpPulls (mem : UdpMem) (now : U64) : UdpState → List UdpLayerSim.Ab
       (pull : (UdpTakes mem).pull u now = ok (p, mid)) (rest : UdpPulls mem now mid reports out) :
       UdpPulls mem now u (pulledReports p ++ reports) out
 
-/-- Pulls of UDP while it owes a refusal, and the reports they hand up, in order. -/
-inductive UdpRefusalPulls (mem : UdpMem) (now : U64) : UdpState → List UdpLayerSim.Ab → UdpState → Prop where
-  | done {u : UdpState} (noneErr : u.send_error = none) : UdpRefusalPulls mem now u [] u
-  | step {u mid out : UdpState} {why : fictionet_interface_datagrams.SendRefusal}
-      {p : layer.Pulled UdpLayerSim.Ab} {reports : List UdpLayerSim.Ab} (someErr : u.send_error = some why)
-      (pull : (UdpTakes mem).pull u now = ok (p, mid)) (rest : UdpRefusalPulls mem now mid reports out) :
-      UdpRefusalPulls mem now u (pulledReports p ++ reports) out
-
-/-- What every pull keeps, a run of pulls keeps. -/
-theorem UdpPulls.keeps {mem : UdpMem} {now : U64} {u out : UdpState} {reports : List UdpLayerSim.Ab}
-    {Q : UdpState → Prop} (step : ∀ {v w p}, (UdpTakes mem).pull v now = ok (p, w) → Q v → Q w)
-    (run : UdpPulls mem now u reports out) (start : Q u) : Q out := by
-  induction run with
-  | nil _ => exact start
-  | cons pull _ ih => exact ih (step pull start)
-
-namespace UdpRefusalPulls
-
-variable {mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr} {now : U64}
-  {u out : fictionet_layer_udp.Udp UM U P Rows Addr} {reports : List UdpLayerSim.Ab}
-
-theorem toPulls (run : UdpRefusalPulls mem now u reports out) : UdpPulls mem now u reports out := by
-  induction run with
-  | done _ => exact .nil _
-  | step _ pull _ ih => exact .cons pull ih
-
-/-- Nothing owed: no pull. -/
-theorem idle (noneErr : u.send_error = none) (run : UdpRefusalPulls mem now u reports out) :
-    reports = [] ∧ out = u := by
-  cases run with
-  | done _ => exact ⟨rfl, rfl⟩
-  | step someErr _ _ => rw [noneErr] at someErr; cases someErr
-
-end UdpRefusalPulls
-
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "mem" => udp.fictionet_layer_udpmemoryMemoryInst
-
-/-! ## `pull_all` -/
 
 /-- A run of the set's own pulls, and what it did. -/
 def UdpSetPulled (udp : sockets.UdpMemory UM UE U P Rows Addr) (now : U64) (s s' : UdpSet) : Prop :=
   ∃ reports, UdpPulls udp.fictionet_layer_udpmemoryMemoryInst now s.udp reports s'.udp ∧
     UdpSetAfter udp s s' s'.udp reports
-
-/-- The set a `report_failed_v6_loop` answers with, field by field. Its last answer is whether the set may have
-changed. -/
-abbrev udpSetOfFailed (out : U32 × Rows × Usize × Usize × U32 × U128 × Addr ×
-    Option fictionet_interface_datagrams.SendRefusal × Usize × Array U8 32#usize × U64 × U64 ×
-    fictionet_layer_udp.BootstrapMode UM × Option fictionet_interface_datagrams.TooBig ×
-    UE × Usize × Usize × Bool) : UdpSet :=
-  { set := out.1,
-    udp :=
-      { rows := out.2.1, turn := out.2.2.1, chosen := out.2.2.2.1, source4 := out.2.2.2.2.1,
-        source6 := out.2.2.2.2.2.1, addresses := out.2.2.2.2.2.2.1, send_error := out.2.2.2.2.2.2.2.1,
-        send_error_at := out.2.2.2.2.2.2.2.2.1, ephemeral_key := out.2.2.2.2.2.2.2.2.2.1,
-        ephemeral_binds := out.2.2.2.2.2.2.2.2.2.2.1, deferred_at := out.2.2.2.2.2.2.2.2.2.2.2.1,
-        bootstrap := out.2.2.2.2.2.2.2.2.2.2.2.2.1, too_big := out.2.2.2.2.2.2.2.2.2.2.2.2.2.1 },
-    entries := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    count := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1,
-    leaving := out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 }
 
 /-- `pull_all` is a run of UDP's own pulls. Their refusals are noted, in order, and nothing else in
 the set's UDP part changes. It says so when one of them handed a report up. -/
@@ -118,75 +61,6 @@ theorem pull_all_pulled {s s' : UdpSet} {now : U64} {handed : Bool}
     | Nothing => exact ⟨_, .cons pull pulls, after.trans last, told⟩
     | _ => cases idle
 
-/-! ## The refusals after a failed IPv6 lookup -/
-
-/-- A drain of the set's refusals, and what it did. -/
-def UdpSetDrained (udp : sockets.UdpMemory UM UE U P Rows Addr) (now : U64) (s s' : UdpSet) : Prop :=
-  ∃ reports, UdpRefusalPulls udp.fictionet_layer_udpmemoryMemoryInst now s.udp reports s'.udp ∧
-    UdpSetAfter udp s s' s'.udp reports
-
-theorem UdpSetDrained.cons {now : U64} {s mid s' : UdpSet} {why : fictionet_interface_datagrams.SendRefusal}
-    {had : Bool} (owed : s.udp.send_error = some why)
-    (once : sockets.udp.UdpSockets.pull_once udp s now = ok (had, mid)) (rest : UdpSetDrained udp now mid s') :
-    UdpSetDrained udp now s s' := by
-  obtain ⟨p, pull, _, after⟩ := pull_once_inv once
-  obtain ⟨reports, pulls, last⟩ := rest
-  exact ⟨_, .step owed pull pulls, after.trans last⟩
-
-private theorem stops {s : UdpSet} (owed : s.udp.send_error = none) :
-    core.option.Option.is_some s.udp.send_error = false := by rw [owed]; rfl
-
-/-- The loop that takes the refusals a failed IPv6 lookup leaves. The set may have changed when UDP
-owed one. -/
-theorem report_failed_v6_loop_drained {s : UdpSet} {changed : Bool} {now : U64} {out}
-    (run : sockets.upper.SocketSet.report_failed_v6_loop udp s changed now = ok out) :
-    UdpSetDrained udp now s (udpSetOfFailed out) ∧
-      out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome) := by
-  revert run
-  suffices all : ∀ s changed out, sockets.upper.SocketSet.report_failed_v6_loop udp s changed now = ok out →
-      UdpSetDrained udp now s (udpSetOfFailed out) ∧
-        out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome) from all s changed out
-  apply sockets.upper.SocketSet.report_failed_v6_loop.fixpoint_induct udp now
-    (motive := fun loop => ∀ s changed out, loop s changed = ok out → UdpSetDrained udp now s (udpSetOfFailed out) ∧
-      out.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2 = (changed || s.udp.send_error.isSome))
-    (Loop.answers_admissible2 _)
-  intro loop ih s changed out run
-  cases owed : s.udp.send_error with
-  | none =>
-    simp only [stops owed, Bool.false_eq_true, ↓reduceIte, ok.injEq] at run
-    subst out
-    exact ⟨⟨[], .done owed, .nil s⟩, by simp⟩
-  | some why =>
-    simp only [owed, core.option.Option.is_some, Option.isSome_some, ↓reduceIte] at run
-    obtain ⟨⟨had, mid⟩, once, run⟩ := Library.bind_ok_inv run
-    obtain ⟨rest, flag⟩ := ih mid true out run
-    exact ⟨.cons owed once rest, by rw [flag]; simp⟩
-
-/-- `failed_v6` on the set. Both transports are told, then UDP's refusals are drained and noted. The set may have
-changed when UDP owed a refusal. -/
-theorem socket_failed_v6_eq {TM TE B Runs TcpRows Owed : Type} {tcp : sockets.TcpMemory TM TE B Runs TcpRows Owed}
-    {s after : sockets.SocketSet TM UM TE B Runs TcpRows Owed UE U P Rows Addr} {now : U64} {hop : U128}
-    (run : sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 tcp udp s now hop = ok after) :
-    ∃ host failed reports,
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
-        tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp.host now hop = ok host ∧
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
-        mem s.udp.udp now hop = ok failed ∧
-      UdpRefusalPulls mem now failed reports after.udp.udp ∧
-      UdpSetAfter udp s.udp after.udp after.udp.udp reports ∧
-      after = { s with tcp := { s.tcp with host }, udp := after.udp,
-                       arrived_changed := s.arrived_changed || failed.send_error.isSome } := by
-  unfold sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 sockets.upper.SocketSet.report_failed_v6 at run
-  obtain ⟨host, told, run⟩ := Library.bind_ok_inv run
-  obtain ⟨failed, lost, run⟩ := Library.bind_ok_inv run
-  obtain ⟨out, loop, run⟩ := Library.bind_ok_inv run
-  obtain ⟨⟨reports, pulls, noted⟩, flag⟩ := report_failed_v6_loop_drained loop
-  cases Library.ok_inj run
-  exact ⟨host, failed, reports, told, lost, pulls,
-    ⟨noted.run⟩, by rw [← flag]⟩
-
-#print axioms socket_failed_v6_eq
 #print axioms pull_all_pulled
-#print axioms report_failed_v6_loop_drained
 
 end StackGlue

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FailedV6
 import StackProofs.Top.Glue.PollReceiveUpperEffects
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Ingress.RouteTold
@@ -177,25 +178,9 @@ theorem heard (frame : TcpPhaseFrame tcp I) {ss after : Socks}
   | learn run => exact frame.too_big_taken run start
   | trans _ _ first next => exact next (first start)
 
-/-- The IPv6 failure notice changes only the TCP host in its table. -/
-theorem failed_v6_host {ss after : Socks} {now : U64} {hop : U128}
-    (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) :
-    ∃ host, tcpFailedV6 tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host now hop = ok host ∧
-      after.tcp = { ss.tcp with host } := by
-  change sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 tcp udp ss now hop = ok after at run
-  unfold sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 sockets.upper.SocketSet.report_failed_v6 at run
-  obtain ⟨host, failed, run⟩ := Library.bind_ok_inv run
-  pop run
-  obtain ⟨out, _, run⟩ := Library.bind_ok_inv run
-  have shape : after.tcp = { ss.tcp with host } := by
-    rcases out with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-    exact congrArg sockets.SocketSet.tcp (Library.ok_inj run).symm
-  exact ⟨host, failed, shape⟩
-
 theorem failed_v6 (frame : TcpPhaseFrame tcp I) {ss after : Socks} {now : U64} {hop : U128}
     (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) (start : I ss.tcp) : I after.tcp := by
-  obtain ⟨_, failed, shape⟩ := failed_v6_host run
-  rw [shape]
+  obtain ⟨_, _, failed, -, rfl⟩ := StackEffect.socket_failed_v6_iff.mp run
   exact frame.failed start failed
 
 private theorem error_taken (frame : TcpPhaseFrame tcp I) {i i' : StackDriven.IpState im} {tick} {b a : Socks}

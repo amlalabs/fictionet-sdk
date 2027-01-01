@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FailedV6
 import StackProofs.Acceptance.PublicNetStart
 import StackProofs.Effect.Sockets.ReportsTaken
 import StackProofs.Top.Glue.PollInitialSockets
@@ -70,8 +71,7 @@ theorem tell_ip_addrs_tcp_idle {before after : p.Iface} {set told : p.Sockets}
   refine TcpPhaseFrame.pull_phase_of (I := Rests p wake set.tcp.host.clock) pull rests
     (fun ran rests => unblocked_rests ran rests) ?_ ?_ (fun ran rests => sync_rests ran rests)
   · intro _ _ _ ran rests
-    obtain ⟨_, failed, shape⟩ := TcpPhaseFrame.failed_v6_host ran
-    rw [shape]
+    obtain ⟨_, _, failed, -, rfl⟩ := StackEffect.socket_failed_v6_iff.mp ran
     exact ⟨rests.1.failed_v6 laws failed, by
       have clock := congrArg Tcp.clock (TcpLayerTop.failed_v6_frame failed).1
       exact clock.trans rests.2⟩

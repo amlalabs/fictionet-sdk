@@ -58,20 +58,20 @@ theorem refresh_ipv4_bootstrap_kept {before after : Socks} {active : Bool}
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj run
   exact ⟨⟨id, id, id⟩, rfl, rfl⟩
 
-theorem drain_link_up_marks {st out : stackOn! lm im} {before after : Socks}
-    (run : Stack.drain_link_up lm.mem im.mem (socketUpper tcp udp) st before = ok (out, after)) : SocketMarksKept before after := by
+theorem drain_link_up_kept {st out : stackOn! lm im} {before after : Socks}
+    (run : Stack.drain_link_up lm.mem im.mem (socketUpper tcp udp) st before = ok (out, after)) : SocketsKept before after := by
   have walk : ∀ {start ip out tick} {b : Socks},
       StackEffect.DrainRun (lm := lm) (im := im) (socketUpper tcp udp) tick start ip b out →
-      SocketMarksKept b out.2.2 := by
+      SocketsKept b out.2.2 := by
     intro start ip out tick b drain
     induction drain with
     | stop => exact .refl _
-    | taken _ told _ ih => exact (unblocked_kept told).toSocketMarksKept.trans ih
+    | taken _ told _ ih => exact (unblocked_kept told).trans ih
     | @up _ _ _ _ _ _ _ _ _ failure _ _ _ _ handed told _ ih =>
-      refine SocketMarksKept.trans ?_ ((unblocked_kept told).toSocketMarksKept.trans ih)
+      refine SocketsKept.trans ?_ ((unblocked_kept told).trans ih)
       cases failure with
       | none => cases Library.ok_inj handed; exact .refl _
-      | some _ => exact failed_v6_marks handed
+      | some _ => exact failed_v6_kept handed
   unfold Stack.drain_link_up at run
   obtain ⟨⟨link, ip, last⟩, loop, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run

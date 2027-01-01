@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FailedV6
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
 import StackProofs.Top.Glue.PollReceiveUpperEffects
@@ -164,14 +165,11 @@ theorem socket_learned_pollFrame
 theorem socket_failed_v6_pollFrame
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     (udpRows : RowsLawful (udpRowsOf udp))
-    (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
-      udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
     {ss after : Socks} {now : U64} {hop : U128}
     (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) :
     UdpSocketsPollFrame udp ss.udp after.udp := by
-  obtain ⟨_, _, _, _, lost, pulls, noted, _⟩ := socket_failed_v6_eq run
-  exact .noted entries noted (((failed_v6_aged udpRows (now := now) lost).trans
-    (udpPulls_aged udpRows pulls.toPulls).1).rows.txMonotone udpRows)
+  obtain ⟨_, _, -, lost, rfl⟩ := StackEffect.socket_failed_v6_iff.mp run
+  exact .of_rows rfl rfl rfl ((failed_v6_aged udpRows (now := now) lost).rows.txMonotone udpRows)
 
 /-- Whatever the sockets hear of a packet. -/
 theorem heard_pollFrame

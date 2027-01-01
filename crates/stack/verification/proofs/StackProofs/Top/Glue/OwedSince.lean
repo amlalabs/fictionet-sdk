@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FailedV6
 import StackProofs.Effect.Sockets.ReportsTaken
 import StackProofs.Top.Glue.AfterQuiet
 import StackProofs.Top.Glue.PathsWaitKept
@@ -144,8 +145,7 @@ private theorem pull {s : p.State} {face : p.Iface} {set : p.Sockets} {quiet : B
   let Holds (table : p.TcpTable) := TcpTop.OwedFromPutOff Mem mid.ifaceState.stack.last_now.val P mid.sockets.tcp.host table.host
   refine TcpPhaseFrame.pull_phase_of (I := Holds) ran held.owed unblocked (fun failed kept => ?_) (fun ran kept => ?_) fun ran
       kept => ?_
-  · obtain ⟨_, ran, shape⟩ := TcpPhaseFrame.failed_v6_host failed
-    rw [shape]
+  · obtain ⟨_, _, ran, -, rfl⟩ := StackEffect.socket_failed_v6_iff.mp failed
     exact kept.of_failed_v6 laws (now := s.ifaceState.stack.last_now) ran
   · refine TcpPhaseFrame.pull_transports_of (I := Holds) ran kept (fun pulled kept => ?_) fun kept _ host _ => ?_
     · exact (StackEffect.reports_taken_keep (fun kept ran => kept.of_pull laws held.by_now ran)

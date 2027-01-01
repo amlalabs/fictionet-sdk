@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FailedV6
 import StackProofs.Acceptance.PublicProfile
 import StackProofs.Effect.Sockets.UdpTableReused
 import StackProofs.Top.Glue.PollPublicReachedSettingsRows
@@ -88,10 +89,9 @@ theorem unblocked (put : DatagramsPutOff p t Q ss.udp) {t' : Nat} (run : (socket
 theorem failed_v6 (put : DatagramsPutOff p t Q ss.udp) {t' : Nat} {now : U64} {hop : U128} {mid : p.Sockets}
     (run : (socketUpper p.tcp p.udp).failed_v6 ss now hop = ok mid)
     (goes : (socketUpper p.tcp p.udp).unblocked mid = ok after) : DatagramsPutOff p t' Q' after.udp := by
-  obtain ⟨_, _, _, -, failed, drained, -⟩ := socket_failed_v6_eq run
+  obtain ⟨_, _, -, failed, rfl⟩ := StackEffect.socket_failed_v6_iff.mp run
   obtain ⟨_, _, -, tells, rfl⟩ := StackEffect.socket_unblocked_ran goes
-  refine told (drained.toPulls.keeps (Q := Timed udpMem) (fun pull timed => timed.kept (pull_kept (metasOk p) (payloadsOk p) (rowsOk p) pull).putsOffNone) ?_) tells
-  exact failed_v6_timed (rowsOk p) (metasOk p) (payloadsOk p) put.timed failed
+  exact told (us := { ss.udp with udp := _ }) (failed_v6_timed (rowsOk p) (metasOk p) (payloadsOk p) put.timed failed) tells
 
 /-- The sockets take the interface's latest configuration. -/
 theorem sync (put : DatagramsPutOff p t Q ss.udp) {t' : Nat} {s : p.Iface}

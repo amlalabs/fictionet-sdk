@@ -53,7 +53,7 @@ theorem poll_maintenance_now_pollFrame
     | @up _ _ _ _ _ _ _ _ _ failure _ _ _ _ handed told _ ih =>
       have h1 := match failure, handed with
         | none, h => by cases Library.ok_inj h; exact UdpSocketsPollFrame.refl _
-        | some _, h => socket_failed_v6_pollFrame udpRows entries h
+        | some _, h => socket_failed_v6_pollFrame udpRows h
       exact (h1.trans (socket_unblocked_pollFrame udpRows told)).trans ih
   rw [poll_maintenance_now_eq] at maintained
   obtain ⟨⟨_, m1⟩, hbr, maintained⟩ := Library.bind_ok_inv maintained

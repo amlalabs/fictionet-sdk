@@ -99,7 +99,7 @@ private theorem drain_table {now : U64} {link : p.link.State} {ip : StackEffect.
   | @up _ _ _ _ _ _ _ _ _ failure _ _ _ _ handed told _ ih =>
     have first := match failure, handed with
       | none, h => by cases Library.ok_inj h; exact UdpTableAged.refl _
-      | some _, h => udpSocketFailedV6_aged p.storage.udpLayer p.storage.udpEntries h
+      | some _, h => udpSocketFailedV6_aged p.storage.udpLayer h
     exact (first.trans (udpSocketUnblocked_aged p.storage.udpLayer told)).trans ih
 
 /-- Every native pull of Link before the transports' reports. -/
@@ -158,13 +158,14 @@ theorem public_notices_ran (spec : PublicIpSpec p) {before : p.State} {drained :
         (PublicNoDevice before ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩)
         (fun next => PublicSynced p ⟨{ before.ifaceState with stack := drained }, before.dev, heard⟩ next ∧
           PublicReceived m next) := by
-    obtain ⟨H, after, quiet, up, written⟩ := publicJoined_drain spec m.base.linkMtu cap (public_udp_lawful_since p)
+    have kept := drain_link_up_kept native
+    have after := publicJoined_drain spec m.base.linkMtu cap (public_udp_lawful_since p)
       (s := start) (control := initControl) rfl joined native'
-    exact (PublicJoinedOver.ran (before := before) (control := initControl) (H := H) (shown := []) at_ after PublicLinkSince.remains
+    exact (PublicJoinedOver.ran (before := before) (control := initControl) (H := []) (shown := []) at_ after PublicLinkSince.remains
         (·.2)
-      (frame after.synced) (·.elim (drain_link_up_marks native).marked (·.elim False.elim up)) written
-      (fun _ no => nomatch no) (device := PublicNoDevice before _) ⟨rfl, rfl⟩ quiet.frames.symm (fun _ no => nomatch no)
-      (.inl quiet.came)
+      (frame after.synced) (·.elim kept.marked (·.elim False.elim fun up => (up rfl).elim)) (.none kept)
+      (fun _ no => nomatch no) (device := PublicNoDevice before _) ⟨rfl, rfl⟩ rfl (fun _ no => nomatch no)
+      (.inl rfl)
       (fun _ no => nomatch no) fun _ no => nomatch no).weaken (fun _ h => h) 
         fun _ base _ ⟨same, sent, ⟨_, events, _, none_⟩, _, placed⟩ =>
           ⟨same, ⟨sent, _, events, none_⟩, base, placed trivial⟩

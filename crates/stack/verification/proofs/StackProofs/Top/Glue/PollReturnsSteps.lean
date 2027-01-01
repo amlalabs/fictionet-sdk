@@ -33,7 +33,7 @@ def ReportsPullReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets} (now :
 connection that waits for nothing. -/
 def FailedLookupReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets} (now : U64) (hop : U128), hop ≠ 0#u128 →
     PollTables p m ss →
-  ∃ next, sockets.upper.SocketSet.report_failed_v6 p.tcp p.udp ss now hop = ok next ∧ PollTables p m next
+  ∃ next, sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 p.tcp p.udp ss now hop = ok next ∧ PollTables p m next
 
 /-- The reports UDP owes in the middle of the egress. -/
 def UdpPullReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets} (now : U64), PollTables p m ss →

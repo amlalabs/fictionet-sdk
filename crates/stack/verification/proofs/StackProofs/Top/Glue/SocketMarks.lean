@@ -1,6 +1,6 @@
+import StackProofs.Effect.Sockets.FailedV6
 import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Top.Glue.PollReceiveLoopFrame
-import StackProofs.Top.Glue.SocketUdpDrains
 
 /-! # The marks a socket set carries to the end of a poll
 
@@ -53,31 +53,9 @@ theorem unblocked_kept {before after : Socks} (run : (socketUpper tcp udp).unblo
   obtain ⟨_, _, _, unblocks, rfl⟩ := StackEffect.socket_unblocked_ran run
   exact ⟨⟨id, fun _ => rfl, id⟩, rfl, StackEffect.udp_unblock_entries unblocks⟩
 
-theorem failed_v6_marks {before after : Socks} {now : U64} {hop : U128}
-    (run : (socketUpper tcp udp).failed_v6 before now hop = ok after) : SocketMarksKept before after := by
-  obtain ⟨_, _, _, _, _, _, _, same⟩ := socket_failed_v6_eq run
-  rw [same]
-  exact ⟨fun was => by simp [was], id, id⟩
-
-/-- A failed lookup of which UDP makes no error leaves the entries too. -/
-theorem failed_v6_kept {before after : Socks} {now : U64} {hop : U128} {failed}
-    (run : (socketUpper tcp udp).failed_v6 before now hop = ok after)
-    (lost : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
-      udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp now hop = ok failed)
-    (owed : failed.send_error = none) : SocketsKept before after := by
-  obtain ⟨_, _, _, _, ran, pulls, noted, same⟩ := socket_failed_v6_eq run
-  obtain rfl := Library.ok_inj (lost.symm.trans ran)
-  exact ⟨failed_v6_marks run, by rw [same], congrArg (·.entries) (noted.unnoted (by rw [(pulls.idle owed).1]; rfl))⟩
-
-/-- A failed lookup of which UDP makes an error marks the sockets. -/
-theorem failed_v6_error_marks {before after : Socks} {now : U64} {hop : U128} {failed why}
-    (run : (socketUpper tcp udp).failed_v6 before now hop = ok after)
-    (lost : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
-      udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp now hop = ok failed)
-    (owed : failed.send_error = some why) : after.arrived_changed = true := by
-  obtain ⟨_, _, _, _, ran, _, _, same⟩ := socket_failed_v6_eq run
-  obtain rfl := Library.ok_inj (lost.symm.trans ran)
-  rw [same]
-  simp [owed]
+theorem failed_v6_kept {before after : Socks} {now : U64} {hop : U128}
+    (run : (socketUpper tcp udp).failed_v6 before now hop = ok after) : SocketsKept before after := by
+  obtain ⟨_, _, -, -, rfl⟩ := StackEffect.socket_failed_v6_iff.mp run
+  exact ⟨⟨id, id, id⟩, rfl, rfl⟩
 
 end StackGlue.Poll

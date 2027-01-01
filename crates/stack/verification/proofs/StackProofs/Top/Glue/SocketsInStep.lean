@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FailedV6
 import StackProofs.Effect.Sockets.FinishEgressPoll
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Effect.Sockets.Answers
@@ -9,7 +10,6 @@ import StackProofs.Top.Glue.PollPublicPollJoinPullPhaseNative
 import StackProofs.Top.Glue.PollPublicPollJoinTurnLimit
 import StackProofs.Top.Glue.PollReceiveUpperEffects
 import StackProofs.Top.Glue.SocketSync
-import StackProofs.Top.Glue.SocketUdpDrains
 
 /-! # The sockets in step with the stack
 
@@ -116,8 +116,8 @@ theorem unblocked_keeps_config_gen (run : (socketUpper tcp udp).unblocked ss = o
 
 theorem failed_v6_keeps_config_gen {now : U64} {hop : U128} (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) :
     after.config_gen = ss.config_gen := by
-  obtain ⟨_, _, _, -, -, -, -, same⟩ := socket_failed_v6_eq run
-  rw [same]
+  obtain ⟨_, _, -, -, rfl⟩ := StackEffect.socket_failed_v6_iff.mp run
+  rfl
 
 /-- What a frame hands to the sockets leaves the count. -/
 theorem ReceiveUpperRun.keeps_config_gen {tick : U64} (run : ReceiveUpperRun (socketUpper tcp udp) tick ss after) :

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FailedV6
 import StackProofs.Effect.Sockets.PullTransports
 import StackProofs.Top.Glue.PollPublicTcpSplitSendInterleavingsTable
 import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
@@ -41,13 +42,7 @@ theorem socketSet_unblocked_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) 
 theorem socketSet_failed_v6_frame (laws : TcpStorageLaws TcpMem) (slot : Usize) {before after : Socks}
     {now : U64} {hop : U128} (run : (socketUpper tcp udp).failed_v6 before now hop = ok after) :
     TcpSlotFrame tcp slot before.tcp after.tcp := by
-  change sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 tcp udp before now hop = ok after at run
-  unfold sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 sockets.upper.SocketSet.report_failed_v6 at run
-  obtain ⟨_, failed, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨out, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩ := out
-  obtain rfl := Library.ok_inj run
+  obtain ⟨_, _, failed, -, rfl⟩ := StackEffect.socket_failed_v6_iff.mp run
   exact .of_host (tcpFailedV6_kept laws slot failed) rfl rfl id id
 
 theorem socketSet_pull_tcp_frame (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)

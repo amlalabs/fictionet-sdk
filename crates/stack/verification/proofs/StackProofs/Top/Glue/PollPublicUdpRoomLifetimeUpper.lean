@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FailedV6
 import StackProofs.Top.Glue.PollPublicUdpPullsAged
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeState
 import StackProofs.Top.Glue.PollUdpConfiguredSizeStep
@@ -295,13 +296,11 @@ theorem udpSocketLearned_aged {before after : Socks} {lesson}
   · cases (Library.ok_pair_inj run).2; exact .of_rows rfl rfl rfl (.same rfl)
   · cases (Library.ok_pair_inj run).2; exact .refl _
 
-theorem udpSocketFailedV6_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
+theorem udpSocketFailedV6_aged (storage : UdpStorageLaws (memOf udp))
     {before after : Socks} {now : U64} {hop : U128} (run : (socketUpper tcp udp).failed_v6 before now hop = ok after) :
     UdpTableAged udp before.udp after.udp := by
-  obtain ⟨_, _, _, _, lost, pulls, noted, _⟩ := socket_failed_v6_eq run
-  have first := failed_v6_aged storage.rows (now := now) lost
-  obtain ⟨aged, silent⟩ := udpPulls_aged storage.rows pulls.toPulls
-  exact .noted entriesLaw noted (first.trans aged) fun i was => silent i (first.idle i was)
+  obtain ⟨_, _, -, lost, rfl⟩ := StackEffect.socket_failed_v6_iff.mp run
+  exact .of_rows rfl rfl rfl (failed_v6_aged storage.rows (now := now) lost)
 
 /-- Everything one delivered frame, or a run of them, asks of the sockets. -/
 theorem udpReceiveUpper_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)

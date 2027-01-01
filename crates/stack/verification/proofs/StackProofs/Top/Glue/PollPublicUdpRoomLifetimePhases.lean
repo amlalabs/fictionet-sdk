@@ -41,7 +41,7 @@ theorem udpPullPhase_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : E
     | @up _ _ _ _ _ _ _ _ _ failure _ _ _ _ handed told _ ih =>
       have first := match failure, handed with
         | none, h => by cases Library.ok_inj h; exact UdpTableAged.refl _
-        | some _, h => udpSocketFailedV6_aged storage entriesLaw h
+        | some _, h => udpSocketFailedV6_aged storage h
       exact (first.trans (udpSocketUnblocked_aged storage told)).trans ih
   have maintain : ∀ {changed} {st : stackOn! lm im} {mid : Socks},
       Stack.poll_maintenance_now lm.mem im.mem (socketUpper tcp udp) s.stack before = ok (changed, st, mid) →

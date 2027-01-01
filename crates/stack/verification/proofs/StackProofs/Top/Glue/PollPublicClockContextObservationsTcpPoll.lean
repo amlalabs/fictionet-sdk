@@ -1,3 +1,4 @@
+import StackProofs.Effect.Sockets.FailedV6
 import StackProofs.Top.Glue.PollReceiveUpperEffects
 import StackProofs.Top.Glue.PollEntryPrefixPullRuns
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
@@ -259,15 +260,7 @@ theorem socket_heard_tcp_polled {ss after : Socks} {tick : U64} (at_ : reads.val
 theorem socket_failed_v6_tcp_polled {ss after : Socks} {now : U64} {hop : U128}
     (run : (socketUpper tcp udp).failed_v6 ss now hop = ok after) :
     TcpSocketsPolled tcp reads ss.tcp after.tcp := by
-  change sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 tcp udp ss now hop = ok after at run
-  unfold sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 sockets.upper.SocketSet.report_failed_v6 at run
-  obtain ⟨host, failed, run⟩ := Library.bind_ok_inv run
-  pop run
-  obtain ⟨out, _, run⟩ := Library.bind_ok_inv run
-  have shape : after.tcp = { ss.tcp with host } := by
-    rcases out with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _⟩
-    exact congrArg sockets.SocketSet.tcp (Library.ok_inj run).symm
-  rw [shape]
+  obtain ⟨_, _, failed, -, rfl⟩ := StackEffect.socket_failed_v6_iff.mp run
   exact .of_host rfl rfl rfl (fun laws => .of_failed laws (now := now) failed)
     (fun laws _ => .of_failed laws (now := now) failed) id
     (TcpTop.never_wakes_failed_v6 tcpRows · failed) fun laws same => ⟨same, .of_failed laws (now := now) failed⟩
