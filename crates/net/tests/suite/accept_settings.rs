@@ -185,12 +185,17 @@ fn accept_settings_named_neighbours() {
     let (mut net, mut wire) = host(Medium::Ethernet, &[(v4(1), 24)]);
     poll(&mut net, &mut wire, 0);
     learn(&mut net, 9, PEER_MAC);
-    for (at, last) in [(0, 0), (999, 0), (1000, 1)] {
+    // Another hardware address replaces the held one at once.
+    for (at, mac) in [
+        (0, [2, 0, 0, 0, 1, 9]),
+        (1, [2, 0, 0, 0, 2, 9]),
+        (999, PEER_MAC),
+    ] {
         poll(&mut net, &mut wire, at);
-        learn(&mut net, 9, [2, 0, 0, 0, 1, 9]);
+        learn(&mut net, 9, mac);
         send(&mut net, v4(9)).unwrap();
         let sent = ipv4s(&poll(&mut net, &mut wire, at));
-        assert_eq!(sent, vec![([2, 0, 0, 0, last, 9], 9)], "at {at} ms");
+        assert_eq!(sent, vec![(mac, 9)], "at {at} ms");
     }
 }
 

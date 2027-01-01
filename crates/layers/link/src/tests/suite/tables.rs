@@ -65,15 +65,16 @@ fn asked(l: &Net) -> Vec<(u32, u64)> {
     rows.iter().filter_map(at).collect()
 }
 
-/// `Link.Arp.learned` with Linux's lock of a second.
+/// `Link.Arp.learned`.
 fn learned(before: &[Pair], a: u32, mac: Mac, t: u64) -> Vec<Pair> {
     let mut after = before.to_vec();
     if !before.iter().any(|x| x.0 == a) {
         after.push((a, mac, t, t, true));
     }
     for x in &mut after {
-        if x.0 == a && (x.1 == mac || x.3 + 1000 <= t) {
-            *x = (a, mac, t, t, true);
+        if x.0 == a {
+            let same = x.1 == mac && x.4;
+            *x = (a, mac, t, if same { x.3 } else { t }, true);
         }
     }
     after
@@ -361,7 +362,7 @@ fn a_pair_updated_within_the_second_stays_at_the_last_number_of_the_clock() {
     ] {
         let mut l = made(Medium::Ethernet, 1500, 1);
         l.learn(0x0a00_0002, old, updated, Insert::Yes, Heard::Told);
-        assert!(l.learn(0x0a00_0002, new, now, Insert::Yes, Heard::Told));
+        assert!(l.learn(0x0a00_0002, new, now, Insert::Yes, Heard::Aside));
         assert_eq!(l.lookup(0x0a00_0002, u64::MAX - 1), Some(kept));
     }
 }

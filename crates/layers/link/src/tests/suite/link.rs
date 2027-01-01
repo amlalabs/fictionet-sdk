@@ -1303,6 +1303,36 @@ fn a_repeated_pair_starts_the_timeout_again() {
     assert_eq!(l.lookup(YOU, 30_000 + KEEP_MS), None);
 }
 
+/// A pair the program gives replaces a held one at once, as in Linux
+/// (`neigh_add` with a replace: `NEIGH_UPDATE_F_OVERRIDE`).
+#[test]
+fn a_pair_the_program_gives_is_not_locked_out() {
+    for held in [Heard::Told, Heard::Answer, Heard::Aside] {
+        let mut l = link();
+        l.learn(YOU, PEER, 0, Insert::Yes, held);
+        assert!(l.learn(YOU, MOVED, 1, Insert::Yes, Heard::Told));
+        assert_eq!(l.lookup(YOU, 1), Some(MOVED));
+        // The new pair is held for a second of its own.
+        l.learn(YOU, PEER, 1_000, Insert::Yes, Heard::Answer);
+        assert_eq!(l.lookup(YOU, 1_000), Some(MOVED));
+        l.learn(YOU, PEER, 1_001, Insert::Yes, Heard::Answer);
+        assert_eq!(l.lookup(YOU, 1_001), Some(PEER));
+    }
+}
+
+/// A pair the program gives again changes nothing and does not start the second
+/// again, unless it is the first to confirm the pair (Linux `__neigh_update`).
+#[test]
+fn a_pair_the_program_repeats_does_not_start_the_second_again() {
+    for (first, held) in [(Heard::Told, MOVED), (Heard::Aside, PEER)] {
+        let mut l = link();
+        l.learn(YOU, PEER, 0, Insert::Yes, first);
+        l.learn(YOU, PEER, 900, Insert::Yes, Heard::Told);
+        l.learn(YOU, MOVED, 1_000, Insert::Yes, Heard::Answer);
+        assert_eq!(l.lookup(YOU, 1_000), Some(held));
+    }
+}
+
 /// A gratuitous ARP announcement (sender protocol address equal to target
 /// protocol address; of a reply the link addresses too) replaces a held
 /// neighbour's link address at once, even within the lock time, as Linux does
