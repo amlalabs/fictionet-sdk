@@ -200,6 +200,7 @@ fn message(error: Error) -> String {
         Error::Unlisted { .. } => "Free accounts can keep 10 unlisted pastes.".into(),
         Error::Login => "Incorrect username or password.".into(),
         Error::Empty => "Please enter some text.".into(),
+        Error::Folder => "Please enter a folder name.".into(),
         _ => error.to_string(),
     }
 }

@@ -317,19 +317,31 @@ impl Pastes {
         let key = secret(&request.random[..4]);
         let name = form.get("name").into();
         let mut draft = api::draft(form, false)?;
-        self.act(
+        let result = self.act(
             user,
             request.time,
             Action::Folder {
                 key: key.clone(),
                 name,
             },
-        )?;
+        );
         if form.0.contains_key("PostForm[text]") {
-            draft.folder = Some(key);
+            let error = match result {
+                Ok(()) => {
+                    draft.folder = Some(key);
+                    None
+                }
+                Err(error @ Error::Folder) => Some(error),
+                Err(error) => return Err(error),
+            };
             let page = Page::new(self, user, request.time);
-            return Ok(Reply::page(page.form(None, &draft, None)));
+            let mut reply = Reply::page(page.form(None, &draft, error));
+            if let Some(error) = error {
+                reply = reply.status(page_status(error));
+            }
+            return Ok(reply);
         }
+        result?;
         Ok(Reply::see_other(format!("/?folder={key}")))
     }
 
