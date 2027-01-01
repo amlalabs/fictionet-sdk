@@ -334,7 +334,7 @@ two named `is_its_own` go up to 3 values, `a_grown_room_keeps_its_values` up to 
 `a_changed_block_keeps_its_octets` up to 8 octets: they say nothing of longer
 ones. Those named `cut_anywhere` hold for up to 2^40 octets that begin at any of 128
 offsets. Kani stops at a panic, so what happens after one is checked by Miri only.
-To run both:
+`cargo xtask verify` runs neither; both are run by hand:
 
 ```sh
 cargo install --locked kani-verifier --version 0.69.0 && cargo kani setup
@@ -391,8 +391,28 @@ lake build +StackProofs.Top.Accept.Final
 ```
 
 The last command checks the final theorem and all it uses, and prints the axioms
-it rests on. It is a large build, of about 14,000 Lean files, for a machine with
-many cores. Clone, Lean, Mathlib and build take about 30 GB of disk.
+it rests on. It is a large build, of 14,605 Lean modules (34,004 Lake jobs; the
+repository holds 32,378 Lean files in all), for a machine with many cores.
+
+Measured from a fresh clone on 2027-01-01 at commit `43c3b5f0e62`, with Lean
+4.36.0-rc2 on an Intel Xeon Platinum 8488C (32 cores, 64 threads), 247 GiB of
+RAM, NVMe storage and Ubuntu 24.04 (Linux 7.0.0), with no prior build outputs
+or Lake artifact cache:
+
+| Step | Wall time | Disk | Notes |
+|---|---|---|---|
+| `git clone` | 47 s | 746 MB | 400 MB git history, 347 MB working tree |
+| `lake exe cache get` | 1 min 31 s | 8.2 GB | 9,081 files: 7.7 GB `.lake/packages`, 456 MB download cache (Lean 4.36.0-rc2 adds 3.1 GB) |
+| `lake build +StackProofs.Top.Accept.Final` | 3 h 07 min | 17 GB | 14,605 modules (34,004 jobs); 15 GB `.lake/build` plus 2.1 GB unique data in Lake's artifact cache |
+
+Together, the clone, Lean, Mathlib and build took about 29 GB of disk. The build
+used 25.5 CPU-hours (22.1 user, 3.4 system), keeping an average of 8.2 threads
+busy and peaking at 64 concurrent `lean` processes (light other work on the host
+averaged 5 runnable threads and exceeded 10 in 3% of samples). The largest
+single `lean` process peaked at 12.9 GiB RSS. Across parallel `lean` processes,
+host RAM in use during quiet periods had a median of 77 GiB, a 95th percentile
+of 137 GiB and a peak of 176 GiB (processes map the same `.olean` files
+read-only, so summing per-process RSS overcounts).
 
 `lake build` checks every proof in the repository, and `lake build layerTcp` (or
 `layerIp`, `layerUdp`, `layerLink`) one layer.
