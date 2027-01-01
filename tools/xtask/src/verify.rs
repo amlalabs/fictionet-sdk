@@ -5,6 +5,7 @@
 //! - `cargo fmt --all --check`;
 //! - `cargo clippy --workspace --all-targets -- -D warnings`;
 //! - `cargo test --workspace --no-fail-fast`;
+//! - the real web client tests in private network namespaces;
 //! - the same clippy and tests with every feature of every crate on, but the
 //!   few that build from outside sources (`EXTERNAL_FEATURES`), and
 //!   clippy of each crate with default features without them (`--lib`);
@@ -62,6 +63,7 @@ pub const USAGE: &str = "cargo xtask verify\n\
         --no-default-features; cargo build -p fictionet\n\
         --no-default-features --target thumbv7em-none-eabihf; cargo doc --workspace --no-deps; cargo xtask aeneas --check;\n\
         cargo xtask counted --check; cargo xtask rfc-quotes;\n\
+        test-web-clients runs the real clients under unshare -Urn;\n\
         speed: the against, workloads and goodput benches of fictionet-net-bench, on this commit\n\
         and on the commit of main it goes on top of (its parent, if it is on it),\n\
         built and run side by side. It fails when a row of Fictionet's is more than 10% worse\n\
@@ -392,6 +394,21 @@ fn cargo_arguments(root: &Path) -> io::Result<[Vec<String>; 5]> {
 /// Run TCP by itself so another package cannot enable CUBIC.
 const RENO: [&str; 4] = ["test", "-p", "fictionet-layer-tcp", "--no-default-features"];
 
+/// Each test starts its own private network before starting either endpoint.
+const WEB_CLIENTS: &[&str] = &[
+    "test",
+    "-p",
+    "fictionet-web",
+    "-p",
+    "fictionet-web-app-paste",
+    "--test",
+    "curl",
+    "--test",
+    "site",
+    "--",
+    "--ignored",
+];
+
 /// The build of `fictionet` for a target without a standard library.
 const BARE: [&str; 6] = [
     "build",
@@ -418,10 +435,11 @@ fn commands(root: &Path, target: &Path) -> io::Result<Vec<(&'static str, Command
     ]
     .map(|arguments| arguments.iter().map(String::as_str).collect::<Vec<_>>());
     // Name, program, arguments, own target folder.
-    let table: [(&'static str, &OsString, &[&str], Option<&str>); 13] = [
+    let table: [(&'static str, &OsString, &[&str], Option<&str>); 14] = [
         ("fmt", &cargo, &["fmt", "--all", "--check"], None),
         ("clippy", &cargo, &clippy, Some("clippy")),
         ("test", &cargo, &test, None),
+        ("test-web-clients", &cargo, WEB_CLIENTS, None),
         // Every feature on but those that need outside sources: the code
         // `#[cfg(feature = ...)]` keeps out of the default build.
         (

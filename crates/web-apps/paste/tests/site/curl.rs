@@ -47,6 +47,7 @@ fn curl(site: &Mutex<Pastes>, host: &str, path: &str, args: &[&str], stdin: &str
 }
 
 #[test]
+#[ignore = "needs an unprivileged network namespace"]
 fn curl_posts_lists_reads_and_removes_a_paste() {
     loopback::run(posts_lists_reads_and_removes_a_paste);
 }
@@ -119,6 +120,7 @@ fn posts_lists_reads_and_removes_a_paste() {
 }
 
 #[test]
+#[ignore = "needs an unprivileged network namespace"]
 fn curl_sends_stdin_in_a_multipart_field_and_can_delete_an_owned_item() {
     loopback::run(sends_stdin_in_a_multipart_field_and_can_delete_an_owned_item);
 }

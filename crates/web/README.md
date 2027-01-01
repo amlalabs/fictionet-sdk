@@ -64,3 +64,15 @@ Follow the [isolation instructions](../web-apps/common/README.md).
 The Linux curl check needs unprivileged user and network namespaces,
 ip and curl. It runs curl and its local byte relay in a fresh namespace
 with only loopback. The simulated peer uses Fictionet TCP.
+
+Ordinary `cargo test` leaves out checks that start an external client.
+Run the Reddit login over Fictionet TCP and the two Paste checks with
+
+```sh
+cargo test -p fictionet-web -p fictionet-web-app-paste --test curl --test site -- --ignored
+```
+
+The `test-web-clients` step of `cargo xtask verify` runs these checks.
+Each test starts both ends under `unshare -Urn` and brings up only
+loopback. If the host denies namespace creation, verification fails.
+Use a Linux host that allows it.

@@ -13,11 +13,14 @@ pub fn run(test: impl FnOnce()) {
         let status = Command::new("unshare")
             .args(["-Urn", "--"])
             .arg(std::env::current_exe().unwrap())
-            .args(["--exact", name, "--nocapture"])
+            .args(["--ignored", "--exact", name, "--nocapture"])
             .env(PARENT, namespace)
             .status()
-            .unwrap();
-        assert!(status.success(), "isolated test {name} failed: {status}");
+            .expect("error starting unshare -Urn for the client test");
+        assert!(
+            status.success(),
+            "error running {name} under unshare -Urn ({status}). Client tests need unprivileged user and network namespaces. Check the host policy if unshare was denied."
+        );
         return;
     };
     assert_ne!(namespace.as_os_str(), parent);

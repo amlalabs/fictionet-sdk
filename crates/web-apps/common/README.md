@@ -19,7 +19,7 @@ cargo fetch --locked
 unshare -Urn sh -ec '
     ip link set lo up
     ip -brief link
-    cargo test --offline --locked -p fictionet-web-app-paste
+    cargo test --offline --locked -p fictionet-web-app-paste -- --include-ignored
 '
 ```
 

@@ -2,7 +2,6 @@
 
 mod api;
 mod browser;
-#[cfg(target_os = "linux")]
 mod curl;
 mod dpaste;
 mod history;

@@ -1,6 +1,5 @@
 //! A real browser-style form submission and redirect. The bridge moves raw
 //! bytes between curl's loopback socket and a client TCP stream in the Net.
-#![cfg(target_os = "linux")]
 
 use std::io::ErrorKind;
 use std::net::{Ipv4Addr, TcpListener};
@@ -22,6 +21,7 @@ use fictionet_web_app_reddit::{HOST, NewUser, Reddit, Start};
 mod loopback;
 
 #[test]
+#[ignore = "needs an unprivileged network namespace"]
 fn curl_logs_in_then_reads_the_inbox() {
     loopback::run(login);
 }
