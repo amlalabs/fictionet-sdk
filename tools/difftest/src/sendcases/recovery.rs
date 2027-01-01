@@ -352,8 +352,10 @@ impl<'a> Path<'a> {
     fn enters(&mut self, r: &Remote<'_>, now: i64, t: &Tcp) {
         let start = r.off(t.seq);
         let len = t.payload.len() as u64;
+        // The FIN has a sequence number: alone after it went with text, it goes again.
+        let end = start + len + u64::from(t.has(flag::FIN));
         self.full = self.full.max(len);
-        let number = self.count(start, start + len);
+        let number = self.count(start, end);
         // A lost segment takes its time on the link too, unless the queue is full.
         let bits = |octets: i64| octets * 8 * 1_000_000 / self.rates.data;
         let wait = (self.free[0] - now).max(0);
@@ -371,7 +373,7 @@ impl<'a> Path<'a> {
         self.sent.push(Sent {
             at: now,
             start,
-            end: start + len,
+            end,
             lost,
         });
         if !lost {
@@ -926,7 +928,7 @@ pub(super) fn cases(case: impl Fn(&'static str, Script) -> Case) -> Vec<Case> {
 #[cfg(test)]
 mod tests {
     use super::super::{Case, SimWire, Wire, all, run_case};
-    use super::{Fault, ROUND_US, cuts, flag, over};
+    use super::{Fault, Path, ROUND_US, cuts, flag, over};
     use crate::link::Direction;
     use crate::suite::{Kind, Turns};
     use crate::wire;
@@ -1017,6 +1019,36 @@ mod tests {
             acks.iter()
                 .any(|t| t.options.sack.iter().any(|b| b.1 == end))
         );
+    }
+
+    /// A FIN alone, after it went with the last text, is no new segment.
+    #[test]
+    fn a_fin_that_goes_again_alone_is_resent() {
+        let all = all();
+        let case = all.iter().find(|c| c.name == "recovery-one-lost-reno");
+        let case = Case {
+            script: |r| {
+                let mut path = Path::new(&[], None, r);
+                let mut sent = std::iter::repeat_with(|| r.wait_raw(ROUND_US))
+                    .take(10)
+                    .flatten();
+                let mut last = sent.find(|t| !t.payload.is_empty()).expect("text");
+                drop(sent);
+                last.flags |= flag::FIN;
+                path.enters(r, 0, &last);
+                last.seq = last.seq.wrapping_add(last.payload.len() as u32);
+                last.payload.clear();
+                path.enters(r, 1, &last);
+                let times: Vec<u32> = path.firsts.iter().map(|first| first.2).collect();
+                assert_eq!(times, [2]);
+                assert_eq!(path.measured(2).resent, 1);
+                Ok(())
+            },
+            ..*case.expect("the case")
+        };
+        let ports = (27_000, 47_000);
+        let mut w = SimWire::new(Kind::Ours, 1, ports, &case, &Turns::default());
+        let _ = run_case(&mut w, &case, ports, 1);
     }
 
     #[test]
