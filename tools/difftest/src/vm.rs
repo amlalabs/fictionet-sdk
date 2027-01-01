@@ -78,8 +78,6 @@ pub struct Vm {
     /// Each of the setups' kernel settings, as the kernel started and as
     /// it is now; none where this kernel has no such setting.
     pub(crate) sysctls: Vec<(Option<String>, Option<String>)>,
-    /// The interface's words as last set.
-    pub(crate) iface: String,
 }
 
 /// What crossed a guest's network card: that it was driven at all.
@@ -546,7 +544,6 @@ impl Vm {
             console_read: 0,
             setup: config.setup.clone().unwrap_or_default(),
             sysctls: Vec::new(),
-            iface: String::new(),
         };
         vm.wait_alive()?;
         Ok(vm)

@@ -307,14 +307,13 @@ impl LinuxSetup {
             .filter_map(|(word, _)| Some(format!("{word}={}", self.get(word)?)))
             .collect();
         let words = words.join(" ");
-        if vm.iface != words {
-            let answer = vm
-                .run(&format!("iface {words}"), LIMIT)
-                .ok_or("iface: no answer")?;
-            if answer.contains("err=") {
-                return Err(format!("iface {words}: {answer}"));
-            }
-            vm.iface = words;
+        // Each time: a new route has none of the path sizes the kernel learned. A
+        // write to net/ipv6/route/flush leaves those of IPv6 in place.
+        let answer = vm
+            .run(&format!("iface {words}"), LIMIT)
+            .ok_or("iface: no answer")?;
+        if answer.contains("err=") {
+            return Err(format!("iface {words}: {answer}"));
         }
         Ok(unknown)
     }

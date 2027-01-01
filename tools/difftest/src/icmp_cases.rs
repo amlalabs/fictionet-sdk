@@ -327,10 +327,12 @@ pub fn run(options: &Options, vm: Option<&VmConfig>) -> Vec<Cell> {
         match Vm::boot(&config) {
             Ok(mut vm) => {
                 for (i, case) in wanted() {
+                    let fresh = vm.setup.clone().apply(&mut vm, false);
                     vm.flush_frames();
                     probe::start_linux(&mut vm, case.role(), case.port(), 5000);
                     let mut target = LinuxTarget::new(&mut vm);
-                    let (shapes, problems) = ask(case, &mut target, 0);
+                    let (shapes, mut problems) = ask(case, &mut target, 0);
+                    problems.extend(fresh.err());
                     linux[i] = Some(shapes.clone());
                     let events = target.take_events();
                     let pairing = Pairing::Linux;
