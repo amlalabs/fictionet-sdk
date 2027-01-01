@@ -59,7 +59,7 @@ theorem PublicDeviceOrder.noneRefused_iff {dev out : D} {entries : List (PublicD
   | received _ _ _ ih =>
     exact (PublicDeviceCall.noneRefused_cons (call := .received _ _ _) fun _ _ h => (nomatch h)).trans ih
   | @noRoom _ _ _ _ _ _ entries _ _ _ rest _ =>
-    have refused (now : time.Instant) (before : D) (len : Usize) (answer back : Option (Slice U8)) (after : D) :
+    have refused (now : fictionet_core.Time) (before : D) (len : Usize) (answer back : Option (Slice U8)) (after : D) :
         PublicDeviceEntry.anyRefused (.asked now before len answer back after :: entries) = true := by
       cases entries with
       | nil => rfl

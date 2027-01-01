@@ -56,7 +56,7 @@ theorem take_below_returns
   cases yes
   case false => exact ⟨_, take_below_refused aR aM cB hH kK cC s t ev room⟩
   have tick := http1_time_eq aR aM cB hH kK cC s t
-  generalize (if t > s.now then { s with now := t } else s) = timed at tick
+  generalize (if t.micros > s.now then { s with now := t.micros } else s) = timed at tick
   obtain ⟨_, input⟩ := arrival_returns aR aM cB hH kK cC timed ops ev
   exact (take_below_iff_settle aR aM cB hH kK cC s t ev room tick input).mpr
     (settle_of_obligations aR aM cB hH kK cC

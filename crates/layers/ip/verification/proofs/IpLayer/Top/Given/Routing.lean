@@ -1,5 +1,6 @@
 import AddressOctets
 import CidrFacts
+import Millis
 import IpLayer.Top.Given.Lists
 import FictionetLayerIp.Groups.given_GivenAddrs_holds_loop
 import FictionetLayerIp.Groups.given_GivenRoutes_default_routes_loop
@@ -29,15 +30,17 @@ def sameAddr : fictionet_core.addresses.Address → fictionet_core.addresses.Add
   | .V6 x, .V6 y => decide (x = y)
   | _, _ => false
 
-/-- `t` microseconds in whole milliseconds; `0` before time zero. -/
-def microsMs (t : I64) : U64 := ⟨BitVec.ofNat 64 (t.val.toNat / 1000)⟩
+/-- `t` in whole milliseconds. -/
+def wholeMs (t : fictionet_core.Time) : U64 := ⟨BitVec.ofNat 64 (t.micros.val / 1000)⟩
 
 /-- When IP lets a route expire, in milliseconds: the millisecond after the
 one holding `expires_at`, or never. -/
-def expiry (expires_at : Option I64) : U64 :=
+def expiry (expires_at : Option fictionet_core.Time) : U64 :=
   match expires_at with
-  | some t => core.num.U64.saturating_add (microsMs t) 1#u64
+  | some t => ⟨BitVec.ofNat 64 (t.micros.val / 1000 + 1)⟩
   | none => core.num.U64.MAX
+
+theorem expiry_none : expiry none = core.num.U64.MAX := rfl
 
 /-- Whether two addresses are of one family. -/
 def sameFamily : fictionet_core.addresses.Address → fictionet_core.addresses.Address → Bool
@@ -79,30 +82,15 @@ def routeStep (own : List fictionet_core.addresses.Cidr) (all : List given.Given
     else acc
   | _, _ => acc
 
-theorem micros_to_ms_ok (t : I64) : fictionet_core.clock.micros_to_ms t = ok (microsMs t) := by
-  unfold fictionet_core.clock.micros_to_ms
-  by_cases neg : t < 0#i64
-  · have hv : t.val < 0 := neg
-    simp only [neg, ↓reduceIte, ok.injEq]
-    apply UScalar.eq_of_val_eq
-    show (0#u64 : U64).val = (BitVec.ofNat 64 (t.val.toNat / 1000)).toNat
-    rw [Int.toNat_of_nonpos (le_of_lt hv)]
-    rfl
-  · have nonneg : ¬ t.val < 0 := neg
-    have cast : (IScalar.hcast .U64 t).val = t.val.toNat := by
-      rw [IScalar.hcast_val_eq, Int.emod_eq_of_lt (by omega) (by scalar_tac)]
-    obtain ⟨q, run, value⟩ := ok_of_spec
-      (U64.div_spec (x := IScalar.hcast .U64 t) (y := 1000#u64) (by decide))
-    simp only [neg, ↓reduceIte, lift, bind_ok, run, ok.injEq]
-    apply UScalar.eq_of_val_eq
-    have hk : (1000#u64 : U64).val = 1000 := rfl
-    have hlt : t.val.toNat / 1000 < 2 ^ 64 := by
-      have : t.val < 2 ^ 63 := by scalar_tac
-      omega
-    rw [value, hk, cast]
-    show t.val.toNat / 1000 = (BitVec.ofNat 64 (t.val.toNat / 1000)).toNat
-    rw [BitVec.toNat_ofNat]
-    exact (Nat.mod_eq_of_lt hlt).symm
+theorem as_millis_ok (t : fictionet_core.Time) : t.as_millis = ok (wholeMs t) := by
+  obtain ⟨ms, run, value⟩ := Machines.as_millis_spec t
+  rw [run, show ms = wholeMs t from UScalar.eq_of_val_eq (value.trans (Nat.mod_eq_of_lt (by scalar_tac)).symm)]
+
+theorem next_ms_ok (t : fictionet_core.Time) : wholeMs t + 1#u64 = ok (expiry (some t)) := by
+  have whole : (wholeMs t).val = t.micros.val / 1000 := Nat.mod_eq_of_lt (by scalar_tac)
+  obtain ⟨next, run, value⟩ := ok_of_spec (U64.add_spec (x := wholeMs t) (y := 1#u64) (by scalar_tac))
+  rw [run, show next = expiry (some t) from UScalar.eq_of_val_eq (by
+    rw [value, whole]; exact (Nat.mod_eq_of_lt (by scalar_tac)).symm)]
 
 theorem same_address_ok (a b : fictionet_core.addresses.Address) :
     given.same_address a b = ok (sameAddr a b) := by
@@ -248,7 +236,7 @@ private theorem routing_loop_ok (given_ : given.GivenRoutes) (own : given.GivenA
       clear ih counted
       rcases x with ⟨⟨addr, pl⟩, via, ea⟩
       cases ea <;> cases addr <;> cases via <;>
-        simp [routeStep, isGateway, expiry, micros_to_ms_ok, lift, route_count, u8_zero, one]
+        simp [routeStep, isGateway, as_millis_ok, next_ms_ok, expiry_none, lift, route_count, u8_zero, one]
       all_goals
         split_ifs <;> simp_all [update_ok, succ_ok]
     · have heq : i.val = list.val.length := by simp [Slice.length] at hle; scalar_tac

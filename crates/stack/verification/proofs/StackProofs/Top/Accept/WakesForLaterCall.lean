@@ -24,15 +24,15 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat} {before afte
 
 theorem CallRan.wakeLater (c : CallRan o s n call m next seen entries calls items g r step) :
     WakeArm step fun from_ due =>
-      ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 63 - 1) →
+      ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 64 - 1) →
         ∀ at_, due = some at_ → msOf from_ < msOf at_ := by
   have stands := c.stood.with_.standsAt
   have shown := c.ran.shown
   unfold WakeArm
   rw [shown.said]
   cases call with
-  | pollAt _ _ _ ran => exact wakeAt_later stands ran shown
-  | pollDelay _ _ _ ran => exact wakeIn_later stands ran shown
+  | pollAt _ _ ran => exact wakeAt_later stands ran shown
+  | pollDelay _ _ ran => exact wakeIn_later stands ran shown
   | _ => trivial
 
 end StackAccept

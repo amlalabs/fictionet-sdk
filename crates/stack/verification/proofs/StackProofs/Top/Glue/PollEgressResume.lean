@@ -21,13 +21,13 @@ variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 variable {tcp : sockets.TcpMemory TM TE B G C O}
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {isIp : Bool}
 
 /-- The rounds of a resume. The last bit of a phase says whether another round follows. -/
-inductive ResumeRun (driver : device.Device D) (now : time.Instant)
+inductive ResumeRun (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) (isIp : Bool) :
     State → State → Prop
   | stop {start finish : State} {face : ifaceOn! lm im} {set : Socks} {quiet changed : Bool}

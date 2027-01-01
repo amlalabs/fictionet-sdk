@@ -69,7 +69,7 @@ theorem udp_eth_inside {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr}
   | inside offered found size => exact ⟨_, _, offered, inside_plan found size, rfl⟩
 
 /-- A turn inside the host leaves the device as it was. -/
-theorem CrossCalls.order {D : Type} {driver : device.Device D} {dev : D} {isIp : Bool} {now : time.Instant}
+theorem CrossCalls.order {D : Type} {driver : device.Device D} {dev : D} {isIp : Bool} {now : fictionet_core.Time}
     {s s' : stackOn! lm im} {plan : tx.IpPlan} {Host : Type} {writer : Slice U8 → Result (Host × Slice U8)} {went : iface.Went}
     {cross : List (IpCallAt im)} (made : CrossCalls writer s plan went s' cross) :
     PublicStepOrder driver now isIp dev went [] [] dev := by
@@ -88,7 +88,7 @@ theorem crossed_unit {s : stackOn! lm im} {rq : fictionet_interface_datagrams.Ip
   rw [ipCallUnit_crosses header, host_wrap_behind (IpLayerTop.wrap_of_inside wraps) size.least size.six, (stood.stands same).2.2]
 
 /-- **The calls of a turn inside the host.** The transport's octets are behind IP's header in the packet that crossed. -/
-theorem CrossCalls.produced {D : Type} {isIp : Bool} {now : time.Instant}
+theorem CrossCalls.produced {D : Type} {isIp : Bool} {now : fictionet_core.Time}
     {s s' : stackOn! lm im} {turn : layer.Turn} {plan : tx.IpPlan} {unit : Unit'} {head : Head} {prepared : Unit' → Prop}
     {Host : Type} {writer : Slice U8 → Result (Host × Slice U8)} {left : Host} {went : iface.Went}
     {ask cross : List (IpCallAt im)} (made : CrossCalls writer { s with turn := turn } plan went s' cross)

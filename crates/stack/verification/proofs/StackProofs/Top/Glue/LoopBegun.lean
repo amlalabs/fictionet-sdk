@@ -14,22 +14,22 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {before : p.State} {timestamp : time.Instant}
+variable {p : PublicProfile} {before : p.State} {timestamp : fictionet_core.Time}
 
 /-- From `before`, a poll at `timestamp` comes to the start of its egress loop. -/
-inductive LoopBegun (p : PublicProfile) (before : p.State) (timestamp : time.Instant) :
-    (isIp udpEmpty received : Bool) → time.Instant → p.State → Prop
+inductive LoopBegun (p : PublicProfile) (before : p.State) (timestamp : fictionet_core.Time) :
+    (isIp udpEmpty received : Bool) → fictionet_core.Time → p.State → Prop
   | poll {input : PollEgressInput p.link p.ip p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
       (entry : pollBeforeEgress p.driver p.tcp p.udp before timestamp = ok input) :
       LoopBegun p before timestamp input.isIp input.udpEmpty input.received input.now input.state
-  | egress {eff : time.Instant} {timed cfg : p.Iface} {synced : p.Sockets} {isIp changed swept : Bool} {start mid out : p.State}
+  | egress {eff : fictionet_core.Time} {timed cfg : p.Iface} {synced : p.Sockets} {isIp changed swept : Bool} {start mid out : p.State}
       {answer : iface.PollResult}
       (run : StandaloneEgressRun p.driver p.tcp p.udp timestamp before eff timed cfg synced isIp start mid changed swept
         answer out) : LoopBegun p before timestamp isIp false false eff start
 
 namespace LoopBegun
 
-variable {isIp udpEmpty received : Bool} {now : time.Instant} {start : p.State} {m : PublicModel p}
+variable {isIp udpEmpty received : Bool} {now : fictionet_core.Time} {start : p.State} {m : PublicModel p}
 
 private theorem at_ (begun : LoopBegun p before timestamp isIp udpEmpty received now start) (reached : PublicReached p before m) :
     ∃ next, next.base = m.base ∧ PublicReached p start next ∧ PublicPulled p start next ∧

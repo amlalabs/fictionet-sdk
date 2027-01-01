@@ -43,7 +43,7 @@ private theorem deliver_branch (frame : TcpPhaseFrame tcp I) {isIp acquiring : B
     · exact frame.deliver_frame_eth run start
 
 private theorem receive_frames (frame : TcpPhaseFrame tcp I) {isIp acquiring : Bool}
-    {s next : ifaceOn! lm im} {tick : time.Instant} {d d' : D} {before after : Socks} {received : Bool}
+    {s next : ifaceOn! lm im} {tick : fictionet_core.Time} {d d' : D} {before after : Socks} {received : Bool}
     (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem im.mem driver tcp udp s tick d before =
       ok (received, next, d', after)) (start : I before.tcp) : I after.tcp := by
   have loop : ∀ {s0 : ifaceOn! lm im} {d0 : D} {b0 : Socks} {rec0 : Bool} {res},
@@ -54,7 +54,7 @@ private theorem receive_frames (frame : TcpPhaseFrame tcp I) {isIp acquiring : B
     | step _ delivered _ _ ih => exact fun h => ih (frame.deliver_branch delivered h)
   exact loop ((receive_frames_loop_iff isIp acquiring driver tcp udp tick s d before false _).mp run) start
 
-theorem before_egress (frame : TcpPhaseFrame tcp I) {start : State} {timestamp : time.Instant}
+theorem before_egress (frame : TcpPhaseFrame tcp I) {start : State} {timestamp : fictionet_core.Time}
     {input : PollEgressInput lm im D TM UM TE UE B G C O U P Rows Addr}
     (run : pollBeforeEgress driver tcp udp start timestamp = ok input) (held : I start.sockets.tcp) :
     I input.state.sockets.tcp := by
@@ -103,7 +103,7 @@ theorem ingress_entry (frame : TcpPhaseFrame tcp I) {cfg final : ifaceOn! lm im}
 theorem poll_ingress_single (frame : TcpPhaseFrame tcp I)
     (ends : ∀ {ss after : Socks} {now : U64} {swept : Bool},
       sockets.upper.SocketSet.finish_poll tcp udp ss now = ok (swept, after) → I ss.tcp → I after.tcp)
-    {start out : State} {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
+    {start out : State} {timestamp : fictionet_core.Time} {answer : iface.PollIngressSingleResult}
     (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) (held : I start.sockets.tcp) : I out.sockets.tcp := by
   obtain ⟨_, timed, _, _, _, ready, _, _, _, entry, _, receive⟩ := ingress_single_run_iff.1 run
@@ -123,7 +123,7 @@ end TcpPhaseFrame
 
 namespace TcpPollFrame
 
-theorem poll (frame : TcpPollFrame tcp I) {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll (frame : TcpPollFrame tcp I) {start out : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (run : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (held : I start.sockets.tcp) : I out.sockets.tcp := by
   obtain ⟨input, mid, changed, swept, prepared, egress, sweep, _, _, _⟩ :=
@@ -131,7 +131,7 @@ theorem poll (frame : TcpPollFrame tcp I) {start out : State} {timestamp : time.
   exact frame.end_egress_poll sweep
     (frame.egress_loop egress (frame.phase.before_egress prepared held))
 
-theorem poll_egress (frame : TcpPollFrame tcp I) {start out : State} {timestamp : time.Instant}
+theorem poll_egress (frame : TcpPollFrame tcp I) {start out : State} {timestamp : fictionet_core.Time}
     {answer : iface.PollResult}
     (run : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (held : I start.sockets.tcp) : I out.sockets.tcp := by

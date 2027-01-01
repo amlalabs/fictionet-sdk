@@ -10,7 +10,6 @@ import StackProofs.Top.Glue.PollPublicPollJoinGroups
 import StackProofs.Top.Glue.PollPublicReachedSettingsAddressLimitConfigure
 import StackProofs.Top.Glue.PollPublicReachedSettingsProgramSetKeep
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpFrames
-import StackProofs.Top.Glue.PollNetTraceLimitAfterWake
 import StackProofs.Top.Glue.PollNetTraceLimitAfterLists
 import StackProofs.Top.Glue.PollNetTraceLimitAfterHardware
 import StackProofs.Top.Glue.PollNetTraceLimitAfterLearn
@@ -58,8 +57,8 @@ theorem PublicCall.program_set_after {before after : p.State} {m : PublicModel p
   case poll ran => exact poll_keeps_ip_property keep deferral ran (configure.begun rfl)
   case pollEgress ran => exact poll_egress_keeps_ip_property keep.toIpQuietKeeper deferral ran (configure.begun rfl)
   case pollIngressSingle ran => exact poll_ingress_single_keeps_ip_property keep ran (configure.begun rfl)
-  case pollAt ran => exact congrArg (fun i : p.Iface => programSet i.stack.ip.host) (PollAtRead.of_run ran).2
-  case pollDelay ran => exact congrArg (fun i : p.Iface => programSet i.stack.ip.host) (PollDelayRead.of_run ran).2
+  case pollAt => rfl
+  case pollDelay => rfl
   case setIpAddrs ran =>
     change programSet _ = programSet _
     obtain ⟨given, gives, told⟩ := StackEffect.set_ip_addrs_ran ran

@@ -38,7 +38,7 @@ theorem CallRan.ip_not_overdue (c : CallRan codeOffsets s n call m next seen ent
   have later := egress_loop_reasm_later (public_poll_step_laws p) loop here
   rw [same] at later
   have early := ipNativeUnifiedRel_none_due (reached_ip c.there) later runs _ inside
-  rw [last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead, ← c.ran.shown.clock_after] at early
+  rw [last_now_eq_msOf c.there.lower.timeRead, ← c.ran.shown.clock_after] at early
   dsimp only at early
   omega
 

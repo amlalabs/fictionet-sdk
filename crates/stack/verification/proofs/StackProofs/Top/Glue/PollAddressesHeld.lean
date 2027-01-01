@@ -35,7 +35,7 @@ variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {before af
 
 theorem AddressesHeld.new {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} (new : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some after, dev')) :
+    {now : fictionet_core.Time} (new : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some after, dev')) :
     AddressesHeld after.cx := by
   have none := (StackEffect.iface_new_addresses new).1
   constructor <;> rw [none] <;> simp [requested4, requested6, StackEffect.noAddressing]

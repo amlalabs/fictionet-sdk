@@ -82,7 +82,7 @@ private theorem refusal {mid : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
 theorem above_mark {cfg opened turns t} (run : Run driver cfg opened turns s)
     (call : Http1.take_above aR aM cB hH kK cC s t cmd = ok (.Ok (), next)) :
-    Issued {s with now := max s.now t} next cmd := by
+    Issued {s with now := max s.now t.micros} next cmd := by
   have free (live : s.connection.live = true) :=
     (http1_timeout_space aR aM cB hH kK cC _ _ _ _ run live _ _ _ call).2.1
   obtain ⟨_, timed, time, action⟩ := Http1EngineOverPipe.take_above_readback aR aM cB hH kK cC _ _ _ _ call
@@ -91,7 +91,7 @@ theorem above_mark {cfg opened turns t} (run : Run driver cfg opened turns s)
   cases (command_iff ..).mp action with
   | dead _ emit =>
     have frame := emit_frame aR aM cB hH kK cC emit
-    have quiet : CommandMark {s with now := max s.now t} next :=
+    have quiet : CommandMark {s with now := max s.now t.micros} next :=
       .inl ⟨frame.write, by rw [occupied, frame.wire, frame.front]; rfl, frame.stamp⟩
     exact ⟨quiet, fun _ => .inl frame.write⟩
   | accepted live ran => exact issued aR aM cB hH kK cC (free live) ran

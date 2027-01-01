@@ -87,7 +87,7 @@ private theorem prepared {s mid : stackOn! p.link p.ip} {plan : Option tx.LowerS
     · exact headed
 
 /-- **A step below the transports.** -/
-private theorem lower {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.ip} {now : time.Instant} {dev dev' : p.D}
+private theorem lower {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.ip} {now : fictionet_core.Time} {dev dev' : p.D}
     {went : iface.Went} (held : PlacesHeld start clock i.stack) (reached : PublicLowerReached p i m)
     (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver i.stack now dev = ok (went, stack, dev')) :
     PlacesHeld start clock stack := by
@@ -133,7 +133,7 @@ private theorem places_kept (medium : fictionet_layer_link.Medium) :
   pulled held _ := held
 
 /-- **The loop keeps the places** up to where it first has nothing more to send. -/
-theorem places_carried (medium : fictionet_layer_link.Medium) {isIp : Bool} {now : time.Instant}
+theorem places_carried (medium : fictionet_layer_link.Medium) {isIp : Bool} {now : fictionet_core.Time}
     (kind : isIp = isIpMediumBool medium) :
     QuietCarries p isIp now (fun _ s => PlacesHeld start clock s.ifaceState.stack)
       (fun _ s => PlacesHeld start clock s.ifaceState.stack ∧ LowerRest s.ifaceState.stack) where

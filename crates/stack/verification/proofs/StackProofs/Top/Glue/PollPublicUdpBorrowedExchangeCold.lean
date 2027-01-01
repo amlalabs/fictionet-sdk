@@ -45,7 +45,7 @@ private theorem cold_row_of_same_table (s₁ s₂ : AppBorrowSockets) (h : socke
 
 theorem borrowed_udp_told_poll1_egress
     {s0 iface1 : ifaceOn! lm im}
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : time.Instant}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : fictionet_core.Time}
     (cfg : BareIpLoopbackConfigured arenas ipArenas s0 iface1 sources ports ipv4Ids stamp)
     {id : U32} {tcpKey udpKey : Std.Array U8 32#usize}
     {tcpHost : AppBorrowTcpHost} {udpState : AppBorrowUdpState} {ss s₁ s₂ s₃ s₄ : AppBorrowSockets}
@@ -155,7 +155,7 @@ theorem borrowed_udp_told_poll1_egress
 /-- The exchange, for any keys, any two ports and any data that fits. -/
 theorem standard_borrowed_cold_udp_bare_ip_loopback_exchange (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (stamp : time.Instant) (id : U32) (tcpKey udpKey : Std.Array U8 32#usize)
+    (stamp : fictionet_core.Time) (id : U32) (tcpKey udpKey : Std.Array U8 32#usize)
     (portA portB : U16)
     (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16) (distinctPorts : portA ≠ portB)
     (data out : Slice U8) (nonempty : 0 < data.length)

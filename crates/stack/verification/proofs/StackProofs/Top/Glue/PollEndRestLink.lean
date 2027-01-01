@@ -27,7 +27,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty : Bool}
+variable {p : PublicProfile} {now : fictionet_core.Time} {isIp udpEmpty : Bool}
 
 /-- What a preparation of the lower layers leaves of Link, by its last `prepare` of it, which answered `answer` in the
 state `after`: that state, or IP's frame took its header since. `idle` says that no layer had a frame. -/

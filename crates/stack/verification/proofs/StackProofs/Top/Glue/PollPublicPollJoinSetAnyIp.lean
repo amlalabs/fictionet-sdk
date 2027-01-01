@@ -83,7 +83,7 @@ theorem PublicLowerReached.any_ip_set {before : p.Iface} {m : PublicModel p} (at
   · change out.link.now ≤ _; rw [link, clock]; exact at_.ready.linkClock
   · change out.ip.host.now ≤ _; rw [now, clock]; exact at_.ready.ipClock
   · change out.link.medium = _; rw [link]; exact at_.medium
-  · change out.last_now ≤ _; rw [clock]; exact at_.maxTime
+  · change out.last_now.val ≤ _; rw [clock]; exact at_.maxTime
   · change _ = ok out.last_now; rw [clock]; exact at_.timeRead
   · have installed := at_.installed
     unfold InstalledRoutesFrom at installed ⊢

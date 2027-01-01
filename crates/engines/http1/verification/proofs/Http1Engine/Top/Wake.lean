@@ -32,9 +32,9 @@ the clock. In particular, the RFC reading sees no idle timeout. -/
 theorem http1_wake (reached : RetryReached aR aM cB hH kK cC s) :
     ∃ wake, rules.Http1.wake aR aM cB hH kK cC s = ok wake ∧
       (∀ due, Deadline aR aM cB hH kK cC s due →
-        ∃ atTime, wake = some atTime ∧ atTime ≤ due) ∧
-      ∀ now, (∀ atTime, wake = some atTime → now < atTime) →
-        let timed := if now > s.now then { s with now := now } else s
+        ∃ atTime, wake = some atTime ∧ atTime.micros ≤ due) ∧
+      ∀ now, (∀ atTime, wake = some atTime → now.micros < atTime.micros) →
+        let timed := if now.micros > s.now then { s with now := now.micros } else s
         Http1.step aR aM cB hH kK cC s now = ok (false, timed) ∧
           ¬ Http1EngineLengthBody.Tmo aR aM cB hH kK cC timed := by
   obtain ⟨wake, ran⟩ := wake_returns aR aM cB hH kK cC s (wake_budget aR aM cB hH kK cC reached)

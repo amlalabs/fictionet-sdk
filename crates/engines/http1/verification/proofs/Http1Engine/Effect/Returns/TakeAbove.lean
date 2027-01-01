@@ -71,7 +71,7 @@ theorem take_above_returns (ops : Supplied aR aM cB hH kK cC)
   case some => exact ⟨_, rfl⟩
   have covered := Http1Timeout.history_of_run aR aM cB hH kK cC run
   have time := http1_time_eq aR aM cB hH kK cC s t
-  generalize (if t > s.now then { s with now := t } else s) = timed at time
+  generalize (if t.micros > s.now then { s with now := t.micros } else s) = timed at time
   have held := time_retryQueues aR aM cB hH kK cC covered.safe.1 time
   have safe := WriterSafe.time aR aM cB hH kK cC time covered.safe.2
   have command : Returns (rules.Http1.command aR aM cB hH kK cC timed cmd) := by

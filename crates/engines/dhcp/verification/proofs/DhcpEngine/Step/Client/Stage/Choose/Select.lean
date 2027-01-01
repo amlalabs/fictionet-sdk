@@ -314,6 +314,7 @@ theorem choose_select_step (hlaw : CloneLaw asRef cl) (vals : Slice U8) (entropy
                 | false => simp)
             | collected => exact fun h => by rw [f_phase] at h; cases h
             | ctxSome => exact fun _ => by rw [hctx]; rfl
+            | waits => exact ⟨by simp [f_phase], by simp [f_phase]⟩
             | _ => exact absurd hf (by decide))
   · intro i hi hge
     have hile : i ≤ T.length := by

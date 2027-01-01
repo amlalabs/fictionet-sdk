@@ -34,7 +34,7 @@ def lowerEmitSent (s : stackOn! lm im) (plan : tx.IpOnlyPlan) (out : Slice U8) :
   else ok []
 
 /-- The messages IP owed that one native lower step sends, with their clock. -/
-def lowerStepSent (driver : device.Device D) (now : time.Instant) (s : stackOn! lm im) (dev : D) :
+def lowerStepSent (driver : device.Device D) (now : fictionet_core.Time) (s : stackOn! lm im) (dev : D) :
     Result (List (Nat × StackBoundary.Frame)) := do
   let (plan, ready) ← tx.Stack.prepare_lower lm.mem im.mem s
   match plan with

@@ -24,7 +24,7 @@ variable {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih :
 /-- Link and IP at the clock of the stack are staged at Link's own clock. -/
 theorem ColdWildcardLowerAt.staged
     (live : ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor stack target ll lh il ih)
-    (ready : LowerStackReady stack) (maxTime : stack.last_now ≤ facade.MAX_INSTANT_MS) :
+    (ready : LowerStackReady stack) (maxTime : stack.last_now.val ≤ U64.max / 1000) :
     ∃ target, ColdWildcardStagedLower pack laws ipCfg e4 g4 g6 six ctor stack target ll lh il ih := by
   rcases live with staged | aligned
   · exact ⟨target, staged⟩

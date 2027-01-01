@@ -286,10 +286,8 @@ theorem placesOwedUpInv_wrap {mode : NoSourceMode} {R : Type} {p : Nat} {set : P
 /-! ## 2. Basic field and step preservation of `NoDueForgetNoSource` and `NoSourceNotInCache` -/
 
 theorem instant_ms_add_5000_lt_u64_max (t : Instant) :
-    t.micros.val.toNat / 1000 + 5000 < U64.max := by
-  have hb := t.micros.hBounds; simp only [IScalarTy.numBits] at hb
-  have hu : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
-  omega
+    t.micros.val / 1000 + 5000 < U64.max := by
+  scalar_tac
 
 theorem view_ms_add_5000_lt_u64_max {R : Type} (v : View R) : v.ms + 5000 < U64.max := by
   unfold View.ms msOf; have := instant_ms_add_5000_lt_u64_max v.now; omega

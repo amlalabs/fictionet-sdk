@@ -126,7 +126,7 @@ theorem BareIpLoopbackStackQuiet.inside {s : stackOn! lm im} (quiet : BareIpLoop
 
 /-- Quiet `lower_drain` on a quiet bare-IP loopback interface. -/
 theorem bare_ip_loopback_lower_drain_idle
-    (ifc : ifaceOn! lm im) (eff : time.Instant) (dev : BareIpLoopbackState)
+    (ifc : ifaceOn! lm im) (eff : fictionet_core.Time) (dev : BareIpLoopbackState)
     (changed : Bool) (hQuiet : BareIpLoopbackStackQuiet ifc.stack) :
     iface.egress.InterfaceOf.lower_drain lm.mem im.mem bareIpLoopbackDevice ifc eff dev changed =
       ok (true, ifc, dev, changed) := by

@@ -127,7 +127,7 @@ theorem BareOwes.settles {isIp : Bool} (owes : BareOwes rest s.ifaceState.stack)
     fun f here => have fits := owes.fits f here; ⟨fits.four, fits.icmp, fits.hop⟩
 
 /-- **A step of a transport** leaves the messages owed as they are, once nothing owed is for the host itself. -/
-theorem BareOwes.turned {after : p.State} {next : PublicModel p} {turn : layer.Turn} {isIp : Bool} {now : time.Instant}
+theorem BareOwes.turned {after : p.State} {next : PublicModel p} {turn : layer.Turn} {isIp : Bool} {now : fictionet_core.Time}
     {device : List (PublicDeviceCall p.D)} {unit : Option PublicTransportUnit} (owes : BareOwes rest s.ifaceState.stack)
     (inside : InsideSettled s.ifaceState.stack) (native : PublicTurnNative p turn isIp now device s after m next unit)
     (there : PublicPollAt p after next) (link : after.ifaceState.stack.link = s.ifaceState.stack.link)

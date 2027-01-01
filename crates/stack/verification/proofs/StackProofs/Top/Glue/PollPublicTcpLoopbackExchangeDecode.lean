@@ -328,7 +328,7 @@ theorem loopback_congestion_opened_ok (mss iss : U64) (rep : congestion.Repair)
 
 theorem loopback_fixture_tcp_extra_with_keep_alive
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey) :
     f.tcp1.owed = loopbackTcpOwed ∧
     f.closedRow.incarnation.send_cold.urgent_active = false ∧

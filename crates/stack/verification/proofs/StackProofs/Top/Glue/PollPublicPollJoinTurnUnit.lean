@@ -77,7 +77,7 @@ def PublicUdpPermitted (p : PublicProfile) (before : p.State) (m next : PublicMo
 
 /-- The same step in the native code: the unit is the one of its listed calls, request and octets, one that left in a frame has
 its device call, and one that stayed inside the host is in IP's history. A datagram from 0.0.0.0 went under its permission. -/
-structure PublicTurnNative (p : PublicProfile) (turn : layer.Turn) (isIp : Bool) (now : time.Instant)
+structure PublicTurnNative (p : PublicProfile) (turn : layer.Turn) (isIp : Bool) (now : fictionet_core.Time)
     (device : List (PublicDeviceCall p.D))
     (before after : p.State) (m next : PublicModel p) (unit : Option PublicTransportUnit) : Prop where
   listed : ∀ calls, turnStepCalls p turn isIp now before = ok calls → unit.toList = ipCallsUnits calls ∧

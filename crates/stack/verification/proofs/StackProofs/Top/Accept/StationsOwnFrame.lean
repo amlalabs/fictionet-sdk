@@ -92,7 +92,7 @@ private theorem sent_emit {room written : Slice U8} {now : U64} {ip after : Stac
 
 /-- **What a lower step writes on Ethernet** is a frame of Link's own, of ARP or of Neighbor Discovery, or carries the message that
 IP owed first to the station of its hop. `owes`: `P` holds of the message that IP writes next. -/
-theorem LowerProduced.sent {D : Type} {s' : stackOn! lm im} {now at_ : time.Instant} {calls : List (IpCallAt im)}
+theorem LowerProduced.sent {D : Type} {s' : stackOn! lm im} {now at_ : fictionet_core.Time} {calls : List (IpCallAt im)}
     {went : iface.Went} {write : DeviceTransmitFrame D} (made : LowerProduced s s' now calls went [.wrote at_ write])
     (writes : ipCallsWriting calls ≠ []) (called : LinkCalled .DEFAULT False s.link) (ethernet : s.link.medium = .Ethernet)
     (broadcasts : BroadcastsOf s.link (liveAddrs4 s.ip)) {claimed : List (Nat × List U8)}
@@ -162,7 +162,7 @@ theorem LowerProduced.sent {D : Type} {s' : stackOn! lm im} {now at_ : time.Inst
 /-- **An IPv4 frame of a lower step goes to the right station.** `owes`: the message that IP writes next has the hop the routes gave
 (`HopRight`), or that of the fragment before it (`Front`), which one of the frames `sent` carried (`left`). `single`: no router is a
 group; `set_routes` refuses such a route. -/
-theorem LowerProduced.station {D : Type} {s' : stackOn! lm im} {now at_ : time.Instant} {calls : List (IpCallAt im)}
+theorem LowerProduced.station {D : Type} {s' : stackOn! lm im} {now at_ : fictionet_core.Time} {calls : List (IpCallAt im)}
     {went : iface.Went} {write : DeviceTransmitFrame D} (made : LowerProduced s s' now calls went [.wrote at_ write])
     (writes : ipCallsWriting calls ≠ [])
     (called : LinkCalled .DEFAULT False s.link) (ethernet : s.link.medium = .Ethernet) {g : Program} {step : Step}

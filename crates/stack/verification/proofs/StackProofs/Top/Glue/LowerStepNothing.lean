@@ -13,7 +13,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {im : IpMemory} {D : Type} {driver : device.Device D} {s next : stackOn! lm im} {now : time.Instant} {dev dev' : D}
+variable {im : IpMemory} {D : Type} {driver : device.Device D} {s next : stackOn! lm im} {now : fictionet_core.Time} {dev dev' : D}
 
 /-- A step that sent nothing only prepared: it had nothing to send, or the device took no frame. -/
 theorem lower_step_unsent_prepared {went : iface.Went}

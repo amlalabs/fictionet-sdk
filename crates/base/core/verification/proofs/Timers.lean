@@ -178,7 +178,7 @@ noncomputable def implementation (N C : Usize) : RowImplementation where
   Index := Usize
   index := fun r => r.val
   Time := fictionet_core.Time
-  ticks := fun (t : fictionet_core.Time) => t.val
+  ticks := fun (t : fictionet_core.Time) => t.micros.val
   new := toOption (timers.TimerTable.new N C)
   default := toOption (timers.TimerTable.Insts.CoreDefaultDefault.default N C)
   arm := fun s k d =>
@@ -205,16 +205,14 @@ theorem timers_refines (N C : Usize) :
       exact ⟨UScalar.ofNatCore m h, UScalar.ofNatCore_val_eq h⟩
     · rintro ⟨k, rfl⟩
       exact UScalar.hBounds (ty := .Usize) k
-  ticks_injective := fun a b h => (UScalar.eq_equiv a b).mpr h
+  ticks_injective := fun ⟨a⟩ ⟨b⟩ h => congrArg _ ((UScalar.eq_equiv a b).mpr h)
   ticks_range := fun m => by
     constructor
     · intro h
       have hb : m < 2 ^ UScalarTy.U64.numBits := by simpa [tickLimit] using h
-      exact ⟨UScalar.ofNatCore m hb, UScalar.ofNatCore_val_eq hb⟩
+      exact ⟨⟨UScalar.ofNatCore m hb⟩, UScalar.ofNatCore_val_eq hb⟩
     · rintro ⟨t, rfl⟩
-      have ht : (implementation N C).ticks t = UScalar.val (ty := .U64) t := rfl
-      rw [ht]
-      simpa [tickLimit] using UScalar.hBounds (ty := .U64) t
+      simpa [tickLimit, implementation] using t.micros.hBounds
   new_refines := by
     obtain ⟨s, hs, hl0, hP⟩ := new_spec N C
     obtain ⟨hi, hv⟩ := inv_of_empty hl0 hP
@@ -230,7 +228,7 @@ theorem timers_refines (N C : Usize) :
   arm_refines := fun s k d ⟨hg, t, hm⟩ => by
     show ∃ s' o, (toOption (timers.TimerTable.arm s k d)).map
         (fun p => (p.2, toRowArmOutcome p.1)) = some (s', o) ∧ Inv s' ∧
-      (view s', o) = rowArm N.val (view s) k.val d.val
+      (view s', o) = rowArm N.val (view s) k.val d.micros.val
     rw [view_eq_of_matches hm]
     have h := arm_spec s hg k d
     by_cases hr : k.val < N.val
@@ -238,11 +236,11 @@ theorem timers_refines (N C : Usize) :
       by_cases hroom : slotOf s k.val < s.len.val ∨ s.len.val < C.val
       · rw [ite_eq_left_of_eq_true _ _ (eq_true hroom)] at h
         obtain ⟨s', harm, hg', hD', hl', hpres⟩ := h
-        have harmed : (TimerTable.arm compare t k.val d.val).2 = .armed := by
-          cases ho : (TimerTable.arm compare t k.val d.val).2 with
+        have harmed : (TimerTable.arm compare t k.val d.micros.val).2 = .armed := by
+          cases ho : (TimerTable.arm compare t k.val d.micros.val).2 with
           | armed => rfl
           | full =>
-            obtain ⟨hnone, hcap⟩ := (TimerTable.arm_full_iff k.val d.val).mp ho
+            obtain ⟨hnone, hcap⟩ := (TimerTable.arm_full_iff k.val d.micros.val).mp ho
             rw [hm.2.2.2] at hnone
             unfold specDeadline at hnone
             have hout : ¬ slotOf s k.val < s.len.val := fun h => by simp [hr, h] at hnone
@@ -253,12 +251,12 @@ theorem timers_refines (N C : Usize) :
         rw [view_eq_of_matches hm']
         simp only [rowArm, hr, ↓reduceIte, harmed]
       · rw [ite_eq_right_of_eq_false _ _ (eq_false hroom)] at h
-        have hfull : (TimerTable.arm compare t k.val d.val).2 = .full := by
-          refine (TimerTable.arm_full_iff k.val d.val).mpr ⟨?_, ?_⟩
+        have hfull : (TimerTable.arm compare t k.val d.micros.val).2 = .full := by
+          refine (TimerTable.arm_full_iff k.val d.micros.val).mpr ⟨?_, ?_⟩
           · rw [hm.2.2.2]; unfold specDeadline; simp only [hr, true_and]
             exact ite_eq_right_of_eq_false _ _ (eq_false (fun h' => hroom (.inl h')))
           · rw [hm.2.1, hm.2.2.1]; omega
-        have heq : TimerTable.arm compare t k.val d.val = (t, .full) :=
+        have heq : TimerTable.arm compare t k.val d.micros.val = (t, .full) :=
           Prod.ext (TimerTable.arm_full_unchanged hfull) hfull
         refine ⟨s, .full k.val, by simp [h, toRowArmOutcome], ⟨hg, t, hm⟩, ?_⟩
         rw [view_eq_of_matches hm]
@@ -284,13 +282,13 @@ theorem timers_refines (N C : Usize) :
   deadline_refines := fun s k ⟨_, t, hm⟩ => by
     obtain ⟨r, hr, hrv⟩ := deadline_spec s k
     refine ⟨r, by simp [implementation, hr], ?_⟩
-    show r.map (fun t : Time => t.val) = TimerTable.deadline (view s) k.val
+    show r.map (fun t : Time => t.micros.val) = TimerTable.deadline (view s) k.val
     rw [view_eq_of_matches hm, hm.2.2.2, hrv]
     rfl
   nextDeadline_refines := fun s ⟨hg, t, hm⟩ => by
     obtain ⟨r, hr, hrv⟩ := next_deadline_spec s hg
     refine ⟨r, by simp [implementation, hr], ?_⟩
-    show r.map (fun t : Time => t.val) = TimerTable.nextDeadline (view s)
+    show r.map (fun t : Time => t.micros.val) = TimerTable.nextDeadline (view s)
     rw [view_eq_of_matches hm, hrv]
     unfold TimerTable.nextDeadline
     by_cases h0 : s.len.val = 0
@@ -300,23 +298,23 @@ theorem timers_refines (N C : Usize) :
       simp [h0]
   popDue_refines := fun s now ⟨hg, t, hm⟩ => by
     show ∃ s' r, (toOption (timers.TimerTable.pop_due s now)).map (fun p => (p.2, p.1)) =
-        some (s', r) ∧ Inv s' ∧ view s' = (TimerTable.popDue (view s) now.val).1 ∧
-      r.map (fun e => Timer.mk e.1.val e.2.val) = (TimerTable.popDue (view s) now.val).2
+        some (s', r) ∧ Inv s' ∧ view s' = (TimerTable.popDue (view s) now.micros.val).1 ∧
+      r.map (fun e => Timer.mk e.1.val e.2.micros.val) = (TimerTable.popDue (view s) now.micros.val).2
     rw [view_eq_of_matches hm]
     obtain ⟨hz, hlate, hdue⟩ := pop_due_spec s hg now
     by_cases h0 : s.len.val = 0
     · have hnil : t.timers = [] := List.eq_nil_of_length_eq_zero (hm.2.2.1.trans h0)
-      have hpop : TimerTable.popDue t now.val = (t, none) := by
+      have hpop : TimerTable.popDue t now.micros.val = (t, none) := by
         unfold TimerTable.popDue; rw [hnil]
       refine ⟨s, none, by simp [hz h0], ⟨hg, t, hm⟩, ?_, ?_⟩
       · rw [view_eq_of_matches hm, hpop]
       · rw [hpop]; rfl
     · have hpos := Nat.pos_of_ne_zero h0
       have hroot := timers_eq_root_cons hg hm hpos
-      by_cases hle : deadlineOf s (rowAt s 0) ≤ now.val
+      by_cases hle : deadlineOf s (rowAt s 0) ≤ now.micros.val
       · obtain ⟨s', r, tm, hp, hrv, htv, hg', hd', hl', hpres⟩ := hdue hpos hle
         have hkey : rowAt s 0 < N.val := (hg.1.2.1 0 hpos).1
-        have hpop : TimerTable.popDue t now.val =
+        have hpop : TimerTable.popDue t now.micros.val =
             ({ t with timers := t.timers.tail }, some ⟨rowAt s 0, deadlineOf s (rowAt s 0)⟩) := by
           unfold TimerTable.popDue; rw [hroot]; simp [hle]
         have hcancel := TimerTable.cancel_eq_of_cons hm.1 hroot
@@ -327,7 +325,7 @@ theorem timers_refines (N C : Usize) :
         refine ⟨s', some (r, tm), by simp [hp], ⟨hg', _, hm'⟩, ?_, ?_⟩
         · rw [view_eq_of_matches hm', hpop]
         · rw [hpop]; simp [hrv, htv]
-      · have hpop : TimerTable.popDue t now.val = (t, none) := by
+      · have hpop : TimerTable.popDue t now.micros.val = (t, none) := by
           unfold TimerTable.popDue; rw [hroot]; simp [hle]
         refine ⟨s, none, by simp [hlate hpos (by omega)], ⟨hg, t, hm⟩, ?_, ?_⟩
         · rw [view_eq_of_matches hm, hpop]

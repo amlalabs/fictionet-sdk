@@ -4,8 +4,6 @@ import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollNetTraceAddressesGiven
 import StackProofs.Top.Glue.PollNetTraceStart
-import StackProofs.Top.Glue.PollNetTraceStepPollAt
-import StackProofs.Top.Glue.PollNetTraceStepPollDelay
 import StackProofs.Top.Glue.PollPublicPollJoinCalls
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 import StackProofs.Top.Glue.PollPublicPollJoinLaws
@@ -88,8 +86,8 @@ theorem PublicCall.owes_no_report (call : PublicCall p before after) (reached : 
   case pollIngressSingle ran =>
     obtain ⟨_, _, _, _, _, at_, _⟩ := PublicCall.pollIngressSingle_made (public_poll_step_laws p) reached ran
     exact rests (pulled_ at_)
-  case pollAt ran => exact still (congrArg (·.stack.link) (PollAtRead.of_run ran).2)
-  case pollDelay ran => exact still (congrArg (·.stack.link) (PollDelayRead.of_run ran).2)
+  case pollAt ran => exact still (rfl)
+  case pollDelay ran => exact still (rfl)
   case setRoutes ran => exact still (congrArg (·.link) (set_routes_frame ran).1)
   case setIpAddrs ran =>
     obtain ⟨_, gives, ⟨-, rfl, -⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran

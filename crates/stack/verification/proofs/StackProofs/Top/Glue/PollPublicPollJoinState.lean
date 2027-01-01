@@ -1,4 +1,3 @@
-import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Top.Glue.DeviceFramesKept
 import StackProofs.Top.Glue.InsideSettled
 import StackProofs.Top.Glue.PollNativeIpEgressFixedClock
@@ -32,10 +31,10 @@ abbrev PublicPollAt (p : PublicProfile) (state : p.State) (m : PublicModel p) : 
 /-- The clock of a public state is far from the end of the times. -/
 theorem PublicPollAt.clock_early {p : PublicProfile} {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m) :
     state.ifaceState.stack.last_now.val < U64.max / 2 := by
-  have most : state.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := at_.lower.maxTime
-  rw [StackTime.max_instant_ms_eq] at most
+  have most : state.ifaceState.stack.last_now.val ≤ U64.max / 1000 := at_.lower.maxTime
+  rw [U64.max_eq] at most
   have : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
-  change _ ≤ 9223372036854775 at most
+  change _ ≤ 18446744073709551 at most
   omega
 
 /-- What a transport turn needs besides: the IPv6 route cache is of this clock, a report of IP finds its place, Link is at its
@@ -69,7 +68,7 @@ def PublicNoDevice {p : PublicProfile} (before after : p.State) (events : List (
   events = [] ∧ after.dev = before.dev
 
 /-- Writes only, each with what the device answered. -/
-def PublicDeviceSent (p : PublicProfile) (now : time.Instant) (before after : p.State)
+def PublicDeviceSent (p : PublicProfile) (now : fictionet_core.Time) (before after : p.State)
     (events : List (PublicDeviceEvent p.D)) : Prop :=
   ∃ writes : List (DeviceTransmitFrame p.D),
     TxGrantTrace p.driver now before.dev (writes.map DeviceTransmitFrame.operation) after.dev ∧
@@ -87,7 +86,7 @@ theorem nothing : NoFrameCame (p := p) (· = []) := by rintro _ rfl _ no; cases 
 
 theorem noDevice : NoFrameCame (PublicNoDevice before after) := fun none_ => nothing none_.1
 
-theorem sent {now : time.Instant} : NoFrameCame (PublicDeviceSent p now before after) := by
+theorem sent {now : fictionet_core.Time} : NoFrameCame (PublicDeviceSent p now before after) := by
   rintro _ ⟨_, -, rfl⟩ _ came
   obtain ⟨_, -, no⟩ := List.mem_map.mp came
   cases no
@@ -108,7 +107,7 @@ theorem unread {d : List (PublicDeviceEvent p.D) → Prop} {seen : List (PublicO
 end NoFrameCame
 
 /-- Frames taken and released, up to the first time the device had none. -/
-def PublicDeviceTook (p : PublicProfile) (now : time.Instant) (before after : p.State)
+def PublicDeviceTook (p : PublicProfile) (now : fictionet_core.Time) (before after : p.State)
     (events : List (PublicDeviceEvent p.D)) : Prop :=
   ∃ frames, RxDeviceTrace p.driver now before.dev frames after.dev ∧ events = frames.map .received
 

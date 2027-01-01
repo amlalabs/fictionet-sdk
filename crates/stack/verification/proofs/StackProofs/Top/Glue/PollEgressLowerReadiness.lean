@@ -30,7 +30,7 @@ unconditionally. -/
 theorem tcp_turn_run_keeps_ready {isIp udpMay : Bool}
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : time.Instant} {s s' : ifaceOn! lm im} {dev dev' : D}
+    {ts : fictionet_core.Time} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {sent finalSent : Bool} {went : iface.Went}
     (run : TcpTurnRun isIp driver tcp udp ts udpMay s dev set sent s' dev' set' finalSent went)
@@ -49,7 +49,7 @@ and `stack.last_now` unconditionally. -/
 theorem tcp_turn_keeps_ready {isIp : Bool}
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : time.Instant} {s s' : ifaceOn! lm im} {dev dev' : D}
+    {ts : fictionet_core.Time} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {udpMay changed marked : Bool} {went : iface.Went}
     (hTurn : iface.egress.InterfaceOf.tcp_turn isIp lm.mem im.mem driver tcp udp s ts dev set udpMay changed =
@@ -64,7 +64,7 @@ unconditionally. -/
 theorem udp_turn_run_keeps_ready {isIp tcpDue : Bool}
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : time.Instant} {s s' : ifaceOn! lm im} {dev dev' : D}
+    {ts : fictionet_core.Time} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {sent finalSent : Bool} {went : iface.Went}
     (run : UdpTurnRun isIp driver tcp udp ts tcpDue s dev set sent s' dev' set' finalSent went)
@@ -83,7 +83,7 @@ and `stack.last_now` unconditionally. -/
 theorem udp_turn_keeps_ready {isIp : Bool}
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : time.Instant} {s s' : ifaceOn! lm im} {dev dev' : D}
+    {ts : fictionet_core.Time} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {tcpDue changed marked : Bool} {went : iface.Went}
     (hTurn : iface.egress.InterfaceOf.udp_turn isIp lm.mem im.mem driver tcp udp s ts dev set tcpDue changed =
@@ -100,7 +100,7 @@ theorem udp_turn_keeps_ready {isIp : Bool}
 theorem turn_keeps_ready {isIp : Bool}
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {ts : time.Instant} {s s' : ifaceOn! lm im} {dev dev' : D}
+    {ts : fictionet_core.Time} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {tcpDue udpMay changed marked : Bool} {went : iface.Went}
     (hTurn : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s ts dev set (tcpDue, udpMay) changed =
@@ -169,7 +169,7 @@ theorem turn_keeps_ready {isIp : Bool}
 step and `LowerDrain`) preserves `LowerStackReady`, `now`, and `stack.last_now`
 unconditionally. -/
 theorem egress_round_keeps_ready {isIp udpEmpty tcpIdle : Bool}
-    {driver : device.Device D} {now : time.Instant}
+    {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s : State} {changed : Bool} {adv : EgressAdvance State}
     (hRound : egressRound isIp udpEmpty tcpIdle driver now tcp udp s changed = ok adv)
@@ -233,7 +233,7 @@ theorem egress_round_keeps_ready {isIp udpEmpty tcpIdle : Bool}
 /-- Every `UntilRun` preserves `LowerStackReady`, `now`, and `stack.last_now`
 unconditionally. -/
 theorem until_run_keeps_ready {isIp udpEmpty tcpIdle : Bool}
-    {driver : device.Device D} {now : time.Instant}
+    {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start out : State} {before changed : Bool} {ended : EgressEnd}
     (run : UntilRun (egressRound isIp udpEmpty tcpIdle driver now tcp udp) start before out changed ended)
@@ -250,9 +250,8 @@ theorem until_run_keeps_ready {isIp udpEmpty tcpIdle : Bool}
 
 /-- IP's clock is not after the call time of a ready stack at a public instant. -/
 theorem LowerStackReady.ip_call_clock {s : stackOn! lm im} (ready : LowerStackReady s)
-    (atMost : s.last_now ≤ facade.MAX_INSTANT_MS) : s.ip.host.now.val ≤ Machines.callTime s.last_now := by
-  have most : s.last_now.val ≤ facade.MAX_INSTANT_MS.val := atMost
-  have maxEq : facade.MAX_INSTANT_MS.val = 9223372036854775 := by unfold facade.MAX_INSTANT_MS; decide
+    (atMost : s.last_now.val ≤ U64.max / 1000) : s.ip.host.now.val ≤ Machines.callTime s.last_now := by
+  have most : s.last_now.val ≤ U64.max / 1000 := atMost
   have wide : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
   have own : s.ip.host.now.val ≤ s.last_now.val := ready.ipClock
   unfold Machines.callTime
@@ -260,7 +259,7 @@ theorem LowerStackReady.ip_call_clock {s : stackOn! lm im} (ready : LowerStackRe
 
 /-- A phase up to its last call keeps the lower stack ready, and both clocks. -/
 theorem until_blocked_run_keeps_ready {isIp udpEmpty tcpIdle : Bool}
-    {driver : device.Device D} {now : time.Instant}
+    {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start mid : State} {before marked : Bool} {ended : EgressEnd}
     (run : UntilBlockedRun driver now tcp udp isIp udpEmpty tcpIdle start before mid marked ended)
@@ -280,7 +279,7 @@ theorem until_blocked_run_keeps_ready {isIp udpEmpty tcpIdle : Bool}
 /-- Every `PhaseRun` preserves `LowerStackReady`, `now`, and
 `stack.last_now` unconditionally. -/
 theorem until_blocked_keeps_ready {isIp udpEmpty tcpIdle : Bool}
-    {driver : device.Device D} {now : time.Instant}
+    {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start out : State} {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle start before out changed resume)
@@ -300,7 +299,7 @@ theorem until_blocked_keeps_ready {isIp udpEmpty tcpIdle : Bool}
 /-- Every returned `EgressLoopRun` preserves `LowerStackReady`, `now`, and
 `stack.last_now` unconditionally. -/
 theorem egress_loop_keeps_ready {isIp udpEmpty : Bool}
-    {driver : device.Device D} {now : time.Instant}
+    {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed)

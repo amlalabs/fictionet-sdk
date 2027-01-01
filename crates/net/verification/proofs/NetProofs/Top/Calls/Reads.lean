@@ -24,7 +24,7 @@ theorem receive_limit {answer : Usize} (ran : fictionet_net.net.Net.receive_limi
   exact ⟨ran, rfl⟩
 
 /-- `Net::reassembly_timeout` is one `reassembly_timeout` of the stack, whose answer the user gets. -/
-theorem reassembly_timeout {answer : time.Duration} (ran : fictionet_net.net.Net.reassembly_timeout p.tcp p.udp p.link.mem p.ip.mem n = ok answer) :
+theorem reassembly_timeout {answer : core.time.Duration} (ran : fictionet_net.net.Net.reassembly_timeout p.tcp p.udp p.link.mem p.ip.mem n = ok answer) :
     ∃ below, Leaves (before := stateOf n dev) (one (.readReassemblyTimeout answer below)) (stateOf n dev) := by
   simp only [fictionet_net.net.Net.reassembly_timeout, fictionet_net.iface.InterfaceOf.reassembly_timeout] at ran
   exact ⟨ran, rfl⟩

@@ -32,12 +32,12 @@ def DeviceTransmitFrame.linkFrame : DeviceTransmitFrame D → Option LinkDeviceF
 
 /-- Ordered device writes and the exact frame projection of the same Link
 history suffix. The device trace retains denied loans and full writebacks. -/
-structure LinkDeviceTransmitTrace (driver : device.Device D) (now : time.Instant)
+structure LinkDeviceTransmitTrace (driver : device.Device D) (now : fictionet_core.Time)
     (before after : D) (history : List PollLinkEv) (frames : List (DeviceTransmitFrame D)) : Prop where
   device : TxGrantTrace driver now before (frames.map DeviceTransmitFrame.operation) after
   linkFrames : linkDeviceFrames history = frames.filterMap DeviceTransmitFrame.linkFrame
 
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 
 theorem LinkDeviceTransmitTrace.append
     {before middle after : D} {firstHistory nextHistory : List PollLinkEv}
@@ -64,8 +64,8 @@ theorem linkDeviceFrames_receive_then_transmit
 
 /-- Device calls of each reached public phase, indexed by its actual clock. -/
 inductive LinkDevicePhase (D : Type) where
-  | receive (clock : time.Instant) (frames : List (Slice U8))
-  | transmit (clock : time.Instant) (frames : List (DeviceTransmitFrame D))
+  | receive (clock : fictionet_core.Time) (frames : List (Slice U8))
+  | transmit (clock : fictionet_core.Time) (frames : List (DeviceTransmitFrame D))
 
 def LinkDevicePhase.linkFrames : LinkDevicePhase D → List LinkDeviceFrame
   | .receive _ frames => frames.map fun frame => .received frame.val
@@ -81,13 +81,13 @@ inductive LinkDeviceHistory (driver : device.Device D) :
       (quiet : linkDeviceFrames history = [])
       (rest : LinkDeviceHistory driver dev restHistory phases out) :
       LinkDeviceHistory driver dev (history ++ restHistory) phases out
-  | receive {clock : time.Instant} {dev middle out : D} {frames : List (Slice U8)}
+  | receive {clock : fictionet_core.Time} {dev middle out : D} {frames : List (Slice U8)}
       {history restHistory : List PollLinkEv} {phases : List (LinkDevicePhase D)}
       (native : RxDeviceTrace driver clock dev frames middle)
       (crossed : linkDeviceFrames history = frames.map (fun frame => .received frame.val))
       (rest : LinkDeviceHistory driver middle restHistory phases out) :
       LinkDeviceHistory driver dev (history ++ restHistory) (.receive clock frames :: phases) out
-  | transmit {clock : time.Instant} {dev middle out : D} {frames : List (DeviceTransmitFrame D)}
+  | transmit {clock : fictionet_core.Time} {dev middle out : D} {frames : List (DeviceTransmitFrame D)}
       {history restHistory : List PollLinkEv} {phases : List (LinkDevicePhase D)}
       (native : LinkDeviceTransmitTrace driver clock dev middle history frames)
       (rest : LinkDeviceHistory driver middle restHistory phases out) :

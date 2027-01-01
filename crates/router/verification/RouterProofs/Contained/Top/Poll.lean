@@ -479,7 +479,7 @@ theorem take_moves (hSlots : Keeps slotRoom slotsIn)
           portsLinkRel_port_mut_update (used' := used1) hc hrel0.links hat rfl hne
             (by rw [heq]; cases (portsIn s.table.ports)[port.val]? with | none => rfl | some pt => cases pt with | mk u => cases u <;> rfl)
             (fun j hj => portViewEq_arrive_ne v0 set bytes.val rem hj) hl0,
-          hrel0.lookups_nodup, hrel0.now_nonneg, hrel0.ports_v4_unicast,
+          hrel0.lookups_nodup, hrel0.ports_v4_unicast,
           pollPortLimits_of_limitEq hrel0.port_limits
             (portsLimitEq_of_write (o' := some used1) ho hne heq (fun u u' hu hu' => by
               obtain rfl := Option.some.inj hu; obtain rfl := Option.some.inj hu'; rfl)) le_rfl,
@@ -656,8 +656,8 @@ private theorem take_all_loop_moves (hSlots : Keeps slotRoom slotsIn)
         obtain ⟨⟨hm1, s1⟩, htake, h1⟩ := Library.bind_ok_inv hrun
         obtain ⟨taken1, htaken1, _⟩ := Loop.loopIndex_next taken most hlt
         simp only [Std.uncurry_apply_pair] at h1; rw [htaken1, bind_ok] at h1
-        have hms_s : s.table.now.micros.val.toNat / 1000 = v.ms := by
-          have hn := hrel.core.now_eq; have hnn := hrel.now_nonneg; unfold View.ms msOf; rw [hn]; omega
+        have hms_s : s.table.now.micros.val / 1000 = v.ms := by
+          have hn := hrel.core.now_eq; unfold View.ms msOf; rw [hn]
         have hc1 := take_upCleanPoll portRoom routeRoom slotRoom hPorts rule driver hms_s hclean htake
         refine pollRun_trans
           (take_moves portRoom routeRoom slotRoom hPorts rule driver hc hSlots hpass hcan hlent hwr hrel hclean htake)
@@ -665,7 +665,7 @@ private theorem take_all_loop_moves (hSlots : Keeps slotRoom slotsIn)
         have hwr1' : v1.written = none := hwr1.trans hwr
         have hlent1 : s1.is_lent = false := by have hw := hrel1.core.written_rel; rw [hwr1'] at hw; exact hw
         have hv1_ms : v1.ms = v.ms := by
-          have h1n := hrel1.core.now_eq; have h1nn := hrel1.now_nonneg
+          have h1n := hrel1.core.now_eq
           rw [← hms_s, ← hc1.1, h1n]; unfold View.ms msOf; omega
         exact ih (most.val - taken1.val) (by scalar_tac) s1 after v1 taken1 hm1 hasMore' rfl hlent1 hwr1' hrel1 (hv1_ms ▸ hc1.2) h1
     · rw [ite_eq_right hlt] at hrun; obtain ⟨rfl, _⟩ := Library.ok_pair_inj hrun; exact pollRun_refl hc hrel
@@ -830,14 +830,14 @@ theorem poll_loop1_moves (hSlots : Keeps slotRoom slotsIn)
     · rw [ite_eq_left hlt] at hrun
       obtain ⟨s1, hta, h1⟩ := Library.bind_ok_inv hrun
       obtain ⟨port1, hport1, _⟩ := Loop.loopIndex_next port ports hlt; rw [hport1, bind_ok] at h1
-      have hms_s : s.table.now.micros.val.toNat / 1000 = v.ms := by
-        have hn := hrel.core.now_eq; have hnn := hrel.now_nonneg; unfold View.ms msOf; rw [hn]; omega
+      have hms_s : s.table.now.micros.val / 1000 = v.ms := by
+        have hn := hrel.core.now_eq; unfold View.ms msOf; rw [hn]
       have hc1 := take_all_upCleanPoll portRoom routeRoom slotRoom hPorts rule driver hms_s hclean hta
       refine pollRun_trans (take_all_moves portRoom routeRoom slotRoom hPorts rule driver hc hSlots hpass (hcan port.val) hlent hwr hrel hclean hta)
         (fun v1 hwr1 hrel1 => ?_)
       have hwr1' : v1.written = none := hwr1.trans hwr
       have hv1_ms : v1.ms = v.ms := by
-        have h1n := hrel1.core.now_eq; have h1nn := hrel1.now_nonneg
+        have h1n := hrel1.core.now_eq
         rw [← hms_s, ← hc1.1, h1n]; unfold View.ms msOf; omega
       exact ih (ports.val - port1.val) (by scalar_tac) s1 after v1 port1 rfl
         (by have hw := hrel1.core.written_rel; rw [hwr1'] at hw; exact hw) hwr1' hrel1 (hv1_ms ▸ hc1.2) h1
@@ -860,14 +860,14 @@ theorem poll_loop2_moves
     · rw [ite_eq_left hlt] at hrun
       obtain ⟨s1, hsrv, h1⟩ := Library.bind_ok_inv hrun
       obtain ⟨port1, hport1, hport1v⟩ := Loop.loopIndex_next port ports hlt; rw [hport1, bind_ok] at h1
-      have hms_s : s.table.now.micros.val.toNat / 1000 = v.ms := by
-        have hn := hrel.core.now_eq; have hnn := hrel.now_nonneg; unfold View.ms msOf; rw [hn]; omega
+      have hms_s : s.table.now.micros.val / 1000 = v.ms := by
+        have hn := hrel.core.now_eq; unfold View.ms msOf; rw [hn]
       have hc1 := serve_upCleanPoll portRoom routeRoom slotRoom hPorts rule driver hms_s hclean hsrv
       obtain ⟨v1, sent1, hq1⟩ := serve_moves portRoom routeRoom slotRoom hPorts rule driver hc hwait hlent hwr hrel
         (fun u hu => hup_to_sg port.val v.ms u.link (hclean port.val u hu).2) hsrv
       have hwr1 : v1.written = none := (movesPerm_preserves_static hq1.moves).2.2.2.trans hwr
       have hv1_ms : v1.ms = v.ms := by
-        have h1n := hq1.rel.core.now_eq; have h1nn := hq1.rel.now_nonneg
+        have h1n := hq1.rel.core.now_eq
         rw [← hms_s, ← hc1.1, h1n]; unfold View.ms msOf; omega
       obtain ⟨v2, sent2, hq2⟩ := ih (ports.val - port1.val) (by scalar_tac) s1 after v1 port1 rfl
         (by have hw := hq1.rel.core.written_rel; rw [hwr1] at hw; exact hw) hwr1 hq1.rel (hv1_ms ▸ hc1.2) h1
@@ -915,13 +915,12 @@ theorem poll_moves (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom
     hLinkClock now (Link.portsLinkRel_of_frame hc hrel.links (fun q => Link.portViewEq_with_written q v none) p used set hu
       (by unfold View.At at hat ⊢; rw [view_at_ports] at hat; exact hat))
   have hnow_ge : v.now.micros.val ≤ (v0.at now).now.micros.val := view_at_now_ge_left v0 now
-  have hms_le : msOf v.now ≤ msOf (v0.at now).now := by have hnn := hrel.now_nonneg; unfold msOf; omega
+  have hms_le : msOf v.now ≤ msOf (v0.at now).now := by unfold msOf; omega
   have hrel2 : PollStateRel portsIn routesIn slotsIn LinkInv s2 { v0.at now with held := held2 } :=
     ⟨hcore2, Link.portsLinkRel_of_frame hc (Link.portsLinkRel_of_onlyMeta (fun _ _ h => h) hlinks_at hmeta2)
        (fun q => Link.portViewEq_with_held_sublist q (v0.at now) (by rw [view_at_held]; exact hsub2)),
      by have : (v0.at now).lookups = v.lookups := by unfold View.at; split <;> rfl
         rw [this]; exact hrel.lookups_nodup,
-     le_trans hrel.now_nonneg hnow_ge,
      pollPortsV4Unicast_of_ports_eq (view_at_ports v0 now).symm hrel.ports_v4_unicast,
      by rw [hlim2, view_at_told]; exact pollPortLimits_of_limitEq hrel.port_limits hlimEq2 hms_le, hready2, hbase2⟩
   have hv0_at : v0.at now = { v.at now with written := none } := by unfold View.at; split <;> rfl
@@ -934,12 +933,10 @@ theorem poll_moves (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom
     show msOf v3_0.now = msOf (v.at now).now; rw [(movesPerm_preserves_static hq3_0.moves).2.2.1]; show msOf (v0.at now).now = _; rw [hv0_at]
   have hc3_at : PortsLinkPred (fun l => PortLinkReady (v.at now).ms l ∧ Link.LinkUpCleanPoll (v.at now).ms l) (portsIn s3.table.ports) :=
     fun p u hu => ⟨hv3_ms_at ▸ hready3_0 p u hu, hv3_ms_at ▸ hup3_0 p u hu⟩
-  have hs3_ms : s3.table.now.micros.val.toNat / 1000 = (v.at now).ms := by
-    have h1 := hq3_0.rel.core.now_eq; have hnn := hq3_0.rel.now_nonneg; rw [← hv3_ms_at]; unfold View.ms msOf; rw [h1]; omega
+  have hs3_ms : s3.table.now.micros.val / 1000 = (v.at now).ms := by
+    have h1 := hq3_0.rel.core.now_eq; rw [← hv3_ms_at]; unfold View.ms msOf; rw [h1]
   have hms_lt : (v.at now).ms < U64.max - 1 := by
-    have hb := (v.at now).now.micros.hBounds; simp only [IScalarTy.numBits] at hb
-    have hu : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
-    unfold View.ms msOf; omega
+    unfold View.ms msOf; scalar_tac
   have hc4_at := poll_loop1_upCleanPoll portRoom routeRoom slotRoom hPorts rule driver (Slice.len sp) _ s3 s4 0#usize rfl hs3_ms hc3_at hl1
   have hc5_at := poll_loop2_upCleanPoll portRoom routeRoom slotRoom hPorts rule driver (Slice.len sp) hms_lt _ s4 after 0#usize rfl (by rw [hc4_at.1]; exact hs3_ms) hc4_at.2 hl2
   refine ⟨?_, portsLinkPred_mono (fun _ h => h.2) hc5_at.2⟩
@@ -953,10 +950,10 @@ theorem poll_moves (hRoutes : Keeps routeRoom routesIn) (hSlots : Keeps slotRoom
     pollRun_trans (pollRun_of_backed hmodes (poll_loop1_moves portRoom routeRoom slotRoom hPorts rule driver hmodes.backed_contract hSlots hpass_backed hmodes.backed_canArrive (Slice.len sp)
       ((Slice.len sp).val - (0#usize).val) s3 s4 v3 0#usize rfl (by have hw := hrel3.core.written_rel; rw [hwr3.trans hwr2'] at hw; exact hw) (hwr3.trans hwr2')
       (pollStateRel_map_links (fun p u set hu _ hl => hmodes.to_backed_zero p set v3 u.link (hzero3_0 p u hu) hl) hrel3)
-      ((by have h1 := hrel3.core.now_eq; have hnn := hrel3.now_nonneg; rw [← hs3_ms, h1]; unfold View.ms msOf; omega : v3.ms = (v.at now).ms) ▸ hc3_at) hl1)) fun v4 hwr4 hrel4 =>
+      ((by have h1 := hrel3.core.now_eq; rw [← hs3_ms, h1]; unfold View.ms msOf; omega : v3.ms = (v.at now).ms) ▸ hc3_at) hl1)) fun v4 hwr4 hrel4 =>
     pollRun_of_quiet fun c => poll_loop2_moves portRoom routeRoom slotRoom hPorts rule driver hc hwait hmodes.upClean_to_sendGuard (Slice.len sp)
       ((Slice.len sp).val - (0#usize).val) s4 after { v4 with coming := c } 0#usize rfl (by have hw := hrel4.core.written_rel; rw [hwr4.trans (hwr3.trans hwr2')] at hw; exact hw) (hwr4.trans (hwr3.trans hwr2')) (pollStateRel_with_coming hc c hrel4)
-      ((by have h1 := hrel4.core.now_eq; have hnn := hrel4.now_nonneg; rw [← hs3_ms, ← hc4_at.1, h1]; unfold View.ms msOf; omega : v4.ms = (v.at now).ms) ▸ hc4_at.2) hl2
+      ((by have h1 := hrel4.core.now_eq; rw [← hs3_ms, ← hc4_at.1, h1]; unfold View.ms msOf; omega : v4.ms = (v.at now).ms) ▸ hc4_at.2) hl2
 
 end Phases
 

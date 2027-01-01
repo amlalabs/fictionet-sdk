@@ -83,13 +83,13 @@ inductive NativeUdpRoomCall (driver : device.Device D) (tcp : sockets.TcpMemory 
   | endPermit (handle : sockets.UdpHandle) (answer : core.result.Result Unit sockets.InvalidHandle)
       (ran : sockets.SocketSet.end_ipv4_bootstrap tcp udp before.sockets handle = ok (answer, after.sockets))
       (rest : after = { before with sockets := after.sockets })
-  | poll (timestamp : time.Instant) (answer : iface.PollResult)
+  | poll (timestamp : fictionet_core.Time) (answer : iface.PollResult)
       (ran : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
         ok (answer, after.toTuple))
-  | pollEgress (timestamp : time.Instant) (answer : iface.PollResult)
+  | pollEgress (timestamp : fictionet_core.Time) (answer : iface.PollResult)
       (ran : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev
         before.sockets = ok (answer, after.toTuple))
-  | pollIngress (timestamp : time.Instant) (answer : iface.PollIngressSingleResult)
+  | pollIngress (timestamp : fictionet_core.Time) (answer : iface.PollIngressSingleResult)
       (ran : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev
         before.sockets = ok (answer, after.toTuple))
   | beside (same_ : after.sockets.udp = before.sockets.udp)

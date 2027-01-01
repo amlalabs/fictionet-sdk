@@ -33,7 +33,7 @@ private abbrev eMut := vecTcpMemory.coreconvertAsMutSelf_RunsSliceRunInst
 and its entry still free. -/
 structure BareIpLoopbackTcpThreeOpenedState
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey)
     (serverPort clientPort : U16) where
   ssListen : AppVecSockets
@@ -169,7 +169,7 @@ private theorem loopback_three_give_ack_delay_10
 preserving the third row and free socket entry. -/
 theorem bare_ip_loopback_tcp_open_three
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey)
     (serverPort clientPort : U16) (hS : serverPort ≠ 0#u16) (hC : clientPort ≠ 0#u16) :
     Nonempty (BareIpLoopbackTcpThreeOpenedState f serverPort clientPort) := by

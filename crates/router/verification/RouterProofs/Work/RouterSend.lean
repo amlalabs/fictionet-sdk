@@ -77,28 +77,28 @@ private theorem send_from_nosend_never_b_le {c0 c2 c4 c6 c8 c10 c12 c14 c16 c18 
     c0 + (c2 + (c4 + (c6 + (c8 + (c10 + (c12 + (c14 + (c16 + (c18 + c20))))))))) ≤
       2 + a0 + a2 + a4 + a8 + Kpiece + Kadv + Khdr + adef + Kwant + Kres + aask + Krf := by omega
 
-private theorem send_from_nosend_never_old_le {c0 c2 c4 c6 c8 c10 c12 c14 c16 c18 ct cm cs ce
+private theorem send_from_nosend_never_old_le {c0 c2 c4 c6 c8 c10 c12 c14 c16 c18 cm cs ce
     a0 a2 a4 a8 Kpiece Kadv Khdr adef Kwant Kres aask Krf : Nat}
     (h0 : c0 ≤ a0) (h2 : c2 ≤ a2) (h4 : c4 ≤ a4) (h6 : c6 = 1) (h8 : c8 ≤ a8) (h10 : c10 ≤ Kpiece)
     (h12 : c12 = 0) (h14 : c14 = 0) (h16 : c16 ≤ Kadv) (h18 : c18 ≤ Khdr)
-    (ht : ct + cm ≤ aask) (hs : cs = 0) (he : ce = 0) :
-    c0 + (c2 + (c4 + (c6 + (c8 + (c10 + (c12 + (c14 + (c16 + (c18 + (ct + (cm + (cs + ce)))))))))))) ≤
+    (ht : cm ≤ aask) (hs : cs = 0) (he : ce = 0) :
+    c0 + (c2 + (c4 + (c6 + (c8 + (c10 + (c12 + (c14 + (c16 + (c18 + (cm + (cs + ce))))))))))) ≤
       2 + a0 + a2 + a4 + a8 + Kpiece + Kadv + Khdr + adef + Kwant + Kres + aask + Krf := by omega
 
-private theorem send_from_nosend_never_f_le {c0 c2 c4 c6 c8 c10 c12 c14 c16 c18 ct cm cs c20 c21
+private theorem send_from_nosend_never_f_le {c0 c2 c4 c6 c8 c10 c12 c14 c16 c18 cm cs c20 c21
     a0 a2 a4 a8 Kpiece Kadv Khdr adef Kwant Kres aask Krf : Nat}
     (h0 : c0 ≤ a0) (h2 : c2 ≤ a2) (h4 : c4 ≤ a4) (h6 : c6 = 1) (h8 : c8 ≤ a8) (h10 : c10 ≤ Kpiece)
     (h12 : c12 = 0) (h14 : c14 = 0) (h16 : c16 ≤ Kadv) (h18 : c18 ≤ Khdr)
-    (ht : ct + cm ≤ aask) (hs : cs = 0) (h20 : c20 ≤ Krf) (h21 : c21 = 0) :
-    c0 + (c2 + (c4 + (c6 + (c8 + (c10 + (c12 + (c14 + (c16 + (c18 + (ct + (cm + (cs + (c20 + c21))))))))))))) ≤
+    (ht : cm ≤ aask) (hs : cs = 0) (h20 : c20 ≤ Krf) (h21 : c21 = 0) :
+    c0 + (c2 + (c4 + (c6 + (c8 + (c10 + (c12 + (c14 + (c16 + (c18 + (cm + (cs + (c20 + c21)))))))))))) ≤
       2 + a0 + a2 + a4 + a8 + Kpiece + Kadv + Khdr + adef + Kwant + Kres + aask + Krf := by omega
 
-private theorem send_from_nosend_never_t_le {c0 c2 c4 c6 c8 c10 c12 c14 c16 c18 ct cm cs c20 ca cb
+private theorem send_from_nosend_never_t_le {c0 c2 c4 c6 c8 c10 c12 c14 c16 c18 cm cs c20 ca cb
     a0 a2 a4 a8 Kpiece Kadv Khdr adef Kwant Kres aask Krf : Nat}
     (h0 : c0 ≤ a0) (h2 : c2 ≤ a2) (h4 : c4 ≤ a4) (h6 : c6 = 1) (h8 : c8 ≤ a8) (h10 : c10 ≤ Kpiece)
     (h12 : c12 = 0) (h14 : c14 = 0) (h16 : c16 ≤ Kadv) (h18 : c18 ≤ Khdr)
-    (ht : ct + cm ≤ aask) (hs : cs = 0) (h20 : c20 ≤ Krf) (ha : ca = 0) (hb : cb = 0) :
-    c0 + (c2 + (c4 + (c6 + (c8 + (c10 + (c12 + (c14 + (c16 + (c18 + (ct + (cm + (cs + (c20 + (ca + cb)))))))))))))) ≤
+    (ht : cm ≤ aask) (hs : cs = 0) (h20 : c20 ≤ Krf) (ha : ca = 0) (hb : cb = 0) :
+    c0 + (c2 + (c4 + (c6 + (c8 + (c10 + (c12 + (c14 + (c16 + (c18 + (cm + (cs + (c20 + (ca + cb))))))))))))) ≤
       2 + a0 + a2 + a4 + a8 + Kpiece + Kadv + Khdr + adef + Kwant + Kres + aask + Krf := by omega
 
 private theorem add_le_right5 {a b c d e a' b' c' d' e' : Nat}
@@ -160,7 +160,7 @@ theorem router.Router.send_from_loop.work_amortized {Ports Routes Slots D : Type
     (dev : fictionet_stack.device.Device D)
     (slotSent : queue.Queue Slots → Nat)
     (t : table.Table Ports Routes) (q : queue.Queue Slots)
-    («at» : Usize) (b allowFresh : Bool) (now : fictionet_stack.time.Instant) (ms : U64)
+    («at» : Usize) (b allowFresh : Bool) (now : fictionet_core.Time) (ms : U64)
     (port : Usize) (nextHop : fictionet_core.addresses.Address) (sent : Usize)
     {L Dmin Kpiece Kadv Khdr Kwrap KwriteBase KwriteByte Kpad Kwant Kres Krf : Nat}
     (hDpos : 0 < Dmin)
@@ -463,15 +463,12 @@ theorem router.Router.send_from_loop.work_amortized {Ports Routes Slots D : Type
           refine ⟨Nat.le_refl _, send_from_nosend_le
             (Nat.le_trans (send_from_nosend_never_b_le hc0 hc2 hc4 hc6 hc8 hc10 hc12 hc14 hc16 hc18 hc19) (Nat.le_add_right _ _))⟩
         · simp only [ite_eq_right hb] at h19
-          obtain ⟨i3, ct, c19a, ht, h19a, rfl⟩ := Counted.run_bind_inv_explicit h19
-          have hct := (fictionet_stack.Counted.time.Instant.total_micros.bounded s.time).run_le ht
-          obtain ⟨i4, cm, c19b, hm, h19b, rfl⟩ := Counted.run_bind_inv_explicit h19a
-          have hcm := (fictionet_core.Counted.clock.micros_to_ms.bounded i3).run_le hm
+          obtain ⟨i4, cm, c19b, hm, h19b, rfl⟩ := Counted.run_bind_inv_explicit h19
+          have hcm := (fictionet_core.Counted.Time.as_millis.bounded s.time).run_le hm
           obtain ⟨i5, cs, c19c, hs, h19c, rfl⟩ := Counted.run_bind_inv_explicit h19b
           have hcs := (run_lift_inv hs).2
-          have htm_le : ct + cm ≤ queue.Queue.is_asked.cost := by
-            have h1 : fictionet_stack.Counted.time.Instant.total_micros.cost = 1 := rfl
-            have h2 : fictionet_core.Counted.clock.micros_to_ms.cost = 1 := rfl
+          have htm_le : cm ≤ queue.Queue.is_asked.cost := by
+            have h2 : fictionet_core.Counted.Time.as_millis.cost = 1 := rfl
             have h3 : queue.Queue.is_asked.cost = 2 := rfl
             omega
           by_cases hlt : ms < i5
@@ -777,7 +774,7 @@ theorem router.Router.send_own_loop.work_le {Ports Routes D : Type}
     (dev : fictionet_stack.device.Device D)
     (portMutBack : Option (interface.Used D) → table.Table Ports Routes)
     (owed : interface.Used D → Nat)
-    (ms : U64) (now : fictionet_stack.time.Instant) (used : interface.Used D)
+    (ms : U64) (now : fictionet_core.Time) (used : interface.Used D)
     {Kprep Kemit : Nat}
     (hprep : ∀ l, Bounded (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       fictionet_layer_link.memory.RouterLink.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn8ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32

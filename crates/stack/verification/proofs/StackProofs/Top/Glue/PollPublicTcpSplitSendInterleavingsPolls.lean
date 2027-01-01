@@ -98,7 +98,7 @@ theorem TcpSlotPolled.old (law : SliceLawful EntriesRef EntriesMut) {slot : Usiz
 
 /-! ### The egress loop -/
 
-private theorem egress_round_marks {isIp udpEmpty tcpIdle : Bool} {now : time.Instant} {s : State} {changed : Bool}
+private theorem egress_round_marks {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time} {s : State} {changed : Bool}
     {out : EgressAdvance State} (run : egressRound isIp udpEmpty tcpIdle driver now tcp udp s changed = ok out) :
     match out with
     | .next out _ => TcpRoomMarksSame s.sockets.tcp out.sockets.tcp
@@ -139,7 +139,7 @@ private theorem egress_round_marks {isIp udpEmpty tcpIdle : Bool} {now : time.In
         rcases pullAfterRetry_cases pulled with ⟨_, rfl⟩ | ⟨_, _, _, _, _, _, rfl⟩ <;>
           cases continues <;> (cases Library.ok_inj run; exact first)
 
-private theorem until_blocked_marks {isIp udpEmpty tcpIdle : Bool} {now : time.Instant} {s out : State}
+private theorem until_blocked_marks {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time} {s out : State}
     {before changed resume : Bool}
     (run : PhaseRun driver now tcp udp isIp udpEmpty tcpIdle s before out changed resume) :
     TcpRoomMarksSame s.sockets.tcp out.sockets.tcp := by
@@ -166,7 +166,7 @@ private theorem until_blocked_marks {isIp udpEmpty tcpIdle : Bool} {now : time.I
     exact last
 
 theorem egress_loop_marks (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut) (slot : Usize)
-    {isIp udpEmpty : Bool} {now : time.Instant} {s out : State} {before changed : Bool}
+    {isIp udpEmpty : Bool} {now : fictionet_core.Time} {s out : State} {before changed : Bool}
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty s out before changed) :
     TcpSlotMarks tcp slot s.sockets.tcp out.sockets.tcp :=
   run.keeps (Rel := fun a b => TcpSlotMarks tcp slot a.sockets.tcp b.sockets.tcp) .trans
@@ -207,7 +207,7 @@ private theorem TcpSlotPolled.finished {slot : Usize} {before : TcpSocks} {mid a
   exact marks.trans (TcpRoomMarksSame.marks ⟨rfl, rfl, rfl, id⟩)
 
 theorem tcpSlotPolled_poll (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
-    (slot : Usize) {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
+    (slot : Usize) {before after : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (ran : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : TcpSlotPolled tcp udp slot before.sockets.tcp after.sockets.tcp := by
   obtain ⟨input, mid, _, _, prepared, loop, sweep, _, _, _⟩ :=
@@ -230,14 +230,14 @@ theorem tcpSlotPolled_poll (laws : TcpStorageLaws TcpMem) (law : SliceLawful Ent
 
 /-- A whole poll ends the room. -/
 theorem TcpRoomStands.over_by_poll {laws : TcpStorageLaws TcpMem} (law : SliceLawful EntriesRef EntriesMut)
-    {loan : TcpRoomLoan} {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
+    {loan : TcpRoomLoan} {before after : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (stands : TcpRoomStands tcp laws loan before.sockets.tcp)
     (ran : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : TcpRoomOver tcp loan after.sockets.tcp :=
   stands.over_by_polled law (tcpSlotPolled_poll laws law loan.slot ran)
 
 theorem tcpSlotPolled_poll_egress (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
-    (slot : Usize) {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
+    (slot : Usize) {before after : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (ran : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) : TcpSlotPolled tcp udp slot before.sockets.tcp after.sockets.tcp := by
   obtain ⟨_, _, _, synced, _, entry, mid, _, _, run⟩ := (standalone_egress_run_iff driver tcp udp).mp ran
@@ -268,14 +268,14 @@ theorem tcpSlotPolled_poll_egress (laws : TcpStorageLaws TcpMem) (law : SliceLaw
 /-- `poll_egress` ends the room. -/
 theorem TcpRoomStands.over_by_poll_egress {laws : TcpStorageLaws TcpMem}
     (law : SliceLawful EntriesRef EntriesMut) {loan : TcpRoomLoan} {before after : State}
-    {timestamp : time.Instant} {answer : iface.PollResult}
+    {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (stands : TcpRoomStands tcp laws loan before.sockets.tcp)
     (ran : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) : TcpRoomOver tcp loan after.sockets.tcp :=
   stands.over_by_polled law (tcpSlotPolled_poll_egress laws law loan.slot ran)
 
 theorem tcpSlotPolled_poll_ingress_single (laws : TcpStorageLaws TcpMem) (law : SliceLawful EntriesRef EntriesMut)
-    (slot : Usize) {before after : State} {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
+    (slot : Usize) {before after : State} {timestamp : fictionet_core.Time} {answer : iface.PollIngressSingleResult}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) : TcpSlotPolled tcp udp slot before.sockets.tcp after.sockets.tcp := by
   obtain ⟨_, _, _, acquiring, active, ready, frame, run⟩ := ingress_single_run_iff.mp ran
@@ -306,7 +306,7 @@ theorem tcpSlotPolled_poll_ingress_single (laws : TcpStorageLaws TcpMem) (law : 
 /-- `poll_ingress_single` ends the room, with or without a frame. -/
 theorem TcpRoomStands.over_by_poll_ingress_single {laws : TcpStorageLaws TcpMem}
     (law : SliceLawful EntriesRef EntriesMut) {loan : TcpRoomLoan} {before after : State}
-    {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
+    {timestamp : fictionet_core.Time} {answer : iface.PollIngressSingleResult}
     (stands : TcpRoomStands tcp laws loan before.sockets.tcp)
     (ran : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) : TcpRoomOver tcp loan after.sockets.tcp :=

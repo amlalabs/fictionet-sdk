@@ -135,14 +135,14 @@ theorem pollInv_with_port_mut {numPorts : Nat} {routes : Routes}
     (hother : ∀ j, j ≠ port.val → (portsIn ports')[j]? = (portsIn s.table.ports)[j]?)
     (hat : ∀ p, (portsIn ports')[port.val]? = some p →
       PortInv MTU p ∧
-      (∀ u, p.used = some u → u.link.now.val ≤ s.table.now.micros.val.toNat / 1000) ∧
+      (∀ u, p.used = some u → u.link.now.val ≤ s.table.now.micros.val / 1000) ∧
       (∀ u, p.used = some u → u.limit.tokens.val ≤ 10) ∧
       (∀ u, p.used = some u → ExtraSettleInv u.link)) :
     PollInv portsIn slotsIn slots numPorts routes
       { s with table := { s.table with ports := ports' } } := by
   have hcheck : ∀ p ∈ portsIn ports',
       PortInv MTU p ∧
-      (∀ u, p.used = some u → u.link.now.val ≤ s.table.now.micros.val.toNat / 1000) ∧
+      (∀ u, p.used = some u → u.link.now.val ≤ s.table.now.micros.val / 1000) ∧
       (∀ u, p.used = some u → u.limit.tokens.val ≤ 10) ∧
       (∀ u, p.used = some u → ExtraSettleInv u.link) := by
     intro p hp
@@ -177,11 +177,11 @@ theorem pollInv_port_mut_update {numPorts : Nat} {routes : Routes}
       (o = none → PollInv portsIn slotsIn slots numPorts routes { s with table := back none }) ∧
       (∀ u, o = some u →
         u.device_mtu.val ≤ MTU.val ∧ PlacesLinkInv u.link ∧ ExtraSettleInv u.link ∧
-        u.link.now.val ≤ s.table.now.micros.val.toNat / 1000 ∧
+        u.link.now.val ≤ s.table.now.micros.val / 1000 ∧
         u.limit.tokens.val ≤ 10 ∧
         ∀ u' : interface.Used (Recorded D),
           u'.device_mtu.val ≤ MTU.val → PlacesLinkInv u'.link → ExtraSettleInv u'.link →
-          u'.link.now.val ≤ s.table.now.micros.val.toNat / 1000 →
+          u'.link.now.val ≤ s.table.now.micros.val / 1000 →
           u'.limit.tokens.val ≤ 10 →
           PollInv portsIn slotsIn slots numPorts routes { s with table := back (some u') }) := by
   obtain ⟨sl, all_back, o, at_back, _, _, _, ho, hpm, hback⟩ :=

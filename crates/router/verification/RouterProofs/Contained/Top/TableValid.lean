@@ -19,7 +19,7 @@ Sits strictly below `Pass.lean` and `PassComposed.lean` so both can consume:
   `tableLimitsInv_of_pollState`, `sourceTowardsV4Spec_of_portsAddrsRel`, and
   `routes_valid_of_pollState` (discharging all six table-validity obligations directly
   from `CorePortsRel`, `LinkContainedContract`, `PortsLinkRel`, `PollPortsV4Unicast`,
-  `PollPortLimits`, `LimitInv`, and `0 ≤ v.now.micros.val`);
+  `PollPortLimits` and `LimitInv`);
 - `options_ok_of_fault_none` (`Effect.Options.OptionsOk` and `Packets.NoDupOnce` under
   `options.fault hdr = ok none`);
 - `fault_wrong_of_seenSpec`, `has_route_of_seenSpec`, `is_strict_of_seenSpec`,
@@ -412,8 +412,6 @@ theorem sourceRouteSpec_of_seenSpec_passing {D R : Type} {bytes : Slice U8} {see
   is_strict := fun hdr hhdr hf _ => is_strict_of_seenSpec hs hoct hv4 hdr hhdr hf
   next_stop := fun ports hdr hrel hhdr hf _ _ => next_stop_of_seenSpec hs hoct hv4 hpass ports hdr hrel hhdr hf
 
-
-
 section PollAdvance
 
 variable {Ports Routes Slots R D : Type} {MTU : Usize}
@@ -617,8 +615,6 @@ theorem advance_poll_preserves (hRoutes : Keeps routeRoom routesIn) (hSlots : Ke
         (view_at_ports v now).symm hsub (fun k hk stop found hop gone asked hst => (hready' k hk stop found hop gone asked hst).2) hbase⟩
 
 end PollAdvance
-
-
 
 /-! ## 1. Unconditional checksum and packet witness construction -/
 

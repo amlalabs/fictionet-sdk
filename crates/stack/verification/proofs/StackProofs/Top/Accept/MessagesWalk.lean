@@ -40,7 +40,7 @@ private theorem Adds.cons {f : List U8} {read asked : List (List U8)} {owed owed
     · simpa [List.filter_cons, may] using rest.sole.cons f
     · simpa [List.filter_cons, may] using rest.sole
 
-theorem receive_answers {now : time.Instant} {isIp acquiring marked : Bool}
+theorem receive_answers {now : fictionet_core.Time} {isIp acquiring marked : Bool}
     {s : p.Iface} {dev : p.D} {set : p.Sockets} {result : Bool × p.Iface × p.D × p.Sockets}
     (run : ReceiveLoopRun isIp acquiring p.driver p.tcp p.udp now s dev set marked result) {m : PublicModel p}
     (medium : acquiring = false → isIp = true) {past : List (List U8)} {owed : List StackBoundary.Frame}

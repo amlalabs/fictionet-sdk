@@ -53,7 +53,7 @@ variable {p : PublicProfile} {flow : Flow} {seq : Nat}
 /-- A SYN in the frame of a transport's step is in the unit that TCP gave IP in it. -/
 private theorem gave_of_transport {row : PublicStepRow p} (stands : row.Stands) {during : List (PublicObservation p)}
     (follows : row.before.Follows during row.after) {turn : p.TransportTurn} (kind : row.step.kind.turn = some turn)
-    {now : time.Instant} {call : IpCallAt p.ip} {write : DeviceTransmitFrame p.D}
+    {now : fictionet_core.Time} {call : IpCallAt p.ip} {write : DeviceTransmitFrame p.D}
     (wrote : WroteBy p now (row.step.kind, call) write) (among : call ∈ row.step.calls)
     (syn : CarriesSyn row.before.base.medium write.operation.emitted.val flow seq) :
     GaveSyn (PublicObservation.tcpSteps during) flow seq
@@ -76,7 +76,7 @@ private theorem gave_of_transport {row : PublicStepRow p} (stands : row.Stands) 
 
 /-- No frame of a lower step carries a SYN. -/
 private theorem lower_not_syn {turn : p.TransportTurn} {dev : p.D} {m : PublicModel p}
-    (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ m) {now at_ : time.Instant}
+    (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ m) {now at_ : fictionet_core.Time}
     {calls : List (IpCallAt p.ip)} {went : iface.Went} {write : DeviceTransmitFrame p.D}
     (writes : ipCallsWriting calls ≠ [])
     (made : LowerProduced turn.iface.stack turn.nextIface.stack now calls went [.wrote at_ write]) :
@@ -128,7 +128,7 @@ variable {before after : p.State} {call : PublicCall p before after} {m next : P
 private theorem syn_of_transport {rows : List (PublicStepRow p)} (listed : call.IpSteps (rows.map (·.step)))
     (models : PublicStepRows p rows m seen next) (ran : RunStepOf call step) (wrote : frame ∈ step.wrote)
     (syn : CarriesSyn m.base.medium frame flow seq) :
-    ∃ row ∈ rows, ∃ (turn : p.TransportTurn) (now : time.Instant) (by_ : IpCallAt p.ip) (write : DeviceTransmitFrame p.D),
+    ∃ row ∈ rows, ∃ (turn : p.TransportTurn) (now : fictionet_core.Time) (by_ : IpCallAt p.ip) (write : DeviceTransmitFrame p.D),
       row.step.kind.turn = some turn ∧ WroteBy p now (row.step.kind, by_) write ∧ by_ ∈ row.step.calls ∧
         write.operation.emitted.val = frame := by
   obtain ⟨⟨_, _⟩, writing, _, _, by_, rfl⟩ := LinkMtu.forall₂_mem_left (steps_wrote listed ran).flip wrote

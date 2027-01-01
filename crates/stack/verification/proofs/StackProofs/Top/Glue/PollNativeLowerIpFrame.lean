@@ -127,7 +127,7 @@ private theorem prepare_lower_ip_keeps_ip_property (keep : IpLowerKeeper P) {s m
           exact deferral (waits ⟨_, rfl⟩) hdef
       cases next <;> (cases (Library.ok_pair_inj h).2; exact hr1.trans (hs2Ip ▸ hr3))
 
-theorem native_lower_step_keeps_ip_property (keep : IpLowerKeeper P) {driver : device.Device D} {now : time.Instant}
+theorem native_lower_step_keeps_ip_property (keep : IpLowerKeeper P) {driver : device.Device D} {now : fictionet_core.Time}
     {s next : stackOn! lm im} {dev nextDev : D} {ans : iface.Went} (deferral : DeferralKeeps s.link.medium P)
     (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (ans, next, nextDev)) :
     IpKept P s.ip next.ip := by

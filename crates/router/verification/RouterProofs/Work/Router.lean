@@ -115,17 +115,15 @@ theorem router.Router.poll_at_loop.work_le {D : Type} (ports : Slice (interface.
 
 /-- Steps after `poll_at_loop` finishes inside `router.Router.poll_at`. -/
 noncomputable abbrev pollAtTailCost : Nat :=
-  2 + router.LAST_MS.cost +
-    fictionet_stack.Counted.time.Instant.total_micros.cost +
-    fictionet_core.Counted.clock.micros_to_ms.cost +
-    fictionet_stack.Counted.time.Instant.from_millis.cost
+  2 + fictionet_core.Counted.Time.as_millis.cost +
+    fictionet_core.Counted.Time.Insts.CoreCmpPartialEqTime.eq.cost + fictionet_core.Counted.Time.from_millis.cost
 
 theorem router.Router.poll_at.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
     (portRoom : room.Room Ports (interface.Port D))
     (routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route))
     (slotRoom : room.Room Slots (memory.Slot MTU))
     (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
-    (self : router.Router Ports Routes Slots R) (now : fictionet_stack.time.Instant) {P : Nat}
+    (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time) {P : Nat}
     (hports : ∀ s, portRoom.all self.table.ports = ok s → s.length ≤ P) :
     Bounded (router.Router.poll_at portRoom routeRoom slotRoom rule dev self now)
       (P * pollAtStepCost + pollAtTailCost) := by
@@ -139,17 +137,15 @@ theorem router.Router.poll_at.work_le {Ports Routes Slots R D : Type} {MTU : Usi
       rw [h0, Nat.sub_zero]
       exact Nat.mul_le_mul_right pollAtStepCost hps)
   refine Bounded.bind_sub hloop (fun earliest _ _ => ?_) (by unfold pollAtTailCost; omega)
-  refine Bounded.bind_sub router.LAST_MS.bounded (fun lastMs _ _ => ?_) (by unfold pollAtTailCost; omega)
+  refine Bounded.bind_sub (fictionet_core.Counted.Time.as_millis.bounded now)
+    (fun _ _ _ => ?_) (by unfold pollAtTailCost; omega)
   bound_ite
   · exact Bounded.pure_le _ _
-  · refine Bounded.bind_sub (fictionet_stack.Counted.time.Instant.total_micros.bounded now)
-      (fun i1 _ _ => ?_) (by unfold pollAtTailCost; omega)
-    refine Bounded.bind_sub (fictionet_core.Counted.clock.micros_to_ms.bounded i1)
-      (fun i2 _ _ => ?_) (by unfold pollAtTailCost; omega)
+  · refine Bounded.bind_sub (fictionet_core.Counted.Time.Insts.CoreCmpPartialEqTime.eq.bounded now _)
+      (fun _ _ _ => ?_) (by unfold pollAtTailCost; omega)
     bound_ite
     · exact Bounded.pure_le _ _
-    · refine Bounded.bind_lift fun i3 _ => ?_
-      exact Bounded.bind_sub (fictionet_stack.Counted.time.Instant.from_millis.bounded i3)
+    · exact Bounded.bind_sub (fictionet_core.Counted.Time.from_millis.bounded earliest)
         (fun _ _ _ => Bounded.pure_le _ _) (by unfold pollAtTailCost; omega)
 
 theorem router.copy.work_le {MTU : Usize} (slot : memory.Slot MTU) (bytes : Slice U8)
@@ -530,7 +526,7 @@ theorem router.Router.advance.work_le {Ports Routes Slots R D : Type} {MTU : Usi
     (routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route))
     (slotRoom : room.Room Slots (memory.Slot MTU))
     (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
-    (self : router.Router Ports Routes Slots R) (now : fictionet_stack.time.Instant)
+    (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)
     {S Kexp Kstill : Nat}
     (hexp : ∀ t : table.Table Ports Routes, Bounded (table.Table.find_expiry portRoom routeRoom t) Kexp)
     (hlen : ∀ s : router.Router Ports Routes Slots R, ∀ i c,
@@ -569,7 +565,7 @@ theorem router.Router.new.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
     (hqnew : Bounded (queue.Queue.new slotRoom slots) Kqnew) :
     Bounded (router.Router.new portRoom routeRoom slotRoom rule dev ports routes program slots)
       (4 + Ksound + (1 + P * allFitStepCost) +
-        fictionet_stack.Counted.time.Instant.from_micros.cost +
+        fictionet_core.Counted.Time.from_micros.cost +
         fictionet_layer_ip.Counted.icmp.Limit.new.cost + Kprep + Kexp + Kqnew) := by
   unfold router.Router.new
   refine Bounded.bind_tick_sub ?_ (by omega)
@@ -595,7 +591,7 @@ theorem router.Router.new.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
         exact Bounded.pure_le _ _
       | true =>
         simp only [↓reduceIte]
-        refine Bounded.bind_sub (fictionet_stack.Counted.time.Instant.from_micros.bounded 0#i64)
+        refine Bounded.bind_sub (fictionet_core.Counted.Time.from_micros.bounded 0#u64)
           (fun _ _ _ => ?_) (by omega)
         refine Bounded.bind_sub fictionet_layer_ip.Counted.icmp.Limit.new.bounded
           (fun _ _ _ => ?_) (by omega)
@@ -715,7 +711,7 @@ theorem router.Router.Insts.Fictionet_stackDeviceDevice.receive.work_le
     (routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route))
     (slotRoom : room.Room Slots (memory.Slot MTU))
     (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
-    (self : router.Router Ports Routes Slots R) (now : fictionet_stack.time.Instant)
+    (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)
     {S Kadv : Nat}
     (hadv : ∀ s1, Bounded (router.Router.advance portRoom routeRoom slotRoom rule dev s1 now) Kadv)
     (hlen : ∀ s : router.Router Ports Routes Slots R, ∀ i c,
@@ -753,7 +749,7 @@ theorem router.Router.Insts.Fictionet_stackDeviceDevice.transmit.work_le
     (routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route))
     (slotRoom : room.Room Slots (memory.Slot MTU))
     (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
-    (self : router.Router Ports Routes Slots R) (now : fictionet_stack.time.Instant) (len : Usize)
+    (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time) (len : Usize)
     {Kadv Kbusy : Nat}
     (hadv : Bounded (router.Router.advance portRoom routeRoom slotRoom rule dev self now) Kadv)
     (hbusy : ∀ s1 : router.Router Ports Routes Slots R, Bounded (table.Table.busiest portRoom routeRoom s1.table rules.Origin.Host) Kbusy) :

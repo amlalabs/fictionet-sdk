@@ -207,35 +207,35 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type} (driver : device.Device D)
 
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
-theorem send_tcp_eth_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.EthPlan) (now : time.Instant) (dev : D) :
+theorem send_tcp_eth_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.EthPlan) (now : fictionet_core.Time) (dev : D) :
     iface.egress.InterfaceOf.send_tcp_eth lm.mem im.mem driver tcp udp (limited d s) set plan now dev =
       (iface.egress.InterfaceOf.send_tcp_eth lm.mem im.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
   exact StackEffect.Tx.send_tcp_eth_change (limited d) fun _ => emit_tcp_eth_free ..
 
-theorem send_tcp_ip_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) (now : time.Instant) (dev : D) :
+theorem send_tcp_ip_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) (now : fictionet_core.Time) (dev : D) :
     iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem driver tcp udp (limited d s) set plan now dev =
       (iface.egress.InterfaceOf.send_tcp_ip lm.mem im.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
   exact StackEffect.Tx.send_tcp_ip_change (limited d) fun _ => emit_tcp_ip_free ..
 
-theorem send_udp_eth_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.EthPlan) (now : time.Instant) (dev : D) :
+theorem send_udp_eth_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.EthPlan) (now : fictionet_core.Time) (dev : D) :
     iface.egress.InterfaceOf.send_udp_eth lm.mem im.mem driver tcp udp (limited d s) set plan now dev =
       (iface.egress.InterfaceOf.send_udp_eth lm.mem im.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
   exact StackEffect.Tx.send_udp_eth_change (limited d) fun _ => emit_udp_eth_free ..
 
-theorem send_udp_ip_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) (now : time.Instant) (dev : D) :
+theorem send_udp_ip_free (s : stackOn! lm im) (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) (now : fictionet_core.Time) (dev : D) :
     iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem driver tcp udp (limited d s) set plan now dev =
       (iface.egress.InterfaceOf.send_udp_ip lm.mem im.mem driver tcp udp s set plan now dev >>= fun r => ok (putSnd d r)) := by
   exact StackEffect.Tx.send_udp_ip_change (limited d) fun _ => emit_udp_ip_free ..
 
 /-- Stated on the fields, so that it rewrites the call in any body. -/
-theorem turn_back_tcp_free (at_ : time.Instant) (cx : iface.context.Context) (changed : Bool) (turns : U8) (s : stackOn! lm im)
+theorem turn_back_tcp_free (at_ : fictionet_core.Time) (cx : iface.context.Context) (changed : Bool) (turns : U8) (s : stackOn! lm im)
     (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) :
     iface.egress.InterfaceOf.turn_back_tcp lm.mem im.mem tcp udp ⟨at_, cx, changed, turns, limited d s⟩ set plan =
       (iface.egress.InterfaceOf.turn_back_tcp lm.mem im.mem tcp udp ⟨at_, cx, changed, turns, s⟩ set plan >>= fun r =>
         ok (r.1, { r.2.1 with stack := limited d r.2.1.stack }, r.2.2)) :=
   StackEffect.Iface.turn_back_tcp_link (self := ⟨at_, cx, changed, turns, s⟩) (withLimit d.1) d.2 fun _ => rfl
 
-theorem turn_back_udp_free (at_ : time.Instant) (cx : iface.context.Context) (changed : Bool) (turns : U8) (s : stackOn! lm im)
+theorem turn_back_udp_free (at_ : fictionet_core.Time) (cx : iface.context.Context) (changed : Bool) (turns : U8) (s : stackOn! lm im)
     (d : Usize × U64) (set : Sockets) (plan : tx.IpPlan) :
     iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp ⟨at_, cx, changed, turns, limited d s⟩ set plan =
       (iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp ⟨at_, cx, changed, turns, s⟩ set plan >>= fun r =>
@@ -243,7 +243,7 @@ theorem turn_back_udp_free (at_ : time.Instant) (cx : iface.context.Context) (ch
   StackEffect.Iface.turn_back_udp_link (self := ⟨at_, cx, changed, turns, s⟩) (withLimit d.1) d.2 fun _ => rfl
 
 /-- One TCP step with other settings. -/
-theorem tcp_step_free (isIp : Bool) (s : ifaceOn! lm im) (d : Usize × U64) (now : time.Instant) (dev : D) (set : Sockets) :
+theorem tcp_step_free (isIp : Bool) (s : ifaceOn! lm im) (d : Usize × U64) (now : fictionet_core.Time) (dev : D) (set : Sockets) :
     iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp { s with stack := limited d s.stack } now dev set =
       (iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set >>= fun r => ok (putStep d r)) := by
   unfold iface.egress.InterfaceOf.tcp_step
@@ -252,7 +252,7 @@ theorem tcp_step_free (isIp : Bool) (s : ifaceOn! lm im) (d : Usize × U64) (now
     send_tcp_ip_free, turn_back_tcp_free]
 
 /-- One UDP step with other settings. -/
-theorem udp_step_free (isIp : Bool) (s : ifaceOn! lm im) (d : Usize × U64) (now : time.Instant) (dev : D) (set : Sockets) :
+theorem udp_step_free (isIp : Bool) (s : ifaceOn! lm im) (d : Usize × U64) (now : fictionet_core.Time) (dev : D) (set : Sockets) :
     iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp { s with stack := limited d s.stack } now dev set =
       (iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set >>= fun r => ok (putStep d r)) := by
   unfold iface.egress.InterfaceOf.udp_step
@@ -281,7 +281,7 @@ private theorem unlimited_of_free {went : iface.Went} {s s' : ifaceOn! lm im} {d
   rw [← generation]
   rfl
 
-theorem tcp_step_unlimited {isIp : Bool} {went : iface.Went} {s s' : ifaceOn! lm im} {now : time.Instant}
+theorem tcp_step_unlimited {isIp : Bool} {went : iface.Went} {s s' : ifaceOn! lm im} {now : fictionet_core.Time}
     {dev dev' : D} {set set' : Sockets}
     (ran : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp { s with stack := unlimitedStack s.stack } now dev set =
@@ -290,7 +290,7 @@ theorem tcp_step_unlimited {isIp : Bool} {went : iface.Went} {s s' : ifaceOn! lm
   unlimited_of_free (step := fun s => iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set)
     (fun d => tcp_step_free driver tcp udp isIp s d now dev set) ran
 
-theorem udp_step_unlimited {isIp : Bool} {went : iface.Went} {s s' : ifaceOn! lm im} {now : time.Instant}
+theorem udp_step_unlimited {isIp : Bool} {went : iface.Went} {s s' : ifaceOn! lm im} {now : fictionet_core.Time}
     {dev dev' : D} {set set' : Sockets}
     (ran : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp { s with stack := unlimitedStack s.stack } now dev set =

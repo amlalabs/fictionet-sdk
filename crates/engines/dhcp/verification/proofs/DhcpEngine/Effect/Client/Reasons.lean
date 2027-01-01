@@ -14,7 +14,7 @@ namespace DhcpEffect
 variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M B O Q V W S) (EInst : Entropy E)
-  {c : Client B M O Q V W S} {t : U64}
+  {c : Client B M O Q V W S} {t : fictionet_core.Time}
 
 theorem exceeded (h : Client.within asRef cl inst c = ok false) : clOutside c := by
   by_contra inside
@@ -38,7 +38,7 @@ theorem no_room (h : Client.room asRef cl inst c = ok false) : clNoRoom inst c :
     exact Or.inr ⟨phase, _, view, by simpa using Nat.le_of_not_gt bound⟩
 
 theorem backwards (h : Client.elapsed_to asRef cl inst c t = ok none) :
-    clBadTime c.config.opened c t := by
+    clBadTime c.config.opened_ms.val c t := by
   left
   apply Nat.lt_of_not_ge
   intro le
@@ -47,9 +47,9 @@ theorem backwards (h : Client.elapsed_to asRef cl inst c t = ok none) :
   cases ok_inj h
 
 theorem advance_refused {c' : Client B M O Q V W S} {entropy : E} {ms : U64}
-    (time : t.val = c.config.opened.val + c.now.val + ms.val)
+    (time : t.micros.val / 1000 = c.config.opened_ms.val + c.now.val + ms.val)
     (run : Client.advance asRef cl inst EInst c entropy ms = ok (false, c')) :
-    c' = c ∧ clBadTime c.config.opened c t := by
+    c' = c ∧ clBadTime c.config.opened_ms.val c t := by
   cases (tick_effect asRef cl inst EInst c entropy ms _).mp run with
   | outside h => exact ⟨rfl, Or.inr (Or.inl (exceeded asRef cl inst h))⟩
   | too_far _ limit room far =>

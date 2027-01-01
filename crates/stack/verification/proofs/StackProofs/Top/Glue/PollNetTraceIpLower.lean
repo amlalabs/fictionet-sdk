@@ -90,7 +90,7 @@ def lowerEmitCalls (s : stackOn! lm im) (step : tx.LowerStep) (out : Slice U8) :
     else ok []
 
 /-- `lower_step`: the preparation, and the write when the device lends the octets. -/
-def lowerStepCalls (driver : device.Device D) (now : time.Instant) (s : stackOn! lm im) (dev : D) : Result Calls := do
+def lowerStepCalls (driver : device.Device D) (now : fictionet_core.Time) (s : stackOn! lm im) (dev : D) : Result Calls := do
   let prepare ← lowerPrepareCalls s
   let (plan, ready) ← tx.Stack.prepare_lower lm.mem im.mem s
   match plan with

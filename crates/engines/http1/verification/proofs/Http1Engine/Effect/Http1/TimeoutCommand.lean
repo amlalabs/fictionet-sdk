@@ -29,7 +29,7 @@ private def launch (w : Write) (command : Command B H) : Bool :=
 
 private theorem observed_command (safe : WriterSafe s)
     (run : Http1.take_above aR aM cB hH kK cC s t cmd = ok (.Ok (), next)) :
-    Tracks (WriterSafe.originOf { s with now := max s.now t } (launch s.write cmd)) next := by
+    Tracks (WriterSafe.originOf { s with now := max s.now t.micros } (launch s.write cmd)) next := by
   unfold Http1.take_above at run
   obtain ⟨space, _, run⟩ := bind_eq_ok.mp run
   cases space
@@ -58,7 +58,7 @@ theorem command_update (record : Recorded cfg old s) (safe : WriterSafe s)
   simp only [Update]
   cases start : Committed s next cmd with
   | none =>
-    have tracking : Tracks (WriterSafe.originOf { s with now := max s.now t } false) next := by
+    have tracking : Tracks (WriterSafe.originOf { s with now := max s.now t.micros } false) next := by
       refine ⟨settings, clock, stamp, And.intro ?_ nofun⟩
       intro body due written alarm
       have same := keep.1 body due written alarm

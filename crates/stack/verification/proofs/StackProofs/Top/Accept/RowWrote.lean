@@ -66,7 +66,7 @@ theorem CallRan.now_at (c : CallRan o s n call m next seen entries calls items g
     turn.iface.stack.last_now.val = step.now.toNat / 1000 ∧ step.now.toNat / 1000 < U64.max - 1 := by
   obtain ⟨_, clocked, now, -⟩ := c.ran.shown.device
   obtain rfl : after.ifaceState.now = _ := Library.ok_inj clocked
-  have ticks := StackAcceptJoin.last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead
+  have ticks := StackAcceptJoin.last_now_eq_msOf reached.lower.timeRead
   rw [show turn.iface.now = after.ifaceState.now from congrArg (·.2.2) starts.apart, ← now] at ticks
   have soon : step.now.toNat / 1000 < U64.max - 1 := by rw [now]; scalar_tac
   rw [msOf, Nat.min_eq_left soon.le] at ticks
@@ -75,7 +75,7 @@ theorem CallRan.now_at (c : CallRan o s n call m next seen entries calls items g
 /-- **The row that wrote a frame of a call**, with the rows before it and the frames `sent` that these wrote. -/
 theorem CallRan.row_wrote (c : CallRan o s n call m next seen entries calls items g r step) {sent : List (List U8)}
     {frame : List U8} {later : List (List U8)} (wrote : step.wrote = sent ++ frame :: later) :
-    ∃ (rows a : List (PublicStepRow p)) (row : PublicStepRow p) (b : List (PublicStepRow p)) (now : time.Instant)
+    ∃ (rows a : List (PublicStepRow p)) (row : PublicStepRow p) (b : List (PublicStepRow p)) (now : fictionet_core.Time)
       (by_ : IpCallAt p.ip) (write : DeviceTransmitFrame p.D), call.IpSteps (rows.map (·.step)) ∧
         PublicStepRows p rows m seen next ∧ rows = a ++ row :: b ∧ WroteBy p now (row.step.kind, by_) write ∧
         write.operation.emitted.val = frame ∧ List.Forall₂ (WroteFrame p) (stepsWriting (a.map (·.step))) sent := by

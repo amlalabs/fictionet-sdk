@@ -246,7 +246,7 @@ private theorem emit_udp_eth_returns {s s' : stackOn! p.link p.ip} {u : UdpState
 variable {Holds : p.D → Prop} {most : Nat}
 
 private theorem send_udp_ip_returns (device : DeviceSends p.driver Holds most) {s s' : stackOn! p.link p.ip} {ss : p.Sockets}
-    {plan : tx.IpPlan} (planned : IpPlanned m s s' ss.udp.udp plan) (fits : plan.total.val ≤ most) (now : time.Instant)
+    {plan : tx.IpPlan} (planned : IpPlanned m s s' ss.udp.udp plan) (fits : plan.total.val ≤ most) (now : fictionet_core.Time)
     {dev : p.D} (holds : Holds dev) :
     ∃ sent after ss' dev', iface.egress.InterfaceOf.send_udp_ip p.link.mem p.ip.mem p.driver p.tcp p.udp s' ss plan now dev =
       ok (sent, after, ss', dev') ∧ Holds dev' := by
@@ -260,7 +260,7 @@ private theorem send_udp_ip_returns (device : DeviceSends p.driver Holds most) {
     exact ⟨_, _, _, _, (StackEffect.Tx.SendUdpIp.sent lends emits sends).run, holds'⟩
 
 private theorem send_udp_eth_returns (device : DeviceSends p.driver Holds most) {s s' : stackOn! p.link p.ip} {ss : p.Sockets}
-    {plan : tx.EthPlan} (planned : EthPlanned m s s' ss.udp.udp plan) (fits : plan.frame_len.val ≤ most) (now : time.Instant)
+    {plan : tx.EthPlan} (planned : EthPlanned m s s' ss.udp.udp plan) (fits : plan.frame_len.val ≤ most) (now : fictionet_core.Time)
     {dev : p.D} (holds : Holds dev) :
     ∃ sent after ss' dev', iface.egress.InterfaceOf.send_udp_eth p.link.mem p.ip.mem p.driver p.tcp p.udp s' ss plan now dev =
       ok (sent, after, ss', dev') ∧ Holds dev' := by
@@ -277,7 +277,7 @@ private theorem send_udp_eth_returns (device : DeviceSends p.driver Holds most) 
 private theorem unlimited_step_returns (device : DeviceSends p.driver Holds m.base.frameMost) {i : p.Iface} {ss : p.Sockets}
     {dev : p.D} (at_ : LowerAt m i.stack)
     (called : LinkLayerTop.LinkCalled .DEFAULT False i.stack.link)
-    (prepares : UdpPrepares ss.udp.udp i.stack.last_now) (now : time.Instant)
+    (prepares : UdpPrepares ss.udp.udp i.stack.last_now) (now : fictionet_core.Time)
     (holds : Holds dev)
     (stays : UdpTurnsBack i ss) :
     ∃ r, iface.egress.InterfaceOf.udp_step (isIpMediumBool i.stack.link.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp i now dev ss = ok r ∧

@@ -14,7 +14,7 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
 
-private theorem poll_asks_bound (reached : PublicReached p before m) {timestamp : time.Instant} {answer : iface.PollResult}
+private theorem poll_asks_bound (reached : PublicReached p before m) {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) : ∃ entries, AskedAtMost m.base.frameMost entries ∧
       (PublicCall.poll (p := p) (before := before) timestamp answer after ran).DeviceOrder entries := by
@@ -42,7 +42,7 @@ private theorem poll_asks_bound (reached : PublicReached p before m) {timestamp 
       timestamp answer).2 ⟨input.recorded entries, mid.recorded (entries ++ more), changed, swept, first,
         looped entries, sweep, result, sameIface, congrArg (·, entries ++ more) sameDev⟩⟩
 
-private theorem poll_egress_asks_bound (reached : PublicReached p before m) {timestamp : time.Instant}
+private theorem poll_egress_asks_bound (reached : PublicReached p before m) {timestamp : fictionet_core.Time}
     {answer : iface.PollResult}
     (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) : ∃ entries, AskedAtMost m.base.frameMost entries ∧

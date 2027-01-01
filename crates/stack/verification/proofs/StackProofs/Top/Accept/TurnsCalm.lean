@@ -19,7 +19,7 @@ variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
 private def StepsCalm (m : PublicModel p) (steps : List (IpStepMade p.ip p.TransportTurn)) : Prop :=
   ∀ step ∈ steps, ∀ turn, step.kind.states = some turn → PublicCalm m.base turn.iface
 
-private theorem StepsCalm.loop {timestamp now : time.Instant} {isIp udpEmpty received changed : Bool} {start : p.State}
+private theorem StepsCalm.loop {timestamp now : fictionet_core.Time} {isIp udpEmpty received changed : Bool} {start : p.State}
     (begun : LoopBegun p before timestamp isIp udpEmpty received now start) (reached : PublicReached p before m)
     (none_ : NoTurns early) (egress : EgressSteps p isIp udpEmpty now start changed late) :
     StepsCalm m (early ++ late) := fun step mem turn is ethernet six =>

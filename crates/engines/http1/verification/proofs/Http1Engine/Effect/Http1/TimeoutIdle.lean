@@ -18,7 +18,7 @@ local notation "driver" => native (HEAD := HEAD) (LINES := LINES) (PENDING := PE
 
 variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
-theorem stop_action {due : Time} (live : s.connection.live = true)
+theorem stop_action {due : U64} (live : s.connection.live = true)
     (below : s.below ≠ .Failed) (held : RetryQueues s) (enabled : CanStop s)
     (turn : IdleTurn s) (noTick : Space s 4 → writeTickDue s.now s.write = false)
     (deadline : rules.Http1.idle_deadline aR aM cB hH kK cC s = ok (some due)) (late : due ≤ s.now) :
@@ -38,7 +38,7 @@ theorem stop_action {due : Time} (live : s.connection.live = true)
   have drive := (drive_iff aR aM cB hH kK cC s after true).mpr (.timeout rfl own stop)
   exact ⟨after, (advance_iff ..).mpr (.drove live below drive rfl), post, stop⟩
 
-private theorem after_tick {w : Sending} {due duration : Time} (live : s.connection.live = true)
+private theorem after_tick {w : Sending} {due duration : U64} (live : s.connection.live = true)
     (below : s.below ≠ .Failed) (set : s.config.idle_timeout = some duration)
     (sum : due.val = s.last_activity.val + duration.val) (late : due ≤ s.now)
     (tick : TickEffect s next w) (enabled : CanStop next) :
@@ -68,13 +68,13 @@ inductive IdleChoice (s : Engine) : Prop where
       (space : Space s 4) (tick : TickEffect s mid w)
       (after : CanStop mid → Stops aR aM cB hH kK cC mid)
 
-theorem idle_choice {due duration now : Time} (live : s.connection.live = true)
+theorem idle_choice {due duration : U64} {now : Time} (live : s.connection.live = true)
     (below : s.below ≠ .Failed) (held : RetryQueues s) (enabled : CanStop s)
     (turn : IdleTurn s) (set : s.config.idle_timeout = some duration)
-    (sum : due.val = s.last_activity.val + duration.val) (late : due ≤ now) :
-    let timed := { s with now := max s.now now }
+    (sum : due.val = s.last_activity.val + duration.val) (late : due ≤ now.micros) :
+    let timed := { s with now := max s.now now.micros }
     IdleChoice aR aM cB hH kK cC timed := by
-  let timed := { s with now := max s.now now }
+  let timed := { s with now := max s.now now.micros }
   have passed : due ≤ timed.now := le_trans late (le_max_right _ _)
   by_cases release : Space timed 4 ∧ writeTickDue timed.now timed.write = true
   · obtain ⟨space, tick⟩ := release
@@ -90,10 +90,10 @@ theorem idle_choice {due duration now : Time} (live : s.connection.live = true)
   exact .stop (stop_action aR aM cB hH kK cC (s := timed) live below held enabled turn
     noTick deadline passed)
 
-theorem idle_action {due duration now : Time} (live : s.connection.live = true)
+theorem idle_action {due duration : U64} {now : Time} (live : s.connection.live = true)
     (below : s.below ≠ .Failed) (held : RetryQueues s) (enabled : IdleEnabled s)
     (turn : IdleTurn s) (set : s.config.idle_timeout = some duration)
-    (sum : due.val = s.last_activity.val + duration.val) (late : due ≤ now) :
+    (sum : due.val = s.last_activity.val + duration.val) (late : due ≤ now.micros) :
     Expire driver s now := by
   cases idle_choice aR aM cB hH kK cC live below held (can_stop enabled) turn set sum late
   case stop direct =>

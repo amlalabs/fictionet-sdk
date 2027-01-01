@@ -210,7 +210,7 @@ noncomputable abbrev defaultPortBound (R : Nat) : Nat :=
 noncomputable abbrev routerNewBound (P R S : Nat) : Nat :=
   4 + (1 + R * Work.areSoundRoundCost Work.Kinds.isUnicastCost) +
     (1 + P * Counted.allFitStepCost) +
-    fictionet_stack.Counted.time.Instant.from_micros.cost +
+    fictionet_core.Counted.Time.from_micros.cost +
     fictionet_layer_ip.Counted.icmp.Limit.new.cost +
     (4 + 33 * R + Work.sortCost R) +
     (2 + R * Work.findExpiryRoundCost) + (2 + S)
@@ -352,7 +352,7 @@ theorem made_steps_le {P R S mtu KportNew : Nat} {n : Sizes}
   have hexp : R * Work.findExpiryRoundCost ≤ n.routes * 16 :=
     Nat.mul_le_mul hR findExpiryRoundCost_le
   have hprep := sortCost_le hR
-  have hfix : 4 + 1 + 1 + fictionet_stack.Counted.time.Instant.from_micros.cost +
+  have hfix : 4 + 1 + 1 + fictionet_core.Counted.Time.from_micros.cost +
       fictionet_layer_ip.Counted.icmp.Limit.new.cost + 6 + 2 + 2 ≤ 64 := by
     cost_norm; omega
   have hlin := stepsOf_ge_linear S mtu n

@@ -42,7 +42,7 @@ structure EgressPoint (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) (D TM 
 
 /-- The lower step can send, stop, or be denied by the device. The
 scheduler's defensive Retry branch is unreachable from lower_step. -/
-theorem lower_step_not_retry (driver : device.Device D) (now : time.Instant)
+theorem lower_step_not_retry (driver : device.Device D) (now : fictionet_core.Time)
     (s next : stackOn! lm im) (dev nextDev : D)
     (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (.Retry, next, nextDev)) :
     False := by

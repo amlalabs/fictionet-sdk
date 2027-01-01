@@ -66,8 +66,8 @@ theorem PublicCall.keeps_put_off {before after : p.State} {m : PublicModel p} (c
     exact (polls.poll_egress (PutOffWaits.entered held · ·) there.udp.carrier.table rfl reached ran).mono over
   case pollIngressSingle ran =>
     exact (polls.poll_ingress_single (PutOffWaits.entered held · ·) there.udp.carrier.table ran).mono over
-  case pollAt ran => exact still (congrArg (·.stack) (PollAtRead.of_run ran).2)
-  case pollDelay ran => exact still (congrArg (·.stack) (PollDelayRead.of_run ran).2)
+  case pollAt ran => exact still (rfl)
+  case pollDelay ran => exact still (rfl)
   case setRoutes ran => exact still (set_routes_frame ran).1
   case setIpAddrs ran =>
     obtain ⟨given, gives, told⟩ := StackEffect.set_ip_addrs_ran ran

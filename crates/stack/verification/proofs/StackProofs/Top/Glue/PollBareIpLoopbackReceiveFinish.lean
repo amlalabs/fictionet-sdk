@@ -79,7 +79,7 @@ theorem bare_ip_loopback_pull_after_receive {im : IpMemory} (s : ifaceOn! lm im)
 /-- With UDP send queues empty, the second poll runs the idle TCP turn,
 sets its deadline and returns the receive change. -/
 theorem bare_ip_loopback_finish_after_receive {im : IpMemory} (start : ifaceOn! lm im)
-    (ss : AppVecSockets) (stamp : time.Instant) (lower : BareIpLoopbackLowerIdle start.stack)
+    (ss : AppVecSockets) (stamp : fictionet_core.Time) (lower : BareIpLoopbackLowerIdle start.stack)
     (first : start.stack.turn = .First) (idle : OwnedTcpIdle ss.tcp.host)
     (due : ss.tcp.due_at = 0#u64) (input : ss.tcp.input = false)
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)

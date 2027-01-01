@@ -40,7 +40,7 @@ def egressRoundReads (udpEmpty tcpIdle : Bool) (tcp : sockets.TcpMemory TM TE B 
 
 /-- One round from `s`: the state it leaves, whether the loop goes on, and whether the device
 refused no step of it a frame. -/
-inductive EgressRoundAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
+inductive EgressRoundAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) :
     State → Bool → EgressAdvance State → Bool → Prop
   /-- Neither transport was due: no turn. -/

@@ -79,7 +79,7 @@ theorem datagram_left_behind (c : CallRan codeOffsets s n call m next seen entri
     simp [GoesFrom, named]
   obtain rfl := source.mp from_
   have clock : mid.ifaceState.stack.last_now.val = msOf step.now := by
-    rw [at_.clock, ← at_.clockAfter, last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead, ← c.ran.shown.clock_after]
+    rw [at_.clock, ← at_.clockAfter, last_now_eq_msOf c.there.lower.timeRead, ← c.ran.shown.clock_after]
   have sole {hop} (goes : GoesTo s (r.and (recordsSeen seen items)) mid.ifaceState.stack.last_now.val
       (pathOf (ipAddrOf x.2.source) (ipAddrOf x.2.to_.remote.address) 0) hop) : hop = a.toList :=
     left.noOther hop (.datagram slot x others last ⟨_, from_, has⟩ fun _ from_ _ => source.mp from_ ▸ clock ▸ goes)

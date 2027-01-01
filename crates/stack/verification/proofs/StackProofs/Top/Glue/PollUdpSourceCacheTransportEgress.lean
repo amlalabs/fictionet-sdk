@@ -31,7 +31,7 @@ local macro "popPairResult" h:ident : tactic =>
 section TransportCache
 
 variable {TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
@@ -119,7 +119,7 @@ private theorem emit_tcp_eth_send_kept (mem : fictionet_layer_tcp.memory.Memory 
   · cases (Library.ok_pair_inj returned).1
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
 
-theorem tcp_step_send_kept {isIp : Bool} {now : time.Instant}
+theorem tcp_step_send_kept {isIp : Bool} {now : fictionet_core.Time}
     {before out : ifaceOn! lm im} {dev dev' : D} {ss ss' : Sockets} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp before now dev ss =
       ok (went, out, dev', ss')) : SendKept before.stack out.stack := by
@@ -238,7 +238,7 @@ private theorem emit_udp_eth_send_kept (mem : fictionet_layer_udp.memory.Memory 
   · cases (Library.ok_pair_inj returned).1
     exact ⟨⟨rfl, rfl, rfl, rfl⟩, id⟩
 
-theorem udp_step_send_kept {isIp : Bool} {now : time.Instant}
+theorem udp_step_send_kept {isIp : Bool} {now : fictionet_core.Time}
     {before out : ifaceOn! lm im} {dev dev' : D} {ss ss' : Sockets} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp before now dev ss =
       ok (went, out, dev', ss')) : SendKept before.stack out.stack := by

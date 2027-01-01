@@ -24,7 +24,7 @@ variable {p : PublicProfile}
 
 /-- The clauses `noTimeout` and `noStation` of `SettingsAsked`, word for word. -/
 structure RefusedRight (s : Settings) (step : Step) : Prop where
-  noTimeout : ∀ asked, step.call = .reassemblyTimeout asked false → asked.micros.val / 1000 = 0
+  noTimeout : ∀ asked, step.call = .reassemblyTimeout asked false → wholeMs asked = 0
   noStation : ∀ asked, step.call = .hardware asked false → match s.medium with
     | .Ethernet => ∀ address, asked = some address → ¬ OneStation address
     | .Ip => asked ≠ none
@@ -33,14 +33,13 @@ structure RefusedRight (s : Settings) (step : Step) : Prop where
 theorem _root_.StackAccept.SettingsAsked.refusedRight {s : Settings} {g : Program} {r more : Records} {step : Step}
     (asked : SettingsAsked s g r step more) : RefusedRight s step := ⟨asked.noTimeout, asked.noStation⟩
 
-/-- A duration in whole milliseconds is never past half the clock's range, so only zero is refused. -/
-theorem refused_timeout_zero {timeout : time.Duration}
+/-- A span in whole milliseconds is never past half the clock's range, so only zero is refused. -/
+theorem refused_timeout_zero {timeout : core.time.Duration}
     (refused : RfcFormIpReading.reassemblyTimeoutOk (StackEffect.millis timeout).val = false) :
-    timeout.micros.val / 1000 = 0 := by
+    wholeMs timeout = 0 := by
   rw [StackEffect.millis_val] at refused
-  have most := timeout.micros.hBounds
-  simp only [RfcFormIpReading.reassemblyTimeoutOk, decide_eq_false_iff_not, U64.max, U64.numBits,
-    UScalarTy.numBits] at refused most
+  simp only [RfcFormIpReading.reassemblyTimeoutOk, decide_eq_false_iff_not, U64.max_eq] at refused
+  rw [wholeMs, U64.max_eq]
   omega
 
 private theorem or_zero {u v : U8} (zero : u ||| v = 0#u8) : u = 0#u8 ∧ v = 0#u8 := by

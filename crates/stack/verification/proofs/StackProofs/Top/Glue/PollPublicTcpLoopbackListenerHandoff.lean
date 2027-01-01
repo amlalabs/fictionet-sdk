@@ -1,3 +1,4 @@
+import ClockEndProofs
 import StackProofs.Effect.Sockets.SynAcknowledged
 import StackProofs.Top.Glue.PollTcpRowReads
 import StackProofs.Top.Glue.PollPublicNetAcceptOne
@@ -256,7 +257,7 @@ socket constructor's default entry. -/
 def loopbackListenerTcpOptions : sockets.tcp.TcpOptions where
   timeout := none
   keep_alive := none
-  ack_delay := some ⟨10000#u64⟩
+  ack_delay := some ⟨0#u64, 10000000#u32, by decide⟩
   nagle_enabled := true
   hop_limit := none
   tos := 0#u8
@@ -265,12 +266,14 @@ def loopbackListenerTcpOptions : sockets.tcp.TcpOptions where
 
 private theorem ack_delay_ten :
     sockets.tcp.ack_delay_ms loopbackListenerTcpOptions.ack_delay = ok 10#u64 := by
-  have divided : (10000#u64 / 1000#u64 : Result U64) = ok 10#u64 := by
-    obtain ⟨n, run, val⟩ := Library.ok_of_spec
-      (U64.div_spec (x := 10000#u64) (y := 1000#u64) (by decide))
-    rwa [show n = 10#u64 from UScalar.eq_of_val_eq (by rw [val]; decide)] at run
+  obtain ⟨_, counted, value⟩ := ClockEnd.micros_of_spec ⟨0#u64, 10000000#u32, by decide⟩
+  obtain ⟨n, whole, least, most⟩ := Library.ok_of_spec (core.num.U64.div_ceil.spec_bounds _ 1000#u64 (by decide))
+  rw [value] at least most
+  have ten : n = 10#u64 := UScalar.eq_of_val_eq (by
+    simp only [ClockEnd.micros, U64.max_eq] at least most
+    scalar_tac)
   unfold sockets.tcp.ack_delay_ms
-  simp only [loopbackListenerTcpOptions, time.Duration.total_millis, divided, Std.bind_ok,
+  simp only [loopbackListenerTcpOptions, counted, whole, ten, Std.bind_ok,
     show ¬ (10#u64 : U64) > sockets.tcp.MAX_ACK_DELAY_MS by unfold sockets.tcp.MAX_ACK_DELAY_MS; decide,
     ↓reduceIte]
 
@@ -363,7 +366,7 @@ private theorem listener_options_on_fresh (ss : AppVecSockets) (first second : s
       sockets.TcpEntry) = loopbackNamedTcpEntry tag := by
     unfold loopbackNamedTcpEntry sockets.TcpEntry.EMPTY
     rfl
-  have ackRun : sockets.tcp.ack_delay_ms (some ⟨10000#u64⟩) = ok 10#u64 := ack_delay_ten
+  have ackRun : sockets.tcp.ack_delay_ms (some ⟨0#u64, 10000000#u32, by decide⟩) = ok 10#u64 := ack_delay_ten
   simp only [loopbackListenerTcpOptions, Std.bind_ok, Std.uncurry_apply_pair, Prod.casesOn,
     Bool.false_eq_true, ↓reduceIte, currentSettings, ackRun, sockets.tcp.user_timeout_us,
     sockets.tcp.millis_or_far, write, entryMut, settings, sameEntry, same, nameRun]

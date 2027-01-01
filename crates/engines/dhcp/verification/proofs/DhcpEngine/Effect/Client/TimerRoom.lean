@@ -13,7 +13,7 @@ variable {B M O Q V W S : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M B O Q V W S)
 
-theorem timer_short {c : Client B M O Q V W S} {t : U64}
+theorem timer_short {c : Client B M O Q V W S} {t : fictionet_core.Time}
     (run : Client.timer_room asRef cl inst c t = ok false) :
     clTimerShort asRef cl inst c t := by
   rw [Client.timer_room] at run

@@ -23,7 +23,7 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 variable {tcp : sockets.TcpMemory TM TE B G C O}
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {isIp udpEmpty tcpIdle : Bool}
@@ -51,7 +51,7 @@ theorem PhaseSettles.idle {start : EgressState lm im D TM UM TE UE B G C O U P R
 /-- The initial lower drain either ends the phase or feeds the scheduler.
 The lower phase does not touch the typed socket set. -/
 inductive UntilBlockedRun
-    (driver : device.Device D) (now : time.Instant)
+    (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty tcpIdle : Bool) :
     EgressState lm im D TM UM TE UE B G C O U P Rows Addr → Bool →
@@ -71,7 +71,7 @@ inductive UntilBlockedRun
 
 /-- A phase: what IP owes the host itself, its lower drain and its rounds, and then the call that ends it. -/
 def PhaseRun
-    (driver : device.Device D) (now : time.Instant)
+    (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty tcpIdle : Bool)
     (start : EgressState lm im D TM UM TE UE B G C O U P Rows Addr) (before : Bool)

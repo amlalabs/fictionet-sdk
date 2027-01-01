@@ -27,24 +27,24 @@ private theorem neighbour_stands (reached : Reached n) (ran : nativeNetwork.lear
   exact ⟨reached.standing.step call, dev, live.step call⟩
 
 /-- `NeighbourMeetsItsUse.due` for the call that runs. -/
-private theorem neighbour_due (h : sockets.UdpHandle) (status : sockets.udp.UdpStatus) (now : time.Instant) (reached : Reached n)
+private theorem neighbour_due (h : sockets.UdpHandle) (status : sockets.udp.UdpStatus) (now : fictionet_core.Time) (reached : Reached n)
     (ran : nativeNetwork.learnNeighbor p n address link = ok next)
     (read : sockets.udp_calls.UdpSockets.status p.udp next.sockets.udp h = ok (.Ok status)) (queued : 0 < status.send_queue.val)
     (after : next.iface.core.now.micros.val ≤ now.micros.val) :
-    ∃ due left, nativeNetwork.pollAt p next now = ok (some due, left) ∧ due.micros.val ≤ max now.micros.val 0 := by
+    ∃ due, nativeNetwork.pollAt p next now = ok (some due) ∧ due.micros.val ≤ now.micros.val := by
   obtain ⟨⟨_, _, _, _, _, _, stood⟩, live⟩ := neighbour_stands reached ran
   exact due_by_now stood live (fun _ _ inTime => (inTime.at_once stood.with_.reached stood.datagramPaths.waits
     (neighbour_waits p n next address link ran).udp read queued).trans_le (Nat.zero_le _)) after
 
 /-- `NeighbourMeetsItsUse.segment` for the call that runs. -/
-private theorem neighbour_segment (now : time.Instant) (reached : Reached n)
+private theorem neighbour_segment (now : fictionet_core.Time) (reached : Reached n)
     (ran : nativeNetwork.learnNeighbor p n address link = ok next)
     (waits : ∃ heard unit left, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
         p.tcp.fictionet_layer_tcpmemoryMemoryInst n.sockets.tcp.host = ok heard ∧
       fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
         p.tcp.fictionet_layer_tcpmemoryMemoryInst heard n.iface.core.stack.last_now = ok (some unit, left))
     (after : next.iface.core.now.micros.val ≤ now.micros.val) :
-    ∃ due left, nativeNetwork.pollAt p next now = ok (some due, left) ∧ due.micros.val ≤ max now.micros.val 0 := by
+    ∃ due, nativeNetwork.pollAt p next now = ok (some due) ∧ due.micros.val ≤ now.micros.val := by
   obtain ⟨⟨_, _, _, _, _, _, stood⟩, live⟩ := neighbour_stands reached ran
   have free := (neighbour_waits p n next address link ran).tcp
   obtain ⟨_, unit, left, told, ready⟩ := waits

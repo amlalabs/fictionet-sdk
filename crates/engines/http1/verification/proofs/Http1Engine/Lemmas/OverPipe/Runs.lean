@@ -1,4 +1,5 @@
 module
+public import Millis
 public import Http1Engine.Lemmas.OverPipe.Room
 public import Http1Engine.Effect.Http1.SettleLoop
 public import Http1Engine.Effect.Http1.DirectedStep
@@ -370,7 +371,7 @@ theorem gave_run (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (d : Option (fictionet_interface_byte_stream.Command B))
     (h : Http1.give_below aR aM cB hH kK cC u = ok (d, u₁)) :
     Run (RS aR aM cB hH kK cC) u
-      [(5, { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := d }, u₁)] u₁ :=
+      [(5, { now := Machines.moment 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := d }, u₁)] u₁ :=
   .cons h (.nil _)
 
 /-- The engine advances its clock before taking one admitted command. -/
@@ -436,7 +437,7 @@ theorem gives_run {u u' : Http1 B H K C HEAD LINES PENDING USER WIRE}
   | @gave u u₁ u' acts cmd call _ ih =>
     obtain ⟨l, previous⟩ := ih
     let pay : Pay B H :=
-      { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := some cmd }
+      { now := Machines.moment 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := some cmd }
     refine ⟨(5, pay, u₁) :: l, {
       run := .cons call previous.run
       noUp := ?_
@@ -473,7 +474,7 @@ theorem gives_run {u u' : Http1 B H K C HEAD LINES PENDING USER WIRE}
   | @idle u u₁ u' acts call _ ih =>
     obtain ⟨l, previous⟩ := ih
     let pay : Pay B H :=
-      { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := none }
+      { now := Machines.moment 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := none }
     refine ⟨(5, pay, u₁) :: l, {
       run := .cons call previous.run
       noUp := ?_
@@ -498,7 +499,7 @@ theorem gives_run {u u' : Http1 B H K C HEAD LINES PENDING USER WIRE}
 theorem pull_run (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (up : Option (Event B))
     (h : Http1.give_above aR aM cB hH kK cC s = ok (up, s')) :
     Run (RS aR aM cB hH kK cC) s
-      [(4, { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := up, down := none }, s')] s' :=
+      [(4, { now := Machines.moment 0#u64, ev := .Closed, cmd := .Close, did := false, up := up, down := none }, s')] s' :=
   .cons h (.nil _)
 
 end Http1EngineOverPipe

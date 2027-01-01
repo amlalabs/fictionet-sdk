@@ -77,7 +77,7 @@ theorem restart_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g
         informAddr := none, checking := none } [])
     (hexp : Dhcp.ClientExpiryMust (stateOf asRef inst c g) ev)
     (hwait : (stateOf asRef inst c g).retryWaiting = false)
-    (hhead : T = [] → False) :
+    (hhead : T = [] → False) (later : c.now.val < t.val) :
     let c₂ : Client B M O Q V W S := { c with
         previous_address := pa, outputs := q,
         next_at := some t, choose_at := none, phase := Phase.Init, entropy_index := ei,
@@ -180,6 +180,7 @@ theorem restart_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g
                 | tried => exact fun h => by simp [c₂] at h
                 | collected => exact fun h => by simp [c₂] at h
                 | ctxSome => exact fun h => by rw [hw'] at h; cases h
+                | waits => exact ⟨fun _ t' next => by cases next; exact later.le, by simp [c₂]⟩
                 | _ => exact absurd hf (by decide))
   · intro i hi hle
     have hi' := concat_index T _ i hi hle
@@ -297,7 +298,7 @@ theorem expire_ok : ExpireOk (OUT := OUT) asRef cl inst EInst := by
   refine ⟨restart_round asRef inst EInst config vals entropy g T c t ei a q' (some (addrOf c))
     [.Notice (Notice.StopAddress (addrOf c))] hinv hq'h (by simpa using hun)
     (fun x hx s => by simp at hx; subst hx; simp) _ rfl hstep (fun _ _ _ _ _ _ => rfl) hswait
-    (fun h => by have := (hinv.start h).2.1; rw [hL] at this; cases this), ?_⟩
+    (fun h => by have := (hinv.start h).2.1; rw [hL] at this; cases this) htlt, ?_⟩
   have hei' : ei.val = c.entropy_index.val + 1 := hei
   exact ⟨rfl, by show ei.val ≤ c.entropy_index.val + 4; omega, by show (0#u64).val ≤ _; simp⟩
 
@@ -361,7 +362,7 @@ theorem candidate_expire_ok : CandidateExpireOk (OUT := OUT) asRef cl inst EInst
   have hr := restart_round asRef inst EInst config vals entropy g T c t ei a c.outputs
     c.previous_address [] hinv (by rw [List.append_nil]; exact hinv.queue) (by simp)
     (fun x hx => by cases hx) _ rfl hstep hexp hswait
-    (fun h => by have := (hinv.start h).2.2.1; rw [hL] at this; cases this)
+    (fun h => by have := (hinv.start h).2.2.1; rw [hL] at this; cases this) htlt
   rw [hc] at hr
   exact ⟨hr, rfl, by show ei.val ≤ c.entropy_index.val + 4; omega, by show (0#u64).val ≤ _; simp⟩
 

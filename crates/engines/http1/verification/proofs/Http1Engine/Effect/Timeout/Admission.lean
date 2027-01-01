@@ -70,12 +70,12 @@ theorem interval {did} (turn : Turn driver Checked s did next)
 theorem transport_interval {opened turns ev} (run : Run driver cfg opened turns s)
     (call : Http1.take_below aR aM cB hH kK cC s t ev = ok (.Ok (), next))
     (live : next.connection.live = true) :
-    let timed := {s with now := max s.now t}
+    let timed := {s with now := max s.now t.micros}
     ∃ fed, Admission aR s.config s.last_activity timed ev fed ∧
       Interval driver fed fed.last_activity next next.last_activity := by
   cases checked_input aR aM cB hH kK cC run call
   rename_i fed _ empty feed turn
-  exact ⟨fed, admitted aR aM cB hH kK cC (s := {s with now := max s.now t}) empty feed,
+  exact ⟨fed, admitted aR aM cB hH kK cC (s := {s with now := max s.now t.micros}) empty feed,
     interval aR aM cB hH kK cC turn live⟩
 
 end Http1Timeout

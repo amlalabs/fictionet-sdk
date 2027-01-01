@@ -30,7 +30,7 @@ structure PublicStepDone.Gives (done : PublicStepDone p) (turn : layer.Turn) (ca
 /-- **A transport's turn is a step of the model.** `writes` are the frames the device got. IP and Link are ready for the step after
 it (`clock`, `link`), and nothing that IP owes is for the host itself (`settled`). -/
 theorem PublicStepDone.Stands.turn {done : PublicStepDone p} {before after : p.State} {m : PublicModel p} {turn : layer.Turn}
-    {isIp : Bool} {now : time.Instant} {went : iface.Went} {calls : List (PublicDeviceCall p.D)} {unit : Option PublicTransportUnit}
+    {isIp : Bool} {now : fictionet_core.Time} {went : iface.Went} {calls : List (PublicDeviceCall p.D)} {unit : Option PublicTransportUnit}
     (stands : done.Stands m (tcpAtMtu before.sockets.tcp.host m.base.mtu) before.ifaceState.stack.last_now after)
     (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
     (step : PublicTurnStep turn isIp p.driver now before after went) (at_ : PublicPollAt p before m)

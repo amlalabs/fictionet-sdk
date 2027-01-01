@@ -35,7 +35,7 @@ theorem stack_configure_empty_taken {before out : stackOn! lm im} {addrs4 : Std.
 the configuration has the count 1, and no lookup is put off. -/
 theorem iface_new_configured {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : ifaceOn! lm im}
+    {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (made : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     ∃ (before out : stackOn! lm im) (addrs4 : Std.Array Cidr4 8#usize) (addrs6 : Std.Array Cidr6 8#usize) (loopback : Bool)
       (start : U64),

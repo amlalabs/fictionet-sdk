@@ -49,7 +49,7 @@ public `connect` on the client handle (`row = 1`) on `192.0.2.1`, together with
 pre-poll negative checks. -/
 structure BareIpLoopbackTcpOpenedState
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey)
     (serverPort clientPort : U16) where
   ssListen : AppVecSockets
@@ -206,7 +206,7 @@ private theorem loopback_rows_val_1 (r0 r1 : LoopbackTcpRow) :
 states and explicit pre-poll negative checks. -/
 theorem bare_ip_loopback_tcp_open_pair
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey)
     (serverPort clientPort : U16) (hS : serverPort ≠ 0#u16) (hC : clientPort ≠ 0#u16) :
     Nonempty (BareIpLoopbackTcpOpenedState f serverPort clientPort) := by

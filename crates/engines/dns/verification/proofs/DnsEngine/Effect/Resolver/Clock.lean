@@ -1,5 +1,6 @@
 import DnsEngine.Effect.Resolver.Build
 import DnsEngine.Record.Resolver.Held
+import Millis
 
 /-! # What a new reading of the clock does -/
 
@@ -66,24 +67,20 @@ has ended, and a connection whose time to open is over is given up. -/
 theorem step_ok (lawful : MemoryLawful mem) (tables : TablesOf mem r t)
     (tables' : TablesOf mem r' t') {now : fictionet_core.Time} {taken : Bool}
     (run : resolver.Resolver.step mem r now = ok (taken, r')) :
-    (taken = false ∧ r' = r ∧ (now.val < r.opened.val + r.now.val ∨
-      r.opened.val + 2 ^ 61 < now.val)) ∨ taken = true ∧ Keeps r r' t t' ∧ r'.draw = r.draw ∧
-      r'.opened.val + r'.now.val = now.val ∧ r.now.val ≤ r'.now.val ∧
+    (taken = false ∧ r' = r ∧ now.micros.val / 1000 < r.opened.val + r.now.val) ∨ taken = true ∧ Keeps r r' t t' ∧ r'.draw = r.draw ∧
+      r'.opened.val + r'.now.val = now.micros.val / 1000 ∧ r.now.val ≤ r'.now.val ∧
       Each r.settings t t' (Held.Aged r'.now) ∧
       List.Forall₂ (Timed r'.now) t.connections.val t'.connections.val := by
-  simp only [resolver.Resolver.step] at run
+  obtain ⟨ms, reads, value⟩ := Machines.as_millis_spec now
+  simp only [resolver.Resolver.step, reads, bind_ok] at run
   split at run <;> rename_i early
   · cases ok_inj run
-    exact .inl ⟨rfl, rfl, .inl (Nat.lt_add_right _ (by simpa [UScalar.lt_equiv] using early))⟩
+    exact .inl ⟨rfl, rfl, by rw [UScalar.lt_equiv] at early; omega⟩
   obtain ⟨at_, minus, run⟩ := bind_ok_inv run
   have minus := sub_val minus
-  simp only [limit_eq, bind_ok] at run
   split at run <;> rename_i late
   · cases ok_inj run
-    refine .inl ⟨rfl, rfl, ?_⟩
-    simp only [Bool.or_eq_true, decide_eq_true_eq, UScalar.lt_equiv] at late
-    simp at late
-    omega
+    exact .inl ⟨rfl, rfl, by rw [UScalar.lt_equiv] at late; omega⟩
   obtain ⟨⟨rows, back⟩, takes, run⟩ := bind_ok_inv run
   obtain ⟨rows', ends, run⟩ := bind_ok_inv run
   obtain ⟨⟨conns, back'⟩, takes', run⟩ := bind_ok_inv run
@@ -95,7 +92,7 @@ theorem step_ok (lawful : MemoryLawful mem) (tables : TablesOf mem r t)
   obtain ⟨same', gives⟩ := gives_up_ok gives
   obtain rfl : t' = { t with lookups := rows', connections := conns' } := tables'.unique {
     tables with lookups := stored rows' same, connections := stored' conns' same' }
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, UScalar.lt_equiv] at late
+  rw [UScalar.lt_equiv] at late
   refine .inr ⟨rfl, ⟨rfl, rfl, rfl, rfl⟩, rfl, by simp; omega, by simp; omega, fun slot => ?_, ?_⟩
   · simp only [Tables.held]
     cases was : t.lookups.val[slot.val]? with

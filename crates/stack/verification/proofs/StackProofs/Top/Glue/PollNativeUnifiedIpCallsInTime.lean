@@ -57,7 +57,7 @@ theorem set_any_ip_inTime {on : Bool} (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6
   have ⟨reading, now, next⟩ := ipNativeUnifiedRel_any_ip rel run
   ⟨reading, now, rel.calledInTime next (ipNativeRouted_at_untimed rfl t)⟩
 
-theorem set_reassembly_timeout_inTime {timeout : time.Duration} {answer : Bool}
+theorem set_reassembly_timeout_inTime {timeout : core.time.Duration} {answer : Bool}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
     (run : Stack.set_reassembly_timeout lm.mem im.mem before timeout = ok (answer, out)) (t : Nat) :
     IpCalledInTime c₀ e4₀ g4 g6 six₀ ctor out.ip l

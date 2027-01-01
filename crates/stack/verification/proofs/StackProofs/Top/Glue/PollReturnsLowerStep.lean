@@ -28,7 +28,7 @@ private theorem zeros (n : Usize) : ∃ out : Slice U8, out.length = n.val :=
     by rw [Slice.length, Slice.from_val, List.length_replicate]⟩
 
 /-- The request for room. -/
-theorem DeviceSends.lent (sends : DeviceSends driver Holds most) {dev : D} (holds : Holds dev) (now : time.Instant)
+theorem DeviceSends.lent (sends : DeviceSends driver Holds most) {dev : D} (holds : Holds dev) (now : fictionet_core.Time)
     {len : Usize} (fits : len.val ≤ most) : ∃ room back, iface.egress.lent driver dev now len = ok (room, back) ∧
       (room = none → Holds (back none)) ∧
       ∀ buffer, room = some buffer → len.val ≤ buffer.length ∧ ∀ written : Slice U8, written.length = buffer.length →
@@ -48,7 +48,7 @@ theorem DeviceSends.lent (sends : DeviceSends driver Holds most) {dev : D} (hold
       exact ⟨none, _, rfl, fun _ => refused (.inr ⟨buffer, rfl, Nat.lt_of_not_le short⟩), fun _ some_ => by cases some_⟩
 
 /-- A frame that is chosen is sent, or the device has no room. -/
-theorem lower_send_returns (sends : DeviceSends driver Holds most) {dev : D} (holds : Holds dev) (now : time.Instant)
+theorem lower_send_returns (sends : DeviceSends driver Holds most) {dev : D} (holds : Holds dev) (now : fictionet_core.Time)
     {s : stackOn! lm im} {plan : tx.LowerStep} {len : Usize} (length : tx.LowerStep.frame_len plan = ok len)
     (fits : len.val ≤ most) (writes : ∀ room : Slice U8, len.val ≤ room.length →
       ∃ out bytes, tx.Stack.emit_lower lm.mem im.mem s plan room = ok (out, bytes) ∧ bytes.length = room.length) :
@@ -207,7 +207,7 @@ private theorem bare_link_facts {p : PublicProfile} (b : PublicBase p) : BareLin
 /-- **One lower step returns from any reached state**, and the device stands as before. -/
 theorem PublicReached.lower_step_returns {p : PublicProfile} {before : p.State} {m : PublicModel p}
     (reached : PublicReached p before m) {Holds : p.D → Prop} (sends : DeviceSends p.driver Holds m.base.frameMost)
-    (holds : Holds before.dev) (now : time.Instant) : ∃ went stack dev,
+    (holds : Holds before.dev) (now : fictionet_core.Time) : ∃ went stack dev,
       iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver before.ifaceState.stack now before.dev = ok (went, stack, dev) ∧
       Holds dev := by
   have ready : LowerStackReady (unlimitedStack before.ifaceState.stack) :=

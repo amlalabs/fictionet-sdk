@@ -141,7 +141,7 @@ inductive UdpSentLowerOps (isIp : Bool) (before after : stackOn! lm im) :
 grant, emitted frame, and device writeback. -/
 theorem udp_ip_step_sent_operations (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
@@ -186,7 +186,7 @@ theorem udp_ip_step_sent_operations (driver : device.Device D)
 including the padding minimum, exact device grant and emitted frame. -/
 theorem udp_eth_step_sent_operations (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
@@ -236,7 +236,7 @@ or decomposes into `UdpSentLowerOps` for an emitted IP request and preserves `no
 and `ip.host.acquiring4`. -/
 theorem udp_step_sent_lower_ops (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :

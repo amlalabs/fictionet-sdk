@@ -36,7 +36,7 @@ structure LoopbackDelivered (queued delivered : AppVecSockets) (portA : U16) (da
   entry : ∃ src check, m.entry = .Datagram src check 0#usize
   octets : UdpQueue.octetsOf pay.val m = data.val
 
-theorem bare_ip_loopback_told_receive {im : IpMemory} {s next : ifaceOn! lm im} {stamp : time.Instant}
+theorem bare_ip_loopback_told_receive {im : IpMemory} {s next : ifaceOn! lm im} {stamp : fictionet_core.Time}
     (ready : LoopbackReady next stamp) (begun : next.local_turns = 0#u8) (same_ : next.stack.config_gen = s.stack.config_gen)
     (clock : next.stack.last_now = s.stack.last_now) (read : next.now = s.now)
     {bound told queued emitted : AppVecSockets}

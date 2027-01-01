@@ -14,19 +14,19 @@ open fictionet_core
 namespace Machines
 
 theorem due_spec (w : Option Time) (now : Time) :
-    ∃ r, Time.due w now = ok r ∧ (r = true ↔ Due w now) := by
+    ∃ r, Time.due w now = ok r ∧ (r = true ↔ Due (w.map (·.micros)) now.micros) := by
   cases w with
   | none => exact ⟨false, rfl, by simp [Due]⟩
   | some t => exact ⟨_, rfl, by simp [Due]⟩
 
-theorem earliest_spec (a b : Option Time) : Time.earliest a b = ok (earliest a b) := by
-  unfold Time.earliest
+theorem earliest_spec (a b : Option Time) :
+    ∃ r, Time.earliest a b = ok r ∧ r.map (·.micros) = earliest (a.map (·.micros)) (b.map (·.micros)) := by
   cases a with
-  | none => rfl
+  | none => exact ⟨b, rfl, rfl⟩
   | some x =>
     cases b with
-    | none => rfl
-    | some y => by_cases h : x ≤ y <;> simp [earliest, h]
+    | none => exact ⟨some x, rfl, rfl⟩
+    | some y => by_cases h : x.micros ≤ y.micros <;> simp [Time.earliest, earliest, h]
 
 #print axioms due_spec
 #print axioms earliest_spec

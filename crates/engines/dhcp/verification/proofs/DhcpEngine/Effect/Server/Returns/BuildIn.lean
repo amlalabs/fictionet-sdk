@@ -51,11 +51,8 @@ theorem build_in_answers {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
     dsimp only
     rw [Library.result_residual_same]
     exact .err (by simp)
-  rw [layout, bind_ok, Library.result_branch_ok]
+  rw [layout, bind_ok, Library.result_branch_ok, bind_ok]
   dsimp only
-  simp only [DhcpEngineClient.limit_eq, bind_ok]
-  split
-  · exact .err (by simp)
   refine .try (rules_answers _) fun rules rules_ => ?_
   refine .try (fits_answers laws l arenas) fun _ fits => ?_
   replace layout := layout_ok layout
@@ -91,11 +88,12 @@ theorem build_in_answers {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
   have places := layout.places
   obtain ⟨heads, sub, first, -⟩ := ok_of_spec
     (Usize.sub_spec (x := l.declined) (y := b.limits.declined) (by omega))
+  obtain ⟨ms, read, -⟩ := Machines.as_millis_spec now
   obtain ⟨⟨r, state⟩, restore, other⟩ := DhcpServerRestore.restore_returns laws.toLaws
-    (s := started b now arenas heads)
+    (s := started b ms arenas heads)
     (config := ⟨z0, z1, z2, z3, z4, z5, rules⟩) (by dsimp only at *; omega)
     (by have := fits.places; dsimp only at *; omega) b.settings.bindings b.settings.declined
-  simp only [sub, restore, bind_ok, uncurry_apply_pair]
+  simp only [read, sub, restore, bind_ok, uncurry_apply_pair]
   cases r with
   | Err e =>
     simp only [Library.result_branch_err, Library.result_residual_same, bind_ok]

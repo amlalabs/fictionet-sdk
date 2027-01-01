@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile} {medium : fictionet_layer_link.Medium} {Rest : stackOn! p.link p.ip → Prop}
   {Entered Synced : stackOn! p.link p.ip → p.Sockets → Prop} {Held : p.State → Prop} {isIp udpEmpty tcpIdle before : Bool}
-  {now : time.Instant} {start : p.State} {steps a b : List (IpStepMade p.ip p.TransportTurn)}
+  {now : fictionet_core.Time} {start : p.State} {steps a b : List (IpStepMade p.ip p.TransportTurn)}
 
 /-- Each step of TCP started where a step of a turn may, and the fact held there. -/
 def TcpStepsAt (Rest : stackOn! p.link p.ip → Prop) (Held : p.State → Prop)

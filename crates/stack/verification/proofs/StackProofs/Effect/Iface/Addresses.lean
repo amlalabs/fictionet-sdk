@@ -21,7 +21,7 @@ variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize}
 theorem iface_new_addresses {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
     {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : ifaceOn! lm im}
+    {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (ran : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     s.cx.asked = StackEffect.noAddressing ∧ s.cx.given_addrs = fictionet_layer_ip.given.GivenAddrs.NONE ∧
       s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE := by
@@ -79,43 +79,5 @@ theorem draw_port_moves_ports {cx next : iface.context.Context} {port : U16}
   obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran
   rfl
-
-/-- `poll_at` gives the interface back as it was. -/
-theorem poll_at_keeps_iface {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {s next : ifaceOn! lm im} {timestamp : time.Instant}
-    {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {answer : Option time.Instant}
-    (ran : iface.InterfaceOf.poll_at lm.mem im.mem tcp udp s timestamp ss = ok (answer, next)) : next = s := by
-  unfold iface.InterfaceOf.poll_at at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨wake, _, ran⟩ := Library.bind_ok_inv ran
-  cases wake with
-  | none => exact (Library.ok_pair_inj ran).2.symm
-  | some _ =>
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    exact (Library.ok_pair_inj ran).2.symm
-
-/-- `poll_delay` gives the interface back as it was. -/
-theorem poll_delay_keeps_iface {TM UM TE UE B G C O U P Rows Addr : Type} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {s next : ifaceOn! lm im} {timestamp : time.Instant}
-    {ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {answer : Option time.Duration}
-    (ran : iface.InterfaceOf.poll_delay lm.mem im.mem tcp udp s timestamp ss = ok (answer, next)) : next = s := by
-  unfold iface.InterfaceOf.poll_delay at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨⟨wake, _⟩, asked, ran⟩ := Library.bind_ok_inv ran
-  obtain rfl := poll_at_keeps_iface asked
-  cases wake with
-  | none => exact (Library.ok_pair_inj ran).2.symm
-  | some _ =>
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    exact (Library.ok_pair_inj ran).2.symm
 
 end StackEffect

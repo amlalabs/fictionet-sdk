@@ -691,7 +691,7 @@ theorem go_a_hop_rel (hPorts : Keeps portRoom portsIn) (hSlots : Keeps slotRoom 
     (hah : AtHandRel ((slotsIn s.queue.slots)[s.queue.at_hand.val]'hq.valid.at_hand_lt) k)
     (hwhole : Whole k.octets) (hpass : k.Passes) (hne : hop ≠ .Host) (hstay : StaysOnLink k hop)
     (hhops : if IsV4 k.octets then 2 ≤ byte k.octets 8 else 2 ≤ byte k.octets 7)
-    (hNow : s.table.now = v.now) (hNonneg : 0 ≤ v.now.micros.val)
+    (hNow : s.table.now = v.now)
     (hSrc : Packets.SourceTowardsV4Spec portRoom routeRoom s.table v)
     (hOwns : ∀ ports : Slice (interface.Port D), ports.val = portsIn s.table.ports →
       Packets.OwnsV4Spec ports k.source (v.Mine k.source))
@@ -707,7 +707,7 @@ theorem go_a_hop_rel (hPorts : Keeps portRoom portsIn) (hSlots : Keeps slotRoom 
   obtain ⟨htab, hru, hlent, hrb, hq'⟩ := go_a_hop_at_hand_mut portRoom routeRoom slotRoom rule dev hSlots s after k.source hop hq hrun
   obtain ⟨_, hgo0, slot', last, out, _, _, hslots', _, _, _, hah_eq, hlen', horig', htime', hsil', _, _, hoct', hhl⟩ :=
     Library.ok_of_spec (Packets.go_a_hop_hopLess_spec hPorts hSlots s v k hop hq.valid.at_hand_lt
-      hah.len_le hah.octets hwhole hhops hNow hNonneg hSrc hOwns hhop4 hok hnd)
+      hah.len_le hah.octets hwhole hhops hNow hSrc hOwns hhop4 hok hnd)
   obtain rfl := Library.ok_inj (hrun.symm.trans hgo0)
   have hget : (slotsIn after.queue.slots)[after.queue.at_hand.val]'hq'.valid.at_hand_lt = slot' := by
     simp only [hslots', hah_eq, List.getElem_set_self (by simpa only [List.length_set] using hq.valid.at_hand_lt)]

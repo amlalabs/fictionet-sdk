@@ -1,6 +1,4 @@
-import FictionetEngineDhcp.Groups.moment
-import DhcpEngine.Effect.Client.Moment
-import Wakes
+import DhcpEngine.Effect.Client.Earlier
 import FictionetEngineDhcp.Groups.Client_lease_wake
 
 /-! # `Client::lease_wake`, the one place proofs read it
@@ -33,10 +31,9 @@ def leaseWakeOf (c : Client B M O Q V W S) : Option U64 :=
 
 theorem lease_wake_eq (c : Client B M O Q V W S) :
     Client.lease_wake asRef cl inst c = ok (leaseWakeOf c) := by
-  have he := Machines.earliest_spec
   unfold Client.lease_wake leaseWakeOf
   cases c.lease with
   | none => rfl
-  | some l => cases c.phase <;> simp [he, moment_eq]
+  | some l => cases c.phase <;> simp [earlier_eq]
 
 end DhcpClientTimers

@@ -51,7 +51,7 @@ theorem public_egress_done {before after : p.TcpTable} {active : Bool}
     obtain rfl := Library.ok_inj done
     exact ⟨rfl, rfl, rfl, rfl⟩
 
-variable (laws : PublicPollStepLaws p) {now : time.Instant} {isIp : Bool} {m : PublicModel p}
+variable (laws : PublicPollStepLaws p) {now : fictionet_core.Time} {isIp : Bool} {m : PublicModel p}
 
 include laws
 

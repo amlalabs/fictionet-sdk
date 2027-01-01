@@ -149,7 +149,7 @@ theorem DatagramsWait.wrote {s : p.State} (waits : DatagramsWait p s.ifaceState.
   (waits t).kept rfl (wrote_kept offered wrote)
 
 /-- **One step of UDP**, where Link and IP have nothing more to send and the datagram does not stay inside. -/
-theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : time.Instant} {went : iface.Went}
+theorem DatagramsWait.udp_step {s after : p.State} {isIp : Bool} {now : fictionet_core.Time} {went : iface.Went}
     (here : PublicTurnState p isIp s) (none_ : LinkLayerForm.NoneDue s.ifaceState.stack.link s.ifaceState.stack.last_now)
     (routes : IpRoutesNow s.ifaceState.stack) (waits : DatagramsWait p s.ifaceState.stack s.sockets)
     (ran : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =

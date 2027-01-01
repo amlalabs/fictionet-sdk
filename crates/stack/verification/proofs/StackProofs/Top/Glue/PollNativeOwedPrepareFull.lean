@@ -21,7 +21,7 @@ namespace StackGlue.Poll
 variable {im : IpMemory} {D : Type}
 
 /-- The request and writeback of a device loan with insufficient capacity. -/
-inductive NativeLowerLoanUnavailable (driver : device.Device D) (now : time.Instant)
+inductive NativeLowerLoanUnavailable (driver : device.Device D) (now : fictionet_core.Time)
     (dev : D) (len : Usize) : D → Prop
   | denied {back : Option (Slice U8) → D}
       (asked : driver.transmit dev now len = ok (none, back)) :
@@ -34,7 +34,7 @@ inductive NativeLowerLoanUnavailable (driver : device.Device D) (now : time.Inst
 /-- A native lower call that returned Full has executed precisely the
 unavailable loan with the planned length. No writer ran after preparation. -/
 theorem native_lower_full_of_plan
-    {driver : device.Device D} {now : time.Instant} {dev dev' : D}
+    {driver : device.Device D} {now : fictionet_core.Time} {dev dev' : D}
     {before staged after : stackOn! lm im} {plan : tx.LowerStep} {len : Usize}
     (prepare : tx.Stack.prepare_lower lm.mem im.mem before = ok (some plan, staged))
     (length : tx.LowerStep.frame_len plan = ok len)

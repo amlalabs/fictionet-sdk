@@ -92,7 +92,7 @@ theorem public_copy_ran {before : p.State} {changed : Bool} {copied : stackOn! p
       · rw [link, clock]; exact at_.lower.ready.linkClock
       · rw [ip, clock]; exact at_.lower.ready.ipClock
       · rw [link]; exact at_.lower.medium
-      · change copied.last_now ≤ _; rw [clock]; exact at_.lower.maxTime
+      · change copied.last_now.val ≤ _; rw [clock]; exact at_.lower.maxTime
       · change _ = ok copied.last_now; rw [clock]; exact at_.lower.timeRead
       · refine at_.lower.installed.of_same ?_
         change SameSettled before.ifaceState.stack.ip copied.ip

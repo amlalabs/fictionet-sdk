@@ -1,3 +1,4 @@
+import Millis
 import Http1Engine.Effect.Http1.TimeoutDeadline
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
@@ -54,10 +55,10 @@ def earliest (wait idle : Option U64) : Option U64 :=
   | some t, none => some t
   | some t, some u => if t ≤ u then some t else some u
 
-theorem wake_client {idle : Option Time} (h : QuietClient s)
+theorem wake_client {idle : Option U64} (h : QuietClient s)
     (configured : rules.Http1.idle_deadline aR aM cB hH kK cC s = ok idle)
     (early : ∀ t, idle = some t → s.now < t) :
-    rules.Http1.wake aR aM cB hH kK cC s = ok (earliest (writeAlarm s.write) idle) := by
+    rules.Http1.wake aR aM cB hH kK cC s = ok ((earliest (writeAlarm s.write) idle).map Machines.moment) := by
   have room := (regular_room aR aM cB hH kK cC).mpr h.room
   have noTimeout : rules.Http1.timed_out aR aM cB hH kK cC s = ok false := by
     rw [rules.Http1.timed_out, configured, bind_ok]
@@ -76,11 +77,11 @@ theorem wake_client {idle : Option Time} (h : QuietClient s)
   | Ready | Ended =>
     simp only [bind_ok, uncurry_apply_pair]
     rw [← write, configured, bind_ok, write]
-    cases idle <;> rfl
+    cases idle <;> simp [Machines.from_micros_eq, earliest, writeAlarm]
   | Body w =>
     simp only [room, bind_ok, ↓reduceIte, uncurry_apply_pair]
     rw [← write, configured, bind_ok, write]
-    cases hw : w.waiting <;> cases idle <;> simp [earliest, writeAlarm, hw]
-    split <;> rfl
+    cases hw : w.waiting <;> cases idle <;> simp [Machines.from_micros_eq, earliest, writeAlarm, hw]
+    split <;> simp
 
 end Http1Timeout

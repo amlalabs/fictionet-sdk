@@ -18,7 +18,7 @@ namespace StackGlue.Poll
 variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 
 theorem udp_step_sent_stays_or_owes_nothing {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {s next : ifaceOn! lm im} {now : time.Instant} {dev dev' : D}
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {s next : ifaceOn! lm im} {now : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step true lm.mem im.mem driver tcp udp s now dev set = ok (.Sent, next, dev', set'))
     (empty : IpEffect.OwesNone s.stack.ip.host) (up : s.stack.link.owed_up_len = 0#usize) :

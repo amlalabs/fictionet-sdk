@@ -25,28 +25,127 @@ variable {B M O Q V W S E : Type} {OUT : Nat}
 
 
 /-- A client with no timer to fire has no lease deadline reached. -/
-theorem idle_ok : IdleOk (OUT := OUT) asRef cl inst EInst := by
-  intro _ config vals entropy c g T hinv hq r hr
+theorem no_lease_due {config : ClientConfig} {vals : Slice U8} {entropy : E}
+    {c : Client B M O Q V W S} {g : Ghost}
+    {T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))}
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
+    (hq : Quiet asRef cl inst EInst entropy c)
+    (due : (∃ L, c.lease = some L ∧ (rch c.now L.expires = true ∨
+        (c.phase = .Bound ∧ rch c.now L.t1 = true) ∨ (c.phase = .Renewing ∧ rch c.now L.t2 = true))) ∨
+      (∃ L, c.candidate = some L ∧ rch c.now L.expires = true)) : False := by
   have hcalm : Calm c := ⟨hinv.shape.started_le, hinv.now_le⟩
+  obtain ⟨t, ht, hk⟩ := lease_due_timer c due
+  cases fire_lease_true asRef cl inst EInst entropy c c t (calm_start c hcalm) ht hk false hq
+
+/-- What the client waits for while it sends again is not past. -/
+theorem retransmission_ahead {config : ClientConfig} {vals : Slice U8} {entropy : E}
+    {c : Client B M O Q V W S} {g : Ghost}
+    {T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))}
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
+    (waiting : (stateOf asRef inst c g).retryWaiting = true) {w : U64}
+    (next : c.next_at = some w) : c.now.val ≤ w.val := by
+  obtain ⟨⟨start, count, sent⟩, ctx⟩ := Option.isSome_iff_exists.1 (hinv.ctx_some waiting)
+  obtain ⟨-, -, t, same, value⟩ := hinv.retry start count sent ctx
+  obtain rfl : t = w := Option.some.inj (same.symm.trans next)
+  cases last : (T.map (·.1)).getLast? with
+  | none => rw [List.getLast?_eq_none_iff.1 last] at ctx; simp [Dhcp.clientRetryContext] at ctx
+  | some r =>
+    rw [value]
+    exact (hinv.due r last).2.2 (by rw [(hinv.last_state r last).1]; exact waiting) start count sent ctx
+
+/-- What the client waits for with no lease under check is not past. -/
+theorem idle_ahead {config : ClientConfig} {vals : Slice U8} {entropy : E}
+    {c : Client B M O Q V W S} {g : Ghost}
+    {T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))}
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
+    (free : c.candidate = none) {w : U64} (wake : idleWakeOf c = some w) : c.now.val ≤ w.val := by
+  have again := @retransmission_ahead _ _ _ _ _ _ _ _ OUT asRef inst EInst _ _ _ _ _ _ hinv
+  cases phase : c.phase <;>
+    simp only [idleWakeOf, phase, stateOf, phaseOf, free, Dhcp.ClientState.retryWaiting]
+      at wake again
+  case Selecting =>
+    split at wake
+    · rcases Machines.earliest_or c.choose_at c.next_at with first | first <;> rw [first] at wake
+      · exact (hinv.waits.window phase w wake).2
+      · exact again (by rfl) wake
+    · exact again (by rfl) wake
+  case Requesting | Rebooting | Informing => exact again (by rfl) wake
+  case Init | InitReboot | Renewing | Rebinding => exact hinv.waits.pause (by simp [phase]) w wake
+  all_goals cases wake
+
+/-- What the client waits for because of its lease is a deadline of the lease that `no_lease_due`
+rules out once it is reached. -/
+theorem lease_wake_due {c : Client B M O Q V W S} (times : ∀ l, c.lease = some l → TimesOk l)
+    {w : U64} (wake : leaseWakeOf c = some w) (past : w.val ≤ c.now.val) :
+    ∃ L, c.lease = some L ∧ (rch c.now L.expires = true ∨
+      (c.phase = .Bound ∧ rch c.now L.t1 = true) ∨ (c.phase = .Renewing ∧ rch c.now L.t2 = true)) := by
+  unfold leaseWakeOf at wake
+  cases held : c.lease with
+  | none => rw [held] at wake; cases wake
+  | some L =>
+    rw [held] at wake
+    have reached {o : Option U64} (same : o = some w) : rch c.now o = true :=
+      (rch_iff _ _).2 ⟨w, same, past⟩
+    refine ⟨L, rfl, ?_⟩
+    cases phase : c.phase <;> rw [phase] at wake <;> dsimp only at wake
+    case Bound =>
+      rcases Machines.earliest_or (Machines.earliest L.expires L.t2) L.t1 with first | first <;>
+        rw [first] at wake
+      · rcases Machines.earliest_or L.expires L.t2 with first | first <;> rw [first] at wake
+        · exact Or.inl (reached wake)
+        · refine Or.inr (Or.inl ⟨rfl, ?_⟩)
+          rcases times L held with ⟨before, -⟩ | ⟨-, -, never⟩
+          · cases early : L.t1 with
+            | none => simp [leaseOf, early, wake, Dhcp.ltT] at before
+            | some t =>
+              simp only [leaseOf, early, wake, Option.map_some, Dhcp.ltT, decide_eq_true_eq] at before
+              exact (rch_iff _ _).2 ⟨t, rfl, by omega⟩
+          · simp [leaseOf, wake] at never
+      · exact Or.inr (Or.inl ⟨rfl, reached wake⟩)
+    case Renewing =>
+      rcases Machines.earliest_or L.expires L.t2 with first | first <;> rw [first] at wake
+      · exact Or.inl (reached wake)
+      · exact Or.inr (Or.inr ⟨rfl, reached wake⟩)
+    all_goals exact Or.inl (reached wake)
+
+/-- A client with no timer to fire wakes no earlier than now. -/
+theorem wake_ahead {config : ClientConfig} {vals : Slice U8} {entropy : E}
+    {c : Client B M O Q V W S} {g : Ghost}
+    {T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))}
+    (hinv : Inv asRef inst OUT EInst config vals entropy c g T)
+    (hq : Quiet asRef cl inst EInst entropy c) (w : U64) (wake : wakeOf c = some w) :
+    c.now.val ≤ w.val := by
+  by_contra late
+  have past : w.val ≤ c.now.val := by omega
+  have calm := no_lease_due asRef cl inst EInst hinv hq
+  unfold wakeOf at wake
+  cases held : c.candidate with
+  | none =>
+    simp only [held] at wake
+    rcases Machines.earliest_or (leaseWakeOf c) (idleWakeOf c) with first | first <;>
+      rw [first] at wake
+    · exact calm (Or.inl (lease_wake_due hinv.shape.lease_times wake past))
+    · exact late (idle_ahead asRef inst EInst hinv held wake)
+  | some l =>
+    simp only [held] at wake
+    rcases Machines.earliest_or (leaseWakeOf c) l.expires with first | first <;> rw [first] at wake
+    · exact calm (Or.inl (lease_wake_due hinv.shape.lease_times wake past))
+    · exact calm (Or.inr ⟨l, held, (rch_iff _ _).2 ⟨w, wake, past⟩⟩)
+
+/-- A client with no timer to fire has no deadline of the spec overdue, and wakes no earlier than
+now. -/
+theorem idle_ok : IdleOk (OUT := OUT) asRef cl inst EInst := by
+  intro _ config vals entropy c g T hinv hq
+  refine ⟨?_, wake_ahead asRef cl inst EInst hinv hq⟩
+  intro r hr
   obtain ⟨hs', -⟩ := hinv.last_state r hr
   have hdue := hinv.due r hr
-  have hno : ∀ t, timerOf c = some t → leaseKind t = false := by
-    intro t ht
-    cases hk : leaseKind t
-    · rfl
-    · have := fire_lease_true asRef cl inst EInst entropy c c t (calm_start c hcalm) ht hk false hq
-      cases this
   have hnot : ∀ (x : U64), c.now.val < x.val ∨ rch c.now (some x) = true := by
     intro x
     by_cases hlt : c.now.val < x.val
     · exact Or.inl hlt
     · exact Or.inr ((rch_iff _ _).2 ⟨x, rfl, by omega⟩)
-  have hfree : ∀ h0 : (∃ L, c.lease = some L ∧ (rch c.now L.expires = true ∨
-        (c.phase = .Bound ∧ rch c.now L.t1 = true) ∨ (c.phase = .Renewing ∧ rch c.now L.t2 = true))) ∨
-      (∃ L, c.candidate = some L ∧ rch c.now L.expires = true), False := by
-    intro h0
-    obtain ⟨t, ht, hk⟩ := lease_due_timer c h0
-    rw [hno t ht] at hk; cases hk
+  have hfree := no_lease_due asRef cl inst EInst hinv hq
   refine ⟨?_, ?_, hdue.2.2⟩
   · intro l hl
     rw [hs'] at hl ⊢
@@ -129,6 +228,16 @@ theorem tick_ok : TickOk (OUT := OUT) asRef cl inst EInst := by
           exact fun r hr => ⟨(hinv.last_state r hr).1, le_trans (hinv.last_state r hr).2 hle⟩
         | due => exact hdue
         | nowLe => exact hn62
+        | waits =>
+          have free (h : c.phase ≠ .Requesting ∧ c.phase ≠ .Rebooting) : c.candidate = none :=
+            Option.not_isSome_iff_eq_none.1 fun held =>
+              (hinv.shape.candidate_phase held).1.elim h.1 h.2
+          refine ⟨fun h t next => ?_, fun h t next => ?_⟩ <;> dsimp only at h next ⊢
+          · refine tick_le c ms n hn hti _ (wake_le_next c t (free ?_) next ?_) <;>
+              rcases h with h | h | h | h <;> simp [h]
+          · have offers := (hinv.waits.window h t next).1
+            exact ⟨offers, tick_le c ms n hn hti _
+              (wake_le_window c t (free (by simp [h])) h offers next)⟩
         | _ => exact absurd hf (by decide))
   exact ⟨hinv', settles3 asRef cl inst EInst entropy _ ⟨le_trans hinv.shape.started_le hle, hn62⟩⟩
 

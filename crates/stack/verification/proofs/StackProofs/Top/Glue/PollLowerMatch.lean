@@ -13,11 +13,11 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {D : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 
 /-- A returned lending call identifies the actual buffer and the writeback
 closure. A short buffer is passed back untouched, just like a declined loan. -/
-inductive TransmitReceipt (driver : device.Device D) (dev : D) (now : time.Instant) (len : Usize) :
+inductive TransmitReceipt (driver : device.Device D) (dev : D) (now : fictionet_core.Time) (len : Usize) :
     Option (Slice U8) → (Option (Slice U8) → D) → Prop
   | denied {raw : Option (Slice U8)} {back : Option (Slice U8) → D}
       (transmit : driver.transmit dev now len = ok (raw, back))

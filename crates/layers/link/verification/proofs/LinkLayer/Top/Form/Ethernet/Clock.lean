@@ -24,7 +24,7 @@ namespace LinkLayerForm
 
 variable {lm : _root_.Link.Calls.LinkMemory}
 
-/-! ## `MAX_INSTANT_MS` bound, `LinkClockRel`, and silent RFC tick -/
+/-! ## `LinkClockRel`, and silent RFC tick -/
 
 /-- Witnessed body of the weakest changed Link relation during the
 `s.now ≤ targetClock` interval after future-clock `request6` configuration calls.
@@ -302,7 +302,7 @@ private theorem link_advance_agrees_with_target
 /-- **Idle/no-frame recovery (`tx.Stack.prepare_lower` else-branch):** native
 `Link.advance linkMem s pollNow` recovers full original `LinkConfigRel` (and
 `StateInv`) directly on `s'` whenever `targetClock.val ≤ (Machines.callNow pollNow).val`
-(automatically satisfied for `targetClock ≤ pollNow` and `targetClock ≤ facade.MAX_INSTANT_MS`). -/
+(automatically satisfied for `targetClock ≤ pollNow` and a `targetClock` that is a `Time` in milliseconds). -/
 theorem LinkClockRel.recover_by_advance {c₀ : _root_.Link.Calls.Config}
     {s : lm.State} {targetClock pollNow : U64}
     {l : List LinkConfigEv} {h : LinkCrossed}
@@ -369,7 +369,7 @@ theorem LinkClockRel.pull_step {c₀ : _root_.Link.Calls.Config}
 /-- **Tentative IPv6 install forces immediate recovery on the very first `pull`:**
 after a real future-clock unicast IPv6 install (`request6 reqNow (.Install addr false none none)`)
 on a valid, fitting Ethernet Link with `reqNow.val < U64.max` (automatically discharged
-by `callNow_eq_of_le_max_instant_ms` whenever `reqNow ≤ facade.MAX_INSTANT_MS`), native
+by `callNow_eq_of_le_max_instant_ms` whenever `reqNow` is a `Time` in milliseconds), native
 `new_own` schedules `s'.due.val ≤ reqNow.val`. Consequently, at ANY `pollNow` with
 `reqNow.val ≤ pollNow.val`, the very first native `lm.takes.pull s' pollNow` (including
 on the idle/no-frame `pull_phase` path) cannot take the fast path and unconditionally

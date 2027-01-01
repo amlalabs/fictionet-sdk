@@ -214,7 +214,7 @@ theorem routeKeyLtNat_of_le_ne {a b : Nat × Nat × Nat}
 /-! ## `Table::leads_match` semantic specification -/
 
 private theorem is_live_eq_inForce' (port : Usize) (route : fictionet_net.iface.types.Route)
-    (now : fictionet_stack.time.Instant) :
+    (now : fictionet_core.Time) :
     table.is_live route now = ok (inForce now (port, route)) := by
   rw [Table.is_live_eq]; unfold inForce
   cases route.expires_at with

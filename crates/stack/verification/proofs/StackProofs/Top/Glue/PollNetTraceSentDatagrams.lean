@@ -35,7 +35,7 @@ def PublicDatagramWritten (p : PublicProfile) (rows : List (PublicStepRow p)) (d
     (initial final : PublicModel p) (index unit frame k id : Nat) (wire : List U8) : Prop :=
   frame = (stepsWriting ((rows.take index).map (·.step))).length ∧
     ∃ (turn : p.TransportTurn) (call : IpCallAt p.ip) (request : fictionet_interface_datagrams.IpSend U32 Unit)
-      (now : time.Instant) (write : DeviceTransmitFrame p.D) (front : List U8) (padding : Nat),
+      (now : fictionet_core.Time) (write : DeviceTransmitFrame p.D) (front : List U8) (padding : Nat),
       PublicDatagramGiven p rows initial final index unit k id wire turn call request ∧
         (stepsWriting (rows.map (·.step)))[frame]? = some (.udp turn, call) ∧
         (deviceWrites device)[frame]? = some (now, write) ∧ WroteBy p now (.udp turn, call) write ∧
@@ -117,7 +117,7 @@ theorem SentDatagramsWritten.of_ordered {Holds : p.State → PublicModel p → L
   obtain rfl := walked.ipSteps.one listed
   refine ⟨entries, raw, walked, ?_, ?_⟩
   · refine (transmitted_frames ordered.device.shown).trans ?_
-    have same := congrArg (List.map fun frame : time.Instant × Nat × List U8 => frame.2) (ordered.walked walked).2
+    have same := congrArg (List.map fun frame : fictionet_core.Time × Nat × List U8 => frame.2) (ordered.walked walked).2
     rw [writtenFrames, writtenFrames, List.map_map, List.map_map] at same
     exact same
   have most := walked.single

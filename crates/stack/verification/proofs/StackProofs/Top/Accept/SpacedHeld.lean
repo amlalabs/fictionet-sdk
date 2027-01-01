@@ -29,9 +29,9 @@ private theorem msOf_ms (t : Nat) : msOf ((t : Int) * 1000) = min t (U64.max - 1
 /-- A stack that rests at `t` rests at the last clock value up to `t`. -/
 theorem at_rest_capped (stood : Stood codeOffsets s n state m g r) (rest : AtRest state t) :
     AtRest state (msOf ((t : Int) * 1000)) := by
-  have clock : state.ifaceState.stack.last_now.val ≤ fictionet_stack.facade.MAX_INSTANT_MS.val :=
+  have clock : state.ifaceState.stack.last_now.val ≤ U64.max / 1000 :=
     stood.with_.reached.lower.maxTime
-  rw [max_instant_ms_val] at clock
+  rw [U64.max_eq] at clock
   have maxValue : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
   rw [msOf_ms]
   exact ⟨le_min rest.clock (by omega), fun selected ran =>

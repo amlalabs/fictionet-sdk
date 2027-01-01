@@ -42,7 +42,7 @@ namespace StackAccept
 
 section Loop
 
-variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D} {now : time.Instant}
+variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D} {now : fictionet_core.Time}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
   {start out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
 
@@ -124,7 +124,7 @@ private theorem configured {im : IpMemory} {a b : stackOn! lm im} {v4 n4 v6 n6 r
       obtain ⟨-, rfl⟩ := ran
       exact (copied_preserves_layers copied).2.2.2.2.2.1
 
-private theorem entered {s timed cfg : p.Iface} {timestamp eff : time.Instant}
+private theorem entered {s timed cfg : p.Iface} {timestamp eff : fictionet_core.Time}
     (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem s timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg) :
     cfg.stack.lookups = s.stack.lookups := by
@@ -171,7 +171,7 @@ theorem lookups_over_intake (p : PublicProfile) :
   mark := id
 
 /-- The clock and the routes are set. -/
-theorem lookups_over_entered (over : before.ifaceState.stack.lookups = .Last) {timed cfg : p.Iface} {timestamp eff : time.Instant}
+theorem lookups_over_entered (over : before.ifaceState.stack.lookups = .Last) {timed cfg : p.Iface} {timestamp eff : fictionet_core.Time}
     (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem before.ifaceState timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg) :
     cfg.stack.lookups = .Last := (entered advance routes).trans over

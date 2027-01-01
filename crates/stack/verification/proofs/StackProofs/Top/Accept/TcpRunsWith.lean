@@ -82,7 +82,7 @@ structure RunsAs (calls : List UserCall) (nm : TcpName) (s : sockets.tcp.Setting
 theorem SettingsOf.runs_iff {asked : sockets.tcp.TcpOptions} {kept : sockets.tcp.Settings} (of : SettingsOf asked kept)
     {calls : List UserCall} {nm : TcpName} : RunsWith calls nm asked ↔ RunsAs calls nm kept := by
   have ackDelay : kept.ack_delay_ms.val =
-      min 200 (match asked.ack_delay with | some d => d.micros.val / 1000 | none => 0) := by
+      min 200 (match asked.ack_delay with | some d => wholeMs d | none => 0) := by
     rw [of.ackDelay]; cases asked.ack_delay <;> rfl
   have cubic : (match kept.algorithm with | .Cubic => true | .Reno => false) =
       (match asked.congestion_control with | .Cubic => true | .Reno => false) := by
@@ -93,10 +93,9 @@ theorem SettingsOf.runs_iff {asked : sockets.tcp.TcpOptions} {kept : sockets.tcp
     | none => exact ite_eq_left rfl
     | some d =>
       have most : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
-      have fits : d.micros.val ≤ U64.max := by scalar_tac
-      have below : min d.micros.val (U64.max - 1) ≠ U64.max := by omega
+      have below : min (ClockEnd.micros d) (U64.max - 1) ≠ U64.max := by omega
       refine (ite_eq_right below).trans ?_
-      change (min d.micros.val (U64.max - 1) + 999) / 1000 + 1 = (d.micros.val + 999) / 1000 + 1
+      change (min (ClockEnd.micros d) (U64.max - 1) + 999) / 1000 + 1 = (min (ClockEnd.micros d) U64.max + 999) / 1000 + 1
       omega
   exact ⟨fun runs => ⟨runs.ackDelay.trans ackDelay.symm, runs.timestamps.trans of.timestamps.symm,
       runs.nagle.trans of.nagle.symm, runs.hopLimit.trans of.hopLimit.symm, runs.tos.trans of.tos.symm,

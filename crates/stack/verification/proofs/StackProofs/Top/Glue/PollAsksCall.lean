@@ -18,7 +18,7 @@ variable {p : PublicProfile}
 /-- A poll: the receives, each with its release, up to the time the device had no frame,
 from the device of the caller to the one the egress loop starts from. Then the calls of the
 loop up to the device returned: each is an ask for room at the time of the poll. -/
-theorem PublicCall.poll_asks {before next : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem PublicCall.poll_asks {before next : p.State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)) (limit : Usize) :
     ∃ input frames rxEntries loopEntries loopCalls,
@@ -35,7 +35,7 @@ theorem PublicCall.poll_asks {before next : p.State} {timestamp : time.Instant} 
   exact ⟨input, frames, rxEntries, loopEntries, loopCalls, prepared, trace, rxOrder, loopOrder, asks, times, again⟩
 
 /-- A standalone egress poll: every call is an ask for room at the time of the poll. -/
-theorem PublicCall.pollEgress_asks {before next : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem PublicCall.pollEgress_asks {before next : p.State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
     ∃ eff timed cfg synced isIp entry mid changed swept entries calls,
@@ -50,7 +50,7 @@ theorem PublicCall.pollEgress_asks {before next : p.State} {timestamp : time.Ins
 
 /-- A single ingress poll: one receive at the time of the poll. It gave the frame of the
 `IngressSingleRun`, which was released, or none. The call asks for no room. -/
-theorem PublicCall.pollIngressSingle_asks {before next : p.State} {timestamp : time.Instant}
+theorem PublicCall.pollIngressSingle_asks {before next : p.State} {timestamp : fictionet_core.Time}
     {answer : iface.PollIngressSingleResult}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) (limit : Usize) :

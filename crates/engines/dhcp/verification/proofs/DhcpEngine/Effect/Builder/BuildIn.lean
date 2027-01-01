@@ -50,14 +50,14 @@ theorem table_ok {t : builder.Table} {n m : Usize} (run : builder.table t n m = 
   · simp at run
 
 /-- `builder.Builder.build_in`, when it makes a client. -/
-theorem build_in_ok {opened : U64} {inst : Memory M B O Q V W S}
+theorem build_in_ok {opened : fictionet_core.Time} {inst : Memory M B O Q V W S}
     (outputs : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OutputsSliceOptionOutputInst
       inst.coreconvertAsMutSelf_OutputsSliceOptionOutputInst)
     (values : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_ValuesSliceU8Inst
       inst.coreconvertAsMutSelf_ValuesSliceU8Inst)
     {b : builder.Builder A} {arenas : Arenas B M O Q V W S} {c : Client B M O Q V W S}
     (run : builder.Builder.build_in inst b opened arenas = ok (.Ok c)) :
-    ∃ N vals, Made inst b.settings N vals c ∧ c.config.opened = opened := by
+    ∃ N vals, Made inst b.settings N vals c ∧ c.config.opened_ms.val = opened.micros.val / 1000 := by
   unfold builder.Builder.build_in at run
   obtain ⟨waits, checked, run⟩ := try_ok run
   obtain ⟨needed, layout, run⟩ := bind_eq_ok.mp run

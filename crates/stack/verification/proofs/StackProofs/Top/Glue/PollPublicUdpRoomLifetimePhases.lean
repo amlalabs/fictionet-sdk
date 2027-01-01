@@ -91,7 +91,7 @@ theorem udpPullPhase_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : E
       obtain ⟨_, _, rfl⟩ := run
       exact first.trans (udpSyncSlow_aged storage synced)
 
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 
 /-- What the scheduler's next action left. -/
 def egressAdvanceState : EgressAdvance State → State

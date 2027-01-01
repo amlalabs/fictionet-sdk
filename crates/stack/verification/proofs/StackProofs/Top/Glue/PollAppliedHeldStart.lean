@@ -41,7 +41,7 @@ private theorem none_taken {before out : stackOn! lm im} {v4 : Array Cidr4 8#usi
 /-- **`InterfaceOf::new`** makes an interface that holds no address. -/
 theorem AppliedHeld.start {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : ifaceOn! lm im}
+    {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (new : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     AppliedHeld s StackEffect.noAddressing := by
   have facts := iface_new_initial_facts driver address sources ports ipv4Ids dev dev' now s new

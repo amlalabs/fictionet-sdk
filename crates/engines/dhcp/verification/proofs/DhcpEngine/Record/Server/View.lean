@@ -1,3 +1,4 @@
+import Millis
 import FictionetEngineDhcp
 import DhcpRfc
 import DhcpBehavior
@@ -313,13 +314,13 @@ def Refusal (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (config : serv
 
 /-! ## Runs -/
 
-/-- One call of a server run: `tick` with the milliseconds passed, or
+/-- One call of a server run: `step` with the time given, or
 `receive` of a payload on an interface with a reply buffer. -/
 inductive Call where
-  | tick (ms : U64)
+  | step (time : fictionet_core.Time)
   | recv (payload : Slice U8) (iface : core.net.ip_addr.Ipv4Addr) (out : Slice U8)
 
-/-- What a call returned: `tick`'s answer, or `receive`'s outcome and reply
+/-- What a call returned: `step`'s answer, or `receive`'s outcome and reply
 buffer. -/
 inductive Returned where
   | ticked (done : Bool)
@@ -330,19 +331,33 @@ def Called (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
     (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (c : Call) (a : Returned) (s' : server.State M B O D Pl J Po Va Pa Cl Cs Su) : Prop :=
   match c, a with
-  | .tick ms, .ticked done => server.State.tick inst s config ms = ok (done, s')
+  | .step time, .ticked done => ∃ ms, fictionet_core.Time.as_millis time = ok ms ∧
+      server.State.step inst s config ms = ok (done, s')
   | .recv payload iface out, .received o out' =>
     server.State.receive inst s config payload iface out = ok (o, s', out')
   | _, _ => False
 
+theorem as_millis_val {time : fictionet_core.Time} {ms : U64}
+    (read : fictionet_core.Time.as_millis time = ok ms) : ms.val = time.micros.val / 1000 := by
+  obtain ⟨_, same, value⟩ := Machines.as_millis_spec time
+  cases Library.ok_inj (read.symm.trans same)
+  exact value
+
+/-- A time in milliseconds is far below the bound of the clock. -/
+theorem as_millis_le {time : fictionet_core.Time} {ms : U64}
+    (read : fictionet_core.Time.as_millis time = ok ms) : ms.val ≤ 2 ^ 62 := by
+  have value := as_millis_val read
+  have := time.micros.hBounds
+  scalar_tac
+
 /-- The spec step a call makes, none for a call that changed nothing (a
-refused tick or datagram). -/
+refused `step` or datagram). -/
 def stepOf (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
     (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (c : Call) (a : Returned) (s' : server.State M B O D Pl J Po Va Pa Cl Cs Su) :
     Option Dhcp.ServerRunStep :=
   match c, a with
-  | .tick _, .ticked true => some ⟨nowOf s', dbOf inst s config, .tick, dbOf inst s' config⟩
+  | .step _, .ticked true => some ⟨nowOf s', dbOf inst s config, .tick, dbOf inst s' config⟩
   | .recv payload iface _, .received o out' =>
     match o with
     | .Refused => none

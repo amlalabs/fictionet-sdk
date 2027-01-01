@@ -26,7 +26,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr

@@ -617,7 +617,7 @@ noncomputable def pollSendStateContract_pollReachInv
     obtain ⟨hmtu, hlink, hextra, hnowL, hlim, hupd⟩ := hsome0 used rfl
     have hlinv1 := Effect.Interface.places_unblocked_inv hlink hunb
     have hextra1 := places_unblocked_extra_inv hextra hunb
-    have hnow1 : l.now.val ≤ s.table.now.micros.val.toNat / 1000 := by
+    have hnow1 : l.now.val ≤ s.table.now.micros.val / 1000 := by
       have heq := Library.ok_inj (hunb.symm.trans (LinkEffect.unblocked_eq placesMem used.link))
       rw [heq]; exact hnowL
     have hidxBk := Effect.Router.table_port_mut_index hpm

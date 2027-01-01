@@ -118,8 +118,8 @@ structure SettleContract {Ports Routes Slots R D : Type} {MTU : Usize}
       ActiveAt (portsIn s'.table.ports) j (fun u => P u.link)
   advance_preserves_links : ∀ (s : router.Router Ports Routes Slots R) now (s' : router.Router Ports Routes Slots R),
     router.Router.advance portRoom routeRoom slotRoom rule (RouterAccept.recording driver) s now = ok s' →
-    now.micros.val.toNat / 1000 ≤ s'.table.now.micros.val.toNat / 1000 ∧
-    s.table.now.micros.val.toNat / 1000 ≤ s'.table.now.micros.val.toNat / 1000 ∧
+    now.micros.val / 1000 ≤ s'.table.now.micros.val / 1000 ∧
+    s.table.now.micros.val / 1000 ≤ s'.table.now.micros.val / 1000 ∧
     (portsIn s'.table.ports).length = (portsIn s.table.ports).length ∧
     ((∀ n, queue.Queue.len slotRoom s.queue = ok n → 1 ≤ n.val) →
       ∀ n, queue.Queue.len slotRoom s'.queue = ok n → 1 ≤ n.val) ∧

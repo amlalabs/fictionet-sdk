@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem loopback_sent {now : time.Instant} {dev done : BareIpLoopbackState}
+theorem loopback_sent {now : fictionet_core.Time} {dev done : BareIpLoopbackState}
     {frames : List (GrantFrameOp BareIpLoopbackState)} (trace : TxGrantTrace bareIpLoopbackDevice now dev frames done) :
     done.queue = dev.queue ++ frames.map GrantFrameOp.emitted := by
   induction trace with
@@ -29,7 +29,7 @@ theorem loopback_sent {now : time.Instant} {dev done : BareIpLoopbackState}
     rw [ih, writeback, grantWriteback_eq_self same_]
     simp
 
-private theorem loopback_read {now : time.Instant} {dev done : BareIpLoopbackState} {frames : List (Slice U8)}
+private theorem loopback_read {now : fictionet_core.Time} {dev done : BareIpLoopbackState} {frames : List (Slice U8)}
     (trace : RxDeviceTrace bareIpLoopbackDevice now dev frames done) : frames = dev.queue ∧ done.queue = [] := by
   induction trace with
   | @none d d₁ recvNone =>
@@ -42,7 +42,7 @@ private theorem loopback_read {now : time.Instant} {dev done : BareIpLoopbackSta
     exact ⟨by rw [ih.1, queued]; rfl, ih.2⟩
 
 /-- The first poll finds the loopback empty and leaves one frame there; the second leaves it empty. -/
-theorem loopback_frame_shown {now₁ now₂ : time.Instant} {pkt : Slice U8} {mid₁ mid₂ : BareIpLoopbackState}
+theorem loopback_frame_shown {now₁ now₂ : fictionet_core.Time} {pkt : Slice U8} {mid₁ mid₂ : BareIpLoopbackState}
     {frames₁ frames₂ : List (Slice U8)} {writes₁ writes₂ : List (DeviceTransmitFrame BareIpLoopbackState)}
     (read₁ : RxDeviceTrace bareIpLoopbackDevice now₁ ⟨[], none⟩ frames₁ mid₁)
     (sent₁ : TxGrantTrace bareIpLoopbackDevice now₁ mid₁ (writes₁.map DeviceTransmitFrame.operation) ⟨[pkt], none⟩)

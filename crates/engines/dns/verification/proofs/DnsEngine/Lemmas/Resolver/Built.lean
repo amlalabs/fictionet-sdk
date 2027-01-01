@@ -2,6 +2,7 @@ import DnsEngine.Effect.Resolver.Fill
 import DnsEngine.Record.Resolver.Shape
 import DnsEngine.Record.Resolver.Memory
 import DnsEngine.Top.Resolver.Settings
+import Millis
 
 /-! # A new resolver has its shape -/
 
@@ -50,6 +51,8 @@ private theorem new_shape (lawful : MemoryLawful mem)
   obtain ⟨addresses', copies, run⟩ := bind_ok_inv run
   obtain ⟨⟨_, back₄⟩, takes₄, run⟩ := bind_ok_inv run
   obtain ⟨ports', copies', run⟩ := bind_ok_inv run
+  obtain ⟨ms, reads, value⟩ := Machines.as_millis_spec now
+  rw [reads, bind_ok] at run
   cases ok_inj run
   obtain ⟨_, _, links_⟩ := lawful.connections arenas.connections
   obtain ⟨_, _, own_⟩ := lawful.addresses arenas.addresses

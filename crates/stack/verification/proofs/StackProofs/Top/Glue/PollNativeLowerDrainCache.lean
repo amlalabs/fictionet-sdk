@@ -18,7 +18,7 @@ variable {D : Type} {im : IpMemory}
 /-- A drain which continues to the transport turn has refreshed the IPv6
 route cache at the poll clock, after any frames emitted by lower layers. -/
 theorem lower_drain_run_continues_last6_fresh
-    {driver : device.Device D} {now : time.Instant}
+    {driver : device.Device D} {now : fictionet_core.Time}
     {s out : stackOn! lm im} {dev outDev : D} {changed continues marked : Bool}
     (run : LowerDrain driver now s dev changed out outDev continues marked)
     (ready : LowerStackReady s) (clockBound : s.last_now.val < U64.max)
@@ -41,7 +41,7 @@ theorem lower_drain_run_continues_last6_fresh
 /-- The actual successful lower drain yields the fresh cache on its returned
 interface state, without changing the poll clock. -/
 theorem lower_drain_continues_last6_fresh
-    {driver : device.Device D} {now : time.Instant}
+    {driver : device.Device D} {now : fictionet_core.Time}
     {s out : ifaceOn! lm im} {dev outDev : D} {changed marked : Bool}
     (run : iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver s now dev changed =
       ok (true, out, outDev, marked))

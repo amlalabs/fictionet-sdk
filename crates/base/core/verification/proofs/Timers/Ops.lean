@@ -1,6 +1,8 @@
 module
 
 public import Timers.Heap
+import all FictionetCore.Groups.Time_ZERO
+import all FictionetCore.Groups.Time_from_micros
 import all FictionetCore.Groups.timers_TimerArmError
 import all FictionetCore.Groups.timers_TimerArmError_Insts_CoreCmpEq_assert_fields_are_eq
 import all FictionetCore.Groups.timers_TimerArmError_Insts_CoreCmpPartialEqTimerArmError_eq
@@ -37,6 +39,8 @@ variable {N C : Usize}
 
 theorem new_spec (N C : Usize) :
     ∃ s, timers.TimerTable.new N C = ok s ∧ s.len.val = 0 ∧ ∀ r, r < N.val → slotOf s r = N.val := by
+  unfold timers.TimerTable.new Time.ZERO Time.from_micros
+  rw [bind_ok]
   refine ⟨_, rfl, rfl, fun r hr => ?_⟩
   unfold slotOf
   rw [getD_eq _ r hr]
@@ -62,7 +66,7 @@ theorem fires_before_spec (s : timers.TimerTable N C) (a b : Usize) (ha : a.val 
     (hb : b.val < N.val) :
     timers.TimerTable.fires_before s a b = ok (decide (FiresBefore (deadlineOf s) a.val b.val)) := by
   unfold timers.TimerTable.fires_before
-  rw [index_ok s.deadlines a ha (0#u64 : Std.U64), index_ok s.deadlines b hb (0#u64 : Std.U64)]
+  rw [index_ok s.deadlines a ha (⟨0#u64⟩ : Time), index_ok s.deadlines b hb (⟨0#u64⟩ : Time)]
   simp only [bind_ok]
   unfold FiresBefore deadlineOf
   split
@@ -73,8 +77,8 @@ theorem fires_before_spec (s : timers.TimerTable N C) (a b : Usize) (ha : a.val 
     apply decide_eq_decide.mpr
     omega
   · rename_i heq
-    have heq' : UScalar.val (ty := .U64) (s.deadlines.val.getD a.val (0#u64 : Std.U64)) =
-        UScalar.val (ty := .U64) (s.deadlines.val.getD b.val (0#u64 : Std.U64)) := by
+    have heq' : (s.deadlines.val.getD a.val (⟨0#u64⟩ : Time)).micros.val =
+        (s.deadlines.val.getD b.val (⟨0#u64⟩ : Time)).micros.val := by
       by_contra hc; exact heq ((time_bne _ _).mpr hc)
     congr 1
     apply decide_eq_decide.mpr
@@ -411,7 +415,7 @@ theorem arm_spec (s : timers.TimerTable N C) (hg : HeapInv s) (row : Usize) (d :
     if row.val < N.val then
       if slotOf s row.val < s.len.val ∨ s.len.val < C.val then
        ∃ s', timers.TimerTable.arm s row d = ok (.Ok (), s') ∧ HeapInv s' ∧
-        deadlineOf s' = update (deadlineOf s) row.val d.val ∧
+        deadlineOf s' = update (deadlineOf s) row.val d.micros.val ∧
         s'.len.val = (if slotOf s row.val < s.len.val then s.len.val else s.len.val + 1) ∧
         ∀ x, x < N.val → (slotOf s' x < s'.len.val ↔ slotOf s x < s.len.val ∨ x = row.val)
       else timers.TimerTable.arm s row d = ok (.Err (.Full row), s)
@@ -425,12 +429,12 @@ theorem arm_spec (s : timers.TimerTable N C) (hg : HeapInv s) (row : Usize) (d :
     · simp only [hin, true_or, ↓reduceIte]
       have hlt : s.slot_of.val.getD row.val 0#usize < s.len := (usize_lt _ _).mpr hin
       have hrow : rowAt s (slotOf s row.val) = row.val := indexed_row hp hr hin
-      simp only [hlt, ↓reduceIte, index_ok s.deadlines row hr (0#u64 : Std.U64),
-        index_mut_ok s.deadlines row hr (0#u64 : Std.U64), bind_ok, uncurry_apply_pair]
+      simp only [hlt, ↓reduceIte, index_ok s.deadlines row hr (⟨0#u64⟩ : Time),
+        index_mut_ok s.deadlines row hr (⟨0#u64⟩ : Time), bind_ok, uncurry_apply_pair]
       obtain ⟨s1, hs1⟩ : ∃ s1 : timers.TimerTable N C,
           ⟨s.heap, s.slot_of, s.deadlines.set row d, s.len⟩ = s1 := ⟨_, rfl⟩
       rw [hs1]
-      have hD : deadlineOf s1 = update (deadlineOf s) row.val d.val := by
+      have hD : deadlineOf s1 = update (deadlineOf s) row.val d.micros.val := by
         rw [← hs1]; funext x; unfold deadlineOf update; rw [time_val_set _ _ _ hr]
       have hH : rowAt s1 = rowAt s := by rw [← hs1]; rfl
       have hP : slotOf s1 = slotOf s := by rw [← hs1]; rfl
@@ -443,10 +447,10 @@ theorem arm_spec (s : timers.TimerTable N C) (hg : HeapInv s) (row : Usize) (d :
         · rintro (h | h)
           · exact h
           · rw [h]; exact hin
-      by_cases hv : d.val < deadlineOf s row.val
-      · have hdl : d < s.deadlines.val.getD row.val (0#u64 : Std.U64) := (time_lt _ _).mpr hv
+      by_cases hv : d.micros.val < deadlineOf s row.val
+      · have hdl : d.micros < (s.deadlines.val.getD row.val (⟨0#u64⟩ : Time)).micros := (time_lt _ _).mpr hv
         simp only [hdl, ↓reduceIte]
-        have hu := heapUp_of_earlier hp hh (a := slotOf s row.val) hin (v := d.val)
+        have hu := heapUp_of_earlier hp hh (a := slotOf s row.val) hin (v := d.micros.val)
           (by rw [hrow]; exact hv)
         rw [hrow] at hu
         obtain ⟨s', hs', hg', hd', hl', hpr⟩ := sift_up_spec s1
@@ -456,10 +460,10 @@ theorem arm_spec (s : timers.TimerTable N C) (hg : HeapInv s) (row : Usize) (d :
         · rw [← hD]; unfold deadlineOf; rw [hd']
         · rw [hl', hl1]
         · rw [hl', hpr x, hP, hl1]; exact hpres x hx
-      · have hdl : ¬ d < s.deadlines.val.getD row.val (0#u64 : Std.U64) := fun h =>
+      · have hdl : ¬ d.micros < (s.deadlines.val.getD row.val (⟨0#u64⟩ : Time)).micros := fun h =>
           hv ((time_lt _ _).mp h)
         simp only [hdl, ↓reduceIte]
-        have hdn := heapDown_of_later hp hh (a := slotOf s row.val) hin (v := d.val)
+        have hdn := heapDown_of_later hp hh (a := slotOf s row.val) hin (v := d.micros.val)
           (by rw [hrow]; omega)
         rw [hrow] at hdn
         obtain ⟨s', hs', hg', hd', hl', hpr⟩ := sift_down_spec s1
@@ -479,7 +483,7 @@ theorem arm_spec (s : timers.TimerTable N C) (hg : HeapInv s) (row : Usize) (d :
         rw [one_val] at hn1v
         simp only [hlt, hcap', ↓reduceIte, update_ok s.heap s.len row hnN,
           update_ok s.slot_of row s.len hr, update_ok s.deadlines row d hr, bind_ok, hn1]
-        obtain ⟨hp1, hu1⟩ := heapUp_of_append hp hh hr hin (v := d.val)
+        obtain ⟨hp1, hu1⟩ := heapUp_of_append hp hh hr hin (v := d.micros.val)
         obtain ⟨s1, hs1⟩ : ∃ s1 : timers.TimerTable N C,
             ⟨s.heap.set s.len row, s.slot_of.set row s.len, s.deadlines.set row d, n1⟩ = s1 :=
           ⟨_, rfl⟩
@@ -488,7 +492,7 @@ theorem arm_spec (s : timers.TimerTable N C) (hg : HeapInv s) (row : Usize) (d :
           rw [← hs1]; funext x; unfold rowAt update; rw [usize_val_set _ _ _ hnN]
         have hP : slotOf s1 = update (slotOf s) row.val s.len.val := by
           rw [← hs1]; funext x; unfold slotOf update; rw [usize_val_set _ _ _ hr]
-        have hD : deadlineOf s1 = update (deadlineOf s) row.val d.val := by
+        have hD : deadlineOf s1 = update (deadlineOf s) row.val d.micros.val := by
           rw [← hs1]; funext x; unfold deadlineOf update; rw [time_val_set _ _ _ hr]
         have hl1 : s1.len.val = s.len.val + 1 := by rw [← hs1]; exact hn1v
         obtain ⟨s', hs', hg', hd', hl', hpr⟩ := sift_up_spec s1 s.len
@@ -534,10 +538,10 @@ theorem cancel_spec (s : timers.TimerTable N C) (hg : HeapInv s) (row : Usize) :
 
 theorem pop_due_spec (s : timers.TimerTable N C) (hg : HeapInv s) (now : Time) :
     (s.len.val = 0 → timers.TimerTable.pop_due s now = ok (none, s)) ∧
-    (0 < s.len.val → now.val < deadlineOf s (rowAt s 0) → timers.TimerTable.pop_due s now = ok (none, s)) ∧
-    (0 < s.len.val → deadlineOf s (rowAt s 0) ≤ now.val →
+    (0 < s.len.val → now.micros.val < deadlineOf s (rowAt s 0) → timers.TimerTable.pop_due s now = ok (none, s)) ∧
+    (0 < s.len.val → deadlineOf s (rowAt s 0) ≤ now.micros.val →
       ∃ (s' : timers.TimerTable N C) (r : Usize) (t : Time), timers.TimerTable.pop_due s now = ok (some (r, t), s') ∧
-        r.val = rowAt s 0 ∧ t.val = deadlineOf s (rowAt s 0) ∧ HeapInv s' ∧ s'.deadlines = s.deadlines ∧
+        r.val = rowAt s 0 ∧ t.micros.val = deadlineOf s (rowAt s 0) ∧ HeapInv s' ∧ s'.deadlines = s.deadlines ∧
         s'.len.val + 1 = s.len.val ∧
         ∀ x, x < N.val → (slotOf s' x < s'.len.val ↔ slotOf s x < s.len.val ∧ x ≠ rowAt s 0)) := by
   have h0N : ∀ (_ : 0 < s.len.val), (0#usize).val < N.val := fun h => by
@@ -547,25 +551,24 @@ theorem pop_due_spec (s : timers.TimerTable N C) (hg : HeapInv s) (now : Time) :
     simp [timers.TimerTable.pop_due, this]
   · have hne : s.len ≠ 0#usize := fun e => by rw [e] at h; exact absurd h (by decide)
     have hrN : (s.heap.val.getD (0#usize).val 0#usize).val < N.val := (hg.1.2.1 0 h).1
-    have hgt : s.deadlines.val.getD (s.heap.val.getD (0#usize).val 0#usize).val (0#u64 : Std.U64) >
-        now := (time_lt _ _).mpr hlt
+    have hgt : (s.deadlines.val.getD (s.heap.val.getD (0#usize).val 0#usize).val (⟨0#u64⟩ : Time)).micros > now.micros := (time_lt _ _).mpr hlt
     simp only [timers.TimerTable.pop_due, hne, ↓reduceIte, index_ok s.heap _ (h0N h) 0#usize,
-      bind_ok, index_ok s.deadlines _ hrN (0#u64 : Std.U64), hgt]
+      bind_ok, index_ok s.deadlines _ hrN (⟨0#u64⟩ : Time), hgt]
   · have hne : s.len ≠ 0#usize := fun e => by rw [e] at h; exact absurd h (by decide)
-    have hle0 : UScalar.val (ty := .U64) (s.deadlines.val.getD (s.heap.val.getD (0#usize).val 0#usize).val
-        (0#u64 : Std.U64)) ≤ now.val := hle
+    have hle0 : (s.deadlines.val.getD (s.heap.val.getD (0#usize).val 0#usize).val
+        (⟨0#u64⟩ : Time)).micros.val ≤ now.micros.val := hle
     have hrN : (s.heap.val.getD (0#usize).val 0#usize).val < N.val := (hg.1.2.1 0 h).1
-    have hgt : ¬ s.deadlines.val.getD (s.heap.val.getD (0#usize).val 0#usize).val
-        (0#u64 : Std.U64) > now := fun e => absurd ((time_lt _ _).mp e) (by omega)
+    have hgt : ¬ (s.deadlines.val.getD (s.heap.val.getD (0#usize).val 0#usize).val
+        (⟨0#u64⟩ : Time)).micros > now.micros := fun e => absurd ((time_lt _ _).mp e) (by omega)
     obtain ⟨s', hs', hg', hd', hl', hpr⟩ := remove_spec s hg 0#usize h
     refine ⟨s', s.heap.val.getD (0#usize).val 0#usize,
-      s.deadlines.val.getD (s.heap.val.getD (0#usize).val 0#usize).val (0#u64 : Std.U64), ?_, rfl, rfl, hg', hd', hl', hpr⟩
+      s.deadlines.val.getD (s.heap.val.getD (0#usize).val 0#usize).val (⟨0#u64⟩ : Time), ?_, rfl, rfl, hg', hd', hl', hpr⟩
     simp only [timers.TimerTable.pop_due, hne, ↓reduceIte, index_ok s.heap _ (h0N h) 0#usize,
-      bind_ok, index_ok s.deadlines _ hrN (0#u64 : Std.U64), hgt, hs']
+      bind_ok, index_ok s.deadlines _ hrN (⟨0#u64⟩ : Time), hgt, hs']
 
 theorem next_deadline_spec (s : timers.TimerTable N C) (hg : HeapInv s) :
     ∃ r, timers.TimerTable.next_deadline s = ok r ∧
-      r.map (fun t : Time => t.val) = if s.len.val = 0 then none else some (deadlineOf s (rowAt s 0)) := by
+      r.map (fun t : Time => t.micros.val) = if s.len.val = 0 then none else some (deadlineOf s (rowAt s 0)) := by
   by_cases h : s.len.val = 0
   · have : s.len = 0#usize := by scalar_tac
     exact ⟨none, by simp [timers.TimerTable.next_deadline, this], by simp [h]⟩
@@ -573,19 +576,19 @@ theorem next_deadline_spec (s : timers.TimerTable N C) (hg : HeapInv s) :
     have h0 : (0#usize).val < N.val := by rw [zero_val]; have := hg.1.1; omega
     have hrN : (s.heap.val.getD (0#usize).val 0#usize).val < N.val :=
       (hg.1.2.1 0 (Nat.pos_of_ne_zero h)).1
-    refine ⟨some (s.deadlines.val.getD (s.heap.val.getD (0#usize).val 0#usize).val (0#u64 : Std.U64)), by simp only [timers.TimerTable.next_deadline, hne, ↓reduceIte,
-      index_ok s.heap _ h0 0#usize, bind_ok, index_ok s.deadlines _ hrN (0#u64 : Std.U64)], ?_⟩
+    refine ⟨some (s.deadlines.val.getD (s.heap.val.getD (0#usize).val 0#usize).val (⟨0#u64⟩ : Time)), by simp only [timers.TimerTable.next_deadline, hne, ↓reduceIte,
+      index_ok s.heap _ h0 0#usize, bind_ok, index_ok s.deadlines _ hrN (⟨0#u64⟩ : Time)], ?_⟩
     simp only [Option.map_some, h, ↓reduceIte]; rfl
 
 theorem deadline_spec (s : timers.TimerTable N C) (row : Usize) :
     ∃ r, timers.TimerTable.deadline s row = ok r ∧
-      r.map (fun t : Time => t.val) =
+      r.map (fun t : Time => t.micros.val) =
         if row.val < N.val ∧ slotOf s row.val < s.len.val then some (deadlineOf s row.val) else none := by
   unfold timers.TimerTable.deadline
   rw [holds_spec, bind_ok]
   by_cases hc : row.val < N.val ∧ slotOf s row.val < s.len.val
-  · refine ⟨some (s.deadlines.val.getD row.val (0#u64 : Std.U64)), by simp only [hc, and_self, decide_true, ↓reduceIte,
-      index_ok s.deadlines row hc.1 (0#u64 : Std.U64), bind_ok], ?_⟩
+  · refine ⟨some (s.deadlines.val.getD row.val (⟨0#u64⟩ : Time)), by simp only [hc, and_self, decide_true, ↓reduceIte,
+      index_ok s.deadlines row hc.1 (⟨0#u64⟩ : Time), bind_ok], ?_⟩
     simp only [Option.map_some, hc, and_self, ↓reduceIte]; rfl
   · exact ⟨none, by simp only [hc, decide_false, Bool.false_eq_true, ↓reduceIte], by simp [hc]⟩
 

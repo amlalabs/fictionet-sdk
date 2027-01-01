@@ -30,7 +30,7 @@ universe u
 variable {A B D G : Type} {H : Type u} {heap : fictionet_net.iface.heap.Heap H B} {log : H → List Event}
   {later : fictionet_net.iface.heap.Heap G B} {g : G × G}
   {acquire : Bool} {driver : device.Device D} {dev : D} {caps : device.DeviceCapabilities}
-  {b : fictionet_net.net.builder.Builder A acquire} {limits : NetLimits} {now : time.Instant}
+  {b : fictionet_net.net.builder.Builder A acquire} {limits : NetLimits} {now : fictionet_core.Time}
 
 /-- `Builder::layout` refuses the device first, then answers what the limits' layout does. -/
 private theorem layout_cases (capable : driver.capabilities dev = ok caps) :
@@ -87,7 +87,7 @@ private theorem on_cases (grows : Grows later) (capable : driver.capabilities de
 With enough it does as without a number. -/
 theorem build_sized {heap : fictionet_net.iface.heap.Heap H Borrowed} {later : fictionet_net.iface.heap.Heap G Borrowed}
     (capable : driver.capabilities dev = ok caps)
-    (b : fictionet_net.net.builder.Builder A acquire) (limits : NetLimits) (now : time.Instant) (h : H) (has : Usize) {sized}
+    (b : fictionet_net.net.builder.Builder A acquire) (limits : NetLimits) (now : fictionet_core.Time) (h : H) (has : Usize) {sized}
     (size : fictionet_net.net.limits.Limits.try_memory_bytes limits = ok sized) :
     let run := fictionet_net.net.builder.Builder.build_on driver heap later b limits (some has) h g dev now
     (¬ DeviceSuits caps (macOf b.hardware) → run = ok (.Err .Device, h, dev)) ∧
@@ -119,7 +119,7 @@ checks the device, the limits and their layout in this order, and then asks the 
 than the memory takes, and all it gave goes back. The network stands on new memory, its link's, its IP's and its sockets', which
 owns every block the heap gave, and is a start of the stack's theorem on the user's settings, at the user's time. -/
 theorem build_cases (keeps : Keeps heap log) (grows : Grows later) (g : G × G) (capable : driver.capabilities dev = ok caps)
-    (b : fictionet_net.net.builder.Builder A acquire) (limits : NetLimits) (now : time.Instant) (h : H) :
+    (b : fictionet_net.net.builder.Builder A acquire) (limits : NetLimits) (now : fictionet_core.Time) (h : H) :
     let run := fictionet_net.net.builder.Builder.build_on driver heap later b limits none h g dev now
     (¬ DeviceSuits caps (macOf b.hardware) ∧ run = ok (.Err .Device, h, dev)) ∨
       (DeviceSuits caps (macOf b.hardware) ∧

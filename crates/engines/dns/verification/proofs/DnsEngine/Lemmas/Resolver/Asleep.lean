@@ -76,7 +76,7 @@ theorem Asleep.goes (asleep : Asleep early r t) {now : U64} (is_ : early now.val
 /-- `step` ends nothing. -/
 theorem Asleep.step (asleep : Asleep early r t) (lawful : MemoryLawful mem)
     (tables : TablesOf mem r t) (tables' : TablesOf mem r' t') {now : fictionet_core.Time}
-    (is_ : ∀ n, r.opened.val + n = now.val → early n) {taken : Bool}
+    (is_ : ∀ n, r.opened.val + n = now.micros.val / 1000 → early n) {taken : Bool}
     (call : resolver.Resolver.step mem r now = ok (taken, r')) :
     r'.opened = r.opened ∧ Asleep early r' t' := by
   rcases step_ok lawful tables tables' call with

@@ -15,7 +15,7 @@ open StackGlue.Poll
 
 variable {D : Type} {driver : device.Device D}
 
-private theorem recorded_transmit {dev : D × List (PublicDeviceEntry D)} {now : time.Instant} {len : Usize} {raw back}
+private theorem recorded_transmit {dev : D × List (PublicDeviceEntry D)} {now : fictionet_core.Time} {len : Usize} {raw back}
     (ran : (recordingDevice driver).transmit dev now len = ok (raw, back)) :
     ∃ plain, driver.transmit dev.1 now len = ok (raw, plain) ∧
       ∀ given, back given = (plain given, dev.2 ++ [.asked now dev.1 len raw given (plain given)]) := by

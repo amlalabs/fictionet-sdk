@@ -9,7 +9,6 @@ import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Top.Glue.PollNativeLowerIpFrame
 import StackProofs.Top.Glue.PollNetTraceLimitAfterHardware
 import StackProofs.Top.Glue.PollNetTraceLimitAfterLearn
-import StackProofs.Top.Glue.PollNetTraceLimitAfterWake
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 import StackProofs.Top.Glue.PollPublicReachedSettingsAddressLimitConfigure
@@ -65,8 +64,8 @@ theorem PublicCall.leaves_ip {before after : p.State} {m : PublicModel p} (call 
     | _ => LeavesIp before.ifaceState.stack.ip after.ifaceState.stack.ip := by
   cases call
   case poll | pollIngressSingle | pollEgress | setIpAddrs | applyRoutes => trivial
-  case pollAt ran => exact same_leaves (congrArg (·.stack) (PollAtRead.of_run ran).2)
-  case pollDelay ran => exact same_leaves (congrArg (·.stack) (PollDelayRead.of_run ran).2)
+  case pollAt ran => exact same_leaves (rfl)
+  case pollDelay ran => exact same_leaves (rfl)
   case setRoutes ran => exact same_leaves (set_routes_frame ran).1
   case setAnyIp ran => exact any_ip_leaves (StackEffect.set_any_ip_ran ran).1
   case joinGroup4 group _ _ ran =>

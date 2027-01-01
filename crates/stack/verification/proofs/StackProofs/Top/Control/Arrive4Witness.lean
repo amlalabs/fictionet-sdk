@@ -26,7 +26,7 @@ namespace StackGlue.Poll
 /-- A bare-IP interface with an MTU of 1500 is made. Any IPv4 packet that comes to it from some time on, and is
 not held, leaves a record of IP that reads the packet and in which every event is explained. -/
 theorem arrive4_on_new_interface (sources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (made_ : time.Instant) (p : Slice U8)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (made_ : fictionet_core.Time) (p : Slice U8)
     (link : fictionet_interface_packets.LinkCast) :
     ∃ (driver : device.Device Unit) (s : ifaceOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config) (ctor : State → Prop) (from_ : Nat),
       iface.InterfaceOf.new _root_.Link.Calls.LinkMemory.owned.mem IpMemory.owned.mem driver LinkLayerAcceptance.ownedArenas StackEffect.sampleIp none sources ports ipv4Ids 1500#usize () made_ = ok (some s, ()) ∧ from_ < U64.max ∧

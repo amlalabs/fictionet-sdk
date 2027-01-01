@@ -57,7 +57,7 @@ answer names, and the invariant holds after it for the settings it leaves. -/
 theorem IpNativeEvolvedInv.set_timeout {c₀ : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {st : IpEvolvedState} {gateway4 : U32} {gateway6 : U128} {stack next : stackOn! lm im}
-    {timeout : time.Duration} {answer : Bool}
+    {timeout : core.time.Duration} {answer : Bool}
     (ran : Stack.set_reassembly_timeout lm.mem im.mem stack timeout = ok (answer, next))
     (inv : IpNativeEvolvedInv { st.settings c₀ with gateway4 := gateway4, gateway6 := gateway6 }
       e4 e6 r4 r6 g4 g6 stack.ip st.q) :

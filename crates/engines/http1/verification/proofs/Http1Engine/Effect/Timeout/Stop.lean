@@ -58,7 +58,7 @@ theorem http1_idle_without_pull (ops : Supplied aR aM cB hH kK cC) :
   case stopped stop => exact stop
   case blocked mid w move _ tick blocked =>
     have reserve := advance_safe aR aM cB hH kK cC
-      (s := {s with now := max s.now now}) room move (by rw [tick.live]; exact live)
+      (s := {s with now := max s.now now.micros}) room move (by rw [tick.live]; exact live)
     apply False.elim
     apply blocked
     apply reserved_stop reserve.reserve

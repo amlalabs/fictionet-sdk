@@ -1,3 +1,5 @@
+import StackProofs.Acceptance.Program
+import ClockEndProofs
 import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Top.Glue.PollTcpTableRan
 import StackProofs.Top.Glue.PollTcpTableHostKept
@@ -502,59 +504,39 @@ private theorem list_set_opt_some_set {α : Type} (l : List α) (i : Nat) (x : �
   | nil => simp
   | cons _ _ ih => cases i <;> simp_all
 
-private theorem ack_delay_ms_val {duration : Option time.Duration} {ms : U64}
-    (run : sockets.tcp.ack_delay_ms duration = ok ms) :
-    ms.val = min 200 (duration.elim 0 (·.micros.val / 1000)) := by
+private theorem millis_val {d : core.time.Duration} {ms : U64}
+    (run : (do let n ← fictionet_core.Time.micros_of d; core.num.U64.div_ceil n 1000#u64) = ok ms) :
+    ms.val = StackAccept.wholeMs d := by
+  obtain ⟨n, counted, value⟩ := ClockEnd.micros_of_spec d
+  obtain ⟨_, whole, least, most⟩ := Library.ok_of_spec (core.num.U64.div_ceil.spec_bounds n 1000#u64 (by decide))
+  rw [counted, Std.bind_ok, whole] at run
+  cases Library.ok_inj run
+  rw [StackAccept.wholeMs, ← value]
+  scalar_tac
+
+private theorem ack_delay_ms_val {duration : Option core.time.Duration} {ms : U64}
+    (run : sockets.tcp.ack_delay_ms duration = ok ms) : ms.val = min 200 (duration.elim 0 StackAccept.wholeMs) := by
   unfold sockets.tcp.ack_delay_ms at run
-  have hMax : sockets.tcp.MAX_ACK_DELAY_MS.val = 200 := by unfold sockets.tcp.MAX_ACK_DELAY_MS; rfl
-  cases duration with
-  | none =>
-    simp only [Std.bind_ok] at run
-    have hZero : (0#u64).val = 0 := rfl
-    have hNot : ¬ (0#u64 > sockets.tcp.MAX_ACK_DELAY_MS) := by
-      intro h; have : sockets.tcp.MAX_ACK_DELAY_MS.val < (0#u64).val := h; omega
-    simp only [hNot, ↓reduceIte] at run
-    cases Library.ok_inj run
-    simp
-  | some d =>
-    unfold time.Duration.total_millis at run
-    obtain ⟨q, hq, run⟩ := Library.bind_ok_inv run
-    have hqVal : q.val = d.micros.val / 1000 := by
-      obtain ⟨q', eq', val'⟩ := Library.ok_of_spec (U64.div_spec d.micros (y := 1000#u64) (by decide))
-      obtain rfl := Library.ok_inj (eq'.symm.trans hq)
-      have hThou : (1000#u64 : U64).val = 1000 := rfl
-      rw [val', hThou]
-    split at run
-    next hGt =>
-      cases Library.ok_inj run
-      have : sockets.tcp.MAX_ACK_DELAY_MS.val < q.val := hGt
-      simp only [Option.elim_some]
-      omega
-    next hLe =>
-      have : ¬ sockets.tcp.MAX_ACK_DELAY_MS.val < q.val := hLe
-      cases Library.ok_inj run
-      simp only [Option.elim_some]
-      omega
+  have most : sockets.tcp.MAX_ACK_DELAY_MS.val = 200 := by simp [sockets.tcp.MAX_ACK_DELAY_MS]
+  obtain ⟨asked, counted, run⟩ := Library.bind_ok_inv run
+  have value : asked.val = duration.elim 0 StackAccept.wholeMs := by
+    cases duration with
+    | none => cases Library.ok_inj counted; rfl
+    | some d => exact millis_val counted
+  rw [← value]
+  split at run <;> (cases Library.ok_inj run; scalar_tac)
 
-private theorem millis_or_far_val {duration : Option time.Duration} {ms : U64}
-    (run : sockets.tcp.millis_or_far duration = ok ms) :
-    ms.val = duration.elim U64.max (·.micros.val / 1000) := by
-  unfold sockets.tcp.millis_or_far at run
+private theorem millis_or_far_val {duration : Option core.time.Duration} {ms : U64}
+    (run : sockets.tcp.millis_or_far duration = ok ms) : ms.val = StackAccept.millisOf duration := by
   cases duration with
   | none =>
     cases Library.ok_inj run
-    simp [sockets.tcp.FAR, core.num.U64.MAX, U64.max, U64.rMax, U64.numBits]
-  | some d =>
-    unfold time.Duration.total_millis at run
-    obtain ⟨q', eq', val'⟩ := Library.ok_of_spec (U64.div_spec d.micros (y := 1000#u64) (by decide))
-    obtain rfl := Library.ok_inj (eq'.symm.trans run)
-    have hThou : (1000#u64 : U64).val = 1000 := rfl
-    rw [val', hThou]
-    rfl
+    simp [StackAccept.millisOf, sockets.tcp.FAR, core.num.U64.MAX, U64.max, U64.rMax, U64.numBits]
+  | some d => exact millis_val run
 
-private theorem user_timeout_us_val {duration : Option time.Duration} {us : U64}
+private theorem user_timeout_us_val {duration : Option core.time.Duration} {us : U64}
     (run : sockets.tcp.user_timeout_us duration = ok us) :
-    us.val = duration.elim U64.max (fun d => min d.micros.val (U64.max - 1)) := by
+    us.val = duration.elim U64.max (fun d => min (ClockEnd.micros d) (U64.max - 1)) := by
   have never : sockets.tcp.FAR.val = U64.max := by
     simp [sockets.tcp.FAR, core.num.U64.MAX, U64.max, U64.rMax, U64.numBits]
   unfold sockets.tcp.user_timeout_us at run
@@ -563,19 +545,18 @@ private theorem user_timeout_us_val {duration : Option time.Duration} {us : U64}
     cases Library.ok_inj run
     exact never
   | some d =>
-    simp only [time.Duration.total_micros, Std.bind_ok, Option.elim_some] at run ⊢
+    obtain ⟨n, counted, value⟩ := ClockEnd.micros_of_spec d
+    simp only [counted, Std.bind_ok, Option.elim_some] at run ⊢
     split at run
     next far =>
-      obtain ⟨_, less, value, _⟩ := Library.ok_of_spec
+      obtain ⟨_, less, lessVal, _⟩ := Library.ok_of_spec
         (U64.sub_spec (x := sockets.tcp.FAR) (y := 1#u64) (by rw [never]; scalar_tac))
       obtain rfl := Library.ok_inj (less.symm.trans run)
-      have one : (1#u64 : U64).val = 1 := rfl
-      rw [far, value, never, one]
-      omega
+      rw [far] at value
+      scalar_tac
     next near =>
+      have short : n.val ≠ U64.max := fun is => near (UScalar.eq_of_val_eq (is.trans never.symm))
       cases Library.ok_inj run
-      have most : d.micros.val ≤ U64.max := by scalar_tac
-      have short : d.micros.val ≠ U64.max := fun is => near (UScalar.eq_of_val_eq (is.trans never.symm))
       omega
 
 /-- What `set_options` leaves in the table when it answers `Ok ()`: at the handle's row, `settings`
@@ -595,14 +576,14 @@ theorem public_tcp_set_options_ok_entries
       sockets.tcp.TcpSockets.row_of tcp ts h = ok (.Ok slot) ∧
       tcp.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref ts'.entries = ok es' ∧
       es'.length = es.length ∧
-      new.ack_delay_ms.val = min 200 (options.ack_delay.elim 0 (·.micros.val / 1000)) ∧
+      new.ack_delay_ms.val = min 200 (options.ack_delay.elim 0 StackAccept.wholeMs) ∧
       new.timestamps = options.timestamps ∧
       new.nagle = options.nagle_enabled ∧
       new.hop_limit = options.hop_limit ∧
       new.tos = options.tos ∧
       new.algorithm = options.congestion_control ∧
-      new.user_timeout_us.val = options.timeout.elim U64.max (fun d => min d.micros.val (U64.max - 1)) ∧
-      new.keep_alive_ms.val = options.keep_alive.elim U64.max (·.micros.val / 1000) ∧
+      new.user_timeout_us.val = options.timeout.elim U64.max (fun d => min (ClockEnd.micros d) (U64.max - 1)) ∧
+      new.keep_alive_ms.val = StackAccept.millisOf options.keep_alive ∧
       (∀ e, es[slot]? = some e → es'[slot]? = some { e with settings := new }) ∧
       (∀ j, j ≠ slot → es'[j]? = es[j]?) ∧
       (∀ e, es[slot]? = some e → match e.opened with

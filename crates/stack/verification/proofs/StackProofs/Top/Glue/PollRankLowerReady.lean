@@ -199,7 +199,7 @@ private theorem prepare_lower_quiet {s mid : stackOn! lm im} (small : s.last_now
       exact (owes_and_not (not_asked_owes_nothing asked (IpEffect.path_mtu_clock_owes_none aged)) owes).elim
 
 /-- **A drain that ends with a message IP can send now has dropped another.** -/
-theorem EveryLowerStep.drain_owes_lt {live : stackOn! lm im → D → Prop} {driver : device.Device D} {now : time.Instant}
+theorem EveryLowerStep.drain_owes_lt {live : stackOn! lm im → D → Prop} {driver : device.Device D} {now : fictionet_core.Time}
     (steps : EveryLowerStep driver now live) {s out : stackOn! lm im} {dev outDev : D} (start : live s dev) {before changed : Bool}
     (drain : LowerDrain driver now s dev before out outDev true changed)
     (owes : Ip.ready (ipMem im) out.ip out.last_now = ok true) : ipLeft out < ipLeft s := by
@@ -217,7 +217,7 @@ theorem EveryLowerStep.drain_owes_lt {live : stackOn! lm im → D → Prop} {dri
 
 /-- **A drain comes to an end.** It goes on after a frame that Link or IP sent, or after IP gave a message up and has another
 to send now, and each leaves less to send (`lowerDrainRank`). -/
-theorem EveryLowerStep.drains {live : stackOn! lm im → D → Prop} {driver : device.Device D} {now : time.Instant}
+theorem EveryLowerStep.drains {live : stackOn! lm im → D → Prop} {driver : device.Device D} {now : fictionet_core.Time}
     (steps : EveryLowerStep driver now live)
     (runs : ∀ {s dev}, live s dev → ∃ went next dev',
       iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, next, dev'))

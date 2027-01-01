@@ -127,7 +127,7 @@ theorem receive_frame_poll_ok {numPorts : Nat} {routes : Routes}
       let sl2 : memory.Slot MTU := { sl1 with origin := .Port port, time := s.table.now, is_silent := false }
       have hbeg : memory.Slot.begin sl1 (.Port port) s.table.now = ok sl2 := Effect.Memory.slot_begin_ok ..
       obtain ⟨_, _, hathand_ok, hqInv⟩ := hqspec sl2 (fun hc => by rw [hlent] at hc; cases hc)
-      have hlnow' : l.now.val ≤ s.table.now.micros.val.toNat / 1000 := by omega
+      have hlnow' : l.now.val ≤ s.table.now.micros.val / 1000 := by omega
       have hInvT := hupd { used with device := d2, link := l } hmtu hlinv hlextra hlnow' hlim
       have hInvBoth : PollInv portsIn slotsIn slots numPorts routes
           { s with table := pback (some { used with device := d2, link := l }), queue := qback sl2 } :=

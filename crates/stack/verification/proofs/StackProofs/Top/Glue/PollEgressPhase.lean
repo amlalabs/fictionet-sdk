@@ -19,7 +19,7 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 variable {tcp : sockets.TcpMemory TM TE B G C O}
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {isIp udpEmpty tcpIdle : Bool}
@@ -91,7 +91,7 @@ abbrev EgressState.begun (start : EgressState lm im D TM UM TE UE B G C O U P Ro
 
 /-- The initial lower drain, scheduler and optional resume at the selected queues. -/
 def EgressLoopRun
-    (driver : device.Device D) (now : time.Instant)
+    (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty : Bool)
     (start out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr)

@@ -75,7 +75,7 @@ theorem WaitsEntered.clocked (kept : WaitsIntake p Before Waits) {a : stackOn! p
 
 /-- **The clock and the routes are set.** -/
 theorem WaitsIntake.entered (kept : WaitsIntake p Before Waits) {s timed cfg : p.Iface} {ss : p.Sockets}
-    {timestamp eff : time.Instant} (stands : WaitsStand Waits s.stack ss) (ready : LowerStackReady s.stack)
+    {timestamp eff : fictionet_core.Time} (stands : WaitsStand Waits s.stack ss) (ready : LowerStackReady s.stack)
     (later : ∀ t : U64, s.stack.last_now.val < t.val → Before { s.stack with last_now := t } ss)
     (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem s timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg) :

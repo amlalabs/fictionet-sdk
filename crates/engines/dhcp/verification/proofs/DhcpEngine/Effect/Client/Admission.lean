@@ -16,8 +16,10 @@ set_option quotPrecheck false
 scoped notation "clOutside " c:max =>
   (Dhcp.ClientCountersExceeded (c).now.val (c).entropy_index.val (c).tries.val)
 
+/-- `opened` is the reading at the opening. Readings count in whole milliseconds, rounded down. -/
 scoped notation "clBadTime " opened:max c:max t:max =>
-  (Dhcp.ClientStepRefusal (opened).val (c).now.val (c).entropy_index.val (c).tries.val (t).val)
+  (Dhcp.ClientStepRefusal opened (c).now.val (c).entropy_index.val (c).tries.val
+    ((t).micros.val / 1000))
 
 scoped notation "clShort " inst:max c:max need:max =>
   (∃ rows, (Memory.coreconvertAsRefSelf_OutputsSliceOptionOutputInst inst
@@ -31,14 +33,15 @@ scoped notation "clNoRoom " inst:max c:max =>
 scoped notation "clReserve " c:max =>
   (match (c).phase with | Phase.Rebooting => 9 | Phase.Bound => 8 | _ => 7)
 
+/-- The wake and the reading are compared in microseconds, as the program sees them. -/
 scoped notation "clTimerShort " asRef:max cl:max inst:max c:max t:max =>
-  ((∃ w, Client.wake asRef cl inst c = ok (some w) ∧ w.val ≤ (t).val) ∧
+  ((∃ w, Client.wake asRef cl inst c = ok (some w) ∧ w.micros.val ≤ (t).micros.val) ∧
     (clShort inst c (clReserve c) ∨ 2 ^ 62 < (c).entropy_index.val + 12 ∨
       2 ^ 62 < (c).tries.val + 12))
 
 scoped notation "clReturn " asRef:max cl:max inst:max opened:max c:max t:max =>
   (clBadTime opened c t ∨ clNoRoom inst c ∨
-    ((opened).val + (c).now.val < (t).val ∧ clTimerShort asRef cl inst c t))
+    (opened + (c).now.val < (t).micros.val / 1000 ∧ clTimerShort asRef cl inst c t))
 
 scoped notation "clInvalid " c:max cmd:max =>
   (match cmd with

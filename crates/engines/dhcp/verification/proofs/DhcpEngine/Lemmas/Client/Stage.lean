@@ -114,6 +114,15 @@ def triedOf (c : Client B M O Q V W S) : Bool :=
     | .Requesting => decide (c.discover_destination = DhcpAddress.broadcast)
     | _ => c.config.known_server.isNone
 
+/-- What the client waits for besides a retransmission of its first exchange is not past: the pause
+before it starts or sends again for its lease, and the end of the window in which it collects
+offers, which runs only while it keeps one. -/
+structure Waits (c : Client B M O Q V W S) : Prop where
+  pause : c.phase = .Init ∨ c.phase = .InitReboot ∨ c.phase = .Renewing ∨ c.phase = .Rebinding →
+    ∀ t, c.next_at = some t → c.now.val ≤ t.val
+  window : c.phase = .Selecting → ∀ t, c.choose_at = some t →
+    0 < c.offer_count.val ∧ c.now.val ≤ t.val
+
 /-- A stopped client holds no lease, remembered lease, candidate, offers, or
 chosen offer. -/
 structure StoppedClean (c : Client B M O Q V W S) : Prop where
@@ -223,6 +232,7 @@ structure Inv (config : ClientConfig) (vals : Slice U8) (entropy : E)
     (Dhcp.clientRetryContext (T.map (·.1))).isSome = true
   /-- The clock never passes `LIMIT` (`Client.advance` refuses to). -/
   now_le : c.now.val ≤ 2 ^ 62
+  waits : Waits c
 
 variable {OUT}
 
@@ -436,14 +446,16 @@ def RetryOk : Prop := RoundOk (OUT := OUT) asRef cl inst EInst .Retry
 /-- An exchange given up (`Timer.GiveUp`). -/
 def GiveUpOk : Prop := RoundOk (OUT := OUT) asRef cl inst EInst .GiveUp
 
-/-- A client with no timer to fire has no deadline of the spec overdue. -/
+/-- A client with no timer to fire has no deadline of the spec overdue, and wakes no earlier than
+now. -/
 def IdleOk : Prop :=
   Lawful inst →
   ∀ (config : ClientConfig) (vals : Slice U8) (entropy : E) (c : Client B M O Q V W S)
     (g : Ghost) (T : List (Dhcp.ClientRunStep × Stage (Client B M O Q V W S))),
     Inv asRef inst OUT EInst config vals entropy c g T →
     Quiet asRef cl inst EInst entropy c →
-    DueBy (srcOf EInst entropy T) (T.map (·.1)) c.now.val
+    DueBy (srcOf EInst entropy T) (T.map (·.1)) c.now.val ∧
+      ∀ w, DhcpClientTimers.wakeOf c = some w → c.now.val ≤ w.val
 
 /-- Every stage contract. -/
 structure StageContracts : Prop where

@@ -16,8 +16,8 @@ namespace StackAccept
 variable {p : PublicProfile} {before : p.State} {m : PublicModel p}
 
 theorem before_or_rest (reached : PublicReached p before m) {wake : U64}
-    (selected : PublicWakeSelected p.tcp p.udp before.ifaceState before.sockets wake) {asked : time.Instant}
-    {due : Option time.Instant} {delay : Option time.Duration}
+    (selected : PublicWakeSelected p.tcp p.udp before.ifaceState before.sockets wake) {asked : fictionet_core.Time}
+    {due : Option fictionet_core.Time} {delay : Option core.time.Duration}
     (read : PublicWakeAnswer before.ifaceState.stack.last_now asked wake due delay) {t : Nat}
     (from_ : msOf (readMicros before.ifaceState.stack.last_now asked) ≤ t) :
     Before (readMicros before.ifaceState.stack.last_now asked) (due.map (·.micros.val)) (t + 1) ∨

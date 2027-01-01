@@ -30,7 +30,7 @@ variable (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
 
 /-- Exact-length `Device.transmit` grant passes through `lent` with the slice
 writeback closure routing written octets back to `transmit`'s callback. -/
-theorem lent_exact_grant (dev : D) (ts : time.Instant) (len : Usize)
+theorem lent_exact_grant (dev : D) (ts : fictionet_core.Time) (len : Usize)
     (buf : Slice U8) (back : Option (Slice U8) → D)
     (grant : driver.transmit dev ts len = ok (some buf, back))
     (exact : buf.len = len) :

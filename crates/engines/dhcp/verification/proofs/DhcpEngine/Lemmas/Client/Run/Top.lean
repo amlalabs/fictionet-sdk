@@ -395,7 +395,8 @@ theorem made_ok {s : setup.Settings} {vals : Slice U8} {c0 : Client B M O Q V W 
     ctx_some := by
       intro h
       simp [stateOf, hn.phase, phaseOf, Dhcp.ClientState.retryWaiting] at h
-    now_le := by rw [hn.now]; simp }, hquiet⟩
+    now_le := by rw [hn.now]; simp
+    waits := ⟨by simp [hn.phase], by simp [hn.phase]⟩ }, hquiet⟩
 
 /-- A stage that is no step adds nothing to the run. -/
 theorem stepsOf_cons_none (g : Ghost) (st : Stage (Client B M O Q V W S))
@@ -634,7 +635,7 @@ theorem run_ok (hc : StageContracts (OUT := OUT) asRef cl inst EInst)
           rw [hU] at h' ⊢
           exact dueBy_prefix EInst entropy _ U _ _ h'
         · rw [traceOf_succ asRef inst _ m]
-          exact hc.idle hlaw config vals entropy _ _ _ hinv' hq
+          exact (hc.idle hlaw config vals entropy _ _ _ hinv' hq).1
     }
 
 /-- The protocol trace, the cut of each public call, and the original
@@ -642,19 +643,20 @@ configuration at the stage boundaries. -/
 structure RunTrace (config : ClientConfig) (vals : Slice U8) (entropy : E) (n : Nat)
     (st : Nat → Client B M O Q V W S) (act : Nat → Port B) (obs : Nat → Observation B) where
   stages : Nat → List (Stage (Client B M O Q V W S))
-  cuts : ∀ i < n, (st i).config = config ∧
-    PortSpec asRef cl inst EInst entropy (st i) (act i) (obs i) (st (i + 1)) (stages i)
+  settings : ∀ k ≤ n, (st k).config = config
+  cuts : ∀ i < n, PortSpec asRef cl inst EInst entropy (st i) (act i) (obs i) (st (i + 1)) (stages i)
   allowed : Dhcp.ClientRunOk (ofU8 config.htype) (ofBytes (DhcpEngineSend.hwOf config))
     (config.known_server.map DhcpEngineSend.ipOf)
       (srcOf EInst entropy (traceOf asRef inst stages n).1) pol id
     ((traceOf asRef inst stages n).1.map (·.1))
   due : ∀ k ≤ n, DueBy (srcOf EInst entropy (traceOf asRef inst stages n).1)
     ((traceOf asRef inst stages k).1.map (·.1)) (st k).now.val
+  ahead : ∀ k ≤ n, ∀ w, DhcpClientTimers.wakeOf (st k) = some w → (st k).now.val ≤ w.val
   reads : ∀ p ∈ (traceOf asRef inst stages n).1,
     Reads inst config vals p.2.before ∧ Reads inst config vals p.2.after
 
 /-- A run from a client that meets `Inv` cuts into stages whose trace
-`Dhcp.ClientRunOk` allows, no deadline is overdue after a call, and the
+`Dhcp.ClientRunOk` allows, no deadline is overdue and no wake is in the past after a call, and the
 settings never change. -/
 theorem run_meets (hc : StageContracts (OUT := OUT) asRef cl inst EInst)
     (hclone : CloneLaw asRef cl) (hlaw : Lawful inst)
@@ -666,14 +668,16 @@ theorem run_meets (hc : StageContracts (OUT := OUT) asRef cl inst EInst)
     (htime : ∀ i < n, clTimely asRef cl inst (st i) (act i))
     (hbuilt : ∀ i < n, ∀ t m, act i = .Receive t m → Built asRef m) :
     Nonempty (RunTrace asRef cl inst EInst config vals entropy n st act obs) := by
-  have hrun := run_ok asRef cl inst EInst hc hclone hlaw config vals entropy n st act obs hinv0
-    hquiet0 hstep htime hbuilt n le_rfl
+  have runs := run_ok asRef cl inst EInst hc hclone hlaw config vals entropy n st act obs hinv0
+    hquiet0 hstep htime hbuilt
+  have hrun := runs n le_rfl
   exact ⟨{
     stages := chosenStages asRef cl inst EInst entropy st act obs
-    cuts := fun i hi => ⟨(run_ok asRef cl inst EInst hc hclone hlaw config vals entropy n st act obs
-      hinv0 hquiet0 hstep htime hbuilt i hi.le).inv.config_eq, hrun.call_spec i hi⟩
+    settings := fun k hk => (runs k hk).inv.config_eq
+    cuts := hrun.call_spec
     allowed := runOk_of_stepOk EInst config vals entropy _ hrun.steps_ok.step
     due := hrun.due_by
+    ahead := fun k hk => (hc.idle hlaw config vals entropy _ _ _ (runs k hk).inv (runs k hk).quiet).2
     reads := hrun.steps_ok.reads }⟩
 
 end Top

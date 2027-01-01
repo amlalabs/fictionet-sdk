@@ -24,7 +24,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty : Bool}
+variable {p : PublicProfile} {now : fictionet_core.Time} {isIp udpEmpty : Bool}
 
 /-- After a step below the transports that had nothing to send. -/
 theorem PublicLoopState.lower_nothing_ip {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.ip}

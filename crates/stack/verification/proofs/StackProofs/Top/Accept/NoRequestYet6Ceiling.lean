@@ -16,14 +16,14 @@ variable {p : PublicProfile} {o : Offsets} {s : Settings} {n : Nat}
 
 private theorem record_bounds (stood : Stood o s n state m g r) (ethernet : s.medium = .Ethernet) :
     LinkNow s r fun q => (∀ a, q.state.nd.cache a = none) ∨
-      NeighbourRecordBounds q.state facade.MAX_INSTANT_MS.val := by
+      NeighbourRecordBounds q.state (U64.max / 1000) := by
   have reached := stood.with_.reached
   have medium : m.base.medium = .Ethernet := stood.with_.holds.medium.symm.trans ethernet
   obtain ⟨clock, early, stage, _⟩ := reached.arp_stage medium
-  have bounded : clock.val ≤ facade.MAX_INSTANT_MS.val := early.trans reached.lower.maxTime
+  have bounded : clock.val ≤ U64.max / 1000 := early.trans reached.lower.maxTime
   rw [m.base.linkClock_stage, medium] at stage
   apply reached.linkNow stood.with_.holds stood.starts stood.with_.records
-    (P := fun q => (∀ a, q.nd.cache a = none) ∨ NeighbourRecordBounds q facade.MAX_INSTANT_MS.val)
+    (P := fun q => (∀ a, q.nd.cache a = none) ∨ NeighbourRecordBounds q (U64.max / 1000))
     (timeless := fun _ _ => Or.imp id (fun h => ⟨h.retrans, h.since, h.sent, h.listed⟩))
   by_cases ipv6 : 1280 ≤ m.base.mtu.val
   · rw [configuredLinkStage_ethernet ipv6] at stage
@@ -55,11 +55,11 @@ theorem no_request_yet6_at_ceiling (stood : Stood o s n state m g r)
     · simp [none_ a] at cached
   have max64 : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
   have max32 : U32.max = 4294967295 := by simp [U32.max, U32.numBits]
-  have expired {t : Nat} (time : t ≤ facade.MAX_INSTANT_MS.val) :
+  have expired {t : Nat} (time : t ≤ U64.max / 1000) :
       ¬ U64.max - 1 < t + q.state.nd.vars.retransTimer := by
     have retrans := bounds.retrans
     rw [← agree.retransTimer_eq, max32] at retrans
-    rw [max_instant_ms_val] at time
+    rw [U64.max_eq] at time
     rw [max64]
     omega
   have since_expired {a e} (cached : q.state.nd.cache a = some e) :

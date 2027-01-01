@@ -196,7 +196,7 @@ private theorem emit_lower_kept
     · cases (Library.ok_pair_inj returned).1
       exact .layers
 
-private theorem lower_step_kept {driver : device.Device D} {now : time.Instant}
+private theorem lower_step_kept {driver : device.Device D} {now : fictionet_core.Time}
     {before out : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver before now dev = ok (went, out, dev')) :
     LowerKept before out := by
@@ -222,7 +222,7 @@ private theorem lower_step_kept {driver : device.Device D} {now : time.Instant}
       have next : LowerKept mid out := emit_lower_kept emitted
       exact next.trans prior
 
-private theorem lower_drain_kept {driver : device.Device D} {now : time.Instant}
+private theorem lower_drain_kept {driver : device.Device D} {now : fictionet_core.Time}
     {before out : stackOn! lm im} {dev dev' : D} {prior continues marked : Bool}
     (run : LowerDrain driver now before dev prior out dev' continues marked) :
     LowerKept before out := by
@@ -230,32 +230,32 @@ private theorem lower_drain_kept {driver : device.Device D} {now : time.Instant}
   | idle step | blocked step | retry step => exact lower_step_kept step
   | sent step _ ih | dropped step _ _ ih => exact ih.trans (lower_step_kept step)
 
-theorem lower_step_keeps_udp_source_fields {driver : device.Device D} {now : time.Instant}
+theorem lower_step_keeps_udp_source_fields {driver : device.Device D} {now : fictionet_core.Time}
     {before out : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver before now dev = ok (went, out, dev')) :
     UdpSourceCacheEq before out := (lower_step_kept returned).1.1
 
-theorem lower_step_keeps_lookups_now {driver : device.Device D} {now : time.Instant}
+theorem lower_step_keeps_lookups_now {driver : device.Device D} {now : fictionet_core.Time}
     {before out : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver before now dev = ok (went, out, dev')) :
     before.lookups = .Now → out.lookups = .Now := (lower_step_kept returned).1.2
 
-theorem lower_step_keeps_turn {driver : device.Device D} {now : time.Instant}
+theorem lower_step_keeps_turn {driver : device.Device D} {now : fictionet_core.Time}
     {before out : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver before now dev = ok (went, out, dev')) :
     out.turn = before.turn := (lower_step_kept returned).2.1
 
-theorem lower_step_keeps_config_gen {driver : device.Device D} {now : time.Instant}
+theorem lower_step_keeps_config_gen {driver : device.Device D} {now : fictionet_core.Time}
     {before out : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver before now dev = ok (went, out, dev')) :
     out.config_gen = before.config_gen := (lower_step_kept returned).2.2.1
 
-theorem lower_step_lookups_left {driver : device.Device D} {now : time.Instant}
+theorem lower_step_lookups_left {driver : device.Device D} {now : fictionet_core.Time}
     {before out : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     (returned : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver before now dev = ok (went, out, dev')) :
     LookupsLeft before out := (lower_step_kept returned).2.2.2
 
-theorem lower_drain_keeps_turn {driver : device.Device D} {now : time.Instant}
+theorem lower_drain_keeps_turn {driver : device.Device D} {now : fictionet_core.Time}
     {before out : stackOn! lm im} {dev dev' : D} {prior continues marked : Bool}
     (run : LowerDrain driver now before dev prior out dev' continues marked) :
     out.turn = before.turn := (lower_drain_kept run).2.1

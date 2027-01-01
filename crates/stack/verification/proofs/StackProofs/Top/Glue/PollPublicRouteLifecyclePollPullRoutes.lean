@@ -205,7 +205,7 @@ private theorem deliver_frame_ip_keeps_installed_routes {U : Type} (upperInst : 
 theorem receive_frames_keeps_installed_routes (isIp acquiring : Bool)
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {ss ss' : Socks} {received : Bool}
     (hRx : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem im.mem driver tcp udp s ts dev ss =
       ok (received, s', dev', ss')) :

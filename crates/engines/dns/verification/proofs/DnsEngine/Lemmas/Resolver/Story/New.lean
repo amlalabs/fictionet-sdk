@@ -15,8 +15,9 @@ variable {M L S T C R D P A : Type} {mem : resolver.Memory M L S T C R D P}
 theorem agrees_new (lawful : MemoryLawful mem) {now : fictionet_core.Time}
     {arenas : resolver.Arenas M L S T C R D P}
     (call : builder.Builder.build_in mem b now arenas = ok (.Ok r)) {t : Tables}
-    (tables : TablesOf mem r t) : Agrees b ok_ r t [.clock now.val] none := by
-  obtain ⟨rfl, now_, draw, _, tables', -, addresses, ports, conns, -, free⟩ := built_ok lawful call
+    (tables : TablesOf mem r t) : Agrees b ok_ r t [.clock (now.micros.val / 1000)] none := by
+  obtain ⟨opened, now_, draw, _, tables', -, addresses, ports, conns, -, free⟩ := built_ok lawful call
+  rw [← opened]
   cases tables.unique tables'
   have first : ∀ (i : Nat) e, [Event.clock r.opened.val][i]? = some e → e = .clock r.opened.val :=
     fun i e at_ => by simpa using List.mem_of_getElem? at_

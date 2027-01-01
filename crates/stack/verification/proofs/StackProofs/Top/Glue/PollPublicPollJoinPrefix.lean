@@ -44,7 +44,7 @@ variable (laws : PublicPollStepLaws p)
 include laws
 
 /-- The clocks, and the configure when the interface was marked. -/
-theorem public_poll_clock_ran {before : p.State} {timestamp eff : time.Instant} {timed cfg : p.Iface}
+theorem public_poll_clock_ran {before : p.State} {timestamp eff : fictionet_core.Time} {timed cfg : p.Iface}
     (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem before.ifaceState timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg) {m : PublicModel p}
     (at_ : PublicPollAt p before m) :
@@ -136,7 +136,7 @@ theorem public_last_pull_ran {state : p.State} {quiet : Bool} {next : p.Iface} {
     ⟨synced, at_.pull_phase_places run, base ▸ at_.pull_phase_calm run⟩
 
 /-- The pull before frames, the frames, and the pull after them. -/
-private theorem plain_ran {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {set : p.Sockets}
+private theorem plain_ran {cfg : p.Iface} {eff : fictionet_core.Time} {dev : p.D} {set : p.Sockets}
     {isIp beforeQuiet received quiet : Bool}
     {ready final : p.Iface} {pulled0 last : p.Sockets} {rx : p.State}
     (medium : isIp = isIpMediumBool cfg.stack.link.medium)
@@ -170,7 +170,7 @@ private theorem plain_ran {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {set 
 
 /-- **`poll` up to its egress loop**: what it took from the device, the state egress starts from,
 and the list of the steps of IP on the branch the poll's own two tests choose. -/
-theorem public_poll_before_egress_ran {start : p.State} {timestamp : time.Instant}
+theorem public_poll_before_egress_ran {start : p.State} {timestamp : fictionet_core.Time}
     {input : PollEgressInput p.link p.ip p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
     (run : pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input) {m : PublicModel p}
     (at_ : PublicPollAt p start m) :

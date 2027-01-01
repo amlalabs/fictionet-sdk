@@ -44,7 +44,7 @@ def GoesOn (went : iface.Went) (after : stackOn! lm im) : Prop :=
 
 /-- Each frame sent, and each message given up while IP is pressed, continues with the returned stack and device. The final
 step keeps the writeback even when the device lends no frame. -/
-inductive LowerDrain (driver : device.Device D) (now : time.Instant) :
+inductive LowerDrain (driver : device.Device D) (now : fictionet_core.Time) :
     stackOn! lm im → D → Bool → stackOn! lm im → D → Bool → Bool → Prop
   | idle {s next : stackOn! lm im} {dev nextDev : D} {changed : Bool}
       (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev =
@@ -90,7 +90,7 @@ private theorem goes_on_ran {R : Type} {s : stackOn! lm im} {stop go : Result R}
     | _ => simp [full]
 
 private theorem lower_drain_loop_of_run
-    {driver : device.Device D} {now : time.Instant} {s next : stackOn! lm im}
+    {driver : device.Device D} {now : fictionet_core.Time} {s next : stackOn! lm im}
     {dev nextDev : D} {changed continued finalChanged : Bool}
     (run : LowerDrain driver now s dev changed next nextDev continued finalChanged)
     (ifaceState : ifaceOn! lm im) :
@@ -117,7 +117,7 @@ private theorem lower_drain_loop_of_run
 /-- The translated lower drain executes every step of the finite run in
 order and returns its device, stack and changed bit. -/
 theorem lower_drain_of_run
-    {driver : device.Device D} {now : time.Instant} {ifaceState : ifaceOn! lm im}
+    {driver : device.Device D} {now : fictionet_core.Time} {ifaceState : ifaceOn! lm im}
     {next : stackOn! lm im} {dev nextDev : D} {changed continued finalChanged : Bool}
     (run : LowerDrain driver now ifaceState.stack dev changed next nextDev continued finalChanged) :
     iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver ifaceState now dev changed =
@@ -128,7 +128,7 @@ theorem lower_drain_of_run
   rw [eta] at loop
   simp only [loop, Std.bind_ok, uncurry_apply_pair]
 
-private theorem lower_drain_loop_to_run (driver : device.Device D) (now : time.Instant) :
+private theorem lower_drain_loop_to_run (driver : device.Device D) (now : fictionet_core.Time) :
     ∀ (dev : D) (s : ifaceOn! lm im) (changed : Bool) out,
       iface.egress.InterfaceOf.lower_drain_loop lm.mem im.mem driver dev s now changed = ok out →
       LowerDrain driver now s.stack dev changed out.2.2.2.2.2.1 out.2.2.2.2.2.2.1
@@ -162,7 +162,7 @@ private theorem lower_drain_loop_to_run (driver : device.Device D) (now : time.I
 /-- Every returned lower drain follows a finite sequence of the actual
 lower steps, including the last writeback when the device is full. -/
 theorem lower_drain_to_run
-    {driver : device.Device D} {now : time.Instant} {s out : ifaceOn! lm im}
+    {driver : device.Device D} {now : fictionet_core.Time} {s out : ifaceOn! lm im}
     {dev nextDev : D} {changed continued finalChanged : Bool}
     (returned : iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver s now dev changed =
       ok (continued, out, nextDev, finalChanged)) :

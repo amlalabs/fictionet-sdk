@@ -45,10 +45,11 @@ scoped notation "clPublic" =>
       let (out, c') ← Client.give asRef cl inst EInst c entropy
       ok (.Output out, c') : Result (clObs B × Client B M O Q V W S)))
 
+/-- No reading is past the wake, in microseconds, as the program sees them. -/
 scoped notation "clTimely " asRef:max cl:max inst:max c:max a:max =>
   (match a with
     | Dhcp.ClientPort.Step t | Dhcp.ClientPort.Receive t _ =>
-      ∀ w, Client.wake asRef cl inst c = ok (some w) → t.val ≤ w.val
+      ∀ w, Client.wake asRef cl inst c = ok (some w) → t.micros.val ≤ w.micros.val
     | _ => True)
 
 end DhcpEngineRfc

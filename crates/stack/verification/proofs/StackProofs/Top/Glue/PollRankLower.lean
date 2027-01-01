@@ -18,7 +18,7 @@ namespace StackGlue.Poll
 and leaves IP no more to do. -/
 theorem lower_step_sent_rank_lt
     {im : IpMemory} {D : Type}
-    (driver : device.Device D) (now : time.Instant)
+    (driver : device.Device D) (now : fictionet_core.Time)
     {s next : stackOn! lm im} {dev nextDev : D}
     (called : LinkCalled .DEFAULT False s.link) (reached : IpReached s.ip s.last_now)
     (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (.Sent, next, nextDev)) :
@@ -123,7 +123,7 @@ theorem lower_step_sent_rank_lt
         exact ⟨Nat.add_lt_add_of_lt_of_le hIpLt hLinkLe, Nat.le_of_lt hIpLt⟩
 
 /-- `live` holds of every state between two lower steps, and gives what a step needs. -/
-structure EveryLowerStep {im : IpMemory} {D : Type} (driver : device.Device D) (now : time.Instant)
+structure EveryLowerStep {im : IpMemory} {D : Type} (driver : device.Device D) (now : fictionet_core.Time)
     (live : stackOn! lm im → D → Prop) : Prop where
   called : ∀ {s dev}, live s dev → LinkCalled .DEFAULT False s.link
   reached : ∀ {s dev}, live s dev → IpReached s.ip s.last_now
@@ -134,7 +134,7 @@ structure EveryLowerStep {im : IpMemory} {D : Type} (driver : device.Device D) (
 
 /-- A drain keeps the clock of the stack. -/
 theorem lower_drain_keeps_last_now
-    {im : IpMemory} {D : Type} {driver : device.Device D} {now : time.Instant}
+    {im : IpMemory} {D : Type} {driver : device.Device D} {now : fictionet_core.Time}
     {s out : stackOn! lm im} {dev outDev : D} {before cont ch : Bool}
     (drain : LowerDrain driver now s dev before out outDev cont ch) :
     out.last_now = s.last_now := by

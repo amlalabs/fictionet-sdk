@@ -39,7 +39,7 @@ theorem onClock_of_stamped {E B U W D : Type} {rules : Rfc E B U W D} {log more 
 /-- The time a layer has a call at, at a reached state's clock. -/
 theorem callTime_now {state : p.State} (reached : PublicReached p state m) :
     callTime state.ifaceState.stack.last_now = msOf state.ifaceState.now.micros.val := by
-  have ms := last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead
+  have ms := last_now_eq_msOf reached.lower.timeRead
   unfold callTime
   rw [← ms]
   refine Nat.min_eq_left ?_

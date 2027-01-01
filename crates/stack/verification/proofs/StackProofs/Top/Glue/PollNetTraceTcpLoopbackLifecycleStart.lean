@@ -73,8 +73,8 @@ structure Began (rows : Usize) (sources : fictionet_layer_link.Sources) (ports :
     ok (.Ok (), listening)
   connect : sockets.tcp_calls.TcpSockets.connect Net.tcp Net.link.mem Net.ip.mem listening client iface1 (ended serverPort)
     ⟨some (.V4 home), clientPort⟩ = ok (.Ok (), connecting, iface1)
-  first : iface.InterfaceOf.poll Net.link.mem Net.ip.mem Net.driver Net.tcp Net.udp iface1 ⟨0#i64⟩ ⟨[], none⟩ connected =
-    iface.InterfaceOf.poll Net.link.mem Net.ip.mem Net.driver Net.tcp Net.udp iface1 ⟨0#i64⟩ ⟨[], none⟩ { added₂ with tcp := connecting }
+  first : iface.InterfaceOf.poll Net.link.mem Net.ip.mem Net.driver Net.tcp Net.udp iface1 ⟨0#u64⟩ ⟨[], none⟩ connected =
+    iface.InterfaceOf.poll Net.link.mem Net.ip.mem Net.driver Net.tcp Net.udp iface1 ⟨0#u64⟩ ⟨[], none⟩ { added₂ with tcp := connecting }
 
 /-- The word of the address leaves the table of a connect that had the MTU: it is marked already. -/
 private theorem connected_synced {i : ifaceOn! Net.link .owned} {ss : AppVecSockets}

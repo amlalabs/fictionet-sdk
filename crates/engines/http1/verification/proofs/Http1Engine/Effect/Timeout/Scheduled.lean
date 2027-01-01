@@ -1,3 +1,4 @@
+import Millis
 import Http1Engine.ClockLimit
 import Http1Engine.Top.Timeouts
 
@@ -22,9 +23,9 @@ local notation "driver" => native (HEAD := HEAD) (LINES := LINES) (PENDING := PE
 
 variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
-variable {cfg : Config} {m : Times} {t : Time}
+variable {cfg : Config} {m : Times} {t : U64}
 
-private theorem sum_of_alarm {start duration : Time}
+private theorem sum_of_alarm {start duration : U64}
     (sum : U64.checked_add start duration = some t) : t.val = start.val + duration.val := by
   have spec := U64.checked_add_bv_spec start duration
   rw [sum] at spec
@@ -58,12 +59,13 @@ theorem wait_scheduled {w : Sending} (record : Recorded cfg m s)
     exact ⟨n, sent, head, sum_of_alarm (due.symm.trans hit)⟩
 
 theorem wake_source (record : Recorded cfg m s)
-    (ran : rules.Http1.wake aR aM cB hH kK cC s = ok (some t)) :
+    (ran : rules.Http1.wake aR aM cB hH kK cC s = ok (some (Machines.moment t))) :
     Scheduled cfg m t ∨ (t = 0#u64 ∧ rules.Http1.enabled aR aM cB hH kK cC s = ok true) := by
   unfold rules.Http1.wake at ran
   obtain ⟨enabled, check, ran⟩ := bind_eq_ok.mp ran
   cases enabled
   case true =>
+    simp only [↓reduceIte, Machines.zero_eq, bind_ok] at ran
     cases Result.ok_injective ran
     exact .inr ⟨rfl, check⟩
   cases live : s.connection.live
@@ -86,7 +88,7 @@ theorem wake_source (record : Recorded cfg m s)
   rw [eq.1] at ran
   obtain ⟨idle, found, selected⟩ := bind_eq_ok.mp ran
   have one : wait = some t ∨ idle = some t := by
-    cases wait <;> cases idle <;> simp only [ok.injEq] at selected <;> grind
+    cases wait <;> cases idle <;> simp only [Machines.from_micros_eq, bind_ok] at selected <;> grind [bind_ok]
   left
   rcases one with wait | deadline
   · exact eq.2 wait

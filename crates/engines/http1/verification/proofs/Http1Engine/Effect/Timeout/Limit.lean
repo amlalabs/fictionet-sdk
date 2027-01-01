@@ -38,7 +38,7 @@ private theorem due_now (record : Recorded cfg m s) (live : s.connection.live = 
     (timers : TimersOnly s) (ready : rules.Http1.enabled aR aM cB hH kK cC s = ok true) :
     ∃ due, Scheduled cfg m due ∧ due ≤ m.now := by
   by_contra missing
-  have early (due : Time) (source : Scheduled cfg m due) : s.now < due :=
+  have early (due : U64) (source : Scheduled cfg m due) : s.now < due :=
     lt_of_not_ge fun late => missing ⟨due, source, record.clock ▸ late⟩
   have noTick : writeTickDue s.now s.write = false := by
     cases body : s.write with
@@ -74,12 +74,12 @@ theorem http1_clock_limit : ClockLimit driver := by
   have capacity := safe.capacity
   have pending : s.rules.pending.val ≤ PENDING.val := safe.safe.2.pending
   obtain ⟨wake, ran⟩ := wake_returns aR aM cB hH kK cC s (by scalar_tac)
-  have positive (t) (eq : wake = some t) (nz : t ≠ 0#u64) : Scheduled cfg m t :=
+  have positive (t) (eq : wake = some t) (nz : t.micros ≠ 0#u64) : Scheduled cfg m t.micros :=
     (wake_source aR aM cB hH kK cC record (eq ▸ ran)).resolve_right (fun e => nz e.1)
   apply Exists.intro m
   apply Exists.intro wake
   refine ⟨history, ran, positive, fun live timers => ?_⟩
-  have zero (eq : wake = some 0#u64) : ∃ due, Scheduled cfg m due ∧ due ≤ m.now := by
+  have zero (eq : wake = some (Machines.moment 0#u64)) : ∃ due, Scheduled cfg m due ∧ due ≤ m.now := by
     rcases wake_source aR aM cB hH kK cC record (eq ▸ ran) with source | ⟨_, work⟩
     · exact ⟨_, source, by scalar_tac⟩
     · exact due_now aR aM cB hH kK cC record live timers work
@@ -88,11 +88,12 @@ theorem http1_clock_limit : ClockLimit driver := by
     cases wake with
     | none => rfl
     | some t =>
-      by_cases nz : t = 0#u64
-      · subst t
+      by_cases nz : t.micros = 0#u64
+      · obtain ⟨_⟩ := t
+        subst nz
         obtain ⟨_, source, _⟩ := zero rfl
         exact (missing _ source).elim
-      · exact (missing t (positive t rfl nz)).elim
+      · exact (missing _ (positive t rfl nz)).elim
   refine ⟨none, fun now => ?_⟩
   have step := (step_before_wake aR aM cB hH kK cC (now := now) ran (by simp [none])).1
   rw [← record.clock]

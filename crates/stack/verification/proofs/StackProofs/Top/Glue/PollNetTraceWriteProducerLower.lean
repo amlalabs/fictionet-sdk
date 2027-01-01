@@ -19,7 +19,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {im : IpMemory} {D : Type} {driver : device.Device D} {now : time.Instant}
+variable {im : IpMemory} {D : Type} {driver : device.Device D} {now : fictionet_core.Time}
 
 open private lent_recorded send_recorded from StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderStep
 

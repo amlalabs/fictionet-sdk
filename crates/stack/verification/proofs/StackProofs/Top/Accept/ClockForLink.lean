@@ -39,7 +39,7 @@ theorem link_onClock_of_call {s : Settings} {before after : p.State} {call : Pub
   have begun := starts'.begun
   obtain ⟨_, grown, at_, onTime⟩ := stamped
   obtain rfl := List.append_cancel_left (grown.symm.trans follows.linkLog)
-  rw [last_now_eq_msOf there.lower.maxTime there.lower.timeRead, ← shown.clock_after, follows.linkLog,
+  rw [last_now_eq_msOf there.lower.timeRead, ← shown.clock_after, follows.linkLog,
     List.take_append_of_le_length starts.within, follows.base, ← holds.link] at begun
   rw [grown, follows.base, List.drop_append_of_le_length starts.within, ← holds.link] at late
   rw [grown, follows.base, ← holds.link] at rel'

@@ -202,6 +202,9 @@ theorem renew_ok :
           | ctxSome =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
             intro h; rw [hwait] at h; cases h
+          | waits =>
+            rw [hc₁]
+            exact ⟨fun _ t next => by cases next; exact rb.next_at_later.le, by simp⟩
           | _ => exact absurd hf (by decide))
   case step =>
     intro hi
@@ -435,6 +438,9 @@ theorem rebind_ok :
           | ctxSome =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
             intro h; rw [hwait] at h; cases h
+          | waits =>
+            rw [hc₁]
+            exact ⟨fun _ t next => by cases next; exact rb.next_at_later.le, by simp⟩
           | _ => exact absurd hf (by decide))
   case step =>
     intro hi

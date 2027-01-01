@@ -26,18 +26,15 @@ variable {p : PublicProfile} {before after : p.State} {m next : PublicModel p} {
 
 local notation "Mem" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 
-/-- **The clock of the numbers in a call**, from the time of the call on and not after it: the time of the call in microseconds, and
-zero before the time zero. -/
+/-- **The clock of the numbers in a call**, from the time of the call on and not after it: the time of the call in microseconds. -/
 theorem numberClock_in_call {state : p.State} (reached : PublicReached p state m) {ms : Nat}
     (from_ : callTime state.ifaceState.stack.last_now ≤ ms) (upTo : ms ≤ state.ifaceState.stack.last_now.val) :
-    numberClock ms state.ifaceState.clockMicros = state.ifaceState.now.micros.val.toNat := by
-  have most : state.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := reached.lower.maxTime
-  rw [max_instant_ms_val] at most
-  have read := last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead
+    numberClock ms state.ifaceState.clockMicros = state.ifaceState.now.micros.val := by
+  have most : state.ifaceState.stack.last_now.val ≤ U64.max / 1000 := reached.lower.maxTime
+  rw [U64.max_eq] at most
+  have read := last_now_eq_msOf reached.lower.timeRead
   have top := U64.max_eq
-  have micros : state.ifaceState.clockMicros.val = state.ifaceState.now.micros.val.toNat := by
-    unfold iface.InterfaceOf.clockMicros
-    split <;> scalar_tac
+  have micros : state.ifaceState.clockMicros.val = state.ifaceState.now.micros.val := rfl
   unfold callTime at from_
   unfold msOf at read
   obtain rfl : ms = state.ifaceState.clockMicros.val / 1000 := by omega
@@ -103,14 +100,14 @@ theorem _root_.StackGlue.Poll.PublicReached.dial_clock (reached : PublicReached 
     (early : after.sockets.tcp.host.clock.val ≤ after.ifaceState.stack.last_now.val) (on : DialTo m.tcpLog nm pair)
     {chosen : Option Nat} (clock : DialClock Mem before.sockets.tcp.host nm chosen) :
     DialClock Mem after.sockets.tcp.host nm (chosen.or
-      (if call.isPoll then some after.ifaceState.now.micros.val.toNat else none)) := by
+      (if call.isPoll then some after.ifaceState.now.micros.val else none)) := by
   obtain ⟨rel, -, -, dials⟩ := reached.tcp
   cases chosen with
   | some time =>
     exact clock.stays dials.marked (reached.name_kept call (mem_names_of_conn_mem on.2.choose_spec.1))
   | none =>
-  have most : after.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := there.lower.maxTime
-  rw [max_instant_ms_val] at most
+  have most : after.ifaceState.stack.last_now.val ≤ U64.max / 1000 := there.lower.maxTime
+  rw [U64.max_eq] at most
   have top := U64.max_eq
   cases polling : call.isPoll with
   | true =>

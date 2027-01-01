@@ -31,7 +31,8 @@ theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (hmx : (msgOf asRef m).xid = ofU32 m.reading.header.xid)
     (hmy : (msgOf asRef m).yiaddr = ofU32 m.reading.header.yiaddr)
     (hk : k.val = c.offer_count.val + 1) (hom : o.message = m) (hos : o.server = server)
-    (ha : rowsOf inst a = (rowsOf inst c.offers).set c.offer_count.val (some o)) :
+    (ha : rowsOf inst a = (rowsOf inst c.offers).set c.offer_count.val (some o))
+    (later : ∀ t, ch = some t → c.now.val ≤ t.val) :
     StageConcl asRef inst OUT EInst config vals entropy g T
         ⟨c, some (.recv (msgOf asRef m) false c.now.val),
           { reread c i scr with choose_at := ch, offer_count := k, offers := a }⟩ ∧
@@ -115,6 +116,7 @@ theorem recv_collect {config : ClientConfig} {vals : Slice U8} {entropy : E}
     · rw [List.getElem?_set_ne (Ne.symm hjc)] at hx
       have hj' : j < k.val := hj
       exact List.mem_append_left _ (hinv.collected hp j (by omega) x hx)
+  · exact ⟨by simp [c₁, hp], fun _ t next => ⟨by dsimp only [c₁]; omega, later t next⟩⟩
 
 end Step
 

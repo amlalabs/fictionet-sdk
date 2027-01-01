@@ -51,7 +51,7 @@ theorem tell_ip_addrs_ran {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets
 
 /-- The lower half and the egress loop, and no frame received. -/
 theorem poll_egress_eq (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (self : ifaceOn! lm im) (timestamp : time.Instant) (dev : D)
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (self : ifaceOn! lm im) (timestamp : fictionet_core.Time) (dev : D)
     (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) :
     iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp self timestamp dev ss = (do
       let (eff, self1) ← iface.InterfaceOf.advance_time lm.mem im.mem self timestamp
@@ -76,7 +76,7 @@ theorem poll_egress_eq (driver : device.Device D) (tcp : sockets.TcpMemory TM TE
 
 /-- One frame of the device, or none. -/
 theorem poll_ingress_single_eq (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (self : ifaceOn! lm im) (timestamp : time.Instant) (dev : D)
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (self : ifaceOn! lm im) (timestamp : fictionet_core.Time) (dev : D)
     (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) :
     iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp self timestamp dev ss = (do
       let (eff, self1) ← iface.InterfaceOf.advance_time lm.mem im.mem self timestamp

@@ -113,7 +113,7 @@ private theorem command_sent {head context method target version room kind wait}
     grind only [Sent, NoOutput, Unchanged, → dispatch_sent, → emit_frame]
 
 theorem time_max (s : Engine) (t : fictionet_core.Time) :
-    rules.Http1.time aR aM cB hH kK cC s t = ok { s with now := max s.now t } := by
+    rules.Http1.time aR aM cB hH kK cC s t = ok { s with now := max s.now t.micros } := by
   rw [http1_time_eq]
   split
   · rename_i later
@@ -124,7 +124,7 @@ theorem time_max (s : Engine) (t : fictionet_core.Time) :
 theorem request_clock {head context method target version room kind wait now}
     (run : Http1.take_above aR aM cB hH kK cC s now
       (.Request head context method target version room kind wait) = ok (.Ok (), next)) :
-    Sent { s with now := max s.now now } next wait := by
+    Sent { s with now := max s.now now.micros } next wait := by
   obtain ⟨room, _, time, commanded⟩ :=
     Http1EngineOverPipe.take_above_readback aR aM cB hH kK cC _ _ _ _ run
   cases Result.ok_injective ((time_max ..).symm.trans time)

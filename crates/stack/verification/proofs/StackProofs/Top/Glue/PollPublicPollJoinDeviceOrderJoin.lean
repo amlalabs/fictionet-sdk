@@ -143,7 +143,7 @@ private theorem saw_plain {before after : p.State} {one two : List (PublicDevice
       ⟨timed.time, timed.micros, timed.link, timed.ip, timed.tcp⟩ rests
 
 theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    {timestamp : time.Instant} {answer : iface.PollResult}
+    {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)) : ∃ model seen entries calls,
     (PublicCall.poll (p := p) (before := before) timestamp answer next ran).Saw m model seen ∧
@@ -207,7 +207,7 @@ theorem PublicCall.poll_ordered {before next : p.State} {m : PublicModel p} (rea
     · exact (none_ _ _ _ here).elim
 
 theorem PublicCall.pollEgress_ordered {before next : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    {timestamp : time.Instant} {answer : iface.PollResult}
+    {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) : ∃ model seen entries calls,
     (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran).Saw m model seen ∧
@@ -238,7 +238,7 @@ theorem PublicCall.pollEgress_ordered {before next : p.State} {m : PublicModel p
   rfl
 
 theorem PublicCall.pollIngressSingle_ordered {before next : p.State} {m : PublicModel p}
-    (reached : PublicReached p before m) {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
+    (reached : PublicReached p before m) {timestamp : fictionet_core.Time} {answer : iface.PollIngressSingleResult}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp
     before.dev
       before.sockets = ok (answer, next.toTuple)) : ∃ model seen entries calls,

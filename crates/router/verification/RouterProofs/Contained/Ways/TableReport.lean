@@ -15,6 +15,7 @@ import RouterProofs.Contained.Packets.Kinds
 import RouterProofs.Effect.Table.Clock
 import RouterProofs.Effect.Table.IsLive
 import RouterProofs.Effect.Table.FindExpiry
+import Millis
 import CoreProofs.Lemmas.Loop.For
 import Library
 
@@ -49,9 +50,6 @@ def TableLimitsInv {D : Type} (ports : List (interface.Port D))
     (ports[p.val]?).bind (fun pt : interface.Port D => pt.used) = some used →
       LimitBound used.limit (Messages.pastTimes (.Port p) told) ∧
       used.limit.last.val / 100 ≤ msOf now / 100
-
-private theorem toNat_div_1000 (x : Int) : x.toNat / 1000 = (x / 1000).toNat := by
-  omega
 
 private theorem addrOctets_eq_packets_r (a : fictionet_core.addresses.Address) :
     addrOctets a = Packets.addrOctets a := by
@@ -149,7 +147,7 @@ theorem table_may_tell_spec (hPorts : Keeps portRoom portsIn)
           FictionetSpec.Ip.Icmp6RateLimited 9 1 (times.map (· / 100))) := by
   obtain ⟨ms, hms, hmsv⟩ := Table.now_ms_spec portRoom routeRoom t
   have hms_eq : ms.val = v.ms := by
-    rw [hmsv, htime, toNat_div_1000]; rfl
+    rw [hmsv, htime]; rfl
   unfold table.Table.may_tell; rw [hms, bind_ok]
   cases from_ with
   | Host =>
@@ -517,19 +515,13 @@ def IsUnicastOctets (o : Octets) : Prop :=
 
 /-! ## `table.Table.now_ms` and `table.Table.advance` -/
 
-private theorem toNat_div_1000_eq_div_toNat (x : Int) : x.toNat / 1000 = (x / 1000).toNat := by
-  omega
-
 /-- `table.Table.now_ms` agrees exactly with `RouterAccept.msOf t.now`. -/
 theorem now_ms_eq_msOf {Ports Routes D : Type}
     (portRoom : room.Room Ports (interface.Port D))
     (routeRoom : room.Room Routes RouteBy)
     (t : table.Table Ports Routes) :
-    ∃ ms : U64, table.Table.now_ms portRoom routeRoom t = ok ms ∧ ms.val = msOf t.now := by
-  obtain ⟨ms, hms, hval⟩ := Table.now_ms_spec portRoom routeRoom t
-  refine ⟨ms, hms, ?_⟩
-  rw [hval, toNat_div_1000_eq_div_toNat]
-  rfl
+    ∃ ms : U64, table.Table.now_ms portRoom routeRoom t = ok ms ∧ ms.val = msOf t.now :=
+  Table.now_ms_spec portRoom routeRoom t
 
 /-- When `t.now = v.now`, `table.Table.now_ms` returns `v.ms`. -/
 theorem now_ms_eq_view_ms {Ports Routes R D : Type}
@@ -564,8 +556,8 @@ theorem advance_matches_at {Ports Routes R D : Type}
 /-- Exact specification of `table.Table.find_expiry_loop`: returns the minimum of `first`
 and all live expiry timestamps from index `at_` onward. -/
 theorem find_expiry_loop_exact (now : Instant) (routes : Slice RouteBy)
-    (first : I64) (at_ : Usize) :
-    ∃ next : I64,
+    (first : U64) (at_ : Usize) :
+    ∃ next : U64,
       table.Table.find_expiry_loop now routes first at_ = ok next ∧
       next.val ≤ first.val ∧
       (∀ i, at_.val ≤ i → (hi : i < routes.length) →
@@ -578,7 +570,7 @@ theorem find_expiry_loop_exact (now : Instant) (routes : Slice RouteBy)
   | zero =>
     have hge : ¬ (at_ < Slice.len routes) := by
       show ¬ (at_.val < (Slice.len routes).val); rw [Slice.len_val]; omega
-    refine ⟨first, ?_, Int.le_refl _, fun i hle hi => by omega, Or.inl rfl⟩
+    refine ⟨first, ?_, Nat.le_refl _, fun i hle hi => by omega, Or.inl rfl⟩
     rw [table.Table.find_expiry_loop]; simp only [hge, ↓reduceIte]
   | succ k ih =>
     have hlt_len : at_.val < routes.length := by omega
@@ -610,7 +602,7 @@ theorem find_expiry_loop_exact (now : Instant) (routes : Slice RouteBy)
           refine ⟨next, ?_, by omega, ?_, ?_⟩
           · rw [table.Table.find_expiry_loop]
             simp only [hlt_s, ↓reduceIte, hidx, bind_ok, uncurry_apply_pair, hexp,
-              Table.is_live_eq, hlive, decide_true, StackTime.total_micros_eq, hlt', hat1]
+              Table.is_live_eq, hlive, decide_true, Machines.as_micros_eq, hlt', hat1]
             exact hrec
           · intro i hle hi e he hl
             by_cases heq : i = at_.val
@@ -626,7 +618,7 @@ theorem find_expiry_loop_exact (now : Instant) (routes : Slice RouteBy)
           refine ⟨next, ?_, hleF, ?_, ?_⟩
           · rw [table.Table.find_expiry_loop]
             simp only [hlt_s, ↓reduceIte, hidx, bind_ok, uncurry_apply_pair, hexp,
-              Table.is_live_eq, hlive, decide_true, StackTime.total_micros_eq, hlt', hat1]
+              Table.is_live_eq, hlive, decide_true, Machines.as_micros_eq, hlt', hat1]
             exact hrec
           · intro i hle hi e he hl
             by_cases heq : i = at_.val
@@ -652,7 +644,7 @@ theorem find_expiry_loop_exact (now : Instant) (routes : Slice RouteBy)
           · exact Or.inl rfl
           · exact Or.inr ⟨i, by omega, hi, e, he, hl, rfl⟩
 
-/-- `table.Table.find_expiry` sets `t.expiry` to the earliest live route expiry (or `I64.MAX`
+/-- `table.Table.find_expiry` sets `t.expiry` to the earliest live route expiry (or `U64.MAX`
 when no route has a live expiry). -/
 theorem find_expiry_exact {Ports Routes D : Type}
     (portRoom : room.Room Ports (interface.Port D))
@@ -660,15 +652,15 @@ theorem find_expiry_exact {Ports Routes D : Type}
     {routesIn : Routes → List RouteBy}
     (hRoutes : Keeps routeRoom routesIn)
     (t : table.Table Ports Routes) :
-    ∃ first : I64,
+    ∃ first : U64,
       table.Table.find_expiry portRoom routeRoom t = ok { t with expiry := first } ∧
       (∀ r ∈ routesIn t.routes, ∀ e : Instant, r.2.expires_at = some e →
         inForce t.now r = true → first.val ≤ e.micros.val) ∧
-      (first = core.num.I64.MAX ∨
+      (first = core.num.U64.MAX ∨
         ∃ r ∈ routesIn t.routes, ∃ e : Instant,
           r.2.expires_at = some e ∧ inForce t.now r = true ∧ first = e.micros) := by
   obtain ⟨routes, hall, hval, _, _⟩ := Room.all_spec hRoutes t.routes
-  obtain ⟨first, hloop, _, hmin, hwit⟩ := find_expiry_loop_exact t.now routes core.num.I64.MAX 0#usize
+  obtain ⟨first, hloop, _, hmin, hwit⟩ := find_expiry_loop_exact t.now routes core.num.U64.MAX 0#usize
   refine ⟨first, ?_, ?_, ?_⟩
   · unfold table.Table.find_expiry
     rw [hall, bind_ok, hloop, bind_ok]
@@ -685,7 +677,7 @@ theorem find_expiry_exact {Ports Routes D : Type}
 
 /-- Advancing the clock monotonically without passing the cached earliest live expiry `expiry`
 preserves `inForce` for every route in `routes`. -/
-theorem inForce_preserved_before_expiry {routes : List RouteBy} {now now' : Instant} {expiry : I64}
+theorem inForce_preserved_before_expiry {routes : List RouteBy} {now now' : Instant} {expiry : U64}
     (hmono : now.micros.val ≤ now'.micros.val)
     (hbefore : now'.micros.val ≤ expiry.val)
     (hmin : ∀ r ∈ routes, ∀ e : Instant, r.2.expires_at = some e →

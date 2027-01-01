@@ -73,7 +73,7 @@ private theorem slotMetaEq_set_next (slots : List (memory.Slot MTU))
 
 /-- `Kept` extracted from slot index `i` of `slots`. -/
 def slotAtKept (slots : List (memory.Slot MTU)) (silents : Nat → Prop) (i : Nat) : Kept :=
-  match slots[i]? with | some s => slotKept s (silents i) | none => ⟨.Host, false, ⟨0#i64⟩, [], .came, False⟩
+  match slots[i]? with | some s => slotKept s (silents i) | none => ⟨.Host, false, ⟨0#u64⟩, [], .came, False⟩
 
 /-- Abstract `held` list induced by a waiting index chain `waiting`. -/
 def heldOfChain (slots : List (memory.Slot MTU)) (silents : Nat → Prop) (waiting : List Nat) : List Kept :=

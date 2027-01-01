@@ -1,5 +1,6 @@
 module
 
+import Millis
 public import WireProofs.Lemmas.Model
 public import WireProofs.Effect.Lookup.Routing
 import all FictionetWire.Groups.Counts_count
@@ -44,6 +45,7 @@ theorem from_u64_spec (x : U64) :
 theorem later_spec (due : U128) (now : Time) :
     fictionet_wire.later due now ⦃ r => r.val = max due.val (tval now) ⦄ := by
   unfold fictionet_wire.later
+  rw [Machines.as_micros_eq, bind_ok]
   step as ⟨now1, h1⟩
   have hc : now1.val = tval now := by
     rw [h1]; unfold tval; scalar_tac

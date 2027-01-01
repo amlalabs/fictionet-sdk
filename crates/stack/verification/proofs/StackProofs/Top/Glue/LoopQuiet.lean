@@ -16,7 +16,7 @@ namespace StackGlue.Poll
 /-- From `start` the loop comes to `mid`, the first state where its rounds stopped with nothing below the transports that goes
 on, by phases of which each sent all that the layers below had. The rounds ended as `last` says: with nothing more to send, or
 with the turns inside the host spent. -/
-inductive LoopQuiet (p : PublicProfile) (isIp : Bool) (now : time.Instant) (last : EgressEnd) : Bool → Bool → p.State → p.State →
+inductive LoopQuiet (p : PublicProfile) (isIp : Bool) (now : fictionet_core.Time) (last : EgressEnd) : Bool → Bool → p.State → p.State →
     Prop
   | here {udpEmpty tcpIdle before after marked asked : Bool} {start settled mid : p.State} {stack : stackOn! p.link p.ip}
       {dev : p.D} (inside : PhaseSettles p.tcp p.udp start settled)
@@ -38,7 +38,7 @@ inductive LoopQuiet (p : PublicProfile) (isIp : Bool) (now : time.Instant) (last
       LoopQuiet p isIp now last udpEmpty tcpIdle start mid
 
 /-- What the loop carries there, by whether TCP is left out. A phase that is taken again leaves out no transport. -/
-structure QuietCarries (p : PublicProfile) (isIp : Bool) (now : time.Instant) (Between Turn : Bool → p.State → Prop) :
+structure QuietCarries (p : PublicProfile) (isIp : Bool) (now : fictionet_core.Time) (Between Turn : Bool → p.State → Prop) :
     Prop where
   phase : ∀ udpEmpty tcpIdle, LoopKept p isIp udpEmpty tcpIdle now (Between tcpIdle) (Turn tcpIdle)
   whole : ∀ {tcpIdle : Bool} {s : p.State}, PublicLoopState p isIp s → Between tcpIdle s → Between false s
@@ -47,7 +47,7 @@ structure QuietCarries (p : PublicProfile) (isIp : Bool) (now : time.Instant) (B
     iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set) →
     Between false ⟨face, s.dev, set⟩
 
-variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant} {Between Turn : Bool → p.State → Prop}
+variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time} {Between Turn : Bool → p.State → Prop}
 
 theorem LoopCarries.quiet (kept : LoopCarries p isIp now Between Turn) : QuietCarries p isIp now Between Turn where
   phase := kept.phase
@@ -130,7 +130,7 @@ theorem EgressResumeAnswered.ran {s out : p.State} {noFull : Bool}
   | again pulled phase _ ih => exact .again pulled phase.ran ih
 
 /-- What the loop does from `mid` on: the turn of the lookups, and the phases it then takes again. -/
-inductive LoopAfter (p : PublicProfile) (isIp : Bool) (now : time.Instant) (mid : p.State) : p.State → Prop
+inductive LoopAfter (p : PublicProfile) (isIp : Bool) (now : fictionet_core.Time) (mid : p.State) : p.State → Prop
   | ends {marked changed asked : Bool} {out : p.State}
       (settled : (EgressEnd.quiet asked).settle p.tcp p.udp mid marked = ok ((changed, false), out)) :
       LoopAfter p isIp now mid out

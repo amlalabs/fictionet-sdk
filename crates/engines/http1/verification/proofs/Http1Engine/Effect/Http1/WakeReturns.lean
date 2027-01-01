@@ -1,3 +1,4 @@
+import Millis
 import Http1Engine.Effect.Http1.WakeWork
 import Http1Engine.Effect.Http1.New
 
@@ -52,7 +53,7 @@ theorem wake_returns (budget : s.rules.pending.val + 2 ≤ Usize.max) :
   obtain ⟨_, enabled⟩ := wake_enabled aR aM cB hH kK cC s budget
   obtain ⟨space, room⟩ := wake_room aR aM cB hH kK cC s rules.RULE_EVENTS rules.RULE_WRITES
   obtain ⟨idle, deadline⟩ := wake_idle aR aM cB hH kK cC s
-  simp only [rules.Http1.wake, enabled, bind_ok, room]
+  simp only [rules.Http1.wake, enabled, bind_ok, room, Machines.zero_eq, Machines.from_micros_eq]
   split
   · exact ⟨_, rfl⟩
   split
@@ -60,7 +61,7 @@ theorem wake_returns (budget : s.rules.pending.val + 2 ≤ Usize.max) :
       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     all_goals
       simp only [← write, deadline, bind_ok]
-      repeat' first | exact ⟨_, rfl⟩ | split
+      repeat' first | exact ⟨_, rfl⟩ | (rw [bind_ok]; exact ⟨_, rfl⟩) | split
   · exact ⟨_, rfl⟩
 
 end Http1EngineRuns

@@ -168,7 +168,7 @@ theorem emit_lower_keeps_link (K : LinkDrains Kept)
       exact sync_link_due_keeps_link due (K.wrap ready wrapped)
     · cases (Library.ok_pair_inj ran).1; exact ready
 
-theorem lower_step_keeps_link {D : Type} (K : LinkDrains Kept) {a b : stackOn! lm im} {driver : device.Device D} {now : time.Instant} {dev dev' : D} {went : iface.Went}
+theorem lower_step_keeps_link {D : Type} (K : LinkDrains Kept) {a b : stackOn! lm im} {driver : device.Device D} {now : fictionet_core.Time} {dev dev' : D} {went : iface.Went}
     (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver a now dev = ok (went, b, dev')) (ready : Kept a.last_now a.link) :
     Kept b.last_now b.link := by
   unfold iface.egress.InterfaceOf.lower_step at step
@@ -199,7 +199,7 @@ theorem prepare_lower_keeps_last_now {s mid : stackOn! lm im} {step : Option tx.
     (ran : tx.Stack.prepare_lower lm.mem im.mem s = ok (step, mid)) : mid.last_now = s.last_now :=
   prepare_lower_keeps_link (clock_keeps _) ran rfl
 
-theorem lower_step_keeps_last_now {D : Type} {driver : device.Device D} {now : time.Instant} {s next : stackOn! lm im}
+theorem lower_step_keeps_last_now {D : Type} {driver : device.Device D} {now : fictionet_core.Time} {s next : stackOn! lm im}
     {dev nextDev : D} {went : iface.Went}
     (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, next, nextDev)) :
     next.last_now = s.last_now :=
@@ -333,7 +333,7 @@ end Udp
 
 section Steps
 
-variable {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D} {now : time.Instant}
+variable {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D} {now : fictionet_core.Time}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr

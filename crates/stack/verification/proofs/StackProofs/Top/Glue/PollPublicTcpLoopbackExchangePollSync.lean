@@ -15,9 +15,9 @@ namespace StackGlue.Poll
 
 theorem bare_ip_loopback_configured_quiet
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey)
-    (hZeroMs : microsToMsVal stamp.micros = 0) :
+    (hZeroMs : (stamp.micros.val / 1000) = 0) :
     BareIpLoopbackStackQuiet f.iface1.stack ∧
     f.iface1.now = stamp ∧
     f.iface1.changed = false :=

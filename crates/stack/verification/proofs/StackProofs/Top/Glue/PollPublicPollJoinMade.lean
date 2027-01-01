@@ -184,7 +184,7 @@ abbrev PublicQuiet (p : PublicProfile) (a b : p.State) (m : PublicModel p)
     (told : Prop := SocketsMarked b.sockets) : Prop :=
   PublicPollMade p a b m (PublicNoDevice a b) made extra T told
 
-abbrev PublicSent (p : PublicProfile) (now : time.Instant) (a b : p.State) (m : PublicModel p)
+abbrev PublicSent (p : PublicProfile) (now : fictionet_core.Time) (a b : p.State) (m : PublicModel p)
     (made : List (IpStepMade p.ip p.TransportTurn) → Prop) (extra : PublicModel p → Prop)
     (T : PollClock := pollClock a) (told : Prop := SocketsMarked b.sockets) : Prop :=
   PublicPollMade p a b m (PublicDeviceSent p now a b) made extra T told
@@ -212,7 +212,7 @@ theorem PublicQuiet.noneThen (first : PublicQuiet (T := T) (told := told₁) p a
     PublicQuiet (T := T) (told := told) p a c m made e₂ :=
   PublicQuiet.then first next (fun _ _ none_ h => by rw [show _ = [] from none_]; exact h) carry
 
-variable {now : time.Instant}
+variable {now : fictionet_core.Time}
 
 theorem PublicNoDevice.sent {events : List (PublicDeviceEvent p.D)} (none_ : PublicNoDevice a b events) :
     PublicDeviceSent p now a b events := ⟨[], by rw [none_.2]; exact .nil _, none_.1⟩

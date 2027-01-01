@@ -9,7 +9,7 @@ import StackProofs.Top.Glue.PollInitialIfaceReadback
 import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollStateInvariant
 import StackProofs.Effect.Stack.IsIpMedium
-import StackProofs.Effect.Time.TotalMicros
+import Millis
 import FictionetStack.Groups.iface_InterfaceOf_new
 import StackProofs.Effect.Iface.Asked
 
@@ -291,7 +291,7 @@ def InitialIfaceReadback {im : IpMemory} {D : Type}
 structure InitialIfaceFacts {im : IpMemory} {D : Type}
     (arenas : lm.Arenas) (ipArenas : im.Arenas) (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (dev : D) (now : time.Instant) (s : ifaceOn! lm im) (dev' : D) : Prop where
+    (dev : D) (now : fictionet_core.Time) (s : ifaceOn! lm im) (dev' : D) : Prop where
   devEq : dev' = dev
   nowEq : s.now = now
   changedFalse : s.changed = false
@@ -304,21 +304,17 @@ structure InitialIfaceFacts {im : IpMemory} {D : Type}
     StackDriven.Own ⟨s.stack, up⟩
   readback : InitialIfaceReadback arenas ipArenas driver address linkSources ipv4Ids dev s
 
-/-- Unconditional readback of `InterfaceOf::new` for arbitrary `now : time.Instant`
+/-- Unconditional readback of `InterfaceOf::new` for arbitrary `now : fictionet_core.Time`
 and both Ethernet and bare-IP media. -/
 theorem iface_new_initial_facts {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (dev dev' : D) (now : time.Instant) (s : ifaceOn! lm im)
+    (dev dev' : D) (now : fictionet_core.Time) (s : ifaceOn! lm im)
     (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     InitialIfaceFacts arenas ipArenas driver address linkSources ipv4Ids dev now s dev' := by
-  obtain ⟨caps, medium, linkAddr, mtu0, mtu1, initMs, st0, st1, _, hCaps, hLinkOf, _, hInstMs, hStackNew,
+  obtain ⟨caps, medium, linkAddr, mtu0, mtu1, initMs, st0, st1, _, hCaps, hLinkOf, _, hMicros, hStackNew,
     hSetLb, _, rfl, rfl⟩ := StackEffect.iface_new_some_iff.mp hNew
-  have hMicros : fictionet_core.clock.micros_to_ms now.micros = ok initMs := by
-    unfold iface.instant_to_ms at hInstMs
-    simp only [StackTime.total_micros_eq] at hInstMs
-    simpa only [Std.bind_ok] using hInstMs
-  obtain ⟨msSpec, hMsEq, _, hMsMax⟩ := micros_to_ms_spec now.micros
+  obtain ⟨msSpec, hMsEq, hMsVal⟩ := Machines.as_millis_spec now
   have hMsSame : msSpec = initMs := Library.ok_inj (hMsEq.symm.trans hMicros)
   subst msSpec
   obtain ⟨⟨link0, hLinkNew, hLinkEq⟩, hNow, hTurn, hDue, hLDue, hArp,
@@ -332,7 +328,7 @@ theorem iface_new_initial_facts {im : IpMemory} {ipArenas : im.Arenas} {packetBy
       changedFalse := rfl
       addressingNone := StackEffect.addressingOf_none
       ifaceInvariants :=
-        { lastNowLeMax := by dsimp only; rw [hNow]; exact hMsMax
+        { lastNowLeMax := by dsimp only; rw [hNow, hMsVal]; exact Nat.div_le_div_right (by scalar_tac)
           clockMicros := by dsimp only; rw [hNow]; exact hMicros
           linkDue := by dsimp only; rw [hDue, hLDue, hArp, min_self] }
       turnFirst := hTurn
@@ -359,7 +355,7 @@ theorem iface_new_initial_facts {im : IpMemory} {ipArenas : im.Arenas} {packetBy
 theorem iface_new_poll_invariants {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (dev dev' : D) (now : time.Instant) (s : ifaceOn! lm im)
+    (dev dev' : D) (now : fictionet_core.Time) (s : ifaceOn! lm im)
     (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     PollIfaceInvariants s ∧
     s.changed = false ∧
@@ -377,7 +373,7 @@ from `InterfaceOf::new`. -/
 theorem iface_new_network_invariants {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (dev dev' : D) (now : time.Instant) (s : ifaceOn! lm im)
+    (dev dev' : D) (now : fictionet_core.Time) (s : ifaceOn! lm im)
     (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev'))
     (hMtuLo : 576 ≤ s.cx.device_ip_mtu.val) :
     ((s.stack.link.medium = .Ip ∨ 1280 ≤ s.cx.device_ip_mtu.val) →
@@ -423,7 +419,7 @@ theorem iface_new_joinedView_lower {im : IpMemory} {ipArenas : im.Arenas} {packe
     {D TM UM TE UE B G C O U P Rows Addr : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (dev dev' : D) (now : time.Instant) (s : ifaceOn! lm im)
+    (dev dev' : D) (now : fictionet_core.Time) (s : ifaceOn! lm im)
     (ss : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
     (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     (joinedView s ss initControl).lower = ⟨s.stack.link, s.stack.ip, .Nothing⟩ ∧

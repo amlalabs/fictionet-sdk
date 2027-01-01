@@ -60,7 +60,7 @@ private theorem sync_link_due_after_ip {im : IpMemory} (s : stackOn! lm im) (ip 
     simp only [early, ↓reduceIte] at fixed ⊢
     exact congrArg (fun st : stackOn! lm im => ok { st with ip, turn }) (Result.ok_injective fixed)
 
-theorem bare_ip_loopback_told_emit {im : IpMemory} {s : ifaceOn! lm im} {stamp : time.Instant}
+theorem bare_ip_loopback_told_emit {im : IpMemory} {s : ifaceOn! lm im} {stamp : fictionet_core.Time}
     (ready : LoopbackReady s stamp) (ip : BareIpLoopbackIpv4Ready s.stack.ip.host) {bound told queued : AppVecSockets}
     {a b : sockets.UdpHandle} {portA portB : U16} {data : Slice U8} {rowA rowB : Row} {m : Meta} {met : Slice Meta}
     {pay : Slice U8} (sent : LoopbackSent s bound told queued a b portA portB data rowA rowB m met pay)

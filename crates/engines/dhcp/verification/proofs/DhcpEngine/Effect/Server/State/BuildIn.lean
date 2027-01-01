@@ -1,3 +1,4 @@
+import Millis
 import FictionetEngineDhcp.Groups.server_builder_Builder_build_in
 import DhcpEngine.Effect.Client.Limit
 import DhcpEngine.Effect.Server.Config.Sound
@@ -221,17 +222,14 @@ theorem keep_view {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su} (laws : 
 
 /-- The effect lemma of `Builder::build_in`, for a server it made. -/
 theorem build_in_ok {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su} (laws : MemoryLaws inst)
-    {b : server.builder.Builder A} {now : U64}
+    {b : server.builder.Builder A} {now : fictionet_core.Time}
     {arenas : server.Arenas M B O D Pl J Po Va Pa Cl Cs Su}
     {s : server.Server M B O D Pl J Po Va Pa Cl Cs Su}
     (run : server.builder.Builder.build_in inst b now arenas = ok (.Ok s)) :
-    ∃ config l heads, Built inst b now arenas s config l heads := by
+    ∃ ms : U64, ms.val = now.micros.val / 1000 ∧
+      ∃ config l heads, Built inst b ms arenas s config l heads := by
   unfold server.builder.Builder.build_in at run
   obtain ⟨l, layout, run⟩ := try_ok run
-  simp only [DhcpEngineClient.limit_eq, bind_ok] at run
-  split at run
-  · simp at run
-  next time =>
   obtain ⟨rules, rules_, run⟩ := try_ok run
   obtain ⟨_, fits, run⟩ := try_ok run
   dsimp only at run
@@ -248,6 +246,8 @@ theorem build_in_ok {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su} (laws 
   simp only [Library.result_branch_ok, bind_ok, uncurry_apply_pair] at run
   obtain ⟨config, view, run⟩ := bind_ok_iff.1 run
   obtain ⟨_, sound, run⟩ := try_ok run
+  obtain ⟨ms, read, value⟩ := Machines.as_millis_spec now
+  rw [read, bind_ok] at run
   obtain ⟨heads, heads_, run⟩ := bind_ok_iff.1 run
   obtain ⟨⟨r, state⟩, restore, run⟩ := bind_ok_iff.1 run
   cases r with
@@ -259,11 +259,9 @@ theorem build_in_ok {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su} (laws 
   obtain ⟨view', rows, -⟩ :=
     keep_view laws layout fits mut0 mut1 mut2 mut3 mut4 mut5 keep rules
   cases ok_inj (view.symm.trans view')
-  exact ⟨_, l, heads, {
+  exact ⟨ms, value, _, l, heads, {
     layout, fits, view, rows
-    time := by
-      have := DhcpServerSound.val_le_of_not_lt time
-      simpa using this
+    time := by have := now.micros.hBounds; scalar_tac
     rules := rules_ok rules_
     sound := (sound_true _).1 sound
     first_head := DhcpEffect.sub_val heads_

@@ -157,7 +157,7 @@ private theorem ColdWildcardLowerPrepared.head_ready {im : IpMemory} {s mid : st
     exact (head offered).1.unsent (why := why) (head offered).2 offered given eased
   | deferred _ offered _ _ _ kept => rw [IpLayerTop.deferred_for_shape kept]; exact (head offered).1
 
-variable {p : PublicProfile} (laws : PublicPollStepLaws p) {now : time.Instant} {marked changed : Bool}
+variable {p : PublicProfile} (laws : PublicPollStepLaws p) {now : fictionet_core.Time} {marked changed : Bool}
 
 include laws
 

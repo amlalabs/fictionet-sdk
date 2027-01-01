@@ -1,7 +1,6 @@
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.ClockedPolls
 import StackProofs.Top.Glue.PollSetIpAddrsClock
-import StackProofs.Top.Glue.PollPublicWakeReads
 import StackProofs.Acceptance.WholeStack
 import StackProofs.Effect.Iface.ImplNow
 import StackProofs.Effect.Sockets.TcpConnect
@@ -44,15 +43,14 @@ theorem now_after {p : PublicProfile} {before after : p.State} {m : PublicModel 
         max before.ifaceState.now.micros.val asked.micros.val
       | _ => before.ifaceState.now.micros.val := by
   have ready := reached.lower.ready
-  have most := reached.lower.maxTime
   have timeRead := reached.lower.timeRead
   have sets := call.sets_stack
   cases call with
-  | poll _ _ _ ran => exact poll_now ready most timeRead ran
-  | pollEgress _ _ _ ran => exact poll_egress_now ready most timeRead ran
-  | pollIngressSingle _ _ _ ran => exact poll_ingress_single_now ready most timeRead ran
-  | pollAt _ _ _ ran => obtain ⟨-, rfl⟩ := PollAtRead.of_run ran; rfl
-  | pollDelay _ _ _ ran => obtain ⟨-, rfl⟩ := PollDelayRead.of_run ran; rfl
+  | poll _ _ _ ran => exact poll_now ready timeRead ran
+  | pollEgress _ _ _ ran => exact poll_egress_now ready timeRead ran
+  | pollIngressSingle _ _ _ ran => exact poll_ingress_single_now ready timeRead ran
+  | pollAt => rfl
+  | pollDelay => rfl
   | setIpAddrs _ _ _ _ ran => exact congrArg (·.micros.val) (set_ip_addrs_now ran)
   | applyRoutes _ _ waits ran =>
     exact congrArg (·.micros.val) (routes_due_keeps_ready (StackEffect.apply_routes_ran waits ran).1 ready).2.2
@@ -70,7 +68,7 @@ theorem clocked {p : PublicProfile} {before after : p.State} {m : PublicModel p}
     (shown : StepOf call step) {g : Program} (knew : g.now = before.ifaceState.now.micros.val) :
     Clocked g step := by
   unfold Clocked
-  rw [shown.said, shown.clock_after, knew]
-  exact now_after reached call
+  rw [shown.said, shown.clock_after, knew, now_after reached call]
+  cases shownBy call <;> push_cast <;> rfl
 
 end StackAcceptJoin

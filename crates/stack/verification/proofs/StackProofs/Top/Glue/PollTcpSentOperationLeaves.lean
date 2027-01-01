@@ -26,7 +26,7 @@ variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 grant, emitted frame, and device writeback. -/
 theorem tcp_ip_step_sent_operations (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
@@ -71,7 +71,7 @@ theorem tcp_ip_step_sent_operations (driver : device.Device D)
 including the padding minimum, exact device grant and emitted frame. -/
 theorem tcp_eth_step_sent_operations (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :

@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
+variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time}
   {steps a b : List (IpStepMade p.ip p.TransportTurn)} {Rel : p.Iface × p.Sockets → p.Iface × p.Sockets → Prop}
 
 /-- The interface and the sockets of a native state. -/
@@ -22,7 +22,7 @@ abbrev EgressState.held {m : Link.Calls.LinkMemory} {im : _root_.Ip.Calls.IpMemo
     (s : EgressState m im D TM UM TE UE B G C O U P Rows Addr) :
     ifaceOn! m im × sockets.SocketSet TM UM TE B G C O UE U P Rows Addr := (s.ifaceState, s.sockets)
 
-structure EgressWalk (p : PublicProfile) (isIp : Bool) (now : time.Instant)
+structure EgressWalk (p : PublicProfile) (isIp : Bool) (now : fictionet_core.Time)
     (Rel : p.Iface × p.Sockets → p.Iface × p.Sockets → Prop) : Prop where
   trans : ∀ {a b c}, Rel a b → Rel b c → Rel a c
   /-- A change of the turns that are counted, and one of the sockets that leaves the host of TCP. -/

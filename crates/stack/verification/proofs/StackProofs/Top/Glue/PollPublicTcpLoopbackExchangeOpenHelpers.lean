@@ -62,7 +62,7 @@ theorem loopback_native_tcp_new_start
 
 theorem BareIpLoopbackTcpPairFixture.host_start
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (fixture : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey) :
     fixture.ss2.tcp.host.cookie_sent_at = none ∧ fixture.ss2.tcp.host.micros = 0#u64 := by
   rw [fixture.tcpHostEq]
@@ -72,7 +72,7 @@ theorem BareIpLoopbackTcpPairFixture.host_start
 
 theorem BareIpLoopbackTcpThreeFixture.host_start
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (fixture : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey) :
     fixture.ss2.tcp.host.cookie_sent_at = none ∧ fixture.ss2.tcp.host.micros = 0#u64 := by
   rw [fixture.tcpHostEq]

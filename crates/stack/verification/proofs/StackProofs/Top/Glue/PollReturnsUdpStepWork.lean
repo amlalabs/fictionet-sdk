@@ -43,7 +43,7 @@ private theorem sync_link_due_last_now {st st' : stackOn! lm im}
   split at h <;> obtain rfl := Library.ok_inj h <;> rfl
 
 private theorem lent_some_ge {driver : device.Device D} {dev : D}
-    {ts : time.Instant} {len : Usize} {buf : Slice U8} {back : Option (Slice U8) → D}
+    {ts : fictionet_core.Time} {len : Usize} {buf : Slice U8} {back : Option (Slice U8) → D}
     (h : iface.egress.lent driver dev ts len = ok (some buf, back)) :
     len ≤ Slice.len buf := by
   unfold iface.egress.lent at h
@@ -214,7 +214,7 @@ theorem udp_step_work_le
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     (storage : StackEffect.StorageSliceVec.UdpStorageLaws udp.fictionet_layer_udpmemoryMemoryInst)
     {n : Usize}
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
     {went : iface.Went}
     (live : TableReads udp.fictionet_layer_udpmemoryMemoryInst n set.udp.udp)

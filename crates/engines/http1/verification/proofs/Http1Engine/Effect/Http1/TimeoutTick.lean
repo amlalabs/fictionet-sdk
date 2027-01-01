@@ -69,14 +69,14 @@ theorem tick_action {w : Sending} (live : s.connection.live = true)
             front := rfl, client := rfl, read := rfl, segment := rfl, pending := rfl
             queues := queues }
 
-theorem continue_action {w : Sending} {due now : Time} (live : s.connection.live = true)
+theorem continue_action {w : Sending} {due : U64} {now : Time} (live : s.connection.live = true)
     (below : s.below ≠ .Failed) (held : RetryQueues s) (room : Space s 4)
-    (body : s.write = .Body w) (wait : w.waiting = some due) (late : due ≤ now) :
+    (body : s.write = .Body w) (wait : w.waiting = some due) (late : due ≤ now.micros) :
     First driver s now (Released s w.number) := by
-  have tick : writeTickDue (max s.now now) s.write = true := by
-    simp [body, writeTickDue, wait, le_trans late (le_max_right s.now now)]
+  have tick : writeTickDue (max s.now now.micros) s.write = true := by
+    simp [body, writeTickDue, wait, le_trans late (le_max_right s.now now.micros)]
   obtain ⟨after, ran, post⟩ := tick_action aR aM cB hH kK cC
-    (s := { s with now := max s.now now }) live below held room body tick
+    (s := { s with now := max s.now now.micros }) live below held room body tick
   exact first_rule aR aM cB hH kK cC ran post.released
 
 end Http1Timeout

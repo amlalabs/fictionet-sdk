@@ -18,7 +18,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {ss after : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-variable {driver : device.Device D} {isIp : Bool} {s s' : ifaceOn! lm im} {now : time.Instant} {dev dev' : D}
+variable {driver : device.Device D} {isIp : Bool} {s s' : ifaceOn! lm im} {now : fictionet_core.Time} {dev dev' : D}
   {went : iface.Went} {changed changed' : Bool}
 
 /-- What the sockets keep of UDP's table whatever they hear, a turn of TCP keeps. -/

@@ -3,7 +3,6 @@ import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangeSync
 import StackProofs.Top.Glue.TcpPullQuiet
 import StackProofs.Top.Glue.TwoUdpRows
 import UdpLayer.Top.NamedSource
-import StackProofs.Effect.Time.MaxInstantMs
 
 /-! # Borrowed bare-IP loopback UDP sender selection and pull phases
 
@@ -50,13 +49,13 @@ theorem borrow_udp_sendable (u : AppBorrowUdpState) (m : Meta)
 private theorem stack_pull_idle_link {im : IpMemory} {s : stackOn! lm im}
     (hOwedUp : s.link.owed_up_len = 0#usize)
     (hLinkDue : s.link_due = core.num.U64.MAX)
-    (hLastLe : s.last_now ≤ facade.MAX_INSTANT_MS) :
+    (hLastLe : s.last_now.val ≤ U64.max / 1000) :
     ((s.link.owed_up_len > 0#usize) || (s.last_now ≥ s.link_due)) = false := by
   have hLt : ¬ s.last_now ≥ s.link_due := by
     rw [hLinkDue]
     change ¬ core.num.U64.MAX.val ≤ s.last_now.val
-    simp only [StackTime.max_instant_ms_eq] at hLastLe
-    have hM : s.last_now.val ≤ 9223372036854775 := hLastLe
+    rw [U64.max_eq] at hLastLe
+    have hM : s.last_now.val ≤ 18446744073709551 := hLastLe
     have hMax : core.num.U64.MAX.val = 18446744073709551615 := by decide
     omega
   simp [hOwedUp, hLt]
@@ -68,7 +67,7 @@ theorem borrow_pull_phase_queued
     {rowA : BorrowRow} {m : Meta} {met : Slice Meta} {pay : Slice U8} {portA : U16}
     (hOwedUp : iface1.stack.link.owed_up_len = 0#usize)
     (hLinkDue : iface1.stack.link_due = core.num.U64.MAX)
-    (hLastLe : iface1.stack.last_now ≤ facade.MAX_INSTANT_MS)
+    (hLastLe : iface1.stack.last_now.val ≤ U64.max / 1000)
     (hGenEq : iface1.stack.generation = iface1.stack.ip.host.six.changes)
     (hTcpRep : sSync.tcp.host.reports_owed = false) (hTcpDef : sSync.tcp.host.deferred_mask = 0#u8)
     (hUdpCount : sSync.udp.count = 2#usize)
@@ -142,7 +141,7 @@ theorem borrow_pull_phase_empty
     {rowA rowB : BorrowRow}
     (hOwedUp : ifaceN.stack.link.owed_up_len = 0#usize)
     (hLinkDue : ifaceN.stack.link_due = core.num.U64.MAX)
-    (hLastLe : ifaceN.stack.last_now ≤ facade.MAX_INSTANT_MS)
+    (hLastLe : ifaceN.stack.last_now.val ≤ U64.max / 1000)
     (hGenEq : ifaceN.stack.generation = ifaceN.stack.ip.host.six.changes)
     (hTcpRep : ss.tcp.host.reports_owed = false) (hTcpDef : ss.tcp.host.deferred_mask = 0#u8)
     (hRows : ss.udp.udp.rows = mkSlice [rowA, rowB] (by simp))

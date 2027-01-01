@@ -20,7 +20,7 @@ or the datagram is written into the buffer and the device sends it (`sent`). -/
 inductive SendTcpIp (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : stackOn! lm im)
     (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) (plan : tx.IpPlan)
-    (now : time.Instant) (dev : D) :
+    (now : fictionet_core.Time) (dev : D) :
     Bool → stackOn! lm im → sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → D → Prop
   | refused {back}
       (lent : iface.egress.lent driver dev now plan.total = ok (none, back)) :
@@ -36,7 +36,7 @@ inductive SendTcpIp (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B 
 variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
   {udp : sockets.UdpMemory UM UE U P Rows Addr} {s s' : stackOn! lm im}
   {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {plan : tx.IpPlan}
-  {now : time.Instant} {dev dev' : D} {sent : Bool}
+  {now : fictionet_core.Time} {dev dev' : D} {sent : Bool}
 
 /-- The case that ran. -/
 theorem SendTcpIp.of_run

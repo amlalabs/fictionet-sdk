@@ -1,7 +1,7 @@
 import TcpLayer.Top.Calls.Unblocked
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Effect.Sockets.Unblocked
-import StackProofs.Effect.Time.TotalMicros
+import Millis
 import StackProofs.Top.Glue.ClockedSocketsSelf
 import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollPublicPollEquations
@@ -121,7 +121,7 @@ theorem first_sync_current (fresh : ss.config_gen = 0#u64) (marked : StackConfig
     (TcpTop.unblocked_keeps_reports _ unblocks).2.2⟩
 
 /-- A poll of sockets that were told nothing is the poll of the set that its sync makes. -/
-theorem poll_after_sync {dev : device.Device D} {now : time.Instant} {d : D} (clock : s.now = now) (unchanged : s.changed = false)
+theorem poll_after_sync {dev : device.Device D} {now : fictionet_core.Time} {d : D} (clock : s.now = now) (unchanged : s.changed = false)
     (fresh : ss.config_gen = 0#u64) (marked : StackConfigGenMarked s.stack.config_gen)
     (sync : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s (clockedSockets ss s.stack.last_now s.clockMicros) =
         ok told) :

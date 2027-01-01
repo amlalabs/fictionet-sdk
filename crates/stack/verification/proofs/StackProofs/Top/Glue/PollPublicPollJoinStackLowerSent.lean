@@ -85,7 +85,7 @@ private theorem prepare_unlimited {s ready : stackOn! lm im} {plan : Option tx.L
 
 /-- **The messages read off the native lower step are the units IP handed down in it**, at
 IP's clock after the step. -/
-theorem ColdWildcardLowerCrossed.sent {driver : device.Device D} {now : time.Instant} {s out : stackOn! lm im}
+theorem ColdWildcardLowerCrossed.sent {driver : device.Device D} {now : fictionet_core.Time} {s out : stackOn! lm im}
     {dev dev' : D} {went : iface.Went} {lhe : List PollLinkEv} {ihe : List IpEv} {frames : List (List U8)}
     (crossed : ColdWildcardLowerCrossed driver now (unlimitedStack s) out dev dev' went lhe ihe frames)
     (ready : LowerStackReady (unlimitedStack s)) {sent : List (Nat × StackBoundary.Frame)}

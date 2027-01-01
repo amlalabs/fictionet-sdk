@@ -37,7 +37,7 @@ theorem bare_ip_loopback_empty_udp_wake {u : AppVecUdpState} {a b : Row} (rows :
     ((owned_two_rows.2 rows).none_queued emptyA emptyB)
 
 theorem bare_ip_loopback_empty_udp_step {im : IpMemory} (s : ifaceOn! lm im)
-    (ss : AppVecSockets) (stamp : time.Instant) (dev : BareIpLoopbackState) (a b : Row)
+    (ss : AppVecSockets) (stamp : fictionet_core.Time) (dev : BareIpLoopbackState) (a b : Row)
     (rows : ss.udp.udp.rows.slice.val = [a, b]) (emptyA : a.tx.len = 0#usize)
     (emptyB : b.tx.len = 0#usize) (deferred : ss.udp.udp.deferred_at = core.num.U64.MAX)
     (cleared : ss.udp.udp.chosen = core.num.Usize.MAX) :
@@ -55,7 +55,7 @@ theorem bare_ip_loopback_empty_udp_step {im : IpMemory} (s : ifaceOn! lm im)
 /-- The actual scheduler takes its idle TCP turn, sends one UDP datagram, and
 stops after the next UDP prepare reports an empty send queue. -/
 theorem bare_ip_loopback_egress_sends_one {im : IpMemory} (s next : ifaceOn! lm im)
-    (ss sent : AppVecSockets) (stamp : time.Instant) (frame : Slice U8)
+    (ss sent : AppVecSockets) (stamp : fictionet_core.Time) (frame : Slice U8)
     (lower : BareIpLoopbackLowerIdle s.stack) (first : s.stack.turn = .First)
     (last : next.stack.lookups = .Last) (away : ∀ address, tx.Stack.turns_back lm.mem im.mem s.stack address = ok false)
     (awayNext : ∀ address, tx.Stack.turns_back lm.mem im.mem next.stack address = ok false)
@@ -131,7 +131,7 @@ theorem bare_ip_loopback_egress_sends_one {im : IpMemory} (s next : ifaceOn! lm 
 /-- After egress reports a changed socket state, the facade clears its call and
 report flags and returns the transmitted frame with the completed poll. -/
 theorem bare_ip_loopback_finish_sent {im : IpMemory} (s next : ifaceOn! lm im)
-    (ss sent : AppVecSockets) (stamp : time.Instant) (frame : Slice U8)
+    (ss sent : AppVecSockets) (stamp : fictionet_core.Time) (frame : Slice U8)
     (pending : ss.tcp.pending = false) (room : ss.tcp.room_given = false)
     (noReports : ss.tcp.host.reports_owed = false) (noneDeferred : ss.tcp.host.deferred_mask = 0#u8)
     (unswept : sent.udp.leaving = 0#usize)

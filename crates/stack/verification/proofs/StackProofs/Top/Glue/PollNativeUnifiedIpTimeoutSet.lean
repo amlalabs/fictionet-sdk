@@ -5,9 +5,9 @@ import StackProofs.Top.Glue.PollNativeUnifiedIpSetting
 
 /-! # `set_reassembly_timeout` on the relation the final trace reads
 
-It is the one event `.setting (.timeout ms answer)` of the routed rule, `ms` being the duration's
-whole milliseconds. IP hears it as a call from above and hands `refused` up when it does not
-take the timeout. A taken timeout is stored for the next reassembly; each that is open keeps its
+It is the one event `.setting (.timeout ms answer)` of the routed rule, `ms` being the duration in
+whole milliseconds, a part of one as a whole one. IP hears it as a call from above and hands
+`refused` up when it does not take the timeout. A taken timeout is stored for the next reassembly; each that is open keeps its
 own deadline, and nothing goes out. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -29,7 +29,7 @@ def timeoutCalls (ms : U64) (answer : Bool) : List IpEv :=
   .above (.call (.reassemblyTimeout ms)) :: if answer then [] else [.up (.answer .refused)]
 
 theorem ipNativeUnifiedRel_timeout {c₀ e4₀ g4 g6 six₀ ctor l h} {before out : stackOn! lm im}
-    {timeout : time.Duration} {answer : Bool}
+    {timeout : core.time.Duration} {answer : Bool}
     (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor before.ip l h)
     (run : Stack.set_reassembly_timeout lm.mem im.mem before timeout = ok (answer, out)) :
     IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor out.ip
@@ -38,9 +38,8 @@ theorem ipNativeUnifiedRel_timeout {c₀ e4₀ g4 g6 six₀ ctor l h} {before ou
   obtain ⟨_, _, _, _, _, st, atSt⟩ := rel
   obtain ⟨_, _, here, counted⟩ := atSt.calls
   obtain ⟨ip, answered, st', ran, step, after⟩ := here.set_reassembly_timeout (StackEffect.millis timeout)
-  rw [Stack.set_reassembly_timeout, StackEffect.total_millis_eq] at run
-  obtain ⟨_, whole, run⟩ := Library.bind_ok_inv run
-  cases Library.ok_inj whole
+  obtain ⟨_, micros, up⟩ := StackEffect.millis_run timeout
+  simp only [Stack.set_reassembly_timeout, micros, up, bind_ok] at run
   obtain ⟨_, again, same⟩ := Library.bind_ok_inv run
   cases Library.ok_inj (ran.symm.trans again)
   cases Library.ok_inj same

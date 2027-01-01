@@ -24,7 +24,7 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 theorem settledKeeper (start : StackEffect.StackIp im) : IpKeeper (SameSettled start) :=
   .of_settled fun same kept => kept.trans same
 
-theorem lower_step_keeps_installed_routes {driver : device.Device D} {now : time.Instant}
+theorem lower_step_keeps_installed_routes {driver : device.Device D} {now : fictionet_core.Time}
     {s next : stackOn! lm im} {dev nextDev : D} {ans : iface.Went}
     (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (ans, next, nextDev)) :
     SameSettled s.ip next.ip :=
@@ -32,7 +32,7 @@ theorem lower_step_keeps_installed_routes {driver : device.Device D} {now : time
     (fun _ _ _ _ _ ran kept => kept.trans (SameFitted.of (IpLayerTop.deferred_for_reads StackDriven.ipMem_laws ran)).settled)
     step (.refl _)
 
-theorem lower_drain_keeps_installed_routes {driver : device.Device D} {now : time.Instant}
+theorem lower_drain_keeps_installed_routes {driver : device.Device D} {now : fictionet_core.Time}
     {s out : stackOn! lm im} {dev outDev : D} {before continues marked : Bool}
     (run : LowerDrain driver now s dev before out outDev continues marked) :
     SameSettled s.ip out.ip := by
@@ -42,7 +42,7 @@ theorem lower_drain_keeps_installed_routes {driver : device.Device D} {now : tim
 
 theorem tcp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
@@ -51,7 +51,7 @@ theorem tcp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
 
 theorem udp_step_keeps_installed_routes (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :

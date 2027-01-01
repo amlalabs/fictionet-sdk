@@ -32,7 +32,7 @@ def WakeIp (s : Settings) (r : Records) (step : Step) : Prop :=
       Before (countsFrom step.now asked.micros.val) (due.map (·.micros.val)) t
   | .wakeIn asked wait => ∀ t, Deadline (ipRules s) r.ipLog t →
       Before (countsFrom step.now asked.micros.val)
-        (wait.map fun d => countsFrom step.now asked.micros.val + d.micros.val) t
+        (wait.map fun d => countsFrom step.now asked.micros.val + ClockEnd.micros d) t
   | _ => True
 
 /-- The arm for one call, at the model and the records after it. -/
@@ -43,8 +43,7 @@ theorem WakeIp.of_call {s : Settings} {before after : p.State} (call : PublicCal
   unfold WakeIp
   rw [shown.said]
   cases call with
-  | pollAt asked due nextIface ran =>
-    obtain ⟨-, rfl⟩ := PollAtRead.of_run ran
+  | pollAt asked due ran =>
     have here : PublicReached p before next := there
     have inTime := wakeAt_in_time here table ran shown
     show ∀ t, Deadline (ipRules s) r.ipLog t →
@@ -52,13 +51,12 @@ theorem WakeIp.of_call {s : Settings} {before after : p.State} (call : PublicCal
     intro t deadline
     rw [logs, ipRules_code, settings] at deadline
     exact inTime.ip t deadline
-  | pollDelay asked wait nextIface ran =>
-    obtain ⟨-, rfl⟩ := PollDelayRead.of_run ran
+  | pollDelay asked wait ran =>
     have here : PublicReached p before next := there
     have inTime := wakeIn_in_time here table ran shown
     show ∀ t, Deadline (ipRules s) r.ipLog t →
       Before (countsFrom step.now asked.micros.val)
-        (wait.map fun d => countsFrom step.now asked.micros.val + (d.micros.val : Int)) t
+        (wait.map fun d => countsFrom step.now asked.micros.val + (ClockEnd.micros d : Int)) t
     intro t deadline
     rw [logs, ipRules_code, settings] at deadline
     exact inTime.ip t deadline

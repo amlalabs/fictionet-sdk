@@ -19,7 +19,7 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
   {s : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
-variable {now : fictionet_core.Time}
+variable {now : U64}
 
 /-- While neither timer has fallen due, advancing the clock cannot
 enable work that was absent at the old time. -/
@@ -104,14 +104,14 @@ theorem advance_quiet
 
 /-- Before the wake, even the first pass through the settling loop is
 idle. This includes every time when no wake is requested. -/
-theorem step_before_wake {wake}
+theorem step_before_wake {now : fictionet_core.Time} {wake}
     (ran : rules.Http1.wake aR aM cB hH kK cC s = ok wake)
-    (early : ∀ atTime, wake = some atTime → now < atTime) :
-    let timed := if now > s.now then { s with now := now } else s
+    (early : ∀ atTime, wake = some atTime → now.micros < atTime.micros) :
+    let timed := if now.micros > s.now then { s with now := now.micros } else s
     Http1.step aR aM cB hH kK cC s now = ok (false, timed) ∧
       ¬ Http1EngineLengthBody.Tmo aR aM cB hH kK cC timed := by
   have disabled := disabled_before_wake aR aM cB hH kK cC ran early
-  have before : ∀ due, Deadline aR aM cB hH kK cC s due → now < due := by
+  have before : ∀ due, Deadline aR aM cB hH kK cC s due → now.micros < due := by
     intro due set
     obtain ⟨atTime, eq, le⟩ := wake_covers aR aM cB hH kK cC ran set
     exact lt_of_lt_of_le (early atTime eq) le

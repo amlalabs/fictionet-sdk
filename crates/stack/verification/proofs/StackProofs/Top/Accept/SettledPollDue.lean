@@ -29,7 +29,7 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-variable {p : PublicProfile} {before after : p.State} {m n : PublicModel p} {timestamp : time.Instant}
+variable {p : PublicProfile} {before after : p.State} {m n : PublicModel p} {timestamp : fictionet_core.Time}
 
 /-- The deadline TCP saved is worth something at the time of its table, which is not past the stack's. -/
 structure TcpDueKept (state : p.State) : Prop where
@@ -67,7 +67,7 @@ private theorem finish_covers {ss next : p.Sockets} {swept : Bool} {now clock : 
     (covers.imp_right fun idle => idle.held_text_waits p.storage.tcpLayer waits)
 
 /-- The loop of a sending poll and its sweep. -/
-private theorem loop_covers {start mid : p.State} {next : p.Sockets} {now : time.Instant}
+private theorem loop_covers {start mid : p.State} {next : p.Sockets} {now : fictionet_core.Time}
     {isIp udpEmpty received changed swept : Bool}
     (loop : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start mid received changed)
     (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, next))
@@ -86,8 +86,8 @@ theorem last_now_later (reached : PublicReached p before m) (there : PublicReach
   have later : before.ifaceState.now.micros.val ≤ after.ifaceState.now.micros.val := by
     rw [StackAcceptJoin.now_after reached call]
     split <;> first | exact le_max_left _ _ | exact le_rfl
-  rw [StackAcceptJoin.last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead,
-    StackAcceptJoin.last_now_eq_msOf there.lower.maxTime there.lower.timeRead]
+  rw [StackAcceptJoin.last_now_eq_msOf reached.lower.timeRead,
+    StackAcceptJoin.last_now_eq_msOf there.lower.timeRead]
   unfold msOf
   omega
 
@@ -97,7 +97,7 @@ private theorem TcpDueKept.of_poll (clock : after.sockets.tcp.now = after.ifaceS
   ⟨by rw [clock]; exact covers, clock ▸ le_rfl⟩
 
 /-- **The deadline holds where a poll starts its egress loop**, at a clock that did not go back. -/
-theorem TcpDueKept.at_begun (kept : TcpDueKept before) {isIp udpEmpty received : Bool} {now : time.Instant} {start : p.State}
+theorem TcpDueKept.at_begun (kept : TcpDueKept before) {isIp udpEmpty received : Bool} {now : fictionet_core.Time} {start : p.State}
     (begun : LoopBegun p before timestamp isIp udpEmpty received now start)
     (later : before.ifaceState.stack.last_now.val ≤ start.ifaceState.stack.last_now.val) :
     TcpDueCovers p start.sockets.tcp start.ifaceState.stack.last_now := by
@@ -128,7 +128,7 @@ theorem TcpDueKept.at_loop (kept : TcpDueKept before) (reached : PublicReached p
 
 /-- `poll_egress` starts its loop at a public state, and the deadline holds there. -/
 theorem TcpDueKept.at_egress_loop (kept : TcpDueKept before) (reached : PublicReached p before m)
-    (there : PublicReached p after n) {answer : iface.PollResult} {eff : time.Instant} {timed cfg : p.Iface}
+    (there : PublicReached p after n) {answer : iface.PollResult} {eff : fictionet_core.Time} {timed cfg : p.Iface}
     {synced : p.Sockets} {isIp changed swept : Bool} {entry mid : p.State}
     (run : StandaloneEgressRun p.driver p.tcp p.udp timestamp before eff timed cfg synced isIp entry mid changed swept
       answer after) :

@@ -15,7 +15,7 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-variable {p : PublicProfile} {before after : p.State} {timestamp : time.Instant}
+variable {p : PublicProfile} {before after : p.State} {timestamp : fictionet_core.Time}
 
 private theorem none_refused {D : Type} {calls : List (PublicDeviceCall D)} :
     refusedIn calls = [] ↔ PublicDeviceCall.NoneRefused calls := by
@@ -79,7 +79,7 @@ private theorem swept_tcp_wakes_later {mid : p.State} {m : PublicModel p} {next 
     (public_poll_step_laws p).sweep sweep rests.1 _ at_ synced
   exact TcpAtRest.wake_later swept_ synced_ rested read
 
-private theorem loop_tcp_wakes_later {start mid : p.State} {next : p.Sockets} {now : time.Instant}
+private theorem loop_tcp_wakes_later {start mid : p.State} {next : p.Sockets} {now : fictionet_core.Time}
     {isIp udpEmpty received changed swept : Bool}
     (loop : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start mid received changed true)
     (left : mid.ifaceState.local_turns < iface.egress.LOCAL_TURN_LIMIT)
@@ -92,7 +92,7 @@ private theorem loop_tcp_wakes_later {start mid : p.State} {next : p.Sockets} {n
   obtain ⟨_, at_, synced, _⟩ := (loop.last_round laws rfl left here .nothing fun _ _ => trivial).1
   exact swept_tcp_wakes_later at_ synced (egress_loop_tcp_rests laws loop rfl left here covers) sweep read
 
-private theorem loop_tcp_after {start mid : p.State} {next : p.Sockets} {now : time.Instant}
+private theorem loop_tcp_after {start mid : p.State} {next : p.Sockets} {now : fictionet_core.Time}
     {isIp udpEmpty received changed swept noFull : Bool}
     (loop : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start mid received changed noFull)
     (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, next))

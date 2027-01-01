@@ -25,7 +25,7 @@ abbrev publicUnlimited (s : p.State) : p.State :=
   { s with ifaceState := { s.ifaceState with stack := unlimitedStack s.ifaceState.stack } }
 
 /-- One step of the transport `turn`. -/
-abbrev PublicTurnStep (turn : layer.Turn) (isIp : Bool) (driver : device.Device p.D) (now : time.Instant)
+abbrev PublicTurnStep (turn : layer.Turn) (isIp : Bool) (driver : device.Device p.D) (now : fictionet_core.Time)
     (before after : p.State) (went : iface.Went) : Prop :=
   (match turn with
     | .First => iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem driver p.tcp p.udp before.ifaceState now before.dev before.sockets
@@ -34,7 +34,7 @@ abbrev PublicTurnStep (turn : layer.Turn) (isIp : Bool) (driver : device.Device 
 
 section Step
 
-variable {m : PublicModel p} {before after : p.State} {turn : layer.Turn} {isIp : Bool} {now : time.Instant}
+variable {m : PublicModel p} {before after : p.State} {turn : layer.Turn} {isIp : Bool} {now : fictionet_core.Time}
 
 /-- The step on the Link without the limit, with a device that lends what is asked. -/
 theorem PublicTurnStep.unlimited {went : iface.Went} (step : PublicTurnStep turn isIp p.driver now before after went) :

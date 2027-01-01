@@ -23,7 +23,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackAccept
 
 variable {im : IpMemory} {D : Type} {rest : List StackBoundary.Frame} {driver : device.Device D}
-  {now : time.Instant} {udpEmpty before changed : Bool}
+  {now : fictionet_core.Time} {udpEmpty before changed : Bool}
 
 /-- `calls` are what the device was asked from `dev` to `dev'`. -/
 def Asked (driver : device.Device D) (dev : D) (calls : List (PublicDeviceCall D)) (dev' : D) : Prop :=

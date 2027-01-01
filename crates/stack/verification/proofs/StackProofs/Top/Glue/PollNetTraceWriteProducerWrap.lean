@@ -227,7 +227,7 @@ theorem emit_tcp_ip_written {mem : fictionet_layer_tcp.memory.Memory T B G C O} 
 
 section Finish
 
-variable {D : Type} {now : time.Instant} {s s' : stackOn! lm im} {calls : List (IpCallAt im)} {write : GrantFrameOp D}
+variable {D : Type} {now : fictionet_core.Time} {s s' : stackOn! lm im} {calls : List (IpCallAt im)} {write : GrantFrameOp D}
 variable {unit : Unit'} {head : Head} {prepared : Unit' → Prop} {Host : Type} {writer : Slice U8 → Result (Host × Slice U8)}
   {left : Host}
 variable {lent body room written : Slice U8}

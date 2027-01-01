@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.ClampedStack
 import StackProofs.Top.Glue.PollNetStartInterface
 import IpLayer.Top.Given.Lists
 import StackProofs.Top.GivenTime.IpClock
@@ -36,9 +37,9 @@ def setsIp {p : PublicProfile} {before after : p.State} : PublicCall p before af
   | _ => false
 
 /-- The native reading of a time in milliseconds is the statement's. -/
-private theorem millis_given {at_ : time.Instant} {now : U64} (ran : clock.micros_to_ms at_.micros = ok now) :
+private theorem millis_given {at_ : fictionet_core.Time} {now : U64} (ran : fictionet_core.Time.as_millis at_ = ok now) :
     now.val = wholeMillis at_ := by
-  obtain ⟨_, right, value⟩ := CoreClock.micros_to_ms_spec at_.micros
+  obtain ⟨_, right, value⟩ := Machines.as_millis_spec at_
   obtain rfl := Library.ok_inj (ran.symm.trans right)
   unfold wholeMillis
   omega
@@ -49,13 +50,13 @@ def pollTimeAsGiven : IpCaller where
   calls begun past _ _ call made := ∃ right, shippedCaller.calls begun past call right ∧
     match givenTime call with
     | none => made = right
-    | some at_ => ∃ now, clock.micros_to_ms at_.micros = ok now ∧ made = allAt now right
+    | some at_ => ∃ now, fictionet_core.Time.as_millis at_ = ok now ∧ made = allAt now right
 
 /-- A setting passes on the time the network was built with. -/
 def settingTimeOfBuild : IpCaller where
   setters := shippedSetters
   calls begun past _ _ call made := ∃ right, shippedCaller.calls begun past call right ∧
-    if setsIp call then ∃ now, clock.micros_to_ms begun.micros = ok now ∧ made = allAt now right else made = right
+    if setsIp call then ∃ now, fictionet_core.Time.as_millis begun = ok now ∧ made = allAt now right else made = right
 
 /-- A `poll_ingress_single` that finds no frame does not keep its time, so a setting right after
 it passes on the time before. -/
@@ -79,7 +80,7 @@ private def oneRoute : Slice fictionet_layer_ip.given.GivenRoute := Slice.from [
 
 /-- A network with owned sockets over the empty loopback, built at any time. -/
 theorem built_at (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey)
-    (now : time.Instant) :
+    (now : fictionet_core.Time) :
     ∃ (fresh : OwnedLoopbackNet.State) (start : PublicNetStart OwnedLoopbackNet fresh),
       start.now = now ∧ fresh.dev = ⟨[], none⟩ := by
   obtain ⟨iface0, set, start, _, _, at_, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids now 0#u32 zeroKey zeroKey
@@ -109,21 +110,12 @@ private theorem route_owed {p : PublicProfile} {fresh : p.State} (start : Public
     exact absurd unrouted (by decide)
 
 /-- Its time leaves what a poll owes. -/
-private theorem advance_time_owes {im : IpMemory} {s timed : ifaceOn! lm im} {timestamp eff : time.Instant}
+private theorem advance_time_owes {im : IpMemory} {s timed : ifaceOn! lm im} {timestamp eff : fictionet_core.Time}
     (ran : iface.InterfaceOf.advance_time lm.mem im.mem s timestamp = ok (eff, timed)) : timed.changed = s.changed := by
-  unfold iface.InterfaceOf.advance_time at ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-  split at ran
-  · cases (Library.ok_pair_inj ran).2; rfl
-  · obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
-    cases (Library.ok_pair_inj ran).2; rfl
+  rw [StackEffect.advance_time_ran ran]
 
 /-- A poll that owes the routes calls IP. -/
-private theorem owed_poll_calls {p : PublicProfile} {s : p.State} {timestamp : time.Instant}
+private theorem owed_poll_calls {p : PublicProfile} {s : p.State} {timestamp : fictionet_core.Time}
     {steps : List (IpStepMade p.ip p.TransportTurn)} (owed : s.ifaceState.changed = true)
     (made : PollSteps p s timestamp steps) : ∃ one, one ∈ ipCallsOf steps := by
   obtain ⟨_, timed, _, _, _, _, routes, _, _, advance, _, _, _, configured, _, _, rfl⟩ := made
@@ -134,13 +126,13 @@ private theorem owed_poll_calls {p : PublicProfile} {s : p.State} {timestamp : t
   exact ⟨_, List.mem_append_left _ (List.mem_singleton_self _)⟩
 
 private theorem poll_returns {fresh s : OwnedLoopbackNet.State} (start : PublicNetStart OwnedLoopbackNet fresh)
-    (past : PublicTrace OwnedLoopbackNet fresh s) (at_ : time.Instant) :
+    (past : PublicTrace OwnedLoopbackNet fresh s) (at_ : fictionet_core.Time) :
     (PublicAsk.poll at_ : PublicAsk OwnedLoopbackNet).Returns s :=
   loopback_poll_returns start past at_
 
-private def noTime : time.Instant := ⟨0#i64⟩
-private def three : time.Instant := ⟨3000000#i64⟩
-private def five : time.Instant := ⟨5000000#i64⟩
+private def noTime : fictionet_core.Time := ⟨0#u64⟩
+private def three : fictionet_core.Time := ⟨3000000#u64⟩
+private def five : fictionet_core.Time := ⟨5000000#u64⟩
 
 private def someSources : fictionet_layer_link.Sources := ⟨⟨zeroKey⟩, ⟨zeroKey⟩⟩
 private def somePorts : entropy.PortSource := ⟨zeroKey⟩

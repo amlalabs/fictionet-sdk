@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollBareIpLoopbackClass4
 import StackProofs.Top.Glue.PollBareIpLoopbackFirstPoll
 import IpLayer.Lemmas.V4.Base.Taken
 import Ip.Facts.EncodeUnique
-import StackProofs.Effect.Time.TotalMicros
+import Millis
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open _root_.Ip.Calls (IpMemory)
@@ -22,7 +22,7 @@ private abbrev udpMemory := vecUdpSocketsMemory .Off
 /-- Starting with one queued frame, the next public poll reads that exact frame,
 runs the native bare-IP delivery, releases it, and enters maintenance. -/
 theorem bare_ip_loopback_poll_after_send {im : IpMemory} (s : ifaceOn! lm im)
-    (ss preSocks delivered : AppVecSockets) (after : stackOn! lm im) (stamp : time.Instant) (frame : Slice U8)
+    (ss preSocks delivered : AppVecSockets) (after : stackOn! lm im) (stamp : fictionet_core.Time) (frame : Slice U8)
     (preQuiet : Bool)
     (clock : s.now = stamp) (unchanged : s.changed = false) (medium : s.stack.link.medium = .Ip)
     (generation : ss.config_gen = s.stack.config_gen)
@@ -37,7 +37,7 @@ theorem bare_ip_loopback_poll_after_send {im : IpMemory} (s : ifaceOn! lm im)
         iface.InterfaceOf.finish_frame_cycle true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
           next stamp ⟨[], none⟩ sockets true quiet) := by
   have effective : iface.InterfaceOf.advance_time lm.mem im.mem s stamp = ok (stamp, s) := by
-    simp [iface.InterfaceOf.advance_time, clock, StackTime.total_micros_eq]
+    simp [iface.InterfaceOf.advance_time, clock, Machines.as_micros_eq]
   have received :
       iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
         s stamp ⟨[frame], none⟩ preSocks = ok (true, { s with stack := after }, ⟨[], none⟩, delivered) := by

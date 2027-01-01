@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {now : time.Instant}
+variable {p : PublicProfile} {now : fictionet_core.Time}
 
 /-- A unit of the steps is that of a call with a frame, or of one whose packet stayed inside the host. -/
 theorem unit_given {im : IpMemory} {T : Type} {steps : List (IpStepMade im T)}

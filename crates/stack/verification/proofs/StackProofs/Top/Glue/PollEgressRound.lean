@@ -53,7 +53,7 @@ The retry leg sends the lower frame first and drains any remaining lower
 frames. Whether or not the device had room for them, it runs the UDP pull when
 TCP has the next turn. -/
 def egressRoundBody {Out : Type}
-    (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
+    (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (s : EgressState lm im D TM UM TE UE B G C O U P Rows Addr) (changed : Bool)
     (next : EgressState lm im D TM UM TE UE B G C O U P Rows Addr → Bool → Result Out)
@@ -96,7 +96,7 @@ def egressRoundBody {Out : Type}
 
 /-- A round with its result retained for the loop invariant. -/
 def egressRound
-    (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
+    (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (s : EgressState lm im D TM UM TE UE B G C O U P Rows Addr) (changed : Bool) :
     Result (EgressAdvance (EgressState lm im D TM UM TE UE B G C O U P Rows Addr)) :=
@@ -107,7 +107,7 @@ def egressRound
 This lets the finite-round proof reason about the scheduler once, without
 depending on its recursive call. -/
 theorem egressRound_bind {Out : Type}
-    (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
+    (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (s : EgressState lm im D TM UM TE UE B G C O U P Rows Addr) (changed : Bool)
     (next : EgressState lm im D TM UM TE UE B G C O U P Rows Addr → Bool → Result Out)
@@ -155,7 +155,7 @@ theorem choose_either {Out : Type} (a b : Bool) (yes no : Out) :
 /-- The translated loop performs one scheduler round, using its own
 recursion for the continuation. A round that stops settles its end. -/
 theorem egress_until_blocked_unroll
-    (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
+    (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (s : EgressState lm im D TM UM TE UE B G C O U P Rows Addr) (changed : Bool) :
     iface.egress.InterfaceOf.egress_until_blocked_loop isIp udpEmpty tcpIdle lm.mem im.mem driver tcp udp

@@ -30,13 +30,15 @@ theorem made {buf : world.Bytes B} {w : world.World W B N M} {a : world.Accounts
     ∃ ends, engine.Server.new buf w a now ends setup.settings setup.services setup.accounts = ok s := by
   rw [builder.Builder.build] at call
   obtain ⟨_, _, call⟩ := bind_ok_inv call
+  obtain ⟨_, _, call⟩ := bind_ok_inv call
   rw [lift, bind_ok] at call
   split at call
   · cases Result.ok.injEq.mp call
   · obtain ⟨checks, _, call⟩ := bind_ok_inv call
     obtain ⟨_, flow, call⟩ := bind_ok_inv call
     cases checks <;> cases Result.ok.injEq.mp flow
-    · obtain ⟨ends, _, call⟩ := bind_ok_inv call
+    · obtain ⟨_, _, call⟩ := bind_ok_inv call
+      obtain ⟨ends, _, call⟩ := bind_ok_inv call
       obtain ⟨_, new, call⟩ := bind_ok_inv call
       cases Result.ok.injEq.mp call
       exact ⟨ends, new⟩

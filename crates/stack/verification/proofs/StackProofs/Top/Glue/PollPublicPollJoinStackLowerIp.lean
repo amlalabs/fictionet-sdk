@@ -114,7 +114,7 @@ theorem ColdWildcardLowerPrepared.ip_went (spec : PublicIpSpec p) {s mid : stack
       rfl, fun _ none_ => (link _ _ none_).elim⟩
 
 /-- IP after the whole step: what it handed down, and its log. -/
-theorem ColdWildcardLowerCrossed.ip_went (spec : PublicIpSpec p) {s out : stackOn! p.link p.ip} {now : time.Instant}
+theorem ColdWildcardLowerCrossed.ip_went (spec : PublicIpSpec p) {s out : stackOn! p.link p.ip} {now : fictionet_core.Time}
     {dev dev' : p.D} {went : iface.Went} {lhe : List PollLinkEv} {ihe : List IpEv} {written : List (List U8)}
     (crossed : ColdWildcardLowerCrossed p.driver now s out dev dev' went lhe ihe written)
     (rel : PublicIpRel m s.ip m.ipLog m.ipEvents) (clock : s.ip.host.now.val ≤ callTime s.last_now)

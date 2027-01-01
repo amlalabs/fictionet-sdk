@@ -21,7 +21,7 @@ variable {c : Client B M O Q V W S} {n : Nat}
 
 open DhcpEngineClient
 
-private theorem timer_room_returns (ops : Supplied read cl inst) (s : State) (t : U64) :
+private theorem timer_room_returns (ops : Supplied read cl inst) (s : State) (t : fictionet_core.Time) :
     Returns (Client.timer_room read cl inst s t) := by
   obtain ⟨rows, view⟩ := ops.outputs s.outputs.slots
   obtain ⟨k, sub, -⟩ := ok_of_spec
@@ -42,7 +42,7 @@ private theorem timer_room_returns (ops : Supplied read cl inst) (s : State) (t 
       · exact ⟨_, rfl⟩
     · exact ⟨_, rfl⟩
   obtain ⟨wake, ran⟩ : Returns (Client.wake read cl inst s) :=
-    ⟨_, DhcpClientTimers.wake_eq ..⟩
+    (DhcpClientTimers.wake_spec read cl inst s).imp fun _ wake => wake.1
   rw [Client.timer_room, ran, bind_ok, fictionet_core.Time.due.eq_def]
   cases wake with
   | none => simp [Returns]
@@ -66,7 +66,7 @@ theorem accept_returns (ops : Supplied read cl inst) (draws : Draws source)
   · exact ⟨_, rfl, h⟩
 
 theorem below_returns (ops : Supplied read cl inst) (draws : Draws source)
-    (h : Clock c) (t : U64) (e : E) (m : Received B) :
+    (h : Clock c) (t : fictionet_core.Time) (e : E) (m : Received B) :
     Port (Client.take_below read cl inst source c t e m) := by
   obtain ⟨o, elapsed⟩ := elapsed_returns read cl inst c t
   rw [Client.take_below, elapsed, bind_ok]

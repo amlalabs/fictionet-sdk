@@ -24,12 +24,12 @@ variable {M L S T C R D P A : Type} {mem : resolver.Memory M L S T C R D P}
 theorem Agrees.clock (agrees : Agrees b ok_ r t run none) (lawful : MemoryLawful mem)
     (tables : TablesOf mem r t) (tables' : TablesOf mem r' t') {now : fictionet_core.Time}
     {taken : Bool} (call : resolver.Resolver.step mem r now = ok (taken, r')) :
-    Agrees b ok_ r' t' (run ++ if taken then [.clock now.val] else []) none := by
+    Agrees b ok_ r' t' (run ++ if taken then [.clock (now.micros.val / 1000)] else []) none := by
   rcases step_ok lawful tables tables' call with
     ⟨rfl, rfl, -⟩ | ⟨rfl, keeps, draw, now_, later, aged, opened⟩
   · cases tables.unique tables'
     simpa using agrees
-  have time : timeAt (run ++ [Event.clock now.val]) (run ++ [Event.clock now.val]).length =
+  have time : timeAt (run ++ [Event.clock (now.micros.val / 1000)]) (run ++ [Event.clock (now.micros.val / 1000)]).length =
       r.opened.val + r'.now.val := by simp [timeAt_snoc, ← now_, keeps.opened]
   refine agrees.next keeps time (agrees.book.passes
       (fun _ => ⟨by simp, by simp, by simp, by simp [Frees]⟩) (by simp)
@@ -230,7 +230,7 @@ theorem Agrees.below (agrees : Agrees b ok_ r t run none) (lawful : MemoryLawful
     | .Err _ => Agrees b ok_ r' t' run none
     | .Ok taken => ∃ seen, ShowsBelow run m taken seen ∧
         Agrees b ok_ r' t'
-          (run ++ .clock now.val :: .received (wayOf route) m octets.val.length :: seen) none := by
+          (run ++ .clock (now.micros.val / 1000) :: .received (wayOf route) m octets.val.length :: seen) none := by
   unfold resolver.Resolver.take_below at call
   obtain ⟨⟨goes, r₁⟩, step, call⟩ := bind_ok_inv call
   obtain ⟨_, step', t₁, tables₁, shape₁⟩ := ok_of_spec (step_shape lawful ⟨t, tables, shape⟩ now)

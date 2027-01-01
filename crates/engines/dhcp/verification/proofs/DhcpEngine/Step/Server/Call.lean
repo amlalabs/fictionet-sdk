@@ -14,7 +14,7 @@ into the joined-value arena, hands each client message type to its method
 (whose refusals are `MsgRefusal`s), and is
 silent, with the state unchanged, on the server message types (DHCPOFFER,
 DHCPACK, DHCPNAK), which the spec's `ServerStep` answers with no reply and
-the same leases. `tick` makes a `ServerTickStep` (`TickContract`) or, when
+the same leases. `step` makes a `ServerTickStep` (`TickContract`) or, when
 it reports no change, leaves the state as it was. -/
 
 open Aeneas Aeneas.Std Result
@@ -210,7 +210,7 @@ theorem call_ok_of_answers (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
     CallOk inst config s (.recv payload iface out) (.received o out') s' := by
   obtain ⟨hinv, hnow, hrefused, hstep⟩ := h
   have hn : nowOf s' = nowOf s := by simp only [nowOf, hnow]
-  refine ⟨hinv, congrArg (·.val) hnow, ?_, ?_⟩
+  refine ⟨hinv, ⟨hnow ▸ le_refl _, congrArg (·.val) hnow⟩, ?_, ?_⟩
   · intro p f ob ob' hc ha
     simp only [Call.recv.injEq, Returned.received.injEq] at hc ha
     obtain ⟨rfl, rfl, rfl⟩ := hc
@@ -230,27 +230,28 @@ theorem call_ok_of_answers (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
     exact ⟨hstep (by simp), rfl, rfl, hn.symm⟩
 
 /-- Every call from an invariant state is `CallOk`, from the method
-contracts and `tick`'s. -/
+contracts and `step`'s. -/
 theorem call_contract {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
     (hr : ReadContract) (hd : DiscoverContract inst) (hq : RequestContract inst)
     (hl : DeclineContract inst) (he : ReleaseContract inst) (hi : InformContract inst)
     (ht : TickContract inst)
-    (htf : ∀ config s ms s', server.State.tick inst s config ms = ok (false, s') → s' = s) :
+    (htf : ∀ config s ms s', server.State.step inst s config ms = ok (false, s') → s' = s) :
     CallContract inst := by
   intro laws config s c a s' hinv hcall
   cases c with
-  | tick ms =>
+  | step time =>
     cases a with
     | received o out => exact hcall.elim
     | ticked done =>
       cases done with
       | false =>
-        have hs : s' = s := htf config s ms s' hcall
+        have hs : s' = s := htf config s _ s' hcall.choose_spec.2
         subst hs
-        exact ⟨hinv, rfl, (fun _ _ _ _ h _ => by cases h), ⟨rfl, rfl⟩⟩
+        exact ⟨hinv, ⟨le_refl _, rfl⟩, (fun _ _ _ _ h _ => by cases h), ⟨rfl, rfl⟩⟩
       | true =>
-        obtain ⟨hinv', hnow, htick, -⟩ := ht config s ms s' laws hinv hcall
-        exact ⟨hinv', hnow, (fun _ _ _ _ h _ => by cases h), ⟨htick, rfl, rfl, rfl⟩⟩
+        obtain ⟨ms, read, run⟩ := hcall
+        obtain ⟨hinv', ⟨forward, moved⟩, htick, -⟩ := ht config s ms s' laws hinv (as_millis_le read) run
+        exact ⟨hinv', moved ▸ ⟨forward, as_millis_val read⟩, (fun _ _ _ _ h _ => by cases h), ⟨htick, rfl, rfl, rfl⟩⟩
   | recv payload iface out =>
     cases a with
     | ticked done => exact hcall.elim

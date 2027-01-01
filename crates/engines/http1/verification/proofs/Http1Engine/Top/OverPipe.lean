@@ -1,3 +1,4 @@
+import Millis
 import Http1Engine.Top.PortIntake
 import Http1Engine.Top.LengthBodyRfc
 import Http1Engine.Lemmas.OverPipe.Schedule
@@ -353,7 +354,7 @@ theorem http1_over_pipe
     · exact hop.invA
     · exact hop.invB
   let d0 : pipe.End → Step B H K C HEAD LINES PENDING USER WIRE := fun e =>
-    (0, { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := none }, eng 0 e)
+    (0, { now := Machines.moment 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := none }, eng 0 e)
   have hup : ∀ e, ((List.range (lr e).length).flatMap fun j =>
       if (nth (d0 e) (lr e) j).1 = 1 then dataOct aR (nth (d0 e) (lr e) j).2.1.ev else []) =
       upOf aR (lr e) := fun e =>

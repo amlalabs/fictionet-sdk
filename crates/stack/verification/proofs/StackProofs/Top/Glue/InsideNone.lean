@@ -39,7 +39,7 @@ theorem InsideSettled.first {im : IpMemory} {c₀ : fictionet_layer_ip.Config} {
   simp only [medium, apart, taken, bind_ok, means.mpr self, Bool.false_eq_true, ↓reduceIte] at goes
   cases Library.ok_inj goes
 
-variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty : Bool}
+variable {p : PublicProfile} {now : fictionet_core.Time} {isIp udpEmpty : Bool}
 
 /-- **Nothing that IP owes is for the host itself where the loop ends**, also when a step of it answered Full. -/
 theorem egress_loop_inside_settled (laws : PublicPollStepLaws p) {start out : p.State} {before changed noFull : Bool}

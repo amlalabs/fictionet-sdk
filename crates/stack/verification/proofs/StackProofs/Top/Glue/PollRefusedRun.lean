@@ -20,12 +20,12 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 variable {D : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 
 /-- A native run from `dev` to `next` at the time `now`, over the recording device.
 `again before after` is the same run with these lists beside the device. Every call of it is
 an ask for room, and none is `.noRoom` exactly when `noFull` holds. -/
-def PublicAnsweredRun (driver : device.Device D) (now : time.Instant) (dev next : D) (noFull : Prop)
+def PublicAnsweredRun (driver : device.Device D) (now : fictionet_core.Time) (dev next : D) (noFull : Prop)
     (again : List (PublicDeviceEntry D) → List (PublicDeviceEntry D) → Prop) : Prop :=
   ∃ entries calls, PublicDeviceOrder driver dev entries calls next ∧ (∀ call ∈ calls, call.now = now) ∧
     PublicDeviceCall.AsksOnly calls ∧ (PublicDeviceCall.NoneRefused calls ↔ noFull) ∧ ∀ l, again l (l ++ entries)

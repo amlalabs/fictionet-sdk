@@ -31,7 +31,7 @@ theorem public_acquiring_if_ran {state : p.State} {acquiring active : Bool} {nex
 /-- The native steps of `poll_ingress_single`, with its device calls and its list of the steps of IP. An answer
 that a frame was read and no socket changed tells that the transports heard nothing. -/
 theorem PublicCall.pollIngressSingle_made {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model) {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
+    (reached : PublicReached p before model) {timestamp : fictionet_core.Time} {answer : iface.PollIngressSingleResult}
     {next : p.State}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :

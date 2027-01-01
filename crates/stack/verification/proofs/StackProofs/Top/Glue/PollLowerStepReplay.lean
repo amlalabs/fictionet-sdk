@@ -23,14 +23,14 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 variable {im : IpMemory} {D : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 
 /-! ## Section 1: Exposed byte-size and layer readiness laws -/
 
 /-- The `Device::transmit` byte-size contract (`crates/stack/src/device.rs:51`): every
 adequate transmit grant has the exact requested length `len` (while short loans
 are defensively denied as `.Full` without emitting). -/
-def DeviceTransmitExact (driver : device.Device D) (dev : D) (now : time.Instant) : Prop :=
+def DeviceTransmitExact (driver : device.Device D) (dev : D) (now : fictionet_core.Time) : Prop :=
   ∀ {len : Usize} {buf : Slice U8} {back},
     driver.transmit dev now len = ok (some buf, back) → len ≤ buf.len → buf.len = len
 
@@ -62,7 +62,7 @@ theorem header_plus_ip_max_le_usize_max :
   device updated to `back raw` and no `send`;
 - `sent` (`.Sent`): one exact-length `transmit` grant, written bytes passed
   through `back (some bytes)`, followed by `driver.send`. -/
-inductive LowerDeviceOutcome (driver : device.Device D) (now : time.Instant) (dev0 : D) :
+inductive LowerDeviceOutcome (driver : device.Device D) (now : fictionet_core.Time) (dev0 : D) :
     iface.Went → Option (Slice U8) → D → Prop
   | idle : LowerDeviceOutcome driver now dev0 .Nothing none dev0
   | denied {len : Usize} {raw : Option (Slice U8)} {back : Option (Slice U8) → D}

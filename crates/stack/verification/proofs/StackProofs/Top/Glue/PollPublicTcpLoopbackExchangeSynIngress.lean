@@ -342,8 +342,8 @@ theorem bare_ip_loopback_tcp_poll2_syn_ack_with_final_ack_storage
         ok (loopbackZeroInstant, p1.iface1) := by
       unfold iface.InterfaceOf.advance_time
       rw [p1.iface1Now]
-      apply thenOk (a := 0#i64) rfl
-      apply thenOk (a := 0#i64) rfl
+      apply thenOk (a := 0#u64) rfl
+      apply thenOk (a := 0#u64) rfl
       rw [ite_eq_left rfl]
     rw [poll_dispatch, p1.quiet1.medium]
     dsimp only

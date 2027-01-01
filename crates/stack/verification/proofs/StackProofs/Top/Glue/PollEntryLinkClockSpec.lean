@@ -1,7 +1,7 @@
 import StackProofs.Top.Glue.PollEntryRoutesSpec
 import LinkLayer.Top.Form.Ethernet.Clock
 
-/-! # A clock up to `MAX_INSTANT_MS` is one a call can run at -/
+/-! # The stack's clock is one a call can run at -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_link
@@ -14,16 +14,12 @@ open LinkLayerForm
 
 namespace StackGlue.Poll
 
-/-- Any real poll clock bounded by `facade.MAX_INSTANT_MS` is strictly below
+/-- A poll clock that `Time` can hold in milliseconds is strictly below
 `U64.max`, so `Machines.callNow` keeps it verbatim and discharges the `U64.max`
 exclusion for native Link clock recovery. -/
-theorem callNow_eq_of_le_max_instant_ms {t : U64} (hle : t ≤ facade.MAX_INSTANT_MS) :
+theorem callNow_eq_of_le_max_instant_ms {t : U64} (hle : t.val ≤ U64.max / 1000) :
     t.val < U64.max ∧ Machines.callNow t = t := by
-  have hlt : t.val < U64.max := by
-    have h1 : t.val ≤ facade.MAX_INSTANT_MS.val := hle
-    have h2 : facade.MAX_INSTANT_MS.val = 9223372036854775 := by
-      unfold facade.MAX_INSTANT_MS; decide
-    scalar_tac
+  have hlt : t.val < U64.max := lt_of_le_of_lt hle (by rw [U64.max_eq]; decide)
   refine ⟨hlt, UScalar.eq_of_val_eq ?_⟩
   rw [Machines.callNow_val]
   omega

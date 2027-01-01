@@ -84,7 +84,7 @@ theorem ip_arrive_keeps_empty_routes {im : IpMemory}
 /-- `InterfaceOf.new` starts with empty context routing (`noAddressing`). -/
 theorem emptyContextRoutes_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : fictionet_core.Time}
     {s : ifaceOn! lm im}
     (ifaceNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     EmptyContextRoutes s.cx := by
@@ -96,7 +96,7 @@ theorem emptyContextRoutes_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {
 /-- `InterfaceOf.new` starts with empty IPv4 and IPv6 static route tables on `s.stack.ip`. -/
 theorem ipNativeEmptyRoutes_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : fictionet_core.Time}
     {s : ifaceOn! lm im}
     (ifaceNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     IpNativeEmptyRoutes s.stack.ip := by

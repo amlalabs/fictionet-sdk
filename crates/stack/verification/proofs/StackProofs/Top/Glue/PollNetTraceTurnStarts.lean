@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
+variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time}
   {steps a b : List (IpStepMade p.ip p.TransportTurn)}
 
 /-- No step has native states. -/
@@ -90,7 +90,7 @@ structure TurnStarts (after : p.Iface) (turn : p.TransportTurn) : Prop where
   apart : apart turn.iface = apart after
   settled : after.changed = false
 
-private theorem PollSteps.starts {before after : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
+private theorem PollSteps.starts {before after : p.State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) (made : PollSteps p before timestamp steps) :
     ∀ step ∈ steps, ∀ turn, step.kind.states = some turn → TurnStarts after.ifaceState turn := by
@@ -104,7 +104,7 @@ private theorem PollSteps.starts {before after : p.State} {timestamp : time.Inst
   exact ⟨((egress.along apart_walk step mem).2.1 turn is).trans (final ▸ egress_loop_run_keeps_apart loop).symm,
     (public_poll_settles ran).2⟩
 
-private theorem PollEgressSteps.starts {before after : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
+private theorem PollEgressSteps.starts {before after : p.State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) (made : PollEgressSteps p before timestamp steps) :
     ∀ step ∈ steps, ∀ turn, step.kind.states = some turn → TurnStarts after.ifaceState turn := by

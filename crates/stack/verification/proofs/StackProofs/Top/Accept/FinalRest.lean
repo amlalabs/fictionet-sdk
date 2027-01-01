@@ -67,7 +67,7 @@ variable {entries : List (PublicDeviceEntry p.D)} {calls : List (PublicDeviceCal
 theorem CallRan.lower_rest (c : CallRan codeOffsets s n call m next seen entries calls items g r step)
     (sending : sends step.call = true) (took : step.refused = []) : LowerAtRest after (msOf step.now) := by
   have time : after.ifaceState.stack.last_now.val = msOf step.now := by
-    rw [StackAcceptJoin.last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead, ← c.ran.shown.clock_after]
+    rw [StackAcceptJoin.last_now_eq_msOf c.there.lower.timeRead, ← c.ran.shown.clock_after]
   exact ⟨time.le, fun _ read => .inr (time ▸
     lower_wake_after_sending_poll c.stood.with_.tcpDue c.stood.with_.reached c.there c.ran sending took read)⟩
 
@@ -83,11 +83,9 @@ theorem CallRan.now_or_rest (c : CallRan codeOffsets s n call m next seen entrie
   unfold WakeArm
   rw [shown.said]
   cases call with
-  | pollAt _ _ _ ran =>
-    obtain ⟨-, rfl⟩ := PollAtRead.of_run ran
+  | pollAt _ _ ran =>
     exact (wakeAt_now_or_rest reached table ran shown).imp_right (⟨·, shown.addressing_eq, c.adds_nothing rfl⟩)
-  | pollDelay _ _ _ ran =>
-    obtain ⟨-, rfl⟩ := PollDelayRead.of_run ran
+  | pollDelay _ _ ran =>
     exact (wakeIn_now_or_rest reached table ran shown).imp_right (⟨·, shown.addressing_eq, c.adds_nothing rfl⟩)
   | _ => trivial
 

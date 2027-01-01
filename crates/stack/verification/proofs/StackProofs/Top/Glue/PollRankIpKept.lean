@@ -40,7 +40,7 @@ private theorem ColdWildcardLowerPrepared.ip_left {s mid : stackOn! lm im} {plan
   | @refused _ _ _ _ why _ _ ran _ dropped => exact (at_.unsent_burst (why := why) clock ran dropped).le
   | deferred _ ran _ _ _ kept => unfold ipLeft; rw [ip_deferred_for_burst_eq kept]; exact at_.prepare_burst clock ran
 
-variable {live : stackOn! lm im → D → Prop} {driver : device.Device D} {now : time.Instant} {s next : stackOn! lm im} {dev dev' : D}
+variable {live : stackOn! lm im → D → Prop} {driver : device.Device D} {now : fictionet_core.Time} {s next : stackOn! lm im} {dev dev' : D}
 
 theorem EveryLowerStep.ip_left (steps : EveryLowerStep driver now live) (start : live s dev) {went : iface.Went}
     (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, next, dev')) : ipLeft next ≤ ipLeft

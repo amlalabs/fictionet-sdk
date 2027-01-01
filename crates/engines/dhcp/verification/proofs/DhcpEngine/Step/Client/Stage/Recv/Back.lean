@@ -134,6 +134,7 @@ theorem recv_inform {config : ClientConfig} {vals : Slice U8} {entropy : E}
     simp [c₁] at h
   · intro h
     simp [c₁] at h
+  · exact ⟨by simp [c₁], by simp [c₁]⟩
 
 end Back
 

@@ -201,7 +201,7 @@ end ShapeFrame
 inductive Fld where
   | configEq | values | known | queue | queueRoom | shape
   | accepted | start | lastState | lastXid | retry | due | scratchRoom
-  | noReuse | tried | collected | ctxSome | nowLe
+  | noReuse | tried | collected | ctxSome | nowLe | waits
   deriving DecidableEq, Repr
 
 /-- The `Part`s of `Client` that `Shape` reads. -/
@@ -235,6 +235,7 @@ def Fld.reads : Fld → List Part
   | .collected => [.phase, .offerCount, .offers]
   | .ctxSome => [.phase, .candidate]
   | .nowLe => [.now]
+  | .waits => [.phase, .nextAt, .offerCount, .chooseAt, .now]
 
 /-- Whether `f` reads the ghost state `g`. -/
 def Fld.readsGhost : Fld → Bool
@@ -315,6 +316,7 @@ def Fld.holds (f : Fld) (config : ClientConfig) (vals : Slice U8) (entropy : E)
   | .ctxSome => (stateOf asRef inst c g).retryWaiting = true →
       (Dhcp.clientRetryContext (T.map (·.1))).isSome = true
   | .nowLe => c.now.val ≤ 2 ^ 62
+  | .waits => Waits c
 
 theorem inv_iff (config : ClientConfig) (vals : Slice U8) (entropy : E)
     (c : Client B M O Q V W S) (g : Ghost)
@@ -342,6 +344,7 @@ theorem inv_iff (config : ClientConfig) (vals : Slice U8) (entropy : E)
     | collected => exact h.collected
     | ctxSome => exact h.ctx_some
     | nowLe => exact h.now_le
+    | waits => exact h.waits
   · intro h
     exact
       { config_eq := h .configEq
@@ -361,7 +364,8 @@ theorem inv_iff (config : ClientConfig) (vals : Slice U8) (entropy : E)
         tried := h .tried
         collected := h .collected
         ctx_some := h .ctxSome
-        now_le := h .nowLe }
+        now_le := h .nowLe
+        waits := h .waits }
 
 theorem stateOf_agree {c c' : Client B M O Q V W S} {g : Ghost}
     (ha : ClientAgree stateParts c c') :
@@ -456,6 +460,13 @@ theorem Fld.frame (f : Fld) {config : ClientConfig} {vals : Slice U8} {entropy :
     have hge := hg rfl
     simp only [Fld.holds, hp, hn, ho, hge] at h ⊢
     exact h
+  | waits =>
+    have hp : c'.phase = c.phase := ha .phase (by decide)
+    have hx : c'.next_at = c.next_at := ha .nextAt (by decide)
+    have hk : c'.offer_count = c.offer_count := ha .offerCount (by decide)
+    have hc : c'.choose_at = c.choose_at := ha .chooseAt (by decide)
+    have hn : c'.now = c.now := ha .now (by decide)
+    exact ⟨by rw [hp, hx, hn]; exact h.pause, by rw [hp, hk, hc, hn]; exact h.window⟩
   | noReuse =>
     have hr : c'.reboot_rejected = c.reboot_rejected := ha .rebootRejected (by decide)
     have hge := hg rfl

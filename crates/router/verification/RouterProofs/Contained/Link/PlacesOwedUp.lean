@@ -229,7 +229,7 @@ theorem placesOwedUpInv_at {mode : NoSourceMode} {R : Type} {p : Nat} {v : View 
     unfold View.at View.ms msOf
     split
     · rename_i hlt
-      exact Int.toNat_le_toNat (Int.ediv_le_ediv (by omega) (show v.now.micros.val ≤ now.micros.val by scalar_tac))
+      exact Nat.div_le_div_right (Nat.le_of_lt hlt)
     · exact le_refl _
   have hlk_eq : (v.at now).lookups = v.lookups := by unfold View.at; split <;> rfl
   have hheld_eq : (v.at now).held = v.held := by unfold View.at; split <;> rfl

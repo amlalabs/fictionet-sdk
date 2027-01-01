@@ -1,3 +1,4 @@
+import Millis
 import DhcpEngine.Effect.Returns.Lists
 import DhcpEngine.Effect.Builder.Checks
 
@@ -17,7 +18,7 @@ private theorem address_returns (h : Hardware) (fits : (DhcpEffect.octetsOf h).l
   obtain ⟨out, ok, -⟩ := Library.ok_of_spec run
   exact ⟨out, ok⟩
 
-theorem store_returns (s : setup.Settings) (now : U64) (waits : setup.Waits)
+theorem store_returns (s : setup.Settings) (now : fictionet_core.Time) (waits : setup.Waits)
     (v : Slice U8) (rows : Slice server.config.Span) (checked : DhcpEffect.Checked s waits)
     (size : valueBytes s = v.val.length) (count : s.recognized_vendors.val.length = rows.val.length) :
     ∃ out, s.store now waits v rows = ok out := by
@@ -33,7 +34,9 @@ theorem store_returns (s : setup.Settings) (now : U64) (waits : setup.Waits)
   obtain ⟨⟨w, v₆⟩, h₆⟩ := vendor_loop s.recognized_vendors rows codes.bytes codes.next 0#usize count
     (by simp only [show (0#usize).val = 0 by rfl, List.drop_zero]; omega)
   simp only [setup.Settings.store, ha, h₀, h₁, h₂, h₃, h₄, h₅, bind_ok, uncurry_apply_pair]
+  obtain ⟨ms, read, -⟩ := Machines.as_millis_spec now
   rw [setup.write_each, h₆, bind_ok]
+  simp only [read, bind_ok]
   exact ⟨_, rfl⟩
 
 end DhcpReturns

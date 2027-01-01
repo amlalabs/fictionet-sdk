@@ -58,9 +58,9 @@ theorem TextSincePolls.step {n : Nat} {o : Offsets} {s : Settings} {told : Progr
     rcases List.mem_append.mp polled with was | last
     · exact old.polls t past (tells.polledAt ▸ was)
     · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (List.mem_singleton.mp last)
-      have clock := StackAcceptJoin.last_now_eq_msOf there.lower.maxTime there.lower.timeRead
-      have most : after.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := there.lower.maxTime
-      rw [max_instant_ms_val] at most
+      have clock := StackAcceptJoin.last_now_eq_msOf there.lower.timeRead
+      have most : after.ifaceState.stack.last_now.val ≤ U64.max / 1000 := there.lower.maxTime
+      rw [U64.max_eq] at most
       have same : after.ifaceState.stack.last_now.val = step.now.toNat / 1000 := by
         rw [clock, shown.clock_after] at *; unfold msOf at *; scalar_tac
       refine ⟨same.ge, by rw [records.tcpLog]; exact ⟨_, _, there.tcp.1⟩, [], by rw [records.tcpLog, List.append_nil], fun nm waited => ?_⟩

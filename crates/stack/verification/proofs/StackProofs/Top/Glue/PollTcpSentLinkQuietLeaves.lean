@@ -34,7 +34,7 @@ variable {D TM UM TE UE B G C O U P Rows Addr : Type}
 /-- On a bare IP device a step of TCP that sent leaves Link, its deadline and the clock of the stack. -/
 theorem tcp_step_sent_bareIp_link_eq (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
@@ -58,7 +58,7 @@ theorem tcp_step_sent_bareIp_link_eq (driver : device.Device D)
 followed by either unchanged Link (`.V4` or short-buf fallback) or `Link.wrap_resolved` + `Stack.sync_link_due` (`.V6`). -/
 theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :

@@ -32,7 +32,7 @@ structure RoutedFreshStack (s : stackOn! lm im) : Prop where
   noRedirect : s.ip.host.redirect4_set = false
   noPmtu6 : s.ip.host.has_pmtu6 = false
   idleLink : s.link.due = core.num.U64.MAX
-  clockBound : s.last_now ≤ facade.MAX_INSTANT_MS
+  clockBound : s.last_now.val ≤ U64.max / 1000
   linkEmpty : s.link.addresses_len = 0#usize
   noBroadcasts : s.link.broadcasts_len = 0#usize
   table : 0 < s.link.neighbours.val.length

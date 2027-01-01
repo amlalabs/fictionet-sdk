@@ -44,7 +44,7 @@ private theorem sendLinkPres_upCleanPoll (ms : Nat) (hms_lt : ms + 5000 < U64.ma
 
 /-- `Router.send` preserves `PortsNoUnreach4`. -/
 theorem send_noUnreach4 {s after : router.Router Ports Routes Slots R}
-    {ms : Nat} (hnow : s.table.now.micros.val.toNat / 1000 = ms)
+    {ms : Nat} (hnow : s.table.now.micros.val / 1000 = ms)
     (hready : PortsLinkPred (PortLinkReady ms) (portsIn s.table.ports))
     (hnu4 : PortsNoUnreach4 (portsIn s.table.ports))
     (hrun : router.Router.Insts.Fictionet_stackDeviceDevice.send portRoom routeRoom slotRoom rule (recording driver) s = ok after) :
@@ -133,7 +133,7 @@ theorem poll_loop0_upCleanPoll {routesIn : Routes → List RouteBy} {slotsIn : S
 
 /-- `take` preserves `PortLinkReady ms ∧ LinkUpCleanPoll ms` on every active port. -/
 theorem take_upCleanPoll {s after : router.Router Ports Routes Slots R} {port : Usize} {ms : Nat} {hm : Bool}
-    (hnow : s.table.now.micros.val.toNat / 1000 = ms)
+    (hnow : s.table.now.micros.val / 1000 = ms)
     (h : PortsLinkPred (fun l => PortLinkReady ms l ∧ Link.LinkUpCleanPoll ms l) (portsIn s.table.ports))
     (hrun : router.Router.take portRoom routeRoom slotRoom rule (recording driver) s port = ok (hm, after)) :
     after.table.now = s.table.now ∧
@@ -203,7 +203,7 @@ theorem take_upCleanPoll {s after : router.Router Ports Routes Slots R} {port : 
 
 /-- `take_all` preserves `PortLinkReady ms ∧ LinkUpCleanPoll ms` on every active port. -/
 theorem take_all_upCleanPoll {s after : router.Router Ports Routes Slots R} {port : Usize} {ms : Nat}
-    (hnow : s.table.now.micros.val.toNat / 1000 = ms)
+    (hnow : s.table.now.micros.val / 1000 = ms)
     (h : PortsLinkPred (fun l => PortLinkReady ms l ∧ Link.LinkUpCleanPoll ms l) (portsIn s.table.ports))
     (hrun : router.Router.take_all portRoom routeRoom slotRoom rule (recording driver) s port = ok after) :
     after.table.now = s.table.now ∧
@@ -238,7 +238,7 @@ theorem take_all_upCleanPoll {s after : router.Router Ports Routes Slots R} {por
 /-- `poll_loop1` preserves `PortLinkReady ms ∧ LinkUpCleanPoll ms`. -/
 theorem poll_loop1_upCleanPoll (ports : Usize) {ms : Nat} :
     ∀ (k : Nat) (s after : router.Router Ports Routes Slots R) (port : Usize),
-      ports.val - port.val = k → s.table.now.micros.val.toNat / 1000 = ms →
+      ports.val - port.val = k → s.table.now.micros.val / 1000 = ms →
       PortsLinkPred (fun l => PortLinkReady ms l ∧ Link.LinkUpCleanPoll ms l) (portsIn s.table.ports) →
       router.Router.poll_loop1 portRoom routeRoom slotRoom rule (recording driver) s ports port = ok after →
       after.table.now = s.table.now ∧
@@ -256,7 +256,7 @@ theorem poll_loop1_upCleanPoll (ports : Usize) {ms : Nat} :
 
 /-- `serve` preserves `PortLinkReady ms ∧ LinkUpCleanPoll ms`. -/
 theorem serve_upCleanPoll {ms : Nat} {s0 s1 : router.Router Ports Routes Slots R} {port : Usize}
-    (hn0 : s0.table.now.micros.val.toNat / 1000 = ms)
+    (hn0 : s0.table.now.micros.val / 1000 = ms)
     (h0 : PortsLinkPred (fun l => PortLinkReady ms l ∧ Link.LinkUpCleanPoll ms l) (portsIn s0.table.ports))
     (hr : router.Router.serve portRoom routeRoom slotRoom rule (recording driver) s0 port = ok s1) :
     s1.table.now = s0.table.now ∧
@@ -344,7 +344,7 @@ theorem serve_upCleanPoll {ms : Nat} {s0 s1 : router.Router Ports Routes Slots R
 /-- `poll_loop2` preserves `PortLinkReady ms ∧ LinkUpCleanPoll ms`. -/
 theorem poll_loop2_upCleanPoll (ports : Usize) {ms : Nat} (_hms_lt : ms < U64.max - 1) :
     ∀ (k : Nat) (s after : router.Router Ports Routes Slots R) (port : Usize),
-      ports.val - port.val = k → s.table.now.micros.val.toNat / 1000 = ms →
+      ports.val - port.val = k → s.table.now.micros.val / 1000 = ms →
       PortsLinkPred (fun l => PortLinkReady ms l ∧ Link.LinkUpCleanPoll ms l) (portsIn s.table.ports) →
       router.Router.poll_loop2 portRoom routeRoom slotRoom rule (recording driver) s ports port = ok after →
       after.table.now = s.table.now ∧
@@ -818,7 +818,7 @@ theorem pollStateRel_map_links {Ports Routes Slots R D : Type} {MTU : Usize}
     (hrel : PollStateRel portsIn routesIn slotsIn LinkInv1 s v) :
     PollStateRel portsIn routesIn slotsIn LinkInv2 s v :=
   ⟨hrel.core, fun p u set hu hat => hmap p u set hu hat (hrel.links p u set hu hat),
-   hrel.lookups_nodup, hrel.now_nonneg, hrel.ports_v4_unicast, hrel.port_limits,
+   hrel.lookups_nodup, hrel.ports_v4_unicast, hrel.port_limits,
    hrel.waiting_ready, hrel.slots_base_ready⟩
 
 theorem pollRun_of_backed {Ports Routes Slots R D : Type} {MTU : Usize}

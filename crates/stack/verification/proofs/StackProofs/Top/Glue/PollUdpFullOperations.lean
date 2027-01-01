@@ -52,7 +52,7 @@ private abbrev UdpFullSockets (TM UM TE UE B G C O U P Rows Addr : Type) :=
 /-! ## Section 1: Pending UDP prepare framing and native denial / Link helpers -/
 
 private theorem lent_none_extract
-    {driver : device.Device D} {dev : D} {ts : time.Instant} {reqLen : Usize}
+    {driver : device.Device D} {dev : D} {ts : fictionet_core.Time} {reqLen : Usize}
     {lentBack : Option (Slice U8) → D}
     (hLent : iface.egress.lent driver dev ts reqLen = ok (none, lentBack)) :
     ∃ (raw : Option (Slice U8)) (rawBack : Option (Slice U8) → D),
@@ -77,7 +77,7 @@ theorem udp_ip_step_full_operations
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : UdpFullSockets TM UM TE UE B G C O U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
@@ -155,7 +155,7 @@ theorem udp_eth_step_full_operations
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : UdpFullSockets TM UM TE UE B G C O U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
@@ -242,7 +242,7 @@ inductive UdpFullOps
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (isIp : Bool) (s s' : ifaceOn! lm im) (ts : time.Instant) (dev dev' : D)
+    (isIp : Bool) (s s' : ifaceOn! lm im) (ts : fictionet_core.Time) (dev dev' : D)
     (set set' : UdpFullSockets TM UM TE UE B G C O U P Rows Addr) : Prop where
   /-- The datagram is for the host itself and waits for the next poll. -/
   | inside (stays : StackEffect.Iface.UdpStayed tcp udp s set .Full s' set') (same : dev' = dev) :
@@ -331,7 +331,7 @@ theorem udp_step_full_operations
     (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : UdpFullSockets TM UM TE UE B G C O U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :

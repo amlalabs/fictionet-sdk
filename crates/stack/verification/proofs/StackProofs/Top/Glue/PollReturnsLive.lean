@@ -109,7 +109,7 @@ theorem PollLive.acquiring {s : p.State} (live : PollLive b s) (active : Bool) :
   exact ⟨next, run, live_after base (public_poll_step_laws p |>.acquiring run m reached synced)⟩
 
 /-- One frame the device gave, delivered and released. -/
-theorem PollLive.frame {s : p.State} (live : PollLive b s) (premises : PollPremises p) {now : time.Instant}
+theorem PollLive.frame {s : p.State} (live : PollLive b s) (premises : PollPremises p) {now : fictionet_core.Time}
     {frame : Slice U8} {lent released : p.D} (receive : p.driver.receive s.dev now = ok (some frame, lent))
     (release : p.driver.release lent = ok released) : ∃ stack set,
       Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s.ifaceState.stack s.sockets frame = ok (stack, set) ∧
@@ -177,7 +177,7 @@ theorem PollLive.rx_total {s : p.State} (live : PollLive b s) :
 
 /-- The start of every poll. -/
 theorem PublicReached.enters {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
-    (premises : PollPremises p) (timestamp : time.Instant) : ∃ eff timed ready,
+    (premises : PollPremises p) (timestamp : fictionet_core.Time) : ∃ eff timed ready,
       iface.InterfaceOf.advance_time p.link.mem p.ip.mem before.ifaceState timestamp = ok (eff, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok ready ∧
       PollEntered m.base ((before.withIface ready).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros)) := by

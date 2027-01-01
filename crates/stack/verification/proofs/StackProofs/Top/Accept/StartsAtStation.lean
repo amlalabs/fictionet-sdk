@@ -43,7 +43,7 @@ theorem StartsAtStation.step {n : Nat} {m next : PublicModel p} {seen : List (Pu
 theorem made_station {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource}
     {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : ifaceOn! lm im} {medium : fictionet_layer_link.Medium} {mtu : U32}
+    {now : fictionet_core.Time} {s : ifaceOn! lm im} {medium : fictionet_layer_link.Medium} {mtu : U32}
     {cfg : _root_.Link.Calls.Config}
     (made : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev'))
     (given : LinkMadeWith driver arenas address sources dev medium mtu cfg) :

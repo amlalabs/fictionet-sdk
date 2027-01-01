@@ -9,7 +9,6 @@ import StackProofs.Top.Glue.PollPublicMaintenanceFields
 import StackProofs.Top.Glue.PollPublicMaintenanceReceipt
 import StackProofs.Top.Glue.PollPublicSetsStack
 import StackProofs.Top.Glue.PollSetIpAddrsClock
-import StackProofs.Top.Glue.PollPublicWakeReads
 import StackProofs.Effect.Facade.Clock
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTcpPollWhole
 
@@ -27,18 +26,12 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-/-- The milliseconds the native clock reads in a time are the whole milliseconds of it. -/
-theorem microsToMsVal_whole (at_ : time.Instant) : microsToMsVal at_.micros = wholeMillis at_ := by
-  unfold microsToMsVal wholeMillis
-  split <;> omega
-
 variable {p : PublicProfile}
 
 /-- The clock a poll's first step leaves: the later of the clock and the time given. -/
 private theorem poll_clock {before timed : p.Iface} {m : PublicModel p} (reached : PublicLowerReached p before m)
-    {timestamp eff : time.Instant} (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem before timestamp = ok (eff, timed)) :
+    {timestamp eff : fictionet_core.Time} (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem before timestamp = ok (eff, timed)) :
     timed.stack.last_now.val = max before.stack.last_now.val (wholeMillis timestamp) := by
-  rw [← microsToMsVal_whole]
   exact ((maintenanceClock_iff.mp ⟨eff, advance⟩).times reached.maxTime reached.timeRead).1
 
 /-- Two reached interfaces with the same time have the same clock. -/
@@ -94,11 +87,9 @@ theorem call_clock {before after : p.State} (call : PublicCall p before after) {
       exact (congrArg (·.val) (calls one here)).trans (poll_clock reached.lower advance)
     · obtain ⟨eff, timed, advance, _, final⟩ := PollIngressSingleSteps.clocked listed ready
       exact (congrArg (·.val) (final answer _ ran)).trans (poll_clock reached.lower advance)
-  | pollAt timestamp answer next ran =>
-    obtain ⟨_, rfl⟩ := PollAtRead.of_run ran
+  | pollAt timestamp answer ran =>
     exact ⟨fun steps made => no_steps made _, rfl⟩
-  | pollDelay timestamp answer next ran =>
-    obtain ⟨_, rfl⟩ := PollDelayRead.of_run ran
+  | pollDelay timestamp answer ran =>
     exact ⟨fun steps made => no_steps made _, rfl⟩
   | setRoutes routes answer next ran =>
     exact ⟨fun steps made => no_steps made _, congrArg (·.last_now.val) (set_routes_frame ran).1⟩

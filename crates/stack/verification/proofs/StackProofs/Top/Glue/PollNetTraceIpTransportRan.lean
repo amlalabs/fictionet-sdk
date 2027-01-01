@@ -23,7 +23,7 @@ variable {im : IpMemory} {D TM UM TE UE B G C O P Q Rows Addr : Type} {driver : 
 
 /-- **A step of TCP that returned made exactly the calls listed for it**, each the literal
 call it names, from the IP before the step to the IP after it. -/
-theorem tcpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! lm im} {dev dev' : D}
+theorem tcpStepCalls_ran {isIp : Bool} {now : fictionet_core.Time} {s after : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr} {went : iface.Went}
     (run : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, after, dev', set')) :
     ∃ calls, tcpStepCalls driver tcp udp isIp now s dev set = ok calls ∧
@@ -110,7 +110,7 @@ theorem tcpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! 
         exact ⟨ask ++ more, rfl, ran.trans wraps⟩
 
 /-- **The same for a step of UDP.** -/
-theorem udpStepCalls_ran {isIp : Bool} {now : time.Instant} {s after : ifaceOn! lm im} {dev dev' : D}
+theorem udpStepCalls_ran {isIp : Bool} {now : fictionet_core.Time} {s after : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr} {went : iface.Went}
     (run : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, after, dev', set')) :
     ∃ calls, udpStepCalls driver tcp udp isIp now s dev set = ok calls ∧

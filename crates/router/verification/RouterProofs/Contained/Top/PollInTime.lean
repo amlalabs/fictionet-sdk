@@ -554,7 +554,7 @@ theorem poll_loop2_refusals_and_prepare (ports : Usize) :
       (∀ p, port.val ≤ p → p < ports.val →
         refusalsAt (portsIn after.table.ports) p = refusalsAt (portsIn s.table.ports) p →
         ∀ used', ((portsIn after.table.ports)[p]?).bind (·.used) = some used' →
-          ∃ l0 ms, ms.val = after.table.now.micros.val.toNat / 1000 ∧
+          ∃ l0 ms, ms.val = after.table.now.micros.val / 1000 ∧
             linkPrepare l0 ms = ok (none, used'.link) ∧ used'.link.deferred = .Never) := by
   intro k; induction k using Nat.strong_induction_on with
   | _ k ih =>
@@ -665,7 +665,7 @@ theorem poll_refusals_and_prepare {s after : router.Router Ports Routes Slots R}
     ∀ (p : Nat) (used : interface.Used (Recorded D)),
       ((portsIn after.table.ports)[p]?).bind (·.used) = some used →
       ¬ (refusalsAt (portsIn s.table.ports) p < refusalsAt (portsIn after.table.ports) p) →
-      ∃ l0 ms, ms.val = after.table.now.micros.val.toNat / 1000 ∧
+      ∃ l0 ms, ms.val = after.table.now.micros.val / 1000 ∧
         linkPrepare l0 ms = ok (none, used.link) ∧ used.link.deferred = .Never := by
   have hdc_loop : ∀ (k : Nat) (next : Option queue.Place) (s0 s1 : router.Router Ports Routes Slots R) (steps : Usize),
       Usize.max - steps.val = k →
@@ -887,11 +887,6 @@ private theorem used_of_corePortsRel_at {D : Type} {ps : List (interface.Port D)
     | none => rw [hpu] at hr; exact False.elim hr
     | some used => exact ⟨used, by rw [Option.bind_some, hpu]⟩
 
-private theorem ms_eq_of_now_eq {R : Type} {tnow : Instant} {v : View R}
-    (hnow : tnow = v.now) (hnn : 0 ≤ v.now.micros.val) :
-    tnow.micros.val.toNat / 1000 = v.ms := by
-  subst hnow; unfold View.ms msOf; omega
-
 /-- Discharges `PollInTimeObl` unconditionally from `LinkInTimeBridge`. -/
 theorem pollInTime_of_bridge {Ports Routes Slots R D : Type} {MTU : Usize}
     {portRoom : room.Room Ports (interface.Port (Recorded D))}
@@ -910,13 +905,10 @@ theorem pollInTime_of_bridge {Ports Routes Slots R D : Type} {MTU : Usize}
   have hrun : router.Router.poll portRoom routeRoom slotRoom rule (recording driver) s now = ok after :=
     (Counted.router.Router.poll.erase portRoom routeRoom slotRoom rule (recording driver) s now after).mpr ⟨steps, hcalled⟩
   obtain ⟨_, hprep⟩ := poll_refusals_and_prepare portRoom routeRoom slotRoom hPorts rule driver hrun
-  have hms_eq : after.table.now.micros.val.toNat / 1000 = v'.ms :=
-    ms_eq_of_now_eq hrel'.core.now_eq hrel'.now_nonneg
-  have hms_lt : after.table.now.micros.val.toNat / 1000 < U64.max - 1 := by
-    have hb := after.table.now.micros.hBounds
-    simp only [IScalarTy.numBits] at hb
-    have hu : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
-    omega
+  have hms_eq : after.table.now.micros.val / 1000 = v'.ms :=
+    congrArg msOf hrel'.core.now_eq
+  have hms_lt : after.table.now.micros.val / 1000 < U64.max - 1 := by
+    scalar_tac
   refine ⟨v', hmv', hrel', ?_, ?_⟩
   · intro k hk
     obtain ⟨waiting, _, silents, hqrel⟩ := hrel'.core.queue_rel

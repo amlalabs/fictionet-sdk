@@ -57,12 +57,12 @@ theorem ipCallUnit_crosses {ip after : StackEffect.StackIp im} {at_ : U64}
 
 section Step
 
-variable {D : Type} {now : time.Instant}
+variable {D : Type} {now : fictionet_core.Time}
 
 /-- What one lower step wrote, and the call that stands for it. `s` and `s'` are the stack
 before and after, and `device` is the device call of the step. The plan and the layers are
 those that this step prepared, and `write.grantBuf` is the buffer the device lent. -/
-inductive LowerProduced (s s' : stackOn! lm im) (now : time.Instant) (calls : List (IpCallAt im)) :
+inductive LowerProduced (s s' : stackOn! lm im) (now : fictionet_core.Time) (calls : List (IpCallAt im)) :
     iface.Went → List (PublicDeviceCall D) → Prop
   | unwritten {went : iface.Went} {device : List (PublicDeviceCall D)} (unsent : went ≠ .Sent)
       (none_ : ipCallsWriting calls = []) : LowerProduced s s' now calls went device
@@ -92,7 +92,7 @@ inductive LowerProduced (s s' : stackOn! lm im) (now : time.Instant) (calls : Li
 /-- What one step of a transport wrote, and the call that stands for it. `prepared` is the unit
 the transport prepared in this step, and `writer` writes its octets and leaves the transport. A step that writes a frame
 leaves it so, as `left`. A packet that stays inside the host is in no frame, and the transports may hear of it in the same step. -/
-inductive TurnProduced (isIp : Bool) (s s' : stackOn! lm im) (now : time.Instant) (calls : List (IpCallAt im))
+inductive TurnProduced (isIp : Bool) (s s' : stackOn! lm im) (now : fictionet_core.Time) (calls : List (IpCallAt im))
     {Host : Type} (prepared : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit) → Prop)
     (writer : Slice U8 → Result (Host × Slice U8)) (left : Host) : iface.Went → List (PublicDeviceCall D) → Prop
   | unwritten {went : iface.Went} {device : List (PublicDeviceCall D)} (unsent : went ≠ .Sent)

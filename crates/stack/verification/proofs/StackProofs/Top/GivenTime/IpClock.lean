@@ -29,15 +29,15 @@ namespace StackAccept
 open StackGlue.Poll
 
 /-- The time a call gives the network. A setting, a send or a read gives none. -/
-def givenTime {p : PublicProfile} {before after : p.State} : PublicCall p before after → Option time.Instant
+def givenTime {p : PublicProfile} {before after : p.State} : PublicCall p before after → Option fictionet_core.Time
   | .poll timestamp .. | .pollIngressSingle timestamp .. | .pollEgress timestamp .. => some timestamp
   | _ => none
 
-/-- Whole milliseconds, which IP counts in. A time before zero counts as zero. -/
-def wholeMillis (at_ : time.Instant) : Nat := (at_.micros.val / 1000).toNat
+/-- Whole milliseconds, which IP counts in. -/
+def wholeMillis (at_ : fictionet_core.Time) : Nat := at_.micros.val / 1000
 
 /-- The clock after a call: the later of the clock and the time given. -/
-def laterOf (clock : Nat) : Option time.Instant → Nat
+def laterOf (clock : Nat) : Option fictionet_core.Time → Nat
   | none => clock
   | some at_ => max clock (wholeMillis at_)
 
@@ -45,7 +45,7 @@ def laterOf (clock : Nat) : Option time.Instant → Nat
 abbrev Past (p : PublicProfile) : Type := List (Σ before after : p.State, PublicCall p before after)
 
 /-- The clock after those calls, on a network built at `begun`. -/
-def clockAfter {p : PublicProfile} (begun : time.Instant) : Past p → Nat
+def clockAfter {p : PublicProfile} (begun : fictionet_core.Time) : Past p → Nat
   | [] => wholeMillis begun
   | ⟨_, _, call⟩ :: past => laterOf (clockAfter begun past) (givenTime call)
 
@@ -53,7 +53,7 @@ def clockAfter {p : PublicProfile} (begun : time.Instant) : Past p → Nat
 its two settings that hand IP a time. -/
 structure IpCaller where
   setters : ∀ lm : _root_.Link.Calls.LinkMemory, Setters lm
-  calls : ∀ {p : PublicProfile} (_begun : time.Instant) (_past : Past p) {before after : p.State},
+  calls : ∀ {p : PublicProfile} (_begun : fictionet_core.Time) (_past : Past p) {before after : p.State},
     PublicCall p before after → List (IpCallAt p.ip) → Prop
 
 /-- The stack that ships. `PublicCall.IpSteps` follows the native code, and has one list a call. -/
@@ -62,7 +62,7 @@ def shippedCaller : IpCaller where
   calls _ _ _ _ call made := ∃ steps, call.IpSteps steps ∧ made = ipCallsOf steps
 
 /-- What is asked of one public call, made after those of `past`. -/
-structure IpClockAt (stack : IpCaller) {p : PublicProfile} (begun : time.Instant) (past : Past p)
+structure IpClockAt (stack : IpCaller) {p : PublicProfile} (begun : fictionet_core.Time) (past : Past p)
     {before after : p.State} (call : PublicCall p before after) : Prop where
   /-- The calls it makes of IP are known. -/
   listed : ∃ made, stack.calls begun past call made
@@ -78,7 +78,7 @@ structure IpClockAt (stack : IpCaller) {p : PublicProfile} (begun : time.Instant
   kept : after.ifaceState.stack.last_now.val = clockAfter begun (⟨_, _, call⟩ :: past)
 
 /-- The same of each call of a run. -/
-def IpClockThrough (stack : IpCaller) {p : PublicProfile} (begun : time.Instant) :
+def IpClockThrough (stack : IpCaller) {p : PublicProfile} (begun : fictionet_core.Time) :
     Past p → {before after : p.State} → PublicTrace p before after → Prop
   | _, _, _, .nil _ => True
   | past, _, _, .cons call rest =>
@@ -90,7 +90,7 @@ def MeetsIpClock (stack : IpCaller) : Prop :=
     ∀ (p : PublicProfile) (fresh last : p.State) (start : PublicNetStart p fresh) (run : PublicTrace p fresh last),
       IpClockThrough stack start.now [] run
 
-theorem le_laterOf (clock : Nat) (given : Option time.Instant) : clock ≤ laterOf clock given := by
+theorem le_laterOf (clock : Nat) (given : Option fictionet_core.Time) : clock ≤ laterOf clock given := by
   cases given with
   | none => exact Nat.le_refl _
   | some => exact Nat.le_max_left ..

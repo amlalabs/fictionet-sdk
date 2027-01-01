@@ -24,15 +24,15 @@ variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 variable {cfg : Config} {old : Times} {t : Time}
 
 theorem progressed (record : Recorded cfg old s)
-    (tracking : Tracks (WriterSafe.originOf { s with now := max s.now t } false) next) :
+    (tracking : Tracks (WriterSafe.originOf { s with now := max s.now t.micros } false) next) :
     ∃ m, Progress s next old t m ∧ Recorded cfg m next := by
   obtain ⟨config, clock, stamp, keep⟩ := tracking
   simp only [WriterSafe.originOf, record.clock, record.stamp, record.settings] at config clock stamp keep
   by_cases same : next.write = s.write
-  · let m : Times := { now := max old.now t, last := next.last_activity, head := old.head }
+  · let m : Times := { now := max old.now t.micros, last := next.last_activity, head := old.head }
     have move : Progress s next old t m := by simp [Progress, m, same, stamp]
     exact ⟨m, move, { settings := config, clock, stamp := rfl, alarm := same.symm ▸ record.alarm }⟩
-  let m : Times := { now := max old.now t, last := next.last_activity, head := none }
+  let m : Times := { now := max old.now t.micros, last := next.last_activity, head := none }
   have move : Progress s next old t m := by simp [Progress, m, same, stamp]
   refine ⟨m, move, { settings := config, clock, stamp := rfl, alarm := ?_ }⟩
   intro body written
@@ -48,12 +48,12 @@ theorem step_update {did} (record : Recorded cfg old s) (safe : WriterSafe s)
     ∃ m, Update aR cfg s next old (.step t did) m ∧ Recorded cfg m next := by
   have settled := run
   rw [Http1.step, time_max, bind_ok] at settled
-  have tracks := (WriterSafe.settle (origin := WriterSafe.originOf { s with now := max s.now t }) aR aM cB hH kK cC settled
+  have tracks := (WriterSafe.settle (origin := WriterSafe.originOf { s with now := max s.now t.micros }) aR aM cB hH kK cC settled
     (WriterSafe.watch (request := false) safe)).2.1
   cases did
   · obtain ⟨config, write, last⟩ := quiet aR aM cB hH kK cC run
     exact ⟨_, rfl, {
-      settings := config.trans record.settings, clock := tracks.2.1.trans (congrArg (max · t) record.clock),
+      settings := config.trans record.settings, clock := tracks.2.1.trans (congrArg (max · t.micros) record.clock),
       stamp := last.trans record.stamp, alarm := write.symm ▸ record.alarm}⟩
   · exact progressed record tracks
 

@@ -112,7 +112,7 @@ private theorem entry {s : p.Iface} {ss first : p.Sockets} {acquiring : Bool} (e
   | regular _ _ sync => exact kept.first.sync entered sync
   | acquiring _ _ prepare => exact kept.first.prepare entered prepare
 
-private theorem received {isIp acquiring received : Bool} {s s' : p.Iface} {now : time.Instant} {dev dev' : p.D}
+private theorem received {isIp acquiring received : Bool} {s s' : p.Iface} {now : fictionet_core.Time} {dev dev' : p.D}
     {ss after : p.Sockets} (held : Held s.stack ss) (kind : acquiring = false → isIp = isIpMediumBool s.stack.link.medium)
     (ran : iface.ingress.InterfaceOf.receive_frames isIp acquiring p.link.mem p.ip.mem p.driver p.tcp p.udp s now dev ss =
       ok (received, s', dev', after)) : Held s'.stack after := by
@@ -142,7 +142,7 @@ theorem tell_ip_addrs {s next : p.Iface} {ss told : p.Sockets}
   | false => cases Library.ok_inj sync; exact kept.first.current entered (.inr read)
   | true => exact kept.first.sync entered sync
 
-variable {before after : p.State} {timestamp : time.Instant}
+variable {before after : p.State} {timestamp : fictionet_core.Time}
   (entered : ∀ {eff timed cfg}, iface.InterfaceOf.advance_time p.link.mem p.ip.mem before.ifaceState timestamp = ok (eff, timed) →
     (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg →
     Entered cfg.stack (clockedSockets before.sockets timed.stack.last_now timed.clockMicros))
@@ -181,7 +181,7 @@ theorem poll_ingress_single {n : Usize} (table : UdpSocketOccupiedTable p.udp af
     · cases Library.ok_inj leave; exact kept.frame into deliver
 
 /-- **A poll that sends** comes to its egress loop. -/
-theorem loop_begun {isIp udpEmpty received : Bool} {now : time.Instant} {start : p.State}
+theorem loop_begun {isIp udpEmpty received : Bool} {now : fictionet_core.Time} {start : p.State}
     (begun : LoopBegun p before timestamp isIp udpEmpty received now start) : Held start.ifaceState.stack start.sockets := by
   cases begun with
   | poll entry =>
@@ -216,7 +216,7 @@ private theorem isIpMediumBool_inj {a b : fictionet_layer_link.Medium} (same : i
 /-- **A phase of the loop** keeps the fact, and `Rest` holds where a turn of the transports starts. -/
 theorem PhaseKept.loop {p : PublicProfile} {Rest : stackOn! p.link p.ip → Prop} {Held : p.State → Prop}
     {medium : fictionet_layer_link.Medium} (kept : PhaseKept p medium Rest Held) {isIp udpEmpty tcpIdle : Bool}
-    {now : time.Instant} (kind : isIp = isIpMediumBool medium) :
+    {now : fictionet_core.Time} (kind : isIp = isIpMediumBool medium) :
     LoopKept p isIp udpEmpty tcpIdle now Held (fun s => Held s ∧ Rest s.ifaceState.stack) := by
   have lower {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.ip} {went : iface.Went}
       (here : PublicLowerState p isIp ⟨s, dev, set⟩) (held : Held ⟨s, dev, set⟩)
@@ -246,7 +246,7 @@ variable {p : PublicProfile} {Rest : stackOn! p.link p.ip → Prop} {Entered Syn
 include kept
 
 /-- **The egress loop** keeps the fact. -/
-theorem carries {isIp : Bool} {now : time.Instant} (kind : isIp = isIpMediumBool medium) :
+theorem carries {isIp : Bool} {now : fictionet_core.Time} (kind : isIp = isIpMediumBool medium) :
     LoopCarries p isIp now (fun _ s => Held s.ifaceState.stack s.sockets)
       (fun _ s => Held s.ifaceState.stack s.sockets ∧ Rest s.ifaceState.stack) where
   again := fun _ held pull => kept.pull (kept.synced held) pull
@@ -260,7 +260,7 @@ theorem carries {isIp : Bool} {now : time.Instant} (kind : isIp = isIpMediumBool
       run ⟨here, held⟩).2
   phase := fun _ _ => kept.toPhaseKept.loop kind
 
-private theorem looped {isIp udpEmpty before changed swept : Bool} {now : time.Instant} {start mid : p.State}
+private theorem looped {isIp udpEmpty before changed swept : Bool} {now : fictionet_core.Time} {start mid : p.State}
     {after : p.Sockets} (held : Held start.ifaceState.stack start.sockets) (here : PublicLoopState p isIp start)
     (kind : isIp = isIpMediumBool medium) (run : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start mid before changed)
     (finish : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now =
@@ -270,7 +270,7 @@ private theorem looped {isIp udpEmpty before changed swept : Bool} {now : time.I
   obtain ⟨_, held, sweep⟩ := StackEffect.socketSet_end_egress_poll_keeps finish held (kept.reported held)
   exact kept.finish held table sweep
 
-variable {before after : p.State} {m : PublicModel p} {timestamp : time.Instant}
+variable {before after : p.State} {m : PublicModel p} {timestamp : fictionet_core.Time}
   (entered : ∀ {eff timed cfg}, iface.InterfaceOf.advance_time p.link.mem p.ip.mem before.ifaceState timestamp = ok (eff, timed) →
     (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg →
     Entered cfg.stack (clockedSockets before.sockets timed.stack.last_now timed.clockMicros))

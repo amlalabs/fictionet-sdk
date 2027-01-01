@@ -153,7 +153,7 @@ end Receive
 section Lower
 
 /-- **Every call of a lower step is given the stack's clock.** -/
-theorem lowerStepCalls_clocked {D : Type} {driver : device.Device D} {now : time.Instant} {s : stackOn! lm im} {dev : D}
+theorem lowerStepCalls_clocked {D : Type} {driver : device.Device D} {now : fictionet_core.Time} {s : stackOn! lm im} {dev : D}
     {calls : List (IpCallAt im)} (made : lowerStepCalls driver now s dev = ok calls) : IpCallsAt s.last_now calls :=
   fun call here => (lowerStepCalls_own made call here).1
 

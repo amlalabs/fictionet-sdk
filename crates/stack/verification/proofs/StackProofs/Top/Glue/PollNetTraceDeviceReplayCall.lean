@@ -14,7 +14,7 @@ variable {p : PublicProfile}
 
 /-- The time a call gives the device: the caller's, as the interface clamped it. Only
 `poll`, `poll_egress` and `poll_ingress_single` take a device. -/
-def PublicCall.DeviceTime {before after : p.State} (call : PublicCall p before after) (now : time.Instant) : Prop :=
+def PublicCall.DeviceTime {before after : p.State} (call : PublicCall p before after) (now : fictionet_core.Time) : Prop :=
   match call with
   | .poll timestamp .. | .pollEgress timestamp .. | .pollIngressSingle timestamp .. =>
       ∃ timed, iface.InterfaceOf.advance_time p.link.mem p.ip.mem before.ifaceState timestamp = ok (now, timed)

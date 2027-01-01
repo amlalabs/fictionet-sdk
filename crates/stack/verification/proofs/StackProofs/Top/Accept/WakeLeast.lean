@@ -26,7 +26,7 @@ theorem selected_le_lower {p : PublicProfile} {state : p.State} {m : PublicModel
   obtain rfl := Library.ok_inj (lowerRun.symm.trans run)
   split at least <;> omega
 
-variable {last wake : U64} {asked : time.Instant} {due : Option time.Instant} {delay : Option time.Duration}
+variable {last wake : U64} {asked : fictionet_core.Time} {due : Option fictionet_core.Time} {delay : Option core.time.Duration}
 
 /-- The answer read from a wake no later than `w` is before every time `w` is before. -/
 theorem before_under (read : PublicWakeAnswer last asked wake due delay) {w : U64} (le : wake.val ≤ w.val)
@@ -34,7 +34,7 @@ theorem before_under (read : PublicWakeAnswer last asked wake due delay) {w : U6
     Before (readMicros last asked) (due.map (·.micros.val)) t := by
   have less : wake.val < t := Nat.lt_of_le_of_lt le early.2
   have bound : w.val ≤ U64.max := by scalar_tac
-  have small : instantMicros wake ≤ (wake.val : Int) * 1000 := min_le_left _ _
+  have small : instantMicros wake ≤ wake.val * 1000 := min_le_left _ _
   cases read with
   | never isMax =>
     have top : wake.val = U64.max := by rw [isMax]; simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl

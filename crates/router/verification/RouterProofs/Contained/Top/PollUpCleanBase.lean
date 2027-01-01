@@ -450,7 +450,7 @@ private theorem send_from_loop_pres {P : PLink → Prop} {ms : Nat}
           exact hbk (some _) (fun _ h1 => by obtain rfl := Option.some.inj h1; exact hl1)
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at h8
-          obtain ⟨_, _, h8⟩ := Library.bind_ok_inv h8; obtain ⟨i4, _, h8⟩ := Library.bind_ok_inv h8
+          obtain ⟨i4, _, h8⟩ := Library.bind_ok_inv h8
           by_cases hlt : msU < core.num.U64.saturating_add i4 1000#u64
           · rw [ite_eq_left hlt] at h8; obtain ⟨b1, _, h9⟩ := Library.bind_ok_inv h8
             cases b1 with
@@ -466,7 +466,7 @@ private theorem send_from_loop_pres {P : PLink → Prop} {ms : Nat}
 private theorem send_from_pres {P : PLink → Prop} {ms : Nat}
     (hp : SendLinkPres ms P)
     {s after : router.Router Ports Routes Slots R} {at_ : Usize} {held : memory.Held} {allowFresh : Bool} {st}
-    (hnow : s.table.now.micros.val.toNat / 1000 = ms)
+    (hnow : s.table.now.micros.val / 1000 = ms)
     (h : PortsLinkPred (fun l => PortLinkReady ms l ∧ P l) (portsIn s.table.ports))
     (hrun : router.Router.send_from portRoom routeRoom slotRoom rule (recording driver) s at_ held allowFresh = ok (st, after)) :
     after.table.now = s.table.now ∧
@@ -486,7 +486,7 @@ private theorem send_from_pres {P : PLink → Prop} {ms : Nat}
 private theorem send_waiting_for_pres {P : PLink → Prop} {ms : Nat}
     (hp : SendLinkPres ms P)
     {s after : router.Router Ports Routes Slots R} {port : Usize} {asked bOut : Bool}
-    (hnow : s.table.now.micros.val.toNat / 1000 = ms)
+    (hnow : s.table.now.micros.val / 1000 = ms)
     (h : PortsLinkPred (fun l => PortLinkReady ms l ∧ P l) (portsIn s.table.ports))
     (hrun : router.Router.send_waiting_for portRoom routeRoom slotRoom rule (recording driver) s port asked = ok (bOut, after)) :
     after.table.now = s.table.now ∧
@@ -543,7 +543,7 @@ private theorem send_waiting_for_pres {P : PLink → Prop} {ms : Nat}
 theorem send_waiting_pres {P : PLink → Prop} {ms : Nat}
     (hp : SendLinkPres ms P)
     {s after : router.Router Ports Routes Slots R} {port : Usize}
-    (hnow : s.table.now.micros.val.toNat / 1000 = ms)
+    (hnow : s.table.now.micros.val / 1000 = ms)
     (h : PortsLinkPred (fun l => PortLinkReady ms l ∧ P l) (portsIn s.table.ports))
     (hrun : router.Router.send_waiting portRoom routeRoom slotRoom rule (recording driver) s port = ok after) :
     after.table.now = s.table.now ∧
@@ -642,7 +642,7 @@ theorem may_go_pres {P : PLink → Prop} {s after : router.Router Ports Routes S
 private theorem go_pres {P : PLink → Prop} {ms : Nat} {atOnce : Bool}
     (hp : atOnce = true → SendLinkPres ms P)
     {s after : router.Router Ports Routes Slots R} {held : memory.Held}
-    (hnow : s.table.now.micros.val.toNat / 1000 = ms)
+    (hnow : s.table.now.micros.val / 1000 = ms)
     (h : PortsLinkPred (fun l => PortLinkReady ms l ∧ P l) (portsIn s.table.ports))
     (hrun : router.Router.go portRoom routeRoom slotRoom rule (recording driver) s held atOnce = ok after) :
     after.table.now = s.table.now ∧
@@ -790,7 +790,7 @@ private theorem judge_table_eq_local {s after : router.Router Ports Routes Slots
 private theorem send_made_pres {P : PLink → Prop} {ms : Nat} {atOnce : Bool}
     (hp : atOnce = true → SendLinkPres ms P)
     {s after : router.Router Ports Routes Slots R}
-    (hnow : s.table.now.micros.val.toNat / 1000 = ms)
+    (hnow : s.table.now.micros.val / 1000 = ms)
     (h : PortsLinkPred (fun l => PortLinkReady ms l ∧ P l) (portsIn s.table.ports))
     (hrun : router.Router.send_made portRoom routeRoom slotRoom rule (recording driver) s atOnce = ok after) :
     after.table.now = s.table.now ∧
@@ -807,7 +807,7 @@ private theorem send_made_pres {P : PLink → Prop} {ms : Nat} {atOnce : Bool}
 theorem pass_pres {P : PLink → Prop} {ms : Nat} {atOnce : Bool}
     (hp : atOnce = true → SendLinkPres ms P)
     {s after : router.Router Ports Routes Slots R}
-    (hnow : s.table.now.micros.val.toNat / 1000 = ms)
+    (hnow : s.table.now.micros.val / 1000 = ms)
     (h : PortsLinkPred (fun l => PortLinkReady ms l ∧ P l) (portsIn s.table.ports))
     (hrun : router.Router.pass portRoom routeRoom slotRoom rule (recording driver) s atOnce = ok after) :
     after.table.now = s.table.now ∧
@@ -828,7 +828,7 @@ theorem pass_pres {P : PLink → Prop} {ms : Nat} {atOnce : Bool}
         obtain ⟨_, rfl, _⟩ := Library.ok_triple_inj hr
         exact table_report_pres portRoom routeRoom hPorts h0 htr
   have hpm : ∀ {s0 s1 : router.Router Ports Routes Slots R} {from_ octs},
-      s0.table.now.micros.val.toNat / 1000 = ms →
+      s0.table.now.micros.val / 1000 = ms →
       PortsLinkPred (fun l => PortLinkReady ms l ∧ P l) (portsIn s0.table.ports) →
       router.Router.pass_made portRoom routeRoom slotRoom rule (recording driver) s0 from_ octs atOnce = ok s1 →
       s1.table.now = s0.table.now ∧ PortsLinkPred (fun l => PortLinkReady ms l ∧ P l) (portsIn s1.table.ports) := by
@@ -837,7 +837,7 @@ theorem pass_pres {P : PLink → Prop} {ms : Nat} {atOnce : Bool}
     obtain ⟨_, _, hr⟩ := Library.bind_ok_inv hr
     have hsm := send_made_pres portRoom routeRoom slotRoom hPorts rule driver hp (hnow := by dsimp only; exact hn0) (h := by dsimp only; exact h0) hr; exact hsm
   have hlv : ∀ {s0 s1 : router.Router Ports Routes Slots R} {from_ held},
-      s0.table.now.micros.val.toNat / 1000 = ms →
+      s0.table.now.micros.val / 1000 = ms →
       PortsLinkPred (fun l => PortLinkReady ms l ∧ P l) (portsIn s0.table.ports) →
       router.Router.leave portRoom routeRoom slotRoom rule (recording driver) s0 from_ held atOnce = ok s1 →
       s1.table.now = s0.table.now ∧ PortsLinkPred (fun l => PortLinkReady ms l ∧ P l) (portsIn s1.table.ports) := by
@@ -863,7 +863,7 @@ theorem pass_pres {P : PLink → Prop} {ms : Nat} {atOnce : Bool}
   unfold router.Router.pass at hrun; obtain ⟨_, _, h1⟩ := Library.bind_ok_inv hrun
   obtain ⟨⟨f, s1⟩, hj, h2⟩ := Library.bind_ok_inv h1; simp only [Std.uncurry_apply_pair] at h2
   have ht1 : s1.table = s.table := by have h := judge_table_eq_local portRoom routeRoom slotRoom rule driver hj; exact h
-  have hn1 : s1.table.now.micros.val.toNat / 1000 = ms := by rw [ht1]; exact hnow
+  have hn1 : s1.table.now.micros.val / 1000 = ms := by rw [ht1]; exact hnow
   have hp1 : PortsLinkPred (fun l => PortLinkReady ms l ∧ P l) (portsIn s1.table.ports) := by rw [ht1]; exact h
   cases f with
   | Pass _ =>

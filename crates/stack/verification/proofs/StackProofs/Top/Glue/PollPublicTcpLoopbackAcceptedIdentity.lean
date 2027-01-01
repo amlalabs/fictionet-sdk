@@ -52,7 +52,7 @@ theorem LoopbackTcpEntryIdentity.of_same_slot
 
 variable {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource}
   {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-variable {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+variable {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
 variable {serverPort clientPort : U16}
 
 /-- Native listen and connect preserve the original named entries in the

@@ -15,7 +15,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {D : Type} {driver : device.Device D} {now : time.Instant}
+variable {D : Type} {driver : device.Device D} {now : fictionet_core.Time}
 
 private theorem received_of {dev : D × List (PublicDeviceEntry D)} {answer : Option (Slice U8)}
     {next : D × List (PublicDeviceEntry D)} (receive : (recordingDevice driver).receive dev now = ok (answer, next)) :

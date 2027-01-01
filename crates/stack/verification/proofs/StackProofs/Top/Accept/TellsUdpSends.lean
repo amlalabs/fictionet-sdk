@@ -43,7 +43,7 @@ theorem tellsCall_send {call : PublicCall p before after} (send : onUdpSend (sho
     Library.ok_inj ((same ▸ shown.addressing).symm.trans (public_context_reads _).addressing)
   have clock : before.ifaceState.stack.last_now.val = msOf step.now := by
     rw [shown.clock_after, same]
-    exact StackAcceptJoin.last_now_eq_msOf stands.reached.lower.maxTime stands.reached.lower.timeRead
+    exact StackAcceptJoin.last_now_eq_msOf stands.reached.lower.timeRead
   obtain ⟨noTcp, told, udp, placed⟩ : PublicObservation.tcps seen = [] ∧
       ∃ told, TellsUdp s (r.and (recordsSeen seen items)) before.ifaceState.cx.asked before.ifaceState.stack.last_now.val
         step.denied (acceptedIn items)

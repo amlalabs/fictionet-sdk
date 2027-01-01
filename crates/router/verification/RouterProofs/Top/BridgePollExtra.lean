@@ -248,7 +248,7 @@ structure ExtraPollInv (s : router.Router Ports Routes Slots R) : Prop where
     ∀ i ∈ waiting, ∀ (h : i < (slotsIn s.queue.slots).length),
       WaitingSlotValid ((slotsIn s.queue.slots)[i]'h)
   link_now_le : ∀ p ∈ portsIn s.table.ports, ∀ used, p.used = some used →
-    used.link.now.val ≤ s.table.now.micros.val.toNat / 1000
+    used.link.now.val ≤ s.table.now.micros.val / 1000
   host_limit_le : s.table.limit.tokens.val ≤ 10
   port_limit_le : ∀ p ∈ portsIn s.table.ports, ∀ used, p.used = some used →
     used.limit.tokens.val ≤ 10
@@ -267,7 +267,7 @@ theorem extraPollInv_port_mut (hPorts : Keeps portRoom portsIn)
     (next : Option (Used (Recorded D)))
     (hex : ExtraPollInv portsIn slotsIn slots s)
     (hnext : ∀ u, next = some u →
-      u.link.now.val ≤ s.table.now.micros.val.toNat / 1000 ∧ u.limit.tokens.val ≤ 10 ∧
+      u.link.now.val ≤ s.table.now.micros.val / 1000 ∧ u.limit.tokens.val ≤ 10 ∧
       ExtraSettleInv u.link) :
     ExtraPollInv portsIn slotsIn slots { s with table := back next } := by
   obtain ⟨sl, all_back, cur, at_back, _, hslVal, hat_ok, hpm2, hpm_back⟩ :=
@@ -277,7 +277,7 @@ theorem extraPollInv_port_mut (hPorts : Keeps portRoom portsIn)
   obtain ⟨_, _, hok1, _, hrest1⟩ := Effect.Interface.at_mut_ok sl port
   have hbEq := (Library.ok_pair_inj (hat_ok.symm.trans hok1)).2
   have hmem : ∀ q ∈ portsIn (all_back (at_back next)), ∀ u, q.used = some u →
-      u.link.now.val ≤ s.table.now.micros.val.toNat / 1000 ∧ u.limit.tokens.val ≤ 10 ∧
+      u.link.now.val ≤ s.table.now.micros.val / 1000 ∧ u.limit.tokens.val ≤ 10 ∧
       ExtraSettleInv u.link := by
     intro q hq u hu
     obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp hq
@@ -319,10 +319,10 @@ private theorem extraPollInv_port_mut_update (hPorts : Keeps portRoom portsIn)
       table.Table.port_mut portRoom routeRoom s.table port = ok (o, back) ∧
       (o = none → ExtraPollInv portsIn slotsIn slots { s with table := back none }) ∧
       (∀ u, o = some u →
-        u.link.now.val ≤ s.table.now.micros.val.toNat / 1000 ∧ u.limit.tokens.val ≤ 10 ∧
+        u.link.now.val ≤ s.table.now.micros.val / 1000 ∧ u.limit.tokens.val ≤ 10 ∧
         ExtraSettleInv u.link ∧
         ∀ u' : Used (Recorded D),
-          u'.link.now.val ≤ s.table.now.micros.val.toNat / 1000 → u'.limit.tokens.val ≤ 10 →
+          u'.link.now.val ≤ s.table.now.micros.val / 1000 → u'.limit.tokens.val ≤ 10 →
           ExtraSettleInv u'.link →
           ExtraPollInv portsIn slotsIn slots { s with table := back (some u') }) := by
   obtain ⟨sl, all_back, cur, at_back, _, hslVal, hat_ok, hpm, _⟩ :=

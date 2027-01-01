@@ -20,7 +20,7 @@ variable {im : IpMemory} {P : StackEffect.StackIp im → Prop} {D TM UM TE UE B 
 local notation "State" => EgressState lm im D TM UM TE UE B G C O U P' Rows Addr
 
 theorem egress_loop_keeps_ip_property (keep : IpQuietKeeper P) {isIp udpEmpty : Bool}
-    {driver : device.Device D} {now : time.Instant}
+    {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P' Rows Addr}
     {start out : State} {before changed : Bool} (deferral : DeferralKeeps start.ifaceState.stack.link.medium P)
     (run : EgressLoopRun driver now tcp udp isIp udpEmpty start out before changed) :

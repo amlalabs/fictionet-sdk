@@ -30,14 +30,11 @@ namespace RouterProofs.Contained.Link
 
 /-! ## 1. Clock bounds and request-spacing helpers -/
 
-/-- The millisecond view clock derived from an `I64` microsecond instant stays
+/-- The millisecond view clock of a time in microseconds stays
 strictly below `U64.max - 1`. -/
 theorem places_view_ms_lt_max {R : Type} (v : View R) : v.ms < U64.max - 1 := by
   unfold View.ms msOf
-  have hmax : v.now.micros.val < 2 ^ 63 := by
-    have := v.now.micros.hmax; simpa [IScalarTy.numBits] using this
-  have hu64 : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
-  omega
+  scalar_tac
 
 /-- Advancing a clock that is at most `v.ms` to `now` (with `now.val = v.ms`)
 lands exactly at `now`. -/

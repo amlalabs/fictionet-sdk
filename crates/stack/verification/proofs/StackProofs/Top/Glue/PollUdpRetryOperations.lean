@@ -162,7 +162,7 @@ lower prepare or global quiet premise. -/
 inductive UdpRetryOps
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (isIp : Bool) (s s' : ifaceOn! lm im) (ts : time.Instant) (dev dev' : D)
+    (isIp : Bool) (s s' : ifaceOn! lm im) (ts : fictionet_core.Time) (dev dev' : D)
     (set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr) : Prop where
   /-- The datagram is for the host itself and IP gives it no header. -/
   | inside (unheaded : StackEffect.Iface.UdpUnheaded udp s set s' set')
@@ -277,7 +277,7 @@ theorem udp_ip_step_retry_operations
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Retry, s', dev', set')) :
@@ -325,7 +325,7 @@ theorem udp_eth_step_retry_operations
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Retry, s', dev', set')) :
@@ -393,7 +393,7 @@ theorem udp_step_retry_operations
     (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Retry, s', dev', set')) :
@@ -532,7 +532,7 @@ end Network
 theorem udp_retry_network_operations
     {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
     {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {isIp : Bool} {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {isIp : Bool} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr}
     (ops : UdpRetryOps driver tcp udp isIp s s' ts dev dev' set set')
     (netPending : layer.Pending (Frame U32))
@@ -621,7 +621,7 @@ theorem udp_retry_network_operations
 theorem udp_step_retry_frame_and_handoff_state
     (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : UdpRetrySockets TM UM TE UE B G C O U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Retry, s', dev', set')) :

@@ -8,8 +8,7 @@ import StackProofs.Top.Glue.PollPublicSocketObservationsUdpStatus
 
 Two arms of `ReadsTrue`: `tcpOptions` and `udpOptions`, each with its refusal. The options read are the
 ones the ledger has for a socket the program holds, and the read is refused exactly for a handle it
-does not hold. From `ProgramOf` at the state of the call, and for TCP that the settings of every entry
-fit a duration (`PublicTcpTableKept`, kept by Glue over every call).
+does not hold. From `ProgramOf` at the state of the call.
 
 Two arms of the clause, not the clause. -/
 
@@ -31,13 +30,12 @@ private theorem row_val (x : U32) : (UScalar.cast .Usize x : Usize).val = x.val 
   | inr h => simp [UScalarTy.numBits, h]; omega
 
 /-- `options` of a TCP socket answers the options the program set, and refuses a handle it does not hold. -/
-theorem readsTrue_tcpOptions (program : ProgramOf o s before g r) (table : PublicTcpTableKept p before.sockets.tcp)
+theorem readsTrue_tcpOptions (program : ProgramOf o s before g r)
     {handle : sockets.TcpHandle} (minted : handle.tag ≠ 0#u64)
     {answer : core.result.Result sockets.tcp.TcpOptions sockets.InvalidHandle}
     (ran : sockets.tcp.TcpSockets.options p.tcp before.sockets.tcp handle = ok answer) (r' : Records) (step : Step) :
     ReadsTrue o s r' g step (.tcpOptions handle answer) := by
-  have seen := TcpOptionsObserved.of_run p.storage.tcpEntries
-    (fun slot entry at_ => by obtain ⟨es, read, here⟩ := at_.entryAt; exact table.fit read here) ran
+  have seen := TcpOptionsObserved.of_run p.storage.tcpEntries ran
   cases seen with
   | stale refused =>
     intro held

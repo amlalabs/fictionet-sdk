@@ -27,7 +27,7 @@ def readIsDiscard : Read → Bool
   | _ => false
 
 /-- Pure `tickDue` test in `rules.Http1.own_work`. -/
-def writeTickDue (now : fictionet_core.Time) : Write → Bool
+def writeTickDue (now : U64) : Write → Bool
   | .Body w =>
     match w.waiting with
     | some deadline => decide (deadline ≤ now)

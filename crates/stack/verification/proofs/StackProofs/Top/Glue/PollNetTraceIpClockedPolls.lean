@@ -70,7 +70,7 @@ theorem IngressSingleEntry.keeps_clock {cfg ready_ : ifaceOn! lm im} {acquiring 
     obtain ⟨kept, clock, _⟩ := pull_phase_keeps_ready tcp udp pull ready
     exact ⟨kept, clock⟩
 
-theorem IngressSingleReceive.keeps_clock {acquiring active : Bool} {eff : time.Instant}
+theorem IngressSingleReceive.keeps_clock {acquiring active : Bool} {eff : fictionet_core.Time}
     {ready_ out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr} {frame : Option (Slice U8)}
     {answer : iface.PollIngressSingleResult}
     (run : IngressSingleReceive driver tcp udp acquiring active eff ready_ frame answer out)
@@ -117,7 +117,7 @@ theorem delivered_keeps_clock (isIp acquiring : Bool) {st st' : stackOn! p.link 
     | true => exact deliver_frame_ip_keeps_ready (socketUpper p.tcp p.udp) delivered ready
     | false => exact deliver_frame_eth_keeps_ready (socketUpper p.tcp p.udp) delivered ready
 
-theorem FrameSteps.clocked {isIp acquiring : Bool} {eff : time.Instant} {s : p.State} {steps : Steps}
+theorem FrameSteps.clocked {isIp acquiring : Bool} {eff : fictionet_core.Time} {s : p.State} {steps : Steps}
     (made : FrameSteps p isIp acquiring eff s steps) (ready : LowerStackReady s.ifaceState.stack) :
     IpCallsAt s.ifaceState.stack.last_now (ipCallsOf steps) := by
   induction made with
@@ -128,7 +128,7 @@ theorem FrameSteps.clocked {isIp acquiring : Bool} {eff : time.Instant} {s : p.S
 
 /-- The frames of a poll and the pulls around them: every call is given the clock they began with, and
 they leave it. -/
-theorem ReceiveSteps.clocked {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {first : p.Sockets} {acquiring : Bool}
+theorem ReceiveSteps.clocked {cfg : p.Iface} {eff : fictionet_core.Time} {dev : p.D} {first : p.Sockets} {acquiring : Bool}
     {input : PollEgressInput p.link p.ip p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr} {steps : Steps}
     (made : ReceiveSteps p cfg eff dev first acquiring input steps) (ready : LowerStackReady cfg.stack) :
     IpCallsAt cfg.stack.last_now (ipCallsOf steps) ∧ LowerStackReady input.state.ifaceState.stack ∧
@@ -156,7 +156,7 @@ theorem ReceiveSteps.clocked {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {f
     · rw [← c1, ← c2]; exact taken.clocked r2
     · rw [← c1, ← c2, ← c3, ← c4]; exact last_.clocked
 
-theorem SingleFrameSteps.clocked {acquiring active : Bool} {eff : time.Instant} {ready_ : p.State} {steps : Steps}
+theorem SingleFrameSteps.clocked {acquiring active : Bool} {eff : fictionet_core.Time} {ready_ : p.State} {steps : Steps}
     (made : SingleFrameSteps p acquiring active eff ready_ steps) (ready : LowerStackReady ready_.ifaceState.stack) :
     IpCallsAt ready_.ifaceState.stack.last_now (ipCallsOf steps) := by
   cases made with
@@ -177,7 +177,7 @@ theorem SingleFrameSteps.clocked {acquiring active : Bool} {eff : time.Instant} 
 
 /-- **`poll`**: every call of IP is given the clock its first step left, and the stack it returns has
 that clock. -/
-theorem PollSteps.clocked {start : p.State} {timestamp : time.Instant} {steps : Steps}
+theorem PollSteps.clocked {start : p.State} {timestamp : fictionet_core.Time} {steps : Steps}
     (made : PollSteps p start timestamp steps) (ready : LowerStackReady start.ifaceState.stack) :
     ∃ eff timed, iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed) ∧
       IpCallsAt timed.stack.last_now (ipCallsOf steps) ∧
@@ -201,7 +201,7 @@ theorem PollSteps.clocked {start : p.State} {timestamp : time.Instant} {steps : 
     exact c3.trans (c2.trans c1)
 
 /-- **`poll_egress`**, the same. -/
-theorem PollEgressSteps.clocked {start : p.State} {timestamp : time.Instant} {steps : Steps}
+theorem PollEgressSteps.clocked {start : p.State} {timestamp : fictionet_core.Time} {steps : Steps}
     (made : PollEgressSteps p start timestamp steps) (ready : LowerStackReady start.ifaceState.stack) :
     ∃ eff timed, iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed) ∧
       IpCallsAt timed.stack.last_now (ipCallsOf steps) ∧
@@ -228,7 +228,7 @@ theorem PollEgressSteps.clocked {start : p.State} {timestamp : time.Instant} {st
     exact c3.trans (c2.trans c1)
 
 /-- **`poll_ingress_single`**, the same. -/
-theorem PollIngressSingleSteps.clocked {start : p.State} {timestamp : time.Instant} {steps : Steps}
+theorem PollIngressSingleSteps.clocked {start : p.State} {timestamp : fictionet_core.Time} {steps : Steps}
     (made : PollIngressSingleSteps p start timestamp steps) (ready : LowerStackReady start.ifaceState.stack) :
     ∃ eff timed, iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed) ∧
       IpCallsAt timed.stack.last_now (ipCallsOf steps) ∧

@@ -296,8 +296,7 @@ private theorem send_from_loop_settled («at» : Usize) (b allowFresh : Bool) (n
             activeAt_of_port_mut_some_same portRoom routeRoom slotRoom rule driver portsIn hc hpm ⟨hnm, hwake, hts2⟩⟩
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at h9
-          obtain ⟨i3, _, h10a⟩ := Library.bind_ok_inv h9
-          obtain ⟨i4, _, h10b⟩ := Library.bind_ok_inv h10a
+          obtain ⟨_, _, h10b⟩ := Library.bind_ok_inv h9
           obtain ⟨i5, _, h10c⟩ := Library.bind_ok_inv h10b
           by_cases hlt : ms < i5
           · rw [ite_eq_left hlt] at h10c
@@ -668,13 +667,13 @@ theorem quiet_poll_settled {self after : router.Router Ports Routes Slots R}
     {now : RouterAccept.Instant} {ms : U64}
     (h : router.Router.poll portRoom routeRoom slotRoom rule (RouterAccept.recording driver) self now = ok after)
     (hpos : ∀ n, queue.Queue.len slotRoom self.queue = ok n → 1 ≤ n.val)
-    (hpre : ∀ ms' : Nat, self.table.now.micros.val.toNat / 1000 ≤ ms' →
+    (hpre : ∀ ms' : Nat, self.table.now.micros.val / 1000 ≤ ms' →
       ∀ j, j < (portsIn self.table.ports).length →
         ActiveAt (portsIn self.table.ports) j (fun u => LinkPre ms' u.link))
     (hquiet : ∀ p, (RouterAccept.recordAt (portsIn after.table.ports) p).1.length ≤
       (RouterAccept.recordAt (portsIn self.table.ports) p).1.length)
     (hmsAfter : table.Table.now_ms portRoom routeRoom after.table = ok ms) :
-    now.micros.val.toNat / 1000 ≤ after.table.now.micros.val.toNat / 1000 ∧
+    now.micros.val / 1000 ≤ after.table.now.micros.val / 1000 ∧
     ∀ j, j < (portsIn after.table.ports).length →
       ActiveAt (portsIn after.table.ports) j (PortAfterQuietPoll ms.val) := by
   unfold router.Router.poll at h
@@ -700,7 +699,7 @@ theorem quiet_poll_settled {self after : router.Router Ports Routes Slots R}
   obtain ⟨hadvNowGe, hadvOldLe, hadvLen, hadvPos, hadvLinks⟩ := hc.advance_preserves_links s1 now s2 hadv
   have hpos2 : ∀ n, queue.Queue.len slotRoom s2.queue = ok n → 1 ≤ n.val := hadvPos (hfrPos hpos)
   obtain ⟨ms2, hmsS2⟩ := hc.now_ms_ok s2.table
-  have hms2Val : s2.table.now.micros.val.toNat / 1000 = ms2.val := by
+  have hms2Val : s2.table.now.micros.val / 1000 = ms2.val := by
     have h1' := hmsS2
     obtain ⟨ms2', hms2', hval2'⟩ := RouterProofs.Table.now_ms_spec portRoom routeRoom s2.table
     rw [hc.now_ms_det s2.table ms2 ms2' h1' hms2']; exact hval2'.symm
@@ -709,7 +708,7 @@ theorem quiet_poll_settled {self after : router.Router Ports Routes Slots R}
     intro j _ hj
     have hjSelf : j < (portsIn self.table.ports).length := by rw [← hfrLen, ← hadvLen, hplen2]; exact hj
     exact hadvLinks (LinkPre ms2.val) j (hfrLinks (LinkPre ms2.val) j
-      (hpre ms2.val (by rw [hfrNow] at hadvOldLe; change self.table.now.micros.val.toNat / 1000 ≤ _ at hadvOldLe; omega) j hjSelf))
+      (hpre ms2.val (by rw [hfrNow] at hadvOldLe; change self.table.now.micros.val / 1000 ≤ _ at hadvOldLe; omega) j hjSelf))
   obtain ⟨hnow3, hlen3, hpos3, htim3⟩ := (Counted.okThen_iff _ _).mp
     (poll_loop0_settled portRoom routeRoom slotRoom rule driver portsIn hc (Slice.len sp) ms2 s2 0#usize
       hmsS2 hpos2 (fun _ hj => absurd hj (by change ¬ _ < 0; omega)) hpre2) s3 hl0

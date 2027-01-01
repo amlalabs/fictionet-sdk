@@ -23,11 +23,7 @@ namespace RouterProofs.Contained.Link
 
 theorem view_ms_lt_u64_max {R : Type} (v : View R) : v.ms < U64.max - 1 := by
   unfold View.ms msOf
-  have hlt : v.now.micros.val < 2 ^ 63 := by
-    have := v.now.micros.hBounds
-    simp [IScalarTy.numBits] at this; omega
-  have hmax : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits, UScalarTy.numBits]
-  omega
+  scalar_tac
 
 private theorem broadcastFreeReaches_heard_append {R : Type} {p : Nat} {v : View R}
     {more : List Octets} {f a mac : Octets} (h : BroadcastFreeReaches p v a mac) :

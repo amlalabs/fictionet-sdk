@@ -1,14 +1,14 @@
-import FictionetEngineDhcp.Groups.moment
+import Millis
 import DhcpEngine.Effect.Client.LeaseWake
 import DhcpEngine.Effect.Client.IdleWake
 import FictionetEngineDhcp.Groups.Client_wake
 
 /-! # `Client::wake`, the one place proofs read it
 
-Form: one equation lemma (`wake_eq`), since the call always answers.
+Form: one outcome (`wake_spec`), since the call always answers.
 
-`wakeOf` is local. `wake` adds the opening time and answers none if
-the earliest moment is beyond the caller's clock. -/
+`wakeOf` is local and in milliseconds. `wake` adds the opening time, and is the last moment of the
+caller's clock where the sum is past it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -27,25 +27,27 @@ def wakeOf (c : Client B M O Q V W S) : Option U64 :=
   | none => Machines.earliest (leaseWakeOf c) (idleWakeOf c)
   | some l => Machines.earliest (leaseWakeOf c) l.expires
 
-theorem wake_eq (c : Client B M O Q V W S) :
-    Client.wake asRef cl inst c = ok ((wakeOf c).bind (U64.checked_add c.config.opened)) := by
-  have he := Machines.earliest_spec
-  unfold Client.wake wakeOf
-  rw [lease_wake_eq, bind_ok]
-  cases c.candidate with
-  | none =>
-    simp only [idle_wake_eq, bind_ok, he]
-    cases Machines.earliest (leaseWakeOf c) (idleWakeOf c)
-    · rfl
-    · rename_i w
-      simp only [Option.bind_some, lift]
-      cases U64.checked_add c.config.opened w <;> rw [bind_ok]
-  | some l =>
-    simp only [bind_ok, he, moment_eq]
-    cases Machines.earliest (leaseWakeOf c) l.expires
-    · rfl
-    · rename_i w
-      simp only [Option.bind_some, lift]
-      cases U64.checked_add c.config.opened w <;> rw [bind_ok]
+theorem wake_spec (c : Client B M O Q V W S) :
+    ∃ wake, Client.wake asRef cl inst c = ok wake ∧ wake.map (·.micros.val) =
+      (wakeOf c).map fun w => min ((c.config.opened_ms.val + w.val) * 1000) U64.max := by
+  have first : Client.wake asRef cl inst c = (do
+      match wakeOf c with
+      | none => ok none
+      | some w =>
+        let t ← fictionet_core.Time.from_millis
+          (core.num.U64.saturating_add c.config.opened_ms w)
+        ok (some t)) := by
+    unfold Client.wake wakeOf
+    rw [lease_wake_eq, bind_ok]
+    cases c.candidate <;> simp only [idle_wake_eq, earlier_eq, bind_ok, lift] <;> split <;> simp_all
+  rw [first]
+  cases wakeOf c with
+  | none => exact ⟨none, rfl, rfl⟩
+  | some w =>
+    obtain ⟨t, run, value⟩ :=
+      Machines.from_millis_spec (core.num.U64.saturating_add c.config.opened_ms w)
+    refine ⟨some t, by simp [run], ?_⟩
+    simp only [Option.map_some, value, Library.u64_saturating_add_val]
+    exact congrArg some (by omega)
 
 end DhcpClientTimers

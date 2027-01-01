@@ -1,6 +1,5 @@
 import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.tx_Stack_inside_due
-import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Lemmas.StackMemory
 
 /-! # Nothing to settle
@@ -22,10 +21,13 @@ theorem inside_due_idle {im : IpMemory} {s : stackOn! lm im} (none_ : s.ip.host.
   simpa [none_] using later
 
 /-- No time of a poll reaches the time that means never. -/
-theorem instant_lt_never {now never : U64} (now_ : now ≤ facade.MAX_INSTANT_MS) (is : never = core.num.U64.MAX) :
+theorem instant_lt_never {now never : U64} (now_ : now.val ≤ U64.max / 1000) (is : never = core.num.U64.MAX) :
     now < never := by
   subst is
-  exact lt_of_le_of_lt now_ (by rw [StackTime.max_instant_ms_eq]; decide)
+  show now.val < core.num.U64.MAX.val
+  have most : core.num.U64.MAX.val = U64.max := by simp [U64.rMax, U64.max, U64.numBits]
+  rw [most, U64.max_eq] at *
+  omega
 
 #print axioms inside_due_idle
 #print axioms instant_lt_never

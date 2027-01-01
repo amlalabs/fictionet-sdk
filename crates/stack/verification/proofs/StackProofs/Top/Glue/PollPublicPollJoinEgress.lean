@@ -64,7 +64,7 @@ private theorem settle_idle {ended : EgressEnd} {start : p.State} {calls : List 
 
 section Loop
 
-variable (laws : PublicPollStepLaws p) {now : time.Instant} {isIp udpEmpty tcpIdle : Bool}
+variable (laws : PublicPollStepLaws p) {now : fictionet_core.Time} {isIp udpEmpty tcpIdle : Bool}
 
 include laws
 

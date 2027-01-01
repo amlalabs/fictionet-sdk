@@ -275,7 +275,7 @@ theorem deliver_frame_eth_marks {st st' : stackOn! lm im} {before after : Socks}
     · exact deliver_frame_marks run
   · exact deliver_frame_marks run
 
-theorem receive_frames_marks {isIp acquiring : Bool} {s next : ifaceOn! lm im} {tick : time.Instant}
+theorem receive_frames_marks {isIp acquiring : Bool} {s next : ifaceOn! lm im} {tick : fictionet_core.Time}
     {d d' : D} {before after : Socks} {received : Bool}
     (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem im.mem driver tcp udp s tick d before =
       ok (received, next, d', after)) : TcpRoomMarksSame before.tcp after.tcp := by
@@ -298,7 +298,7 @@ theorem receive_frames_marks {isIp acquiring : Bool} {s next : ifaceOn! lm im} {
 
 /-! ### Frames sent -/
 
-theorem tcp_step_marks {isIp : Bool} {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+theorem tcp_step_marks {isIp : Bool} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set = ok (went, s', dev', set')) :
     TcpRoomMarksSame set.tcp set'.tcp := by
@@ -306,7 +306,7 @@ theorem tcp_step_marks {isIp : Bool} {s s' : ifaceOn! lm im} {ts : time.Instant}
   have kept := socketSet_heard_marks heard
   exact ⟨kept.entries, kept.epoch, kept.given, kept.touched⟩
 
-theorem turn_marks {isIp : Bool} {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+theorem turn_marks {isIp : Bool} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : Socks} {tcpDue udpMay changed marked : Bool} {went : iface.Went}
     (run : iface.egress.InterfaceOf.turn isIp lm.mem im.mem driver tcp udp s ts dev set (tcpDue, udpMay) changed =
       ok (went, s', dev', set', marked)) : TcpRoomMarksSame set.tcp set'.tcp := by

@@ -60,8 +60,8 @@ inductive StandaloneEgressEntry (tcp : sockets.TcpMemory TM TE B G C O)
 loop starts at `entry` with the caller's device and ends at `mid`. The sweep
 writes TCP only. -/
 structure StandaloneEgressRun (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (timestamp : time.Instant)
-    (start : State) (eff : time.Instant) (timed cfg : ifaceOn! lm im) (synced : Socks)
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (timestamp : fictionet_core.Time)
+    (start : State) (eff : fictionet_core.Time) (timed cfg : ifaceOn! lm im) (synced : Socks)
     (isIp : Bool) (entry mid : State) (changed swept : Bool) (answer : iface.PollResult) (out : State) : Prop where
   advance : iface.InterfaceOf.advance_time lm.mem im.mem start.ifaceState timestamp = ok (eff, timed)
   routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg
@@ -80,7 +80,7 @@ variable (driver : device.Device D)
 variable (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
 
 /-- `ready_egress` is the end of a frame cycle that received nothing. -/
-private theorem ready_egress_false (s : ifaceOn! lm im) (now : time.Instant) (dev : D) (ss : Socks) :
+private theorem ready_egress_false (s : ifaceOn! lm im) (now : fictionet_core.Time) (dev : D) (ss : Socks) :
     iface.egress.InterfaceOf.ready_egress false lm.mem im.mem driver tcp udp s now dev ss = (do
       let isIp ← Stack.is_ip_medium lm.mem im.mem s.stack
       iface.InterfaceOf.finish_frame_cycle isIp lm.mem im.mem driver tcp udp s now dev ss false false) := by
@@ -95,7 +95,7 @@ private theorem ready_egress_false (s : ifaceOn! lm im) (now : time.Instant) (de
      obtain ⟨_, _, _, _⟩ := looped
      simp only [uncurry_apply_pair, Std.bind_ok])
 
-private theorem ready_egress_true (s : ifaceOn! lm im) (now : time.Instant) (dev : D) (ss : Socks) :
+private theorem ready_egress_true (s : ifaceOn! lm im) (now : fictionet_core.Time) (dev : D) (ss : Socks) :
     iface.egress.InterfaceOf.ready_egress true lm.mem im.mem driver tcp udp s now dev ss = (do
       let (_, ss) ← iface.InterfaceOf.prepare_sockets_bootstrap lm.mem im.mem tcp udp s ss
       iface.egress.InterfaceOf.ready_egress false lm.mem im.mem driver tcp udp s now dev ss) := by
@@ -106,7 +106,7 @@ private theorem ready_egress_true (s : ifaceOn! lm im) (now : time.Instant) (dev
   obtain ⟨_, set⟩ := prepared
   simp only [uncurry_apply_pair, Std.bind_ok]
 
-private theorem ready_run_iff {s : ifaceOn! lm im} {now : time.Instant} {dev : D} {ss : Socks}
+private theorem ready_run_iff {s : ifaceOn! lm im} {now : fictionet_core.Time} {dev : D} {ss : Socks}
     {answer : iface.PollResult} {out : State} :
     iface.egress.InterfaceOf.ready_egress false lm.mem im.mem driver tcp udp s now dev ss = ok (answer, out.toTuple) ↔
     ∃ isIp mid changed swept, Stack.is_ip_medium lm.mem im.mem s.stack = ok isIp ∧
@@ -132,13 +132,13 @@ private theorem ready_run_iff {s : ifaceOn! lm im} {now : time.Instant} {dev : D
 
 /-- A native `poll_egress` returned `answer` and `out` exactly when these calls
 did. -/
-theorem standalone_egress_run_iff {start out : State} {timestamp : time.Instant} {answer : iface.PollResult} :
+theorem standalone_egress_run_iff {start out : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult} :
     iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple) ↔
     ∃ eff timed cfg synced isIp entry mid changed swept,
       StandaloneEgressRun driver tcp udp timestamp start eff timed cfg synced isIp entry mid changed swept
         answer out := by
-  have pulled : ∀ {s : ifaceOn! lm im} {ss : Socks} {eff : time.Instant},
+  have pulled : ∀ {s : ifaceOn! lm im} {ss : Socks} {eff : fictionet_core.Time},
       (do
         let (_, s, ss) ← iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp s ss
         iface.egress.InterfaceOf.ready_egress false lm.mem im.mem driver tcp udp s eff start.dev ss) = ok (answer, out.toTuple) ↔

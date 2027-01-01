@@ -24,7 +24,7 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State} {m n : PublicModel p}
 
 /-- After a loop in which no step answered Full, Link and IP wake after the clock, and IP owes the host itself no message. -/
-private theorem loop_lower_wakes_later {start mid : p.State} {now : time.Instant} {isIp udpEmpty received changed : Bool}
+private theorem loop_lower_wakes_later {start mid : p.State} {now : fictionet_core.Time} {isIp udpEmpty received changed : Bool}
     (loop : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start mid received changed true)
     (here : PublicLoopState p isIp start) (there : PublicReached p after n) (same : after.ifaceState = mid.ifaceState) {lower : U64}
     (lowerRun : Stack.lower_wake p.link.mem p.ip.mem after.ifaceState.stack = ok lower) : after.ifaceState.stack.last_now.val <

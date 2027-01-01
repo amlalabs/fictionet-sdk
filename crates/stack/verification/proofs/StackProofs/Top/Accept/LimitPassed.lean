@@ -52,7 +52,7 @@ theorem limit_passed (stood : Stood codeOffsets s n state m g r) {ms : Nat} (ear
     split at asked
     · cases asked
     have asked := Option.some.inj asked
-    have value : limitOf (some wait) = (wait.micros.val + 999) / 1000 + 1 := rfl
+    have value : limitOf (some wait) = (min (ClockEnd.micros wait) U64.max + 999) / 1000 + 1 := rfl
     have big : U64.max = 18446744073709551615 := U64.max_eq
     unfold tcpClampIdleMs at asked
     unfold msOf at first passed
@@ -60,6 +60,8 @@ theorem limit_passed (stood : Stood codeOffsets s n state m g r) {ms : Nat} (ear
     · omega
     split at asked
     · left; omega
-    · right; exact ⟨wait, rfl, by omega⟩
+    · by_cases waited : d.now + 180000000 ≤ clock
+      · exact .inl waited
+      · exact .inr ⟨wait, rfl, by omega⟩
 
 end StackAccept

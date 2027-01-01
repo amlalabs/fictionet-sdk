@@ -24,7 +24,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty tcpIdle : Bool}
+variable {p : PublicProfile} {now : fictionet_core.Time} {isIp udpEmpty tcpIdle : Bool}
 
 /-- The deadline the table saved is over at `clock`, or TCP has nothing to do before it. -/
 def TcpDueCovers (p : PublicProfile) (table : p.TcpTable) (clock : U64) : Prop :=

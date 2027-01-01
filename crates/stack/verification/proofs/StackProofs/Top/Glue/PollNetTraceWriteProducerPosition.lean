@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {now : time.Instant}
+variable {p : PublicProfile} {now : fictionet_core.Time}
 
 /-! ## The raw calls of a walk -/
 
@@ -89,7 +89,7 @@ theorem StepProduced.writes {step : IpStepMade p.ip p.TransportTurn} {dev next :
     {device : List (PublicDeviceCall p.D)} (made : StepProduced p now step dev entries device next) :
     List.Forall₂ (fun by_ frame => frame.1 = now ∧ WroteBy p now by_ frame.2)
       ((ipCallsFraming step.calls).map (step.kind, ·)) (deviceWrites device) := by
-  have none_ {a : List (IpStepKind p.TransportTurn × IpCallAt p.ip)} {b : List (time.Instant × DeviceTransmitFrame p.D)}
+  have none_ {a : List (IpStepKind p.TransportTurn × IpCallAt p.ip)} {b : List (fictionet_core.Time × DeviceTransmitFrame p.D)}
       (x : a = []) (y : b = []) :
       List.Forall₂ (fun by_ frame => frame.1 = now ∧ WroteBy p now by_ frame.2) a b := by rw [x, y]; exact .nil
   cases made with
@@ -145,7 +145,7 @@ theorem StepsProduced.writes {steps : List (IpStepMade p.ip p.TransportTurn)} {d
 /-! ## The frames in the raw entries -/
 
 /-- The frame a raw pair of an ask and a send holds: the first `len` octets of what went back. -/
-def entryWrites {D : Type} : List (PublicDeviceEntry D) → List (time.Instant × Nat × List U8)
+def entryWrites {D : Type} : List (PublicDeviceEntry D) → List (fictionet_core.Time × Nat × List U8)
   | .asked now _ len (some _) (some written) _ :: .sent _ _ :: rest =>
       (now, len.val, written.val.take len.val) :: entryWrites rest
   | _ :: rest => entryWrites rest

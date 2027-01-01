@@ -48,23 +48,26 @@ theorem maintenance_sync_generation {lower out : stackOn! lm im} {changed : Bool
     exact ⟨conf, read, copied_generation read copy, by simp [same], by simp, fun _ => copy⟩
 
 /-- The clock part at a reached clock. -/
-theorem MaintenanceClock.times {before timed : ifaceOn! lm im} {timestamp : time.Instant}
+theorem MaintenanceClock.times {before timed : ifaceOn! lm im} {timestamp : fictionet_core.Time}
     (run : MaintenanceClock before timestamp timed)
-    (maxTime : before.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : fictionet_core.clock.micros_to_ms before.now.micros = ok before.stack.last_now) :
-    timed.stack.last_now.val = max before.stack.last_now.val (microsToMsVal timestamp.micros) ∧
-      before.now.micros.val ≤ timed.now.micros.val ∧ timed.stack.last_now ≤ facade.MAX_INSTANT_MS ∧
-      fictionet_core.clock.micros_to_ms timed.now.micros = ok timed.stack.last_now := by
+    (maxTime : before.stack.last_now.val ≤ U64.max / 1000)
+    (timeRead : fictionet_core.Time.as_millis before.now = ok before.stack.last_now) :
+    timed.stack.last_now.val = max before.stack.last_now.val (timestamp.micros.val / 1000) ∧
+      before.now.micros.val ≤ timed.now.micros.val ∧ timed.stack.last_now.val ≤ U64.max / 1000 ∧
+      fictionet_core.Time.as_millis timed.now = ok timed.stack.last_now := by
   cases run with
   | same eq =>
-    obtain ⟨ms, read, value, _⟩ := micros_to_ms_spec before.now.micros
+    obtain ⟨ms, read, value⟩ := Machines.as_millis_spec before.now
     obtain rfl := Library.ok_inj (read.symm.trans timeRead)
     exact ⟨by rw [eq, ← value, max_self], le_refl _, maxTime, timeRead⟩
   | clamped _ clamp =>
-    obtain ⟨found, ran, value, _, _, reached⟩ :=
-      clamp_micros_spec before.now.micros before.stack.last_now timestamp.micros
+    obtain ⟨found, ran, value, _⟩ :=
+      clamp_spec before.now before.stack.last_now timestamp
     obtain rfl := Library.ok_inj (ran.symm.trans clamp)
-    exact ⟨value, reached maxTime timeRead⟩
+    obtain ⟨later, whole⟩ := clamp_in_step clamp timeRead
+    obtain ⟨_, read, now⟩ := Machines.as_millis_spec found.at
+    cases Library.ok_inj (read.symm.trans whole)
+    exact ⟨value, later ▸ le_max_left .., now ▸ Nat.div_le_div_right (by scalar_tac), whole⟩
 
 #print axioms maintenance_sync_generation
 #print axioms MaintenanceClock.times

@@ -46,11 +46,9 @@ private theorem wake_addressing (c : CallRan codeOffsets s n call m next seen en
   unfold WakeArm
   rw [shown.said]
   cases call with
-  | pollAt _ _ _ ran =>
-    obtain ⟨-, rfl⟩ := PollAtRead.of_run ran
+  | pollAt _ _ ran =>
     exact shown.addressing_eq
-  | pollDelay _ _ _ ran =>
-    obtain ⟨-, rfl⟩ := PollDelayRead.of_run ran
+  | pollDelay _ _ ran =>
     exact shown.addressing_eq
   | _ => trivial
 

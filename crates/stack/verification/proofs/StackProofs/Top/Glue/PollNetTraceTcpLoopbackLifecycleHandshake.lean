@@ -34,10 +34,10 @@ theorem Began.established_acknowledged
         (StackEffect.tcp_view_listen _ ▸ began.listen)) <|
       .cons (.connect client mintedClient (ended serverPort) ⟨some (.V4 home), clientPort⟩ (.Ok ())
         began.connecting iface1 (StackEffect.tcp_view_connect _ ▸ began.connect)) <|
-      .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨iface2, ⟨[syn], none⟩, s₁⟩ (began.first.symm.trans poll₁)) <|
-      .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨iface3, ⟨[synAck], none⟩, s₂⟩ poll₂) <|
-      .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨iface4, ⟨[ack], none⟩, s₃⟩ poll₃) <|
-      .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨iface5, ⟨[], none⟩, s₄⟩ poll₄) <| .nil _)
+      .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨iface2, ⟨[syn], none⟩, s₁⟩ (began.first.symm.trans poll₁)) <|
+      .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨iface3, ⟨[synAck], none⟩, s₂⟩ poll₂) <|
+      .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨iface4, ⟨[ack], none⟩, s₃⟩ poll₃) <|
+      .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨iface5, ⟨[], none⟩, s₄⟩ poll₄) <| .nil _)
     state
 
 end StackGlue.Poll.TcpLoopback

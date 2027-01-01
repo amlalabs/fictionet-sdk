@@ -204,7 +204,7 @@ theorem emit_lower_keeps_ready {s mid : stackOn! lm im} {step : tx.LowerStep} {b
 
 /-- Every returned `InterfaceOf.lower_step` preserves `LowerStackReady` and
 `last_now` unconditionally. -/
-theorem lower_step_keeps_ready {driver : device.Device D} {now : time.Instant}
+theorem lower_step_keeps_ready {driver : device.Device D} {now : fictionet_core.Time}
     {s next : stackOn! lm im} {dev nextDev : D} {ans : iface.Went}
     (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (ans, next, nextDev))
     (hr : LowerStackReady s) :
@@ -232,7 +232,7 @@ theorem lower_step_keeps_ready {driver : device.Device D} {now : time.Instant}
 
 /-- The state returned by a lower `.Nothing` before the next transport or quiet
 step preserves `LowerStackReady` and `last_now` unconditionally. -/
-theorem lower_step_nothing_ready {driver : device.Device D} {now : time.Instant}
+theorem lower_step_nothing_ready {driver : device.Device D} {now : fictionet_core.Time}
     {s next : stackOn! lm im} {dev nextDev : D}
     (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (.Nothing, next, nextDev))
     (hr : LowerStackReady s) :
@@ -251,7 +251,7 @@ theorem LowerStackReady.settles {U : Type} {above : Upper U} {s s' : stackOn! lm
 
 /-- Every returned `LowerDrain` preserves `LowerStackReady` and `last_now`
 unconditionally. -/
-theorem lower_drain_keeps_ready {driver : device.Device D} {now : time.Instant}
+theorem lower_drain_keeps_ready {driver : device.Device D} {now : fictionet_core.Time}
     {s out : stackOn! lm im} {dev outDev : D} {before continues marked : Bool}
     (run : LowerDrain driver now s dev before out outDev continues marked)
     (hr : LowerStackReady s) :
@@ -405,7 +405,7 @@ private theorem turn_back_tcp_keeps_ready {tcp : sockets.TcpMemory TM TE B G C O
 and `stack.last_now` unconditionally. -/
 theorem tcp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) (hr : LowerStackReady s.stack) :
@@ -457,7 +457,7 @@ claim). -/
 theorem tcp_step_retry_ready (isIp : Bool)
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Retry, s', dev', set'))
@@ -590,7 +590,7 @@ private theorem turn_back_udp_keeps_ready {tcp : sockets.TcpMemory TM TE B G C O
 and `stack.last_now` unconditionally. -/
 theorem udp_step_keeps_ready (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) (hr : LowerStackReady s.stack) :
@@ -642,7 +642,7 @@ claim). -/
 theorem udp_step_retry_ready (isIp : Bool)
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Retry, s', dev', set'))

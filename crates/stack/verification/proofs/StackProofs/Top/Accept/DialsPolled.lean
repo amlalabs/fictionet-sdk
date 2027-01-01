@@ -18,7 +18,7 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State} {m n : PublicModel p}
 
 /-- A poll of one frame leaves a time on all text that TCP holds back. -/
-private theorem single_timed {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
+private theorem single_timed {timestamp : fictionet_core.Time} {answer : iface.PollIngressSingleResult}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) : after.sockets.tcp.host.text_untimed = false := by
   have ends {set next : p.Sockets} {now : U64} {swept : Bool}

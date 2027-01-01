@@ -205,6 +205,7 @@ theorem retry_rebooting_ok
             simp [triedOf, hc₁]
           | collected => exact fun h => by rw [hc₁] at h; cases hp.symm.trans h
           | ctxSome => exact fun _ => hsome'
+          | waits => exact ⟨by simp [hc₁, hp], by simp [hc₁, hp]⟩
           | _ => exact absurd hf (by decide))
   case step =>
     intro hi

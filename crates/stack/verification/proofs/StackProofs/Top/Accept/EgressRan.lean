@@ -17,8 +17,8 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State}
 
 /-- The egress loop of a poll ran from `start` to `out`, and no step of it answered Full. `steps` are those of the poll. -/
-structure EgressRan (before after : p.State) (steps : List (IpStepMade p.ip p.TransportTurn)) (timestamp : time.Instant)
-    (isIp udpEmpty : Bool) (now : time.Instant) (start out : p.State) : Prop where
+structure EgressRan (before after : p.State) (steps : List (IpStepMade p.ip p.TransportTurn)) (timestamp : fictionet_core.Time)
+    (isIp udpEmpty : Bool) (now : fictionet_core.Time) (start out : p.State) : Prop where
   loop : ∃ received changed first egress, LoopBegun p before timestamp isIp udpEmpty received now start ∧
     steps = first ++ egress ∧ NoTurns first ∧ EgressSteps p isIp udpEmpty now start received egress ∧
     EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start out received changed ∧
@@ -33,7 +33,7 @@ private theorem entered_once {cfg one two : p.Iface} {first synced synced' last 
     (b : StandaloneEgressEntry p.tcp p.udp cfg first synced' two last') : one = two ∧ last = last' := by
   cases a <;> cases b <;> simp_all
 
-private theorem egress_once {timestamp eff eff' : time.Instant} {timed cfg timed' cfg' : p.Iface} {synced synced' : p.Sockets}
+private theorem egress_once {timestamp eff eff' : fictionet_core.Time} {timed cfg timed' cfg' : p.Iface} {synced synced' : p.Sockets}
     {isIp isIp' changed changed' swept swept' : Bool} {start start' mid mid' out out' : p.State} {answer answer' : iface.PollResult}
     (a : StandaloneEgressRun p.driver p.tcp p.udp timestamp before eff timed cfg synced isIp start mid changed swept answer out)
     (b : StandaloneEgressRun p.driver p.tcp p.udp timestamp before eff' timed' cfg' synced' isIp' start' mid' changed' swept'

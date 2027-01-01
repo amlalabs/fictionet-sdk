@@ -102,7 +102,7 @@ interface (`192.0.2.1/32`, MTU 1500), followed by two `add_tcp` calls producing
 distinct server (`row = 0`) and client (`row = 1`) handles. -/
 structure BareIpLoopbackTcpPairFixture (arenas : lm.Arenas) (ipArenas : im.Arenas)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) where
+    (stamp : fictionet_core.Time) (id : U32) (tcpKey udpKey : Array U8 32#usize) where
   waiting : 8 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length
   iface0 : ifaceOn! lm im
   iface1 : ifaceOn! lm im
@@ -207,7 +207,7 @@ and zero caller setup premises. -/
 theorem bare_ip_loopback_tcp_pair_fixture (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
     (waiting : 8 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) :
+    (stamp : fictionet_core.Time) (id : U32) (tcpKey udpKey : Array U8 32#usize) :
     Nonempty (BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey) := by
   obtain ⟨s0, s1, hNew, hCfg, hAddr, hMtu, hSrc4, hMed, hV4Len, hV4Head, hAddrHead, hSizes, _⟩ :=
     bare_ip_loopback_interface_configure room ipRoom sources ports ipv4Ids stamp
@@ -385,7 +385,7 @@ interface (`192.0.2.1/32`, MTU 1500), followed by two `add_tcp` calls producing
 distinct server (`row = 0`) and client (`row = 1`) handles. -/
 structure BareIpLoopbackTcpThreeFixture (arenas : lm.Arenas) (ipArenas : im.Arenas)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) where
+    (stamp : fictionet_core.Time) (id : U32) (tcpKey udpKey : Array U8 32#usize) where
   waiting : 8 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length
   iface0 : ifaceOn! lm im
   iface1 : ifaceOn! lm im
@@ -479,7 +479,7 @@ entry remains free after both `add_tcp` calls. -/
 theorem bare_ip_loopback_tcp_three_fixture_with_wake (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
     (waiting : 8 ≤ (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) :
+    (stamp : fictionet_core.Time) (id : U32) (tcpKey udpKey : Array U8 32#usize) :
     ∃ f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey,
       f.closedRow.incarnation.timers.wake = fictionet_layer_tcp.seq.FAR := by
   obtain ⟨s0, s1, hNew, hCfg, hAddr, hMtu, hSrc4, hMed, hV4Len, hV4Head, hAddrHead, hSizes, _⟩ :=

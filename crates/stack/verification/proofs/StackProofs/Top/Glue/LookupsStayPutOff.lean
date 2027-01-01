@@ -59,7 +59,7 @@ local macro "pop2" run:ident : tactic =>
   `(tactic| (obtain ⟨⟨_, _⟩, _, $run⟩ := Library.bind_ok_inv $run; simp only [Std.uncurry_apply_pair] at $run:ident))
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-  {driver : device.Device D} {now : time.Instant} {dev dev' : D}
+  {driver : device.Device D} {now : fictionet_core.Time} {dev dev' : D}
   {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
 
 private theorem emit_tcp_ip {host host' plan out out'}

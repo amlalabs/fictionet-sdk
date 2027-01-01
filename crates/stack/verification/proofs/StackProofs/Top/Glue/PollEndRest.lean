@@ -14,10 +14,10 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty tcpIdle : Bool}
+variable {p : PublicProfile} {now : fictionet_core.Time} {isIp udpEmpty tcpIdle : Bool}
 
 /-- What a layer's proof gives for `EgressLoopAnswered.rests`. -/
-structure RestKept (p : PublicProfile) (isIp : Bool) (now : time.Instant) (Rest : stackOn! p.link p.ip → Prop) : Prop where
+structure RestKept (p : PublicProfile) (isIp : Bool) (now : fictionet_core.Time) (Rest : stackOn! p.link p.ip → Prop) : Prop where
   lower : ∀ {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.ip},
     PublicLowerState p isIp ⟨s, dev, set⟩ →
     iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.stack now dev = ok (.Nothing, stack, dev') → Rest stack

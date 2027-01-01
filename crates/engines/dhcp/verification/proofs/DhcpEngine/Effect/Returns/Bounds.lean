@@ -20,7 +20,7 @@ local notation "State" => Client B M O Q V W S
 
 structure TimesFit (now startTime requestTime : U64) (config : ClientConfig) (backoff : U64) : Prop where
   time : now.val ≤ 2^62
-  absolute : config.opened.val + now.val ≤ U64.max
+  absolute : config.opened_ms.val + now.val ≤ U64.max
   start : startTime.val ≤ 2^62
   request : requestTime.val ≤ 2^62
   collect : config.collect_milliseconds.val ≤ 2^62
@@ -57,7 +57,7 @@ private theorem waits_checked {b : builder.Builder A} {w : setup.Waits}
   have waits := waits_ok run
   exact ⟨(milliseconds_ok waits.collect).1, (milliseconds_ok waits.nak_backoff).1⟩
 
-private theorem store_times {s : setup.Settings} {w : setup.Waits} {t : U64} {v u : Slice U8}
+private theorem store_times {s : setup.Settings} {w : setup.Waits} {t : fictionet_core.Time} {v u : Slice U8}
     {rows rows' : Slice server.config.Span} {cfg : ClientConfig}
     (run : s.store t w v rows = ok (cfg, u, rows')) :
     cfg.collect_milliseconds = w.collect_ms ∧
@@ -67,10 +67,11 @@ private theorem store_times {s : setup.Settings} {w : setup.Waits} {t : U64} {v 
   simp only [uncurry] at run
   iterate 6 obtain ⟨_, -, run⟩ := bind_eq_ok.mp run
   obtain ⟨⟨_, _⟩, -, run⟩ := bind_eq_ok.mp run
+  obtain ⟨_, -, run⟩ := bind_eq_ok.mp run
   cases ok_inj run
   exact ⟨rfl, rfl⟩
 
-theorem built_clock {b : builder.Builder A} {t : U64} {arenas : Arenas B M O Q V W S}
+theorem built_clock {b : builder.Builder A} {t : fictionet_core.Time} {arenas : Arenas B M O Q V W S}
     {c : State} (run : builder.Builder.build_in inst b t arenas = ok (.Ok c)) :
     Clock c := by
   unfold builder.Builder.build_in at run
@@ -95,7 +96,7 @@ theorem built_clock {b : builder.Builder A} {t : U64} {arenas : Arenas B M O Q V
   obtain rfl := core.result.Result.Ok.inj (ok_inj run)
   exact {
     time := by change 0 ≤ (2:Nat)^62; decide
-    absolute := by change saved.1.opened.val + 0 ≤ U64.max; scalar_tac
+    absolute := by change saved.1.opened_ms.val + 0 ≤ U64.max; scalar_tac
     start := by change 0 ≤ (2:Nat)^62; decide
     request := by change 0 ≤ (2:Nat)^62; decide
     collect := copy.symm ▸ col

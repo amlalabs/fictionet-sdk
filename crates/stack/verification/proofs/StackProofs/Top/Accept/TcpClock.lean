@@ -33,7 +33,7 @@ theorem tcpClock_after {p : PublicProfile} {before after : p.State} {m : PublicM
     (shown : StepOf call step) (up : setsTcpClock (shownBy call) = true) (g : Program) :
     TcpClock g step after.sockets.tcp.now.val := by
   obtain ⟨_, _, -, there⟩ := public_call_steps call reached
-  have ms := last_now_eq_msOf there.lower.maxTime there.lower.timeRead
+  have ms := last_now_eq_msOf there.lower.timeRead
   unfold TcpClock
   rw [shown.said, ite_eq_left up, shown.clock_after, ← ms]
   cases call with

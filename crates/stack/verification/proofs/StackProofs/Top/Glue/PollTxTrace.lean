@@ -8,11 +8,11 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {D : Type} {driver : device.Device D} {now : time.Instant}
+variable {D : Type} {driver : device.Device D} {now : fictionet_core.Time}
 
 /-- The successful frames in order, with every denied call and its writeback
 between them. A short loan returns its original slice without sending. -/
-inductive TxDeviceTrace (driver : device.Device D) (now : time.Instant) :
+inductive TxDeviceTrace (driver : device.Device D) (now : fictionet_core.Time) :
     D → List (FrameOp D) → D → Prop
   | nil (dev : D) : TxDeviceTrace driver now dev [] dev
   | denied {dev done : D} {len : Usize} {raw : Option (Slice U8)} {back : Option (Slice U8) → D}

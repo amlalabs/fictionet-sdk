@@ -11,14 +11,14 @@ variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
-inductive StepRun (c : Client B M O Q V W S) (t : U64) (entropy : E) :
+inductive StepRun (c : Client B M O Q V W S) (t : fictionet_core.Time) (entropy : E) :
     Bool → Client B M O Q V W S → Prop where
-  | refused (reason : clBadTime c.config.opened c t) : StepRun c t entropy false c
-  | advanced {ms : U64} {last} (time : t.val = c.config.opened.val + c.now.val + ms.val)
+  | refused (reason : clBadTime c.config.opened_ms.val c t) : StepRun c t entropy false c
+  | advanced {ms : U64} {last} (time : t.micros.val / 1000 = c.config.opened_ms.val + c.now.val + ms.val)
       (advance : Client.advance asRef cl inst EInst c entropy ms = ok (true, last)) :
       StepRun c t entropy true last
 
-theorem step_effect (c c' : Client B M O Q V W S) (t : U64) (entropy : E) (taken : Bool)
+theorem step_effect (c c' : Client B M O Q V W S) (t : fictionet_core.Time) (entropy : E) (taken : Bool)
     (step : Client.step asRef cl inst EInst c t entropy = ok (taken, c')) :
     StepRun asRef cl inst EInst c t entropy taken c' := by
   unfold Client.step at step
@@ -34,7 +34,7 @@ theorem step_effect (c c' : Client B M O Q V W S) (t : U64) (entropy : E) (taken
       exact .refused reason
     · exact .advanced (elapsed_to_eq asRef cl inst c t ms hr) run
 
-theorem step_of_advance (c c' : Client B M O Q V W S) (t ms : U64) (entropy : E)
+theorem step_of_advance (c c' : Client B M O Q V W S) (t : fictionet_core.Time) (ms : U64) (entropy : E)
     (read : Client.elapsed_to asRef cl inst c t = ok (some ms))
     (advance : Client.advance asRef cl inst EInst c entropy ms = ok (true, c')) :
     Client.step asRef cl inst EInst c t entropy = ok (true, c') := by

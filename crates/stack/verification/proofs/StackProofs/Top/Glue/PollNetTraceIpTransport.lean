@@ -138,7 +138,7 @@ def tcpWriter (host : fictionet_layer_tcp.Tcp TM B G C O) (now : U64) : UnitWrit
   ok body
 
 /-- `tcp_step`. -/
-def tcpStepCalls (isIp : Bool) (now : time.Instant) (s : ifaceOn! lm im) (dev : D)
+def tcpStepCalls (isIp : Bool) (now : fictionet_core.Time) (s : ifaceOn! lm im) (dev : D)
     (set : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr) : Result Calls := do
   let (offered, _) ← (tcpTakes tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare set.tcp.host s.stack.last_now
   let ask ← readAskCalls s.stack offered
@@ -179,7 +179,7 @@ def udpWriter (host : fictionet_layer_udp.Udp UM P Q Rows Addr) (now : U64) : Un
   ok body
 
 /-- `udp_step`. -/
-def udpStepCalls (isIp : Bool) (now : time.Instant) (s : ifaceOn! lm im) (dev : D)
+def udpStepCalls (isIp : Bool) (now : fictionet_core.Time) (s : ifaceOn! lm im) (dev : D)
     (set : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr) : Result Calls := do
   let (offered, _) ← (udpTakes udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare set.udp.udp s.stack.last_now
   if isIp then do

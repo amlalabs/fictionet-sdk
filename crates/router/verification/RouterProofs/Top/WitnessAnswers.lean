@@ -52,7 +52,7 @@ def routes : List RouteBy :=
 
 /-- An empty 1500-octet packet slot. -/
 def emptySlot : memory.Slot 1500#usize :=
-  ⟨Array.repeat 1500#usize 0#u8, 0#usize, .Host, ⟨0#i64⟩, false,
+  ⟨Array.repeat 1500#usize 0#u8, 0#usize, .Host, ⟨0#u64⟩, false,
     ⟨false, ipv4 0#u8 0#u8 0#u8 0#u8, .Host, .Host, 0#usize, false⟩, 0#usize⟩
 
 /-- Two 1500-octet packet slots in a fixed array. -/
@@ -258,8 +258,8 @@ private theorem router_new_ok_of {Ports Routes Slots R D : Type} {MTU : Usize}
     (hnlt : ¬ Slice.len sSlots < 2#usize)
     (hfit : router.all_fit sPorts MTU = ok true)
     (hprep : table.Table.prepare_routes portRoom routeRoom
-      { ports, routes, index := order.RouteIndex.EMPTY, now := { micros := 0#i64 },
-        expiry := core.num.I64.MAX, has_net := false, waiting := 0#usize,
+      { ports, routes, index := order.RouteIndex.EMPTY, now := { micros := 0#u64 },
+        expiry := core.num.U64.MAX, has_net := false, waiting := 0#usize,
         limit := { tokens := fictionet_layer_ip.icmp.BURST, last := 0#u64 },
         identification := 0#u16 } = ok t1)
     (hfind : table.Table.find_expiry portRoom routeRoom t1 = ok t')
@@ -270,7 +270,7 @@ private theorem router_new_ok_of {Ports Routes Slots R D : Type} {MTU : Usize}
   simp only [hRoutes, hPorts, hsound, Std.bind_ok,
     core.result.Result.Insts.CoreOpsTry.branch, hSlots]
   rw [ite_eq_right hnlt]
-  simp only [hfit, Std.bind_ok, ↓reduceIte, fictionet_stack.time.Instant.from_micros,
+  simp only [hfit, Std.bind_ok, ↓reduceIte, fictionet_core.Time.from_micros,
     fictionet_layer_ip.icmp.Limit.new, hprep, hfind, hqnew]
 
 /-- Non-empty construction witness: `Router::new` returns `some router` for one
@@ -312,8 +312,8 @@ theorem witness_makes_some :
     rw [hused] at hu; obtain rfl := Option.some.inj hu; rw [hmtu])
   rw [hbfit] at hfit
   obtain ⟨t1, hprep, _⟩ := RouterProofs.Routes.table_prepare_routes_spec pRoom (vec_keeps RouteBy)
-    { ports := held, routes := listed, index := order.RouteIndex.EMPTY, now := { micros := 0#i64 },
-      expiry := core.num.I64.MAX, has_net := false, waiting := 0#usize,
+    { ports := held, routes := listed, index := order.RouteIndex.EMPTY, now := { micros := 0#u64 },
+      expiry := core.num.U64.MAX, has_net := false, waiting := 0#usize,
       limit := ⟨fictionet_layer_ip.icmp.BURST, 0#u64⟩, identification := 0#u16 }
   obtain ⟨first, hfind⟩ := RouterProofs.Table.find_expiry_spec
     (Array.Insts.Fictionet_routerRoomRoom (Port (Recorded (Option (Slice U8)))) 1#usize) (vec_keeps RouteBy) t1
@@ -347,19 +347,19 @@ theorem witness_call_and_poll :
       witnessRouter.Can after1 (.setRoutes routes) ∧
       witnessRouter.Does after1 (.setRoutes routes) seen2 after2 ∧
       seen2.steps ≤ routeStepsOf slots.val.length 1500 ⟨1, 1, 1⟩ ∧
-      witnessRouter.PollAt after2 ⟨0#i64⟩ at2 took2 ∧
+      witnessRouter.PollAt after2 ⟨0#u64⟩ at2 took2 ∧
       took2 ≤ stepsOf slots.val.length 1500 ⟨1, 1, 1⟩ ∧
-      witnessRouter.Can after2 (.poll ⟨0#i64⟩) ∧
-      witnessRouter.Does after2 (.poll ⟨0#i64⟩) seen3 after3 ∧
+      witnessRouter.Can after2 (.poll ⟨0#u64⟩) ∧
+      witnessRouter.Does after2 (.poll ⟨0#u64⟩) seen3 after3 ∧
       Runs witnessRouter router
-        [(.counts 0#usize, seen1), (.setRoutes routes, seen2), (.poll ⟨0#i64⟩, seen3)] after3 ∧
-      witnessRouter.PollAt after3 ⟨0#i64⟩ at3 took3 ∧
+        [(.counts 0#usize, seen1), (.setRoutes routes, seen2), (.poll ⟨0#u64⟩, seen3)] after3 ∧
+      witnessRouter.PollAt after3 ⟨0#u64⟩ at3 took3 ∧
       ∀ {quiet last at_' took'},
         quiet.length = roundsOf slots.val.length →
-        (∀ step ∈ quiet, Quiet ⟨0#i64⟩ step) →
+        (∀ step ∈ quiet, Quiet ⟨0#u64⟩ step) →
         Runs witnessRouter after3 quiet last →
-        witnessRouter.PollAt last ⟨0#i64⟩ at_' took' →
-        ∀ time ∈ at_', (⟨0#i64⟩ : Instant).micros.val < time.micros.val := by
+        witnessRouter.PollAt last ⟨0#u64⟩ at_' took' →
+        ∀ time ∈ at_', (⟨0#u64⟩ : Instant).micros.val < time.micros.val := by
   obtain ⟨_, _, _, router, steps0, hmade, _⟩ := witness_makes_some
   have hwithin0 : Within ⟨1, 1, 1⟩ ([] : List (Call (Option (Slice U8)) Unit × Seen)) := fun _ h => nomatch h
   have hcan1 : witnessRouter.Can router (.counts 0#usize) := trivial
@@ -391,14 +391,14 @@ theorem witness_call_and_poll :
     rcases hmem with rfl | rfl
     · exact hwithin1 _ (List.mem_singleton.mpr rfl)
     · exact hwithin2_step _ (List.mem_singleton.mpr rfl)
-  obtain ⟨⟨at2, took2, hpollAt2⟩, hboundAt2⟩ := witness_answers.asked hmade hrun2 ⟨0#i64⟩
+  obtain ⟨⟨at2, took2, hpollAt2⟩, hboundAt2⟩ := witness_answers.asked hmade hrun2 ⟨0#u64⟩
   have htook2 := hboundAt2 at2 took2 ⟨1, 1, 1⟩ hpollAt2 witness_small hwithin12
-  have hcan3 : witnessRouter.Can after2 (.poll ⟨0#i64⟩) := trivial
-  obtain ⟨⟨seen3, after3, hdoes3⟩, _⟩ := witness_answers.returns hmade hrun2 (.poll ⟨0#i64⟩) hcan3
+  have hcan3 : witnessRouter.Can after2 (.poll ⟨0#u64⟩) := trivial
+  obtain ⟨⟨seen3, after3, hdoes3⟩, _⟩ := witness_answers.returns hmade hrun2 (.poll ⟨0#u64⟩) hcan3
   have hrun3 : Runs witnessRouter router
-      [(.counts 0#usize, seen1), (.setRoutes routes, seen2), (.poll ⟨0#i64⟩, seen3)] after3 :=
+      [(.counts 0#usize, seen1), (.setRoutes routes, seen2), (.poll ⟨0#u64⟩, seen3)] after3 :=
     .next hdoes1 (.next hdoes2 (.next hdoes3 (.none after3)))
-  obtain ⟨⟨at3, took3, hpollAt3⟩, _⟩ := witness_answers.asked hmade hrun3 ⟨0#i64⟩
+  obtain ⟨⟨at3, took3, hpollAt3⟩, _⟩ := witness_answers.asked hmade hrun3 ⟨0#u64⟩
   refine ⟨router, after1, after2, after3, steps0, seen1, seen2, seen3, at2, at3, took2, took3,
     hmade, hcan1, hdoes1, hsteps1, hcan2, hdoes2, hsteps2, hpollAt2, htook2,
     hcan3, hdoes3, hrun3, hpollAt3, ?_⟩

@@ -124,7 +124,7 @@ theorem PublicTurnState.tcp_offers {s : p.State} {isIp : Bool} (here : PublicTur
   exact ⟨⟨_, _, _, _, _, _, next⟩, TcpTop.prepare_offers top.toRel next.toRel putOff.plain prepare⟩
 
 /-- **One step of TCP**, where Link and IP have nothing more to send and the segment does not stay inside. -/
-theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : time.Instant} {went : iface.Went}
+theorem PathsWait.tcp_step {s after : p.State} {isIp : Bool} {now : fictionet_core.Time} {went : iface.Went}
     (here : PublicTurnState p isIp s) (none_ : LinkLayerForm.NoneDue s.ifaceState.stack.link s.ifaceState.stack.last_now)
     (routes : IpRoutesNow s.ifaceState.stack) (waits : PathsWait p s.ifaceState.stack s.sockets)
     (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =

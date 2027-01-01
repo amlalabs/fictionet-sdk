@@ -61,7 +61,7 @@ theorem room_copied (part from_ : Slice U8) (size : part.length = from_.length) 
 
 /-- What `lent` answers: no room and the device as it was, or enough room, which goes back written. -/
 theorem DeviceSends.lends {D : Type} {driver : device.Device D} {Holds : D → Prop} {most : Nat}
-    (sends : DeviceSends driver Holds most) {dev : D} (holds : Holds dev) (now : time.Instant) {len : Usize}
+    (sends : DeviceSends driver Holds most) {dev : D} (holds : Holds dev) (now : fictionet_core.Time) {len : Usize}
     (fits : len.val ≤ most) :
     ∃ room back, iface.egress.lent driver dev now len = ok (room, back) ∧ (room = none → Holds (back none)) ∧
       ∀ buf, room = some buf → len.val ≤ buf.length ∧ ∀ written : Slice U8, written.length = buf.length →

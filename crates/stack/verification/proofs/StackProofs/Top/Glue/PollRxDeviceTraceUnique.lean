@@ -9,7 +9,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- Two `RxDeviceTrace` runs from the same device and timestamp read the exact same frames. -/
-theorem RxDeviceTrace.unique {D : Type} {driver : device.Device D} {tick : time.Instant}
+theorem RxDeviceTrace.unique {D : Type} {driver : device.Device D} {tick : fictionet_core.Time}
     {d d₁ d₂ : D} {f₁ f₂ : List (Slice U8)}
     (t₁ : RxDeviceTrace driver tick d f₁ d₁) (t₂ : RxDeviceTrace driver tick d f₂ d₂) :
     f₁ = f₂ ∧ d₁ = d₂ := by

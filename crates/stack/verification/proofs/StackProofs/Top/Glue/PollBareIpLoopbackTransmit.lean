@@ -56,7 +56,7 @@ private theorem whole_writeback (buf frame : Slice U8) (full : frame.length = bu
 the actual device's transmit slice and queues the resulting IPv4 frame for
 receive. It consumes exactly the first row's queued entry. -/
 theorem bare_ip_loopback_udp_step_sent
-    (s : ifaceOn! lm im) (ss : AppVecSockets) (stamp : time.Instant)
+    (s : ifaceOn! lm im) (ss : AppVecSockets) (stamp : fictionet_core.Time)
     (a b : Row) (m : Meta) (met : Slice Meta) (pay : Slice U8) (len total : Usize)
     (ready : BareIpLoopbackIpv4Ready s.stack.ip.host)
     (plan : tx.Stack.prepare_udp_ip lm.mem im.mem mem s.stack ss.udp.udp =

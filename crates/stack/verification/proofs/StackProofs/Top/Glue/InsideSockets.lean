@@ -82,7 +82,7 @@ theorem ReceiveUpperRun.tcp_clock (run : ReceiveUpperRun (socketUpper tcp udp) n
     refine ⟨next.1.trans first.1, next.2.elim (fun same => ?_) .inr⟩
     rw [same]; exact first.2
 
-variable {driver : device.Device D} {isIp : Bool} {s s' : ifaceOn! lm im} {now : time.Instant} {dev dev' : D}
+variable {driver : device.Device D} {isIp : Bool} {s s' : ifaceOn! lm im} {now : fictionet_core.Time} {dev dev' : D}
   {went : iface.Went}
 
 /-- A step of TCP writes TCP's own state; then the sockets hear of the segment if it stays inside. -/

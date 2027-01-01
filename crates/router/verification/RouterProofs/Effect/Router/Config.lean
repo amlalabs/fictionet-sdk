@@ -65,13 +65,13 @@ theorem new_ok (ports : Ports) (routes : Routes) (program : R) (slots : Slots)
         obtain ⟨q, hq⟩ := hqnew hlen2
         obtain ⟨t1, ht1⟩ := hprep
           { ports, routes, index := order.RouteIndex.EMPTY,
-            now := { micros := 0#i64 }, expiry := core.num.I64.MAX,
+            now := { micros := 0#u64 }, expiry := core.num.U64.MAX,
             has_net := false, waiting := 0#usize,
             limit := { tokens := fictionet_layer_ip.icmp.BURST, last := 0#u64 },
             identification := 0#u16 }
         obtain ⟨t', ht'⟩ := hexpiry t1
         exact ⟨.Ok { table := t', queue := q, rule := program, is_lent := false, read_by_net := none }, by
-          simp [fictionet_stack.time.Instant.from_micros, fictionet_layer_ip.icmp.Limit.new, ht1, ht', hq]⟩
+          simp [fictionet_core.Time.from_micros, fictionet_layer_ip.icmp.Limit.new, ht1, ht', hq]⟩
 
 theorem set_port_ok (self : router.Router Ports Routes Slots R) (port : Usize) (new : interface.Port D)
     {portsIn : Ports → List (interface.Port D)}
@@ -158,7 +158,7 @@ theorem set_routes_ok (self : router.Router Ports Routes Slots R) (routes : Rout
     obtain ⟨self1, hdrop1⟩ := hdrop t
     exact ⟨.Ok (), self1, by simp [core.result.Result.Insts.CoreOpsTry.branch, ht0, ht, hdrop1]⟩
 
-theorem advance_ok (self : router.Router Ports Routes Slots R) (now : fictionet_stack.time.Instant)
+theorem advance_ok (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)
     (hadv : ∃ b t, table.Table.advance portRoom routeRoom self.table now = ok (b, t))
     (hexp : ∀ t, ∃ t1, table.Table.find_expiry portRoom routeRoom t = ok t1)
     (hdrop : ∀ t1, ∃ s1, router.Router.drop_changed portRoom routeRoom slotRoom rule dev
@@ -391,7 +391,7 @@ theorem set_routes_post (self : router.Router Ports Routes Slots R) (routes : Ro
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj h6)
     exact Or.inr ⟨rfl, t0, t, ht0, ht, hdrop⟩
 
-theorem advance_post (self : router.Router Ports Routes Slots R) (now : fictionet_stack.time.Instant)
+theorem advance_post (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)
     {after : router.Router Ports Routes Slots R}
     (h : router.Router.advance portRoom routeRoom slotRoom rule dev self now = ok after) :
     ∃ b t,

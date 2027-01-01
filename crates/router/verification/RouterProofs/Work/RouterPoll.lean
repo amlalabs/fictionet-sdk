@@ -429,7 +429,7 @@ theorem router.Router.poll.work_le {Ports Routes Slots R D : Type} {MTU : Usize}
     (routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route))
     (slotRoom : room.Room Slots (memory.Slot MTU))
     (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
-    (self : router.Router Ports Routes Slots R) (now : fictionet_stack.time.Instant)
+    (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)
     {P Kadv Ktimers KtakeAll Kserve : Nat}
     (hadv : ∀ s1, Bounded (router.Router.advance portRoom routeRoom slotRoom rule dev s1 now) Kadv)
     (hports : ∀ (s2 : router.Router Ports Routes Slots R) sp, portRoom.all s2.table.ports = ok sp → sp.length ≤ P)

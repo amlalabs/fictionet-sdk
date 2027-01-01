@@ -89,9 +89,9 @@ theorem Stood.tcp_clock {g : Program} (stood : Stood codeOffsets s n state m g r
 /-- The stack's clock is 2^63 milliseconds and more before never. -/
 theorem Stood.clock_early {g : Program} (stood : Stood codeOffsets s n state m g r) :
     state.ifaceState.stack.last_now.val + 9223372036854775808 < U64.max := by
-  have most : state.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := stood.with_.reached.lower.maxTime
-  rw [max_instant_ms_val] at most
-  have top : (9223372036854775 : Nat) + 9223372036854775808 < U64.max := by scalar_tac
+  have most : state.ifaceState.stack.last_now.val ≤ U64.max / 1000 := stood.with_.reached.lower.maxTime
+  rw [U64.max_eq] at most
+  have top : (18446744073709551 : Nat) + 9223372036854775808 < U64.max := by scalar_tac
   omega
 
 /-- The clock of TCP's record is not past a time of rest, and before the middle of its range. -/

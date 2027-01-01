@@ -55,7 +55,7 @@ inductive IngressSingleEntry (tcp : sockets.TcpMemory TM TE B G C O)
 its delivery and before the pull. The poll ends by `finish_poll` with or without one.
 Without one the answer cannot tell that a socket changed, so the mark keeps it. -/
 inductive IngressSingleReceive (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (acquiring active : Bool) (eff : time.Instant) (ready : State) :
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (acquiring active : Bool) (eff : fictionet_core.Time) (ready : State) :
     Option (Slice U8) → iface.PollIngressSingleResult → State → Prop where
   | empty {dev : D} {last : Socks} {swept : Bool} {rxBefore rxAfter : Usize}
       (receive : driver.receive ready.dev eff = ok (none, dev))
@@ -86,8 +86,8 @@ inductive IngressSingleReceive (driver : device.Device D) (tcp : sockets.TcpMemo
 is asked in the state `ready`, with the device the caller gave. The sockets go on
 with the TCP table's clock at the stack's after `advance`. -/
 structure IngressSingleRun (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
-    (udp : sockets.UdpMemory UM UE U P Rows Addr) (timestamp : time.Instant) (start : State)
-    (eff : time.Instant) (timed cfg : ifaceOn! lm im) (acquiring active : Bool) (ready : State)
+    (udp : sockets.UdpMemory UM UE U P Rows Addr) (timestamp : fictionet_core.Time) (start : State)
+    (eff : fictionet_core.Time) (timed cfg : ifaceOn! lm im) (acquiring active : Bool) (ready : State)
     (frame : Option (Slice U8)) (answer : iface.PollIngressSingleResult) (out : State) : Prop where
   advance : iface.InterfaceOf.advance_time lm.mem im.mem start.ifaceState timestamp = ok (eff, timed)
   routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg
@@ -101,7 +101,7 @@ variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- The native `socket_ingress`, which prepares the sockets itself on the acquiring path. -/
-private theorem socket_ingress_iff {acquiring : Bool} {s : ifaceOn! lm im} {eff : time.Instant} {dev : D}
+private theorem socket_ingress_iff {acquiring : Bool} {s : ifaceOn! lm im} {eff : fictionet_core.Time} {dev : D}
     {set : Socks} {answer : iface.PollIngressSingleResult} {out : State} :
     iface.ingress.InterfaceOf.socket_ingress acquiring lm.mem im.mem driver tcp udp s eff dev set = ok (answer, out.toTuple) ↔
     ∃ active waiting frame,
@@ -193,7 +193,7 @@ private theorem socket_ingress_iff {acquiring : Bool} {s : ifaceOn! lm im} {eff 
 
 /-- A native `poll_ingress_single` returned `answer` and `out` exactly when these
 calls did. -/
-theorem ingress_single_run_iff {start out : State} {timestamp : time.Instant}
+theorem ingress_single_run_iff {start out : State} {timestamp : fictionet_core.Time}
     {answer : iface.PollIngressSingleResult} :
     iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple) ↔
@@ -257,7 +257,7 @@ theorem ingress_single_run_iff {start out : State} {timestamp : time.Instant}
 
 /-- `None` is the answer exactly when the device had no frame. The interface is then
 the one the calls before the device left. -/
-theorem IngressSingleReceive.none_iff {acquiring active : Bool} {eff : time.Instant} {ready out : State}
+theorem IngressSingleReceive.none_iff {acquiring active : Bool} {eff : fictionet_core.Time} {ready out : State}
     {frame : Option (Slice U8)} {answer : iface.PollIngressSingleResult}
     (run : IngressSingleReceive driver tcp udp acquiring active eff ready frame answer out) :
     (answer = .None ↔ frame = none) ∧

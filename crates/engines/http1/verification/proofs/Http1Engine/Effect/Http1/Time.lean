@@ -1,4 +1,5 @@
 module
+import Millis
 public import FictionetEngineHttp1.Groups.rules_Http1_room_above
 public import Http1Engine.Effect.Http1.RoomBelow
 import all FictionetEngineHttp1.Groups.rules_Http1_room
@@ -26,8 +27,9 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
 /-- Exact equation for `rules.Http1.time`. -/
 theorem http1_time_eq (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time) :
     rules.Http1.time aR aM cB hH kK cC s now =
-      ok (if now > s.now then { s with now := now } else s) := by
+      ok (if now.micros > s.now then { s with now := now.micros } else s) := by
   unfold rules.Http1.time
+  rw [Machines.as_micros_eq, bind_ok]
   split <;> rfl
 
 theorem http1_time_core (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)

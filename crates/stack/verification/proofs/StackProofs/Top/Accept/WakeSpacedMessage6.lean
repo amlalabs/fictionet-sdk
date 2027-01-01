@@ -39,9 +39,9 @@ theorem wakeSpacedMessage6 {p : PublicProfile} {o : Offsets} {s : Settings} {n :
   have value : u.val = min t (U64.max - 1) := UScalar.ofNatCore_val_eq _
   have small : u.val < U64.max := value.symm ▸ cap
   have uRest : AtRest state u.val := by
-    have clock : state.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val :=
+    have clock : state.ifaceState.stack.last_now.val ≤ U64.max / 1000 :=
       stood.with_.reached.lower.maxTime
-    rw [max_instant_ms_val] at clock
+    rw [U64.max_eq] at clock
     refine ⟨?_, fun selected ran => (rest.past selected ran).imp_right (Nat.lt_of_le_of_lt ?_)⟩
     · rw [value, maxValue]
       exact le_min rest.clock (by omega)

@@ -14,7 +14,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
@@ -29,10 +29,10 @@ theorem pull_phase_keeps_context {before after : ifaceOn! lm im}
 
 /-- Before the egress loop a poll applies the settings asked for: none is left to apply, and what was asked for is
 kept. -/
-theorem poll_before_egress_settles {start : State} {timestamp : time.Instant} {input : Input}
+theorem poll_before_egress_settles {start : State} {timestamp : fictionet_core.Time} {input : Input}
     (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
     input.state.ifaceState.cx = start.ifaceState.cx ∧ input.state.ifaceState.changed = false := by
-  have receivePull : ∀ {isIp : Bool} {ready : State} {tick : time.Instant},
+  have receivePull : ∀ {isIp : Bool} {ready : State} {tick : fictionet_core.Time},
       (do
         let (_, state, sockets) ← iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp ready.ifaceState ready.sockets
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
@@ -97,7 +97,7 @@ theorem egress_loop_run_keeps_context {before after : State} {isIp udpEmpty prio
   congrArg (·.1) (egress_loop_run_keeps_apart run)
 
 /-- A poll leaves no setting to apply, and keeps what was asked for. -/
-theorem public_poll_settles {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem public_poll_settles {before after : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (run : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) :
     after.ifaceState.cx = before.ifaceState.cx ∧ after.ifaceState.changed = false := by
@@ -109,7 +109,7 @@ theorem public_poll_settles {before after : State} {timestamp : time.Instant} {a
   exact ⟨(congrArg (·.1) looped).trans settled.1, (congrArg (·.2.1) looped).trans settled.2⟩
 
 /-- A complete native poll continues to use the context from its input. -/
-theorem public_poll_keeps_context {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem public_poll_keeps_context {before after : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (run : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) :
     after.ifaceState.cx = before.ifaceState.cx :=

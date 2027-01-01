@@ -57,7 +57,7 @@ with only the idle TCP writeback. -/
 theorem tcp_step_nothing_eq (IS_IP : Bool)
     (s : ifaceOn! lm im)
     (set : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
-    (ts : time.Instant) (dev : D)
+    (ts : fictionet_core.Time) (dev : D)
     (nextTcp : fictionet_layer_tcp.Tcp TM B Runs Rows Owed)
     (tcpIdle : (tcpLayer tcpMem.fictionet_layer_tcpmemoryMemoryInst).prepare
       set.tcp.host s.stack.last_now = ok (none, nextTcp)) :
@@ -82,7 +82,7 @@ the exit where `idle_wake` is ahead, `udp_may` peer yield, and `sent` flag. -/
 inductive TcpTurnRun (IS_IP : Bool) (driver : device.Device D)
     (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (ts : time.Instant) (udpMay : Bool) :
+    (ts : fictionet_core.Time) (udpMay : Bool) :
     ifaceOn! lm im → D →
     sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses → Bool →
     ifaceOn! lm im → D →
@@ -132,7 +132,7 @@ inductive TcpTurnRun (IS_IP : Bool) (driver : device.Device D)
 theorem tcp_turn_loop_of_run {IS_IP : Bool} {driver : device.Device D}
     {tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed}
     {udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
-    {ts : time.Instant} {udpMay : Bool}
+    {ts : fictionet_core.Time} {udpMay : Bool}
     {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {sent finalSent : Bool} {went : iface.Went}
@@ -161,7 +161,7 @@ theorem tcp_turn_loop_of_run {IS_IP : Bool} {driver : device.Device D}
 theorem tcp_turn_loop_to_run (IS_IP : Bool) (driver : device.Device D)
     (tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (ts : time.Instant) (udpMay : Bool) :
+    (ts : fictionet_core.Time) (udpMay : Bool) :
     ∀ (set : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
       (s : ifaceOn! lm im) (dev : D) (sent : Bool) out,
       iface.egress.InterfaceOf.tcp_turn_loop IS_IP lm.mem im.mem driver tcpMem udpMem set s ts dev udpMay sent = ok out →
@@ -211,7 +211,7 @@ the exact updated `changed || finalSent` bit and `TcpSockets` writeback. -/
 theorem tcp_turn_of_run {IS_IP : Bool} {driver : device.Device D}
     {tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed}
     {udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
-    {ts : time.Instant} {udpMay changed finalSent : Bool}
+    {ts : fictionet_core.Time} {udpMay changed finalSent : Bool}
     {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {went : iface.Went} {tcpDone : sockets.tcp.TcpSockets TM TE B Runs Rows Owed}
@@ -232,7 +232,7 @@ theorem tcp_turn_of_run {IS_IP : Bool} {driver : device.Device D}
 theorem tcp_turn_to_run {IS_IP : Bool} {driver : device.Device D}
     {tcpMem : sockets.TcpMemory TM TE B Runs Rows Owed}
     {udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
-    {ts : time.Instant} {udpMay changed changed' : Bool}
+    {ts : fictionet_core.Time} {udpMay changed changed' : Bool}
     {s s' : ifaceOn! lm im} {dev dev' : D}
     {set setOut : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {went : iface.Went}

@@ -74,7 +74,7 @@ theorem stack_prepare_ip_keeps_clock {a b : stackOn! lm im} {step : Option tx.Ip
     exact (stack_sync_link_due_keeps sync).2.trans kept
 
 /-- **Every call of a lower step is for a message of IP's own, at the stack's clock.** -/
-theorem lowerStepCalls_own {D : Type} {driver : device.Device D} {now : time.Instant} {s : stackOn! lm im} {dev : D}
+theorem lowerStepCalls_own {D : Type} {driver : device.Device D} {now : fictionet_core.Time} {s : stackOn! lm im} {dev : D}
     {calls : List (IpCallAt im)} (made : lowerStepCalls driver now s dev = ok calls) : OwnCalls s.last_now calls := by
   have ipTurn {s : stackOn! lm im} {calls : List (IpCallAt im)} (made : lowerIpCalls s = ok calls) :
       OwnCalls s.last_now calls := by

@@ -1,3 +1,4 @@
+import Millis
 import Table
 import Http1Engine.Effect.Http1.RetryRequestEncoding
 import Http1Engine.Effect.Http1.EncodeResponse
@@ -35,9 +36,9 @@ theorem status_line_returns (e : Encoder K LINES) (out : Slice U8) (v : http1.st
 
 theorem date_returns (clock : ∀ c t, ∃ date, cC.date c t = ok date) (s : Engine) :
     ∃ date, rules.Http1.date aR aM cB hH kK cC s = ok date := by
-  obtain ⟨date, read⟩ := clock s.clock s.now
+  obtain ⟨date, read⟩ := clock s.clock (Machines.moment s.now)
   unfold rules.Http1.date
-  rw [read, bind_ok]
+  rw [Machines.from_micros_eq, bind_ok, read, bind_ok]
   cases date with
   | none => exact ⟨_, rfl⟩
   | some d =>

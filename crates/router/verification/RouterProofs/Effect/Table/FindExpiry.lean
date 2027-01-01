@@ -15,10 +15,10 @@ set_option autoImplicit false
 namespace RouterProofs.Table
 
 /-- `Table::find_expiry_loop` always terminates for any route slice and cursor. -/
-theorem find_expiry_loop_spec (now : fictionet_stack.time.Instant)
+theorem find_expiry_loop_spec (now : fictionet_core.Time)
     (routes : Slice (Usize × fictionet_net.iface.types.Route))
-    (first : I64) (at_ : Usize) :
-    ∃ next : I64, table.Table.find_expiry_loop now routes first at_ = ok next := by
+    (first : U64) (at_ : Usize) :
+    ∃ next : U64, table.Table.find_expiry_loop now routes first at_ = ok next := by
   generalize hk : routes.length - at_.val = k
   induction k generalizing first at_ with
   | zero =>
@@ -53,13 +53,13 @@ theorem find_expiry_loop_spec (now : fictionet_stack.time.Instant)
           refine ⟨next, ?_⟩
           rw [table.Table.find_expiry_loop]
           simp only [hlt_s, ↓reduceIte, hidx, bind_ok, uncurry_apply_pair, hexp,
-            is_live_eq, hlive, decide_true, StackTime.total_micros_eq, hlt', hat1]
+            is_live_eq, hlive, decide_true, Machines.as_micros_eq, hlt', hat1]
           exact hrec
         · obtain ⟨next, hrec⟩ := ih first at1 (by omega)
           refine ⟨next, ?_⟩
           rw [table.Table.find_expiry_loop]
           simp only [hlt_s, ↓reduceIte, hidx, bind_ok, uncurry_apply_pair, hexp,
-            is_live_eq, hlive, decide_true, StackTime.total_micros_eq, hlt', hat1]
+            is_live_eq, hlive, decide_true, Machines.as_micros_eq, hlt', hat1]
           exact hrec
       · obtain ⟨next, hrec⟩ := ih first at1 (by omega)
         refine ⟨next, ?_⟩
@@ -75,10 +75,10 @@ theorem find_expiry_spec {Ports Routes D : Type}
     {routesIn : Routes → List (Usize × fictionet_net.iface.types.Route)}
     (hRoutes : Keeps routeRoom routesIn)
     (t : table.Table Ports Routes) :
-    ∃ first : I64,
+    ∃ first : U64,
       table.Table.find_expiry portRoom routeRoom t = ok { t with expiry := first } := by
   obtain ⟨routes, hall, _, _, _⟩ := Room.all_spec hRoutes t.routes
-  obtain ⟨first, hloop⟩ := find_expiry_loop_spec t.now routes core.num.I64.MAX 0#usize
+  obtain ⟨first, hloop⟩ := find_expiry_loop_spec t.now routes core.num.U64.MAX 0#usize
   refine ⟨first, ?_⟩
   unfold table.Table.find_expiry
   rw [hall, bind_ok, hloop, bind_ok]

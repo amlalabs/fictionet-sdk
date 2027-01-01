@@ -23,8 +23,8 @@ theorem neighbour_known (p : PublicProfile) (n next : NetOf p) (address : fictio
   obtain ⟨_, taught, after⟩ := neighbour_taught ran
   obtain ⟨_, _, _, learned, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran taught
   have soon : n.iface.core.stack.last_now.val < U64.max := by
-    have most : n.iface.core.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := stood.with_.reached.lower.maxTime
-    rw [max_instant_ms_val] at most
+    have most : n.iface.core.stack.last_now.val ≤ U64.max / 1000 := stood.with_.reached.lower.maxTime
+    rw [U64.max_eq] at most
     scalar_tac
   unfold linkOf
   rw [after]

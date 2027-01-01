@@ -1,3 +1,4 @@
+import Millis
 import Http1Engine.Effect.Timeout.ErrorOutput
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 open Http1EngineRuns
@@ -42,7 +43,7 @@ private theorem error_due {row : connection.Info} (space : Space s 4)
 private theorem wake_now (live : s.connection.live = true) (below : s.below ≠ .Failed)
     (budget : s.rules.pending.val + 2 ≤ Usize.max)
     (work : rules.Http1.own_work aR aM cB hH kK cC s = ok (some .SendError)) :
-    rules.Http1.wake aR aM cB hH kK cC s = ok (some 0#u64) := by
+    rules.Http1.wake aR aM cB hH kK cC s = ok (some (Machines.moment 0#u64)) := by
   obtain ⟨_, read⟩ := wake_readable aR aM cB hH kK cC s budget
   have enabled : rules.Http1.enabled aR aM cB hH kK cC s = ok true := by
     unfold rules.Http1.enabled
@@ -54,8 +55,7 @@ private theorem wake_now (live : s.connection.live = true) (below : s.below ≠ 
       simp only [← b]
       rw [work, bind_ok, read, bind_ok]
       rfl
-  rw [rules.Http1.wake, enabled, bind_ok]
-  rfl
+  simp [rules.Http1.wake, enabled, Machines.zero_eq]
 
 theorem http1_error_space (ops : Supplied aR aM cB hH kK cC) : ErrorSpace driver := by
   intro cfg opened turns s run live server ready front
@@ -74,7 +74,7 @@ theorem http1_error_space (ops : Supplied aR aM cB hH kK cC) : ErrorSpace driver
   have enough := covered.capacity
   have work := error_due aR aM cB hH kK cC room server ready first err
   refine ⟨wake_now aR aM cB hH kK cC live below (by scalar_tac) work, fun now => ?_⟩
-  let timed := {s with now := max s.now now}
+  let timed := {s with now := max s.now now.micros}
   have duty := error_due aR aM cB hH kK cC (s := timed) room server ready first err
   have old : connection.Rules.oldest timed.rules = ok (some row) :=
     (oldest_iff ..).mpr (.some first.1 (not_le_of_gt first.2.1) _ first.2.2 rfl)

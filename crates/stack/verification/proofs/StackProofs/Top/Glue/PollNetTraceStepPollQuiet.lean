@@ -21,7 +21,7 @@ variable {p : PublicProfile}
 
 theorem PublicCall.poll_shows {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
+    {timestamp : fictionet_core.Time} {answer : iface.PollResult} {next : p.State}
     (ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)) :
     ∃ after seen,
@@ -38,7 +38,7 @@ theorem PublicCall.poll_shows {before : p.State} {model : PublicModel p}
 
 theorem PublicCall.pollEgress_shows {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
+    {timestamp : fictionet_core.Time} {answer : iface.PollResult} {next : p.State}
     (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
     ∃ after seen,
@@ -55,7 +55,7 @@ theorem PublicCall.pollEgress_shows {before : p.State} {model : PublicModel p}
 
 theorem PublicCall.pollIngressSingle_shows {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {timestamp : time.Instant} {answer : iface.PollIngressSingleResult} {next : p.State}
+    {timestamp : fictionet_core.Time} {answer : iface.PollIngressSingleResult} {next : p.State}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
     ∃ after seen,

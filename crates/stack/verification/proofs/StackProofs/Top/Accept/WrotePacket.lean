@@ -36,7 +36,7 @@ structure TransportFrame (turn : p.TransportTurn) (request : IpSend U32 Unit)
   holds : PacketOf request (room.val.drop head.len.val) packet.val
   away : tx.Stack.turns_back p.link.mem p.ip.mem turn.iface.stack request.destination = ok false
 
-private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} {dev : p.D} {now : time.Instant}
+private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} {dev : p.D} {now : fictionet_core.Time}
     {call : IpCallAt p.ip} {prepared : layer.Header (IpSend U32 Unit) → Prop} {Host : Type}
     {writer : Slice U8 → Result (Host × Slice U8)} {left : Host} {went : iface.Went} {write : DeviceTransmitFrame p.D}
     (made : TurnProduced (isIpMediumBool turn.iface.stack.link.medium) turn.iface.stack turn.nextIface.stack now [call]
@@ -64,7 +64,7 @@ private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} 
 
 /-- **What a transport's step wrote is the frame of the unit it gave IP**, which has the protocol number of TCP or of UDP. -/
 theorem _root_.StackGlue.Poll.PublicStepRow.Stands.frame {row : PublicStepRow p} (stands : row.Stands)
-    {turn : p.TransportTurn} (kind : row.step.kind.turn = some turn) {now : time.Instant} {call : IpCallAt p.ip}
+    {turn : p.TransportTurn} (kind : row.step.kind.turn = some turn) {now : fictionet_core.Time} {call : IpCallAt p.ip}
     {write : DeviceTransmitFrame p.D} (wrote : WroteBy p now (row.step.kind, call) write) :
     ∃ request head room packet, ipCallUnit call = some (request, room.val.drop head.len.val) ∧
       ((∀ turn, row.step.kind = .udp turn → request.protocol = 17#u8) ∧ (request.protocol = 6#u8 ∨ request.protocol = 17#u8)) ∧

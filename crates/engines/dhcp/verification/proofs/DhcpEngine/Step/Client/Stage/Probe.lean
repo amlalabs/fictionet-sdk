@@ -267,6 +267,8 @@ theorem decline_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
                 rw [hg'] at h
                 change (stateOf asRef inst R g).retryWaiting = true at h
                 simp [stateOf, R, Dhcp.ClientState.retryWaiting, phaseOf] at h)
+            | waits =>
+              exact ⟨fun _ t' next => by cases next; exact le_trans (Nat.le_add_right _ _) ht1, by simp [R]⟩
             | _ => exact absurd hf (by decide))
   have hsteps := stepsOf_one asRef inst g st e rfl
   refine ⟨stageConcl_one asRef inst EInst c.config vals entropy g T st e rfl hinv' hok, ?_, ?_⟩
@@ -518,6 +520,7 @@ theorem bind_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
               exact (fun h' => by
                 change (stateOf asRef inst R _).retryWaiting = true at h'
                 simp [stateOf, R, Dhcp.ClientState.retryWaiting, phaseOf] at h')
+            | waits => exact ⟨by simp [R], by simp [R]⟩
             | _ => exact absurd hf (by decide))
   refine ⟨stageConcl_one asRef inst EInst c.config vals entropy g T st e rfl hinv' hok, ?_, ?_⟩
   · exact ⟨rfl, by show c.entropy_index.val ≤ c.entropy_index.val + 4; omega,

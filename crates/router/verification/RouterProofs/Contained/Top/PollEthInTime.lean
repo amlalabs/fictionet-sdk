@@ -24,7 +24,7 @@ private theorem poll_loop2_policy {Ports Routes Slots R D : Type} {MTU : Usize}
     {ms : Nat} (pol : LinkServePolicy ms) (ports target : Usize) :
     ∀ (k : Nat) (s after : router.Router Ports Routes Slots R) (port : Usize) (waiting free : List Nat),
       ports.val - port.val = k →
-      s.table.now.micros.val.toNat / 1000 = ms → 0 ≤ s.table.now.micros.val →
+      s.table.now.micros.val / 1000 = ms →
       Queue.Valid slotsIn s.queue s.read_by_net waiting free →
       router.Router.poll_loop2 portRoom routeRoom slotRoom rule (recording driver) s ports port = ok after →
       ∃ waiting' free',
@@ -40,23 +40,23 @@ private theorem poll_loop2_policy {Ports Routes Slots R D : Type} {MTU : Usize}
               AllPolicySlotsOk pol u1.link (slotsIn after.queue.slots) waiting' target) := by
   intro k; induction k with
   | zero =>
-    intro s after port waiting free _ _ _ hv hrun
+    intro s after port waiting free _ _ hv hrun
     rw [router.Router.poll_loop2.eq_def] at hrun
     rw [ite_eq_right (by scalar_tac)] at hrun; obtain rfl := Library.ok_inj hrun
     exact ⟨waiting, free, hv, fun _ _ h => h, fun hge hlt => by omega⟩
   | succ k ih =>
-    intro s after port waiting free hk hnow hnn hv hrun
+    intro s after port waiting free hk hnow hv hrun
     rw [router.Router.poll_loop2.eq_def] at hrun
     have hlt : port < ports := by scalar_tac
     rw [ite_eq_left hlt] at hrun
     obtain ⟨s1, hsrv, h1⟩ := Library.bind_ok_inv hrun
     obtain ⟨port1, hport1, _⟩ := Loop.loopIndex_next port ports hlt; rw [hport1, bind_ok] at h1
     obtain ⟨hsr1, hnow1, w1, f1, hv1, hpres1, hpol1⟩ :=
-      serve_policy portRoom routeRoom slotRoom hPorts hSlots rule driver pol hnow hnn hv hsrv
+      serve_policy portRoom routeRoom slotRoom hPorts hSlots rule driver pol hnow hv hsrv
     obtain ⟨hm2, _, hlt2, _⟩ :=
       poll_loop2_refusals_and_prepare portRoom routeRoom slotRoom hPorts rule driver ports _ s1 after port1 rfl h1
     obtain ⟨w2, f2, hv2, hpres2, hpol2⟩ :=
-      ih s1 after port1 w1 f1 (by omega) (hnow1.symm ▸ hnow) (hnow1.symm ▸ hnn) hv1 h1
+      ih s1 after port1 w1 f1 (by omega) (hnow1.symm ▸ hnow) hv1 h1
     refine ⟨w2, f2, hv2, fun htlt l_cur hall =>
       hpres2 (by omega) l_cur (hpres1 (fun heq => by subst heq; omega) l_cur hall),
       fun hge hplt href u0 hu0 hru0 => ?_⟩
@@ -252,7 +252,7 @@ private theorem poll_phases_to_loop2 {Ports Routes Slots R D : Type} {MTU : Usiz
       (v4 : View R) (u4 : interface.Used (Recorded D)) (set4 : PortSet),
       router.Router.poll_loop2 portRoom routeRoom slotRoom rule (recording driver) s4 (Slice.len sp) 0#usize = ok after ∧
       PollStateRel portsIn routesIn slotsIn Link.PlacesLinkRel s4 v4 ∧
-      s4.table.now.micros.val.toNat / 1000 = v4.ms ∧ v4.ms + 5000 < U64.max ∧
+      s4.table.now.micros.val / 1000 = v4.ms ∧ v4.ms + 5000 < U64.max ∧
       v'.ms = v4.ms ∧ p.val < (Slice.len sp).val ∧
       refusalsAt (portsIn after.table.ports) p.val = refusalsAt (portsIn s4.table.ports) p.val ∧
       ((portsIn s4.table.ports)[p.val]?).bind (·.used) = some u4 ∧
@@ -289,13 +289,12 @@ private theorem poll_phases_to_loop2 {Ports Routes Slots R D : Type} {MTU : Usiz
       Link.placesLinkRel_at now (Link.portsLinkRel_of_frame hc hrel.links (fun q' => Link.portViewEq_with_written q' v none) q u_q set_q hu_q
         (by unfold View.At at hat_q ⊢; rw [view_at_ports] at hat_q; exact hat_q))
   have hnow_ge : v.now.micros.val ≤ (v0.at now).now.micros.val := view_at_now_ge_left v0 now
-  have hms_le : msOf v.now ≤ msOf (v0.at now).now := by have := hrel.now_nonneg; unfold msOf; omega
+  have hms_le : msOf v.now ≤ msOf (v0.at now).now := by unfold msOf; omega
   have hrel2 : PollStateRel portsIn routesIn slotsIn Link.PlacesLinkRel s2 { v0.at now with held := held2 } :=
     ⟨hcore2, Link.portsLinkRel_of_frame hc (Link.portsLinkRel_of_onlyMeta (fun _ _ h => h) hlinks_at hmeta2)
        (fun q => Link.portViewEq_with_held_sublist q (v0.at now) (by rw [view_at_held]; exact hsub2)),
      by have : (v0.at now).lookups = v.lookups := by unfold View.at; split <;> rfl
         rw [this]; exact hrel.lookups_nodup,
-     le_trans hrel.now_nonneg hnow_ge,
      pollPortsV4Unicast_of_ports_eq (view_at_ports v0 now).symm hrel.ports_v4_unicast,
      by rw [hlim2, view_at_told]; exact pollPortLimits_of_limitEq hrel.port_limits hlimEq2 hms_le, hready2, hbase2⟩
   have hwr2 : ({ v0.at now with held := held2 } : View R).written = none := by show (v0.at now).written = none; unfold View.at; split <;> rfl
@@ -313,17 +312,15 @@ private theorem poll_phases_to_loop2 {Ports Routes Slots R D : Type} {MTU : Usiz
     (fun q u hu => ⟨hready3 q u hu, hup3 q u hu⟩) hl1)
   obtain ⟨v4, _, _, hst4⟩ := hpr4 (fun _ => [])
   have hrel4 := hst4.rel
-  have hms4_eq : s4.table.now.micros.val.toNat / 1000 = v4.ms := by
-    rw [hrel4.core.now_eq]; unfold View.ms msOf; have := hrel4.now_nonneg; omega
+  have hms4_eq : s4.table.now.micros.val / 1000 = v4.ms := by
+    rw [hrel4.core.now_eq]; unfold View.ms msOf; omega
   have hms4_lt : v4.ms + 5000 < U64.max := by
     rw [← hms4_eq]
-    have hb := s4.table.now.micros.hBounds; simp only [IScalarTy.numBits] at hb
-    have hu64 : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
-    omega
+    scalar_tac
   have hup4_and_ready4 : PortsLinkPred (fun l => PortLinkReady v4.ms l ∧ Link.LinkUpCleanPoll v4.ms l) (portsIn s4.table.ports) := by
     have hv4_ms_eq : v4.ms = v3.ms := by unfold View.ms msOf; rw [(movesPerm_preserves_static hst4.moves).2.2.1]
-    have hnow3 : s3.table.now.micros.val.toNat / 1000 = v3.ms := by
-      rw [hq3.rel.core.now_eq]; unfold View.ms msOf; have := hq3.rel.now_nonneg; omega
+    have hnow3 : s3.table.now.micros.val / 1000 = v3.ms := by
+      rw [hq3.rel.core.now_eq]; unfold View.ms msOf; omega
     have hup4 := poll_loop1_upCleanPoll portRoom routeRoom slotRoom hPorts rule driver (Slice.len sp)
       _ s3 s4 0#usize rfl hnow3 (fun q u hu => ⟨hready3 q u hu, hup3 q u hu⟩) hl1
     rw [hv4_ms_eq]; exact hup4.2
@@ -408,7 +405,7 @@ theorem places_kept_bare_ip_absent {Ports Routes Slots R D : Type} {MTU : Usize}
   obtain ⟨w4, f4, _, hqrel4⟩ := hrel4.core.queue_rel
   obtain ⟨w', _, hv', _, hpol'⟩ :=
     poll_loop2_policy portRoom routeRoom slotRoom hPorts hSlots rule driver (bareIpServePolicy v4.ms) (Slice.len sp) p
-      _ s4 after 0#usize w4 f4 rfl hms4_eq (hrel4.core.now_eq ▸ hrel4.now_nonneg) hqrel4.valid hl2
+      _ s4 after 0#usize w4 f4 rfl hms4_eq hqrel4.valid hl2
   obtain ⟨_, _, hall⟩ := hpol' (Nat.zero_le _) hp_lt href_eq u4 hu4 ⟨hrel4_p.bare_quiet (hu4_ip hmed), hrel4_p.extra⟩
   obtain ⟨wa, _, _, hqrel'⟩ := hrel'.core.queue_rel
   have hweq : wa = w' := queue_chain_unique hqrel'.valid.wait_chain hv'.wait_chain
@@ -460,7 +457,7 @@ theorem places_kept_eth_waiting_post {Ports Routes Slots R D : Type} {MTU : Usiz
   obtain ⟨w4, f4, _, hqrel4⟩ := hrel4.core.queue_rel
   obtain ⟨w', _, hv', _, hpol'⟩ :=
     poll_loop2_policy portRoom routeRoom slotRoom hPorts hSlots rule driver (ethServePolicy v4.ms hms4_lt) (Slice.len sp) p
-      _ s4 after 0#usize w4 f4 rfl hms4_eq (hrel4.core.now_eq ▸ hrel4.now_nonneg) hqrel4.valid hl2
+      _ s4 after 0#usize w4 f4 rfl hms4_eq hqrel4.valid hl2
   obtain ⟨uf, huf, hallf⟩ := hpol' (Nat.zero_le _) hp_lt href_eq u4 hu4 hru4
   rw [hu] at huf; obtain rfl := Option.some.inj huf
   obtain ⟨wa, _, _, hqrel'⟩ := hrel'.core.queue_rel

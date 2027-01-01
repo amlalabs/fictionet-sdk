@@ -68,7 +68,7 @@ private theorem made_steps_le_with {pCoeff oCoeff cConst P R S mtu KportNew : Na
   have hfit : P * Counted.allFitStepCost ≤ n.ports * 16 := Nat.mul_le_mul hP allFitStepCost_le
   have hexp : R * Work.findExpiryRoundCost ≤ n.routes * 16 := Nat.mul_le_mul hR findExpiryRoundCost_le
   have hprep := sortCost_le hR
-  have hfix : 4 + 1 + 1 + fictionet_stack.Counted.time.Instant.from_micros.cost +
+  have hfix : 4 + 1 + 1 + fictionet_core.Counted.Time.from_micros.cost +
       fictionet_layer_ip.Counted.icmp.Limit.new.cost + 2 + 2 ≤ 64 := by cost_norm; omega
   have hp128 : 4096 * n.ports ≤ pCoeff * n.ports := Nat.mul_le_mul_right _ hp
   have hpi := stepsOfWith_ge_ports_inner pCoeff oCoeff cConst S mtu n
@@ -494,7 +494,7 @@ theorem remainingStepBounds_of_poll_send
             | false => simp only [Bool.false_eq_true, ↓reduceIte]; exact Bounded.pure_le _ _
             | true =>
               simp only [↓reduceIte]
-              refine Bounded.bind_sub (fictionet_stack.Counted.time.Instant.from_micros.bounded 0#i64)
+              refine Bounded.bind_sub (fictionet_core.Counted.Time.from_micros.bounded 0#u64)
                 (fun _ _ _ => ?_) (by omega)
               refine Bounded.bind_sub fictionet_layer_ip.Counted.icmp.Limit.new.bounded
                 (fun _ _ _ => ?_) (by omega)

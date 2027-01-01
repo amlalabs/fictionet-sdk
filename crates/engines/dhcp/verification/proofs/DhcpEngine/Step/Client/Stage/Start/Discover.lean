@@ -92,6 +92,7 @@ theorem start_discover_ok (vals : Slice U8) (entropy : E)
   have f_dd : c₁.discover_destination = DhcpEngineSend.knownDest false c.config.known_server := by
     subst hc₁; rfl
   have f_count : c₁.offer_count = 0#usize := by subst hc₁; rfl
+  have f_choose : c₁.choose_at = none := by subst hc₁; rfl
   have f_chosen : c₁.chosen = c.chosen := by subst hc₁; rfl
   have f_lease : c₁.lease = c.lease := by subst hc₁; rfl
   have f_rem : c₁.remembered = none := by subst hc₁; rfl
@@ -274,6 +275,7 @@ theorem start_discover_ok (vals : Slice U8) (entropy : E)
                 rfl)
             | collected => exact fun _ k hk => by rw [f_count] at hk; exact absurd hk (Nat.not_lt_zero _)
             | ctxSome => exact fun _ => by rw [hctx]; rfl
+            | waits => exact ⟨by simp [f_phase], by simp [f_choose]⟩
             | _ => exact absurd hf (by decide))
   · intro i hi hge
     have hile : i ≤ T.length := by

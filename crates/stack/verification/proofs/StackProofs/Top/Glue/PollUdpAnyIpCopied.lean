@@ -62,7 +62,7 @@ theorem stack_configure_any_ip {before out : stackOn! lm im} {accepted : Bool}
 /-- A new interface's copy has IP's setting. -/
 theorem iface_new_any_ip {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : fictionet_core.Time}
     {s : ifaceOn! lm im}
     (made : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     (addressListsOf s.stack.addresses).any_ip = s.stack.ip.host.config.any_ip := by

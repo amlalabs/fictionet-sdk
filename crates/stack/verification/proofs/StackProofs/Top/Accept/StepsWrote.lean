@@ -24,7 +24,7 @@ def WroteFrame (p : PublicProfile) (by_ : IpStepKind p.TransportTurn × IpCallAt
   ∃ now write, WroteBy p now by_ write ∧ write.operation.emitted.val = frame
 
 /-- A step that wrote is a lower step or a step of a transport. -/
-theorem _root_.StackGlue.Poll.WroteBy.lower_or_turn {now : time.Instant} {kind : IpStepKind p.TransportTurn}
+theorem _root_.StackGlue.Poll.WroteBy.lower_or_turn {now : fictionet_core.Time} {kind : IpStepKind p.TransportTurn}
     {by_ : IpCallAt p.ip} {write : DeviceTransmitFrame p.D} (wrote : WroteBy p now (kind, by_) write) :
     (∃ turn went, kind = .lower turn ∧
       LowerProduced turn.iface.stack turn.nextIface.stack now [by_] went [.wrote now write]) ∨

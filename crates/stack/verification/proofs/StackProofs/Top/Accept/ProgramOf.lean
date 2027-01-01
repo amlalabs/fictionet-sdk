@@ -84,14 +84,14 @@ def UdpNamed (set : p.Sockets) (h : sockets.UdpHandle) (e : sockets.UdpEntry) : 
 
 /-- The settings the stack makes of the options a program asked for (`set_options`). -/
 structure SettingsOf (asked : sockets.tcp.TcpOptions) (kept : sockets.tcp.Settings) : Prop where
-  ackDelay : kept.ack_delay_ms.val = min 200 (asked.ack_delay.elim 0 (·.micros.val / 1000))
+  ackDelay : kept.ack_delay_ms.val = min 200 (asked.ack_delay.elim 0 wholeMs)
   timestamps : kept.timestamps = asked.timestamps
   nagle : kept.nagle = asked.nagle_enabled
   hopLimit : kept.hop_limit = asked.hop_limit
   tos : kept.tos = asked.tos
   algorithm : kept.algorithm = asked.congestion_control
   /-- In microseconds, as the program asked for it; the longest is one less, since `U64.max` stands for none. -/
-  userTimeout : kept.user_timeout_us.val = asked.timeout.elim U64.max (fun d => min d.micros.val (U64.max - 1))
+  userTimeout : kept.user_timeout_us.val = asked.timeout.elim U64.max (fun d => min (ClockEnd.micros d) (U64.max - 1))
   keepAlive : kept.keep_alive_ms.val = millisOf asked.keep_alive
 
 /-- The entry `e` of the handle `h` holds what the program knows of its TCP socket. -/

@@ -186,9 +186,9 @@ private theorem address_count_small (c : Usize) (h : c < 8#usize) :
   simp only [hMax, Std.bind_ok, h, ↓reduceIte]
 
 /-- Zero-millisecond timestamp for deterministic initial poll execution. -/
-def loopbackZeroInstant : time.Instant := { micros := 0#i64 }
+def loopbackZeroInstant : fictionet_core.Time := { micros := 0#u64 }
 
-theorem loopback_zero_instant_ms : microsToMsVal loopbackZeroInstant.micros = 0 := by
+theorem loopback_zero_instant_ms : (loopbackZeroInstant.micros.val / 1000) = 0 := by
   decide
 
 /-- At the zero instant the interface hands the TCP table zero microseconds. -/
@@ -201,7 +201,7 @@ theorem clock_micros_zero {im : IpMemory} {ifc : ifaceOn! lm im} (now : ifc.now 
 interface construction, independently of the size of its socket arena. -/
 theorem bare_ip_loopback_configured_interface_quiet
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (stamp : time.Instant) (before after : ifaceOn! lm im)
+    (stamp : fictionet_core.Time) (before after : ifaceOn! lm im)
     (newCall : iface.InterfaceOf.new lm.mem im.mem bareIpLoopbackDevice arenas ipArenas none sources ports ipv4Ids 1500#usize
       ⟨[], none⟩ stamp = ok (some before, ⟨[], none⟩))
     (setIpAddrsCall : iface.InterfaceOf.give_ip_addrs lm.mem im.mem before bareIpLoopbackCidrs = ok (true, after))
@@ -211,17 +211,14 @@ theorem bare_ip_loopback_configured_interface_quiet
     (stackSizes : after.stack.sizes = (1480#usize, 1460#usize))
     (v4Head : after.stack.ip.host.v4.val[0]? = some bareIpLoopbackCidr)
     (v4Len : after.stack.ip.host.v4_len = 1#usize)
-    (hZeroMs : microsToMsVal stamp.micros = 0) :
+    (hZeroMs : (stamp.micros.val / 1000) = 0) :
     BareIpLoopbackStackQuiet after.stack ∧ after.now = stamp ∧ after.changed = false := by
   have hInit := iface_new_initial_facts bareIpLoopbackDevice none sources ports ipv4Ids _ _ stamp before newCall
   have hLastNow0 : before.stack.last_now = 0#u64 := by
-    obtain ⟨_, _, _, _, _, initMs, st0, _, _, _, _, _, hInstMs, hStackNew, hSetLb, _, whole, _⟩ :=
+    obtain ⟨_, _, _, _, _, initMs, st0, _, _, _, _, _, hMicros, hStackNew, hSetLb, _, whole, _⟩ :=
       StackEffect.iface_new_some_iff.mp newCall
     rw [whole]
-    have hMicros : fictionet_core.clock.micros_to_ms stamp.micros = ok initMs := by
-      unfold iface.instant_to_ms time.Instant.total_micros at hInstMs
-      simpa only [Std.bind_ok] using hInstMs
-    obtain ⟨msSpec, hMsEq, hMsVal, _⟩ := micros_to_ms_spec stamp.micros
+    obtain ⟨msSpec, hMsEq, hMsVal⟩ := Machines.as_millis_spec stamp
     have hInitZero : initMs = 0#u64 := by
       have hEq : msSpec = initMs := Result.ok_injective (hMsEq.symm.trans hMicros)
       subst hEq

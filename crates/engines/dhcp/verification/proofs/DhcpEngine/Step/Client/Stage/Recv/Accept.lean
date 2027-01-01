@@ -147,6 +147,7 @@ theorem recv_check {config : ClientConfig} {vals : Slice U8} {entropy : E}
     intro h
     exact (hinv.tried (by rcases hp with h' | h' <;> simp [h'])).trans rfl
   · rw [hg]; exact hinv.collected
+  · exact ⟨by simp [c₁], by rcases hp with h | h <;> simp [c₁, h]⟩
 
 /-- RENEWING or REBINDING takes a usable DHCPACK: the lease is renewed and
 the client is BOUND again. -/
@@ -274,6 +275,7 @@ theorem recv_reacquire {config : ClientConfig} {vals : Slice U8} {entropy : E}
     simp [c₁] at h
   · intro h
     simp [c₁] at h
+  · exact ⟨by simp [c₁], by simp [c₁]⟩
 
 end Accept
 

@@ -228,17 +228,17 @@ private theorem nosend_later_true_tail {lhs c20 c22 ca cb k0 k2 k4 k8 k10 k16 k1
 private theorem nosend_never_b_tail {lhs c19 k0 k2 k4 k8 k10 k16 k18 kdef kw kres kask krf : Nat}
     (hpre : lhs ≤ (1 + k0 + k2 + k4 + k8 + k10 + k16 + k18) + c19) (h19 : c19 = 0) :
     lhs ≤ 2 + k0 + k2 + k4 + k8 + k10 + k16 + k18 + kdef + kw + kres + kask + krf := by omega
-private theorem nosend_never_old_tail {lhs ct cm cs ce k0 k2 k4 k8 k10 k16 k18 kdef kw kres kask krf : Nat}
-    (hpre : lhs ≤ (1 + k0 + k2 + k4 + k8 + k10 + k16 + k18) + (ct + (cm + (cs + ce))))
-    (htm : ct + cm ≤ kask) (hs : cs = 0) (he : ce = 0) :
+private theorem nosend_never_old_tail {lhs cm cs ce k0 k2 k4 k8 k10 k16 k18 kdef kw kres kask krf : Nat}
+    (hpre : lhs ≤ (1 + k0 + k2 + k4 + k8 + k10 + k16 + k18) + (cm + (cs + ce)))
+    (htm : cm ≤ kask) (hs : cs = 0) (he : ce = 0) :
     lhs ≤ 2 + k0 + k2 + k4 + k8 + k10 + k16 + k18 + kdef + kw + kres + kask + krf := by omega
-private theorem nosend_never_false_tail {lhs ct cm cs c20 c21 k0 k2 k4 k8 k10 k16 k18 kdef kw kres kask krf : Nat}
-    (hpre : lhs ≤ (1 + k0 + k2 + k4 + k8 + k10 + k16 + k18) + (ct + (cm + (cs + (c20 + c21)))))
-    (htm : ct + cm ≤ kask) (hs : cs = 0) (h20 : c20 ≤ krf) (h21 : c21 = 0) :
+private theorem nosend_never_false_tail {lhs cm cs c20 c21 k0 k2 k4 k8 k10 k16 k18 kdef kw kres kask krf : Nat}
+    (hpre : lhs ≤ (1 + k0 + k2 + k4 + k8 + k10 + k16 + k18) + (cm + (cs + (c20 + c21))))
+    (htm : cm ≤ kask) (hs : cs = 0) (h20 : c20 ≤ krf) (h21 : c21 = 0) :
     lhs ≤ 2 + k0 + k2 + k4 + k8 + k10 + k16 + k18 + kdef + kw + kres + kask + krf := by omega
-private theorem nosend_never_true_tail {lhs ct cm cs c20 ca cb k0 k2 k4 k8 k10 k16 k18 kdef kw kres kask krf : Nat}
-    (hpre : lhs ≤ (1 + k0 + k2 + k4 + k8 + k10 + k16 + k18) + (ct + (cm + (cs + (c20 + (ca + cb))))))
-    (htm : ct + cm ≤ kask) (hs : cs = 0) (h20 : c20 ≤ krf) (ha : ca = 0) (hb : cb = 0) :
+private theorem nosend_never_true_tail {lhs cm cs c20 ca cb k0 k2 k4 k8 k10 k16 k18 kdef kw kres kask krf : Nat}
+    (hpre : lhs ≤ (1 + k0 + k2 + k4 + k8 + k10 + k16 + k18) + (cm + (cs + (c20 + (ca + cb)))))
+    (htm : cm ≤ kask) (hs : cs = 0) (h20 : c20 ≤ krf) (ha : ca = 0) (hb : cb = 0) :
     lhs ≤ 2 + k0 + k2 + k4 + k8 + k10 + k16 + k18 + kdef + kw + kres + kask + krf := by omega
 
 private theorem send_from_ports_inv {Ports Routes D : Type} {MTU : Usize}
@@ -873,15 +873,12 @@ theorem send_from_slotPot_amortized {Ports Routes Slots R D : Type} {MTU : Usize
               exact nosend_ended_arith (Nat.le_trans (nosend_never_b_tail (hpre _) hcs19) (Nat.le_add_right _ _))
             | false =>
               simp only [ha, Bool.false_eq_true, ↓reduceIte] at hs19
-              obtain ⟨i3, ct, c19a, ht, h19a, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs19
-              have hct := (fictionet_stack.Counted.time.Instant.total_micros.bounded sl.time).run_le ht
-              obtain ⟨i4, cm, c19b, hm, h19b, rfl⟩ := _root_.Counted.run_bind_inv_explicit h19a
-              have hcm := (fictionet_core.Counted.clock.micros_to_ms.bounded i3).run_le hm
+              obtain ⟨i4, cm, c19b, hm, h19b, rfl⟩ := _root_.Counted.run_bind_inv_explicit hs19
+              have hcm := (fictionet_core.Counted.Time.as_millis.bounded sl.time).run_le hm
               obtain ⟨i5, cs, c19c, hs, h19c, rfl⟩ := _root_.Counted.run_bind_inv_explicit h19b
               have hcs := (pollRunLiftInv hs).2
-              have htm_le : ct + cm ≤ Counted.queue.Queue.is_asked.cost := by
-                have h1 : fictionet_stack.Counted.time.Instant.total_micros.cost = 1 := rfl
-                have h2 : fictionet_core.Counted.clock.micros_to_ms.cost = 1 := rfl
+              have htm_le : cm ≤ Counted.queue.Queue.is_asked.cost := by
+                have h2 : fictionet_core.Counted.Time.as_millis.cost = 1 := rfl
                 have h3 : Counted.queue.Queue.is_asked.cost = 2 := rfl
                 omega
               by_cases hlt : ms < i5

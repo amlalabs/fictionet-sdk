@@ -1,3 +1,4 @@
+import Millis
 import Http1Engine.Effect.Http1.TimeoutFirst
 import Http1Engine.Effect.Http1.New
 
@@ -26,8 +27,8 @@ structure Opened (cfg : Config) (time : Time) (s : Engine) : Prop where
   peer : s.connection.peer_ended = false
   read : s.read = .Head
   write : s.write = .Ready
-  now : s.now = time
-  last : s.last_activity = time
+  now : s.now = time.micros
+  last : s.last_activity = time.micros
   below : s.below = .Open
   segment : s.segment = none
   user : s.user.len = 0#usize
@@ -43,7 +44,7 @@ theorem open_client {cfg : Config} (time : Time) (knowledge : K) (clock : C)
   obtain ⟨_, table, _⟩ := TableProofs.new_spec U64 (Exchange H) PENDING
   obtain ⟨_, wire, wireHeld⟩ := QueueProofs.new_spec (Wire B) WIRE
   obtain ⟨_, user, userHeld⟩ := QueueProofs.new_spec (Event B) USER
-  simp only [native, Http1.new, fits, bind_ok, Bool.false_eq_true, ↓reduceIte,
+  simp only [native, Http1.new, fits, Machines.as_micros_eq, bind_ok, Bool.false_eq_true, ↓reduceIte,
     decode, encode, table, wire, user, connection.Rules.new]
   refine ⟨_, rfl, ?_⟩
   constructor <;> first | rfl | exact UScalar.eq_of_val_eq userHeld.1 | exact UScalar.eq_of_val_eq wireHeld.1

@@ -5,8 +5,7 @@ import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangePull
 import StackProofs.Top.Glue.PollCachedGuardsCache
 import StackProofs.Top.Glue.PollEgressPhase
 import Ipv4Write
-import StackProofs.Effect.Time.MaxInstantMs
-import StackProofs.Effect.Time.TotalMicros
+import Millis
 import IpLayer.Effect.Host.CacheHop4
 
 /-! # Borrowed bare-IP loopback egress primitives
@@ -41,7 +40,7 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
 theorem borrow_advance_time_same {im : IpMemory} (self : ifaceOn! lm im) :
     iface.InterfaceOf.advance_time lm.mem im.mem self self.now = ok (self.now, self) := by
   unfold iface.InterfaceOf.advance_time
-  simp only [StackTime.total_micros_eq]
+  simp only [Machines.as_micros_eq]
   simp
 
 /-- A borrowed table without rows. -/
@@ -82,10 +81,10 @@ theorem borrow_tcp_prepare_empty (h : AppBorrowTcpHost) (now : U64)
 
 /-- Idle lower drain on the configured bare-IP loopback stack. Only `link.now`
 may advance via `Link.advance`; every other link and IP field is untouched. -/
-theorem borrow_lower_drain_idle {im : IpMemory} (st : stackOn! lm im) (now : time.Instant)
+theorem borrow_lower_drain_idle {im : IpMemory} (st : stackOn! lm im) (now : fictionet_core.Time)
     (dev : BareIpLoopbackState) (changed : Bool)
     (hOwed : st.link.owed_len = 0#usize) (hLinkDue : st.link_due = core.num.U64.MAX)
-    (hLastLe : st.last_now ≤ facade.MAX_INSTANT_MS)
+    (hLastLe : st.last_now.val ≤ U64.max / 1000)
     (hIcmp : IpEffect.OwesNone st.ip.host)
     (hR4 : st.ip.host.routes4_len = 0#usize) (hR6 : st.ip.host.routes6_len = 0#usize)
     (hReasm : st.ip.reasm.earliest = core.num.U64.MAX)
@@ -96,8 +95,8 @@ theorem borrow_lower_drain_idle {im : IpMemory} (st : stackOn! lm im) (now : tim
       (link' = st.link ∨ ∃ t, link' = { st.link with now := t }) ∧
       LowerDrain bareIpLoopbackDevice now st dev changed { st with link := link' } dev true changed := by
   have hLastLtMax : st.last_now < core.num.U64.MAX := by
-    simp only [StackTime.max_instant_ms_eq] at hLastLe
-    have h1 : st.last_now.val ≤ 9223372036854775 := hLastLe
+    rw [U64.max_eq] at hLastLe
+    have h1 : st.last_now.val ≤ 18446744073709551 := hLastLe
     have h2 : core.num.U64.MAX.val = 18446744073709551615 := by decide
     change st.last_now.val < core.num.U64.MAX.val; omega
   have hNoLink : tx.Stack.needs_link_drain lm.mem im.mem st = ok false := by

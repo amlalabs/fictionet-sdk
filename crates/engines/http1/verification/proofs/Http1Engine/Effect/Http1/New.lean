@@ -1,4 +1,5 @@
 module
+import Millis
 public import Http1Engine.Effect.Http1.Fits
 public import Http1Engine.Effect.Rules.New
 import all FictionetEngineHttp1.Groups.Http1_new
@@ -39,8 +40,8 @@ structure Http1NewFields (opened : fictionet_core.Time) (config : Config) (isSer
   oldest_eq : s0.oldest = 0#usize
   handed_eq : s0.handed = false
   pending_handoff_eq : s0.pending_handoff = none
-  now_eq : s0.now = opened
-  last_activity_eq : s0.last_activity = opened
+  now_eq : s0.now = opened.micros
+  last_activity_eq : s0.last_activity = opened.micros
   wire_eq : s0.wire = q
   front_eq : s0.front = none
   wire_octets_eq : s0.wire_octets = 0#usize
@@ -95,7 +96,7 @@ theorem http1_new_iff (opened : fictionet_core.Time) (config : Config) (isServer
     (out : Option (Http1 B H K C HEAD LINES PENDING USER WIRE)) :
     Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC opened config isServer knowledge clock = ok out ↔
       Http1NewRun aR aM cB hH kK cC opened config isServer knowledge clock out := by
-  unfold Http1.new
+  simp only [Http1.new, Machines.as_micros_eq, bind_ok]
   constructor
   · intro h
     ok_simp h

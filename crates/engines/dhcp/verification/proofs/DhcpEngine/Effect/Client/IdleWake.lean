@@ -1,6 +1,4 @@
-import FictionetEngineDhcp.Groups.moment
-import DhcpEngine.Effect.Client.Moment
-import Wakes
+import DhcpEngine.Effect.Client.Earlier
 import FictionetEngineDhcp.Groups.Client_idle_wake
 
 /-! # `Client::idle_wake`, the one place proofs read it
@@ -31,9 +29,8 @@ def idleWakeOf (c : Client B M O Q V W S) : Option U64 :=
 
 theorem idle_wake_eq (c : Client B M O Q V W S) :
     Client.idle_wake asRef cl inst c = ok (idleWakeOf c) := by
-  have he := Machines.earliest_spec
   unfold Client.idle_wake idleWakeOf
-  cases c.phase <;> simp [he, moment_eq]
+  cases c.phase <;> simp [earlier_eq]
   split <;> simp
 
 end DhcpClientTimers

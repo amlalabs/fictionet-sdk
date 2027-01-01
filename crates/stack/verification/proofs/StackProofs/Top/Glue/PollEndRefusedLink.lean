@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty : Bool}
+variable {p : PublicProfile} {now : fictionet_core.Time} {isIp udpEmpty : Bool}
 
 /-- No timer of Link is due at the clock of the stack, or a frame Link offered at that clock was not taken. -/
 def LinkRestsOrOffered (stack : stackOn! p.link p.ip) : Prop :=

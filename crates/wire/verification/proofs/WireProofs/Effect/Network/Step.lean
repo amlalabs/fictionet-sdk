@@ -1,5 +1,6 @@
 module
 
+import Millis
 public import WireProofs.Lemmas.Model
 import all FictionetWire.Groups.Network_impl_links
 import all FictionetWire.Groups.Network_step
@@ -22,7 +23,7 @@ theorem step_eq (m : Net) (now : Time) (inputs : List Packet)
     (notes : List (fictionet_wire.Dropped Packet)) :
     fictionet_wire.Network.step mem listSource collect m now inputs notes =
       (do
-        let t ← if m.now < now then ok now else ok m.now
+        let t ← if m.now.micros < now.micros then ok now else ok m.now
         let (m2, rest, notes2) ←
           if m.«at» < Slice.len m.links then
             fictionet_wire.Network.take mem listSource collect { m with now := t } inputs notes
@@ -31,6 +32,6 @@ theorem step_eq (m : Net) (now : Time) (inputs : List Packet)
         let w ← fictionet_wire.Network.wake mem m2
         ok ((decide (m.«at» < Slice.len m.links), w), m2, rest, notes2)) := by
   unfold fictionet_wire.Network.step fictionet_wire.Network.impl.links
-  simp only [mem_links_ref, NetBasic.asRef_ok, bind_ok]
+  simp only [mem_links_ref, NetBasic.asRef_ok, Machines.as_micros_eq, bind_ok]
 
 end WireEffectNetwork

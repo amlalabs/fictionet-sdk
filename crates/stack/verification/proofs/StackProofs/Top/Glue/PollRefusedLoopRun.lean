@@ -24,7 +24,7 @@ local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 /-- Rounds up to the first that stops. -/
-inductive EgressRoundsAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : time.Instant)
+inductive EgressRoundsAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) :
     State → Bool → State → Bool → EgressEnd → Bool → Prop
   | stop {s out : State} {before changed noFull : Bool} {ended : EgressEnd}
@@ -38,7 +38,7 @@ inductive EgressRoundsAnswered (isIp udpEmpty tcpIdle : Bool) (driver : device.D
 
 /-- Where the device refused nothing and the rounds end as at a full device, a packet to the host itself had no place, with
 turns left. -/
-theorem EgressRoundsAnswered.held {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
+theorem EgressRoundsAnswered.held {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr} {s out : State}
     {before changed noFull : Bool} {ended : EgressEnd}
     (run : EgressRoundsAnswered isIp udpEmpty tcpIdle driver now tcp udp s before out changed ended noFull)
@@ -58,7 +58,7 @@ theorem EgressRoundsAnswered.held {isIp udpEmpty tcpIdle : Bool} {driver : devic
 
 /-- One phase: what IP owes the host itself, the first drain, then the rounds when the drain may continue, and what its end
 asks for. -/
-inductive EgressPhaseAnswered (driver : device.Device D) (now : time.Instant)
+inductive EgressPhaseAnswered (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty tcpIdle : Bool) : State → Bool → State → Bool → Bool → Bool → Prop
   /-- A step of the first drain answered Full. -/
@@ -78,7 +78,7 @@ inductive EgressPhaseAnswered (driver : device.Device D) (now : time.Instant)
 
 /-- The phases that are taken again: each after a whole pull phase and over all queues, up to the first that
 does not ask for another. -/
-inductive EgressResumeAnswered (driver : device.Device D) (now : time.Instant)
+inductive EgressResumeAnswered (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp : Bool) : State → State → Bool → Prop
   | stop {start finish : State} {face : ifaceOn! lm im} {set : Socks} {quiet changed noFull : Bool}
@@ -95,7 +95,7 @@ inductive EgressResumeAnswered (driver : device.Device D) (now : time.Instant)
 
 /-- The whole egress loop of a poll: its first phase, and the phases it runs again. The
 last index is true exactly when the device refused none of its steps a frame. -/
-inductive EgressLoopAnswered (driver : device.Device D) (now : time.Instant)
+inductive EgressLoopAnswered (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
     (isIp udpEmpty : Bool) : State → State → Bool → Bool → Bool → Prop
   | once {start out : State} {tcpIdle before changed noFull : Bool}

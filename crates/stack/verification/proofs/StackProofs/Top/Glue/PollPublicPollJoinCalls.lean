@@ -61,7 +61,7 @@ variable (laws : PublicPollStepLaws p)
 include laws
 
 /-- The egress loop, what goes on Link's record where it ends, and the sweep, told by the bits of the two. -/
-theorem egress_and_sweep {start mid : p.State} {after : p.Sockets} {now : time.Instant}
+theorem egress_and_sweep {start mid : p.State} {after : p.Sockets} {now : fictionet_core.Time}
     {isIp udpEmpty marked changed swept noFull : Bool} {refused : Prop}
     (medium : isIp = isIpMediumBool start.ifaceState.stack.link.medium)
     (loop : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start mid marked changed)
@@ -85,7 +85,7 @@ theorem egress_and_sweep {start mid : p.State} {after : p.Sockets} {now : time.I
 /-- The native steps of `poll`, with its device calls and its list of the steps of IP. Its answer tells of
 what the transports heard. -/
 theorem PublicCall.poll_made {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
-    {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
+    {timestamp : fictionet_core.Time} {answer : iface.PollResult} {next : p.State}
     (ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)) :
     PublicPollMade (T := pollClock next) (told := answer ≠ .None) p before next model
@@ -117,7 +117,7 @@ theorem PublicCall.poll_made {before : p.State} {model : PublicModel p} (reached
 /-- What `poll_egress` does before its egress loop: the clock, the routes that are due, the sockets
 synced and the reports pulled. None of it takes the device. -/
 theorem public_standalone_egress_entered {before next : p.State} {model : PublicModel p} (reached : PublicReached p before model)
-    {timestamp eff : time.Instant} {timed cfg : p.Iface} {synced : p.Sockets} {isIp changed swept : Bool} {entry mid : p.State}
+    {timestamp eff : fictionet_core.Time} {timed cfg : p.Iface} {synced : p.Sockets} {isIp changed swept : Bool} {entry mid : p.State}
     {answer : iface.PollResult} (run : StandaloneEgressRun p.driver p.tcp p.udp timestamp before eff timed cfg synced isIp entry
       mid changed swept answer next) :
     PublicQuiet (T := ⟨timed.stack.last_now, timed.clockMicros⟩) p before entry model (fun steps => ∃ acquiring first routes pull,
@@ -147,7 +147,7 @@ theorem public_standalone_egress_entered {before next : p.State} {model : Public
 /-- The native steps of `poll_egress`, with its device calls and its list of the steps of IP. Its answer tells
 of what the transports heard. -/
 theorem PublicCall.pollEgress_made {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
-    {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
+    {timestamp : fictionet_core.Time} {answer : iface.PollResult} {next : p.State}
     (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
     PublicPollMade (T := pollClock next) (told := answer ≠ .None) p before next model

@@ -29,7 +29,7 @@ private theorem ether_of (hardware : fictionet_net.address.HardwareAddress) : ma
 /-- **The interface and the socket set of a new network are a start of the stack's theorem**, at any time `now`,
 on any memory with four places for ICMP messages at least, with the user's settings. -/
 theorem made_is_start {p : PublicProfile} {A : Type} {acquire : Bool}
-    {b : fictionet_net.net.builder.Builder A acquire} {device dev : p.D} {now : time.Instant}
+    {b : fictionet_net.net.builder.Builder A acquire} {device dev : p.D} {now : fictionet_core.Time}
     {link : p.link.Arenas} {ip : p.ip.Arenas} {on : InterfaceOn p.link p.ip} {keys : fictionet_net.iface.build.SetKeys}
     {limits : NetLimits} {need : sockets.layout.SocketLayout} (tcpPlaces : need.tcp.val = (eachOf limits.tcp).length)
     (udpPlaces : need.udp.val = (eachOf limits.udp).length)

@@ -23,7 +23,7 @@ local notation "DeviceCalls" => List (PublicDeviceCall p.D)
 
 /-- A step of a transport on the interface `state`, with the sockets `set`: its run, the raw calls it
 made, and the one call with its packet, beside the frame if there is one. -/
-inductive TransportProduced (now : time.Instant) (calls : List (IpCallAt p.ip)) (dev : p.D) :
+inductive TransportProduced (now : fictionet_core.Time) (calls : List (IpCallAt p.ip)) (dev : p.D) :
     IpStepKind p.TransportTurn → iface.Went → Entries → DeviceCalls → p.D → Prop
   | tcp {isIp : Bool} {state state' : p.Iface} {set set' : p.Sockets} {went : iface.Went} {entries : Entries}
       {device : DeviceCalls} {dev' : p.D} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
@@ -51,7 +51,7 @@ inductive TransportProduced (now : time.Instant) (calls : List (IpCallAt p.ip)) 
       TransportProduced now calls dev (.udp ⟨state, set, state', set'⟩) went entries device dev'
 
 /-- What one step left on the device, from the device before it to the one after. -/
-inductive StepProduced (now : time.Instant) : IpStepMade p.ip p.TransportTurn → p.D → Entries → DeviceCalls → p.D → Prop
+inductive StepProduced (now : fictionet_core.Time) : IpStepMade p.ip p.TransportTurn → p.D → Entries → DeviceCalls → p.D → Prop
   /-- A configure, an acquisition, a pull, a setter, the settling of what the host owes itself and the turn of the lookups
   do not touch the device. -/
   | still {kind : IpStepKind p.TransportTurn} {calls : List (IpCallAt p.ip)} (dev : p.D)
@@ -75,7 +75,7 @@ inductive StepProduced (now : time.Instant) : IpStepMade p.ip p.TransportTurn �
       StepProduced now ⟨kind, calls⟩ dev entries device dev'
 
 /-- The walk. -/
-inductive StepsProduced (now : time.Instant) : List (IpStepMade p.ip p.TransportTurn) → p.D → Entries → DeviceCalls → p.D → Prop
+inductive StepsProduced (now : fictionet_core.Time) : List (IpStepMade p.ip p.TransportTurn) → p.D → Entries → DeviceCalls → p.D → Prop
   | done (dev : p.D) : StepsProduced now [] dev [] [] dev
   /-- The device had no frame. -/
   | nothing {steps : List (IpStepMade p.ip p.TransportTurn)} {dev next out : p.D} {entries : Entries} {device : DeviceCalls}
@@ -93,12 +93,12 @@ def stepsWriting {im : IpMemory} {T : Type} (steps : List (IpStepMade im T)) : L
   steps.flatMap fun step => (ipCallsFraming step.calls).map (step.kind, ·)
 
 /-- The frames that went out, with their time. -/
-def deviceWrites {D : Type} (device : List (PublicDeviceCall D)) : List (time.Instant × DeviceTransmitFrame D) :=
+def deviceWrites {D : Type} (device : List (PublicDeviceCall D)) : List (fictionet_core.Time × DeviceTransmitFrame D) :=
   device.filterMap fun | .wrote now write => some (now, write) | _ => none
 
 /-- What a writing call wrote, and under which step: Link's own frame after `lowerProgress` and IP's own
 message under a lower step, a transport's unit under its own step. -/
-def WroteBy (now : time.Instant) (by_ : IpStepKind p.TransportTurn × IpCallAt p.ip) (write : DeviceTransmitFrame p.D) : Prop :=
+def WroteBy (now : fictionet_core.Time) (by_ : IpStepKind p.TransportTurn × IpCallAt p.ip) (write : DeviceTransmitFrame p.D) : Prop :=
   by_.2.op.frames = true ∧
     ∃ entries dev dev', StepProduced p now ⟨by_.1, [by_.2]⟩ dev entries [.wrote now write] dev'
 

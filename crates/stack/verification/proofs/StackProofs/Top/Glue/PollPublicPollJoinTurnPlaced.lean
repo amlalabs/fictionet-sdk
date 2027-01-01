@@ -58,7 +58,7 @@ private theorem pair_wrote {s s' : TransportPair p.TM p.UM p.B p.G p.C p.O p.U p
     exact ⟨nofun, fun _ => ⟨emit, rfl⟩⟩
 
 /-- A step that did not send wrote nothing. -/
-private theorem unsent_trace {D : Type} {driver : device.Device D} {now : time.Instant} {isIp : Bool} {dev dev' : D}
+private theorem unsent_trace {D : Type} {driver : device.Device D} {now : fictionet_core.Time} {isIp : Bool} {dev dev' : D}
     {went : iface.Went} {entries : List (PublicDeviceEntry D)} {calls : List (PublicDeviceCall D)}
     (order : PublicStepOrder driver now isIp dev went entries calls dev') (unsent : went ≠ .Sent) :
     TxGrantTrace driver now dev [] dev' ∧ calls.filterMap PublicDeviceCall.written = [] := by
@@ -68,7 +68,7 @@ private theorem unsent_trace {D : Type} {driver : device.Device D} {now : time.I
   | inside | sent => exact absurd rfl unsent
 
 /-- The one write in the recorded list has the octets of the write the joined layers made. -/
-private theorem recorded_write {D : Type} {driver : device.Device D} {now : time.Instant} {isIp : Bool} {dev dev' : D}
+private theorem recorded_write {D : Type} {driver : device.Device D} {now : fictionet_core.Time} {isIp : Bool} {dev dev' : D}
     {entries : List (PublicDeviceEntry D)} {calls : List (PublicDeviceCall D)}
     {op : FrameOp (D × List (PublicDeviceEntry D))}
     (order : PublicStepOrder driver now isIp dev .Sent entries calls dev')
@@ -127,7 +127,7 @@ private theorem recorded_write {D : Type} {driver : device.Device D} {now : time
 entries of this run on a recording device, and the unit IP was given. -/
 theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : PublicUdpLawfulSince p) {before after : p.State}
     {m : PublicModel p} {turn : layer.Turn} {isIp : Bool}
-    {now : time.Instant} {went : iface.Went} (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
+    {now : fictionet_core.Time} {went : iface.Went} (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
     (step : PublicTurnStep turn isIp p.driver now before after went) (at_ : PublicPollAt p before m)
     (synced : PublicSynced p before m) (ready : PublicTurnReady p before m) :
     ∃ entries calls unit, PublicStepOrder p.driver now isIp before.dev went entries calls after.dev ∧
@@ -439,7 +439,7 @@ theorem PublicPollAt.transport_turn_placed (spec : PublicIpSpec p) (udpLaws : Pu
       exact ⟨id, by rw [ended, only_], sent_⟩
 
 theorem public_transport_step (spec : PublicIpSpec p) (udpLaws : PublicUdpLawfulSince p) {before after : p.State}
-    {turn : layer.Turn} {isIp : Bool} {now : time.Instant} {went : iface.Went}
+    {turn : layer.Turn} {isIp : Bool} {now : fictionet_core.Time} {went : iface.Went}
     (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
     (step : PublicTurnStep turn isIp p.driver now before after went) :
     PublicTransportStep p turn isIp now went before after := fun m at_ synced ready => by

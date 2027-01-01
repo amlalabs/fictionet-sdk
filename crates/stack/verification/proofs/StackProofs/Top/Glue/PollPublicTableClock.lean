@@ -11,7 +11,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {before : p.State} {m : PublicModel p} {timestamp : time.Instant}
+variable {p : PublicProfile} {before : p.State} {m : PublicModel p} {timestamp : fictionet_core.Time}
 
 /-- Where `poll` enters its egress loop. -/
 theorem PublicReached.poll_entry_clock (reached : PublicReached p before m)
@@ -23,7 +23,7 @@ theorem PublicReached.poll_entry_clock (reached : PublicReached p before m)
   polled.clock rfl
 
 /-- Where `poll_egress` enters its egress loop. -/
-theorem PublicReached.standalone_entry_clock (reached : PublicReached p before m) {eff : time.Instant}
+theorem PublicReached.standalone_entry_clock (reached : PublicReached p before m) {eff : fictionet_core.Time}
     {timed cfg : p.Iface} {synced : p.Sockets} {isIp changed swept : Bool} {entry mid next : p.State}
     {answer : iface.PollResult}
     (run : StandaloneEgressRun p.driver p.tcp p.udp timestamp before eff timed cfg synced isIp entry mid changed swept
@@ -33,9 +33,9 @@ theorem PublicReached.standalone_entry_clock (reached : PublicReached p before m
   exact polled.clock rfl
 
 /-- The egress loop keeps the table's clock at the stack's. -/
-theorem egress_loop_table_clock {start mid : p.State} {now : time.Instant} {isIp udpEmpty marked changed : Bool}
+theorem egress_loop_table_clock {start mid : p.State} {now : fictionet_core.Time} {isIp udpEmpty marked changed : Bool}
     (loop : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty start mid marked changed)
-    (bound : start.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS)
+    (bound : start.ifaceState.stack.last_now.val ≤ U64.max / 1000)
     (clocked : start.sockets.tcp.now = start.ifaceState.stack.last_now) :
     mid.sockets.tcp.now = mid.ifaceState.stack.last_now := by
   have polled := egress_loop_tcp_polled p.storage.tcpLayer.rows p.storage.tcpEntries loop

@@ -17,7 +17,7 @@ variable {p : PublicProfile} {mid out : p.State} {m : PublicModel p} {owed : Lis
 
 /-- **The egress loop on bare IP** writes the ICMPv4 messages IP owed when it started, in order: all of them, or
 those before the first one whose length the device refused. -/
-theorem owed_messages_written {now : time.Instant} {udpEmpty before changed : Bool} {c e4 e6 r4 r6 st}
+theorem owed_messages_written {now : fictionet_core.Time} {udpEmpty before changed : Bool} {c e4 e6 r4 r6 st}
     (run : EgressLoopRun p.driver now p.tcp p.udp true udpEmpty mid out before changed)
     (reached : PublicPollAt p mid m) (synced : PublicSynced p mid m) (bare : mid.ifaceState.stack.link.medium = .Ip)
     (ip : IpNativeUnifiedAt m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart c e4 e6 r4 r6 mid.ifaceState.stack.ip

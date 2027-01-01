@@ -526,7 +526,7 @@ private theorem send_from_loop_serveRel (at_ : Usize) (b allowFresh : Bool) (now
           exact ⟨hstep _ (Nat.le_refl _), rfl, hdef_step _ (fun hdef _ => by dsimp only; rw [hhdr_def]; exact hdef)⟩
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at h7
-          obtain ⟨_, _, h7⟩ := Library.bind_ok_inv h7; obtain ⟨i4, _, h7⟩ := Library.bind_ok_inv h7
+          obtain ⟨i4, _, h7⟩ := Library.bind_ok_inv h7
           by_cases hlt : ms < core.num.U64.saturating_add i4 1000#u64
           · rw [ite_eq_left hlt] at h7; obtain ⟨b1, _, h8⟩ := Library.bind_ok_inv h7
             cases b1 with
@@ -715,7 +715,7 @@ theorem send_own_serveRel_and_prepare {s after : router.Router Ports Routes Slot
     PortsServeRel port.val (portsIn s.table.ports) (portsIn after.table.ports) ∧ after.table.now = s.table.now ∧
     (refusalsAt (portsIn after.table.ports) port.val = refusalsAt (portsIn s.table.ports) port.val →
       ∀ used', ((portsIn after.table.ports)[port.val]?).bind (·.used) = some used' →
-        (∃ l0 ms, ms.val = after.table.now.micros.val.toNat / 1000 ∧ linkPrepare l0 ms = ok (none, used'.link)) ∧
+        (∃ l0 ms, ms.val = after.table.now.micros.val / 1000 ∧ linkPrepare l0 ms = ok (none, used'.link)) ∧
         (∀ u0, ((portsIn s.table.ports)[port.val]?).bind (·.used) = some u0 → u0.link.deferred = .Never → used'.link.deferred = .Never)) := by
   unfold router.Router.send_own at hrun
   obtain ⟨ms, hms, h1⟩ := Library.bind_ok_inv hrun
@@ -761,7 +761,7 @@ theorem serve_serveRel_and_prepare {s after : router.Router Ports Routes Slots R
     PortsServeRel port.val (portsIn s.table.ports) (portsIn after.table.ports) ∧ after.table.now = s.table.now ∧
     (refusalsAt (portsIn after.table.ports) port.val = refusalsAt (portsIn s.table.ports) port.val →
       ∀ used', ((portsIn after.table.ports)[port.val]?).bind (·.used) = some used' →
-        ∃ l0 ms, ms.val = after.table.now.micros.val.toNat / 1000 ∧
+        ∃ l0 ms, ms.val = after.table.now.micros.val / 1000 ∧
           linkPrepare l0 ms = ok (none, used'.link) ∧ used'.link.deferred = .Never) := by
   unfold router.Router.serve at hrun
   obtain ⟨all_back, o, at_back, ho, hpm, hsr, hat⟩ := portsServeRel_of_portMut hPorts routeRoom s.table port

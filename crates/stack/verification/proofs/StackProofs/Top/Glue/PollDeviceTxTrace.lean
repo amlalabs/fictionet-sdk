@@ -26,7 +26,7 @@ structure GrantFrameOp (D : Type) where
 (`len ≤ buf.len`), including every denied call (`none` or short buffer) and its
 exact untouched writeback, plus every sent frame's exact used extent and native
 writeback passed to `driver.send`. -/
-inductive TxGrantTrace (driver : device.Device D) (now : time.Instant) :
+inductive TxGrantTrace (driver : device.Device D) (now : fictionet_core.Time) :
     D → List (GrantFrameOp D) → D → Prop
   | nil (dev : D) : TxGrantTrace driver now dev [] dev
   | denied {dev done : D} {len : Usize} {raw : Option (Slice U8)}
@@ -45,7 +45,7 @@ inductive TxGrantTrace (driver : device.Device D) (now : time.Instant) :
       (rest : TxGrantTrace driver now sent frames done) :
       TxGrantTrace driver now dev (⟨dev, len, buf, emitted, written, sent⟩ :: frames) done
 
-theorem TxGrantTrace.append {driver : device.Device D} {now : time.Instant}
+theorem TxGrantTrace.append {driver : device.Device D} {now : fictionet_core.Time}
     {dev mid out : D} {frames rest : List (GrantFrameOp D)}
     (first : TxGrantTrace driver now dev frames mid)
     (next : TxGrantTrace driver now mid rest out) :

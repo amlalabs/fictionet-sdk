@@ -91,16 +91,14 @@ theorem never_expires {now : Nat} (soon : now < U64.max) : now < (IpGiven.expiry
   rwa [value]
 
 /-- A row is live until its route expires. -/
-theorem live_iff {clock : Int} (soon : clock.toNat / 1000 < U64.max) (expires : Option I64) :
+theorem live_iff {clock : Int} (soon : clock.toNat / 1000 < U64.max) (expires : Option fictionet_core.Time) :
     clock.toNat / 1000 < (IpGiven.expiry expires).val ↔
-      ∀ t, expires = some t → clock.toNat / 1000 ≤ t.val.toNat / 1000 := by
+      ∀ t, expires = some t → clock.toNat / 1000 ≤ t.micros.val / 1000 := by
   cases expires with
   | none => simpa using never_expires soon
   | some t =>
-    have small : t.val.toNat / 1000 < 2 ^ 64 := by scalar_tac
-    have stored : (IpGiven.microsMs t).val = t.val.toNat / 1000 := Nat.mod_eq_of_lt small
-    simp only [IpGiven.expiry, core.num.U64.saturating_add_val_eq, stored, Option.some.injEq, forall_eq']
-    scalar_tac
+    have stored : (IpGiven.expiry (some t)).val = t.micros.val / 1000 + 1 := Nat.mod_eq_of_lt (by scalar_tac)
+    simp only [stored, Option.some.injEq, forall_eq', Nat.lt_succ_iff]
 
 /-- A row matches when its route leads there now. -/
 theorem matches_iff {r : given.GivenRoute} {row : routes.Route4} (is : IpGiven.row4 r = some row) {clock : Int}

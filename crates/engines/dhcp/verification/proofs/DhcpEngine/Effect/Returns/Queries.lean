@@ -35,6 +35,6 @@ theorem queued_returns : ∃ n, Client.queued read cl inst c = ok n :=
   ⟨_, rfl⟩
 
 theorem wake_returns : ∃ t, Client.wake read cl inst c = ok t :=
-  ⟨_, DhcpClientTimers.wake_eq read cl inst c⟩
+  (DhcpClientTimers.wake_spec read cl inst c).imp fun _ wake => wake.1
 
 end DhcpReturns

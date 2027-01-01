@@ -312,6 +312,7 @@ theorem renew_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
                 rw [hg'] at h'
                 change (stateOf asRef inst R g).retryWaiting = true at h'
                 simp [stateOf, R, cM, Dhcp.ClientState.retryWaiting, phaseOf] at h')
+            | waits => exact ⟨fun _ t next => by cases next; exact rr.next_at_later.le, by simp [R, cM]⟩
             | _ => exact absurd hf (by decide))
   refine ⟨stageConcl_one asRef inst EInst c.config vals entropy g T st e rfl hinv' hok, ?_, ?_⟩
   · exact ⟨rfl, by show ei2.val ≤ c.entropy_index.val + 4; omega,

@@ -30,8 +30,8 @@ local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 /-- The clock facts of an interface and the soundness of its TCP host, which a
 poll needs to keep the TCP table ready. -/
 structure TcpPollReady (tcp : sockets.TcpMemory TM TE B G C O) (s : State) : Prop where
-  bound : s.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS
-  clock : fictionet_core.clock.micros_to_ms s.ifaceState.now.micros = ok s.ifaceState.stack.last_now
+  bound : s.ifaceState.stack.last_now.val ≤ U64.max / 1000
+  clock : fictionet_core.Time.as_millis s.ifaceState.now = ok s.ifaceState.stack.last_now
   sound : TcpHostSound tcp.fictionet_layer_tcpmemoryMemoryInst s.sockets.tcp.host
 
 /-- `permit_ipv4_bootstrap` leaves the TCP half of the socket set. -/

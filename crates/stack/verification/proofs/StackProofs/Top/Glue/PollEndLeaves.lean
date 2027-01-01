@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {now : time.Instant} {isIp : Bool} {Rest Leaves : stackOn! p.link p.ip → Prop}
+variable {p : PublicProfile} {now : fictionet_core.Time} {isIp : Bool} {Rest Leaves : stackOn! p.link p.ip → Prop}
   (laws : PublicPollStepLaws p) (kept : RestKept p isIp now Rest) (rests : ∀ {stack}, Rest stack → Leaves stack)
   (refused : ∀ {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.ip},
     PublicLowerState p isIp ⟨s, dev, set⟩ →

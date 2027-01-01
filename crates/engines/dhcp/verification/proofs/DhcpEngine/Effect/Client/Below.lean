@@ -13,14 +13,14 @@ variable {B M O Q V W S E : Type}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
-inductive BelowRun (c : Client B M O Q V W S) (t : U64) (entropy : E) (m : Received B) :
+inductive BelowRun (c : Client B M O Q V W S) (t : fictionet_core.Time) (entropy : E) (m : Received B) :
     core.result.Result Unit (Received B) → Client B M O Q V W S → Prop where
-  | returned (reason : clReturn asRef cl inst c.config.opened c t) :
+  | returned (reason : clReturn asRef cl inst c.config.opened_ms.val c t) :
       BelowRun c t entropy m (.Err m) c
-  | present {out last} (time : t.val = c.config.opened.val + c.now.val)
+  | present {out last} (time : t.micros.val / 1000 = c.config.opened_ms.val + c.now.val)
       (accept : Client.accept asRef cl inst EInst c entropy m = ok (out, last)) :
       BelowRun c t entropy m out last
-  | later {ms : U64} {mid out last} (time : t.val = c.config.opened.val + c.now.val + ms.val)
+  | later {ms : U64} {mid out last} (time : t.micros.val / 1000 = c.config.opened_ms.val + c.now.val + ms.val)
       (positive : ms.val ≠ 0)
       (advance : Client.advance asRef cl inst EInst c entropy ms = ok (true, mid))
       (accept : Client.accept asRef cl inst EInst mid entropy m = ok (out, last)) :
@@ -28,7 +28,7 @@ inductive BelowRun (c : Client B M O Q V W S) (t : U64) (entropy : E) (m : Recei
 
 /-- Before the receipt, either the clock already reads the requested time
 or an advance succeeded. A refusal before receipt leaves the client alone. -/
-theorem below_effect (c c' : Client B M O Q V W S) (t : U64) (entropy : E) (m : Received B)
+theorem below_effect (c c' : Client B M O Q V W S) (t : fictionet_core.Time) (entropy : E) (m : Received B)
     (out : core.result.Result Unit (Received B))
     (run : Client.take_below asRef cl inst EInst c t entropy m = ok (out, c')) :
     BelowRun asRef cl inst EInst c t entropy m out c' := by

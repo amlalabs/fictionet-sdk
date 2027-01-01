@@ -16,7 +16,7 @@ variable {p : PublicProfile}
 
 /-- The plain loop picks the delivery by the medium it read once. While an address is
 acquired the native code reads the medium at each frame. -/
-private theorem receive_loop_ran (laws : PublicPollStepLaws p) {now : time.Instant} {isIp acquiring marked : Bool}
+private theorem receive_loop_ran (laws : PublicPollStepLaws p) {now : fictionet_core.Time} {isIp acquiring marked : Bool}
     {s : p.Iface} {dev : p.D} {set : p.Sockets} {result : Bool × p.Iface × p.D × p.Sockets}
     (run : ReceiveLoopRun isIp acquiring p.driver p.tcp p.udp now s dev set marked result) {m : PublicModel p}
     (medium : acquiring = false → isIp = isIpMediumBool m.base.medium) (at_ : PublicPollAt p ⟨s, dev, set⟩ m)
@@ -53,7 +53,7 @@ private theorem receive_loop_ran (laws : PublicPollStepLaws p) {now : time.Insta
     · rintro _ _ rfl then_
       exact .frame taken made delivered released then_
 
-theorem public_receive_frames_ran (laws : PublicPollStepLaws p) {before after : p.State} {now : time.Instant}
+theorem public_receive_frames_ran (laws : PublicPollStepLaws p) {before after : p.State} {now : fictionet_core.Time}
     {isIp acquiring received : Bool}
     (medium : acquiring = false → isIp = isIpMediumBool before.ifaceState.stack.link.medium)
     (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState now

@@ -520,7 +520,7 @@ theorem send_from_loop_core
             (fun _ h => by cases h) (fun _ h => by cases h) (fun _ h _ => by cases h)
         | false =>
           simp only [hb_case, Bool.false_eq_true, ↓reduceIte] at hrun
-          obtain ⟨_, _, hrun⟩ := Library.bind_ok_inv hrun; obtain ⟨i4, _, hrun⟩ := Library.bind_ok_inv hrun
+          obtain ⟨i4, _, hrun⟩ := Library.bind_ok_inv hrun
           by_cases hlt : ms < core.num.U64.saturating_add i4 1000#u64
           · rw [ite_eq_left hlt] at hrun; obtain ⟨b1, _, hrun⟩ := Library.bind_ok_inv hrun
             cases b1 with

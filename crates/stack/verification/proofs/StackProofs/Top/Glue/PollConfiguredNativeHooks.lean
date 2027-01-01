@@ -68,7 +68,7 @@ to the same byte value. -/
 theorem iface_new_device_mtu_eq_ip_mtu {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev₀ dev₀' : D} {now₀ : time.Instant} {s₀ : ifaceOn! lm im}
+    {dev₀ dev₀' : D} {now₀ : fictionet_core.Time} {s₀ : ifaceOn! lm im}
     (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev₀ now₀ = ok (some s₀, dev₀')) :
     s₀.stack.link.device_mtu.val = s₀.stack.ip.host.config.mtu.val := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev₀ dev₀' now₀ s₀ hNew
@@ -89,7 +89,7 @@ theorem iface_new_device_mtu_eq_ip_mtu {im : IpMemory} {ipArenas : im.Arenas} {p
 theorem configured_bareIpFits_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev₀ dev₀' : D} {now₀ : time.Instant} {s₀ : ifaceOn! lm im}
+    {dev₀ dev₀' : D} {now₀ : fictionet_core.Time} {s₀ : ifaceOn! lm im}
     {Rel₁ : lm.State → List _root_.Link.Calls.Ev → List PollLinkEv → Prop}
     {ipHosts : FictionetSpec.Ip.Host.Whole.Hosts} {ipCfg : fictionet_layer_ip.Config}
     {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
@@ -216,7 +216,7 @@ private theorem receive_frames_keeps_medium {im : IpMemory}
     {IS_IP ACQUIRING : Bool}
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {now : time.Instant} {d d' : D}
+    {s s' : ifaceOn! lm im} {now : fictionet_core.Time} {d d' : D}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {received : Bool}
     (run : iface.ingress.InterfaceOf.receive_frames IS_IP ACQUIRING lm.mem im.mem driver tcp udp s now d ss =
       ok (received, s', d', ss'))
@@ -253,7 +253,7 @@ theorem pollBeforeEgress_medium_and_isIp {im : IpMemory}
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {start : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
-    {timestamp : time.Instant}
+    {timestamp : fictionet_core.Time}
     {input : PollEgressInput lm im D TM UM TE UE B G C O U P Rows Addr}
     (run : pollBeforeEgress driver tcp udp start timestamp = ok input) :
     input.state.ifaceState.stack.link.medium = start.ifaceState.stack.link.medium ∧

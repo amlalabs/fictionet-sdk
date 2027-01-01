@@ -116,7 +116,7 @@ theorem prepare_lower_none_ip {P : StackDriven.IpState im → Prop} {s next : st
 /-- A native lower step returning Nothing hands a fresh IPv6 cache to the
 next transport turn. -/
 theorem lower_step_nothing_last6_fresh {D : Type}
-    {driver : device.Device D} {s next : stackOn! lm im} {now : time.Instant} {dev dev' : D}
+    {driver : device.Device D} {s next : stackOn! lm im} {now : fictionet_core.Time} {dev dev' : D}
     (hClock : s.ip.host.now.val ≤ callTime s.last_now)
     (run : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (.Nothing, next, dev')) :
     next.last_now = s.last_now ∧ IpLast6FreshAtPollClock next := by

@@ -35,7 +35,7 @@ theorem give_up_fail_step (vals : Slice U8) (entropy : E)
       Grow c c₁ := by
   obtain ⟨q, hq, hr⟩ := fail_ok asRef cl inst EInst entropy c c₁ h (itemsOf inst c.outputs) hI.queue
     (room_lt _ _ hroom)
-  obtain ⟨x, t, ei, ⟨a, -, -, ⟨hei, hc₁⟩⟩⟩ := restart_ok asRef cl inst EInst entropy _ c₁ 0#u64 hr
+  obtain ⟨x, t, ei, ⟨a, -, later, ⟨hei, hc₁⟩⟩⟩ := restart_ok asRef cl inst EInst entropy _ c₁ 0#u64 hr
     (show c.now.val ≤ 2 ^ 62 from hF.1) (show c.entropy_index.val < 2 ^ 63 by have := hF.2.1; omega)
     (by decide)
   have hl : c.lease = none := by
@@ -177,6 +177,9 @@ theorem give_up_fail_step (vals : Slice U8) (entropy : E)
               exact (fun hw => by
                 have : r.s'.retryWaiting = true := hw
                 rw [hrw] at this; cases this)
+            | waits =>
+              subst hc₁
+              exact ⟨fun _ t next => by cases next; dsimp only at later ⊢; omega, by simp⟩
             | _ => exact absurd hf (by decide))
   · intro i hi hge
     have hile : i ≤ T.length := by

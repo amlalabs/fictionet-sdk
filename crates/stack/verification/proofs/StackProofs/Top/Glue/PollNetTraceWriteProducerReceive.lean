@@ -105,7 +105,7 @@ theorem frameCalls_quiet {s : stackOn! lm im} {u : U} {frame : Slice U8} {calls 
 
 end Quiet
 
-variable {p : PublicProfile} {now : time.Instant}
+variable {p : PublicProfile} {now : fictionet_core.Time}
 
 local notation "Steps" => List (IpStepMade p.ip p.TransportTurn)
 local notation "Entries" => List (PublicDeviceEntry p.D)
@@ -196,7 +196,7 @@ theorem receive_frames_walked {isIp acquiring received : Bool} {s s' : p.Iface} 
     fun a _ again => (receive_frames_loop_iff isIp acquiring (recordingDevice p.driver) p.tcp p.udp now s (dev, a) set
       false _).2 again
 
-private theorem regular_walked {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {first : p.Sockets} {input : _}
+private theorem regular_walked {cfg : p.Iface} {eff : fictionet_core.Time} {dev : p.D} {first : p.Sockets} {input : _}
     {steps : Steps} (made : ReceiveSteps p cfg eff dev first false input steps) : input.now = eff ∧
     ProducedRun p eff steps dev input.state.dev fun a b =>
       receiveAndPull (recordingDevice p.driver) p.tcp p.udp input.isIp ⟨cfg, (dev, a), first⟩ eff =
@@ -210,7 +210,7 @@ private theorem regular_walked {cfg : p.Iface} {eff : time.Instant} {dev : p.D} 
     unfold receiveAndPull
     simp only [firstPull, again, pulled, Std.bind_ok, uncurry_apply_pair]
 
-private theorem acquiring_walked {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {set first : p.Sockets}
+private theorem acquiring_walked {cfg : p.Iface} {eff : fictionet_core.Time} {dev : p.D} {set first : p.Sockets}
     {active : Bool} {input : _} {steps : Steps}
     (prepare : iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.ip.mem p.tcp p.udp cfg set =
       ok (active, first)) (made : ReceiveSteps p cfg eff dev first true input steps) : input.now = eff ∧
@@ -232,7 +232,7 @@ private theorem acquiring_walked {cfg : p.Iface} {eff : time.Instant} {dev : p.D
     simp only [prepare, firstPull, again_, enter, again, leave, lastPull, medium, Std.bind_ok, uncurry_apply_pair]
 
 /-- All of a poll before egress. -/
-theorem poll_before_egress_walked {start : p.State} {timestamp : time.Instant} {input : _} {eff : time.Instant}
+theorem poll_before_egress_walked {start : p.State} {timestamp : fictionet_core.Time} {input : _} {eff : fictionet_core.Time}
     {timed cfg : p.Iface} {acquiring : Bool} {first : p.Sockets} {routes receive : Steps}
     (returned : pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input)
     (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed))

@@ -92,17 +92,17 @@ inductive SocketSetStep (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.U
   | sync_sockets {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} {s : ifaceOn! lm im} {after : Socks}
       (ran : iface.InterfaceOf.sync_sockets lm.mem im.mem tcp udp s before = ok after) : SocketSetStep tcp udp before after
   | poll {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} {D : Type} {driver : device.Device D} {s : ifaceOn! lm im} {dev : D}
-      {timestamp : time.Instant} {answer : iface.PollResult}
+      {timestamp : fictionet_core.Time} {answer : iface.PollResult}
       {out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
       (ran : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp s timestamp dev before = ok (answer, out.toTuple)) :
       SocketSetStep tcp udp before out.sockets
   | poll_ingress_single {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} {D : Type} {driver : device.Device D} {s : ifaceOn! lm im} {dev : D}
-      {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
+      {timestamp : fictionet_core.Time} {answer : iface.PollIngressSingleResult}
       {out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
       (ran : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp s timestamp dev before =
         ok (answer, out.toTuple)) : SocketSetStep tcp udp before out.sockets
   | poll_egress {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory} {D : Type} {driver : device.Device D} {s : ifaceOn! lm im} {dev : D}
-      {timestamp : time.Instant} {answer : iface.PollResult}
+      {timestamp : fictionet_core.Time} {answer : iface.PollResult}
       {out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
       (ran : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp s timestamp dev before =
         ok (answer, out.toTuple)) : SocketSetStep tcp udp before out.sockets

@@ -34,7 +34,7 @@ inductive EntrySockets (cfg : p.Iface) (before : p.Sockets) : Bool → p.Sockets
 /-- `poll` from there to the egress loop, on the branch it took, with the very state and answers
 the loop starts from. While a socket acquires its address, IP is told so for the frames,
 between two pulls. -/
-inductive ReceiveSteps (cfg : p.Iface) (eff : time.Instant) (dev : p.D) (first : p.Sockets) :
+inductive ReceiveSteps (cfg : p.Iface) (eff : fictionet_core.Time) (dev : p.D) (first : p.Sockets) :
     Bool → PollEgressInput p.link p.ip p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr → Steps → Prop
   | regular {isIp beforeQuiet received quiet : Bool} {ready final : p.Iface} {pulled0 last : p.Sockets}
       {rx : p.State} {before frames pull : Steps}
@@ -66,7 +66,7 @@ inductive ReceiveSteps (cfg : p.Iface) (eff : time.Instant) (dev : p.D) (first :
           acquiringStep p false rx.ifaceState.stack closed :: after)
 
 /-- `poll`. -/
-def PollSteps (start : p.State) (timestamp : time.Instant) (steps : Steps) : Prop :=
+def PollSteps (start : p.State) (timestamp : fictionet_core.Time) (steps : Steps) : Prop :=
   ∃ eff timed cfg acquiring first input routes receive egress,
     iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed) ∧
     (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg ∧
@@ -77,7 +77,7 @@ def PollSteps (start : p.State) (timestamp : time.Instant) (steps : Steps) : Pro
     steps = routes ++ receive ++ egress
 
 /-- `poll_egress`. -/
-def PollEgressSteps (start : p.State) (timestamp : time.Instant) (steps : Steps) : Prop :=
+def PollEgressSteps (start : p.State) (timestamp : fictionet_core.Time) (steps : Steps) : Prop :=
   ∃ eff timed cfg synced isIp entry mid changed swept answer out acquiring first routes pull egress,
     StandaloneEgressRun p.driver p.tcp p.udp timestamp start eff timed cfg synced isIp entry mid changed swept answer
       out ∧
@@ -86,7 +86,7 @@ def PollEgressSteps (start : p.State) (timestamp : time.Instant) (steps : Steps)
     steps = routes ++ pull ++ egress
 
 /-- The one frame of `poll_ingress_single`, and the pull after it. -/
-inductive SingleFrameSteps (acquiring active : Bool) (eff : time.Instant) (ready : p.State) : Steps → Prop
+inductive SingleFrameSteps (acquiring active : Bool) (eff : fictionet_core.Time) (ready : p.State) : Steps → Prop
   | empty {dev : p.D} (receive : p.driver.receive ready.dev eff = ok (none, dev)) :
       SingleFrameSteps acquiring active eff ready []
   | frame {frame : Slice U8} {lent : p.D} {entered delivered cleared : stackOn! p.link p.ip} {arrived : p.Sockets}
@@ -108,7 +108,7 @@ inductive SingleFrameSteps (acquiring active : Bool) (eff : time.Instant) (ready
           (if acquiring then [acquiringStep p false delivered cleared] else []) ++ pull)
 
 /-- `poll_ingress_single`. -/
-def PollIngressSingleSteps (start : p.State) (timestamp : time.Instant) (steps : Steps) : Prop :=
+def PollIngressSingleSteps (start : p.State) (timestamp : fictionet_core.Time) (steps : Steps) : Prop :=
   ∃ eff timed cfg acquiring active ready frame answer out first routes pull single,
     IngressSingleRun p.driver p.tcp p.udp timestamp start eff timed cfg acquiring active ready frame answer out ∧
     EntrySockets p cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros) acquiring first ∧

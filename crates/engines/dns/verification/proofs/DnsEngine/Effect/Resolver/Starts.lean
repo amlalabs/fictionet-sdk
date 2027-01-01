@@ -1,6 +1,7 @@
 import DnsEngine.Effect.Lib.Returns
 import DnsEngine.Effect.Resolver.Own
 import DnsEngine.Top.Resolver.Servers
+import Millis
 
 /-! # `begin` returns -/
 
@@ -61,7 +62,8 @@ theorem begin_returns (lawful : MemoryLawful mem) (tables : TablesOf mem r t) (s
   unfold resolver.Resolver.begin
   step with first_returns (s := t.servers) (count := r.settings.servers) places
     as ⟨first, first_⟩
-  simp only [lift, bind_ok]
+  simp only [Machines.as_micros_eq, lift, bind_ok]
+  step as ⟨own⟩
   step as ⟨most⟩
   step with begin_loop_returns lawful tables.addresses tables.servers first asked.servers 0#usize
     (by simp only [Slice.length] at *; omega) as ⟨table⟩

@@ -39,7 +39,7 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P' Rows Addr
 /-- What every call for the link keeps, or the segment stayed inside. -/
 theorem tcp_step_ip_property (keep : IpAskKeeper P) (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P' Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
@@ -152,7 +152,7 @@ theorem tcp_step_ip_property (keep : IpAskKeeper P) (isIp : Bool) (driver : devi
 
 theorem tcp_step_keeps_ip_property (keep : IpSendKeeper P) (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P' Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
@@ -165,7 +165,7 @@ theorem tcp_step_keeps_ip_property (keep : IpSendKeeper P) (isIp : Bool) (driver
 /-- What every call for the link keeps, or the datagram stayed inside. -/
 theorem udp_step_ip_property (keep : IpAskKeeper P) (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P' Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :
@@ -276,7 +276,7 @@ theorem udp_step_ip_property (keep : IpAskKeeper P) (isIp : Bool) (driver : devi
 
 theorem udp_step_keeps_ip_property (keep : IpSendKeeper P) (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P' Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : Socks} {went : iface.Went}
     (step : iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (went, s', dev', set')) :

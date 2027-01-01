@@ -41,7 +41,7 @@ variable {Ports RouteStore Slots R D : Type} {MTU : Usize}
   {driver : fictionet_stack.device.Device D}
 
 theorem send_from_loop_index (at_ : Usize) (b allow_fresh : Bool)
-    (now : fictionet_stack.time.Instant) (ms : U64) (port : Usize)
+    (now : fictionet_core.Time) (ms : U64) (port : Usize)
     (next_hop : fictionet_core.addresses.Address) :
     ∀ (t : table.Table Ports RouteStore) (q : queue.Queue Slots) (sent : Usize),
       Counted.OkThen
@@ -147,14 +147,13 @@ theorem send_from_loop_index (at_ : Usize) (b allow_fresh : Bool)
           simp only [Bool.false_eq_true, ↓reduceIte] at h9
           obtain ⟨_, _, h10⟩ := Library.bind_ok_inv h9
           obtain ⟨_, _, h11⟩ := Library.bind_ok_inv h10
-          obtain ⟨_, _, h12⟩ := Library.bind_ok_inv h11
-          split at h12
-          · obtain ⟨b1, _, h13⟩ := Library.bind_ok_inv h12
-            split at h13
-            · obtain ⟨_, _, h14⟩ := Library.bind_ok_inv h13
-              obtain rfl := Library.ok_inj h14; exact hbi _
-            · obtain rfl := Library.ok_inj h13; exact hbi _
-          · obtain rfl := Library.ok_inj h12; exact hbi _
+          split at h11
+          · obtain ⟨b1, _, h12⟩ := Library.bind_ok_inv h11
+            split at h12
+            · obtain ⟨_, _, h13⟩ := Library.bind_ok_inv h12
+              obtain rfl := Library.ok_inj h13; exact hbi _
+            · obtain rfl := Library.ok_inj h12; exact hbi _
+          · obtain rfl := Library.ok_inj h11; exact hbi _
 
 theorem send_from_index {s s' : router.Router Ports RouteStore Slots R} {at_ : Usize}
     {held : memory.Held} {allow_fresh : Bool} {sent : router.Sent}
@@ -704,7 +703,7 @@ theorem poll_loop2_index (ports : Usize) :
       exact ((Counted.okThen_iff _ _).mp (ih s1 p1) s' h2).trans (serve_index hsv)
     · obtain rfl := Library.ok_inj hrun; rfl
 
-theorem poll_index {s s' : router.Router Ports RouteStore Slots R} {now : fictionet_stack.time.Instant}
+theorem poll_index {s s' : router.Router Ports RouteStore Slots R} {now : fictionet_core.Time}
     (h : router.Router.poll portRoom routeRoom slotRoom rule driver s now = ok s') :
     s'.table.index = s.table.index := by
   unfold router.Router.poll at h

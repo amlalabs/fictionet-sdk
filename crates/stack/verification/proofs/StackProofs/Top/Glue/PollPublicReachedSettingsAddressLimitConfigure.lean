@@ -135,7 +135,7 @@ theorem stack_set_any_ip_six_fit {before after : stackOn! lm im} {any_ip : Bool}
 
 /-- IP of a new interface has places for four addresses and eight routes of each family. -/
 theorem iface_new_table_limits {D : Type} {driver : device.Device D} {address sources ports ipv4Ids}
-    {dev dev' : D} {now : time.Instant} {made : ifaceOn! lm im}
+    {dev dev' : D} {now : fictionet_core.Time} {made : ifaceOn! lm im}
     (ran : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some made, dev')) :
     tableLimits made.stack.ip.host = ((4#usize, 4#usize), (8#usize, 8#usize)) := by
   obtain ⟨_, _, _, _, _, _, stack, _, _, _, _, _, _, stacked, loopback, _, rfl, _⟩ :=

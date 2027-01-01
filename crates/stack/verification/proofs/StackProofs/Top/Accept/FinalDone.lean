@@ -62,7 +62,7 @@ theorem allDoneTcp (c : CallRan codeOffsets s n call m next seen entries calls i
     have h := c.holds
     rw [tcpRules_code, h.tcp, h.mtu, h.tcpKey, h.cookieKey]
   refine tcp_allDone_of_wake codeOffsets c.there nextRules c.records.tcpLog (c.tcpOnPoll sending) fun wake read => ?_
-  rw [Nat.max_eq_left c.tcpUntil, c.ran.shown.clock_after, ← last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead]
+  rw [Nat.max_eq_left c.tcpUntil, c.ran.shown.clock_after, ← last_now_eq_msOf c.there.lower.timeRead]
   exact tcp_wake_after_sending_poll c.stood.with_.tcpDue c.stood.with_.reached c.there c.ran sending took
     (c.ran.turns_left c.ordered.valid c.stood.with_.reached sending took room) read
 
@@ -103,7 +103,7 @@ theorem allDoneIp (c : CallRan codeOffsets s n call m next seen entries calls it
   rw [← same] at read
   have later := egress_loop_ip_later (public_poll_step_laws p) loop (clear took) here read
   rw [same] at later
-  rw [last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead, ← c.ran.shown.clock_after] at later
+  rw [last_now_eq_msOf c.there.lower.timeRead, ← c.ran.shown.clock_after] at later
   have dutiesUntil : (ipDuties s).latest r.ipLog ≤ msOf step.now :=
     (withAsked_latest (ipRules s) ipAsked r.ipLog).trans_le c.ipUntil
   exact ⟨StackAcceptJoin.allDone_of_wake ipClock wakes (by rwa [Nat.max_eq_left c.ipUntil]),
@@ -118,7 +118,7 @@ theorem allDoneLink (c : CallRan codeOffsets s n call m next seen entries calls 
   have rests := egress_loop_link_rests (public_poll_step_laws p) loop (clear took) here
   rw [same] at rests
   have none_ := no_anycast_of_reached c.there (c.stood.link.step c.stood.with_.reached c.low c.ordered.valid.follows).noAnycast
-  have time := last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead
+  have time := last_now_eq_msOf c.there.lower.timeRead
   rw [← c.ran.shown.clock_after] at time
   have deadline := @link_deadline_of_model _ _ _ _ _ c.there c.starts _ c.holds.link _ c.records.linkLog
   exact ⟨link_allDone linkForm_duties c.there none_ rests c.holds.link c.records.linkLog time c.linkOnClock.1

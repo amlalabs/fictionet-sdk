@@ -77,7 +77,7 @@ theorem checked_loop (s : Engine) (prior : Bool) :
 
 theorem checked_step {cfg opened turns t did} (run : Run driver cfg opened turns s)
     (call : Http1.step aR aM cB hH kK cC s t = ok (did,next)) :
-    Turn driver Checked {s with now := max s.now t} did next := by
+    Turn driver Checked {s with now := max s.now t.micros} did next := by
   rw [clock_step] at call
   obtain ⟨b, eq, result⟩ := checked_loop aR aM cB hH kK cC _ false _ call
     (.step run (time_max ..)) (reads_body (s := s) aR aM cB hH kK cC run)
@@ -87,7 +87,7 @@ theorem checked_step {cfg opened turns t did} (run : Run driver cfg opened turns
 theorem http1_step_activity : StepActivity driver := by
   intro cfg opened turns s run now did final answer
   have checked := checked_step aR aM cB hH kK cC run answer
-  generalize {s with now := max s.now now} = start at checked ⊢
+  generalize {s with now := max s.now now.micros} = start at checked ⊢
   clear answer
   induction checked with
   | done stop check => exact .done stop check.clock

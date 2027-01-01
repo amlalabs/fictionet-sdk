@@ -366,8 +366,7 @@ private theorem send_from_loop_extends («at» : Usize) (b allowFresh : Bool) (n
           exact hc.port_mut_some t port used back hpm _ (RecExtends.refl used.device)
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at h9
-          obtain ⟨_, _, h9a⟩ := Library.bind_ok_inv h9
-          obtain ⟨_, _, h9b⟩ := Library.bind_ok_inv h9a
+          obtain ⟨_, _, h9b⟩ := Library.bind_ok_inv h9
           obtain ⟨i5, _, h9c⟩ := Library.bind_ok_inv h9b
           by_cases hlt : ms < i5
           · rw [ite_eq_left hlt] at h9c

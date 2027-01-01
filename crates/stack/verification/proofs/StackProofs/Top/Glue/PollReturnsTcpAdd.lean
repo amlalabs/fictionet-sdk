@@ -1,17 +1,15 @@
 import StackProofs.Lemmas.TcpPlacesOf
 import StackProofs.Top.Glue.PollReturnsTcpClose
 import StackProofs.Top.Glue.PollPublicNetListenerHandlesCore
-import StackProofs.Top.Glue.PollPublicSocketObservationsTcpOptionsReach
+import StackProofs.Top.Glue.PollPublicSocketObservationsTcpOptions
 import StackProofs.Top.Glue.PollTcpTableReadyAdd
 import TcpLayer.Top.Calls.MemoryMut
 
-/-! # `add_tcp` returns while the table counts its named sockets, and `options` while the stored
-times fit
+/-! # `add_tcp` returns while the table counts its named sockets, and `options` always
 
 `add_tcp` adds one to the count of named sockets. The count is that of the entries with a tag, and the entry it takes was
-free and has none, so the sum fits. `TcpEntriesCounted` says it, and
-`TcpTableSettingsFit` that every stored number of milliseconds fits a `Duration`. `PublicReached`
-carries neither. `PollReturnsTcpTable` shows that every public call keeps both. -/
+free and has none, so the sum fits. `TcpEntriesCounted` says it. `PublicReached`
+does not carry it. `PollReturnsTcpTable` shows that every public call keeps it. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 
@@ -132,9 +130,9 @@ theorem PublicReached.addTcp_returns (reached : PublicReached p before m)
   obtain ⟨⟨answer, table⟩, run⟩ := reached.tcpLive.add_returns sized counted buffers
   exact ⟨answer, { before.sockets with tcp := table }, StackEffect.add_tcp_iff.mpr ⟨run, rfl⟩⟩
 
-theorem PublicAsk.tcpOptions_returns (fit : TcpTableSettingsFit p.tcp before.sockets.tcp) (handle : sockets.TcpHandle)
+theorem PublicAsk.tcpOptions_returns (handle : sockets.TcpHandle)
     (minted : handle.tag ≠ 0#u64) : (PublicAsk.tcpOptions handle minted : PublicAsk p).Returns before := by
-  obtain ⟨answer, run, _⟩ := fit.options_returns p.storage.tcpEntries handle
+  obtain ⟨answer, run, _⟩ := tcpSockets_options_returns p.storage.tcpEntries before.sockets.tcp handle
   exact ⟨answer, run⟩
 
 #print axioms PublicReached.addTcp_returns

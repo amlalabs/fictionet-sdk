@@ -30,7 +30,7 @@ variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O} {udp
 
 local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
-private theorem prelude_keeps_context {before timed cfg : ifaceOn! lm im} {timestamp eff : time.Instant}
+private theorem prelude_keeps_context {before timed cfg : ifaceOn! lm im} {timestamp eff : fictionet_core.Time}
     (advance : iface.InterfaceOf.advance_time lm.mem im.mem before timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg) :
     cfg.cx = before.cx := by
@@ -40,7 +40,7 @@ private theorem prelude_keeps_context {before timed cfg : ifaceOn! lm im} {times
   · cases Library.ok_inj routes; exact kept
 
 /-- `poll_egress` keeps the context. -/
-theorem public_poll_egress_keeps_context {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem public_poll_egress_keeps_context {start out : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (run : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) : out.ifaceState.cx = start.ifaceState.cx := by
   obtain ⟨_, _, _, _, _, entry, mid, _, _, native⟩ := (standalone_egress_run_iff driver tcp udp).mp run
@@ -52,7 +52,7 @@ theorem public_poll_egress_keeps_context {start out : State} {timestamp : time.I
   exact (egress_loop_run_keeps_context native.loop).trans entered
 
 /-- `poll_ingress_single` keeps the context. -/
-theorem public_poll_ingress_single_keeps_context {start out : State} {timestamp : time.Instant}
+theorem public_poll_ingress_single_keeps_context {start out : State} {timestamp : fictionet_core.Time}
     {answer : iface.PollIngressSingleResult}
     (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) : out.ifaceState.cx = start.ifaceState.cx := by
@@ -96,8 +96,8 @@ theorem PublicCall.context_kept {p : PublicProfile} {before after : p.State} (ca
   | poll _ _ _ ran => exact public_poll_keeps_context ran
   | pollIngressSingle _ _ _ ran => exact public_poll_ingress_single_keeps_context ran
   | pollEgress _ _ _ ran => exact public_poll_egress_keeps_context ran
-  | pollAt _ _ _ ran => exact congrArg (·.cx) (StackEffect.poll_at_keeps_iface ran)
-  | pollDelay _ _ _ ran => exact congrArg (·.cx) (StackEffect.poll_delay_keeps_iface ran)
+  | pollAt => rfl
+  | pollDelay => rfl
   | connect _ _ _ _ _ _ _ ran =>
     exact congrArg (·.cx) (StackEffect.tcpSockets_connect_frame (StackEffect.tcp_view_connect p.tcp ▸ ran))
   | applyRoutes _ _ waits ran => exact routes_due_keeps_context (StackEffect.apply_routes_ran waits ran).1

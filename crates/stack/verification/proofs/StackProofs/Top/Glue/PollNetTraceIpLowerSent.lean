@@ -100,7 +100,7 @@ private theorem lowerEmitCalls_ip {s : stackOn! lm im} {plan : tx.IpOnlyPlan} {o
     cases Library.ok_inj made; rfl
 
 /-- **The calls listed for a lower step send exactly `lowerStepSent`.** -/
-theorem lowerStepCalls_sent {driver : device.Device D} {now : time.Instant} {s : stackOn! lm im} {dev : D}
+theorem lowerStepCalls_sent {driver : device.Device D} {now : fictionet_core.Time} {s : stackOn! lm im} {dev : D}
     {calls : List (IpCallAt im)} (made : lowerStepCalls driver now s dev = ok calls) :
     lowerStepSent driver now s dev = ok (ipCallsSent calls) := by
   unfold lowerStepCalls at made

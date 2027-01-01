@@ -76,7 +76,7 @@ private theorem PublicPollAt.deliver_frame_facts {before : p.State} {m : PublicM
       change StackConfigGenMarked stack.config_gen
       rw [(deliver_frame_keeps_config_gen (socketUpper p.tcp p.udp) run).1]; exact at_.lower.marked
     link := (deliver_frame_keeps_link · run)
-    maxTime := by change stack.last_now ≤ _; rw [clock]; exact at_.lower.maxTime
+    maxTime := by change stack.last_now.val ≤ _; rw [clock]; exact at_.lower.maxTime
     timeRead := by change _ = ok stack.last_now; rw [clock]; exact at_.lower.timeRead
     installed := at_.lower.installed.of_same (deliver_frame_keeps_installed_routes (socketUpper p.tcp p.udp) run)
     limit

@@ -20,7 +20,7 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 open private receiveAndPull acquisitionBeforeEgress from StackProofs.Top.Glue.PollPublicRun
@@ -118,7 +118,7 @@ private theorem acquisition_recorded {start : State} {input : Input}
   simp only [prepare, pull, prepareAgain, acquire, again, clear, pullAgain, medium, Std.bind_ok, uncurry_apply_pair]
 
 /-- All of a poll before egress: the true receives, each with its release. -/
-theorem poll_before_egress_recorded {start : State} {timestamp : time.Instant} {input : Input}
+theorem poll_before_egress_recorded {start : State} {timestamp : fictionet_core.Time} {input : Input}
     (returned : pollBeforeEgress driver tcp udp start timestamp = ok input) :
     PublicRecordedRun driver input.now start.dev input.state.dev fun a b =>
       pollBeforeEgress (recordingDevice driver) tcp udp (start.recorded a) timestamp = ok (input.recorded b) := by
@@ -161,7 +161,7 @@ private theorem PublicRecordedRun.list {dev next : D}
   exact ⟨entries, by simpa only [List.nil_append] using all []⟩
 
 /-- The native `poll`. The receives are all before the attempts to send. -/
-theorem poll_recorded {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll_recorded {start out : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (returned : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     ∃ eff, PublicRecordedRun driver eff start.dev out.dev fun a b =>
@@ -176,7 +176,7 @@ theorem poll_recorded {start out : State} {timestamp : time.Instant} {answer : i
       congrArg (·, c) sameDev⟩
 
 /-- The native `poll_egress` takes no frame. -/
-theorem poll_egress_recorded {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll_egress_recorded {start out : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (returned : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) :
     ∃ eff, PublicRecordedRun driver eff start.dev out.dev fun a b =>
@@ -194,7 +194,7 @@ theorem poll_egress_recorded {start out : State} {timestamp : time.Instant} {ans
     by rw [run.final]⟩
 
 /-- The native `poll_ingress_single` asks for one frame, and sends none. -/
-theorem poll_ingress_single_recorded {start out : State} {timestamp : time.Instant}
+theorem poll_ingress_single_recorded {start out : State} {timestamp : fictionet_core.Time}
     {answer : iface.PollIngressSingleResult}
     (returned : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) :

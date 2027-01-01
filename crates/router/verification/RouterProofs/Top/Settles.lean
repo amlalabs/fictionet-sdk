@@ -3,7 +3,7 @@ import RouterProofs.Effect.Router.PollAt
 import RouterProofs.Effect.Interface.Access
 import RouterProofs.Effect.Interface.PlacesUsedSettle
 import LinkLayer.Effect.Wake
-import CoreProofs.Clock
+import Millis
 import CoreProofs.Lemmas.Counted
 
 /-! # Settling of `Router::poll` and `Router::poll_at`
@@ -16,8 +16,8 @@ ports (draining `owed_up` to zero and running all due timers) before
 `serve` (which resets `wake` past `ms` and drains or defers `owed` without
 creating any new `owed_up` notice).
 
-Consequently no counterexample to `Answers.settles` exists (even for negative
-or backwards timestamps, at the `LAST_MS` boundary, or under arbitrary device
+Consequently no counterexample to `Answers.settles` exists (even for
+backwards timestamps, at the last moment of the clock, or under arbitrary device
 blocking): one quiet poll already settles `poll_at`, and since
 `roundsOf slots = slots + 1 ≥ 1`, any run of `roundsOf slots` quiet polls ends
 with a quiet poll that leaves every active port settled.
@@ -26,7 +26,7 @@ This module proves unconditionally:
 - `places_link_wake_gt_of_settled`: a settled `RouterLink` link answers `wake > ms`.
 - `used_next_poll_gt_of_settled`: a settled active port answers `next_poll > ms`.
 - `poll_at_gt_of_ports_settled` / `poll_at_counted_gt_of_ports_settled`: when
-  every active port answers `next_poll > micros_to_ms now`, `poll_at` answers
+  every active port answers `next_poll > now.micros / 1000`, `poll_at` answers
   either `none` or `some time` with `now.micros < time.micros`.
 - `runs_split_last` / `quiet_poll_of_doesSo`: extracting the last quiet poll
   step and its zero-arrival condition from a nonempty quiet run.
@@ -60,69 +60,18 @@ theorem used_next_poll_gt_of_settled {D : Type _} {ms : Nat} {used : interface.U
   have hwake := hs.wake_gt
   split <;> omega
 
-/-- Exact value of `router::LAST_MS` (`i64::MAX / 1000`). -/
-private theorem last_ms_spec :
-    ∃ lastMs : U64, router.LAST_MS = ok lastMs ∧ lastMs.val = 9223372036854775 := by
-  unfold router.LAST_MS
-  obtain ⟨q, hq, hqv⟩ := Library.ok_of_spec
-    (I64.div_spec (x := core.num.I64.MAX) (y := 1000#i64) (by decide)
-      (by intro h; exact absurd h.2 (by decide)))
-  have hmax : core.num.I64.MAX.val = I64.max := by
-    simp [core.num.I64.MAX, I64.rMax, I64.max, I64.numBits]
-  have hI64max : I64.max = 9223372036854775807 := by
-    simp [I64.max, I64.numBits]
-  have h1000 : (1000#i64 : I64).val = 1000 := rfl
-  have hqval : q.val = 9223372036854775 := by
-    rw [hqv, hmax, hI64max, h1000]
-    decide
-  have hcast : (IScalar.hcast .U64 q).val = q.val.toNat := by
-    rw [IScalar.hcast_val_eq, Int.emod_eq_of_lt (by omega) (by scalar_tac)]
-  refine ⟨IScalar.hcast .U64 q, by rw [hq, Std.bind_ok], ?_⟩
-  rw [hcast, hqval]
-  decide
-
-/-- For any millisecond count `earliest ≤ LAST_MS`, `Instant::from_millis (earliest as i64)`
-returns an instant whose microsecond count is `earliest * 1000`. -/
-private theorem instant_from_millis_of_le_last_ms (earliest : U64)
-    (hle : earliest.val ≤ 9223372036854775) :
-    ∃ inst, fictionet_stack.time.Instant.from_millis (UScalar.hcast .I64 earliest) = ok inst ∧
-      inst.micros.val = (earliest.val : Int) * 1000 := by
-  have hI64max : I64.max = 9223372036854775807 := by
-    simp [I64.max, I64.numBits]
-  have hI64min : I64.min = -9223372036854775808 := by
-    simp [I64.min, I64.numBits]
-  have hcast : (UScalar.hcast .I64 earliest).val = (earliest.val : Int) := by
-    simpa [lift] using UScalar.hcast_inBounds_spec .I64 earliest (by scalar_tac)
-  have h1000 : (1000#i64 : I64).val = 1000 := rfl
-  unfold fictionet_stack.time.Instant.from_millis fictionet_stack.time.mul_i64
-  have hchecked := I64.checked_mul_bv_spec (UScalar.hcast .I64 earliest) 1000#i64
-  simp only [lift, Std.bind_ok]
-  cases hmul : I64.checked_mul (UScalar.hcast .I64 earliest) 1000#i64 with
-  | some p =>
-    rw [show core.num.checked_mul_IScalar (UScalar.hcast .I64 earliest) 1000#i64 = some p from hmul] at hchecked
-    have hp : p.val = (UScalar.hcast .I64 earliest).val * (1000#i64 : I64).val := by simp_all
-    exact ⟨{ micros := p }, by simp only [Std.bind_ok], by rw [hp, hcast, h1000]⟩
-  | none =>
-    rw [show core.num.checked_mul_IScalar (UScalar.hcast .I64 earliest) 1000#i64 = none from hmul] at hchecked
-    exfalso
-    have hout : ¬ (I64.min ≤ (UScalar.hcast .I64 earliest).val * (1000#i64 : I64).val ∧
-        (UScalar.hcast .I64 earliest).val * (1000#i64 : I64).val ≤ I64.max) := by simp_all
-    apply hout
-    rw [hcast, h1000]
-    omega
-
-/-- If every active port answers `next_poll` strictly past `micros_to_ms now`, then
+/-- If every active port answers `next_poll` strictly past `now.micros / 1000`, then
 `Router::poll_at` returns either `none` or `some time` with `now.micros < time.micros`. -/
 theorem poll_at_gt_of_ports_settled {Ports Routes Slots R D : Type} {MTU : Usize}
     (portRoom : room.Room Ports (interface.Port D))
     (routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route))
     (slotRoom : room.Room Slots (memory.Slot MTU))
     (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
-    (self : router.Router Ports Routes Slots R) (now : fictionet_stack.time.Instant)
-    {at_ : Option fictionet_stack.time.Instant}
+    (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)
+    {at_ : Option fictionet_core.Time}
     (hports : ∃ s, portRoom.all self.table.ports = ok s ∧
       ∀ p ∈ s.val, ∀ used, p.used = some used →
-        ∃ w, interface.Used.next_poll used = ok w ∧ now.micros.val.toNat / 1000 < w.val)
+        ∃ w, interface.Used.next_poll used = ok w ∧ now.micros.val / 1000 < w.val)
     (hpollAt : router.Router.poll_at portRoom routeRoom slotRoom rule dev self now = ok at_) :
     ∀ time ∈ at_, now.micros.val < time.micros.val := by
   obtain ⟨s, hs, hnp⟩ := hports
@@ -130,41 +79,29 @@ theorem poll_at_gt_of_ports_settled {Ports Routes Slots R D : Type} {MTU : Usize
     s core.num.U64.MAX 0#usize (fun _ p used _ _ hget hu =>
       let ⟨w, hw, _⟩ := hnp p (List.mem_of_getElem? hget) used hu
       ⟨w, hw⟩)
-  obtain ⟨lastMs, hlastEq, hlastVal⟩ := last_ms_spec
   unfold router.Router.poll_at at hpollAt
-  rw [hs, Std.bind_ok, hloop, Std.bind_ok, hlastEq, Std.bind_ok] at hpollAt
-  by_cases hgt : earliest > lastMs
-  · rw [ite_eq_left hgt] at hpollAt
+  obtain ⟨ms, hms, hmsVal⟩ := Machines.as_millis_spec now
+  obtain ⟨inst, hinst, hinstVal⟩ := Machines.from_millis_spec earliest
+  have last : core.num.U64.MAX.val = U64.max := by simp [U64.rMax, U64.max, U64.numBits]
+  have hearliestGt : now.micros.val / 1000 < earliest.val := by
+    rcases hsrc with rfl | ⟨_, p, used, _, _, hget, hu, hcall⟩
+    · scalar_tac
+    · obtain ⟨w, hw, hwgt⟩ := hnp p (List.mem_of_getElem? hget) used hu
+      obtain rfl := Library.ok_inj (hw.symm.trans hcall)
+      exact hwgt
+  have hnotLe : ¬ earliest ≤ ms := by scalar_tac
+  simp only [hs, hloop, hms, hnotLe, ↓reduceIte, fictionet_core.Time.LAST,
+    fictionet_core.Time.Insts.CoreCmpPartialEqTime.eq, Std.bind_ok, hinst] at hpollAt
+  split at hpollAt
+  · cases Library.ok_inj hpollAt
+    nofun
+  · next early =>
     cases Library.ok_inj hpollAt
-    intro time hmem
-    cases hmem
-  · rw [ite_eq_right hgt] at hpollAt
-    have hleLast : earliest.val ≤ 9223372036854775 := by
-      have : ¬ lastMs.val < earliest.val := hgt
-      omega
-    have hearliestGt : now.micros.val.toNat / 1000 < earliest.val := by
-      rcases hsrc with rfl | ⟨_, p, used, _, _, hget, hu, hcall⟩
-      · have hmax : core.num.U64.MAX.val = U64.max := by
-          simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-        have hU64 : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
-        omega
-      · obtain ⟨w, hw, hwgt⟩ := hnp p (List.mem_of_getElem? hget) used hu
-        obtain rfl := Library.ok_inj (hw.symm.trans hcall)
-        exact hwgt
-    obtain ⟨ms, hms, hmsVal⟩ := CoreClock.micros_to_ms_spec now.micros
-    simp only [fictionet_stack.time.Instant.total_micros, hms, Std.bind_ok] at hpollAt
-    have hnotLe : ¬ (earliest ≤ ms) := by
-      intro hle
-      have : earliest.val ≤ ms.val := hle
-      omega
-    rw [ite_eq_right hnotLe] at hpollAt
-    obtain ⟨inst, hinst, hinstVal⟩ := instant_from_millis_of_le_last_ms earliest hleLast
-    simp only [lift, Std.bind_ok, hinst] at hpollAt
-    cases Library.ok_inj hpollAt
-    intro time hmem
-    cases Option.mem_some_iff.mp hmem
+    rintro _ ⟨⟩
+    have notLast : now.micros.val ≠ U64.max :=
+      fun is => early (by simp [UScalar.eq_of_val_eq (is.trans last.symm)])
     rw [hinstVal]
-    omega
+    scalar_tac
 
 /-- Counted version of `poll_at_gt_of_ports_settled`, matching `RouterAccept.native.PollAt`. -/
 theorem poll_at_counted_gt_of_ports_settled {Ports Routes Slots R D : Type} {MTU : Usize}
@@ -176,7 +113,7 @@ theorem poll_at_counted_gt_of_ports_settled {Ports Routes Slots R D : Type} {MTU
     {at_ : Option RouterAccept.Instant} {took : Nat}
     (hports : ∃ s, portRoom.all self.table.ports = ok s ∧
       ∀ p ∈ s.val, ∀ used, p.used = some used →
-        ∃ w, interface.Used.next_poll used = ok w ∧ now.micros.val.toNat / 1000 < w.val)
+        ∃ w, interface.Used.next_poll used = ok w ∧ now.micros.val / 1000 < w.val)
     (hpollAt : RouterAccept.Alone
       (Counted.router.Router.poll_at portRoom routeRoom slotRoom rule · self now) at_ took) :
     ∀ time ∈ at_, now.micros.val < time.micros.val := by
@@ -247,7 +184,7 @@ theorem quiet_poll_of_doesSo {Ports Routes Slots R D : Type} {MTU : Usize}
       simpa [hc] using hp
 
 /-- Contract capturing the effect of one quiet `Router::poll` on a reachable state:
-the router clock is at least `micros_to_ms now` and every active port is settled at
+the router clock is at least `now.micros / 1000` and every active port is settled at
 `last.table.now_ms()`. -/
 structure QuietPollSettled {Ports Routes Slots R D : Type} {MTU : Usize}
     (driver : fictionet_stack.device.Device D)
@@ -263,9 +200,9 @@ structure QuietPollSettled {Ports Routes Slots R D : Type} {MTU : Usize}
       ok last →
     (∀ p, (RouterAccept.recordAt (portsIn last.table.ports) p).1 =
       (RouterAccept.recordAt (portsIn prev.table.ports) p).1) →
-    now.micros.val.toNat / 1000 ≤ last.table.now.micros.val.toNat / 1000 ∧
+    now.micros.val / 1000 ≤ last.table.now.micros.val / 1000 ∧
       ∀ p ∈ portsIn last.table.ports, ∀ used, p.used = some used →
-        PortSettled (last.table.now.micros.val.toNat / 1000) used
+        PortSettled (last.table.now.micros.val / 1000) used
 
 private theorem runs_preserve_inv {D R : Type} {r : RouterAccept.Router D R}
     {Inv : r.State → Prop}

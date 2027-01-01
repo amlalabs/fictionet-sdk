@@ -140,7 +140,7 @@ theorem listen_fresh (stands : Between (stateOf (withSockets n ss) dev) m) {list
         has := (add_tcp_picks stands.reached stands.table stands.filled add).2.kept (by
           rw [handleRow_val] at kept kept'
           exact kept'.trans kept)
-        reads := tcp_options_back third.table.fit rowLast ((tcpSettingsAt_frame entries).listen
+        reads := tcp_options_back rowLast ((tcpSettingsAt_frame entries).listen
           (fun _ _ _ => tcpSettingsAt_opens entries) listen settings) of }
   · simp only [sockets.tcp_calls.TcpSockets.next_of, rowLast, readLast, Std.bind_ok, core.slice.Slice.get, hereLast]
     exact congrArg ok tcpEntry_empty_fields.2.2.2.2.2.1

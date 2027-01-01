@@ -23,7 +23,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty tcpIdle : Bool}
+variable {p : PublicProfile} {now : fictionet_core.Time} {isIp udpEmpty tcpIdle : Bool}
 
 /-- UDP had nothing to send, and what came after queued nothing: no row has a datagram queued. -/
 private theorem none_queued {us us' : sockets.udp.UdpSockets p.UM p.UE p.U p.P p.Rows p.Addr} {n : Usize}
@@ -38,7 +38,7 @@ private theorem none_queued {us us' : sockets.udp.UdpSockets p.UM p.UE p.U p.P p
         fun none_ => absurd (frame.2.1.trans none_) zero).2.mp quiet i old inside row)
 
 /-- A poll that leaves UDP out of its loop found that UDP had nothing to send, and queued nothing since. -/
-theorem poll_before_egress_leaves_udp_out {start : p.State} {timestamp : time.Instant}
+theorem poll_before_egress_leaves_udp_out {start : p.State} {timestamp : fictionet_core.Time}
     {input : PollEgressInput p.link p.ip p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
     (run : pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input) (leftOut : input.udpEmpty = true) :
     ∃ us, sockets.udp.UdpSockets.waiting p.udp us = ok false ∧

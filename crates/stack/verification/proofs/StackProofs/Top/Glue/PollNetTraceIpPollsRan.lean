@@ -18,11 +18,11 @@ namespace StackGlue.Poll
 variable {p : PublicProfile}
 
 /-- The clock of the interface is no part of IP. -/
-private theorem advance_ip {s timed : p.Iface} {timestamp eff : time.Instant}
+private theorem advance_ip {s timed : p.Iface} {timestamp eff : fictionet_core.Time}
     (run : iface.InterfaceOf.advance_time p.link.mem p.ip.mem s timestamp = ok (eff, timed)) : timed.stack.ip = s.stack.ip := by
   rw [iface_advance_time_stack run]
 
-theorem poll_steps {start out : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll_steps {start out : p.State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (run : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     ∃ steps, PollSteps p start timestamp steps ∧
@@ -46,7 +46,7 @@ theorem prepared_of_parts {cfg : p.Iface} {before synced first : p.Sockets} {nee
   rw [StackEffect.config_gen_eq, Std.bind_ok, test, Std.bind_ok]
   exact ((congrArg (Std.bind · _) sync).trans (bind_ok _ _)).trans refresh
 
-theorem poll_egress_steps {start out : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll_egress_steps {start out : p.State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (run : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) :
     ∃ steps, PollEgressSteps p start timestamp steps ∧
@@ -75,7 +75,7 @@ theorem poll_egress_steps {start out : p.State} {timestamp : time.Instant} {answ
   exact (ran₁.steps ran₂).steps ran₃
 
 /-- The one frame and the pull after it. -/
-private theorem single_frame_steps {acquiring active : Bool} {eff : time.Instant} {ready out : p.State}
+private theorem single_frame_steps {acquiring active : Bool} {eff : fictionet_core.Time} {ready out : p.State}
     {frame : Option (Slice U8)} {answer : iface.PollIngressSingleResult}
     (run : IngressSingleReceive p.driver p.tcp p.udp acquiring active eff ready frame answer out) :
     ∃ steps, SingleFrameSteps p acquiring active eff ready steps ∧
@@ -99,7 +99,7 @@ private theorem single_frame_steps {acquiring active : Bool} {eff : time.Instant
       simp only [List.cons_append, List.nil_append] at whole ⊢
       exact whole _
 
-theorem poll_ingress_single_steps {start out : p.State} {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
+theorem poll_ingress_single_steps {start out : p.State} {timestamp : fictionet_core.Time} {answer : iface.PollIngressSingleResult}
     (run : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) :
     ∃ steps, PollIngressSingleSteps p start timestamp steps ∧

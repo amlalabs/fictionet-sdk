@@ -42,7 +42,7 @@ private theorem stays_true (s : Engine) (did : Bool) :
 
 theorem clock_step (s : Engine) (now : Time) :
     Http1.step aR aM cB hH kK cC s now =
-      Http1.settle_loop aR aM cB hH kK cC { s with now := max s.now now } false := by
+      Http1.settle_loop aR aM cB hH kK cC { s with now := max s.now now.micros } false := by
   rw [Http1.step, http1_time_eq, bind_ok, Http1EngineLengthBody.settle_eq]
   split
   · rename_i later
@@ -51,12 +51,12 @@ theorem clock_step (s : Engine) (now : Time) :
     rw [max_eq_left (le_of_not_gt early)]
 
 theorem first_rule {now : Time} {effect : Engine → Prop}
-    (ran : rules.Http1.advance aR aM cB hH kK cC { s with now := max s.now now } =
+    (ran : rules.Http1.advance aR aM cB hH kK cC { s with now := max s.now now.micros } =
       ok (true, next)) (post : effect next) : First driver s now effect := by
   refine ⟨next, ran, post, ?_⟩
   intro did final
   change Http1.step aR aM cB hH kK cC s now = _ ↔
-    did = true ∧ ∃ more, Http1.step aR aM cB hH kK cC next 0#u64 = ok (more, final)
+    did = true ∧ ∃ more, Http1.step aR aM cB hH kK cC next (Machines.moment 0#u64) = ok (more, final)
   have zero : max next.now 0#u64 = next.now := max_eq_left (by scalar_tac)
   simp only [clock_step, zero]
   rw [Http1.settle_loop.eq_1, ran, bind_ok, uncurry_apply_pair, ite_eq_left rfl]
@@ -85,7 +85,7 @@ theorem first_rule {now : Time} {effect : Engine → Prop}
 
 theorem quiet_advance {now : Time}
     (run : Http1.step aR aM cB hH kK cC s now = ok (false, next)) :
-    rules.Http1.advance aR aM cB hH kK cC { s with now := max s.now now } = ok (false, next) := by
+    rules.Http1.advance aR aM cB hH kK cC { s with now := max s.now now.micros } = ok (false, next) := by
   rw [clock_step, Http1.settle_loop.eq_1] at run
   obtain ⟨⟨progress, mid⟩, step, run⟩ := bind_eq_ok.mp run
   cases progress

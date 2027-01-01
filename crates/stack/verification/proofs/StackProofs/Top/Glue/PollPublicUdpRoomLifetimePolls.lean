@@ -78,7 +78,7 @@ theorem tell_ip_addrs_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLa
   exact synced.trans (udpPullPhase_aged storage entriesLaw pull)
 
 theorem public_poll_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
+    {before after : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (ran : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) :
     ∃ mid, UdpTableAged udp before.sockets.udp mid ∧ StackEffect.UdpSwept udp mid after.sockets.udp := by
@@ -107,7 +107,7 @@ theorem public_poll_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw 
   exact ⟨_, (start.trans frames).trans (udpEgressLoop_aged storage entriesLaw loop), udpEndEgress_swept sweep⟩
 
 theorem public_poll_egress_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
+    {before after : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (ran : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) :
     ∃ mid, UdpTableAged udp before.sockets.udp mid ∧ StackEffect.UdpSwept udp mid after.sockets.udp := by
@@ -133,7 +133,7 @@ theorem public_poll_egress_udp_aged (storage : UdpStorageLaws (memOf udp)) (entr
   exact ⟨_, start.trans (udpEgressLoop_aged storage entriesLaw run.loop), udpEndEgress_swept run.sweep⟩
 
 theorem public_poll_ingress_single_udp_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {before after : State} {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
+    {before after : State} {timestamp : fictionet_core.Time} {answer : iface.PollIngressSingleResult}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, after.toTuple)) :
     ∃ mid, UdpTableAged udp before.sockets.udp mid ∧ StackEffect.UdpSwept udp mid after.sockets.udp := by

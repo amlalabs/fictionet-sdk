@@ -24,7 +24,7 @@ open StackGlue.Poll
 
 section
 
-variable {D : Type} {driver : device.Device D} {now : time.Instant}
+variable {D : Type} {driver : device.Device D} {now : fictionet_core.Time}
 
 /-- Device calls that are all asks for room, each at `now`, are the text's `Sends`: the lengths
 not met are the refused ones, the frames written are the sent ones. None of them reads a frame. -/
@@ -85,7 +85,7 @@ end
 variable {p : PublicProfile}
 
 /-- **`poll`**: it receives all the device has, then asks and sends. -/
-theorem run_poll_device {before next : p.State} {m : PublicModel p} {timestamp : time.Instant}
+theorem run_poll_device {before next : p.State} {m : PublicModel p} {timestamp : fictionet_core.Time}
     {answer : iface.PollResult}
     {ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)}
@@ -110,7 +110,7 @@ theorem run_poll_device {before next : p.State} {m : PublicModel p} {timestamp :
       Sends p.driver input.now middle _ _ next.dev from ⟨input.state.dev, receives_of_trace trace, sends⟩)
 
 /-- **`poll_egress`**: it only asks and sends. -/
-theorem run_poll_egress_device {before next : p.State} {m : PublicModel p} {timestamp : time.Instant}
+theorem run_poll_egress_device {before next : p.State} {m : PublicModel p} {timestamp : fictionet_core.Time}
     {answer : iface.PollResult}
     {ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)}
@@ -131,7 +131,7 @@ theorem run_poll_egress_device {before next : p.State} {m : PublicModel p} {time
   exact (show readIn calls' = [] ∧ Sends p.driver eff before.dev _ _ next.dev from ⟨none_, sends⟩)
 
 /-- **`poll_ingress_single`**: one receive. -/
-theorem run_poll_one_device {before next : p.State} {m : PublicModel p} {timestamp : time.Instant}
+theorem run_poll_one_device {before next : p.State} {m : PublicModel p} {timestamp : fictionet_core.Time}
     {answer : iface.PollIngressSingleResult}
     {ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)}

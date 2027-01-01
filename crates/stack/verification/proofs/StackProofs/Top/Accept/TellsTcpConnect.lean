@@ -40,8 +40,8 @@ theorem tellsCall_connect (held : AddressesHeld before.ifaceState.cx) (handle : 
         fun _ _ stands shown _ _ _ _ =>
           ⟨_, tellsTcp_connect_ends stands.reached stands.holds held none_
             (by simp [Records.and, stands.records.ipLog])
-            (shown.clock_after.trans (StackAcceptJoin.now_after stands.reached
-              (PublicCall.connect handle minted remote from_ _ _ _ ran))) shown.addressing⟩
+            (shown.clock_after.trans (congrArg Nat.cast (StackAcceptJoin.now_after stands.reached
+              (PublicCall.connect handle minted remote from_ _ _ _ ran)))) shown.addressing⟩
     | refused row read opens chosen => exact tellsCall_connect_refused row read opens chosen ran
 
 #print axioms tellsCall_connect

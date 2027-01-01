@@ -223,7 +223,7 @@ theorem emit_lower_free (s : stackOn! lm im) (d : Usize) (step : tx.LowerStep) (
   | Link plan => exact emit_link_free s d plan out
   | Ip plan => exact emit_ip_free s d plan out
 
-theorem lower_step_free {D : Type} (driver : device.Device D) (s : stackOn! lm im) (d : Usize) (now : time.Instant) (dev : D) :
+theorem lower_step_free {D : Type} (driver : device.Device D) (s : stackOn! lm im) (d : Usize) (now : fictionet_core.Time) (dev : D) :
     iface.egress.InterfaceOf.lower_step lm.mem im.mem driver (limited d s) now dev =
       (iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev >>= fun r => ok (putMid d r)) := by
   unfold iface.egress.InterfaceOf.lower_step
@@ -255,7 +255,7 @@ namespace StackGlue.Poll
 
 /-- A native lower step, on the stack with no receive limit. The limit stays. -/
 theorem lower_step_unlimited {im : IpMemory} {D : Type} {driver : device.Device D} {s out : stackOn! lm im}
-    {now : time.Instant} {dev dev' : D} {went : iface.Went}
+    {now : fictionet_core.Time} {dev dev' : D} {went : iface.Went}
     (run : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, out, dev')) :
     iface.egress.InterfaceOf.lower_step lm.mem im.mem driver (unlimitedStack s) now dev = ok (went, unlimitedStack out, dev') ∧
       out.link.receive_limit = s.link.receive_limit := by

@@ -24,7 +24,7 @@ variable {p : PublicProfile} {before : p.State}
 theorem PublicAsk.setReceiveLimit_returns (limit : Usize) :
     (PublicAsk.setReceiveLimit limit : PublicAsk p).Returns before := ⟨_, interface_set_receive_limit _ _⟩
 
-theorem PublicAsk.setReassemblyTimeout_returns (timeout : time.Duration) :
+theorem PublicAsk.setReassemblyTimeout_returns (timeout : core.time.Duration) :
     (PublicAsk.setReassemblyTimeout timeout : PublicAsk p).Returns before :=
   let ⟨took, stack, run⟩ := StackEffect.set_reassembly_timeout_returns before.ifaceState.stack timeout
   ⟨took, _, StackEffect.interface_set_reassembly_timeout_iff.mpr ⟨stack, run, rfl⟩⟩

@@ -84,8 +84,7 @@ structure CollectFrame (c c' : Client B M O Q V W S) (m : Received B)
   count_val : offer_count.val = c.offer_count.val + 1
   offers_val : rowsOf inst offers =
     (rowsOf inst c.offers).set c.offer_count.val (some (DhcpBuild.offer m server))
-  choose_some : choose_at.isSome = true
-  choose_kept : c.choose_at.isSome = true → choose_at = c.choose_at
+  window : ∀ t, choose_at = some t → c.choose_at = some t ∨ c.now.val ≤ t.val
 
 /-- `Client.collect` with a free row: the offer written to row `offer_count`,
 the count one more, and a collection window running. -/
@@ -111,18 +110,22 @@ theorem collect_frame (law : DhcpEngineSend.OffersLawful inst)
       rw [before, rowsOf, after]
       simp
   cases (DhcpEffect.collect_effect asRef cl inst c c' m server).mp hc with
-  | @opened _ _ _ k t view row hch _ =>
+  | @opened _ _ _ k t view row _ opens =>
     cases DhcpEffect.ok_inj (view.symm.trans write)
     obtain ⟨count, rows'⟩ := written row
     exact ⟨{
       offers := _, offer_count := k, choose_at := some t, client_eq := rfl, count_val := count
-      offers_val := rows', choose_some := rfl, choose_kept := fun h => by simp [hch] at h }⟩
+      offers_val := rows'
+      window := fun _ same => by
+        cases same
+        have := DhcpEffect.add_val opens
+        omega }⟩
   | @running _ _ _ k x view row hch =>
     cases DhcpEffect.ok_inj (view.symm.trans write)
     obtain ⟨count, rows'⟩ := written row
     exact ⟨{
       offers := _, offer_count := k, choose_at := some x, client_eq := rfl, count_val := count
-      offers_val := rows', choose_some := rfl, choose_kept := fun _ => hch.symm }⟩
+      offers_val := rows', window := fun _ same => Or.inl (hch.trans same) }⟩
 
 end Offer
 

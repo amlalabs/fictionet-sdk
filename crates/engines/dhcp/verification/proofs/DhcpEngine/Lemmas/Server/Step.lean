@@ -11,7 +11,7 @@ The contracts below split `CallContract` along that code:
   `ReleaseContract`, `InformContract`: each method, from an invariant state,
   on a request that is the spec's reading `m` of the payload, keeps the
   invariant and the clock and makes a step `ServerStepOk` allows.
-* `TickContract`: `tick` keeps the invariant and makes a `ServerTickStep`.
+* `TickContract`: `step` keeps the invariant and makes a `ServerTickStep`.
 
 `DhcpServerCall.call_ok` puts them together. -/
 
@@ -241,11 +241,11 @@ def InformContract (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) : Prop 
     server.notice.State.inform inst s config r out = ok (o, out') →
     Answers inst config s m iface o s out' ∧ Holds inst config s m iface o s out'
 
-/-- `tick` (RFC 2131 sections 4.3.1 to 4.3.3, `ServerTickStep`). -/
+/-- `step` (RFC 2131 sections 4.3.1 to 4.3.3, `ServerTickStep`). -/
 def TickContract (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) : Prop :=
-  ∀ config s ms s', Laws inst → Inv inst config s →
-    server.State.tick inst s config ms = ok (true, s') →
-    Inv inst config s' ∧ s'.now_ms.val = s.now_ms.val + ms.val ∧
+  ∀ config s ms s', Laws inst → Inv inst config s → ms.val ≤ 2 ^ 62 →
+    server.State.step inst s config ms = ok (true, s') →
+    Inv inst config s' ∧ (s.now_ms.val ≤ ms.val ∧ s'.now_ms = ms) ∧
     Dhcp.ServerTickStep (specCfg config) (nowOf s') (dbOf inst s config) (dbOf inst s' config) ∧
     ∀ h ∈ offersOf inst s', h ∈ offersOf inst s
 

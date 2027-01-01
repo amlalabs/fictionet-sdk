@@ -34,7 +34,6 @@ theorem stack_copies {link : core.clone.Clone lm.State} {ip : core.clone.Clone i
   have hi := ipCopies x.ip
   simp [Stack.Insts.CoreCloneClone.clone, hl, hi]
 
-theorem instant_copies : Copies time.Instant.Insts.CoreCloneClone := fun _ => rfl
 
 theorem tcp_handle_copies : Copies sockets.TcpHandle.Insts.CoreCloneClone := fun _ => rfl
 

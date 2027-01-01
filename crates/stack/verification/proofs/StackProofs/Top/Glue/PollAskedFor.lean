@@ -65,7 +65,7 @@ theorem LoopPoint.ran {device : List (PublicDeviceEvent p.D) → Prop} {extra : 
       (List.mem_append.mp here).elim (old frame) fun here => (quiet _ new frame here).elim) .inr⟩,
     cur.rows.trans rows⟩, more⟩
 
-private theorem sent_no_frame {now : time.Instant} (events : List (PublicDeviceEvent p.D))
+private theorem sent_no_frame {now : fictionet_core.Time} (events : List (PublicDeviceEvent p.D))
     (sent : PublicDeviceSent p now s s' events) (frame : Slice U8) : .received frame ∉ events := by
   obtain ⟨_, _, rfl⟩ := sent
   exact fun here => nomatch (List.mem_map.mp here).choose_spec.2
@@ -92,7 +92,7 @@ def AllAskedFor (p : PublicProfile) (start : p.State) (m₀ : PublicModel p) (re
   ∀ ask ∈ PublicDeviceEntry.asks entries, AskedFor p start m₀ read ask.2.val
 
 theorem AllAskedFor.add {p : PublicProfile} {start : p.State} {m₀ : PublicModel p} {read : List (List U8)} {D : Type}
-    {old new : List (PublicDeviceEntry D)} {now : time.Instant} {len : Usize} (before : AllAskedFor p start m₀ read old)
+    {old new : List (PublicDeviceEntry D)} {now : fictionet_core.Time} {len : Usize} (before : AllAskedFor p start m₀ read old)
     (one : AskedFor p start m₀ read len.val)
     (added : PublicDeviceEntry.asks new = PublicDeviceEntry.asks old ++ [(now, len)]) :
     AllAskedFor p start m₀ read new := fun ask here => by
@@ -103,7 +103,7 @@ theorem AllAskedFor.add {p : PublicProfile} {start : p.State} {m₀ : PublicMode
 
 section Asks
 
-variable {D : Type} {driver : device.Device D} {now : time.Instant} {len : Usize}
+variable {D : Type} {driver : device.Device D} {now : fictionet_core.Time} {len : Usize}
   {dev dev' : D × List (PublicDeviceEntry D)}
 
 private theorem asks_append (a b : List (PublicDeviceEntry D)) :
@@ -132,7 +132,7 @@ end Asks
 section Steps
 
 variable {p : PublicProfile} {start before : p.recording.State} {m₀ m : PublicModel p.recording} {read : List (List U8)}
-  {now : time.Instant} {went : iface.Went}
+  {now : fictionet_core.Time} {went : iface.Went}
 
 /-- An IP header has at most 40 octets. -/
 private theorem ip_header_short {s : stackOn! p.link p.ip} {request : fictionet_interface_datagrams.IpSend U32 Unit}
@@ -377,7 +377,7 @@ private theorem LoopPoint.ends : SettleKeeps p.tcp p.udp fun s : p.recording.Sta
     exact ⟨next, cur', asks⟩
 
 /-- **The asks of an egress loop**, from a point of the call. -/
-theorem LoopPoint.loop {out : p.recording.State} {now : time.Instant} {isIp udpEmpty marked changed : Bool}
+theorem LoopPoint.loop {out : p.recording.State} {now : fictionet_core.Time} {isIp udpEmpty marked changed : Bool}
     (cur : LoopPoint p.recording start m₀ read s m) (asks : AllAskedFor p.recording start m₀ read s.dev.2)
     (medium : isIp = isIpMediumBool s.ifaceState.stack.link.medium)
     (run : EgressLoopRun p.recording.driver now p.tcp p.udp isIp udpEmpty s out marked changed) :

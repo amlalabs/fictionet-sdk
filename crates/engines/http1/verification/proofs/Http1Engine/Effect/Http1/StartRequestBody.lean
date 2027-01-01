@@ -24,7 +24,7 @@ def startRequestBodyLeft : fictionet_proto_http1.http1.head.BodyKind → Option 
 
 /-- Field-wise specification of the `Sending` state created by `start_request_body`. -/
 structure StartRequestBodySending (number : U64) (kind : fictionet_proto_http1.http1.head.BodyKind)
-    (waiting : Option fictionet_core.Time) (expects : Bool) (w : Sending) : Prop where
+    (waiting : Option U64) (expects : Bool) (w : Sending) : Prop where
   number_eq : w.number = number
   left_eq : w.left = startRequestBodyLeft kind
   waiting_eq : w.waiting = waiting
@@ -37,7 +37,7 @@ structure StartRequestBodySending (number : U64) (kind : fictionet_proto_http1.h
 /-- Exact run relation of `rules.Http1.start_request_body`. -/
 inductive StartRequestBodyRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (number : U64) (kind : fictionet_proto_http1.http1.head.BodyKind) (wait expects : Bool) : Prop where
-  | wait (hw : wait = true) (waiting : Option fictionet_core.Time)
+  | wait (hw : wait = true) (waiting : Option U64)
       (hlater : rules.later s.now s.config.continue_wait = ok waiting)
       (w : Sending) (hw_eq : StartRequestBodySending number kind waiting expects w)
       (hs' : s' = { s with write := .Body w })

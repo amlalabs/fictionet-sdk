@@ -11,7 +11,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem LoopQuiet.told {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant} {last : EgressEnd}
+theorem LoopQuiet.told {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time} {last : EgressEnd}
     {start mid : p.State} (run : LoopQuiet p isIp now last udpEmpty tcpIdle start mid)
         (told : start.sockets.udp.udp.send_error = none) :
     mid.sockets.udp.udp.send_error = none := by

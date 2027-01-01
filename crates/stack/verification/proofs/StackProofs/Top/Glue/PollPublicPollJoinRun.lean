@@ -127,8 +127,8 @@ structure PublicStepFrame (before after : p.State) (m : PublicModel p) : Prop wh
   sizesCopied : PayloadsAt m.base.mtu.val after.ifaceState.stack.sizes
   medium : after.ifaceState.stack.link.medium = before.ifaceState.stack.link.medium
   marked : StackConfigGenMarked after.ifaceState.stack.config_gen
-  maxTime : after.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS
-  timeRead : fictionet_core.clock.micros_to_ms after.ifaceState.now.micros = ok after.ifaceState.stack.last_now
+  maxTime : after.ifaceState.stack.last_now.val ≤ U64.max / 1000
+  timeRead : fictionet_core.Time.as_millis after.ifaceState.now = ok after.ifaceState.stack.last_now
   installed : InstalledRoutesFrom after.ifaceState m.applied
   limit : after.ifaceState.stack.link.receive_limit = before.ifaceState.stack.link.receive_limit
   changed : after.ifaceState.changed = before.ifaceState.changed

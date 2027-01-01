@@ -139,6 +139,7 @@ structure RenewResult (entropy : E) (c c₁ : Client B M O Q V W S) (l : Lease B
       tries := 1#u64, request_at := c.now, outputs := outputs,
       next_at := some next_at, entropy_index := ei_next }
   ei_next_le : ei_next.val ≤ c.entropy_index.val + 2
+  next_at_later : c.now.val < next_at.val
   xid_rule : EInst.word entropy c.entropy_index = ok xid ∨
     (c.config.sequential_identifiers = true ∧
       ∃ prev, c.last_xid = some prev ∧ xid = U32.wrapping_add prev 1#u32)
@@ -161,11 +162,11 @@ theorem renew_of_ok (entropy : E) (c c₁ : Client B M O Q V W S) (l : Lease B)
     (by exact he) hc₂
   obtain ⟨c₃, hc₃, h⟩ := bind_ok_inv _ _ _ h
   obtain ⟨send, q, hm, ⟨rfl, hq'⟩⟩ := emit_of_ok asRef cl inst _ c₃ _ xs (by exact hq) hroom hc₃
-  obtain ⟨nt, ei2, rfl, -, hei2⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst h
+  obtain ⟨nt, ei2, rfl, later, hei2⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst h
   exact ⟨{
     xid := x, ei := ei, send := send, outputs := q, next_at := nt, ei_next := ei2
     message := by rw [← hl]; exact hm, queue_holds := hq', client_eq := by rw [← hl]; rfl
-    ei_next_le := by dsimp only at hei hei2; omega, xid_rule := hx
+    ei_next_le := by dsimp only at hei hei2; omega, xid_rule := hx, next_at_later := later
   }⟩
 
 /-- Result of `Client.release`: picked xid, emitted message, updated queue,

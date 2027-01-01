@@ -53,7 +53,7 @@ theorem retry_renewing_ok
   have hroom : (itemsOf inst c.outputs).length < OUT := by have := hst.room; omega
   obtain ⟨send, q', hm, ⟨rfl, hq'⟩⟩ := emit_inv asRef cl inst (retryClient c x i ei2) c₄
     (.Renew l.configuration.address l.server) (itemsOf inst c.outputs) hinv.queue hroom nofun he4
-  obtain ⟨n, ei3, hc₁', -, hei3⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst hsr
+  obtain ⟨n, ei3, hc₁', later, hei3⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst hsr
   have hc₁ : c₁ = { c with
       xid := x, last_xid := some x, entropy_index := ei3, tries := i,
       request_at := retryOrigin c x, known_tried := true, outputs := q', next_at := some n } := by
@@ -170,6 +170,9 @@ theorem retry_renewing_ok
           | ctxSome =>
             dsimp only [DhcpClientInvFrame.Fld.holds]
             intro h; rw [hwait] at h; cases h
+          | waits =>
+            rw [hc₁]
+            exact ⟨fun _ t next => by cases next; exact later.le, by simp [hp]⟩
           | _ => exact absurd hf (by decide))
   case step =>
     intro hi

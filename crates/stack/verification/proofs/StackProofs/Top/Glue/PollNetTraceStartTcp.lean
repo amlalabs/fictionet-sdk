@@ -18,7 +18,7 @@ namespace StackGlue.Poll
 theorem initial_iface_device_mtu_range {im : IpMemory} {ipArenas : im.Arenas} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {fresh : ifaceOn! lm im}
+    {now : fictionet_core.Time} {fresh : ifaceOn! lm im}
     (initial : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now fresh dev') :
     68 ≤ fresh.cx.device_ip_mtu.val ∧ fresh.cx.device_ip_mtu.val ≤ 65535 := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, newLink, _⟩ := initial.readback

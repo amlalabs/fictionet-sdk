@@ -1,3 +1,4 @@
+import Millis
 import FictionetEngineDhcp.Groups.setup_Settings_store
 import FictionetEngineDhcp.Groups.setup_identifier
 import FictionetEngineDhcp.Groups.setup_address
@@ -120,10 +121,10 @@ theorem identifier_ok {id : ClientId} {v w : Slice U8} {next : Usize} {out : Ide
     exact ⟨(write_ok write).keeps, fun z later => ⟨s, rfl, (write_ok write).held z later⟩⟩
 
 /-- `setup.Settings.store`. -/
-theorem store_ok {opened : U64} {s : setup.Settings} {waits : setup.Waits} {v w : Slice U8}
+theorem store_ok {opened : fictionet_core.Time} {s : setup.Settings} {waits : setup.Waits} {v w : Slice U8}
     {rows out : Slice server.config.Span} {cfg : ClientConfig}
     (run : setup.Settings.store s opened waits v rows = ok (cfg, w, out)) :
-    cfg.opened = opened ∧ Copied s waits cfg w.val ∧ w.val.length = v.val.length := by
+    cfg.opened_ms.val = opened.micros.val / 1000 ∧ Copied s waits cfg w.val ∧ w.val.length = v.val.length := by
   unfold setup.Settings.store at run
   obtain ⟨⟨htype, hlen, chaddr⟩, address, run⟩ := bind_eq_ok.mp run
   simp only [uncurry_apply_pair] at run
@@ -140,7 +141,8 @@ theorem store_ok {opened : U64} {s : setup.Settings} {waits : setup.Waits} {v w 
   obtain ⟨⟨⟨defaults, a5⟩, v6⟩, w6, run⟩ := bind_eq_ok.mp run
   simp only [uncurry_apply_pair] at run
   obtain ⟨⟨rows1, v7⟩, w7, run⟩ := bind_eq_ok.mp run
-  simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at run
+  obtain ⟨ms, read, value⟩ := Machines.as_millis_spec opened
+  simp only [uncurry_apply_pair, read, bind_ok, ok.injEq, Prod.mk.injEq] at run
   obtain ⟨rfl, rfl, rfl⟩ := run
   obtain ⟨kind, size, octets⟩ := address_ok address
   obtain ⟨k1, id⟩ := identifier_ok w1
@@ -152,7 +154,7 @@ theorem store_ok {opened : U64} {s : setup.Settings} {waits : setup.Waits} {v w 
   have from3 := k4.trans (k5.keeps.trans (k6.trans (write_each_ok _ rfl w7) n6) k5.after) n4
   have from2 := k3.trans from3 n3
   have from1 := k2.trans from2 n2
-  exact ⟨rfl, {
+  exact ⟨value, {
     htype := kind
     hlen := size
     hardware := octets

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.ClampedStack
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Effect.Facade.Clock
@@ -15,8 +16,7 @@ import FictionetStack.Groups.iface_InterfaceOf_finish_frame_cycle
 import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.IsIpMedium
 import StackProofs.Effect.Stack.LastNow
-import StackProofs.Effect.Time.FromMicros
-import StackProofs.Effect.Time.TotalMicros
+import Millis
 import StackProofs.Effect.Stack.ConfigGen
 import FictionetStack.Groups.Stack_advance_clock
 import FictionetStack.Groups.iface_InterfaceOf_advance_time
@@ -50,7 +50,7 @@ variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 advances `stack.last_now`, and preserves the microsecond/millisecond clock
 invariant. -/
 theorem advance_time_related
-    (self : ifaceOn! lm im) (timestamp : time.Instant)
+    (self : ifaceOn! lm im) (timestamp : fictionet_core.Time)
     (sockets : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     {control : Control}
     {joined : Joined lm im TM UM B Runs Rows Owed Meta Payload UdpRows Addresses}
@@ -62,55 +62,32 @@ theorem advance_time_related
       self'.cx = self.cx ∧
       self'.stack = { self.stack with last_now := self'.stack.last_now } ∧
       self.stack.last_now.val ≤ self'.stack.last_now.val ∧
-      (microsToMsVal self.now.micros ≤ self.stack.last_now.val →
-        self'.stack.last_now.val = max self.stack.last_now.val (microsToMsVal timestamp.micros)) ∧
-      (self.stack.last_now ≤ facade.MAX_INSTANT_MS →
-        fictionet_core.clock.micros_to_ms self.now.micros = ok self.stack.last_now →
+      (self.now.micros.val / 1000 ≤ self.stack.last_now.val →
+        self'.stack.last_now.val = max self.stack.last_now.val (timestamp.micros.val / 1000)) ∧
+      (self.stack.last_now.val ≤ U64.max / 1000 →
+        fictionet_core.Time.as_millis self.now = ok self.stack.last_now →
         self.now.micros.val ≤ eff.micros.val ∧
-        self'.stack.last_now ≤ facade.MAX_INSTANT_MS ∧
-        fictionet_core.clock.micros_to_ms eff.micros = ok self'.stack.last_now) ∧
+        self'.stack.last_now.val ≤ U64.max / 1000 ∧
+        fictionet_core.Time.as_millis eff = ok self'.stack.last_now) ∧
       Related self' sockets control joined := by
   unfold iface.InterfaceOf.advance_time
-  simp only [StackTime.total_micros_eq, StackEffect.last_now_eq, StackTime.from_micros_eq]
+  simp only [Machines.as_micros_eq, StackEffect.last_now_eq]
   simp only [Std.bind_ok]
   by_cases hsame : timestamp.micros = self.now.micros
   · refine ⟨timestamp, self, by rw [ite_eq_left hsame], ?_, rfl, rfl, rfl, le_refl _,
       fun hle => by rw [hsame]; omega,
-      fun hmax hprev => ⟨by rw [hsame], hmax, by rw [hsame]; exact hprev⟩,
+      fun hmax hprev => ⟨by rw [hsame], hmax, (congrArg fictionet_core.Time.as_millis (congrArg fictionet_core.Time.mk hsame)).trans hprev⟩,
       Related.frame related id rfl⟩
     cases timestamp; cases hnow : self.now; simp only [hnow] at hsame; subst hsame; rfl
   · rw [ite_eq_right hsame]
-    obtain ⟨clamped, hclamp, hmsVal, hadv, _, hinv⟩ :=
-      clamp_micros_spec self.now.micros self.stack.last_now timestamp.micros
-    rw [hclamp, Std.bind_ok]
-    have hstack :
-        (if clamped.ms_advanced
-          then do
-            let (_, s1) ← Stack.advance_clock lm.mem im.mem self.stack clamped.ms
-            ok s1
-          else ok self.stack) =
-        ok { self.stack with last_now := clamped.ms } := by
-      cases h : clamped.ms_advanced with
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq]
-        have hle : microsToMsVal timestamp.micros ≤ self.stack.last_now.val := by
-          rw [h] at hadv
-          have := (decide_eq_false_iff_not.mp hadv.symm)
-          omega
-        have heq : clamped.ms = self.stack.last_now := UScalar.eq_of_val_eq (by omega)
-        rw [heq]
-      | true =>
-        simp only [↓reduceIte]
-        simp only [StackEffect.advance_clock_eq, StackEffect.clampedNow]
-        have hnotLt : ¬ (clamped.ms < self.stack.last_now) := by
-          show ¬ (clamped.ms.val < self.stack.last_now.val)
-          omega
-        simp only [hnotLt, ↓reduceIte, Std.bind_ok]
-        rfl
-    rw [hstack, Std.bind_ok]
-    refine ⟨{ micros := clamped.micros },
-      { self with now := { micros := clamped.micros }, stack := { self.stack with last_now := clamped.ms } },
-      rfl, rfl, rfl, rfl, rfl, by dsimp only; omega, fun _ => hmsVal, hinv, Related.frame related id rfl⟩
+    obtain ⟨clamped, hclamp, hmsVal, _⟩ := clamp_spec self.now self.stack.last_now timestamp
+    rw [hclamp, Std.bind_ok, StackEffect.clamped_stack hclamp]
+    refine ⟨_, _, rfl, rfl, rfl, rfl, rfl, by dsimp only; omega, fun _ => hmsVal, fun _ hprev => ?_,
+      Related.frame related id rfl⟩
+    obtain ⟨later, whole⟩ := clamp_in_step hclamp hprev
+    obtain ⟨_, read, value⟩ := Machines.as_millis_spec clamped.at
+    cases Library.ok_inj (read.symm.trans whole)
+    exact ⟨later ▸ le_max_left .., value ▸ Nat.div_le_div_right (by scalar_tac), whole⟩
 
 end AdvanceTime
 
@@ -256,7 +233,7 @@ theorem poll_medium_eq
     (IS_IP : Bool) (dev : device.Device D)
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (self : ifaceOn! lm im) (timestamp : time.Instant) (d : D)
+    (self : ifaceOn! lm im) (timestamp : fictionet_core.Time) (d : D)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses) :
     iface.InterfaceOf.poll_medium IS_IP lm.mem im.mem dev tcp udp self timestamp d ss = (do
       let (eff, self1) ← iface.InterfaceOf.advance_time lm.mem im.mem self timestamp
@@ -297,7 +274,7 @@ theorem poll_medium_dispatch
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
     (self self1 self2 : ifaceOn! lm im)
-    (timestamp eff : time.Instant) (d : D)
+    (timestamp eff : fictionet_core.Time) (d : D)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (hadv : iface.InterfaceOf.advance_time lm.mem im.mem self timestamp = ok (eff, self1))
     (hroutes : (if self1.changed then iface.InterfaceOf.routes_due lm.mem im.mem self1 else ok self1) = ok self2) :
@@ -331,7 +308,7 @@ theorem poll_dispatch
     (dev : device.Device D)
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (self : ifaceOn! lm im) (timestamp : time.Instant) (d : D)
+    (self : ifaceOn! lm im) (timestamp : fictionet_core.Time) (d : D)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses) :
     iface.InterfaceOf.poll lm.mem im.mem dev tcp udp self timestamp d ss =
       match self.stack.link.medium with
@@ -343,9 +320,6 @@ theorem poll_dispatch
 
 end AcquisitionAndDispatch
 
-#print axioms micros_to_ms_spec
-#print axioms ms_to_micros_spec
-#print axioms clamp_micros_spec
 #print axioms advance_time_related
 #print axioms copied_preserves_layers
 #print axioms sync6_related

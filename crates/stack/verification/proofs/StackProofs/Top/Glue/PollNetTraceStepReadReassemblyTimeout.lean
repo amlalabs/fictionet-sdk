@@ -10,7 +10,7 @@ namespace StackGlue.Poll
 /-- `readReassemblyTimeout` moves a reached state to a reached state. -/
 theorem PublicCall.readReassemblyTimeout_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {answer : time.Duration}
+    {answer : core.time.Duration}
       (ran : iface.settings.InterfaceOf.reassembly_timeout p.link.mem p.ip.mem before.ifaceState = ok answer) :
     (PublicCall.readReassemblyTimeout (p := p) (before := before) answer ran : PublicCall p before before).StepsSaw
       model := .quiet rfl reached

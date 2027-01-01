@@ -30,7 +30,7 @@ structure TurnKept (p : PublicProfile) (Rest : stackOn! p.link p.ip → Prop) (H
 namespace TurnKept
 
 variable {p : PublicProfile} {Rest : stackOn! p.link p.ip → Prop} {Held : p.State → Prop} {isIp : Bool}
-  {now : time.Instant} {went w : iface.Went}
+  {now : fictionet_core.Time} {went w : iface.Went}
 
 /-- What holds after a step that answered `went`. -/
 structure At (Rest : stackOn! p.link p.ip → Prop) (Held : p.State → Prop) (isIp : Bool)

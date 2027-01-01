@@ -25,7 +25,7 @@ def Begun (r : resolver.Resolver M L S T C R D P) (t : Tables) (asked : Lookup) 
     next := r.now, remaining := r.settings.work, tcp := asked.tcp_first
     edns := x.row.edns, udp_bytes := r.settings.udp_reply_bytes, middle_size_tried := false
     preferred := none } ∧ (x.row.edns = true ↔ asked.edns ≠ .Off) ∧
-  x.row.deadline.val = min (asked.deadline.val - r.opened.val)
+  x.row.deadline.val = min (asked.deadline.micros.val ⌈/⌉ 1000 - r.opened.val)
     (r.now.val + r.settings.work.val * max 300000 r.settings.tcp_wait_ms.val)
 
 /-- The first places of `there` have what `R` asks for each of `asked`. -/

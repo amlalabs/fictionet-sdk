@@ -57,7 +57,7 @@ receipt (absent or short original grant returned untouched), zero-send device
 trace, and exact state and socket writebacks preserving the prepared TCP state. -/
 theorem tcp_ip_step_full_operations (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
@@ -134,7 +134,7 @@ trace, and exact state and socket writebacks preserving the prepared TCP state,
 independently of Link medium. -/
 theorem tcp_eth_step_full_operations (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
@@ -226,7 +226,7 @@ Bare IP (`isIp = true`) or Ethernet (`isIp = false`), independent of Link medium
 and without any extra same-tick lower prepare or quiet premise. -/
 inductive TcpFullOps (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    (s s' : ifaceOn! lm im) (ts : time.Instant) (dev dev' : D)
+    (s s' : ifaceOn! lm im) (ts : fictionet_core.Time) (dev dev' : D)
     (set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) : Prop
   /-- The segment is for the host itself and waits for the next poll. -/
   | inside (stays : StackEffect.Iface.TcpStayed tcp udp s set .Full s' set') (same : dev' = dev) :
@@ -318,7 +318,7 @@ inductive TcpFullOps (isIp : Bool) (driver : device.Device D)
 across Bare IP and Ethernet. -/
 theorem tcp_step_full_operations (isIp : Bool) (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :

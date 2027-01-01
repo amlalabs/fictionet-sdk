@@ -88,7 +88,7 @@ private theorem LeavesLess.of_lt {s out : p.State} (less : egressLeft tick out <
   | .spent | .quiet _ => fun _ => .inl less
 
 /-- **One round**: a turn of the transports, and after a retry the frames of Link and IP. -/
-theorem AtTurn.round (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+theorem AtTurn.round (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time)
     (udpEmpty tcpIdle before : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ result,
       egressRound (isIpMediumBool b.medium) udpEmpty tcpIdle p.driver now p.tcp p.udp s before = ok result ∧
       match result with
@@ -171,7 +171,7 @@ theorem AtTurn.round (steps : TransportSteps p) (sends : DeviceSends p.driver Ho
         obtain ⟨m, stands⟩ := after
         exact ⟨_, pullAfterRetry_then pulled rfl, ⟨m, stands, ready rfl _ _ stands.reached⟩, fewer⟩
 
-private theorem AtTurn.rounds (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+private theorem AtTurn.rounds (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time)
     (udpEmpty tcpIdle before : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ out changed ended,
       UntilRun (egressRound (isIpMediumBool b.medium) udpEmpty tcpIdle p.driver now p.tcp p.udp) s before out changed ended ∧
       InEgress b Holds tick out ∧ egressLeft tick out ≤ egressLeft tick s ∧
@@ -296,7 +296,7 @@ private theorem InEgress.settle {s : p.State} (live : InEgress b Holds tick s) (
       exact ⟨_, _, by simp only [EgressEnd.settle, ran, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]; exact full⟩
 
 /-- The rounds leave the lookups the turn that they have. -/
-private theorem rounds_keep_now {isIp : Bool} {now : time.Instant} :
+private theorem rounds_keep_now {isIp : Bool} {now : fictionet_core.Time} :
     EgressStepsKeep (fun (s : p.Iface) _ => s.stack.lookups = .Now) isIp p.driver now p.tcp p.udp :=
   ⟨⟨fun ran => (tcp_step_send_kept ran).2, fun ran => (udp_step_send_kept ran).2⟩,
     lower_step_keeps_lookups_now⟩
@@ -304,7 +304,7 @@ private theorem rounds_keep_now {isIp : Bool} {now : time.Instant} :
 /-- A phase: what IP owes the host itself, the drain, and rounds until the egress is blocked. Where another follows, the
 lookups got their turn, or they kept it and less is left to do. -/
 private theorem InEgress.phase (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost)
-    (now : time.Instant) (udpEmpty tcpIdle before : Bool) {s : p.State} (live : InEgress b Holds tick s) : ∃ out changed resume,
+    (now : fictionet_core.Time) (udpEmpty tcpIdle before : Bool) {s : p.State} (live : InEgress b Holds tick s) : ∃ out changed resume,
       PhaseRun p.driver now p.tcp p.udp (isIpMediumBool b.medium) udpEmpty tcpIdle s before out changed resume ∧
       InEgress b Holds tick out ∧ (resume = true →
         s.ifaceState.stack.lookups ≠ .Now ∧ out.ifaceState.stack.lookups = .Now ∨
@@ -379,7 +379,7 @@ private noncomputable def resumeLeft (tick : U64) (s : p.State) : ℕ ×ₗ ℕ 
 /-- **A pull phase and a phase taken again** leave the copy of IP's addresses current. If it was current before, a phase
 that asks for one more leaves less to do. -/
 private theorem InEgress.again (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost)
-    (premises : PollPremises p) (now : time.Instant) {s : p.State} (live : InEgress b Holds tick s) :
+    (premises : PollPremises p) (now : fictionet_core.Time) {s : p.State} (live : InEgress b Holds tick s) :
     ∃ quiet face set out changed resume,
       iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets = ok (quiet, face, set) ∧
       PhaseRun p.driver now p.tcp p.udp (isIpMediumBool b.medium) false false ⟨face, s.dev, set⟩ true out changed
@@ -450,7 +450,7 @@ private theorem InEgress.begun {s : p.State} (live : InEgress b Holds tick s) : 
 
 /-- **The egress loop returns**, and leaves a live state. -/
 theorem InEgress.loop (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost)
-    (premises : PollPremises p) (now : time.Instant) (udpEmpty before : Bool) {s : p.State} (live : InEgress b Holds tick s) : ∃ changed out,
+    (premises : PollPremises p) (now : fictionet_core.Time) (udpEmpty before : Bool) {s : p.State} (live : InEgress b Holds tick s) : ∃ changed out,
       iface.egress.InterfaceOf.egress_loop (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev
         s.sockets before udpEmpty = ok (changed, EgressState.toTuple out) ∧ InEgress b Holds tick out := by
   obtain ⟨idle, choice⟩ : ∃ idle, EgressQueueChoice p.tcp s udpEmpty idle := by
@@ -478,7 +478,7 @@ theorem InEgress.loop (steps : TransportSteps p) (sends : DeviceSends p.driver H
     exact ⟨changed, out, egress_loop_iff.mpr ⟨idle, mid, true, choice, phase, resumed⟩, live⟩
 
 /-- A loop that returned left a live state, whatever the caller's memory does with another list of addresses. -/
-theorem InEgress.looped (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) {now : time.Instant}
+theorem InEgress.looped (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) {now : fictionet_core.Time}
     {udpEmpty before changed : Bool} {s out : p.State} (live : InEgress b Holds tick s)
     (run : EgressLoopRun p.driver now p.tcp p.udp (isIpMediumBool b.medium) udpEmpty s out before changed) :
     InEgress b Holds tick out := by

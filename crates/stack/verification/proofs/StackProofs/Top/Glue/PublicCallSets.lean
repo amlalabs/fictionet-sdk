@@ -5,7 +5,6 @@ import StackProofs.Effect.BindUdp
 import StackProofs.Top.Glue.PollConfigGenCount
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollPublicListenerSteps
-import StackProofs.Top.Glue.PollPublicWakeReads
 
 /-! # The public calls that set the stack, and the others
 
@@ -106,8 +105,8 @@ def PublicCall.setsStack : PublicCall p before after → Bool
 theorem PublicCall.leaves_stack {call : PublicCall p before after} (other : call.setsStack = false) :
     after.ifaceState.stack = before.ifaceState.stack := by
   cases call with
-  | pollAt _ _ _ ran => exact congrArg (·.stack) (PollAtRead.of_run ran).2
-  | pollDelay _ _ _ ran => exact congrArg (·.stack) (PollDelayRead.of_run ran).2
+  | pollAt => rfl
+  | pollDelay => rfl
   | setRoutes _ _ _ ran => exact (set_routes_frame ran).1
   | connect _ _ _ _ _ _ _ ran =>
     exact congrArg (·.stack) (StackEffect.tcpSockets_connect_frame (StackEffect.tcp_view_connect p.tcp ▸ ran))

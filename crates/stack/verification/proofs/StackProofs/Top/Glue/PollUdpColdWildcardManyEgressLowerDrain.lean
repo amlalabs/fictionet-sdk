@@ -13,7 +13,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {im : IpMemory} {D : Type} {driver : device.Device D} {now : time.Instant}
+variable {im : IpMemory} {D : Type} {driver : device.Device D} {now : fictionet_core.Time}
 variable {E : Type} {linkBase : lm.State} {mtu : U32} {pack : LinkBundlePack linkBase mtu E}
 variable {cfg : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
 variable {g4 : List U32} {g6 : List U128} {six : StartSix}
@@ -21,7 +21,7 @@ variable {ctor : FictionetSpec.Ip.Host.Whole.State → Prop}
 
 /-- The lower steps of one drain in order, each from the stack and device the
 one before returned. The flag is the drain's answer. -/
-inductive ColdWildcardLowerSteps (driver : device.Device D) (now : time.Instant) :
+inductive ColdWildcardLowerSteps (driver : device.Device D) (now : fictionet_core.Time) :
     stackOn! lm im → D → stackOn! lm im → D → Bool → List PollLinkEv → List IpEv → List (List U8) → Prop where
   | nothing {s out dev dev' linkCrossed ipCrossed frames}
       (step : ColdWildcardLowerCrossed driver now s out dev dev' .Nothing linkCrossed ipCrossed frames) :

@@ -81,7 +81,6 @@ structure PollStateRel {Ports Routes Slots R D : Type} {MTU : Usize}
   core : CoreViewRel portsIn routesIn slotsIn PollOwnRel s v
   links : Link.PortsLinkRel LinkInv (fun u => u.link) (portsIn s.table.ports) v
   lookups_nodup : (v.lookups.map Lookup.hop).Nodup
-  now_nonneg : 0 ≤ v.now.micros.val
   ports_v4_unicast : PollPortsV4Unicast v
   port_limits : PollPortLimits (portsIn s.table.ports) s.table.limit v.now v.told
   waiting_ready : PollWaitingReady v
@@ -371,7 +370,7 @@ theorem pollStateRel_with_coming {opts : RouterLinkOpts}
     hrel.core.rule_eq, hrel.core.id_eq, hrel.core.host_limit, hrel.core.at_hand_lt,
     hrel.core.queue_rel, hrel.core.written_rel⟩,
    Link.portsLinkRel_of_frame hc hrel.links (fun p => Link.portViewEq_with_coming p v c),
-   hrel.lookups_nodup, hrel.now_nonneg, hrel.ports_v4_unicast, hrel.port_limits,
+   hrel.lookups_nodup, hrel.ports_v4_unicast, hrel.port_limits,
    pollWaitingReady_congr (v1 := v) (v2 := { v with coming := c }) rfl rfl (fun _ _ => rfl) rfl hrel.waiting_ready,
    pollSlotsBaseReady_congr (v1 := v) (v2 := { v with coming := c }) rfl rfl (fun _ _ => rfl) rfl hrel.slots_base_ready⟩
 
@@ -574,7 +573,7 @@ theorem pollQuietStep_of_port_onlyMeta (rule : rules.Rule R)
      by rw [hid]; exact hrel.core.id_eq, hlim.symm ▸ hrel.core.host_limit,
      hrel.core.at_hand_lt, hrel.core.queue_rel, hrel.core.written_rel⟩,
     Link.portsLinkRel_of_onlyMeta (fun _ _ h => h) hrel.links hmeta, hrel.lookups_nodup,
-    hrel.now_nonneg, hrel.ports_v4_unicast,
+    hrel.ports_v4_unicast,
     hlim.symm ▸ pollPortLimits_of_limitEq hrel.port_limits hlimEq le_rfl, hrel.waiting_ready, hrel.slots_base_ready⟩,
    movesPerm_none rule v, rfl, rfl,
    fun p => congrArg Prod.fst (recordAt_of_onlyMeta hmeta p),
@@ -611,7 +610,7 @@ theorem pollQuietStep_of_port_mut (rule : rules.Rule R) {opts : RouterLinkOpts}
       hrel.core.at_hand_lt, by rw [hcore.held]; exact hrel.core.queue_rel,
       by rw [hcore.written]; exact hrel.core.written_rel⟩,
      portsLinkRel_port_mut_update hc hrel.links hat hcore.ports hne heq hfr hl', hnd',
-     by rw [hcore.now]; exact hrel.now_nonneg,
+
      pollPortsV4Unicast_of_ports_eq hcore.ports.symm hrel.ports_v4_unicast,
      by rw [hcore.now, hcore.told]; exact pollPortLimits_of_limitEq hrel.port_limits hlimEq le_rfl,
      pollWaitingReady_congr hcore.ports.symm hcore.routes.symm

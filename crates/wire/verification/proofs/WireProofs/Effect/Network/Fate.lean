@@ -1,5 +1,6 @@
 module
 
+import Millis
 public import WireProofs.Effect.Network.Accessors
 public import WireProofs.Effect.Header.Destination
 public import WireProofs.Lemmas.Reach
@@ -77,7 +78,7 @@ theorem fate_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
       have hf : s.config.links[target.val]? = some (specLink far) := by rw [link_at _ ht, hfar]
       have hcount : far.scheduled.val = NetworkSpec.occupancy s target.val := by
         rw [hfar]; exact (inv.links target.val ht).count
-      simp only [mem_rows_ref, asRef_ok, bind_ok]
+      simp only [mem_rows_ref, asRef_ok, Machines.as_micros_eq, bind_ok]
       split
       · rename_i hle
         simp only [spec_ok]

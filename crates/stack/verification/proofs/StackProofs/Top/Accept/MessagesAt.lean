@@ -113,7 +113,7 @@ theorem AnsweringAt.bootstrap {some_ quiet active : Bool} {next : p.Iface} {firs
     (udpPrepareSockets_aged p.storage.udpLayer prepare)
 
 /-- One plain frame. -/
-theorem AnsweringAt.frame {now : time.Instant} {lent released : p.D} {frame : Slice U8} {stack : stackOn! p.link p.ip}
+theorem AnsweringAt.frame {now : fictionet_core.Time} {lent released : p.D} {frame : Slice U8} {stack : stackOn! p.link p.ip}
     {set : p.Sockets} (at_ : AnsweringAt g clock held most past owed state m) (few : owed.length < 4)
     (plain : AsksAnswer g held most frame.val)
     (errors : ¬ PlainEcho held most frame.val → ((past ++ [frame.val]).filter notEcho).length ≤ 10)

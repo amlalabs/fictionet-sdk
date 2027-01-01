@@ -154,7 +154,7 @@ private theorem emit_tcp_eth_last_now
 
 variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
   {udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses} {isIp : Bool}
-  {s s' : ifaceOn! lm im} {now : time.Instant} {dev dev' : D}
+  {s s' : ifaceOn! lm im} {now : fictionet_core.Time} {dev dev' : D}
   {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses} {went : iface.Went}
 
 /-- A step of TCP leaves the clock of the poll. -/

@@ -40,17 +40,17 @@ theorem CallRan.before_or_rest (c : CallRan codeOffsets s n call m next seen ent
   unfold WakeArm
   rw [shown.said]
   cases call with
-  | pollAt asked _ _ ran =>
+  | pollAt asked _ ran =>
     obtain ⟨_, _, atRun, -, read⟩ := (reads asked).reads
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans atRun)
+    obtain rfl := Library.ok_inj (ran.symm.trans atRun)
     dsimp only [shownBy]
-    rw [shown.clock_after, countsFrom_eq_readMicros asked reached.lower.maxTime reached.lower.timeRead]
+    rw [shown.clock_after, countsFrom_eq_readMicros asked reached.lower.timeRead]
     exact ⟨fun _ => StackAccept.before_or_rest reached selected read, c.adds_nothing rfl⟩
-  | pollDelay asked _ _ ran =>
+  | pollDelay asked _ ran =>
     obtain ⟨_, _, -, delayRun, read⟩ := (reads asked).reads
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans delayRun)
+    obtain rfl := Library.ok_inj (ran.symm.trans delayRun)
     dsimp only [shownBy]
-    rw [shown.clock_after, countsFrom_eq_readMicros asked reached.lower.maxTime reached.lower.timeRead, delay_from read]
+    rw [shown.clock_after, countsFrom_eq_readMicros asked reached.lower.timeRead, delay_from read]
     exact ⟨fun _ => StackAccept.before_or_rest reached selected read, c.adds_nothing rfl⟩
   | _ => trivial
 

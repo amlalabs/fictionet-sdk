@@ -171,7 +171,7 @@ theorem DialsHeld.ran {step : Step} {states : List (Program × Records)} {now : 
     exact ⟨nm, flow, { opened with }⟩
   · have clock := c.stood.with_.reached.dial_clock c.stood.with_.tcpDue call c.there c.ordered.valid.follows early
       (c.stood.with_.records.tcpLog ▸ on) clock
-    rwa [← c.ran.shown.clock_after, ← polls_shownBy, ← c.ran.shown.said] at clock
+    rwa [← Int.toNat_natCast after.ifaceState.now.micros.val, ← c.ran.shown.clock_after, ← polls_shownBy, ← c.ran.shown.said] at clock
   · exact ⟨c.polls_of_syn syn, c.dial_number early (c.stood.with_.records.tcpLog ▸ on) clock syn⟩
 
 end StackAccept.OnePair

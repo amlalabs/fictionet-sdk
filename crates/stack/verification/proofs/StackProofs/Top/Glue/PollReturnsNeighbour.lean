@@ -3,12 +3,11 @@ import StackProofs.Effect.InterfaceSettings
 import StackProofs.Effect.Iface.TellsSockets
 import StackProofs.Top.Glue.PollReturnsSyncSockets
 import StackProofs.Effect.Stack.LearnNeighbour4
+import StackProofs.Effect.Sockets.TcpConnect
 import IpLayer.Effect.Ip.Unblocked
 import StackProofs.Top.Glue.PollReturnsAsk
 import StackProofs.Effect.SetReassemblyTimeout
 import StackProofs.Top.Glue.PollNetTraceStart
-import StackProofs.Top.Glue.PollNetTraceStepPollAt
-import StackProofs.Top.Glue.PollNetTraceStepPollDelay
 import StackProofs.Top.Glue.PollPublicReachedSettingsNeighbour
 import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollPublicReachedSettingsLinkConfigure
@@ -38,12 +37,12 @@ theorem PublicCall.keeps_link {P : p.link.State → Prop} (K : LinkKeepsAll P) (
     obtain ⟨_, took, rfl⟩ := StackEffect.interface_learn_neighbour4_iff.mp ran
     refine InterfaceStep.keeps_link K ?_ held
     exact .stack (.learn took)
-  | pollAt _ _ _ ran =>
+  | pollAt _ _ ran =>
     refine InterfaceStep.keeps_link K ?_ held
-    obtain ⟨_, rfl⟩ := PollAtRead.of_run ran; exact .untouched rfl
-  | pollDelay _ _ _ ran =>
+    exact .untouched rfl
+  | pollDelay _ _ ran =>
     refine InterfaceStep.keeps_link K ?_ held
-    obtain ⟨_, rfl⟩ := PollDelayRead.of_run ran; exact .untouched rfl
+    exact .untouched rfl
   | setIpAddrs _ answer _ _ ran =>
     obtain ⟨given, gives, heard⟩ := StackEffect.set_ip_addrs_ran ran
     have taken : P given.stack.link := by

@@ -7,8 +7,7 @@ import FictionetRouter.Groups.router_Router_send_from_loop
 import FictionetRouter.Groups.router_Router_send_own_loop
 import RouterProofs.Effect.Router.Basic
 import RouterProofs.Effect.Router.QueueLoops
-import CoreProofs.Clock
-import StackProofs.Effect.Time.TotalMicros
+import Millis
 import CoreProofs.Lemmas.Loop.For
 import Library
 
@@ -422,7 +421,7 @@ theorem run_timers_ok {Inv : router.Router Ports Routes Slots R → Prop}
         exact ⟨after, by simp only [Bool.false_eq_true, ↓reduceIte, how, hu_eq, Std.bind_ok, Std.uncurry_apply_pair, hloop], hinvA⟩
 
 theorem send_from_loop_ok {InvTQ : table.Table Ports Routes → queue.Queue Slots → Prop}
-    («at» : Usize) (b allowFresh : Bool) (now : fictionet_stack.time.Instant) (ms : U64)
+    («at» : Usize) (b allowFresh : Bool) (now : fictionet_core.Time) (ms : U64)
     (port : Usize) (nextHop : fictionet_core.addresses.Address)
     (hstep : ∀ t q sent, InvTQ t q →
       ∃ sl octs,
@@ -622,8 +621,8 @@ theorem send_from_loop_ok {InvTQ : table.Table Ports Routes → queue.Queue Slot
           exact ⟨.Ended .NoAnswer, back (some { used with link := l1 }), q,
             by simp only [↓reduceIte], hinvNo⟩
         | false =>
-          obtain ⟨i4, hi4, -⟩ := CoreClock.micros_to_ms_spec sl0.time.micros
-          simp only [Bool.false_eq_true, ↓reduceIte, StackTime.total_micros_eq, hi4, Std.bind_ok]
+          obtain ⟨i4, hi4, -⟩ := Machines.as_millis_spec sl0.time
+          simp only [Bool.false_eq_true, ↓reduceIte, hi4, Std.bind_ok]
           by_cases hlt : ms < core.num.U64.saturating_add i4 1000#u64
           · rw [ite_eq_left hlt]
             obtain ⟨b1, hrf, hbt⟩ := hrf_fn rfl
@@ -661,7 +660,7 @@ theorem send_from_ok {Inv : router.Router Ports Routes Slots R → Prop}
 theorem send_own_loop_ok {InvU : interface.Used D → Prop}
     (measure : interface.Used D → Nat)
     (portMutBack : Option (interface.Used D) → table.Table Ports Routes)
-    (ms : U64) (now : fictionet_stack.time.Instant)
+    (ms : U64) (now : fictionet_core.Time)
     (hstep : ∀ used, InvU used →
       ∃ o l,
         fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare

@@ -14,7 +14,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {b : PublicBase p}
 
 theorem PollLive.receive_loop {Holds : p.D → Prop} {waiting : p.D → Nat} (device : DeviceReceives p.driver Holds waiting)
-    (premises : PollPremises p) (now : time.Instant) (isIp acquiring : Bool)
+    (premises : PollPremises p) (now : fictionet_core.Time) (isIp acquiring : Bool)
     (medium : acquiring = false → isIp = isIpMediumBool b.medium) {s : p.State} (live : PollLive b s) (holds : Holds s.dev)
     (received : Bool) : ∃ got next, iface.ingress.InterfaceOf.receive_frames_loop isIp acquiring p.link.mem p.ip.mem p.driver p.tcp p.udp now
       s.ifaceState s.dev s.sockets received = ok (got, EgressState.toTuple next) ∧ PollLive b next ∧ Holds next.dev := by

@@ -59,7 +59,7 @@ theorem BareIpLoopbackLowerIdle.inside {im : IpMemory} {s : stackOn! lm im} (idl
 
 /-- The scheduler's initial link and IP drain leaves the device and interface unchanged. -/
 theorem BareIpLoopbackLowerIdle.drain {D : Type} {im : IpMemory} (driver : device.Device D)
-    (s : ifaceOn! lm im) (stamp : time.Instant) (dev : D) (changed : Bool)
+    (s : ifaceOn! lm im) (stamp : fictionet_core.Time) (dev : D) (changed : Bool)
     (idle : BareIpLoopbackLowerIdle s.stack) :
     iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver s stamp dev changed = ok (true, s, dev, changed) := by
   have step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s.stack stamp dev =

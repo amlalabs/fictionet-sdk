@@ -41,8 +41,8 @@ theorem PublicCall.changed_after {before after : p.State} (call : PublicCall p b
   case poll ran => exact (public_poll_route_commit_and_keep ran).2.1
   case pollEgress ran => exact public_poll_egress_applies ran
   case pollIngressSingle ran => exact public_poll_ingress_single_applies ran
-  case pollAt ran => exact congrArg (·.changed) (StackEffect.poll_at_keeps_iface ran)
-  case pollDelay ran => exact congrArg (·.changed) (StackEffect.poll_delay_keeps_iface ran)
+  case pollAt => rfl
+  case pollDelay => rfl
   case setIpAddrs answer next _ ran =>
     change next.changed = _
     obtain ⟨_, gives, ⟨rfl, rfl, -⟩ | ⟨rfl, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran

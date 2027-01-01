@@ -99,7 +99,7 @@ private theorem prepared {there : p.link.State} {off : Prop} (held : PutOffWaits
 
 /-- **A step below the transports keeps the wait**, or puts a lookup off. -/
 theorem lower_step {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.ip}
-    {now : time.Instant} {dev dev' : p.D} {went : iface.Went} (held : PutOffHeld m.base.medium i.stack)
+    {now : fictionet_core.Time} {dev dev' : p.D} {went : iface.Went} (held : PutOffHeld m.base.medium i.stack)
     (reached : PublicLowerReached p i m)
     (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver i.stack now dev = ok (went, stack, dev')) :
     PutOffHeld m.base.medium stack := by

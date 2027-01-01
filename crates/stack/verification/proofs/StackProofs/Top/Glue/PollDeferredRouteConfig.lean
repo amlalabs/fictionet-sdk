@@ -1,11 +1,11 @@
+import StackProofs.Effect.Iface.ClampedStack
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollRoutes
 import StackProofs.Top.Glue.PollPublicRouteLifecycleRoutes
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 import StackProofs.Top.Glue.PollNativeEmptyRoutesInductiveOps
 import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.LastNow
-import StackProofs.Effect.Time.FromMicros
-import StackProofs.Effect.Time.TotalMicros
+import Millis
 import StackProofs.Effect.Iface.RoutesDue
 
 /-! # What an accepted configuration leaves to read
@@ -36,33 +36,18 @@ local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Input" => PollEgressInput lm im D TM UM TE UE B G C O U P Rows Addr
 
 theorem advance_time_fields {before timed : ifaceOn! lm im}
-    {timestamp eff : time.Instant}
+    {timestamp eff : fictionet_core.Time}
     (hAdv : iface.InterfaceOf.advance_time lm.mem im.mem before timestamp = ok (eff, timed)) :
     timed.cx = before.cx ∧ timed.changed = before.changed ∧ timed.stack.ip = before.stack.ip := by
-  unfold iface.InterfaceOf.advance_time at hAdv
-  simp only [StackTime.total_micros_eq, StackEffect.last_now_eq, StackTime.from_micros_eq] at hAdv
-  simp only [Std.bind_ok] at hAdv
-  split at hAdv
-  · obtain ⟨-, rfl⟩ := Library.ok_pair_inj hAdv
-    exact ⟨rfl, rfl, rfl⟩
-  · obtain ⟨_, -, hAdv⟩ := Library.bind_ok_inv hAdv
-    obtain ⟨st1, hst1, hAdv⟩ := Library.bind_ok_inv hAdv
-    obtain ⟨-, rfl⟩ := Library.ok_pair_inj hAdv
-    refine ⟨rfl, rfl, ?_⟩
-    split at hst1
-    · obtain ⟨⟨_, st2⟩, hclk, hst1⟩ := Library.bind_ok_inv hst1
-      cases Library.ok_inj hst1
-      rw [StackEffect.advance_clock_eq] at hclk
-      obtain ⟨-, rfl⟩ := Library.ok_pair_inj hclk
-      rfl
-    · cases Library.ok_inj hst1; rfl
+  rw [StackEffect.advance_time_ran hAdv]
+  exact ⟨rfl, rfl, rfl⟩
 
 private theorem poll_before_egress_route_commit_and_keep
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {start : State} {timestamp : time.Instant} {input : Input}
+    {start : State} {timestamp : fictionet_core.Time} {input : Input}
     (hPre : pollBeforeEgress driver tcp udp start timestamp = ok input) :
-    ∃ (effective : time.Instant) (timed cfg : ifaceOn! lm im),
+    ∃ (effective : fictionet_core.Time) (timed cfg : ifaceOn! lm im),
       iface.InterfaceOf.advance_time lm.mem im.mem start.ifaceState timestamp = ok (effective, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg ∧
       timed.cx = start.ifaceState.cx ∧
@@ -72,7 +57,7 @@ private theorem poll_before_egress_route_commit_and_keep
       SameSettled cfg.stack.ip input.state.ifaceState.stack.ip ∧
       input.state.ifaceState.cx = start.ifaceState.cx ∧
       input.state.ifaceState.changed = false := by
-  have hRxPull : ∀ {isIp : Bool} {st0 : State} {now0 : time.Instant},
+  have hRxPull : ∀ {isIp : Bool} {st0 : State} {now0 : fictionet_core.Time},
       (do
         let (_, state, sockets) ← iface.InterfaceOf.pull_phase lm.mem im.mem tcp udp st0.ifaceState st0.sockets
         let (received, state, dev, sockets) ← iface.ingress.InterfaceOf.receive_frames isIp false
@@ -143,12 +128,12 @@ private theorem poll_before_egress_route_commit_and_keep
 
 theorem public_poll_route_commit_and_keep {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {before after : State} {timestamp : time.Instant} {answer : iface.PollResult}
+    {before after : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (run : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, after.toTuple)) :
     after.ifaceState.cx = before.ifaceState.cx ∧
     after.ifaceState.changed = false ∧
-    ∃ (effective : time.Instant) (timed cfg : ifaceOn! lm im),
+    ∃ (effective : fictionet_core.Time) (timed cfg : ifaceOn! lm im),
       iface.InterfaceOf.advance_time lm.mem im.mem before.ifaceState timestamp = ok (effective, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg ∧
       timed.cx = before.ifaceState.cx ∧

@@ -250,7 +250,7 @@ private theorem drop_changed_devSame (self : router.Router Ports Routes Slots R)
         (drop_changed_loop_dev_run portRoom routeRoom slotRoom rule d1 d2 next self 0#usize) (r, c) h
 
 private theorem advance_devSame (self : router.Router Ports Routes Slots R)
-    (now : fictionet_stack.time.Instant) :
+    (now : fictionet_core.Time) :
     DevSame (fun d => Counted.router.Router.advance portRoom routeRoom slotRoom rule d self now) := by
   unfold Counted.router.Router.advance
   refine DevSame.bind (DevSame.const _) fun _ =>

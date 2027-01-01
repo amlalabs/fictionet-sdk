@@ -88,7 +88,7 @@ private theorem thenOk4_2 {α β γ δ ε ζ : Type} {run : Result ((α × β) �
     (do let ((x, y), z, w, v) ← run; f x y z w v) = target := by
   rw [first, Std.bind_ok]; exact rest
 
-private theorem bare_ip_loopback_lent_ok (stamp : time.Instant) (len : Usize) :
+private theorem bare_ip_loopback_lent_ok (stamp : fictionet_core.Time) (len : Usize) :
     ∃ (buf : Slice U8) (back : Option (Slice U8) → BareIpLoopbackState),
       iface.egress.lent bareIpLoopbackDevice ⟨[], none⟩ stamp len = ok (some buf, back) ∧
       buf.len = len ∧

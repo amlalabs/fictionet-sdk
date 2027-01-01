@@ -72,7 +72,7 @@ theorem polls (p : PublicProfile) (medium : fictionet_layer_link.Medium) :
   finish held _ _ := held
 
 /-- The clock and the routes are set. -/
-theorem entered {p : PublicProfile} {medium : fictionet_layer_link.Medium} {s timed cfg : p.Iface} {timestamp eff : time.Instant}
+theorem entered {p : PublicProfile} {medium : fictionet_layer_link.Medium} {s timed cfg : p.Iface} {timestamp eff : fictionet_core.Time}
     (held : PutOffWaits medium s.stack.link s.stack.ip)
     (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem s timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg) :

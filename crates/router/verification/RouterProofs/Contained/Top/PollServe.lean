@@ -5,8 +5,7 @@ import RouterProofs.Contained.Link.PlacesBridge
 import RouterProofs.Contained.Link.PlacesEthPendingPres
 import LinkLayer.Effect.Header
 import LinkLayer.Effect.Wrap
-import CoreProofs.Clock
-import StackProofs.Effect.Time.TotalMicros
+import Millis
 
 /-! # Unified post-`serve` and `poll_loop2` slot classification
 
@@ -38,12 +37,11 @@ theorem chain_suffix_local {MTU : Usize} {slots : List (memory.Slot MTU)}
   | _, [], hc => by simp only [List.nil_append] at hc; cases hc with | cons _ tail => exact tail
   | _, _ :: _, hc => by simp only [List.cons_append] at hc; cases hc with | cons _ tail => exact chain_suffix_local hat tail
 
-private theorem micros_to_ms_eq_msOf (t : Instant) {i4 : U64}
-    (h : fictionet_core.clock.micros_to_ms t.micros = ok i4) :
+private theorem as_millis_eq_msOf (t : Instant) {i4 : U64} (h : fictionet_core.Time.as_millis t = ok i4) :
     i4.val = msOf t := by
-  obtain ⟨m, hm, hmv⟩ := CoreClock.micros_to_ms_spec t.micros
+  obtain ⟨m, hm, hmv⟩ := Machines.as_millis_spec t
   obtain rfl := Library.ok_inj (h.symm.trans hm)
-  unfold msOf; rw [hmv]; omega
+  exact hmv
 
 /-- Policy describing a per-port link invariant and waiting-slot postcondition
 preserved across `Router.serve` and `Router.poll_loop2` at millisecond `ms`. -/
@@ -454,14 +452,13 @@ private theorem send_from_loop_policy {ms : Nat} (pol : LinkServePolicy ms)
         | true => simp only [↓reduceIte] at h7; obtain rfl := Library.ok_inj h7; exact hret_noans read waiting free hv hat hb_eq
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at h7
-          obtain ⟨i3, hi3, h7⟩ := Library.bind_ok_inv h7; obtain ⟨i4, hi4, h7⟩ := Library.bind_ok_inv h7
+          obtain ⟨i4, hi4, h7⟩ := Library.bind_ok_inv h7
           by_cases hlt : msU < core.num.U64.saturating_add i4 1000#u64
           · rw [ite_eq_left hlt] at h7; obtain ⟨b1, hrf, h8⟩ := Library.bind_ok_inv h7
             cases b1 with
             | true =>
               simp only [↓reduceIte] at h8; obtain rfl := Library.ok_inj h8
-              have hi3_eq : i3 = sl.time.micros := Library.ok_inj (hi3.symm.trans (StackTime.total_micros_eq sl.time))
-              have hi4_eq : i4.val = msOf sl.time := micros_to_ms_eq_msOf sl.time (hi3_eq ▸ hi4)
+              have hi4_eq : i4.val = msOf sl.time := as_millis_eq_msOf sl.time hi4
               have hms_lt_sl : ms < msOf sl.time + 1000 := by
                 have hltv : msU.val < (core.num.U64.saturating_add i4 1000#u64).val := hlt
                 have hsat : (core.num.U64.saturating_add i4 1000#u64).val ≤ i4.val + 1000 := by
@@ -480,7 +477,7 @@ private theorem send_from_loop_policy {ms : Nat} (pol : LinkServePolicy ms)
 private theorem send_from_policy {ms : Nat} (pol : LinkServePolicy ms)
     {s s' : router.Router Ports Routes Slots R} {at_ : Usize} {held : memory.Held}
     {allowFresh : Bool} {res : router.Sent}
-    (hnow : s.table.now.micros.val.toNat / 1000 = ms) (_ : 0 ≤ s.table.now.micros.val)
+    (hnow : s.table.now.micros.val / 1000 = ms)
     (hrun : router.Router.send_from portRoom routeRoom slotRoom rule (recording driver) s at_ held allowFresh = ok (res, s')) :
     s'.read_by_net = s.read_by_net ∧ s'.table.now = s.table.now ∧
     (∀ (waiting free : List Nat),
@@ -529,7 +526,7 @@ private theorem send_waiting_for_loop_policy {ms : Nat} (pol : LinkServePolicy m
     (qport target : Usize) (asked : Bool) :
     ∀ (k : Nat) (next : Option queue.Place) (s after : router.Router Ports Routes Slots R)
       (steps : Usize) (bOut : Bool) (pre suf free : List Nat),
-      suf.length = k → s.table.now.micros.val.toNat / 1000 = ms → 0 ≤ s.table.now.micros.val →
+      suf.length = k → s.table.now.micros.val / 1000 = ms →
       Queue.Valid slotsIn s.queue s.read_by_net (pre ++ suf) free →
       WalkCursor (slotsIn s.queue.slots) pre suf next →
       router.Router.send_waiting_for_loop portRoom routeRoom slotRoom rule (recording driver)
@@ -555,7 +552,7 @@ private theorem send_waiting_for_loop_policy {ms : Nat} (pol : LinkServePolicy m
                 AllPolicySlotsOkWhen pol (fun a => P a ∨ a = asked) u1.link (slotsIn after.queue.slots) waiting' target) := by
   intro k; induction k with
   | zero =>
-    intro next s after steps bOut pre suf free hk _ _ hv hw hrun
+    intro next s after steps bOut pre suf free hk _ hv hw hrun
     have hsuf : suf = [] := List.eq_nil_of_length_eq_zero hk; subst hsuf
     cases hw with
     | done =>
@@ -564,7 +561,7 @@ private theorem send_waiting_for_loop_policy {ms : Nat} (pol : LinkServePolicy m
         fun _ _ _ u0 hu0 hr0 => ⟨rfl, u0, hu0, hr0, pol.pres_refl u0.link,
           fun _ hpre _ => by simpa only [List.append_nil] using hpre⟩⟩
   | succ k ih =>
-    intro next s after steps bOut pre suf free hk hnow hnn hv hw hrun
+    intro next s after steps bOut pre suf free hk hnow hv hw hrun
     cases suf with
     | nil => cases hk
     | cons a suf' =>
@@ -586,7 +583,7 @@ private theorem send_waiting_for_loop_policy {ms : Nat} (pol : LinkServePolicy m
           rw [haft, bind_ok] at hrun
           obtain ⟨hmono, hnow', w', f', hv', hpres', hpol'⟩ :=
             ih next1 s after steps1 bOut (pre ++ [place.at.val]) suf' free
-              (by simpa only [List.length_cons, Nat.succ.injEq] using hk) hnow hnn (hassoc ▸ hv) hw1 hrun
+              (by simpa only [List.length_cons, Nat.succ.injEq] using hk) hnow (hassoc ▸ hv) hw1 hrun
           refine ⟨hmono, hnow', w', f', hv', fun hne l_cur hall => hpres' hne l_cur (hassoc ▸ hall),
             fun hqt hbound href u0 hu0 hr0 => ?_⟩
           subst hqt
@@ -607,7 +604,7 @@ private theorem send_waiting_for_loop_policy {ms : Nat} (pol : LinkServePolicy m
             rw [haft, bind_ok] at hrun
             obtain ⟨hmono, hnow', w', f', hv', hpres', hpol'⟩ :=
               ih next1 s after steps1 bOut (pre ++ [place.at.val]) suf' free
-                (by simpa only [List.length_cons, Nat.succ.injEq] using hk) hnow hnn (hassoc ▸ hv) hw1 hrun
+                (by simpa only [List.length_cons, Nat.succ.injEq] using hk) hnow (hassoc ▸ hv) hw1 hrun
             refine ⟨hmono, hnow', w', f', hv', fun hne l_cur hall => hpres' hne l_cur (hassoc ▸ hall),
               fun hqt hbound href u0 hu0 hr0 => ?_⟩
             subst hqt
@@ -622,7 +619,7 @@ private theorem send_waiting_for_loop_policy {ms : Nat} (pol : LinkServePolicy m
           | true =>
             simp only [↓reduceIte] at hrun
             obtain ⟨⟨res, s1⟩, hsf, hrun⟩ := Library.bind_ok_inv hrun; simp only [uncurry_apply_pair] at hrun
-            obtain ⟨hrb1, hnow1, hsf_fn⟩ := send_from_policy portRoom routeRoom slotRoom hPorts hSlots rule driver pol hnow hnn hsf
+            obtain ⟨hrb1, hnow1, hsf_fn⟩ := send_from_policy portRoom routeRoom slotRoom hPorts hSlots rule driver pol hnow hsf
             obtain ⟨hv1, hlen1, hnh1, hu1_fn⟩ := hsf_fn (pre ++ place.at.val :: suf') free hv hat rfl
             have hw1 : WalkCursor (slotsIn s1.queue.slots) pre (place.at.val :: suf') (some place) :=
               walkCursor_of_next_eq hlen1 (fun i hi1 hi0 => (hnh1 i hi1 hi0).1) hw
@@ -653,7 +650,7 @@ private theorem send_waiting_for_loop_policy {ms : Nat} (pol : LinkServePolicy m
               rw [haft, bind_ok] at hrun
               obtain ⟨hm2, hnow2, w', f', hv', hpres2, _⟩ :=
                 ih next1 s1 after steps1 bOut (pre ++ [place.at.val]) suf' free
-                  (by simpa only [List.length_cons, Nat.succ.injEq] using hk) (hnow1.symm ▸ hnow) (hnow1.symm ▸ hnn)
+                  (by simpa only [List.length_cons, Nat.succ.injEq] using hk) (hnow1.symm ▸ hnow)
                   (hassoc ▸ hv1) hw2 hrun
               refine ⟨portsRefusalsMono_trans hm1 hm2, hnow2.trans hnow1, w', f', hv',
                 fun hne l_cur hall => hpres2 hne l_cur (hassoc ▸ hpres_ne hne l_cur hall),
@@ -666,7 +663,7 @@ private theorem send_waiting_for_loop_policy {ms : Nat} (pol : LinkServePolicy m
               rw [haft, bind_ok] at hrun
               obtain ⟨hm2, hnow2, w', f', hv', hpres2, hpol2⟩ :=
                 ih next1 s1 after steps1 bOut (pre ++ [place.at.val]) suf' free
-                  (by simpa only [List.length_cons, Nat.succ.injEq] using hk) (hnow1.symm ▸ hnow) (hnow1.symm ▸ hnn)
+                  (by simpa only [List.length_cons, Nat.succ.injEq] using hk) (hnow1.symm ▸ hnow)
                   (hassoc ▸ hv1) hw2 hrun
               refine ⟨portsRefusalsMono_trans hm1 hm2, hnow2.trans hnow1, w', f', hv',
                 fun hne l_cur hall => hpres2 hne l_cur (hassoc ▸ hpres_ne hne l_cur hall),
@@ -699,7 +696,7 @@ private theorem send_waiting_for_loop_policy {ms : Nat} (pol : LinkServePolicy m
               obtain ⟨hm3, hnow3, w', f', hv', hpres3, hpol3⟩ :=
                 ih next1 s2 after steps1 bOut pre suf' (place.at.val :: free)
                   (by simpa only [List.length_cons, Nat.succ.injEq] using hk)
-                  (by rw [hnow2, hnow1]; exact hnow) (by rw [hnow2, hnow1]; exact hnn) hv2 hw2 hrun
+                  (by rw [hnow2, hnow1]; exact hnow) hv2 hw2 hrun
               have hm12 := portsRefusalsMono_trans hm1 (portsRefusalsMono_of_onlyMeta hmeta2)
               refine ⟨portsRefusalsMono_trans hm12 hm3, hnow3.trans (hnow2.trans hnow1), w', f', hv',
                 fun hne l_cur hall => hpres3 hne l_cur (fun i hi hi2 ip hhop => ?_),
@@ -744,7 +741,7 @@ private theorem send_waiting_for_loop_policy {ms : Nat} (pol : LinkServePolicy m
 omit hSlots in
 private theorem send_own_policy {ms : Nat} (pol : LinkServePolicy ms)
     {s after : router.Router Ports Routes Slots R} {port : Usize}
-    (hnow : s.table.now.micros.val.toNat / 1000 = ms) (_ : 0 ≤ s.table.now.micros.val)
+    (hnow : s.table.now.micros.val / 1000 = ms)
     (hrun : router.Router.send_own portRoom routeRoom slotRoom rule (recording driver) s port = ok after) :
     after.queue = s.queue ∧ after.read_by_net = s.read_by_net ∧ after.table.now = s.table.now ∧
     ∀ u0 : interface.Used (Recorded D),
@@ -851,7 +848,7 @@ private theorem send_own_policy {ms : Nat} (pol : LinkServePolicy ms)
 theorem serve_policy {ms : Nat} (pol : LinkServePolicy ms)
     {s after : router.Router Ports Routes Slots R} {qport target : Usize}
     {waiting free : List Nat}
-    (hnow : s.table.now.micros.val.toNat / 1000 = ms) (hnn : 0 ≤ s.table.now.micros.val)
+    (hnow : s.table.now.micros.val / 1000 = ms)
     (hv : Queue.Valid slotsIn s.queue s.read_by_net waiting free)
     (hrun : router.Router.serve portRoom routeRoom slotRoom rule (recording driver) s qport = ok after) :
     PortsServeRel qport.val (portsIn s.table.ports) (portsIn after.table.ports) ∧
@@ -899,7 +896,7 @@ theorem serve_policy {ms : Nat} (pol : LinkServePolicy ms)
       send_waiting_for_loop_policy portRoom routeRoom slotRoom hPorts hSlots rule driver pol qport target true
         waiting.length first1
         { s with table := { t0 with ports := all_back1 (at_back1 (some { used with link := l', wake := core.num.U64.MAX, is_blocked := false })) } }
-        s_mid 0#usize b1 [] waiting free rfl hnow hnn hv hwc1 hswf1
+        s_mid 0#usize b1 [] waiting free rfl hnow hv hwc1 hswf1
     have hle_loop1 := refusalsAt_le_of_mono hm_loop1 qport.val
     have hle_so := refusalsAt_le_of_mono hsr_so.1 qport.val
     have hlt_len1 : 0 + waiting.length < (slotsIn s.queue.slots).length := by
@@ -911,7 +908,7 @@ theorem serve_policy {ms : Nat} (pol : LinkServePolicy ms)
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at hsw2; obtain rfl := Library.ok_inj hsw2
       obtain ⟨hq_eq, hrb_eq, _, _⟩ :=
-        send_own_policy portRoom routeRoom slotRoom hPorts rule driver pol (hnow_sw1.symm ▸ hnow) (hnow_sw1.symm ▸ hnn) hso
+        send_own_policy portRoom routeRoom slotRoom hPorts rule driver pol (hnow_sw1.symm ▸ hnow) hso
       refine ⟨hsr_all, hnow_all, w1, f1, hq_eq.symm ▸ hrb_eq.symm ▸ hv1,
         fun hne l_cur hall => hq_eq.symm ▸ hpres_sw1 hne l_cur hall, fun hqt href u0 hu0 hru0 => ?_⟩
       subst hqt; rw [hu0] at ho; obtain rfl := Option.some.inj ho
@@ -927,11 +924,11 @@ theorem serve_policy {ms : Nat} (pol : LinkServePolicy ms)
       rw [hfirst2, bind_ok] at hswf2
       obtain ⟨hm_loop2, hnow_sw2, w2, f2, hv2, hpres_sw2, hpol_sw2⟩ :=
         send_waiting_for_loop_policy portRoom routeRoom slotRoom hPorts hSlots rule driver pol qport target false
-          w1.length first2 s_mid s2 0#usize b2 [] w1 f1 rfl (hnow_sw1.symm ▸ hnow) (hnow_sw1.symm ▸ hnn) hv1 hwc2 hswf2
+          w1.length first2 s_mid s2 0#usize b2 [] w1 f1 rfl (hnow_sw1.symm ▸ hnow) hv1 hwc2 hswf2
       have hle_loop2 := refusalsAt_le_of_mono hm_loop2 qport.val
       obtain ⟨hq_eq, hrb_eq, _, hso_u⟩ :=
         send_own_policy portRoom routeRoom slotRoom hPorts rule driver pol
-          ((hnow_sw2.trans hnow_sw1).symm ▸ hnow) ((hnow_sw2.trans hnow_sw1).symm ▸ hnn) hso
+          ((hnow_sw2.trans hnow_sw1).symm ▸ hnow) hso
       refine ⟨hsr_all, hnow_all, w2, f2, hq_eq.symm ▸ hrb_eq.symm ▸ hv2,
         fun hne l_cur hall => hq_eq.symm ▸ hpres_sw2 hne l_cur (hpres_sw1 hne l_cur hall),
         fun hqt href u0 hu0 hru0 => ?_⟩

@@ -263,7 +263,7 @@ theorem lowerEmitCalls_ran {s after : stackOn! lm im} {step : tx.LowerStep} {out
 
 /-- **A lower step that returned made exactly the calls listed for it**, each the literal
 call it names, from the IP before the step to the IP after it. -/
-theorem lowerStepCalls_ran {driver : device.Device D} {now : time.Instant} {s after : stackOn! lm im} {dev dev' : D}
+theorem lowerStepCalls_ran {driver : device.Device D} {now : fictionet_core.Time} {s after : stackOn! lm im} {dev dev' : D}
     {went : iface.Went} (run : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, after, dev')) :
     ∃ calls, lowerStepCalls driver now s dev = ok calls ∧ IpCallsRan calls s.ip after.ip := by
   unfold iface.egress.InterfaceOf.lower_step at run

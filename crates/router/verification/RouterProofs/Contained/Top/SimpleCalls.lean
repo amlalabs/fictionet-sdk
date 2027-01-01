@@ -409,7 +409,7 @@ private theorem router_new_fields {Ports Routes Slots R D : Type} {MTU : Usize}
       2 ≤ sSlots.length ∧
       fictionet_layer_ip.icmp.Limit.new = ok lim0 ∧
       table.Table.prepare_routes portRoom routeRoom
-        { ports, routes, index := order.RouteIndex.EMPTY, now := ⟨0#i64⟩, expiry := core.num.I64.MAX,
+        { ports, routes, index := order.RouteIndex.EMPTY, now := ⟨0#u64⟩, expiry := core.num.U64.MAX,
           has_net := false, waiting := 0#usize,
           limit := lim0, identification := 0#u16 } = ok t1 ∧
       table.Table.find_expiry portRoom routeRoom t1 = ok made.table ∧
@@ -440,8 +440,8 @@ private theorem router_new_fields {Ports Routes Slots R D : Type} {MTU : Usize}
         cases Library.ok_inj h6
       | true =>
         simp only [↓reduceIte] at h6
-        have hinst : fictionet_stack.time.Instant.from_micros 0#i64 = ok ⟨0#i64⟩ := by
-          unfold fictionet_stack.time.Instant.from_micros; rfl
+        have hinst : fictionet_core.Time.from_micros 0#u64 = ok ⟨0#u64⟩ := by
+          unfold fictionet_core.Time.from_micros; rfl
         rw [hinst, bind_ok] at h6
         obtain ⟨lim0, hlim0, h6'⟩ := Library.bind_ok_inv h6
         obtain ⟨t1, ht1, h6''⟩ := Library.bind_ok_inv h6'
@@ -482,7 +482,7 @@ theorem new_init {Ports Routes Slots R D : Type} {MTU : Usize}
   obtain ⟨lim1, hlim1, hlimInv⟩ := Messages.limitInv_new
   obtain rfl := Library.ok_inj (hlim0.symm.trans hlim1)
   let t0 : table.Table Ports Routes :=
-    { ports := held, routes := listed, index := order.RouteIndex.EMPTY, now := ⟨0#i64⟩, expiry := core.num.I64.MAX,
+    { ports := held, routes := listed, index := order.RouteIndex.EMPTY, now := ⟨0#u64⟩, expiry := core.num.U64.MAX,
       has_net := false, waiting := 0#usize,
       limit := lim0, identification := 0#u16 }
   obtain ⟨t1', ht1', hp1, hnow1, _, _, _, hlim1', hid1, hidx1⟩ :=

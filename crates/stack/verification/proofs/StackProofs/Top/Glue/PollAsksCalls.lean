@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {D : Type} {driver : device.Device D} {now : time.Instant}
+variable {D : Type} {driver : device.Device D} {now : fictionet_core.Time}
 
 /-- Every call among these is an ask for room: refused, or met and sent. -/
 def PublicDeviceCall.AsksOnly (calls : List (PublicDeviceCall D)) : Prop :=

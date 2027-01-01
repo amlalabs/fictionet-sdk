@@ -94,38 +94,38 @@ theorem ip_duty_of_model (logs : r.ipLog = m.ipLog) (settings : s.ip = m.base.ip
 /-- The duties arm of `WakesFor.ip` for `poll_at`. -/
 theorem wakeAt_ip_duties (reached : PublicReached p before m) (logs : r.ipLog = m.ipLog)
     (table : TcpTableReady p.tcp before.sockets.tcp) (settings : s.ip = m.base.ipCfg)
-    {asked : time.Instant} {due : Option time.Instant} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
-    {step : Step} (shown : StepOf (PublicCall.pollAt (p := p) (before := before) asked due next ran) step) :
+    {asked : fictionet_core.Time} {due : Option fictionet_core.Time}
+    (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok due)
+    {step : Step} (shown : StepOf (PublicCall.pollAt (p := p) (before := before) asked due ran) step) :
     ∀ t, Deadline (ipDuties s) r.ipLog t →
       Before (countsFrom step.now asked.micros.val) (due.map (·.micros.val)) t := by
   obtain ⟨w, ipRun, early⟩ := ip_duties_wake_before reached
   obtain ⟨link, linkRun, -⟩ := reached.link_wake_before
   obtain ⟨wake, selected, reads, -⟩ := reached.wake_in_time table
   obtain ⟨due', _, atRun, -, read⟩ := (reads asked).reads
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans atRun)
+  obtain rfl := Library.ok_inj (ran.symm.trans atRun)
   intro t deadline
   have duty := ip_duty_of_model logs settings deadline
-  rw [shown.clock_after, countsFrom_eq_readMicros asked reached.lower.maxTime reached.lower.timeRead]
+  rw [shown.clock_after, countsFrom_eq_readMicros asked reached.lower.timeRead]
   exact before_under read (selected_le_lower reached selected linkRun ipRun).2 (early duty.1 t duty.2)
 
 /-- The duties arm of `WakesFor.ip` for `poll_delay`. -/
 theorem wakeIn_ip_duties (reached : PublicReached p before m) (logs : r.ipLog = m.ipLog)
     (table : TcpTableReady p.tcp before.sockets.tcp) (settings : s.ip = m.base.ipCfg)
-    {asked : time.Instant} {wait : Option time.Duration} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
-    {step : Step} (shown : StepOf (PublicCall.pollDelay (p := p) (before := before) asked wait next ran) step) :
+    {asked : fictionet_core.Time} {wait : Option core.time.Duration}
+    (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok wait)
+    {step : Step} (shown : StepOf (PublicCall.pollDelay (p := p) (before := before) asked wait ran) step) :
     ∀ t, Deadline (ipDuties s) r.ipLog t →
       Before (countsFrom step.now asked.micros.val)
-        (wait.map fun d => countsFrom step.now asked.micros.val + (d.micros.val : Int)) t := by
+        (wait.map fun d => countsFrom step.now asked.micros.val + (ClockEnd.micros d : Int)) t := by
   obtain ⟨w, ipRun, early⟩ := ip_duties_wake_before reached
   obtain ⟨link, linkRun, -⟩ := reached.link_wake_before
   obtain ⟨wake, selected, reads, -⟩ := reached.wake_in_time table
   obtain ⟨due, wait', -, delayRun, read⟩ := (reads asked).reads
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans delayRun)
+  obtain rfl := Library.ok_inj (ran.symm.trans delayRun)
   intro t deadline
   have duty := ip_duty_of_model logs settings deadline
-  rw [shown.clock_after, countsFrom_eq_readMicros asked reached.lower.maxTime reached.lower.timeRead,
+  rw [shown.clock_after, countsFrom_eq_readMicros asked reached.lower.timeRead,
     delay_from read]
   exact before_under read (selected_le_lower reached selected linkRun ipRun).2 (early duty.1 t duty.2)
 

@@ -22,21 +22,16 @@ open StackGlue.Poll
 variable {p : PublicProfile} {table next : p.TcpTable} {h : sockets.TcpHandle} {slot : Usize}
   {asked read : sockets.tcp.TcpOptions} {kept : sockets.tcp.Settings}
 
-private theorem far_read {ms : U64} {span : Option time.Duration}
-    (read : TcpSpanRead sockets.tcp.FAR ms span) : millisOf span = ms.val := by
-  rcases read with ⟨rfl, rfl⟩ | ⟨d, -, rfl, micros⟩
-  · simp [millisOf, sockets.tcp.FAR]; simp [U64.max, U64.rMax, U64.numBits]
-  · simp [millisOf, micros]
-
-private theorem zero_read {ms : U64} {span : Option time.Duration}
-    (read : TcpSpanRead 0#u64 ms span) : span.elim 0 (·.micros.val / 1000) = ms.val := by
-  rcases read with ⟨rfl, rfl⟩ | ⟨d, -, rfl, micros⟩
-  · rfl
-  · simp [micros]
+/-- A whole number of milliseconds no larger than the longest span has is read as it is. -/
+private theorem wholeMs_read {d : core.time.Duration} {ms : U64} {asked : Nat} (micros : ClockEnd.micros d = ms.val * 1000)
+    (is : ms.val = (min asked U64.max + 999) / 1000) : wholeMs d = ms.val := by
+  rw [wholeMs, micros]
+  rw [U64.max_eq] at *
+  omega
 
 /-- The user timeout read is the one asked for, in whole milliseconds. -/
-private theorem timeout_read {us : U64} {asked span : Option time.Duration}
-    (kept : us.val = asked.elim U64.max (fun d => min d.micros.val (U64.max - 1)))
+private theorem timeout_read {us : U64} {asked span : Option core.time.Duration}
+    (kept : us.val = asked.elim U64.max (fun d => min (ClockEnd.micros d) (U64.max - 1)))
     (read : TcpTimeoutRead us span) : millisOf span = millisOf asked := by
   have never : sockets.tcp.FAR.val = U64.max := by simp [sockets.tcp.FAR]; simp [U64.max, U64.rMax, U64.numBits]
   cases asked with
@@ -45,18 +40,36 @@ private theorem timeout_read {us : U64} {asked span : Option time.Duration}
     · rfl
     · exact absurd (UScalar.eq_of_val_eq (kept.trans never.symm)) some_
   | some d =>
-    have most : d.micros.val ≤ U64.max := by scalar_tac
     simp only [Option.elim_some] at kept
-    rw [U64.max_eq] at kept never most
+    rw [U64.max_eq] at kept never
     rcases read with ⟨rfl, -⟩ | ⟨_, -, rfl, micros⟩
     · omega
-    · simp only [millisOf, micros]
+    · simp only [millisOf, wholeMs, micros, U64.max_eq]
       omega
+
+private theorem keepAlive_read {ms : U64} {asked span : Option core.time.Duration} (kept : ms.val = millisOf asked)
+    (read : TcpSpanRead sockets.tcp.FAR ms span) : millisOf span = millisOf asked := by
+  have never : sockets.tcp.FAR.val = U64.max := by simp [sockets.tcp.FAR]; simp [U64.max, U64.rMax, U64.numBits]
+  rw [← kept]
+  rcases read with ⟨rfl, rfl⟩ | ⟨_, some_, rfl, micros⟩
+  · exact never.symm
+  · cases asked with
+    | none => exact absurd (UScalar.eq_of_val_eq (kept.trans never.symm)) some_
+    | some _ => exact wholeMs_read micros kept
+
+private theorem ackDelay_read {ms : U64} {asked span : Option core.time.Duration}
+    (kept : ms.val = min 200 (asked.elim 0 wholeMs)) (read : TcpSpanRead 0#u64 ms span) :
+    span.elim 0 wholeMs = min 200 (asked.elim 0 wholeMs) := by
+  rw [← kept]
+  rcases read with ⟨rfl, rfl⟩ | ⟨d, -, rfl, micros⟩
+  · rfl
+  · simp only [Option.elim_some, wholeMs, micros, U64.max_eq]
+    omega
 
 theorem SettingsOf.read_back (of : SettingsOf asked kept) (read_ : TcpOptionsOf kept read) : SameOptions asked read where
   timeout := timeout_read of.userTimeout read_.timeout
-  keepAlive := (far_read read_.keep_alive).trans of.keepAlive
-  ackDelay := (zero_read read_.ack_delay).trans of.ackDelay
+  keepAlive := keepAlive_read of.keepAlive read_.keep_alive
+  ackDelay := ackDelay_read of.ackDelay read_.ack_delay
   nagle := read_.nagle.trans of.nagle
   hopLimit := read_.hop_limit.trans of.hopLimit
   tos := read_.tos.trans of.tos
@@ -64,12 +77,11 @@ theorem SettingsOf.read_back (of : SettingsOf asked kept) (read_ : TcpOptionsOf 
   timestamps := read_.timestamps.trans of.timestamps
 
 /-- A socket whose entry has the settings of the options asked for reads those options. -/
-theorem tcp_options_back (fit : TcpTableSettingsFit p.tcp table)
+theorem tcp_options_back
     (row : sockets.tcp.TcpSockets.row_of p.tcp table h = ok (.Ok slot)) (has : TcpSettingsAt p.tcp slot kept table)
     (of : SettingsOf asked kept) :
     ∃ read, sockets.tcp.TcpSockets.options p.tcp table h = ok (.Ok read) ∧ SameOptions asked read := by
   obtain ⟨_, ran, seen⟩ := tcpSockets_options_returns p.storage.tcpEntries table h
-    fun _ _ at_ => have ⟨_, read, here⟩ := at_.entryAt; fit read here
   cases seen with
   | stale refused => cases Library.ok_inj (refused.symm.trans row)
   | settings _ entry read at_ is =>

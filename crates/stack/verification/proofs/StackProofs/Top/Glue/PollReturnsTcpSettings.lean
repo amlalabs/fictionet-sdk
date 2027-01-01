@@ -1,3 +1,4 @@
+import ClockEndProofs
 import StackProofs.Effect.CountedUserTimeout
 import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Glue.PollReturnsTcpClose
@@ -108,33 +109,35 @@ theorem tcp_settings_at_returns (table : p.TcpTable) (at_ : Usize) :
   simp only [borrow, Std.bind_ok, core.slice.Slice.get]
   cases entries[at_]? <;> simp
 
-private theorem total_millis_returns (duration : time.Duration) :
-    ∃ ms, time.Duration.total_millis duration = ok ms := by
-  unfold time.Duration.total_millis
-  obtain ⟨_, divided, _⟩ := Library.ok_of_spec (U64.div_spec (x := duration.micros) (y := 1000#u64) (by decide))
-  exact ⟨_, divided⟩
+private theorem millis_returns (duration : core.time.Duration) :
+    ∃ n ms, fictionet_core.Time.micros_of duration = ok n ∧ core.num.U64.div_ceil n 1000#u64 = ok ms := by
+  obtain ⟨n, counted, _⟩ := ClockEnd.micros_of_spec duration
+  obtain ⟨ms, whole, _⟩ := Library.ok_of_spec (core.num.U64.div_ceil.spec_bounds n 1000#u64 (by decide))
+  exact ⟨n, ms, counted, whole⟩
 
-private theorem millis_or_far_returns (duration : Option time.Duration) :
+private theorem millis_or_far_returns (duration : Option core.time.Duration) :
     ∃ ms, sockets.tcp.millis_or_far duration = ok ms := by
-  unfold sockets.tcp.millis_or_far
-  cases duration with
-  | none => exact ⟨_, rfl⟩
-  | some duration => exact total_millis_returns duration
-
-private theorem user_timeout_us_returns (duration : Option time.Duration) :
-    ∃ us, sockets.tcp.user_timeout_us duration = ok us := by
-  unfold sockets.tcp.user_timeout_us time.Duration.total_micros
   cases duration with
   | none => exact ⟨_, rfl⟩
   | some duration =>
-    simp only [Std.bind_ok]
+    obtain ⟨_, ms, counted, whole⟩ := millis_returns duration
+    exact ⟨ms, by simp only [sockets.tcp.millis_or_far, counted, whole, Std.bind_ok]⟩
+
+private theorem user_timeout_us_returns (duration : Option core.time.Duration) :
+    ∃ us, sockets.tcp.user_timeout_us duration = ok us := by
+  unfold sockets.tcp.user_timeout_us
+  cases duration with
+  | none => exact ⟨_, rfl⟩
+  | some duration =>
+    obtain ⟨_, counted, _⟩ := ClockEnd.micros_of_spec duration
+    simp only [counted, Std.bind_ok]
     split
     · obtain ⟨_, less, -⟩ := Library.ok_of_spec (U64.sub_spec (x := sockets.tcp.FAR) (y := 1#u64) (by
         simp [sockets.tcp.FAR, core.num.U64.MAX, U64.rMax]))
       exact ⟨_, less⟩
     · exact ⟨_, rfl⟩
 
-private theorem ack_delay_ms_returns (duration : Option time.Duration) :
+private theorem ack_delay_ms_returns (duration : Option core.time.Duration) :
     ∃ ms, sockets.tcp.ack_delay_ms duration = ok ms := by
   unfold sockets.tcp.ack_delay_ms
   cases duration with
@@ -142,8 +145,8 @@ private theorem ack_delay_ms_returns (duration : Option time.Duration) :
     simp only [Std.bind_ok]
     split <;> exact ⟨_, rfl⟩
   | some duration =>
-    obtain ⟨_, read⟩ := total_millis_returns duration
-    simp only [read, Std.bind_ok]
+    obtain ⟨_, _, counted, whole⟩ := millis_returns duration
+    simp only [counted, whole, Std.bind_ok]
     split <;> exact ⟨_, rfl⟩
 
 theorem PublicReached.setTcpOptions_returns (reached : PublicReached p before m) (handle : sockets.TcpHandle)

@@ -53,7 +53,7 @@ theorem recv_back {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (hds : X.discover_secs = c.discover_secs) (hdd : X.discover_destination = c.discover_destination)
     (hcfg : X.config = c.config) (hval : X.values = c.values) (hnow : X.now = c.now)
     (hlx : X.last_xid = c.last_xid) (hei : X.entropy_index = c.entropy_index)
-    (he : e.val = X.entropy_index.val + 1) (hfl : Floor inst X.scratch)
+    (he : e.val = X.entropy_index.val + 1) (later : c.now.val < t.val) (hfl : Floor inst X.scratch)
     (hq : Queued inst OUT X.outputs (itemsOf inst c.outputs ++ ns)) (hns : ns.length ≤ 2)
     (hnot : ∀ o ∈ ns, NotSend o)
     (hno : X.reboot_rejected = false →
@@ -123,6 +123,7 @@ theorem recv_back {config : ClientConfig} {vals : Slice U8} {entropy : E}
       simp [c₁] at h
     · intro h
       simp [c₁] at h
+    · exact ⟨fun _ t' next => by cases next; rw [hnow]; exact later.le, by simp [c₁]⟩
   · show e.val ≤ c.entropy_index.val + 4
     rw [he, hei]; omega
   · exact settles3 asRef cl inst EInst entropy _
@@ -145,7 +146,7 @@ theorem recv_nak {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (hcfg : X.config = c.config) (hval : X.values = c.values) (hnow : X.now = c.now)
     (hlx : X.last_xid = c.last_xid) (hei : X.entropy_index = c.entropy_index)
     (hrr : X.reboot_rejected = (c.reboot_rejected || isRebooting c.phase))
-    (he : e.val = X.entropy_index.val + 1) (hfl : Floor inst X.scratch)
+    (he : e.val = X.entropy_index.val + 1) (later : c.now.val < t.val) (hfl : Floor inst X.scratch)
     (hq : Queued inst OUT X.outputs (itemsOf inst c.outputs ++ ns)) (hns : ns.length ≤ 2)
     (hnot : ∀ o ∈ ns, NotSend o) :
     StageConcl asRef inst OUT EInst config vals entropy g T
@@ -157,7 +158,7 @@ theorem recv_nak {config : ClientConfig} {vals : Slice U8} {entropy : E}
   have hph : (stateOf asRef inst c g).phase = phaseOf c.phase := rfl
   have hinit : phaseOf (restarted X t e a).phase = .init := rfl
   apply recv_back asRef cl inst EInst c g T m X t e a ns hpre hp hxid hreq hst hds hdd hcfg hval
-    hnow hlx hei he hfl hq hns hnot
+    hnow hlx hei he later hfl hq hns hnot
   · intro hx
     rw [hrr] at hx
     simp only [Bool.or_eq_false_iff] at hx
@@ -198,7 +199,7 @@ theorem recv_expired {config : ClientConfig} {vals : Slice U8} {entropy : E}
     (hcfg : X.config = c.config) (hval : X.values = c.values) (hnow : X.now = c.now)
     (hlx : X.last_xid = c.last_xid) (hei : X.entropy_index = c.entropy_index)
     (hrr : X.reboot_rejected = c.reboot_rejected)
-    (he : e.val = X.entropy_index.val + 1) (hfl : Floor inst X.scratch)
+    (he : e.val = X.entropy_index.val + 1) (later : c.now.val < t.val) (hfl : Floor inst X.scratch)
     (hq : Queued inst OUT X.outputs (itemsOf inst c.outputs ++ ns)) (hns : ns.length ≤ 2)
     (hnot : ∀ o ∈ ns, NotSend o) :
     StageConcl asRef inst OUT EInst config vals entropy g T
@@ -213,7 +214,7 @@ theorem recv_expired {config : ClientConfig} {vals : Slice U8} {entropy : E}
     rw [hreuse, hack]
     simp
   apply recv_back asRef cl inst EInst c g T m X t e a ns hpre hp hxid hreq hst hds hdd hcfg hval
-    hnow hlx hei he hfl hq hns hnot
+    hnow hlx hei he later hfl hq hns hnot
   · intro hx'
     rw [hkeep]
     rw [hrr] at hx'

@@ -30,7 +30,7 @@ structure OnlyAsked (step : Step) (more : Records) : Prop where
   groups : ∀ change answer, (change, answer) ∈ groupsIn more.ipLog → step.call = .group change answer
   anyIp : ∀ on reading, .evolved (.setting (.anyIp on reading)) ∈ more.ipLog → step.call = .anyIp on
   timeout : ∀ ms answer, .evolved (.setting (.timeout ms answer)) ∈ more.ipLog →
-    ∃ asked, step.call = .reassemblyTimeout asked answer ∧ ms.val = asked.micros.val / 1000
+    ∃ asked, step.call = .reassemblyTimeout asked answer ∧ ms.val = wholeMs asked
   station : ∀ new, .station new ∈ more.linkLog → ∃ asked, step.call = .hardware (some asked) true ∧
     new.hw = asked.val.map _root_.Link.ofWire ∧ new.mac = _root_.Link.Calls.linkMacOrDefault asked
   learned : ∀ address mac, .neighbour address mac ∈ more.linkLog → ∃ a m, step.call = .learn4 a m ∧
@@ -50,7 +50,7 @@ theorem ip_setting_asked (low : call.LowerShown seen) (ev : IpSettingEv)
     | .group told => shownBy call = .group told.call told.answer
     | .anyIp on _ => shownBy call = .anyIp on
     | .timeout ms answer => ∃ asked, shownBy call = .reassemblyTimeout asked answer ∧
-        ms.val = asked.micros.val / 1000 := by
+        ms.val = wholeMs asked := by
   cases call <;> simp only [PublicCall.LowerShown] at low
   case setAnyIp => obtain ⟨-, _, -, one⟩ := low; rw [one] at here; cases List.mem_singleton.mp here; exact rfl
   case joinGroup4 | joinGroup6 | leaveGroup4 | leaveGroup6 =>

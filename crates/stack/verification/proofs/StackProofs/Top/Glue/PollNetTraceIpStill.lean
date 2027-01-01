@@ -149,7 +149,7 @@ end Receive
 section Lower
 
 /-- **A lower step gives IP no unit.** -/
-theorem lowerStepCalls_no_unit {D : Type} {driver : device.Device D} {now : time.Instant} {s : stackOn! lm im} {dev : D}
+theorem lowerStepCalls_no_unit {D : Type} {driver : device.Device D} {now : fictionet_core.Time} {s : stackOn! lm im} {dev : D}
     {calls : List (IpCallAt im)} (made : lowerStepCalls driver now s dev = ok calls) : ∀ call ∈ calls, ipCallUnit call = none := by
   intro call here
   have own := (lowerStepCalls_own made call here).2
@@ -271,7 +271,7 @@ private theorem asks_append {tick : U64} {a b : List (IpCallAt im)} (x : ∀ cal
 
 variable {D TM UM TE UE B G C O P Q Rows Addr : Type} {driver : device.Device D}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE P Q Rows Addr}
-  {isIp : Bool} {now : time.Instant} {s : ifaceOn! lm im} {dev : D}
+  {isIp : Bool} {now : fictionet_core.Time} {s : ifaceOn! lm im} {dev : D}
   {set : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr} {calls : List (IpCallAt im)}
 
 theorem tcpStepCalls_asks

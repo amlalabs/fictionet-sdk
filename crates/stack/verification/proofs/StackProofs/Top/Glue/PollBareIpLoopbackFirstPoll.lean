@@ -24,7 +24,7 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
   rw [first, Std.bind_ok, rest]
 
 private theorem empty_loopback_receive_frames {im : IpMemory} (s : ifaceOn! lm im)
-    (ss : AppVecSockets) (stamp : time.Instant) :
+    (ss : AppVecSockets) (stamp : fictionet_core.Time) :
     iface.ingress.InterfaceOf.receive_frames true false lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory
       udpMemory s stamp ⟨[], none⟩ ss = ok (false, s, ⟨[], none⟩, ss) := by
   unfold iface.ingress.InterfaceOf.receive_frames
@@ -34,7 +34,7 @@ private theorem empty_loopback_receive_frames {im : IpMemory} (s : ifaceOn! lm i
 /-- At the constructor clock, a poll of sockets that know the interface's addresses finds nothing to receive.
 It runs maintenance twice and finishes the frame cycle. -/
 theorem bare_ip_loopback_told_poll {im : IpMemory} (s : ifaceOn! lm im)
-    (told : AppVecSockets) (stamp : time.Instant)
+    (told : AppVecSockets) (stamp : fictionet_core.Time)
     (clock : s.now = stamp) (unchanged : s.changed = false) (medium : s.stack.link.medium = .Ip)
     (current : told.config_gen = s.stack.config_gen) :
     iface.InterfaceOf.poll lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory s stamp ⟨[], none⟩ told =

@@ -43,7 +43,7 @@ theorem readsRest (c : CallRan codeOffsets s n call m next seen entries calls it
   cases call <;> cases named <;> try cases rest
   case readNow => exact readsTrue_clock codeOffsets s r g shown
   case readAddressing => exact readsTrue_addressing codeOffsets s r g shown
-  case tcpOptions minted _ ran => exact readsTrue_tcpOptions stands.program stands.table minted ran r step
+  case tcpOptions minted _ ran => exact readsTrue_tcpOptions stands.program minted ran r step
   case udpOptions minted _ ran => exact readsTrue_udpOptions stands.program minted ran r step
   case tcpStatus minted answer ran =>
     cases answer with

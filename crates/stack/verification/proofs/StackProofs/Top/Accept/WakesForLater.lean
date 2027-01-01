@@ -21,29 +21,30 @@ namespace StackAcceptJoin
 
 open StackGlue.Poll StackAccept
 
-variable {last wake : U64} {asked : time.Instant} {due : Option time.Instant} {delay : Option time.Duration}
+variable {last wake : U64} {asked : fictionet_core.Time} {due : Option fictionet_core.Time} {delay : Option core.time.Duration}
 
 /-- An answer read from a wake past the stack's clock, asked in the clock's millisecond and not in
 the last one of the clock, is in a later millisecond. -/
 theorem later_of_wake (read : PublicWakeAnswer last asked wake due delay)
     (past : last.val < wake.val)
-    (room : msOf (readMicros last asked) < msOf (2 ^ 63 - 1))
+    (room : msOf (readMicros last asked) < msOf (2 ^ 64 - 1))
     (same : msOf (readMicros last asked) = last.val) :
-    ∀ at_, due.map (·.micros.val) = some at_ → msOf (readMicros last asked) < msOf at_ := by
+    ∀ at_, (due.map fun t => (t.micros.val : Int)) = some at_ → msOf (readMicros last asked) < msOf at_ := by
   intro at_ is
-  have big : (9223372036854775 : Nat) ≤ U64.max - 1 := by scalar_tac
   cases read with
   | never _ => cases is
   | @dueNow a _ notMax due at_eq _ =>
     unfold instantMicros at due
-    rw [max_instant_micros_val] at due
+    rw [U64.max_eq] at due
     unfold msOf at same room
+    rw [U64.max_eq] at same room
     omega
   | @future a _ notMax later at_eq _ =>
     have answer : a.micros.val = at_ := Option.some.inj is
     unfold instantMicros at at_eq
-    rw [max_instant_micros_val] at at_eq
+    rw [U64.max_eq] at at_eq
     unfold msOf at same room ⊢
+    rw [U64.max_eq] at same room ⊢
     omega
 
 variable {p : PublicProfile} {before : p.State}
@@ -51,42 +52,42 @@ variable {p : PublicProfile} {before : p.State}
 /-- The field `later` for `poll_at`, from `ProgramOf.settled`. -/
 theorem wakeAt_later {o : Offsets} {s : Settings} {n : Nat} {g : Program} {r : Records}
     (stands : StandsAt o s n before g r)
-    {asked : time.Instant} {due : Option time.Instant} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
-    {step : Step} (shown : StepOf (PublicCall.pollAt (p := p) (before := before) asked due next ran) step) :
+    {asked : fictionet_core.Time} {due : Option fictionet_core.Time}
+    (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok due)
+    {step : Step} (shown : StepOf (PublicCall.pollAt (p := p) (before := before) asked due ran) step) :
     ∀ polled, g.settledAt = some polled → msOf polled = msOf (countsFrom step.now asked.micros.val) →
-      msOf (countsFrom step.now asked.micros.val) < msOf (2 ^ 63 - 1) →
-      ∀ at_, due.map (·.micros.val) = some at_ → msOf (countsFrom step.now asked.micros.val) < msOf at_ := by
+      msOf (countsFrom step.now asked.micros.val) < msOf (2 ^ 64 - 1) →
+      ∀ at_, (due.map fun t => (t.micros.val : Int)) = some at_ → msOf (countsFrom step.now asked.micros.val) < msOf at_ := by
   obtain ⟨m, reached, -, program, table⟩ := stands
   obtain ⟨wake, selected, reads, -⟩ := reached.wake_in_time table
   obtain ⟨due', _, atRun, -, read⟩ := (reads asked).reads
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans atRun)
+  obtain rfl := Library.ok_inj (ran.symm.trans atRun)
   intro polled set same room
   obtain ⟨rfl, past⟩ := program.settled polled set
   have clock : step.now = before.ifaceState.now.micros.val := shown.clock_after
-  have ms := last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead
-  rw [clock, countsFrom_eq_readMicros asked reached.lower.maxTime reached.lower.timeRead] at same room ⊢
+  have ms := last_now_eq_msOf reached.lower.timeRead
+  rw [clock, countsFrom_eq_readMicros asked reached.lower.timeRead] at same room ⊢
   exact later_of_wake read (past wake selected) room (same.symm.trans ms.symm)
 
 /-- The field `later` for `poll_delay`, from `ProgramOf.settled`. -/
 theorem wakeIn_later {o : Offsets} {s : Settings} {n : Nat} {g : Program} {r : Records}
     (stands : StandsAt o s n before g r)
-    {asked : time.Instant} {wait : Option time.Duration} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
-    {step : Step} (shown : StepOf (PublicCall.pollDelay (p := p) (before := before) asked wait next ran) step) :
+    {asked : fictionet_core.Time} {wait : Option core.time.Duration}
+    (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok wait)
+    {step : Step} (shown : StepOf (PublicCall.pollDelay (p := p) (before := before) asked wait ran) step) :
     ∀ polled, g.settledAt = some polled → msOf polled = msOf (countsFrom step.now asked.micros.val) →
-      msOf (countsFrom step.now asked.micros.val) < msOf (2 ^ 63 - 1) →
-      ∀ at_, (wait.map fun d => countsFrom step.now asked.micros.val + (d.micros.val : Int)) = some at_ →
+      msOf (countsFrom step.now asked.micros.val) < msOf (2 ^ 64 - 1) →
+      ∀ at_, (wait.map fun d => countsFrom step.now asked.micros.val + (ClockEnd.micros d : Int)) = some at_ →
         msOf (countsFrom step.now asked.micros.val) < msOf at_ := by
   obtain ⟨m, reached, -, program, table⟩ := stands
   obtain ⟨wake, selected, reads, -⟩ := reached.wake_in_time table
   obtain ⟨due, wait', -, delayRun, read⟩ := (reads asked).reads
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans delayRun)
+  obtain rfl := Library.ok_inj (ran.symm.trans delayRun)
   intro polled set same room
   obtain ⟨rfl, past⟩ := program.settled polled set
   have clock : step.now = before.ifaceState.now.micros.val := shown.clock_after
-  have ms := last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead
-  rw [clock, countsFrom_eq_readMicros asked reached.lower.maxTime reached.lower.timeRead] at same room ⊢
+  have ms := last_now_eq_msOf reached.lower.timeRead
+  rw [clock, countsFrom_eq_readMicros asked reached.lower.timeRead] at same room ⊢
   rw [delay_from read]
   exact later_of_wake read (past wake selected) room (same.symm.trans ms.symm)
 

@@ -96,7 +96,7 @@ theorem acquiring_steps {on : Bool} {s s' : stackOn! p.link p.ip} (run : Stack.s
      exact .acquiring told)
 
 /-- The receive loop, on the branch of its medium. -/
-theorem receive_frames_steps {isIp acquiring received : Bool} {now : time.Instant} {start after : p.State}
+theorem receive_frames_steps {isIp acquiring received : Bool} {now : fictionet_core.Time} {start after : p.State}
     (medium : acquiring = false → isIp = isIpMediumBool start.ifaceState.stack.link.medium)
     (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState now
       start.dev start.sockets = ok (received, after.toTuple)) :

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.ClampedStack
 import StackProofs.Effect.Iface.New
 import StackProofs.Top.Glue.PollConfigureLinkReplay
 import StackProofs.Top.Glue.PollLinkKeeps
@@ -57,28 +58,13 @@ theorem routes_due_keeps_link (K : LinkKeepsAll P) {before after : ifaceOn! lm i
 theorem advance_time_link {before after : ifaceOn! lm im} {timestamp now}
     (ran : iface.InterfaceOf.advance_time lm.mem im.mem before timestamp = ok (now, after)) :
     after.stack.link = before.stack.link := by
-  unfold iface.InterfaceOf.advance_time at ran
-  pop ran; pop ran
-  split at ran
-  · cases (Library.ok_pair_inj ran).2; rfl
-  · pop ran; pop ran
-    obtain ⟨_, clock, ran⟩ := Library.bind_ok_inv ran
-    pop ran
-    cases (Library.ok_pair_inj ran).2
-    split at clock
-    · obtain ⟨⟨_, _⟩, advanced, clock⟩ := Library.bind_ok_inv clock
-      cases Library.ok_inj clock
-      unfold Stack.advance_clock at advanced
-      pop advanced
-      cases (Library.ok_pair_inj advanced).2
-      rfl
-    · cases Library.ok_inj clock; rfl
+  rw [StackEffect.advance_time_ran ran]
 
 /-- What every new link has and the settings keep, the link of a new interface has. -/
 theorem iface_new_keeps_link (K : LinkKeepsAll P)
     (new : ∀ {neighbours neighbours6 medium address sources deviceMtu s}, Link.new lm.mem { memory.Config.DEFAULT with neighbours, neighbours6 }
       arenas medium address sources deviceMtu = ok (some s) → P s) {D : Type} {driver : device.Device D} {address sources ports ipv4Ids}
-    {dev dev' : D} {now : time.Instant} {made : ifaceOn! lm im}
+    {dev dev' : D} {now : fictionet_core.Time} {made : ifaceOn! lm im}
     (ran : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some made, dev')) :
     P made.stack.link := by
   obtain ⟨_, _, _, _, _, _, stack, _, _, _, _, _, _, stacked, loopback, _, rfl, _⟩ :=

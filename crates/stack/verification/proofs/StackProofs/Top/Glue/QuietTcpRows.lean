@@ -10,7 +10,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {isIp : Bool} {now : time.Instant} {mid out : p.State}
+variable {p : PublicProfile} {isIp : Bool} {now : fictionet_core.Time} {mid out : p.State}
 
 private theorem quiet_tcp_polled {asked marked : Bool} {answer : Bool × Bool}
     (settled : (EgressEnd.quiet asked).settle p.tcp p.udp mid marked = ok (answer, out)) :

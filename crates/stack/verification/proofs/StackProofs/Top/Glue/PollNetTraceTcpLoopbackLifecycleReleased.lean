@@ -77,12 +77,12 @@ private theorem one_report (run : LoopbackTcpReleasedCloseRun (spare := spare) r
 /-- The state the last receive starts at has its TCP clock at the stack's zero already. -/
 private theorem fourth_poll_table_clock (run : LoopbackTcpReleasedCloseRun (spare := spare) released) :
     run.fourth.socketsAfter.tcp.now = 0#u64 := by
-  have low : run.third.ifcAfter.stack.last_now ≤ facade.MAX_INSTANT_MS := by
+  have low : run.third.ifcAfter.stack.last_now.val ≤ U64.max / 1000 := by
     rw [run.third.quiet.lastNow]; exact Nat.zero_le _
-  have read : fictionet_core.clock.micros_to_ms run.third.ifcAfter.now.micros =
+  have read : fictionet_core.Time.as_millis run.third.ifcAfter.now =
       ok run.third.ifcAfter.stack.last_now := by
     rw [run.third.now, run.third.quiet.lastNow]
-    obtain ⟨ms, ran, value, _⟩ := micros_to_ms_spec loopbackZeroInstant.micros
+    obtain ⟨ms, ran, value⟩ := Machines.as_millis_spec loopbackZeroInstant
     rw [ran]
     exact congrArg ok (UScalar.eq_of_val_eq (value.trans rfl))
   have set := public_poll_sets_tcp_clock (driver := bareIpLoopbackDevice) (tcp := vecTcpSocketsMemory)

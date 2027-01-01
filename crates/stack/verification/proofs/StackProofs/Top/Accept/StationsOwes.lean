@@ -114,7 +114,7 @@ theorem CallRan.owes (c : CallRan codeOffsets s n call m next seen entries calls
       have late : t.val ≤ after.ifaceState.stack.last_now.val := (List.mem_append.mp old).elim
         (fun old => (stand.clocks e old t is).trans (StackAcceptJoin.last_now_grows c.stood.with_.reached call))
         fun new => setting_clock_le c.stood.with_.reached c.low ((first.filterMap _).subset new) is
-      rwa [StackAcceptJoin.last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead, ← c.ran.shown.clock_after] at late
+      rwa [StackAcceptJoin.last_now_eq_msOf c.there.lower.timeRead, ← c.ran.shown.clock_after] at late
     · cases e with
       | evolved e =>
         cases e <;> first | exact absurd rfl ((quiet _ new).1.1 _) | exact absurd rfl ((quiet _ new).1.2 _) | cases is

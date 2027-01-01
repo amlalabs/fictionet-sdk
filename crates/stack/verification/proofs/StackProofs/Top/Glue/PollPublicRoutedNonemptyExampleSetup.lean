@@ -67,7 +67,7 @@ structure RoutedLoopbackReady (r0 r1 : routes.Route4) (s : stackOn! lm im) : Pro
   sixCurrent : s.ip.host.six.changes = s.generation
   turn : s.turn = .First
   lookups : s.lookups = .Last
-  clockBound : s.last_now ≤ facade.MAX_INSTANT_MS
+  clockBound : s.last_now.val ≤ U64.max / 1000
   owesNone : IpEffect.OwesNone s.ip.host
   reassembly : s.ip.reasm.earliest = core.num.U64.MAX
   resolution : s.ip.host.want_wake = core.num.U64.MAX
@@ -144,7 +144,7 @@ structure RoutedConfigureInput (s : stackOn! lm im) (link0 : lm.State) : Prop wh
   noPmtu4 : s.ip.host.has_pmtu4 = false
   noRedirect : s.ip.host.redirect4_set = false
   noPmtu6 : s.ip.host.has_pmtu6 = false
-  clockBound : s.last_now ≤ facade.MAX_INSTANT_MS
+  clockBound : s.last_now.val ≤ U64.max / 1000
   host6Empty : s.ip.host.v6_len = 0#usize
   addressLimit : s.ip.host.address_limits.1 = 4#usize
   routeLimit : s.ip.host.route_limits.1 = 8#usize

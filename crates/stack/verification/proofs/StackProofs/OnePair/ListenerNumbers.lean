@@ -129,8 +129,7 @@ private theorem micros_after (reached : PublicReached p before m) (saw : call.Sa
     exact numbers.micros
   | taken _ ran gives _ tells =>
     have now := (give_ip_addrs_now gives).trans (set_ip_addrs_now ran).symm
-    exact tells.timed.micros.trans (congrArg (fun now : time.Instant =>
-      if now.micros < 0#i64 then 0#u64 else IScalar.hcast .U64 now.micros) now)
+    exact tells.timed.micros.trans (congrArg (·.micros) now)
   | nothing _ free => exact (no (PublicCall.layerFree_hands_nothing_up free)).elim
   | receiveLimit => cases up
   | tcp _ _ named => exact (no named.hands_nothing_up).elim

@@ -20,7 +20,7 @@ namespace StackAccept
 
 open StackGlue.Poll
 
-variable {D : Type} {driver : device.Device D} {now : time.Instant}
+variable {D : Type} {driver : device.Device D} {now : fictionet_core.Time}
 
 /-- The frames a run received and released are frames the device gave, one after the other. -/
 theorem receives_of_trace {dev after : D} {frames : List (Slice U8)}
@@ -52,7 +52,7 @@ theorem sends_of_trace {dev after : D} {ops : List (GrantFrameOp D)}
     rw [writeback, grantWriteback_val fit, same]
 
 /-- `poll`: it reads all the device has, then writes. -/
-theorem poll_on_the_device {p : PublicProfile} {before next : p.State} {timestamp : time.Instant}
+theorem poll_on_the_device {p : PublicProfile} {before next : p.State} {timestamp : fictionet_core.Time}
     {answer : iface.PollResult}
     {ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)}
@@ -68,7 +68,7 @@ theorem poll_on_the_device {p : PublicProfile} {before next : p.State} {timestam
   exact ⟨input, frames, writes, refused, began, shown, input.state.dev, receives_of_trace taken, sends⟩
 
 /-- `poll_egress`: it reads nothing, and writes. -/
-theorem poll_egress_on_the_device {p : PublicProfile} {before next : p.State} {timestamp : time.Instant}
+theorem poll_egress_on_the_device {p : PublicProfile} {before next : p.State} {timestamp : fictionet_core.Time}
     {answer : iface.PollResult}
     {ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)}
@@ -84,7 +84,7 @@ theorem poll_egress_on_the_device {p : PublicProfile} {before next : p.State} {t
   exact ⟨eff, timed, writes, refused, advanced, shown, rfl, sends⟩
 
 /-- `poll_ingress_single`: it reads one frame or none, and writes nothing. -/
-theorem poll_one_on_the_device {p : PublicProfile} {before next : p.State} {timestamp : time.Instant}
+theorem poll_one_on_the_device {p : PublicProfile} {before next : p.State} {timestamp : fictionet_core.Time}
     {answer : iface.PollIngressSingleResult}
     {ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp
       before.dev before.sockets = ok (answer, next.toTuple)}

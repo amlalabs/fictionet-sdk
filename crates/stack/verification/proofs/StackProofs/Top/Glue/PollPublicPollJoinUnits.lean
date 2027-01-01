@@ -167,7 +167,7 @@ def PublicUdpStepMade (p : PublicProfile) (turn : p.TransportTurn) (calls : List
     (∀ unit ∈ ipCallsUnits calls, ∃ k id, PublicSentSince m next k id unit.2) ∧
       CrossedInside turn.iface.stack.last_now calls m next
 
-theorem PublicTcpStepMade.of_turn {went : iface.Went} {now : time.Instant} {isIp : Bool}
+theorem PublicTcpStepMade.of_turn {went : iface.Went} {now : fictionet_core.Time} {isIp : Bool}
     {device : List (PublicDeviceCall p.D)} {unit : Option PublicTransportUnit} {calls : List (IpCallAt p.ip)}
     (at_ : PublicPollAt p a m) (made : PublicTurnUnit .First went device m next unit)
     (native : PublicTurnNative p .First isIp now device a b m next unit)
@@ -186,7 +186,7 @@ theorem PublicTcpStepMade.of_turn {went : iface.Went} {now : time.Instant} {isIp
       have ⟨_, passed, alone⟩ := made.alone rfl _ (handed among)
       ⟨alone wrote ▸ passed, sent⟩⟩ }
 
-theorem PublicUdpStepMade.of_turn {went : iface.Went} {now : time.Instant} {isIp : Bool}
+theorem PublicUdpStepMade.of_turn {went : iface.Went} {now : fictionet_core.Time} {isIp : Bool}
     {device : List (PublicDeviceCall p.D)} {unit : Option PublicTransportUnit} {calls : List (IpCallAt p.ip)}
     (at_ : PublicPollAt p a m) (made : PublicTurnUnit .Second went device m next unit)
     (native : PublicTurnNative p .Second isIp now device a b m next unit)

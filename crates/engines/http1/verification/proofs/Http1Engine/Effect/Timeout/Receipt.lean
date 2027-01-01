@@ -40,7 +40,7 @@ abbrev Writer (s next : Engine) := WriteChange s.write next.write s.user next.us
 
 /-- The clock and the queue suffix agree on whether the read
 delivered anything. Ordinary reads do not drain the transport. -/
-inductive ReadEvents (now before after : Time) (front front' : Option (Wire B))
+inductive ReadEvents (now before after : U64) (front front' : Option (Wire B))
     (wire wire' : fictionet_core.queue.Queue (Wire B) WIRE)
     (q r : fictionet_core.queue.Queue (Event B) USER) : Prop where
   | delivered (stamp : after = now) {es} (push : Pushed q r es)

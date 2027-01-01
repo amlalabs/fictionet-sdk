@@ -33,7 +33,7 @@ variable {A B D G : Type} {H : Type u} {acquire : Bool} {driver : device.Device 
 
 /-- `Builder::build_on` with no number of octets, on a heap of any allocator. -/
 private theorem builds (keeps : Keeps heap log) (grows : Grows later) (capable : driver.capabilities dev = ok caps) (b : Builder A acquire)
-    (limits : NetLimits) (h : H) (g : G × G) (now : time.Instant) : Builds driver grows log b limits caps h g dev now
+    (limits : NetLimits) (h : H) (g : G × G) (now : fictionet_core.Time) : Builds driver grows log b limits caps h g dev now
       (fictionet_net.net.builder.Builder.build_on driver heap later b limits none h g dev now) := by
   have untouched : log h = log h ++ [] := (List.append_nil _).symm
   rcases NetCalls.build_cases keeps grows g capable b limits now h with ⟨no, run⟩ | ⟨suits, rest⟩
@@ -51,7 +51,7 @@ private theorem builds (keeps : Keeps heap log) (grows : Grows later) (capable :
       this_network ⟨link, ip, memory, newLink, newIp, fresh, owns, start, asked⟩⟩
 
 /-- `Builder::build_from` is `Builder::build_on` on one group of each kind of socket, with the default sizes. -/
-private theorem build_from_eq {b : Builder (NetCapacity B) acquire} {h : H} {g : G × G} {now : time.Instant} :
+private theorem build_from_eq {b : Builder (NetCapacity B) acquire} {h : H} {g : G × G} {now : fictionet_core.Time} :
     fictionet_net.net.builder.BuilderCapacityACQUIRE.build_from driver heap later b h g dev now =
       fictionet_net.net.builder.Builder.build_on driver heap later b (limitsOf b.memory) none h g dev now :=
   thenOk settings_kept.{0}.tcpBuffers (thenOk settings_kept.{0}.udpBuffers (thenOk rfl (thenOk rfl rfl)))
@@ -59,7 +59,7 @@ private theorem build_from_eq {b : Builder (NetCapacity B) acquire} {h : H} {g :
 /-- **No request is refused** by a heap that has what the network needs. -/
 private theorem never_refused {heap : fictionet_net.iface.heap.Heap H fictionet_block.region.Borrowed} {left : H → Nat}
     (keeps : Keeps heap log) (lends : Lends heap left) (capable : driver.capabilities dev = ok caps)
-    (b : Builder A acquire) (limits : NetLimits) (h : H) (now : time.Instant) {needed : Nat} (needs : Needs limits needed)
+    (b : Builder A acquire) (limits : NetLimits) (h : H) (now : fictionet_core.Time) {needed : Nat} (needs : Needs limits needed)
     (has : needed ≤ left h) (h' dev') :
     fictionet_net.net.builder.Builder.build_on driver heap (noHeap Unit) b limits none h ((), ()) dev now ≠ ok (.Err .Allocation, h', dev') := by
   intro refused
@@ -99,7 +99,7 @@ theorem new_network_is_as_asked : NewNetworkIsAsAsked where
 
 /-- **A network the builder makes has the places `PublicNetStart` asks for** (`waiting`): those for ICMP
 messages that the limits ask for, of which the builder refuses fewer than four, and four for Time Exceeded. -/
-theorem Builds.waiting {b : Builder A acquire} {limits : NetLimits} {h h' : H} {g : G × G} {grows : Grows later} {now : time.Instant} {net dev'}
+theorem Builds.waiting {b : Builder A acquire} {limits : NetLimits} {h h' : H} {g : G × G} {grows : Grows later} {now : fictionet_core.Time} {net dev'}
     (made : Builds driver grows log b limits caps h g dev now (ok (.Ok net, h', dev'))) :
     ∃ start : PublicNetStart (heapOf acquire driver grows) (stateOf (p := heapOf acquire driver grows) net dev'),
       (_root_.Link.Calls.placesOf (heapOf acquire driver grows).ip.messagesRef start.ipArenas.messages).length =

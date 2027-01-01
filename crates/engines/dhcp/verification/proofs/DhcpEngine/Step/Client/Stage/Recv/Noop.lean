@@ -103,6 +103,7 @@ theorem recv_noop {config : ClientConfig} {vals : Slice U8} {entropy : E}
   · rw [hg]; exact hinv.no_reuse
   · rw [hg]; exact hinv.tried
   · exact fun hp k hk o ho => hstate.2 _ (hinv.collected hp k hk o ho)
+  · exact hinv'.waits
 
 end Noop
 

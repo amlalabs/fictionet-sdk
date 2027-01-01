@@ -23,7 +23,7 @@ variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
-structure TurnStepsKeep (Q : ifaceOn! lm im → D → Prop) (isIp : Bool) (driver : device.Device D) (now : time.Instant)
+structure TurnStepsKeep (Q : ifaceOn! lm im → D → Prop) (isIp : Bool) (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop where
   tcp_step : ∀ {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks} {went : iface.Went},
     iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set') →
@@ -32,7 +32,7 @@ structure TurnStepsKeep (Q : ifaceOn! lm im → D → Prop) (isIp : Bool) (drive
     iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set') →
       Q s dev → Q s' dev'
 
-structure EgressStepsKeep (Q : ifaceOn! lm im → D → Prop) (isIp : Bool) (driver : device.Device D) (now : time.Instant)
+structure EgressStepsKeep (Q : ifaceOn! lm im → D → Prop) (isIp : Bool) (driver : device.Device D) (now : fictionet_core.Time)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop
     extends TurnStepsKeep Q isIp driver now tcp udp where
   lower_step : ∀ {s : ifaceOn! lm im} {stack : stackOn! lm im} {dev dev' : D} {went : iface.Went},
@@ -42,14 +42,14 @@ structure EgressStepsKeep (Q : ifaceOn! lm im → D → Prop) (isIp : Bool) (dri
 /-- What the ends of a phase do keeps `Q` too: at its head what IP owes the host itself is settled, and at its end the
 lookups have their turn. -/
 structure EgressLoopKeep (Q : ifaceOn! lm im → D → Prop) (isIp : Bool) (driver : device.Device D)
-    (now : time.Instant) (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop
+    (now : fictionet_core.Time) (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) : Prop
     extends EgressStepsKeep Q isIp driver now tcp udp where
   settle : ∀ {s : ifaceOn! lm im} {stack : stackOn! lm im} {dev : D} {set set' : Socks},
     StackEffect.Tx.SettlesInside (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) s.stack set stack set' →
       Q s dev → Q { s with stack } dev
   lookups : ∀ {s s' : ifaceOn! lm im} {dev : D}, LookupsTold s s' → Q s dev → Q s' dev
 
-variable {Q : ifaceOn! lm im → D → Prop} {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : time.Instant}
+variable {Q : ifaceOn! lm im → D → Prop} {isIp udpEmpty tcpIdle : Bool} {driver : device.Device D} {now : fictionet_core.Time}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 namespace TurnStepsKeep

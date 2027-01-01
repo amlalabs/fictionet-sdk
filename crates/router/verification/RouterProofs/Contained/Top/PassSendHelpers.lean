@@ -549,7 +549,7 @@ theorem send_from_loop_portsLimitEq (hPorts : Keeps portRoom portsIn) (at_ : Usi
         | true => simp only [↓reduceIte] at h7; obtain rfl := Library.ok_inj h7; exact hstep _ rfl
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte] at h7
-          obtain ⟨_, _, h8⟩ := Library.bind_ok_inv h7; obtain ⟨i4, _, h9⟩ := Library.bind_ok_inv h8
+          obtain ⟨i4, _, h9⟩ := Library.bind_ok_inv h7
           by_cases hlt : ms < core.num.U64.saturating_add i4 1000#u64
           · rw [ite_eq_left hlt] at h9; obtain ⟨b1, _, h10⟩ := Library.bind_ok_inv h9
             cases b1 with

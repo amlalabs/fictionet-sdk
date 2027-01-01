@@ -21,7 +21,7 @@ or the datagram is written into the buffer and the device sends it (`sent`). -/
 inductive SendTcpEth (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : stackOn! lm im)
     (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr) (plan : tx.EthPlan)
-    (now : time.Instant) (dev : D) :
+    (now : fictionet_core.Time) (dev : D) :
     Bool → stackOn! lm im → sockets.SocketSet TM UM TE B G C O UE U P Rows Addr → D → Prop
   | refused {back}
       (lent : iface.egress.lent driver dev now plan.frame_len = ok (none, back)) :
@@ -37,7 +37,7 @@ inductive SendTcpEth (driver : device.Device D) (tcp : sockets.TcpMemory TM TE B
 variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
   {udp : sockets.UdpMemory UM UE U P Rows Addr} {s s' : stackOn! lm im}
   {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {plan : tx.EthPlan}
-  {now : time.Instant} {dev dev' : D} {sent : Bool}
+  {now : fictionet_core.Time} {dev dev' : D} {sent : Bool}
 
 /-- The case that ran. -/
 theorem SendTcpEth.of_run

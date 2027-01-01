@@ -42,7 +42,7 @@ private theorem configure_keeps_lookups {v4 n4 v6 n6 routing answer}
 /-- A new interface has put no lookup off. -/
 theorem iface_new_lookups {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    {dev dev' : D} {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (ran : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     s.stack.lookups = .Last := by
   obtain ⟨_, _, _, _, _, _, stack, _, _, _, _, _, _, new, loopback, _, rfl, _⟩ := iface_new_some_iff.mp ran

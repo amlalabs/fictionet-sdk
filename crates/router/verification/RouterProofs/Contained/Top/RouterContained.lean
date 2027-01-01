@@ -232,7 +232,7 @@ private theorem places_shrink_lookups {Ports Routes Slots R D : Type} {MTU : Usi
           | Address _ | Parameters _ | GivenUp _ => trivial),
         (hrel'.links p used set hu hat).2.2.2⟩,
      hrel'.lookups_nodup.sublist (List.Sublist.map _ List.filter_sublist),
-     hrel'.now_nonneg, hrel'.ports_v4_unicast, hrel'.port_limits,
+     hrel'.ports_v4_unicast, hrel'.port_limits,
      pollWaitingReady_congr (v1 := v') (v2 := { v' with lookups := v'.lookups.filter keep })
        rfl rfl (fun _ _ => rfl) rfl hrel'.waiting_ready,
      pollSlotsBaseReady_congr (v1 := v') (v2 := { v' with lookups := v'.lookups.filter keep })

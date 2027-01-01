@@ -39,7 +39,7 @@ inductive CrossedTurn {V Host : Type} (above : Upper V) (s : ifaceOn! lm im)
       (one : ipCallsWriting calls = [⟨.crosses unit.requested packet, s.stack.last_now, s.stack.ip, ip⟩]) :
       CrossedTurn above s prepared emit mid calls { s with local_turns, stack := { s.stack with ip, turn } } set'
 
-variable {D TM UM TE UE B G C O P Q Rows Addr : Type} {driver : device.Device D} {isIp : Bool} {now : time.Instant} {dev : D}
+variable {D TM UM TE UE B G C O P Q Rows Addr : Type} {driver : device.Device D} {isIp : Bool} {now : fictionet_core.Time} {dev : D}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE P Q Rows Addr}
   {s s' : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr}
   {ask cross calls : List (IpCallAt im)} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}

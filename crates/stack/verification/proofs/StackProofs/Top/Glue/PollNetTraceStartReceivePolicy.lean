@@ -1,7 +1,6 @@
 import LinkLayer.Top.ReceiveLimit
 import LinkLayer.Top.NewStart
 import LinkLayer.Top.Form.StartTick
-import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Top.Glue.PollEgressState
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
@@ -22,7 +21,7 @@ namespace StackGlue.Poll
 theorem initial_iface_receive_policy {im : IpMemory} {ipArenas : im.Arenas} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {fresh : ifaceOn! lm im}
+    {now : fictionet_core.Time} {fresh : ifaceOn! lm im}
     (initial : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now fresh dev') :
     fresh.stack.link.receive_limit = core.num.Usize.MAX ∧ LowerStackReady fresh.stack := by
   obtain ⟨_, medium, linkAddr, _, link, _, _, _, _, _, newLink, advanced,
@@ -42,7 +41,7 @@ theorem initial_iface_receive_policy {im : IpMemory} {ipArenas : im.Arenas} {D :
 theorem initial_iface_no_arp_request {im : IpMemory} {ipArenas : im.Arenas} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {fresh : ifaceOn! lm im}
+    {now : fictionet_core.Time} {fresh : ifaceOn! lm im}
     (initial : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now fresh dev') :
     ∀ row ∈ fresh.stack.link.neighbours.val, row.asked = .Never := by
   obtain ⟨_, medium, linkAddr, _, link, _, _, _, _, _, newLink, advanced, _⟩ := initial.readback
@@ -54,13 +53,13 @@ theorem initial_iface_no_arp_request {im : IpMemory} {ipArenas : im.Arenas} {D :
 /-- Link's clock starts at the interface's. -/
 theorem link_now_of_made {im : IpMemory} {ipArenas : im.Arenas} {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {fresh : ifaceOn! lm im}
+    {now : fictionet_core.Time} {fresh : ifaceOn! lm im}
     (initial : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now fresh dev') :
     fresh.stack.link.now.val = fresh.stack.last_now.val := by
   obtain ⟨_, medium, linkAddr, _, link, _, _, _, _, _, newLink, advanced, _⟩ := initial.readback
-  have few : fresh.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := initial.ifaceInvariants.lastNowLeMax
-  rw [StackTime.max_instant_ms_eq] at few
-  change _ ≤ 9223372036854775 at few
+  have few : fresh.stack.last_now.val ≤ U64.max / 1000 := initial.ifaceInvariants.lastNowLeMax
+  rw [U64.max_eq] at few
+  change _ ≤ 18446744073709551 at few
   have most := U64.max_eq
   rw [advanced]
   change (LinkEffect.advancedNow link.now fresh.stack.last_now).val = fresh.stack.last_now.val
@@ -73,7 +72,7 @@ restoring the constructor's default limit in the comparison interface. -/
 theorem new_iface_with_receive_policy {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {fresh : ifaceOn! lm im}
+    {dev dev' : D} {now : fictionet_core.Time} {fresh : ifaceOn! lm im}
     {limited : stackOn! lm im} {limit : Usize}
     (newIface : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now =
       ok (some fresh, dev'))

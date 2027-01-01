@@ -25,7 +25,7 @@ variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}
 
 /-- Exact device-level RX observation trace at `timestamp`: every `some frame`
 is followed by one `Device.release`, and `none` stops with no `release`. -/
-inductive RxDeviceTrace {D : Type} (dev : device.Device D) (timestamp : time.Instant) :
+inductive RxDeviceTrace {D : Type} (dev : device.Device D) (timestamp : fictionet_core.Time) :
     D → List (Slice U8) → D → Prop where
   | none {d d₁ : D}
       (recvNone : dev.receive d timestamp = ok (none, d₁)) :
@@ -41,7 +41,7 @@ inductive ReceiveLoopRun {D : Type} (IS_IP ACQUIRING : Bool)
     (dev : device.Device D)
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (timestamp : time.Instant) :
+    (timestamp : fictionet_core.Time) :
     ifaceOn! lm im → D →
     sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses →
     Bool →
@@ -69,7 +69,7 @@ theorem receive_frames_loop_iff {D : Type} (IS_IP ACQUIRING : Bool)
     (dev : device.Device D)
     (tcp : sockets.TcpMemory TM TE B Runs Rows Owed)
     (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
-    (timestamp : time.Instant)
+    (timestamp : fictionet_core.Time)
     (s : ifaceOn! lm im) (d : D)
     (ss : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (received : Bool)
@@ -152,7 +152,7 @@ theorem receive_loop_run_rx_trace {D : Type} {IS_IP ACQUIRING : Bool}
     {dev : device.Device D}
     {tcp : sockets.TcpMemory TM TE B Runs Rows Owed}
     {udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses}
-    {timestamp : time.Instant}
+    {timestamp : fictionet_core.Time}
     {s s' : ifaceOn! lm im} {d d' : D}
     {ss ss' : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses}
     {received received' : Bool}

@@ -45,7 +45,7 @@ theorem CallRan.answered (c : CallRan codeOffsets s n call m next seen entries c
   obtain ⟨_, mid, _, _, _, _, _, at_⟩ := c.quiet_at sending took room
   have settled := atRest_of_settled stood.with_.program c.there sending took room
   have time : after.ifaceState.stack.last_now.val = msOf step.now := by
-    rw [last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead, ← c.ran.shown.clock_after]
+    rw [last_now_eq_msOf c.there.lower.timeRead, ← c.ran.shown.clock_after]
   have ethernet := (c.gave_up_six left.gave).1
   have lacks : HopLacks mid.ifaceState.stack a := by
     cases who with

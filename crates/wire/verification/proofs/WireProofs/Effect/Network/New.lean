@@ -1,5 +1,6 @@
 module
 
+import Millis
 public import WireProofs.Effect.Heap.Vacate
 public import WireProofs.Effect.Lookup.Routing
 public import WireProofs.Lemmas.Model
@@ -93,7 +94,7 @@ theorem new_effect (setup : Setup)
     (can : Loadable setup.routes setup.v4 setup.v6 setup.links.val.length) :
     fictionet_wire.Network.new mem setup ⦃ r => ∃ m, r = .Ok m ∧ NewPost setup m ⦄ := by
   unfold fictionet_wire.Network.new fictionet_wire.empty
-  simp only [mem_links_mut, mem_links_ref, mem_rows_mut, mem_routes_ref, mem_v4_ref, mem_v4_mut,
+  simp only [Machines.zero_eq, mem_links_mut, mem_links_ref, mem_rows_mut, mem_routes_ref, mem_v4_ref, mem_v4_mut,
     mem_v6_ref, mem_v6_mut, asMut_ok, asRef_ok, bind_ok, uncurry_apply_pair]
   apply WP.spec_bind (empty_loop_spec _ setup.links 0#usize rfl (by simp))
   rintro links ⟨rest, hlinks, hrest⟩

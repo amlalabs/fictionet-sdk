@@ -22,10 +22,10 @@ theorem last_now_grows {p : PublicProfile} {before after : p.State} {m : PublicM
   obtain ⟨_, _, -, there⟩ := public_call_steps call reached
   have later : before.ifaceState.now.micros.val ≤ after.ifaceState.now.micros.val := by
     rw [now_after reached call]
-    split <;> first | exact Int.le_max_left _ _ | exact Int.le_refl _
-  have ms := msOf_mono later
-  rwa [← last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead,
-    ← last_now_eq_msOf there.lower.maxTime there.lower.timeRead] at ms
+    split <;> first | exact le_max_left _ _ | exact le_rfl
+  have ms := msOf_mono (Int.ofNat_le.2 later)
+  rwa [← last_now_eq_msOf reached.lower.timeRead,
+    ← last_now_eq_msOf there.lower.timeRead] at ms
 
 #print axioms last_now_grows
 

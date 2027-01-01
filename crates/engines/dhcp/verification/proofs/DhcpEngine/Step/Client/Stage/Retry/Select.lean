@@ -52,8 +52,8 @@ structure RetryDiscoverInv (entropy : E) (c c₁ : Client B M O Q V W S) (x : U3
       discover_secs := discover_secs, offer_count := offer_count, offers := offers,
       choose_at := choose_at, discover_destination := DhcpAddress.broadcast } .Discover = ok send
   same_xid : x = c.xid → discover_secs = c.discover_secs ∧ offer_count = c.offer_count ∧
-    offers = c.offers
-  new_xid : x ≠ c.xid → discover_secs = send.secs ∧ offer_count = 0#usize
+    offers = c.offers ∧ choose_at = c.choose_at
+  new_xid : x ≠ c.xid → discover_secs = send.secs ∧ offer_count = 0#usize ∧ choose_at = none
   queue_holds : Queued inst OUT outputs (itemsOf inst c.outputs ++ [.Send send])
   ei'_val : ei'.val = ei2.val + 1
   bounded_ok : EInst.bounded entropy ei2 2000#u64 = ok draw
@@ -82,17 +82,18 @@ theorem retry_discover_inv (entropy : E) (c c₁ : Client B M O Q V W S) (x : U3
       rsp.prepared = { retryClient c x i ei2 with
         discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
         discover_destination := DhcpAddress.broadcast } ∧
-      (x = c.xid → ds = c.discover_secs ∧ oc = c.offer_count ∧ oa = c.offers) ∧
+      (x = c.xid → ds = c.discover_secs ∧ oc = c.offer_count ∧ oa = c.offers ∧
+        ca = c.choose_at) ∧
       (x ≠ c.xid → Client.elapsed asRef cl inst (retryClient c x i ei2) = ok ds ∧
-        oc = 0#usize) := by
+        oc = 0#usize ∧ ca = none) := by
     by_cases hxe : x = c.xid
     · refine ⟨c.discover_secs, c.offer_count, c.offers, ⟨c.choose_at, ?_,
-        fun _ => ⟨rfl, rfl, rfl⟩, fun h => absurd hxe h⟩⟩
+        fun _ => ⟨rfl, rfl, rfl, rfl⟩, fun h => absurd hxe h⟩⟩
       rw [hsame hxe]
       generalize DhcpAddress.broadcast = _b
       rfl
     · obtain ⟨secs, a, hs, h⟩ := hnew hxe
-      exact ⟨secs, 0#usize, a, ⟨none, h, fun h => absurd h hxe, fun _ => ⟨hs, rfl⟩⟩⟩
+      exact ⟨secs, 0#usize, a, ⟨none, h, fun h => absurd h hxe, fun _ => ⟨hs, rfl, rfl⟩⟩⟩
   have hp3 : ({ retryClient c x i ei2 with
       discover_secs := ds, offer_count := oc, offers := oa, choose_at := ca,
       discover_destination := DhcpAddress.broadcast } : Client B M O Q V W S).phase =
@@ -223,7 +224,7 @@ theorem retry_selecting_ok
           Dhcp.limitedBroadcast == Dhcp.limitedBroadcast } := by
     rw [hc₁]
     by_cases hxe : x = c.xid
-    · obtain ⟨hds, hoc, hoa⟩ := hsame hxe
+    · obtain ⟨hds, hoc, hoa, -⟩ := hsame hxe
       rw [hds, hoc, hoa]
       subst hxe
       simp [stateOf, retryOrigin, hp, holdsOffers, valsOf, Dhcp.limitedBroadcast, g']
@@ -303,11 +304,11 @@ theorem retry_selecting_ok
             intro _ k hk
             rw [hc₁] at hk ⊢
             by_cases hxe : x = c.xid
-            · obtain ⟨-, hoc, hoa⟩ := hsame hxe
+            · obtain ⟨-, hoc, hoa, -⟩ := hsame hxe
               rw [hoc, hoa] at hk ⊢
               subst hxe
               exact hinv.shape.offer_rows hp k hk
-            · rw [(hnew hxe).2] at hk
+            · rw [(hnew hxe).2.1] at hk
               exact absurd hk (Nat.not_lt_zero _)
           | _ => exact absurd hsf (by decide))
       (by
@@ -358,13 +359,22 @@ theorem retry_selecting_ok
             intro _ k hk o ho
             rw [hc₁] at hk ho
             by_cases hxe : x = c.xid
-            · obtain ⟨-, hoc, hoa⟩ := hsame hxe
+            · obtain ⟨-, hoc, hoa, -⟩ := hsame hxe
               rw [hoc] at hk
               rw [hoa] at ho
               simpa [g', hxe] using hinv.collected hp k hk o ho
-            · rw [(hnew hxe).2] at hk
+            · rw [(hnew hxe).2.1] at hk
               exact absurd hk (Nat.not_lt_zero _)
           | ctxSome => exact fun _ => hsome'
+          | waits =>
+            rw [hc₁]
+            refine ⟨by simp [hp], fun _ => ?_⟩
+            by_cases hxe : x = c.xid
+            · obtain ⟨-, hoc, -, hca⟩ := hsame hxe
+              dsimp only
+              rw [hoc, hca]
+              exact hinv.waits.window hp
+            · simp [(hnew hxe).2.2]
           | _ => exact absurd hf (by decide))
   case step =>
     intro hi

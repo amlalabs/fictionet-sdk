@@ -61,7 +61,7 @@ theorem feed_frame (run : rules.Http1.receive_stream aR aM cB hH kK cC s event =
 
 private theorem activity (empty : s.segment = none)
     (run : rules.Http1.receive_stream aR aM cB hH kK cC s event = ok next)
-    (arrival : ArrivalDue aR s.config ⟨s.now, s.last_activity, none⟩ s.now event) :
+    (arrival : ArrivalDue aR s.config ⟨s.now, s.last_activity, none⟩ (Machines.moment s.now) event) :
     next.last_activity = s.now := by
   revert arrival
   simp only [ArrivalDue, forall_exists_index, and_imp]
@@ -98,7 +98,7 @@ theorem receive_update (record : Recorded cfg old s) (safe : WriterSafe s)
   obtain ⟨config, clock, stamp, keep⟩ := (WriterSafe.settle (origin := WriterSafe.originOf fed) aR aM cB hH kK cC turn.settle
     (WriterSafe.watch (request := false) fedSafe)).2.1
   simp only [Origin.reading, WriterSafe.originOf, cfgIn, nowIn, writeIn] at config clock stamp keep
-  have tracks : Tracks (WriterSafe.originOf { s with now := max s.now t } false) next :=
+  have tracks : Tracks (WriterSafe.originOf { s with now := max s.now t.micros } false) next :=
     ⟨config, clock, by grind only [WriterSafe.originOf], keep⟩
   obtain ⟨m, progress, recorded⟩ := progressed record tracks
   refine ⟨m, ⟨progress, ?_⟩, recorded⟩
@@ -106,7 +106,7 @@ theorem receive_update (record : Recorded cfg old s) (safe : WriterSafe s)
   have room := turn.room
   rw [room_below_eq, ok.injEq] at room
   have empty : s.segment = none := by simpa using (Bool.and_eq_true _ _).mp room |>.2
-  have fresh := activity (s := { s with now := max s.now t }) aR aM cB hH kK cC empty turn.feed (by
+  have fresh := activity (s := { s with now := max s.now t.micros }) aR aM cB hH kK cC empty turn.feed (by
     simpa only [ArrivalDue, record.settings, record.stamp, record.clock, max_self] using arrival)
   rw [← recorded.stamp, ← record.clock]
   exact stamp.elim (fun eq => eq.trans fresh) id

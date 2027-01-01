@@ -184,8 +184,8 @@ theorem bare_ip_loopback_three_tcp_poll1
         ok (loopbackZeroInstant, f.iface1) := by
       unfold iface.InterfaceOf.advance_time
       rw [hNow0]
-      apply thenOk (a := 0#i64) rfl
-      apply thenOk (a := 0#i64) rfl
+      apply thenOk (a := 0#u64) rfl
+      apply thenOk (a := 0#u64) rfl
       rw [ite_eq_left rfl]
     rw [poll_dispatch, hQuiet0.medium]
     dsimp only

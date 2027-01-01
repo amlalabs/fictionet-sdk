@@ -21,7 +21,7 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 variable {tcp : sockets.TcpMemory TM TE B G C O}
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
@@ -29,7 +29,7 @@ local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 
 /-- When TCP has an offer, its step has the same output with TCP already selected. -/
 theorem tcp_step_with_preferred_turn (isIp : Bool) (driver : device.Device D)
-    (s : ifaceOn! lm im) (now : time.Instant) (dev : D)
+    (s : ifaceOn! lm im) (now : fictionet_core.Time) (dev : D)
     (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
     {offer : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {next : fictionet_layer_tcp.Tcp TM B G C O}

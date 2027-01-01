@@ -13,7 +13,7 @@ def roundOut {p : PublicProfile} : EgressAdvance p.State → p.State
   | .next s _ => s
   | .stop s _ _ => s
 
-variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
+variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time}
 
 theorem round_steps {start : p.State} {before : Bool} {result : EgressAdvance p.State}
     (run : egressRound isIp udpEmpty tcpIdle p.driver now p.tcp p.udp start before = ok result) :

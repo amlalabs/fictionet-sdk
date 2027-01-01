@@ -75,7 +75,7 @@ private theorem copied_stack_extra {im : IpMemory} (s next : stackOn! lm im)
 /-- Complete state readback of the bare-IP loopback interface after public
 `InterfaceOf.new` and `InterfaceOf.give_ip_addrs` installing `192.0.2.1/32`. -/
 structure BareIpLoopbackConfigured (arenas : lm.Arenas) (ipArenas : im.Arenas) (s0 next : ifaceOn! lm im)
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) : Prop where
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : fictionet_core.Time) : Prop where
   ifaceNew : iface.InterfaceOf.new lm.mem im.mem bareIpLoopbackDevice arenas ipArenas none sources ports ipv4Ids 1500#usize ⟨[], none⟩ stamp =
     ok (some s0, ⟨[], none⟩)
   ifaceSetIpAddrs : iface.InterfaceOf.give_ip_addrs lm.mem im.mem s0 bareIpLoopbackCidrs = ok (true, next)
@@ -91,7 +91,7 @@ structure BareIpLoopbackConfigured (arenas : lm.Arenas) (ipArenas : im.Arenas) (
   linkDue : next.stack.link.due = core.num.U64.MAX
   linkArpDue : next.stack.link.arp_due = core.num.U64.MAX
   stackLinkDue : next.stack.link_due = core.num.U64.MAX
-  lastNowLeMax : next.stack.last_now ≤ facade.MAX_INSTANT_MS
+  lastNowLeMax : next.stack.last_now.val ≤ U64.max / 1000
   sourcesEq : next.stack.sources = (bareIpLoopbackCidr.address, 0#u128)
   addressesV4 : next.stack.addresses.v4.val = [bareIpLoopbackCidr.address, 0#u32, 0#u32, 0#u32]
   addressesV6 : next.stack.addresses.v6.val = [0#u128, 0#u128, 0#u128, 0#u128]
@@ -142,7 +142,7 @@ private theorem empty_prefix_arr {α : Type} {n : Usize} (a : Array α n) :
 /-- Constructive witness of `BareIpLoopbackConfigured` from actual public
 `InterfaceOf.new` and `InterfaceOf.give_ip_addrs`. -/
 theorem bare_ip_loopback_configured (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500) (sources : fictionet_layer_link.Sources)
-    (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) :
+    (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : fictionet_core.Time) :
     ∃ s0 next, BareIpLoopbackConfigured arenas ipArenas s0 next sources ports ipv4Ids stamp := by
   obtain ⟨s0, make, mtu⟩ := bare_ip_loopback_interface room ipRoom sources ports ipv4Ids stamp
   have f := iface_new_initial_facts bareIpLoopbackDevice none sources ports ipv4Ids _ _ stamp s0 make
@@ -342,7 +342,7 @@ theorem bare_ip_loopback_configured (room : StackEffect.LinkRoom arenas) (ipRoom
     by change outStack.link.owed_len = _; rw [copyLink]; exact hLinkAdv.2.2.2.1,
     by change outStack.link.owed_up_len = _; rw [copyLink]; exact hLinkAdv.2.2.2.2.1,
     hDueEq.1, hDueEq.2, rfl,
-    by change outStack.last_now ≤ _; rw [copyNow]; exact f.ifaceInvariants.lastNowLeMax,
+    by change outStack.last_now.val ≤ _; rw [copyNow]; exact f.ifaceInvariants.lastNowLeMax,
     source4, copiedV4, copiedV6, by rw [copiedAny, hCfgIp]; rfl,
     hSizes, hGenNz, hGenNoAux, hGenEq,
     by change outStack.turn = _; rw [copyTurn]; exact f.turnFirst,

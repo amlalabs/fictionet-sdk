@@ -165,7 +165,7 @@ structure PollSendStateContract (Inv : router.Router Ports Routes Slots R → Pr
   asked_le : ∀ s, Inv s → asked s ≤ (slotsIn slots).length
   unanswered_step : ∀ port ms s o s1 c,
     Inv s → s.is_lent = false → RouterSizedInv portsIn routesIn n s →
-    ms.val ≤ s.table.now.micros.val.toNat / 1000 →
+    ms.val ≤ s.table.now.micros.val / 1000 →
     (Counted.router.Router.unanswered portRoom routeRoom slotRoom rule (recording driver) s port ms).run =
       ok ((o, s1), c) →
     Inv s1 ∧ s1.is_lent = false ∧ RouterSizedInv portsIn routesIn n s1 ∧
@@ -550,7 +550,7 @@ theorem run_timers_amortized_inv
   have hEwe := endWaitsExtraCost_le
   have hloop : ∀ ms (known6 : Std.Array U128 8#usize) (s0 s1 : router.Router Ports Routes Slots R) c0,
       Inv s0 → s0.is_lent = false → RouterSizedInv portsIn routesIn n s0 →
-      ms.val ≤ s0.table.now.micros.val.toNat / 1000 →
+      ms.val ≤ s0.table.now.micros.val / 1000 →
       (Counted.router.Router.run_timers_loop portRoom routeRoom slotRoom rule (recording driver)
         ms s0 port known6).run = ok (s1, c0) →
       Inv s1 ∧ s1.is_lent = false ∧ RouterSizedInv portsIn routesIn n s1 ∧

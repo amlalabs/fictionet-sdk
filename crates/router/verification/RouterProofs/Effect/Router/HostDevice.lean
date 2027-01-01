@@ -22,7 +22,7 @@ variable {Ports Routes Slots R D : Type} {MTU : Usize}
   (slotRoom : room.Room Slots (memory.Slot MTU))
   (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
 
-theorem receive_ok (self : router.Router Ports Routes Slots R) (now : fictionet_stack.time.Instant)
+theorem receive_ok (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)
     (hfree : ∃ s1, router.Router.free_read portRoom routeRoom slotRoom rule dev
       { self with table := { self.table with has_net := true } } = ok s1)
     (hadv : ∀ s1, ∃ s2, router.Router.advance portRoom routeRoom slotRoom rule dev s1 now = ok s2)
@@ -50,7 +50,7 @@ theorem receive_ok (self : router.Router Ports Routes Slots R) (now : fictionet_
       simp [hsl, ht, hrem, hsl1, hocts]⟩
 
 theorem transmit_ok (self : router.Router Ports Routes Slots R)
-    (now : fictionet_stack.time.Instant) (len : Usize)
+    (now : fictionet_core.Time) (len : Usize)
     (hadv : ∃ s1, router.Router.advance portRoom routeRoom slotRoom rule dev self now = ok s1)
     (hfree : ∀ s1 : router.Router Ports Routes Slots R, ∃ b, queue.Queue.has_free slotRoom s1.queue = ok b)
     (hbusy : ∀ s1 : router.Router Ports Routes Slots R, ∃ o, table.Table.busiest portRoom routeRoom s1.table rules.Origin.Host = ok o)
@@ -133,7 +133,7 @@ theorem send_ok (self : router.Router Ports Routes Slots R)
       obtain ⟨s2, rback, after, hroom, hp⟩ := hsome seen ho
       exact ⟨after, by simp [hmut, hoct, hread, ho, hroom, hp]⟩
 
-theorem receive_post (self : router.Router Ports Routes Slots R) (now : fictionet_stack.time.Instant)
+theorem receive_post (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)
     {pkt : Option (Slice U8)} {after : router.Router Ports Routes Slots R}
     (h : router.Router.Insts.Fictionet_stackDeviceDevice.receive
       portRoom routeRoom slotRoom rule dev self now = ok (pkt, after)) :
@@ -172,7 +172,7 @@ theorem receive_post (self : router.Router Ports Routes Slots R) (now : fictione
     exact ⟨sl, t, q, next, sl1, octs, hsl, ht, hrem, hsl1, hocts, rfl, rfl⟩
 
 theorem transmit_post (self : router.Router Ports Routes Slots R)
-    (now : fictionet_stack.time.Instant) (len : Usize)
+    (now : fictionet_core.Time) (len : Usize)
     {lent : Option (Slice U8)} {back : Option (Slice U8) → router.Router Ports Routes Slots R}
     (h : router.Router.Insts.Fictionet_stackDeviceDevice.transmit
       portRoom routeRoom slotRoom rule dev self now len = ok (lent, back)) :

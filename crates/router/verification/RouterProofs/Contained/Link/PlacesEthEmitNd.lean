@@ -861,11 +861,9 @@ theorem places_emit_ns_eth {R : Type} {p : Nat} {set : PortSet} {v : View R}
             List.mem_append_right _ (List.mem_cons_self ..), rfl, by dsimp only [lk']; omega,
             fun _ => by
               have hms_add : v.ms + 1000 < U64.max := by
+                clear * -
                 unfold View.ms msOf
-                have hmax : v.now.micros.val < 2 ^ 63 := by
-                  have := v.now.micros.hmax; simpa [IScalarTy.numBits] using this
-                have hu64 : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
-                omega
+                scalar_tac
               exact ⟨by dsimp only [newRow, lk']; omega, by dsimp only [newRow]; omega⟩,
             fun t ht => by dsimp only [newRow] at ht; injection ht with ht; subst ht; dsimp only [lk']; omega,
             hne1, by rw [← hl''_eq]; exact hmtu,

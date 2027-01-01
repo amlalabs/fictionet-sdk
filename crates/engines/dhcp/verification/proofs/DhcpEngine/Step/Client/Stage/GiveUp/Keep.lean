@@ -191,6 +191,7 @@ theorem give_up_keep_step (vals : Slice U8) (entropy : E)
               exact (fun hw => by
                 have : r.s'.retryWaiting = true := hw
                 rw [hrw] at this; cases this)
+            | waits => exact ⟨by simp [f_phase], by simp [f_phase]⟩
             | _ => exact absurd hf (by decide))
   · intro i hi hge
     have hile : i ≤ T.length := by

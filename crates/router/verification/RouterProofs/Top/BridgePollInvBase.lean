@@ -87,7 +87,7 @@ structure PollReachInv {Ports Routes Slots R D : Type} {MTU : Usize}
     ∀ i ∈ waiting, ∀ (h : i < (slotsIn s.queue.slots).length),
       WaitingSlotValid ((slotsIn s.queue.slots)[i]'h)
   link_now_le : ∀ p ∈ portsIn s.table.ports, ∀ used, p.used = some used →
-    used.link.now.val ≤ s.table.now.micros.val.toNat / 1000
+    used.link.now.val ≤ s.table.now.micros.val / 1000
   host_limit_le : s.table.limit.tokens.val ≤ 10
   port_limit_le : ∀ p ∈ portsIn s.table.ports, ∀ used, p.used = some used →
     used.limit.tokens.val ≤ 10

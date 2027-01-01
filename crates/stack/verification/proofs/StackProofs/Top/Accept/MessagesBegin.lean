@@ -37,7 +37,7 @@ structure Rested (g : Program) (most : Nat) (state : p.State) (m : PublicModel p
   quiet : state.ifaceState.stack.ip.host.reports.len = 0#usize
 
 /-- After the clock of the interface moved, IP routes by what the program gave, at that time. -/
-private theorem Rested.answering (rest : Rested g most start m) {timestamp eff : time.Instant} {timed : p.Iface}
+private theorem Rested.answering (rest : Rested g most start m) {timestamp eff : fictionet_core.Time} {timed : p.Iface}
     {next : PublicModel p} (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed))
     (lower : PublicLowerReached p timed next) :
     timed.stack.link.owed_up_len = 0#usize ∧ Answering g eff.micros.val (heldBy start.ifaceState.cx.asked false) most
@@ -49,12 +49,12 @@ private theorem Rested.answering (rest : Rested g most start m) {timestamp eff :
   have before := rest.reached.lower
   obtain ⟨addresses, rows, gateway⟩ := before.routes_in_force rest.applied
   rw [routingOf, rest.given.routes] at rows gateway
-  have clock := StackAcceptJoin.last_now_eq_msOf lower.maxTime lower.timeRead
+  have clock := StackAcceptJoin.last_now_eq_msOf lower.timeRead
   rw [(advance_time_keeps_ready advance rest.reached.lower.ready).2.2] at clock
-  have low : timed.stack.last_now.val ≤ 9223372036854775 := by
-    have most : timed.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := lower.maxTime
-    rwa [max_instant_ms_val] at most
-  have big : 9223372036854775 < U64.max - 1 := by simp [U64.max, U64.numBits]
+  have low : timed.stack.last_now.val ≤ 18446744073709551 := by
+    have most : timed.stack.last_now.val ≤ U64.max / 1000 := lower.maxTime
+    rwa [U64.max_eq] at most
+  have big : 18446744073709551 < U64.max - 1 := by simp [U64.max, U64.numBits]
   refine ⟨link ▸ rest.silent, by rw [link]; exact rest.limit, ?_, by rw [ip]; exact congrArg netsOf addresses,
     by rw [ip]; exact rest.owes, by rw [ip]; exact rest.quiet, by rw [ip]; exact errors, rest.ports⟩
   rw [ip]
@@ -70,7 +70,7 @@ private theorem Rested.answering (rest : Rested g most start m) {timestamp eff :
         exact ⟨f, inside, to_⟩ }
 
 /-- The first steps of a poll that sends: the clock, the settings and the sync of the sockets. -/
-theorem Rested.begun (rest : Rested g most start m) {timestamp eff : time.Instant} {timed cfg : p.Iface} {synced : p.Sockets}
+theorem Rested.begun (rest : Rested g most start m) {timestamp eff : fictionet_core.Time} {timed cfg : p.Iface} {synced : p.Sockets}
     (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg)
     (sync : FirstSocketSync p.tcp p.udp cfg (clockedSockets start.sockets timed.stack.last_now timed.clockMicros)

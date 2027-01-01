@@ -205,7 +205,7 @@ theorem made_link_log_pack_of_iface_new_ticks
     {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    {dev dev' : D} {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (constructed : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev')) (ahead : Prop := False) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : lm.State)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
@@ -263,7 +263,7 @@ theorem made_link_log_pack_of_iface_new
     {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    {dev dev' : D} {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (constructed : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev')) (ahead : Prop := False) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : lm.State)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
@@ -287,7 +287,7 @@ theorem made_link_pack_of_iface_new
     {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    {dev dev' : D} {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (constructed : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : lm.State)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),
@@ -306,7 +306,7 @@ theorem configuredLinkBundlePack_of_iface_new
     {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    {dev dev' : D} {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (constructed : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     ∃ (cfg : _root_.Link.Calls.Config) (link : lm.State)
       (pack : LinkBundlePack link s.cx.device_ip_mtu LinkConfigEv),

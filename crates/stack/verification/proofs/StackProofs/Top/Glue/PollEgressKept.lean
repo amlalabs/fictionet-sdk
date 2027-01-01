@@ -19,7 +19,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {isIp udpEmpty tcpIdle : Bool}
 
@@ -27,7 +27,7 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 /-- `Here` and `Turn` hold after each native step of an egress loop when they hold before it. -/
-structure EgressKept (driver : device.Device D) (now : time.Instant) (tcp : sockets.TcpMemory TM TE B G C O)
+structure EgressKept (driver : device.Device D) (now : fictionet_core.Time) (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (isIp : Bool) (Here Below Turn : State → Prop) : Prop where
   lower : ∀ {s : State} {went stack dev}, Below s →
     iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s.ifaceState.stack now s.dev = ok (went, stack, dev) →

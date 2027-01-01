@@ -40,7 +40,7 @@ theorem SendsOwed.none (rest : List StackBoundary.Frame) {calls : List (PublicDe
     SendsOwed rest calls rest := ⟨[], rfl, by rw [silent]; rfl⟩
 
 /-- The first message owed is written: it is one of `rest`, or an IPv6 one when `rest` is empty. -/
-private theorem SendsOwed.first {f : StackBoundary.Frame} {mtu : Nat} {now : time.Instant} {write : DeviceTransmitFrame D}
+private theorem SendsOwed.first {f : StackBoundary.Frame} {mtu : Nat} {now : fictionet_core.Time} {write : DeviceTransmitFrame D}
     (fits : ∀ f ∈ rest, Icmp4Fits mtu f) (first : FirstOwed rest f left) (bytes : wire write.operation.emitted.val = f.bytes) :
     SendsOwed rest [.wrote now write] left := by
   have one : wroteIn [.wrote now write] = [write.operation.emitted.val] := rfl
@@ -54,7 +54,7 @@ private theorem left_mem {f g : StackBoundary.Frame} (first : FirstOwed rest f l
   · exact List.mem_cons_of_mem _ here
   · cases here
 
-theorem owed_lower_step {driver : device.Device D} {now : time.Instant} {s s' : stackOn! lm im} {dev dev' : D} {went : iface.Went}
+theorem owed_lower_step {driver : device.Device D} {now : fictionet_core.Time} {s s' : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     (owes : BareOwes rest s) (ran : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (went, s', dev')) :
     ∃ entries calls left, PublicDeviceOrder driver dev entries calls dev' ∧ SendsOwed rest calls left ∧ BareOwes left s' ∧
       match went with

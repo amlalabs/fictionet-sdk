@@ -51,7 +51,7 @@ theorem tellsTcp_connect_ends {m : PublicModel p} (reached : PublicReached p bef
   have shown : step.addressing = before.ifaceState.cx.asked :=
     (Library.ok_inj ((public_context_reads before.ifaceState).addressing.symm.trans addressing)).symm
   refine ⟨fun _ h => (nomatch h), rfl, ?_⟩
-  rw [shown, clock, ← StackAcceptJoin.last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead]
+  rw [shown, clock, ← StackAcceptJoin.last_now_eq_msOf reached.lower.timeRead]
   refine connectRefused_of_active_ends (settings.mtu.trans reached.lower.deviceMtu.symm) (fun found picked => ?_)
     (fun _ family => no_way_of_reaches reached settings log family) none_
   cases found with

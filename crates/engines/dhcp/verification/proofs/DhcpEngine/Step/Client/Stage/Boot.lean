@@ -272,6 +272,9 @@ theorem boot_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
                 rw [hg'] at h'
                 change (stateOf asRef inst R g).retryWaiting = true at h'
                 cases rb <;> simp [stateOf, R, Dhcp.ClientState.retryWaiting, phaseOf] at h')
+            | waits =>
+              exact ⟨fun _ t' next => by cases rb <;> cases next <;> dsimp only [R] at ht1 ⊢ <;> omega,
+                by cases rb <;> simp [R]⟩
             | _ => exact absurd hf (by decide))
   exact ⟨{
     remembered := rs

@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
+variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time}
 
 theorem lower_drain_steps (i : p.Iface) (set : p.Sockets) {s s' : stackOn! p.link p.ip} {dev dev' : p.D}
     {marked continues changed : Bool} (run : LowerDrain p.driver now s dev marked s' dev' continues changed) :

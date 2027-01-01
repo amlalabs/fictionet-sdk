@@ -38,7 +38,7 @@ def loopedDevice : BareIpLoopbackState := ⟨[IpLayerTop.loopedFragment], none�
 
 /-- The constructor reads what the device can do, and that is the same whatever waits on it. -/
 theorem loopback_new_any {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev : BareIpLoopbackState} {now : time.Instant} {s : ifaceOn! lm im} (other : BareIpLoopbackState)
+    {dev : BareIpLoopbackState} {now : fictionet_core.Time} {s : ifaceOn! lm im} (other : BareIpLoopbackState)
     (run : iface.InterfaceOf.new lm.mem im.mem bareIpLoopbackDevice arenas ipArenas none sources ports ipv4Ids packetBytes dev now = ok (some s, dev)) :
     iface.InterfaceOf.new lm.mem im.mem bareIpLoopbackDevice arenas ipArenas none sources ports ipv4Ids packetBytes other now = ok (some s, other) := by
   obtain ⟨caps, medium, mac, mtu, used, clock, stack, looped, stream, capable, linked, held, timed, made,
@@ -131,15 +131,15 @@ theorem looped_fragment_poll {arenas : Lo.link.Arenas} {ipArenas : Lo.ip.Arenas}
     {tcpKey udpKey : Std.Array U8 32#usize} {ss : AppVecSockets}
     (set : StandardOwnedSocketStart 0#u32 tcpKey udpKey 0#u32 ss) :
     ∃ (fresh next : ifaceOn! Lo.link .owned) (told : AppVecSockets),
-      iface.InterfaceOf.new Lo.link.mem Lo.ip.mem bareIpLoopbackDevice arenas ipArenas none sources ports ipv4Ids 1500#usize loopedDevice ⟨0#i64⟩ =
+      iface.InterfaceOf.new Lo.link.mem Lo.ip.mem bareIpLoopbackDevice arenas ipArenas none sources ports ipv4Ids 1500#usize loopedDevice ⟨0#u64⟩ =
         ok (some fresh, loopedDevice) ∧
       iface.InterfaceOf.set_ip_addrs Lo.link.mem Lo.ip.mem Lo.tcp Lo.udp fresh bareIpLoopbackCidrs ss = ok (true, next, told) ∧
       ∀ m, PublicReached Lo ⟨next, loopedDevice, told⟩ m → ∃ (answer : iface.PollIngressSingleResult) (out : Lo.State),
-        iface.ingress.InterfaceOf.poll_ingress_single Lo.link.mem Lo.ip.mem Lo.driver Lo.tcp Lo.udp next ⟨0#i64⟩ loopedDevice told =
+        iface.ingress.InterfaceOf.poll_ingress_single Lo.link.mem Lo.ip.mem Lo.driver Lo.tcp Lo.udp next ⟨0#u64⟩ loopedDevice told =
           ok (answer, out.toTuple) ∧ WaitsForRest out := by
   obtain ⟨fresh, next, make, configured, _, mtu, source, medium, one, head, _, sizes, now, unchanged, generation, noNotices,
-    linkLater, sixCurrent, ready, _, _, limit, due⟩ := bare_ip_loopback_interface_configure room ipRoom sources ports ipv4Ids ⟨0#i64⟩
-  have quiet := (bare_ip_loopback_configured_interface_quiet sources ports ipv4Ids ⟨0#i64⟩ fresh next make configured mtu medium
+    linkLater, sixCurrent, ready, _, _, limit, due⟩ := bare_ip_loopback_interface_configure room ipRoom sources ports ipv4Ids ⟨0#u64⟩
+  have quiet := (bare_ip_loopback_configured_interface_quiet sources ports ipv4Ids ⟨0#u64⟩ fresh next make configured mtu medium
     source sizes head one loopback_zero_instant_ms).1
   have made := iface_new_initial_facts bareIpLoopbackDevice none sources ports ipv4Ids _ _ _ fresh make
   obtain ⟨idle, table⟩ := set_ip_addrs_ip_idle configured (iface_new_given_routes make) made.ip_idle
@@ -162,9 +162,9 @@ theorem looped_fragment_poll {arenas : Lo.link.Arenas} {ipArenas : Lo.ip.Arenas}
     exact ⟨_, kept, rfl, waits⟩
   -- the call returns, so each of its steps is the one that runs
   obtain ⟨answer, out, run⟩ : ∃ (answer : iface.PollIngressSingleResult) (out : Lo.State),
-      iface.ingress.InterfaceOf.poll_ingress_single Lo.link.mem Lo.ip.mem Lo.driver Lo.tcp Lo.udp next ⟨0#i64⟩ loopedDevice told =
+      iface.ingress.InterfaceOf.poll_ingress_single Lo.link.mem Lo.ip.mem Lo.driver Lo.tcp Lo.udp next ⟨0#u64⟩ loopedDevice told =
         ok (answer, out.toTuple) :=
-    reached.pollIngressSingle_returns bareIpLoopback_receives trivial (poll_premises (addressesSet_owned _ _ _)) ⟨0#i64⟩
+    reached.pollIngressSingle_returns bareIpLoopback_receives trivial (poll_premises (addressesSet_owned _ _ _)) ⟨0#u64⟩
   refine ⟨answer, out, run, ?_⟩
   obtain ⟨eff, timed, cfg, acquiring, active, polled, frame, steps⟩ :=
     (ingress_single_run_iff (start := (⟨next, loopedDevice, told⟩ : Lo.State))).mp run

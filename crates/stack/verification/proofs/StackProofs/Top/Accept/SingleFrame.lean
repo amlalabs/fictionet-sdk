@@ -13,7 +13,7 @@ namespace StackAccept
 variable {p : PublicProfile}
 
 /-- The one frame that `poll_ingress_single` reads is what the device lends. -/
-theorem single_frame_unique {before after after' : p.State} {timestamp eff eff' : time.Instant}
+theorem single_frame_unique {before after after' : p.State} {timestamp eff eff' : fictionet_core.Time}
     {timed cfg timed' cfg' : p.Iface} {acquiring active acquiring' active' : Bool} {ready ready' : p.State}
     {frame frame' : Option (Slice U8)} {answer answer' : iface.PollIngressSingleResult}
     (one : IngressSingleRun p.driver p.tcp p.udp timestamp before eff timed cfg acquiring active ready frame answer after)

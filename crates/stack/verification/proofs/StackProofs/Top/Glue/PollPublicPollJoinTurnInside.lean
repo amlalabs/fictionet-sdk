@@ -76,7 +76,7 @@ def PublicTurnGave (turn : layer.Turn) (before : p.State) (m : PublicModel p) (m
 
 /-- **A packet that a transport sends to the host itself is a step of the model**, and the device call of none. -/
 theorem PublicPollAt.sent_inside (udpLaws : PublicUdpLawfulSince p) {before after : p.State} {m : PublicModel p}
-    {turn : layer.Turn} {isIp : Bool} {now : time.Instant} (at_ : PublicPollAt p before m)
+    {turn : layer.Turn} {isIp : Bool} {now : fictionet_core.Time} (at_ : PublicPollAt p before m)
     (ready : PublicTurnReady p before m) (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
     (step : PublicTurnStep turn isIp p.driver now before after .Sent) (dev : after.dev = before.dev) {made : List (IpCallAt p.ip)}
     (listed : turnStepCalls p turn isIp now before = ok made) {Host : Type} {prepared emit} {mid : Host → p.Sockets}
@@ -185,7 +185,7 @@ theorem PublicPollAt.sent_inside (udpLaws : PublicUdpLawfulSince p) {before afte
 
 /-- **A turn that sent its packet to the host itself is a step of the model.** -/
 theorem PublicPollAt.turn_inside (udpLaws : PublicUdpLawfulSince p) {before after : p.State} {m : PublicModel p}
-    {turn : layer.Turn} {isIp : Bool} {now : time.Instant} (at_ : PublicPollAt p before m) (synced : PublicSynced p before m)
+    {turn : layer.Turn} {isIp : Bool} {now : fictionet_core.Time} (at_ : PublicPollAt p before m) (synced : PublicSynced p before m)
     (ready : PublicTurnReady p before m) (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
     (step : PublicTurnStep turn isIp p.driver now before after .Sent) (dev : after.dev = before.dev)
     (turned : match (generalizing := false) turn with

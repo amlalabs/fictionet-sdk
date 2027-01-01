@@ -282,10 +282,10 @@ theorem tcp_options_written {asked : sockets.tcp.TcpOptions} {next : p.TcpTable}
   exact ⟨old, settings, written _ (here old was) rfl,
     { ackDelay, timestamps, nagle, hopLimit, tos, algorithm
       userTimeout := by rw [timeout]
-      keepAlive := by rw [keepAlive]; cases asked.keep_alive <;> rfl }, sets⟩
+      keepAlive := by rw [keepAlive] }, sets⟩
 
 theorem TcpSocketOf.with_options {asked : sockets.tcp.TcpOptions} {settings : sockets.tcp.Settings}
-    {answered : sockets.TcpHandle → Option Nat} {timeout : sockets.TcpHandle → Option time.Duration} (is : TcpSocketOf set g h e)
+    {answered : sockets.TcpHandle → Option Nat} {timeout : sockets.TcpHandle → Option core.time.Duration} (is : TcpSocketOf set g h e)
     (epoch : set'.tcp.epoch = set.tcp.epoch) (of_ : SettingsOf asked settings) :
     TcpSocketOf set' { g with options := put g.options h asked, answered, timeout } h { e with settings } :=
   { is with options := by simpa [put] using of_, room := by rw [epoch]; exact is.room

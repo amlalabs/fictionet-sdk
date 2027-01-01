@@ -1,5 +1,6 @@
 import DnsEngine.Effect.Resolver.Build
 import DnsEngine.Effect.Resolver.Scans
+import Millis
 
 /-! # The clock moves on, and the shape stays -/
 
@@ -81,11 +82,11 @@ theorem step_shape (lawful : MemoryLawful mem) (shaped : Shaped mem r)
     (now : fictionet_core.Time) :
     resolver.Resolver.step mem r now ⦃ _ r' => Shaped mem r' ⦄ := by
   obtain ⟨t, tables, shape⟩ := shaped
-  unfold resolver.Resolver.step
+  obtain ⟨ms, reads, value⟩ := Machines.as_millis_spec now
+  simp only [resolver.Resolver.step, reads, bind_ok]
   split
   · exact (WP.spec_ok _).2 ⟨t, tables, shape⟩
   step as ⟨time, time_⟩
-  simp only [limit_eq, bind_ok]
   split
   · exact (WP.spec_ok _).2 ⟨t, tables, shape⟩
   next inside =>
@@ -101,12 +102,11 @@ theorem step_shape (lawful : MemoryLawful mem) (shaped : Shaped mem r)
   step with view_returns lawful.connections tables.connections as ⟨view, back', view_, stored'⟩
   subst view_
   step with step_links as ⟨links, long⟩
-  have largest : (show U64 from now).val ≤ U64.max := by scalar_tac
   refine ⟨{ t with lookups := rows, connections := links },
     { tables with lookups := stored _ many, connections := stored' _ long }, ?_⟩
   exact {
     settings := shape.settings
-    now := ⟨by scalar_tac, by simp only at largest ⊢; omega⟩
+    now := by scalar_tac
     servers := by simpa [← many] using shape.servers
     attempts := by simpa [← many] using shape.attempts
     oldest := shape.oldest

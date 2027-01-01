@@ -15,7 +15,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {i : p.Iface} {m : PublicModel p}
 
 /-- A time a program can give is in the lower half of the clock. -/
-theorem stack_time_half {t : U64} (early : t ≤ facade.MAX_INSTANT_MS) : t.val < U64.max / 2 := by
+theorem stack_time_half {t : U64} (early : t.val ≤ U64.max / 1000) : t.val < U64.max / 2 := by
   have early := stack_time_low early
   have most : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
   rw [fictionet_layer_tcp.seq.FAR_val] at early
@@ -24,7 +24,7 @@ theorem stack_time_half {t : U64} (early : t ≤ facade.MAX_INSTANT_MS) : t.val 
 theorem PublicLowerReached.unlimited_ready (reached : PublicLowerReached p i m) : LowerStackReady (unlimitedStack i.stack) :=
   ⟨reached.ready.linkDue, reached.ready.linkClock, reached.ready.ipClock⟩
 
-theorem lower_step_crossed {stack : stackOn! p.link p.ip} {now : time.Instant} {dev dev' : p.D} {went : iface.Went}
+theorem lower_step_crossed {stack : stackOn! p.link p.ip} {now : fictionet_core.Time} {dev dev' : p.D} {went : iface.Went}
     (reached : PublicLowerReached p i m)
     (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver i.stack now dev = ok (went, stack, dev')) :
     ∃ link ip frames, ColdWildcardLowerCrossed p.driver now (unlimitedStack i.stack) (unlimitedStack stack) dev dev' went

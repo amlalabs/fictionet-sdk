@@ -110,7 +110,7 @@ theorem connect_connects {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
     have third := r2.tcp_memory_kept k2 (.connect h minted remote own _ last nextIface connect) rfl rfl slot
       fun _ _ => by rintro (is | is) <;> cases is
     have connect := StackEffect.tcp_view_connect _ ▸ connect
-    have reads := tcp_options_back k3.fit found ((tcpSettingsAt_frame p.storage.tcpEntries).connect
+    have reads := tcp_options_back found ((tcpSettingsAt_frame p.storage.tcpEntries).connect
       (fun _ _ _ => tcpSettingsAt_opens p.storage.tcpEntries) connect settings) of
     obtain ⟨source, drawn, port, ends, nonzero, fixed, status, told, state, here, there⟩ :=
       tcp_connect_status r3.tcpLive connect found

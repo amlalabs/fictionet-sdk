@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {before after : p.State} {m : PublicModel p} {timestamp : time.Instant}
+variable {p : PublicProfile} {before after : p.State} {m : PublicModel p} {timestamp : fictionet_core.Time}
 
 theorem PublicReached.poll_sets_tcp_clock (reached : PublicReached p before m) {answer : iface.PollResult}
     (ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =

@@ -1,3 +1,4 @@
+import Millis
 import FictionetEngineHttp1.Groups.rules_Http1_wake
 import Http1Engine.Effect.Http1.OwnWork
 
@@ -16,7 +17,7 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
 
 /-- A live connection has an idle deadline, or a wait for Continue
 with room for its tick. Both use the same tests as the engine's own work. -/
-def Deadline (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (due : fictionet_core.Time) : Prop :=
+def Deadline (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (due : U64) : Prop :=
   s.connection.live = true ∧
     (rules.Http1.idle_deadline aR aM cB hH kK cC s = ok (some due) ∨
       ∃ w, s.write = .Body w ∧ w.waiting = some due ∧
@@ -26,12 +27,13 @@ variable {wake : Option fictionet_core.Time}
 
 theorem wake_covers (ran : rules.Http1.wake aR aM cB hH kK cC s = ok wake)
     {due} (set : Deadline aR aM cB hH kK cC s due) :
-    ∃ atTime, wake = some atTime ∧ atTime ≤ due := by
+    ∃ atTime, wake = some atTime ∧ atTime.micros ≤ due := by
   obtain ⟨live, set⟩ := set
   unfold rules.Http1.wake at ran
   obtain ⟨enabled, _, ran⟩ := bind_eq_ok.mp ran
   cases enabled
   case true =>
+    simp only [↓reduceIte, Machines.zero_eq, bind_ok] at ran
     cases Result.ok_injective ran
     exact ⟨_, rfl, by scalar_tac⟩
   simp only [Bool.false_eq_true, ↓reduceIte, live] at ran
@@ -57,16 +59,17 @@ theorem wake_covers (ran : rules.Http1.wake aR aM cB hH kK cC s = ok wake)
     rcases set with timed | tick
     · exact .inl (Result.ok_injective (check.symm.trans timed))
     · exact .inr (eq.2 tick)
-  cases wait <;> cases idle <;> simp only [ok.injEq] at result <;> grind
+  cases wait <;> cases idle <;> simp only [Machines.from_micros_eq, bind_ok] at result <;> grind [bind_ok]
 
 theorem disabled_before_wake (ran : rules.Http1.wake aR aM cB hH kK cC s = ok wake)
-    {now : fictionet_core.Time} (early : ∀ atTime, wake = some atTime → now < atTime) :
+    {now : fictionet_core.Time} (early : ∀ atTime, wake = some atTime → now.micros < atTime.micros) :
     rules.Http1.enabled aR aM cB hH kK cC s = ok false := by
   unfold rules.Http1.wake at ran
   obtain ⟨enabled, read, rest⟩ := bind_eq_ok.mp ran
   cases enabled
   · exact read
-  · cases Result.ok_injective rest
+  · simp only [↓reduceIte, Machines.zero_eq, bind_ok] at rest
+    cases Result.ok_injective rest
     have := early _ rfl
     scalar_tac
 

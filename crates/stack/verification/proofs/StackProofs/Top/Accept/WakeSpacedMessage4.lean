@@ -24,8 +24,8 @@ private theorem no_wait_at_ceiling (stood : Stood o s n state m g r) {address : 
     rw [m.base.ethernet_atTarget medium] at related
     intro waits
     have clock := reached.lower.maxTime
-    have clock : state.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := clock
-    rw [max_instant_ms_val] at clock
+    have clock : state.ifaceState.stack.last_now.val ≤ U64.max / 1000 := clock
+    rw [U64.max_eq] at clock
     have late : target.val + 1000 ≤ time.val := by
       rw [end_]
       have maxValue : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
@@ -51,9 +51,9 @@ theorem message_wait4_at_rest (stood : Stood o s n state m g r) {start : U64} {t
     refine ⟨?_, fun selected ran => (rest.past selected ran).imp_right (Nat.lt_of_le_of_lt ?_)⟩
     · rw [value]
       refine le_min rest.clock ?_
-      have maxTime : state.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val :=
+      have maxTime : state.ifaceState.stack.last_now.val ≤ U64.max / 1000 :=
         stood.with_.reached.lower.maxTime
-      rw [max_instant_ms_val] at maxTime
+      rw [U64.max_eq] at maxTime
       rw [maxValue]
       omega
     · rw [value]

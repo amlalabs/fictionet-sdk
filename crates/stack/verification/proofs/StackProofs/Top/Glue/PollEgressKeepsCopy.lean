@@ -18,7 +18,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {isIp : Bool} {driver : device.Device D} {now : time.Instant}
+variable {isIp : Bool} {driver : device.Device D} {now : fictionet_core.Time}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 private theorem six_kept (six : fictionet_layer_ip.Configured6) :

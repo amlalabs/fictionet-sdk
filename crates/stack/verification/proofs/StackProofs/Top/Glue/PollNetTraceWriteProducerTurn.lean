@@ -22,7 +22,7 @@ variable {im : IpMemory}
 variable {D TM UM TE UE B G C O P Q Rows Addr : Type}
 variable {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
 variable {udp : sockets.UdpMemory UM UE P Q Rows Addr}
-variable {now : time.Instant}
+variable {now : fictionet_core.Time}
 
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr
 

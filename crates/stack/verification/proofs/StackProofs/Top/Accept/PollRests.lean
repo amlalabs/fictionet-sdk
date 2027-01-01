@@ -18,7 +18,7 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State} {m n : PublicModel p}
 
 /-- The loop of a poll that sends and its sweep. -/
-private theorem loop_rests {start mid : p.State} {next : p.Sockets} {now : time.Instant}
+private theorem loop_rests {start mid : p.State} {next : p.Sockets} {now : fictionet_core.Time}
     {isIp udpEmpty received changed swept noFull : Bool} {clock : U64}
     (loop : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start mid received changed noFull)
     (sweep : sockets.upper.SocketSet.end_egress_poll p.tcp p.udp mid.sockets mid.ifaceState.stack.last_now = ok (swept, next))

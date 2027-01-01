@@ -1,7 +1,7 @@
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollPublicClockContextObservationsTime
 import StackProofs.Effect.Stack.ClampedNow
-import StackProofs.Effect.Time.TotalMicros
+import Millis
 
 /-! # The deadline that both public wake reads answer from
 
@@ -48,12 +48,12 @@ structure PublicWakeSelected (tcp : sockets.TcpMemory TM TE B G C O)
     socketWake.val = min tcpWake.val udpWake.val ∧
     wake.val = min lower.val (min tcpWake.val udpWake.val)
 
-/-- What both public wake reads answer, with the interface they return. -/
+/-- What both public wake reads answer. -/
 structure PublicWakeReads (tcp : sockets.TcpMemory TM TE B G C O)
     (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : ifaceOn! lm im) (ss : Socks)
-    (timestamp : time.Instant) (wake : U64) : Prop where
-  reads : ∃ at_ delay, iface.InterfaceOf.poll_at lm.mem im.mem tcp udp s timestamp ss = ok (at_, s) ∧
-    iface.InterfaceOf.poll_delay lm.mem im.mem tcp udp s timestamp ss = ok (delay, s) ∧
+    (timestamp : fictionet_core.Time) (wake : U64) : Prop where
+  reads : ∃ at_ delay, iface.InterfaceOf.poll_at lm.mem im.mem tcp udp s timestamp ss = ok at_ ∧
+    iface.InterfaceOf.poll_delay lm.mem im.mem tcp udp s timestamp ss = ok delay ∧
     PublicWakeAnswer s.stack.last_now timestamp wake at_ delay
 
 /-- The least of two deadlines as the native comparisons choose it. -/

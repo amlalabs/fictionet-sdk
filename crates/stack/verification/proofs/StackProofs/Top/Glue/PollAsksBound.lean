@@ -33,7 +33,7 @@ theorem AskedAtMost.append {one two : List (PublicDeviceEntry D)} (first : Asked
 
 /-- Read from the list, the lengths refused are lengths asked for. -/
 theorem AskedAtMost.noRoom {entries : List (PublicDeviceEntry D)} {calls : List (PublicDeviceCall D)} {before after : D}
-    (bound : AskedAtMost most entries) (order : PublicDeviceOrder driver before entries calls after) {now : time.Instant}
+    (bound : AskedAtMost most entries) (order : PublicDeviceOrder driver before entries calls after) {now : fictionet_core.Time}
     {len : Usize} (here : .noRoom now len ∈ calls) : len.val ≤ most :=
   bound (now, len) (by rw [order.asks]; exact List.mem_filterMap.mpr ⟨_, here, rfl⟩)
 
@@ -82,7 +82,7 @@ private theorem PublicReached.answers {state : p.State} {m : PublicModel p} (rea
 
 /-- **The asks of an egress loop**, from any reached state TCP has the device MTU in. -/
 theorem PublicReached.loop_asks {entry mid : p.State} {m : PublicModel p} (reached : PublicReached p entry m)
-    (synced : PublicSynced p entry m) {now : time.Instant} {isIp udpEmpty received changed : Bool}
+    (synced : PublicSynced p entry m) {now : fictionet_core.Time} {isIp udpEmpty received changed : Bool}
     (medium : isIp = isIpMediumBool entry.ifaceState.stack.link.medium)
     (loop : EgressLoopRun p.driver now p.tcp p.udp isIp udpEmpty entry mid received changed) :
     ∃ entries calls, PublicDeviceOrder p.driver entry.dev entries calls mid.dev ∧ AskedAtMost m.base.frameMost entries ∧

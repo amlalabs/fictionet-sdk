@@ -54,14 +54,14 @@ def BootstrapReadReturns : Prop := ∀ {m : PublicModel p} {ss : p.Sockets}, Pol
   ∃ active next, sockets.upper.SocketSet.refresh_ipv4_bootstrap p.tcp p.udp ss = ok (active, next) ∧ PollTables p m next
 
 /-- One datagram, or none. -/
-def UdpStepReturns : Prop := ∀ {Holds : p.D → Prop} {before : p.State} {m : PublicModel p} (now : time.Instant),
+def UdpStepReturns : Prop := ∀ {Holds : p.D → Prop} {before : p.State} {m : PublicModel p} (now : fictionet_core.Time),
   DeviceSends p.driver Holds m.base.frameMost → Holds before.dev →
   PublicReached p before m → PublicSynced p before m → PublicTurnReady p before m →
     ∃ went after, iface.egress.InterfaceOf.udp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp
       before.ifaceState now before.dev before.sockets = ok (went, EgressState.toTuple after) ∧ Holds after.dev
 
 /-- One segment, or none. -/
-def TcpStepReturns : Prop := ∀ {Holds : p.D → Prop} {before : p.State} {m : PublicModel p} (now : time.Instant),
+def TcpStepReturns : Prop := ∀ {Holds : p.D → Prop} {before : p.State} {m : PublicModel p} (now : fictionet_core.Time),
   DeviceSends p.driver Holds m.base.frameMost → Holds before.dev →
   PublicReached p before m → PublicSynced p before m → PublicTurnReady p before m →
     ∃ went after, iface.egress.InterfaceOf.tcp_step (isIpMediumBool before.ifaceState.stack.link.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp
@@ -81,7 +81,7 @@ theorem udpWork_eq {rows : Usize} {us : p.UdpTable} (tick : U64) (count : (udpRo
 
 /-- A step of UDP keeps the clock of the stack. Unless it takes a datagram of the host in, it leaves UDP no more to do
 then, and less when the egress goes on after it, and TCP as it was. -/
-def UdpStepWorkFalls : Prop := ∀ {rows : Usize} {isIp : Bool} {now : time.Instant} {s s' : p.Iface} {dev dev' : p.D}
+def UdpStepWorkFalls : Prop := ∀ {rows : Usize} {isIp : Bool} {now : fictionet_core.Time} {s s' : p.Iface} {dev dev' : p.D}
     {set set' : p.Sockets} {went : iface.Went}, s.stack.last_now.val < U64.max →
   UdpLayerTop.TableReads p.udp.fictionet_layer_udpmemoryMemoryInst rows set.udp.udp →
   iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s now dev set = ok (went, s', dev', set') →

@@ -121,11 +121,11 @@ theorem no_request_yet4_at_ceiling (stood : Stood o s n state m g r)
       rw [clockEq]
       conv_rhs => rw [← List.take_append_drop n m.linkLog, Machines.Calls.latest_append]
       exact Nat.le_max_right _ _
-    have bound : row.2 ≤ facade.MAX_INSTANT_MS.val :=
+    have bound : row.2 ≤ U64.max / 1000 :=
       le.trans (clockLe.trans (latest.le.trans (early.trans reached.lower.maxTime)))
     have max64 : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
     have notRecent : ¬ (U64.max - 1 < row.2 + 1000) := by
-      rw [max_instant_ms_val] at bound
+      rw [U64.max_eq] at bound
       rw [max64]
       omega
     simp [notRecent]

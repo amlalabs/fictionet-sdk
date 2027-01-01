@@ -27,7 +27,7 @@ local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 /-- The native `poll`, with its egress loop by what its steps answered: the device refused none of the
 calls of the loop exactly when no step of it answered Full. -/
-theorem poll_answered {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll_answered {start out : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (returned : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (limit : Usize) :
     ∃ input mid changed swept noFull frames rxEntries loopEntries loopCalls,
@@ -65,7 +65,7 @@ theorem poll_answered {start out : State} {timestamp : time.Instant} {answer : i
 /-- The native `poll`: the receives, from the device of the caller to the one its egress
 loop starts from, and then the calls of the loop, each an ask for room at the time of the
 poll, up to the device returned. -/
-theorem poll_asks {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll_asks {start out : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (returned : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (limit : Usize) :
     ∃ input frames rxEntries loopEntries loopCalls,
@@ -81,7 +81,7 @@ theorem poll_asks {start out : State} {timestamp : time.Instant} {answer : iface
   ⟨input, frames, rx, sent, calls, prepared, rest⟩
 
 /-- The native `poll_egress`, with its egress loop by what its steps answered. -/
-theorem poll_egress_answered {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll_egress_answered {start out : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (returned : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) :
     ∃ eff timed cfg synced isIp entry mid changed swept noFull entries calls,
@@ -109,7 +109,7 @@ theorem poll_egress_answered {start out : State} {timestamp : time.Instant} {ans
     by rw [run.final]⟩
 
 /-- The native `poll_egress`: every call is an ask for room at the time of the poll. -/
-theorem poll_egress_asks {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll_egress_asks {start out : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (returned : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) :
     ∃ eff timed cfg synced isIp entry mid changed swept entries calls,
@@ -125,7 +125,7 @@ theorem poll_egress_asks {start out : State} {timestamp : time.Instant} {answer 
 
 /-- The native `poll_ingress_single`: one receive at the time of the poll, of the frame of
 its `IngressSingleRun`, released, or of none. It asks for no room. -/
-theorem poll_ingress_single_asks {start out : State} {timestamp : time.Instant}
+theorem poll_ingress_single_asks {start out : State} {timestamp : fictionet_core.Time}
     {answer : iface.PollIngressSingleResult}
     (returned : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) (limit : Usize) :

@@ -132,7 +132,7 @@ theorem keepsProgram_leaveGroup6 (group : U128) (answer : Bool) (next : p.Iface)
     KeepsProgram o s (PublicCall.leaveGroup6 (p := p) (before := before) group answer next ran) :=
   keeps_setting (.leaveGroup6 group answer next ran) rfl (.refl _)
 
-theorem keepsProgram_setReassemblyTimeout (timeout : time.Duration) (answer : Bool) (next : p.Iface)
+theorem keepsProgram_setReassemblyTimeout (timeout : core.time.Duration) (answer : Bool) (next : p.Iface)
     (ran : iface.settings.InterfaceOf.set_reassembly_timeout p.link.mem p.ip.mem before.ifaceState timeout = ok (answer, next)) :
     KeepsProgram o s (PublicCall.setReassemblyTimeout (p := p) (before := before) timeout answer next ran) :=
   keeps_setting (.setReassemblyTimeout timeout answer next ran) rfl (.refl _)

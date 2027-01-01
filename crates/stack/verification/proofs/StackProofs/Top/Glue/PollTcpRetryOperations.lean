@@ -91,15 +91,15 @@ extra lower prepare or global quiet premise. Unlike `prepare_udp_eth_unit`, both
 inductive TcpRetryOps
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr) :
-    Bool → ifaceOn! lm im → ifaceOn! lm im → time.Instant → D → D →
+    Bool → ifaceOn! lm im → ifaceOn! lm im → fictionet_core.Time → D → D →
     Sockets → Sockets → Prop
   /-- The segment is for the host itself and IP gives it no header. -/
-  | inside {isIp : Bool} {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D} {set set' : Sockets}
+  | inside {isIp : Bool} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D} {set set' : Sockets}
       (unheaded : StackEffect.Iface.TcpUnheaded tcp s set s' set')
       (devEq : dev' = dev) (txTrace : TxDeviceTrace driver ts dev [] dev')
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack) :
       TcpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
-  | ipWait {isIp : Bool} {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+  | ipWait {isIp : Bool} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
       {set set' : Sockets} {unit : layer.Header (IpSend U32 Unit)}
       {offered afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {ipWaiting : StackDriven.IpState im}
       (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok (some unit, offered))
@@ -111,7 +111,7 @@ inductive TcpRetryOps
       (socketsEq : set' = { set with tcp := { set.tcp with host := afterTcp } })
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack) :
       TcpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
-  | ipRefused {isIp : Bool} {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+  | ipRefused {isIp : Bool} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
       {set set' : Sockets} {unit : layer.Header (IpSend U32 Unit)}
       {offered afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {why : SendRefusal}
       (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok (some unit, offered))
@@ -123,7 +123,7 @@ inductive TcpRetryOps
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack)
       (away : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok false) :
       TcpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
-  | familyDisabled {isIp : Bool} {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+  | familyDisabled {isIp : Bool} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
       {set set' : Sockets} {unit : layer.Header (IpSend U32 Unit)}
       {offered afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {ipHdr : layer.Header (Frame U32)}
       (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok (some unit, offered))
@@ -139,7 +139,7 @@ inductive TcpRetryOps
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack)
       (away : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok false) :
       TcpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
-  | ethLinkWait {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+  | ethLinkWait {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
       {set set' : Sockets} {unit : layer.Header (IpSend U32 Unit)}
       {offered marked afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {ipHdr : layer.Header (Frame U32)}
       {asked : stackOn! lm im} {token : Option U128}
@@ -161,7 +161,7 @@ inductive TcpRetryOps
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack)
       (away : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok false) :
       TcpRetryOps driver tcp udp false s s' ts dev dev' set set'
-  | ethLinkRefused {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+  | ethLinkRefused {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
       {set set' : Sockets} {unit : layer.Header (IpSend U32 Unit)}
       {offered afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {ipHdr : layer.Header (Frame U32)}
       {why sr : SendRefusal}
@@ -185,7 +185,7 @@ inductive TcpRetryOps
 theorem tcp_ip_step_retry_operations
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D} {set set' : Sockets}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D} {set set' : Sockets}
     (step : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem driver tcp udp s ts dev set = ok (.Retry, s', dev', set')) :
     TcpRetryOps driver tcp udp true s s' ts dev dev' set set' := by
   have hNet : TransportRetryNetworkWrite s.stack s'.stack :=
@@ -232,7 +232,7 @@ extra lower prepare or global quiet premise. -/
 theorem tcp_eth_step_retry_operations
     {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D} {set set' : Sockets}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D} {set set' : Sockets}
     (step : iface.egress.InterfaceOf.tcp_step false lm.mem im.mem driver tcp udp s ts dev set = ok (.Retry, s', dev', set')) :
     TcpRetryOps driver tcp udp false s s' ts dev dev' set set' := by
   have hNet : TransportRetryNetworkWrite s.stack s'.stack :=
@@ -289,7 +289,7 @@ Ethernet (`isIp = false`), with no extra lower prepare or global quiet premise. 
 theorem tcp_step_retry_operations
     {isIp : Bool} {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D} {set set' : Sockets}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D} {set set' : Sockets}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set = ok (.Retry, s', dev', set')) :
     TcpRetryOps driver tcp udp isIp s s' ts dev dev' set set' := by
   cases isIp with
@@ -416,7 +416,7 @@ consulted on Ethernet link refusals. -/
 theorem tcp_retry_network_operations
     {isIp : Bool} {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D} {set set' : Sockets}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D} {set set' : Sockets}
     (ops : TcpRetryOps driver tcp udp isIp s s' ts dev dev' set set')
     (netPending : layer.Pending (Frame U32))
     (ipHeaderBound : isIp = false → ∀ req (hdr : layer.Header (Frame U32)),
@@ -502,7 +502,7 @@ prepare or global quiet premise. -/
 theorem tcp_step_retry_frame_and_handoff_state
     {isIp : Bool} {driver : device.Device D}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D} {set set' : Sockets}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D} {set set' : Sockets}
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set = ok (.Retry, s', dev', set')) :
     TransportRetryNetworkWrite s.stack s'.stack ∧
     dev' = dev ∧ TxDeviceTrace driver ts dev [] dev' ∧

@@ -68,13 +68,11 @@ theorem _root_.StackAccept.CallRan.wakeLink {o : Offsets} {s : Settings} {before
   unfold WakeArm
   rw [shown.said]
   cases call with
-  | pollAt _ _ _ ran =>
-    obtain ⟨-, rfl⟩ := PollAtRead.of_run ran
+  | pollAt _ _ ran =>
     have here : PublicReached p before next := c.there
     have inTime := wakeAt_in_time here table ran shown
     exact fun t deadline => inTime.link t (link_deadline_of_model here c.starts c.holds.link c.records.linkLog deadline)
-  | pollDelay _ _ _ ran =>
-    obtain ⟨-, rfl⟩ := PollDelayRead.of_run ran
+  | pollDelay _ _ ran =>
     have here : PublicReached p before next := c.there
     have inTime := wakeIn_in_time here table ran shown
     exact fun t deadline => inTime.link t (link_deadline_of_model here c.starts c.holds.link c.records.linkLog deadline)

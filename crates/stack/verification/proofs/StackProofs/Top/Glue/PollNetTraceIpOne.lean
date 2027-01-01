@@ -79,7 +79,7 @@ theorem PullSteps.one {s : stackOn! p.link p.ip} {set : p.Sockets} {a b : List (
   obtain ⟨_, y, rfl⟩ := y
   rw [x.one y]
 
-theorem FrameSteps.one {isIp acquiring : Bool} {now : time.Instant} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
+theorem FrameSteps.one {isIp acquiring : Bool} {now : fictionet_core.Time} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
     (x : FrameSteps p isIp acquiring now s a) (y : FrameSteps p isIp acquiring now s b) : a = b := by
   induction x generalizing b with
   | stop none_ =>
@@ -97,7 +97,7 @@ theorem FrameSteps.one {isIp acquiring : Bool} {now : time.Instant} {s : p.State
       obtain rfl := Library.ok_inj (release.symm.trans release')
       rw [ih then_]
 
-theorem LowerSteps.one {now : time.Instant} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
+theorem LowerSteps.one {now : fictionet_core.Time} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
     (x : LowerSteps p now s a) (y : LowerSteps p now s b) : a = b := by
   induction x generalizing b with
   | last ran ends made =>
@@ -113,7 +113,7 @@ theorem LowerSteps.one {now : time.Instant} {s : p.State} {a b : List (IpStepMad
       cases Library.ok_inj (ran.symm.trans ran')
       rw [Library.ok_inj (made.symm.trans made'), ih then_]
 
-theorem RetrySteps.one {now : time.Instant} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
+theorem RetrySteps.one {now : fictionet_core.Time} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
     (x : RetrySteps p now s a) (y : RetrySteps p now s b) : a = b := by
   cases x with
   | last ran ends made =>
@@ -132,7 +132,7 @@ theorem RetrySteps.one {now : time.Instant} {s : p.State} {a b : List (IpStepMad
 variable {isIp : Bool}
 
 /-- A step of TCP that ends its part of the turn is none that goes on. -/
-private theorem tcp_turn_ends {now : time.Instant} {may : Bool} {s after after' : p.State} {went : iface.Went} {wake : U64}
+private theorem tcp_turn_ends {now : fictionet_core.Time} {may : Bool} {s after after' : p.State} {went : iface.Went} {wake : U64}
     (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple))
     (ran' : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
@@ -150,7 +150,7 @@ private theorem tcp_turn_ends {now : time.Instant} {may : Bool} {s after after' 
   · obtain rfl := Library.ok_inj (idle.symm.trans idle')
     exact due later
 
-theorem TcpTurnSteps.one {now : time.Instant} {may : Bool} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
+theorem TcpTurnSteps.one {now : fictionet_core.Time} {may : Bool} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
     (x : TcpTurnSteps p isIp now may s a) (y : TcpTurnSteps p isIp now may s b) : a = b := by
   induction x generalizing b with
   | last ran made ends =>
@@ -167,7 +167,7 @@ theorem TcpTurnSteps.one {now : time.Instant} {may : Bool} {s : p.State} {a b : 
       obtain rfl := Library.ok_inj (idle.symm.trans idle')
       rw [Library.ok_inj (made.symm.trans made'), ih then_]
 
-theorem UdpTurnSteps.one {now : time.Instant} {due : Bool} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
+theorem UdpTurnSteps.one {now : fictionet_core.Time} {due : Bool} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
     (x : UdpTurnSteps p isIp now due s a) (y : UdpTurnSteps p isIp now due s b) : a = b := by
   induction x generalizing b with
   | last ran made ends =>
@@ -190,7 +190,7 @@ private theorem state_inj {s t : p.State} {w w' : iface.Went} {m m' : Bool}
     (same : (w, s.ifaceState, s.dev, s.sockets, m) = (w', t.ifaceState, t.dev, t.sockets, m')) : w = w' ∧ s = t := by
   cases s; cases t; simp_all
 
-theorem TurnSteps.one {now : time.Instant} {due may changed : Bool} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
+theorem TurnSteps.one {now : fictionet_core.Time} {due may changed : Bool} {s : p.State} {a b : List (IpStepMade p.ip p.TransportTurn)}
     (x : TurnSteps p isIp now due may changed s a) (y : TurnSteps p isIp now due may changed s b) : a = b := by
   cases x with
   | tcpFirst order ran tcp udp =>
@@ -206,7 +206,7 @@ theorem TurnSteps.one {now : time.Instant} {due may changed : Bool} {s : p.State
       obtain ⟨rfl, rfl⟩ := state_inj (Library.ok_inj (ran.symm.trans ran'))
       rw [udp.one udp' fun x y => x.one y, tcp.one tcp' fun x y => x.one y]
 
-variable {udpEmpty tcpIdle : Bool} {now : time.Instant}
+variable {udpEmpty tcpIdle : Bool} {now : fictionet_core.Time}
 
 theorem RoundDue.one {s : p.State} {due waits due' waits' : Bool} (x : RoundDue p udpEmpty tcpIdle s due waits)
     (y : RoundDue p udpEmpty tcpIdle s due' waits') : due = due' ∧ waits = waits' :=

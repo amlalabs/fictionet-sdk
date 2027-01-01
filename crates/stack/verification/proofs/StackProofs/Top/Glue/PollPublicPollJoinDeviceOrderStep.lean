@@ -20,7 +20,7 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 
 /-- Only a transport on bare IP writes past the native Link. -/
 def publicWriteOf {D : Type} (bareTransport : Bool) (op : GrantFrameOp D) : DeviceTransmitFrame D :=
@@ -30,7 +30,7 @@ def publicWriteOf {D : Type} (bareTransport : Bool) (op : GrantFrameOp D) : Devi
     (publicWriteOf bareTransport op).operation = op := by cases bareTransport <;> rfl
 
 /-- How one step went, and the entries and the call it made. -/
-inductive PublicStepOrder (driver : device.Device D) (now : time.Instant) (bareTransport : Bool) (dev : D) :
+inductive PublicStepOrder (driver : device.Device D) (now : fictionet_core.Time) (bareTransport : Bool) (dev : D) :
     iface.Went → List (PublicDeviceEntry D) → List (PublicDeviceCall D) → D → Prop where
   /-- It asked nothing. -/
   | idle {went : iface.Went} (none_ : went = .Nothing ∨ went = .Retry) :
@@ -136,7 +136,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 /-- The shape of the four native sends of a transport. -/
-private def transportWriteShape {D A : Type} (driver : device.Device D) (now : time.Instant) (dev : D) (len : Usize)
+private def transportWriteShape {D A : Type} (driver : device.Device D) (now : fictionet_core.Time) (dev : D) (len : Usize)
     (s : stackOn! lm im) (set : Sockets) (emit : Slice U8 → Result (stackOn! lm im × A × Slice U8)) (write : A → Sockets) :
     Result (Bool × stackOn! lm im × Sockets × D) := do
   let (loan, back) ← iface.egress.lent driver dev now len

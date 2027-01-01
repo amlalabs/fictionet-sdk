@@ -10,10 +10,9 @@ import StackProofs.Top.Glue.PollLowerStepReplay
 import StackProofs.Top.Glue.PollEntryPrefixPull
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Top.Glue.PollEgressFrameLower
-import StackProofs.Effect.Stack.ClampedNow
+import StackProofs.Effect.Iface.ClampedStack
 import StackProofs.Effect.Stack.LastNow
-import StackProofs.Effect.Time.FromMicros
-import StackProofs.Effect.Time.TotalMicros
+import Millis
 import StackProofs.Effect.Iface.RoutesDue
 
 /-! Pure native `LowerStackReady` preservation across the constructors
@@ -66,7 +65,7 @@ unconditionally on `s.stack`. -/
 theorem iface_new_lowerStackReady
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    {dev dev' : D} {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     LowerStackReady s.stack := by
   have facts := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
@@ -84,45 +83,24 @@ theorem iface_new_lowerStackReady
 /-- `InterfaceOf.advance_time` monotonically advances `last_now` while leaving
 Link, IP, and `link_due` untouched, preserving `LowerStackReady`. -/
 theorem advance_time_keeps_ready
-    {self self' : ifaceOn! lm im} {timestamp eff : time.Instant}
+    {self self' : ifaceOn! lm im} {timestamp eff : fictionet_core.Time}
     (hAdv : iface.InterfaceOf.advance_time lm.mem im.mem self timestamp = ok (eff, self'))
     (hReady : LowerStackReady self.stack) :
     LowerStackReady self'.stack ∧
     self.stack.last_now.val ≤ self'.stack.last_now.val ∧
     self'.now = eff := by
   unfold iface.InterfaceOf.advance_time at hAdv
-  simp only [StackTime.total_micros_eq, StackEffect.last_now_eq, StackTime.from_micros_eq] at hAdv
+  simp only [Machines.as_micros_eq, StackEffect.last_now_eq] at hAdv
   simp only [Std.bind_ok] at hAdv
   by_cases hsame : timestamp.micros = self.now.micros
   · rw [ite_eq_left hsame, ok.injEq, Prod.mk.injEq] at hAdv
     obtain ⟨rfl, rfl⟩ := hAdv
     exact ⟨hReady, le_refl _, by cases timestamp; cases h : self.now; simp only [h] at hsame; subst hsame; rfl⟩
   · rw [ite_eq_right hsame] at hAdv
-    obtain ⟨clamped, hclamp, hmsVal, hadv, _⟩ :=
-      clamp_micros_spec self.now.micros self.stack.last_now timestamp.micros
-    rw [hclamp, Std.bind_ok] at hAdv
+    obtain ⟨clamped, hclamp, hmsVal, _⟩ := clamp_spec self.now self.stack.last_now timestamp
+    rw [hclamp, Std.bind_ok, StackEffect.clamped_stack hclamp] at hAdv
     have hle : self.stack.last_now.val ≤ clamped.ms.val := by omega
-    obtain ⟨st1, hst1, hAdv⟩ := Library.bind_ok_inv hAdv
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hAdv
-    have hstEq : st1 = { self.stack with last_now := clamped.ms } := by
-      cases h : clamped.ms_advanced with
-      | false =>
-        rw [h, ite_eq_right Bool.false_ne_true, ok.injEq] at hst1
-        subst st1
-        rw [h] at hadv
-        have hnotlt := decide_eq_false_iff_not.mp hadv.symm
-        have heq : clamped.ms = self.stack.last_now := UScalar.eq_of_val_eq (by omega)
-        rw [heq]
-      | true =>
-        rw [h, ite_eq_left rfl] at hst1
-        obtain ⟨⟨_, st2⟩, hclk, hst1⟩ := Library.bind_ok_inv hst1
-        cases Library.ok_inj hst1
-        simp only [StackEffect.advance_clock_eq, StackEffect.clampedNow] at hclk
-        have hnotLt : ¬ (clamped.ms < self.stack.last_now) := by
-          show ¬ (clamped.ms.val < self.stack.last_now.val); omega
-        rw [ite_eq_right hnotLt, ok.injEq, Prod.mk.injEq] at hclk
-        exact hclk.2.symm
-    rw [hstEq]
     exact ⟨⟨hReady.linkDue, hReady.linkClock.trans hle, hReady.ipClock.trans hle⟩, hle, rfl⟩
 
 /-- `InterfaceOf.routes_due` preserves `LowerStackReady`, `last_now`, and `now`. -/
@@ -380,7 +358,7 @@ private theorem deliverForBranch_keeps_ready (IS_IP ACQUIRING : Bool)
 theorem receive_frames_keeps_ready (IS_IP ACQUIRING : Bool)
     (driver : device.Device D)
     (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.UdpMemory UM UE U P Rows Addr)
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {received : Bool}
     (hRx : iface.ingress.InterfaceOf.receive_frames IS_IP ACQUIRING lm.mem im.mem driver tcp udp s ts dev ss =
       ok (received, s', dev', ss'))

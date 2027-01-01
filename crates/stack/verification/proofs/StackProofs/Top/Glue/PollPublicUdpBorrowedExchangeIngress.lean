@@ -60,7 +60,7 @@ private theorem borrow_poll2_finish_cycle
     (hLinkOwed : iface2.stack.link.owed_len = 0#usize)
     (hLinkUp : iface2.stack.link.owed_up_len = 0#usize)
     (hLinkDue : iface2.stack.link_due = core.num.U64.MAX)
-    (hLastLe : iface2.stack.last_now ≤ facade.MAX_INSTANT_MS)
+    (hLastLe : iface2.stack.last_now.val ≤ U64.max / 1000)
     (hTurnFirst : iface2.stack.turn = .First)
     (lookups : iface2.stack.lookups = .Last)
     (hIcmp : IpEffect.OwesNone iface2.stack.ip.host)

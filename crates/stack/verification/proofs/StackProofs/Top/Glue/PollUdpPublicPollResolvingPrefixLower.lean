@@ -31,7 +31,7 @@ private theorem callTime_mono {a b : U64} (le : a.val â‰¤ b.val) : callTime a â‰
   unfold callTime; omega
 
 /-- The poll's clock advance leaves both lower histories as they are. -/
-theorem ColdWildcardLowerAt.advance_time {before timed : ifaceOn! lm im} {timestamp eff : time.Instant}
+theorem ColdWildcardLowerAt.advance_time {before timed : ifaceOn! lm im} {timestamp eff : fictionet_core.Time}
     {target : U64} {ll : List E} {lh : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}
     (live : ColdWildcardLowerAt pack laws ipCfg e4 g4 g6 six ctor before.stack target ll lh il ih)
     (ready : LowerStackReady before.stack)

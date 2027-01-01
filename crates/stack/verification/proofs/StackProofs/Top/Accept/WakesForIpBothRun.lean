@@ -27,7 +27,7 @@ def WakeIpBoth (s : Settings) (r : Records) (step : Step) : Prop :=
       Before (countsFrom step.now asked.micros.val) (due.map (·.micros.val)) t
   | .wakeIn asked wait => ∀ t, Deadline (ipRules s) r.ipLog t ∨ Deadline (ipDuties s) r.ipLog t →
       Before (countsFrom step.now asked.micros.val)
-        (wait.map fun d => countsFrom step.now asked.micros.val + d.micros.val) t
+        (wait.map fun d => countsFrom step.now asked.micros.val + ClockEnd.micros d) t
   | _ => True
 
 /-- The field for one call, at the model and the records after it. -/
@@ -40,8 +40,7 @@ theorem WakeIpBoth.of_call {s : Settings} {before after : p.State} (call : Publi
   unfold WakeIp at rules
   rw [shown.said] at rules ⊢
   cases call with
-  | pollAt asked due nextIface ran =>
-    obtain ⟨-, rfl⟩ := PollAtRead.of_run ran
+  | pollAt asked due ran =>
     have here : PublicReached p before next := there
     have duties := wakeAt_ip_duties (s := s) (r := r) here logs table settings ran shown
     show ∀ t, Deadline (ipRules s) r.ipLog t ∨ Deadline (ipDuties s) r.ipLog t →
@@ -50,13 +49,12 @@ theorem WakeIpBoth.of_call {s : Settings} {before after : p.State} (call : Publi
     rcases deadline with deadline | deadline
     · exact rules t deadline
     · exact duties t deadline
-  | pollDelay asked wait nextIface ran =>
-    obtain ⟨-, rfl⟩ := PollDelayRead.of_run ran
+  | pollDelay asked wait ran =>
     have here : PublicReached p before next := there
     have duties := wakeIn_ip_duties (s := s) (r := r) here logs table settings ran shown
     show ∀ t, Deadline (ipRules s) r.ipLog t ∨ Deadline (ipDuties s) r.ipLog t →
       Before (countsFrom step.now asked.micros.val)
-        (wait.map fun d => countsFrom step.now asked.micros.val + (d.micros.val : Int)) t
+        (wait.map fun d => countsFrom step.now asked.micros.val + (ClockEnd.micros d : Int)) t
     intro t deadline
     rcases deadline with deadline | deadline
     · exact rules t deadline

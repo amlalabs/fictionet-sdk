@@ -106,7 +106,7 @@ theorem _root_.StackAccept.CallRan.inForce_poll_settings {o : Offsets} {s : Sett
     IpNow s (r.and (recordsSeen seen items)) fun st =>
       match step.call with
       | .anyIp on => st.anyIp = on
-      | .reassemblyTimeout asked true => st.timeout4.val = asked.micros.val / 1000
+      | .reassemblyTimeout asked true => st.timeout4.val = wholeMs asked
       | .poll .. | .pollEgress .. | .pollOne .. | .routesApplied =>
         st.addrs4 = step.addressing.v4.val.take step.addressing.n4.val ∧
         st.q.six.configured.map (·.cidr) =
@@ -255,9 +255,9 @@ theorem inForce_call {o : Offsets} {s : Settings} {before after : p.State} {past
       obtain ⟨_, took, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.mp ran
       cases answer
       · trivial
-      · change st.timeout4.val = asked.micros.val / 1000
+      · change st.timeout4.val = wholeMs asked
         rcases StackEffect.set_reassembly_timeout_cases took with ⟨_, _, rfl⟩ | ⟨no, _⟩
-        · rw [read.timeout4, ← StackEffect.millis_val]; rfl
+        · exact (congrArg UScalar.val read.timeout4).trans (StackEffect.millis_val asked)
         · cases no
     all_goals trivial
   link := by

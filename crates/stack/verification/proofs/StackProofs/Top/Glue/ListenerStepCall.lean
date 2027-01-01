@@ -32,7 +32,7 @@ theorem PublicReached.tcpTableKept_listener (reached : PublicReached p before m)
     (steps : ListenerSteps p.tcp p.udp (·.tag ≠ 0#u64) before.sockets ss) : PublicTcpTableKept p ss.tcp :=
   have ⟨numbered, ready⟩ := reached.tcpLive.listener_kept kept.toTcpRowsNumbered kept.ready steps
   have step := SocketSetStep.listener steps
-  ⟨numbered, ready, step.keeps_settings_fit p.storage.tcpEntries p.storage.tcpLayer p.storage.tcpMemory kept.fit,
+  ⟨numbered, ready,
     (tcpNamedTagged_frame p.storage.tcpEntries).step (tcpNamedTagged_set p.storage.tcpEntries) p.storage.tcpLayer
       p.storage.tcpMemory step kept.tagged⟩
 

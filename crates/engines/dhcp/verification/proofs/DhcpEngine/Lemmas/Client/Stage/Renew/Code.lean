@@ -89,6 +89,7 @@ structure BeginRenewInv (entropy : E) (c c₁ : Client B M O Q V W S)
     last_xid := some xid, entropy_index := ei_next, tries := 1#u64, request_at := c.now,
     outputs := outputs, next_at := some next_at }
   ei_next_le : ei_next.val ≤ c.entropy_index.val + 2
+  next_at_later : c.now.val < next_at.val
   xid_pick : XidPick EInst entropy c xid
   message : Client.message asRef cl inst
     { c with
@@ -117,10 +118,10 @@ theorem begin_renew_inv (entropy : E) (c c₁ : Client B M O Q V W S) (l : Lease
       phase := .Renewing, started_at := c.now, xid := x,
       last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now }
     c2 (.Renew l.configuration.address l.server) xs hq hroom nofun h6
-  obtain ⟨n, ei2, rfl, -, hei2⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst h7
+  obtain ⟨n, ei2, rfl, later, hei2⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst h7
   exact ⟨{
     xid := x, ei' := ei', send := send, outputs := q', next_at := n, ei_next := ei2
-    client_eq := by rw [← hl], ei_next_le := by dsimp only at hei hei2; omega, xid_pick := hx
+    client_eq := by rw [← hl], ei_next_le := by dsimp only at hei hei2; omega, xid_pick := hx, next_at_later := later
     message := by rw [← hl]; exact hm, queue_holds := hq'
   }⟩
 
@@ -138,6 +139,7 @@ structure BeginRebindInv (entropy : E) (c c₁ : Client B M O Q V W S)
     last_xid := some xid, entropy_index := ei_next, tries := 1#u64, request_at := c.now,
     outputs := outputs, next_at := some next_at }
   ei_next_le : ei_next.val ≤ c.entropy_index.val + 2
+  next_at_later : c.now.val < next_at.val
   xid_pick : XidPick EInst entropy c xid
   message : Client.message asRef cl inst
     { c with
@@ -166,10 +168,10 @@ theorem begin_rebind_inv (entropy : E) (c c₁ : Client B M O Q V W S) (l : Leas
       phase := .Rebinding, xid := x,
       last_xid := some x, entropy_index := ei', tries := 1#u64, request_at := c.now }
     c2 (.Rebind l.configuration.address) xs hq hroom nofun h6
-  obtain ⟨n, ei2, rfl, -, hei2⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst h7
+  obtain ⟨n, ei2, rfl, later, hei2⟩ := DhcpEffect.schedule_renewal_reads asRef cl inst EInst h7
   exact ⟨{
     xid := x, ei' := ei', send := send, outputs := q', next_at := n, ei_next := ei2
-    client_eq := by rw [← hl], ei_next_le := by dsimp only at hei hei2; omega, xid_pick := hx
+    client_eq := by rw [← hl], ei_next_le := by dsimp only at hei hei2; omega, xid_pick := hx, next_at_later := later
     message := by rw [← hl]; exact hm, queue_holds := hq'
   }⟩
 

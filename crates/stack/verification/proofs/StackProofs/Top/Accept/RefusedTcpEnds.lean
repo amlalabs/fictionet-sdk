@@ -26,7 +26,7 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 /-- The clock the poll left is the poll's. -/
 private theorem last_now (c : CallRan codeOffsets s n call m next seen crossed calls items g r step) :
     after.ifaceState.stack.last_now.val = msOf step.now := by
-  rw [last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead, ← c.ran.shown.clock_after]
+  rw [last_now_eq_msOf c.there.lower.timeRead, ← c.ran.shown.clock_after]
 
 /-- TCP's wake is past the poll, or no connection is over at it. -/
 private theorem tcp_after (c : CallRan codeOffsets s n call m next seen crossed calls items g r step)
@@ -68,9 +68,9 @@ theorem user_timeout_not_over (c : CallRan codeOffsets s n call m next seen cros
     rw [Machines.Rfc.clock, show Machines.callTime 0#u64 = 0 from rfl, Nat.zero_max,
       TcpTop.latest_eq_host_clock c.there.tcp.1] at by_
     exact Nat.not_le_of_lt later (by_.trans (max_le clock (Nat.sub_le ..)))
-  · have most : after.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := c.there.lower.maxTime
+  · have most : after.ifaceState.stack.last_now.val ≤ U64.max / 1000 := c.there.lower.maxTime
     have far := fictionet_layer_tcp.seq.FAR_val
-    rw [max_instant_ms_val] at most
+    rw [U64.max_eq] at most
     have not_ := none_.user_timeout c.there.tcp.1 reads named now_ live (c.last_now ▸ clock) (by scalar_tac)
       (option := codeOffsets.option) (fun _ _ => rfl) scale
     rw [TcpLayerLetGo.unexpired_before not_ (c.last_now ▸ Nat.sub_le ..)] at over

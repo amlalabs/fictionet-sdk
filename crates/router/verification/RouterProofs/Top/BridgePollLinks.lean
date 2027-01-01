@@ -333,23 +333,23 @@ theorem drop_for_sameLinks (hPorts : Keeps portRoom portsIn) (hSlots : Keeps slo
 theorem advance_sameLinks (hPorts : Keeps portRoom portsIn) (hSlots : Keeps slotRoom slotsIn)
     {s s' : router.Router Ports Routes Slots R} {now : Instant}
     (h : router.Router.advance portRoom routeRoom slotRoom rule (recording driver) s now = ok s') :
-    now.micros.val.toNat / 1000 ≤ s'.table.now.micros.val.toNat / 1000 ∧
-    s.table.now.micros.val.toNat / 1000 ≤ s'.table.now.micros.val.toNat / 1000 ∧
+    now.micros.val / 1000 ≤ s'.table.now.micros.val / 1000 ∧
+    s.table.now.micros.val / 1000 ≤ s'.table.now.micros.val / 1000 ∧
     SameLinks (portsIn s.table.ports) (portsIn s'.table.ports) ∧
     (slotsIn s'.queue.slots).length = (slotsIn s.queue.slots).length := by
   unfold router.Router.advance at h
   rw [Table.advance_spec portRoom routeRoom s.table now, Std.bind_ok] at h
   simp only [Std.uncurry_apply_pair] at h
   set nextNow := if now.micros > s.table.now.micros then now else s.table.now
-  have hgeNow : now.micros.val.toNat / 1000 ≤ nextNow.micros.val.toNat / 1000 := by
+  have hgeNow : now.micros.val / 1000 ≤ nextNow.micros.val / 1000 := by
     simp only [nextNow]; split
     · exact Nat.le_refl _
     · rename_i hc; have : ¬ s.table.now.micros.val < now.micros.val := hc
-      exact Nat.div_le_div_right (Int.toNat_le_toNat (by omega))
-  have hgeOld : s.table.now.micros.val.toNat / 1000 ≤ nextNow.micros.val.toNat / 1000 := by
+      exact Nat.div_le_div_right (by omega)
+  have hgeOld : s.table.now.micros.val / 1000 ≤ nextNow.micros.val / 1000 := by
     simp only [nextNow]; split
     · rename_i hc; have : s.table.now.micros.val < now.micros.val := hc
-      exact Nat.div_le_div_right (Int.toNat_le_toNat (by omega))
+      exact Nat.div_le_div_right (by omega)
     · exact Nat.le_refl _
   cases hb : decide (s.table.expiry < nextNow.micros) with
   | false =>

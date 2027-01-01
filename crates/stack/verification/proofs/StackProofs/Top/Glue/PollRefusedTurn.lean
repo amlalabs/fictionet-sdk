@@ -19,14 +19,14 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr} {isIp : Bool}
 
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 /-- One step or a turn, over the recording device: it answered `went` and left the interface `s`. The device refused a
 frame, and the answer is Full. Or it refused none, and after a Full a packet to the host itself had no place inside. -/
-def PublicTurnAnswered (driver : device.Device D) (now : time.Instant) (dev next : D) (went : iface.Went)
+def PublicTurnAnswered (driver : device.Device D) (now : fictionet_core.Time) (dev next : D) (went : iface.Went)
     (s : ifaceOn! lm im) (again : List (PublicDeviceEntry D) → List (PublicDeviceEntry D) → Prop) : Prop :=
   ∃ noFull : Bool, (noFull = false → went = .Full) ∧ (noFull = true → went = .Full → NoPlaceInside s) ∧
     PublicAnsweredRun driver now dev next (noFull = true) again

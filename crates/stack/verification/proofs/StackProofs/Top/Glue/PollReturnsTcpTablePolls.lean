@@ -17,13 +17,13 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {before after : p.State} {m : PublicModel p} {timestamp : time.Instant}
+variable {p : PublicProfile} {before after : p.State} {m : PublicModel p} {timestamp : fictionet_core.Time}
 
 /-- The clock a poll reads is the one the clock step left, in the range the facade can give. -/
-theorem PublicReached.poll_clock (reached : PublicReached p before m) {eff : time.Instant} {timed cfg : p.Iface}
+theorem PublicReached.poll_clock (reached : PublicReached p before m) {eff : fictionet_core.Time} {timed cfg : p.Iface}
     (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem before.ifaceState timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg) :
-    timed.stack.last_now = cfg.stack.last_now ∧ cfg.stack.last_now ≤ facade.MAX_INSTANT_MS := by
+    timed.stack.last_now = cfg.stack.last_now ∧ cfg.stack.last_now.val ≤ U64.max / 1000 := by
   obtain ⟨_, timed', ran, _, _, _, _, _, _, kept, _⟩ := advance_time_related before.ifaceState timestamp
     before.sockets (control := ⟨.First, .Nothing, .Nothing⟩) rfl
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans advance)
@@ -43,14 +43,14 @@ theorem refreshed_polled {one two : p.Sockets} {active : Bool} {reads : U64}
   exact .of_eq (by rw [← (Library.ok_pair_inj refresh).2])
 
 /-- What `poll_egress` moves of the TCP sockets from its clock step to its loop. -/
-theorem PublicReached.egress_entered_polled (reached : PublicReached p before m) {eff : time.Instant}
+theorem PublicReached.egress_entered_polled (reached : PublicReached p before m) {eff : fictionet_core.Time}
     {timed cfg : p.Iface} {synced : p.Sockets} {isIp changed swept : Bool} {entry mid : p.State}
     {answer : iface.PollResult}
     (run : StandaloneEgressRun p.driver p.tcp p.udp timestamp before eff timed cfg synced isIp entry mid changed swept
       answer after) :
     TcpSocketsPolled p.tcp cfg.stack.last_now
         (clockedSockets before.sockets cfg.stack.last_now timed.clockMicros).tcp entry.sockets.tcp ∧
-      entry.ifaceState.stack.last_now = cfg.stack.last_now ∧ cfg.stack.last_now ≤ facade.MAX_INSTANT_MS := by
+      entry.ifaceState.stack.last_now = cfg.stack.last_now ∧ cfg.stack.last_now.val ≤ U64.max / 1000 := by
   obtain ⟨same, bound⟩ := reached.poll_clock run.advance run.routes
   have entered := run.entered
   rw [same] at entered

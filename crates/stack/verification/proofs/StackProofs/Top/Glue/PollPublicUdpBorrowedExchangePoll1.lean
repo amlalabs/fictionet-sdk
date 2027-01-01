@@ -62,7 +62,7 @@ theorem borrow_poll1_finish_cycle {im : IpMemory}
     (hLinkOwed : iface1.stack.link.owed_len = 0#usize)
     (hLinkUp : iface1.stack.link.owed_up_len = 0#usize)
     (hLinkDue : iface1.stack.link_due = core.num.U64.MAX)
-    (hLastLe : iface1.stack.last_now ≤ facade.MAX_INSTANT_MS)
+    (hLastLe : iface1.stack.last_now.val ≤ U64.max / 1000)
     (hTurnFirst : iface1.stack.turn = .First)
     (lookups : iface1.stack.lookups = .Last)
     (hV4Len : iface1.stack.ip.host.v4_len = 1#usize)
@@ -452,7 +452,7 @@ structure Poll1EgressOut {im : IpMemory} (iface1 iface2 : ifaceOn! lm im)
   linkArpDue : iface2.stack.link.arp_due = core.num.U64.MAX
   stackLinkDue : iface2.stack.link_due = core.num.U64.MAX
   lastNowEq : iface2.stack.last_now = iface1.stack.last_now
-  lastNowLeMax : iface2.stack.last_now ≤ facade.MAX_INSTANT_MS
+  lastNowLeMax : iface2.stack.last_now.val ≤ U64.max / 1000
   configGenEq : s₆.config_gen = iface2.stack.config_gen
   generationEq : iface2.stack.generation = iface2.stack.ip.host.six.changes
   turnFirst : iface2.stack.turn = .First

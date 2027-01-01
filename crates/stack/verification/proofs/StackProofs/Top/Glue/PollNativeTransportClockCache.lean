@@ -54,7 +54,7 @@ theorem IpPollClockReady.withTurn {s : stackOn! lm im} (h : IpPollClockReady s) 
 /-- Pairing `lower_drain_run_continues_last6_fresh` with `lower_drain_keeps_ready`
 yields the complete reached cursor fact for any continuing `LowerDrain`. -/
 theorem IpPollClockReady.of_lower_drain_run_true
-    {driver : device.Device D} {now : time.Instant}
+    {driver : device.Device D} {now : fictionet_core.Time}
     {s out : stackOn! lm im} {dev outDev : D} {changed continues marked : Bool}
     (run : LowerDrain driver now s dev changed out outDev continues marked)
     (ready : LowerStackReady s) (clockBound : s.last_now.val < U64.max)
@@ -67,7 +67,7 @@ theorem IpPollClockReady.of_lower_drain_run_true
 /-- Pairing `lower_drain_continues_last6_fresh` with `lower_drain_keeps_ready`
 yields the complete reached cursor fact for `InterfaceOf.lower_drain = ok (true, ...)`. -/
 theorem IpPollClockReady.of_lower_drain_true
-    {driver : device.Device D} {now : time.Instant}
+    {driver : device.Device D} {now : fictionet_core.Time}
     {s out : ifaceOn! lm im} {dev outDev : D} {changed marked : Bool}
     (run : iface.egress.InterfaceOf.lower_drain lm.mem im.mem driver s now dev changed =
       ok (true, out, outDev, marked))
@@ -80,7 +80,7 @@ theorem IpPollClockReady.of_lower_drain_true
 /-- A lower step returning `.Nothing` establishes `IpPollClockReady` at the same
 poll clock. -/
 theorem IpPollClockReady.of_lower_step_nothing
-    {driver : device.Device D} {now : time.Instant}
+    {driver : device.Device D} {now : fictionet_core.Time}
     {s next : stackOn! lm im} {dev nextDev : D}
     (step : iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s now dev = ok (.Nothing, next, nextDev))
     (ready : LowerStackReady s) (clockBound : s.last_now.val < U64.max) :

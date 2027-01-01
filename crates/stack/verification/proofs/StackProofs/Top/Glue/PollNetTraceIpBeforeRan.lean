@@ -36,7 +36,7 @@ theorem routes_keep_medium {timed cfg : p.Iface}
     | true => exact (stack_configure_factor configured).2.1.1
 
 /-- The frames and the pull after them, on the plain branch. -/
-private theorem plain_steps {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {set : p.Sockets} {isIp : Bool} {input : Input}
+private theorem plain_steps {cfg : p.Iface} {eff : fictionet_core.Time} {dev : p.D} {set : p.Sockets} {isIp : Bool} {input : Input}
     (medium : isIp = isIpMediumBool cfg.stack.link.medium)
     (run : (do
       let (_, state, sockets) ← iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp cfg set
@@ -62,7 +62,7 @@ private theorem plain_steps {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {se
   simpa only [List.append_assoc] using (ran0.steps ran).steps after
 
 /-- The branch of a socket that acquires its address. -/
-private theorem acquiring_branch_steps {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {first : p.Sockets} {input : Input}
+private theorem acquiring_branch_steps {cfg : p.Iface} {eff : fictionet_core.Time} {dev : p.D} {first : p.Sockets} {input : Input}
     (run : (do
       let (_, state, sockets) ← iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp cfg first
       let (active, sockets) ← iface.InterfaceOf.prepare_sockets_bootstrap p.link.mem p.ip.mem p.tcp p.udp state sockets
@@ -96,7 +96,7 @@ private theorem acquiring_branch_steps {cfg : p.Iface} {eff : time.Instant} {dev
   simpa only [List.append_assoc, List.singleton_append, List.cons_append, List.nil_append] using whole
 
 /-- **`poll` up to its egress loop**, on the branch its own tests choose. -/
-theorem poll_before_egress_steps {start : p.State} {timestamp : time.Instant} {input : Input}
+theorem poll_before_egress_steps {start : p.State} {timestamp : fictionet_core.Time} {input : Input}
     (run : pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input) :
     ∃ eff timed cfg acquiring first steps,
       iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed) ∧

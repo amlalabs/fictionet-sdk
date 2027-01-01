@@ -141,11 +141,11 @@ to start again; one more draw. -/
 theorem restart_frame {c c' : Client B M O Q V W S} {entropy : E} {delay : U64}
     (hr : Client.restart asRef cl inst EInst c entropy delay = ok c') :
     ∃ t e a, c' = { c with next_at := some t, choose_at := none, phase := .Init, entropy_index := e, tries := 0#u64, known_tried := false, inform_address := none, offer_count := 0#usize, lease := none, candidate := none, chosen := none, remembered := none, offers := a } ∧
-      e.val = c.entropy_index.val + 1 := by
+      e.val = c.entropy_index.val + 1 ∧ c.now.val < t.val := by
   cases (DhcpEffect.restart_effect asRef cl inst EInst c entropy delay c').mp hr with
   | @run j at_ index cleared hj fits hat hidx hc =>
     obtain ⟨a, rfl⟩ := DhcpEngineSend.clear_offers_ok asRef cl inst hc
-    exact ⟨at_, index, a, ⟨rfl, hidx⟩⟩
+    exact ⟨at_, index, a, ⟨rfl, hidx, by omega⟩⟩
 
 /-- `Client.expire`: the address's stop notice queued, then a restart. -/
 theorem expire_frame {c c' : Client B M O Q V W S} {entropy : E}

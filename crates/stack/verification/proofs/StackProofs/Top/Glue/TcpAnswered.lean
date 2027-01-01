@@ -33,7 +33,7 @@ inductive TcpAnswered (mem : fictionet_layer_tcp.memory.Memory TM B G C O) (s : 
 
 /-- **One step of TCP**: the segment it offers stays inside the host, or is answered in one of these ways. -/
 theorem tcp_step_answers {isIp : Bool} {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
     (bare : isIp = true → s.stack.link.medium = .Ip)
     (step : iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s ts dev set = ok (went, s', dev', set')) :

@@ -26,7 +26,7 @@ static routes. -/
 theorem installedContextRoutes_of_iface_new
     {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : fictionet_core.Time}
     {s : ifaceOn! lm im}
     (ifaceNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     InstalledRoutesFrom s s.cx.asked := by
@@ -44,7 +44,7 @@ the addressing/routing input and accepted/refused outcome of every
 `InterfaceOf.poll`. -/
 inductive PublicRouteAction where
   | configure (addressing : iface.Addressing) (applied : Bool)
-  | poll (timestamp : time.Instant) (answer : iface.PollResult)
+  | poll (timestamp : fictionet_core.Time) (answer : iface.PollResult)
 
 end RouteLifecycleActions
 

@@ -23,7 +23,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {p : PublicProfile} {m : PublicModel p} {before after : p.State} {turn : layer.Turn} {isIp : Bool}
-  {now : time.Instant} {went : iface.Went}
+  {now : fictionet_core.Time} {went : iface.Went}
 
 /-- What a transport step leaves of the interface and the socket tables. -/
 theorem PublicPollAt.turn_frame (step : PublicTurnStep turn isIp p.driver now before after went) (at_ : PublicPollAt p before m)

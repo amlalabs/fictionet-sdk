@@ -41,7 +41,7 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
 
 theorem borrow_cold_sync_sockets_slow
     {s0 iface1 : ifaceOn! lm im}
-    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : time.Instant}
+    {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : fictionet_core.Time}
     (cfg : BareIpLoopbackConfigured arenas ipArenas s0 iface1 sources ports ipv4Ids stamp)
     {s : AppBorrowSockets} {portA portB : U16}
     (hRows : s.udp.udp.rows =

@@ -11,7 +11,7 @@ namespace StackGlue.Poll
   for TCP. -/
 theorem PublicCall.pollEgress_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
+    {timestamp : fictionet_core.Time} {answer : iface.PollResult} {next : p.State}
       (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
         before.sockets = ok (answer, next.toTuple)) :
     (PublicCall.pollEgress (p := p) (before := before) timestamp answer next ran : PublicCall p before next).StepsSaw

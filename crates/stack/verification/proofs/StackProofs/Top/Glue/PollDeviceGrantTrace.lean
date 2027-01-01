@@ -29,7 +29,7 @@ def FrameOp.toGrantFrameOp (op : FrameOp D) : GrantFrameOp D :=
 
 /-- Every `TxDeviceTrace` whose emitted frames have exact length embeds into
 `TxGrantTrace`. -/
-theorem TxDeviceTrace.toTxGrantTrace {driver : device.Device D} {now : time.Instant}
+theorem TxDeviceTrace.toTxGrantTrace {driver : device.Device D} {now : fictionet_core.Time}
     {dev out : D} {frames : List (FrameOp D)}
     (trace : TxDeviceTrace driver now dev frames out)
     (exactBytes : ∀ op ∈ frames, op.bytes.len = op.len) :

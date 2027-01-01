@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {now : time.Instant}
+variable {p : PublicProfile} {now : fictionet_core.Time}
 
 local notation "Steps" => List (IpStepMade p.ip p.TransportTurn)
 local notation "Entries" => List (PublicDeviceEntry p.D)

@@ -3,8 +3,6 @@ import StackProofs.Top.Glue.PollNetTraceStepPoll
 import StackProofs.Top.Glue.PollNetTraceStepListener
 import StackProofs.Top.Glue.PollNetTraceStepPollIngressSingle
 import StackProofs.Top.Glue.PollNetTraceStepPollEgress
-import StackProofs.Top.Glue.PollNetTraceStepPollAt
-import StackProofs.Top.Glue.PollNetTraceStepPollDelay
 import StackProofs.Top.Glue.PollNetTraceStepSetIpAddrs
 import StackProofs.Top.Glue.PollNetTraceStepSetRoutes
 import StackProofs.Top.Glue.PollNetTraceStepApplyRoutes
@@ -89,8 +87,8 @@ theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call 
   | pollEgress _ _ _ ran => exact PublicCall.pollEgress_steps reached ran
   | setIpAddrs _ _ _ _ ran => exact PublicCall.setIpAddrs_steps reached ran
   | learnNeighbour4 _ _ _ _ ran => exact PublicCall.learnNeighbour4_steps reached ran
-  | pollAt _ _ _ ran => exact PublicCall.pollAt_steps reached ran
-  | pollDelay _ _ _ ran => exact PublicCall.pollDelay_steps reached ran
+  | pollAt => exact .quiet rfl reached
+  | pollDelay => exact .quiet rfl reached
   | setRoutes _ _ _ ran => exact PublicCall.setRoutes_steps reached ran
   | applyRoutes _ _ waits ran => exact PublicCall.applyRoutes_steps reached waits ran
   | setAnyIp _ _ _ ran => exact PublicCall.setAnyIp_steps reached ran

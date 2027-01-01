@@ -1,6 +1,5 @@
 import RouterProofs.Top.BridgePollInvSteps
-import CoreProofs.Clock
-import StackProofs.Effect.Time.TotalMicros
+import Millis
 
 /-! # `PollInv` totality for `send_from`, `send_waiting`, and `go`
 
@@ -125,7 +124,7 @@ theorem send_from_poll_ok {numPorts : Nat} {routes : Routes}
               Table.port_mut_frame hPorts routeRoom t port (fun sl' => poll_at_mut_frame_ok sl' port)
             obtain ⟨_, hbeq⟩ := Library.ok_pair_inj (hpm.symm.trans hpm2)
             rw [hbeq]; exact htnow
-          have hmsEq : ms.val = t.now.micros.val.toNat / 1000 := by rw [htnow, hmsVal]
+          have hmsEq : ms.val = t.now.micros.val / 1000 := by rw [htnow, hmsVal]
           have hpos0 : 0 < octs.length := by rw [hoctsLen, hlenEq]; exact hat_valid.len_pos
           have hb0eq : octs.val[0]! = ((slotsIn s.queue.slots)[at_.val]'hat_lt).octets.val[0]! := by
             rw [hoctsVal, ← hoctsEq]
@@ -154,7 +153,7 @@ theorem send_from_poll_ok {numPorts : Nat} {routes : Routes}
             LinkEffect.advance_eq placesMem used.link ms
           have hlinv1 : PlacesLinkInv l := Effect.Interface.places_advance_inv hlinkU hadv
           have hextra1 : ExtraSettleInv l := places_advance_extra_inv hextraU hadv
-          have hlnow1 : l.now.val ≤ t.now.micros.val.toNat / 1000 := by
+          have hlnow1 : l.now.val ≤ t.now.micros.val / 1000 := by
             have h1 : l.now.val = max (min ms.val (U64.max - 1)) used.link.now.val :=
               LinkEffect.advancedNow_val used.link.now ms
             dsimp only at hnowU; omega
@@ -189,7 +188,7 @@ theorem send_from_poll_ok {numPorts : Nat} {routes : Routes}
                   placesMem l1 ms = ok l2 := LinkEffect.deferred_eq placesMem l1 ms
               have hlinv3 := Effect.Interface.places_deferred_inv hlinv2 hdef
               have hextra3 := places_deferred_extra_inv hextra2 hdef
-              have hlnow3 : l2.now.val ≤ t.now.micros.val.toNat / 1000 := by
+              have hlnow3 : l2.now.val ≤ t.now.micros.val / 1000 := by
                 have h1 : l2.now.val = max (min ms.val (U64.max - 1)) l1.now.val :=
                   LinkEffect.advancedNow_val l1.now ms
                 rw [hlnow2] at h1; omega
@@ -242,7 +241,7 @@ theorem send_from_poll_ok {numPorts : Nat} {routes : Routes}
                 obtain ⟨s5, hfill, -⟩ := Library.ok_of_spec (core.slice.Slice.fill.spec core.clone.CloneU8 s4 0#u8
                   (by simp only [liftFun1, core.clone.impls.CloneU8.clone, WP.spec_ok]))
                 obtain ⟨d2, hsend1⟩ := hWr.send (tback (some (bk2 s5)))
-                have hlnow3' : l2.now.val ≤ t.now.micros.val.toNat / 1000 := by
+                have hlnow3' : l2.now.val ≤ t.now.micros.val / 1000 := by
                   rw [hlnow2] at hlnow3; omega
                 let u1 := { used with device := d2, link := l2 }
                 have hsNext := hupd u1 hmtuU hlinv3 hextra3 hlnow3' hlimU
@@ -356,7 +355,7 @@ theorem send_from_poll_ok {numPorts : Nat} {routes : Routes}
               · rw [ite_eq_right hge]; exact hdef_step (tback (some out))
           | Later =>
             have htail : ∀ (l2 : Effect.Interface.PlacesLink), PlacesLinkInv l2 → ExtraSettleInv l2 →
-                l2.now.val ≤ t.now.micros.val.toNat / 1000 →
+                l2.now.val ≤ t.now.micros.val / 1000 →
                 ∃ res t' q',
                   (do
                     let b1 ← fictionet_layer_link.Link.resolving placesMem l2 nh
@@ -488,8 +487,8 @@ theorem send_from_poll_ok {numPorts : Nat} {routes : Routes}
               exact ⟨.Ended .NoAnswer, back (some u1), q, by simp only [↓reduceIte, u1],
                 hupd u1 hmtuU hlinv2 hextra2 (by rw [hlnow2]; exact hlnow1) hlimU, hnowBack u1, hvpKeep, hahKeep, hothKeep, hltq, hlenq, hlenEq, hoctsEq⟩
             | false =>
-              obtain ⟨i4, hi4, -⟩ := CoreClock.micros_to_ms_spec sl.time.micros
-              simp only [Bool.false_eq_true, ↓reduceIte, StackTime.total_micros_eq, hi4, Std.bind_ok]
+              obtain ⟨i4, hi4, -⟩ := Machines.as_millis_spec sl.time
+              simp only [Bool.false_eq_true, ↓reduceIte, hi4, Std.bind_ok]
               by_cases hlt : ms < core.num.U64.saturating_add i4 1000#u64
               · rw [ite_eq_left hlt]
                 obtain ⟨b1, hrf⟩ := hPlaces.resolution_failed_ok l1 nh hlinv2

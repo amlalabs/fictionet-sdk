@@ -66,7 +66,6 @@ private theorem steps (stands : Stands before ss) (steps : ListenerSteps p.tcp p
   obtain ⟨numbered, ready⟩ := reached.tcpLive.listener_kept kept.toTcpRowsNumbered kept.ready steps
   obtain ⟨_, _, -, there⟩ := steps.reached reached
   exact ⟨_, there, numbered, ready,
-    moved.keeps_settings_fit p.storage.tcpEntries p.storage.tcpLayer p.storage.tcpMemory kept.fit,
     (tcpNamedTagged_frame p.storage.tcpEntries).step (tcpNamedTagged_set p.storage.tcpEntries) p.storage.tcpLayer
       p.storage.tcpMemory moved kept.tagged⟩
 

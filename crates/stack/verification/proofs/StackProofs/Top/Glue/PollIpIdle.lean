@@ -26,7 +26,7 @@ variable {im : IpMemory} {ipArenas : im.Arenas}
 
 /-- `InterfaceOf::new` makes an idle IP. -/
 theorem InitialIfaceFacts.ip_idle {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (made : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now s dev') : IpLayerTop.Idle s.stack.ip := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, new, configured, same, _⟩ := made.readback
   have idle := (IpLayerTop.Idle.of_new new).configured configured
@@ -68,7 +68,7 @@ theorem NativeStackConfigureStages.ip_idle {before out : stackOn! lm im}
 
 /-- A new interface's IP puts four datagrams back together at a time. -/
 theorem InitialIfaceFacts.ip_slots {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
-    {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (made : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now s dev') : s.stack.ip.reasm.count = 4#usize := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, limits, _, new, configured, same, _⟩ := made.readback
   rw [same]
@@ -77,7 +77,7 @@ theorem InitialIfaceFacts.ip_slots {D : Type} {driver : device.Device D} {addres
 /-- A new interface's IP has the places of its memory for ordinary messages, but for four. -/
 theorem InitialIfaceFacts.ip_ring {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : ifaceOn! lm im}
+    {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (made : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now s dev') :
     (_root_.Link.Calls.placesOf im.messagesRef ipArenas.messages).length = s.stack.ip.host.icmp.most.val + 4 := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, limits, _, new, configured, same, _⟩ := made.readback
@@ -89,7 +89,7 @@ theorem InitialIfaceFacts.ip_ring {D : Type} {driver : device.Device D} {address
 /-- A new interface's IP has no Redirect in force and no reassembly open. -/
 theorem InitialIfaceFacts.ip_brought_none {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : ifaceOn! lm im}
+    {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (made : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now s dev') : IpLayerHost.redirOf s.stack.ip.host = none ∧
       ∀ i, ¬ IpLayerMoves.SlotUsed (ipMem im) s.stack.ip.reasm.slots i := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, new, configured, same, _⟩ := made.readback
@@ -101,7 +101,7 @@ theorem InitialIfaceFacts.ip_brought_none {D : Type} {driver : device.Device D} 
 /-- A new interface's IP waits for nothing. -/
 theorem InitialIfaceFacts.ip_no_wait {D : Type} {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D}
-    {now : time.Instant} {s : ifaceOn! lm im}
+    {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (made : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now s dev') : IpLayerTop.NoWait s.stack.ip := by
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, configured, same, _⟩ := made.readback
   have waits := IpLayerTop.configured_no_wait configured

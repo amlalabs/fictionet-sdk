@@ -41,7 +41,7 @@ abbrev PublicSyncedStep (kept : PublicModel p → PublicModel p → Prop) (befor
 
 /-- The interface's clock, and the TCP table's clock set to the stack's. The step ends at the clock it
 moved the stack to, and adds nothing to TCP's log. -/
-def PublicClockLaw : Prop := ∀ {before : p.State} {timestamp eff : time.Instant} {timed : p.Iface},
+def PublicClockLaw : Prop := ∀ {before : p.State} {timestamp eff : fictionet_core.Time} {timed : p.Iface},
   iface.InterfaceOf.advance_time p.link.mem p.ip.mem before.ifaceState timestamp = ok (eff, timed) →
     PublicQuietStep p PublicBookStill before
       ((before.withIface timed).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros))
@@ -70,7 +70,7 @@ def PublicAcquiringLaw : Prop := ∀ {before : p.State} {active : Bool} {next : 
 /-- One frame the device gave, delivered and released. A frame past the receive limit
 is shown as such and no layer reads it. On Ethernet it still moves Link's clock. Where Link carries IPv6, it gives a
 place away only for a neighbor heard of. -/
-def PublicFrameLaw : Prop := ∀ {before : p.State} {now : time.Instant} {frame : Slice U8} {lent released : p.D}
+def PublicFrameLaw : Prop := ∀ {before : p.State} {now : fictionet_core.Time} {frame : Slice U8} {lent released : p.D}
   {stack : stackOn! p.link p.ip} {set : p.Sockets},
   p.driver.receive before.dev now = ok (some frame, lent) →
   Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) before.ifaceState.stack before.sockets frame = ok (stack, set) →
@@ -89,7 +89,7 @@ def PublicPullPhaseLaw : Prop := ∀ {before : p.State} {quiet : Bool} {next : p
 
 /-- A frame IP or Link owed, or why none went, once what IP owes the host itself is settled. It asks nothing of the route cache. The
 messages IP sends in it are those `lowerStepSent` reads off the native step. -/
-def PublicLowerStepLaw : Prop := ∀ {before : p.State} {now : time.Instant} {went : iface.Went}
+def PublicLowerStepLaw : Prop := ∀ {before : p.State} {now : fictionet_core.Time} {went : iface.Went}
   {stack : stackOn! p.link p.ip} {dev : p.D},
   iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver before.ifaceState.stack now before.dev = ok (went, stack, dev) →
   InsideSettled before.ifaceState.stack → ∀ m, PublicPollAt p before m →
@@ -109,7 +109,7 @@ def PublicInsideLaw : Prop := ∀ {before after : p.State}, PhaseSettles p.tcp p
 
 /-- One step of the transport `turn`: IP sent nothing it owed, and was given the unit of the
 step if it sent one, with the one device call that wrote it. -/
-def PublicTransportStep (turn : layer.Turn) (isIp : Bool) (now : time.Instant) (went : iface.Went)
+def PublicTransportStep (turn : layer.Turn) (isIp : Bool) (now : fictionet_core.Time) (went : iface.Went)
     (before after : p.State) : Prop :=
   ∀ m, PublicPollAt p before m → PublicSynced p before m → PublicTurnReady p before m →
     PublicPollRan p before after m (PublicDeviceSent p now before after)
@@ -118,12 +118,12 @@ def PublicTransportStep (turn : layer.Turn) (isIp : Bool) (now : time.Instant) (
           PublicTurnUnit turn went calls m next unit ∧
           PublicTurnNative p turn isIp now calls before after m next unit)
 
-def PublicTcpStepLaw : Prop := ∀ {before after : p.State} {now : time.Instant} {went : iface.Went} {isIp : Bool},
+def PublicTcpStepLaw : Prop := ∀ {before after : p.State} {now : fictionet_core.Time} {went : iface.Went} {isIp : Bool},
   isIp = isIpMediumBool before.ifaceState.stack.link.medium →
   iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState now before.dev before.sockets =
     ok (went, after.toTuple) → PublicTransportStep p .First isIp now went before after
 
-def PublicUdpStepLaw : Prop := ∀ {before after : p.State} {now : time.Instant} {went : iface.Went} {isIp : Bool},
+def PublicUdpStepLaw : Prop := ∀ {before after : p.State} {now : fictionet_core.Time} {went : iface.Went} {isIp : Bool},
   isIp = isIpMediumBool before.ifaceState.stack.link.medium →
   iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState now before.dev before.sockets =
     ok (went, after.toTuple) → PublicTransportStep p .Second isIp now went before after

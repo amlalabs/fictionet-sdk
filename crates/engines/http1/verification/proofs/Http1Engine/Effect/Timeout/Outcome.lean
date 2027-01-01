@@ -94,13 +94,13 @@ inductive Outcome (s next : Engine) : Prop where
   | blocked (mid : Engine) (w : Sending) (move : (driver).advance s = ok (true, mid))
       (space : Space s 4) (tick : TickEffect s mid w) (lack : ¬ CanStop mid)
 
-theorem idle_outcome {now due duration : Time}
-    (turn : Turn driver Checked {s with now := max s.now now} did next)
+theorem idle_outcome {now : Time} {due duration : U64}
+    (turn : Turn driver Checked {s with now := max s.now now.micros} did next)
     (live : s.connection.live = true) (below : s.below ≠ .Failed)
     (held : RetryQueues s) (enabled : CanStop s) (duty : IdleTurn s)
     (set : s.config.idle_timeout = some duration)
-    (sum : due.val = s.last_activity.val + duration.val) (late : due ≤ now) :
-    let timed := {s with now := max s.now now}
+    (sum : due.val = s.last_activity.val + duration.val) (late : due ≤ now.micros) :
+    let timed := {s with now := max s.now now.micros}
     did = true ∧ Outcome aR aM cB hH kK cC timed next := by
   intro timed
   cases idle_choice aR aM cB hH kK cC live below held enabled duty set sum late with

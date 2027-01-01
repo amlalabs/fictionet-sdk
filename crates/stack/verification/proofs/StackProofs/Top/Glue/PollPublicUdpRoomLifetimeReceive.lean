@@ -156,7 +156,7 @@ private theorem deliver_branch_aged (storage : UdpStorageLaws (memOf udp)) (entr
 
 /-- Every frame a poll receives. -/
 theorem udpReceiveFrames_aged (storage : UdpStorageLaws (memOf udp)) (entriesLaw : EntriesLaw udp)
-    {isIp acquiring : Bool} {driver : device.Device D} {s next : ifaceOn! lm im} {tick : time.Instant}
+    {isIp acquiring : Bool} {driver : device.Device D} {s next : ifaceOn! lm im} {tick : fictionet_core.Time}
     {d d' : D} {before after : Socks} {received : Bool}
     (run : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem im.mem driver tcp udp s tick d before =
       ok (received, next, d', after)) : UdpTableAged udp before.udp after.udp := by

@@ -16,7 +16,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile}
 
 theorem PublicCall.poll_limit {before : p.State} {model : PublicModel p} (reached : PublicReached p before model)
-    {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
+    {timestamp : fictionet_core.Time} {answer : iface.PollResult} {next : p.State}
     (ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)) :
     Stack.receive_limit p.link.mem p.ip.mem next.ifaceState.stack = Stack.receive_limit p.link.mem p.ip.mem before.ifaceState.stack := by
@@ -25,7 +25,7 @@ theorem PublicCall.poll_limit {before : p.State} {model : PublicModel p} (reache
 
 theorem PublicCall.pollEgress_limit {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {timestamp : time.Instant} {answer : iface.PollResult} {next : p.State}
+    {timestamp : fictionet_core.Time} {answer : iface.PollResult} {next : p.State}
     (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :
     Stack.receive_limit p.link.mem p.ip.mem next.ifaceState.stack = Stack.receive_limit p.link.mem p.ip.mem before.ifaceState.stack := by
@@ -33,7 +33,7 @@ theorem PublicCall.pollEgress_limit {before : p.State} {model : PublicModel p}
   exact kept
 
 theorem PublicCall.pollIngressSingle_limit {before : p.State} {model : PublicModel p}
-    (reached : PublicReached p before model) {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
+    (reached : PublicReached p before model) {timestamp : fictionet_core.Time} {answer : iface.PollIngressSingleResult}
     {next : p.State}
     (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)) :

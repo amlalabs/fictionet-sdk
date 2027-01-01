@@ -1,7 +1,7 @@
 import FictionetRouter.Groups.router_Router_poll_at_loop
 import FictionetRouterCounted.router_Router_poll_at_loop
 import CoreProofs.Lemmas.Loop.For
-import CoreProofs.Clock
+import Millis
 import RouterAcceptance.Native
 
 /-! # Totality, minimum characterization, and device independence of `poll_at`
@@ -16,14 +16,6 @@ open Aeneas Aeneas.Std Result fictionet_router
 set_option autoImplicit false
 
 namespace RouterProofs.Effect.Router
-
-private theorem from_millis_ok (millis : I64) :
-    ∃ inst, fictionet_stack.time.Instant.from_millis millis = ok inst := by
-  unfold fictionet_stack.time.Instant.from_millis fictionet_stack.time.mul_i64
-  simp only [lift, Std.bind_ok]
-  cases millis.checked_mul 1000#i64 with
-  | none => dsimp only; split <;> exact ⟨_, by simp only [Std.bind_ok]; rfl⟩
-  | some _ => dsimp only; exact ⟨_, by simp only [Std.bind_ok]; rfl⟩
 
 theorem poll_at_loop_ok {D : Type} (ports : Slice (interface.Port D))
     (earliest : U64) («at» : Usize)
@@ -106,7 +98,7 @@ theorem poll_at_ok {Ports Routes Slots R D : Type} {MTU : Usize}
     (routeRoom : room.Room Routes (Usize × fictionet_net.iface.types.Route))
     (slotRoom : room.Room Slots (memory.Slot MTU))
     (rule : rules.Rule R) (dev : fictionet_stack.device.Device D)
-    (self : router.Router Ports Routes Slots R) (now : fictionet_stack.time.Instant)
+    (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)
     (hports : ∃ s, portRoom.all self.table.ports = ok s ∧
       ∀ p ∈ s.val, ∀ used, p.used = some used → ∃ w, interface.Used.next_poll used = ok w) :
     ∃ res, router.Router.poll_at portRoom routeRoom slotRoom rule dev self now = ok res := by
@@ -116,27 +108,12 @@ theorem poll_at_ok {Ports Routes Slots R D : Type} {MTU : Usize}
   obtain ⟨earliest, hloop, _, _, _⟩ := poll_at_loop_ok s core.num.U64.MAX 0#usize
     (fun k p used _ hk hget hu => hnp p (List.mem_of_getElem? hget) used hu)
   rw [hloop, Std.bind_ok]
-  have hlast : ∃ lastMs : U64, router.LAST_MS = ok lastMs := by
-    unfold router.LAST_MS
-    obtain ⟨q, hq, _⟩ := Library.ok_of_spec
-      (I64.div_spec (x := core.num.I64.MAX) (y := 1000#i64) (by decide)
-        (by simp [core.num.I64.MAX, I64.rMax, I64.min, I64.numBits]))
-    exact ⟨IScalar.hcast .U64 q, by rw [hq, Std.bind_ok]⟩
-  obtain ⟨lastMs, hlastEq⟩ := hlast
-  rw [hlastEq, Std.bind_ok]
-  by_cases hgt : earliest > lastMs
-  · rw [ite_eq_left hgt]
-    exact ⟨none, rfl⟩
-  · rw [ite_eq_right hgt]
-    obtain ⟨ms, hms, _⟩ := CoreClock.micros_to_ms_spec now.micros
-    simp only [fictionet_stack.time.Instant.total_micros, hms, Std.bind_ok]
-    by_cases hle : earliest <= ms
-    · rw [ite_eq_left hle]
-      exact ⟨some now, rfl⟩
-    · rw [ite_eq_right hle]
-      simp only [lift, Std.bind_ok]
-      obtain ⟨inst, hinst⟩ := from_millis_ok (UScalar.hcast .I64 earliest)
-      exact ⟨some inst, by simp [hinst]⟩
+  obtain ⟨ms, hms, _⟩ := Machines.as_millis_spec now
+  obtain ⟨time, made, _⟩ := Machines.from_millis_spec earliest
+  simp only [hms, fictionet_core.Time.LAST,
+    fictionet_core.Time.Insts.CoreCmpPartialEqTime.eq, Std.bind_ok, made]
+  repeat' split
+  all_goals exact ⟨_, rfl⟩
 
 theorem poll_at_alone {Ports Routes Slots R D : Type} {MTU : Usize}
     (portRoom : room.Room Ports (interface.Port (RouterAccept.Recorded D)))

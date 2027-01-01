@@ -320,8 +320,7 @@ theorem go_poll_ok {numPorts : Nat} {routes : Routes}
                       obtain rfl := Library.ok_inj h9; exact hcur slL' hslL'
                     | false =>
                       simp only [ha, Bool.false_eq_true, ↓reduceIte] at h9
-                      obtain ⟨_, _, h9a⟩ := Library.bind_ok_inv h9
-                      obtain ⟨_, _, h9b⟩ := Library.bind_ok_inv h9a
+                      obtain ⟨_, _, h9b⟩ := Library.bind_ok_inv h9
                       obtain ⟨i5, _, h9c⟩ := Library.bind_ok_inv h9b
                       by_cases hlt : ms < i5
                       · rw [ite_eq_left hlt] at h9c

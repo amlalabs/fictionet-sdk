@@ -47,7 +47,7 @@ namespace DhcpClientView
 
 abbrev Action (B : Type) := Dhcp.ClientAction U64 (Received B) core.net.ip_addr.Ipv4Addr ProbeResult
   (Command B)
-abbrev Port (B : Type) := Dhcp.ClientPort U64 (Received B) core.net.ip_addr.Ipv4Addr ProbeResult
+abbrev Port (B : Type) := Dhcp.ClientPort fictionet_core.Time (Received B) core.net.ip_addr.Ipv4Addr ProbeResult
   (Command B)
 abbrev Observation (B : Type) := Dhcp.ClientObservation (Received B) (Output B)
 

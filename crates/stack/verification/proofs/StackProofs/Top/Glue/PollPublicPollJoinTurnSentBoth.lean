@@ -25,7 +25,7 @@ local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 /-- A Sent step took in a packet for the host itself, or it writes one frame. The joined layers, at the native state
 before it, write the same octets and come to the native state after it. -/
 theorem native_transport_sent_exact
-    {isIp : Bool} {now : time.Instant} {start after : State} {turn : layer.Turn} (control : Control)
+    {isIp : Bool} {now : fictionet_core.Time} {start after : State} {turn : layer.Turn} (control : Control)
     (medium : start.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet)
     (own : isIp = true → StackDriven.Own
       (⟨start.ifaceState.stack, ⟨start.sockets.tcp.host, start.sockets.udp.udp⟩⟩ :

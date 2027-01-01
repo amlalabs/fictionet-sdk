@@ -120,6 +120,7 @@ theorem routing_right (r : GivenRoutes) (own : GivenAddrs) :
   have moved {α : Type} {rows : List α} {its : α} (passed : its ∈ rows.take tried.val) : tried ≠ 0#usize := by
     rintro rfl; simp at passed
   have soon : now.val < U64.max := by scalar_tac
+  replace is : now.val = (clock.micros.val : Int).toNat / 1000 := is
   cases dst with
   | V4 octets =>
     obtain ⟨found, best, gives⟩ := (routing_kept4 own.list few).firstLongest (leads4_iff soon is octets)

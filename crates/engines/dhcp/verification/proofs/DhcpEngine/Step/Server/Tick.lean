@@ -7,15 +7,15 @@ import DhcpEngine.Inv.Server.Frame
 import DhcpEngine.Effect.Server.Top.Tick
 import DhcpEngine.Lemmas.Server.Places.Inv
 
-/-! # `tick` is a `ServerTickStep`
+/-! # `step` is a `ServerTickStep`
 
-`Server::tick` (`crates/engines/dhcp/src/server.rs`) moves the clock on, lets go of
+`Server::step` (`crates/engines/dhcp/src/server.rs`) moves the clock on, lets go of
 the held offers whose hold has ended (`table::drop_offers`) and of the
 declined addresses whose probation is over (`table::drop_declined`), and
 keeps every binding. `tick_contract`: from an invariant state it keeps the
-invariant, moves the clock on by the time that passed, and makes a step `Dhcp.ServerTickStep`
+invariant, moves the clock on to the time given, and makes a step `Dhcp.ServerTickStep`
 (RFC 2131 sections 4.3.1 to 4.3.3) allows at the new clock. `tick_false`: a
-refused tick changes nothing. -/
+refused `step` changes nothing. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -66,13 +66,13 @@ theorem find?_address {α : Type} (addr : α → core.net.ip_addr.Ipv4Addr) {l :
   find?_unique hx (by simp) (fun y hy hpy =>
     eq_of_pairwise_ne addr hp hy hx (DhcpAddress.num_inj.mp (ip_inj (by simpa using hpy))))
 
-/-! ## What `tick` does -/
+/-! ## What `step` does -/
 
-/-- A refused tick changes nothing. -/
+/-- A refused `step` changes nothing. -/
 theorem tick_false (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
     (s : server.State M B O D Pl J Po Va Pa Cl Cs Su) (config : server.config.Config)
     (ms : U64) (s' : server.State M B O D Pl J Po Va Pa Cl Cs Su)
-    (h : server.State.tick inst s config ms = ok (false, s')) : s' = s := by
+    (h : server.State.step inst s config ms = ok (false, s')) : s' = s := by
   cases (tick_effect inst s config ms false s').mp h with
   | late => rfl
 
@@ -120,16 +120,16 @@ theorem RowOk.mono {config : server.config.Config} {now now' : Nat} {b : server.
 
 theorem tick_contract (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) : TickContract inst :=
     by
-  intro config s ms s' laws hinv h
-  cases (tick_effect inst s config ms true s').mp h with
-  | @moves _ bef now i3 s1 s2 s3 offs offs' back k2 decl decl' back1 k4
-      room within hbef clock hsec hue huo hof hdo hup hde hdd =>
+  intro config s now s' laws hinv hlim h
+  cases (tick_effect inst s config now true s').mp h with
+  | @moves bef i3 s1 s2 s3 offs offs' back k2 decl decl' back1 k4
+      forward hbef hsec hue huo hof hdo hup hde hdd =>
     ?_
-  obtain ⟨hnow, hlim⟩ := now_val room within clock
+  have hnow : s.now_ms.val ≤ now.val := val_le_of_not_lt forward
   have hi3 := seconds_val hsec
   have hbefv := seconds_val hbef
   have hle_s : bef.val ≤ i3.val := by
-    rw [hbefv, hi3, hnow]; exact Nat.div_le_div_right (by omega)
+    rw [hbefv, hi3]; exact Nat.div_le_div_right hnow
   -- step 1: `unmark_expired`
   obtain ⟨p1, hue', hgeom1, hcnt1⟩ :=
     DhcpServerPlacesInv.unmark_expired_inv inst laws s config bef now i3
@@ -191,7 +191,7 @@ theorem tick_contract (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) : Ti
     exact hdtake
   have hnow' : nowOf s' = i3.val := by simp only [nowOf, hs', hi3]
   have hmono : nowOf s ≤ nowOf s' := by
-    rw [hnow']; simp only [nowOf, hi3, hnow]; exact Nat.div_le_div_right (by omega)
+    rw [hnow']; simp only [nowOf, hi3]; exact Nat.div_le_div_right hnow
   have hbind : (dbOf inst s' config).binding = (dbOf inst s config).binding := rfl
   have hdpair : (declinedOf inst s).Pairwise (fun a b => a.address ≠ b.address) := hinv.declAddrs
   have hdpair' : (declinedOf inst s').Pairwise (fun a b => a.address ≠ b.address) := by
@@ -236,7 +236,7 @@ theorem tick_contract (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) : Ti
           exact le_trans List.filter_sublist.countP_le hinv.outsideRows
         | placesGeom => exact ⟨hgeom3.sum, hgeom3.len, hgeom3.links⟩
         | placesCounts => exact ⟨hcnt3.recorded, hcnt3.live⟩
-        | _ => exact absurd hf (by decide)), hnow, ?step, ?sub⟩
+        | _ => exact absurd hf (by decide)), ⟨hnow, rfl⟩, ?step, ?sub⟩
   case sub =>
     intro o ho
     rw [hoff] at ho

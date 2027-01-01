@@ -88,11 +88,11 @@ theorem table_are_sound_bounded
 
 /-- Per-round step bound of `Table::find_expiry_loop`. -/
 noncomputable abbrev findExpiryRoundCost : Nat :=
-  1 + Counted.table.is_live.cost + fictionet_stack.Counted.time.Instant.total_micros.cost
+  1 + Counted.table.is_live.cost + fictionet_core.Counted.Time.as_micros.cost
 
 /-- `Table::find_expiry_loop` takes at most `(routes.length - at_) * findExpiryRoundCost` steps. -/
-theorem table_find_expiry_loop_bounded (now : fictionet_stack.time.Instant)
-    (routes : Slice (Usize × fictionet_net.iface.types.Route)) (first : I64) (at_ : Usize) :
+theorem table_find_expiry_loop_bounded (now : fictionet_core.Time)
+    (routes : Slice (Usize × fictionet_net.iface.types.Route)) (first : U64) (at_ : Usize) :
     Bounded (Counted.table.Table.find_expiry_loop now routes first at_)
       ((routes.length - at_.val) * findExpiryRoundCost) := by
   generalize hk : routes.length - at_.val = k
@@ -105,7 +105,7 @@ theorem table_find_expiry_loop_bounded (now : fictionet_stack.time.Instant)
         show at_.val < (Slice.len routes).val; rw [Slice.len_val]; exact hlt
       simp only [hlt_s, ↓reduceIte]
       have hrc : findExpiryRoundCost =
-          1 + Counted.table.is_live.cost + fictionet_stack.Counted.time.Instant.total_micros.cost := rfl
+          1 + Counted.table.is_live.cost + fictionet_core.Counted.Time.as_micros.cost := rfl
       have hstep : findExpiryRoundCost + (routes.length - (at_.val + 1)) * findExpiryRoundCost ≤
           (routes.length - at_.val) * findExpiryRoundCost := by
         rw [Nat.add_comm, ← Nat.succ_mul]
@@ -120,17 +120,17 @@ theorem table_find_expiry_loop_bounded (now : fictionet_stack.time.Instant)
           | some end_ =>
             _root_.Counted.C.bind (Counted.table.is_live route now) fun b =>
               if b then
-                _root_.Counted.C.bind (fictionet_stack.Counted.time.Instant.total_micros end_) fun i2 =>
+                _root_.Counted.C.bind (fictionet_core.Counted.Time.as_micros end_) fun i2 =>
                   if i2 < first then _root_.Counted.C.pure i2 else _root_.Counted.C.pure first
               else _root_.Counted.C.pure first)
-          (Counted.table.is_live.cost + fictionet_stack.Counted.time.Instant.total_micros.cost) := by
+          (Counted.table.is_live.cost + fictionet_core.Counted.Time.as_micros.cost) := by
         cases route.expires_at with
         | none => exact Bounded.pure_le _ _
         | some end_ =>
           refine Bounded.bind_sub (Counted.table.is_live.bounded route now) (fun b _ _ => ?_) (by omega)
           by_cases hb : b
           · simp only [hb, ↓reduceIte]
-            refine Bounded.bind_sub (fictionet_stack.Counted.time.Instant.total_micros.bounded end_)
+            refine Bounded.bind_sub (fictionet_core.Counted.Time.as_micros.bounded end_)
               (fun i2 _ _ => ?_) (by omega)
             by_cases hlt' : i2 < first <;> simp only [hlt', ↓reduceIte] <;> exact Bounded.pure_le _ _
           · simp only [hb]
@@ -157,7 +157,7 @@ theorem table_find_expiry_bounded {Ports Routes D : Type}
   unfold Counted.table.Table.find_expiry
   refine Bounded.bind_tick_sub ?_ (by omega)
   refine Bounded.storage_known_sub hall ?_ (by omega)
-  refine Bounded.bind_sub (table_find_expiry_loop_bounded t.now routes core.num.I64.MAX 0#usize)
+  refine Bounded.bind_sub (table_find_expiry_loop_bounded t.now routes core.num.U64.MAX 0#usize)
     (fun _ _ _ => Bounded.pure_le _ _) (by simp only [h0, Nat.sub_zero, hlen]; omega)
 
 /-- Per-round step bound of `Table::busiest_loop`. -/

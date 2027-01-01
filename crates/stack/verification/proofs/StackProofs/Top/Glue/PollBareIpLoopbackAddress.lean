@@ -148,7 +148,7 @@ theorem bare_ip_loopback_set_ip_addrs {im : IpMemory} {s mid : ifaceOn! lm im}
 /-- `InterfaceOf.new` gives no routes. -/
 theorem iface_new_given_routes {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {D : Type} {driver : device.Device D}
     {address : Option (Std.Array U8 6#usize)} {linkSources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {dev dev' : D} {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (ran : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     s.cx.given_routes = fictionet_layer_ip.given.GivenRoutes.NONE :=
   (StackEffect.iface_new_addresses ran).2.2

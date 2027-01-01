@@ -51,7 +51,7 @@ private theorem PlainPacket.goes_back {state : p.State} {m : PublicModel p} (rea
 /-- The egress loop writes the answers that IP owes when it starts. -/
 private theorem AnsweringAt.written {g : Program} {clock : Int} {held : List (Nat × Nat)} {most : Nat}
     {past asked : List (List U8)} {owed : List StackBoundary.Frame} {mid out : p.State} {m : PublicModel p}
-    {now : time.Instant} {udpEmpty before changed : Bool} (at_ : AnsweringAt g clock held most past owed mid m)
+    {now : fictionet_core.Time} {udpEmpty before changed : Bool} (at_ : AnsweringAt g clock held most past owed mid m)
     (run : EgressLoopRun p.driver now p.tcp p.udp true udpEmpty mid out before changed)
     (tells : FramesTell past mid.ifaceState.stack.ip) (whole : ∀ f ∈ past, word f 6 % 16384 = 0)
     (answers : List.Forall₂ OwedFor asked owed) (plain : ∀ f ∈ asked, PlainPacket held most f) :

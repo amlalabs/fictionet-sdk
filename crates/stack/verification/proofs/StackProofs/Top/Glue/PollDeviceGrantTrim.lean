@@ -50,7 +50,7 @@ def trimmedDriver (driver : device.Device D) : device.Device D where
 
 /-- `trimmedDriver driver` satisfies `ExactTxGrant` unconditionally for every
 `driver` and every timestamp. -/
-theorem trimmedDriver_exactTxGrant (driver : device.Device D) (ts : time.Instant) :
+theorem trimmedDriver_exactTxGrant (driver : device.Device D) (ts : fictionet_core.Time) :
     ExactTxGrant (trimmedDriver driver) ts := by
   intro dev len buf' back' hTx hEnough
   dsimp only [trimmedDriver] at hTx
@@ -73,21 +73,21 @@ theorem trimmedDriver_exactTxGrant (driver : device.Device D) (ts : time.Instant
 theorem iface_new_trimmed (driver : device.Device D)
     (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (dev : D) (now : time.Instant) :
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (dev : D) (now : fictionet_core.Time) :
     iface.InterfaceOf.new lm.mem im.mem (trimmedDriver driver) arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now =
       iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now := by
   unfold iface.InterfaceOf.new
   rfl
 
 /-- `RxDeviceTrace` is identical on `trimmedDriver driver` and `driver`. -/
-theorem rxDeviceTrace_trimmed_iff (driver : device.Device D) (ts : time.Instant)
+theorem rxDeviceTrace_trimmed_iff (driver : device.Device D) (ts : fictionet_core.Time)
     {dev dev' : D} {rx : List (Slice U8)} :
     RxDeviceTrace (trimmedDriver driver) ts dev rx dev' ↔ RxDeviceTrace driver ts dev rx dev' := by
   constructor <;> (intro h; induction h with
     | none hNone => exact .none hNone
     | frame hSome hRel _ ih => exact .frame hSome hRel ih)
 
-private theorem lent_trimmed_denied {driver : device.Device D} {dev : D} {now : time.Instant}
+private theorem lent_trimmed_denied {driver : device.Device D} {dev : D} {now : fictionet_core.Time}
     {len : Usize} {raw : Option (Slice U8)} {back : Option (Slice U8) → D}
     (hTx : driver.transmit dev now len = ok (raw, back))
     (hUnavail : raw = none ∨ ∃ buf, raw = some buf ∧ buf.len < len) :
@@ -102,7 +102,7 @@ private theorem lent_trimmed_denied {driver : device.Device D} {dev : D} {now : 
     dsimp only
     simp only [hNot, ↓reduceDIte, Std.bind_ok, uncurry_apply_pair, ge_iff_le, ↓reduceIte]
 
-private theorem lent_trimmed_granted {driver : device.Device D} {dev : D} {now : time.Instant}
+private theorem lent_trimmed_granted {driver : device.Device D} {dev : D} {now : fictionet_core.Time}
     {len : Usize} {buf : Slice U8} {back : Option (Slice U8) → D}
     (hTx : driver.transmit dev now len = ok (some buf, back))
     (hEnough : len ≤ buf.len) :
@@ -119,7 +119,7 @@ private theorem lent_trimmed_granted {driver : device.Device D} {dev : D} {now :
   simp only [hEnough, ↓reduceDIte, Std.bind_ok, uncurry_apply_pair, ge_iff_le, hPreLen, le_refl, ↓reduceIte]
   congr 1; congr 1; funext o; cases o <;> rfl
 
-private theorem send_tcp_eth_trimmed {driver : device.Device D} {now : time.Instant}
+private theorem send_tcp_eth_trimmed {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s s' : stackOn! lm im} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {plan : tx.EthPlan} {dev dev' : D} {sent : Bool}
@@ -135,7 +135,7 @@ private theorem send_tcp_eth_trimmed {driver : device.Device D} {now : time.Inst
       obtain ⟨_, _, hEmitPre, hWb⟩ := emit_tcp_eth_prefix_local hEnough emitted
       exact (StackEffect.Tx.SendTcpEth.sent (lent_trimmed_granted hTx hEnough) hEmitPre (by rw [hWb] at sends; exact sends)).run
 
-private theorem send_tcp_ip_trimmed {driver : device.Device D} {now : time.Instant}
+private theorem send_tcp_ip_trimmed {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s s' : stackOn! lm im} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {plan : tx.IpPlan} {dev dev' : D} {sent : Bool}
@@ -151,7 +151,7 @@ private theorem send_tcp_ip_trimmed {driver : device.Device D} {now : time.Insta
       obtain ⟨_, _, hEmitPre, hWb⟩ := emit_tcp_ip_prefix_local hEnough emitted
       exact (StackEffect.Tx.SendTcpIp.sent (lent_trimmed_granted hTx hEnough) hEmitPre (by rw [hWb] at sends; exact sends)).run
 
-private theorem send_udp_eth_trimmed {driver : device.Device D} {now : time.Instant}
+private theorem send_udp_eth_trimmed {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s s' : stackOn! lm im} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {plan : tx.EthPlan} {dev dev' : D} {sent : Bool}
@@ -167,7 +167,7 @@ private theorem send_udp_eth_trimmed {driver : device.Device D} {now : time.Inst
       obtain ⟨_, _, hEmitPre, hWb⟩ := emit_udp_eth_prefix_local hEnough emitted
       exact (StackEffect.Tx.SendUdpEth.sent (lent_trimmed_granted hTx hEnough) hEmitPre (by rw [hWb] at sends; exact sends)).run
 
-private theorem send_udp_ip_trimmed {driver : device.Device D} {now : time.Instant}
+private theorem send_udp_ip_trimmed {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s s' : stackOn! lm im} {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {plan : tx.IpPlan} {dev dev' : D} {sent : Bool}
@@ -185,7 +185,7 @@ private theorem send_udp_ip_trimmed {driver : device.Device D} {now : time.Insta
 
 /-- Every successful `tcp_step` on `driver` returns the exact same result on
 `trimmedDriver driver`. -/
-theorem tcp_step_trimmed_of_native {isIp : Bool} {driver : device.Device D} {now : time.Instant}
+theorem tcp_step_trimmed_of_native {isIp : Bool} {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s s' : ifaceOn! lm im} {dev dev' : D}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
@@ -218,7 +218,7 @@ theorem tcp_step_trimmed_of_native {isIp : Bool} {driver : device.Device D} {now
 
 /-- Every successful `udp_step` on `driver` returns the exact same result on
 `trimmedDriver driver`. -/
-theorem udp_step_trimmed_of_native {isIp : Bool} {driver : device.Device D} {now : time.Instant}
+theorem udp_step_trimmed_of_native {isIp : Bool} {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {s s' : ifaceOn! lm im} {dev dev' : D}
     {ss ss' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
@@ -250,7 +250,7 @@ theorem udp_step_trimmed_of_native {isIp : Bool} {driver : device.Device D} {now
       rw [send_udp_ip_trimmed hSend, Std.bind_ok]; exact returned
 
 /-- Translate `TxDeviceTrace (trimmedDriver driver)` to `TxGrantTrace driver` preserving emitted bytes. -/
-theorem txGrantTrace_of_trimmed_txDeviceTrace {driver : device.Device D} {now : time.Instant}
+theorem txGrantTrace_of_trimmed_txDeviceTrace {driver : device.Device D} {now : fictionet_core.Time}
     {dev out : D} {ops : List (FrameOp D)} (trace : TxDeviceTrace (trimmedDriver driver) now dev ops out)
     (exactBytes : ∀ op ∈ ops, op.bytes.len = op.len) :
     ∃ grantOps : List (GrantFrameOp D),

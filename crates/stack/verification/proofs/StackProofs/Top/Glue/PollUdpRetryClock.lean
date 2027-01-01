@@ -119,7 +119,7 @@ private theorem udp_ethernet_emit_clock
 
 /-- UDP's step keeps the clock of the poll on either medium. -/
 theorem udp_step_keeps_clock
-    {driver : device.Device D} {now : time.Instant}
+    {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr} {went : iface.Went}
@@ -153,7 +153,7 @@ theorem udp_step_keeps_clock
 
 /-- A retry preserves the native poll clock before the lower handoff. -/
 theorem udp_step_retry_keeps_clock
-    {driver : device.Device D} {now : time.Instant}
+    {driver : device.Device D} {now : fictionet_core.Time}
     {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
     {isIp : Bool} {s s' : ifaceOn! lm im} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}

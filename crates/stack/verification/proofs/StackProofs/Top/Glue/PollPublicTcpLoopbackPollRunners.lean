@@ -282,7 +282,7 @@ theorem bare_ip_loopback_poll_synced
       ifc loopbackZeroInstant dev ss = ok (res, ifcOut, devOut, ssOut) := by
   have hAdv : iface.InterfaceOf.advance_time lm.mem im.mem ifc loopbackZeroInstant = ok (loopbackZeroInstant, ifc) := by
     unfold iface.InterfaceOf.advance_time; rw [hNow]
-    apply thenOk (a := 0#i64) rfl; apply thenOk (a := 0#i64) rfl; rw [ite_eq_left rfl]
+    apply thenOk (a := 0#u64) rfl; apply thenOk (a := 0#u64) rfl; rw [ite_eq_left rfl]
   rw [poll_dispatch, hQuiet.medium]
   dsimp only
   rw [poll_medium_dispatch true bareIpLoopbackDevice vecTcpSocketsMemory udpSockMem

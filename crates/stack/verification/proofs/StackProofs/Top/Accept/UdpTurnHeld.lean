@@ -20,7 +20,7 @@ open StackGlue.Poll
 variable {p : PublicProfile}
 
 /-- Each step of a walk has its own. -/
-theorem _root_.StackGlue.Poll.StepsProduced.step_of {now : time.Instant} {steps : List (IpStepMade p.ip p.TransportTurn)}
+theorem _root_.StackGlue.Poll.StepsProduced.step_of {now : fictionet_core.Time} {steps : List (IpStepMade p.ip p.TransportTurn)}
     {dev out : p.D} {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
     (walk : StepsProduced p now steps dev entries device out) {step : IpStepMade p.ip p.TransportTurn}
     (here : step ∈ steps) : ∃ dev entries device out, StepProduced p now step dev entries device out := by

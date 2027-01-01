@@ -40,14 +40,14 @@ theorem _root_.StackGlue.Poll.TcpSocketsPolled.stood {reads : U64} {one two : p.
 
 /-- From one native state of the loop to another: the stack's clock stands, and so do the rows. -/
 private def Stood (p : PublicProfile) (one two : p.Iface × p.Sockets) : Prop :=
-  two.1.stack.last_now = one.1.stack.last_now ∧ (one.1.stack.last_now ≤ facade.MAX_INSTANT_MS →
+  two.1.stack.last_now = one.1.stack.last_now ∧ (one.1.stack.last_now.val ≤ U64.max / 1000 →
     TcpRowsStood p one.1.stack.last_now one.2.tcp.host two.2.tcp.host)
 
 private theorem _root_.StackGlue.Poll.EgressTcpPolled.stood {face face' : p.Iface} {set set' : p.Sockets}
     (polled : EgressTcpPolled p.tcp face set face' set') : Stood p (face, set) (face', set') :=
   ⟨polled.clock, fun bound => (polled.tcp bound).stood⟩
 
-private theorem stood_walk {isIp : Bool} {now : time.Instant} : EgressWalk p isIp now (Stood p) where
+private theorem stood_walk {isIp : Bool} {now : fictionet_core.Time} : EgressWalk p isIp now (Stood p) where
   trans first second := ⟨second.1.trans first.1, fun bound =>
     (first.2 bound).trans (first.1 ▸ second.2 (first.1.symm ▸ bound))⟩
   counted host := ⟨rfl, fun _ => by dsimp only; rw [host]; exact ⟨.refl _, fun _ => .refl _⟩⟩

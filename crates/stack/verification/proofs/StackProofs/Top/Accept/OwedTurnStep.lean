@@ -26,7 +26,7 @@ namespace StackAccept
 
 variable {im : IpMemory} {D TM UM TE UE B G C O P Q Rows Addr : Type} {rest : List StackBoundary.Frame}
   {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE P Q Rows Addr}
-  {now : time.Instant} {dev dev' : D} {went : iface.Went}
+  {now : fictionet_core.Time} {dev dev' : D} {went : iface.Went}
 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE P Q Rows Addr
 

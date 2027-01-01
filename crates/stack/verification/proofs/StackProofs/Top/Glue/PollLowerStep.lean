@@ -24,7 +24,7 @@ variable {D : Type}
 
 /-- When the device declines a transmit buffer, `lent` returns `none` and calls
 the transmit writeback with `none`. -/
-theorem lent_none (driver : device.Device D) (dev : D) (now : time.Instant)
+theorem lent_none (driver : device.Device D) (dev : D) (now : fictionet_core.Time)
     (len : Usize) (back : Option (Slice U8) → D)
     (denied : driver.transmit dev now len = ok (none, back)) :
     iface.egress.lent driver dev now len = ok (none, fun _ => back none) := by
@@ -33,7 +33,7 @@ theorem lent_none (driver : device.Device D) (dev : D) (now : time.Instant)
 
 /-- When the device lends a buffer shorter than requested, `lent` treats it as
 TX denial and passes the untouched buffer back to the transmit writeback. -/
-theorem lent_short (driver : device.Device D) (dev : D) (now : time.Instant)
+theorem lent_short (driver : device.Device D) (dev : D) (now : fictionet_core.Time)
     (len : Usize) (buf : Slice U8) (back : Option (Slice U8) → D)
     (short : driver.transmit dev now len = ok (some buf, back))
     (tooShort : buf.len < len) :
@@ -44,7 +44,7 @@ theorem lent_short (driver : device.Device D) (dev : D) (now : time.Instant)
 
 /-- When the device lends at least `len` octets, `lent` yields the buffer and
 routes the written buffer back into the transmit writeback. -/
-theorem lent_granted (driver : device.Device D) (dev : D) (now : time.Instant)
+theorem lent_granted (driver : device.Device D) (dev : D) (now : fictionet_core.Time)
     (len : Usize) (buf : Slice U8) (back : Option (Slice U8) → D)
     (grant : driver.transmit dev now len = ok (some buf, back))
     (enough : len ≤ buf.len) :

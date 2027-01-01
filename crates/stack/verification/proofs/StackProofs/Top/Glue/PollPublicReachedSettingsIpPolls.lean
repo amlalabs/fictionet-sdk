@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.ClampedStack
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpEgress
 import StackProofs.Top.Glue.PollPublicStandaloneEgressRun
 import StackProofs.Top.Glue.PollConfiguredNativeHooks
@@ -21,9 +22,6 @@ set_option autoImplicit false
 variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
-
-local macro "pop" h:ident : tactic =>
-  `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
 
 /-- A configuration keeps `P`, accepted or refused. -/
 def ConfigureKeepsIp (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) (P : StackEffect.StackIp im → Prop) : Prop :=
@@ -60,27 +58,13 @@ private theorem ConfigureKeepsIp.routes_due (configure : ConfigureKeepsIp lm im 
 theorem advance_time_keeps_ip {before after : ifaceOn! lm im} {timestamp now}
     (ran : iface.InterfaceOf.advance_time lm.mem im.mem before timestamp = ok (now, after)) :
     after.stack.ip = before.stack.ip := by
-  unfold iface.InterfaceOf.advance_time at ran
-  pop ran; pop ran
-  split at ran
-  · cases (Library.ok_pair_inj ran).2; rfl
-  · pop ran; pop ran
-    obtain ⟨_, clock, ran⟩ := Library.bind_ok_inv ran
-    pop ran
-    cases (Library.ok_pair_inj ran).2
-    split at clock
-    · obtain ⟨⟨_, _⟩, advanced, clock⟩ := Library.bind_ok_inv clock
-      cases Library.ok_inj clock
-      rw [StackEffect.advance_clock_eq] at advanced
-      cases (Library.ok_pair_inj advanced).2
-      rfl
-    · cases Library.ok_inj clock; rfl
+  rw [StackEffect.advance_time_ran ran]
 
 variable {driver : device.Device D}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P' Rows Addr}
 
 /-- `P` holds of IP once a poll at `timestamp` has applied the configuration it applies first. -/
-def BegunWith (s : ifaceOn! lm im) (timestamp : time.Instant) (P : StackEffect.StackIp im → Prop) : Prop :=
+def BegunWith (s : ifaceOn! lm im) (timestamp : fictionet_core.Time) (P : StackEffect.StackIp im → Prop) : Prop :=
   ∀ ⦃eff timed cfg⦄, iface.InterfaceOf.advance_time lm.mem im.mem s timestamp = ok (eff, timed) →
     (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg → P cfg.stack.ip
 
@@ -89,7 +73,7 @@ theorem ConfigureKeepsIp.begun {s : ifaceOn! lm im} {timestamp} (configure : Con
   configure.routes_due routes (advance_time_keeps_ip advance ▸ ready)
 
 /-- A poll begins on the medium the interface has. -/
-theorem begun_medium {s timed cfg : ifaceOn! lm im} {timestamp eff : time.Instant}
+theorem begun_medium {s timed cfg : ifaceOn! lm im} {timestamp eff : fictionet_core.Time}
     (advance : iface.InterfaceOf.advance_time lm.mem im.mem s timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg) :
     cfg.stack.link.medium = s.stack.link.medium := by
@@ -100,7 +84,7 @@ theorem begun_medium {s timed cfg : ifaceOn! lm im} {timestamp eff : time.Instan
 
 /-- `poll_egress` up to its egress loop. -/
 theorem egress_entry_keeps_ip_property (keep : IpQuietKeeper P)
-    {s timed cfg entry : ifaceOn! lm im} {timestamp eff : time.Instant} {set synced ready : Socks}
+    {s timed cfg entry : ifaceOn! lm im} {timestamp eff : fictionet_core.Time} {set synced ready : Socks}
     (advance : iface.InterfaceOf.advance_time lm.mem im.mem s timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg)
     (entered : StandaloneEgressEntry tcp udp cfg set synced entry ready) (begun : BegunWith s timestamp P) :
@@ -112,7 +96,7 @@ theorem egress_entry_keeps_ip_property (keep : IpQuietKeeper P)
     exact ⟨(pull_phase_keeps_ip_property keep.toIpPullKeeper tcp udp pull).1 configured, (pull_phase_keeps_medium tcp udp pull).trans on⟩
 
 theorem poll_egress_keeps_ip_property (keep : IpQuietKeeper P)
-    {start out : State} (deferral : DeferralKeeps start.ifaceState.stack.link.medium P) {timestamp : time.Instant}
+    {start out : State} (deferral : DeferralKeeps start.ifaceState.stack.link.medium P) {timestamp : fictionet_core.Time}
     {answer : iface.PollResult}
     (run : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (begun : BegunWith start.ifaceState timestamp P) :

@@ -18,13 +18,13 @@ open private lent_recorded from StackProofs.Top.Glue.PollPublicPollJoinDeviceOrd
 open private tcp_leg_recorded udp_leg_recorded from StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderTurn
 open private receive_run release_run nothing_run frame_run receive_frames_recorded from StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderReceive
 
-theorem PublicRecordedRun.from {D : Type} {driver : device.Device D} {now : time.Instant} {dev next : D}
+theorem PublicRecordedRun.from {D : Type} {driver : device.Device D} {now : fictionet_core.Time} {dev next : D}
     {again : List (PublicDeviceEntry D) → List (PublicDeviceEntry D) → Prop}
     (run : PublicRecordedRun driver now dev next again) (l : List (PublicDeviceEntry D)) : ∃ after, again l after :=
   let ⟨_, _, _, _, all⟩ := run
   ⟨_, all l⟩
 
-variable {p : PublicProfile} {now : time.Instant} {isIp : Bool}
+variable {p : PublicProfile} {now : fictionet_core.Time} {isIp : Bool}
 
 local notation "Entries" => List (PublicDeviceEntry p.D)
 
@@ -251,7 +251,7 @@ theorem FrameSteps.recorded {acquiring : Bool} {s : p.State} {steps : List (IpSt
   | frame taken made delivered release _ ih =>
     exact .frame (receive_run taken l) made delivered (release_run release _) (ih _)
 
-theorem ReceiveSteps.recorded {cfg : p.Iface} {eff : time.Instant} {dev : p.D} {first : p.Sockets} {acquiring : Bool}
+theorem ReceiveSteps.recorded {cfg : p.Iface} {eff : fictionet_core.Time} {dev : p.D} {first : p.Sockets} {acquiring : Bool}
     {input : PollEgressInput p.link p.ip p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
     {steps : List (IpStepMade p.ip p.TransportTurn)} (made : ReceiveSteps p cfg eff dev first acquiring input steps) (l : Entries) :
     ∃ after, ReceiveSteps p.recording cfg eff (dev, l) first acquiring (input.recorded after) steps := by
@@ -271,7 +271,7 @@ private theorem entry_sockets_recorded {cfg : p.Iface} {before first : p.Sockets
   | regular other boot sync => exact .regular other boot sync
   | acquiring other boot prepare => exact .acquiring other boot prepare
 
-theorem PollSteps.recorded {s : p.State} {timestamp : time.Instant} {steps : List (IpStepMade p.ip p.TransportTurn)}
+theorem PollSteps.recorded {s : p.State} {timestamp : fictionet_core.Time} {steps : List (IpStepMade p.ip p.TransportTurn)}
     (made : PollSteps p s timestamp steps) (l : Entries) :
     PollSteps p.recording (PublicProfile.withEntries s l) timestamp steps := by
   obtain ⟨eff, timed, cfg, acquiring, first, input, routes, receive, egress, advance, owed, entry, before, a, b, c, rfl⟩ := made
@@ -286,7 +286,7 @@ theorem PollSteps.recorded {s : p.State} {timestamp : time.Instant} {steps : Lis
   obtain ⟨same, rfl⟩ := listed.one b'
   exact ⟨eff, timed, cfg, _, _, input.recorded after, routes, _, egress, advance, owed, sockets_, again, a, b', c.recorded after, rfl⟩
 
-theorem PollEgressSteps.recorded {s : p.State} {timestamp : time.Instant} {steps : List (IpStepMade p.ip p.TransportTurn)}
+theorem PollEgressSteps.recorded {s : p.State} {timestamp : fictionet_core.Time} {steps : List (IpStepMade p.ip p.TransportTurn)}
     (made : PollEgressSteps p s timestamp steps) (l : Entries) :
     PollEgressSteps p.recording (PublicProfile.withEntries s l) timestamp steps := by
   obtain ⟨eff, timed, cfg, synced, isIp, entry, mid, changed, swept, answer, out, acquiring, first, routes, pull, egress, run,
@@ -301,14 +301,14 @@ theorem PollEgressSteps.recorded {s : p.State} {timestamp : time.Instant} {steps
         have same := run.final
         cases out; cases mid; cases same; rfl }, entry_sockets_recorded sockets_, a, b, c.recorded l, rfl⟩
 
-theorem SingleFrameSteps.recorded {acquiring active : Bool} {eff : time.Instant} {ready : p.State}
+theorem SingleFrameSteps.recorded {acquiring active : Bool} {eff : fictionet_core.Time} {ready : p.State}
     {steps : List (IpStepMade p.ip p.TransportTurn)} (made : SingleFrameSteps p acquiring active eff ready steps) (l : Entries) :
     SingleFrameSteps p.recording acquiring active eff (PublicProfile.withEntries ready l) steps := by
   cases made with
   | empty none_ => exact .empty (receive_run none_ l)
   | frame taken enter made deliver leave pulled => exact .frame (receive_run taken l) enter made deliver leave pulled
 
-theorem PollIngressSingleSteps.recorded {s : p.State} {timestamp : time.Instant} {steps : List (IpStepMade p.ip p.TransportTurn)}
+theorem PollIngressSingleSteps.recorded {s : p.State} {timestamp : fictionet_core.Time} {steps : List (IpStepMade p.ip p.TransportTurn)}
     (made : PollIngressSingleSteps p s timestamp steps) (l : Entries) :
     PollIngressSingleSteps p.recording (PublicProfile.withEntries s l) timestamp steps := by
   obtain ⟨eff, timed, cfg, acquiring, active, ready, frame, answer, out, first, routes, pull, single, run, sockets_, a, b, c,

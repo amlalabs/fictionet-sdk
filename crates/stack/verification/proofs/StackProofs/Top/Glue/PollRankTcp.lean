@@ -37,7 +37,7 @@ private theorem usize_add_le_and_sub {a b c : Usize} (h : a + b = ok c) :
   exact ⟨by scalar_tac, by omega⟩
 
 private theorem lent_some_le {D : Type} {driver : device.Device D} {dev : D}
-    {ts : time.Instant} {len : Usize} {buf : Slice U8} {back : Option (Slice U8) → D}
+    {ts : fictionet_core.Time} {len : Usize} {buf : Slice U8} {back : Option (Slice U8) → D}
     (h : iface.egress.lent driver dev ts len = ok (some buf, back)) :
     len ≤ buf.len := by
   unfold iface.egress.lent at h
@@ -178,7 +178,7 @@ theorem tcp_step_egressWork
     {laws : TcpStorageLaws tcpMem.fictionet_layer_tcpmemoryMemoryInst}
     {config : TcpProtoSpec.HostCalls.TcpHostConfig} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
-    {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     {went : iface.Went}
     (live : TcpLive tcpMem.fictionet_layer_tcpmemoryMemoryInst laws config key cookieKey deviceMtu
@@ -312,7 +312,7 @@ theorem tcp_step_egressWork
 /-- A step of TCP that has nothing to send leaves the stack as it was. -/
 theorem tcp_step_nothing_keeps_stack
     {IS_IP : Bool} {driver : device.Device D} {tcpMem : sockets.TcpMemory TM TE B G C O}
-    {udpMem : sockets.UdpMemory UM UE U P Rows Addr} {s s' : ifaceOn! lm im} {ts : time.Instant} {dev dev' : D}
+    {udpMem : sockets.UdpMemory UM UE U P Rows Addr} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
     {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
     (step : iface.egress.InterfaceOf.tcp_step IS_IP lm.mem im.mem driver tcpMem udpMem s ts dev set = ok (.Nothing, s', dev', set')) :
     s'.stack = s.stack := by

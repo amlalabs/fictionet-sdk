@@ -89,7 +89,7 @@ theorem PublicTrace.Walked.writes (walked : trace.Walked steps entries device) :
     exact both
 
 /-- The frames of one list of device calls: time, length and octets. -/
-def writtenFrames {D : Type} (device : List (PublicDeviceCall D)) : List (time.Instant × Nat × List U8) :=
+def writtenFrames {D : Type} (device : List (PublicDeviceCall D)) : List (fictionet_core.Time × Nat × List U8) :=
   (deviceWrites device).map fun frame => (frame.1, frame.2.operation.len.val, frame.2.operation.emitted.val)
 
 /-- The model's replay with the recorded entries has the raw entries of the walk, call by call, and the

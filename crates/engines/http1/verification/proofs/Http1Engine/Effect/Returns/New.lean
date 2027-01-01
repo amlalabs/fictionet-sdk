@@ -1,3 +1,4 @@
+import Millis
 import Http1Engine.PublicReturns
 import Http1Engine.Effect.Returns.RoomAbove
 import Http1Engine.Effect.Http1.RetryOfferInit
@@ -53,7 +54,7 @@ theorem new_returns (HEAD LINES PENDING USER WIRE : Usize)
   obtain ⟨_, table, _⟩ := TableProofs.new_spec U64 (Exchange H) PENDING
   obtain ⟨_, wire, _⟩ := QueueProofs.new_spec (Wire B) WIRE
   obtain ⟨_, user, _⟩ := QueueProofs.new_spec (Event B) USER
-  simp only [Http1.new, fits, decode, encode, table, wire, user, connection.Rules.new, bind_ok]
+  simp only [Http1.new, fits, Machines.as_micros_eq, decode, encode, table, wire, user, connection.Rules.new, bind_ok]
   repeat' first | exact ⟨_, rfl⟩ | split
 
 end Http1EngineReturns

@@ -18,14 +18,14 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 /-- The interface beside its stack. -/
-def apart {im : IpMemory} (s : ifaceOn! lm im) : iface.context.Context × Bool × time.Instant :=
+def apart {im : IpMemory} (s : ifaceOn! lm im) : iface.context.Context × Bool × fictionet_core.Time :=
   (s.cx, s.changed, s.now)
 
 /-- A pull changes only the stack. -/
@@ -139,7 +139,7 @@ theorem udp_step_keeps_apart {before after : ifaceOn! lm im}
   rfl
 
 /-- Each step of egress keeps it. -/
-theorem egress_steps_keep_apart (kept : iface.context.Context × Bool × time.Instant) (isIp : Bool) :
+theorem egress_steps_keep_apart (kept : iface.context.Context × Bool × fictionet_core.Time) (isIp : Bool) :
     EgressLoopKeep (fun (s : ifaceOn! lm im) (_ : D) => apart s = kept) isIp driver now tcp udp :=
   ⟨⟨⟨fun ran => (tcp_step_keeps_apart ran).trans, fun ran => (udp_step_keeps_apart ran).trans⟩, fun _ => id⟩, fun _ => id,
     fun ⟨_, _, same, _⟩ kept => same ▸ kept⟩

@@ -21,7 +21,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-variable {im : IpMemory} {D : Type} {driver : device.Device D} {now : time.Instant}
+variable {im : IpMemory} {D : Type} {driver : device.Device D} {now : fictionet_core.Time}
 
 private theorem ColdWildcardLowerPrepared.no_device_frames
     {s out : stackOn! lm im} {plan : Option tx.LowerStep}

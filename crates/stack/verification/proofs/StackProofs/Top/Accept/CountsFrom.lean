@@ -15,47 +15,37 @@ namespace StackAcceptJoin
 
 open StackGlue.Poll StackAccept
 
-theorem countsFrom_eq_readMicros {now : I64} {last : U64} (asked : time.Instant)
-    (most : last ≤ facade.MAX_INSTANT_MS)
-    (timeRead : fictionet_core.clock.micros_to_ms now = ok last) :
-    countsFrom now.val asked.micros.val = readMicros last asked := by
-  obtain ⟨ms, run, value, -⟩ := micros_to_ms_spec now
+theorem countsFrom_eq_readMicros {now : fictionet_core.Time} {last : U64} (asked : fictionet_core.Time)
+    (timeRead : fictionet_core.Time.as_millis now = ok last) :
+    countsFrom now.micros.val asked.micros.val = readMicros last asked := by
+  obtain ⟨ms, run, value⟩ := Machines.as_millis_spec now
   obtain rfl := Library.ok_inj (run.symm.trans timeRead)
-  have mostVal : ms.val ≤ 9223372036854775 := by
-    have : ms.val ≤ facade.MAX_INSTANT_MS.val := most
-    rwa [max_instant_ms_val] at this
-  unfold microsToMsVal at value
+  have most := now.micros.hmax
   unfold countsFrom readMicros instantMicros
-  rw [max_instant_micros_val]
-  split at value <;> (repeat' split) <;> omega
+  rw [U64.max_eq]
+  split <;> split <;> scalar_tac
 
 /-- The stack's clock in milliseconds is the text's `msOf` of the interface's clock. -/
-theorem last_now_eq_msOf {now : I64} {last : U64} (most : last ≤ facade.MAX_INSTANT_MS)
-    (timeRead : fictionet_core.clock.micros_to_ms now = ok last) : last.val = msOf now.val := by
-  obtain ⟨ms, run, value, -⟩ := micros_to_ms_spec now
+theorem last_now_eq_msOf {now : fictionet_core.Time} {last : U64}
+    (timeRead : fictionet_core.Time.as_millis now = ok last) : last.val = msOf now.micros.val := by
+  obtain ⟨ms, run, value⟩ := Machines.as_millis_spec now
   obtain rfl := Library.ok_inj (run.symm.trans timeRead)
-  have mostVal : ms.val ≤ 9223372036854775 := by
-    have : ms.val ≤ facade.MAX_INSTANT_MS.val := most
-    rwa [max_instant_ms_val] at this
-  have big : (9223372036854775 : Nat) ≤ U64.max - 1 := by scalar_tac
-  unfold microsToMsVal at value
   unfold msOf
-  split at value <;> omega
+  scalar_tac
 
 /-- Convert the SYN timer's elapsed bound to the microsecond clock used by the ledger. -/
-theorem syn_elapsed_micros {clock last dial : Int} (lastFits : last ≤ 9223372036854775807)
+theorem syn_elapsed_micros {clock last dial : Int} (lastFits : last ≤ 18446744073709551615)
     (early : msOf clock + msOf dial < 2 * msOf last + 1000) :
     clock < max last 0 + (max last 0 - max dial 0) + 1000 * (1000 + 1) := by
   have clamp : U64.max - 1 = 18446744073709551614 := by scalar_tac
   unfold msOf at early
   rw [clamp] at early
-  have lastSmall : last.toNat / 1000 ≤ 9223372036854775 := by omega
+  have lastSmall : last.toNat / 1000 ≤ 18446744073709551 := by omega
   rw [Nat.min_eq_left (show last.toNat / 1000 ≤ 18446744073709551614 by omega)] at early
   have clockSmall : clock.toNat / 1000 ≤ 18446744073709551614 := by omega
   have dialSmall : dial.toNat / 1000 ≤ 18446744073709551614 := by omega
   rw [Nat.min_eq_left clockSmall, Nat.min_eq_left dialSmall] at early
   rw [Int.max_def, Int.max_def]
   split <;> split <;> omega
-
 
 end StackAcceptJoin

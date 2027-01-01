@@ -29,7 +29,8 @@ variable {s next : Http1 B H K C HEAD LINES PENDING USER WIRE}
 
 private theorem date_valid {date} (run : rules.Http1.date aR aM cB hH kK cC s = ok date) :
     ∀ now ∈ date, (parseImfFixdate (Http1Bridge.sb now.to_slice)).isSome = true := by
-  obtain ⟨clock, _, rest⟩ := bind_eq_ok.mp run
+  obtain ⟨_, _, rest⟩ := bind_eq_ok.mp run
+  obtain ⟨clock, _, rest⟩ := bind_eq_ok.mp rest
   cases clock with
   | none => cases Result.ok_injective rest; simp
   | some now =>

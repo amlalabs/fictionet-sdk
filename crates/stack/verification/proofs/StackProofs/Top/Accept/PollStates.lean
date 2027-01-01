@@ -87,7 +87,7 @@ private theorem PollThrough.quiet {made} {extra : PublicModel p → Prop} (here 
   exact ⟨next, here.step ran rows context (changed.trans here.keeps.applied), done⟩
 
 /-- The clock and the settings, with which every poll begins. -/
-theorem PollThrough.begun (reached : PublicReached p start m) {timestamp eff : time.Instant} {timed cfg : p.Iface}
+theorem PollThrough.begun (reached : PublicReached p start m) {timestamp eff : fictionet_core.Time} {timed cfg : p.Iface}
     (advance : iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok cfg) :
     ∃ next, PollThrough start m ((start.withIface cfg).withSockets
@@ -135,7 +135,7 @@ theorem PollThrough.sync {cfg : p.Iface} {set synced : p.Sockets} {dev : p.D} {a
   | acquiring _ _ ran => exact here.prepare ran
 
 /-- A frame that the poll delivers. -/
-theorem PollThrough.frame {now : time.Instant} {frame : Slice U8} {lent released : p.D} {stack : stackOn! p.link p.ip}
+theorem PollThrough.frame {now : fictionet_core.Time} {frame : Slice U8} {lent released : p.D} {stack : stackOn! p.link p.ip}
     {set : p.Sockets} (here : PollThrough start m s m₁) (synced : PublicSynced p s m₁)
     (taken : p.driver.receive s.dev now = ok (some frame, lent))
     (delivered : Stack.deliver_frame p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s.ifaceState.stack s.sockets frame
@@ -155,10 +155,10 @@ def EndsAt (s after : p.State) : Prop :=
   ∀ next, PublicReached p s next → PublicSynced p s next → after.ifaceState.stack.last_now = s.ifaceState.stack.last_now ∧
     TcpTablePolled p.tcp p.udp s.ifaceState.stack.last_now s.sockets.tcp after.sockets
 
-theorem EndsAt.last {now : time.Instant} {made} {extra : PublicModel p → Prop} {told : Prop}
+theorem EndsAt.last {now : fictionet_core.Time} {made} {extra : PublicModel p → Prop} {told : Prop}
     (ran : ∀ next, PublicReached p s next → PublicSynced p s next →
       PublicSent (told := told) p now s after next made extra)
-    (moved : s.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS →
+    (moved : s.ifaceState.stack.last_now.val ≤ U64.max / 1000 →
       TcpTablePolled p.tcp p.udp s.ifaceState.stack.last_now s.sockets.tcp after.sockets) : EndsAt s after :=
   fun next reached synced =>
   have ⟨_, _, _, _, ran, _⟩ := ran next reached synced
@@ -167,7 +167,7 @@ theorem EndsAt.last {now : time.Instant} {made} {extra : PublicModel p → Prop}
 /-- A step, and then the end of the poll. -/
 private theorem EndsAt.after_step {mid : p.State} {made}
     (ran : ∀ next, PublicReached p s next → PublicSynced p s next → PublicQuiet p s mid next made (PublicSynced p mid))
-    (moved : s.ifaceState.stack.last_now ≤ facade.MAX_INSTANT_MS →
+    (moved : s.ifaceState.stack.last_now.val ≤ U64.max / 1000 →
       TcpSocketsPolled p.tcp s.ifaceState.stack.last_now s.sockets.tcp mid.sockets.tcp) (ends : EndsAt mid after) :
         EndsAt s after :=
   fun next reached synced => by

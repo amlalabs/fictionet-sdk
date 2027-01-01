@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {p : PublicProfile} {g : Program} {most : Nat} {start : p.State} {m : PublicModel p} {timestamp : time.Instant}
+variable {p : PublicProfile} {g : Program} {most : Nat} {start : p.State} {m : PublicModel p} {timestamp : fictionet_core.Time}
 
 local notation "held" => heldBy start.ifaceState.cx.asked false
 local notation "past" => g.got.map (·.2)
@@ -54,7 +54,7 @@ theorem poll_answers {input : PollEgressInput p.link p.ip p.D p.TM p.UM p.TE p.U
     obtain ⟨next, at5⟩ := at4.pull last
     exact ⟨asked, owed, next, answers, at5⟩
 
-theorem egress_answers {eff : time.Instant} {timed cfg : p.Iface} {synced : p.Sockets} {isIp changed swept : Bool}
+theorem egress_answers {eff : fictionet_core.Time} {timed cfg : p.Iface} {synced : p.Sockets} {isIp changed swept : Bool}
     {entry mid out : p.State} {answer : iface.PollResult} (rest : Rested g most start m)
     (run : StandaloneEgressRun p.driver p.tcp p.udp timestamp start eff timed cfg synced isIp entry mid changed swept answer out) :
     ∃ next, AnsweringAt g eff.micros.val held most past [] entry next := by

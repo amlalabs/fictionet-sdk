@@ -15,30 +15,25 @@ variable {B M O Q V W S E : Type} {OUT : Nat}
   (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
   (inst : Memory M B O Q V W S) (EInst : Entropy E)
 
-/-- The absolute wake bounds the local move even when the addition
-would overflow. In that case every representable instant is early. -/
-theorem timely_of_wake (c : Client B M O Q V W S) (t d : U64)
-    (time : t.val = c.config.opened.val + c.now.val + d.val)
-    (early : ∀ w, Client.wake asRef cl inst c = ok (some w) → t.val ≤ w.val) :
+/-- The absolute wake bounds the local move, also where it is the last moment because the sum is
+past the caller's clock. -/
+theorem timely_of_wake (c : Client B M O Q V W S) (t : fictionet_core.Time) (d : U64)
+    (time : t.micros.val / 1000 = c.config.opened_ms.val + c.now.val + d.val)
+    (early : ∀ w, Client.wake asRef cl inst c = ok (some w) → t.micros.val ≤ w.micros.val) :
     Timely c (.Tick d) := by
   intro w hw
-  have sum := U64.checked_add_bv_spec c.config.opened w
-  rw [DhcpClientTimers.wake_eq, hw, Option.bind_some] at early
-  cases h : U64.checked_add c.config.opened w with
-  | none =>
-    rw [h] at sum
-    have : t.val ≤ U64.max := by scalar_tac
-    omega
-  | some z =>
-    rw [h] at sum
-    have hz := early z (by rw [h])
-    omega
+  obtain ⟨wake, run, value⟩ := DhcpClientTimers.wake_spec asRef cl inst c
+  rw [hw] at value
+  obtain ⟨at_, rfl, moment⟩ := Option.map_eq_some_iff.1 value
+  have := early at_ run
+  have := t.micros.hBounds
+  scalar_tac
 
 abbrev PortSpec (entropy : E) :=
-  Dhcp.ClientCut (fun t : U64 => t.val)
-    (fun c : Client B M O Q V W S => c.config.opened.val + c.now.val)
-    (fun c t => clBadTime c.config.opened c t)
-    (fun c t => clReturn asRef cl inst c.config.opened c t)
+  Dhcp.ClientCut (fun t : fictionet_core.Time => t.micros.val / 1000) (fun d : U64 => d.val)
+    (fun c : Client B M O Q V W S => c.config.opened_ms.val + c.now.val)
+    (fun c t => clBadTime c.config.opened_ms.val c t)
+    (fun c t => clReturn asRef cl inst c.config.opened_ms.val c t)
     (CallSpec asRef cl inst EInst entropy)
 
 theorem receipt_spec (entropy : E) (c c' : Client B M O Q V W S) (m : Received B)

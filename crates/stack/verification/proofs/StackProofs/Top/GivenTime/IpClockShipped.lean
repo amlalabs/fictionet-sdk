@@ -26,15 +26,14 @@ private theorem start_clock {fresh : p.State} (start : PublicNetStart p fresh) {
   have facts := iface_new_initial_facts p.driver start.address start.linkSources start.ports start.ipv4Ids
     start.device fresh.dev start.now start.fresh start.ifaceNew
   have now : fresh.ifaceState.now = start.now := (congrArg (·.now) start.iface).trans facts.nowEq
-  obtain ⟨ms, read, value, _⟩ := micros_to_ms_spec start.now.micros
+  obtain ⟨ms, read, value⟩ := Machines.as_millis_spec start.now
   have time := reached.lower.timeRead
   rw [now] at time
   obtain rfl := Library.ok_inj (read.symm.trans time)
-  rw [value]
-  exact microsToMsVal_whole _
+  exact value
 
 /-- One public call at a reached state whose clock is that of the calls so far. -/
-theorem IpClockAt.shipped {begun : time.Instant} {past : Past p} {before after : p.State} (call : PublicCall p before after)
+theorem IpClockAt.shipped {begun : fictionet_core.Time} {past : Past p} {before after : p.State} (call : PublicCall p before after)
     {m : PublicModel p} (reached : PublicReached p before m)
     (clock : before.ifaceState.stack.last_now.val = clockAfter begun past) :
     IpClockAt shippedCaller begun past call ∧ ∃ next, PublicReached p after next := by
@@ -57,7 +56,7 @@ theorem IpClockAt.shipped {begun : time.Instant} {past : Past p} {before after :
     exact (timed steps listed one here).trans later.symm
 
 /-- Every call of a run from a reached state whose clock is that of the calls so far. -/
-theorem IpClockThrough.shipped {begun : time.Instant} {before after : p.State} (run : PublicTrace p before after) :
+theorem IpClockThrough.shipped {begun : fictionet_core.Time} {before after : p.State} (run : PublicTrace p before after) :
     ∀ {past : Past p} {m : PublicModel p}, PublicReached p before m →
       before.ifaceState.stack.last_now.val = clockAfter begun past → IpClockThrough shippedCaller begun past run := by
   induction run with
@@ -76,7 +75,7 @@ theorem shipped_meets : MeetsIpClock shippedCaller := by
 
 /-- Under the statement, at a call whose stack has the clock of the calls so far: no call of IP it
 makes is given a time before the stack's clock, and each is given the clock the call leaves. -/
-theorem IpClockAt.between {stack : IpCaller} {begun : time.Instant} {past : Past p} {before after : p.State}
+theorem IpClockAt.between {stack : IpCaller} {begun : fictionet_core.Time} {past : Past p} {before after : p.State}
     {call : PublicCall p before after} (held : IpClockAt stack begun past call)
     (clock : before.ifaceState.stack.last_now.val = clockAfter begun past) {made : List (IpCallAt p.ip)}
     (listed : stack.calls begun past call made) :

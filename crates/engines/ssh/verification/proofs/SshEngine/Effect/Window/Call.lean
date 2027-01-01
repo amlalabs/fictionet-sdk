@@ -14,7 +14,7 @@ namespace SshEngine.Window
 
 variable {B W A N M : Type} {s next : engine.Server B W A N M} {buf : world.Bytes B}
   {w : world.World W B N M} {a : world.Accounts A B} {read : B → Slice U8}
-  {ins outs : List (types.Msg B N)} {now : U64}
+  {ins outs : List (types.Msg B N)} {now : fictionet_core.Time}
 
 theorem moves_take_below {T : Type} {convert : core.convert.Into T (step.Below B N)} {arg item answer}
     (input : convert.into arg = ok item)

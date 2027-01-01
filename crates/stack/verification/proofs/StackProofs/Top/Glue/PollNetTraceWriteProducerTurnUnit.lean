@@ -55,7 +55,7 @@ private theorem stretch {front front' body packet : List U8} {zeros zeros' heade
   · rfl
 
 /-- One turn that wrote: the listed unit is the one cut from its frame. -/
-private theorem produced_unit {isIp : Bool} {s s' : stackOn! p.link p.ip} {now : time.Instant}
+private theorem produced_unit {isIp : Bool} {s s' : stackOn! p.link p.ip} {now : fictionet_core.Time}
     {calls : List (IpCallAt p.ip)} {prepared : _ → Prop} {Host : Type} {writer : Slice U8 → Result (Host × Slice U8)}
     {left : Host} {device : List (PublicDeviceCall p.D)}
     (made : TurnProduced isIp s s' now calls prepared writer left .Sent device)
@@ -65,7 +65,7 @@ private theorem produced_unit {isIp : Bool} {s s' : stackOn! p.link p.ip} {now :
     (behind : ∀ {room written : Slice U8} {ip : _}, room.length = head.len.val + unit.len.val →
       (ipTakes p.ip).LayerInst.wrap s.ip s.last_now unit.requested room = ok (ip, written) →
         written.val.drop head.len.val = room.val.drop head.len.val)
-    {now' : time.Instant} {len : Nat} {front octets : List U8} {padding : Nat}
+    {now' : fictionet_core.Time} {len : Nat} {front octets : List U8} {padding : Nat}
     (extent : front.length = linkRoom isIp + head.len.val) (size : octets.length = unit.len.val)
     (frame : (deviceWrites device).map (fun frame =>
       (frame.1, frame.2.operation.len.val, frame.2.operation.emitted.val)) =
@@ -90,12 +90,12 @@ private theorem produced_unit {isIp : Bool} {s s' : stackOn! p.link p.ip} {now :
     rw [bodyIs, ← behind sized ran]
     exact (stretch emitted.symm (by rw [extent, linkLen]) writtenLen).symm
 
-theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : time.Instant} {before after : p.State}
+theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : fictionet_core.Time} {before after : p.State}
     {went : iface.Went} (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
     (step : PublicTurnStep turn isIp p.driver now before after went) {entries : List (PublicDeviceEntry p.D)}
     (recorded : PublicTurnStep (p := p.recording) turn isIp (recordingDevice p.driver) now
       (PublicProfile.withEntries before []) (PublicProfile.withEntries after entries) went)
-    {write : DeviceTransmitFrame p.D} {now' : time.Instant}
+    {write : DeviceTransmitFrame p.D} {now' : fictionet_core.Time}
     (order : PublicStepOrder p.driver now isIp before.dev went entries [.wrote now' write] after.dev)
     {made : List (IpCallAt p.ip)} (listed : turnStepCalls p turn isIp now before = ok made)
     {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
@@ -139,7 +139,7 @@ theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : time.Instant} 
         cases (Library.ok_pair_inj (prepared.symm.trans asked)).1; rfl) header behind extent size (order'.order.1.writes.trans written)
 
 /-- A step that sent nothing gave IP no unit. -/
-theorem turn_unsent_writes {turn : layer.Turn} {isIp : Bool} {now : time.Instant} {before after : p.State}
+theorem turn_unsent_writes {turn : layer.Turn} {isIp : Bool} {now : fictionet_core.Time} {before after : p.State}
     {went : iface.Went} (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
     (step : PublicTurnStep turn isIp p.driver now before after went) {made : List (IpCallAt p.ip)}
     (listed : turnStepCalls p turn isIp now before = ok made) (unsent : went ≠ .Sent) : ipCallsWriting made = [] := by

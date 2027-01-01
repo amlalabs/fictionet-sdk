@@ -475,11 +475,7 @@ theorem settleContract_of_places
   now_ms_lt_max t ms h1 := by
     obtain ⟨m, hm, hmv⟩ := Table.now_ms_spec portRoom routeRoom t
     obtain rfl := Library.ok_inj (h1.symm.trans hm)
-    have hmax := t.now.micros.hBounds.2
-    have hbits : (IScalarTy.I64.numBits : Nat) = 64 := by decide
-    rw [hbits] at hmax
-    have hU64 : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits, UScalarTy.numBits]
-    omega
+    scalar_tac
   unanswered_none u u' ms hpre hlt hu := hSettle.unanswered_none u u' ms hpre.1 hpre.2.1 hpre.2.2 hlt hu
   unanswered_some u u' ms hop hpre hlt hu := hSettle.unanswered_some u u' ms hop hpre.1 hpre.2.1 hpre.2.2 hlt hu
   free_read_preserves_links s s' h := by
@@ -590,7 +586,7 @@ theorem quietPollSettled_pollReachInv
       obtain ⟨m, hm, hmv⟩ := Queue.len_spec hSlots prev.queue
       obtain rfl := Library.ok_inj (hn.symm.trans hm)
       have := hv.len_ge_two; omega
-    have hpre : ∀ ms' : Nat, prev.table.now.micros.val.toNat / 1000 ≤ ms' →
+    have hpre : ∀ ms' : Nat, prev.table.now.micros.val / 1000 ≤ ms' →
         ∀ j, j < (portsIn prev.table.ports).length →
           Effect.Router.ActiveAt (portsIn prev.table.ports) j
             (fun u => PlacesLinkInv u.link ∧ ExtraSettleInv u.link ∧ u.link.now.val ≤ ms') := by

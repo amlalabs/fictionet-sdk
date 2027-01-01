@@ -40,7 +40,6 @@ structure PassStateRel (portsIn : Ports → List (interface.Port (Recorded D)))
   written_rel : WrittenRel (slotsIn s.queue.slots) s.queue.at_hand at_hand_lt s.is_lent v.written
   links : Link.PortsLinkRel LinkInv (fun u => u.link) (portsIn s.table.ports) v
   lookups_nodup : (v.lookups.map Lookup.hop).Nodup
-  now_nonneg : 0 ≤ v.now.micros.val
   ports_v4_unicast : PollPortsV4Unicast v
   port_limits : PollPortLimits (portsIn s.table.ports) s.table.limit v.now v.told
   goes_waits : GoesAndWaitsReady v
@@ -74,7 +73,7 @@ theorem pollStateRel_to_pass_nil {s : router.Router Ports Routes Slots R} {v : V
   obtain ⟨w, f, sil, hq⟩ := h.core.queue_rel
   refine ⟨h.core.ports_rel, h.core.routes_eq, h.core.now_eq, h.core.expiry_le, h.core.rule_eq, h.core.id_eq,
     h.core.host_limit, h.core.at_hand_lt, ⟨w, f, sil, v.held, hq, (List.append_nil _).symm⟩, h.core.written_rel,
-    h.links, h.lookups_nodup, h.now_nonneg, h.ports_v4_unicast, h.port_limits, fun k hk => ⟨?_, h.waiting_ready k hk⟩, h.slots_base_ready⟩
+    h.links, h.lookups_nodup, h.ports_v4_unicast, h.port_limits, fun k hk => ⟨?_, h.waiting_ready k hk⟩, h.slots_base_ready⟩
   intro _ _ _ hst; rw [hq.held_eq] at hk; obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hk
   rw [slotAtKept_of_lt (Queue.chain_lt hq.valid.wait_chain i hi)] at hst; cases hst
 theorem passStateRel_nil_to_poll {s : router.Router Ports Routes Slots R} {v : View R}
@@ -82,7 +81,7 @@ theorem passStateRel_nil_to_poll {s : router.Router Ports Routes Slots R} {v : V
   let ⟨w, f, sil, _, hq, heq⟩ := h.queue_rel
   ⟨⟨h.ports_rel, h.routes_eq, h.now_eq, h.expiry_le, h.rule_eq, h.id_eq, h.host_limit, h.at_hand_lt,
     ⟨w, f, sil, by rw [heq, List.append_nil]; exact hq⟩, h.written_rel⟩,
-   h.links, h.lookups_nodup, h.now_nonneg, h.ports_v4_unicast, h.port_limits, fun k hk => (h.goes_waits k hk).2, h.slots_base_ready⟩
+   h.links, h.lookups_nodup, h.ports_v4_unicast, h.port_limits, fun k hk => (h.goes_waits k hk).2, h.slots_base_ready⟩
 theorem passQuietStep_to_poll {s s' : router.Router Ports Routes Slots R} {v v' : View R} {sent : List Sent}
     (h : PassQuietStep rule portsIn routesIn slotsIn LinkInv s s' v v' [] sent) : PollQuietStep rule portsIn routesIn slotsIn LinkInv s s' v v' sent :=
   ⟨passStateRel_nil_to_poll h.rel, movesPerm_of_moves h.moves, h.no_hand, h.coming_eq, h.came_eq, h.went_eq⟩
@@ -139,7 +138,7 @@ private theorem passStateRel_repack {opts : RouterLinkOpts}
   ⟨hcore.1 ▸ corePortsRel_of_onlyMeta hrel.ports_rel hmeta, hcore.2.1 ▸ hrt ▸ hidx ▸ hrel.routes_eq, hcore.2.2.1 ▸ hnw ▸ hrel.now_eq,
    hcore.2.1 ▸ hcore.2.2.1 ▸ hex ▸ hrel.expiry_le, hru, hid, hlim, hq'.valid.at_hand_lt, ⟨w, f, sil, hq_held, hq', hheld⟩,
    (by rw [hwr]; exact hlent), Link.portsLinkRel_of_frame hc (Link.portsLinkRel_of_onlyMeta (fun _ _ h => h) hrel.links hmeta) hpve,
-   hcore.2.2.2 ▸ hrel.lookups_nodup, hcore.2.2.1 ▸ hrel.now_nonneg,
+   hcore.2.2.2 ▸ hrel.lookups_nodup,
    pollPortsV4Unicast_of_ports_eq hcore.1.symm hrel.ports_v4_unicast, hpl, hgw, hsbr⟩
 private theorem quiet_of_meta {s s' : router.Router Ports Routes Slots R} {v v' : View R} {extra' : List Kept}
     (hrel' : PassStateRel portsIn routesIn slotsIn LinkInv s' v' extra') (hm : Table.PortsOnlyMeta (portsIn s.table.ports) (portsIn s'.table.ports))
@@ -152,13 +151,13 @@ private theorem passStateRel_of_onlyMeta {s : router.Router Ports Routes Slots R
     PassStateRel portsIn routesIn slotsIn LinkInv { s with table := t' } v extra :=
   ⟨corePortsRel_of_onlyMeta hrel.ports_rel hm, hrt ▸ hidx ▸ hrel.routes_eq, hnw ▸ hrel.now_eq, hex ▸ hrel.expiry_le, hrel.rule_eq, hid ▸ hrel.id_eq,
    hlim ▸ hrel.host_limit, hrel.at_hand_lt, hrel.queue_rel, hrel.written_rel, Link.portsLinkRel_of_onlyMeta (fun _ _ h => h) hrel.links hm,
-   hrel.lookups_nodup, hrel.now_nonneg, hrel.ports_v4_unicast, hlim.symm ▸ pollPortLimits_of_limitEq hrel.port_limits hlimEq le_rfl, hrel.goes_waits, hrel.slots_base_ready⟩
+   hrel.lookups_nodup, hrel.ports_v4_unicast, hlim.symm ▸ pollPortLimits_of_limitEq hrel.port_limits hlimEq le_rfl, hrel.goes_waits, hrel.slots_base_ready⟩
 private theorem passStateRel_at_hand_slot {s : router.Router Ports Routes Slots R} {q' : queue.Queue Slots} {v : View R} {extra : List Kept}
     (hrel : PassStateRel portsIn routesIn slotsIn LinkInv s v extra) (hlent : s.is_lent = false) (hwr : v.written = none)
     {w f : List Nat} {sil : Nat → Prop} {held_q : List Kept} (hq' : QueueViewRel slotsIn q' s.read_by_net w f sil held_q) (hheld : v.held = held_q ++ extra) :
     PassStateRel portsIn routesIn slotsIn LinkInv { s with queue := q' } v extra :=
   ⟨hrel.ports_rel, hrel.routes_eq, hrel.now_eq, hrel.expiry_le, hrel.rule_eq, hrel.id_eq, hrel.host_limit, hq'.valid.at_hand_lt,
-   ⟨w, f, sil, held_q, hq', hheld⟩, (by rw [hwr]; exact hlent), hrel.links, hrel.lookups_nodup, hrel.now_nonneg, hrel.ports_v4_unicast, hrel.port_limits, hrel.goes_waits, hrel.slots_base_ready⟩
+   ⟨w, f, sil, held_q, hq', hheld⟩, (by rw [hwr]; exact hlent), hrel.links, hrel.lookups_nodup, hrel.ports_v4_unicast, hrel.port_limits, hrel.goes_waits, hrel.slots_base_ready⟩
 private theorem passQuietStep_drop_head {opts : RouterLinkOpts}
     (hc : Link.LinkContainedContract Effect.Places.placesMem LinkInv opts)
     {s : router.Router Ports Routes Slots R} {v : View R} {k : Kept} {extra : List Kept} (hrel : PassStateRel portsIn routesIn slotsIn LinkInv s v (k :: extra)) :
@@ -166,7 +165,7 @@ private theorem passQuietStep_drop_head {opts : RouterLinkOpts}
   obtain ⟨w, f, sil, held_q, hq, hheld⟩ := hrel.queue_rel; have hmv := moves_drop_packet rule hheld
   exact ⟨{ v with held := held_q ++ extra }, quiet_of_meta ⟨hrel.ports_rel, hrel.routes_eq, hrel.now_eq, hrel.expiry_le, hrel.rule_eq, hrel.id_eq,
     hrel.host_limit, hrel.at_hand_lt, ⟨w, f, sil, held_q, hq, rfl⟩, hrel.written_rel, Link.portsLinkRel_of_frame hc hrel.links (fun p => Link.portViewEq_with_held_sublist p v (by rw [hheld]; exact List.Sublist.append_left (List.sublist_cons_self _ _) _)),
-    hrel.lookups_nodup, hrel.now_nonneg, hrel.ports_v4_unicast, hrel.port_limits, moves_preserves_goesAndWaitsReady hmv hrel.goes_waits,
+    hrel.lookups_nodup, hrel.ports_v4_unicast, hrel.port_limits, moves_preserves_goesAndWaitsReady hmv hrel.goes_waits,
     pollSlotsBaseReady_drop_head hrel.slots_base_ready rfl rfl rfl hheld rfl⟩ (Table.portsOnlyMeta_refl _) hmv rfl, rfl⟩
 
 end PassRelations
@@ -242,7 +241,7 @@ theorem may_go_preserves (hPorts : Keeps portRoom portsIn) {s after : router.Rou
       · rw [hne j hj] at hu'; exact hrel.links j u' s' hu' hat'
     have hrec := recordAt_port_mut_update ho hne heq'
     refine ⟨⟨corePortsRel_port_mut_update hrel.ports_rel ho hlen hne heq' rfl, hrel.routes_eq, hrel.now_eq, hrel.expiry_le, hrel.rule_eq, hrel.id_eq,
-      hrel.host_limit, hrel.at_hand_lt, hrel.queue_rel, hrel.written_rel, hlinks, hrel.lookups_nodup, hrel.now_nonneg, hrel.ports_v4_unicast,
+      hrel.host_limit, hrel.at_hand_lt, hrel.queue_rel, hrel.written_rel, hlinks, hrel.lookups_nodup, hrel.ports_v4_unicast,
       pollPortLimits_of_limitEq hrel.port_limits hlimEq le_rfl, hrel.goes_waits, hrel.slots_base_ready⟩, Moves.none v, rfl, rfl,
       (fun p => if hp : p = port.val then (by subst hp; rw [hrec.2.2, hrec.2.1]) else congrArg Prod.fst (hrec.1 p hp)),
       (fun p => by rw [framesBy_nil, List.append_nil]; exact if hp : p = port.val then (by subst hp; rw [hrec.2.2, hrec.2.1]) else congrArg Prod.snd (hrec.1 p hp))⟩
@@ -315,7 +314,7 @@ private theorem passQuietStep_of_sendWaiting {s after : router.Router Ports Rout
     hvf.routes ▸ hvf.now ▸ hrf.table.expiry ▸ hrel.expiry_le, hvf.rule ▸ hrf.rule ▸ hrel.rule_eq,
     hvf.numbered ▸ hrf.table.identification ▸ hrel.id_eq, hvf.told ▸ hrf.table.limit ▸ hrel.host_limit,
     hq'.valid.at_hand_lt, ⟨waiting', free', silents, held_q', hq', hv'_held⟩, (by rw [hvf.written.trans hwr]; exact hrf.is_lent.trans hlent),
-    hinv'.1, hinv'.2.1, hvf.now ▸ hrel.now_nonneg, pollPortsV4Unicast_of_ports_eq hvf.ports.symm hrel.ports_v4_unicast,
+    hinv'.1, hinv'.2.1, pollPortsV4Unicast_of_ports_eq hvf.ports.symm hrel.ports_v4_unicast,
     (by rw [hvf.told, hrf.table.limit]; exact pollPortLimits_of_limitEq hrel.port_limits hlimEq (by rw [hvf.now])),
     moves_preserves_goesAndWaitsReady hmv hrel.goes_waits, fun x hx stop found hop gone asked hst => by
       rw [hv'_held, List.mem_append] at hx
@@ -414,7 +413,7 @@ theorem send_at_hand_rel (hPorts : Keeps portRoom portsIn) (hSlots : Keeps slotR
     have mk_rel : ∀ (ex : List Kept), v'.held = held_q ++ ex → PollSlotsBaseReady v' → PassStateRel portsIn routesIn slotsIn LinkInv { s with table := t', queue := q' } v' ex := fun ex hex hsbr' =>
       ⟨hcore', hvf.routes ▸ htf.routes ▸ htf.index ▸ hrel.routes_eq, hvf.now ▸ htf.now ▸ hrel.now_eq, hvf.routes ▸ hvf.now ▸ htf.expiry ▸ hrel.expiry_le,
        hvf.rule ▸ hrel.rule_eq, hvf.numbered ▸ htf.identification ▸ hrel.id_eq, hvf.told ▸ htf.limit ▸ hrel.host_limit, hq'.valid.at_hand_lt,
-       ⟨waiting, free, silents, held_q, hq', hex⟩, (by rw [hvf.written.trans hwr]; exact hlent), hlinks', hnd', hvf.now ▸ hrel.now_nonneg,
+       ⟨waiting, free, silents, held_q, hq', hex⟩, (by rw [hvf.written.trans hwr]; exact hlent), hlinks', hnd',
        pollPortsV4Unicast_of_ports_eq hvf.ports.symm hrel.ports_v4_unicast, hlim', moves_preserves_goesAndWaitsReady hmv hrel.goes_waits, hsbr'⟩
     refine ⟨v', sentOut, fun hfwd => ?_, fun hne => ?_⟩
     · rw [ite_eq_left hfwd] at hv_held
@@ -627,7 +626,7 @@ theorem leave_with_redir_rel (hPorts : Keeps portRoom portsIn) (hSlots : Keeps s
       have hpa := corePortsRel_to_portsAddrsRel hrel.ports_rel
       obtain ⟨htab1, hru1, hlent1, _, hq1, hah1, hleaves⟩ :=
         go_a_hop_rel portRoom routeRoom slotRoom rule (recording driver) hPorts hSlots s s1 v_t k held.hop hq (hah hq.valid.at_hand_lt) hwhole hpass
-          (by rw [hhop]; intro h; cases h) hstay hhops hrel.now_eq hrel.now_nonneg
+          (by rw [hhop]; intro h; cases h) hstay hhops hrel.now_eq
           (sourceTowardsV4Spec_of_portsAddrsRel hPorts routeRoom s.table hpa hrel.ports_v4_unicast)
           (fun ps hps => ownsV4Spec_of_portsAddrsRel (hps.symm ▸ hpa) k.source)
           (fun hv4 => let ⟨addr, ha⟩ := hop_v4_of_family hwhole hv4 hfam; ⟨dstP, addr, by rw [hhop, ha]⟩)
@@ -945,7 +944,7 @@ theorem device_send_preserves (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps
       exact ⟨{ v with written := none }, allows_of_moves_no_send rule rfl (fun _ => rfl) rfl hmv_drop trivial,
         ⟨⟨hrel.core.ports_rel, hrel.core.routes_eq, hrel.core.now_eq, hrel.core.expiry_le, hrel.core.rule_eq, hrel.core.id_eq, hrel.core.host_limit, hq1.valid.at_hand_lt, ⟨w, f, sil, hq1⟩, rfl⟩,
          Link.portsLinkRel_of_frame henv.link_contract hrel.links (fun p => Link.portViewEq_with_written p v none),
-         hrel.lookups_nodup, hrel.now_nonneg, hrel.ports_v4_unicast, hrel.port_limits,
+         hrel.lookups_nodup, hrel.ports_v4_unicast, hrel.port_limits,
          pollWaitingReady_congr (v1 := v) rfl rfl (fun _ _ => rfl) rfl hrel.waiting_ready,
          pollSlotsBaseReady_congr (v1 := v) rfl rfl (fun _ _ => rfl) rfl hrel.slots_base_ready⟩⟩
     | some seen =>
@@ -969,7 +968,7 @@ theorem device_send_preserves (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps
       have hrel1 : PassStateRel portsIn routesIn slotsIn LinkInv { s with queue := qback (rback s2), is_lent := false } v1 [k_host] := by
         rw [hv1_eq]; exact ⟨hrel.core.ports_rel, hrel.core.routes_eq, hrel.core.now_eq, hrel.core.expiry_le, hrel.core.rule_eq, hrel.core.id_eq, hrel.core.host_limit,
           hq1.valid.at_hand_lt, ⟨w, f, sil, v.held, hq1, rfl⟩, rfl, Link.portsLinkRel_of_frame henv.link_contract hrel.links (fun p => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun a ⟨x, hx, hxa⟩ => (List.mem_append.mp hx).elim (fun hm => Or.inl ⟨x, hm, hxa⟩) (fun hm => by rw [List.mem_singleton.mp hm] at hxa; rcases hxa with ⟨_, _, _, _, hst, _⟩; cases hst)⟩),
-          hrel.lookups_nodup, hrel.now_nonneg, hrel.ports_v4_unicast, hrel.port_limits, goesAndWaitsReady_append_came (pollStateRel_to_pass_nil hrel).goes_waits (k := k_host) rfl rfl rfl rfl rfl,
+          hrel.lookups_nodup, hrel.ports_v4_unicast, hrel.port_limits, goesAndWaitsReady_append_came (pollStateRel_to_pass_nil hrel).goes_waits (k := k_host) rfl rfl rfl rfl rfl,
           pollSlotsBaseReady_of_extra hrel.slots_base_ready rfl rfl rfl (fun x hx => by
             simp only [List.mem_append, List.mem_singleton] at hx; exact hx.elim Or.inl (fun hm => Or.inr (fun _ _ _ _ _ h => by rw [hm] at h; cases h)))⟩
       have hah1 : ∀ hat, AtHandRel ((slotsIn (qback (rback s2)).slots)[(qback (rback s2)).at_hand.val]'hat) k_host := fun hat => by

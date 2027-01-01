@@ -296,7 +296,7 @@ theorem run_timers_poll_ok {numPorts : Nat} {routes : Routes}
             obtain ⟨hmtu, hlink, hextra, hnowL, hlim, hupd⟩ := hsome used rfl
             obtain ⟨o1, used1, hu1, hu1Eq, hlink1, hextra1, hnow1, hdec⟩ :=
               hPlaces.unanswered_ok used ms hlink hextra
-            have hnowX : used1.link.now.val ≤ x.table.now.micros.val.toNat / 1000 := by
+            have hnowX : used1.link.now.val ≤ x.table.now.micros.val / 1000 := by
               rw [hx.2.2, ← hmsv] at hnowL ⊢; omega
             have hmtu1 : used1.device_mtu.val ≤ MTU.val := by rw [hu1Eq]; exact hmtu
             have hlim1 : used1.limit.tokens.val ≤ 10 := by rw [hu1Eq]; exact hlim

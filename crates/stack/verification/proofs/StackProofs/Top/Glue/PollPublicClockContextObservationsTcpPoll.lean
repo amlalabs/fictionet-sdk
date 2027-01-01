@@ -5,7 +5,6 @@ import StackProofs.Top.Glue.PollPublicMixedLifecycleTableInv
 import StackProofs.Effect.Stack.ConfigGen
 import StackProofs.Top.Glue.PollRankLower
 import StackProofs.Top.Glue.PollReceiveLoopFrame
-import StackProofs.Effect.Time.MaxInstantMs
 import TcpLayer.Top.Calls.NumbersFrom
 import TcpLayer.Top.Calls.OverBack
 import TcpLayer.Top.Join.HoldersSteps
@@ -117,10 +116,10 @@ theorem callTime_mono {early late : U64} (le : early.val ≤ late.val) : callTim
   min_le_min_right _ le
 
 /-- A time the facade can give is in the lower half of the clock's range. -/
-theorem stack_time_low {now : U64} (bound : now ≤ facade.MAX_INSTANT_MS) :
+theorem stack_time_low {now : U64} (bound : now.val ≤ U64.max / 1000) :
     now.val < fictionet_layer_tcp.seq.FAR.val / 2 := by
-  have le : now.val ≤ facade.MAX_INSTANT_MS.val := bound
-  have max : facade.MAX_INSTANT_MS.val = 9223372036854775 := by simp only [StackTime.max_instant_ms_eq]; rfl
+  have le : now.val ≤ U64.max / 1000 := bound
+  have max : U64.max / 1000 = 18446744073709551 := by rw [U64.max_eq]
   rw [fictionet_layer_tcp.seq.FAR_val]
   omega
 

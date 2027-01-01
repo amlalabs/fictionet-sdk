@@ -77,7 +77,7 @@ theorem Settles.phase (medium : fictionet_layer_link.Medium) : PhaseKept p mediu
   pulled held _ := held
 
 /-- The one walk: phases, the turn of the lookups between them, and the pulls. -/
-theorem Settles.carries {medium : fictionet_layer_link.Medium} {isIp : Bool} {now : time.Instant}
+theorem Settles.carries {medium : fictionet_layer_link.Medium} {isIp : Bool} {now : fictionet_core.Time}
     (kind : isIp = isIpMediumBool medium) :
     LoopCarries p isIp now (fun _ s => Settles mid s.ifaceState.stack)
       (fun _ s => Settles mid s.ifaceState.stack ∧ LowerRest s.ifaceState.stack) where

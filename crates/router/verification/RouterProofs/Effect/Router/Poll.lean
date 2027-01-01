@@ -164,7 +164,7 @@ theorem poll_ok {Inv : router.Router Ports Routes Slots R → Prop}
     (htimers : ∀ s port, Inv s → ∃ s1, router.Router.run_timers portRoom routeRoom slotRoom rule dev s port = ok s1 ∧ Inv s1)
     (htakeAll : ∀ s port, Inv s → ∃ s1, router.Router.take_all portRoom routeRoom slotRoom rule dev s port = ok s1 ∧ Inv s1)
     (hserve : ∀ s port, Inv s → ∃ s1, router.Router.serve portRoom routeRoom slotRoom rule dev s port = ok s1 ∧ Inv s1)
-    (self : router.Router Ports Routes Slots R) (now : fictionet_stack.time.Instant) (hinv : Inv self) :
+    (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time) (hinv : Inv self) :
     ∃ after, router.Router.poll portRoom routeRoom slotRoom rule dev self now = ok after ∧ Inv after := by
   unfold router.Router.poll
   obtain ⟨s1, hs1, hinv1⟩ := hfree self hinv

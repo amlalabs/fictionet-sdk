@@ -29,7 +29,7 @@ theorem link_not_late (c : CallRan codeOffsets s n call m next seen entries call
   have none_ := no_anycast_of_reached c.there (c.stood.link.step c.stood.with_.reached c.low c.ordered.valid.follows).noAnycast
   have rests := (c.saw.poll_kept (by cases call <;> first | rfl | cases sending)).2.2
     (by cases call <;> first | rfl | cases sending) none_
-  have time := last_now_eq_msOf c.there.lower.maxTime c.there.lower.timeRead
+  have time := last_now_eq_msOf c.there.lower.timeRead
   rw [← c.ran.shown.clock_after] at time
   rw [time] at rests
   obtain rests | ⟨refused, -, ahead⟩ := rests

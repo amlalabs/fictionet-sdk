@@ -198,7 +198,7 @@ input_file codecAcceptancePins where
 
 @[default_target] lean_lib core where
   srcDir := "crates/base/core/verification/proofs"
-  roots := #[`Table, `AddressOctets, `CidrFacts, `Endpoints, `QueueFacts, `Queue, `Deque, `Machine, `Wakes,
+  roots := #[`Table, `AddressOctets, `CidrFacts, `Endpoints, `QueueFacts, `Queue, `Deque, `Machine, `Wakes, `Millis, `ClockEnd, `ClockEndProofs,
     `Kept, `Liveness, `Entropy, `EntropyFacts, `TimersFacts, `Timers, `Serial, `SerialFacts,
     `RttProofs, `RttFacts, `RttAdapter, `CreditProofs, `ReceiveBufferFacts, `ReceiveBufferProofs,
     `OctetsProofs, `Pool, `StorageLaws, `RfcRefines, `CallTime, `LayerRfc, `LayerDeferred, `LayerJoin,
@@ -208,7 +208,7 @@ input_file codecAcceptancePins where
     .submodules `ReceiveBufferProofs, .submodules `Entropy, .submodules `Timers,
     .submodules `Endpoints] ++ (#[`Table,
     `AddressOctets, `CidrFacts, `Endpoints, `QueueFacts,
-    `Queue, `Deque, `Machine, `Wakes, `Kept, `Liveness, `Entropy, `EntropyFacts, `TimersFacts,
+    `Queue, `Deque, `Machine, `Wakes, `Millis, `ClockEnd, `ClockEndProofs, `Kept, `Liveness, `Entropy, `EntropyFacts, `TimersFacts,
     `Timers, `Serial, `SerialFacts, `RttProofs, `RttFacts, `RttAdapter, `CreditProofs,
     `ReceiveBufferFacts, `ReceiveBufferProofs, `OctetsProofs, `Pool, `StorageLaws, `RfcRefines,
     `CallTime, `LayerRfc, `LayerDeferred, `LayerJoin, `JoinDeferred, `LayerOnTime, `LayerNoHangs,

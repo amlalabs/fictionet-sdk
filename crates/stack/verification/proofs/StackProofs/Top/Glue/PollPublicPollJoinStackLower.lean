@@ -33,7 +33,7 @@ namespace StackGlue.Poll
 
 section Crossed
 
-variable {im : IpMemory} {D : Type} {driver : device.Device D} {now : time.Instant}
+variable {im : IpMemory} {D : Type} {driver : device.Device D} {now : fictionet_core.Time}
 
 theorem ColdWildcardLowerPrepared.alone {s mid : stackOn! lm im} {plan : Option tx.LowerStep} {lhe : List PollLinkEv}
     {ihe : List IpEv} (prepared : ColdWildcardLowerPrepared s mid plan lhe ihe) : LowerAlone lhe ihe := by
@@ -232,7 +232,7 @@ theorem ColdWildcardLowerPrepared.arp_went (spec : PublicIpSpec p) {m : PublicMo
 /-- Both ARP facts at the actual lower result and its log, whether the
 device took a prepared frame, had no room or had nothing to take. -/
 theorem ColdWildcardLowerCrossed.arp_went (spec : PublicIpSpec p) {m : PublicModel p}
-    {s out : stackOn! p.link p.ip} {now : time.Instant} {dev dev' : p.D} {went : iface.Went}
+    {s out : stackOn! p.link p.ip} {now : fictionet_core.Time} {dev dev' : p.D} {went : iface.Went}
     {lhe : List PollLinkEv} {ihe : List IpEv} {frames : List (List U8)}
     (crossed : ColdWildcardLowerCrossed p.driver now s out dev dev' went lhe ihe frames)
     {l : List LinkConfigEv} {h : List PollLinkEv} {il : List IpNativeRoutedEv} {ih : List IpEv}

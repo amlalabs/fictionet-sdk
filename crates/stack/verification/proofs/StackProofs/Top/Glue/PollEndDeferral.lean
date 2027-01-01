@@ -79,7 +79,7 @@ private theorem public_deferral_ran (at_ : PublicPollAt p state m) (offered : Fr
 
 /-- **Where the egress loop ends, Link's record says that no timer of it is late.** The device's "later" goes on that
 record only when the device refused a frame, and then once, at the clock of the stack. -/
-theorem public_link_rested (laws : PublicPollStepLaws p) {start : p.State} {now : time.Instant}
+theorem public_link_rested (laws : PublicPollStepLaws p) {start : p.State} {now : fictionet_core.Time}
     {isIp udpEmpty before changed noFull : Bool} {refused : Prop}
     (run : EgressLoopAnswered p.driver now p.tcp p.udp isIp udpEmpty start state before changed noFull)
     (full : noFull = false → refused) (here : PublicLoopState p isIp start) (at_ : PublicPollAt p state m)

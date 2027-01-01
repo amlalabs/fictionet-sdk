@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.ClampedStack
 import StackProofs.Top.Glue.PollBuilderOrderInit
 import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync
 import StackProofs.Top.Glue.PollNativeUnifiedIpConfigure
@@ -27,34 +28,10 @@ variable {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize}
 
 /-- Advancing the interface clock changes only the stack's clock field. -/
 theorem iface_advance_time_stack
-    {s s1 : ifaceOn! lm im} {timestamp eff : time.Instant}
+    {s s1 : ifaceOn! lm im} {timestamp eff : fictionet_core.Time}
     (advance : iface.InterfaceOf.advance_time lm.mem im.mem s timestamp = ok (eff, s1)) :
-    s1.stack = { s.stack with last_now := s1.stack.last_now } := by
-  unfold iface.InterfaceOf.advance_time time.Instant.total_micros Stack.impl.last_now
-    time.Instant.from_micros at advance
-  simp only [Std.bind_ok] at advance
-  by_cases same : timestamp.micros = s.now.micros
-  · rw [ite_eq_left same] at advance
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj advance
-    rfl
-  · rw [ite_eq_right same] at advance
-    obtain ⟨clamped, _, advance⟩ := Library.bind_ok_inv advance
-    obtain ⟨timed, clock, advance⟩ := Library.bind_ok_inv advance
-    obtain ⟨_, rfl⟩ := Library.ok_pair_inj advance
-    change timed = { s.stack with last_now := timed.last_now }
-    cases moved : clamped.ms_advanced with
-    | false =>
-      simp only [moved, Bool.false_eq_true, ↓reduceIte] at clock
-      cases Library.ok_inj clock
-      rfl
-    | true =>
-      simp only [moved, ↓reduceIte] at clock
-      obtain ⟨⟨_, next⟩, ran, clock⟩ := Library.bind_ok_inv clock
-      simp only [Std.uncurry_apply_pair] at clock
-      cases Library.ok_inj clock
-      unfold Stack.advance_clock Stack.clamped_now at ran
-      split at ran <;>
-        (simp only [Std.bind_ok] at ran; obtain ⟨_, rfl⟩ := Library.ok_pair_inj ran; rfl)
+    s1.stack = { s.stack with last_now := s1.stack.last_now } :=
+  congrArg (·.stack) (StackEffect.advance_time_ran advance)
 
 /-- A native `Stack.configure` return, applied or rejected, keeps the unified
 IP relation and leaves valid cached UDP sources. -/
@@ -85,7 +62,7 @@ unified IP relation and reach a stack with valid cached UDP sources. -/
 theorem IpNativeUnifiedRel.first_poll_sources
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {s s1 s2 : ifaceOn! lm im} {timestamp eff : time.Instant}
+    {s s1 s2 : ifaceOn! lm im} {timestamp eff : fictionet_core.Time}
     {log : List IpNativeRoutedEv} {history : List IpLayerTop.IpEv}
     (ip : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s.stack.ip log history)
     (valid : StackUdpSourcesValid s.stack)
@@ -138,7 +115,7 @@ reads. -/
 theorem ipNativeUnifiedRel_first_poll_ready_of_new {D : Type}
     {driver : device.Device D} {address : Option (Std.Array U8 6#usize)}
     {linkSources : fictionet_layer_link.Sources} {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im}
+    {dev dev' : D} {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (new : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     StackConfigGenMarked s.stack.config_gen ∧ StackUdpSourcesValid s.stack ∧
       ∃ c₀ ctor, IpNativeUnifiedRel c₀ [] [] [] publicInitialSix ctor s.stack.ip [] [] := by

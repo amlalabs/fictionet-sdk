@@ -17,7 +17,7 @@ variable {p : PublicProfile} {b : PublicBase p}
 
 /-- One frame, if the device has one, delivered, released and settled. -/
 private theorem PollLive.receive_frame {Holds : p.D → Prop} {waiting : p.D → Nat}
-    (device : DeviceReceives p.driver Holds waiting) (premises : PollPremises p) (now : time.Instant)
+    (device : DeviceReceives p.driver Holds waiting) (premises : PollPremises p) (now : fictionet_core.Time)
     (acquiring active : Bool) {s : p.State} (live : PollLive b s) (holds : Holds s.dev) : ∃ received next,
       iface.ingress.InterfaceOf.receive_frame acquiring p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets active =
         ok (received, EgressState.toTuple next) ∧ PollLive b next := by
@@ -55,7 +55,7 @@ private theorem PollLive.receive_frame {Holds : p.D → Prop} {waiting : p.D →
 
 /-- One frame, if the device has one, and the end of the poll. -/
 theorem PollLive.socket_ingress {Holds : p.D → Prop} {waiting : p.D → Nat} (device : DeviceReceives p.driver Holds waiting)
-    (premises : PollPremises p) (now : time.Instant) (acquiring : Bool) {s : p.State} (live : PollLive b s)
+    (premises : PollPremises p) (now : fictionet_core.Time) (acquiring : Bool) {s : p.State} (live : PollLive b s)
     (holds : Holds s.dev) : ∃ answer next, iface.ingress.InterfaceOf.socket_ingress acquiring p.link.mem p.ip.mem p.driver p.tcp p.udp
       s.ifaceState now s.dev s.sockets = ok (answer, EgressState.toTuple next) := by
   obtain ⟨ready, active, first, live⟩ : ∃ ready active, (if acquiring then do
@@ -81,7 +81,7 @@ theorem PollLive.socket_ingress {Holds : p.D → Prop} {waiting : p.D → Nat} (
 /-- **`poll_ingress_single` returns**, with a device whose `receive` and `release` do. -/
 theorem PublicReached.pollIngressSingle_returns {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     {Holds : p.D → Prop} {waiting : p.D → Nat} (device : DeviceReceives p.driver Holds waiting) (holds : Holds before.dev)
-    (premises : PollPremises p) (timestamp : time.Instant) :
+    (premises : PollPremises p) (timestamp : fictionet_core.Time) :
     (PublicAsk.pollIngressSingle timestamp : PublicAsk p).Returns before := by
   obtain ⟨eff, timed, ready, clock, configured, entered⟩ := reached.enters premises timestamp
   change ∃ answer next, iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp

@@ -33,7 +33,7 @@ variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
 local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
 /-- After `advance_time` and the configure the interface owes, the clock is the one answered. -/
-theorem entry_clock {before timed cfg : ifaceOn! lm im} {timestamp eff : time.Instant}
+theorem entry_clock {before timed cfg : ifaceOn! lm im} {timestamp eff : fictionet_core.Time}
     (ready : LowerStackReady before.stack)
     (advance : iface.InterfaceOf.advance_time lm.mem im.mem before timestamp = ok (eff, timed))
     (routes : (if timed.changed then iface.InterfaceOf.routes_due lm.mem im.mem timed else ok timed) = ok cfg) :
@@ -46,7 +46,7 @@ theorem entry_clock {before timed cfg : ifaceOn! lm im} {timestamp eff : time.In
     exact ⟨timedReady, timedNow⟩
 
 /-- **`poll`.** -/
-theorem poll_clock {p : PublicProfile} {start out : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll_clock {p : PublicProfile} {start out : p.State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     {input : PollEgressInput p.link p.ip p.D p.TM p.UM p.TE p.UE p.B p.G p.C p.O p.U p.P p.Rows p.Addr}
     (ready : LowerStackReady start.ifaceState.stack)
     (run : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
@@ -78,7 +78,7 @@ theorem poll_clock {p : PublicProfile} {start out : p.State} {timestamp : time.I
 
 /-- **`poll_egress`.** -/
 theorem poll_egress_clock {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {start out : State} {timestamp eff : time.Instant}
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {start out : State} {timestamp eff : fictionet_core.Time}
     {timed : ifaceOn! lm im} {answer : iface.PollResult}
     (ready : LowerStackReady start.ifaceState.stack)
     (run : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
@@ -110,7 +110,7 @@ theorem marked_ready {st st' : stackOn! lm im} {acquiring active : Bool}
 
 /-- **`poll_ingress_single`.** -/
 theorem poll_one_clock {driver : device.Device D} {tcp : sockets.TcpMemory TM TE B G C O}
-    {udp : sockets.UdpMemory UM UE U P Rows Addr} {start out : State} {timestamp eff : time.Instant}
+    {udp : sockets.UdpMemory UM UE U P Rows Addr} {start out : State} {timestamp eff : fictionet_core.Time}
     {timed : ifaceOn! lm im} {answer : iface.PollIngressSingleResult}
     (ready : LowerStackReady start.ifaceState.stack)
     (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev
@@ -139,7 +139,7 @@ theorem poll_one_clock {driver : device.Device D} {tcp : sockets.TcpMemory TM TE
 after the call, with what the run took from the device and gave it. `events` are the device
 calls the trace theorem holds for the call (`PublicCall.Valid.device`). -/
 theorem poll_device_shown {p : PublicProfile} {before next : p.State} {m : PublicModel p}
-    {timestamp : time.Instant} {answer : iface.PollResult}
+    {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     {ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
       ok (answer, next.toTuple)}
     {events : List (PublicDeviceEvent p.D)}
@@ -156,7 +156,7 @@ theorem poll_device_shown {p : PublicProfile} {before next : p.State} {m : Publi
   exact device
 
 theorem poll_egress_device_shown {p : PublicProfile} {before next : p.State} {m : PublicModel p}
-    {timestamp : time.Instant} {answer : iface.PollResult}
+    {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     {ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
       before.sockets = ok (answer, next.toTuple)}
     {events : List (PublicDeviceEvent p.D)}
@@ -173,7 +173,7 @@ theorem poll_egress_device_shown {p : PublicProfile} {before next : p.State} {m 
   exact device
 
 theorem poll_one_device_shown {p : PublicProfile} {before next : p.State} {m : PublicModel p}
-    {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
+    {timestamp : fictionet_core.Time} {answer : iface.PollIngressSingleResult}
     {ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp
       before.dev before.sockets = ok (answer, next.toTuple)}
     {events : List (PublicDeviceEvent p.D)}

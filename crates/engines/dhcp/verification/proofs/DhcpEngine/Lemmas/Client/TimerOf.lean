@@ -127,6 +127,13 @@ theorem wake_le_next (c : Client B M O Q V W S) (t : U64)
          · exact below_some t)
   simp only [wakeOf, hc]; exact below_right _ _ _ this
 
+theorem wake_le_window (c : Client B M O Q V W S) (t : U64) (hc : c.candidate = none)
+    (hp : c.phase = .Selecting) (offers : 0 < c.offer_count.val) (hw : c.choose_at = some t) :
+    Below (wakeOf c) t.val := by
+  have offers : c.offer_count > 0#usize := (UScalar.lt_equiv _ _).2 offers
+  simp only [wakeOf, hc, idleWakeOf, hp, offers, ↓reduceIte, hw]
+  exact below_right _ _ _ (below_left _ _ _ (below_some t))
+
 end TimerOf
 
 end DhcpClientTimers

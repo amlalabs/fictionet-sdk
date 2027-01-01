@@ -33,7 +33,7 @@ local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 /-- What a Full step left: a unit for the host itself, which waits for the next poll, or the reservation it made and the
 device call that gave no room, for both transports on both media. The joined state after it is the native one. -/
 theorem native_transport_full_exact
-    {isIp : Bool} {point : Point} {after : State} {turn : layer.Turn} {now : time.Instant}
+    {isIp : Bool} {point : Point} {after : State} {turn : layer.Turn} {now : fictionet_core.Time}
     (related : Related point.concrete.ifaceState point.concrete.sockets point.control point.joined)
     (medium : point.concrete.ifaceState.stack.link.medium = if isIp then .Ip else .Ethernet)
     (bareFits : isIp = true → ∀ {request} {header : layer.Header (fictionet_interface_packets.Frame U32)},

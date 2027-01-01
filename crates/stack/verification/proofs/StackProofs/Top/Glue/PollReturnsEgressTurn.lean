@@ -1,4 +1,3 @@
-import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Effect.Tx.TcpFirst
 import StackProofs.Top.Glue.PollPublicPollJoinSent
 import StackProofs.Top.Glue.PollRankIpKept
@@ -106,7 +105,7 @@ theorem AtTurn.facade {s : p.State} (at_ : AtTurn b Holds tick s) {next : p.TcpT
   refine ⟨m, ⟨base, PublicPollAt.tcpFacade reached host, synced.withTcp (congrArg (·.device_mtu) host), holds, clock⟩,
       { ready with }⟩
 
-theorem AtTurn.tcp_step (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+theorem AtTurn.tcp_step (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time)
     {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next,
       iface.egress.InterfaceOf.tcp_step (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
         ok (went, EgressState.toTuple next) ∧ AtTurn b Holds tick next ∧
@@ -138,7 +137,7 @@ theorem AtTurn.tcp_step (steps : TransportSteps p) (sends : DeviceSends p.driver
   exact ⟨went, next, run, ⟨after, ⟨follows.base.trans stands.base, there, synced, kept, clock.trans stands.clock⟩, ready'⟩,
     work⟩
 
-theorem AtTurn.udp_step (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+theorem AtTurn.udp_step (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time)
     {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next,
       iface.egress.InterfaceOf.udp_step (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
         ok (went, EgressState.toTuple next) ∧ AtTurn b Holds tick next ∧
@@ -184,7 +183,7 @@ theorem AtTurn.wake_returns {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ wa
   exact (TcpTop.idle_wake_eq_wake p.storage.tcpLayer.rows count).imp fun _ => And.left
 
 /-- The loop of TCP's steps. -/
-private theorem AtTurn.tcp_run (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+private theorem AtTurn.tcp_run (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time)
     (may : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) (sent : Bool) : ∃ next final went,
       TcpTurnRun (isIpMediumBool b.medium) p.driver p.tcp p.udp now may s.ifaceState s.dev s.sockets sent next.ifaceState next.dev
         next.sockets final went ∧ AtTurn b Holds tick next ∧
@@ -212,7 +211,7 @@ private theorem AtTurn.tcp_run (steps : TransportSteps p) (sends : DeviceSends p
       exact ⟨last, final, went, .sentMore step idle later rfl run, live', work.after_sent work'⟩
 
 /-- **A turn of TCP.** -/
-theorem AtTurn.tcp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+theorem AtTurn.tcp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time)
     (may changed : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next changed',
       iface.egress.InterfaceOf.tcp_turn (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets may
         changed = ok (went, next.ifaceState, next.dev, next.sockets, changed') ∧ AtTurn b Holds tick next ∧
@@ -234,7 +233,7 @@ theorem AtTurn.tcp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver
   rw [same]
   exact work
 
-private theorem AtTurn.udp_run (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+private theorem AtTurn.udp_run (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time)
     (due : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) (sent : Bool) : ∃ next final went,
       UdpTurnRun (isIpMediumBool b.medium) p.driver p.tcp p.udp now due s.ifaceState s.dev s.sockets sent next.ifaceState next.dev
         next.sockets final went ∧ AtTurn b Holds tick next ∧
@@ -255,7 +254,7 @@ private theorem AtTurn.udp_run (steps : TransportSteps p) (sends : DeviceSends p
     exact ⟨last, final, went, .sentMore step rfl run, live', work.after_sent work'⟩
 
 /-- **A turn of UDP.** -/
-theorem AtTurn.udp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+theorem AtTurn.udp_turn (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time)
     (due changed : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next changed',
       iface.egress.InterfaceOf.udp_turn (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets due
         changed = ok (went, next.ifaceState, next.dev, next.sockets, changed') ∧ AtTurn b Holds tick next ∧
@@ -282,7 +281,7 @@ private theorem WorkAfter.trans {went : iface.Went} {s mid next : p.State} {firs
 
 /-- **A turn of both**, in the order the stack has it. One that ends with nothing to send and no less
 to do kept the stack, and UDP gave no datagram if it was asked. -/
-theorem AtTurn.turn (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+theorem AtTurn.turn (steps : TransportSteps p) (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time)
     (due may changed : Bool) {s : p.State} (at_ : AtTurn b Holds tick s) : ∃ went next changed',
       iface.egress.InterfaceOf.turn (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets (due, may)
         changed = ok (went, next.ifaceState, next.dev, next.sockets, changed') ∧ AtTurn b Holds tick next ∧

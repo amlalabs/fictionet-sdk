@@ -117,7 +117,7 @@ def PullSteps (s : stackOn! p.link p.ip) (set : p.Sockets) (steps : Steps) : Pro
 /-- The receive loop: a step for each frame the device gave, delivered by the loop's own branch:
 the general one while an address is acquired, else the one of the medium. Each makes the calls
 of `frameCalls` (`branchFrameCalls_eq`). -/
-inductive FrameSteps (isIp acquiring : Bool) (now : time.Instant) : p.State → Steps → Prop
+inductive FrameSteps (isIp acquiring : Bool) (now : fictionet_core.Time) : p.State → Steps → Prop
   | stop {s : p.State} {dev : p.D} (none_ : p.driver.receive s.dev now = ok (none, dev)) : FrameSteps isIp acquiring now s []
   | frame {s : p.State} {frame : Slice U8} {lent released : p.D} {stack : stackOn! p.link p.ip} {set : p.Sockets}
       {calls : List (IpCallAt p.ip)} {rest : Steps}
@@ -135,7 +135,7 @@ abbrev lowerStep (s : p.State) (after : stackOn! p.link p.ip) (calls : List (IpC
 
 /-- The lower drain, from its first lower step: another after each one that sent a frame, up to the
 one that did not. -/
-inductive LowerSteps (now : time.Instant) : p.State → Steps → Prop
+inductive LowerSteps (now : fictionet_core.Time) : p.State → Steps → Prop
   | last {s : p.State} {after : stackOn! p.link p.ip} {dev' : p.D} {went : iface.Went} {calls : List (IpCallAt p.ip)}
       (ran : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
       (ends : ¬ GoesOn went after) (made : lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls) :
@@ -148,7 +148,7 @@ inductive LowerSteps (now : time.Instant) : p.State → Steps → Prop
       LowerSteps now s (lowerStep p s after calls :: rest)
 
 /-- The lower step after a turn whose unit had to wait, and the whole drain that follows it if it sent. -/
-inductive RetrySteps (now : time.Instant) (s : p.State) : Steps → Prop
+inductive RetrySteps (now : fictionet_core.Time) (s : p.State) : Steps → Prop
   | last {after : stackOn! p.link p.ip} {dev' : p.D} {went : iface.Went} {calls : List (IpCallAt p.ip)}
       (ran : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (went, after, dev'))
       (ends : went ≠ .Sent) (made : lowerStepCalls p.driver now s.ifaceState.stack s.dev = ok calls) :
@@ -163,7 +163,7 @@ variable (isIp : Bool)
 
 /-- TCP's part of a turn: steps for as long as each sent, TCP is due at once, and UDP does
 not wait for the turn. -/
-inductive TcpTurnSteps (now : time.Instant) (udpMay : Bool) : p.State → Steps → Prop
+inductive TcpTurnSteps (now : fictionet_core.Time) (udpMay : Bool) : p.State → Steps → Prop
   | last {s after : p.State} {went : iface.Went} {calls : List (IpCallAt p.ip)}
       (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
         ok (went, after.toTuple))
@@ -182,7 +182,7 @@ inductive TcpTurnSteps (now : time.Instant) (udpMay : Bool) : p.State → Steps 
       TcpTurnSteps now udpMay s (⟨.tcp ⟨s.ifaceState, s.sockets, after.ifaceState, after.sockets⟩, calls⟩ :: rest)
 
 /-- UDP's part of a turn: steps for as long as each sent and TCP does not wait for the turn. -/
-inductive UdpTurnSteps (now : time.Instant) (tcpDue : Bool) : p.State → Steps → Prop
+inductive UdpTurnSteps (now : fictionet_core.Time) (tcpDue : Bool) : p.State → Steps → Prop
   | last {s after : p.State} {went : iface.Went} {calls : List (IpCallAt p.ip)}
       (ran : iface.egress.InterfaceOf.udp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
         ok (went, after.toTuple))
@@ -197,7 +197,7 @@ inductive UdpTurnSteps (now : time.Instant) (tcpDue : Bool) : p.State → Steps 
 
 /-- A turn: the transport whose turn it is, if it has something due, and then the other one
 if it has and the first had nothing more. -/
-inductive TurnSteps (now : time.Instant) (due may changed : Bool) (start : p.State) : Steps → Prop
+inductive TurnSteps (now : fictionet_core.Time) (due may changed : Bool) (start : p.State) : Steps → Prop
   | tcpFirst {mid : p.State} {went : iface.Went} {first second : Steps} {marked : Bool}
       (order : tx.Stack.tcp_first p.link.mem p.ip.mem start.ifaceState.stack = ok true)
       (ran : (if due then iface.egress.InterfaceOf.tcp_turn isIp p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState now start.dev

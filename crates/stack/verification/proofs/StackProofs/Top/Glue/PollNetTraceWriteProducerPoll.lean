@@ -21,7 +21,7 @@ variable {p : PublicProfile}
 
 local notation "Steps" => List (IpStepMade p.ip p.TransportTurn)
 
-private theorem poll_walked {start out : p.State} {timestamp : time.Instant} {answer : iface.PollResult} {steps : Steps}
+private theorem poll_walked {start out : p.State} {timestamp : fictionet_core.Time} {answer : iface.PollResult} {steps : Steps}
     (returned : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (made : PollSteps p start timestamp steps) :
     ∃ now timed, iface.InterfaceOf.advance_time p.link.mem p.ip.mem start.ifaceState timestamp = ok (now, timed) ∧
@@ -42,7 +42,7 @@ private theorem poll_walked {start out : p.State} {timestamp : time.Instant} {an
     answer).2 ⟨input.recorded b, mid.recorded c, changed, swept, first, by rw [← same] at second; exact second, sweep,
       result, sameIface, congrArg (·, c) sameDev⟩
 
-private theorem poll_egress_walked {start out : p.State} {timestamp : time.Instant} {answer : iface.PollResult}
+private theorem poll_egress_walked {start out : p.State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     {steps : Steps}
     (returned : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) (made : PollEgressSteps p start timestamp steps) :
@@ -71,7 +71,7 @@ private theorem poll_egress_walked {start out : p.State} {timestamp : time.Insta
     by rw [run.final]⟩
 
 /-- The one frame of `poll_ingress_single`, or none. -/
-private theorem single_walked {acquiring active : Bool} {eff : time.Instant} {ready out : p.State}
+private theorem single_walked {acquiring active : Bool} {eff : fictionet_core.Time} {ready out : p.State}
     {frame : Option (Slice U8)} {answer : iface.PollIngressSingleResult} {steps : Steps}
     (run : IngressSingleReceive p.driver p.tcp p.udp acquiring active eff ready frame answer out)
     (made : SingleFrameSteps p acquiring active eff ready steps) :
@@ -106,7 +106,7 @@ private theorem single_walked {acquiring active : Bool} {eff : time.Instant} {re
       exact one.imp fun a _ ⟨_, taken, released⟩ =>
         .frame (ready := ready.recorded a) taken total enter deliver leave released pull' finish totalAfter
 
-private theorem poll_ingress_single_walked {start out : p.State} {timestamp : time.Instant}
+private theorem poll_ingress_single_walked {start out : p.State} {timestamp : fictionet_core.Time}
     {answer : iface.PollIngressSingleResult} {steps : Steps}
     (returned : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) (made : PollIngressSingleSteps p start timestamp steps) :
@@ -139,14 +139,14 @@ structure PublicCall.Walked {before after : p.State} (call : PublicCall p before
 /-- Every public call walks. This asks for no law and no reached state. -/
 theorem PublicCall.walked {before after : p.State} (call : PublicCall p before after) {steps : Steps}
     (made : call.IpSteps steps) : ∃ entries device, call.Walked steps entries device := by
-  have whole {now : time.Instant} {again : _ → _ → Prop} (run : ProducedRun p now steps before.dev after.dev again)
+  have whole {now : fictionet_core.Time} {again : _ → _ → Prop} (run : ProducedRun p now steps before.dev after.dev again)
       (order : ∀ entries, again [] entries → call.DeviceOrder entries) (time : call.DeviceTime now) :
       ∃ entries device, call.Walked steps entries device := by
     obtain ⟨entries, device, walk, all⟩ := run
     exact ⟨entries, device, order _ (by simpa only [List.nil_append] using all []), now, walk, .inr time⟩
   have still (same : after.dev = before.dev) (none_ : call.DeviceOrder []) (walk : StillSteps steps) :
       ∃ entries device, call.Walked steps entries device :=
-    ⟨[], [], none_, ⟨0#i64⟩, by rw [same]; exact walk before.dev _, .inl rfl⟩
+    ⟨[], [], none_, ⟨0#u64⟩, by rw [same]; exact walk before.dev _, .inl rfl⟩
   cases call with
   | poll _ _ _ ran =>
     obtain ⟨now, timed, advance, run⟩ := poll_walked ran made

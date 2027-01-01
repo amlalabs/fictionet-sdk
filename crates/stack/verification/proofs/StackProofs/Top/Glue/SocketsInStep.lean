@@ -153,7 +153,7 @@ theorem finish_egress_poll_keeps_config_gen {swept : Bool}
   unfold sockets.upper.SocketSet.finish_tcp_poll
   each_answer
 
-variable {driver : device.Device D} {isIp : Bool} {s s' : ifaceOn! lm im} {now : time.Instant} {dev dev' : D}
+variable {driver : device.Device D} {isIp : Bool} {s s' : ifaceOn! lm im} {now : fictionet_core.Time} {dev dev' : D}
   {went : iface.Went}
 
 theorem tcp_step_keeps_config_gen

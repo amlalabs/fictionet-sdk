@@ -32,7 +32,7 @@ variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE 
 local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 local notation "State" => EgressState lm im D TM UM TE UE B G C O U P Rows Addr
 
-private theorem egressRound_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
+private theorem egressRound_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time}
     (udpRows : RowsLawful (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
@@ -88,7 +88,7 @@ private theorem egressRound_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time
             cases Library.ok_inj hRound
             exact hFr1.trans (udp_pull_all_pollFrame udpRows entries pull))
 
-private theorem untilRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
+private theorem untilRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time}
     (udpRows : RowsLawful (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
@@ -99,7 +99,7 @@ private theorem untilRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time.In
   | stop done => exact egressRound_pollFrame udpRows entries done
   | next adv _ ih => exact (egressRound_pollFrame udpRows entries adv).trans ih
 
-private theorem untilBlockedRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : time.Instant}
+private theorem untilBlockedRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time}
     (udpRows : RowsLawful (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)
@@ -122,7 +122,7 @@ private theorem untilBlockedRun_pollFrame {isIp udpEmpty tcpIdle : Bool} {now : 
     exact h
 
 /-- Every `EgressLoopRun` preserves `UdpSocketsPollFrame` unconditionally across all turns, retries, and pulls. -/
-theorem egressLoopRun_pollFrame {isIp udpEmpty : Bool} {now : time.Instant}
+theorem egressLoopRun_pollFrame {isIp udpEmpty : Bool} {now : fictionet_core.Time}
     (udpRows : RowsLawful (udpRowsOf udp))
     (entries : SliceLawful udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst
       udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst)

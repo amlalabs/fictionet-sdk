@@ -181,7 +181,7 @@ private theorem pollQuietStep_of_drop (hc : Link.LinkContainedContract Effect.Pl
       hq'.valid.at_hand_lt, ⟨w, f, sil, hq'⟩, by rw [hwr]; exact hlent'.trans hlent⟩,
     Link.portsLinkRel_of_frame hc (Link.portsLinkRel_of_onlyMeta (fun _ _ h => h) hrel.links hpm)
       (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ ⟨k, hk, hka⟩ => Or.inl ⟨k, hsub.subset hk, hka⟩⟩),
-    hrel.lookups_nodup, hrel.now_nonneg,
+    hrel.lookups_nodup,
     pollPortsV4Unicast_of_ports_eq (v1 := v) (v2 := { v with told := told', numbered := num', held := held' }) rfl hrel.ports_v4_unicast, hpl,
     fun k hk stop found hop gone asked hst =>
       let ⟨h0, hwy⟩ := hrel.waiting_ready k (hsub.subset hk) stop found hop gone asked hst
@@ -547,7 +547,7 @@ theorem fail_any_step (hPorts : Keeps portRoom portsIn) (hRoutes : Keeps routeRo
                 rcases List.mem_append.mp hx with hm | h1
                 · exact Or.inl ⟨x, hsub1.subset hm, hxa⟩
                 · rw [List.mem_singleton.mp h1] at hxa; rcases hxa with ⟨_, _, _, _, hst, _⟩; cases hst⟩),
-            hrel.lookups_nodup, hrel.now_nonneg,
+            hrel.lookups_nodup,
             pollPortsV4Unicast_of_ports_eq (v1 := v) (v2 := v1) rfl hrel.ports_v4_unicast,
             by rw [hf.limit]; exact pollPortLimits_of_limitEq ⟨hlim1.1.2, hlim1.2⟩ (fail_drop_for_portsLimitEq hPorts hdrop) (Nat.le_refl _),
             ?_, ?_⟩
@@ -798,7 +798,7 @@ theorem passStepContract_of_env (hPorts : Keeps portRoom portsIn) (hRoutes : Kee
           rcases List.mem_append.mp hx with hm | h1
           · exact Or.inl ⟨x, hm, hxa⟩
           · rw [List.mem_singleton.mp h1] at hxa; rcases hxa with ⟨_, _, _, _, hst, _⟩; cases hst⟩),
-        hrel.lookups_nodup, hrel.now_nonneg, hrel.ports_v4_unicast, hrel.port_limits,
+        hrel.lookups_nodup, hrel.ports_v4_unicast, hrel.port_limits,
         (fun x hx => by
           rcases List.mem_append.mp hx with hm | h1
           · have hgw := (pollStateRel_to_pass_nil hrel).goes_waits x hm

@@ -225,7 +225,7 @@ theorem maintenance_now_keeps_link
 
 end Upper
 
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- The part of a poll that pulls runs the maintenance; the rest of it is above the stack. -/
@@ -257,7 +257,7 @@ theorem acquiring_link {a b : stackOn! lm im} {active : Bool} (ran : Stack.set_a
   split at ran <;> (pop ran; cases Library.ok_inj ran; rfl)
 
 private theorem receive_frames_keeps_link (K : LinkKeeps Kept) {isIp acquiring : Bool} {s next : ifaceOn! lm im}
-    {tick : time.Instant} {d d' : D} {before after : Socks} {received : Bool}
+    {tick : fictionet_core.Time} {d d' : D} {before after : Socks} {received : Bool}
     (ran : iface.ingress.InterfaceOf.receive_frames isIp acquiring lm.mem im.mem driver tcp udp s tick d before =
       ok (received, next, d', after)) (ready : Kept s.stack.last_now s.stack.link) : Kept next.stack.last_now next.stack.link := by
   have loop : ∀ {s0 : ifaceOn! lm im} {d0 : D} {b0 : Socks} {rec0 : Bool} {res},
@@ -308,7 +308,7 @@ private theorem cfg_ready (K : LinkKeepsAll P) {s timed cfg : ifaceOn! lm im} {t
   exact ready
 
 /-- The public poll. -/
-theorem poll_keeps_link (K : LinkKeepsAll P) {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll_keeps_link (K : LinkKeepsAll P) {start out : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (run : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (ready : P start.ifaceState.stack.link) :
     P out.ifaceState.stack.link := by
@@ -330,7 +330,7 @@ theorem poll_keeps_link (K : LinkKeepsAll P) {start out : State} {timestamp : ti
     rw [acquiring_link acquire]
     exact first
 
-theorem poll_egress_keeps_link (K : LinkKeepsAll P) {start out : State} {timestamp : time.Instant} {answer : iface.PollResult}
+theorem poll_egress_keeps_link (K : LinkKeepsAll P) {start out : State} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (run : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, out.toTuple)) (ready : P start.ifaceState.stack.link) :
     P out.ifaceState.stack.link := by
@@ -345,7 +345,7 @@ theorem poll_egress_keeps_link (K : LinkKeepsAll P) {start out : State} {timesta
   | regular _ _ _ pull => exact pull_phase_keeps_link K.pull pull configured
   | acquiring _ _ _ _ _ pull _ => exact pull_phase_keeps_link K.pull pull configured
 
-theorem poll_ingress_single_keeps_link (K : LinkKeepsAll P) {start out : State} {timestamp : time.Instant}
+theorem poll_ingress_single_keeps_link (K : LinkKeepsAll P) {start out : State} {timestamp : fictionet_core.Time}
     {answer : iface.PollIngressSingleResult}
     (run : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp start.ifaceState timestamp start.dev
       start.sockets = ok (answer, out.toTuple)) (ready : P start.ifaceState.stack.link) :

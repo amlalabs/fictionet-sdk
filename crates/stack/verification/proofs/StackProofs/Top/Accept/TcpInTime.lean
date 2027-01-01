@@ -63,7 +63,7 @@ theorem TcpInTime.host_clock (inTime : TcpInTime codeOffsets s g r) (program : P
   have clock := TcpTop.latest_eq_host_clock reached.tcp.1
   obtain ⟨now, read, knew⟩ := program.now
   obtain rfl := Library.ok_inj ((StackEffect.impl_now_eq _).symm.trans read)
-  have ms := StackAcceptJoin.last_now_eq_msOf reached.lower.maxTime reached.lower.timeRead
+  have ms := StackAcceptJoin.last_now_eq_msOf reached.lower.timeRead
   rw [ms, ← knew]
   exact (clock ▸ record).trans inTime.clock
 

@@ -41,7 +41,7 @@ variable (udpMem : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses)
 when `tcpDue` (else `Nothing`), and falls back to `udp_turn` with `tcp_due = false`
 if and only if TCP returned `Nothing` and `udpMay` is `true`. -/
 theorem turn_tcp_first_eq
-    (s : ifaceOn! lm im) (ts : time.Instant) (dev : D)
+    (s : ifaceOn! lm im) (ts : fictionet_core.Time) (dev : D)
     (set : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (tcpDue udpMay changed : Bool)
     (tcpFirst : s.stack.turn = .First) :
@@ -98,7 +98,7 @@ theorem turn_tcp_first_eq
 when `udpMay` (else `Nothing`), and falls back to `tcp_turn` with `udp_may = false`
 if and only if UDP returned `Nothing` and `tcpDue` is `true`. -/
 theorem turn_udp_first_eq
-    (s : ifaceOn! lm im) (ts : time.Instant) (dev : D)
+    (s : ifaceOn! lm im) (ts : fictionet_core.Time) (dev : D)
     (set : sockets.SocketSet TM UM TE B Runs Rows Owed UE Meta Payload UdpRows Addresses)
     (tcpDue udpMay changed : Bool)
     (udpFirst : s.stack.turn = .Second) :

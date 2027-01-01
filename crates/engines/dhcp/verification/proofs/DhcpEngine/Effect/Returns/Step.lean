@@ -41,9 +41,9 @@ theorem now_returns (read : core.convert.AsRef B (Slice U8)) (cl : core.clone.Cl
     (inst : Memory M B O Q V W S) (h : Clock c) :
     Returns (Client.impl.now read cl inst c) := by
   obtain ⟨v, add, -⟩ := Library.ok_of_spec
-    (U64.add_spec (x := c.config.opened) (y := c.now) h.absolute)
+    (U64.add_spec (x := c.config.opened_ms) (y := c.now) h.absolute)
   simp only [Client.impl.now, add, bind_ok]
-  exact ⟨_, rfl⟩
+  exact (Machines.from_millis_spec v).imp fun _ run => run.1
 
 theorem counters (h : Clock c)
     (inside : ((decide (c.now ≤ 4611686018427387904#u64) &&
@@ -54,10 +54,11 @@ theorem counters (h : Clock c)
   exact { toTimesFit := h, draws := inside.1.2, tries := inside.2 }
 
 theorem elapsed_returns (read : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
-    (inst : Memory M B O Q V W S) (s : State) (t : U64) :
+    (inst : Memory M B O Q V W S) (s : State) (t : fictionet_core.Time) :
     Returns (Client.elapsed_to read cl inst s t) := by
   have run : Client.elapsed_to read cl inst s t ⦃ fun _ => True ⦄ := by
-    simp only [Client.elapsed_to]
+    obtain ⟨now, read, -⟩ := Machines.as_millis_spec t
+    simp only [Client.elapsed_to, read, bind_ok]
     step*
   obtain ⟨o, run, -⟩ := Library.ok_of_spec run
   exact ⟨o, run⟩
@@ -70,7 +71,7 @@ theorem after_pump {T : Type} (ops : Supplied read cl inst) (draws : Draws sourc
   exact ⟨_, rfl, b.toTimesFit⟩
 
 theorem advance_returns (ops : Supplied read cl inst) (draws : Draws source)
-    (h : Clock c) (t ms : U64) (e : E)
+    (h : Clock c) (t : fictionet_core.Time) (ms : U64) (e : E)
     (elapsed : Client.elapsed_to read cl inst c t = ok (some ms)) :
     Port (Client.advance read cl inst source c e ms) := by
   have abs := elapsed_to_eq read cl inst c t ms elapsed
@@ -93,7 +94,7 @@ theorem advance_returns (ops : Supplied read cl inst) (draws : Draws source)
   · exact ⟨_, rfl, h⟩
 
 theorem step_returns (ops : Supplied read cl inst) (draws : Draws source)
-    (h : Clock c) (t : U64) (e : E) :
+    (h : Clock c) (t : fictionet_core.Time) (e : E) :
     Port (Client.step read cl inst source c t e) := by
   obtain ⟨o, elapsed⟩ := elapsed_returns read cl inst c t
   rw [Client.step, elapsed, bind_ok]

@@ -1,5 +1,4 @@
 import StackProofs.Top.Accept.StandsStep
-import StackProofs.Top.Glue.PollPublicWakeReads
 
 /-! # `ProgramOf.settled` across the non-poll public calls
 
@@ -64,15 +63,13 @@ theorem settledOf_after_non_poll {o : Offsets} {s : Settings} {before after : p.
   cases call with
   | poll => cases notSending
   | pollEgress => cases notSending
-  | pollAt _ _ _ ran =>
-    obtain ⟨-, rfl⟩ := PollAtRead.of_run ran
+  | pollAt _ _ ran =>
     intro polled last
     have h : g.settledAt = some polled := by
       have onIface : (onInterface step.call || onListener step.call) = true := by rw [said]; rfl
       simpa [Program.after, said, shownBy, kept onIface] using last
     exact beforeSettled polled h
-  | pollDelay _ _ _ ran =>
-    obtain ⟨-, rfl⟩ := PollDelayRead.of_run ran
+  | pollDelay _ _ ran =>
     intro polled last
     have h : g.settledAt = some polled := by
       have onIface : (onInterface step.call || onListener step.call) = true := by rw [said]; rfl
@@ -103,9 +100,9 @@ theorem settledOf_after_non_poll_of_tells {o : Offsets} {s : Settings} {before a
 
 /-- `KeepsProgram` for `poll_at`: it leaves the state unchanged and calls no layer. -/
 theorem keepsProgram_pollAt {o : Offsets} {s : Settings} {before : p.State}
-    (asked : time.Instant) (due : Option time.Instant) (next : p.Iface)
-    (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next)) :
-    KeepsProgram o s (PublicCall.pollAt (p := p) (before := before) asked due next ran) := by
+    (asked : fictionet_core.Time) (due : Option fictionet_core.Time)
+    (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok due) :
+    KeepsProgram o s (PublicCall.pollAt (p := p) (before := before) asked due ran) := by
   intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ofRun read tells placed clock
   have shown := ofRun.shown
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
@@ -113,8 +110,6 @@ theorem keepsProgram_pollAt {o : Offsets} {s : Settings} {before : p.State}
   have said := shown.said
   obtain rfl : g = told := (tells.2.2 (by rw [said]; rfl)).symm
   obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, setsTcpClock, said, shownBy, polls] using clock
-  obtain ⟨-, same⟩ := PollAtRead.of_run ran
-  subst same
   obtain ⟨now, nowRan, at_, onDevice⟩ := shown.device
   obtain ⟨_, _, _, program, _⟩ := stands.standsAt.same_state ⟨now, nowRan, at_⟩ shown.addressing
     (by simp [Step.noPoll, said, shownBy]) onDevice.1
@@ -124,9 +119,9 @@ theorem keepsProgram_pollAt {o : Offsets} {s : Settings} {before : p.State}
 
 /-- `KeepsProgram` for `poll_delay`: it leaves the state unchanged and calls no layer. -/
 theorem keepsProgram_pollDelay {o : Offsets} {s : Settings} {before : p.State}
-    (asked : time.Instant) (wait : Option time.Duration) (next : p.Iface)
-    (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next)) :
-    KeepsProgram o s (PublicCall.pollDelay (p := p) (before := before) asked wait next ran) := by
+    (asked : fictionet_core.Time) (wait : Option core.time.Duration)
+    (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok wait) :
+    KeepsProgram o s (PublicCall.pollDelay (p := p) (before := before) asked wait ran) := by
   intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ofRun read tells placed clock
   have shown := ofRun.shown
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl
@@ -134,8 +129,6 @@ theorem keepsProgram_pollDelay {o : Offsets} {s : Settings} {before : p.State}
   have said := shown.said
   obtain rfl : g = told := (tells.2.2 (by rw [said]; rfl)).symm
   obtain rfl : tcpNow = g.tcpNow := by simpa [TcpClock, setsTcpClock, said, shownBy, polls] using clock
-  obtain ⟨-, same⟩ := PollDelayRead.of_run ran
-  subst same
   obtain ⟨now, nowRan, at_, onDevice⟩ := shown.device
   obtain ⟨_, _, _, program, _⟩ := stands.standsAt.same_state ⟨now, nowRan, at_⟩ shown.addressing
     (by simp [Step.noPoll, said, shownBy]) onDevice.1

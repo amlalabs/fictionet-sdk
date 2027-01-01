@@ -28,7 +28,7 @@ private theorem first_row_cleared {config : memory.Config}
 
 theorem BareIpLoopbackTcpPairFixture.closed_row
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey) :
     ∃ was, TcpTop.RowCleared was f.closedRow :=
   have ⟨_, created⟩ := f.tcpNew
@@ -36,14 +36,14 @@ theorem BareIpLoopbackTcpPairFixture.closed_row
 
 theorem BareIpLoopbackTcpPairFixture.closed_reports
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (f : BareIpLoopbackTcpPairFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey) :
     f.closedRow.reports = conn.Reports.EMPTY :=
   f.closed_row.choose_spec.reports
 
 theorem BareIpLoopbackTcpThreeFixture.closed_row
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey) :
     ∃ was, TcpTop.RowCleared was f.closedRow :=
   have ⟨_, created⟩ := f.tcpNew
@@ -51,7 +51,7 @@ theorem BareIpLoopbackTcpThreeFixture.closed_row
 
 theorem BareIpLoopbackTcpThreeFixture.closed_reports
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey}
-    {stamp : time.Instant} {id : U32} {tcpKey udpKey : Array U8 32#usize}
+    {stamp : fictionet_core.Time} {id : U32} {tcpKey udpKey : Array U8 32#usize}
     (f : BareIpLoopbackTcpThreeFixture arenas ipArenas sources ports ipv4Ids stamp id tcpKey udpKey) :
     f.closedRow.reports = conn.Reports.EMPTY :=
   f.closed_row.choose_spec.reports

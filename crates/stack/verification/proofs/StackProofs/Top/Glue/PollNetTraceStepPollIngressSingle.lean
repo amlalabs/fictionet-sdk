@@ -11,7 +11,7 @@ namespace StackGlue.Poll
   clock for TCP. -/
 theorem PublicCall.pollIngressSingle_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {timestamp : time.Instant} {answer : iface.PollIngressSingleResult} {next : p.State}
+    {timestamp : fictionet_core.Time} {answer : iface.PollIngressSingleResult} {next : p.State}
       (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp
         before.dev before.sockets = ok (answer, next.toTuple)) :
     (PublicCall.pollIngressSingle (p := p) (before := before) timestamp answer next ran : PublicCall p before

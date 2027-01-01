@@ -19,7 +19,7 @@ open StackGlue.Poll
 variable {p : PublicProfile} {before after : p.State} {m : PublicModel p}
 
 /-- The one receive of `poll_ingress_single` had no frame exactly when the answer is `None`. -/
-private theorem receive_none_iff {acquiring active : Bool} {eff : time.Instant} {ready out : p.State}
+private theorem receive_none_iff {acquiring active : Bool} {eff : fictionet_core.Time} {ready out : p.State}
     {frame : Option (Slice U8)} {answer : iface.PollIngressSingleResult}
     (receive : IngressSingleReceive p.driver p.tcp p.udp acquiring active eff ready frame answer out) :
     ∃ dev, p.driver.receive ready.dev eff = ok (frame, dev) ∧ (answer = .None ↔ frame = none) := by
@@ -28,7 +28,7 @@ private theorem receive_none_iff {acquiring active : Bool} {eff : time.Instant} 
   | frame receive => exact ⟨_, receive, by split <;> simp⟩
 
 /-- `poll_ingress_single` answers `None` exactly when its step read no frame. -/
-theorem pollOne_none_iff {timestamp : time.Instant} {answer : iface.PollIngressSingleResult}
+theorem pollOne_none_iff {timestamp : fictionet_core.Time} {answer : iface.PollIngressSingleResult}
     {ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp
       before.dev before.sockets = ok (answer, after.toTuple)}
     (reached : PublicReached p before m) {step : Step}

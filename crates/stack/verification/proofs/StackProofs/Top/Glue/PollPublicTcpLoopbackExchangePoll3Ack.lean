@@ -448,8 +448,8 @@ theorem bare_ip_loopback_tcp_poll3_ack
         ok (loopbackZeroInstant, p2.iface2) := by
       unfold iface.InterfaceOf.advance_time
       rw [p2.iface2Now]
-      apply thenOk (a := 0#i64) rfl
-      apply thenOk (a := 0#i64) rfl
+      apply thenOk (a := 0#u64) rfl
+      apply thenOk (a := 0#u64) rfl
       rw [ite_eq_left rfl]
     rw [poll_dispatch, p2.quiet2.medium]
     dsimp only

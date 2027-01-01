@@ -129,7 +129,7 @@ theorem places_unanswered_amortized {D : Type} (u : interface.Used D) (ms : U64)
 private theorem places_send_own_loop_amortized {D Ports Routes : Type}
     (dev : fictionet_stack.device.Device D)
     (portMutBack : Option (interface.Used D) → table.Table Ports Routes)
-    (ms : U64) (now : fictionet_stack.time.Instant) (u : interface.Used D)
+    (ms : U64) (now : fictionet_core.Time) (u : interface.Used D)
     {res : table.Table Ports Routes} {c : Nat}
     (hinv : Effect.Interface.PlacesLinkInv u.link) (hex : PlacesPollWorkExtra u.link)
     (hrun : (fictionet_router.Counted.router.Router.send_own_loop dev portMutBack ms now u).run =
@@ -237,7 +237,7 @@ private theorem places_send_own_loop_amortized {D Ports Routes : Type}
 theorem places_send_own_loop_work {D Ports Routes : Type}
     (dev : fictionet_stack.device.Device D)
     (portMutBack : Option (interface.Used D) → table.Table Ports Routes)
-    (ms : U64) (now : fictionet_stack.time.Instant) (u : interface.Used D)
+    (ms : U64) (now : fictionet_core.Time) (u : interface.Used D)
     (hinv : Effect.Interface.PlacesLinkInv u.link) (hex : PlacesPollWorkExtra u.link) :
     Bounded (fictionet_router.Counted.router.Router.send_own_loop dev portMutBack ms now u) 148000 := by
   apply poll_work_bounded_of_run

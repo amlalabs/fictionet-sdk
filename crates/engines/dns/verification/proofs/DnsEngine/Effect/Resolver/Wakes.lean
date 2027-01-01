@@ -1,4 +1,5 @@
 import DnsEngine.Record.Resolver.Held
+import Millis
 
 /-! # What `now` and `wake` answer -/
 
@@ -12,22 +13,25 @@ namespace DnsResolver
 variable {M L S T C R D P : Type} {mem : resolver.Memory M L S T C R D P}
   {r : resolver.Resolver M L S T C R D P} {t : Tables}
 
-/-- `now` counts from the first reading of the clock. -/
-theorem now_ok {now : fictionet_core.Time} (run : resolver.Resolver.impl.now mem r = ok now) :
-    now.val = r.opened.val + r.now.val := by
-  obtain ⟨_, sum, run⟩ := bind_ok_inv run
-  cases ok_inj run
-  exact add_val sum
+/-- `now` counts whole milliseconds from the first reading of the clock. -/
+theorem now_ok {now : fictionet_core.Time} (run : resolver.Resolver.impl.now mem r = ok now)
+    (fits : r.opened.val + r.now.val ≤ U64.max / 1000) :
+    now.micros.val = (r.opened.val + r.now.val) * 1000 := by
+  obtain ⟨ms, sum, run⟩ := bind_ok_inv run
+  obtain ⟨_, reads, value⟩ := Machines.from_millis_spec ms
+  cases ok_inj (run.symm.trans reads)
+  rw [value, add_val sum]
+  omega
 
 /-- The time `n` is before `until_`, where `none` is never. -/
-private def Under (n : Nat) (until_ : Option fictionet_core.Time) : Prop :=
+private def Under (n : Nat) (until_ : Option U64) : Prop :=
   ∀ time, until_ = some time → n < time.val
 
-private theorem earliest_ok {a b c : Option fictionet_core.Time}
-    (run : fictionet_core.Time.earliest a b = ok c) (n : Nat) :
-    Under n c ↔ Under n a ∧ Under n b := by
-  unfold fictionet_core.Time.earliest at run
-  cases a <;> cases b <;> simp only at run <;> try split at run
+private theorem earlier_ok {wake found : Option U64} {at_ : U64}
+    (run : resolver.earlier wake at_ = ok found) (n : Nat) :
+    Under n found ↔ Under n wake ∧ n < at_.val := by
+  unfold resolver.earlier at run
+  cases wake <;> simp only at run <;> try split at run
   all_goals
     cases ok_inj run
     simp_all [Under, UScalar.le_equiv]
@@ -40,7 +44,7 @@ def Held.Naps (now : U64) (draw : Option Draw) (n : Nat) (row : lookup.LookupRow
     (row.next.val ≤ now.val → draw = none → n < now.val)
 
 private theorem rows_ok {now : U64} {draw : Option Draw} {rows : Slice lookup.LookupRow}
-    {found : Option fictionet_core.Time} (n : Nat) (wake : Option fictionet_core.Time) (i : Usize)
+    {found : Option U64} (n : Nat) (wake : Option U64) (i : Usize)
     (run : resolver.Resolver.wake_loop0 now draw wake rows i = ok found) :
     Under n found ↔ Under n wake ∧ ∀ row ∈ rows.val.drop i.val, Held.Naps now draw n row := by
   rw [resolver.Resolver.wake_loop0.eq_def] at run
@@ -65,12 +69,12 @@ private theorem rows_ok {now : U64} {draw : Option Draw} {rows : Slice lookup.Lo
       rw [state] at lives
       cases ok_inj lives
       obtain ⟨first, one, wakes⟩ := bind_ok_inv wakes
-      have one := earliest_ok one n
+      have one := earlier_ok one n
       split at wakes <;> rename_i late
-      · rw [earliest_ok wakes n, one]
+      · rw [earlier_ok wakes n, one]
         simp_all [Under, Held.Naps, UScalar.lt_equiv]
       · split at wakes <;> rename_i none_
-        · rw [earliest_ok wakes n, one]
+        · rw [earlier_ok wakes n, one]
           simp_all [Under, Held.Naps, UScalar.lt_equiv]
         · cases ok_inj wakes
           rw [one]
@@ -82,7 +86,7 @@ termination_by rows.val.length - i.val
 decreasing_by omega
 
 private theorem links_ok {links : Slice connections.ConnectionRow}
-    {found : Option fictionet_core.Time} (n : Nat) (wake : Option fictionet_core.Time) (i : Usize)
+    {found : Option U64} (n : Nat) (wake : Option U64) (i : Usize)
     (run : resolver.Resolver.wake_loop1 wake links i = ok found) :
     Under n found ↔ Under n wake ∧ ∀ conn ∈ links.val.drop i.val, ∀ deadline,
       conn.link = .Opening deadline → n < deadline.val := by
@@ -98,7 +102,7 @@ private theorem links_ok {links : Slice connections.ConnectionRow}
     rw [links_ok n wake' next run, step, ← and_assoc]
     refine and_congr_left fun _ => ?_
     cases link : conn.link <;> simp only [link] at wakes
-    case Opening => rw [earliest_ok wakes n]; simp [Under]
+    case Opening => rw [earlier_ok wakes n]; simp [Under]
     all_goals cases ok_inj wakes; simp
   · simp only [show ¬ i < Slice.len links by simpa using below, ↓reduceIte] at run
     cases ok_inj run
@@ -110,8 +114,8 @@ decreasing_by omega
 can be left alone until `n`. -/
 theorem wake_ok (tables : TablesOf mem r t) {until_ : Option fictionet_core.Time}
     (run : resolver.Resolver.wake mem r = ok until_) {n : Nat}
-    (fits : r.opened.val + n ≤ U64.max) :
-    (∀ time, until_ = some time → r.opened.val + n < time.val) ↔
+    (fits : r.opened.val + n ≤ U64.max / 1000) :
+    (∀ time, until_ = some time → (r.opened.val + n) * 1000 < time.micros.val) ↔
       (∀ slot x, t.held r.settings slot = some x → Held.Naps r.now r.draw n x.row) ∧
         ∀ conn ∈ t.connections.val, ∀ deadline, conn.link = .Opening deadline →
           n < deadline.val := by
@@ -137,18 +141,12 @@ theorem wake_ok (tables : TablesOf mem r t) {until_ : Option fictionet_core.Time
   cases second with
   | none => cases ok_inj run; simp [Under]
   | some at_ =>
-    simp only [lift, bind_ok] at run
-    have sum := U64.checked_add_bv_spec r.opened at_
-    cases added : U64.checked_add r.opened at_ with
-    | none =>
-      rw [added] at sum run
-      cases ok_inj run
-      simp [Under]
-      omega
-    | some at_' =>
-      rw [added] at sum run
-      cases ok_inj run
-      simp [Under]
-      omega
+    obtain ⟨time, reads, value⟩ :=
+      Machines.from_millis_spec (core.num.U64.saturating_add r.opened at_)
+    simp only [lift, bind_ok, reads] at run
+    cases ok_inj run
+    rw [Library.u64_saturating_add_val] at value
+    simp only [Under, Option.some.injEq, forall_eq', value, U64.max_eq] at fits ⊢
+    omega
 
 end DnsResolver

@@ -32,19 +32,19 @@ inductive InterfaceStep (before : ifaceOn! lm im) : ifaceOn! lm im → Prop wher
       InterfaceStep before after
   | poll {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D}
       {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-      {timestamp : time.Instant} {dev : D} {set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+      {timestamp : fictionet_core.Time} {dev : D} {set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
       {answer : iface.PollResult} {out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
       (ran : iface.InterfaceOf.poll lm.mem im.mem driver tcp udp before timestamp dev set = ok (answer, out.toTuple)) :
       InterfaceStep before out.ifaceState
   | poll_ingress_single {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D}
       {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-      {timestamp : time.Instant} {dev : D} {set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+      {timestamp : fictionet_core.Time} {dev : D} {set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
       {answer : iface.PollIngressSingleResult} {out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
       (ran : iface.ingress.InterfaceOf.poll_ingress_single lm.mem im.mem driver tcp udp before timestamp dev set =
         ok (answer, out.toTuple)) : InterfaceStep before out.ifaceState
   | poll_egress {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D}
       {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-      {timestamp : time.Instant} {dev : D} {set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
+      {timestamp : fictionet_core.Time} {dev : D} {set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
       {answer : iface.PollResult} {out : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
       (ran : iface.egress.InterfaceOf.poll_egress lm.mem im.mem driver tcp udp before timestamp dev set =
         ok (answer, out.toTuple)) : InterfaceStep before out.ifaceState

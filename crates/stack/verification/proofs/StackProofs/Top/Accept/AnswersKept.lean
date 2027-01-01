@@ -18,7 +18,7 @@ namespace StackAccept
 /-- At the millisecond `ms`, three minutes passed since the dial, or the time that the program set for it. -/
 def WaitedOut (g : Program) (d : Dial) (ms : Nat) : Prop :=
   ∀ clock, ms ≤ msOf clock → d.now + 180000000 ≤ clock ∨
-    ∃ wait, g.timeout d.handle = some wait ∧ d.now + wait.micros.val ≤ clock
+    ∃ wait, g.timeout d.handle = some wait ∧ d.now + ClockEnd.micros wait ≤ clock
 
 /-- It stays so while the clock goes on and the limit is the same. -/
 theorem WaitedOut.later {g g' : Program} {d : Dial} {ms ms' : Nat} (passed : WaitedOut g d ms) (later : ms ≤ ms')

@@ -11,7 +11,7 @@ namespace StackAccept
 
 variable {p : PublicProfile} {before : p.State}
 
-theorem keepsProgram_pollIngressSingle {s : Settings} (asked : time.Instant) (answer : iface.PollIngressSingleResult)
+theorem keepsProgram_pollIngressSingle {s : Settings} (asked : fictionet_core.Time) (answer : iface.PollIngressSingleResult)
     (next : p.State)
     (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState asked before.dev
       before.sockets = ok (answer, next.toTuple)) :

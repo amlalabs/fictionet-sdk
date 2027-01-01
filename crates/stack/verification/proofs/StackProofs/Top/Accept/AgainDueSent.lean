@@ -34,9 +34,9 @@ def SynRetryDeferred (state : p.State) (m : PublicModel p) (r : Records) (d : Di
 
 open Classical in
 private theorem last_syn_fits (stood : Stood codeOffsets s n state m g r)
-    (went : (synTimes s r g d).max? = some last) : last ≤ 9223372036854775807 := by
+    (went : (synTimes s r g d).max? = some last) : last ≤ 18446744073709551615 := by
   obtain ⟨now, _, known⟩ := stood.with_.program.now
-  have most : g.now ≤ 9223372036854775807 := known ▸ by scalar_tac
+  have most : g.now ≤ 18446744073709551615 := known ▸ by scalar_tac
   rcases List.mem_append.mp (List.max?_eq_some_iff.mp went).1 with framed | inside
   · obtain ⟨frame, among, rfl⟩ := List.mem_map.mp framed
     exact (stood.frameClocks.before frame (List.mem_of_mem_drop (List.mem_filter.mp among).1)).trans most

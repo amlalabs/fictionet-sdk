@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {now : time.Instant}
+variable {p : PublicProfile} {now : fictionet_core.Time}
 
 /-- The calls of IP in a turn whose packet does not stay inside the host. -/
 private theorem turn_asks {before after : p.State} {turn : layer.Turn} {isIp : Bool} {went : iface.Went}

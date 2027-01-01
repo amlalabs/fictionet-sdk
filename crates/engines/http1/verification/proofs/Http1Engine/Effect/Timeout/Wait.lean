@@ -75,7 +75,7 @@ theorem turn_writer {calls : Calls (Http1 B H K C HEAD LINES PENDING USER WIRE) 
 inductive InputTurn (s : Engine) (t : Time) (ev : fictionet_interface_byte_stream.Event B)
     (next : Engine) : Prop where
   | fed (fed : Engine) (did : Bool) (empty : s.segment = none)
-      (feed : rules.Http1.receive_stream aR aM cB hH kK cC {s with now := max s.now t} ev = ok fed)
+      (feed : rules.Http1.receive_stream aR aM cB hH kK cC {s with now := max s.now t.micros} ev = ok fed)
       (turn : Turn driver Checked fed did next)
 
 theorem checked_input {cfg opened turns t ev} (run : Run driver cfg opened turns s)

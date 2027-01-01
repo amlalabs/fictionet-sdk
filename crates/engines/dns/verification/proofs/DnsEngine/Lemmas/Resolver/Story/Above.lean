@@ -29,7 +29,7 @@ private theorem asks_some (addresses : Slice fictionet_core.addresses.Address)
       (∀ port, Dns.Endpoint.SameFamily
         epOf((⟨own, port⟩ : fictionet_core.addresses.Endpoint)) epOf(s.remote)) ∧
       ∀ wanted, s.local = some wanted → addrOf(own) = addrOf(wanted)).map fun s => epOf(s.remote)
-    deadline := asked.deadline.val, needsEdns := decide (asked.edns = .Required)
+    deadline := asked.deadline.micros.val ⌈/⌉ 1000, needsEdns := decide (asked.edns = .Required)
     tcpFirst := asked.tcp_first }, valid, named, rfl, rfl, fun server => ?_, rfl, ?_, rfl⟩
   · simp only [List.mem_map, List.mem_filter, decide_eq_true_iff, and_assoc]
     exact exists_congr fun s => and_congr_right fun _ => by rw [and_comm, eq_comm]

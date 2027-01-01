@@ -118,7 +118,7 @@ theorem retry_return_of_dispatch {s next : Engine} {now cmd returned needed}
   obtain ⟨count, _, _, retry⟩ :=
     Http1EnginePortIntake.intake_room_retry_branch aR aM cB hH kK cC refused
   refine ⟨count.old, count.replace, count.buffer, fun buffer bytes readable enough dispatch => ?_⟩
-  let timed := if now > s.now then { s with now := now } else s
+  let timed := if now.micros > s.now then { s with now := now.micros } else s
   have time : rules.Http1.time aR aM cB hH kK cC s now = ok timed :=
     Http1EngineRuns.http1_time_eq aR aM cB hH kK cC s now
   have queued : RetryQueues timed := by

@@ -50,7 +50,7 @@ theorem interface_leave_group6_iff {group : U128} {answer : Bool} :
       ∃ s, Stack.leave_group6 lm.mem im.mem i.stack group = ok (answer, s) ∧ next = { i with stack := s } := by
   rw [iface.settings.InterfaceOf.leave_group6, bind_answer_iff]
 
-theorem interface_set_reassembly_timeout_iff {timeout : time.Duration} {answer : Bool} :
+theorem interface_set_reassembly_timeout_iff {timeout : core.time.Duration} {answer : Bool} :
     iface.settings.InterfaceOf.set_reassembly_timeout lm.mem im.mem i timeout = ok (answer, next) ↔
       ∃ s, Stack.set_reassembly_timeout lm.mem im.mem i.stack timeout = ok (answer, s) ∧ next = { i with stack := s } := by
   rw [iface.settings.InterfaceOf.set_reassembly_timeout, bind_answer_iff]

@@ -23,9 +23,7 @@ namespace RouterProofs.Contained.Link
 
 theorem view_ms_lt_u64_max_sub_one {R : Type} (v : View R) : v.ms < U64.max - 1 := by
   unfold View.ms msOf
-  have hlt : v.now.micros.val < 2 ^ 63 := v.now.micros.hBounds.2
-  have hu : U64.max = 2 ^ 64 - 1 := LinkLayerState.u64_max_nat
-  omega
+  scalar_tac
 
 theorem advancedNow_eq_of_le_ms {R : Type} {v : View R} {cur now : U64}
     (hle : cur.val ≤ v.ms) (hnow : now.val = v.ms) :

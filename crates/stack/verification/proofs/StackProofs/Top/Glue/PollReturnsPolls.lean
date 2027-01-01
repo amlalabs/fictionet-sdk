@@ -26,7 +26,7 @@ private theorem PollLive.is_ip {s : p.State} (entered : PollEntered b s) :
 
 /-- The egress and the sweep after it. -/
 theorem PollLive.frame_cycle (steps : TransportSteps p) (premises : PollPremises p)
-    (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant) (received empty : Bool)
+    (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time) (received empty : Bool)
     {s : p.State} (live : PollLive b s) (holds : Holds s.dev) : ∃ answer out,
       iface.InterfaceOf.finish_frame_cycle (isIpMediumBool b.medium) p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets
         received empty = ok (answer, EgressState.toTuple out) := by
@@ -40,7 +40,7 @@ theorem PollLive.frame_cycle (steps : TransportSteps p) (premises : PollPremises
   exact ⟨_, ⟨mid.ifaceState, mid.dev, set⟩, rfl⟩
 
 private theorem PollLive.ready_egress (steps : TransportSteps p) (premises : PollPremises p)
-    (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant) (acquiring : Bool) {s : p.State} (live : PollLive b s)
+    (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time) (acquiring : Bool) {s : p.State} (live : PollLive b s)
     (holds : Holds s.dev) : ∃ answer out, iface.egress.InterfaceOf.ready_egress acquiring p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now
       s.dev s.sockets = ok (answer, EgressState.toTuple out) := by
   obtain ⟨set, first, live⟩ : ∃ set, (if acquiring then do
@@ -66,7 +66,7 @@ private theorem PollLive.ready_egress (steps : TransportSteps p) (premises : Pol
 /-- **`poll_egress` returns**, with a device that takes what the stack writes. -/
 theorem PublicReached.pollEgress_returns {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     (steps : TransportSteps p) (premises : PollPremises p) (sends : DeviceSends p.driver Holds m.base.frameMost)
-    (holds : Holds before.dev) (timestamp : time.Instant) : (PublicAsk.pollEgress timestamp : PublicAsk p).Returns before := by
+    (holds : Holds before.dev) (timestamp : fictionet_core.Time) : (PublicAsk.pollEgress timestamp : PublicAsk p).Returns before := by
   obtain ⟨eff, timed, ready, clock, configured, entered⟩ := reached.enters premises timestamp
   change ∃ answer next, iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp
     before.dev before.sockets = ok (answer, EgressState.toTuple next)
@@ -111,7 +111,7 @@ variable {waiting : p.D → Nat}
 
 /-- The frames, the pull after them, the egress and the sweep. -/
 private theorem PollLive.frames_cycle (steps : TransportSteps p) (premises : PollPremises p)
-    (device : DeviceReceives p.driver Holds waiting) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+    (device : DeviceReceives p.driver Holds waiting) (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time)
     {s : p.State} (live : PollLive b s) (holds : Holds s.dev) : ∃ answer out, (do
         let (_, i, set) ← iface.InterfaceOf.pull_phase p.link.mem p.ip.mem p.tcp p.udp s.ifaceState s.sockets
         let (received, i, d, set) ← iface.ingress.InterfaceOf.receive_frames (isIpMediumBool b.medium) false p.link.mem p.ip.mem p.driver p.tcp p.udp
@@ -131,7 +131,7 @@ private theorem PollLive.frames_cycle (steps : TransportSteps p) (premises : Pol
 
 /-- The poll while a socket acquires its address. -/
 private theorem PollEntered.acquisition (steps : TransportSteps p) (premises : PollPremises p)
-    (device : DeviceReceives p.driver Holds waiting) (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant)
+    (device : DeviceReceives p.driver Holds waiting) (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time)
     {s : p.State} (entered : PollEntered b s) (holds : Holds s.dev) : ∃ answer out,
       iface.InterfaceOf.acquisition_poll p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
         ok (answer, EgressState.toTuple out) := by
@@ -153,7 +153,7 @@ private theorem PollEntered.acquisition (steps : TransportSteps p) (premises : P
 /-- **`poll` returns**, with a device that runs out of frames and takes what the stack writes. -/
 theorem PublicReached.poll_returns {before : p.State} {m : PublicModel p} (reached : PublicReached p before m)
     (steps : TransportSteps p) (premises : PollPremises p) (device : DeviceReceives p.driver Holds waiting)
-    (sends : DeviceSends p.driver Holds m.base.frameMost) (holds : Holds before.dev) (timestamp : time.Instant) :
+    (sends : DeviceSends p.driver Holds m.base.frameMost) (holds : Holds before.dev) (timestamp : fictionet_core.Time) :
     (PublicAsk.poll timestamp : PublicAsk p).Returns before := by
   obtain ⟨eff, timed, ready, clock, configured, entered⟩ := reached.enters premises timestamp
   change ∃ answer next, iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp

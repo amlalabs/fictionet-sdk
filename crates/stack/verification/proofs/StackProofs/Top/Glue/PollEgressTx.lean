@@ -11,11 +11,11 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {D : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 
 /-- A device may refuse or return a short buffer. Every adequate loan
 must have the requested length, as in the public Device contract. -/
-def ExactTxGrant (driver : device.Device D) (now : time.Instant) : Prop :=
+def ExactTxGrant (driver : device.Device D) (now : fictionet_core.Time) : Prop :=
   ∀ dev len buf back, driver.transmit dev now len = ok (some buf, back) →
     len ≤ buf.len → buf.len = len
 

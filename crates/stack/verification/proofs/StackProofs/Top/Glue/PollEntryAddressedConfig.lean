@@ -1,3 +1,4 @@
+import StackProofs.Effect.Iface.ClampedStack
 import StackProofs.Top.Glue.ClockedSockets
 import StackProofs.Top.Glue.PollUdpTransportChoice
 import StackProofs.Top.Glue.PollTcpTransportChoice
@@ -23,21 +24,10 @@ namespace StackGlue.Poll
 variable {im : IpMemory}
 
 theorem advance_time_keeps_context
-    {before after : ifaceOn! lm im} {timestamp effective : time.Instant}
+    {before after : ifaceOn! lm im} {timestamp effective : fictionet_core.Time}
     (run : iface.InterfaceOf.advance_time lm.mem im.mem before timestamp = ok (effective, after)) :
     after.cx = before.cx := by
-  unfold iface.InterfaceOf.advance_time at run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  split at run
-  · cases (Library.ok_pair_inj run).2
-    rfl
-  · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-    cases (Library.ok_pair_inj run).2
-    rfl
+  rw [StackEffect.advance_time_ran run]
 
 theorem routes_due_keeps_context {before after : ifaceOn! lm im}
     (run : iface.InterfaceOf.routes_due lm.mem im.mem before = ok after) : after.cx = before.cx := by

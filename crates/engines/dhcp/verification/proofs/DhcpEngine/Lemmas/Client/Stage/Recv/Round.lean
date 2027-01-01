@@ -70,7 +70,8 @@ theorem recv_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : 
         triedOf c₁)
     (hcol : c₁.phase = .Selecting → ∀ k < c₁.offer_count.val, ∀ o,
       (rowsOf inst c₁.offers)[k]? = some (some o) → msgOf asRef o.message ∈
-        (ghostNext g (stateOf asRef inst c g) (.recv msg false c.now.val) c₁ []).offers) :
+        (ghostNext g (stateOf asRef inst c g) (.recv msg false c.now.val) c₁ []).offers)
+    (hwaits : Waits c₁) :
     StageConcl asRef inst OUT EInst config vals entropy g T ⟨c, some (.recv msg false c.now.val), c₁⟩ := by
   set e : Dhcp.ClientEvent := .recv msg false c.now.val with he
   set g' := ghostNext g (stateOf asRef inst c g) e c₁ [] with hg'
@@ -162,6 +163,7 @@ theorem recv_round (config : ClientConfig) (vals : Slice U8) (entropy : E) (g : 
     | noReuse => exact hno
     | tried => exact htried
     | collected => exact hcol
+    | waits => exact hwaits
     | ctxSome =>
       intro hw
       rw [hctx' hw]

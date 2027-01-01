@@ -31,7 +31,7 @@ private theorem address_at_returns (params : Slice Parameter) (row : Usize) :
   rw [get, bind_ok]
   cases p.value <;> simp
 
-private theorem client_returns (calls : BuilderCalls inst) (s : setup.Settings) (opened : U64)
+private theorem client_returns (calls : BuilderCalls inst) (s : setup.Settings) (opened : fictionet_core.Time)
     (waits : setup.Waits) (arenas : Arenas B M O Q V W S) (size : builder.Layout)
     (checked : DhcpEffect.Checked s waits)
     (values : size.values.val < Usize.max → valueBytes s = size.values.val)
@@ -68,7 +68,7 @@ private theorem client_returns (calls : BuilderCalls inst) (s : setup.Settings) 
 
 /-- Every builder, every time and every arena, including wrong lengths. -/
 theorem build_in_returns (calls : BuilderCalls inst) (b : builder.Builder A)
-    (opened : U64) (arenas : Arenas B M O Q V W S) :
+    (opened : fictionet_core.Time) (arenas : Arenas B M O Q V W S) :
     ∃ out, builder.Builder.build_in inst b opened arenas = ok out := by
   rw [builder.Builder.build_in]
   refine try_returns (checked_returns b) ?_

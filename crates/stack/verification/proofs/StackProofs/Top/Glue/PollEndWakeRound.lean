@@ -68,7 +68,7 @@ private theorem pull_after_retry_keeps {At : p.State → Prop}
   · exact held
   · exact pull held run
 
-variable (laws : PublicPollStepLaws p) {now : time.Instant} {isIp udpEmpty tcpIdle : Bool}
+variable (laws : PublicPollStepLaws p) {now : fictionet_core.Time} {isIp udpEmpty tcpIdle : Bool}
 
 include laws
 
@@ -258,7 +258,7 @@ theorem PublicLoopState.settle {s out : p.State} {ended : EgressEnd} {marked : B
 omit laws in
 /-- What the loop carries from round to round: `Between` holds from the start of a phase to its last call, and `Turn`
 where a turn of the transports starts. -/
-structure LoopKept (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.Instant)
+structure LoopKept (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : fictionet_core.Time)
     (Between Turn : p.State → Prop) : Prop where
   lower : ∀ {s : p.Iface} {dev dev' : p.D} {set : p.Sockets} {stack : stackOn! p.link p.ip} {went : iface.Went},
     PublicLowerState p isIp ⟨s, dev, set⟩ → Between ⟨s, dev, set⟩ →
@@ -286,7 +286,7 @@ variable {Between Turn : p.State → Prop} (kept : LoopKept p isIp udpEmpty tcpI
 omit laws in
 /-- What the whole loop carries, by whether TCP is left out: what a phase does last may ask for TCP again, and a phase
 that is taken again starts with a pull and leaves out no transport. -/
-structure LoopCarries (p : PublicProfile) (isIp : Bool) (now : time.Instant) (Between Turn : Bool → p.State → Prop) :
+structure LoopCarries (p : PublicProfile) (isIp : Bool) (now : fictionet_core.Time) (Between Turn : Bool → p.State → Prop) :
     Prop where
   phase : ∀ udpEmpty tcpIdle, LoopKept p isIp udpEmpty tcpIdle now (Between tcpIdle) (Turn tcpIdle)
   ended : ∀ {tcpIdle marked : Bool} {s out : p.State} {ended : EgressEnd} {answer : Bool × Bool},
@@ -306,7 +306,7 @@ theorem LoopCarries.nothing : LoopCarries p isIp now (fun _ _ => True) (fun _ _ 
 omit laws in
 /-- The rounds stopped at `mid` with nothing more to send, where IP has no message to send now and UDP, if it was asked for
 a datagram, wants no poll now. With the public state the last round started from, and what the loop carried to it. -/
-def QuietRound (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.Instant) (Turn : p.State → Prop)
+def QuietRound (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : fictionet_core.Time) (Turn : p.State → Prop)
     (mid : p.State) : Prop :=
   ∃ s before marked asked, PublicTurnState p isIp s ∧ Turn s ∧
     EgressRoundAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before (.stop mid marked (.quiet asked)) true ∧
@@ -314,7 +314,7 @@ def QuietRound (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.In
 
 omit laws in
 /-- Such a round ended the loop. After it only the turn of the lookups changed. -/
-def EndedByRound (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.Instant) (Turn : p.State → Prop)
+def EndedByRound (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : fictionet_core.Time) (Turn : p.State → Prop)
     (out : p.State) : Prop :=
   ∃ mid, QuietRound p isIp udpEmpty tcpIdle now Turn mid ∧
     out = mid.withStack { mid.ifaceState.stack with lookups := .Last }
@@ -322,7 +322,7 @@ def EndedByRound (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.
 omit laws in
 /-- The rounds stopped at `mid` with a packet to the host itself that waits, as this poll has taken in as many as it may.
 With the public state the last round started from, and what the loop carried to it. -/
-def SpentRound (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.Instant) (Turn : p.State → Prop)
+def SpentRound (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : fictionet_core.Time) (Turn : p.State → Prop)
     (mid : p.State) : Prop :=
   ∃ s before marked noFull, PublicTurnState p isIp s ∧ Turn s ∧
     EgressRoundAnswered isIp udpEmpty tcpIdle p.driver now p.tcp p.udp s before (.stop mid marked .spent) noFull
@@ -347,7 +347,7 @@ theorem SpentRound.cases {Turn : p.State → Prop} {mid : p.State} (spent : Spen
 
 omit laws in
 /-- The rounds stopped at `mid` with nothing below the transports that goes on now, by how they ended. -/
-def StoppedRound (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.Instant) (Turn : p.State → Prop)
+def StoppedRound (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : fictionet_core.Time) (Turn : p.State → Prop)
     (mid : p.State) : EgressEnd → Prop
   | .quiet _ => QuietRound p isIp udpEmpty tcpIdle now Turn mid
   | .spent => SpentRound p isIp udpEmpty tcpIdle now Turn mid ∧ StackEffect.owesNow mid.ifaceState.stack = ok false
@@ -356,7 +356,7 @@ def StoppedRound (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.
 omit laws in
 /-- How a loop ends: by a round after which no phase follows, or, with the device full or the turns inside the host
 spent, by what the phase does last. -/
-def LoopEnd (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : time.Instant) (Between Turn : p.State → Prop)
+def LoopEnd (p : PublicProfile) (isIp udpEmpty tcpIdle : Bool) (now : fictionet_core.Time) (Between Turn : p.State → Prop)
     (out : p.State) (noFull : Bool) : Prop :=
   EndedByRound p isIp udpEmpty tcpIdle now Turn out ∨
     ∃ (s : p.State) (marked changed : Bool) (ended : EgressEnd), PublicLoopState p isIp s ∧ Between s ∧

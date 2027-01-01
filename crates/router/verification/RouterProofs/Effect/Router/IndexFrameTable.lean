@@ -62,7 +62,7 @@ theorem table_port_mut_index {t : table.Table Ports RouteStore} {port : Usize}
   obtain ⟨_, rfl⟩ := Library.ok_pair_inj h2
   intro u; rfl
 
-theorem table_advance_index {t t' : table.Table Ports RouteStore} {now : fictionet_stack.time.Instant}
+theorem table_advance_index {t t' : table.Table Ports RouteStore} {now : fictionet_core.Time}
     {b : Bool} (h : table.Table.advance portRoom routeRoom t now = ok (b, t')) :
     t'.index = t.index := by
   unfold table.Table.advance at h
@@ -341,7 +341,7 @@ theorem set_rule_index {s s' : router.Router Ports RouteStore Slots R} {program 
   obtain ⟨next, _, h1⟩ := Library.bind_ok_inv h
   exact (Counted.okThen_iff _ _).mp (set_rule_loop_index next { s with rule := program } 0#usize) s' h1
 
-theorem advance_index {s s' : router.Router Ports RouteStore Slots R} {now : fictionet_stack.time.Instant}
+theorem advance_index {s s' : router.Router Ports RouteStore Slots R} {now : fictionet_core.Time}
     (h : router.Router.advance portRoom routeRoom slotRoom rule driver s now = ok s') :
     s'.table.index = s.table.index := by
   unfold router.Router.advance at h
@@ -431,7 +431,7 @@ theorem device_mut_index {s : router.Router Ports RouteStore Slots R} {p : Usize
     | none => exact table_port_mut_index hpm _
     | some _ => exact table_port_mut_index hpm _
 
-theorem receive_index {s s' : router.Router Ports RouteStore Slots R} {now : fictionet_stack.time.Instant}
+theorem receive_index {s s' : router.Router Ports RouteStore Slots R} {now : fictionet_core.Time}
     {o : Option (Slice U8)}
     (h : router.Router.Insts.Fictionet_stackDeviceDevice.receive portRoom routeRoom slotRoom rule driver s now = ok (o, s')) :
     s'.table.index = s.table.index := by
@@ -459,7 +459,7 @@ theorem release_index {s s' : router.Router Ports RouteStore Slots R}
   unfold router.Router.Insts.Fictionet_stackDeviceDevice.release at h
   exact free_read_index h
 
-theorem transmit_index {s : router.Router Ports RouteStore Slots R} {now : fictionet_stack.time.Instant}
+theorem transmit_index {s : router.Router Ports RouteStore Slots R} {now : fictionet_core.Time}
     {len : Usize} {o : Option (Slice U8)} {back : Option (Slice U8) → router.Router Ports RouteStore Slots R}
     (h : router.Router.Insts.Fictionet_stackDeviceDevice.transmit portRoom routeRoom slotRoom rule driver s now len = ok (o, back)) :
     ∀ x, (back x).table.index = s.table.index := by
@@ -702,7 +702,7 @@ theorem enter_index {s s' : router.Router Ports RouteStore Slots R}
 
 theorem send_own_loop_index {back : Option (interface.Used D) → table.Table Ports RouteStore}
     {idx : order.RouteIndex} (hback : ∀ u, (back u).index = idx)
-    (ms : U64) (now : fictionet_stack.time.Instant) :
+    (ms : U64) (now : fictionet_core.Time) :
     ∀ used, Counted.OkThen
       (router.Router.send_own_loop driver back ms now used)
       (fun t => t.index = idx) := by

@@ -25,7 +25,7 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type} {isIp : Bool} {driver : device.Device D}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
-  {s s' : ifaceOn! lm im} {now : time.Instant} {dev dev' : D}
+  {s s' : ifaceOn! lm im} {now : fictionet_core.Time} {dev dev' : D}
   {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
 
 /-- The clock and IP stay, and Link does, or it chose a station. -/

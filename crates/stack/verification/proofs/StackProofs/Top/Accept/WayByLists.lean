@@ -66,8 +66,8 @@ theorem way_by_lists (reached : PublicReached p state m) (clear : state.ifaceSta
     gateway
   have found := Library.ok_inj ((reached.reaches_eq _ _).symm.trans way)
   have soon : state.ifaceState.stack.last_now.val < U64.max := by
-    have most : state.ifaceState.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := lower.maxTime
-    rw [max_instant_ms_val] at most
+    have most : state.ifaceState.stack.last_now.val ≤ U64.max / 1000 := lower.maxTime
+    rw [U64.max_eq] at most
     scalar_tac
   have table (now : U64) (address : U32) :=
     selectRoute4_longest_of_mem (order := (ipHostView state.ifaceState.stack.ip.host).tried4) (rows := rowsOf (routingOf state.ifaceState.cx))

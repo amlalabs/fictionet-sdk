@@ -279,7 +279,7 @@ theorem write_options_spec {Ports Routes D R : Type}
     (hPorts : RouterAccept.Keeps portRoom portsIn)
     (t : table.Table Ports Routes) (v : RouterAccept.View R) (k : RouterAccept.Kept)
     (header : Slice U8) (port : Usize) (addr : Array U8 4#usize)
-    (hNow : t.now = v.now) (hNonneg : 0 ≤ v.now.micros.val)
+    (hNow : t.now = v.now)
     (hSrc : SourceTowardsV4Spec portRoom routeRoom t v)
     (hOwns : ∀ ports : Slice (interface.Port D), ports.val = portsIn t.ports →
       OwnsV4Spec ports k.source (v.Mine k.source))
@@ -311,10 +311,7 @@ theorem write_options_spec {Ports Routes D R : Type}
       obtain ⟨ms, hms_eq, hms_val⟩ := RouterProofs.Table.now_ms_spec portRoom routeRoom t
       rw [hms_eq, bind_ok]; simp only [lift, bind_ok]
       have hms_view : ms.val = v.ms := by
-        rw [hms_val, hNow]; unfold RouterAccept.View.ms RouterAccept.msOf
-        cases hmic : v.now.micros.val with
-        | ofNat _ => omega
-        | negSucc _ => exact absurd hNonneg (by omega)
+        rw [hms_val, hNow]; rfl
       have hme_ok : (v.writer k).me me.val := ⟨by simp, ho⟩
       have hclk_ok : (v.writer k).clock =
           (core.num.U32.to_be_bytes ((UScalar.cast .U32 ms : U32) ||| 2147483648#u32)).val :=
@@ -380,7 +377,7 @@ theorem go_a_hop_hopLess_spec {Ports Routes Slots R D : Type} {MTU : Usize}
       ((slotsIn self.queue.slots)[self.queue.at_hand.val]).len.val = k.octets)
     (hwhole : RouterAccept.Whole k.octets)
     (hhops : if RouterAccept.IsV4 k.octets then 2 ≤ RouterAccept.byte k.octets 8 else 2 ≤ RouterAccept.byte k.octets 7)
-    (hNow : self.table.now = v.now) (hNonneg : 0 ≤ v.now.micros.val)
+    (hNow : self.table.now = v.now)
     (hSrc : SourceTowardsV4Spec portRoom routeRoom self.table v)
     (hOwns : ∀ ports : Slice (interface.Port D), ports.val = portsIn self.table.ports →
       OwnsV4Spec ports k.source (v.Mine k.source))
@@ -523,7 +520,7 @@ theorem go_a_hop_hopLess_spec {Ports Routes Slots R D : Type} {MTU : Usize}
           · show 20 ≤ hdr0.val.length; rw [hhdr0_val, List.length_take]; omega
           · rw [hhdr0_val, hs1_drop20]; unfold RouterAccept.part; rw [List.drop_take]
         obtain ⟨s2, hs2_eq, hs2_len, hs2_t16, hs2_opts⟩ := Library.ok_of_spec
-          (write_options_spec hPorts self.table v k s1 port addr hNow hNonneg hSrc hOwns hok_s1 (by rw [hs1_drop20]; exact hnd hv4))
+          (write_options_spec hPorts self.table v k s1 port addr hNow hSrc hOwns hok_s1 (by rw [hs1_drop20]; exact hnd hv4))
         rw [hs2_eq, bind_ok]
         obtain ⟨hb_len, hb_val⟩ := hidxBack s2 (hs2_len.trans hs1_len)
         have htake_b : (idxBack s2).val.take len.val = s2.val := by

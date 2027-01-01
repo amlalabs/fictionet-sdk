@@ -136,7 +136,7 @@ private theorem PollFrames.of_none (keeps : PollKeeps m.base.medium start s)
     ⟨⟨seen, ⟨_, is⟩, made.follows, made.unread fun _ here => none_ _ (List.mem_map_of_mem here)⟩, now, moved⟩⟩
 
 /-- The frames of a receive loop, one after the other, and then what ends the poll after it. -/
-private theorem loop_frames {isIp acquiring marked : Bool} {now : time.Instant} {s : p.Iface} {dev : p.D}
+private theorem loop_frames {isIp acquiring marked : Bool} {now : fictionet_core.Time} {s : p.Iface} {dev : p.D}
     {set : p.Sockets} {frames : List (Slice U8)} {result : Bool × p.Iface × p.D × p.Sockets} {native : PublicModel p}
     (run : ReceiveLoopRun isIp acquiring p.driver p.tcp p.udp now s dev set marked result)
     (fits : acquiring = false → (isIp = true → s.stack.link.medium = .Ip) ∧
@@ -180,7 +180,7 @@ private theorem loop_frames {isIp acquiring marked : Bool} {now : time.Instant} 
           ih (by dsimp only; rw [same]; exact fits) trace then_ here' synced' ends listed made left fun _ => at_
 
 /-- `poll` and the frames it takes. -/
-private theorem poll_frames (reached : PublicReached p start m) {timestamp : time.Instant} {answer : iface.PollResult}
+private theorem poll_frames (reached : PublicReached p start m) {timestamp : fictionet_core.Time} {answer : iface.PollResult}
     (run : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp start.ifaceState timestamp start.dev start.sockets =
       ok (answer, after.toTuple)) {frames : List (Slice U8)} (some_ : frames ≠ [])
     (trace : ∃ input, pollBeforeEgress p.driver p.tcp p.udp start timestamp = ok input ∧
@@ -235,7 +235,7 @@ private theorem poll_frames (reached : PublicReached p start m) {timestamp : tim
     exact ⟨_, _, run⟩
 
 /-- `poll_ingress_single` and the frame it takes. -/
-private theorem single_frames (reached : PublicReached p start m) {timestamp eff : time.Instant} {timed cfg : p.Iface}
+private theorem single_frames (reached : PublicReached p start m) {timestamp eff : fictionet_core.Time} {timed cfg : p.Iface}
     {acquiring active : Bool} {ready : p.State} {frame : Slice U8} {answer : iface.PollIngressSingleResult} {first : p.Sockets}
     (run : IngressSingleRun p.driver p.tcp p.udp timestamp start eff timed cfg acquiring active ready (some frame) answer after)
     (routes : RoutesSteps p timed cfg a) (pull : PullSteps p cfg.stack first b)

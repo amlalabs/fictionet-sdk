@@ -34,7 +34,7 @@ theorem new_settings {set : resolver.Settings} {addresses : Slice fictionet_core
     {ports : Slice U16} (run : resolver.Resolver.new mem now set addresses ports arenas = ok r) :
     r.settings = set := by
   unfold resolver.Resolver.new at run
-  iterate 10 obtain ⟨_, _, run⟩ := bind_ok_inv run
+  iterate 11 obtain ⟨_, _, run⟩ := bind_ok_inv run
   exact ok_inj run ▸ rfl
 
 /-- `build_in`: the limits have a layout, the settings were checked, the tables have the lengths of the

@@ -1,3 +1,4 @@
+import StackProofs.Effect.Tx.InsideIdle
 import LinkLayer.Top.HasIpv4Broadcasts
 import StackProofs.Effect.Stack.ConfigureLookups
 import StackProofs.Lemmas.ArenaData
@@ -48,7 +49,7 @@ private structure FreshBareIpStack (s : stackOn! lm im) : Prop where
   noRedirect : s.ip.host.redirect4_set = false
   noPmtu6 : s.ip.host.has_pmtu6 = false
   idleLink : s.link.due = core.num.U64.MAX
-  clockBound : s.last_now ≤ facade.MAX_INSTANT_MS
+  clockBound : s.last_now.val ≤ U64.max / 1000
   linkEmpty : s.link.addresses_len = 0#usize
   noBroadcasts : s.link.broadcasts_len = 0#usize
   table : 0 < s.link.neighbours.val.length
@@ -82,7 +83,7 @@ structure BareIpLoopbackIpv4Ready (h : StackHost im) : Prop where
   payloadLimit : h.payload_max.1 = 1480#u32
 
 private theorem bare_ip_loopback_fresh (s : ifaceOn! lm im)
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (time : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (time : fictionet_core.Time)
     (make : iface.InterfaceOf.new lm.mem im.mem bareIpLoopbackDevice arenas ipArenas none sources ports ipv4Ids 1500#usize ⟨[], none⟩ time =
       ok (some s, ⟨[], none⟩))
     (mtu : s.cx.device_ip_mtu = 1500#u32) : FreshBareIpStack s.stack := by
@@ -280,7 +281,7 @@ private theorem bare_ip_loopback_stack_configure (before s : stackOn! lm im) (cl
     else { out with link_due := out.link.arp_due }
   have upperClock : out.last_now < core.num.U64.MAX := by
     rw [copyNow]
-    exact lt_of_le_of_lt fresh.clockBound (by unfold facade.MAX_INSTANT_MS core.num.U64.MAX; decide)
+    exact StackEffect.Tx.instant_lt_never fresh.clockBound rfl
   have due : out.link.due = core.num.U64.MAX := by rw [copyLink]; exact fresh.idleLink
   have arpDue : out.link.arp_due = core.num.U64.MAX := by rw [copyLink]
   have nextLater : next.last_now < next.link_due := by
@@ -427,7 +428,7 @@ private theorem bare_ip_loopback_stack_configure (before s : stackOn! lm im) (cl
 /-- The bare-IP loopback's actual public constructor and configuration
 install its single local IPv4 source for subsequent UDP synchronization. -/
 theorem bare_ip_loopback_interface_configure (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500) (sources : fictionet_layer_link.Sources)
-    (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) :
+    (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : fictionet_core.Time) :
     ∃ (s next : ifaceOn! lm im),
       iface.InterfaceOf.new lm.mem im.mem bareIpLoopbackDevice arenas ipArenas none sources ports ipv4Ids 1500#usize ⟨[], none⟩ stamp =
         ok (some s, ⟨[], none⟩) ∧
@@ -461,7 +462,7 @@ theorem bare_ip_loopback_interface_configure (room : StackEffect.LinkRoom arenas
 
 /-- A fresh interface over the bare-IP loopback has no address. -/
 theorem bare_ip_loopback_unaddressed {s : ifaceOn! lm im} {sources : fictionet_layer_link.Sources}
-    {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : time.Instant}
+    {ports : entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {stamp : fictionet_core.Time}
     (make : iface.InterfaceOf.new lm.mem im.mem bareIpLoopbackDevice arenas ipArenas none sources ports ipv4Ids 1500#usize ⟨[], none⟩ stamp =
       ok (some s, ⟨[], none⟩)) : Unaddressed s.stack := by
   obtain ⟨_, _, _, capable, _, _, _, mtu⟩ := interface_new_some make

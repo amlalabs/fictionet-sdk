@@ -3,7 +3,6 @@ import StackProofs.Top.Glue.PollIpHeader
 import StackProofs.Top.Glue.PollLowerStepReplay
 import IpLayer.Lemmas.Host.StaticRouteLifetime
 import IpLayer.Effect.Ip.Deferred
-import FictionetStack.Groups.facade_MAX_INSTANT_MS
 import IpLayer.Top.SetNow
 
 /-! Evolved configured IP send invariant (`IpConfiguredSendInv`) with live static

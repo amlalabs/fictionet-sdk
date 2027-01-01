@@ -1,5 +1,6 @@
 module
 
+import Millis
 public import WireProofs.Effect.Network.Schedule
 import all FictionetWire.Groups.Network_deliver
 
@@ -64,7 +65,7 @@ structure Deliverable (m : Net) : Prop where
 theorem deliver_effect (m : Net) (can : Deliverable m) (port : Usize) :
     fictionet_wire.Network.deliver mem m port ⦃ x => DeliverRun m port x.1 x.2 ⦄ := by
   unfold fictionet_wire.Network.deliver
-  simp only
+  simp only [Machines.as_micros_eq, bind_ok]
   step as ⟨now, hnow⟩
   have hnowv : now.val = tval m.now := by rw [hnow]; exact U64.cast_U128_val_eq _
   simp only [mem_links_mut, asMut_ok, bind_ok, uncurry_apply_pair]

@@ -314,7 +314,7 @@ private theorem linkKeeper (start : lm.State) : LinkSendKeeps fun _ => LookupsKe
 
 section Egress
 
-variable {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D} {now : time.Instant}
+variable {D TM UM TE UE B G C O U P Rows Addr : Type} {driver : device.Device D} {now : fictionet_core.Time}
   {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- A step of a transport asks Link and IP to send, and starts lookups, or its segment stayed inside. -/
@@ -372,7 +372,7 @@ theorem udp_stayed {s s' : ifaceOn! lm im} {set set' : sockets.SocketSet TM UM T
 end Egress
 
 /-- A step below the transports sends for Link or IP. -/
-theorem lower_step {p : PublicProfile} {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.ip} {now : time.Instant}
+theorem lower_step {p : PublicProfile} {i : p.Iface} {m : PublicModel p} {stack : stackOn! p.link p.ip} {now : fictionet_core.Time}
     {dev dev' : p.D} {went : iface.Went} (reached : PublicLowerReached p i m)
     (run : iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver i.stack now dev = ok (went, stack, dev')) :
     Untold i.stack stack := by

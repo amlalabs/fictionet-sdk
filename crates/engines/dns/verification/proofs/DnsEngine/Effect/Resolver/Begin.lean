@@ -1,5 +1,6 @@
 import DnsEngine.Effect.Lib.Search
 import DnsEngine.Record.Resolver.Memory
+import Millis
 
 /-! # What `begin` writes: the row of a new lookup, and those of its servers -/
 
@@ -104,7 +105,7 @@ theorem begin_ok (lawful : MemoryLawful mem) (tables : TablesOf mem r t) {slot :
       r' = { r with lookups := r'.lookups, servers := r'.servers } ∧
       t' = { t with lookups := t'.lookups, servers := t'.servers } ∧
       t'.lookups.val = t.lookups.val.set slot.val row ∧
-      (∃ deadline : U64, deadline.val = min (asked.deadline.val - r.opened.val)
+      (∃ deadline : U64, deadline.val = min (asked.deadline.micros.val ⌈/⌉ 1000 - r.opened.val)
           (r.now.val + r.settings.work.val * max 300000 r.settings.tcp_wait_ms.val) ∧
         row = {
           state := .Live, handle := asked.handle, question := asked.question, deadline := deadline
@@ -119,8 +120,11 @@ theorem begin_ok (lawful : MemoryLawful mem) (tables : TablesOf mem r t) {slot :
       ∀ k x, asked.servers.val[k]? = some x → ∃ here,
         resolver.local_for t.addresses x = ok here ∧
         t'.servers.val[slot.val * r.settings.servers.val + k]? = some (startOf x here) := by
-  simp only [resolver.Resolver.begin, lift, bind_ok] at run
+  simp only [resolver.Resolver.begin, Machines.as_micros_eq, lift, bind_ok] at run
   obtain ⟨first, product, run⟩ := bind_ok_inv run
+  obtain ⟨own, rounds, value⟩ := Library.ok_of_spec
+    (core.num.U64.div_ceil.spec asked.deadline.micros 1000#u64 (by simp))
+  rw [rounds, bind_ok] at run
   obtain ⟨most, longest, run⟩ := bind_ok_inv run
   obtain ⟨servers, loop, run⟩ := bind_ok_inv run
   obtain ⟨deadline, sooner, run⟩ := bind_ok_inv run
@@ -132,7 +136,8 @@ theorem begin_ok (lawful : MemoryLawful mem) (tables : TablesOf mem r t) {slot :
   obtain ⟨inside, are, set⟩ := written lawful.lookups tables.lookups takes puts
   refine ⟨inside, { t with lookups := new, servers := rows }, _,
     { tables with lookups := are, servers := is_ }, rfl, rfl, set, ⟨deadline, ?_, ?_⟩, ?_, ?_⟩
-  · exact sooner_ok (mul_comm r.settings.work.val _ ▸ longest_ok _ longest) sooner
+  · rw [← show own.val = asked.deadline.micros.val ⌈/⌉ 1000 from value]
+    exact sooner_ok (mul_comm r.settings.work.val _ ▸ longest_ok _ longest) sooner
   · cases edns : asked.edns <;> rw [edns] at mode <;> obtain rfl := ok_inj mode <;> simp
   · simpa [mul_val product] using same
   · simpa [mul_val product] using news

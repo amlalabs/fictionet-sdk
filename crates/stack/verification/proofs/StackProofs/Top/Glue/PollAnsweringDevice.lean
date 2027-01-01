@@ -42,7 +42,7 @@ noncomputable def answering (driver : device.Device D) : device.Device D where
   transmit dev now len := ok (answered (driver.transmit dev now len) (none, fun _ => dev))
   send dev := ok (answered (driver.send dev) dev)
 
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 
 private theorem lent_answering {dev : D} {len : Usize} {r} (ran : iface.egress.lent driver dev now len = ok r) :
     iface.egress.lent (answering driver) dev now len = ok r := by

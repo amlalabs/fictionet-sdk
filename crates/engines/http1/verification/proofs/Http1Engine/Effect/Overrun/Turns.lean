@@ -97,7 +97,7 @@ theorem Clear.turn {b} (turn : Turn driver Checked s b next) (clear : Clear aR s
 
 include aM cB hH kK cC in
 theorem Clear.time (now : fictionet_core.Time) (clear : Clear aR s) :
-    Clear aR { s with now := max s.now now } where
+    Clear aR { s with now := max s.now now.micros } where
   agrees := clear.agrees
   whole := clear.whole
   wide := clear.wide

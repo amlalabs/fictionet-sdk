@@ -36,7 +36,7 @@ theorem reasmKeeper {im : IpMemory} (clock : Nat) : IpSendKeeper (im := im) (Rea
   wrap ran later := later.same (wrap_reasm ran)
   inside _ later := later
 
-variable {p : PublicProfile} {now : time.Instant} {isIp udpEmpty : Bool}
+variable {p : PublicProfile} {now : fictionet_core.Time} {isIp udpEmpty : Bool}
 
 /-- `ReasmLater` at the clock of the stack. -/
 def ReasmSettled {im : IpMemory} (s : stackOn! lm im) : Prop := ReasmLater (ipMem im) s.ip s.last_now.val

@@ -54,7 +54,7 @@ private theorem array_index_mut_range_to {T : Type} {N : Usize} (a : Std.Array T
 
 /-- `Slot::begin` sets origin and time, clears `is_silent`, and leaves all other fields unchanged. -/
 theorem slot_begin_ok {MTU : Usize} (self : memory.Slot MTU) (origin : rules.Origin)
-    (now : fictionet_stack.time.Instant) :
+    (now : fictionet_core.Time) :
     memory.Slot.begin self origin now = ok { self with origin, time := now, is_silent := false } :=
   rfl
 

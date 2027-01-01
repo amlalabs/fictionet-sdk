@@ -22,7 +22,7 @@ def RoutesReturn (p : PublicProfile) : Prop := ∀ {state : p.State} {m : Public
 /-- Both steps before the first pull of a poll, and the state they leave is reached. The clock
 step moves the interface's clock and the TCP table's. -/
 theorem PublicReached.poll_enters (reached : PublicReached p before m) (routes : RoutesReturn p)
-    (timestamp : time.Instant) : ∃ eff timed ready next,
+    (timestamp : fictionet_core.Time) : ∃ eff timed ready next,
       iface.InterfaceOf.advance_time p.link.mem p.ip.mem before.ifaceState timestamp = ok (eff, timed) ∧
       (if timed.changed then iface.InterfaceOf.routes_due p.link.mem p.ip.mem timed else ok timed) = ok ready ∧
       PublicReached p ((before.withIface ready).withSockets (clockedSockets before.sockets timed.stack.last_now timed.clockMicros)) next ∧ next.base = m.base := by

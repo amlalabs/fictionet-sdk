@@ -22,13 +22,12 @@ open StackGlue.Poll
 
 /-- **The clock after `advance_time`** is the later of the clock before and the time asked. -/
 theorem advance_time_now {im : IpMemory} {before timed : ifaceOn! lm im}
-    {timestamp eff : time.Instant}
-    (most : before.stack.last_now ≤ facade.MAX_INSTANT_MS)
-    (timeRead : fictionet_core.clock.micros_to_ms before.now.micros = ok before.stack.last_now)
+    {timestamp eff : fictionet_core.Time}
+    (timeRead : fictionet_core.Time.as_millis before.now = ok before.stack.last_now)
     (run : iface.InterfaceOf.advance_time lm.mem im.mem before timestamp = ok (eff, timed)) :
     timed.now.micros.val = max before.now.micros.val timestamp.micros.val := by
   cases maintenanceClock_iff.mp ⟨eff, run⟩ with
-  | same eq => rw [eq, Int.max_def]; split <;> rfl
-  | clamped _ clamp => exact clamp_micros_later most timeRead clamp
+  | same eq => rw [eq, max_self]
+  | clamped _ clamp => exact (clamp_in_step clamp timeRead).1
 
 end StackAcceptJoin

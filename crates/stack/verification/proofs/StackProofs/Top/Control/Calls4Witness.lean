@@ -42,7 +42,7 @@ private theorem new_stack : ∃ (s : stackOn! _root_.Link.Calls.LinkMemory.owned
   let sources : fictionet_layer_link.Sources :=
     { nd := { seed := Std.Array.repeat 32#usize 0#u8 }, dad := { seed := Std.Array.repeat 32#usize 0#u8 } }
   obtain ⟨driver, s, capable, made, -⟩ := standard_bare_ip_interface_witness StackEffect.sampleOwned_room StackEffect.sampleIp_room sources
-    { seed := Std.Array.repeat 32#usize 0#u8 } { seed := Std.Array.repeat 32#usize 0#u8 } { micros := 0#i64 }
+    { seed := Std.Array.repeat 32#usize 0#u8 } { seed := Std.Array.repeat 32#usize 0#u8 } { micros := 0#u64 }
   obtain ⟨_, _, -, -, -, -, -, -, rel⟩ :=
     ipNativeUnifiedRel_start_of_iface_new driver none sources _ _ () () _ s made
   obtain ⟨cfg, _, _, ⟨_, _, _, reads, linked, -⟩, -, moved, -, -, related, _, silent⟩ := made_link_pack_of_iface_new made
@@ -54,11 +54,12 @@ private theorem new_stack : ∃ (s : stackOn! _root_.Link.Calls.LinkMemory.owned
 
 /-- A timeout of one second is taken. -/
 theorem timeout_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config) (ctor : Whole.State → Prop) (ms : U64),
-    Stack.set_reassembly_timeout _root_.Link.Calls.LinkMemory.owned.mem IpMemory.owned.mem s ⟨1000000#u64⟩ = ok (true, out) ∧
+    Stack.set_reassembly_timeout _root_.Link.Calls.LinkMemory.owned.mem IpMemory.owned.mem s ⟨1#u64, 0#u32, by decide⟩ = ok (true, out) ∧
       Explains c₀ ctor [.evolved (.setting (.timeout ms true))] := by
   obtain ⟨s, c₀, ctor, -, rel⟩ := new_stack
-  obtain ⟨answer, out, run⟩ := StackEffect.set_reassembly_timeout_returns s ⟨1000000#u64⟩
-  have value : (StackEffect.millis ⟨1000000#u64⟩).val = 1000 := by decide
+  obtain ⟨answer, out, run⟩ := StackEffect.set_reassembly_timeout_returns s ⟨1#u64, 0#u32, by decide⟩
+  have value : (StackEffect.millis ⟨1#u64, 0#u32, by decide⟩).val = 1000 := by
+    rw [StackEffect.millis_val, U64.max_eq]; decide
   rcases StackEffect.set_reassembly_timeout_cases run with ⟨rfl, -, -⟩ | ⟨-, refused, -⟩
   · have next := ipNativeUnifiedRel_timeout rel run
     exact ⟨s, out, c₀, ctor, _, run, (next.controlled (covered_without6 next.kept next.crossed rfl))⟩

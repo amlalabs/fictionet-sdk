@@ -23,7 +23,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : time.Instant} {last : EgressEnd} {start mid : p.State}
+variable {p : PublicProfile} {isIp udpEmpty tcpIdle : Bool} {now : fictionet_core.Time} {last : EgressEnd} {start mid : p.State}
 
 private theorem rests {Rest : stackOn! p.link p.ip → Prop} (kept : RestKept p isIp now Rest)
     (quiet : LoopQuiet p isIp now last udpEmpty tcpIdle start mid) (here : PublicLoopState p isIp start) :

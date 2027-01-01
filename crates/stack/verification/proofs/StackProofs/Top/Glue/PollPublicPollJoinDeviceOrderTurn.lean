@@ -18,12 +18,12 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {now : time.Instant}
+variable {driver : device.Device D} {now : fictionet_core.Time}
 
 /-- A native run from `dev` to `next` at the time `now`, over the recording device.
 `again before after` is the same run with these lists beside the device. It adds the same
 entries whatever the list was. -/
-def PublicRecordedRun (driver : device.Device D) (now : time.Instant) (dev next : D)
+def PublicRecordedRun (driver : device.Device D) (now : fictionet_core.Time) (dev next : D)
     (again : List (PublicDeviceEntry D) → List (PublicDeviceEntry D) → Prop) : Prop :=
   ∃ entries calls, PublicDeviceOrder driver dev entries calls next ∧ (∀ call ∈ calls, call.now = now) ∧
     ∀ l, again l (l ++ entries)

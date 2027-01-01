@@ -1,4 +1,5 @@
 import DnsEngine.Record.Resolver.Shape
+import Millis
 
 /-! # The clock and the next time to wake -/
 
@@ -15,16 +16,18 @@ theorem now_total (shaped : Shaped mem r) : resolver.Resolver.impl.now mem r ⦃
   obtain ⟨t, -, shape⟩ := shaped
   have := shape.now
   unfold resolver.Resolver.impl.now
-  step*
+  step as ⟨ms⟩
+  obtain ⟨_, run, -⟩ := Machines.from_millis_spec ms
+  simp [run]
 
 @[local step]
-private theorem earliest_returns (a b : Option fictionet_core.Time) :
-    fictionet_core.Time.earliest a b ⦃ _ => True ⦄ := by
-  unfold fictionet_core.Time.earliest
-  cases a <;> cases b <;> step*
+private theorem earlier_returns (wake : Option U64) (at_ : U64) :
+    resolver.earlier wake at_ ⦃ _ => True ⦄ := by
+  unfold resolver.earlier
+  cases wake <;> step*
 
 @[local step]
-private theorem wake_rows (now : U64) (draw : Option Draw) (wake : Option fictionet_core.Time)
+private theorem wake_rows (now : U64) (draw : Option Draw) (wake : Option U64)
     (rows : Slice lookup.LookupRow) (i : Usize) :
     resolver.Resolver.wake_loop0 now draw wake rows i ⦃ _ => True ⦄ := by
   unfold resolver.Resolver.wake_loop0
@@ -35,7 +38,7 @@ termination_by rows.length - i.val
 decreasing_by all_goals scalar_decr_tac
 
 @[local step]
-private theorem wake_links (wake : Option fictionet_core.Time)
+private theorem wake_links (wake : Option U64)
     (links : Slice connections.ConnectionRow) (i : Usize) :
     resolver.Resolver.wake_loop1 wake links i ⦃ _ => True ⦄ := by
   unfold resolver.Resolver.wake_loop1
@@ -48,6 +51,12 @@ theorem wake_total (shaped : Shaped mem r) : resolver.Resolver.wake mem r ⦃ _ 
   obtain ⟨t, tables, -⟩ := shaped
   unfold resolver.Resolver.wake
   simp only [tables.lookups, tables.connections, bind_ok, lift]
-  step*
+  step as ⟨rows⟩
+  step as ⟨wake⟩
+  cases wake with
+  | none => simp
+  | some at_ =>
+    obtain ⟨_, run, -⟩ := Machines.from_millis_spec (core.num.U64.saturating_add r.opened at_)
+    simp [run]
 
 end DnsResolver

@@ -23,7 +23,7 @@ def WakeArm (step : Step) (F : Int → Option Int → Prop) : Prop :=
   match step.call with
   | .wakeAt asked due => F (countsFrom step.now asked.micros.val) (due.map (·.micros.val))
   | .wakeIn asked wait => F (countsFrom step.now asked.micros.val)
-      (wait.map fun d => countsFrom step.now asked.micros.val + d.micros.val)
+      (wait.map fun d => countsFrom step.now asked.micros.val + ClockEnd.micros d)
   | _ => True
 
 theorem WakeArm.of_tcp {o : Offsets} {s : Settings} {r : Records} {step : Step} (wake : WakeTcp o s r step) :
@@ -72,7 +72,7 @@ theorem PollSays.of_arms {o : Offsets} {s : Settings} {r more : Records} {g : Pr
         NoRequestYet s r (msOf from_) f.nextHop → ¬ LinkWaits s r f.nextHop →
           ∀ t, msOf from_ < t → ¬ NoRequestYet s r t f.nextHop → Before from_ due (t + 1))
     (later : WakeArm step fun from_ due =>
-      ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 63 - 1) →
+      ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 64 - 1) →
         ∀ at_, due = some at_ → msOf from_ < msOf at_) :
     PollSays o s r more g step := by
   unfold WakeArm at link ip tcp late now spaced spacedMessage later

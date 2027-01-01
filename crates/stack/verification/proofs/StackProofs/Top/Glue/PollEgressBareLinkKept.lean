@@ -49,7 +49,7 @@ private theorem emit_udp_ip_link {mem : fictionet_layer_udp.memory.Memory UM U P
     cases Library.ok_inj ran; rfl
   · cases Library.ok_inj ran; rfl
 
-theorem tcp_step_bare_link {now : time.Instant} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
+theorem tcp_step_bare_link {now : fictionet_core.Time} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (ran : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     s'.stack.link = s.stack.link := by
@@ -73,7 +73,7 @@ theorem tcp_step_bare_link {now : time.Instant} {s s' : ifaceOn! lm im} {dev dev
     | refused => cases Library.ok_inj ran; rfl
     | sent _ emitted => cases Library.ok_inj ran; exact emit_tcp_ip_link emitted
 
-theorem udp_step_bare_link {now : time.Instant} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
+theorem udp_step_bare_link {now : fictionet_core.Time} {s s' : ifaceOn! lm im} {dev dev' : D} {set set' : Socks}
     {went : iface.Went}
     (ran : iface.egress.InterfaceOf.udp_step true lm.mem im.mem driver tcp udp s now dev set = ok (went, s', dev', set')) :
     s'.stack.link = s.stack.link := by

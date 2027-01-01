@@ -18,7 +18,7 @@ variable {p : PublicProfile} {turn : p.TransportTurn} {dev : p.D} {m : PublicMod
 
 /-- **A lower step writes no frame of IPv6 that carries TCP or UDP.** -/
 theorem _root_.StackGlue.Poll.PublicReached.lower_neither6 (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ m)
-    (ethernet : turn.iface.stack.link.medium = .Ethernet) (clear : turn.iface.changed = false) {now at_ : time.Instant}
+    (ethernet : turn.iface.stack.link.medium = .Ethernet) (clear : turn.iface.changed = false) {now at_ : fictionet_core.Time}
     {calls : List (IpCallAt p.ip)} {went : iface.Went} {write : DeviceTransmitFrame p.D} (writes : ipCallsWriting calls ≠ [])
     (made : LowerProduced turn.iface.stack turn.nextIface.stack now calls went [.wrote at_ write])
     (ipv6 : word write.operation.emitted.val 12 = 0x86dd) :

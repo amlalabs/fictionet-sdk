@@ -32,7 +32,7 @@ theorem set_receive_limit {limit : Usize} (ran : fictionet_net.net.Net.set_recei
   exact ⟨next, run, rfl⟩
 
 /-- `Net::set_reassembly_timeout` is one `set_reassembly_timeout` of the stack. The stack's own answer, whether it took the value, does not reach the user. -/
-theorem set_reassembly_timeout {timeout : time.Duration} (ran : fictionet_net.net.Net.set_reassembly_timeout p.tcp p.udp p.link.mem p.ip.mem n timeout = ok n') :
+theorem set_reassembly_timeout {timeout : core.time.Duration} (ran : fictionet_net.net.Net.set_reassembly_timeout p.tcp p.udp p.link.mem p.ip.mem n timeout = ok n') :
     ∃ took next below, Leaves (before := stateOf n dev) (one (.setReassemblyTimeout timeout took next below)) (stateOf n' dev) := by
   simp only [fictionet_net.net.Net.set_reassembly_timeout, fictionet_net.iface.InterfaceOf.set_reassembly_timeout] at ran
   obtain ⟨_, inner, rest⟩ := Counted.bind_ok_inv ran

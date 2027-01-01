@@ -62,7 +62,7 @@ theorem InEgress.ready {s : p.State} (live : InEgress b Holds tick s) :
   let ⟨_, stands⟩ := live; ⟨stands.reached.lower.called, stands.reached.ip_reached⟩
 
 /-- One step of Link and IP. -/
-theorem AtLower.lower_step (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant) {s : p.State}
+theorem AtLower.lower_step (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time) {s : p.State}
     (live : AtLower b Holds tick s) : ∃ went stack dev,
       iface.egress.InterfaceOf.lower_step p.link.mem p.ip.mem p.driver s.ifaceState.stack now s.dev = ok (went, stack, dev) ∧
       AtLower b Holds tick ⟨{ s.ifaceState with stack }, dev, s.sockets⟩ := by
@@ -77,11 +77,11 @@ theorem AtLower.lower_step (sends : DeviceSends p.driver Holds b.frameMost) (now
 theorem EgressStands.tick_small {s : p.State} {m : PublicModel p} (stands : EgressStands b Holds tick s m) :
     s.ifaceState.stack.last_now.val < U64.max := by
   have := stands.reached.lower.maxTime
-  have most : facade.MAX_INSTANT_MS.val < U64.max := by simp only [StackTime.max_instant_ms_eq]; scalar_tac
+  have most : (U64.max / 1000) < U64.max := by rw [U64.max_eq]; scalar_tac
   scalar_tac
 
 /-- What the drain of Link and IP needs of the states between two steps. -/
-theorem AtLower.steps (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant) (i : p.Iface) (set : p.Sockets) :
+theorem AtLower.steps (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time) (i : p.Iface) (set : p.Sockets) :
     EveryLowerStep p.driver now fun stack dev => AtLower b Holds tick ⟨{ i with stack }, dev, set⟩ where
   called live := live.1.ready.1
   reached live := live.1.ready.2
@@ -93,7 +93,7 @@ theorem AtLower.steps (sends : DeviceSends p.driver Holds b.frameMost) (now : ti
     exact after
 
 /-- All of them, until the device is full or nothing is left. -/
-theorem AtLower.drain (sends : DeviceSends p.driver Holds b.frameMost) (now : time.Instant) (before : Bool)
+theorem AtLower.drain (sends : DeviceSends p.driver Holds b.frameMost) (now : fictionet_core.Time) (before : Bool)
     {s : p.State} (live : AtLower b Holds tick s) : ∃ stack dev continues changed,
       LowerDrain p.driver now s.ifaceState.stack s.dev before stack dev continues changed ∧
       AtLower b Holds tick ⟨{ s.ifaceState with stack }, dev, s.sockets⟩ ∧

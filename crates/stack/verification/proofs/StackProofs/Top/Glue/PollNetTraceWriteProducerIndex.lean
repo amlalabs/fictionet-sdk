@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {now : time.Instant}
+variable {p : PublicProfile} {now : fictionet_core.Time}
 
 /-- The index in a flat list, for the `index`-th part. -/
 private theorem flat_index {α β : Type} (f : α → List β) {l : List α} {index : Nat} {a : α} {b : β}

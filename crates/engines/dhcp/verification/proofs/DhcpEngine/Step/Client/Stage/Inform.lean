@@ -350,6 +350,7 @@ theorem inform_stage (config : ClientConfig) (vals : Slice U8) (entropy : E)
                 simp [triedOf, R, cM])
             | collected => exact fun h => by simp [R, cM] at h
             | ctxSome => exact fun _ => by rw [hctx]; rfl
+            | waits => exact ⟨by simp [R, cM], by simp [R, cM]⟩
             | _ => exact absurd hf (by decide))
   refine ⟨stageConcl_one asRef inst EInst c.config vals entropy g T st e rfl hinv' hok, ?_, ?_⟩
   · exact ⟨rfl, by show ei2.val ≤ c.entropy_index.val + 4; omega,

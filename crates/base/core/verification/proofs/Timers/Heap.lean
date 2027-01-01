@@ -444,7 +444,7 @@ def slotOf (s : timers.TimerTable N C) (r : Nat) : Nat := (s.slot_of.val.getD r 
 
 /-- The deadline of row `r`, in ticks. -/
 def deadlineOf (s : timers.TimerTable N C) (r : Nat) : Nat :=
-  UScalar.val (ty := .U64) (s.deadlines.val.getD r (0#u64 : Std.U64))
+  (s.deadlines.val.getD r (⟨0#u64⟩ : Time)).micros.val
 
 /-- The table's invariant: slots and rows matched, and a heap. -/
 def HeapInv (s : timers.TimerTable N C) : Prop :=
@@ -483,9 +483,9 @@ theorem getD_set {α : Type} (a : Array α N) (i : Usize) (x : α) (h : i.val < 
 
 theorem time_val_set (a : Array Time N) (i : Usize) (x : Time) (h : i.val < N.val)
     (j : Nat) :
-    UScalar.val (ty := .U64) ((a.set i x).val.getD j (0#u64 : Std.U64)) =
-      if j = i.val then UScalar.val (ty := .U64) x
-      else UScalar.val (ty := .U64) (a.val.getD j (0#u64 : Std.U64)) := by
+    ((a.set i x).val.getD j (⟨0#u64⟩ : Time)).micros.val =
+      if j = i.val then x.micros.val
+      else (a.val.getD j (⟨0#u64⟩ : Time)).micros.val := by
   rw [getD_set a i x h]; split <;> rfl
 
 theorem usize_val_set (a : Array Usize N) (i : Usize) (x : Usize) (h : i.val < N.val)
@@ -495,12 +495,12 @@ theorem usize_val_set (a : Array Usize N) (i : Usize) (x : Usize) (h : i.val < N
   rw [getD_set a i x h]; split <;> rfl
 
 theorem time_lt (a b : Time) :
-    a < b ↔ UScalar.val (ty := .U64) a < UScalar.val (ty := .U64) b := by
-  show (a : Std.U64) < b ↔ _; simp
+    a.micros < b.micros ↔ a.micros.val < b.micros.val := by
+  simp
 
 theorem time_bne (a b : Time) :
-    (a != b) = true ↔ UScalar.val (ty := .U64) a ≠ UScalar.val (ty := .U64) b := by
-  show ((a : Std.U64) != b) = true ↔ _; simp
+    (a.micros != b.micros) = true ↔ a.micros.val ≠ b.micros.val := by
+  simp
 
 theorem one_val : (1#usize).val = 1 := rfl
 

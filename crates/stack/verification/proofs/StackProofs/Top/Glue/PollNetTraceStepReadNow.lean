@@ -10,7 +10,7 @@ namespace StackGlue.Poll
 /-- `readNow` moves a reached state to a reached state. -/
 theorem PublicCall.readNow_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
     (reached : PublicReached p before model)
-    {answer : time.Instant}
+    {answer : fictionet_core.Time}
       (ran : iface.InterfaceOf.impl.now p.link.mem p.ip.mem before.ifaceState = ok answer) :
     (PublicCall.readNow (p := p) (before := before) answer ran : PublicCall p before before).StepsSaw model := .quiet rfl
       reached

@@ -20,12 +20,12 @@ and the stack is made on that link. The interface holds that stack with the devi
 time given, with no address, and the device is as it was. -/
 theorem iface_new_some_iff {D : Type} {driver : device.Device D} {arenas : lm.Arenas} {address : Option (Std.Array U8 6#usize)}
     {sources : fictionet_layer_link.Sources} {ports : entropy.PortSource} {ipv4Ids : entropy.Ipv4IdKey}
-    {dev dev' : D} {now : time.Instant} {s : ifaceOn! lm im} :
+    {dev dev' : D} {now : fictionet_core.Time} {s : ifaceOn! lm im} :
     iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev') ↔
       ∃ caps medium mac mtu used clock stack looped stream,
         driver.capabilities dev = ok caps ∧ iface.link_of caps address = ok (some (medium, mac, mtu)) ∧
         iface.held_mtu mtu packetBytes = ok used ∧
-        iface.instant_to_ms now = ok clock ∧
+        fictionet_core.Time.as_millis now = ok clock ∧
         Stack.new lm.mem im.mem arenas ipArenas medium mac used sources ipv4Ids clock = ok (some stack) ∧
         Stack.set_loopback lm.mem im.mem stack caps.loopback = ok looped ∧ ports.into_stream = ok stream ∧
         s = { now, changed := false, stack := looped, local_turns := 0#u8

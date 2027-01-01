@@ -5,7 +5,6 @@ import StackProofs.Effect.Stack.SetReceiveLimit
 import StackProofs.Top.Glue.PollNetTraceAddressesGiven
 import StackProofs.Top.Glue.PollNetTraceReached
 import StackProofs.Top.Glue.PollLimitKeptPolls
-import StackProofs.Top.Glue.PollNetTraceLimitAfterWake
 import StackProofs.Top.Glue.PollNetTraceLimitAfterLists
 import StackProofs.Top.Glue.PollNetTraceLimitAfterAnyIp
 import StackProofs.Top.Glue.PollNetTraceLimitAfterGroups
@@ -44,8 +43,8 @@ theorem PublicCall.limit_after {before after : p.State} {m : PublicModel p}
   case poll ran => exact PublicCall.poll_limit reached ran
   case pollEgress ran => exact PublicCall.pollEgress_limit reached ran
   case pollIngressSingle ran => exact PublicCall.pollIngressSingle_limit reached ran
-  case pollAt ran => exact PublicCall.pollAt_limit ran
-  case pollDelay ran => exact PublicCall.pollDelay_limit ran
+  case pollAt => rfl
+  case pollDelay => rfl
   case setIpAddrs ran =>
     obtain ⟨_, gives, ⟨-, rfl, -⟩ | ⟨-, tells⟩⟩ := StackEffect.set_ip_addrs_ran ran
     · exact PublicCall.setIpAddrs_limit gives

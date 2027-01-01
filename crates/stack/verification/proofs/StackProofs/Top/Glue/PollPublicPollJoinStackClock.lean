@@ -40,7 +40,7 @@ theorem PublicPollRan.of_same_model {before after : p.State} {m : PublicModel p}
     by simp [PublicObservation.framesOverLimit], limit, .of_none changed addressing kept stood, .same time rfl rfl rfl micros, at_, holds⟩
 
 /-- The clock step does not read the receive limit. -/
-theorem MaintenanceClock.unlimited {im : IpMemory} {before timed : ifaceOn! lm im} {timestamp : time.Instant}
+theorem MaintenanceClock.unlimited {im : IpMemory} {before timed : ifaceOn! lm im} {timestamp : fictionet_core.Time}
     (clock : MaintenanceClock before timestamp timed) :
     MaintenanceClock { before with stack := unlimitedStack before.stack } timestamp
       { timed with stack := unlimitedStack timed.stack } := by

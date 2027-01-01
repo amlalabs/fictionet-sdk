@@ -86,7 +86,7 @@ inductive ColdWildcardLowerPrepared (s mid : stackOn! lm im) :
 /-- One native `InterfaceOf.lower_step`: its preparation, its one device
 request, and the octets it wrote. The last index is the frames sent. Octets of
 the device's buffer behind the frame are left as they were. -/
-inductive ColdWildcardLowerCrossed (driver : device.Device D) (now : time.Instant)
+inductive ColdWildcardLowerCrossed (driver : device.Device D) (now : fictionet_core.Time)
     (s out : stackOn! lm im) (dev : D) :
     D → iface.Went → List PollLinkEv → List IpEv → List (List U8) → Prop where
   /-- Nothing to send. The device is not asked. -/

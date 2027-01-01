@@ -1,6 +1,7 @@
 import DnsEngine.Effect.Resolver.Build
 import DnsEngine.Effect.Resolver.Fill
 import DnsEngine.Record.Resolver.Held
+import Millis
 
 /-! # What a new resolver holds -/
 
@@ -28,7 +29,7 @@ draw. -/
 theorem built_ok {A : Type} (lawful : MemoryLawful mem) {b : builder.Builder A}
     {now : fictionet_core.Time} {arenas : resolver.Arenas M L S T C R D P}
     (run : builder.Builder.build_in mem b now arenas = ok (.Ok r)) :
-    r.opened = now ∧ r.now = 0#u64 ∧ r.draw = none ∧ ∃ t, TablesOf mem r t ∧
+    r.opened.val = now.micros.val / 1000 ∧ r.now = 0#u64 ∧ r.draw = none ∧ ∃ t, TablesOf mem r t ∧
       t.lookups.len = b.limits.lookups ∧ t.addresses = b.addresses ∧ t.ports = b.excluded_ports ∧
       (∀ conn ∈ t.connections.val, conn.link = .Free) ∧
       (∀ rows, mem.coreconvertAsRefSelf_ConnectionsSliceConnectionRowInst.as_ref
@@ -45,6 +46,8 @@ theorem built_ok {A : Type} (lawful : MemoryLawful mem) {b : builder.Builder A}
   obtain ⟨own, copies, new⟩ := bind_ok_inv new
   obtain ⟨⟨_, back₄⟩, takes₄, new⟩ := bind_ok_inv new
   obtain ⟨ports, copies₁, new⟩ := bind_ok_inv new
+  obtain ⟨ms, reads, opened⟩ := Machines.as_millis_spec now
+  rw [reads, bind_ok] at new
   cases ok_inj new
   have rows_ := fill_ok fills
   have conns_ := fill_ok fills₁
@@ -52,7 +55,7 @@ theorem built_ok {A : Type} (lawful : MemoryLawful mem) {b : builder.Builder A}
   obtain ⟨rfl, same₄⟩ := copy_ok copies₁
   obtain ⟨servers, _, servers_⟩ := lawful.servers arenas.servers
   obtain ⟨attempts, _, attempts_⟩ := lawful.attempts arenas.attempts
-  refine ⟨rfl, rfl, rfl, ⟨rows, servers, attempts, conns, trips, _, _⟩, {
+  refine ⟨opened, rfl, rfl, ⟨rows, servers, attempts, conns, trips, _, _⟩, {
     lookups := stored lawful.lookups takes (by simp [rows_])
     servers := servers_.as_ref
     attempts := attempts_.as_ref

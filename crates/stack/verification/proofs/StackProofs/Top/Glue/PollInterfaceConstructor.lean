@@ -115,7 +115,7 @@ memory and IP's suits the MTU, whatever the starting time; the interface starts 
 to the packets asked for. -/
 theorem interface_new_answers {D : Type} {driver : device.Device D} {dev : D} {caps : device.DeviceCapabilities}
     (arenas : lm.Arenas) (ipArenas : im.Arenas) (packetBytes : Usize) (capable : driver.capabilities dev = ok caps) (address : Option (Array U8 6#usize))
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant) :
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : fictionet_core.Time) :
     ∃ made, iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (made, dev) ∧
       (made.isSome ↔ StackEffect.LinkRoom arenas ∧ DeviceSuits caps address ∧ 68 ≤ packetBytes.val ∧
         ArenasSuit ipArenas (usedMtu packetBytes caps)) ∧
@@ -127,11 +127,7 @@ theorem interface_new_answers {D : Type} {driver : device.Device D} {dev : D} {c
   · exact ⟨none, rfl, ⟨fun is => absurd is (by simp), fun suits => isLinked.mpr suits.2.1.addressed⟩,
       fun _ no => nomatch no⟩
   obtain ⟨mtuVal, station⟩ := reads _ _ _ rfl
-  obtain ⟨clock, clockRun, _, _⟩ := micros_to_ms_spec now.micros
-  have converted : iface.instant_to_ms now = ok clock := by
-    unfold iface.instant_to_ms time.Instant.total_micros
-    rw [Std.bind_ok]
-    exact clockRun
+  obtain ⟨clock, clockRun, _⟩ := Machines.as_millis_spec now
   obtain ⟨used, usedRun, usedVal⟩ := StackDifftest.held_mtu_val mtu packetBytes
   rw [mtuVal, ← usedMtu] at usedVal
   obtain ⟨made, stackRun, stackMade⟩ := stack_new_answers arenas ipArenas medium mac used sources ipv4Ids clock
@@ -145,7 +141,7 @@ theorem interface_new_answers {D : Type} {driver : device.Device D} {dev : D} {c
     rw [stackMade, low]
     exact and_congr_right fun _ => ⟨fun ⟨⟨a, b⟩, c, d⟩ => ⟨⟨isLinked.mp rfl, a, c⟩, b, d⟩,
       fun ⟨⟨_, a, c⟩, b, d⟩ => ⟨⟨a, b⟩, c, d⟩⟩
-  simp only [Std.uncurry, usedRun, converted, stackRun, Std.bind_ok]
+  simp only [Std.uncurry, usedRun, clockRun, stackRun, Std.bind_ok]
   cases made with
   | none => exact ⟨none, rfl, stackMade, fun _ no => nomatch no⟩
   | some stack =>
@@ -164,7 +160,7 @@ theorem interface_new_answers {D : Type} {driver : device.Device D} {dev : D} {c
 interface is one `interface_new_answers` describes. -/
 theorem interface_new_some {D : Type} {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize} {driver : device.Device D} {dev dev' : D}
     {address : Option (Array U8 6#usize)} {sources : fictionet_layer_link.Sources}
-    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {now : time.Instant} {s : ifaceOn! lm im}
+    {ports : fictionet_core.entropy.PortSource} {ipv4Ids : fictionet_core.entropy.Ipv4IdKey} {now : fictionet_core.Time} {s : ifaceOn! lm im}
     (run : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     StackEffect.LinkRoom arenas ∧ (∃ mtu, ArenasSuit ipArenas mtu) ∧
     ∃ caps, driver.capabilities dev = ok caps ∧ DeviceSuits caps address ∧ dev' = dev ∧ s.now = now ∧
@@ -183,7 +179,7 @@ configuration give an actual public interface on memory for packets of 1500 octe
 theorem standard_interface_constructor (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
     {D : Type} (driver : device.Device D) (dev : D)
     (address : Option (Array U8 6#usize)) (sources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : fictionet_core.Time)
     {caps : device.DeviceCapabilities} {medium : fictionet_layer_link.Medium} {mac : Array U8 6#usize}
     (capabilities : driver.capabilities dev = ok caps)
     (linkConfig : iface.link_of caps address = ok (some (medium, mac, 1500#usize)))
@@ -208,7 +204,7 @@ theorem standard_interface_constructor (room : StackEffect.LinkRoom arenas) (ipR
 for either storage family, which is chosen when constructing sockets. -/
 theorem standard_bare_ip_interface_constructor (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
     {D : Type} (driver : device.Device D) (dev : D) (loopback : Bool)
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : fictionet_core.Time)
     (capabilities : driver.capabilities dev = ok ⟨.Ip, 1500#usize, loopback⟩) :
     ∃ (s : ifaceOn! lm im), iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas none sources ports ipv4Ids 1500#usize dev now = ok (some s, dev) ∧
       s.cx.device_ip_mtu = 1500#u32 :=
@@ -218,7 +214,7 @@ theorem standard_bare_ip_interface_constructor (room : StackEffect.LinkRoom aren
 witness when given an accepted hardware address. -/
 theorem standard_ethernet_interface_constructor (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
     {D : Type} (driver : device.Device D) (dev : D) (loopback : Bool) (mac : Array U8 6#usize)
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : fictionet_core.Time)
     (capabilities : driver.capabilities dev = ok ⟨.Ethernet, 1514#usize, loopback⟩)
     (valid : LinkEffect.isInvalidEthAddress .Ethernet mac = false) :
     ∃ (s : ifaceOn! lm im), iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas (some mac) sources ports ipv4Ids 1500#usize dev now = ok (some s, dev) ∧
@@ -234,7 +230,7 @@ theorem standard_ethernet_interface_constructor (room : StackEffect.LinkRoom are
 /-- A device that reports the standard bare-IP capabilities gives a
 constructive instance of the public interface constructor. -/
 theorem standard_bare_ip_interface_witness (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
-    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant) :
+    (sources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : fictionet_core.Time) :
     ∃ (driver : device.Device Unit) (s : ifaceOn! lm im),
       driver.capabilities () = ok ⟨.Ip, 1500#usize, false⟩ ∧
       iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas none sources ports ipv4Ids 1500#usize () now = ok (some s, ()) ∧

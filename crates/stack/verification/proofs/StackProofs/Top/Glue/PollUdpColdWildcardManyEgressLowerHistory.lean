@@ -213,7 +213,7 @@ theorem ColdWildcardLowerPrepared.histories {s mid : stackOn! lm im} {plan : Opt
 
 /-- The two relations on the stack a lower step returned, from the native
 calls it made. -/
-theorem ColdWildcardLowerCrossed.histories {driver : device.Device D} {now : time.Instant}
+theorem ColdWildcardLowerCrossed.histories {driver : device.Device D} {now : fictionet_core.Time}
     {s out : stackOn! lm im} {dev dev' : D} {went : iface.Went}
     {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv} {frames : List (List U8)}
     (crossed : ColdWildcardLowerCrossed driver now s out dev dev' went linkCrossed ipCrossed frames)

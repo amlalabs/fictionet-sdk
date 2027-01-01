@@ -38,7 +38,7 @@ private theorem new_socket {h : sockets.TcpHandle} {generation : U32} {memory : 
   · rfl
   · rfl
   · rfl
-  · exact ⟨by rw [ack]; rfl, stamps, nagle, hop, tos, algorithm, by rw [timeout]; rfl, by rw [alive]; rfl⟩
+  · exact ⟨by simp [ack, newTcpOptions, wholeMs, ClockEnd.micros, U64.max_eq], stamps, nagle, hop, tos, algorithm, by rw [timeout]; rfl, by rw [alive]; rfl⟩
   · simp
   · exact fun some_ => (some_ rfl).elim
 

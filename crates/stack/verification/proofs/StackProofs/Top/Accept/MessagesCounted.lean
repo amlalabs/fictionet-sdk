@@ -25,7 +25,7 @@ namespace StackAccept
 variable {p : PublicProfile}
 
 /-- What the device lends from one state on is one list of frames. -/
-theorem rx_frames_unique {D : Type} {driver : device.Device D} {now : time.Instant} {dev one two : D}
+theorem rx_frames_unique {D : Type} {driver : device.Device D} {now : fictionet_core.Time} {dev one two : D}
     {frames others : List (Slice U8)} (first : RxDeviceTrace driver now dev frames one)
     (second : RxDeviceTrace driver now dev others two) : frames = others := by
   induction first generalizing others with

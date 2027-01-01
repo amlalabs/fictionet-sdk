@@ -21,7 +21,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 variable {im : IpMemory} {D TM UM TE UE B G C O U P Rows Addr : Type}
-variable {driver : device.Device D} {timestamp : time.Instant} {answer : iface.PollResult}
+variable {driver : device.Device D} {timestamp : fictionet_core.Time} {answer : iface.PollResult}
 variable {tcp : sockets.TcpMemory TM TE B G C O} {udp : sockets.UdpMemory UM UE U P Rows Addr}
 variable {before after : EgressState lm im D TM UM TE UE B G C O U P Rows Addr}
 

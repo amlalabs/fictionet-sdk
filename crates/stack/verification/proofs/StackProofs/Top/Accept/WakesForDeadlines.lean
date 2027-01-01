@@ -29,7 +29,7 @@ namespace StackAcceptJoin
 
 open StackGlue.Poll StackAccept
 
-variable {last wake : U64} {asked : time.Instant} {due : Option time.Instant} {delay : Option time.Duration}
+variable {last wake : U64} {asked : fictionet_core.Time} {due : Option fictionet_core.Time} {delay : Option core.time.Duration}
 
 /-- The answer of `poll_at` read from a wake that comes before every deadline is before each. -/
 theorem before_of_wake (read : PublicWakeAnswer last asked wake due delay) {E B U W D : Type}
@@ -37,7 +37,7 @@ theorem before_of_wake (read : PublicWakeAnswer last asked wake due delay) {E B 
     (deadline : Deadline rules log t) :
     Before (readMicros last asked) (due.map (·.micros.val)) t := by
   obtain ⟨some_, less⟩ := before deadline.1 t deadline.2
-  have small : instantMicros wake ≤ (wake.val : Int) * 1000 := min_le_left _ _
+  have small : instantMicros wake ≤ wake.val * 1000 := min_le_left _ _
   cases read with
   | never isMax => exact absurd (by rw [isMax]; simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl) some_
   | @dueNow at_ _ _ _ same _ => exact ⟨at_.micros.val, rfl, by split <;> omega⟩
@@ -45,31 +45,31 @@ theorem before_of_wake (read : PublicWakeAnswer last asked wake due delay) {E B 
 
 /-- The answer of `poll_delay`, added to the time counted from, is the answer of `poll_at`. -/
 theorem delay_from (read : PublicWakeAnswer last asked wake due delay) :
-    (delay.map fun d => readMicros last asked + (d.micros.val : Int)) = due.map (·.micros.val) := by
+    (delay.map fun d => readMicros last asked + (ClockEnd.micros d : Int)) =
+      due.map fun t => (t.micros.val : Int) := by
   cases read with
   | never _ => rfl
   | @dueNow at_ wait _ _ same zero =>
-    have none : wait.micros.val = 0 := by rw [zero]; rfl
-    show some (readMicros last asked + (wait.micros.val : Int)) = some at_.micros.val
+    show some (readMicros last asked + (ClockEnd.micros wait : Int)) = some at_.micros.val
     exact congrArg some (by omega)
   | @future at_ wait _ _ same length =>
-    show some (readMicros last asked + (wait.micros.val : Int)) = some at_.micros.val
+    show some (readMicros last asked + (ClockEnd.micros wait : Int)) = some at_.micros.val
     exact congrArg some (by omega)
 
 /-- The answer read from a wake of 0 is the time counted from. -/
 theorem at_once (read : PublicWakeAnswer last asked wake due delay) (zero : wake.val = 0) :
-    due.map (·.micros.val) = some (readMicros last asked) := by
+    (due.map fun t => (t.micros.val : Int)) = some (readMicros last asked : Int) := by
   cases read with
   | never isMax =>
     have : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
     rw [isMax, this] at zero
     simp [U64.max, U64.numBits] at zero
-  | @dueNow at_ _ _ _ same _ => exact congrArg some same
+  | @dueNow at_ _ _ _ same _ => exact congrArg (fun n : Nat => some (n : Int)) same
   | @future at_ _ _ later _ _ =>
-    have small : instantMicros wake ≤ (wake.val : Int) * 1000 := min_le_left _ _
+    have small : instantMicros wake ≤ wake.val * 1000 := min_le_left _ _
     have nonneg : 0 ≤ readMicros last asked := by
       unfold readMicros instantMicros
-      rw [max_instant_micros_val]
+      rw [U64.max_eq]
       split <;> omega
     omega
 
@@ -90,42 +90,42 @@ structure InTimeForModel (p : PublicProfile) (before : p.State) (m : PublicModel
 
 /-- Both answers at a reached state, read at the model. -/
 theorem wake_reads (reached : PublicReached p before m) (table : TcpTableReady p.tcp before.sockets.tcp)
-    (asked : time.Instant) :
+    (asked : fictionet_core.Time) :
     ∃ due delay, iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets =
-        ok (due, before.ifaceState) ∧
+        ok due ∧
       iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets =
-        ok (delay, before.ifaceState) ∧
+        ok delay ∧
       InTimeForModel p before m (countsFrom before.ifaceState.now.micros.val asked.micros.val)
         (due.map (·.micros.val)) ∧
-      (delay.map fun d => countsFrom before.ifaceState.now.micros.val asked.micros.val + (d.micros.val : Int)) =
-        due.map (·.micros.val) := by
+      (delay.map fun d => countsFrom before.ifaceState.now.micros.val asked.micros.val + (ClockEnd.micros d : Int)) =
+        due.map fun t => (t.micros.val : Int) := by
   obtain ⟨wake, -, reads, inTime⟩ := reached.wake_in_time table
   obtain ⟨due, delay, atRun, delayRun, read⟩ := (reads asked).reads
-  rw [countsFrom_eq_readMicros asked reached.lower.maxTime reached.lower.timeRead]
+  rw [countsFrom_eq_readMicros asked reached.lower.timeRead]
   exact ⟨due, delay, atRun, delayRun,
     ⟨before_of_wake read inTime.link, before_of_wake read inTime.ip, before_of_wake read inTime.tcp,
       fun i sock busy free => at_once read (inTime.udp i sock busy free)⟩, delay_from read⟩
 
 /-- **`poll_at`**, as `PollSays` reads its step. -/
 theorem wakeAt_in_time (reached : PublicReached p before m) (table : TcpTableReady p.tcp before.sockets.tcp)
-    {asked : time.Instant} {due : Option time.Instant} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
-    {step : Step} (shown : StepOf (PublicCall.pollAt (p := p) (before := before) asked due next ran) step) :
+    {asked : fictionet_core.Time} {due : Option fictionet_core.Time}
+    (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok due)
+    {step : Step} (shown : StepOf (PublicCall.pollAt (p := p) (before := before) asked due ran) step) :
     InTimeForModel p before m (countsFrom step.now asked.micros.val) (due.map (·.micros.val)) := by
   obtain ⟨due', _, atRun, -, inTime, -⟩ := wake_reads reached table asked
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans atRun)
+  obtain rfl := Library.ok_inj (ran.symm.trans atRun)
   rw [shown.clock_after]
   exact inTime
 
 /-- **`poll_delay`**, as `PollSays` reads its step. -/
 theorem wakeIn_in_time (reached : PublicReached p before m) (table : TcpTableReady p.tcp before.sockets.tcp)
-    {asked : time.Instant} {wait : Option time.Duration} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
-    {step : Step} (shown : StepOf (PublicCall.pollDelay (p := p) (before := before) asked wait next ran) step) :
+    {asked : fictionet_core.Time} {wait : Option core.time.Duration}
+    (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok wait)
+    {step : Step} (shown : StepOf (PublicCall.pollDelay (p := p) (before := before) asked wait ran) step) :
     InTimeForModel p before m (countsFrom step.now asked.micros.val)
-      (wait.map fun d => countsFrom step.now asked.micros.val + (d.micros.val : Int)) := by
+      (wait.map fun d => countsFrom step.now asked.micros.val + (ClockEnd.micros d : Int)) := by
   obtain ⟨_, wait', -, delayRun, inTime, same⟩ := wake_reads reached table asked
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans delayRun)
+  obtain rfl := Library.ok_inj (ran.symm.trans delayRun)
   rw [shown.clock_after]
   rw [same]
   exact inTime
@@ -158,9 +158,9 @@ private theorem MadeAsAsked_wakesFor_ip_rules {s : Settings} {r : Records} {from
 /-- **`poll_at` from a state that stands**: its answer is in time for the model whose logs are the
 records. -/
 theorem wakeAt_stands {o : Offsets} {s : Settings} {g : Program} {r : Records}
-    (stands : StandsAt o s n before g r) {asked : time.Instant} {due : Option time.Instant} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (due, next))
-    {step : Step} (shown : StepOf (PublicCall.pollAt (p := p) (before := before) asked due next ran) step) :
+    (stands : StandsAt o s n before g r) {asked : fictionet_core.Time} {due : Option fictionet_core.Time}
+    (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok due)
+    {step : Step} (shown : StepOf (PublicCall.pollAt (p := p) (before := before) asked due ran) step) :
     ∃ m, RecordsOf n m r ∧
       InTimeForModel p before m (countsFrom step.now asked.micros.val) (due.map (·.micros.val)) := by
   obtain ⟨m, reached, records, -, table⟩ := stands
@@ -168,12 +168,12 @@ theorem wakeAt_stands {o : Offsets} {s : Settings} {g : Program} {r : Records}
 
 /-- **`poll_delay` from a state that stands.** -/
 theorem wakeIn_stands {o : Offsets} {s : Settings} {g : Program} {r : Records}
-    (stands : StandsAt o s n before g r) {asked : time.Instant} {wait : Option time.Duration} {next : p.Iface}
-    (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok (wait, next))
-    {step : Step} (shown : StepOf (PublicCall.pollDelay (p := p) (before := before) asked wait next ran) step) :
+    (stands : StandsAt o s n before g r) {asked : fictionet_core.Time} {wait : Option core.time.Duration}
+    (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState asked before.sockets = ok wait)
+    {step : Step} (shown : StepOf (PublicCall.pollDelay (p := p) (before := before) asked wait ran) step) :
     ∃ m, RecordsOf n m r ∧
       InTimeForModel p before m (countsFrom step.now asked.micros.val)
-        (wait.map fun d => countsFrom step.now asked.micros.val + (d.micros.val : Int)) := by
+        (wait.map fun d => countsFrom step.now asked.micros.val + (ClockEnd.micros d : Int)) := by
   obtain ⟨m, reached, records, -, table⟩ := stands
   exact ⟨m, records, wakeIn_in_time reached table ran shown⟩
 

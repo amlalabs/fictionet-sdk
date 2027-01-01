@@ -1,3 +1,5 @@
+import FictionetStack.Groups.iface_InterfaceOf_poll_delay
+import StackProofs.Effect.Stack.LastNow
 import StackProofs.Top.Glue.PollPublicClockContextObservationsSequence
 
 /-! # What both public wake reads answer -/
@@ -29,33 +31,16 @@ theorem public_wake_observed {tcp : sockets.TcpMemory TM TE B G C O} {udp : sock
   refine ⟨wake, ⟨lower, tcpWake, udpWake, upper, lowerRead, tcpRead, udpRead, upperRead, least, ?_⟩, fun timestamp => ?_⟩
   · rw [← wakeIs, wake_min_val, least]
   have atEq := poll_at_eq lowerRead upperRead wakeIs timestamp
-  have delayEq := poll_delay_eq lowerRead upperRead wakeIs timestamp
-  obtain ⟨raw, rawRun, _⟩ := micros_to_ms_spec timestamp.micros
-  have rawRead : iface.instant_to_ms timestamp = ok raw := by
-    unfold iface.instant_to_ms
-    simp only [StackTime.total_micros_eq]
-    simp [rawRun]
-  let now : U64 := if raw < s.stack.last_now then s.stack.last_now else raw
-  have nowRead : Stack.clamped_now lm.mem im.mem s.stack raw = ok now := by
-    rw [StackEffect.clamped_now_eq, StackEffect.clampedNow]
+  obtain ⟨raw, rawRun, rawVal⟩ := Machines.as_millis_spec timestamp
   obtain ⟨base, at_, delay, baseRun, atRun, delayRun, answer⟩ :=
-    public_wake_answer_of_formula s.stack.last_now timestamp wake now (by
-      intro raw' run
-      obtain rfl := Library.ok_inj (rawRun.symm.trans run)
-      rfl)
-  rw [baseRun, rawRead, Std.bind_ok, Std.bind_ok, nowRead, Std.bind_ok] at atEq delayEq
-  dsimp only at atEq delayEq
-  rw [atRun, Std.bind_ok] at atEq delayEq
-  refine ⟨⟨_, _, ?_, ?_, answer⟩⟩
-  · rw [atEq]; cases at_ <;> rfl
-  · rw [delayEq]
-    cases at_ with
-    | none => cases Library.ok_inj delayRun; rfl
-    | some w =>
-      dsimp only at delayRun ⊢
-      obtain ⟨d, run, rest⟩ := Library.bind_ok_inv delayRun
-      cases Library.ok_inj rest
-      rw [run, Std.bind_ok]; rfl
+    public_wake_answer_of_formula s.stack.last_now timestamp wake (StackEffect.clampedNow s.stack raw) (by
+      unfold StackEffect.clampedNow
+      split <;> scalar_tac)
+  rw [baseRun, rawRun, Std.bind_ok, Std.bind_ok, atRun] at atEq
+  refine ⟨⟨at_, delay, atEq, ?_, answer⟩⟩
+  unfold iface.InterfaceOf.poll_delay
+  simp only [StackEffect.last_now_eq, Machines.as_micros_eq, Std.bind_ok, baseRun, atEq]
+  cases at_ <;> exact delayRun
 
 #print axioms public_wake_observed
 

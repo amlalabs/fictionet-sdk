@@ -18,7 +18,7 @@ namespace RouterProofs.Work.Memory
 
 /-- Step bound for `Slot::begin`. -/
 theorem slot_begin_work {MTU : Usize} (self : memory.Slot MTU) (origin : rules.Origin)
-    (now : fictionet_stack.time.Instant) :
+    (now : fictionet_core.Time) :
     Bounded (Counted.memory.Slot.begin self origin now)
       Counted.memory.Slot.begin.cost :=
   Counted.memory.Slot.begin.bounded self origin now

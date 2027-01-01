@@ -161,18 +161,18 @@ theorem PublicReached.told_tested {p : PublicProfile} {state : p.State} {m : Pub
 /-- A new interface over that device at time 0. -/
 theorem tested_interface (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) :
     ∃ s : ifaceOn! lm im,
-      iface.InterfaceOf.new lm.mem im.mem testedDevice arenas ipArenas (some testedStation) sources ports ipv4Ids 1500#usize () ⟨0#i64⟩ =
+      iface.InterfaceOf.new lm.mem im.mem testedDevice arenas ipArenas (some testedStation) sources ports ipv4Ids 1500#usize () ⟨0#u64⟩ =
         ok (some s, ()) ∧
       s.stack.last_now = 0#u64 ∧ s.stack.link.medium = .Ethernet ∧ s.stack.link.device_mtu = 1500#u32 ∧
       s.cx.device_ip_mtu = 1500#u32 ∧ s.stack.link.nd.own_len = 0#usize ∧
       s.stack.link.receive_limit = core.num.Usize.MAX ∧ IpLayerTop.Idle s.stack.ip := by
   obtain ⟨s, make, mtu⟩ := standard_ethernet_interface_constructor room ipRoom testedDevice () false testedStation sources ports ipv4Ids
-    ⟨0#i64⟩ rfl (by decide)
+    ⟨0#u64⟩ rfl (by decide)
   have made := iface_new_initial_facts testedDevice (some testedStation) sources ports ipv4Ids _ _ _ s make
   have zero : s.stack.last_now = 0#u64 := by
     have read := made.ifaceInvariants.clockMicros
     rw [made.nowEq] at read
-    obtain ⟨ms, run, value, _⟩ := micros_to_ms_spec 0#i64
+    obtain ⟨ms, run, value⟩ := Machines.as_millis_spec ⟨0#u64⟩
     rw [Library.ok_inj (read.symm.trans run)]
     exact UScalar.eq_of_val_eq value
   obtain ⟨_, medium, _, _, link, _, _, _, caps, ⟨_, linkOf⟩, linkNew, _, same, _⟩ := made.readback

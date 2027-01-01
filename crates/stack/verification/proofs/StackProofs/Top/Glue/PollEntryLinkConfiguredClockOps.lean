@@ -143,7 +143,7 @@ theorem stack_prepare_lower_eq_at_link_target
 Link clock when both clocks are reached by this prepare. -/
 theorem lower_step_eq_at_link_target
     {im : IpMemory} {D : Type} (driver : device.Device D) (s : stackOn! lm im)
-    (timestamp : time.Instant) (dev : D) {targetClock : U64}
+    (timestamp : fictionet_core.Time) (dev : D) {targetClock : U64}
     (clock : s.link.now.val ≤ targetClock.val)
     (reached : targetClock.val ≤ (Machines.callNow s.last_now).val) :
     iface.egress.InterfaceOf.lower_step lm.mem im.mem driver s timestamp dev =

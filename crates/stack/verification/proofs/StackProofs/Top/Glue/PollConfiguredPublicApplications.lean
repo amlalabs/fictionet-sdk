@@ -27,7 +27,7 @@ variable {D : Type} {driver : device.Device D}
 theorem compile_time_applications_small_arenas_rejected {im : IpMemory} {ipArenas : im.Arenas} {packetBytes : Usize}
     (small : (_root_.Link.Calls.placesOf im.reassemblyRef ipArenas.reassembly).length = 1024)
     (address : Option (Std.Array U8 6#usize)) (sources : fictionet_layer_link.Sources)
-    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (dev dev' : D) (now : time.Instant)
+    (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (dev dev' : D) (now : fictionet_core.Time)
     (s : ifaceOn! lm im) :
     iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address sources ports ipv4Ids packetBytes dev now ≠ ok (some s, dev') := by
   intro made

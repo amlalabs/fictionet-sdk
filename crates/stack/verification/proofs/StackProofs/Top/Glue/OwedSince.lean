@@ -48,7 +48,7 @@ private theorem by_now (held : OwedSince mid P a ss) : Machines.callTime a.last_
 
 /-- **One step of TCP.** What it offers does not stay inside the host. A reset that goes, or is refused, stands behind all those
 that were put off at `mid`. -/
-private theorem tcp_step (start : AllPutOff mid P) {s after : p.State} {isIp : Bool} {now : time.Instant} {went : iface.Went}
+private theorem tcp_step (start : AllPutOff mid P) {s after : p.State} {isIp : Bool} {now : fictionet_core.Time} {went : iface.Went}
     (here : PublicTurnState p isIp s) (rest : LowerRest s.ifaceState.stack) (held : OwedSince mid P s.ifaceState.stack s.sockets)
     (ran : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp s.ifaceState now s.dev s.sockets =
       ok (went, after.toTuple)) :
@@ -156,7 +156,7 @@ private theorem pull {s : p.State} {face : p.Iface} {set : p.Sockets} {quiet : B
     exact unblocked sync.unblocked (TcpTop.OwedFromPutOff.at_mtu.mpr kept)
 
 /-- The one walk: phases, the turn of the lookups between them, and the pulls. -/
-private theorem carries (start : AllPutOff mid P) {medium : fictionet_layer_link.Medium} {isIp : Bool} {now : time.Instant}
+private theorem carries (start : AllPutOff mid P) {medium : fictionet_layer_link.Medium} {isIp : Bool} {now : fictionet_core.Time}
     (kind : isIp = isIpMediumBool medium) :
     LoopCarries p isIp now (fun _ s => OwedSince mid P s.ifaceState.stack s.sockets)
       (fun _ s => OwedSince mid P s.ifaceState.stack s.sockets ∧ LowerRest s.ifaceState.stack) :=
@@ -176,7 +176,7 @@ private theorem carries (start : AllPutOff mid P) {medium : fictionet_layer_link
     again := fun here held run => ⟨below.again here held.settled run, paths.again here held.paths run, pull held run⟩ }
 
 /-- **To the end of the poll.** -/
-theorem ends (start : AllPutOff mid P) {m : PublicModel p} {isIp : Bool} {now : time.Instant} {out : p.State}
+theorem ends (start : AllPutOff mid P) {m : PublicModel p} {isIp : Bool} {now : fictionet_core.Time} {out : p.State}
     (run : LoopAfter p isIp now mid out) (here : PublicLoopState p isIp mid) (reached : PublicReached p mid m)
     (tableClock : mid.sockets.tcp.now = mid.ifaceState.stack.last_now)
     (held : OwedSince mid P mid.ifaceState.stack mid.sockets) {swept : Bool} {after : p.Sockets}

@@ -16,7 +16,7 @@ variable {lm : _root_.Link.Calls.LinkMemory} {arenas : lm.Arenas}
 
 namespace StackGlue.Poll
 
-structure LoopbackReady (s : ifaceOn! lm im) (stamp : time.Instant) : Prop where
+structure LoopbackReady (s : ifaceOn! lm im) (stamp : fictionet_core.Time) : Prop where
   now : s.now = stamp
   unchanged : s.changed = false
   medium : s.stack.link.medium = .Ip
@@ -32,7 +32,7 @@ structure LoopbackReady (s : ifaceOn! lm im) (stamp : time.Instant) : Prop where
 
 /-- The constructor and the first addresses make such an interface. -/
 theorem bare_ip_loopback_ready (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
-    (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant) :
+    (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : fictionet_core.Time) :
     ∃ fresh s : ifaceOn! lm im,
       iface.InterfaceOf.new lm.mem im.mem bareIpLoopbackDevice arenas ipArenas none sources ports ipv4Ids 1500#usize ⟨[],
           none⟩ stamp =

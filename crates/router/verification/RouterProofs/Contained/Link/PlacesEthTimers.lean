@@ -621,10 +621,7 @@ theorem places_timers_tentative_fresh {R : Type} {p : Nat} {set : PortSet} {v : 
   obtain ⟨own, cache, routers, due, hl0, hl1, hl2, _, rfl⟩ := LinkEffect.timers_steps Effect.Places.placesMem hrun
   have hlt_max : s.now.val < U64.max - 1 := by
     rw [hnow]; unfold View.ms msOf
-    have hlt : v.now.micros.val < 2 ^ 63 := by
-      have := v.now.micros.hBounds; simp [IScalarTy.numBits] at this; omega
-    have hmax : U64.max = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits, UScalarTy.numBits]
-    omega
+    scalar_tac
   obtain ⟨hrel0, hm0, hnow0, hfresh0⟩ :=
     places_timers_loop0_keeps
       (P := fun k st => PlacesLinkStateRel p set v st ∧ st.medium = .Ethernet ∧ st.now = s.now ∧
