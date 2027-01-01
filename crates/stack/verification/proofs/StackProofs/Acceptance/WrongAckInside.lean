@@ -2,10 +2,11 @@ import StackProofs.Acceptance.WrongReads
 
 /-! # A reset hidden behind an ACK that came inside the host
 
-The remote address of a dial was the host's own for a time, and a socket there sent the dial an ACK, inside the host. It is no SYN,
-so the dial is in SYN-SENT still: "if neither of the SYN or RST bits is set, then drop the segment and return" (RFC 9293 3.10.7.3).
-Then the reset of the other end comes in a frame. A stack whose SEND says after it that it took octets is refused
+The remote address of a dial was the host's own for a time, and a socket there sent the dial an ACK, inside the host. It is no
+SYN, so the dial is in SYN-SENT still: "if neither of the SYN or RST bits is set, then drop the segment and return" (RFC 9293
+3.10.7.3). Then the reset of the other end comes in a frame. A stack whose SEND says after it that it took octets is refused
 (`hidden_behind_ack_refuted`), and `ack_came_inside` is such a record: a packet of the other end came inside, and none with a SYN.
+`Met/Tcp.lean` has a program that read the reset after this record.
 
 This is on what the program knows and on a record of IP with one event, not on a whole run. -/
 
@@ -45,7 +46,7 @@ theorem ack_came_inside {s : Settings} {d : Dial} (flows : d.toFlow = flow) {now
 theorem hidden_behind_ack_refuted {o : Offsets} {s : Settings} {h : sockets.TcpHandle} {g told : Program} {step next : Step}
     {d : Dial}
     {seq n : Nat} {r r' more : Records} {calls : List UserCall} {data : List U8} {taken : Usize}
-    (read : Read s withReset h g step r d seq) (noSyn : ¬ WentInside s r d fun packet => ComesBack packet d.toFlow ∧
+    (read : Read s withReset h g step d seq) (noSyn : ¬ WentInside s r d fun packet => ComesBack packet d.toFlow ∧
       octet (segmentIn (isV6 d.remote.address) packet) 13 / 2 % 2 = 1) :
     ¬ TellsTcp o s r' next calls (g.after o s step r more n) told (.tcpSend h data (.Ok taken)) := by
   intro tells

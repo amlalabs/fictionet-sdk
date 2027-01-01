@@ -40,9 +40,9 @@ theorem Plain.obliges {say : ProgramCall → ProgramCall} (plain : Plain say) : 
   connect is := by simp only [replying]; rw [is]; exact plain.connect _ _ _
   still _ still_ := ⟨still_.1, by show List.map _ _ = []; rw [still_.2]; rfl⟩
 
-/-- What is known when the answer to the SYN `seq` was read in `step`, by a program that knew `g`; `r` is the record after it. -/
-structure Read (s : Settings) (reply : Nat → List (Slice U8)) (h : sockets.TcpHandle) (g : Program) (step : Step) (r : Records)
-    (d : Dial) (seq : Nat) : Prop where
+/-- What is known when the answer to the SYN `seq` was read in `step`, by a program that knew `g`. -/
+structure Read (s : Settings) (reply : Nat → List (Slice U8)) (h : sockets.TcpHandle) (g : Program) (step : Step) (d : Dial)
+    (seq : Nat) : Prop where
   has : d ∈ g.dials ∧ d.handle = h
   flows : d.toFlow = flow
   bare : s.medium = .Ip
@@ -52,8 +52,8 @@ structure Read (s : Settings) (reply : Nat → List (Slice U8)) (h : sockets.Tcp
   syn : SynOf s.medium g d 0 seq 8192
   read : step.read = (reply seq).map (·.val)
   room : min g.limit.val s.mtu.val = 1500
-  outside : ¬ WentInside s r d (ComesBack · d.toFlow)
 
+/-- The program dials and polls twice, and reads the answer. No packet of the other end went inside the host. -/
 theorem answered {say : ProgramCall → ProgramCall} (plain : Plain say) (reply : Nat → List (Slice U8))
     (some_ : ∀ seq, reply seq ≠ [])
     (away : ∀ seq, ∀ f ∈ reply seq, octet f.val 0 / 16 = 4 ∧ (f.val.drop 12).take 4 ≠ [192#u8, 0#u8, 2#u8, 1#u8])
@@ -61,7 +61,8 @@ theorem answered {say : ProgramCall → ProgramCall} (plain : Plain say) (reply 
     ∃ (initial middle : (PeerNet bareIp (onSyn reply)).State) (start : PublicNetStart _ initial) (h : sockets.TcpHandle)
       (_ : h.tag ≠ 0#u64) (calls : PublicTrace _ initial middle),
       ∀ {o s}, MadeAsAsked o start s → ∀ {x g r}, StepsOf (changed (replying say) _) calls x → Replay o s x g r →
-        ∃ g₁ step r more n d seq, g = g₁.after o s step r more n ∧ Read s reply h g₁ step r d seq := by
+        ∃ g₁ step r more n d seq, g = g₁.after o s step r more n ∧ Read s reply h g₁ step d seq ∧
+          ¬ WentInside s r d (ComesBack · d.toFlow) := by
   obtain ⟨_, middle, start, h, minted, dial, dev, long, reads⟩ :=
     dial_run sources ports ipv4Ids (onSyn reply) idle fromHere (by decide) fromHere_named
   obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#u64⟩
@@ -147,11 +148,11 @@ theorem fromPeer_away (seq ack : Nat) (flags : U8) (data : List U8) : octet (fro
     ((fromPeer seq ack flags data).drop 12).take 4 ≠ [192#u8, 0#u8, 2#u8, 1#u8] := by
   constructor <;> simp [fromPeer, ipHead, two, bothEnds, octet]
 
-/-- After the poll that read the reset, the program knows that the connection is over, when no SYN of the peer came inside the host.
--/
+/-- After the poll that read the reset, the program knows that the connection is over, when no SYN of the peer came inside the
+host. -/
 theorem Read.reset {o : Offsets} {s : Settings} {h : sockets.TcpHandle} {g : Program} {step : Step} {d : Dial} {seq n : Nat}
     {r more : Records}
-    (k : Read s withReset h g step r d seq) (noSyn : ¬ WentInside s r d fun packet => ComesBack packet d.toFlow ∧
+    (k : Read s withReset h g step d seq) (noSyn : ¬ WentInside s r d fun packet => ComesBack packet d.toFlow ∧
       octet (segmentIn (isV6 d.remote.address) packet) 13 / 2 % 2 = 1) : (g.after o s step r more n).over h = some .reset := by
   have came : ∃ d ∈ g.dials, d.handle = h ∧ ResetCame s g step r d :=
     ⟨d, k.has.1, k.has.2, k.bare, k.takes, k.got, 0, seq, 8192, resets seq, [], k.syn, by
@@ -193,8 +194,9 @@ def withData (seq : Nat) : List (Slice U8) :=
   [octetsOut (accepts seq) (by rw [accepts_length]; decide), octetsOut (first seq) (by rw [first_length])]
 
 /-- After the poll that read the data, the program was shown the four octets. -/
-theorem Read.shown {o : Offsets} {s : Settings} {h : sockets.TcpHandle} {g : Program} {step : Step} {d : Dial} {seq n : Nat} {r more : Records}
-    (k : Read s withData h g step r d seq) : (g.after o s step r more n).shown h = four_ := by
+theorem Read.shown {o : Offsets} {s : Settings} {h : sockets.TcpHandle} {g : Program} {step : Step} {d : Dial} {seq n : Nat}
+    {r more : Records} (k : Read s withData h g step d seq)
+    (outside : ¬ WentInside s r d (ComesBack · d.toFlow)) : (g.after o s step r more n).shown h = four_ := by
   have read : step.read = [accepts seq, first seq] := by rw [k.read]; simp [withData, octetsOut]
   have came : ∃ d ∈ g.dials, d.handle = h ∧ OctetsCame s g step r d :=
     ⟨d, k.has.1, k.has.2, k.bare, by rw [read]; simp, k.outside, 0, seq, 8192, 5000, accepts seq, first seq, by
