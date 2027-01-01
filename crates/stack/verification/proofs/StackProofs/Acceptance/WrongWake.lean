@@ -1,25 +1,34 @@
-import StackProofs.Acceptance.LateWrong
+import StackProofs.Acceptance.HeldBack.Log
 import StackProofs.Acceptance.WholeStack
+import StackProofs.Acceptance.Written.Echo
 
 /-! # A stack that names no time for a poll while text waits
 
-The program slept, gave 400 octets on a connection whose window is 300, and asks when the next poll is needed. No poll has
-seen the octets yet. A stack that answers "none", or a time after the override timeout from now on is over, is refused by
-`WakesFor.late`: a program that sleeps as long as it is told would never send them. It is said of the answer alone, for
-every record that reads so: no theorem carries it to a whole run of the stack. -/
+The program slept, gave text on a connection, and asks when the next poll is needed. No poll has seen the text yet. A stack that
+answers "none", or a time after the override timeout from now on is over, is refused by `WakesFor.late`: a program that sleeps as
+long as it is told would never send the text. It is said of the answer alone, for every record that reads so (`text_waits` is
+one): no theorem carries it to a whole run of the stack. -/
 
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.TcpAuditR3Witnesses
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open fictionet_interface_datagrams (IcmpMessage)
+open fictionet_interface_streams.tcp (TcpName)
 
 set_option autoImplicit false
 
 namespace StackAccept
 
-variable {o : Offsets} {s : Settings} {r : Records} {g : Program} {step : Step} {from_ : Int}
+variable {o : Offsets} {s : Settings} {r : Records} {g : Program} {step : Step} {from_ : Int} {nm : TcpName}
+
+/-- Text waits on the connection at `now`. The connection is established and has not ended, nothing is in flight, the window of
+the peer is not zero, no ECN echo keeps the text back, and no layer below does. -/
+def TextWaits (s : Settings) (r : Records) (nm : TcpName) (now : Nat) (c : Inc IcmpMessage)
+    (log : List (Ev IcmpMessage)) : Prop :=
+  ended (proj (entries log)) = false ∧ Waits c.agreed (entries log) ∧ 0 < queued c.agreed (entries log) ∧
+    zeroWindowRegime c.agreed (proj (entries log)) = false ∧ ¬ EcnHeld c.agreed (entries log) now ∧
+    ¬ Held s r False now (connectionPath r nm c)
 
 /-- The answer is a time, and no later than the timeout from the question on. -/
-theorem wakes_for_waiting {due : Option Int} {nm : fictionet_interface_streams.tcp.TcpName}
-    (waiting : ConnectionNow o s r nm fun c log => c.agreed = agreed ∧ entries log = held ∧
-      ¬ Held s r False (msOf from_ + 1002) (connectionPath r nm c))
+theorem wakes_for_waiting {due : Option Int} (waiting : ConnectionNow o s r nm (TextWaits s r nm (msOf from_ + 1002)))
     (wakes : WakesFor o s r g step from_ due) :
     ∃ at_, due = some at_ ∧ at_ < max from_ (((msOf from_ + 1003 : Nat) : Int) * 1000) + 1 := by
   have late : Late o s r (g.polledAt ++ [(msOf from_, r)]) False False (msOf from_ + 1002) := by
@@ -38,9 +47,7 @@ theorem wakes_for_waiting {due : Option Int} {nm : fictionet_interface_streams.t
   split at before <;> omega
 
 /-- **"None" is refused.** -/
-theorem neverNamesATime_refuted {nm : fictionet_interface_streams.tcp.TcpName}
-    (waiting : ConnectionNow o s r nm fun c log => c.agreed = agreed ∧ entries log = held ∧
-      ¬ Held s r False (msOf from_ + 1002) (connectionPath r nm c)) :
+theorem neverNamesATime_refuted (waiting : ConnectionNow o s r nm (TextWaits s r nm (msOf from_ + 1002))) :
     ¬ WakesFor o s r g step from_ none :=
   fun wakes => by obtain ⟨_, no, _⟩ := wakes_for_waiting waiting wakes; cases no
 
