@@ -113,7 +113,7 @@ instance of the same text. `StepOf` is the native one.
 * `NoSyn.over` takes an unanswered question for any next hop as a cause, not for the path's own alone.
 * `LinkEvent.dropped`, a reply dropped for an address the host gave up, is an act of Link's own, and is
   allowed only when the address is not held.
-* When an ARP request goes again and when it is given up, beyond Link's rules: RFC 826 sets no time.
+* When IP is told that an ARP lookup failed, if the program took away the last IPv4 address during it (`ArpLate`).
 * The clauses that read octets are the plain cases. `StreamGone` is for the first octets of a connection
   over IPv4 after an answer without options; `ResetCame` and `OctetsCame` are for bare IPv4, a
   header without options, and the first segments of a connection of which nothing came inside the host (no SYN, for a reset);

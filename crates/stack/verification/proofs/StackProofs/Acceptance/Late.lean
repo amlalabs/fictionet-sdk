@@ -1,4 +1,4 @@
-import StackProofs.Acceptance.Sent
+import StackProofs.Acceptance.ArpLate
 
 /-! # Nothing is late
 
@@ -10,7 +10,8 @@ from the records alone what is due at `now` and not done, whatever was missed be
 poll that sends, nothing is.
 
 The times are those of the RFCs: a reassembly ends at its deadline (RFC 1122 3.3.2, RFC 8200 4.5);
-Neighbor Discovery's timers run out (RFC 4861 10, RFC 4862 5.4), and the first Router Solicitation goes (RFC 4861 6.3.7); and of a TCP connection
+Neighbor Discovery's timers run out (RFC 4861 10, RFC 4862 5.4), the first Router Solicitation goes (RFC 4861 6.3.7), and an
+ARP lookup asks again or ends (`ArpLate`, the times of Linux); and of a TCP connection
 (`TcpLate`):
 
 * an ACK is owed for less than half a second (RFC 9293 3.8.6.3, MUST-40);
@@ -177,6 +178,8 @@ def SolicitationLate (q : LinkHost) (now : Nat) : Prop :=
 inductive Late (full : Prop) (now : Nat) : Prop where
   | link (late : LinkNow s r fun q => NdLate s noRoom q now)
   | solicitation (late : LinkNow s r fun q => SolicitationLate noRoom q now)
+  /-- A request may be put off only in a call in which the device refused a frame. Bare IP has no ARP. -/
+  | lookup (ether : s.link.bareIp = false) (taken : ¬ noRoom) (late : LinkNow s r fun q => ArpLate q.state now)
   | ip (late : IpNow s r fun st => st.q.Overdue (now + 1))
   | tcp (nm : fictionet_interface_streams.tcp.TcpName) (late : ConnectionNow o s r nm fun c log =>
       ended (proj (entries log)) = false ∧

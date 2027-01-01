@@ -113,13 +113,17 @@ theorem took (s : Settings) {arp arp' : _root_.Link.Station.State} {m : Bool} {e
 abbrev Ran (s : Settings) (log : List LinkEvent) (arp : _root_.Link.Station.State) : Prop :=
   ∃ m, Rfc.Runs (· = LinkHost.first (here s).link) (LinkStep (here s).link) log (linkAt s arp m)
 
+theorem question_encodes : _root_.Link.Arp.EthRequestEncodes station.st [] Eth.etherTypeIPv4 nine question questionFrame
+    (_root_.Link.Model.frame questionFrame) :=
+  ⟨rfl, ⟨fun ⟨_, no, _⟩ => absurd no List.not_mem_nil, ⟨one, List.mem_singleton_self _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    (by unfold _root_.Link.Arp.WellFormed; decide)⟩, ⟨rfl, rfl, rfl, rfl⟩,
+    (_root_.Link.Model.encodes_frame (by decide +kernel)).1⟩
+
 theorem link_asked (s : Settings) : Ran s [asks] ⟨[], [], [(nine, 0)], 0, [(nine, 0)]⟩ := by
   obtain ⟨m, step⟩ := took s (m := false) (arp := ⟨[], [], [], 0, []⟩) (arp' := ⟨[], [], [(nine, 0)], 0, [(nine, 0)]⟩)
     (e := .request 0 nine question questionFrame (_root_.Link.Model.frame questionFrame))
     ⟨Nat.le_refl _, by decide, (by rintro ⟨a, b, c, d, is, no⟩; cases is; revert no; decide),
-      .inl ⟨rfl, ⟨fun ⟨_, no, _⟩ => absurd no List.not_mem_nil, ⟨one, List.mem_singleton_self _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-        (by unfold _root_.Link.Arp.WellFormed; decide)⟩, ⟨rfl, rfl, rfl, rfl⟩,
-        (_root_.Link.Model.encodes_frame (by decide +kernel)).1⟩, by simp [_root_.Link.Arp.RequestSpacing], rfl⟩ nofun
+      .inl question_encodes, by simp [_root_.Link.Arp.RequestSpacing], rfl⟩ nofun
   exact ⟨m, .snoc (log := []) (.nil rfl) step⟩
 
 /-- The state after the packet of `who`. -/
@@ -182,7 +186,7 @@ theorem unasked (s : Settings) : ¬ Resolved (here s) { linkLog := [tells nine, 
   rcases earlier with _ | ⟨e, _ | ⟨e', earlier⟩⟩
   · generalize none_ : ([] : List LinkEvent) = log at run
     cases run with
-    | nil first => subst first; revert asks; simp [LookupOpen, tries, LinkHost.first, _root_.Link.Calls.State.initial]
+    | nil first => subst first; revert asks; simp [LookupOpen, tries, requests4, LinkHost.first, _root_.Link.Calls.State.initial]
     | snoc => simp at none_
   · cases is; exact absurd named (by decide)
   · simp at is

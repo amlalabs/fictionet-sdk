@@ -245,7 +245,7 @@ theorem Asks.no_excuse {x : LinkHost} {made all : List _root_.Link.Bytes} (asks 
     refine List.find?_eq_none.mpr fun row mem is => fresh (List.any_eq_true.mpr ⟨row, mem, decide_eq_true ⟨beq_iff_eq.mp is, ?_⟩⟩)
     exact Nat.lt_of_le_of_lt early (asks.failed row mem)
   have count : tries x.state a = made.count a := by
-    unfold tries
+    unfold tries requests4
     rw [none_, ← asks.unanswered]
     simp only [List.count, List.countP_eq_length_filter, List.filter_map, List.length_map]
     simp [Function.comp_def, beq_eq_decide]
