@@ -114,17 +114,36 @@ def ReportSoundOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)
      ISN = M + F(localip, localport, remoteip, remoteport, secretkey)
 -/
 
+/- RFC 9293 §3.4.1, verbatim:
+
+  When new connections are
+  created, an initial sequence number (ISN) generator is employed that
+  selects a new 32-bit ISN.
+-/
+
+/-- The entry creates the connection: an active OPEN, or a SYN that LISTEN takes. -/
+def Entry.creates : Entry Message → Bool
+  | .user _ (.openActive ..) => true
+  | .received x _ => x.seg.isInitialSyn && x.d.action == .process
+  | _ => false
+
+/-- The first SYN carries a number that the clock shows from the connection's creation to the send. -/
+def IsnShown (net : Network) (cfg : LocalConfig) (a : Agreed) (tr : List (Entry Message)) (x : Tx) : Prop :=
+  x.seg.header.flags.syn = true → (sndState a (proj tr)).iss = none →
+    ∃ e ∈ tr, e.creates = true ∧ ∃ chosen, e.time ≤ chosen / 1000 ∧ chosen / 1000 ≤ x.t ∧ x.seg.header.seq =
+      UInt32.ofNat (cfg.isnClock chosen + cfg.isnOffset net x.seg.header.srcPort x.seg.header.dstPort)
+
 /-- MUST-8, read as binding the ISS itself:
 "clock-driven selection of initial sequence numbers" means the first SYN
 (or SYN,ACK) of a connection that did not reopen from TIME-WAIT carries
 ISS = M(t) + F(conn), M the ISN clock (`LocalConfig.isnClock`, of the type
 `IsnClockOk` states) and F the keyed offset (`LocalConfig.isnOffset`,
-`IsnKeyedOk`): `IsnFormulaOk`. A connection reopened from TIME-WAIT keeps
+`IsnKeyedOk`): `IsnShown`. A connection reopened from TIME-WAIT keeps
 the MAY-2 rule (`ReopenIsnOk`: an ISS larger than the old connection's). -/
 def IsnClockDrivenOk (net : Network) (cfg : LocalConfig) (a : Agreed)
     (tr : List (Entry Message)) (reopened : Bool) : Prop :=
   reopened = false → ∀ pe ∈ prefixes tr, match pe.2 with
-    | .sent x _ => IsnFormulaOk net cfg a (proj pe.1) x
+    | .sent x _ => IsnShown net cfg a pe.1 x
     | _ => True
 
 /-- A non-send entry leaves all initial sequence choices unchanged. -/
