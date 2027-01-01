@@ -19,6 +19,8 @@
 //!   each; a set's queues hold the same `n` datagrams (one at least) and
 //!   at least `MIN_RECEIVE_BUFFER` octets, the least a UDP queue may hold.
 //!   `test_send_large_packet` fills that many octets, not 64.
+//!   smoltcp answers `BufferFull` for one octet more. Here it is `TooLarge`:
+//!   no later poll makes room for it.
 //! - A socket lives in a network from its start, so the tests smoltcp runs
 //!   on a bare socket run on a socket of a host's `Net`. A `Net` socket is
 //!   bound when it is made (`bind_udp`): smoltcp's send before `bind` and
@@ -455,7 +457,7 @@ fn test_send_large_packet() {
     let too_large = vec![7; MIN_RECEIVE_BUFFER + 1];
     assert_eq!(
         host.send_slice(&socket, &too_large, REMOTE_END),
-        Err(UdpSendError::WouldBlock)
+        Err(UdpSendError::TooLarge)
     );
     assert_eq!(
         host.send_slice(&socket, &too_large[..MIN_RECEIVE_BUFFER], REMOTE_END),

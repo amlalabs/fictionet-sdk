@@ -4,7 +4,7 @@ use std::ptr;
 
 use super::common::{Host, OK, Queue, Shared, UDP, any, c, endpoint, ipv4, limits, loopback, pair};
 use fictionet_c::types::{
-    BootstrapSocket, DF_DONT, Endpoint, FAMILY_IPV4, FAMILY_IPV6, Ip, UdpError, UdpOptions,
+    BootstrapSocket, DF_DONT, Endpoint, FAMILY_IPV4, FAMILY_IPV6, Ip, Limits, UdpError, UdpOptions,
     UdpSocket, UdpStatus,
 };
 use fictionet_c::*;
@@ -390,6 +390,34 @@ fn bootstrap_ends() {
         assert_eq!(r, c(Code::InvalidHandle));
         assert_eq!(fnet_udp_status(host.net, socket, &raw mut st), OK);
         assert_eq!(st.endpoint.port, 68, "the binding is kept");
+    }
+}
+
+/// More octets than the socket's send queue has never fit. As many wait their turn.
+#[test]
+fn a_datagram_longer_than_the_send_queue_is_too_large() {
+    let (mut wire, _queue) = loopback();
+    wire.mtu = 9000;
+    let long = Limits {
+        packet_bytes: 9000,
+        ..limits()
+    };
+    let host = Host::new(wire, 1, &long);
+    let mut u = UdpSocket::default();
+    assert_eq!(bind(host.net, &any(7), &mut u), OK);
+    let most = UDP.buffers.bytes;
+    let data = vec![7; most + 1];
+    let mut room = ptr::null_mut();
+    // SAFETY: as in the first test.
+    unsafe {
+        for taken in [OK, c(Code::WouldBlock)] {
+            let sent = fnet_udp_send_to(host.net, u, data.as_ptr(), most + 1, &TO_B);
+            assert_eq!(sent, c(Code::TooLarge));
+            let placed = fnet_udp_reserve(host.net, u, most + 1, &TO_B, &raw mut room);
+            assert_eq!(placed, c(Code::TooLarge));
+            let sent = fnet_udp_send_to(host.net, u, data.as_ptr(), most, &TO_B);
+            assert_eq!(sent, taken);
+        }
     }
 }
 

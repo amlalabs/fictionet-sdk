@@ -9,7 +9,7 @@ use fictionet_net::error::{BindError, ConnectError, LayoutError, ListenError, Ud
 use fictionet_net::phy::{Loopback, Medium};
 use fictionet_net::socket::LocalPort;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::socket::udp::{DfMode, UdpBuffers, UdpOptions};
+use fictionet_net::socket::udp::{DfMode, Ipv4Options, UdpBuffers, UdpOptions};
 use fictionet_net::{BorrowedNet, Limits, Net, OwnedNet, TcpStream, UdpMetadata, UdpSocket};
 
 use super::allocator::Ledger;
@@ -140,11 +140,42 @@ fn a_udp_socket_refuses_a_datagram_by_its_own_size() {
             UdpMetadata::new(Endpoint::new(ADDRESS.into(), 99), source.map(Into::into))
         };
         let refused = net.udp_mut(&small).send_to(&[7; 1460], to(small_source));
-        assert_eq!(refused, Err(UdpSendError::WouldBlock), "{small_source:?}");
+        assert_eq!(refused, Err(UdpSendError::TooLarge), "{small_source:?}");
         let taken = net.udp_mut(&large).send_to(&[7; 1460], to(large_source));
         assert_eq!(taken, Ok(()), "{large_source:?}");
         let taken = net.udp_mut(&small).send_to(&[7; 100], to(small_source));
         assert_eq!(taken, Ok(()), "{small_source:?}");
+    }
+}
+
+/// It would not fit later either. One that fits once others have gone is asked for
+/// again. The IP options in front of the data take room too.
+#[test]
+fn a_datagram_longer_than_the_send_queue_is_too_large_at_any_time() {
+    let router_alert = Ipv4Options::new(&[148, 4, 0, 0]).expect("options");
+    for (options, most) in [
+        (UdpOptions::new(), 1452),
+        (UdpOptions::new().ip_options(router_alert), 1448),
+    ] {
+        let ledger = Ledger::new(usize::MAX);
+        let mut device = Loopback::new(Medium::Ip);
+        let mut net = on_heap(&ledger, &mut device);
+        let socket = net.bind_udp(1, udp(2, 1452), options).expect("open");
+        let to = (ADDRESS, 2);
+        let data = [7; 1453];
+        for now in 1..4 {
+            for answer in [Ok(()), Err(UdpSendError::WouldBlock)] {
+                let mut socket = net.udp_mut(&socket);
+                let sent = socket.send_to(&data[..=most], to);
+                assert_eq!(sent, Err(UdpSendError::TooLarge));
+                let placed = socket.reserve(most + 1, to).map(|_| ());
+                assert_eq!(placed, Err(UdpSendError::TooLarge));
+                let filled = socket.send_to_with(most + 1, to, |_| Some(()));
+                assert_eq!(filled, Err(UdpSendError::TooLarge));
+                assert_eq!(socket.send_to(&data[..most], to), answer);
+            }
+            net.poll(Time::from_millis(now), &mut device);
+        }
     }
 }
 
