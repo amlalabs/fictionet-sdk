@@ -477,6 +477,8 @@ theorem rowReads_synRecv_nonProc
   case synack_ack =>
     exact synAckAck_of_synced old.synack_ack rfl hag x hproto hpeer ordinary
       rfl rfl hak_mono rfl rfl (fun _ => flagSource)
+  case isn_chosen =>
+    exact old.isn_chosen.of_same rfl rfl rfl rfl rfl rfl hle (created_of_append _ hlog)
   case seat_reads =>
     exact seatReads_of_append old.seat_reads rfl rfl rfl rfl rfl rfl id rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))
   case syn_recv_lost =>

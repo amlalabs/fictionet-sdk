@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Timers.OfferRow.BuiltLengthTotal
 import TcpLayer.Lemmas.Timers.OfferRow.SlotInvHeld
 import TcpLayer.Lemmas.Timers.Tick.Frame
+import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Timers.Tick.RecordInputs
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
@@ -91,6 +92,7 @@ theorem seat_unsent_synSent_on_base
     (slot : SlotSome mem base at_ row)
     (state : row.state = .SynSent)
     (maxIss : row.send.max = row.send.iss)
+    (before : row.now.val ≤ nativeClock.val)
     (quietAtClock : ¬ (row.timers.wake ≤ nativeClock ∧ row.timers.wake < seq.FAR))
     (noAck : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
@@ -143,7 +145,7 @@ theorem seat_unsent_synSent_on_base
       turn_eq := rfl, reports_owed_eq := rfl, advice_owed_eq := rfl,
       deferred_mask_eq := rfl, deferred_at_eq := rfl, count_eq := rfl, other_eq := fun _ _ => rfl,
       state_eq := state, max_iss := maxIss,
-      now_eq := rfl, gen_eq := rfl, ends_eq := rfl, timers_eq := rfl, recv_eq := rfl,
+      now_from := le_rfl, now_le := before, gen_eq := rfl, ends_eq := rfl, timers_eq := rfl, recv_eq := rfl,
       recv_cold_eq := rfl, agreed_eq := rfl, ecn_eq := rfl, retrans_eq := rfl, opened_eq := rfl,
       settings_eq := rfl, tos_eq := rfl, hop_eq := rfl, reports_eq := rfl,
       ts_bytes_eq := rfl, ts_bytes_at_eq := rfl, path_mss_eq := rfl, active_ts_offer_eq := rfl,
@@ -158,6 +160,7 @@ theorem seat_unsent_synSent_on_base
         stepped base.key base.micros nativeClock
     let rowSeat : conn.Conn Bf Rn :=
       { row with
+        now := nativeClock,
         incarnation.send := { row.incarnation.send with
           iss := start, una := start, next := start, max := start, wl2 := start },
         incarnation.congestion := { row.incarnation.congestion with recover := start },
@@ -171,8 +174,7 @@ theorem seat_unsent_synSent_on_base
                 (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
                   (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
           else row.incarnation.send_cold }
-    have hRow2AsSeat : row2 = { rowSeat with now := nativeClock } := by
-      rw [hRow2Eq]
+    have hRow2AsSeat : row2 = rowSeat := hRow2Eq
     have freshIss : row.reopen.from_tw = false →
         TcpLayerTopTimersEmitRow.FreshIssSelected base.key rowSeat ∧
           rowSeat.incarnation.isn_chosen_at.val / 1000 ≤ nativeClock.val := by
@@ -219,11 +221,11 @@ theorem seat_unsent_synSent_on_base
           obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
           exact TcpLayerTopTimersOfferRow.rmi_seat_syn_iss matched trace.1
             trace.events_ok (Or.inl state) hUnaIss maxIss hStartLo hStartHi
-            (Nat.le_refl _) hRedVal
+            before hRedVal
             (hNoRed hisn inc (TcpLayerTopTimersOfferRow.last_of_matched reads matched hmem)) hUrg
             (fun hs => absurd (state.symm.trans hs) (fun h => conn.State.noConfusion h)) rfl)
-        (fun inv => slotInv_seat_syn_iss_unsent_synSent (row := row) (seated := rowSeat)
-          reads inv state maxIss hStartLo hStartHi hisn
+        (fun inv => slotInv_seat_syn_iss_unsent_synSent (row := stepped) (seated := rowSeat)
+          reads (TcpLayerTopTimersTickNow.slotInv_now_bump inv before clockAt) state maxIss hStartLo hStartHi hisn
           (by
             have hi : iss1.val < 4294967296 := by have := iss1.hBounds; simpa using this
             have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
@@ -245,8 +247,8 @@ theorem seat_unsent_synSent_on_base
           rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation (at_ := at_) (row := row)
             (row' := rowSeat) rfl]
           exact last.of_kept (fun _ lastInc hr0 =>
-            TcpLayerTopRowsInvPlusPrepare.seat_syn_iss_rowRecords (eff := row.now) (start := start)
-              hr0 (Or.inl state) maxIss hUnaIss (rows.slot_wf at_ row slot).sack_board (noHandoff hisn) hisn (Nat.le_refl _) rfl hFinUnsent
+            TcpLayerTopRowsInvPlusPrepare.seat_syn_iss_rowRecords (eff := nativeClock) (start := start)
+              hr0 (Or.inl state) maxIss hUnaIss (rows.slot_wf at_ row slot).sack_board (noHandoff hisn) hisn before rfl hFinUnsent
               (TcpLayerTopRowsInvPlusPrepare.earliestOutstanding_none_of_unsent
                 (TcpLayerTopTimersTickRecordInputs.rowMatchesInc_of_last rows slot four
                   lastInc).2.2.2 four maxIss))
@@ -319,7 +321,7 @@ theorem seat_unsent_synSent_on_base
       turn_eq := rfl, reports_owed_eq := rfl, advice_owed_eq := rfl,
       deferred_mask_eq := rfl, deferred_at_eq := rfl, count_eq := ecount, other_eq := hup.other,
       state_eq := state, max_iss := rfl,
-      now_eq := rfl, gen_eq := rfl, ends_eq := rfl, timers_eq := rfl, recv_eq := rfl,
+      now_from := before, now_le := le_rfl, gen_eq := rfl, ends_eq := rfl, timers_eq := rfl, recv_eq := rfl,
       recv_cold_eq := rfl, agreed_eq := rfl, ecn_eq := rfl, retrans_eq := rfl, opened_eq := rfl,
       settings_eq := rfl, tos_eq := rfl, hop_eq := rfl, reports_eq := rfl,
       ts_bytes_eq := scEq.1, ts_bytes_at_eq := scEq.2.1,

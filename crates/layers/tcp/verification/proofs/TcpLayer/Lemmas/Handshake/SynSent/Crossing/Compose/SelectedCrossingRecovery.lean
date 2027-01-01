@@ -343,6 +343,10 @@ theorem selected_crossing_row_reads {B E : Type}
         row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state after run
   case synack_ack =>
     exact TcpLayerTopRowReads.synAckAck_of_ack ackOwed firstAck
+  case isn_chosen =>
+    exact .of_sent fun he => by
+      have hv := congrArg UScalar.val he
+      omega
   case seat_reads =>
     exact TcpLayerTopRowReads.seatReads_of_sent (by
       intro he

@@ -438,6 +438,8 @@ theorem rowRecords_synRecv_rstInc {l : List (CallsEv Msg)} {nm : Nat}
           rcases List.mem_append.mp member with before | reset
           · exact before
           · rw [List.mem_singleton] at reset; cases reset⟩)
+    case isn_chosen =>
+      exact hrec1.2.1.isn_chosen.of_same rfl rfl rfl rfl rfl rfl le_rfl (TcpLayerTopRowReads.created_of_append _ hent2)
     case seat_reads =>
       have h := hrec1.2.1.seat_reads
       exact seatReads_of_append h rfl rfl rfl rfl rfl rfl id rfl hag2 _ hent2 (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons (by simp [TcpLayerTopRowReads.NoRedEntry, Segment.isSynAck, hq.syn]) TcpLayerTopRowReads.noRed_nil))

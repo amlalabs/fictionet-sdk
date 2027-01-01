@@ -133,10 +133,10 @@ theorem rowRecords_plain_main {config : RowPlaces}
       rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
       · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
-    have i_isn : rowI.isn = row.isn := by
+    have ⟨i_isn, i_chosen⟩ : rowI.isn = row.isn ∧ rowI.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
       rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-      · rfl
-      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
+      · exact ⟨rfl, rfl⟩
+      · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl⟩
     have i_per : rowI.timers.persist = row.timers.persist := by
       rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
       · rfl
@@ -169,7 +169,7 @@ theorem rowRecords_plain_main {config : RowPlaces}
             · rw [h, far] at due; exact (Nat.lt_irrefl _ due.2))
         · rw [ite_eq_right due] at hack_s
           exact i_da.owed_origin (hack_s.1.symm.trans owed))
-      (hiw := congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) i_mask) (hearly := i_early)
+      (hiw := congrArg (fun m : U8 => m.val &&& conn.COLD_IW.val) i_mask) (hearly := i_early) (hchosen := i_chosen)
       (hflight := (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).flight)
       (hhold := fun h => by rw [i_ecn]; exact h)
       (hreports := by

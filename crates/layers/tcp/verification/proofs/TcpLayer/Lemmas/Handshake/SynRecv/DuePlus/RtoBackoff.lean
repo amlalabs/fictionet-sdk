@@ -500,6 +500,8 @@ theorem rowRecords_synRecv_rto_backoff
       exact TcpLayerTopRowReads.synAckAck_of_timer old.2.1.synack_ack old.2.1.syn_timers_quiet hstate
         (by rw [hagreed, hproto_cw, owedReplies_cw]) hsmax hiss hack_mono huna hfsa
         backoffRun.effects.ack_owed_origin
+    case isn_chosen =>
+      exact .of_sent fun he => by rw [he] at hsent1; exact Nat.lt_irrefl _ hsent1
     case seat_reads =>
       exact TcpLayerTopRowReads.seatReads_of_sent
         (fun he => by rw [he] at hsent1; exact Nat.lt_irrefl _ hsent1)

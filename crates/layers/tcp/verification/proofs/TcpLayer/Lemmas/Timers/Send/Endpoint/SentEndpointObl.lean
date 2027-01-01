@@ -325,7 +325,7 @@ structure SentEndpointObl {M : Type} (net : Network) (lcfg : LocalConfig) (cfg :
     streamSend a p x.seg = true →
     ∀ i < x.seg.data.length, sentBefore a p (x.seg.firstDataSeq + UInt32.ofNat i) = false →
       (sendStream tr)[sentNew a tr + newIndex a p x.seg i]? = some (x.seg.data.getD i 0)
-  isn_new : reopened = false → IsnFormulaOk net lcfg a (proj tr) x
+  isn_new : reopened = false → IsnShown net lcfg a tr x
   finAfter_new :
     x.seg.header.flags.fin = true → x.seg.header.flags.rst = false →
     tr.any Entry.closeCall = true ∧

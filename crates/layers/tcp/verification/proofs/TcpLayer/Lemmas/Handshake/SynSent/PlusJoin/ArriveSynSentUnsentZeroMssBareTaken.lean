@@ -199,7 +199,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   obtain ⟨baseSeated, rowSeat, sb⟩ :=
     seat_unsent_synSent_on_base (decoded := decoded) (bytes := bytes) (net := net) (ce := TcpEffect.ceOf traffic)
       baseRel reads rows notBefore due slot state maxIss
-      quietAtClock noAck noRst synSet hRed
+      oldClock quietAtClock noAck noRst synSet hRed
       (fun due inc hl => (((baseRecords.records at_ row slot).last inc hl).2.1.seat_reads (Or.inl state)
         maxIss due).2.2.2.1)
       (by
@@ -452,7 +452,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     (fun _ => .inr ⟨rfl, TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _ noPeer⟩)
     (fun _ hh => (hh rfl).elim)
     notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip sb.rows.handOffs_complete
-  have oldClockSeat : rowSeat.now.val ≤ nativeClock.val := by rw [sb.now_eq]; exact oldClock
+  have oldClockSeat : rowSeat.now.val ≤ nativeClock.val := sb.now_le
   have matchedAfter := TcpLayerTopHandshakeSynSentConnRstRow.rowMatchesInc_snoc_synSent_connRst_rstTx
     (bufLaw laws) (runsLaw laws) (t := t) (row := { rowSeat with now := nativeClock }) sb.state_eq
     (TcpLayerTopTimersTickRfc.rmi_now_bump matchedSeat oldClockSeat) rfl rfl bounds noPending

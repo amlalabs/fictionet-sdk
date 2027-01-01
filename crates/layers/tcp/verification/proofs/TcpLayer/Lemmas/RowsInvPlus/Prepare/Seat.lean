@@ -193,7 +193,7 @@ theorem earliestOutstanding_none_of_unsent {lwB : PoolProofs.Lawful mem.coreconv
 
 /-- `RowRecords` preservation across `seat_syn_iss` (`isn = .Due ∧ (SynSent ∨ SynReceived) ∧ max = iss`). -/
 theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg}
-    {eff start chosenAt : U64}
+    {eff start micros : U64}
     (hr0 : RowRecords deviceMtu (runsLaw laws) row inc)
     (hState : row.state = .SynSent ∨ row.state = .SynReceived)
     (hMaxIss : row.send.max = row.send.iss)
@@ -206,7 +206,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
         iss := start, una := start, next := start, max := start, wl2 := start },
       incarnation.congestion := { row.incarnation.congestion with recover := start },
       incarnation.isn := conn.Isn.Seated,
-      incarnation.isn_chosen_at := chosenAt,
+      incarnation.isn_chosen_at := TcpEffect.isnTime eff micros,
       incarnation.send_cold :=
         if row.incarnation.send_cold.urgent_active then
           { row.incarnation.send_cold with
@@ -336,7 +336,7 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           | exact ⟨rfl, rfl, rfl⟩
           | (cases row.incarnation.send_cold.urgent_active <;>
               simp [TcpLayerTopFrame.Part.Same, TcpLayerUser.connSynTimestampOffer]))
-      [.isn]
+      [.isn, .isnChosenAt]
       (by
         subst hSeatNowEq
         intro p hp
@@ -450,6 +450,8 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
         exact hrd0.syn_unseen notTw four hUnaIss
     case synack_ack =>
       exact TcpLayerTopRowReads.synAckAck_of_max (by rw [hSeatNowEq])
+    case isn_chosen =>
+      exact hrd0.isn_chosen.of_seat hState hMaxIss (by rw [hSeatNowEq]) hNowLe (by rw [hSeatNowEq]) (by rw [hSeatNowEq])
     case seat_reads =>
       exact fun _ _ due => by rw [hSeatNowEq] at due; cases due
     case isn_due_passive =>

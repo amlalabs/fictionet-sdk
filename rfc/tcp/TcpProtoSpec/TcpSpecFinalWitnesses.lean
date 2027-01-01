@@ -830,31 +830,32 @@ end MssOffered
 
 namespace IsnClock
 
-/-- The first SYN at 1 ms; `exWireConfig` makes M(1) + F(conn) = 1000. -/
-def freshSyn (iss : UInt32) : List (Entry Unit) := [.sent (mkTx 1 iss 0 fSyn) sMore]
+/-- An active OPEN at `opened` and its SYN; `exWireConfig` makes M(1) + F(conn) = 1000. -/
+def freshSyn (opened : Nat) (iss : UInt32) : List (Entry Unit) :=
+  [.user opened (.openActive none false none), .sent (mkTx opened iss 0 fSyn) sMore]
 
 /-- RFC 9293 §3.4.1 (MUST-8): ISS = M(t) + F(conn) on a fresh
 connection is accepted. -/
 theorem rfc9293_3_4_1_isn_from_clock_accepted :
-    IsnClockDrivenOk net exWireConfig agreed (freshSyn 1000) false := by
-  intro _ pe member
-  simp only [freshSyn, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false] at member
-  subst member
-  dsimp only
-  unfold IsnFormulaOk
-  decide +kernel
+    IsnClockDrivenOk net exWireConfig agreed (freshSyn 1 1000) false := by
+  refine .of_time 1000 ?_
+  simp only [freshSyn, prefixes, prefixesAux, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq]
+  exact ⟨trivial, by decide +kernel⟩
+
+/-- RFC 9293 §3.4.1 (MUST-8): the number of 1 ms on a connection opened at 10 s, which the clock had before the OPEN, is rejected. -/
+theorem rfc9293_3_4_1_isn_before_open_rejected :
+    ¬ IsnClockDrivenOk net exWireConfig agreed (freshSyn 10000 1000) false := fun h =>
+  absurd ((h rfl ((freshSyn 10000 1000).take 1, .sent (mkTx 10000 1000 0 fSyn) sMore) (by simp [freshSyn, prefixes, prefixesAux])).near
+    (fun _ => rfl) (by decide +kernel) (by decide +kernel)) (by decide +kernel)
 
 /-- RFC 9293 §3.4.1 (MUST-8): a fresh connection whose SYN
 carries ISS 0, not the clock's value, is rejected. -/
 theorem rfc9293_3_4_1_isn_zero_rejected :
-    ¬ IsnClockDrivenOk net exWireConfig agreed (freshSyn 0) false := by
+    ¬ IsnClockDrivenOk net exWireConfig agreed (freshSyn 1 0) false := by
   intro h
-  have := h rfl ([], .sent (mkTx 1 0 0 fSyn) sMore) (by
+  have shown := h rfl ((freshSyn 1 0).take 1, .sent (mkTx 1 0 0 fSyn) sMore) (by
     simp [freshSyn, prefixes, prefixesAux])
-  dsimp only at this
-  unfold IsnFormulaOk at this
-  revert this
-  decide +kernel
+  exact absurd (shown.near (fun _ => rfl) (by decide +kernel) (by decide +kernel)) (by decide +kernel)
 
 /-- A deferred first SYN retains the clock used at selection. The send
 clock alone cannot justify its sequence number, and selection cannot follow
@@ -872,7 +873,7 @@ theorem deferred_syn_uses_recorded_selection_clock :
 MAY-2 rule, an ISS larger than the old connection's (`ReopenIsnOk`), and is
 not held to the clock. -/
 theorem rfc9293_3_6_1_reopen_larger_isn_accepted :
-    IsnClockDrivenOk net exWireConfig agreed (freshSyn 5000) true ∧
+    IsnClockDrivenOk net exWireConfig agreed (freshSyn 1 5000) true ∧
     ReopenIsnOk agreed [.sent openSyn, .received peerSynAck, .sent synAckAck] 5000 := by
   exact ⟨fun h => (by cases h), by unfold ReopenIsnOk; decide +kernel⟩
 

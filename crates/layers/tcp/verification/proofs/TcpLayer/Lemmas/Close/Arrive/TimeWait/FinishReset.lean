@@ -117,15 +117,6 @@ record; the slot is left `CLOSED`. -/
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The ISN reading of an endpoint trace. -/
-private theorem isn_of_trace {Secret Message : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
-    {net : Network} {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)}
-    {reopened : Bool} {offers : Nat → List (Option Bool)} {handedOff cookie : Bool}
-    (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offers handedOff cookie) :
-    IsnClockDrivenOkWith handedOff cookie net (cfgOf secret) a tr reopened := by
-  rcases trace with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, isn, _⟩
-  exact isn
-
 theorem finish_tw_reset
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : TcpHostConfig) (key : Std.Array U8 32#usize)
@@ -287,7 +278,7 @@ theorem finish_tw_reset
         (inc.own.any Ev.isRebuilt) := by
     have offers := timestampOfferOkWith_snoc (e := (.report x.t .closedNormally : Entry Msg))
       (fun _ _ same => nomatch same) (fun _ _ same => nomatch same) receivedTrace.timestampOfferOk
-    have isn := (isn_of_trace receivedTrace).snoc_nonSend (e := (.report x.t .closedNormally : Entry Msg))
+    have isn := receivedTrace.isnClockDrivenOk.snoc_nonSend (e := (.report x.t .closedNormally : Entry Msg))
       (fun _ _ same => nomatch same)
     rw [List.append_assoc] at offers isn
     exact (het2.replace_timestampOfferOk offers).replace_isnClockDrivenOk isn

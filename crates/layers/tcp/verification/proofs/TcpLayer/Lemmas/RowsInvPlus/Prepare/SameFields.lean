@@ -125,6 +125,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     (hiw : (r1.cold_mask.val &&& conn.COLD_IW.val) =
       (r0.cold_mask.val &&& conn.COLD_IW.val) := by rfl)
     (hearly : r1.early = r0.early := by rr_keep)
+    (hchosen : r1.incarnation.isn_chosen_at = r0.incarnation.isn_chosen_at := by rr_keep)
     (hackOrigin : r1.ack_owed = true → r0.ack_owed = true ∨ r0.timers.ack ≠ seq.FAR := by
       intro owed; exact Or.inl owed)
     (htimer : TcpLayerTopRowRecovery.TimerStart r0 inc → TcpLayerTopRowRecovery.TimerStart r1 inc := by timer_keep)
@@ -226,7 +227,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
       (by
         parts_by [hstate, hnow, hsend, hcong, hscold, hret, hrtt, hag, hkams, hpu, hrecv, hrcold,
           hpa, hopen, hftw, hlastAck, hoffer, hbuf, hearly])
-      [.ecnHold, .persist, .resend] (by xparts_by [hret, hchal, hisn, hscold, hecn_ece, hred])
+      [.ecnHold, .persist, .resend] (by xparts_by [hret, hchal, hisn, hchosen, hscold, hecn_ece, hred])
       TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest

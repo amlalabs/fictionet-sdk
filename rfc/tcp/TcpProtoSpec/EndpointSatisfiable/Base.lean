@@ -755,10 +755,9 @@ theorem wit_challengeThrottle : ChallengeThrottleOk (exWireCfgOf 0) ecfg agreed 
   wit_at i h <;> (obtain ⟨rfl, rfl⟩ := h
                   exact ⟨fun hh => absurd hh (by decide), fun hth => absurd hth (by decide)⟩)
 
-/-- MUST-8: the SYN's ISS is the clock plus F() (`IsnFormulaOk`). -/
+/-- MUST-8: the SYN's ISS is the clock plus F() (`IsnShown`). -/
 theorem wit_isnClockDriven : IsnClockDrivenOk exNet (exWireCfgOf 0) agreed wit false := by
-  intro _
-  unfold IsnFormulaOk
+  refine .of_time 1000 ?_
   wit_prefix_rule
 
 

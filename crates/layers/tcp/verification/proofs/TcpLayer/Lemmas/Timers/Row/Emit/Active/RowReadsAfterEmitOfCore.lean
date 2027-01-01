@@ -411,6 +411,19 @@ theorem rowReads_after_emit_of_core {Bf Rn : Type}
       cases prior
     · rw [hsr_ack_clear hsr'] at hack
       cases hack
+  case isn_chosen =>
+    refine hrr0.isn_chosen.of_step (fun o m f => ⟨?_, ?_, (hcore.fresh_back o).symm.trans f⟩) hcore.isn_eq
+      hcore.isn_chosen_at_eq (congrArg UScalar.val hcore.now_eq).ge (TcpLayerTopRowReads.created_of_append _ hent2)
+    · change row'.incarnation.state = _ ∨ row'.incarnation.state = _ at o
+      rcases hcore.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩ <;> rw [e] at o
+      · exact o
+      all_goals rcases o with o | o <;> cases o
+    · apply UScalar.eq_of_val_eq
+      have sent := hcur.max_val
+      have same : row'.incarnation.send.max.val = row'.incarnation.send.iss.val := congrArg UScalar.val m
+      rw [hcore.send_iss_eq] at same
+      dsimp only [conn.Conn.send] at hiss_le_max ⊢
+      omega
   case seat_reads => exact hseat
   case syn_recv_fresh =>
     intro hsr'

@@ -44,7 +44,7 @@ namespace TcpLayerTopRowReads
 /-- A group of log observers read by clauses of `RowReads`. -/
 inductive RObs where
   | owed | bytes | syns | ts | ecnMark | ecnRefused | challenge | probes | ourSyn | peerIrs | crossingAck
-  | awaitedLog | ect | synHead | reduction | lost
+  | awaitedLog | ect | synHead | reduction | lost | created
   deriving DecidableEq, Repr
 
 /-- The step from the log `inc` to the log `inc'` keeps group `o`: the
@@ -77,6 +77,7 @@ def RObs.Kept (deviceMtu : Aeneas.Std.U32) (inc inc' : Inc Msg) : RObs → Prop
     lastReductionOffset inc.agreed (entries inc.log) = none →
       lastReductionOffset inc'.agreed (entries inc'.log) = none
   | .lost => synLost inc'.proto = synLost inc.proto
+  | .created => ∀ e ∈ entries inc.log, e.creates = true → e ∈ entries inc'.log
 
 /-- Every group is kept by a log and itself. -/
 theorem RObs.kept_refl (o : RObs) (inc : Inc Msg) : o.Kept deviceMtu inc inc := by
@@ -103,6 +104,7 @@ theorem RObs.kept_refl (o : RObs) (inc : Inc Msg) : o.Kept deviceMtu inc inc := 
   case synHead => exact id
   case reduction => exact id
   case lost => exact rfl
+  case created => exact fun _ there _ => there
 
 /-- A step that leaves the log as it was keeps every group. -/
 theorem RObs.kept_of_eq {inc inc' : Inc Msg} (e : inc' = inc) (os : List RObs) :
@@ -118,7 +120,7 @@ theorem RObs.kept_nil {inc inc' : Inc Msg} : ∀ o ∈ ([] : List RObs), o.Kept 
 /-- Every group. -/
 def RObs.all : List RObs :=
   [.owed, .bytes, .syns, .ts, .ecnMark, .ecnRefused, .challenge, .probes, .ourSyn, .peerIrs,
-    .crossingAck, .awaitedLog, .ect, .synHead, .reduction, .lost]
+    .crossingAck, .awaitedLog, .ect, .synHead, .reduction, .lost, .created]
 
 /-- The groups that read only the Agreed and the protocol events. -/
 def RObs.protoGroups : List RObs :=
@@ -156,6 +158,7 @@ theorem RObs.kept_of_proto {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed)
     rw [hag, hp]; exact id
   case reduction => exact absurd ho (by decide)
   case lost => show synLost inc'.proto = _; rw [hp]
+  case created => exact absurd ho (by decide)
 
 /-- Appending entries to the log keeps the challenge ACK counts. -/
 theorem RObs.challenge_of_append {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed)
@@ -186,6 +189,7 @@ theorem RObs.kept_of_quiet {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed)
   cases o
   case challenge => exact RObs.challenge_of_append hag es hlog
   case reduction => exact RObs.reduction_of_append hag es hlog quiet
+  case created => exact created_of_append es hlog
   all_goals exact RObs.kept_of_proto hag hp _ (by decide)
 
 /-- A step that appends one protocol event that sends nothing, receives
@@ -240,6 +244,7 @@ theorem RObs.kept_of_quietEv {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agree
     show TcpProtoSpec.ecnRefused inc.proto = false → TcpProtoSpec.ecnRefused inc'.proto = false
     rw [hp, TcpLayerEcnRefused.ecnRefused_quiet hq]
     exact id
+  case created => exact absurd ho (by decide)
   case challenge => exact absurd ho (by decide)
   case probes =>
     show TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc'.agreed inc'.proto = TcpLayerTopDataGeneralGoProcAlive.effProbeSent inc.agreed inc.proto

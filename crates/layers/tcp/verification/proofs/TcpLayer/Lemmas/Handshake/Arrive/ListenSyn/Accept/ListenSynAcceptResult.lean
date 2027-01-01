@@ -271,7 +271,7 @@ def ListenSynAcceptFacts (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf 
     (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n ∨ cs' n = []) ∧
     (∀ e ∈ entries inc.log, ListenEntryOk row.bound e) ∧
     inc.proto = [] ∧ entries inc'.log = entries inc.log ++ [.received rx more] ∧
-    inc'.proto = [.received rx] ∧
+    (Entry.received rx more : Entry Msg).creates = true ∧ rx.t ≤ eff.val ∧ inc'.proto = [.received rx] ∧
     (row.now.val ≤ eff.val ∧ row'.now = eff) ∧
     row'.agreed.send_mss ≠ 0#u64
 

@@ -327,6 +327,11 @@ theorem rowReads_crossing
     -- the crossing SYN,ACK follows the peer's SYN: no <SYN,ACK> owed that was not, and none sent
     exact TcpLayerTopRowReads.firstSynAck_of_step old.first_syn_ack rfl rfl rfl rfl rfl
       (by rw [hproto, hours])
+  case isn_chosen =>
+    exact .of_sent fun he => by
+      have e := congrArg UScalar.val he
+      change row.send.max.val = row.send.iss.val at e
+      omega
   case seat_reads =>
     intro _ hmax
     exfalso

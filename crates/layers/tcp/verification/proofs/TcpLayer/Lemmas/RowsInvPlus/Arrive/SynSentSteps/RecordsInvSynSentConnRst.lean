@@ -613,6 +613,8 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
           (TcpLayerTopRowSynUnacked.noSynAck_before_append prior)
       rw [hag, hproto, howed]
       exact oldH.first_order before (member hmem)
+  case isn_chosen =>
+    exact old.isn_chosen.of_same rfl rfl rfl rfl rfl rfl hle (TcpLayerTopRowReads.created_of_append _ hlog')
   case seat_reads =>
     have o := old.seat_reads
     exact TcpLayerTopRowReads.seatReads_of_append o rfl rfl rfl rfl rfl rfl id rfl hag _ hlog' (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro (TcpLayerTopRowReads.noRed_cons (by simp [TcpLayerTopRowReads.NoRedEntry, Segment.isSynAck, hq.syn]) TcpLayerTopRowReads.noRed_nil)))

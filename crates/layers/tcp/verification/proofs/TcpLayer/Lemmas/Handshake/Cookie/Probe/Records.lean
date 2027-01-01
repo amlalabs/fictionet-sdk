@@ -216,54 +216,47 @@ theorem probe_records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws
   have hnestB : established incB.agreed incB.proto = false := by
     rw [hprotoB]; exact TcpLayerCookieTrace.established_rs _ sh
   -- 1. `RowReads deviceMtu c0 incB`
-  have hreads0 : RowReads deviceMtu c0 incB :=
-    { ka_off_probes := f0.ka_off_probes
-      tw_probes_zero := f0.tw_probes_zero
-      ecn_off_quiet := f0.ecn_off_quiet
-      ecn_may_mark := f0.ecn_may_mark incB
-      ecn_unrefused := f0.ecn_unrefused incB
-      tw_no_handoff := f0.tw_no_handoff
-      challenge_sync := f0.challenge_sync incB
-      syn_sent := f0.syn_sent incB
-      probe_sync := f0.probe_sync sh hprotoB
-      crossing_taken := SeatedFacts.crossing_taken sh hprotoB
-      crossing_awaited := f0.crossing_awaited incB
-      unsent_wnd := f0.unsent_wnd
-      unsent_crossing := f0.unsent_crossing
-      awaited_syns := f0.awaited_syns incB
-      reopened_settled := f0.reopened_settled
-      fin_ack_owed := f0.fin_ack_owed
-      awaited_fresh := f0.awaited_fresh incB
-      synrecv_max := f0.synrecv_max
-      awaited_open := f0.awaited_open incB
-      awaited_quiet := f0.awaited_quiet hprotoB ctx.op.synAckEct
-      syn_unseen := f0.syn_unseen
-      synack_head := SeatedFacts.synack_head sh hprotoB
-      shift_off := f0.shift_off
-      closing_no_text := f0.closing_no_text
-      synack_ack := fun _ _ =>
-        ⟨fun _ h => (by rw [f0.firstSynAck] at h; cases h),
-         fun _ _ _ hack => (by cases hack)⟩
-      seat_reads := f0.seat_reads incB
-      syn_recv_fresh := f0.syn_recv_fresh
-      rto_armed := f0.rto_armed
-      syn_recv_lost := f0.syn_recv_lost sh hprotoB
-      fw1_syn_cong := f0.fw1_syn_cong incB
-      recv_fin_state := f0.recv_fin_state
-      fin_past_iss := f0.fin_past_iss
-      fast_una_le := f0.fast_una_le
-      cwnd_le_largest := f0.cwnd_le_largest
-      iss_guard := f0.iss_guard
-      isn_due_passive := f0.isn_due_passive
-      syn_sent_timeout := f0.syn_sent_timeout
-      mss_pos := f0.mss_pos
-      fast_recover_lt_ru := f0.fast_recover_lt_ru
-      syn_recv_unheld := f0.syn_recv_unheld
-      syn_timers_quiet := f0.syn_timers_quiet
-      timer_resend_cursor := f0.timer_resend_cursor
-      cwnd_floor := f0.cwnd_floor
-      first_syn_ack := f0.first_syn_ack sh hprotoB
-      closing_tw_early := f0.closing_tw_early }
+  have hreads0 : RowReads deviceMtu c0 incB := by
+    refine .of_states [.SynReceived] (TcpLayerTopRowReads.state_mem_single f0.state) ?_
+    states_rest
+    case ka_off_probes => exact f0.ka_off_probes
+    case ecn_off_quiet => exact f0.ecn_off_quiet
+    case ecn_may_mark => exact f0.ecn_may_mark incB
+    case ecn_unrefused => exact f0.ecn_unrefused incB
+    case challenge_sync => exact f0.challenge_sync incB
+    case probe_sync => exact f0.probe_sync sh hprotoB
+    case crossing_taken => exact SeatedFacts.crossing_taken sh hprotoB
+    case crossing_awaited => exact f0.crossing_awaited incB
+    case unsent_wnd => exact f0.unsent_wnd
+    case unsent_crossing => exact f0.unsent_crossing
+    case awaited_syns => exact f0.awaited_syns incB
+    case reopened_settled => exact f0.reopened_settled
+    case fin_ack_owed => exact f0.fin_ack_owed
+    case awaited_fresh => exact f0.awaited_fresh incB
+    case synrecv_max => exact f0.synrecv_max
+    case awaited_open => exact f0.awaited_open incB
+    case awaited_quiet => exact f0.awaited_quiet hprotoB ctx.op.synAckEct
+    case syn_unseen => exact f0.syn_unseen
+    case synack_head => exact SeatedFacts.synack_head sh hprotoB
+    case shift_off => exact f0.shift_off
+    case synack_ack => exact fun _ _ => ⟨fun _ h => (by rw [f0.firstSynAck] at h; cases h), fun _ _ _ hack => nomatch hack⟩
+    case seat_reads => exact f0.seat_reads incB
+    case isn_chosen => exact .of_sent f0.max_ne
+    case syn_recv_fresh => exact f0.syn_recv_fresh
+    case rto_armed => exact f0.rto_armed
+    case syn_recv_lost => exact f0.syn_recv_lost sh hprotoB
+    case fin_past_iss => exact f0.fin_past_iss
+    case fast_una_le => exact f0.fast_una_le
+    case cwnd_le_largest => exact f0.cwnd_le_largest
+    case iss_guard => exact f0.iss_guard
+    case isn_due_passive => exact f0.isn_due_passive
+    case mss_pos => exact f0.mss_pos
+    case fast_recover_lt_ru => exact f0.fast_recover_lt_ru
+    case syn_recv_unheld => exact f0.syn_recv_unheld
+    case syn_timers_quiet => exact f0.syn_timers_quiet
+    case timer_resend_cursor => exact f0.timer_resend_cursor
+    case cwnd_floor => exact f0.cwnd_floor
+    case first_syn_ack => exact f0.first_syn_ack sh hprotoB
   -- 2. `RowPathCong deviceMtu c0 incB`
   have hpath0 : RowPathCong deviceMtu c0 incB := by
     have hfar : c0.send_cold.path_mss = seq.FAR := by

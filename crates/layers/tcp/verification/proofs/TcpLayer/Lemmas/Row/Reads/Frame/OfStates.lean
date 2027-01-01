@@ -82,7 +82,7 @@ inductive Clause where
   | challenge_sync | syn_sent | probe_sync | crossing_taken | crossing_awaited
   | unsent_wnd | unsent_crossing | awaited_syns | reopened_settled | fin_ack_owed
   | awaited_fresh | synrecv_max | awaited_open | awaited_quiet | syn_unseen
-  | synack_head | shift_off | closing_no_text | synack_ack | seat_reads
+  | synack_head | shift_off | closing_no_text | synack_ack | seat_reads | isn_chosen
   | syn_recv_fresh | rto_armed | syn_recv_lost | fw1_syn_cong | recv_fin_state | fin_past_iss | fast_una_le
   | cwnd_le_largest | iss_guard | isn_due_passive | syn_sent_timeout | mss_pos
   | fast_recover_lt_ru
@@ -130,6 +130,7 @@ def Clause.holds (deviceMtu : Aeneas.Std.U32) (row : conn.Conn Bf Rn) (inc : Inc
   | .closing_no_text => ClosingNoText row
   | .synack_ack => SynAckAckOwed row inc
   | .seat_reads => SeatReads row inc
+  | .isn_chosen => IsnChosen row inc
   | .syn_recv_fresh => SynRecvFresh row
   | .rto_armed => RtoArmed row
   | .syn_recv_lost => SynRecvLost row inc
@@ -161,7 +162,7 @@ theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
       h.challenge_sync, h.syn_sent, h.probe_sync, h.crossing_taken, h.crossing_awaited,
       h.unsent_wnd, h.unsent_crossing, h.awaited_syns, h.reopened_settled, h.fin_ack_owed,
       h.awaited_fresh, h.synrecv_max, h.awaited_open, h.awaited_quiet, h.syn_unseen,
-      h.synack_head, h.shift_off, h.closing_no_text, h.synack_ack, h.seat_reads,
+      h.synack_head, h.shift_off, h.closing_no_text, h.synack_ack, h.seat_reads, h.isn_chosen,
       h.syn_recv_fresh, h.rto_armed, h.syn_recv_lost, h.fw1_syn_cong, h.recv_fin_state,
       h.fin_past_iss, h.fast_una_le, h.cwnd_le_largest, h.iss_guard, h.isn_due_passive,
       h.syn_sent_timeout, h.mss_pos, h.fast_recover_lt_ru,
@@ -173,7 +174,7 @@ theorem rowReads_iff (row : conn.Conn Bf Rn) (inc : Inc Msg) :
       h .crossing_awaited, h .unsent_wnd, h .unsent_crossing, h .awaited_syns,
       h .reopened_settled, h .fin_ack_owed, h .awaited_fresh, h .synrecv_max, h .awaited_open,
       h .awaited_quiet, h .syn_unseen, h .synack_head, h .shift_off, h .closing_no_text,
-      h .synack_ack, h .seat_reads, h .syn_recv_fresh, h .rto_armed, h .syn_recv_lost,
+      h .synack_ack, h .seat_reads, h .isn_chosen, h .syn_recv_fresh, h .rto_armed, h .syn_recv_lost,
       h .fw1_syn_cong, h .recv_fin_state, h .fin_past_iss, h .fast_una_le, h .cwnd_le_largest,
       h .iss_guard, h .isn_due_passive, h .syn_sent_timeout, h .mss_pos, h .fast_recover_lt_ru,
       h .syn_recv_unheld, h .syn_timers_quiet,
@@ -197,7 +198,7 @@ end
 field of `RowMatchesInc`, or (the ECN flags) grouped there in `Part.ecnState`. -/
 inductive XPart where
   | firstHandoff | challenge | probeSeen | isn | activeTsOffer | eceOwed | ecnHold | reducedUntil
-  | persist | resend | timerResent | limitedCredit | firstSynAck
+  | persist | resend | timerResent | limitedCredit | firstSynAck | isnChosenAt
   deriving DecidableEq, Repr
 
 /-- `row'` keeps part `p` of `row`. -/
@@ -216,6 +217,7 @@ def XPart.Same {Bf Rn : Type} : XPart → conn.Conn Bf Rn → conn.Conn Bf Rn �
     r'.send_cold.rxt = r.send_cold.rxt ∧ r'.send_cold.timer_resent = r.send_cold.timer_resent
   | .limitedCredit, r, r' => r'.send_cold.limited_credit = r.send_cold.limited_credit
   | .firstSynAck, r, r' => r'.send_cold.first_syn_ack = r.send_cold.first_syn_ack
+  | .isnChosenAt, r, r' => r'.incarnation.isn_chosen_at = r.incarnation.isn_chosen_at
 
 /-- Every part in `ps` is kept from `row` to `row'`. -/
 def XAgree {Bf Rn : Type} (ps : List XPart) (row row' : conn.Conn Bf Rn) : Prop :=
@@ -255,6 +257,7 @@ def Clause.rowReads : Clause → List Part
   | .closing_no_text => [.state, .sendUna, .sendIss, .sendBuffer]
   | .synack_ack => [.state, .sendUna, .sendIss, .sendMax, .ackOwed]
   | .seat_reads => [.state, .sendMax, .sendIss, .congestion]
+  | .isn_chosen => [.state, .sendMax, .sendIss, .reopenFromTw, .now]
   | .syn_recv_fresh => [.state, .congestion, .agreed, .sendColdLoss, .recvColdFin, .sendIss,
       .sendMax]
   | .rto_armed => [.state, .sendUna, .sendMax, .timersRetransmit, .rtt, .now]
@@ -284,6 +287,7 @@ def Clause.xReads : Clause → List XPart
   | .syn_sent => [.firstHandoff, .activeTsOffer, .eceOwed, .ecnHold, .limitedCredit]
   | .probe_sync | .syn_unseen => [.probeSeen]
   | .seat_reads => [.isn, .firstHandoff, .reducedUntil, .ecnHold]
+  | .isn_chosen => [.isn, .isnChosenAt]
   | .isn_due_passive | .syn_recv_fresh => [.isn]
   | .syn_recv_unheld => [.ecnHold]
   | .syn_timers_quiet => [.persist]
@@ -310,6 +314,7 @@ def Clause.logReads : Clause → List RObs
   | .synack_head => [.synHead]
   | .synack_ack => [.owed]
   | .seat_reads => [.reduction]
+  | .isn_chosen => [.created]
   | .syn_recv_lost => [.syns, .lost]
   | .fw1_syn_cong => [.lost]
   | .first_syn_ack => [.syns]
@@ -336,7 +341,7 @@ def Clause.offIn : Clause → conn.State → Bool
     match s with | .Closed | .Listen | .TimeWait => true | _ => false
   | .closing_no_text, s => match s with | .Closing => false | _ => true
   | .synack_ack, s => match s with | .SynReceived | .FinWait1 | .Closing => false | _ => true
-  | .seat_reads, s | .syn_timers_quiet, s =>
+  | .seat_reads, s | .isn_chosen, s | .syn_timers_quiet, s =>
     match s with | .SynSent | .SynReceived => false | _ => true
   | .fw1_syn_cong, s => match s with | .FinWait1 | .Closing => false | _ => true
   | .recv_fin_state, s => match s with | .CloseWait | .FinWait1 => false | _ => true
@@ -351,7 +356,7 @@ theorem Clause.off_holds {Bf Rn : Type} (c : Clause) {row : conn.Conn Bf Rn} {in
     simp [Clause.holds, EcnUnrefused, CrossingTaken, CrossingAwaited, UnsentWnd, UnsentCrossing, AwaitedSyns,
       ReopenedSettled, FinAckOwed, AwaitedFresh, SynRecvMaxLe, AwaitedOpen, AwaitedQuiet,
       TcpLayerTopRowSynUnacked.SynUnackedUnseen, ShiftOff, ClosingNoText, SynAckAckOwed,
-      SynUnackedState, SeatReads, SynRecvFresh, RtoArmed, SynRecvLost, Fw1SynCong, RecvFinState,
+      SynUnackedState, SeatReads, IsnChosen, SynRecvFresh, RtoArmed, SynRecvLost, Fw1SynCong, RecvFinState,
       FinPastIss,
       FastUnaLe, CwndLeLargest, IssGuard, IsnDuePassive, SynSentTimeoutCwnd, MssPos, FastRecoverLtRu,
       SynRecvUnheld, SynTimersQuiet, TimeoutResendCursor, CwndFloor, FirstSynAckOwed, ClosingTwEarly,

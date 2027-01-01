@@ -141,7 +141,7 @@ theorem arrive_synSent_unsent_crossing_taken
   obtain ⟨baseSeated, rowSeat, sb⟩ :=
     seat_unsent_synSent_on_base (decoded := decoded) (bytes := bytes) (net := net) (ce := TcpEffect.ceOf traffic)
       baseRel reads rows notBefore due slot state maxIss
-      quietAtClock noAck noRst synSet hRed
+      oldClock quietAtClock noAck noRst synSet hRed
       (fun due inc hl => (((baseRecords.records at_ row slot).last inc hl).2.1.seat_reads (Or.inl state)
         maxIss due).2.2.2.1)
       (by
@@ -353,7 +353,7 @@ theorem arrive_synSent_unsent_crossing_taken
     matchedSeat.not_ended matchedSeat.not_awaiting_rst matchedSeat.not_pending_abort
     matchedSeat.no_abort_call matchedSeat.no_pending_obl flightBound rfl rfl rfl hinit rfl ports
     dispatch challenge agreedOk receive rows.handOffs_complete
-  have oldClockSeat : rowSeat.now.val ≤ nativeClock.val := by rw [sb.now_eq]; exact oldClock
+  have oldClockSeat : rowSeat.now.val ≤ nativeClock.val := sb.now_le
   have hrow := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_hrow_unended
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -592,7 +592,7 @@ theorem arrive_synSent_unsent_crossing_taken
   have tsSmallSeat : rowSeat.send_cold.ts_bytes.val = 0 := by
     rw [sb.ts_bytes_eq]; exact fresh0.ts_bytes_zero
   have tsAtSeat : rowSeat.send_cold.ts_bytes_at.val ≤ rowSeat.now.val := by
-    rw [sb.ts_bytes_at_eq, sb.now_eq]; exact fresh0.ts_bytes_at_le
+    rw [sb.ts_bytes_at_eq]; exact fresh0.ts_bytes_at_le.trans sb.now_from
   have hecn : after.agreed.ecn = .On → x.seg.isEcnSetupSyn = true := by
     intro hon
     rcases ecnN hon with hh | ⟨he, hc⟩

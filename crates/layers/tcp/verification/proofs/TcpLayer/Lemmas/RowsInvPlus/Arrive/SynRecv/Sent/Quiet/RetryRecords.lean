@@ -202,6 +202,8 @@ theorem rowReads_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x :
     rw [hag, hproto, TcpProtoSpec.ResetProgress.owedReplies_append,
       TcpProtoSpec.Replies.owedStep_replyAck _ hact]
     exact mem_queueDemand.mpr (.inl member)
+  case isn_chosen =>
+    exact old.isn_chosen.of_same rfl rfl rfl rfl rfl rfl hle (created_of_append _ hlog)
   case seat_reads =>
     exact seatReads_of_append old.seat_reads rfl rfl rfl rfl rfl rfl id rfl hag _ hlog
       (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))

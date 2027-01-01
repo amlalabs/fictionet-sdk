@@ -488,6 +488,10 @@ theorem rowRecords_synSent_rto_backoff
     case synack_head =>
       exact TcpLayerTopRowReads.synackHead_of_log old.2.1.synack_head hstate hagreed
         hproto_eq
+    case isn_chosen =>
+      exact .of_sent fun heq => by
+        rw [hsmax, hiss, ← hunaEqIss] at heq
+        exact Nat.lt_irrefl _ (heq ▸ houtstanding)
     case seat_reads =>
       exact TcpLayerTopRowReads.seatReads_of_sent (fun heq => by
         rw [hsmax, hiss, ← hunaEqIss] at heq

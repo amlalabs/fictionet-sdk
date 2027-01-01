@@ -644,12 +644,12 @@ theorem rowRecords_of_held_future
     rw [hrow1, hready]
     change rowI.ecn.reduced_until = row.ecn.reduced_until
     rw [keptIdleFields.ecn]
-  have hisn : row1.isn = row.isn := by
+  have hisn : row1.isn = row.isn ∧ row1.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
     rw [hrow1, hready]
-    change rowI.isn = row.isn
+    change rowI.isn = row.isn ∧ rowI.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at
     rcases hk with rfl | ⟨r1, _, rfl, rearmed⟩
-    · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
+    · exact ⟨rfl, rfl⟩
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl⟩
   have hopened : row1.opened = row.opened := by
     rw [hrow1, hready]
     change rowI.opened = row.opened
@@ -719,9 +719,9 @@ theorem rowRecords_of_held_future
         rw [hrI] at e; exact e))
       (sentEq := by rw [hsendCold]) (partialEq := by rw [hsendCold])
       (isnDue := fun o => TcpLayerTopRowReads.isnDuePassive_of_same o hstate (by rw [hsend])
-        (by rw [hsend]) hisn hopened hftw)
+        (by rw [hsend]) hisn.1 hopened hftw)
       (fastRu := fun o => TcpLayerTopRowReads.fastRecoverLtRu_of_same o hstate hagreed hcong hred)
-      (synRecvIsn := fun _ => hisn)
+      (isnKept := fun _ => hisn)
       (unheld := fun _ => TcpLayerTopRowReads.synRecvUnheld_of_clear hhold_false)
       (synTimers := fun _ st => by
         -- no hold is released in SYN-SENT or SYN-RECEIVED: neither holds
@@ -768,7 +768,7 @@ theorem rowRecords_of_held_future
           have clear := hold.2.1.syn_recv_unheld received
           rw [hheld] at clear; cases clear))
       (fun o => TcpLayerTopRowReads.seatReads_of_same o hstate (by rw [hsend]) (by rw [hsend])
-        hred hisn (by rw [hretrans]) (by rw [hcong]; exact id) (fun _ _ _ _ h => ⟨by rw [hrow1, hready], by
+        hred hisn.1 (by rw [hretrans]) (by rw [hcong]; exact id) (fun _ _ _ _ h => ⟨by rw [hrow1, hready], by
           have h' := TcpLayerTopRowReads.lastReductionOffset_append_noRed inc.agreed _ [release] h
             (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil)
           rw [← logEq] at h'

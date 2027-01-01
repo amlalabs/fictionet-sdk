@@ -358,6 +358,7 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
     (tsBytesAt : row'.send_cold.ts_bytes_at = row.send_cold.ts_bytes_at)
     (estUna : row.state = .Established → row.send.una ≠ row.send.iss)
     (isnEq : row'.isn = row.isn)
+    (chosenEq : row'.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at)
     (rtTimer : row'.timers.retransmit = row.timers.retransmit)
     (rto : row'.rtt.rto = row.rtt.rto)
     (congestion : row'.congestion = row.congestion)
@@ -502,6 +503,10 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
     · exfalso
       rw [state, h] at st
       rcases st with e | e | e <;> simp [TcpLayerTopCloseSpec.finQueuedState] at e
+  case isn_chosen =>
+    exact old.isn_chosen.of_step
+      (fun o m f => ⟨.inr (sr' (o.resolve_left (ss' ·))), by rw [← smax, ← iss]; exact m, fromTw ▸ f⟩)
+      isnEq chosenEq clock (TcpLayerTopRowReads.created_of_append _ log)
   case seat_reads =>
     intro st hmax due
     rw [ecn, retrans]

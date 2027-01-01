@@ -174,7 +174,8 @@ theorem handoff_final_witness
   obtain ⟨clauses, rowWf⟩ := localFrame (preparedShape ▸ finalMatch)
   have records := TcpLayerTopRowsInvPlusArrive.lastRecords_accept_syn_of_run (laws := laws) (ts_off := offset)
     (init := listenerPre) listenerState listenerRun.accept listenerRun.hasSendRoom entriesOk quiet
-    openedEntries openedProto
+    openedEntries (TcpLayerTopRowReads.created_of_syn logged.1 logged.2.2.2.2.2.1 logged.2.2.2.2.1)
+    (actualClock ▸ atTime.ge) openedProto
     ordinaryMatch.ecn_setup_syn_ack listenPassive
   obtain ⟨after, frame, donorAfter, listenerAfter, afterReads, terminal⟩ :=
     handoff_host_reads run before.clock_inv reads rows timing donorActive donorRecord listenerRecord

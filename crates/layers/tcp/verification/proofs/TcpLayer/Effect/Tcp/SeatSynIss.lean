@@ -32,6 +32,13 @@ theorem isnTime_ms (now micros : Std.U64) : (isnTime now micros).val / 1000 ≤ 
   change (now.val * 1000 % UScalar.size .U64 + _) % UScalar.size .U64 / 1000 ≤ now.val
   omega
 
+/-- A microsecond of the millisecond `now` that the time of the choice keeps in 64 bits. -/
+theorem isnTime_shows (now micros : Std.U64) :
+    ∃ chosen, chosen / 1000 = now.val ∧ chosen % 2 ^ 64 = (isnTime now micros).val := by
+  have part : (⟨micros.bv % 1000#64⟩ : Std.U64).val < 1000 := Nat.mod_lt _ (by decide)
+  refine ⟨now.val * 1000 + (⟨micros.bv % 1000#64⟩ : Std.U64).val, by omega, ?_⟩
+  simp [isnTime, U64.size, U64.numBits]
+
 /-- `seat_syn_iss` as the translation writes it, but for the time, that `isnTime` names. -/
 theorem seat_syn_iss_eq
     {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E) (key : Array Std.U8 32#usize) {micros : Std.U64} (now : Std.U64) :

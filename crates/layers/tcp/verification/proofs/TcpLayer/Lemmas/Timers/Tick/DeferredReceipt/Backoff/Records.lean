@@ -347,6 +347,7 @@ theorem deferred_backoff_rowRecords
           | exact hwf.challenge
           | exact probeSeen
           | exact _isn
+          | exact hwf.isn_chosen_at
           | exact g_ecn_ece
           | (show row1.incarnation.resend = row.incarnation.resend
              exact hwf.resend)
@@ -355,10 +356,12 @@ theorem deferred_backoff_rowRecords
              rw [hwf.send_cold])
           | (show row1.send_cold.first_syn_ack = row.send_cold.first_syn_ack
              rw [hwf.send_cold]))
-      (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
+      (.challenge :: .created :: TcpLayerTopRowReads.RObs.protoGroups)
       (fun o ho => by
         rcases List.mem_cons.mp ho with rfl | ho
         · exact TcpLayerTopRowReads.RObs.challenge_of_append hag _ hent0
+        rcases List.mem_cons.mp ho with rfl | ho
+        · exact TcpLayerTopRowReads.created_of_append _ hent0
         · exact TcpLayerTopRowReads.RObs.kept_of_proto hag hproto o ho)
       TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) ?_
     reads_rest

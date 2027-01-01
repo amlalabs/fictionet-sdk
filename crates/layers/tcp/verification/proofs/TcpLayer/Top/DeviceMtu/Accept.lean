@@ -300,7 +300,8 @@ theorem TcpEventMtuOpenRel.step_listen_syn_accept
         show row.opened = conn.Opened.Passive
         exact TcpLayerTopRowReads.opened_passive_of_listen hrm_old hlis
       exact TcpLayerTopRowsInvPlusArrive.lastRecords_accept_syn_of_run (laws := laws)
-        hlis hacc positive hclean.2.2.1 hclean.1 hlog_new hproto'
+        hlis hacc positive hclean.2.2.1 hclean.1 hlog_new
+        (TcpLayerTopRowReads.created_of_syn rfl hsyn hack) ht_eff.le hproto'
         takenMatches.ecn_setup_syn_ack hopened
     obtain ⟨finalClauses, finalWf, hlast_new⟩ := TcpLayerTopRowsInvPlusPrepare.seated_row takenFrame.1 takenFrame.2
       takenRecords (stale := fun _ _ => []) (handed := fun _ => false)

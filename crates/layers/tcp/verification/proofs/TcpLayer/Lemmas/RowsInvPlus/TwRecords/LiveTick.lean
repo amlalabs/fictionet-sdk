@@ -71,7 +71,7 @@ theorem rowRecords_tw_preserved
     (sentEq := by rw [keeps.send_cold]) (partialEq := by rw [keeps.send_cold])
     (isnDue := fun _ => isnDuePassive_of_tw keeps.state)
     (fastRu := fun o => fastRecoverLtRu_of_same o hst keeps.agreed keeps.congestion keeps.ecn_red)
-    (synRecvIsn := fun h => absurd h notSynRecv)
+    (isnKept := fun h => by rw [keeps.state] at h; rcases h with h | h <;> cases h)
     (unheld := fun _ => synRecvUnheld_of_state notSynRecv)
     (synTimers := fun _ => synTimersQuiet_of_state ⟨by rw [keeps.state]; exact conn.State.noConfusion,
       notSynRecv⟩)

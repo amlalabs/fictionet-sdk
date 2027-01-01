@@ -261,7 +261,7 @@ theorem rowRecovery_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
 theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf Rn}
     {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
-    {rx : Rx} {inc' : Inc Msg}
+    {rx : Rx} {more : RecvMore} {inc' : Inc Msg}
     (hlis : row.state = .Listen)
     (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -270,6 +270,8 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     (hmss0 : row'.agreed.send_mss ≠ 0#u64)
     (hhandoff : row'.retrans.first_handoff = conn.FirstHandoff.None)
     (hprobe_seen : row'.retrans.probe_seen = false)
+    (there : .received rx more ∈ entries inc'.log)
+    (creates : (Entry.received rx more : Entry Msg).creates = true) (htime : rx.t ≤ eff.val)
     (hproto' : inc'.proto = [.received rx])
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
@@ -282,7 +284,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
-  obtain ⟨actual, ⟨hrun, hst, _, _, _, _, _, _, _, _, hisnDue, _, _, hiss, hunaC, _, hmax, _, hsfin0, _, _, _, _, _, _, _, _, _, _, _, hfin0, _, _, _, _, _, hper0, _, hack0, _⟩, hedge, hcold, -⟩ :=
+  obtain ⟨actual, ⟨hrun, hst, _, _, _, hnow, _, _, _, _, hisnDue, _, _, hiss, hunaC, _, hmax, _, hsfin0, _, _, _, _, _, _, _, _, _, _, _, hfin0, _, _, _, _, _, hper0, _, hack0, _⟩, hedge, hcold, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -396,6 +398,9 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     exact firstSynAck_of_gone_unsent
       (by change row'.send_cold.first_syn_ack = .Gone; rw [hcold]; simp [conn.SendCold.EMPTY_eq])
       (Or.inr (by change row'.send.max = row'.send.iss; rw [hmax, hiss]))
+  case isn_chosen =>
+    exact .of_due hisnDue there creates
+      (by change rx.t ≤ row'.now.val; rw [hnow]; exact htime)
   case seat_reads =>
     exact seatReads_of_zero (by change row'.ecn.reduced_until = 0#u64; exact hred0)
       (by change row'.retrans.first_handoff = .None; exact hhandoff)
@@ -512,6 +517,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     (hproto0 : inc.proto = [])
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
+    (creates : (Entry.received rx more : Entry Msg).creates = true) (htime : rx.t ≤ eff.val)
     (hproto' : inc'.proto = [.received rx])
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
@@ -521,7 +527,8 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hopened : row.opened = conn.Opened.Passive) :
     row'.state = .SynReceived ∧ RowRecords deviceMtu (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
-  obtain ⟨state, reads⟩ := rowReads_accept_syn laws (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen hproto' hece_off hchal_win hchal_cnt
+  obtain ⟨state, reads⟩ := rowReads_accept_syn laws (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen
+    (hlog' ▸ List.mem_append_right _ (List.mem_singleton_self _)) creates htime hproto' hece_off hchal_win hchal_cnt
      (by
        -- the LISTEN log holds only calls (`ListenEntryOk`), then the SYN: no reduction
        rw [hlog']
@@ -557,6 +564,7 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     (hproto0 : inc.proto = [])
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
+    (creates : (Entry.received rx more : Entry Msg).creates = true) (htime : rx.t ≤ eff.val)
     (hproto' : inc'.proto = [.received rx])
     (hece_off : row'.agreed.ecn = conn.Ecn.Off → row'.ecn.ece_owed = false)
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
@@ -568,7 +576,7 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
       (init ++ [inc']) := by
   obtain ⟨state, records⟩ :=
-    rowRecords_accept_syn (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen hent_ok hproto0 hlog' hproto' hece_off
+    rowRecords_accept_syn (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen hent_ok hproto0 hlog' creates htime hproto' hece_off
       hchal_win hchal_cnt setup hopened
   have seated : row'.flight = TcpEffect.flightCleared row.flight ∧ row'.send.una = row'.send.max := by
     obtain ⟨actual, actualRun, _, _, _, _, _, _, _, _, _, _, _, _, _, una, _, max, _⟩ :=
@@ -617,6 +625,7 @@ theorem lastRecords_finish_listener_handoff {accepted recipient : conn.Conn Bf R
       change accepted.state ∈ [.SynReceived]
       simp [state]) ?_
   reads_rest
+  case isn_chosen => exact fun _ _ fresh => nomatch fresh
   case reopened_settled =>
     exact reopenedSettled_of_not_awaited (reads.unsent_crossing state unsent)
   case isn_due_passive =>
@@ -637,6 +646,7 @@ theorem lastRecords_accept_syn_of_run {row accepted : conn.Conn Bf Rn}
     (clean : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk row.bound e)
     (protoOld : inc.proto = [])
     (logNew : entries inc'.log = entries inc.log ++ [.received rx more])
+    (creates : (Entry.received rx more : Entry Msg).creates = true) (htime : rx.t ≤ eff.val)
     (protoNew : inc'.proto = [.received rx])
     (setup : HasFourTuple accepted.state → accepted.agreed.ecn = .On → accepted.send.una = accepted.send.iss →
       (peerSyns inc'.proto).any (·.isEcnSetupSyn) = true)
@@ -662,7 +672,7 @@ theorem lastRecords_accept_syn_of_run {row accepted : conn.Conn Bf Rn}
   have challengeZero : accepted.challenge.count = 0#u32 := by
     rw [challenge]
     rewrite [conn.ChallengeLimit.DEFAULT_eq]; rfl
-  exact lastRecords_accept_syn listens run usable marker probe clean protoOld logNew protoNew
+  exact lastRecords_accept_syn listens run usable marker probe clean protoOld logNew creates htime protoNew
     (fun _ => ece) window challengeZero setup opened
 
 /-- The records of the row that a passive-SYN accept installs. -/
@@ -682,6 +692,7 @@ theorem lastRecords_installed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     (usable : row'.agreed.send_mss ≠ 0#u64)
     (clean : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk row.bound e)
     (protoOld : inc.proto = []) (logNew : entries inc'.log = entries inc.log ++ [.received rx more])
+    (creates : (Entry.received rx more : Entry Msg).creates = true) (htime : rx.t ≤ eff.val)
     (protoNew : inc'.proto = [.received rx])
     (after : RowsInv mem laws config key cookieKey deviceMtu s' cs' l') :
     row'.state = .SynReceived ∧ slotRecordId at_ row' = slotRecordId at_ row ∧
@@ -703,7 +714,7 @@ theorem lastRecords_installed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
   change (cs' (slotRecordId at_ row')).getLast? = _ at isLast
   rw [sameId, newCs, List.getLast?_concat] at isLast
   obtain rfl := Option.some.inj isLast
-  exact ⟨accepted, sameId, lastRecords_accept_syn_of_run listens run usable clean protoOld logNew protoNew
+  exact ⟨accepted, sameId, lastRecords_accept_syn_of_run listens run usable clean protoOld logNew creates htime protoNew
     matched.ecn_setup_syn_ack (TcpLayerTopRowReads.opened_passive_of_listen matchedOld listens)⟩
 
 /-- `RecordsInv` preserved across passive-SYN accept (`LISTEN + SYN -> SYN-RECEIVED`). -/
@@ -733,12 +744,13 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     (hent_ok : ∀ e ∈ entries inc.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk row.bound e)
     (hproto0 : inc.proto = [])
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
+    (creates : (Entry.received rx more : Entry Msg).creates = true) (htime : rx.t ≤ eff.val)
     (hproto' : inc'.proto = [.received rx])
     {l' : List (CallsEv Msg)} (after : RowsInv mem laws config key cookieKey deviceMtu s' cs' l') :
     RecordsInv deviceMtu laws s' cs' := by
   have ⟨places, counted, below, _⟩ := hslot
   obtain ⟨accepted, hid, records⟩ := lastRecords_installed hrows hslot hlis
-    ⟨places, count.trans counted, below, at_row⟩ hcs'_nm hacc hmss0 hent_ok hproto0 hlog' hproto' after
+    ⟨places, count.trans counted, below, at_row⟩ hcs'_nm hacc hmss0 hent_ok hproto0 hlog' creates htime hproto' after
   refine recordsInv_step_named hold hrows count other hcs'_other cs_rest hslot at_row (fun _ => ?_)
     (fun _ => .of_four (by
       show HasFourTuple row'.state

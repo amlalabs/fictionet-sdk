@@ -111,7 +111,7 @@ theorem setting_xparts_same {row row' : conn.Conn Bf Rn} {t : Nat}
     congrArg (·.limited_credit) hstep.preserves.send_cold
   have fsa : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack :=
     congrArg (·.first_syn_ack) hstep.preserves.send_cold
-  xparts_by [hkept.first_handoff, hkept.probe_seen, hstep.preserves.isn, hstep.ecn_ece, hstep.ecn_th,
+  xparts_by [hkept.first_handoff, hkept.probe_seen, hstep.preserves.isn, hstep.preserves.isn_chosen_at, hstep.ecn_ece, hstep.ecn_th,
     hstep.ecn_red, hstep.preserves.timer_persist, r1, r2, credit, fsa]
 
 theorem settingRecordsKept_refl {B E : Type} (c : conn.Conn B E) :

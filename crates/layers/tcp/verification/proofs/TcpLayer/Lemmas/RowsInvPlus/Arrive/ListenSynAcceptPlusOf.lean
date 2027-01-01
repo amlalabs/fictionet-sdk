@@ -43,12 +43,12 @@ theorem listenSynAccept_numbered {s s2 s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     ListenSynAcceptResult mem laws config key cookieKey deviceMtu s cs l h now b s' := by
   obtain ⟨es, cs2, rel, atTime, onTime, ⟨reads, rows2, notBefore, due⟩, facts⟩ := accepted
   obtain ⟨old, _, _, _, _, _, _, _, _, _, run, count, other, installed, _, newCs, otherCs, restCs, clean, protoOld,
-    logNew, protoNew, _, usable⟩ := facts
+    logNew, creates, inTime, protoNew, _, usable⟩ := facts
   obtain rfl : taken = _ := by
     obtain ⟨_, _, _, read⟩ := numbered.slot
     exact Option.some.inj (TcpLayerScoreboard.ok_inj (read.symm.trans installed))
   obtain ⟨_, sameId, records⟩ := lastRecords_installed rows selected listens numbered.slot newCs run usable clean
-    protoOld logNew protoNew rows2
+    protoOld logNew creates inTime protoNew rows2
   obtain ⟨rel', _, reads', rows', notBefore', due', kept⟩ := (TcpLayerTopRowsInvPlusPrepare.seat_syn_iss_step rel reads
     rows2 notBefore due numbered.slot (by
       change LastRecords _ _ _ (cs2 (slotRecordId at_ old))
@@ -57,6 +57,6 @@ theorem listenSynAccept_numbered {s s2 s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     numbered.owes numbered.unsent numbered.atClock numbered.run).2 s' numbered.update numbered.reports numbered.advice
   exact ⟨es, rel', atTime, onTime, _, reads', rows', notBefore', due', fun old =>
     kept (recordsInv_accept_syn old rows count other selected listens installed newCs otherCs restCs run usable clean
-      protoOld logNew protoNew rows2)⟩
+      protoOld logNew creates inTime protoNew rows2)⟩
 
 end TcpLayerTopRowsInvPlusArrive

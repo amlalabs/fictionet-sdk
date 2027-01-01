@@ -566,7 +566,8 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨[.host he], cs', hRel2, hAt, hOnTime_of_rows hrows',
     ⟨hreads', hrows', hnb', hdue'⟩, ?_⟩
   refine ⟨row', sg, ends, eff, ts_off, init, inc, inc', rx, more, hacc, finalCount, finalOther,
-    finalSelected, hcs_nm, by simp [cs', nm], ?_, ?_, hent_ok, hclean.1, ?_, hproto',
+    finalSelected, hcs_nm, by simp [cs', nm], ?_, ?_, hent_ok, hclean.1, ?_,
+    TcpLayerTopRowReads.created_of_syn rfl hsyn hack, ht_eff.le, hproto',
     ⟨Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) hclk_le, rowFacts.now_eq⟩,
     positive⟩
   · intro n different named

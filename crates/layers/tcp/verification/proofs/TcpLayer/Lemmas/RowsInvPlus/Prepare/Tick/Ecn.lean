@@ -232,10 +232,10 @@ theorem ecn_release_main_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · rfl
     · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
-  have i_isn : rowI.isn = row.isn := by
+  have i_isn : rowI.isn = row.isn ∧ rowI.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
     rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
-    · rfl
-    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
+    · exact ⟨rfl, rfl⟩
+    · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> exact ⟨rfl, rfl⟩
   have i_res : rowI.incarnation.resend = row.incarnation.resend := by
     rcases hk with rfl | ⟨r_mid, _, rfl, rearmed⟩
     · rfl
@@ -246,7 +246,8 @@ theorem ecn_release_main_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
   have g_flight : main.flight = row.flight := by rw [hrow1, hr2eq]; exact i_flight
   have g_res : main.incarnation.resend = row.incarnation.resend := by rw [hrow1, hr2eq]; exact i_res
-  have g_isn : main.isn = row.isn := by rw [hrow1, hr2eq]; exact i_isn
+  have ⟨g_isn, g_chosen⟩ : main.isn = row.isn ∧ main.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at := by
+    rw [hrow1, hr2eq]; exact i_isn
   have g_st : main.state = row.state := by rw [hrow1, hr2eq]; exact i_st
   have g_reop : main.reopen = row.reopen := by rw [hrow1, hr2eq]; exact i_reop
   have g_now : main.now = now := by rw [hrow1, hr2eq]; exact i_now
@@ -476,11 +477,13 @@ theorem ecn_release_main_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
           (by parts_by [g_st, g_ka, g_pu, g_ag, g_send, g_now, hnow_le, g_recv, g_rc, g_sc, g_ret, g_open, g_cong, g_pa, g_reop, g_offer, g_la, g_buf, g_rtt,
             g_early])
           ([.ecnHold, .reducedUntil, .persist])
-          (by xparts_by [g_ret, g_chal, g_isn, g_sc, g_ecn_ece, g_res])
-          (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
+          (by xparts_by [g_ret, g_chal, g_isn, g_chosen, g_sc, g_ecn_ece, g_res])
+          (.challenge :: .created :: TcpLayerTopRowReads.RObs.protoGroups)
           (fun o ho => by
             rcases List.mem_cons.mp ho with rfl | ho
             · exact TcpLayerTopRowReads.RObs.challenge_of_append hinc'_ag _ hinc'_ent
+            rcases List.mem_cons.mp ho with rfl | ho
+            · exact TcpLayerTopRowReads.created_of_append _ hinc'_ent
             · exact TcpLayerTopRowReads.RObs.kept_of_proto hinc'_ag hinc'_proto o ho)
           TcpLayerTopRowReads.allStates
           (TcpLayerTopRowReads.mem_allStates _) ?_

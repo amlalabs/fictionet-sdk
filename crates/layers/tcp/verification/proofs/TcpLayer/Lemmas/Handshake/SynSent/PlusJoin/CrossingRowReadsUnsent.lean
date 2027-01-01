@@ -686,6 +686,14 @@ theorem crossing_row_reads_unsent {B E : Type}
         shiftBound state after run
   case synack_ack =>
     exact TcpLayerTopRowReads.synAckAck_of_max maxEqIss
+  case isn_chosen =>
+    exact old.isn_chosen.of_step
+      (fun _ _ f => ⟨.inl state, maxIss, (kept .reopenFromTw (by decide)) ▸ f⟩) isnEq
+      (TcpLayerTopHandshakeSynSentCrossingRow.crossing_keeps_isn_chosen_at bR bM eR eM { row with now := clock } after
+        mss ws sack seg bytes shift v noAck noRst syn room positive shiftBound run)
+      (by rw [nowRead]; exact oldClock)
+      (TcpLayerTopRowReads.created_of_append [.received x more]
+        (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_entries inc a x more))
   case seat_reads =>
     -- the crossing row's ISS is seated (`seat_syn_iss` runs before the crossing SYN is taken)
     intro _ _ due

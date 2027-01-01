@@ -567,7 +567,8 @@ structure SeatedUnsentBase
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j
   state_eq : rowSeat.state = .SynSent
   max_iss : rowSeat.send.max = rowSeat.send.iss
-  now_eq : rowSeat.now = row.now
+  now_from : row.now.val ≤ rowSeat.now.val
+  now_le : rowSeat.now.val ≤ nativeClock.val
   gen_eq : rowSeat.generation = row.generation
   ends_eq : rowSeat.ends = row.ends
   timers_eq : rowSeat.timers = row.timers

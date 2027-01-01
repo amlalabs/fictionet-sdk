@@ -416,6 +416,7 @@ theorem rowRecords_of_size_cut {Bf Rn : Type}
       (fun o ho => by
         cases o
         case challenge => exact TcpLayerTopRowReads.RObs.challenge_of_append hag' _ hent'
+        case created => exact TcpLayerTopRowReads.created_of_append _ hent'
         case reduction =>
           exact TcpLayerTopRowReads.RObs.reduction_of_append hag' _ hent' (fun x hx => by
             obtain rfl := List.mem_singleton.mp hx

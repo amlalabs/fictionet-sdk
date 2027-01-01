@@ -27,6 +27,7 @@ import TcpProtoSpec.Endpoint.IpInterface
 import TcpProtoSpec.Endpoint.ContinuousRuns
 import TcpProtoSpec.Endpoint.HostOpen
 import TcpProtoSpec.Endpoint.Mandatory
+import TcpProtoSpec.Endpoint.IsnShown
 import TcpProtoSpec.Endpoint.Finished
 import TcpProtoSpec.Endpoint.RecommendedTimers
 import TcpProtoSpec.Endpoint.RecommendedSignals

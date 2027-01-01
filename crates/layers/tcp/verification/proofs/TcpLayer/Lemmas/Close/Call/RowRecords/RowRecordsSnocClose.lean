@@ -91,6 +91,7 @@ theorem rowRecords_snoc_close
     (retransmit : row'.timers.retransmit = row.timers.retransmit)
     (estUna : row.state = .Established → row.send.una ≠ row.send.iss)
     (isnEq : row'.isn = row.isn)
+    (chosenEq : row'.incarnation.isn_chosen_at = row.incarnation.isn_chosen_at)
     (rtTimer : row'.timers.retransmit = row.timers.retransmit)
     (finNone : row.send.fin = conn.Fin.None)
     (sendNext : row'.send.next = row.send.next)
@@ -166,7 +167,7 @@ theorem rowRecords_snoc_close
         (fun _ => by rcases sync with st | st | st <;> rw [st] <;> nofun))
   · exact rowReads_snoc_close reads sync state ka probes agreedRow ecn retrans clock challenge
       answered marker agreed log iss una smax next edge recvIrs fromTw recvFin ackTimer ackOwed
-      lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin
+      lastAck offer tsBytes tsBytesAt estUna isnEq chosenEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin
       estFin finNone finQ openedEq persistTimer resend
   · exact path.of_append (fun _ _ => ⟨four0, tw0⟩) (by rw [ends]) (by rw [sendCold])
       (by rw [congestion]) (by rw [agreedRow]) (sm := by rw [agreedRow]) (ss := fun h => by rcases sync with s | s | s <;> rw [state, s] at h <;> simp [TcpLayerTopCloseSpec.finQueuedState] at h) log

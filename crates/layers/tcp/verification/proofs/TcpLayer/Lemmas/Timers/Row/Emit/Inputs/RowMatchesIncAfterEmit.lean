@@ -108,12 +108,8 @@ and `TcpLayerTopTimersSendEndpoint.SentEndpointObl` across all emitted row segme
    * `emit_finAfter_obl`: discharges `SentEndpointObl.finAfter_new` from `FinOk`,
      `RowMatchesInc` (`fin_called_iff`, `sent_before`, `written_eq`), and
      `TcpLayerSegmentFin.new_octets_from_span`.
-   * `emit_isn_non_first_syn` & `emit_isn_seated_at_clock`: proves `IsnFormulaOk`
-     unconditionally whenever `syn = false ∨ (sndState a p).iss.isSome = true` (all 7
-     non-initial-SYN send kinds plus SYN retransmits) and for any fresh non-reopened
-     initial `<SYN>` seated at `s'.clock` (`seat_syn_iss_spec`), isolating only the
-     deferred initial `<SYN>` (`t_seat < s'.clock`) and TIME-WAIT reopen initial `<SYN>`
-     sub-cases.
+   * `emit_isn_of_selected_row`: proves `IsnShown` from the row's chosen number; once the
+     trace has an ISS nothing is asked.
    * `emit_sendUrg_of_inactive`: discharges `SentEndpointObl.sendUrg_new` unconditionally
      whenever `row.incarnation.send_cold.urgent_active = false`.
    * `emit_sentObl_nonStream`: `SentEndpointObl` of a non-stream emit (the keep-alive form:
@@ -134,7 +130,7 @@ and `TcpLayerTopTimersSendEndpoint.SentEndpointObl` across all emitted row segme
 4. **Minimal `RowEmitResidual` & End-to-End Producers (`Section 4`):**
    * `RowEmitStepResidual` / `RowEmitResidual`: crisp minimal residual isolating only
      planner-erased / upstream-unproved obligations (`IsnKeyedOk`, deferred/reopened
-     initial-SYN `IsnFormulaOk`, planner-arm `SendOk` / congestion-history clauses, and
+     initial-SYN `IsnShown`, planner-arm `SendOk` / congestion-history clauses, and
      touched frame fields).
    * `rowEmitInputs_of_residual`, `rowMatchesInc_after_emit`, `timer_row_emit_of_residual`,
      and `recordsInv_after_emit`.

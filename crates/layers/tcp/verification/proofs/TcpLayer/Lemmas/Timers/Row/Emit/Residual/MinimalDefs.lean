@@ -65,7 +65,7 @@ open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
   emitSendLocal_receiveState_snoc emitSendLocal_window_syn emitSendLocal_window_nonSyn
   write_ports_rst_and_data emit_ports_from_pair emit_open_local_addr emit_ipFields_of_routeFree
   emit_ipFields_of_kept emit_open_source_sel_of_no_wildcard emit_locAddr_of_consistent
-  emit_finAfter_obl emit_isn_non_first_syn emit_isn_seated_at_clock emit_sendUrg_of_inactive
+  emit_finAfter_obl emit_sendUrg_of_inactive
   emit_sentObl_nonStream reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs
   emit_obs_kept_base sentCore_four_not_tw rowPathCong_after_emit
   rowSackCong_after_emit recordsInv_after_emit)
@@ -137,7 +137,7 @@ theorem valid_sent_of_minimal {Bf Rn : Type}
   probe), calls `emit_sentObl_nonStream` with the probe instances `r1Probe` and `r2Probe`;
 * on stream sends (`streamSend = true`), auto-discharges `open_local_addr`, `open_source_sel`,
   `ipFields_new`, `locAddr_new`, `finAfter_new` (via `emit_finAfter_obl`), non-first-SYN
-  `isn_new` (via `emit_isn_non_first_syn`), and inactive `sendUrg_new` (via
+  `isn_new` (via `emit_first_syn_isn`), and inactive `sendUrg_new` (via
   `emit_sendUrg_of_inactive`)! -/
 theorem sent_obl_of_minimal {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -202,8 +202,8 @@ theorem sent_obl_of_minimal {Bf Rn : Type}
                 lt32 tx.seg.header.seq up = true ∧ 65536 ≤ (up - tx.seg.header.seq).toNat
           else tx.loc.sndUp = none)
     (hisn : reopened = false →
-      IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu key)
-        inc.agreed (proj (entries inc.log)) tx)
+      IsnShown (rowNet row.ends.network) (tcpLocalConfigOf (config.receive_bytes nm) deviceMtu key)
+        inc.agreed (entries inc.log) tx)
     (htim_resend :
     ∀ i t, i < (entries inc.log).length → (entries inc.log)[i]? = some (.timerExpired t) →
       earliestOutstanding inc.agreed (proj ((entries inc.log).take i)) ≠ none →

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Frame.Events
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Row.Path
+import TcpLayer.Lemmas.Row.Reads.IsnChosen
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Row.Sack.First
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
@@ -321,53 +322,21 @@ theorem emit_locAddr_of_consistent {B E M : Type}
   exact ⟨fun i y n hi h => hloc.trans (hsent i y n hi h).symm,
     fun i y n hi h => hloc.trans (hrecv i y n hi h).symm⟩
 
-/-- Unconditional discharge of `SentEndpointObl.isn_new` (`IsnFormulaOk`) whenever
-`tx.seg.header.flags.syn = false ∨ (sndState a p).iss.isSome = true` (all non-SYN send
-kinds plus SYN / SYN-ACK retransmissions once `iss` is already on the trace). -/
-theorem emit_isn_non_first_syn (net : Network) (lcfg : LocalConfig)
-    (a : Agreed) (p : List Event) (tx : Tx)
-    (hnot_first : tx.seg.header.flags.syn = false ∨ (sndState a p).iss.isSome = true) :
-    IsnFormulaOk net lcfg a p tx := by
-  intro hsyn hiss_none
-  rcases hnot_first with hsf | hsome
-  · rw [hsf] at hsyn; cases hsyn
-  · rw [hiss_none] at hsome; cases hsome
-
-/-- Unconditional discharge of `SentEndpointObl.isn_new` (`IsnFormulaOk`) for a fresh
-(non-reopened) first `<SYN>` whose recorded selection clock matches `seat_syn_iss_spec`. -/
-theorem emit_isn_seated_at_clock (rb : Usize) (key : Std.Array U8 32#usize)
-    (ends : conn.Ends) (a : Agreed) (p : List Event) (tx : Tx) (start clock : U64)
-    (hsrc : tx.seg.header.srcPort = UInt16.ofNat ends.local_port.val)
-    (hdst : tx.seg.header.dstPort = UInt16.ofNat ends.remote_port.val)
-    (hchosen : tx.isnChosenAt.getD (1000 * tx.t) = clock.val)
-    (htime : clock.val / 1000 ≤ tx.t)
-    (hseq : tx.seg.header.seq = UInt32.ofNat start.val)
-    (hseat : UInt32.ofNat start.val =
-      UInt32.ofNat (clock.val / 4 +
-        tcpIsnOffset key (rowNet ends.network)
-          (UInt16.ofNat ends.local_port.val)
-          (UInt16.ofNat ends.remote_port.val))) :
-    IsnFormulaOk (rowNet ends.network) (tcpLocalConfigOf rb deviceMtu key) a p tx := by
-  intro _ _
-  refine ⟨by rwa [hchosen], ?_⟩
-  rw [hseq, hseat, hsrc, hdst, hchosen]
-  rfl
-
-/-- An emitted fresh SYN uses the retained selection clock. Once the
-trace already has an ISS, retransmissions require no new selection. -/
-theorem emit_isn_of_selected_row {B E : Type}
+/-- An emitted fresh SYN carries the number chosen from the key, at a microsecond between the entry that
+created the connection and the send. Once the trace already has an ISS, nothing is asked. -/
+theorem emit_isn_of_selected_row {B E Message : Type}
     (rb : Usize) (key : Std.Array U8 32#usize) (row : conn.Conn B E)
-    (a : Agreed) (p : List Event) (tx : Tx)
+    (a : Agreed) (tr : List (Entry Message)) (tx : Tx)
     (iss_le_max : row.send.iss.val ≤ row.send.max.val)
     (sent_iss : row.send.iss.val < row.send.max.val →
-      (sndState a p).iss = some (UInt32.ofNat row.send.iss.val))
+      (sndState a (proj tr)).iss = some (UInt32.ofNat row.send.iss.val))
     (ports : tx.seg.header.srcPort = UInt16.ofNat row.ends.local_port.val ∧
       tx.seg.header.dstPort = UInt16.ofNat row.ends.remote_port.val)
     (wire_iss : tx.seg.header.flags.syn = true → tx.seg.header.seq = UInt32.ofNat row.send.iss.val)
-    (recorded : tx.isnChosenAt = TcpLayerTopTimersRowEmit.emitIsnChosenAt row tx.seg)
     (selection : tx.seg.header.flags.syn = true → row.send.max = row.send.iss →
-      TcpLayerTopTimersEmitRow.FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val / 1000 ≤ tx.t) :
-    IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf rb deviceMtu key) a p tx := by
+      TcpLayerTopTimersEmitRow.FreshIssSelected key row ∧ row.now.val ≤ tx.t ∧
+        ∃ e ∈ tr, e.creates = true ∧ TcpLayerTopRowReads.ChosenSince row e.time) :
+    IsnShown (rowNet row.ends.network) (tcpLocalConfigOf rb deviceMtu key) a tr tx := by
   intro syn unsent
   have first : row.send.max = row.send.iss := by
     apply UScalar.eq_of_val_eq
@@ -375,13 +344,11 @@ theorem emit_isn_of_selected_row {B E : Type}
     have sent := sent_iss (Nat.lt_of_le_of_ne iss_le_max (Ne.symm unequal))
     rw [unsent] at sent
     cases sent
-  obtain ⟨formula, before_send⟩ := selection syn first
-  have chosen : tx.isnChosenAt.getD (1000 * tx.t) = row.incarnation.isn_chosen_at.val := by
-    rw [recorded]
-    simp [TcpLayerTopTimersRowEmit.emitIsnChosenAt, syn, first]
-  exact emit_isn_seated_at_clock rb key row.ends a p tx
-    row.send.iss row.incarnation.isn_chosen_at ports.1 ports.2 chosen before_send
-    (wire_iss syn) formula syn unsent
+  obtain ⟨selected, clock, e, there, creates, chosen, after, before, kept⟩ := selection syn first
+  refine ⟨e, there, creates, chosen, after, before.trans clock, ?_⟩
+  have wraps (offset : Nat) : (chosen % 2 ^ 64 / 4 + offset) % 2 ^ 32 = (chosen / 4 + offset) % 2 ^ 32 := by omega
+  rw [wire_iss syn, selected, ← kept, ports.1, ports.2]
+  exact UInt32.toNat_inj.mp (by simp only [UInt32.toNat_ofNat']; exact wraps _)
 
 /-- `ReopenOkUntimed` preservation across appending `.sent tx` to an active reopened
 incarnation (`rest = []`). -/
@@ -543,8 +510,6 @@ end FrameAndRecords
 #print axioms emit_open_local_addr
 #print axioms emit_open_source_sel_of_no_wildcard
 #print axioms emit_locAddr_of_consistent
-#print axioms emit_isn_non_first_syn
-#print axioms emit_isn_seated_at_clock
 #print axioms reopenOkUntimed_snoc_sent_opened
 #print axioms emitCallsEvs_nonOpenOf
 #print axioms sentCore_four_not_tw

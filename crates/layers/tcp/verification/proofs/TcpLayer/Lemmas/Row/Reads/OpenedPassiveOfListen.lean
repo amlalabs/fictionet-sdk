@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.FinAckOwedOfMono
+import TcpLayer.Lemmas.Row.Reads.IsnChosen
 import TcpLayer.Lemmas.Row.Reads.SynUnseenOfSame
 import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
 import TcpLayer.Lemmas.Scoreboard
@@ -110,6 +111,8 @@ that `RowMatchesInc` does not carry:
   which owes no ACK, reads that no <SYN,ACK> is owed;
 * a SYN-SENT or SYN-RECEIVED row waiting to choose its ISS has no ECN reduction
   in force or pending first-segment handoff (`seat_reads`, `SeatReads`).
+* a row whose first SYN has not gone has the entry that created it in its log, and its number was not
+  chosen before that (`isn_chosen`, `IsnChosen`, RFC 9293 section 3.4.1).
 * a SYN-RECEIVED row has the congestion state it entered with (`syn_recv_fresh`,
   `SynRecvCong`): the congestion SMSS is the send MSS, no fast recovery, no
   previous loss window, a window within the initial window, and no FIN kept
@@ -229,6 +232,7 @@ structure RowReads (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row : conn.Conn 
   closing_no_text : ClosingNoText row
   synack_ack : SynAckAckOwed row inc
   seat_reads : SeatReads row inc
+  isn_chosen : IsnChosen row inc
   syn_recv_fresh : SynRecvFresh row
   rto_armed : RtoArmed row
   syn_recv_lost : SynRecvLost row inc

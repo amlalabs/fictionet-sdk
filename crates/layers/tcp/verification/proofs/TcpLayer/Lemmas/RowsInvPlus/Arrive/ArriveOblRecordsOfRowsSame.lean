@@ -547,6 +547,8 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       unfold TcpLayerTopRowSynUnacked.SynAckOwedHead at hdh ⊢
       rw [hag, hproto]
       exact TcpLayerTopRowSynUnacked.head_snoc_received (fun hd' => by rw [hd] at hd'; cases hd') hdh) (old.synack_head four ntw)
+  case isn_chosen =>
+    exact old.isn_chosen.of_same rfl rfl rfl rfl rfl rfl hle (TcpLayerTopRowReads.created_of_append _ hlog)
   case seat_reads =>
     have o := old.seat_reads
     exact TcpLayerTopRowReads.seatReads_of_append o rfl rfl rfl rfl rfl rfl id rfl hag _ hlog (fun _ _ _ => (TcpLayerTopRowReads.noRed_cons True.intro TcpLayerTopRowReads.noRed_nil))

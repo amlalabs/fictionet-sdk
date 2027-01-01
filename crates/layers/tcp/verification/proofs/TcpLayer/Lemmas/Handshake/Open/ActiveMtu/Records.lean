@@ -110,6 +110,7 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
     (hoa : user.Conn.open_active_with_mtu bR bM eR eM c ends eff generation mtu = ok (.Ok (), row'))
     (hcar : inc.carried = [])
     (hown : inc.own = [.entry (.user t (.openActive la b rem))])
+    (htime : t ≤ eff.val)
     (hmtu : mtu = deviceMtu := by rfl) :
     let row_ts : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
     LastRecords deviceMtu lwE row_ts [inc] ∧ TcpLayerSynExpiry.Row row_ts inc := by
@@ -117,7 +118,7 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
   obtain ⟨r0, rowFacts, emptyEst⟩ :=
     TcpLayerTopHandshakeOpenMtu.open_active_mtu_full_spec bR bM eR eM lwB c ends eff generation mtu hpos href
   rw [hoa] at rowFacts
-  obtain ⟨heq0, hr'_st, _, hr'_ends, hr'_op, hr'_now, _, _, _, _, _, _, _, hr'_iss, hr'_una, hr'_nxt, hr'_max, _, _, hr'_sfin,
+  obtain ⟨heq0, hr'_st, _, hr'_ends, hr'_op, hr'_now, _, _, _, _, hr'_due, _, _, hr'_iss, hr'_una, hr'_nxt, hr'_max, _, _, hr'_sfin,
     _, _, _, _, hr'_rnxt, hr'_redg, _, _, _, _, _, _, _, hr'_sl, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, hr'_ch, hr'_ecn, _, _, _, _, _, _, _, _, _, hr'_ta, _, _⟩ := rowFacts
   obtain rfl := (Prod.mk.inj (ok_inj heq0)).2
@@ -300,6 +301,9 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
         unfold TcpLayerTopRowSynUnacked.SynAckOwedHead
         rw [hproto]
         exact TcpLayerTopRowSynUnacked.head_nil _)
+    case isn_chosen =>
+      exact .of_due hr'_due (by rw [hent]; exact List.mem_singleton_self _) rfl
+        (by change t ≤ row'.now.val; rw [hr'_now]; exact htime)
     case seat_reads =>
       exact TcpLayerTopRowReads.seatReads_of_zero (by
         change row'.ecn.reduced_until = 0#u64; rw [hr'_ecn]; simp [conn.EcnState.OFF_eq])

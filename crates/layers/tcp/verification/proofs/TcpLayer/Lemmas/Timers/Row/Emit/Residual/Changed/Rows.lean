@@ -72,7 +72,7 @@ open TcpLayerTopTimersAuxRfc (TimerAuxEntry)
 open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSendMore emitCallsEvs
   AuxTraceChainOk prepare_row_origin_spec emit_row_exec_spec emit_row_wire_spec)
 open TcpLayerTopTimersRowEmitInputs (emit_open_local_addr emit_open_source_sel_of_no_wildcard
-  emit_locAddr_of_consistent emit_isn_non_first_syn emit_isn_seated_at_clock
+  emit_locAddr_of_consistent
   reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs sentCore_four_not_tw
   rowPathCong_after_emit rowSackCong_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)

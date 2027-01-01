@@ -134,7 +134,7 @@ open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
   emitSendLocal_receiveState_snoc emitSendLocal_window_syn emitSendLocal_window_nonSyn
   write_ports_rst_and_data emit_ports_from_pair emit_open_local_addr emit_ipFields_of_routeFree
   emit_ipFields_of_kept emit_open_source_sel_of_no_wildcard emit_locAddr_of_consistent
-  emit_finAfter_obl emit_isn_non_first_syn emit_isn_seated_at_clock emit_sendUrg_of_inactive
+  emit_finAfter_obl emit_sendUrg_of_inactive
   emit_sentObl_nonStream reopenOkUntimed_snoc_sent_opened emitAuxNil emitBaseKeptObs
   emit_obs_kept_base sentCore_four_not_tw rowPathCong_after_emit
   rowSackCong_after_emit RowEmitStepResidual recordsInv_after_emit)
@@ -781,7 +781,7 @@ theorem rowEmitStepResidual_of_minimal
       hseq hdlen hsyn hfin hR1 hLR hno_wild hroute_free hloc_cons
       hfin_cursor hka_ok hwu_emit hurg_active
       (fun both => TcpLayerTopStreamFirstSyn.emit_first_syn_isn tx hRows hclkInv hslot ready.live
-        ready.syn_seated hff hcs_nm hrm0 hreads hsrcRow hdstRow hseq hsyn rfl rfl rfl
+        ready.syn_seated hff hcs_nm hrm0 hreads hsrcRow hdstRow hseq hsyn rfl rfl
         (Bool.or_eq_false_iff.mp both).2 (Bool.or_eq_false_iff.mp both).1)
       (TcpLayerTopStreamGoBack.row_timResend_new (x := tx) hRows hslot hft hsackRow hrecRow ready
         hspan hcur hrm0 hseq hdlen hsyn htext_acked)

@@ -738,7 +738,7 @@ theorem close_sync_transition
           (fun hest hui => by
             rcases (hrows.syn_una_iss_sync nm.row r hslI (by rw [hest]; trivial)).2 hui with
               e | e | e | e <;> rw [hest] at e <;> cases e)
-          rfl htm_rto hfin_none rfl rfl
+          rfl rfl htm_rto hfin_none rfl rfl
           (hrows.est_recv_fin nm.row r hslI) rfl)
       (OrphanDeadlineStep.of_state (by
         rcases hst1_cases with state | state | state <;> rw [state] <;> exact nofun))

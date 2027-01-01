@@ -234,6 +234,9 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     obtain ⟨r1, r2, r3, r4, r5⟩ := h (by rw [← st]; exact sts) hmax hisn
     refine ⟨by rw [ered]; exact r1, by rw [ehand]; exact r2, by rw [ehold]; exact r3, kred r4,
       by rw [econg]; exact r5⟩
+  case isn_chosen =>
+    exact IsnChosen.of_same h (hs .state (by decide)) (hs .sendMax (by decide)) (hs .sendIss (by decide))
+      (hs .reopenFromTw (by decide)) (hx .isn (by decide)) (hx .isnChosenAt (by decide)) (hs .now (by decide)) (hk .created (by decide))
   case syn_recv_fresh =>
     have eag : row'.agreed = row.agreed := hs .agreed (by decide)
     have econg : row'.congestion = row.congestion := hs .congestion (by decide)

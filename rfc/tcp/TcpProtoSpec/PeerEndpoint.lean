@@ -448,10 +448,9 @@ theorem peerWit_challengeThrottle : ChallengeThrottleOk (peerCfgOf 0) ecfg peerA
   peer_at i h <;> (obtain ⟨rfl, rfl⟩ := h
                    exact ⟨fun hh => absurd hh (by decide), fun hth => absurd hth (by decide)⟩)
 
-/-- MUST-8: the SYN,ACK's ISS is the clock plus F() (`IsnFormulaOk`). -/
+/-- MUST-8: the SYN,ACK's ISS is the clock plus F() (`IsnShown`). -/
 theorem peerWit_isnClockDriven : IsnClockDrivenOk peerNet (peerCfgOf 0) peerAgreed peerWit false := by
-  intro _
-  unfold IsnFormulaOk
+  refine .of_time 6000 ?_
   peer_rule
 
 /-! ## The passive side meets every MUST rule, and is finished -/

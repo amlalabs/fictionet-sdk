@@ -138,7 +138,7 @@ theorem endpointTraceUntimed_agreed_same {Secret : Type} (cfgOf : Secret → Loc
     have hn := TcpLayerTopAgreedSameRttFns.same_pe1 h member
     have was := h44.2.2.2.1 ordinary ck fresh (pre, entry) member
     cases entry <;> first | trivial |
-      simpa only [IsnFormulaOk, sndState_agreed_same a a' _ hn] using was
+      simpa only [IsnShown, sndState_agreed_same a a' _ hn] using was
   · refine h44.2.2.2.2.of_same_reads (fun n => finWait2_agreed a a'
       (TcpLayerTopAgreedSameRttFns.same_take h n)) ?_
     intro k j

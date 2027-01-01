@@ -688,13 +688,14 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (congrArg UScalar.val heq.symm)
       refine TcpLayerTopRowReads.RowReads.frame hrd0 (TcpLayerTopTimersTickRtoShape.backoffChangedParts)
         kept
-        ([.isn, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResent, .limitedCredit])
+        ([.isn, .isnChosenAt, .activeTsOffer, .ecnHold, .reducedUntil, .persist, .resend, .timerResent, .limitedCredit])
         (by xparts_by [hrow_fh, fields.challenge_eq, hrow_pseen, ecn.1, hrow_fsa])
         (.challenge :: TcpLayerTopRowReads.RObs.protoGroups)
         (fun o ho => by
           -- the backoff appends at most one `cwndReduced`: a quiet, non-closing event
           cases o
           case challenge => exact TcpLayerTopRowReads.RObs.challenge_of_append hafter_ag _ hafter_ent
+          case created => exact TcpLayerTopRowReads.created_of_append _ hafter_ent
           case reduction => exact absurd ho (by decide)
           all_goals
             have hp := logEq
@@ -732,6 +733,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
           (by rw [hafter_ag, logEq]; exact TcpLayerTopTimersTickRtoRmiQuiet.owedReplies_cw _ _ _ _)
           (kept .sendMax (by decide)) (kept .sendIss (by decide)) keptAck (kept .sendUna (by decide))
           hrow_fsa backoffRun.effects.ack_owed_origin
+      case isn_chosen =>
+        exact .of_sent hmax_ne_iss_row
       case seat_reads =>
         exact TcpLayerTopRowReads.seatReads_of_sent hmax_ne_iss_row
       case isn_due_passive =>

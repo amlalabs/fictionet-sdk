@@ -555,11 +555,9 @@ ISS is the cookie 5003, not the clock-driven ISS of 12 ms. -/
 theorem cookieWit_not_isnClockDriven :
     ¬ IsnClockDrivenOk peerNet (peerCfgOf 0) peerAgreed cookieWit false := by
   intro h
-  have formula := h rfl _ (show (cookieWit.take 2, (.sent synAckRebuilt peerSendMore : Entry Unit)) ∈
+  have shown := h rfl _ (show (cookieWit.take 2, (.sent synAckRebuilt peerSendMore : Entry Unit)) ∈
     prefixes cookieWit by rw [cookieWit_prefixes]; simp)
-  revert formula
-  unfold IsnFormulaOk
-  decide +kernel
+  exact absurd (shown.near (fun _ => rfl) (by decide +kernel) (by decide +kernel)) (by decide +kernel)
 
 /-- The rebuilt <SYN,ACK> (2) is sent once before the <ACK> (3). -/
 theorem synAck_sentOnce : sentOnce peerAgreed (cookieWit.take 3) 2 synAckRebuilt := by
