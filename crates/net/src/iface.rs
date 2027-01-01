@@ -45,6 +45,10 @@ pub struct DeviceRefused;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HardwareAddrRefused;
 
+/// The time to wait for the rest of a cut packet is zero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ReassemblyTimeoutRefused;
+
 /// One of the addresses is not one a machine can have, there are more than four of one family, or
 /// it is an IPv6 address and the device takes less than 1280 bytes.
 ///
@@ -361,9 +365,20 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
     }
 
     /// Sets the packet reassembly timeout, in whole milliseconds: a part of
-    /// one counts as a whole one. Zero changes nothing.
-    pub const fn set_reassembly_timeout(&mut self, timeout: Duration) {
-        let _ = self.core.set_reassembly_timeout(timeout);
+    /// one counts as a whole one.
+    ///
+    /// # Errors
+    ///
+    /// `ReassemblyTimeoutRefused`, with the timeout as it was, for zero.
+    pub const fn set_reassembly_timeout(
+        &mut self,
+        timeout: Duration,
+    ) -> Result<(), ReassemblyTimeoutRefused> {
+        if self.core.set_reassembly_timeout(timeout) {
+            Ok(())
+        } else {
+            Err(ReassemblyTimeoutRefused)
+        }
     }
 
     /// Turns `any_ip` on or off: with it on, the interface takes a unicast

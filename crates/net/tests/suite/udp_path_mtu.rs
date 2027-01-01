@@ -300,13 +300,15 @@ fn reducing_reassembly_timeout_keeps_outstanding_ipv4_identifications() {
     let mut host = Host::new(Cidr::new(Address::from(LOCAL4), 24).unwrap());
     let to = Endpoint::new(REMOTE4.into(), REMOTE_PORT);
     host.net
-        .set_reassembly_timeout(Duration::from_millis(240_000));
+        .set_reassembly_timeout(Duration::from_millis(240_000))
+        .unwrap();
     host.set_df_mode(DfMode::Dont);
     let first = host.send(to, 1);
     let first = u16::from_be_bytes([first[4], first[5]]);
 
     host.net
-        .set_reassembly_timeout(Duration::from_millis(60_000));
+        .set_reassembly_timeout(Duration::from_millis(60_000))
+        .unwrap();
     host.send_slice(&[7], to);
     let _ = host.net.poll(Time::from_millis(130_000), &mut host.wire);
     let second = host.outbound.borrow_mut().pop_front().unwrap();

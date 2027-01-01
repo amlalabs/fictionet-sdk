@@ -2018,7 +2018,7 @@ fn local_tcp_send_does_not_swallow_queued_udp_icmp_error() {
         // three, four seconds apart, the first within one second), so any
         // frame on the link below comes from the expiring fragment.
         run(&mut net, &mut link, &mut now, 7000);
-        net.set_reassembly_timeout(Duration::from_secs(1));
+        net.set_reassembly_timeout(Duration::from_secs(1)).unwrap();
         net.set_any_ip(true);
         net.set_routes(&[Route {
             cidr: Cidr::new(Address::V4([10, 99, 0, 3]), 32).unwrap(),
@@ -2120,7 +2120,7 @@ fn expiring_own_source_fragment_does_not_leak_onto_the_link() {
         // three, four seconds apart, the first within one second), so any
         // frame on the link below comes from the expiring fragment.
         run(&mut net, &mut link, &mut now, 7000);
-        net.set_reassembly_timeout(Duration::from_secs(1));
+        net.set_reassembly_timeout(Duration::from_secs(1)).unwrap();
         net.set_any_ip(true);
         net.set_routes(&[Route {
             cidr: Cidr::new(Address::V4([10, 99, 0, 3]), 32).unwrap(),
@@ -2219,7 +2219,7 @@ fn a_poll_that_tells_tcp_of_the_hosts_own_error_leaves_nothing_due() {
             .unwrap();
         net.set_ip_addrs(&[Cidr::new(own(false), 24).unwrap()])
             .unwrap();
-        net.set_reassembly_timeout(Duration::from_secs(1));
+        net.set_reassembly_timeout(Duration::from_secs(1)).unwrap();
         net.set_any_ip(true);
         net.set_routes(&[route(taken)]).unwrap();
         let sender = net.bind_udp(5000, UDP, UdpOptions::new()).unwrap();
@@ -2433,7 +2433,7 @@ fn a_reassembly_that_times_out_for_a_source_the_host_takes_in_does_not_reach_the
         let mut net = host(Medium::Ethernet, &mut link, &mut now);
         // RFC 8200 section 4.5 gives an IPv6 reassembly 60 seconds.
         let timeout = if v6 { 60_000 } else { 1000 };
-        net.set_reassembly_timeout(Duration::from_secs(1));
+        net.set_reassembly_timeout(Duration::from_secs(1)).unwrap();
         let datagram = [19, 136, 39, 15, 0, 16, 0, 0];
         let (cidr, request, fragment) = if v6 {
             let mut body = vec![17, 0, 0, 1, 0, 0, 0, 7];

@@ -6,6 +6,7 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_layout_TcpPlaces
 public import CoreModels.Duration
+public import FictionetNet.Groups.iface_ReassemblyTimeoutRefused
 public import FictionetNet.Groups.iface_InterfaceOf_set_reassembly_timeout
 public import FictionetNet.Groups.net_Net
 public section
@@ -64,20 +65,20 @@ def net.Net.set_reassembly_timeout
   Clause3_Addresses6 Clause3_Routes4 Clause3_Routes6 Clause3_Slots
   Clause3_Reassembly Clause3_Messages Clause3_MessageBytes Clause3_PathMtu4
   Clause3_PathMtu6) (timeout : core.time.Duration) :
-  Result (net.Net TM UM LM IM Clause0_Entries Clause0_Clause0_Buffer
-    Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
-    Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload
-    Clause1_Clause0_Rows Clause1_Clause0_Addresses Clause2_Addresses
-    Clause2_Neighbours Clause2_Own Clause2_Neighbours6 Clause2_Routers6
-    Clause2_Destinations6 Clause2_Owed Clause2_OwedUp Clause3_Addresses4
-    Clause3_Addresses6 Clause3_Routes4 Clause3_Routes6 Clause3_Slots
-    Clause3_Reassembly Clause3_Messages Clause3_MessageBytes Clause3_PathMtu4
-    Clause3_PathMtu6)
+  Result ((core.result.Result Unit iface.ReassemblyTimeoutRefused) × (net.Net
+    TM UM LM IM Clause0_Entries Clause0_Clause0_Buffer Clause0_Clause0_Runs
+    Clause0_Clause0_Rows Clause0_Clause0_Owed Clause1_Entries
+    Clause1_Clause0_Meta Clause1_Clause0_Payload Clause1_Clause0_Rows
+    Clause1_Clause0_Addresses Clause2_Addresses Clause2_Neighbours Clause2_Own
+    Clause2_Neighbours6 Clause2_Routers6 Clause2_Destinations6 Clause2_Owed
+    Clause2_OwedUp Clause3_Addresses4 Clause3_Addresses6 Clause3_Routes4
+    Clause3_Routes6 Clause3_Slots Clause3_Reassembly Clause3_Messages
+    Clause3_MessageBytes Clause3_PathMtu4 Clause3_PathMtu6))
   := do
-  let io ←
+  let (r, io) ←
     iface.InterfaceOf.set_reassembly_timeout
       fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
       self.iface timeout
-  ok { self with iface := io }
+  ok (r, { self with iface := io })
 
 end fictionet_net

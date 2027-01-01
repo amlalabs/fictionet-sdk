@@ -5,6 +5,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.iface_settings_InterfaceOf_set_reassembly_timeout
 public import CoreModels.Duration
+public import FictionetNet.Groups.iface_ReassemblyTimeoutRefused
 public import FictionetNet.Groups.iface_InterfaceOf
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,16 +48,19 @@ def iface.InterfaceOf.set_reassembly_timeout
   Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
   Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
   (timeout : core.time.Duration) :
-  Result (iface.InterfaceOf LM IM Clause0_Addresses Clause0_Neighbours
-    Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
-    Clause0_Owed Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6
-    Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
-    Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
+  Result ((core.result.Result Unit iface.ReassemblyTimeoutRefused) ×
+    (iface.InterfaceOf LM IM Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
+    Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
+    Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6))
   := do
-  let (_, io) ←
+  let (b, io) ←
     fictionet_stack.iface.settings.InterfaceOf.set_reassembly_timeout
       fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst
       self.core timeout
-  ok { core := io }
+  if b
+  then ok (core.result.Result.Ok (), { core := io })
+  else ok (core.result.Result.Err (), { core := io })
 
 end fictionet_net

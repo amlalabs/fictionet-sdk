@@ -10,7 +10,9 @@ pub use fictionet_stack::sockets::{
     SendError, UdpOptionsError, UdpRecvError, UdpSendError,
 };
 
-pub use crate::iface::{AddressRefused, HardwareAddrRefused, RouteTableFull};
+pub use crate::iface::{
+    AddressRefused, HardwareAddrRefused, ReassemblyTimeoutRefused, RouteTableFull,
+};
 
 impl From<LayoutError> for BuildError {
     fn from(e: LayoutError) -> Self {
@@ -125,5 +127,5 @@ macro_rules! prints_as_error {
 
 prints_as_error! {
     BuildError, ListenError, ConnectError, BindError, GroupError, AddressRefused,
-    HardwareAddrRefused, RouteTableFull,
+    HardwareAddrRefused, ReassemblyTimeoutRefused, RouteTableFull,
 }

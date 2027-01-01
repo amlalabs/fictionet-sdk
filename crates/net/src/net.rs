@@ -28,7 +28,8 @@ pub use view::{Listener, Tcp, Udp, UdpMetadata, UdpTable};
 use crate::address::{EthernetAddress, HardwareAddress, Ipv4Address};
 use crate::error::{
     AcceptError, AddressRefused, BindError, BootstrapError, ConnectError, GroupError,
-    HardwareAddrRefused, InvalidHandle, ListenError, RouteTableFull, UdpSendError,
+    HardwareAddrRefused, InvalidHandle, ListenError, ReassemblyTimeoutRefused, RouteTableFull,
+    UdpSendError,
 };
 use crate::phy::Device;
 use crate::socket::LocalEndpoint;
@@ -481,8 +482,11 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// After that it drops the pieces it has. The default is 60 seconds.
     ///
     /// This is for IPv4. For IPv6 it is always 60 seconds (RFC 8200 section 4.5). It
-    /// counts in whole milliseconds, and a part of one counts as a whole one. A time of zero
-    /// changes nothing.
+    /// counts in whole milliseconds, and a part of one counts as a whole one.
+    ///
+    /// # Errors
+    ///
+    /// [`ReassemblyTimeoutRefused`]: the time is zero. The old time stays.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
@@ -490,13 +494,16 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # let (mut net, mut device) = network()?;
     /// use core::time::Duration;
     ///
-    /// net.set_reassembly_timeout(Duration::from_secs(5));
+    /// net.set_reassembly_timeout(Duration::from_secs(5))?;
     /// assert_eq!(net.reassembly_timeout(), Duration::from_secs(5));
     /// # Ok(())
     /// # }
     /// ```
-    pub const fn set_reassembly_timeout(&mut self, timeout: Duration) {
-        self.iface.set_reassembly_timeout(timeout);
+    pub const fn set_reassembly_timeout(
+        &mut self,
+        timeout: Duration,
+    ) -> Result<(), ReassemblyTimeoutRefused> {
+        self.iface.set_reassembly_timeout(timeout)
     }
 
     /// Tells this network that the machine at `neighbor` has the network card `link`.

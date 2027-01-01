@@ -430,7 +430,8 @@ fn lookup<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory>(
     packets: &[(u64, Vec<u8>)],
 ) -> Vec<Vec<u8>> {
     net.set_ip_addrs(&[own_address(v6)]).unwrap();
-    net.set_reassembly_timeout(Duration::from_millis(3));
+    net.set_reassembly_timeout(Duration::from_millis(3))
+        .unwrap();
     let mut poll = |ms, frame: Option<&[u8]>| {
         if let Some(frame) = frame {
             put(&mut wire, frame);

@@ -7,7 +7,8 @@ use core::time::Duration;
 use fictionet_core::{Address, Cidr, Endpoint, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{
-    AddressRefused, BindError, HardwareAddrRefused, RouteTableFull, UdpSendError,
+    AddressRefused, BindError, HardwareAddrRefused, ReassemblyTimeoutRefused, RouteTableFull,
+    UdpSendError,
 };
 use fictionet_net::memory::{IpMemory, LinkMemory, TcpMemory, UdpMemory};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium};
@@ -203,13 +204,17 @@ fn accept_network_calls_settings() {
     }
     for secs in [1, 15, 60] {
         sets(net, &[5], |net| {
-            net.set_reassembly_timeout(Duration::from_secs(secs));
+            net.set_reassembly_timeout(Duration::from_secs(secs))
+                .unwrap();
         });
         assert_eq!(net.reassembly_timeout(), Duration::from_secs(secs));
     }
-    // For no time at all the timeout stays as it was.
+    // No time at all is refused, and the timeout stays as it was.
     sets(net, &[], |net| {
-        net.set_reassembly_timeout(Duration::ZERO);
+        assert_eq!(
+            net.set_reassembly_timeout(Duration::ZERO),
+            Err(ReassemblyTimeoutRefused)
+        );
     });
     assert_eq!(before, streams(&w), "no socket changed");
 

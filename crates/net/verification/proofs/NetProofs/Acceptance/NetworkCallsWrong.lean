@@ -265,12 +265,19 @@ theorem takesNoRoute_refuted : ¬ NetworkCallsMeet takesNoRoute := by
   intro meets
   obtain ⟨iface0, ss, _, _⟩ := some_exchange
   let n : NetOf Lo := { iface := { core := iface0 }, sockets := ss }
-  rcases meets.2.1.routesFit Lo n n (Slice.from [route] (by scalar_tac)) rfl with long | ⟨r, mem, router⟩
-  · simp at long
-  · obtain rfl : r = route := by simpa using mem
-    revert router
-    unfold StackAccept.NotForRouters
-    decide
+  obtain ⟨r, mem, router⟩ := meets.2.1.routesFit Lo n n (Slice.from [route] (by scalar_tac)) _ rfl
+  obtain rfl : r = route := by simpa using mem
+  revert router
+  unfold StackAccept.NotForRouters
+  decide
+
+theorem blamesTheTable_refuted : ¬ NetworkCallsMeet blamesTheTable := by
+  intro meets
+  obtain ⟨iface0, ss, _, _⟩ := some_exchange
+  let n : NetOf Lo := { iface := { core := iface0 }, sockets := ss }
+  let home : Route := { route with via_router := .V4 (Array.make 4#usize [127#u8, 0#u8, 0#u8, 1#u8]) }
+  have long := meets.2.1.routesFit Lo n n (Slice.from [home] (by scalar_tac)) _ rfl
+  simp at long
 
 theorem forgets_refuted : ¬ NetworkCallsMeet forgets := by
   intro meets
@@ -433,6 +440,7 @@ theorem real_use : ∃ (initial : Lo.State) (fresh ready sent : NetOf Lo) (bound
 #print axioms refuses_refuted
 #print axioms cuts_refuted
 #print axioms takesNoRoute_refuted
+#print axioms blamesTheTable_refuted
 #print axioms forgets_refuted
 #print axioms denies_refuted
 #print axioms deaf_refuted

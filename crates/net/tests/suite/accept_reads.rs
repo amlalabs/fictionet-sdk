@@ -375,7 +375,8 @@ fn accept_reads_settings() {
         assert_eq!(net.receive_limit(), 1234);
         assert_eq!(net.reassembly_timeout(), Duration::from_millis(60_000));
         for (asked, read) in [(5_999_999, 6000), (0, 6000), (1001, 2), (999, 1)] {
-            net.set_reassembly_timeout(Duration::from_micros(asked));
+            let set = net.set_reassembly_timeout(Duration::from_micros(asked));
+            assert_eq!(set.is_ok(), asked != 0);
             assert_eq!(net.reassembly_timeout(), Duration::from_millis(read));
         }
 

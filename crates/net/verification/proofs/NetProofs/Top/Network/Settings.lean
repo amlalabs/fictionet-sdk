@@ -1,6 +1,7 @@
 import NetProofs.Acceptance.NetworkCalls
 import StackProofs.Effect.HardwareAddress
 import StackProofs.Effect.InterfaceSettings
+import StackProofs.Effect.SetReassemblyTimeout
 
 /-! # The settings of a network are the stack's
 
@@ -25,6 +26,31 @@ private theorem set_hardware_addr_eq {p : PublicProfile} (n : NetOf p) (address 
     funext ⟨taken, core⟩
     cases taken <;> simp [accepted, withInterface]
 
+/-- The setter is the stack's, whose answer the program gets. -/
+private theorem set_reassembly_timeout_eq {p : PublicProfile} (n : NetOf p) (timeout : core.time.Duration) :
+    nativeNetwork.setReassemblyTimeout p n timeout = (do
+      let (taken, core) ← iface.settings.InterfaceOf.set_reassembly_timeout p.link.mem p.ip.mem n.iface.core timeout
+      ok (accepted taken, withInterface n core)) := by
+  simp only [nativeNetwork, fictionet_net.net.Net.set_reassembly_timeout, fictionet_net.iface.InterfaceOf.set_reassembly_timeout,
+    Std.bind_assoc]
+  congr 1
+  funext ⟨taken, core⟩
+  cases taken <;> simp [accepted, withInterface]
+
+/-- What the setter did: it took the time, or the time was zero and nothing changed. -/
+private theorem set_reassembly_timeout_cases {p : PublicProfile} {n next : NetOf p} {timeout : core.time.Duration} {answer}
+    (ran : nativeNetwork.setReassemblyTimeout p n timeout = ok (answer, next)) :
+    answer = .Ok () ∧ ¬ (timeout.secs.val = 0 ∧ timeout.nanos.val = 0) ∨
+      answer = .Err () ∧ (timeout.secs.val = 0 ∧ timeout.nanos.val = 0) ∧ next = n := by
+  obtain ⟨⟨taken, core⟩, set, rest⟩ := Library.bind_ok_inv ((set_reassembly_timeout_eq n timeout).symm.trans ran)
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj rest
+  obtain ⟨_, did, rfl⟩ := StackEffect.interface_set_reassembly_timeout_iff.1 set
+  rcases StackEffect.set_reassembly_timeout_cases did with ⟨rfl, fits, -⟩ | ⟨rfl, fits, rfl⟩ <;>
+    simp only [StackEffect.millis_val, ClockEnd.micros, RfcFormIpReading.reassemblyTimeoutOk, U64.max_eq,
+      decide_eq_true_eq, decide_eq_false_iff_not] at fits
+  · exact .inl ⟨rfl, by omega⟩
+  · exact .inr ⟨rfl, by omega, rfl⟩
+
 theorem settings_meet : SettingsMeet nativeNetwork where
   setHardwareAddr _ n address := set_hardware_addr_eq n address
   refusedHardware p n next address ran := by
@@ -48,12 +74,15 @@ theorem settings_meet : SettingsMeet nativeNetwork where
   setReceiveLimit p n limit := by
     simp only [nativeNetwork, fictionet_net.net.Net.set_receive_limit, fictionet_net.iface.InterfaceOf.set_receive_limit, Std.bind_assoc,
       Std.bind_ok, withInterface]
-  setReassemblyTimeout p n timeout := by
-    simp only [nativeNetwork, fictionet_net.net.Net.set_reassembly_timeout, fictionet_net.iface.InterfaceOf.set_reassembly_timeout,
-      Std.bind_assoc]
-    congr 1
-    funext ⟨_, core⟩
-    simp [withInterface]
+  setReassemblyTimeout _ n timeout := set_reassembly_timeout_eq n timeout
+  refusesZero p n next timeout answer ran := by
+    rcases set_reassembly_timeout_cases ran with ⟨rfl, some_⟩ | ⟨rfl, zero, -⟩
+    · simp [some_]
+    · simp [zero]
+  refusedTimeout p n next timeout ran := by
+    rcases set_reassembly_timeout_cases ran with ⟨no, -⟩ | ⟨-, -, same⟩
+    · cases no
+    · exact same
   learnNeighbor p n address link := by
     simp only [nativeNetwork, fictionet_net.net.Net.learn_neighbor, fictionet_net.iface.InterfaceOf.learn_neighbor,
       fictionet_net.core.net.ip_addr.Ipv4Addr.to_bits, Std.bind_ok, Std.bind_assoc]

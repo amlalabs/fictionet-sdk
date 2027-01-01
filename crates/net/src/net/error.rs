@@ -5,8 +5,8 @@ use fictionet_core::PrefixTooLong;
 use crate::error::{
     AcceptError, AddressRefused, BindError, BootstrapError, BootstrapRefusal, BuildError,
     CloseError, ConnectError, GroupError, HardwareAddrRefused, InvalidHandle, LayoutError,
-    ListenError, OptionsError, RecvError, RouteTableFull, SendError, UdpOptionsError, UdpRecvError,
-    UdpSendError,
+    ListenError, OptionsError, ReassemblyTimeoutRefused, RecvError, RouteTableFull, SendError,
+    UdpOptionsError, UdpRecvError, UdpSendError,
 };
 
 /// Any refusal of a call, for a function that makes several kinds of call.
@@ -72,7 +72,7 @@ pub enum Error {
     Truncated,
     /// The datagram is longer than can be sent whole.
     TooLarge,
-    /// A setting out of range: a hop limit or a backlog of zero, or buffers of a size that
+    /// A setting out of range: a hop limit, a backlog or a time of zero, or buffers of a size that
     /// no socket can have.
     InvalidOption,
     /// Another socket has the port, so [`start_bootstrap`](crate::Net::start_bootstrap) can't
@@ -286,6 +286,7 @@ macro_rules! from_unit {
 from_unit! {
     InvalidHandle => InvalidHandle,
     HardwareAddrRefused => HardwareAddress,
+    ReassemblyTimeoutRefused => InvalidOption,
     AddressRefused => Address,
     RouteTableFull => RouteTableFull,
     GroupError => Group,
