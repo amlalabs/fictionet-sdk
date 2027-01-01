@@ -661,11 +661,37 @@ fn mss_rules(s: &Scenario, i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
 /// cwnd by that much unseen. Nothing is seen after the first loss repaired, a
 /// timeout's included: an ACK of the original may give the old cwnd back
 /// (RFC 3522; 500100005047, 16 octets).
+///
+/// A segment wholly below RCV.NXT is not acceptable, and its ACK is not read
+/// (RFC 9293 3.10.7.4, first step); the next ACKs then count for it. The wire
+/// does not show whether text that came moved RCV.NXT before an ACK says so,
+/// so a finding holds in both readings (300210222061, ours>freertos: 3 octets
+/// at 1600 us, and ACKs from before them at 1795 us).
+fn cwnd_rules(
+    s: &Scenario,
+    out: &Outcome,
+    i: usize,
+    segs: &[Seg],
+    a: Agreed,
+    found: &mut Vec<Finding>,
+) {
+    let [all, in_window] = [false, true].map(|only| {
+        let mut found = Vec::new();
+        cwnd_rules_if(only, s, out, i, segs, a, &mut found);
+        found
+    });
+    if !in_window.is_empty() {
+        found.extend(all);
+    }
+}
+
+/// [`cwnd_rules`] in one reading: whether text that came moved RCV.NXT.
 #[allow(
     clippy::too_many_lines,
     reason = "the sender's view, segment by segment"
 )]
-fn cwnd_rules(
+fn cwnd_rules_if(
+    text_taken: bool,
     s: &Scenario,
     out: &Outcome,
     i: usize,
@@ -702,6 +728,9 @@ fn cwnd_rules(
     let mut acknowledged = false;
     // How far this side has acknowledged the peer's text.
     let mut acked_in: Option<u32> = None;
+    // RCV.NXT by the text that came, and the text that came ahead of it.
+    let mut rcv_nxt: Option<u32> = None;
+    let mut ahead: Vec<(u32, u32)> = Vec::new();
     for g in segs {
         let t = &g.t;
         while let Some((_, mtu)) = cuts.next_if(|(at, _)| *at <= g.at) {
@@ -718,6 +747,7 @@ fn cwnd_rules(
         if !g.out {
             if t.has(flag::SYN) && t.has(flag::ACK) && una.is_none() {
                 una = Some(t.ack);
+                rcv_nxt = Some(t.seq.wrapping_add(1));
             }
             if !t.has(flag::ACK) || t.has(flag::RST) || t.has(flag::SYN) {
                 continue;
@@ -728,6 +758,20 @@ fn cwnd_rules(
             let in_end = t.seq.wrapping_add(t.payload.len() as u32);
             if !t.payload.is_empty() && acked_in.is_some_and(|a| !lt(a, in_end)) {
                 continue;
+            }
+            if text_taken {
+                let expected = *rcv_nxt.get_or_insert(t.seq);
+                if lt(t.seq, expected) && !lt(expected, in_end) {
+                    continue;
+                }
+                ahead.push((t.seq, in_end));
+                while let Some(n) = rcv_nxt
+                    && let Some((_, end)) = ahead
+                        .iter()
+                        .find(|(from, end)| !lt(n, *from) && lt(n, *end))
+                {
+                    rcv_nxt = Some(*end);
+                }
             }
             match (una, nxt) {
                 (Some(u), Some(n)) if lt(u, t.ack) && !lt(n, t.ack) => {
@@ -3106,6 +3150,29 @@ mod tests {
             !found(&s, run(8940)).contains(&"ipv6-initial-pmtu"),
             "control"
         );
+    }
+
+    #[test]
+    fn an_empty_ack_below_rcv_nxt_is_not_read_and_the_next_ones_count() {
+        // 300210222061 (ours>freertos): 3 octets came, then an ACK of all
+        // from before them, then two ACKs of a part each.
+        let over = |octets: usize| {
+            let s = plain();
+            let mut events = handshake(&s, Some(1460));
+            let data = |at, k: u32| seg(&s, at, true, 1 + k * 1460, 1001, A, 64_000, 1460, None);
+            events.extend((0..3).map(|k| data(1000, k)));
+            if octets > 0 {
+                events.push(seg(&s, 2000, false, 1001, 1, A, 60_000, octets, None));
+            }
+            let next = 1001 + octets as u32;
+            events.push(seg(&s, 2001, false, 1001, 4381, A, 60_000, 0, None));
+            events.push(seg(&s, 2002, false, next, 1461, A, 60_000, 0, None));
+            events.push(seg(&s, 2003, false, next, 4381, A, 60_000, 0, None));
+            events.extend((3..8).map(|k| data(2004, k)));
+            found(&s, events).contains(&"cwnd-growth")
+        };
+        assert!(!over(3), "3 segments and 2 ACKs: 5");
+        assert!(over(0), "control: no text came, and the ACK of all is read");
     }
 
     #[test]

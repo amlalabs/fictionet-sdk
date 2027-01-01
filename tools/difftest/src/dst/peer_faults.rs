@@ -815,7 +815,7 @@ pub(super) fn loops(s: &Scenario, out: &Outcome, i: usize) -> Vec<Finding> {
 /// that answers every segment outside its window with an ACK (RFC 9293
 /// 3.10.7.4, first step) gets it back for ever. 300210112242
 /// (ours>freertos): a forged SYN had opened the stack under test at another
-/// sequence number, and FreeRTOS sent its FIN 50000 times in 2.7 s.
+/// sequence number, and `FreeRTOS` sent its FIN 50000 times in 2.7 s.
 fn fin_resent_at_once(seen: &[Seen]) -> Option<String> {
     let (mut last, mut times) = (None::<(u32, i64)>, 0);
     for x in seen.iter().filter(|x| x.sent && x.way == Direction::In) {

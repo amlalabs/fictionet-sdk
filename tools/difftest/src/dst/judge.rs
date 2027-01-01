@@ -7987,7 +7987,7 @@ mod tests {
             events.insert(1, ev(&s, 2, i, true, 7, isn - 59, flags, 0, &[]));
             stream(&events)
         };
-        assert!(refused(flag::RST | flag::ACK).is_empty());
+        assert_eq!(refused(flag::RST | flag::ACK).len(), 0);
         assert!(stream(&events).is_empty(), "{:?}", stream(&events));
         // 1002139 (smol>ours): an octet no one acknowledged yet, sent again
         // alone and wrong. A keep-alive may carry a garbage octet, but only
