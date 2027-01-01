@@ -1,4 +1,3 @@
-import StackProofs.Acceptance.OnMemory
 import LinkWork.AddressSixInstall
 
 /-! # Work of installing an IPv6 address the link has no place for yet

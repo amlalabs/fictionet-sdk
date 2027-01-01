@@ -1,6 +1,6 @@
 import StackProofs.Acceptance.OnMemory
 import StackWork.Loops.ConfigureRequests
-import StackWork.Loops.AbsentInstall
+import LinkWork.AddressSixAbsent
 import LinkWork.AddressSixInstallFrame
 
 /-! # Work of installing IPv6 addresses with configured ring storage -/
