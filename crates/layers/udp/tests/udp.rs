@@ -1169,6 +1169,13 @@ fn a_receive_into_too_short_a_buffer_takes_nothing() {
         })
     ));
     assert_eq!(u.rows[0].rx.len, 1);
+    let mut out = [0; 5];
+    assert!(matches!(
+        u.rows[0].receive(0, &mut out),
+        Some(FromUdp::Received { held: Some(_), .. })
+    ));
+    assert_eq!(&out, b"hello");
+    assert_eq!(u.rows[0].rx.len, 0);
 }
 
 /// The packet of an ICMPv4 error of type `kind` quoting a datagram from
