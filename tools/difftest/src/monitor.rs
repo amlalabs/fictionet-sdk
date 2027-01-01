@@ -856,6 +856,15 @@ fn new_octets_sacked(side: &mut Side, blocks: &[(u32, u32)]) -> bool {
     mark_sacked(&mut side.heard_sacked, una, max, blocks)
 }
 
+/// Whether what `side` heard of with SACK says that the octet at SND.UNA is
+/// lost (RFC 6675 4, `IsLost`): three separate runs reported past it, or more
+/// than two segments' octets, each segment of the most SMSS may be.
+fn tells_of_a_loss(side: &Side) -> bool {
+    let runs = side.heard_sacked.iter();
+    let octets: u64 = runs.map(|(l, r)| u64::from(r.wrapping_sub(*l))).sum();
+    side.heard_sacked.len() >= 3 || octets > 2 * side.peer_mss
+}
+
 /// Adds `blocks` to `sacked`, the runs `SACKed` between SND.UNA and SND.MAX
 /// (RFC 6675 3, `Update`), and says whether they held octets new to it. A
 /// block of octets never sent, or whose end is not past its start, tells
@@ -2489,9 +2498,10 @@ impl Monitor {
                 // unacknowledged and un-SACKed octets between HighACK and
                 // HighData" (RFC 6675 2).
                 side.initial_dupacks += 1;
-                // DupThresh: loss recovery (RFC 5681 3.2, RFC 6675 5) sets
-                // what may go from here, not the initial window.
-                if side.initial_dupacks >= 3 {
+                // DupThresh, or the first segment is lost: loss recovery
+                // (RFC 5681 3.2, RFC 6675 5) sets what may go from here, not
+                // the initial window.
+                if side.initial_dupacks >= 3 || tells_of_a_loss(side) {
                     side.initial_open = false;
                 }
             }
@@ -5049,6 +5059,7 @@ mod tests {
                     heard_end: Some(301),
                     heard_una: Some(900),
                     snd_max: Some(904),
+                    peer_mss: 1,
                     initial_open: true,
                     initial_flight: vec![Sent::fresh(0, 0, 1); 4],
                     ..Side::default()
@@ -5076,6 +5087,28 @@ mod tests {
         assert!(open([902, 903, 903]));
         // Control: octets never sent are no SACK information.
         assert!(open([902, 903, 905]));
+    }
+
+    /// RFC 6675 5 (2): one ACK can start loss recovery.
+    #[test]
+    fn sack_blocks_of_more_than_two_segments_tell_of_a_loss() {
+        let lost = |blocks: &[(u32, u32)]| {
+            let mut side = Side {
+                heard_una: Some(900),
+                snd_max: Some(9_000),
+                peer_mss: 1_000,
+                ..Side::default()
+            };
+            new_octets_sacked(&mut side, blocks);
+            tells_of_a_loss(&side)
+        };
+        assert!(lost(&[(1_900, 3_901)]));
+        assert!(!lost(&[(1_900, 3_900)]), "control: two segments");
+        assert!(lost(&[(1_900, 1_901), (1_902, 1_903), (1_904, 1_905)]));
+        assert!(
+            !lost(&[(1_900, 1_901), (1_902, 1_903)]),
+            "control: two runs"
+        );
     }
 
     #[test]
