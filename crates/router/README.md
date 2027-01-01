@@ -24,9 +24,11 @@ a rate limit, address translation, virtual machines that come and go, and one
 without a heap. `cargo test -p fictionet-router` runs them all.
 
 It is tested packet by packet against Linux as a router
-(`cargo xtask difftest --part router`). The rules it follows are in
-[`rfc/router`](https://github.com/amlalabs/fictionet-sdk/tree/main/rfc/router), with a
-list of where it departs from them.
+(`cargo xtask difftest --part router`), and
+[`rfc/router/DEVIATIONS.md`](https://github.com/amlalabs/fictionet-sdk/blob/main/rfc/router/DEVIATIONS.md)
+says where it departs from the RFCs. Their rules for a router are written in Lean in
+[`rfc/router`](https://github.com/amlalabs/fictionet-sdk/tree/main/rfc/router). That the
+router keeps them is not proved yet.
 
 The theorem `router_answers`, in
 [`RouterAcceptance.lean`](https://github.com/amlalabs/fictionet-sdk/blob/main/crates/router/verification/RouterAcceptance.lean),
