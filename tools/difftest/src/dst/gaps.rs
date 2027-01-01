@@ -2373,6 +2373,48 @@ mod tests {
         assert!(!run(false, 1659), "no cut, no ACK of new data: not judged");
     }
 
+    /// 300021641461 (ours>smol): a Packet Too Big in the handshake makes the
+    /// initial window three segments of 1452, and one after the first flight
+    /// cuts it to three of 1240. One ACK lets a fourth of those out.
+    #[test]
+    fn a_packet_too_big_before_any_text_sets_the_initial_window() {
+        let s = plain();
+        let data = |at, from: u32, len: usize| seg(&s, at, true, from, 1001, A, 64_000, len, None);
+        let too_big = |at, mtu, refused: &crate::monitor::Event| {
+            let mut told = refused.clone();
+            let packet = frames::icmp_error(
+                peer_ip(false),
+                subject_ip(false),
+                (3, 4),
+                mtu,
+                &told.frame[14..],
+            );
+            told.frame.truncate(14);
+            told.frame.extend_from_slice(&packet);
+            (told.time_us, told.sent, told.direction) = (at, false, Direction::In);
+            told
+        };
+        let run = |segments: u32| {
+            let syn = seg(&s, 0, true, 0, 0, S, 64_000, 0, Some(1460));
+            let early = too_big(50, 1492, &syn);
+            let mut ev = vec![
+                syn,
+                early,
+                seg(&s, 100, false, 1000, 1, S | A, 60_000, 0, Some(8960)),
+                seg(&s, 100, true, 1, 1001, A, 64_000, 0, None),
+            ];
+            ev.extend((0..3).map(|k| data(200, 1 + k * 1452, 1452)));
+            ev.push(too_big(201, 1280, &ev[4]));
+            ev.extend((0..3).map(|k| data(201, 1 + k * 1240, 1240)));
+            ev.push(seg(&s, 5000, false, 1001, 3721, A, 60_000, 0, None));
+            ev.push(data(5000, 3721, 636));
+            ev.extend((0..segments).map(|k| data(5000, 4357 + k * 1240, 1240)));
+            found(&s, ev).contains(&"cwnd-growth")
+        };
+        assert!(!run(3), "4356 of the 4960 cwnd may be");
+        assert!(run(4), "control: a segment more");
+    }
+
     /// 300018655610: without SACK, a Packet Too Big leaves more outstanding
     /// than cwnd. Each of the first two duplicate ACKs lets one new segment
     /// go, up to cwnd and two segments.
