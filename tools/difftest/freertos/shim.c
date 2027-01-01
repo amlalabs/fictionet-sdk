@@ -44,7 +44,7 @@
 #include "port_state.h"
 
 #define EXPORT __attribute__((visibility("default")))
-#define SOCKETS 64
+#define SOCKETS 1024
 
 /* ---- the host's state ---- */
 
