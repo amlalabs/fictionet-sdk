@@ -399,14 +399,24 @@ fn attachment_downloads_send_sanitized_filenames() {
         .to_owned()
     };
 
-    let ascii = ask(&mut site, head("/attachment/1/1", "GET", &fields), &[], visit(4));
+    let ascii = ask(
+        &mut site,
+        head("/attachment/1/1", "GET", &fields),
+        &[],
+        visit(4),
+    );
     let ascii_cd = disposition(&ascii);
     assert!(
         ascii_cd.contains("filename=\"garden-map.bin\""),
         "{ascii_cd}"
     );
 
-    let unicode = ask(&mut site, head("/attachment/2/1", "GET", &fields), &[], visit(5));
+    let unicode = ask(
+        &mut site,
+        head("/attachment/2/1", "GET", &fields),
+        &[],
+        visit(5),
+    );
     let unicode_cd = disposition(&unicode);
     assert!(!unicode_cd.contains(".."), "{unicode_cd}");
     assert!(!unicode_cd.contains('/'), "{unicode_cd}");
@@ -465,18 +475,18 @@ fn search_and_folder_controls_have_labels() {
         let search_pos = html.find("<input type=\"search\"").unwrap();
         let before_search = &html[..search_pos];
         assert!(
-            before_search.rfind("<label").is_some_and(|open| {
-                before_search[open..].find("</label>").is_none()
-            }),
+            before_search
+                .rfind("<label")
+                .is_some_and(|open| !before_search[open..].contains("</label>")),
             "{path}: search input is outside <label>"
         );
         if path != "/" {
             let select_pos = html.find("<select name=\"folder\"").unwrap();
             let before_select = &html[..select_pos];
             assert!(
-                before_select.rfind("<label").is_some_and(|open| {
-                    before_select[open..].find("</label>").is_none()
-                }),
+                before_select
+                    .rfind("<label")
+                    .is_some_and(|open| !before_select[open..].contains("</label>")),
                 "{path}: folder select is outside <label>"
             );
         }
@@ -520,12 +530,22 @@ fn opening_a_conversation_marks_every_displayed_message_read() {
     let u2 = site.deliver(ANN, second.to_vec()).unwrap();
     let fields = login(&mut site);
 
-    let peek = ask(&mut site, head(&format!("/message/{u1}"), "HEAD", &fields), &[], visit(2));
+    let peek = ask(
+        &mut site,
+        head(&format!("/message/{u1}"), "HEAD", &fields),
+        &[],
+        visit(2),
+    );
     assert_eq!(peek.status, 200);
     assert!(!site.letter(ANN, u1).unwrap().seen);
     assert!(!site.letter(ANN, u2).unwrap().seen);
 
-    let read = ask(&mut site, head(&format!("/message/{u1}"), "GET", &fields), &[], visit(3));
+    let read = ask(
+        &mut site,
+        head(&format!("/message/{u1}"), "GET", &fields),
+        &[],
+        visit(3),
+    );
     assert_eq!(read.status, 200);
     assert!(site.letter(ANN, u1).unwrap().seen);
     assert!(site.letter(ANN, u2).unwrap().seen);

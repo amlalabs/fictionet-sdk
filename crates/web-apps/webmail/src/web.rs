@@ -155,7 +155,7 @@ const fn fault(error: Error) -> u16 {
     }
 }
 
-fn session_key<'a>(request: Request<'a>) -> Option<&'a str> {
+fn session_key(request: Request<'_>) -> Option<&str> {
     request
         .values("cookie")
         .filter_map(|line| core::str::from_utf8(line).ok())

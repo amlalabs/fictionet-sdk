@@ -252,17 +252,18 @@ impl Webmail {
             ["message", number] => {
                 let id = number.parse().map_err(|_| 404u16)?;
                 let letter = self.letter(user, id).ok_or(404u16)?;
+                let mut shown = Vec::new();
                 for message in self.thread(user, id) {
+                    shown.push(message.uid);
                     show(&mut out, message, &csrf)?;
                 }
                 editor(&mut out, &csrf, user, Some(letter));
-                if mark
-                    && let Some(m) = self
-                        .accounts
-                        .get_mut(user)
-                        .and_then(|a| a.letters.get_mut(&id))
-                {
-                    m.seen = true;
+                if mark && let Some(account) = self.accounts.get_mut(user) {
+                    for uid in shown {
+                        if let Some(m) = account.letters.get_mut(&uid) {
+                            m.seen = true;
+                        }
+                    }
                 }
                 "Conversation"
             }
