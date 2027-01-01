@@ -4,7 +4,6 @@ public import FictionetLayerLink.Groups.Link_merge
 import all FictionetLayerLink.Groups.Link_merge
 public import FictionetLayerLinkCounted.Heard_claims
 public import FictionetLayerLinkCounted.Heard_confirms
-public import FictionetLayerLinkCounted.Heard_restarts
 public import FictionetLayerLinkCounted.Link_arp_group4
 public import FictionetLayerLinkCounted.Link_forget_failure_loop
 public import FictionetLayerLinkCounted.Link_held
@@ -68,12 +67,11 @@ def Link.merge
           _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
             self.neighbours)
         let (n, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 «at»)
-        let b4 ← Heard.restarts heard
-        let b5 ←
+        let b4 ←
           _root_.Counted.lift (core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 
             n.link link)
         let (changed, confirmed) ←
-          if (b4 || b5) || (confirms && (¬ n.confirmed))
+          if b4 || (confirms && (¬ n.confirmed))
           then _root_.Counted.C.pure (now, confirms)
           else _root_.Counted.C.pure (n.changed, n.confirmed)
         let s2 :=
@@ -166,7 +164,6 @@ theorem Link.merge.up
   have := @fictionet_layer_link.Counted.Link.place_of.up
   have := @fictionet_layer_link.Counted.Link.held.up
   have := @fictionet_layer_link.Counted.Heard.claims.up
-  have := @fictionet_layer_link.Counted.Heard.restarts.up
   have := @fictionet_layer_link.Counted.Link.remember_neighbour.up
   have := @fictionet_layer_link.Counted.Link.forget_failure.up
   have := @fictionet_layer_link.Counted.Link.place_to_add.up
@@ -192,7 +189,6 @@ theorem Link.merge.down
   have := @fictionet_layer_link.Counted.Link.place_of.down
   have := @fictionet_layer_link.Counted.Link.held.down
   have := @fictionet_layer_link.Counted.Heard.claims.down
-  have := @fictionet_layer_link.Counted.Heard.restarts.down
   have := @fictionet_layer_link.Counted.Link.remember_neighbour.down
   have := @fictionet_layer_link.Counted.Link.forget_failure.down
   have := @fictionet_layer_link.Counted.Link.place_to_add.down

@@ -342,7 +342,6 @@ public import FictionetLayerLink.Groups.Link_cached_link
 public import FictionetLayerLink.Groups.Link_lookup
 public import FictionetLayerLink.Groups.Heard
 public import FictionetLayerLink.Groups.Insert
-public import FictionetLayerLink.Groups.Heard_restarts
 public import FictionetLayerLink.Groups.Heard_claims
 public import FictionetLayerLink.Groups.Heard_confirms
 public import FictionetLayerLink.Groups.Link_forget_failure_loop

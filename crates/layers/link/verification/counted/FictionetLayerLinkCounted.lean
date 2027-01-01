@@ -3,7 +3,6 @@ module
 public import FictionetLayerLinkCounted.HEADER
 public import FictionetLayerLinkCounted.Heard_claims
 public import FictionetLayerLinkCounted.Heard_confirms
-public import FictionetLayerLinkCounted.Heard_restarts
 public import FictionetLayerLinkCounted.IPV6
 public import FictionetLayerLinkCounted.Kept
 public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerHoldsTuple_release

@@ -16,7 +16,6 @@ public import FictionetLayerLink.Groups.Link_place_to_teach
 public import FictionetLayerLink.Groups.Link_place_to_add
 public import FictionetLayerLink.Groups.Heard
 public import FictionetLayerLink.Groups.Insert
-public import FictionetLayerLink.Groups.Heard_restarts
 public import FictionetLayerLink.Groups.Heard_claims
 public import FictionetLayerLink.Groups.Heard_confirms
 public import FictionetLayerLink.Groups.Link_forget_failure_loop
@@ -81,12 +80,11 @@ def Link.merge
           memoryMemoryInst.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut
             self.neighbours
         let (n, index_mut_back) ← Slice.index_mut_usize s1 «at»
-        let b4 ← Heard.restarts heard
-        let b5 ←
+        let b4 ←
           core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 
             n.link link
         let (changed, confirmed) ←
-          if (b4 || b5) || (confirms && (¬ n.confirmed))
+          if b4 || (confirms && (¬ n.confirmed))
           then ok (now, confirms)
           else ok (n.changed, n.confirmed)
         let s2 :=

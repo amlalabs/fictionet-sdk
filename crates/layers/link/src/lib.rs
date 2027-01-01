@@ -1282,16 +1282,15 @@ impl<M: Memory> Link<M> {
             let held = self.neighbours.as_ref()[at];
             // Within a second of its last change a held link address is not
             // replaced by another, except by a claim (Linux `arp_process`:
-            // locktime, `is_garp` and `neigh_event_ns`).
+            // locktime, `is_garp` and `neigh_event_ns`; `neigh_add`).
             if !heard.claims() & (held.link != link) & (now < held.changed.saturating_add(LOCK_MS))
             {
                 return true;
             }
             let n = &mut self.neighbours.as_mut()[at];
-            // A packet that changes nothing does not start the second again
+            // A pair that changes nothing does not start the second again
             // (Linux `__neigh_update`).
-            let starts = heard.restarts() | (n.link != link);
-            let (changed, confirmed) = if starts | (confirms & !n.confirmed) {
+            let (changed, confirmed) = if (n.link != link) | (confirms & !n.confirmed) {
                 (now, confirms)
             } else {
                 (n.changed, n.confirmed)
@@ -2395,8 +2394,8 @@ pub enum Insert {
 /// link address ([`LOCK_MS`]), and whether it confirms one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Heard {
-    /// The program. Its pair waits out the lock, is a confirmed one, and
-    /// starts the second again each time.
+    /// The program. Its pair replaces a held link address at once and is a
+    /// confirmed one.
     Told,
     /// A reply to this host. It waits out the lock and confirms the pair.
     Answer,
@@ -2415,12 +2414,7 @@ impl Heard {
 
     /// Whether it replaces a held link address at once.
     const fn claims(self) -> bool {
-        matches!(self, Self::Claim)
-    }
-
-    /// Whether it starts the second again each time.
-    const fn restarts(self) -> bool {
-        matches!(self, Self::Told)
+        matches!(self, Self::Told | Self::Claim)
     }
 }
 

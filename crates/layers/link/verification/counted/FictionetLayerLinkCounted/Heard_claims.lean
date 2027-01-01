@@ -19,7 +19,7 @@ def Heard.claims (self : Heard) :
   := counted_do
   _root_.Counted.tick.{0}
   match self with
-  | Heard.Told => _root_.Counted.C.pure false
+  | Heard.Told => _root_.Counted.C.pure true
   | Heard.Answer => _root_.Counted.C.pure false
   | Heard.Claim => _root_.Counted.C.pure true
   | Heard.Aside => _root_.Counted.C.pure false

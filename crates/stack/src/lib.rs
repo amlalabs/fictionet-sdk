@@ -852,7 +852,7 @@ impl<LM: LinkMemory, IM: IpMemory> Stack<LM, IM> {
     }
 
     /// Learns that the IPv4 neighbor `address` is at the link address
-    /// `link` (RFC 826's merge, as for an ARP packet from it), so a
+    /// `link`, in place of another one at once (as in Linux), so a
     /// datagram to it goes there with no ARP request: a DHCP server's reply
     /// to the address it gives a client that cannot answer ARP for it yet
     /// (RFC 2131 section 4.1: "the server unicasts DHCPOFFER and DHCPACK

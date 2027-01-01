@@ -261,8 +261,8 @@ impl<LM: LinkMemory, IM: IpMemory> InterfaceOf<LM, IM> {
         }
     }
 
-    /// Learns that `neighbor` is at `link` (RFC 826's merge,
-    /// as for an ARP packet from it): a DHCP server's reply to the address
+    /// Learns that `neighbor` is at `link`, in place of another
+    /// one at once (as in Linux): a DHCP server's reply to the address
     /// it gives a client that cannot answer ARP for it yet (RFC 2131
     /// section 4.1). What in `sockets` waited for a link address may go
     /// again.

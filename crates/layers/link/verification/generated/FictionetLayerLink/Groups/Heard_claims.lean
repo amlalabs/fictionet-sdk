@@ -23,7 +23,7 @@ namespace fictionet_layer_link
     Source: 'crates/layers/link/src/lib.rs' -/
 def Heard.claims (self : Heard) : Result Bool := do
   match self with
-  | Heard.Told => ok false
+  | Heard.Told => ok true
   | Heard.Answer => ok false
   | Heard.Claim => ok true
   | Heard.Aside => ok false
