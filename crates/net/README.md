@@ -142,8 +142,9 @@ lost or late, and where lwIP's 250 ms timer stands when the connection opens. Th
 timer alone takes lwIP from 50.6 to 80.9 Mbit/s on the first link and from 64.2 to
 74.0 on the second, where the other two always give the same. With 1% loss at
 100 Mbit/s the ranges overlap: 2.33 to 3.18 for Fictionet, 1.39 to 2.11 for smoltcp
-and 1.84 to 3.00 for lwIP. There Fictionet's sender was silent for more than a round
-trip once, smoltcp's 9 times and lwIP's 4 times (medians too). UDP has no goodput
+and 1.84 to 3.00 for lwIP. There the median stall counts were 1 for Fictionet, 9 for
+smoltcp and 4 for lwIP. A stall is a gap between consecutive data segments
+from the sender longer than one round trip plus 25 ms. UDP has no goodput
 row, since no stack sends a lost datagram again.
 
 What else differs: in the speed programs smoltcp and lwIP are built for IPv4
