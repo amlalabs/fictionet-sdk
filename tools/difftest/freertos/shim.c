@@ -324,7 +324,11 @@ static void free_ended(struct ft_host *h) {
 /* Hands the IP task the frame in `call`: 0, or -1 when no network buffer or
  * room in its queue was left. */
 static int64_t input(struct ft_host *h, const struct ft_call *call) {
-  NetworkBufferDescriptor_t *b = pxGetNetworkBufferWithDescriptor(call->len, 0);
+  /* Room for a whole frame, as its LPC18xx and Zynq drivers give: it writes
+   * its answer's TCP options into the buffer of the segment it answers, past
+   * the end of a short one over IPv6. */
+  size_t room = call->len > ipTOTAL_ETHERNET_FRAME_SIZE ? call->len : ipTOTAL_ETHERNET_FRAME_SIZE;
+  NetworkBufferDescriptor_t *b = pxGetNetworkBufferWithDescriptor(room, 0);
   IPStackEvent_t event;
   if (b == NULL) return -1;
   memcpy(b->pucEthernetBuffer, call->data, call->len);
