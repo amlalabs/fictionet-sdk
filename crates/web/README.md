@@ -6,8 +6,8 @@ A client owns one stream to one origin. Neither polls the network. See the
 [Reddit client and server](tests/reddit.rs) and [device loop](../web-apps/reddit/examples/serve/linux.rs).
 
 Use the same microsecond clock for network polls, clients and servers.
-Supply Unix seconds at tick zero in the limits to add Date. Only the
-program reads a clock or supplies random bytes. To branch a simulation,
+Supply Unix seconds at tick zero in the limits to add Date. For cleartext HTTP the
+program supplies all time and randomness. To branch a simulation,
 copy the network, devices, HTTP values, site and future inputs together.
 A handle used on its original network still names the original socket.
 
@@ -40,7 +40,27 @@ Fields preserve order, repeated lines and byte values. Use `one` when
 duplicates are a problem and `values` to iterate all lines. The driver
 owns routing, framing and Date. Check the target origin at each visit.
 Only the transport supplies the peer address and port. Trailers stay
-separate. The driver accepts cleartext HTTP, with no tunnel or upgrade.
+separate. The driver does not support tunnels or upgrades.
+
+## Serving HTTPS
+
+With the optional `rustls` feature use
+`Server::<MySite>::https(listener, config, limits)` on a dedicated
+listener. Give it a rustls server configuration with a certificate
+resolver for the names you serve. Use the same site, drive loop and
+request handling as for cleartext. See the [two-name example](tests/https.rs).
+
+The listener disables early data. It offers only HTTP/1.1 and also accepts
+a client that omits ALPN. Each request needs a host matching the TLS
+server name, including on a reused connection. A mismatch gets 421
+before the site sees the request. The site sees `Scheme::Https` and
+the default port is 443. The idle clock starts at TCP acceptance, so a
+client that never begins TLS still loses its place at the deadline.
+
+This adapter requires the standard library. A live rustls server cannot
+be cloned. Its provider draws randomness independently, so replaying the
+network inputs cannot reproduce a TLS connection. The client below
+supports cleartext HTTP only.
 
 ## Sending a request
 
@@ -66,10 +86,10 @@ ip and curl. It runs curl and its local byte relay in a fresh namespace
 with only loopback. The simulated peer uses Fictionet TCP.
 
 Ordinary `cargo test` leaves out checks that start an external client.
-Run the Reddit login over Fictionet TCP and the Paste and Git checks with
+Run the Reddit logins over HTTP and HTTPS and the Paste and Git checks with
 
 ```sh
-cargo test -p fictionet-web -p fictionet-web-app-paste -p fictionet-web-app-github --test git --test curl --test site -- --ignored
+cargo test -p fictionet-web -p fictionet-web-app-paste -p fictionet-web-app-github --features fictionet-web/rustls --test git --test curl --test site -- --ignored
 ```
 
 The `test-web-clients` step of `cargo xtask verify` runs these checks.

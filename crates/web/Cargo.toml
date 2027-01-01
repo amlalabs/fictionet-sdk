@@ -10,7 +10,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+rustls = ["dep:fictionet-tls-rustls"]
+
 [dependencies]
+fictionet-tls-rustls = { path = "../tls-rustls", optional = true }
 fictionet-core = { path = "../base/core" }
 fictionet-codec = { path = "../base/codec" }
 fictionet-engine-http1 = { path = "../engines/http1" }
@@ -20,4 +24,6 @@ fictionet-interface-http = { path = "../interfaces/http" }
 fictionet-net = { path = "../net", default-features = false, features = ["alloc"] }
 
 [dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
 fictionet-web-app-reddit = { path = "../web-apps/reddit" }

@@ -1,10 +1,10 @@
 //! A real browser-style form submission and redirect. The bridge moves raw
 //! bytes between curl's loopback socket and a client TCP stream in the Net.
 
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write};
 use std::net::{Ipv4Addr, TcpListener};
 use std::num::NonZeroUsize;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Instant;
 
 use fictionet_core::{Address, Cidr, Time};
@@ -17,16 +17,33 @@ use fictionet_net::{Net, OwnedNet, Secrets};
 use fictionet_web::{Limits, Server, Turn, Visit};
 use fictionet_web_app_reddit::{HOST, NewUser, Reddit, Start};
 
+#[cfg(feature = "rustls")]
+#[path = "https/config.rs"]
+mod config;
+
 #[path = "../../web-apps/common/tests/support/loopback.rs"]
 mod loopback;
 
 #[test]
 #[ignore = "needs an unprivileged network namespace"]
 fn curl_logs_in_then_reads_the_inbox() {
-    loopback::run(login);
+    loopback::run(|| login(false));
 }
 
-fn network(device: &mut Loopback) -> (OwnedNet, fictionet_net::TcpStream, Server<Reddit>) {
+#[cfg(feature = "rustls")]
+#[test]
+#[ignore = "needs an unprivileged network namespace"]
+fn curl_trusts_the_site_certificate_and_reuses_secure_cookies() {
+    loopback::run(|| login(true));
+}
+
+fn network(
+    device: &mut Loopback,
+) -> (
+    OwnedNet,
+    fictionet_net::TcpStream,
+    fictionet_net::TcpListener,
+) {
     let secrets = Secrets {
         tcp_sequence_numbers: [1; 32],
         tcp_ports: [2; 32],
@@ -44,7 +61,6 @@ fn network(device: &mut Loopback) -> (OwnedNet, fictionet_net::TcpStream, Server
     let listener = net
         .listen(80, 1, TcpBuffers::new(), TcpOptions::new())
         .unwrap();
-    let server = Server::http1(listener, Limits::default());
     let peer = net
         .connect(
             (address, 80),
@@ -53,14 +69,16 @@ fn network(device: &mut Loopback) -> (OwnedNet, fictionet_net::TcpStream, Server
             TcpOptions::new(),
         )
         .unwrap();
-    (net, peer, server)
+    (net, peer, listener)
 }
 
 #[path = "support/relay.rs"]
 mod relay;
 
-fn login_and_follow(url: &str) -> std::process::Output {
-    Command::new("curl")
+fn login_and_follow(port: u16, roots: Option<String>) -> std::process::Output {
+    let mut command = Command::new("curl");
+    let scheme = if roots.is_some() { "https" } else { "http" };
+    command
         .args([
             "--disable",
             "--noproxy",
@@ -84,12 +102,56 @@ fn login_and_follow(url: &str) -> std::process::Output {
             "--data",
             "user=ann&passwd=a+kite+in+May&remember=on&dest=/message/inbox",
         ])
-        .arg(url)
-        .output()
-        .unwrap()
+        .arg("--resolve")
+        .arg(format!("{HOST}:{port}:127.0.0.1"))
+        .arg(format!("{scheme}://{HOST}:{port}/post/login"));
+    if let Some(pem) = roots {
+        let mut child = command
+            .args(["--cacert", "/dev/stdin"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(pem.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    } else {
+        command.output().unwrap()
+    }
 }
 
-fn login() {
+enum Service {
+    Plain(Box<Server<Reddit>>),
+    #[cfg(feature = "rustls")]
+    Secure(Box<Server<Reddit, fictionet_web::Https>>),
+}
+
+fn service(listener: fictionet_net::TcpListener, secure: bool) -> (Service, Option<String>) {
+    #[cfg(feature = "rustls")]
+    if secure {
+        let (settings, _, pem) = config::configs(HOST);
+        return (
+            Service::Secure(Box::new(Server::https(
+                listener,
+                settings,
+                Limits::default(),
+            ))),
+            Some(pem),
+        );
+    }
+    assert!(!secure);
+    (
+        Service::Plain(Box::new(Server::http1(listener, Limits::default()))),
+        None,
+    )
+}
+
+fn login(secure: bool) {
     let mut reddit = Reddit::new(Start {
         users: vec![NewUser {
             name: "ann".into(),
@@ -100,11 +162,12 @@ fn login() {
     })
     .unwrap();
     let mut device = Loopback::new(Medium::Ip);
-    let (mut net, peer, mut server) = network(&mut device);
+    let (mut net, peer, handle) = network(&mut device);
+    let (mut server, roots) = service(handle, secure);
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     listener.set_nonblocking(true).unwrap();
-    let url = format!("http://{}/post/login", listener.local_addr().unwrap());
-    let curl = std::thread::spawn(move || login_and_follow(&url));
+    let port = listener.local_addr().unwrap().port();
+    let curl = std::thread::spawn(move || login_and_follow(port, roots));
     let mut host = None;
     let clock = Instant::now();
     let mut calls = 0u8;
@@ -126,10 +189,18 @@ fn login() {
             host = None;
             break;
         }
-        if let Turn::Request(ready) = server
-            .drive(now, &mut net, &reddit, NonZeroUsize::new(32).unwrap())
-            .unwrap()
-        {
+        let budget = NonZeroUsize::new(32).unwrap();
+        let turn = match &mut server {
+            Service::Plain(s) => s.drive(now, &mut net, &reddit, budget),
+            #[cfg(feature = "rustls")]
+            Service::Secure(s) => s.drive(now, &mut net, &reddit, budget),
+        }
+        .unwrap();
+        if let Turn::Request(ready) = turn {
+            assert_eq!(
+                ready.origin().scheme == fictionet_web::Scheme::Https,
+                secure
+            );
             assert_eq!(ready.origin().host, HOST);
             calls += 1;
             ready.answer(
@@ -145,8 +216,15 @@ fn login() {
     if host.is_some() {
         net.close(peer).unwrap();
     }
-    server.abort(&mut net);
-    let reply = curl.join().unwrap();
+    match server {
+        Service::Plain(s) => s.abort(&mut net),
+        #[cfg(feature = "rustls")]
+        Service::Secure(s) => s.abort(&mut net),
+    }
+    check_login(curl.join().unwrap(), calls, secure);
+}
+
+fn check_login(reply: std::process::Output, calls: u8, secure: bool) {
     assert!(
         reply.status.success(),
         "{}",
@@ -160,4 +238,10 @@ fn login() {
     assert!(page.contains("Set-Cookie: reddit_username=ann;"));
     assert!(page.contains("HTTP/1.1 200 "));
     assert!(page.contains("Log Out"));
+    for line in page
+        .lines()
+        .filter(|line| line.starts_with("Set-Cookie: reddit_"))
+    {
+        assert_eq!(line.contains("; Secure;"), secure);
+    }
 }

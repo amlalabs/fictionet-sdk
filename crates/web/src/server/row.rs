@@ -1,6 +1,7 @@
 use super::{Ready, incoming::Incoming, response};
 use crate::{
-    Body, Bytes, Error, Field, Limits, Reply, Site, connection::Connection, writer::Writer,
+    Body, Bytes, Error, Field, Limits, Reply, Site, channel::Channel, connection::Connection,
+    writer::Writer,
 };
 use alloc::vec::Vec;
 use fictionet_core::{Endpoint, Time};
@@ -8,7 +9,8 @@ use fictionet_engine_http1::{Command, Event};
 use fictionet_net::{OwnedNet, TcpStream};
 
 #[derive(Clone)]
-pub(super) struct Row<U, B> {
+pub(super) struct Row<U, B, T> {
+    channel: T,
     pub(super) wire: Connection,
     peer: Endpoint,
     head: Option<Incoming>,
@@ -36,14 +38,16 @@ pub(super) enum State {
     Done,
 }
 
-impl<U, B: Body> Row<U, B> {
+impl<U, B: Body, T: Channel> Row<U, B, T> {
     pub(super) fn new(
         now: Time,
         stream: TcpStream,
         limits: Limits,
         peer: Endpoint,
+        config: &T::Config,
     ) -> Option<Self> {
         Some(Self {
+            channel: T::new(config)?,
             wire: Connection::new(now, stream, limits, true)?,
             peer,
             head: None,
@@ -96,7 +100,7 @@ impl<U, B: Body> Row<U, B> {
             }
             // Zero also means internal work is ready. Only the engine
             // can decide whether a deadline actually closes the exchange.
-            let progress = self.wire.pump(now, net, false);
+            let progress = self.wire.pump(now, net, &mut self.channel, false);
             if !self.wire.engine.live() {
                 self.cancel();
             }
@@ -113,7 +117,7 @@ impl<U, B: Body> Row<U, B> {
             return Ok(State::Moved);
         }
         let read = matches!(self.phase, Phase::Reading | Phase::Closing) && self.writer.is_none();
-        if self.wire.pump(now, net, read) {
+        if self.wire.pump(now, net, &mut self.channel, read) {
             Ok(State::Moved)
         } else {
             Ok(State::Wait)
@@ -166,7 +170,7 @@ impl<U, B: Body> Row<U, B> {
     ) -> Result<(), Error> {
         match event {
             Event::RequestHead { .. } => {
-                let head = match Incoming::read(&self.wire) {
+                let head = match Incoming::read(&self.wire, &self.channel) {
                     Ok(head) => head,
                     Err(status) => {
                         self.phase = Phase::Reject(status);

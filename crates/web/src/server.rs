@@ -3,29 +3,34 @@ mod incoming;
 mod response;
 mod row;
 
-use crate::{Error, Field, Limits, Origin, Site, Visit};
+use crate::{Error, Field, Limits, Origin, Site, Visit, channel::Channel};
 use alloc::vec::Vec;
 use core::num::NonZeroUsize;
 use fictionet_core::{Endpoint, Time};
 use fictionet_net::{OwnedNet, TcpListener};
+#[cfg(feature = "rustls")]
+use fictionet_tls_rustls::rustls::ServerConfig;
 use row::{Row, State};
 
 /// An HTTP/1.1 listener and the connections it has accepted.
-pub struct Server<S: Site> {
+pub struct Server<S: Site, T: Channel = ()> {
+    config: T::Config,
     listener: TcpListener,
     limits: Limits,
-    rows: Vec<Row<S::Upload, S::Body>>,
+    rows: Vec<Row<S::Upload, S::Body, T>>,
     next: usize,
     quiet: usize,
 }
 
-impl<S: Site> Clone for Server<S>
+impl<S: Site, T: Channel + Clone> Clone for Server<S, T>
 where
+    T::Config: Clone,
     S::Upload: Clone,
     S::Body: Clone,
 {
     fn clone(&self) -> Self {
         Self {
+            config: self.config.clone(),
             listener: self.listener.clone(),
             limits: self.limits,
             rows: self.rows.clone(),
@@ -77,7 +82,29 @@ impl<S: Site> Server<S> {
     /// Take ownership of a listening socket. Accept at most the configured number of connections.
     #[must_use]
     pub const fn http1(listener: TcpListener, limits: Limits) -> Self {
+        Self::new(listener, limits, ())
+    }
+
+    /// Serve HTTP/1.1 over TLS. The configuration resolves certificates by
+    /// server name. This listener disables early data and offers only HTTP/1.1.
+    /// Each request must name the host selected by SNI.
+    #[cfg(feature = "rustls")]
+    #[must_use]
+    pub fn https(
+        listener: TcpListener,
+        mut config: ServerConfig,
+        limits: Limits,
+    ) -> Server<S, crate::Https> {
+        config.alpn_protocols = alloc::vec![b"http/1.1".to_vec()];
+        config.max_early_data_size = 0;
+        Server::new(listener, limits, config)
+    }
+}
+
+impl<S: Site, T: Channel> Server<S, T> {
+    const fn new(listener: TcpListener, limits: Limits, config: T::Config) -> Self {
         Self {
+            config,
             listener,
             limits,
             rows: Vec::new(),
@@ -186,7 +213,7 @@ impl<S: Site> Server<S> {
             let _ = net.abort(stream);
             return Ok(true);
         };
-        let Some(row) = Row::new(now, stream.clone(), self.limits, peer) else {
+        let Some(row) = Row::new(now, stream.clone(), self.limits, peer, &self.config) else {
             let _ = net.abort(stream);
             return Err(Error::Invalid);
         };

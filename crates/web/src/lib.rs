@@ -3,11 +3,14 @@
 
 extern crate alloc;
 pub use fictionet_interface_http::*;
+mod channel;
 mod client;
 mod connection;
 mod head;
 mod server;
 mod writer;
+#[cfg(feature = "rustls")]
+pub use channel::Https;
 pub use client::{Client, Id, Progress, Response};
 pub use server::{Ready, Server, Turn};
 

@@ -13,7 +13,7 @@ use fictionet_interface_byte_stream::{
 use fictionet_net::{OwnedNet, TcpStream};
 use fictionet_proto_http1::http1 as proto;
 
-const BACKING: usize = 16384;
+pub const BACKING: usize = 16384;
 type Http = Http1<Shared, Head, 12544, 4096, 1, 12, 12, proto::Known, Calendar>;
 
 #[derive(Clone, Copy)]
@@ -40,7 +40,7 @@ impl MakeBuffer<Shared> for Credit {
 pub struct Connection {
     pub engine: Box<Http>,
     pub stream: TcpStream,
-    socket: SocketStream<Shared, 4>,
+    pub socket: SocketStream<Shared, 4>,
     first: Option<Event<Shared>>,
     retired: bool,
     pub limits: Limits,
@@ -169,37 +169,31 @@ impl Connection {
         Ok(())
     }
 
-    pub fn drive(&mut self, now: Time, net: &mut OwnedNet) -> bool {
-        self.pump(now, net, true)
+    pub fn move_tcp(&mut self, net: &mut OwnedNet, read: bool) -> bool {
+        self.socket
+            .drive(&mut net.tcp_mut(&self.stream), &mut Credit(read))
     }
 
-    pub fn pump(&mut self, now: Time, net: &mut OwnedNet, read: bool) -> bool {
+    pub fn drive(&mut self, now: Time, net: &mut OwnedNet) -> bool {
+        self.pump(now, net, &mut (), true)
+    }
+
+    pub fn pump(
+        &mut self,
+        now: Time,
+        net: &mut OwnedNet,
+        channel: &mut impl crate::channel::Channel,
+        read: bool,
+    ) -> bool {
         if self.retired {
             return false;
         }
-        let mut changed = if self.socket.command_room()
-            && let Some(command) = self.engine.give_below()
-        {
-            if self.socket.take(command).is_err() {
-                self.abort(net);
-                return true;
-            }
-            true
-        } else {
-            false
-        };
         let credit =
             read && self.engine.room_below() && !self.engine.holds_up() && self.first.is_none();
-        changed |= self
-            .socket
-            .drive(&mut net.tcp_mut(&self.stream), &mut Credit(credit));
-        if credit && let Some(event) = self.socket.give() {
-            if self.engine.take_below(now, event).is_err() {
-                self.abort(net);
-                return true;
-            }
-            changed = true;
-        }
+        let Some(mut changed) = channel.transfer(self, net, now, credit) else {
+            self.abort(net);
+            return true;
+        };
         // A single TCP read can queue several chunk events. Their owner may
         // withhold credit for all of them. The engine reserves room for the
         // deadline even then, and protects its parked head and trailer spans.
@@ -209,7 +203,11 @@ impl Connection {
         {
             changed |= self.engine.step(now);
         }
-        if !self.engine.live() && !self.engine.holds_down() && self.socket.charged_send() == 0 {
+        if !self.engine.live()
+            && !self.engine.holds_down()
+            && channel.flushed()
+            && self.socket.charged_send() == 0
+        {
             let _ = net.close(self.stream.clone());
             self.retired = true;
             changed = true;

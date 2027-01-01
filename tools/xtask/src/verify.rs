@@ -403,6 +403,8 @@ const WEB_CLIENTS: &[&str] = &[
     "fictionet-web-app-paste",
     "-p",
     "fictionet-web-app-github",
+    "--features",
+    "fictionet-web/rustls",
     "--test",
     "git",
     "--test",
