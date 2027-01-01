@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.Late
-import TcpProtoSpec.TcpAuditR3Witnesses.Core
+import StackProofs.Acceptance.Written.Echo
+import StackProofs.Acceptance.Written.Record
 
 /-! # Text held back too long
 
@@ -8,33 +9,29 @@ it ("The override timeout should be in the range 0.1 - 1.0 seconds", RFC 9293 3.
 The program slept before its SEND, so the record has the SEND at the time of a poll long past, and the timeout runs from
 the first poll that finds the text. No theorem carries this to a whole run of the stack. -/
 
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.TcpAuditR3Witnesses
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpProtoSpec.R3Witnesses (sendMore1 recvMore1)
 
 set_option autoImplicit false
 
 namespace StackAccept
 
+open Written
+open HeldBack (agreed)
+
 /-- An open connection with nothing in flight; the peer's window goes to 300 at 1000. -/
-def quietEntries : TcpEntries :=
-  [.sent openSyn sMore, .received peerSynAck rMore, .sent synAckAck sMore,
-    .received (mkRx 1000 5001 1001 fAck 5001 (window := 300)) rMore]
+def quietSteps : List Move := opening ++ [.comes 1000 5001 1001 16 (window := 300)]
 
 /-- Then the program gives 400 octets. The last poll was at 1000, so that is their time. -/
-def held : TcpEntries := quietEntries ++ [.user 1000 (.send (List.replicate 400 0) false true)]
+def heldSteps : List Move := quietSteps ++ [.gives 1000 (List.replicate 400 0)]
+
+def quietEntries : TcpEntries := logOf quietSteps
+def held : TcpEntries := logOf heldSteps
 
 theorem held_waits : Waits agreed held ∧ 0 < queued agreed held ∧ zeroWindowRegime agreed (proj held) = false := by
   unfold Waits; decide +kernel
 
 theorem quiet_waits_not : ¬ 0 < queued agreed quietEntries := by decide +kernel
-
-theorem held_free (now : Nat) : ¬ EcnHeld agreed held now := by
-  rintro ⟨i, x, m, at_, ⟨⟨-, ece, -⟩, -⟩, -⟩
-  have all : ∀ e ∈ held, ∀ x m, e = .received x m → x.seg.header.flags.ece = false := by
-    intro e mem x m is; subst is
-    simp only [held, quietEntries, List.cons_append, List.nil_append, List.mem_cons, reduceCtorEq, List.not_mem_nil, or_false, false_or, Entry.received.injEq] at mem
-    rcases mem with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> decide +kernel
-  rw [all _ (List.mem_of_getElem? at_) x m rfl] at ece
-  cases ece
 
 /-- The polls that send: at 1000, before the SEND, and at `first`, the first after it. -/
 def pollsAt (first : Nat) (t : Nat) (past : TcpEntries) : Prop := (t = 1000 ∧ past = quietEntries) ∨ (t = first ∧ past = held)
@@ -97,7 +94,7 @@ theorem held_in_time (is : c.agreed = agreed) (soon : now < first + 1002) : ¬ T
 /-- The record, at a poll at `now`, of a host that sends the text `wait` ms after the first poll that found it. -/
 def keeps (wait : Nat) : TcpEntries :=
   if now < first + wait then held
-  else held ++ [.sent (mkTx (first + wait) 1001 5001 fAck (data := List.replicate 300 0)) sMore]
+  else held ++ logOf [.goes (first + wait) 1001 5001 16 (List.replicate 300 0)]
 
 /-- **A host that keeps the text longer is refused**: some poll finds it late. -/
 theorem keepsLong_refuted (is : c.agreed = agreed) (wait : Nat) (long : 1002 < wait) :

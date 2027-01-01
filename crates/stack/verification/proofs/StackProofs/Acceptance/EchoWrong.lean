@@ -1,5 +1,5 @@
 import StackProofs.Acceptance.Late
-import TcpProtoSpec.TcpAuditR3Witnesses.Core
+import StackProofs.Acceptance.Written.Record
 
 /-! # Hosts that an ECN-Echo stops for ever
 
@@ -9,38 +9,46 @@ every repeated echo for a new one. One then never sends the data that waits, the
 peer repeats the echo "until it receives a CWR packet" (6.1.3), which only their next segment can bring it. No theorem
 carries this to a whole run of the stack. -/
 
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.TcpAuditR3Witnesses
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpProtoSpec.R3Witnesses (sendMore1 recvMore1)
 
 set_option autoImplicit false
 
 namespace StackAccept
 
+open Written
+open HeldBack (agreed)
+
 /-- Four octets of data, the largest segment here. -/
-def fourAt (t : Nat) (seq : UInt32) (flags : Nat) : Tx := mkTx t seq 5001 flags (List.replicate 4 0) (ect := true)
+def fourAt (t : Nat) (seq : UInt32) (flags : Nat) : Move := .goes t seq 5001 flags (List.replicate 4 0) (ect := true)
 
 /-- An ACK of the peer with ECN-Echo. -/
-def echoAt (t : Nat) (ack : UInt32) : Entry fictionet_interface_datagrams.IcmpMessage :=
-  .received (mkRx t 5001 ack fAckEce 5001) rMore
+def echoRx (t : Nat) (ack : UInt32) : Rx := comesRx t 5001 ack 80 65535 [] 5001 65535
+def echoAt (t : Nat) (ack : UInt32) : Move := .comes t 5001 ack 80
 
 /-- The window is two segments and an echo halves it. The segment that then goes has CWR: a new window of data. Eight
 octets still wait. -/
-def halved : TcpEntries :=
-  [.sent ecnSyn sMore, .received ecnSynAck rMore, .sent ecnAck sMore, .user 12 (.send (List.replicate 20 0) false true),
-    .congestion 12 { cwnd := 8, ssthresh := 8, smss := 4 }, .sent (fourAt 13 1001 fAck) sMore,
-    .sent (fourAt 13 1005 fAck) sMore, echoAt 20 1009, .congestion 20 { cwnd := 4, ssthresh := 4, smss := 4 },
-    .sent (fourAt 21 1009 fAckCwr) sMore]
+def halved : List Move :=
+  [.opens 1, .goes 1 1000 0 194, .comes 10 5000 1001 82, .rtt 10 9, .window 10 { cwnd := 8, ssthresh := 8, smss := 4 },
+    .goes 11 1001 5001 16, .gives 12 (List.replicate 20 0), fourAt 13 1001 16, fourAt 13 1005 16, echoAt 20 1009, .rtt 20 7,
+    .window 20 { cwnd := 4, ssthresh := 4, smss := 4 }, .reduced 20, fourAt 21 1009 144]
 
 /-- The ACK of that segment, at 30, has an echo again. -/
-def echoed : TcpEntries := halved ++ [echoAt 30 1013]
+def echoedSteps : List Move := halved ++ [echoAt 30 1013, .rtt 30 9]
 
 /-- For ten timeouts an echo that acknowledges up to `ack` comes every half timeout, and the host does nothing. -/
-def echoes (ack : UInt32) : TcpEntries := (List.range 20).map fun n => echoAt (530 + 500 * n) ack
+def echoes (ack : UInt32) : List Move := (List.range 20).map fun n => echoAt (530 + 500 * n) ack
+
+def stalledSteps : List Move := echoedSteps ++ echoes 1013
+def lostSteps : List Move := halved ++ [echoAt 30 1009] ++ echoes 1009
+
+def echoed : TcpEntries := logOf echoedSteps
 
 /-- The host whose data waits. -/
-def stalled : TcpEntries := echoed ++ echoes 1013
+def stalled : TcpEntries := logOf stalledSteps
 
 /-- The host whose segment at 1009 was lost. -/
-def lost : TcpEntries := halved ++ [echoAt 30 1009] ++ echoes 1009
+def lost : TcpEntries := logOf lostSteps
 
 /-- The echo at 30 may stop the host for one timeout. -/
 theorem echoed_held (now : Nat) (soon : now < 1032) : EcnHeld agreed echoed now := by
@@ -96,7 +104,8 @@ theorem stopsAtEveryEcho_refuted (is : c.agreed = agreed) (now : Nat) (over : 10
       zeroWindowRegime agreed (proj (stalled.take j)) = false := by unfold Waits; decide +kernel
   exact all j (Nat.lt_succ_of_le high) low
 
-/-- **A host that every repeated echo keeps from sending a lost segment again is refused** from the end of the first timeout on. -/
+/-- **A host that every repeated echo keeps from sending a lost segment again is refused** from the end of the first timeout
+on. -/
 theorem neverResends_refuted (is : c.agreed = agreed) (now : Nat) (over : 1032 ≤ now) : TcpLate seen c lost now := by
   refine .again 1009 (by rw [is]; decide +kernel) ?_
   rw [is]

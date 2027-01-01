@@ -1,5 +1,5 @@
 import StackProofs.Acceptance.Late
-import TcpProtoSpec.TcpAuditR3Witnesses.Core
+import StackProofs.Acceptance.Written.Record
 
 /-! # A resend that the layer below puts off until R2 is reached
 
@@ -10,19 +10,29 @@ their record alone: one that could still send the segment before R2 and does not
 expiry, and one that has no next expiry on record, only segments put off. A fourth does not answer a SYN that crossed its own,
 though R2 never stops the SYN,ACK. No theorem carries this to a whole run of the stack. -/
 
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.TcpAuditR3Witnesses
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpProtoSpec.R3Witnesses (sendMore1 recvMore1)
 
 set_option autoImplicit false
 
 namespace StackAccept
 
-/-- Four octets, sent at `t`. -/
-def text (t : Nat) : Entry fictionet_interface_datagrams.IcmpMessage := .sent (mkTx t 1001 5001 fAck (List.replicate 4 0)) sMore
+open Written
+open HeldBack (agreed)
 
-/-- The text goes at 1000 and at three expiries, and not at the fourth. -/
-def putOff : TcpEntries :=
-  [.sent openSyn sMore, .received peerSynAck rMore, .sent synAckAck sMore, .user 20 (.setR2 (some (.elapsed 15500))), text 1000] ++
-    [2000, 4000, 8000].flatMap (fun t => [.timerExpired t, text t]) ++ [.timerExpired 16000]
+/-- Four octets, sent at `t`. -/
+def text (t : Nat) : Move := .goes t 1001 5001 24 (List.replicate 4 0)
+
+/-- The timer runs out at `t`, and the window goes to one segment. -/
+def runsOut (t : Nat) : List Move := [.expired t, .window t { cwnd := 1460, ssthresh := 2920, smss := 1460 }]
+
+/-- The text goes at 1000 and at three expiries, and not at the fourth. R1 is reached at the third: the program and IP are
+told. -/
+def putOffSteps : List Move :=
+  opening ++ [.endsAfter 20 15500, .gives 1000 (List.replicate 4 0), text 1000] ++ runsOut 2000 ++ [text 2000] ++
+    runsOut 4000 ++ [text 4000] ++ runsOut 8000 ++ [.reported 8000, .advice 8000, text 8000, .expired 16000]
+
+def putOff : TcpEntries := logOf putOffSteps
 
 /-- The segment did not go after the expiry at `i`. -/
 theorem not_again {log : TcpEntries} {y : UInt32} (i t : Nat) (expired : log[i]? = some (.timerExpired t))
@@ -79,8 +89,11 @@ theorem waitsForR2_refuted (is : c.agreed = agreed) (now : Nat) (soon : now < 16
   simp only [reached, since, Option.any_some, Bool.and_eq_true, decide_eq_true_eq] at hit
   omega
 
+/-- The timer runs out again, and the connection stays open. -/
+def outlivesSteps : List Move := putOffSteps ++ [.expired 32000]
+
 /-- **A host that does not close at the expiry after R2 is refused.** -/
-theorem outlivesR2_refuted (is : c.agreed = agreed) (now : Nat) : TcpLate seen c (putOff ++ [Entry.timerExpired 32000]) now := by
+theorem outlivesR2_refuted (is : c.agreed = agreed) (now : Nat) : TcpLate seen c (logOf outlivesSteps) now := by
   refine .expired ?_ 1001 (by rw [is]; decide +kernel) ?_ <;> rw [is]
   · exact not_again (y := 1001) 11 16000 rfl (by decide +kernel) (by decide +kernel) (by decide +kernel)
   · rintro ⟨-, -, -, -, closed⟩
@@ -90,7 +103,9 @@ theorem outlivesR2_refuted (is : c.agreed = agreed) (now : Nat) : TcpLate seen c
     exact absurd (now_ 1001 (by decide +kernel) _ r2_is (by decide +kernel) (by decide +kernel)) (by decide)
 
 /-- `n` times more, a second apart, the layer below puts the segment off. -/
-def putsOff (n : Nat) : TcpEntries := putOff ++ (List.range n).map fun k => .lowerDeferred (17000 + 1000 * k) 1001 false
+def putsOffSteps (n : Nat) : List Move := putOffSteps ++ (List.range n).map fun k => .putOff (17000 + 1000 * k) 1001 false
+
+def putsOff (n : Nat) : TcpEntries := logOf (putsOffSteps n)
 
 /-- **A host that only has the segment put off, and never closes, is refused** from the time the next expiry was due. -/
 theorem onlyPutsOff_refuted (is : c.agreed = agreed) (now : Nat) (over : 32002 ≤ now) : TcpLate seen c (putsOff 20) now := by
@@ -110,10 +125,12 @@ theorem onlyPutsOff_refuted (is : c.agreed = agreed) (now : Nat) (over : 32002 �
     linarith [early k (by omega) e at_]
 
 /-- The SYN goes at 1 and at six expiries. At the seventh, at 123,001, it is put off, and then the peer's SYN comes. -/
-def crossed : TcpEntries :=
-  [.sent openSyn sMore] ++
-    [1001, 3001, 7001, 15001, 31001, 63001].flatMap (fun t => [.timerExpired t, .sent (mkTx t 1000 0 fSyn) sMore]) ++
-    [.timerExpired 123001, .received (mkRx 130000 5000 0 fSyn 0) rMore]
+def crossedSteps : List Move :=
+  [.opens 1, .goes 1 1000 0 2, .expired 1001, .goes 1001 1000 0 2, .expired 3001, .goes 3001 1000 0 2] ++
+    [7001, 15001, 31001, 63001].flatMap (fun t => [.expired t, .reported t, .advice t, .goes t 1000 0 2]) ++
+    [.expired 123001, .comes 130000 5000 0 2]
+
+def crossed : TcpEntries := logOf crossedSteps
 
 /-- **A host that does not answer a SYN that crossed its own is refused**, after R2 of its SYN too. -/
 theorem crossedUnanswered_refuted (is : c.agreed = agreed) (now : Nat) : TcpLate seen c crossed now := by

@@ -1,5 +1,6 @@
 import StackProofs.Acceptance.Late
-import TcpProtoSpec.TcpAuditR3Witnesses.Core
+import StackProofs.Acceptance.Written.Echo
+import StackProofs.Acceptance.Written.Record
 
 /-! # A window probe that the layer below puts off until R2 is reached
 
@@ -7,24 +8,32 @@ The peer closes its window at 20 ms and answers no probe. The first probe goes a
 124,520 ms. The probe due at 124,020 ms is put off below. From R2 on it may not go any more, and the connection closes when the
 probes' timer next expires, at 125,020 ms: until then that is not late (`probe_after_r2`). Three wrong hosts are, by their record
 alone: one that could still send the probe before R2 and does not, one with no next expiry on record, and one whose timer expires
-again and again and that never closes. `WrongAfterR2` has the same for a retransmission. No theorem carries this to a whole run of
+again and that does not close. `WrongAfterR2` has the same for a retransmission. No theorem carries this to a whole run of
 the stack. -/
 
-open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.TcpAuditR3Witnesses
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpProtoSpec.R3Witnesses (sendMore1 recvMore1)
 
 set_option autoImplicit false
 
 namespace StackAccept
 
-/-- Text waits behind the closed window. Seven probes go, and the eighth does not go at its expiry. -/
-def probePutOff : TcpEntries :=
-  [.sent openSyn sMore, .received peerSynAck rMore, .sent synAckAck sMore, .received (mkRx 20 5001 1001 fAck 5001 (window := 0)) rMore,
-      .user 20 (.send (List.replicate 4 0) false true), .user 20 (.setR2 (some (.elapsed 123500)))] ++
-    [1020, 2020, 4020, 8020, 16020, 32020, 64020].flatMap (fun t => [.probeExpired t, .sent (mkTx t 1000 5001 fAck) sMore]) ++
-    [.probeExpired 124020]
+open Written
+open HeldBack (agreed)
 
-/-- Then the timer expires `n` times more, and the connection stays open. -/
-def expiresAgain (n : Nat) : TcpEntries := probePutOff ++ (List.range n).map fun k => .probeExpired (125020 + 1000 * k)
+/-- Text waits behind the closed window. Seven probes go, and the eighth does not go at its expiry. R1 is reached from the fourth
+on: the program and IP are told before each. -/
+def probeSteps : List Move :=
+  opening ++ [.comes 20 5001 1001 16 (window := 0), .gives 20 (List.replicate 4 0), .endsAfter 20 123500] ++
+    [1020, 2020, 4020].flatMap (fun t => [.probeDue t, .goes t 1000 5001 16]) ++
+    [8020, 16020, 32020, 64020].flatMap (fun t => [.probeDue t, .reported t, .advice t, .goes t 1000 5001 16]) ++
+    [.probeDue 124020]
+
+/-- Then the timer expires once more, and the connection stays open. -/
+def againSteps : List Move := probeSteps ++ [.probeDue 125020]
+
+def probePutOff : TcpEntries := logOf probeSteps
+def expiresAgain : TcpEntries := logOf againSteps
 
 theorem probe_r2_is : (windowThresholds tcpEndpointConfig probePutOff).2 = some (.timeoutsAndElapsed 4 123500) := by decide +kernel
 
@@ -62,19 +71,14 @@ theorem not_stopped_by_r2 {log : TcpEntries} {now : Nat} (over : 125022 ≤ now)
   · have : (125022 : Rat) ≤ now := by exact_mod_cast over
     linarith
 
-theorem noEcho {log : TcpEntries} (none_ : log.all (fun | .received x _ => !x.seg.header.flags.ece | _ => true) = true) :
-    ∀ e ∈ log, ∀ x m, e = .received x m → x.seg.header.flags.ece = false := by
-  rintro _ mem x m rfl
-  simpa using List.all_eq_true.mp none_ _ mem
-
 variable (seen : Nat → TcpEntries → Prop) (c : Inc fictionet_interface_datagrams.IcmpMessage)
 
 /-- Text waits behind the closed window all the time, and the next probe was due at 124,020. -/
-theorem probe_late {log : TcpEntries} (is : c.agreed = agreed) (now : Nat) (over : 124022 ≤ now) (long : 6 ≤ log.length)
-    (from_ : ∃ e, log[4]? = some e ∧ e.time = 20)
-    (stood : ∀ j ≤ log.length, 5 ≤ j → Waits agreed (log.take j) ∧ zeroWindowRegime agreed (proj (log.take j)) = true)
+theorem probe_late {log : TcpEntries} (is : c.agreed = agreed) (now : Nat) (over : 124022 ≤ now) (long : 9 ≤ log.length)
+    (from_ : ∃ e, log[7]? = some e ∧ e.time = 20)
+    (stood : ∀ j ≤ log.length, 8 ≤ j → Waits agreed (log.take j) ∧ zeroWindowRegime agreed (proj (log.take j)) = true)
     (times : wholeRto tcpEndpointConfig.rto agreed log = 1000 ∧ spacedProbe agreed log = 124020)
-    (plain : ∀ e ∈ log, ∀ x m, e = .received x m → x.seg.header.flags.ece = false)
+    (plain : log.all (fun | .received x _ => !x.seg.header.flags.ece | _ => true) = true)
     (may : ¬ ProbeStoppedByR2 agreed log now) : TcpLate seen c log now := by
   obtain ⟨e, at_, time⟩ := from_
   have due : (124022 : Rat) ≤ now := by exact_mod_cast over
@@ -102,8 +106,8 @@ theorem neverExpires_refuted (is : c.agreed = agreed) (now : Nat) (over : 125022
   probe_late seen c is now (by omega) (by decide) ⟨_, rfl, rfl⟩ (by unfold Waits; decide +kernel) (by decide +kernel)
     (noEcho (by decide +kernel)) (not_stopped_by_r2 over (by decide +kernel))
 
-/-- **A host whose probes' timer expires again and again, and that never closes, is refused** from the first of these on. -/
-theorem outlivesProbeR2_refuted (is : c.agreed = agreed) (now : Nat) (over : 125022 ≤ now) : TcpLate seen c (expiresAgain 20) now :=
+/-- **A host whose probes' timer expires again, and that does not close, is refused** from then on. -/
+theorem outlivesProbeR2_refuted (is : c.agreed = agreed) (now : Nat) (over : 125022 ≤ now) : TcpLate seen c expiresAgain now :=
   probe_late seen c is now (by omega) (by decide) ⟨_, rfl, rfl⟩ (by unfold Waits; decide +kernel) (by decide +kernel)
     (noEcho (by decide +kernel)) (not_stopped_by_r2 over (by decide +kernel))
 
