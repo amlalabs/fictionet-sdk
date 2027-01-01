@@ -309,32 +309,25 @@ fn segments_unanswered(seen: &[Seen]) -> Option<String> {
 /// The peer answered the keep-alives of the stack under test (`<SEQ=SND.NXT-1>`,
 /// at most one octet) only with empty segments below its RCV.NXT, which the
 /// first check drops with their ACK unread, so the probes went unanswered
-/// and the stack under test reset the connection. Linux does the same:
+/// and the stack under test reset the connection, or ended it at `closed`
+/// by its user timeout, which sends nothing. Linux does the same:
 /// `tcp_validate_incoming` drops such a segment before `tcp_ack` clears
 /// `icsk_probes_out` (`tcp_input.c`). An answer is
 /// `<SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>` (RFC 9293 3.10.7.4). DST seed
 /// 1420500002275 (ours>freertos).
-fn keep_alive_answered_below(seen: &[Seen]) -> Option<String> {
+fn keep_alive_answered_below(seen: &[Seen], closed: Option<i64>) -> Option<String> {
     let (mut rcv, mut nxt): (Option<u32>, Option<u32>) = (None, None);
     let (mut probes, mut below, mut waiting) = (0u32, 0u32, false);
     let mut first: Option<(u32, i64)> = None;
+    let mut end = closed;
     for x in seen {
         let t = &x.tcp;
+        if t.has(flag::RST) && (x.sent == (x.way == Direction::Out)) {
+            // Ours ends it, and a reset that came to us is no timeout.
+            end = (x.way == Direction::Out).then_some(x.at);
+            break;
+        }
         if x.way == Direction::Out && x.sent {
-            if t.has(flag::RST) {
-                // It answered at least one below, and so was there, and no
-                // probe acceptably: the rest it left unanswered, where RFC
-                // 9293 3.10.7.4 has an ACK sent (and Linux
-                // `tcp_validate_incoming` sends one, `tcp_send_dupack`).
-                // DST 1427500003060: one answer below of nine probes.
-                return (below >= 1 && probes >= 2).then(|| {
-                    let (seq, at) = first.unwrap_or_default();
-                    format!(
-                        "the peer answered {below} of {probes} keep-alives, only with empty segments below RCV.NXT (SEQ {seq} first at {at} us), which the first check drops: an answer is <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>; the stack under test counted them unanswered and reset at {} us, as Linux does (tcp_validate_incoming drops them before tcp_ack clears icsk_probes_out)",
-                        x.at
-                    )
-                });
-            }
             if t.has(flag::ACK) && rcv.is_none_or(|r| lt(r, t.ack)) {
                 rcv = Some(t.ack);
             }
@@ -349,21 +342,28 @@ fn keep_alive_answered_below(seen: &[Seen]) -> Option<String> {
             } else if nxt.is_none_or(|n| lt(n, end)) {
                 nxt = Some(end);
             }
-        } else if x.way == Direction::In && !x.sent && !t.has(flag::RST) && waiting {
+        } else if x.way == Direction::In && !x.sent {
             let Some(r) = rcv else { continue };
             if !(t.is_empty() && lt(t.seq, r)) {
-                // An acceptable answer: the probes so far were answered, and
-                // the count starts again (DST 1427500003060: the peer's FIN
-                // came after the first probe).
+                // The peer was heard: the count starts again (DST
+                // 1427500003060: its FIN came after the first probe).
                 (probes, below, waiting, first) = (0, 0, false, None);
-                continue;
+            } else if waiting {
+                below += 1;
+                waiting = false;
+                first.get_or_insert((t.seq, x.at));
             }
-            below += 1;
-            waiting = false;
-            first.get_or_insert((t.seq, x.at));
         }
     }
-    None
+    // It answered at least one below, and so was there, and no probe
+    // acceptably: the rest it left unanswered, where RFC 9293 3.10.7.4 has an
+    // ACK sent (and Linux `tcp_validate_incoming` sends one,
+    // `tcp_send_dupack`). DST 1427500003060: one answer below of nine probes.
+    let end = end.filter(|_| below >= 1 && probes >= 2)?;
+    let (seq, at) = first?;
+    Some(format!(
+        "the peer answered {below} of {probes} keep-alives, only with empty segments below RCV.NXT (SEQ {seq} first at {at} us), which the first check drops: an answer is <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>; the stack under test counted them unanswered and ended the connection at {end} us, as Linux does (tcp_validate_incoming drops them before tcp_ack clears icsk_probes_out)"
+    ))
 }
 
 /// Whether the peer may have closed by R2 before `until`, its `fin` not
@@ -371,14 +371,15 @@ fn keep_alive_answered_below(seen: &[Seen]) -> Option<String> {
 /// 3.8.3 (b): at R2 "close the connection"; Linux `tcp_write_timeout` calls
 /// `tcp_write_err`, no RST): by its timer, within `RTO_MAX_US` of its last
 /// send. R2 may have passed by then (DST 1426500007688: ours by its R2 of
-/// 180 s).
+/// 180 s). Copies less than 200 ms apart are no timer's (300230160203).
 fn fin_past_r2(seen: &[Seen], fin: &Seen, until: i64) -> bool {
-    let again: Vec<i64> = seen
+    let mut again: Vec<i64> = seen
         .iter()
         .filter(|x| x.sent && x.way == Direction::In && x.at >= fin.at && !x.tcp.is_empty())
         .filter(|x| !x.tcp.has(flag::RST) && x.at < until)
         .map(|x| x.at)
         .collect();
+    again.dedup_by(|later, kept| *later - *kept < 200_000);
     again.len() > 3
         && again.last().is_some_and(|last| {
             let closed_by = until.min(last.saturating_add(RTO_MAX_US));
@@ -1001,12 +1002,15 @@ fn reset_out_of_nothing(out: &Outcome, i: usize, seen: &[Seen]) -> Option<String
 }
 
 /// Whether each side's FIN was acknowledged by a segment its sender was
-/// given.
+/// given, and the other side had sent (300230169016: a forged one had not).
 fn both_finished(seen: &[Seen]) -> bool {
     [Direction::In, Direction::Out].into_iter().all(|way| {
         fin_end(way, seen).is_some_and(|end| {
             seen.iter()
                 .any(|x| !x.sent && x.way != way && x.tcp.has(flag::ACK) && !lt(x.tcp.ack, end))
+                && seen
+                    .iter()
+                    .any(|x| x.sent && x.way != way && x.tcp.has(flag::ACK) && !lt(x.tcp.ack, end))
         })
     })
 }
@@ -1236,10 +1240,13 @@ fn held_back(all: u64, read: u64, seen: &[Seen], end: i64) -> Option<(bool, Stri
                 let past = edge.is_some_and(|e| {
                     lt(e, t.seq) || e == t.seq && !t.is_empty() && rcv_nxt.is_some_and(|n| lt(n, e))
                 });
+                // "If the ACK acks something not yet sent (SEG.ACK >
+                // SND.NXT), then send an ACK, drop the segment" (3.10.7.4).
+                let unsent = sent.is_some_and(|n| lt(n, t.ack));
                 // A reset is dropped, or ends the connection before its ACK
                 // is looked at (second step).
                 // The same window again, as a keep-alive's, is no news.
-                if t.has(flag::ACK) && !t.has(flag::RST) && synchronized && !past {
+                if t.has(flag::ACK) && !t.has(flag::RST) && synchronized && !past && !unsent {
                     let shift = if t.has(flag::SYN) { 0 } else { out_shift };
                     let offered = u64::from(t.window) << shift;
                     let newer = wl.is_none_or(|(wl1, wl2)| {
@@ -1597,8 +1604,13 @@ fn syn_received_fin_reset(seen: &[Seen]) -> Option<String> {
 /// longer than any retransmission timeout, and then knew the connection no
 /// more, before "at least 3 minutes" of sending it again (RFC 9293 3.8.3,
 /// MUST-23). 300210112146 (ours>freertos): the handshake's ACK lost, two
-/// SYN,ACKs, one for each SYN, and 224 s later a reset for our FIN.
-fn syn_ack_given_up(seen: &[Seen]) -> Option<String> {
+/// SYN,ACKs, one for each SYN, and 224 s later a reset for our FIN. So too
+/// when its next SYN,ACK was due (RFC 6298 2.1 and 5.7: a first timeout of
+/// one second, or three; 5.5: each twice the last) and our segment that
+/// acknowledges its SYN is reset (300230064721: one SYN,ACK, no other for
+/// 45 s). `unmeddled`: it set no timeout of its own and nothing forged or
+/// ICMP came to it.
+fn syn_ack_given_up(unmeddled: bool, seen: &[Seen]) -> Option<String> {
     let syn_ack = |x: &&Seen| {
         x.way == Direction::In && x.sent && x.tcp.has(flag::SYN) && x.tcp.has(flag::ACK)
     };
@@ -1611,7 +1623,14 @@ fn syn_ack_given_up(seen: &[Seen]) -> Option<String> {
         .iter()
         .find(|x| x.way == Direction::In && x.sent)?;
     let early = last.at - first.at + SILENCE_US < SYN_R2_US;
-    (early && seen[heard].at - last.at > SILENCE_US && answer.tcp.has(flag::RST)).then(|| {
+    let before = seen.iter().filter(syn_ack).rfind(|x| x.at < last.at);
+    let due = before.map_or(0, |x| 2 * (last.at - x.at)).max(3_000_000);
+    let silent = seen[heard].at - last.at;
+    let forgot = unmeddled
+        && silent > due
+        && seen[heard].at - first.at < SYN_R2_US
+        && seen[heard].tcp.ack == first.tcp.seq.wrapping_add(1);
+    ((early && silent > SILENCE_US || forgot) && answer.tcp.has(flag::RST)).then(|| {
         format!(
             "the peer's SYN,ACK was never acknowledged; it sent it from {} to {} us and no more, and answered our segment at {} us with a reset",
             first.at, last.at, seen[heard].at
@@ -1996,8 +2015,14 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
         (
             "keep-alive-answered-below",
             "RFC 9293 3.10.7.4 first check (an unacceptable segment gets <SEQ=SND.NXT><ACK=RCV.NXT><CTL=ACK>), 3.8.4",
-            (class == Class::Broken)
-                .then(|| keep_alive_answered_below(&seen))
+            matches!(class, Class::Stuck | Class::Broken)
+                .then(|| {
+                    let last = out.subject[i].states.last();
+                    let closed = last.filter(|(_, state)| {
+                        *state == TcpState::Closed && s.conns[i].tcp.timeout_ms.is_some()
+                    });
+                    keep_alive_answered_below(&seen, closed.map(|(at, _)| *at))
+                })
                 .flatten(),
         ),
         (
@@ -2029,7 +2054,7 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
             "syn-ack-given-up",
             "RFC 9293 3.8.3 MUST-23 (R2 for a SYN: at least 3 minutes), RFC 6298 5 (the SYN,ACK is sent again)",
             (class == Class::Broken)
-                .then(|| syn_ack_given_up(&seen))
+                .then(|| syn_ack_given_up(unmeddled, &seen))
                 .flatten(),
         ),
         (
@@ -2597,11 +2622,11 @@ mod tests {
             run.push(seen(1200, Out, true, (101, 0, flag::RST, 0)));
             run
         };
-        assert!(keep_alive_answered_below(&run(500)).is_some());
+        assert!(keep_alive_answered_below(&run(500), None).is_some());
         // 1427500003060 (ours>freertos): one answer below, then silence.
         let mut one = run(500);
         one.retain(|x| !(x.way == In && !x.sent && x.at > 400_000));
-        assert!(keep_alive_answered_below(&one).is_some());
+        assert!(keep_alive_answered_below(&one, None).is_some());
         // 1427500003060 again: the peer's FIN after the first probe, then
         // the probes as above.
         let mut fin = run(500);
@@ -2611,16 +2636,34 @@ mod tests {
             seen(201, In, false, (500, 101, flag::ACK | flag::FIN, 0)),
         );
         fin.insert(3, seen(200, Out, true, (100, 501, flag::ACK, 0)));
-        assert!(keep_alive_answered_below(&fin).is_some());
+        assert!(keep_alive_answered_below(&fin, None).is_some());
         let mut none = run(500);
         none.retain(|x| !(x.way == In && !x.sent && x.at > 100_000));
         assert!(
-            keep_alive_answered_below(&none).is_none(),
+            keep_alive_answered_below(&none, None).is_none(),
             "control: no answer at all"
         );
         assert!(
-            keep_alive_answered_below(&run(501)).is_none(),
+            keep_alive_answered_below(&run(501), None).is_none(),
             "control: answers at RCV.NXT"
+        );
+        // 300230390311 (ours>freertos): the user timeout ends the connection
+        // after the probes, and sends nothing.
+        let silent = |answer_seq: u32| {
+            let mut run = run(answer_seq);
+            run.pop();
+            run
+        };
+        assert!(keep_alive_answered_below(&silent(500), Some(1_200_000)).is_some());
+        assert!(
+            keep_alive_answered_below(&silent(501), Some(1_200_000)).is_none(),
+            "control: answers at RCV.NXT"
+        );
+        let mut text = silent(500);
+        text.push(seen(1_000, In, false, (501, 101, flag::ACK, 10)));
+        assert!(
+            keep_alive_answered_below(&text, Some(1_200_000)).is_none(),
+            "control: then text in order"
         );
     }
 
@@ -2878,6 +2921,12 @@ mod tests {
             alive.push(seen(k * 11_000, In, true, (676, 500, flag::ACK, 0)));
         }
         assert!(held_back(3000, 576, &alive, end).is_some());
+        // 300230394568 (ours>freertos): a forged ACK of octets it has not
+        // sent, which it drops with its window (RFC 9293 3.10.7.4 fifth
+        // check).
+        let mut unsent = run(676, 500);
+        unsent.push(seen(5, Out, false, (500, 100_676, flag::ACK, 0)));
+        assert!(held_back(3000, 576, &unsent, end).is_some());
         // 300017648265 (smol>ours): text of the whole window is lost each
         // time, and the FIN after it lies on the right edge.
         let at_edge = |fin: u32| {
@@ -2994,12 +3043,28 @@ mod tests {
             let fin = (101, 501, flag::FIN | flag::ACK, 0);
             run.push(seen(ours, Out, false, fin));
             run.push(seen(ours, In, true, (501, 101, flag::RST | flag::ACK, 0)));
-            syn_ack_given_up(&run).is_some()
+            syn_ack_given_up(true, &run).is_some()
         };
         assert!(run(&[1_012, 2_012], 226_746));
-        assert!(!run(&[1_012, 2_012], 30_000), "control: no silence");
+        assert!(run(&[1_012, 2_012], 30_000), "the next was due by 5 s");
+        assert!(!run(&[1_012, 2_012], 4_000), "control: no silence");
         let to_r2 = [0, 1_000, 3_000, 7_000, 15_000, 31_000, 63_000, 123_000];
         assert!(!run(&to_r2, 226_746), "control: sent for three minutes");
+        // 300230064721: one SYN,ACK, no other for 45 s, where RFC 6298 2.1
+        // and 5.5 have the next go a second later.
+        let run = |unmeddled: bool, reset: i64, acknowledges: u32| {
+            let run = [
+                seen(1_034, In, true, (500, 101, flag::SYN | flag::ACK, 0)),
+                seen(reset, Out, false, (101, acknowledges, flag::ACK, 10)),
+                seen(reset, In, true, (501, 101, flag::RST | flag::ACK, 0)),
+            ];
+            syn_ack_given_up(unmeddled, &run).is_some()
+        };
+        let one = |reset, acknowledges| run(true, reset, acknowledges);
+        assert!(one(46_057, 501));
+        assert!(!run(false, 46_057, 501), "control: its own timeout, say");
+        assert!(!one(46_057, 508), "control: our ACK has another number");
+        assert!(!one(3_500, 501), "control: its timer had yet to run out");
     }
 
     #[test]
@@ -3132,6 +3197,9 @@ mod tests {
         };
         let backoff = [1, 1_000, 4_000, 16_000, 64_000];
         assert!(fin_given_up(&until(&[&backoff[..], &[124_000]].concat(), 211_000)).is_none());
+        // 300230160203 (ours>freertos): 25 copies within 0.2 ms, then none
+        // for 192 s, which no retransmission timer does.
+        assert!(fin_given_up(&until(&[1; 25], 192_000)).is_some());
         // 1426500007688 (gvisor>ours): the last send at 95 s, the reset at
         // 195 s: its timer may have closed it past R2.
         assert!(fin_given_up(&until(&[&backoff[..], &[90_000]].concat(), 177_000)).is_none());
@@ -3189,6 +3257,10 @@ mod tests {
         let mut forged = run(flag::RST);
         forged.insert(0, seen(0, Out, false, (500, 100_101, flag::ACK, 0)));
         assert!(fin_wait_2_given_up(&forged).is_some());
+        // 300230169016: a forged ACK past our FIN, after the reset.
+        let mut forged_to_us = run(flag::RST);
+        forged_to_us.push(seen(70_000, In, false, (101, 100_502, flag::ACK, 0)));
+        assert!(fin_wait_2_given_up(&forged_to_us).is_some());
         // 1400000151017 (smol>ours): our reset reached it first (a user
         // timeout's ABORT); then a SYN, which it resets.
         let mut ours_first = run(flag::RST);
