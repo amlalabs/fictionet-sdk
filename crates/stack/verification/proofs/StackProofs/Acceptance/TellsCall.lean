@@ -195,7 +195,9 @@ def TellsUdp (s : Settings) (r : Records) (addressing : iface.Addressing) (now :
       g' = { g with port := put g.port h (some (slot, port.port)), bound := put g.bound h at_.address }
   | .udpBind h at_ (.Err e) => sends = [] ∧ calls = [] ∧ g' = g ∧ BindRefused s r g addressing h at_ e
   | .udpClose h (.Ok ()) => sends = [] ∧ h ∈ g.udps ∧ g' = g.withoutUdp h ∧
-      (match g.port h with | none => ∀ c ∈ calls, ∃ slot, c = .closed slot | some (slot, _) => calls = [.closed slot])
+      (match g.port h with
+        | none => ∀ c ∈ calls, ∃ slot, slot.val = h.row.val ∧ c = .closed slot
+        | some (slot, _) => calls = [.closed slot])
   | .udpClose h (.Err _) => sends = [] ∧ calls = [] ∧ h ∉ g.udps ∧ g' = g
   | .udpOptions h asked (.Ok ()) => sends = [] ∧ calls = [] ∧ h ∈ g.udps ∧ asked.hop_limit ≠ some 0#u8 ∧
       g' = { g with udpOptions := put g.udpOptions h asked }
