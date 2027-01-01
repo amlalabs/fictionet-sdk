@@ -127,7 +127,7 @@ theorem tcpRowSame_steps (laws : TcpStorageLaws Mem) (memory : TcpMemoryLaws tcp
     refine .of_host ?_ same
     cases step with
     | called row ran => exact .of_others laws (TcpTop.host_call_others laws row ran) other
-    | aborted ran => exact .of_others laws (TcpTop.abort_at_others laws ran) other
+    | aborted ran => exact .of_others laws (TcpTop.call_at_others laws (.inr (.inr ⟨_, ran⟩))) other
     | settled ran =>
       exact tcpSettled_keep memory .trans (agree_same laws)
         (fun run => .of_others laws (TcpTop.refit_others laws run) other)

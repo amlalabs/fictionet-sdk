@@ -7,8 +7,8 @@ import TcpLayer.Top.Join.HostCallOthers
 /-! # What every write of a row leaves, a call about one row leaves
 
 The host changes its rows by `row_mut` alone. So a property of the memory behind the rows that each such write keeps
-(`WritesKeep`), as what a heap was asked for, is kept by a passive OPEN, SET, ABORT and RELEASE, a settlement and the pull
-of a report. -/
+(`WritesKeep`), as what a heap was asked for, is kept by a call about one row (`rowOfCall`), a settlement and the pull of
+a report. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open TcpLayerTopInv TcpLayerTopJoin TcpLayerStepClock
@@ -58,23 +58,23 @@ theorem host_call_rows {call : TcpHostCall} {answer : TcpHostAnswer} (row : rowO
   have held : I start.rows := stepped ▸ held
   cases call <;> cases row
   case OpenPassive => exact open_passive_rows writes held run
-  case Set =>
-    dsimp only at run
-    rw [TcpEffect.Tcp.host_set_eq] at run
-    obtain ⟨⟨_, _⟩, slot, run⟩ := Library.bind_ok_inv run
-    have wrote := writes slot held
-    walk_lesson with_reducible (obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact wrote _)
-  case Abort =>
-    dsimp only at run
-    rw [TcpEffect.Tcp.host_abort_eq] at run
-    obtain ⟨⟨_, _⟩, slot, run⟩ := Library.bind_ok_inv run
-    have wrote := writes slot held
-    walk_lesson with_reducible (obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact wrote _)
+  case Status => obtain ⟨_, -, run⟩ := Library.bind_ok_inv run; obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact held
   case Release =>
     dsimp only at run
     rw [TcpEffect.Tcp.host_release_eq] at run
     obtain ⟨⟨_, _⟩, named, run⟩ := Library.bind_ok_inv run
     have wrote := named_rows writes held named
+    walk_lesson with_reducible (obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact wrote _)
+  all_goals
+    dsimp only at run
+    first
+      | rw [TcpEffect.Tcp.host_send_eq] at run
+      | rw [TcpEffect.Tcp.host_receive_eq] at run
+      | rw [TcpEffect.Tcp.host_close_eq] at run
+      | rw [TcpEffect.Tcp.host_abort_eq] at run
+      | rw [TcpEffect.Tcp.host_set_eq] at run
+    obtain ⟨⟨_, _⟩, slot, run⟩ := Library.bind_ok_inv run
+    have wrote := writes slot held
     walk_lesson with_reducible (obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact wrote _)
 
 theorem abort_at_rows {said : Option Bool} (run : stream.Tcp.abort_at mem before now at_ = ok (said, after)) : I after.rows := by

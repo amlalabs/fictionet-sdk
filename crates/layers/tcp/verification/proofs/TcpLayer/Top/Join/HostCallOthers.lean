@@ -1,14 +1,15 @@
+import TcpLayer.Effect.Tcp.LessonWalk
 import TcpLayer.Lemmas.Tier1.RowsAfterFlush
 import TcpLayer.Top.Join.ResolutionHost
 import TcpLayer.Top.Join.SettleOthers
 
-/-! # A passive OPEN, SET, ABORT and RELEASE leave every other row as it was
+/-! # A call about one row leaves every other row as it was
 
-Whatever the call answers. An active OPEN is not one of them: it may take the resets that other rows owe
-(`open_active_same`). -/
+Whatever the call answers, by name or by place. An active OPEN is not one of them: the resets that other rows owe to the
+same pair of sockets go out before its SYN (`open_active_same`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
-open TcpLayerTopInv TcpLayerTopJoin
+open TcpLayerTopInv TcpLayerTopJoin TcpLayerStepClock
 open fictionet_interface_streams.tcp (TcpHostAnswer TcpHostCall)
 
 set_option autoImplicit false
@@ -17,11 +18,12 @@ namespace TcpTop
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {before after : Tcp M Bf Rn Rw Ow} {at_ : Usize}
 
-/-- The row that a passive OPEN, a SET, an ABORT or a RELEASE is about. -/
+/-- The row that the call is about. An active OPEN is about more than one: it takes the resets that other rows owe. -/
 def rowOfCall : TcpHostCall → Option Usize
+  | .OpenActive .. => none
   | .OpenPassive row _ _ => some row
-  | .Set who _ | .Abort who | .Release who => some who.row
-  | _ => none
+  | .SendWritten who _ _ | .ReceiveRead who _ | .Close who | .Abort who | .Status who | .Set who _ | .Release who =>
+    some who.row
 
 private theorem open_passive_others (laws : TcpStorageLaws mem) {port bound answer}
     (run : Tcp.host_open_passive mem before at_ port bound = ok (answer, after)) : OthersSame mem at_ before after := by
@@ -64,32 +66,28 @@ theorem host_call_others (laws : TcpStorageLaws mem) {now : U64} {call : TcpHost
   refine (same_rows (step_clock_rows clock).1).trans ?_
   cases call <;> cases row
   case OpenPassive => exact open_passive_others laws run
-  case Set => exact .of_host_set laws (fun _ _ _ => rfl) (fun _ _ _ => ⟨absurd rfl, absurd rfl⟩) run
+  case SendWritten => exact .of_host_send laws (fun _ _ _ => rfl) (fun _ _ _ => absurd rfl) run
+  case ReceiveRead => exact .of_host_receive laws (fun _ _ _ => rfl) (fun _ _ _ => absurd rfl) (fun _ => absurd rfl) run
+  case Close => exact .of_host_close laws (fun _ _ _ => rfl) (fun _ _ => absurd rfl) run
   case Abort => exact (RowsRel.of_host_abort laws (fun _ _ _ => rfl) (fun _ _ _ => absurd rfl) run).1
+  case Status =>
+    obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+    exact same_rows rfl
+  case Set => exact .of_host_set laws (fun _ _ _ => rfl) (fun _ _ _ => ⟨absurd rfl, absurd rfl⟩) run
   case Release => exact release_others laws run
 
-/-- ABORT by place. -/
-theorem abort_at_others (laws : TcpStorageLaws mem) {now : U64} {said : Option Bool}
-    (run : stream.Tcp.abort_at mem before now at_ = ok (said, after)) : OthersSame mem at_ before after := by
-  unfold stream.Tcp.abort_at at run
-  obtain ⟨⟨_, clocked⟩, clock, run⟩ := Library.bind_ok_inv run
-  refine (same_rows (step_clock_rows clock).1).trans ?_
-  obtain ⟨⟨found, _⟩, select, run⟩ := Library.bind_ok_inv run
-  cases found with
-  | none => obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact same_rows (laws.rows.2.2.2 _ _ _ select)
-  | some row =>
-    obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    split at run
-    · obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact written_back laws select rfl
-    · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
-      exact written_back laws select rfl
+/-- SEND, CLOSE and ABORT by place. -/
+theorem call_at_others (laws : TcpStorageLaws mem) {now : U64}
+    (run : (∃ data said, stream.Tcp.write_send_at mem before now at_ data = ok (said, after)) ∨
+      (∃ said, stream.Tcp.close_at mem before now at_ = ok (said, after)) ∨
+      ∃ said, stream.Tcp.abort_at mem before now at_ = ok (said, after)) : OthersSame mem at_ before after := by
+  rcases run with ⟨_, _, run⟩ | ⟨_, run⟩ | ⟨_, run⟩ <;>
+  · simp only [stream.Tcp.write_send_at, stream.Tcp.close_at, stream.Tcp.abort_at, step_clock_eq, stepped_eq, bind_ok,
+      uncurry_apply_pair] at run
+    obtain ⟨⟨found, _⟩, select, run⟩ := Library.bind_ok_inv run
+    cases found with
+    | none => obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact same_rows (laws.rows.2.2.2 _ _ _ select)
+    | some => walk_lesson with_reducible (obtain ⟨-, rfl⟩ := Library.ok_pair_inj run; exact written_back laws select rfl)
 
 end TcpTop

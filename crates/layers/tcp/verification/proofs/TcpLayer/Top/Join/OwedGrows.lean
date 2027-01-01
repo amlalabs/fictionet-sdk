@@ -7,7 +7,7 @@ import TcpLayer.Top.Join.HostCallOthers
 
 /-! # A call about one row takes no reset out of the queue
 
-The resets that the host owes leave the queue when a segment is made. A passive OPEN, SET, ABORT and RELEASE, a settlement
+The resets that the host owes leave the queue when a segment is made. A call about one row (`rowOfCall`), a settlement
 and the pull of a report make none, so the queue is no shorter after them (`OwedGrows`). Its places stay, and a name that
 the host gave is given. -/
 
@@ -73,11 +73,6 @@ private theorem open_passive_grows {port bound answer}
     have grows := flush_grows (laws := laws) flush
     exact ⟨grows.owed, grows.places, grows.names.trans ((Nat.le_succ _).trans_eq (TcpLayerArrive.add_ok _ _ _ next).symm)⟩
 
-private theorem set_same {who setting answer} (run : Tcp.host_set mem before now who setting = ok (answer, after)) :
-    (after.owed, after.owed_len, after.generation) = (before.owed, before.owed_len, before.generation) := by
-  rw [TcpEffect.Tcp.host_set_eq] at run
-  walk_lesson with_reducible lesson_return
-
 private theorem release_same {who answer} (run : Tcp.host_release mem before now who = ok (answer, after)) :
     (after.owed, after.owed_len, after.generation) = (before.owed, before.owed_len, before.generation) := by
   rw [TcpEffect.Tcp.host_release_eq] at run
@@ -99,9 +94,21 @@ theorem host_call_owed_grows {call : TcpHostCall} {answer : TcpHostAnswer} (row 
     ⟨grows.owed, grows.places, grows.names⟩
   cases call <;> cases row
   case OpenPassive => exact open_passive_grows run
-  case Set => exact .of_same (set_same run)
   case Abort => obtain ⟨_, _, rfl⟩ := TcpLayerGeneration.host_abort_only run; exact .of_same rfl
   case Release => exact .of_same (release_same run)
+  case Status =>
+    obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+    obtain ⟨-, rfl⟩ := Library.ok_pair_inj run
+    exact .of_same rfl
+  all_goals
+    dsimp only at run
+    first
+      | rw [TcpEffect.Tcp.host_send_eq] at run
+      | rw [TcpEffect.Tcp.host_receive_eq] at run
+      | rw [TcpEffect.Tcp.host_close_eq] at run
+      | rw [TcpEffect.Tcp.host_set_eq] at run
+    refine .of_same ?_
+    walk_lesson with_reducible lesson_return
 
 theorem abort_at_owed_grows {said : Option Bool} (run : stream.Tcp.abort_at mem before now at_ = ok (said, after)) :
     OwedGrows laws before after := by
