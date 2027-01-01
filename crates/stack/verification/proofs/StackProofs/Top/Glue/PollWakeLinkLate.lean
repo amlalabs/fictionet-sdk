@@ -1,3 +1,4 @@
+import LinkLayer.Top.Called.NeverDeferred
 import LinkLayer.Top.WakeLate
 import LinkLayer.Top.WakeSolicit
 import StackProofs.Top.Glue.PollConfiguredEvolvingLinkLaws
@@ -6,9 +7,8 @@ import StackProofs.Top.Glue.PollNetTraceReached
 /-! # Link's wake at a reached state, for a deadline that has passed
 
 `PublicReached.link_wake_late`: when a deadline of Neighbor Discovery is overdue at `t + 1`, however long ago it passed,
-Link's wake is at `t` or before. It asks that the device put nothing off at Link's time, and that no anycast address was
-asked for. `PublicReached.link_wake_by_solicitation`: the same for the first Router Solicitation, which has no such
-exception. -/
+Link's wake is at `t` or before. It asks that no anycast address was asked for.
+`PublicReached.link_wake_by_solicitation`: the same for the first Router Solicitation, which has no such exception. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
 open Machines LinkLayerForm
@@ -47,25 +47,23 @@ theorem PublicReached.link_by_medium {p : PublicProfile} {state : p.State} {m : 
       exact .inr (.inl ⟨_, _, staged.1.at_target⟩)
 
 theorem PublicReached.link_wake_late {p : PublicProfile} {state : p.State} {m : PublicModel p}
-    (reached : PublicReached p state m) (none_ : NoAnycast m.linkLog)
-    (free : LinkEffect.deferredAt state.ifaceState.stack.link.deferred state.ifaceState.stack.link.now = false) :
+    (reached : PublicReached p state m) (none_ : NoAnycast m.linkLog) :
     ∃ w, p.link.takes.LayerInst.wake state.ifaceState.stack.link = ok w ∧
       ∀ t, ¬ Ahead m.base.linkCfg m.linkLog (t + 1) → w.val ≠ U64.max ∧ w.val ≤ t := by
   rcases reached.link_by_medium with ⟨_, _, bare⟩ | ⟨_, _, off⟩ | ⟨_, _, on⟩
   · exact (wake_returns _).imp fun _ ran => ⟨ran, fun _ late => absurd bare.ahead late⟩
   · exact (wake_returns _).imp fun _ ran => ⟨ran, fun _ late => absurd off.ahead late⟩
-  · exact on.wake_late free none_
+  · exact on.wake_late reached.lower.called.puts_nothing_off none_
 
 /-- While the first Router Solicitation has not gone, Link's wake is by the end of the longest delay before it. -/
 theorem PublicReached.link_wake_by_solicitation {p : PublicProfile} {state : p.State} {m : PublicModel p}
-    (reached : PublicReached p state m)
-    (free : LinkEffect.deferredAt state.ifaceState.stack.link.deferred state.ifaceState.stack.link.now = false) :
+    (reached : PublicReached p state m) :
     ∃ w, p.link.takes.LayerInst.wake state.ifaceState.stack.link = ok w ∧
       ∀ t, Unsolicited m.base.linkCfg m.linkLog t → w.val ≠ U64.max ∧ w.val ≤ t := by
   rcases reached.link_by_medium with ⟨_, _, bare⟩ | ⟨_, _, off⟩ | ⟨_, _, on⟩
   · exact (wake_returns _).imp fun _ ran => ⟨ran, fun _ late => absurd late bare.not_unsolicited⟩
   · exact (wake_returns _).imp fun _ ran => ⟨ran, fun _ late => absurd late off.not_unsolicited⟩
-  · exact on.wake_by_solicitation free
+  · exact on.wake_by_solicitation reached.lower.called.puts_nothing_off
 
 #print axioms PublicReached.link_wake_late
 

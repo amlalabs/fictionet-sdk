@@ -1,46 +1,10 @@
-import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.tx_Stack_needs_link_drain
-import LinkLayer.Effect.Prepare
+import Link.Spec.NdHost
 import LinkLayer.Effect.Wake
-import FictionetStack
-import Link.Facts.Core
-import Link.Facts.NdHost
-import Ip.Facts.ProtoSpec
-import IpLayer.Effect.ArenasFit
-import IpLayer.Effect.HostNew
-import IpLayer.Effect.MemoryLayout
-import IpLayer.Effect.New
-import IpLayer.Top.Inv.CfgFrame
-import IpLayer.Lemmas.Host.HostJoinGroup6
-import IpLayer.Lemmas.V4.Refused
-import IpLayer.Step.DropTo
-import IpLayer.Step.Prepare
-import IpLayer.Step.Send
-import LinkLayer.Inv.State.Invariant
-import LinkLayer.Inv.State.Memory
-import LinkLayer.Inv.State.NewTick
-import LinkLayer.Inv.State.Ring
-import LinkLayer.Lemmas.Nd.Core.Apply6
-import LinkLayer.Lemmas.Nd.Core.Apply6Failure
-import LinkLayer.Lemmas.Nd.Core.Apply6Repair
-import LinkLayer.Lemmas.Nd.Core.DadTimer
-import LinkLayer.Lemmas.Nd.Core.DropOldest
-import LinkLayer.Lemmas.Nd.Core.DropOwed
-import LinkLayer.Lemmas.Nd.Core.ExpireAnycastOwed
-import LinkLayer.Lemmas.Nd.Core.Lengths
-import LinkLayer.Lemmas.Nd.Core.NeighbourTimer
-import LinkLayer.Lemmas.Nd.Core.NextDue
-import LinkLayer.Lemmas.Nd.Core.PruneOwed
-import LinkLayer.Lemmas.Nd.Core.Query
-import LinkLayer.Lemmas.Nd.Core.Router
-import LinkLayer.Lemmas.Nd.Core.Schedule
-import LinkLayer.Lemmas.Nd.Core.Sending6
-import LinkLayer.Lemmas.Nd.Core.WithDest
-import LinkLayer.Step.Nd.Core
-import LinkLayer.Top.Nd.Bridge
 import LinkLayer.Top.WakeClock
-import TcpProtoSpec
-import StackProofs.Lemmas.EffectSupport
+import StackProofs.Acceptance.OnMemory
+
+/-! # When the stack asks Link for a frame -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -48,8 +12,6 @@ open _root_.Link.Calls (LinkMemory)
 open _root_.Ip.Calls (IpMemory)
 
 set_option autoImplicit false
-
-variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackDifftest
 
@@ -166,17 +128,3 @@ theorem needs_link_drain_complete_rfc_deferred {m : LinkMemory} (s : stackOn! m 
             omega
 
 end StackDifftest
-
-open Aeneas Aeneas.Std Result ControlFlow Error
-
-namespace StackEffect.Tx
-
-variable {im : IpMemory}
-
-theorem needs_link_drain_eq (self : stackOn! lm im) :
-    tx.Stack.needs_link_drain lm.mem im.mem self = (do
-  ok ((self.link.owed_len > 0#usize) || (self.last_now >= self.link_due))
-  ) := by
-  rfl
-
-end StackEffect.Tx

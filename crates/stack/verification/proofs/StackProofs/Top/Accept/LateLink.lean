@@ -1,7 +1,6 @@
 import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Accept.FinalStands
 import StackProofs.Top.Accept.LinkWakeLate
-import LinkLayer.Top.Called.NeverDeferred
 
 /-! # At rest, no timer of Neighbor Discovery is late
 
@@ -23,7 +22,7 @@ theorem link_not_late_at_rest (stood : Stood o s n state m g r) (rest : LowerAtR
     (late : LinkNow s r fun q => NdLate s False q t) : False := by
   obtain ⟨q, runs, late⟩ := late
   have reached := stood.with_.reached
-  obtain ⟨w, run, early⟩ := link_wake_late reached stood.starts stood.link.noAnycast stood.link.called.never_deferred
+  obtain ⟨w, run, early⟩ := link_wake_late reached stood.starts stood.link.noAnycast
     stood.with_.holds.link stood.with_.records.linkLog
   obtain ⟨link, _, linkRun, past, -⟩ := rest.layers reached
   obtain rfl := Library.ok_inj (run.symm.trans linkRun)

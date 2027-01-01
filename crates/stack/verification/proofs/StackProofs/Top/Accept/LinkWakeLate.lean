@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollWakeLinkLate
 
 `link_wake_late`: when a timer of Neighbor Discovery is late at `t` by the records (`NdLate`, no frame refused), Link's
 wake is at `t` or before. This is what `WakesFor.late` asks of Link. The records leave out the ticks Link's log starts
-with. The theorem assumes Link was never told of a deferral. -/
+with. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open Machines Machines.Rfc LinkLayerForm
@@ -49,12 +49,11 @@ theorem link_late_not_ahead {state : p.State} {m : PublicModel p} (reached : Pub
 
 theorem link_wake_late {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
     (starts : StartsWithTicks n clock m) (sets : ∀ e ∈ m.linkLog, SetsNoAnycast e)
-    (never : state.ifaceState.stack.link.deferred = .Never) {s : Settings} (settings : s.link = m.base.linkCfg)
-    {log : List LinkEvent} (logs : log = (m.linkLog.drop n).map linkEventOf) :
+    {s : Settings} (settings : s.link = m.base.linkCfg) {log : List LinkEvent} (logs : log = (m.linkLog.drop n).map linkEventOf) :
     ∃ w, p.link.takes.LayerInst.wake state.ifaceState.stack.link = ok w ∧
       ∀ q, Runs (· = LinkHost.first s.link) (LinkStep s.link) log q → ∀ t, NdLate s False q t →
         w.val ≠ U64.max ∧ w.val ≤ t := by
-  obtain ⟨w, run, wakes⟩ := reached.link_wake_late (no_anycast_of_reached reached sets) (by rw [never]; rfl)
+  obtain ⟨w, run, wakes⟩ := reached.link_wake_late (no_anycast_of_reached reached sets)
   exact ⟨w, run, fun q runs t late => wakes t fun ahead =>
     link_late_not_ahead reached starts settings logs runs late (fun _ => (ite_eq_right id).symm) (ahead _)⟩
 

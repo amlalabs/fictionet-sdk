@@ -1,4 +1,3 @@
-import LinkLayer.Top.Called.NeverDeferred
 import StackProofs.Acceptance.Late
 import StackProofs.Top.Accept.AtRestLower
 import StackProofs.Top.Accept.FinalStands
@@ -33,7 +32,7 @@ theorem solicitation_not_late_at_rest (stood : Stood o s n state m g r) (rest : 
   have unsent := Unsolicited.after_start ⟨_, back, on, none_, e, enabled, Nat.le_of_lt over⟩ stood.starts.ticks
     stood.starts.late allowed
   rw [List.take_append_drop] at unsent
-  obtain ⟨w, run, early⟩ := reached.link_wake_by_solicitation (by rw [stood.link.called.never_deferred]; rfl)
+  obtain ⟨w, run, early⟩ := reached.link_wake_by_solicitation
   obtain ⟨_, _, linkRun, past, -⟩ := rest.layers reached
   obtain rfl := Library.ok_inj (run.symm.trans linkRun)
   have bound := early t unsent
