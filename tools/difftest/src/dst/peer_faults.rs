@@ -190,8 +190,9 @@ pub fn acks_below_its_sequence(seen: &[Seen]) -> Option<String> {
 /// the acknowledgment, drop the unacceptable segment"). 300230002267,
 /// 300230235842, 300230334720 (ours>freertos): `FreeRTOS`, its FIN sent, sent
 /// its window on the FIN's own number and answered the probes the same way
-/// or not at all. 300230243809, 300230242030: on a copy of the FIN itself.
-fn window_below_its_sequence(seen: &[Seen]) -> Option<String> {
+/// or not at all. 300230243809, 300230242030: on a copy of the FIN itself, and a right
+/// one 18 s later, when the user timeout had `closed` the connection.
+fn window_below_its_sequence(seen: &[Seen], closed: i64) -> Option<String> {
     // All it holds is below `next`.
     let below = |t: &Tcp, next: u32| {
         lt(t.seq, next) && !lt(next, t.seq.wrapping_add(t.len())) && !t.has(flag::SYN)
@@ -202,7 +203,7 @@ fn window_below_its_sequence(seen: &[Seen]) -> Option<String> {
     let mut low = Vec::new();
     let mut shut = false;
     let mut opened: Option<(u32, u16, i64)> = None;
-    for (k, x) in seen.iter().enumerate() {
+    for (k, x) in seen.iter().enumerate().take_while(|(_, x)| x.at <= closed) {
         let t = &x.tcp;
         let end = t.seq.wrapping_add(t.len());
         if t.has(flag::RST) || !t.has(flag::ACK) {
@@ -1851,7 +1852,11 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
             "window-below-its-sequence",
             "RFC 9293 3.10.7.4 first check (a segment not acceptable is dropped), 3.4 (an ACK's SEQ is SND.NXT)",
             matches!(class, Class::Stuck | Class::Broken)
-                .then(|| window_below_its_sequence(&seen))
+                .then(|| {
+                    let last = out.subject[i].states.last();
+                    let closed = last.filter(|(_, state)| *state == TcpState::Closed);
+                    window_below_its_sequence(&seen, closed.map_or(i64::MAX, |(at, _)| *at))
+                })
                 .flatten(),
         ),
         (
@@ -2192,29 +2197,39 @@ mod tests {
             let ours = seen(6, Out, true, (989, 84, flag::ACK, 0));
             vec![first, sent, open_sent, came, open_came, ours]
         };
-        assert!(window_below_its_sequence(&run(83, 327)).is_some());
+        assert!(window_below_its_sequence(&run(83, 327), i64::MAX).is_some());
         // 300230243809: the window on a second FIN.
         let mut again = run(83, 327);
         for k in [2, 4] {
             again[k].tcp.flags |= flag::FIN;
         }
-        assert!(window_below_its_sequence(&again).is_some());
+        assert!(window_below_its_sequence(&again, i64::MAX).is_some());
+        // And a right one, 18 s later.
+        again.push(seen(18_000, In, false, (84, 989, flag::ACK, 0)));
+        assert!(window_below_its_sequence(&again, 2_000_000).is_some());
+        assert!(
+            window_below_its_sequence(&again, i64::MAX).is_none(),
+            "control: still open"
+        );
         // The first seed: a forged ACK of octets never sent, later.
         let mut forged = run(83, 327);
         forged.push(seen(9, In, false, (84, 100_989, flag::ACK, 0)));
-        assert!(window_below_its_sequence(&forged).is_some());
+        assert!(window_below_its_sequence(&forged, i64::MAX).is_some());
         assert!(
-            window_below_its_sequence(&run(84, 327)).is_none(),
+            window_below_its_sequence(&run(84, 327), i64::MAX).is_none(),
             "control: SND.NXT"
         );
         assert!(
-            window_below_its_sequence(&run(83, 0)).is_none(),
+            window_below_its_sequence(&run(83, 0), i64::MAX).is_none(),
             "control: still 0"
         );
         // An old segment the network held back was right when it was sent.
         let mut old = run(83, 327);
         old.swap(1, 2);
-        assert!(window_below_its_sequence(&old).is_none(), "control: late");
+        assert!(
+            window_below_its_sequence(&old, i64::MAX).is_none(),
+            "control: late"
+        );
     }
 
     #[test]
