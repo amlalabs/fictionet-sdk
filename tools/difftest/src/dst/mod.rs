@@ -207,11 +207,13 @@ pub fn in_process_stacks() -> Vec<Kind> {
     let all = [all, vec![Kind::Rattle]].concat();
     #[cfg(feature = "formal-tcpip")]
     let all = [all, vec![Kind::Formal]].concat();
+    #[cfg(feature = "freertos")]
+    let all = [all, vec![Kind::Freertos]].concat();
     all
 }
 
 /// The in-process peer seed `seed` draws, or the one `DST_PEER` names
-/// (`ours`, `smol`, `lwip`, `gvisor`, `rattle`, `formal`; a stack this build has), so one
+/// (`ours`, `smol`, `lwip`, `gvisor`, `rattle`, `formal`, `freertos`; a stack this build has), so one
 /// scenario can be replayed against every peer.
 ///
 /// # Panics
@@ -229,7 +231,10 @@ pub fn peer_of(seed: u64) -> Kind {
     let mut r = Rng::new(seed ^ 0x7e57_ab1e);
     let weights: Vec<u64> = stacks
         .iter()
-        .map(|k| if stack_name(*k) == "lwip" { 2 } else { 4 })
+        .map(|k| match stack_name(*k) {
+            "lwip" | "freertos" => 2,
+            _ => 4,
+        })
         .collect();
     stacks[r.weighted(&weights)]
 }
@@ -263,13 +268,15 @@ pub fn v6_fragments(scenario: &Scenario) -> bool {
 
 /// Whether the stack cannot run the scenario: lwIP those of
 /// [`v6_fragments`], rattle-network a device MTU under 1280 octets, the
-/// least it takes for IPv4 too (`rn_new` refuses it), and Formal-TCPIP one
-/// over 1500, the most it takes (`fsa_host_init_if` refuses it).
+/// least it takes for IPv4 too (`rn_new` refuses it), Formal-TCPIP one
+/// over 1500, the most it takes (`fsa_host_init_if` refuses it), and
+/// `FreeRTOS-Plus-TCP` any but the 1500 it is built with.
 fn sits_out(kind: Kind, scenario: &Scenario) -> bool {
     match stack_name(kind) {
         "lwip" => v6_fragments(scenario),
         "rattle" => scenario.mtu < 1280,
         "formal" => scenario.mtu > 1500,
+        "freertos" => scenario.mtu != 1500,
         _ => false,
     }
 }
@@ -286,6 +293,9 @@ pub fn sim_pairings(scenario: &Scenario) -> Vec<Pairing> {
     };
     in_process_stacks()
         .into_iter()
+        // FreeRTOS-Plus-TCP is a peer alone: one host of it exists at a time
+        // in a process, and every seed would wait for it.
+        .filter(|s| stack_name(*s) != "freertos")
         // One lwIP host at a time in a process: never lwIP on both ends.
         .filter(|s| !(stack_name(*s) == "lwip" && stack_name(peer) == "lwip"))
         .filter(|s| !sits_out(*s, scenario))
