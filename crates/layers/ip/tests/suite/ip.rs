@@ -1525,7 +1525,8 @@ fn path_mtu_reports_before_expiry_keep_the_family_specific_cache_rules() {
         ip.path_too_big(expires - 1000, report6(report));
         assert_eq!(ip.max_sizes4(expires - 1000, (ME, YOU, 0)).1, 1310);
         assert_eq!(ip.max_sizes6(YOU6).1, 1290);
-        let entry = ip.host.pmtu6_entries()[fictionet_layer_ip::pmtu6_slot(YOU6)];
+        let places = ip.host.pmtu6_entries();
+        let entry = places[(YOU6 % places.len() as u128) as usize];
         assert_eq!(entry.too_big_at, learned_at);
 
         ip.host.path_mtu_clock(expires);

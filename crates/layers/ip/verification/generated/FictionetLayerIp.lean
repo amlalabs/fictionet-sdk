@@ -161,7 +161,6 @@ public import FictionetLayerIp.Groups.Pmtu6_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.Pmtu6_Insts_CoreCmpPartialEqPmtu6_eq
 public import FictionetLayerIp.Groups.Pmtu6_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerIp.Groups.NO_PMTU6
-public import FictionetLayerIp.Groups.pmtu6_slot
 public import FictionetLayerIp.Groups.Cidr4_Insts_CoreMarkerCopy
 public import FictionetLayerIp.Groups.Cidr4_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.Cidr4_Insts_CoreCmpPartialEqCidr4_eq

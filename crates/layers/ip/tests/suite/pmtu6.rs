@@ -11,9 +11,14 @@ use fictionet_interface_datagrams::{DfMode, IpSend, Leading, Up, Upward};
 use fictionet_interface_packets::{AddressUnreachable, IpInput, ToIp, UnreachableReason};
 use fictionet_layer_ip::{
     Arenas, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE,
-    NO_ROUTE4, NO_ROUTE6, PMTU6_SLOTS, Route4, Route6, Slot, layout, pmtu6_slot,
+    NO_ROUTE4, NO_ROUTE6, PMTU6_SLOTS, Route4, Route6, Slot, layout,
 };
 use fictionet_proto_ip::{icmp, ipv6};
+
+/// The Path MTU entry that serves `destination`.
+const fn entry_of(destination: u128) -> usize {
+    (destination % PMTU6_SLOTS as u128) as usize
+}
 
 /// What a transport that took `record` as about a packet it sent hands IP:
 /// the path a Fragmentation Needed or Packet Too Big in it reports.
@@ -199,11 +204,11 @@ fn packet_too_big_lowers_its_path_only() {
     assert!(fits(&ip, PEER6, 1360));
     assert!(!fits(&ip, PEER6, 1361));
     let other = PEER6 + 1;
-    assert_ne!(pmtu6_slot(other), pmtu6_slot(PEER6));
+    assert_ne!(entry_of(other), entry_of(PEER6));
     assert!(fits(&ip, other, 1460));
     // The same entry holds the least PMTU learned for the paths it serves.
     let shared = PEER6 + PMTU6_SLOTS as u128;
-    assert_eq!(pmtu6_slot(shared), pmtu6_slot(PEER6));
+    assert_eq!(entry_of(shared), entry_of(PEER6));
     assert!(!fits(&ip, shared, 1361));
 }
 
@@ -220,7 +225,7 @@ fn packet_too_big_never_raises_and_below_1280_is_discarded() {
     assert_eq!(ip.host.payload_max6(PEER6), 1360);
     assert!(taken(&mut ip, 40, &too_big(PEER6, 1280)));
     assert_eq!(ip.host.payload_max6(PEER6), 1240);
-    assert_eq!(ip.host.pmtu6_entries()[pmtu6_slot(PEER6)].too_big_at, 40);
+    assert_eq!(ip.host.pmtu6_entries()[entry_of(PEER6)].too_big_at, 40);
 }
 
 fn echo_request(size: usize) -> Vec<u8> {
@@ -608,7 +613,7 @@ fn a_held_packet_too_big_that_is_taken_lowers_its_path() {
     let report = ip.held().and_then(|r| report(&r)).unwrap();
     ip.path_too_big(20, report);
     ip.release(20, None);
-    assert_eq!(ip.host.pmtu6_entries()[pmtu6_slot(PEER6)].too_big_at, 20);
+    assert_eq!(ip.host.pmtu6_entries()[entry_of(PEER6)].too_big_at, 20);
     assert_eq!(ip.host.payload_max6(PEER6), 1360);
     assert!(!fits(&ip, PEER6, 1361));
 }

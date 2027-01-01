@@ -359,12 +359,11 @@ pub const PATH_MTU_EXPIRY_MIN6_MS: u64 = 300_000;
 /// RFC 8201 section 5.2: "a node must associate a PMTU value with some
 /// local representation of a path. It is left to the implementation to
 /// select the local representation of a path." Here the path to a
-/// destination is the entry its address picks, `destination % PMTU6_SLOTS`
-/// ([`pmtu6_slot`]): one entry serves every destination that picks it,
-/// holding the least PMTU learned for them ("the minimum PMTU learned
-/// across the set of all paths in use", as RFC 8201 section 5.2 says of a
-/// node that keeps one value for all its paths). A prime count, so every
-/// bit of the address picks.
+/// destination is the entry its address picks, `destination % PMTU6_SLOTS`:
+/// one entry serves every destination that picks it, holding the least PMTU
+/// learned for them ("the minimum PMTU learned across the set of all paths in
+/// use", as RFC 8201 section 5.2 says of a node that keeps one value for all
+/// its paths). A prime count, so every bit of the address picks.
 pub const PMTU6_SLOTS: usize = 61;
 
 /// One IPv6 Path MTU entry.
@@ -386,12 +385,6 @@ pub const NO_PMTU6: Pmtu6 = Pmtu6 {
     mtu: 0,
     too_big_at: 0,
 };
-
-/// The Path MTU entry of an IPv6 destination ([`PMTU6_SLOTS`]).
-#[must_use]
-pub const fn pmtu6_slot(destination: u128) -> usize {
-    (destination % 61) as usize
-}
 
 /// The longest payload of an IPv6 packet to `destination`.
 ///
