@@ -775,7 +775,7 @@ FictionetStackCounted.time_mul_i64 68034905132302980
 RouterAcceptance 14193423451617357577
 RouterAcceptance.Answers 16151708163385602288
 RouterAcceptance.Calls 7235930270310794058
-RouterAcceptance.Native 17948691385935383939
+RouterAcceptance.Native 9661209759810073728
 -/
 #guard_msgs in
 #statement_pin RouterAccept.router_answers
