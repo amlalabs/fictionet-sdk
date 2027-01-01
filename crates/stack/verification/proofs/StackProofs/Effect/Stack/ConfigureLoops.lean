@@ -3,7 +3,7 @@ import FictionetStack.Groups.Stack_configure_loop0
 import FictionetStack.Groups.link_layer
 import StackProofs.Effect.Tx.Memory
 import Library
-import LinkLayer.Inv.State.Memory
+import RfcFormLinkCalls.Memory
 
 open Aeneas Aeneas.Std Result ControlFlow Error
 open _root_.Ip.Calls (IpMemory)
@@ -65,7 +65,8 @@ theorem configure_loop0_eq
       link.now, link.due, link.arp_due, link.deferred, link.last_deferral,
       link.prior_deferral)
   ) := by
-  rw [Stack.configure_loop0.eq_def, LinkLayerState.mem_addrs_ref, Std.bind_ok, read_place]
+  rw [Stack.configure_loop0.eq_def,
+    show lm.mem.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref _ = ok link.addresses.to_slice from rfl, Std.bind_ok, read_place]
 
 /-- The broadcast of a network IP took an address of is noted after the `count` noted before. A network of one or
 two addresses has none, and there is room for four. -/
@@ -195,7 +196,8 @@ theorem configure_loop2_eq
       link.due, link.arp_due, link.deferred, link.last_deferral,
       link.prior_deferral)
   ) := by
-  rw [Stack.configure_loop2.eq_def, LinkLayerState.mem_own_ref, Std.bind_ok, read_place]
+  rw [Stack.configure_loop2.eq_def,
+    show lm.mem.coreconvertAsRefSelf_OwnSliceOwnInst.as_ref _ = ok link.nd.own.to_slice from rfl, Std.bind_ok, read_place]
 
 theorem configure_loop3_eq
   (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (now : Std.U64)

@@ -1,19 +1,17 @@
 import StackProofs.Acceptance.OnMemory
 import FictionetStackCounted.Stack_configure_loop0
-import LinkLayer.Inv.State.Memory
+import LinkLayer.Top.Reading
 import StackWork.Loops.AddressScan
 import LinkWork.ReportQuery
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
 import StackProofs.Effect.Stack.ConfigureLoops
-import LinkLayer.Effect.Discovery.Install
 
 /-! # The address request traversal
 
 The per-address request bound is supplied by the link layer. -/
 
 open Aeneas Aeneas.Std Result Counted
-open LinkLayerState
 open _root_.Ip.Calls (IpMemory)
 set_option autoImplicit false
 
@@ -24,9 +22,10 @@ namespace fictionet_stack.Counted
 /-- An IPv6 address request leaves the number of places of the Neighbor Cache. -/
 theorem request_places {link next : lm.State} {now : U64} {request : fictionet_interface_packets.AddressRequest}
     (run : ∃ cost, (fictionet_layer_link.Counted.discovery.Link.request lm.mem link now request).run = ok (next, cost)) :
-    next.nd.cache.val.length = link.nd.cache.val.length :=
-  (tablePlaces_eq.mp (LinkLayerArp.request_step_kept
-    ((fictionet_layer_link.Counted.discovery.Link.request.erase lm.mem link now request next).mpr run)).places).2.1
+    next.nd.cache.val.length = link.nd.cache.val.length := by
+  have later := LinkLayerTop.Later.request
+    ((fictionet_layer_link.Counted.discovery.Link.request.erase lm.mem link now request next).mpr run)
+  rw [← LinkLayerTop.neighbours6_reads, ← LinkLayerTop.neighbours6_reads, later.1]
 
 /-- Withdrawing the held IPv4 addresses `addrs` leaves out, from `at_`. -/
 theorem Stack.configure_loop0_work {im : IpMemory}
@@ -65,7 +64,7 @@ theorem Stack.configure_loop0_work {im : IpMemory}
       apply Bounded.bind_tick
       apply Bounded.bind_storage
       intro rows read
-      cases Library.ok_inj ((mem_addrs_ref _).symm.trans read)
+      obtain rfl : link.addresses.to_slice = rows := Library.ok_inj read
       apply Bounded.bind_lift
       intro address held
       rw [StackEffect.read_place] at held
@@ -129,7 +128,7 @@ theorem Stack.configure_loop2_work
       apply Bounded.bind_tick
       apply Bounded.bind_storage
       intro rows read
-      cases Library.ok_inj ((mem_own_ref _).symm.trans read)
+      obtain rfl : link.nd.own.to_slice = rows := Library.ok_inj read
       apply Bounded.bind_lift
       intro own held
       rw [StackEffect.read_place] at held

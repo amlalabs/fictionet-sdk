@@ -1,6 +1,6 @@
 import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.Called
-import LinkLayer.Top.StationKept
+import LinkLayer.Top.Reading
 import FictionetLayerLink.Groups.Link_takes_known
 
 /-! # What the calls a poll makes of the link keep
@@ -74,18 +74,35 @@ theorem linkCalled_calls {config : fictionet_layer_link.memory.Config} {defers :
   ⟨⟨⟨⟨.want, .send_to, .wrap_resolved⟩, ⟨.advance, .prepare, .emit, .want_retry, .header, .wrap⟩, .pull⟩, .arrive⟩,
     .learn, .address4, .request, .set_ipv4_broadcasts, .set_hardware_addr, .set_receive_limit⟩
 
-/-- So is the medium of the link. -/
-theorem medium_keeps (medium : Medium) : LinkKeeps (lm := lm) fun _ link => link.medium = medium where
-  want before ran := (StationLater.want ran).medium.trans before
-  send_to before ran := (StationLater.send_to ran).medium.trans before
-  wrap_resolved before ran := (StationLater.wrap_resolved ran).medium.trans before
-  advance before ran := (StationLater.advance ran).medium.trans before
-  prepare before ran := (StationLater.prepare ran).medium.trans before
-  emit before ran := (StationLater.emit ran).medium.trans before
-  want_retry before ran := (StationLater.want_retry ran).medium.trans before
-  header before ran := (StationLater.header ran).medium.trans before
-  wrap before ran := (StationLater.wrap ran).medium.trans before
-  pull before ran := (StationLater.pull ran).medium.trans before
-  arrive before ran := (StationLater.arrive ran).medium.trans before
+/-- So is all that a program knows of the link, but for its time. -/
+theorem reading_keeps {P : Reading → Prop} (any_time : ∀ {known clock}, P known → P { known with clock }) :
+    LinkKeeps (lm := lm) fun _ link => P (reading link) where
+  want before ran := (Later.want ran).keeps any_time before
+  send_to before ran := (Later.send_to ran).keeps any_time before
+  wrap_resolved before ran := (Later.wrap_resolved ran).keeps any_time before
+  advance before ran := (Later.advance ran).keeps any_time before
+  prepare before ran := (Later.prepare ran).keeps any_time before
+  emit before ran := (Later.emit ran).keeps any_time before
+  want_retry before ran := (Later.want_retry ran).keeps any_time before
+  header before ran := (Later.header ran).keeps any_time before
+  wrap before ran := (Later.wrap ran).keeps any_time before
+  pull before ran := (Later.pull ran).keeps any_time before
+  arrive before ran := (Later.arrive ran).keeps any_time before
+
+/-- So is its medium. -/
+theorem medium_keeps (medium : Medium) : LinkKeeps (lm := lm) fun _ link => link.medium = medium := by
+  simpa only [medium_reads] using reading_keeps (lm := lm) (P := (·.medium = medium)) id
+
+/-- The settings of a program change no more of what a program knows of the link than the hardware address and the limit. -/
+theorem reading_keeps_all {P : Reading → Prop} (any_time : ∀ {known clock}, P known → P { known with clock })
+    (any_address : ∀ {known address}, P known → P { known with address })
+    (any_limit : ∀ {known limit}, P known → P { known with limit }) : LinkKeepsAll (lm := lm) fun link => P (reading link) where
+  toLinkKeeps := reading_keeps any_time
+  learn before ran := (Later.learn ran).keeps any_time before
+  address4 before ran := (Later.address4 ran).keeps any_time before
+  request before ran := (Later.request ran).keeps any_time before
+  set_ipv4_broadcasts before ran := (Later.set_ipv4_broadcasts ran).keeps any_time before
+  set_hardware_addr before ran := set_hardware_addr_reads ran ▸ any_address before
+  set_receive_limit before ran := set_receive_limit_reads ran ▸ any_limit before
 
 end StackGlue.Poll

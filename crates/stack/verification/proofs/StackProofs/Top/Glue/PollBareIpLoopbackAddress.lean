@@ -208,15 +208,15 @@ private theorem install_host4 {im : IpMemory} (h : StackHost im)
   have head : s.val[0]? = some bareIpLoopbackCidr := by
     rw [values, List.getElem?_set]
     simp
-  let back := LinkLayerState.arrayMutBack h.v4
-  let places := back s
-  have view : places.val = s.val := LinkLayerState.arrayMutBack_val _ _ size
-  have writable : (ipMem im).coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut h.v4 =
-      ok (h.v4.to_slice, back) := rfl
+  obtain ⟨_, back, shown, writable, writes⟩ := Machines.Storage.sliceLawful_array Cidr4 4#usize h.v4
+  obtain rfl : h.v4.to_slice = _ := Library.ok_inj shown
+  have written : (back s).to_slice = s :=
+    Library.ok_inj (writes s (size.trans (by rw [Slice.length, Array.val_to_slice, h.v4.property]; rfl)))
+  have view : (back s).val = s.val := (Array.val_to_slice _).symm.trans (congrArg (·.val) written)
   have sliceLen : h.v4.to_slice.len = 4#usize := by
     apply UScalar.eq_of_val_eq
     simp [Slice.len, Array.val_to_slice, h.v4.property]
-  refine ⟨places, ?_, by rw [view]; exact head⟩
+  refine ⟨back s, ?_, by rw [view]; exact head⟩
   unfold Host.add4
   apply thenOk writable
   have room : ¬ (0#usize : Usize) ≥ h.address_limits.1 := not_le_of_gt capacity

@@ -40,8 +40,8 @@ structure SizesHeld (s : Settings) (g : Program) (state : p.State) : Prop where
     (udpRowsOf p.udp).row state.sockets.udp.udp.rows slot = ok (some row) → UdpHasQueues p.udp row (g.udpQueues h)
   /-- The queues of a UDP socket have room for an entry and for an octet. -/
   udpRoom : ∀ h ∈ g.udps, 0 < (g.udpQueues h).entries.val ∧ 0 < (g.udpQueues h).payload_bytes.val
-  neighbours : state.ifaceState.stack.link.neighbours.val.length = s.neighbours
-  neighbours6 : state.ifaceState.stack.link.nd.cache.val.length = s.neighbours6
+  neighbours : (LinkLayerTop.reading state.ifaceState.stack.link).places.neighbours = s.neighbours
+  neighbours6 : (LinkLayerTop.reading state.ifaceState.stack.link).places.neighbours6 = s.neighbours6
   /-- There is a place for a neighbour. -/
   neighbour : 0 < s.neighbours
   /-- There are more places for IPv6 neighbours than for default routers. -/
@@ -49,11 +49,11 @@ structure SizesHeld (s : Settings) (g : Program) (state : p.State) : Prop where
 
 theorem SizesHeld.start {start : PublicNetStart p before} (made : MadeAsRun o start s) (none_ : g.udps = []) :
     SizesHeld s g before := by
-  obtain ⟨neighbours, neighbours6⟩ := Prod.mk.inj start.link_places
+  obtain ⟨neighbours, neighbours6⟩ := LinkLayerTop.TablePlaces.mk.inj start.link_places
   have ⟨neighbour, neighbour6, _⟩ := (interface_new_some start.ifaceNew).1
   rw [LinkConstants.routers6_val] at neighbour6
   refine ⟨made.asked.udpAtOpen, fun _ slot row read => ?_, by simp [none_], by simp [none_], neighbours.trans made.asked.neighbours.symm,
-    (Prod.mk.inj neighbours6).1.trans made.asked.neighbours6.symm, made.asked.neighbours ▸ neighbour,
+    neighbours6.trans made.asked.neighbours6.symm, made.asked.neighbours ▸ neighbour,
     made.asked.neighbours6 ▸ neighbour6⟩
   rw [(socket_set_new_fields start.socketsNew).udpLayerEq] at read
   obtain ⟨old, was, sizes⟩ := UdpLayerTop.udp_new_rows_sizes _ p.storage.udpLayer.rows start.udpNew read
@@ -83,7 +83,7 @@ theorem SizesHeld.step {m : PublicModel p} (held : SizesHeld s g before) (reache
       ∃ buffers, shownBy call = .udpAdd buffers (.Ok h) ∧ UdpQueuesAt s h.row buffers (g'.udpQueues h)) :
     SizesHeld s g' after := by
   have stay := reached.udp_sizes_stay call
-  have ⟨neighbours, neighbours6, _⟩ := LinkLayerState.tablePlaces_eq.mp call.link_places
+  obtain ⟨neighbours, neighbours6⟩ := LinkLayerTop.TablePlaces.mk.inj call.link_places
   have places := held.places_after reached call
   -- A socket has the queues it had, or it was opened in the call.
   have sockets_ : ∀ h ∈ g'.udps, (∀ slot row, slot.val = h.row.val →

@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.ReadingPlaces
 import LinkLayer.Top.NotLearned
 import LinkLayer.Top.RestsUntilReady
 import LinkLayer.Top.Waits
@@ -76,7 +77,8 @@ theorem _root_.LinkLayerForm.LinkClockRel.wait_recorded (rel : LinkClockRel c₀
     (hold : c₀.unreachableMs ≤ 3000) (late : target.val ≤ t.val) (record : LinkArpRecord c₀ { s with now := target } l)
     (waits : Waits4 s address t) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
-      WaitRecorded s.neighbours.val.length cs.state (bytes4 address) t.val := by
+      WaitRecorded (reading s).places.neighbours cs.state (bytes4 address) t.val := by
+  rw [reading_neighbours]
   obtain ⟨cs, -, there⟩ := rel
   exact ⟨cs, there.runs, recorded (s := { s with now := target }) there.inv hold late (record.1.read there.runs) (record.2.read there.runs) waits⟩
 
@@ -85,7 +87,8 @@ theorem _root_.LinkLayerForm.DisabledV6EthClockRel.wait_recorded (rel : Disabled
     (hold : c₀.unreachableMs ≤ 3000) (late : target.val ≤ t.val) (record : LinkArpRecord c₀ { s with now := target } l)
     (waits : Waits4 s address t) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
-      WaitRecorded s.neighbours.val.length cs.state (bytes4 address) t.val := by
+      WaitRecorded (reading s).places.neighbours cs.state (bytes4 address) t.val := by
+  rw [reading_neighbours]
   obtain ⟨cs, there⟩ := rel.at_target
   have shown := recorded there.inv.shadow hold late (record.1.read there.runs) (record.2.read there.runs) waits
   exact ⟨cs, there.runs, shown⟩

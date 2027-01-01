@@ -33,7 +33,8 @@ private theorem wait_recorded (reached : PublicReached p state m)
     (ethernet : m.base.medium = .Ethernet) (late : state.ifaceState.stack.last_now.val ≤ t.val) {address : U32}
     (waits : Waits4 state.ifaceState.stack.link address t) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog cs ∧
-      WaitRecorded state.ifaceState.stack.link.neighbours.val.length cs.state (bytes4 address) t.val := by
+      WaitRecorded (LinkLayerTop.reading state.ifaceState.stack.link).places.neighbours cs.state (bytes4 address) t.val := by
+  rw [← unlimited_places]
   obtain ⟨_, early, stage, record⟩ := reached.arp_stage ethernet
   rw [m.base.linkClock_stage, ethernet] at stage
   by_cases ipv6 : 1280 ≤ m.base.mtu.val

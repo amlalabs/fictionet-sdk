@@ -4,6 +4,7 @@ import StackProofs.Top.Accept.LinkOctets
 import StackProofs.Top.Accept.LinkLeftOut
 import StackProofs.Top.Accept.CrossedLower
 import StackProofs.Top.Accept.StartsWithTicks
+import StackProofs.Top.Glue.PollLinkPlacesKept
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
 import StackProofs.Top.Glue.PollPublicLearnNeighbourStage
 
@@ -109,7 +110,7 @@ theorem notLearned_of_ethernet_readback {state : p.State} {m : PublicModel p} {s
     {address : U32} {mac : Std.Array U8 6#usize} {result : Bool} {target : U64}
     (reached : PublicReached p state m) (holds : HoldsSettings s m)
     (starts : StartsWithTicks n clock m) (records : RecordsOf n m r)
-    (places : state.ifaceState.stack.link.neighbours.val.length = s.neighbours)
+    (places : (LinkLayerTop.reading state.ifaceState.stack.link).places.neighbours = s.neighbours)
     (ethernet : m.base.medium = .Ethernet) (early : target.val ≤ state.ifaceState.stack.last_now.val)
     (stage : m.base.linkClock.Stage (unlimitedStack state.ifaceState.stack).link target m.linkLog m.linkEvents)
     (pairs : LinkArpTableHeld m.base.linkCfg
@@ -125,10 +126,12 @@ theorem notLearned_of_ethernet_readback {state : p.State} {m : PublicModel p} {s
   by_cases ipv6 : 1280 ≤ m.base.mtu.val
   · rw [configuredLinkStage_ethernet ipv6] at stage
     obtain ⟨_, ranBefore, why⟩ := stage.1.prior_arp_refusal early earlyEnough pairs requests sent ran
-    exact notLearned_of_prior_arp_refusal reached holds starts records ranBefore (places ▸ why)
+    rw [unlimited_places, places] at why
+    exact notLearned_of_prior_arp_refusal reached holds starts records ranBefore why
   · rw [configuredLinkStage_disabledV6 ipv6] at stage
     obtain ⟨_, ranBefore, why⟩ := stage.1.prior_arp_refusal early earlyEnough pairs requests sent ran
-    exact notLearned_of_prior_arp_refusal reached holds starts records ranBefore (places ▸ why)
+    rw [unlimited_places, places] at why
+    exact notLearned_of_prior_arp_refusal reached holds starts records ranBefore why
 
 /-- On Ethernet the log so far is a stage of Link not past the stack's clock, and at its clock Link's table is on the
 record. -/
@@ -154,7 +157,7 @@ theorem learned_or_refused_of_arp_record {state : p.State} {m : PublicModel p} {
     {address : U32} {mac : Std.Array U8 6#usize} {out : stackOn! p.link p.ip} {set : p.Sockets}
     (reached : PublicReached p state m) (holds : HoldsSettings s m)
     (starts : StartsWithTicks n clock m) (records : RecordsOf n m r)
-    (places : state.ifaceState.stack.link.neighbours.val.length = s.neighbours)
+    (places : (LinkLayerTop.reading state.ifaceState.stack.link).places.neighbours = s.neighbours)
     (ran : Stack.learn_neighbour4 p.link.mem p.ip.mem (sockets.SocketSet.Insts.Fictionet_stackUpper p.tcp p.udp)
       state.ifaceState.stack state.sockets address mac = ok (out, set))
     {events : List LinkConfigEv}

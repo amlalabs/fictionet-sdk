@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.ReadingPlaces
 import NetProofs.Acceptance.Sample
 import NetProofs.Acceptance.RowsRead
 import StackProofs.Top.Glue.PollLinkPlacesKept
@@ -152,9 +153,9 @@ theorem losesNeighbours_refuted : ¬ NewNetworkMeets losesNeighbours := by
     | Ok was =>
       obtain rfl := core.result.Result.Ok.inj (Prod.mk.inj (Library.ok_inj ran)).1
       rfl
-  have places := congrArg Prod.fst start.link_places
+  have places := congrArg (·.neighbours) start.link_places
   have asked := congrArg List.length new.neighbours
-  rw [on.linkArenas] at places
+  rw [on.linkArenas, LinkLayerTop.reading_neighbours] at places
   simp [neighboursFor] at asked
   exact absurd (none_left.symm.trans (places.trans asked)) (by decide)
 

@@ -1,6 +1,7 @@
 import LinkLayer.Top.Form.StartTick
 import LinkLayer.Top.Form.Setters.LearnStep
 import LinkLayer.Lemmas.Arp.Table
+import LinkLayer.Lemmas.ReadingPlaces
 
 /-! # Why the link did not take a pair it was taught
 
@@ -305,7 +306,8 @@ theorem LinkClockRel.prior_arp_refusal {target : U64}
     (requests : LinkArpRequestsRecorded c₀ s l) (sent : LinkLayerArp.UnresolvedRequestsSent s)
     (ran : Link.learn lm.mem s address mac t .Yes .No = ok (held, s)) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
-      PriorArpRefusal s.neighbours.val.length c₀ cs address := by
+      PriorArpRefusal (LinkLayerTop.reading s).places.neighbours c₀ cs address := by
+  rw [LinkLayerTop.reading_neighbours]
   obtain ⟨ticks, just, after⟩ := rel.later time
   obtain ⟨_, arrived, why⟩ := after.not_taken limit ran
   have earlier := rel.choose_spec.at_target
@@ -320,7 +322,8 @@ theorem DisabledV6EthClockRel.prior_arp_refusal {target : U64}
     (requests : LinkArpRequestsRecorded c₀ s l) (sent : LinkLayerArp.UnresolvedRequestsSent s)
     (ran : Link.learn lm.mem s address mac t .Yes .No = ok (held, s)) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
-      PriorArpRefusal s.neighbours.val.length c₀ cs address := by
+      PriorArpRefusal (LinkLayerTop.reading s).places.neighbours c₀ cs address := by
+  rw [LinkLayerTop.reading_neighbours]
   obtain ⟨ticks, just, after⟩ := rel.later time limit
   obtain ⟨_, arrived, why⟩ := after.not_taken ran
   have earlier := rel.at_target.choose_spec

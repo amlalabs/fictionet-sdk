@@ -1,10 +1,12 @@
 import StackProofs.Top.Glue.PollPublicInterfaceSettersReceive
+import LinkLayer.Lemmas.ReadingPlaces
 import LinkLayer.Top.Called.Lookup
 import LinkLayer.Top.NewProbes
 import NetProofs.Acceptance.NetworkCallsWrongUse
 import StackProofs.Effect.InterfaceLists
 import StackProofs.Top.Glue.PollInitialIface
 import StackProofs.Top.Glue.PollInterfaceConstructor
+import StackProofs.Top.Glue.PollLinkPlacesKept
 
 /-! # Wrong calls on Ethernet that `AddressesMeetTheirUse` and `NeighbourMeetsItsUse` refuse
 
@@ -77,7 +79,7 @@ private theorem fresh_ethernet : ∃ n : NetOf Eth, ReachedInStamps n (2 ^ 61) �
     start.linkCalled, congrArg (·.any_ip) config, (congrArg (·.medium) link).trans (linkMedium.trans ethernet),
     (congrArg (·.nd.dad_transmits) link).trans (LinkLayerTop.link_new_probes_once linkNew),
     (congrArg (·.broadcasts_len) link).trans broadcasts,
-    (congrArg (·.neighbours.val.length) link).symm ▸ (LinkLayerState.new_places linkNew).room.neighbour,
+    LinkLayerTop.reading_neighbours _ ▸ congrArg (·.neighbours) start.link_places ▸ (interface_new_some made).1.neighbours,
     fun row member => List.eq_of_mem_replicate
       ((congrArg (row ∈ ·) ((congrArg (·.neighbours.val) link).trans rows)).mp member)⟩
 

@@ -1,6 +1,7 @@
 import LinkLayer.Top.Form.DisabledV6.Clock
 import LinkLayer.Top.LookupKeepsPlace
 import LinkLayer.Top.NotCooling
+import LinkLayer.Top.Reading
 import LinkLayer.Top.StateReads
 import LinkLayer.Top.StillAsks6
 
@@ -82,7 +83,8 @@ theorem _root_.LinkLayerForm.LinkClockRel.wait_recorded6 {target u : U64} (rel :
     (past : target.val ≤ t.val) (early : t.val < s.due.val) (told : s.owed_up_len.val = 0) (late : s.now.val ≤ u.val)
     (asks : StillAsks6 s address u) :
     NoneAssigned6 s ∨ ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
-      WaitRecorded6 s.nd.cache.val.length cs.state.nd (ip6Of address) t.val := by
+      WaitRecorded6 (reading s).places.neighbours6 cs.state.nd (ip6Of address) t.val := by
+  rw [neighbours6_reads]
   obtain ⟨cs, body⟩ := rel
   have there := body.at_target
   have waits := ((asks.resolve_left (by omega)).waits late).resolve_left fun owed => owed.owed.ne' told
