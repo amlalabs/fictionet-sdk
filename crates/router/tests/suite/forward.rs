@@ -222,3 +222,440 @@ fn a_cut_packet_does_not_keep_the_reserved_flag() {
     let flags: Vec<u8> = sent.iter().map(|(_, p)| p[6] & 0xe0).collect();
     assert_eq!(flags, [0x20, 0]);
 }
+
+#[test]
+fn equal_length_routes_take_the_first_active_and_live_entry() {
+    let mut first = route(1, cidr(v4([192, 0, 2, 77]), 24), v4([10, 0, 1, 2]));
+    first.1.expires_at = Some(at_ms(100));
+    let second = route(2, cidr(v4([192, 0, 2, 0]), 24), v4([10, 0, 2, 2]));
+    let mut first6 = route(
+        1,
+        cidr(v6((0x2001_0db8u128 << 96) | 0x63), 64),
+        v6(ula(1, 2)),
+    );
+    first6.1.expires_at = Some(at_ms(100));
+    let second6 = route(2, cidr(v6(0x2001_0db8u128 << 96), 64), v6(ula(2, 2)));
+    let mut r = rig(&[IP, IP, IP], vec![first, second, first6, second6]);
+
+    let p4 = packet4(A, [192, 0, 2, 9], 40, 0, 9);
+    let p6 = packet6(A6, (0x2001_0db8u128 << 96) | 5, 60, 9);
+    assert_eq!(r.give(0, 0, &p4), [(1, one_hop_on(&p4))]);
+    assert_eq!(r.give(100, 0, &p4), [(1, one_hop_on(&p4))]);
+    assert_eq!(r.give(101, 0, &p4), [(2, one_hop_on(&p4))]);
+    assert_eq!(r.give(101, 0, &p6), [(2, one_hop_on(&p6))]);
+}
+
+#[test]
+fn equal_length_routes_skip_a_down_port_until_it_returns() {
+    let p4 = packet4(A, [192, 0, 2, 9], 40, 0, 9);
+    let p6 = packet6(A6, (0x2001_0db8u128 << 96) | 5, 60, 9);
+    let routes = vec![
+        route(1, cidr(v4([192, 0, 2, 55]), 24), v4([10, 0, 1, 2])),
+        route(2, cidr(v4([192, 0, 2, 0]), 24), v4([10, 0, 2, 2])),
+        route(1, cidr(v6((0x2001_0db8u128 << 96) | 7), 64), v6(ula(1, 2))),
+        route(2, cidr(v6(0x2001_0db8u128 << 96), 64), v6(ula(2, 2))),
+    ];
+    let ports = vec![
+        port(Wire::new(Medium::Ip, 1500), 0),
+        Port::UNUSED,
+        port(Wire::new(Medium::Ip, 1500), 2),
+    ];
+    let mut r = Rig {
+        router: Router::builder(ports, vec![Slot::EMPTY; 9])
+            .routes(routes)
+            .build()
+            .unwrap(),
+    };
+    assert_eq!(r.answers(0, &p4), [(2, one_hop_on(&p4))]);
+    assert_eq!(r.answers(0, &p6), [(2, one_hop_on(&p6))]);
+
+    r.router
+        .set_port(1, port(Wire::new(Medium::Ip, 1500), 1))
+        .unwrap();
+    assert_eq!(r.answers(0, &p4), [(1, one_hop_on(&p4))]);
+    assert_eq!(r.answers(0, &p6), [(1, one_hop_on(&p6))]);
+}
+
+#[test]
+fn borrowed_route_slice_keeps_longest_and_first_of_equals() {
+    let mut ports: Vec<_> = (0..3)
+        .map(|at| port(Wire::new(Medium::Ip, 1500), at))
+        .collect();
+    let mut slots = vec![Slot::<1500>::EMPTY; 4];
+    let mut entries = [
+        route(2, cidr(v4([0; 4]), 0), v4([10, 0, 2, 2])),
+        route(1, cidr(v4([192, 0, 2, 9]), 24), v4([10, 0, 1, 2])),
+        route(2, cidr(v4([192, 0, 2, 0]), 24), v4([10, 0, 2, 2])),
+        route(1, cidr(v6(0), 0), v6(ula(1, 2))),
+        route(2, cidr(v6(0x2001_0db8u128 << 96), 48), v6(ula(2, 2))),
+    ];
+    let mut router = Router::builder(&mut ports[..], &mut slots[..])
+        .routes(&mut entries[..])
+        .build()
+        .unwrap();
+
+    let p4 = packet4(A, [192, 0, 2, 5], 40, 0, 9);
+    router.device_mut(0).unwrap().received.push_back(p4.clone());
+    router.poll(at_ms(0));
+    assert_eq!(router.device_mut(1).unwrap().sent, [one_hop_on(&p4)]);
+    assert_eq!(router.device_mut(2).unwrap().sent, Vec::<Vec<u8>>::new());
+
+    let p6 = packet6(A6, (0x2001_0db8u128 << 96) | 1, 60, 9);
+    router.device_mut(0).unwrap().received.push_back(p6.clone());
+    router.poll(at_ms(0));
+    assert_eq!(router.device_mut(2).unwrap().sent, [one_hop_on(&p6)]);
+}
+
+struct RouteRng(u64);
+impl RouteRng {
+    const fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+    const fn range(&mut self, n: usize) -> usize {
+        (self.next() as usize) % n
+    }
+}
+
+fn spec_first_longest(
+    routes: &[(usize, Route)],
+    up: [bool; 4],
+    now: Instant,
+    to: Address,
+) -> Option<(usize, Route)> {
+    let leads = |&(p, r): &(usize, Route)| -> bool {
+        let live = match r.expires_at {
+            Some(end) => now.total_micros() <= end.total_micros(),
+            None => true,
+        };
+        let same_fam = matches!(
+            (r.via_router, to),
+            (Address::V4(_), Address::V4(_)) | (Address::V6(_), Address::V6(_))
+        );
+        up[p] && live && same_fam && r.cidr.contains(to)
+    };
+    let max_len = routes
+        .iter()
+        .filter(|r| leads(r))
+        .map(|(_, r)| r.cidr.length())
+        .max()?;
+    routes
+        .iter()
+        .copied()
+        .find(|r| leads(r) && r.1.cidr.length() == max_len)
+}
+
+fn build_random_routes(rng: &mut RouteRng) -> Vec<(usize, Route)> {
+    let v4_prefixes: [([u8; 4], u8); 10] = [
+        ([0, 0, 0, 0], 0),
+        ([192, 0, 0, 0], 8),
+        ([192, 0, 2, 0], 24),
+        ([192, 0, 2, 99], 24),
+        ([192, 0, 2, 128], 25),
+        ([192, 0, 2, 130], 32),
+        ([198, 51, 100, 0], 24),
+        ([198, 51, 100, 7], 32),
+        ([203, 0, 113, 0], 24),
+        ([203, 0, 113, 42], 24),
+    ];
+    let v6_base: u128 = 0x2001_0db8u128 << 96;
+    let v6_prefixes: [(u128, u8); 8] = [
+        (0, 0),
+        (v6_base, 32),
+        (v6_base | (1u128 << 64), 64),
+        (v6_base | (1u128 << 64) | 0xdead, 64),
+        (v6_base | (1u128 << 64) | 7, 128),
+        (v6_base | (2u128 << 64), 64),
+        (v6_base | (2u128 << 64) | 0x63, 64),
+        (v6_base | (3u128 << 64), 48),
+    ];
+    let count = rng.range(48);
+    let mut routes = Vec::with_capacity(count);
+    for idx in 0..count {
+        let p = 1 + rng.range(3);
+        let via_host = 10 + (idx % 200) as u8;
+        let expires_at = match rng.range(4) {
+            0 => None,
+            1 => Some(at_ms(50)),
+            2 => Some(at_ms(100)),
+            _ => Some(at_ms(200)),
+        };
+        if (rng.next() & 1) == 0 {
+            let (addr, len) = v4_prefixes[rng.range(v4_prefixes.len())];
+            let mut r = route(p, cidr(v4(addr), len), v4([10, 0, p as u8, via_host]));
+            r.1.expires_at = expires_at;
+            routes.push(r);
+        } else {
+            let (addr, len) = v6_prefixes[rng.range(v6_prefixes.len())];
+            let mut r = route(
+                p,
+                cidr(v6(addr), len),
+                v6(ula(p as u16, u64::from(via_host))),
+            );
+            r.1.expires_at = expires_at;
+            routes.push(r);
+        }
+    }
+    routes
+}
+
+struct CaptureHop(std::rc::Rc<std::cell::RefCell<Option<fictionet_router::Hop>>>);
+
+impl Rule for CaptureHop {
+    fn routed(
+        &mut self,
+        packet: &mut fictionet_router::Packet<'_>,
+        hop: &mut fictionet_router::Hop,
+    ) -> Result<(), fictionet_router::Refusal> {
+        let dst = packet.destination();
+        if dst != v4(A) && dst != v6(A6) {
+            *self.0.borrow_mut() = Some(*hop);
+        }
+        Err(fictionet_router::Refusal::Drop)
+    }
+}
+
+const RANDOM_V4_DESTS: [[u8; 4]; 8] = [
+    [192, 0, 2, 5],
+    [192, 0, 2, 129],
+    [192, 0, 2, 130],
+    [192, 1, 1, 1],
+    [198, 51, 100, 7],
+    [198, 51, 100, 8],
+    [203, 0, 113, 9],
+    [172, 16, 0, 1],
+];
+
+const RANDOM_V6_BASE: u128 = 0x2001_0db8u128 << 96;
+const RANDOM_V6_DESTS: [u128; 6] = [
+    RANDOM_V6_BASE | (1u128 << 64) | 7,
+    RANDOM_V6_BASE | (1u128 << 64) | 8,
+    RANDOM_V6_BASE | (2u128 << 64) | 1,
+    RANDOM_V6_BASE | (3u128 << 64) | 1,
+    RANDOM_V6_BASE | (9u128 << 64) | 1,
+    (0x2001_0db9u128 << 96) | 1,
+];
+
+fn check_random_trial(rng: &mut RouteRng, trial: usize) {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use fictionet_router::Hop;
+
+    let mut up = [true, false, false, false];
+    for flag in &mut up[1..] {
+        *flag = (rng.next() & 3) != 0;
+    }
+    if trial % 3 == 0 {
+        up[1] = false;
+        up[2] = true;
+    }
+    let ports: Vec<_> = (0u8..4)
+        .map(|at| {
+            if up[usize::from(at)] {
+                port(Wire::new(Medium::Ip, 1500), at)
+            } else {
+                Port::UNUSED
+            }
+        })
+        .collect();
+    let table = build_random_routes(rng);
+    let captured = Rc::new(RefCell::new(None));
+    let mut router = Router::builder(ports, vec![Slot::<1500>::EMPTY; 8])
+        .routes(table.clone())
+        .rule(CaptureHop(Rc::clone(&captured)))
+        .build()
+        .unwrap();
+
+    for &now_ms in &[0u64, 100, 150] {
+        let now = at_ms(now_ms);
+        for &dst in &RANDOM_V4_DESTS {
+            let expected = spec_first_longest(&table, up, now, v4(dst)).map(|(p, r)| Hop::Port {
+                port: p,
+                address: r.via_router,
+            });
+            *captured.borrow_mut() = None;
+            let pkt = packet4(A, dst, 40, 0, 64);
+            router.device_mut(0).unwrap().received.push_back(pkt);
+            router.poll(now);
+            assert_eq!(*captured.borrow(), expected);
+        }
+        for &dst in &RANDOM_V6_DESTS {
+            let expected = spec_first_longest(&table, up, now, v6(dst)).map(|(p, r)| Hop::Port {
+                port: p,
+                address: r.via_router,
+            });
+            *captured.borrow_mut() = None;
+            let pkt = packet6(A6, dst, 60, 64);
+            router.device_mut(0).unwrap().received.push_back(pkt);
+            router.poll(now);
+            assert_eq!(*captured.borrow(), expected);
+        }
+    }
+}
+
+#[test]
+fn random_tables_choose_the_first_longest_active_live_route() {
+    let mut rng = RouteRng(0xfeed_face_cafe_beef);
+    for trial in 0..200usize {
+        check_random_trial(&mut rng, trial);
+    }
+}
+
+#[test]
+fn large_mixed_route_table_matches_longest_prefixes() {
+    let mut routes = Vec::with_capacity(1026);
+    routes.push(route(2, cidr(v4([0; 4]), 0), v4([10, 0, 2, 2])));
+    routes.push(route(2, cidr(v6(0), 0), v6(ula(2, 2))));
+    for i in 0..512usize {
+        let b = (i >> 8) as u8;
+        let c = (i & 0xff) as u8;
+        let p = 1 + (i % 2);
+        let len = if i % 8 == 0 { 16 } else { 24 };
+        routes.push(route(
+            p,
+            cidr(v4([192, b, c, 0]), len),
+            v4([10, 0, p as u8, 2]),
+        ));
+        let net = (0x2001_0db8u128 << 96) | ((i as u128) << 64);
+        let len6 = if i % 8 == 0 { 48 } else { 64 };
+        routes.push(route(p, cidr(v6(net), len6), v6(ula(p as u16, 2))));
+    }
+    let mut r = rig(&[IP, IP, IP], routes);
+    let hit4 = packet4(A, [192, 1, 7, 9], 40, 0, 64);
+    assert_eq!(r.answers(0, &hit4), [(2, one_hop_on(&hit4))]);
+    let hit4_odd = packet4(A, [192, 1, 8, 9], 40, 0, 64);
+    assert_eq!(r.answers(0, &hit4_odd), [(1, one_hop_on(&hit4_odd))]);
+    let def4 = packet4(A, [198, 51, 100, 9], 40, 0, 64);
+    assert_eq!(r.answers(0, &def4), [(2, one_hop_on(&def4))]);
+    let hit6 = packet6(A6, (0x2001_0db8u128 << 96) | (257u128 << 64) | 9, 60, 64);
+    assert_eq!(r.answers(0, &hit6), [(2, one_hop_on(&hit6))]);
+    let def6 = packet6(A6, (0x2001_0db9u128 << 96) | 9, 60, 64);
+    assert_eq!(r.answers(0, &def6), [(2, one_hop_on(&def6))]);
+}
+
+/// `count` routes whose prefixes lie in one another, half of them IPv4. One in four has any
+/// length, and the rest are long.
+fn nested_routes(rng: &mut RouteRng, count: usize) -> Vec<(usize, Route)> {
+    (0..count)
+        .map(|_| {
+            let port = 1 + rng.range(3);
+            let host = 2 + rng.range(200) as u8;
+            let any = rng.range(4) == 0;
+            let mut entry = if rng.next() & 1 == 0 {
+                let len = if any {
+                    rng.range(33)
+                } else {
+                    14 + rng.range(19)
+                };
+                let via = v4([10, 0, port as u8, host]);
+                route(port, cidr(v4(nested_v4(rng)), len as u8), via)
+            } else {
+                let len = if any {
+                    rng.range(129)
+                } else {
+                    56 + rng.range(73)
+                };
+                let via = v6(ula(port as u16, host.into()));
+                route(port, cidr(v6(nested_v6(rng)), len as u8), via)
+            };
+            entry.1.expires_at =
+                [None, Some(at_ms(50)), Some(at_ms(100)), Some(at_ms(200))][rng.range(4)];
+            entry
+        })
+        .collect()
+}
+
+/// An IPv4 address where the nested routes are, or just outside them.
+const fn nested_v4(rng: &mut RouteRng) -> [u8; 4] {
+    [
+        192,
+        rng.range(4) as u8,
+        rng.range(5) as u8,
+        rng.range(256) as u8,
+    ]
+}
+
+/// The same for IPv6.
+const fn nested_v6(rng: &mut RouteRng) -> u128 {
+    RANDOM_V6_BASE
+        | (rng.range(4) as u128) << 64
+        | (rng.range(4) as u128) << 60
+        | rng.range(256) as u128
+}
+
+/// Sends 300 packets, and compares the hop of each with a walk over all the routes.
+fn check_nested(
+    router: &mut OwnedRouter<Wire, CaptureHop>,
+    captured: &std::cell::RefCell<Option<fictionet_router::Hop>>,
+    rng: &mut RouteRng,
+    table: &[(usize, Route)],
+    up: [bool; 4],
+    now: &mut u64,
+) {
+    for _ in 0..300 {
+        *now += rng.range(2) as u64;
+        let (to, packet) = if rng.next() & 1 == 0 {
+            let to = nested_v4(rng);
+            (v4(to), packet4(A, to, 40, 0, 64))
+        } else {
+            let to = nested_v6(rng);
+            (v6(to), packet6(A6, to, 60, 64))
+        };
+        let expected = spec_first_longest(table, up, at_ms(*now), to).map(|(port, r)| {
+            fictionet_router::Hop::Port {
+                port,
+                address: r.via_router,
+            }
+        });
+        *captured.borrow_mut() = None;
+        router.device_mut(0).unwrap().received.push_back(packet);
+        router.poll(at_ms(*now));
+        let count = table.len();
+        assert_eq!(
+            *captured.borrow(),
+            expected,
+            "{count} routes, to {to:?} at {now} ms"
+        );
+    }
+}
+
+#[test]
+fn thousands_of_nested_routes_choose_as_a_walk_over_all_of_them() {
+    let wire = |at: usize| port(Wire::new(Medium::Ip, 1500), at as u8);
+    let mut rng = RouteRng(0x1234_5678_9abc_def1);
+    for count in [
+        0, 1, 2, 3, 63, 64, 65, 500, 1000, 1023, 1024, 1025, 4096, 5000,
+    ] {
+        let mut up = [
+            true,
+            rng.range(4) != 0,
+            rng.range(4) != 0,
+            rng.range(4) != 0,
+        ];
+        let ports = (0..4).map(|at| if up[at] { wire(at) } else { Port::UNUSED });
+        let captured = std::rc::Rc::default();
+        let mut table = nested_routes(&mut rng, count);
+        let mut router = Router::builder(ports.collect(), vec![Slot::EMPTY; 9])
+            .routes(table.clone())
+            .rule(CaptureHop(std::rc::Rc::clone(&captured)))
+            .build()
+            .unwrap();
+        let mut now = 0;
+        check_nested(&mut router, &captured, &mut rng, &table, up, &mut now);
+
+        let count = rng.range(5000);
+        table = nested_routes(&mut rng, count);
+        router.set_routes(table.clone()).unwrap();
+        check_nested(&mut router, &captured, &mut rng, &table, up, &mut now);
+
+        for (at, is_up) in up.iter_mut().enumerate().skip(1) {
+            *is_up = !*is_up;
+            let new = if *is_up { wire(at) } else { Port::UNUSED };
+            router.set_port(at, new).unwrap();
+        }
+        check_nested(&mut router, &captured, &mut rng, &table, up, &mut now);
+    }
+}
