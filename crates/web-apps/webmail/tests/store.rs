@@ -448,3 +448,37 @@ fn multipart_upload_uses_file_header_name_when_send_as_is_blank() {
     let html = std::str::from_utf8(page.body.bytes()).unwrap();
     assert!(html.contains("Download quarterly-report.txt"), "{html}");
 }
+
+#[test]
+fn search_and_folder_controls_have_labels() {
+    let mut site = pair();
+    site.deliver(ANN, NOTE.into()).unwrap();
+    let fields = login(&mut site);
+
+    for path in ["/", "/filters", "/message/1"] {
+        let page = ask(&mut site, head(path, "GET", &fields), &[], visit(2));
+        let html = std::str::from_utf8(page.body.bytes()).unwrap();
+        assert!(
+            html.contains("<label") && html.contains("<input type=\"search\""),
+            "{path}: {html}"
+        );
+        let search_pos = html.find("<input type=\"search\"").unwrap();
+        let before_search = &html[..search_pos];
+        assert!(
+            before_search.rfind("<label").is_some_and(|open| {
+                before_search[open..].find("</label>").is_none()
+            }),
+            "{path}: search input is outside <label>"
+        );
+        if path != "/" {
+            let select_pos = html.find("<select name=\"folder\"").unwrap();
+            let before_select = &html[..select_pos];
+            assert!(
+                before_select.rfind("<label").is_some_and(|open| {
+                    before_select[open..].find("</label>").is_none()
+                }),
+                "{path}: folder select is outside <label>"
+            );
+        }
+    }
+}
