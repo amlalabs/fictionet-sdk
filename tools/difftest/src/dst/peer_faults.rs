@@ -350,7 +350,8 @@ fn highest_ack_heard(seen: &[Seen]) -> Option<&Seen> {
 /// the window was open and the run went on for `wait` and more after it: many
 /// times the first retransmission timeout (RFC 6298 2: 1 s, or what its
 /// round trips made of it). A peer that sent anything twice before may be in
-/// backoff, up to 60 s (RFC 6298 5.5, and 5.7: no new sample ends it).
+/// backoff, up to 60 s (RFC 6298 5.5, and 5.7: no new sample ends it), or
+/// Linux's [`RTO_MAX_US`]: its silence is longer than that.
 fn never_sent_again(seen: &[Seen], end: i64, wait: i64) -> Option<String> {
     // With later ACKs lost, it goes on with the text it knows no ACK of (RFC
     // 6298 5.4: the earliest first; 200003038924, smol>ours, and 469807,
@@ -396,7 +397,8 @@ fn never_sent_again(seen: &[Seen], end: i64, wait: i64) -> Option<String> {
             }
             again
         });
-    (!over && !backed_off).then(|| {
+    let silent = !backed_off || end - since >= wait.max(RTO_MAX_US);
+    (!over && silent).then(|| {
         format!(
             "the peer sent the octet {una} once, at {} us, and never again in the {} ms to the end of the run; it was not acknowledged",
             only.at,
@@ -2921,6 +2923,8 @@ mod tests {
         ];
         slow.extend(run(false));
         assert!(never_sent_again(&slow, end, 10_000_000).is_none());
+        // 300210330184 (ours>freertos): silent for longer than any timeout.
+        assert!(never_sent_again(&slow, 130_000_000, 10_000_000).is_some());
         // 200003038924 (smol>ours): the ACK of the first text is lost, so
         // the peer sends that again and not yet the text after it.
         let earlier = |came: bool| {
