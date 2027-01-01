@@ -30,4 +30,32 @@ inductive SshKeyUse where
 | MacClientToServer : SshKeyUse
 | MacServerToClient : SshKeyUse
 
+/-- [fictionet_kdf::{impl core::clone::Clone for fictionet_kdf::SshKeyUse}::clone]:
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
+    Visibility: public -/
+def SshKeyUse.Insts.CoreCloneClone.clone
+  (self : SshKeyUse) : Result SshKeyUse := do
+  ok self
+
+/-- Trait implementation: [fictionet_kdf::{impl core::clone::Clone for fictionet_kdf::SshKeyUse}]
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
+@[expose, reducible]
+def SshKeyUse.Insts.CoreCloneClone : core.clone.Clone SshKeyUse := {
+  clone := SshKeyUse.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_kdf::{impl core::marker::Copy for fictionet_kdf::SshKeyUse}]
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
+@[expose, reducible]
+def SshKeyUse.Insts.CoreMarkerCopy : core.marker.Copy SshKeyUse := {
+  cloneInst := SshKeyUse.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_kdf::{impl core::marker::StructuralPartialEq for fictionet_kdf::SshKeyUse}]
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
+@[expose, reducible]
+def SshKeyUse.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq SshKeyUse := {
+}
+
 end fictionet_kdf

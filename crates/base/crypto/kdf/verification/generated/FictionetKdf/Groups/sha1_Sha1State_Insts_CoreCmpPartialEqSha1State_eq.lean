@@ -40,4 +40,12 @@ def sha1.Sha1State.Insts.CoreCmpPartialEqSha1State.eq
     else ok false
   else ok false
 
+/-- Trait implementation: [fictionet_kdf::sha1::{impl core::cmp::PartialEq<fictionet_kdf::sha1::Sha1State> for fictionet_kdf::sha1::Sha1State}]
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
+@[expose, reducible]
+def sha1.Sha1State.Insts.CoreCmpPartialEqSha1State : core.cmp.PartialEq
+  sha1.Sha1State sha1.Sha1State := {
+  eq := sha1.Sha1State.Insts.CoreCmpPartialEqSha1State.eq
+}
+
 end fictionet_kdf

@@ -30,4 +30,22 @@ def tls13.ScheduleLabel.Insts.CoreCmpPartialEqScheduleLabel.eq
   let other1 := read_discriminant other
   ok (self1 = other1)
 
+/-- Trait implementation: [fictionet_kdf::tls13::{impl core::cmp::PartialEq<fictionet_kdf::tls13::ScheduleLabel> for fictionet_kdf::tls13::ScheduleLabel}]
+    Source: 'crates/base/crypto/kdf/src/tls13.rs' -/
+@[expose, reducible]
+def tls13.ScheduleLabel.Insts.CoreCmpPartialEqScheduleLabel :
+  core.cmp.PartialEq tls13.ScheduleLabel tls13.ScheduleLabel := {
+  eq := tls13.ScheduleLabel.Insts.CoreCmpPartialEqScheduleLabel.eq
+}
+
+/-- Trait implementation: [fictionet_kdf::tls13::{impl core::cmp::Eq for fictionet_kdf::tls13::ScheduleLabel}]
+    Source: 'crates/base/crypto/kdf/src/tls13.rs' -/
+@[reducible]
+impl_def tls13.ScheduleLabel.Insts.CoreCmpEq : core.cmp.Eq tls13.ScheduleLabel
+  := {
+  partialEqInst := tls13.ScheduleLabel.Insts.CoreCmpPartialEqScheduleLabel
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    tls13.ScheduleLabel.Insts.CoreCmpEq
+}
+
 end fictionet_kdf

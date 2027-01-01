@@ -25,4 +25,11 @@ namespace fictionet_kdf
 def sha1.Sha1.Insts.CoreDefaultDefault.default : Result sha1.Sha1 := do
   ok ()
 
+/-- Trait implementation: [fictionet_kdf::sha1::{impl core::default::Default for fictionet_kdf::sha1::Sha1}]
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
+@[expose, reducible]
+def sha1.Sha1.Insts.CoreDefaultDefault : core.default.Default sha1.Sha1 := {
+  default := sha1.Sha1.Insts.CoreDefaultDefault.default
+}
+
 end fictionet_kdf

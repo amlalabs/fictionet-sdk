@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetKdf.Groups.Refused
+public import FictionetKdf.Groups.Refused_Insts_CoreCmpPartialEqRefused_eq
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,5 +26,13 @@ namespace fictionet_kdf
 def Refused.Insts.CoreCmpEq.assert_fields_are_eq
   (self : Refused) : Result Unit := do
   ok ()
+
+/-- Trait implementation: [fictionet_kdf::{impl core::cmp::Eq for fictionet_kdf::Refused}]
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
+@[expose, reducible]
+def Refused.Insts.CoreCmpEq : core.cmp.Eq Refused := {
+  partialEqInst := Refused.Insts.CoreCmpPartialEqRefused
+  assert_fields_are_eq := Refused.Insts.CoreCmpEq.assert_fields_are_eq
+}
 
 end fictionet_kdf

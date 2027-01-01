@@ -26,4 +26,12 @@ def Refused.Insts.CoreCmpPartialEqRefused.eq
   (self : Refused) (other : Refused) : Result Bool := do
   ok true
 
+/-- Trait implementation: [fictionet_kdf::{impl core::cmp::PartialEq<fictionet_kdf::Refused> for fictionet_kdf::Refused}]
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
+@[expose, reducible]
+def Refused.Insts.CoreCmpPartialEqRefused : core.cmp.PartialEq Refused Refused
+  := {
+  eq := Refused.Insts.CoreCmpPartialEqRefused.eq
+}
+
 end fictionet_kdf

@@ -27,4 +27,29 @@ structure sha1.Sha1State where
   used : Std.Usize
   length : Std.U64
 
+/-- [fictionet_kdf::sha1::{impl core::clone::Clone for fictionet_kdf::sha1::Sha1State}::clone]:
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
+    Visibility: public -/
+def sha1.Sha1State.Insts.CoreCloneClone.clone
+  (self : sha1.Sha1State) : Result sha1.Sha1State := do
+  let a ← core.array.CloneArray.clone core.clone.CloneU32 self.h
+  let a1 ← core.array.CloneArray.clone core.clone.CloneU8 self.block
+  let i ← lift (core.clone.impls.CloneUsize.clone self.used)
+  let i1 ← lift (core.clone.impls.CloneU64.clone self.length)
+  ok { h := a, block := a1, used := i, length := i1 }
+
+/-- Trait implementation: [fictionet_kdf::sha1::{impl core::clone::Clone for fictionet_kdf::sha1::Sha1State}]
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
+@[expose, reducible]
+def sha1.Sha1State.Insts.CoreCloneClone : core.clone.Clone sha1.Sha1State := {
+  clone := sha1.Sha1State.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_kdf::sha1::{impl core::marker::StructuralPartialEq for fictionet_kdf::sha1::Sha1State}]
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
+@[expose, reducible]
+def sha1.Sha1State.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq sha1.Sha1State := {
+}
+
 end fictionet_kdf

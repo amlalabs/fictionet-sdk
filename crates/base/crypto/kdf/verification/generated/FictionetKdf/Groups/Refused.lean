@@ -24,4 +24,31 @@ namespace fictionet_kdf
 @[expose, reducible]
 def Refused := Unit
 
+/-- [fictionet_kdf::{impl core::clone::Clone for fictionet_kdf::Refused}::clone]:
+    Source: 'crates/base/crypto/kdf/src/lib.rs'
+    Visibility: public -/
+def Refused.Insts.CoreCloneClone.clone (self : Refused) : Result Refused := do
+  ok self
+
+/-- Trait implementation: [fictionet_kdf::{impl core::clone::Clone for fictionet_kdf::Refused}]
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
+@[expose, reducible]
+def Refused.Insts.CoreCloneClone : core.clone.Clone Refused := {
+  clone := Refused.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_kdf::{impl core::marker::Copy for fictionet_kdf::Refused}]
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
+@[expose, reducible]
+def Refused.Insts.CoreMarkerCopy : core.marker.Copy Refused := {
+  cloneInst := Refused.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_kdf::{impl core::marker::StructuralPartialEq for fictionet_kdf::Refused}]
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
+@[expose, reducible]
+def Refused.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq Refused := {
+}
+
 end fictionet_kdf

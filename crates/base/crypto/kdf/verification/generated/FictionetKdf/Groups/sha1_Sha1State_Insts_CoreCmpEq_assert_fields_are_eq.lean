@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetKdf.Groups.sha1_Sha1State
+public import FictionetKdf.Groups.sha1_Sha1State_Insts_CoreCmpPartialEqSha1State_eq
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,5 +26,13 @@ namespace fictionet_kdf
 def sha1.Sha1State.Insts.CoreCmpEq.assert_fields_are_eq
   (self : sha1.Sha1State) : Result Unit := do
   ok ()
+
+/-- Trait implementation: [fictionet_kdf::sha1::{impl core::cmp::Eq for fictionet_kdf::sha1::Sha1State}]
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
+@[expose, reducible]
+def sha1.Sha1State.Insts.CoreCmpEq : core.cmp.Eq sha1.Sha1State := {
+  partialEqInst := sha1.Sha1State.Insts.CoreCmpPartialEqSha1State
+  assert_fields_are_eq := sha1.Sha1State.Insts.CoreCmpEq.assert_fields_are_eq
+}
 
 end fictionet_kdf

@@ -28,4 +28,21 @@ def SshKeyUse.Insts.CoreCmpPartialEqSshKeyUse.eq
   let other1 := read_discriminant other
   ok (self1 = other1)
 
+/-- Trait implementation: [fictionet_kdf::{impl core::cmp::PartialEq<fictionet_kdf::SshKeyUse> for fictionet_kdf::SshKeyUse}]
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
+@[expose, reducible]
+def SshKeyUse.Insts.CoreCmpPartialEqSshKeyUse : core.cmp.PartialEq SshKeyUse
+  SshKeyUse := {
+  eq := SshKeyUse.Insts.CoreCmpPartialEqSshKeyUse.eq
+}
+
+/-- Trait implementation: [fictionet_kdf::{impl core::cmp::Eq for fictionet_kdf::SshKeyUse}]
+    Source: 'crates/base/crypto/kdf/src/lib.rs' -/
+@[reducible]
+impl_def SshKeyUse.Insts.CoreCmpEq : core.cmp.Eq SshKeyUse := {
+  partialEqInst := SshKeyUse.Insts.CoreCmpPartialEqSshKeyUse
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    SshKeyUse.Insts.CoreCmpEq
+}
+
 end fictionet_kdf

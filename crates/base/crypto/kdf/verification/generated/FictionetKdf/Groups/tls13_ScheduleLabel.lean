@@ -34,4 +34,34 @@ inductive tls13.ScheduleLabel where
 | ExporterMaster : tls13.ScheduleLabel
 | ResumptionMaster : tls13.ScheduleLabel
 
+/-- [fictionet_kdf::tls13::{impl core::clone::Clone for fictionet_kdf::tls13::ScheduleLabel}::clone]:
+    Source: 'crates/base/crypto/kdf/src/tls13.rs'
+    Visibility: public -/
+def tls13.ScheduleLabel.Insts.CoreCloneClone.clone
+  (self : tls13.ScheduleLabel) : Result tls13.ScheduleLabel := do
+  ok self
+
+/-- Trait implementation: [fictionet_kdf::tls13::{impl core::clone::Clone for fictionet_kdf::tls13::ScheduleLabel}]
+    Source: 'crates/base/crypto/kdf/src/tls13.rs' -/
+@[expose, reducible]
+def tls13.ScheduleLabel.Insts.CoreCloneClone : core.clone.Clone
+  tls13.ScheduleLabel := {
+  clone := tls13.ScheduleLabel.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_kdf::tls13::{impl core::marker::Copy for fictionet_kdf::tls13::ScheduleLabel}]
+    Source: 'crates/base/crypto/kdf/src/tls13.rs' -/
+@[expose, reducible]
+def tls13.ScheduleLabel.Insts.CoreMarkerCopy : core.marker.Copy
+  tls13.ScheduleLabel := {
+  cloneInst := tls13.ScheduleLabel.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_kdf::tls13::{impl core::marker::StructuralPartialEq for fictionet_kdf::tls13::ScheduleLabel}]
+    Source: 'crates/base/crypto/kdf/src/tls13.rs' -/
+@[expose, reducible]
+def tls13.ScheduleLabel.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq tls13.ScheduleLabel := {
+}
+
 end fictionet_kdf

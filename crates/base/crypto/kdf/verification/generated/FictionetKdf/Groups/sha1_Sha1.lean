@@ -24,4 +24,25 @@ namespace fictionet_kdf
 @[expose, reducible]
 def sha1.Sha1 := Unit
 
+/-- [fictionet_kdf::sha1::{impl core::clone::Clone for fictionet_kdf::sha1::Sha1}::clone]:
+    Source: 'crates/base/crypto/kdf/src/sha1.rs'
+    Visibility: public -/
+def sha1.Sha1.Insts.CoreCloneClone.clone
+  (self : sha1.Sha1) : Result sha1.Sha1 := do
+  ok self
+
+/-- Trait implementation: [fictionet_kdf::sha1::{impl core::clone::Clone for fictionet_kdf::sha1::Sha1}]
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
+@[expose, reducible]
+def sha1.Sha1.Insts.CoreCloneClone : core.clone.Clone sha1.Sha1 := {
+  clone := sha1.Sha1.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_kdf::sha1::{impl core::marker::Copy for fictionet_kdf::sha1::Sha1}]
+    Source: 'crates/base/crypto/kdf/src/sha1.rs' -/
+@[expose, reducible]
+def sha1.Sha1.Insts.CoreMarkerCopy : core.marker.Copy sha1.Sha1 := {
+  cloneInst := sha1.Sha1.Insts.CoreCloneClone
+}
+
 end fictionet_kdf
