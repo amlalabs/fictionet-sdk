@@ -153,13 +153,13 @@ theorem skipsSize_refuted (right : NewNetworkMeets native.{1}) (size : calls.try
   intro meets
   -- No octet is not enough, and must be told so.
   obtain ⟨sized, ran, run⟩ := meets.buildIn (quiet (bareCaps 1500#usize)) lent _ _ lent_keeps lent_lends
-    lentPlain 0#usize ([], Usize.max) false _ (Nat.zero_le _) rfl ⟨0#i64⟩
+    lentPlain 0#usize ([], Usize.max) false _ (Nat.zero_le _) rfl ⟨0#u64⟩
   cases Library.ok_inj (size.symm.trans ran)
   replace run := cast (ite_eq_left some_) (run.2 serves_bare)
   -- With as many as can be, there is no such answer.
   have most : (core.num.Usize.MAX : Usize).val = Usize.max := by scalar_tac
   obtain ⟨sized, ran, built⟩ := right.buildIn (quiet (bareCaps 1500#usize)) lent _ _ lent_keeps lent_lends
-    lentPlain core.num.Usize.MAX ([], Usize.max) false _ most.le rfl ⟨0#i64⟩
+    lentPlain core.num.Usize.MAX ([], Usize.max) false _ most.le rfl ⟨0#u64⟩
   cases Library.ok_inj (size.symm.trans ran)
   have enough : ¬ core.num.Usize.MAX < needed := by scalar_tac
   obtain ⟨⟨answer, _, _, ran, -, told, -⟩, -⟩ := cast (ite_eq_right enough) (built.2 serves_bare)
@@ -170,7 +170,7 @@ theorem sizeFirst_refuted (size : calls.tryMemoryBytes few = ok (.Ok needed)) (s
     ¬ NewNetworkMeets sizeFirst := by
   intro meets
   obtain ⟨_, _, told, -⟩ := meets.buildIn (quiet (bareCaps 60#usize)) lent _ _ lent_keeps lent_lends
-    lentPlain 0#usize ([], 0) false _ (Nat.zero_le _) rfl ⟨0#i64⟩
+    lentPlain 0#usize ([], 0) false _ (Nat.zero_le _) rfl ⟨0#u64⟩
   have some_ : 0 < needed.val := some_
   simpa [sizeFirst, size, lentPlain, some_] using told serves_no_short
 
@@ -211,18 +211,18 @@ private abbrev on (limits : NetLimits) : Builder NetLimits false := { lentPlain 
 
 /-- What `build_in` answers on these limits and as many octets as can be. -/
 private abbrev onAll (make : Makers.{1}) (limits : NetLimits) :=
-  make.buildIn (quiet (bareCaps 1500#usize)) lent (on limits) core.num.Usize.MAX ([], Usize.max) false ⟨0#i64⟩
+  make.buildIn (quiet (bareCaps 1500#usize)) lent (on limits) core.num.Usize.MAX ([], Usize.max) false ⟨0#u64⟩
 
 /-- What the statement says of that answer. -/
 private theorem on_all {make : Makers.{1}} (meets : NewNetworkMeets make) (limits : NetLimits) :
     ∃ sized, make.tryMemoryBytes limits = ok sized ∧ match sized with
       | .Err why => onAll make limits = ok (.Err (.Layout why), ([], Usize.max), false)
       | .Ok _ => Builds (quiet (bareCaps 1500#usize)) (noHeap_grows _) (·.1) (on limits) limits (bareCaps 1500#usize)
-          ([], Usize.max) ((), ()) false ⟨0#i64⟩ (onAll make limits) ∧
+          ([], Usize.max) ((), ()) false ⟨0#u64⟩ (onAll make limits) ∧
           ∀ h dev, onAll make limits ≠ ok (.Err .Allocation, h, dev) := by
   have most : (core.num.Usize.MAX : Usize).val = Usize.max := by scalar_tac
   obtain ⟨sized, ran, run⟩ := meets.buildIn (quiet (bareCaps 1500#usize)) lent _ _ lent_keeps lent_lends
-    (on limits) core.num.Usize.MAX ([], Usize.max) false _ most.le rfl ⟨0#i64⟩
+    (on limits) core.num.Usize.MAX ([], Usize.max) false _ most.le rfl ⟨0#u64⟩
   refine ⟨sized, ran, ?_⟩
   cases sized with
   | Err _ => exact run.2 serves_bare

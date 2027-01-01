@@ -21,7 +21,7 @@ setting it accepts and every lawful memory, every reply meets
 `Dhcp.ServerSendShould`, a DHCPACK to a SELECTING request measured against
 the latest offer or the live binding for the requested address. -/
 theorem server_send_should_rfc : srvSendRfc server.Server.receive := by
-  intro A M B O D Pl J Po Va Pa Cl Cs Su inst lawful b now arenas s0 run n st ticks ms done payload
+  intro A M B O D Pl J Po Va Pa Cl Cs Su inst lawful b now arenas s0 run n st ticks time done payload
     iface out outcome out' start calls
   obtain ⟨config, runs⟩ := runs_of lawful run start calls
   have trace := (DhcpServerSendRun.send_prefix inst runs.laws config _ _ _ runs.start runs.fresh n
@@ -36,10 +36,10 @@ such a reply carries T1 and T2 whenever a reply that differs from it only in
 its unrequested timers and in content the server MAY leave out meets every
 MUST and carries both (`Dhcp.TimersBothPossible`). -/
 theorem server_send_both_rfc : srvBothRfc server.Server.receive := by
-  intro A M B O D Pl J Po Va Pa Cl Cs Su inst lawful b now arenas s0 run n st ticks ms done payload
+  intro A M B O D Pl J Po Va Pa Cl Cs Su inst lawful b now arenas s0 run n st ticks time done payload
     iface out outcome out' start calls
   exact Dhcp.run_send_should_timers_both
-    (server_send_should_rfc inst lawful b now arenas s0 run n st ticks ms done payload iface out
+    (server_send_should_rfc inst lawful b now arenas s0 run n st ticks time done payload iface out
       outcome out' start calls)
 
 end DhcpEngineRfc

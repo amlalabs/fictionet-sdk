@@ -79,16 +79,16 @@ theorem resolver_rfc (mem : resolver.Memory M L S T C R D P) (lawful : MemoryLaw
   obtain ⟨run, _, shows_, -, -, agrees⟩ := ran.agrees lawful sound named
   exact ⟨run, shows_, agrees.sends, agrees.book.lookups, agrees.closes⟩
 
-/-- `now` gives the last reading of the clock that the resolver took. -/
+/-- `now` gives the last reading of the clock that the resolver took, in whole milliseconds. -/
 theorem now_rfc (mem : resolver.Memory M L S T C R D P) (lawful : MemoryLawful mem)
     (b : builder.Builder A) (sound : SettingsOk b) (did : List Did)
     (r : resolver.Resolver M L S T C R D P) (ran : Ran mem b did r)
     (named : ∀ asked answer, Did.above (.Lookup asked) answer ∈ did →
       DnsResponderRun.NameOk asked.question.name) :
     ∃ run now, Shows b.addresses did run ∧ resolver.Resolver.impl.now mem r = ok now ∧
-      now.val = timeAt run run.length := by
+      now.micros.val = timeAt run run.length * 1000 := by
   obtain ⟨run, t, shows_, tables, shape, agrees⟩ := ran.agrees lawful sound named
   obtain ⟨now, call⟩ := now_returns ⟨t, tables, shape⟩
-  exact ⟨run, now, shows_, call, (now_ok call).trans agrees.time.symm⟩
+  exact ⟨run, now, shows_, call, agrees.time ▸ now_ok call shape.now.2⟩
 
 end DnsResolver

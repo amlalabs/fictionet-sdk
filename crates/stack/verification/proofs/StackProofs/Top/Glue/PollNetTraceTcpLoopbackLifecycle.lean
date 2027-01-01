@@ -22,7 +22,7 @@ def hello : Slice U8 := Slice.from [104#u8, 101#u8, 108#u8, 108#u8, 111#u8, 10#u
 def listenerOptions : sockets.tcp.TcpOptions where
   timeout := none
   keep_alive := none
-  ack_delay := some ⟨10000#u64⟩
+  ack_delay := some ⟨0#u64, 10000000#u32, by decide⟩
   nagle_enabled := true
   hop_limit := none
   tos := 0#u8
@@ -43,7 +43,7 @@ of `rows` connections, and no cookie key. -/
 structure Started (rows : Usize) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (id : U32)
     (tcpKey : Std.Array U8 32#usize) {iface0 : Net.Iface} {ss : Net.Sockets}
     (start : PublicNetStart Net (rest iface0 ss)) : Prop where
-  now : start.now = ⟨0#i64⟩
+  now : start.now = ⟨0#u64⟩
   linkSources : start.linkSources = sources
   ports : start.ports = ports
   id : start.id = id
@@ -93,7 +93,7 @@ it, at the same generation. -/
 structure ReleasedEnd.Swept {server client : sockets.TcpHandle} {data out : Slice U8} {iface0 : Net.Iface}
     {ss : Net.Sockets} (e : ReleasedEnd server client data out iface0 ss) : Prop where
   report : ∃ iface' received closed named host host',
-    iface.ingress.InterfaceOf.receive_frames true false Net.link.mem Net.ip.mem Net.driver Net.tcp Net.udp e.iface4 ⟨0#i64⟩ ⟨[e.lastAck], none⟩
+    iface.ingress.InterfaceOf.receive_frames true false Net.link.mem Net.ip.mem Net.driver Net.tcp Net.udp e.iface4 ⟨0#u64⟩ ⟨[e.lastAck], none⟩
       e.s₄ = ok (true, iface', ⟨[], none⟩, received) ∧
     received.tcp.host.rows.val[server.row.val]? = some closed ∧ closed.incarnation.state = .Closed ∧
     handsOver received.tcp.host = ok (.Up (.Report ⟨named, .ClosedNormally⟩), host) ∧

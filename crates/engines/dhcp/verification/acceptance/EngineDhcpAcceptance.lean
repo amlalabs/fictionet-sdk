@@ -13,6 +13,7 @@ import DhcpEngine.Top.Server.Vendor.Check
 import DhcpEngine.Top.Server.Send.Check
 import DhcpEngine.Top.Server.Both.Check
 import DhcpEngine.Top.Client.Check
+import DhcpEngine.Top.Client.WakeCheck
 
 /-! # RFC acceptance: the DHCPv4 engine
 
@@ -288,7 +289,7 @@ open DhcpEngineCheck
 
 #rfc_acceptance DhcpEngineRfc.client_step_expire_rfc
   (witness := ⟨Slice U8, Unit, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, ⟨8, sliceAsRef, sliceClone, sampleMemory, block_lawful _, block_lawful _, ⟨zeroEntropy,
-    { sampleClient .Bound with lease := some sampleLease }, (), ⟨3601000#u64,
+    { sampleClient .Bound with lease := some sampleLease }, (), ⟨⟨3601000000#u64⟩,
     sampleLease, 3601000#u64, ⟨[], emptyQueue_holds, by decide, ⟨rfl, rfl,
     by decide, by decide, ⟨by decide, by decide, by decide, ⟨0#u64, rfl,
     sampleClientState .bound (some sampleSpecLease),
@@ -297,7 +298,7 @@ open DhcpEngineCheck
   (refutes := by
     intro h
     obtain ⟨self', -, -, ⟨htick, -, hp', -⟩⟩ := h (Slice U8) Unit Own Offers Outputs Values Vendors Values 8 sliceAsRef sliceClone sampleMemory (block_lawful _) (block_lawful _)
-      zeroEntropy { sampleClient .Bound with lease := some sampleLease } () 3601000#u64
+      zeroEntropy { sampleClient .Bound with lease := some sampleLease } () ⟨3601000000#u64⟩
       sampleLease 3601000#u64 [] emptyQueue_holds (by decide) rfl rfl (by decide)
       (by decide) (by decide) (by decide) (by decide) 0#u64 rfl
       (sampleClientState .bound (some sampleSpecLease))
@@ -484,7 +485,7 @@ open DhcpEngineCheck
     cases hp')
   (pin := 5802498353096496371)
 
-/-! ## 5. The server (`Builder::build_in`, `receive`, `tick`)
+/-! ## 5. The server (`Builder::build_in`, `receive`, `step`)
 
 `DhcpEngineRfc.server_meets_rfc_rfc` states that every run of the
 translated server from `Builder::build_in`, on every setting and every
@@ -498,14 +499,14 @@ configuration is read from the settings the program gave the builder, not from
 the server's copy of them. Its witness and its refutation are proved in
 `DhcpEngine.Top.Server.Check`: `DhcpServerCheck.witness` is a server
 `Builder::build_in` makes of one pool and one restored binding, run through one
-real `tick` by a millisecond, which reports `true`, and
-`DhcpServerCheck.refutes_forget` shows that a `tick` that forgets every binding
+real `step` a millisecond later, which reports `true`, and
+`DhcpServerCheck.refutes_forget` shows that a `step` that forgets every binding
 breaks the statement (RFC 2131: a tick keeps every active binding,
 `Dhcp.ServerTickStep`). -/
 
 #rfc_acceptance DhcpEngineRfc.server_meets_rfc_rfc
   (witness := DhcpServerCheck.witness)
-  (mutant server.Server.tick := @DhcpServerCheck.mutTick)
+  (mutant server.Server.step := @DhcpServerCheck.mutStep)
   (refutes := DhcpServerCheck.refutes_forget)
   (pin := 5570332628990123213)
 
@@ -513,32 +514,32 @@ breaks the statement (RFC 2131: a tick keeps every active binding,
 
 `DhcpEngineRfc.server_never_panics_rfc` adds panic freedom to the same
 runs: every run from `Builder::build_in` is a trace `Dhcp.ServerRunOk` allows, and
-from every state a run reaches every `tick` and every `receive` returns (no
+from every state a run reaches every `step` and every `receive` returns (no
 overflow, no index or slice out of bounds). Its witness is the server one;
-`DhcpServerTotalCheck.refutes_overflow` shows that a `tick` without its test
-that the milliseconds fit before `LIMIT` panics on the server
-`Builder::build_in` returns, which breaks the statement. -/
+`DhcpServerTotalCheck.refutes_backwards` shows that a `step` that measures the time
+passed with no test that the reading is not before the last one panics on the
+server `Builder::build_in` returns, which breaks the statement. -/
 
 #rfc_acceptance DhcpEngineRfc.server_never_panics_rfc
   (witness := DhcpServerCheck.witness)
-  (mutant server.Server.tick := @DhcpServerTotalCheck.mutTick)
-  (refutes := DhcpServerTotalCheck.refutes_overflow)
+  (mutant server.Server.step := @DhcpServerTotalCheck.mutStep)
+  (refutes := DhcpServerTotalCheck.refutes_backwards)
   (pin := 7959121422493379677)
 
 /-! `DhcpEngineRfc.server_shoulds_rfc` states, for every run of the same
-kind, that every `tick` reporting `true` lets go of each offer whose hold
+kind, that every `step` reporting `true` lets go of each offer whose hold
 has ended (`Dhcp.OfferReclaimShould`, RFC 2131 sections 3.1 and 4.3.2), and
 that every reply keeps the administrator's order of the address lists and
 static routes the RFC 2131 section 4.3.1 rules select for the client
 (`Dhcp.PreferenceOrderShould`, `Dhcp.StaticRouteOrderShould`, RFC 2132
 sections 3.5 to 3.13, 5.8 and 8). Its witness is `DhcpServerCheck.witness`;
-`DhcpServerShouldCheck.refutes_keep` shows that a `tick` keeping an offer row
+`DhcpServerShouldCheck.refutes_keep` shows that a `step` keeping an offer row
 whose hold has ended (an arena row `Offer::EMPTY`, held until 0 ms) breaks the
 statement. -/
 
 #rfc_acceptance DhcpEngineRfc.server_shoulds_rfc
   (witness := DhcpServerCheck.witness)
-  (mutant server.Server.tick := @DhcpServerShouldCheck.keepTick)
+  (mutant server.Server.step := @DhcpServerShouldCheck.keepStep)
   (refutes := DhcpServerShouldCheck.refutes_keep)
   (pin := 1815368894370501296)
 
@@ -614,20 +615,22 @@ takes. `DhcpClientCheck.one_address` shows that a builder that copies another
 hardware address into the client breaks the statement on a run of one
 DHCPINFORM. `DhcpClientCheck.refutes_drain` rules out a client that answers
 `Consumed` to `Give` with no output. `DhcpClientCheck.refutes_refusal` rules out
-a client that refuses every step, even at the opening instant with an empty queue. -/
+a client that refuses every step, even at the opening instant with an empty queue.
+No wake is before the time of the client: `DhcpClientCheck.refutes_wrap` rules out one
+that starts again from zero past the last moment of the clock. -/
 
 #rfc_acceptance DhcpEngineRfc.client_meets_rfc_rfc
   (witness := DhcpClientCheck.witness)
   (mutant builder.Builder.build_in := @DhcpClientCheck.wrongCopy)
   (refutes := fun claim => by
-    obtain ⟨c, made, queue⟩ := DhcpClientCheck.build_ok 2#u8
+    obtain ⟨c, made, queue⟩ := DhcpClientCheck.build_ok 2#u8 ⟨0#u64⟩
     obtain ⟨c', run⟩ := DhcpClientCheck.inform_runs made queue
     obtain ⟨-, stages, cut, allowed, -⟩ := claim DhcpEngineCheck.sliceAsRef
       DhcpEngineCheck.sliceClone DhcpEngineCheck.sampleMemory DhcpEngineCheck.zeroEntropy
       (DhcpEngineCheck.block_lawful _) (DhcpEngineCheck.block_lawful _)
       (DhcpEngineCheck.block_lawful _) (DhcpEngineCheck.block_lawful _)
       (DhcpEngineCheck.block_lawful _) DhcpClientCheck.clone_law
-      (DhcpClientCheck.sampleBuilder 1#u8) 0#u64 DhcpClientCheck.builderArenas c made () 1
+      (DhcpClientCheck.sampleBuilder 1#u8) ⟨0#u64⟩ DhcpClientCheck.builderArenas c made () 1
       (fun i => Nat.casesOn i c fun _ => c') (fun _ => .Command (.Inform (DhcpAddress.addr 167772162#u32)))
       (fun _ => .Consumed) rfl
       (fun i first => by obtain rfl := Nat.lt_one_iff.mp first; exact run) (fun _ _ => trivial)
@@ -702,21 +705,22 @@ DhcpEngine.Top.Client.Returns 1416390918963133128
 
 /-! ## The server's clock
 
-A server's clock is the time that the program gave: the one it was built with, and what each `tick` added. That holds after
-every `tick`, `receive` and `clone`, on lawful memory whose copies have the rows of the original. Arrays are such memory. For a
+A server's clock is the time that the program gave: the one it was built with, or that of the last
+`step` that it took, in whole milliseconds. That holds after every `step`, `receive` and `clone`, on lawful memory whose copies have the rows of the original. Arrays are such memory. For a
 server that `Builder::build` made it holds as long as no copy is made: that a copy of memory from an allocator has the same rows
-is not proved. Five servers that do not keep the time are refused. -/
+is not proved. Six servers that do not keep the time are refused. -/
 
 #rests_on_foundations
   DhcpServerClock.server_keeps_time
   DhcpServerClock.allocated_keeps_time
   DhcpServerClock.allocated_reached
-  DhcpServerClock.tick_returns
+  DhcpServerClock.step_returns
   DhcpServerClock.arrays_faithful
-  DhcpServerClockCheck.tick_allowed
+  DhcpServerClockCheck.step_allowed
   DhcpServerClockCheck.still_refuted
   DhcpServerClockCheck.back_refuted
   DhcpServerClockCheck.never_refuted
+  DhcpServerClockCheck.earlier_refuted
   DhcpServerClockCheck.receive_refuted
   DhcpServerClockCheck.copy_refuted
 
@@ -750,7 +754,7 @@ DhcpEngine.Top.Server.Clock.Keeps 7650618416010573601
 StorageLaws 2801115541096138724
 -/
 #guard_msgs in
-#statement_pin DhcpServerClock.tick_returns
+#statement_pin DhcpServerClock.step_returns
 
 /--
 info: DhcpEngine.Top.Server.Build 1809754802148209367

@@ -20,7 +20,7 @@ open StackGlue.Poll StackGlue.Poll.TcpLoopback
 noncomputable section
 
 /-- To 198.51.100.0/24 by 192.0.2.7, for 1 ms. -/
-def oldRoute : GivenRoute := { byRouter with expires_at := some 1000#i64 }
+def oldRoute : GivenRoute := { byRouter with expires_at := some ⟨1000#u64⟩ }
 
 /-- 198.51.100.5 asks 192.0.2.1 for an echo. -/
 def asksFromFar : List U8 :=
@@ -57,7 +57,7 @@ theorem none_leads {clock : Int} (late : 2000 ≤ clock) {dst hop : Nat}
   · exact away straight
   · rw [List.mem_singleton.mp mem] at lasts
     have := lasts _ rfl
-    rw [show (1000#i64 : I64).val.toNat / 1000 = 1 from by decide] at this
+    rw [show (1000#u64 : U64).val / 1000 = 1 from by decide] at this
     omega
 
 theorem old_route_wrong {g : Program} {step : Step} (got : g.got = []) (routes : g.routes = [oldRoute])
@@ -89,9 +89,9 @@ theorem byOldRoute_refuted (sources : fictionet_layer_link.Sources) (ports : ent
   let calls₂ := join calls₁ (.cons (.setRoutes _ routed set₂ ranRoutes) (.nil _))
   obtain ⟨set₃, told₃, ran₃⟩ := public_net_calls_return start calls₂ (.learnNeighbour4 3221225991#u32 (stationOf 7#u8)) trivial
   let calls₃ := join calls₂ (.cons (.learnNeighbour4 _ _ set₃ told₃ ran₃) (.nil _))
-  obtain ⟨said, next, ran⟩ := peer_poll_returns start calls₃ ⟨5000#i64⟩
+  obtain ⟨said, next, ran⟩ := peer_poll_returns start calls₃ ⟨5000#u64⟩
   obtain ⟨o, meets⟩ := meets.onOne
-  obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start (join calls₃ (.cons (.poll ⟨5000#i64⟩ said next ran) (.nil _)))
+  obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start (join calls₃ (.cons (.poll ⟨5000#u64⟩ said next ran) (.nil _)))
   have last {a b c : (PeerNet ethernet silent).State} {x : PublicTrace _ a b} {call : PublicCall _ b c} {steps : List Step}
       (all : StepsOf (changed byOldRoute _) (join x (.cons call (.nil _))) steps) :
       ∃ early real, steps = early ++ [byOldRoute real] ∧ StepOf call real ∧ StepsOf (changed byOldRoute _) x early := by

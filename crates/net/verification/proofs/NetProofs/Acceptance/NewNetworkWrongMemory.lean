@@ -63,7 +63,7 @@ private abbrev H := sample false (bareCaps 1500#usize)
 
 /-- The network such a builder gives has the changed rows of one. -/
 private theorem with_ran {rows : alloc.vec.Vec HeapTcpRow → alloc.vec.Vec HeapTcpRow} {net : Network H} {h : Grants}
-    (run : (withRows rows).build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) (plain false) nothing ((), ()) false ⟨0#i64⟩ =
+    (run : (withRows rows).build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) (plain false) nothing ((), ()) false ⟨0#u64⟩ =
       ok (.Ok net, h, false)) :
     ∃ was, net.sockets.tcp.host.rows.table.written = rows was := by
   obtain ⟨⟨was, _, _⟩, -, ran⟩ := Library.bind_ok_inv run
@@ -80,7 +80,7 @@ private theorem read {rows : alloc.vec.Vec HeapTcpRow → alloc.vec.Vec HeapTcpR
         row.recv_buffer.storage.slice.val.length = 65536 ∧ row.send_buffer.storage.slice.val.length = 65536 ∧
         row.sacked.rows.slice.val.length = 65536 / 1072 + 1 ∧
         ∃ flights, row.flight.arena = some flights ∧ flights.slice.val.length = 2 * (65536 / 17 + 2) := by
-  obtain ⟨net, _, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain false) serves_bare few_good ⟨0#i64⟩
+  obtain ⟨net, _, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain false) serves_bare few_good ⟨0#u64⟩
   obtain ⟨_, _, memory, -, -, new, start, on⟩ := started meets run
   obtain ⟨was, is⟩ := with_ran run
   obtain ⟨count, shown⟩ := rows_shown start new (congrArg (·.rows) on.tcpRows) (by rw [on.cookieKey]; rfl)
@@ -143,7 +143,7 @@ def losesNeighbours : Makers.{1} :=
 
 theorem losesNeighbours_refuted : ¬ NewNetworkMeets losesNeighbours := by
   intro meets
-  obtain ⟨net, _, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain false) serves_bare few_good ⟨0#i64⟩
+  obtain ⟨net, _, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain false) serves_bare few_good ⟨0#u64⟩
   obtain ⟨link, _, _, new, -, -, start, on⟩ := started meets run
   have none_left : net.iface.core.stack.link.neighbours.val.length = 0 := by
     obtain ⟨⟨was, _, _⟩, -, ran⟩ := Library.bind_ok_inv run

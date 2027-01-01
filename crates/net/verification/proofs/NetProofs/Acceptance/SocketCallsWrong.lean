@@ -76,13 +76,13 @@ private theorem some_stray (table : Lo.TcpTable) : ∃ stray : TcpStream, stray.
 private theorem some_net : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (stray : TcpStream),
     Nonempty (PublicNetStart Lo initial) ∧ stateOf n dev = initial ∧ stray.h.tag ≠ 0#u64 ∧
       sockets.tcp.TcpSockets.row_of Lo.tcp n.sockets.tcp stray.h = ok (.Err ()) := by
-  obtain ⟨fresh, make, _⟩ := bare_ip_loopback_interface StackEffect.sampleOwned_room StackEffect.sampleIp_room keys ⟨zeros⟩ ⟨zeros⟩ ⟨0#i64⟩
+  obtain ⟨fresh, make, _⟩ := bare_ip_loopback_interface StackEffect.sampleOwned_room StackEffect.sampleIp_room keys ⟨zeros⟩ ⟨zeros⟩ ⟨0#u64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨_, tcp, udp, makeTcp, makeUdp, made, _⟩ := set.before_sync
   have start : PublicNetStart Lo ⟨fresh, ⟨[], none⟩, ss⟩ :=
     { linkArenas := LinkLayerAcceptance.ownedArenas, ipArenas := StackEffect.sampleIp
       packetBytes := 1500#usize, waiting := StackEffect.sampleIp_waiting, address := none, linkSources := keys
-      ports := ⟨zeros⟩, ipv4Ids := ⟨zeros⟩, device := ⟨[], none⟩, now := ⟨0#i64⟩, fresh
+      ports := ⟨zeros⟩, ipv4Ids := ⟨zeros⟩, device := ⟨[], none⟩, now := ⟨0#u64⟩, fresh
       receiveLimit := fresh.stack.link.receive_limit, id := 0#u32, tcpCfg := _, tcpArenas := _, tcpKey := zeros
       cookieKey := none, tcpFresh := tcp, tcpHost := tcp, tcpEntries := _, udpCfg := _, udpHost := _, udpArenas := _
       udp, udpEntries := _, ifaceNew := make

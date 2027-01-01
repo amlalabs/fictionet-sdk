@@ -79,7 +79,7 @@ structure View (R : Type) where
   numbered : Nat
 
 /-- The milliseconds of a time. -/
-def msOf (time : Instant) : Nat := (time.micros.val / 1000).toNat
+def msOf (time : Instant) : Nat := time.micros.val / 1000
 
 variable {R : Type} (v : View R)
 

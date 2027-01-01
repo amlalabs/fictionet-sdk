@@ -252,7 +252,7 @@ successfully delivered to the destination within the timeout period, the TCP end
 def EndedAlone (clock : Int) (d : Dial) : Prop :=
   (∃ hop seen at_, GoesTo s { r with ipLog := r.ipLog.take seen } at_ (d.path r) hop ∧ msOf d.now ≤ at_ ∧ at_ ≤ msOf clock ∧
     Unanswered s r d.link hop) ∨ d.now + 180000000 ≤ clock ∨
-    ∃ wait, g.timeout d.handle = some wait ∧ d.now + wait.micros.val ≤ clock
+    ∃ wait, g.timeout d.handle = some wait ∧ d.now + ClockEnd.micros wait ≤ clock
 
 abbrev TcpEntries := List (Entry fictionet_interface_datagrams.IcmpMessage)
 
@@ -282,7 +282,7 @@ inductive NoSyn (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop 
   large enough to provide retransmission of the segment for at least 3 minutes"), or the time the
   program itself had set for the connection when it ended. -/
   | over (over : Over o s r d.nm) (cause : MayHaveCome s r g d ∨ (∃ hop, Unanswered s r d.link hop) ∨
-      d.now + 180000000 ≤ clock ∨ ∃ wait, g.timeout d.handle = some wait ∧ d.now + wait.micros.val ≤ clock) :
+      d.now + 180000000 ≤ clock ∨ ∃ wait, g.timeout d.handle = some wait ∧ d.now + ClockEnd.micros wait ≤ clock) :
       NoSyn addressing clock d
   | stopped (no : Stopped o s r clock d) : NoSyn addressing clock d
   /-- The SYN was lost for a hop that did not answer, and an answer came that acknowledges it: "If SND.UNA > ISS (our SYN has
@@ -320,7 +320,7 @@ def BackedOff (clock last : Int) (d : Dial) : Prop :=
 /-- The SYN goes again while nothing comes back: a second after the first, then after twice the time
 each round ("Until a round-trip time (RTT) measurement has been made ... the sender SHOULD set RTO <-
 1 second", "The host MUST set RTO <- RTO * 2 ("back off the timer")", RFC 6298 2.1, 5.5). On bare IP,
-where no hop is asked for. A time before 0 is 0 in TCP's record (`msOf`), so the second counts from there.
+where no hop is asked for.
 
 The remote address may be the host's own, or become so. Then the SYN goes inside the host, and what comes back comes there. -/
 def SynAgain (addressing : iface.Addressing) (clock : Int) (d : Dial) : Prop :=

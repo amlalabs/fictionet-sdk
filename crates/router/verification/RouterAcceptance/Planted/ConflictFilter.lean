@@ -86,9 +86,9 @@ goes out on port 0 in poll 3: poll 1 at `t = 0` reads `f0` and forwards `pkt6To1
 def waitsAfterFrame (f0 : Octets) (probe : Bool := false) : Router Unit Unit :=
   replay (mixed6 random) []
     [polled [(0#usize, f0), (0#usize, ethPkt6To1), (1#usize, pkt6)] [(1#usize, passed6To1)],
-     later ⟨1500000#i64⟩ [],
-     later ⟨2600000#i64⟩ (if probe then [(0#usize, probeFrame)] else []),
-     (.poll ⟨2900000#i64⟩, ⟨true, at_ [(0#usize, naPeer0)], at_ [(0#usize, passed6Eth)],
+     later ⟨1500000#u64⟩ [],
+     later ⟨2600000#u64⟩ (if probe then [(0#usize, probeFrame)] else []),
+     (.poll ⟨2900000#u64⟩, ⟨true, at_ [(0#usize, naPeer0)], at_ [(0#usize, passed6Eth)],
        none, false, fun _ => false, 0⟩)]
 
 def waitsAfterAllNodesConflict : Router Unit Unit := waitsAfterFrame random conflictNaAllNodes true
@@ -103,9 +103,9 @@ learns `peer0` and forwards `pkt6` out port 0. -/
 def waitsAfterOtherMacNa : Router Unit Unit :=
   replay (mixed6 random) []
     [polled [(0#usize, otherMacNaFrame), (0#usize, ethPkt6To1), (1#usize, pkt6)] [(1#usize, passed6To1)],
-     later ⟨1500000#i64⟩ [(0#usize, probeFrame)],
-     later ⟨2400000#i64⟩ [],
-     (.poll ⟨2900000#i64⟩, ⟨true, at_ [(0#usize, naPeer0)], at_ [(0#usize, passed6Eth)],
+     later ⟨1500000#u64⟩ [(0#usize, probeFrame)],
+     later ⟨2400000#u64⟩ [],
+     (.poll ⟨2900000#u64⟩, ⟨true, at_ [(0#usize, naPeer0)], at_ [(0#usize, passed6Eth)],
        none, false, fun _ => false, 0⟩)]
 
 theorem carried_conflictNaAllNodes :
@@ -581,18 +581,18 @@ private theorem waitsAfterOtherMacNa_poll4_send (v4a : View Unit)
 private theorem waitsAfterOtherMacNa_poll4 (v3 : View Unit)
     (hv3_ports : v3.ports = (mixed6 random).map (·.map (·.2)))
     (hv3_routes : v3.routes = [])
-    (hv3_now : v3.now = ⟨2400000#i64⟩)
+    (hv3_now : v3.now = ⟨2400000#u64⟩)
     (hv3_held : v3.held = [⟨.Port 1#usize, false, zero, passed6Body,
       .waits peer0 (.Port 0#usize (addr6 0#u8 9#u8)) (.Port 0#usize (addr6 0#u8 9#u8)) 0 true, False⟩])
     (hv3_lookups : v3.lookups = [⟨(0, peer0), 0, 3⟩]) :
     AllowsAll asRouted v3
-      [(Call.poll (D := Unit) ⟨2900000#i64⟩, ⟨true, at_ [(0#usize, naPeer0)], at_ [(0#usize, passed6Eth)],
+      [(Call.poll (D := Unit) ⟨2900000#u64⟩, ⟨true, at_ [(0#usize, naPeer0)], at_ [(0#usize, passed6Eth)],
          none, false, fun _ => false, 0⟩)] := by
   let s4 : Seen := ⟨true, at_ [(0#usize, naPeer0)], at_ [(0#usize, passed6Eth)], none, false, fun _ => false, 0⟩
-  let v4 : View Unit := v3.begin s4 (Call.poll (D := Unit) ⟨2900000#i64⟩)
-  have hv4_at : v3.at ⟨2900000#i64⟩ = { v3 with now := ⟨2900000#i64⟩ } := by
+  let v4 : View Unit := v3.begin s4 (Call.poll (D := Unit) ⟨2900000#u64⟩)
+  have hv4_at : v3.at ⟨2900000#u64⟩ = { v3 with now := ⟨2900000#u64⟩ } := by
     unfold View.at; rw [hv3_now]; simp
-  have hv4_eq : v4 = { v3 with now := ⟨2900000#i64⟩, coming := s4.came, written := none } := by
+  have hv4_eq : v4 = { v3 with now := ⟨2900000#u64⟩, coming := s4.came, written := none } := by
     simp only [v4, View.begin, hv4_at]
   have hv4_ports : v4.ports = (mixed6 random).map (·.map (·.2)) := by rw [hv4_eq]; exact hv3_ports
   have hv4_routes : v4.routes = [] := by rw [hv4_eq]; exact hv3_routes
@@ -626,8 +626,8 @@ private theorem waitsAfterOtherMacNa_polls234 (v1 : View Unit)
       .waits peer0 (.Port 0#usize (addr6 0#u8 9#u8)) (.Port 0#usize (addr6 0#u8 9#u8)) 0 true, False⟩])
     (hv1_lookups : v1.lookups = [⟨(0, peer0), 0, 3⟩]) :
     AllowsAll asRouted v1
-      [later ⟨1500000#i64⟩ [(0#usize, probeFrame)], later ⟨2400000#i64⟩ [],
-       (.poll ⟨2900000#i64⟩, ⟨true, at_ [(0#usize, naPeer0)], at_ [(0#usize, passed6Eth)],
+      [later ⟨1500000#u64⟩ [(0#usize, probeFrame)], later ⟨2400000#u64⟩ [],
+       (.poll ⟨2900000#u64⟩, ⟨true, at_ [(0#usize, naPeer0)], at_ [(0#usize, passed6Eth)],
          none, false, fun _ => false, 0⟩)] := by
   have hns0 : ∀ {v : View Unit} {nonce : Option Octets},
       v.ports = (mixed6 random).map (·.map (·.2)) → v.failed = [] →
@@ -641,11 +641,11 @@ private theorem waitsAfterOtherMacNa_polls234 (v1 : View Unit)
       List.map_nil, List.mem_singleton] at hmem
     subst hmem; exact .inr hpr
   -- Poll 2 (`1500 ms`): emit Duplicate Address Detection probe `probeFrame` on port 0
-  let c2 : Call Unit Unit × Seen := later ⟨1500000#i64⟩ [(0#usize, probeFrame)]
+  let c2 : Call Unit Unit × Seen := later ⟨1500000#u64⟩ [(0#usize, probeFrame)]
   let v2 : View Unit := v1.begin c2.2 c2.1
-  have hv2_at : v1.at ⟨1500000#i64⟩ = { v1 with now := ⟨1500000#i64⟩ } := by
+  have hv2_at : v1.at ⟨1500000#u64⟩ = { v1 with now := ⟨1500000#u64⟩ } := by
     unfold View.at; rw [hv1_now]; simp [zero]
-  have hv2_eq : v2 = { v1 with now := ⟨1500000#i64⟩, coming := c2.2.came, written := none } := by
+  have hv2_eq : v2 = { v1 with now := ⟨1500000#u64⟩, coming := c2.2.came, written := none } := by
     simp only [v2, c2, later, View.begin, hv2_at]
   have hv2_ports : v2.ports = (mixed6 random).map (·.map (·.2)) := by rw [hv2_eq]; exact hv1_ports
   have hv2_ms : v2.ms = 1500 := by simp [View.ms, msOf, hv2_eq]
@@ -681,12 +681,12 @@ private theorem waitsAfterOtherMacNa_polls234 (v1 : View Unit)
   · intro l hl; dsimp only [v2'] at hl; rw [hv2_eq] at hl; dsimp only at hl; rw [hv1_lookups, List.mem_singleton] at hl; subst hl
     exact .inr (.inr (.inl ⟨by decide, hv2'_ns, by rw [hv2'_ms]; decide⟩))
   -- Poll 3 (`2400 ms`): probe sent at `1500 ms` is still less than a second old (`2400 < 2500`)
-  let c3 : Call Unit Unit × Seen := later ⟨2400000#i64⟩ []
+  let c3 : Call Unit Unit × Seen := later ⟨2400000#u64⟩ []
   let v3 : View Unit := v2'.begin c3.2 c3.1
-  have hv2'_now : v2'.now = ⟨1500000#i64⟩ := by dsimp only [v2']; rw [hv2_eq]
-  have hv3_at : v2'.at ⟨2400000#i64⟩ = { v2' with now := ⟨2400000#i64⟩ } := by
+  have hv2'_now : v2'.now = ⟨1500000#u64⟩ := by dsimp only [v2']; rw [hv2_eq]
+  have hv3_at : v2'.at ⟨2400000#u64⟩ = { v2' with now := ⟨2400000#u64⟩ } := by
     unfold View.at; rw [hv2'_now]; simp
-  have hv3_eq : v3 = { v2' with now := ⟨2400000#i64⟩, coming := c3.2.came, written := none } := by
+  have hv3_eq : v3 = { v2' with now := ⟨2400000#u64⟩, coming := c3.2.came, written := none } := by
     simp only [v3, c3, later, View.begin, hv3_at]
   have hv3_ms : v3.ms = 2400 := by simp [View.ms, msOf, hv3_eq]
   have hv3_ns : v3.NoSourceNow6 0 := hns0 (by rw [hv3_eq]; exact hv2_ports)
@@ -712,8 +712,8 @@ hold at `1500 ms` and `2400 ms`.** -/
 theorem waitsAfterOtherMacNa_allowed :
     AllowsAll asRouted (View.start (mixed6 random) [] ())
       [polled [(0#usize, otherMacNaFrame), (0#usize, ethPkt6To1), (1#usize, pkt6)] [(1#usize, passed6To1)],
-       later ⟨1500000#i64⟩ [(0#usize, probeFrame)], later ⟨2400000#i64⟩ [],
-       (.poll ⟨2900000#i64⟩, ⟨true, at_ [(0#usize, naPeer0)], at_ [(0#usize, passed6Eth)],
+       later ⟨1500000#u64⟩ [(0#usize, probeFrame)], later ⟨2400000#u64⟩ [],
+       (.poll ⟨2900000#u64⟩, ⟨true, at_ [(0#usize, naPeer0)], at_ [(0#usize, passed6Eth)],
          none, false, fun _ => false, 0⟩)] := by
   let hop0 : Hop := .Port 0#usize (addr6 0#u8 9#u8)
   let hop1 : Hop := .Port 1#usize (addr6 1#u8 9#u8)

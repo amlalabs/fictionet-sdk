@@ -303,13 +303,13 @@ def Before (from_ : Int) (due : Option Int) (t : Nat) : Prop :=
 /-- The time a call counts from: the one it was given, or the interface's in whole milliseconds when
 that is later. -/
 def countsFrom (now asked : Int) : Int :=
-  if asked < 0 ∨ asked / 1000 < now / 1000 then max now 0 / 1000 * 1000 else asked
+  if asked / 1000 < now / 1000 then now / 1000 * 1000 else asked
 
 /-- The answer `due` to "when is the next poll needed", counted from `from_`, is in time for all
 that the records owe, missed before or not, and is `from_` when something can go now. It is in a later
 millisecond than `from_` when the last poll left nothing: every duty is at a whole millisecond, and a
 program that waits as long as it is told never polls for ever at one time. The last millisecond of the
-clock, 2^63 - 1 microseconds, has no later one that a poll could be given.
+clock, 2^64 - 1 microseconds, has no later one that a poll could be given.
 
 For data that waits for a larger window the question counts as a poll at `from_`: a call of the program that left it
 waiting has no time of its own (`TcpLate.override`), and the next poll must come before the timeout from now on is over. -/
@@ -334,7 +334,7 @@ structure WakesFor (o : Offsets) (s : Settings) (r : Records) (g : Program) (ste
   spacedMessage : IpNow s r fun st => ∀ f rest, st.q.owed = f :: rest →
     NoRequestYet s r (msOf from_) f.nextHop → ¬ LinkWaits s r f.nextHop →
       ∀ t, msOf from_ < t → ¬ NoRequestYet s r t f.nextHop → Before from_ due (t + 1)
-  later : ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 63 - 1) →
+  later : ∀ polled, g.settledAt = some polled → msOf polled = msOf from_ → msOf from_ < msOf (2 ^ 64 - 1) →
     ∀ at_, due = some at_ → msOf from_ < msOf at_
 
 /-- No socket changed: TCP took no segment and has no report, and UDP handed nothing up. Closed sockets that have nothing
@@ -352,7 +352,7 @@ def PollSays (o : Offsets) (s : Settings) (r more : Records) (g : Program) (step
   | .pollOne _ .SocketStateChanged => step.read ≠ []
   | .wakeAt asked due => WakesFor o s r g step (countsFrom step.now asked.micros.val) (due.map (·.micros.val))
   | .wakeIn asked wait => WakesFor o s r g step (countsFrom step.now asked.micros.val)
-      (wait.map fun d => countsFrom step.now asked.micros.val + d.micros.val)
+      (wait.map fun d => countsFrom step.now asked.micros.val + ClockEnd.micros d)
   | _ => True
 
 /-! ## The settings -/
@@ -462,9 +462,9 @@ structure SettingsAsked (s : Settings) (g : Program) (r : Records) (step : Step)
   commits : ∀ change, .evolved (.commit change) ∈ more.ipLog → CommitAsked step.addressing change
   anyIp : ∀ on reading, .evolved (.setting (.anyIp on reading)) ∈ more.ipLog → step.call = .anyIp on
   timeout : ∀ ms answer, .evolved (.setting (.timeout ms answer)) ∈ more.ipLog →
-    ∃ asked, step.call = .reassemblyTimeout asked answer ∧ ms.val = asked.micros.val / 1000
+    ∃ asked, step.call = .reassemblyTimeout asked answer ∧ ms.val = wholeMs asked
   /-- "false ... when that is zero". -/
-  noTimeout : ∀ asked, step.call = .reassemblyTimeout asked false → asked.micros.val / 1000 = 0
+  noTimeout : ∀ asked, step.call = .reassemblyTimeout asked false → wholeMs asked = 0
   /-- The interface shows the addresses the call gave, and keeps them till another one. -/
   addresses : ∀ v6, heldBy step.addressing v6 = (match step.call with
     | .addresses asked true => askedOf asked v6
@@ -512,7 +512,7 @@ structure InForce (s : Settings) (r : Records) (step : Step) : Prop where
   settings : IpNow s r fun st =>
     match step.call with
     | .anyIp on => st.anyIp = on
-    | .reassemblyTimeout asked true => st.timeout4.val = asked.micros.val / 1000
+    | .reassemblyTimeout asked true => st.timeout4.val = wholeMs asked
     | .poll .. | .pollEgress .. | .pollOne .. | .routesApplied =>
       st.addrs4 = step.addressing.v4.val.take step.addressing.n4.val ∧
       st.q.six.configured.map (·.cidr) =

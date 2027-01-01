@@ -1,5 +1,6 @@
 import DnsEngine.Top.Resolver.Witness
 import FictionetEngineDns.Groups.builder_Builder_build
+import Millis
 
 /-! # Building a DNS resolver on allocated storage
 
@@ -54,7 +55,7 @@ theorem blame_refuted : ¬ BuildAnswers copyUnit blameAllocator := by
   intro accepts
   let b := { DnsResolver.Witness.builder with limits :=
     { DnsResolver.Witness.builder.limits with lookups := 2#usize, servers := core.num.Usize.MAX } }
-  obtain ⟨out, run, -, limits, -⟩ := accepts b 0#u64 fun _ _ => ⟨(), rfl⟩
+  obtain ⟨out, run, -, limits, -⟩ := accepts b (Machines.moment 0#u64) fun _ _ => ⟨(), rfl⟩
   have fits : DnsResolver.LimitsFit b := by
     by_contra unfit
     cases (Result.ok_injective run).trans (limits.2 unfit)
@@ -74,7 +75,7 @@ theorem reversed_refuted : ¬ BuildAnswers copyUnit reversed := by
   intro accepts
   obtain ⟨n, layout, -⟩ := DnsResolver.Witness.laid
   obtain ⟨out, run, -, -, refused⟩ :=
-    accepts DnsResolver.Witness.builder 0#u64 fun _ _ => ⟨(), rfl⟩
+    accepts DnsResolver.Witness.builder (Machines.moment 0#u64) fun _ _ => ⟨(), rfl⟩
   cases refusal : denied n () <;>
     simp [reversed, layout, refusal, copyUnit] at run refused <;> grind
 

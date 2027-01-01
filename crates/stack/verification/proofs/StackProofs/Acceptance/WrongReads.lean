@@ -64,10 +64,10 @@ theorem answered {say : ProgramCall → ProgramCall} (plain : Plain say) (reply 
         ∃ g₁ step r more n d seq, g = g₁.after o s step r more n ∧ Read s reply h g₁ step r d seq := by
   obtain ⟨_, middle, start, h, minted, dial, dev, long, reads⟩ :=
     dial_run sources ports ipv4Ids (onSyn reply) idle fromHere (by decide) fromHere_named
-  obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
-  obtain ⟨said₂, next₂, ran₂⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨1000#i64⟩
+  obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#u64⟩
+  obtain ⟨said₂, next₂, ran₂⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁) (.nil _))) ⟨1000#u64⟩
   refine ⟨_, _, start, h, minted,
-    join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.cons (.poll ⟨1000#i64⟩ said₂ next₂ ran₂) (.nil _))), ?_⟩
+    join dial (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁) (.cons (.poll ⟨1000#u64⟩ said₂ next₂ ran₂) (.nil _))), ?_⟩
   intro o s made x g r all replay
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
   obtain ⟨_, _, rfl, ⟨p, isP, rfl⟩, all₁⟩ := steps_cons all
@@ -78,9 +78,9 @@ theorem answered {say : ProgramCall → ProgramCall} (plain : Plain say) (reply 
   obtain ⟨callP, readP, refusedP, devP⟩ := peer_poll isP
   obtain ⟨callQ, readQ, _, _⟩ := peer_poll isQ
   have quiet : p.read = [] := by rw [readP, dev]; rfl
-  have callQ : (replying say q).call = .poll ⟨1000#i64⟩ said₂ := by simp only [replying]; rw [callQ]; exact plain.poll _ _
+  have callQ : (replying say q).call = .poll ⟨1000#u64⟩ said₂ := by simp only [replying]; rw [callQ]; exact plain.poll _ _
   obtain ⟨g₁, r₁, more₂, n₂, before, rfl, _, heldQ, _, _⟩ := polled replay callQ
-  have callP : (replying say p).call = .poll ⟨0#i64⟩ said₁ := by simp only [replying]; rw [callP]; exact plain.poll _ _
+  have callP : (replying say p).call = .poll ⟨0#u64⟩ said₁ := by simp only [replying]; rw [callP]; exact plain.poll _ _
   obtain ⟨g₀, r₀, more₁, n₁, before₀, rfl, now, held, does, rfl⟩ := polled before callP
   obtain ⟨outward, d, k⟩ := known early before₀
   have now : p.now = 0 := by rw [show p.now = _ from now, k.fresh.now]; rfl

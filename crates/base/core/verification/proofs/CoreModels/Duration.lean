@@ -26,6 +26,16 @@ structure Duration where
 /-- `Duration::subsec_nanos`. -/
 @[expose] def Duration.subsec_nanos (span : Duration) : Result U32 := ok span.nanos
 
+/-- `Duration::from_micros`. -/
+@[expose] def Duration.from_micros (micros : U64) : Result Duration :=
+  ok ⟨UScalar.ofNat (micros.val / 1000000) (by scalar_tac),
+    UScalar.ofNat (micros.val % 1000000 * 1000) (by scalar_tac), by simp; omega⟩
+
+/-- `Duration::from_millis`. -/
+@[expose] def Duration.from_millis (millis : U64) : Result Duration :=
+  ok ⟨UScalar.ofNat (millis.val / 1000) (by scalar_tac),
+    UScalar.ofNat (millis.val % 1000 * 1000000) (by scalar_tac), by simp; omega⟩
+
 /-- `==` of two spans: both counts are equal. -/
 @[expose] def Duration.Insts.CoreCmpPartialEqDuration.eq (a b : Duration) : Result Bool :=
   ok (a.secs = b.secs ∧ a.nanos = b.nanos)

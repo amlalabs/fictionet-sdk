@@ -67,15 +67,15 @@ inductive Run (cfg : Config) (opened : Time) :
       Run cfg opened ((s, a) :: turns) next
 
 structure Times where
-  now : Time
-  last : Time
-  head : Option (U64 × Time)
+  now : U64
+  last : U64
+  head : Option (U64 × U64)
 
-def initial (opened : Time) : Times := ⟨opened, opened, none⟩
+def initial (opened : Time) : Times := ⟨opened.micros, opened.micros, none⟩
 
 /-- No pending origin means there can be no stored alarm. The sum can
 be unrepresentable even though the request is still waiting. -/
-def Alarm (cfg : Config) (head : Option (U64 × Time)) (writer : Write) : Prop :=
+def Alarm (cfg : Config) (head : Option (U64 × U64)) (writer : Write) : Prop :=
   match head with
   | none => ∀ body, writer = .Body body → body.waiting = none
   | some (number, sent) => ∃ body, writer = .Body body ∧ body.number = number ∧
@@ -90,7 +90,7 @@ structure Recorded (cfg : Config) (m : Times) (s : Engine) : Prop where
 /-- Once processing starts, the old interval can only continue or start
 anew at the current call. The writer can keep or end an existing wait. -/
 def Progress (s next : Engine) (old : Times) (t : Time) (m : Times) : Prop :=
-  m.now = max old.now t ∧ (m.last = old.last ∨ m.last = m.now) ∧
+  m.now = max old.now t.micros ∧ (m.last = old.last ∨ m.last = m.now) ∧
   ((next.write = s.write ∧ m.head = old.head) ∨ (next.write ≠ s.write ∧ m.head = none))
 
 /-- A nonempty span within the configured bounds counts as soon as it
@@ -103,7 +103,7 @@ def ArrivalDue (storage : core.convert.AsRef B (Slice U8)) (cfg : Config) (old :
     fictionet_core.byte_stream.octets.Octets.backing_len storage span = ok backing ∧
     0#usize < len ∧ len ≤ cfg.stream_segment ∧ backing ≤ cfg.stream_backing ∧
     ∀ duration, cfg.idle_timeout = some duration →
-      (max old.now t).val < old.last.val + duration.val
+      (max old.now t.micros).val < old.last.val + duration.val
 
 /-- A committed request head starts its own wait. Sending the bytes to
 the transport later cannot move this origin. -/
@@ -126,13 +126,13 @@ def Update (storage : core.convert.AsRef B (Slice U8)) (cfg : Config) (s next : 
   | .above t cmd =>
     match Committed s next cmd with
     | some (wait, n) =>
-      let now := max old.now t
+      let now := max old.now t.micros
       m = ⟨now, now, if wait then some (n, now) else none⟩
     | none => Progress s next old t m ∧ RequestActivity s next cmd old m
   | .below t ev => Progress s next old t m ∧
-      (ArrivalDue storage cfg old t ev → m.last = max old.now t)
+      (ArrivalDue storage cfg old t ev → m.last = max old.now t.micros)
   | .step t true => Progress s next old t m
-  | .step t false => m = { old with now := max old.now t }
+  | .step t false => m = { old with now := max old.now t.micros }
   | .giveBelow (some (.Write _)) => m = { old with last := if s.server then old.now else old.last }
   | .giveBelow _ | .giveAbove _ | .rest _ | .refusedAbove .. | .refusedBelow .. => m = old
 

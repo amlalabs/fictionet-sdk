@@ -32,7 +32,7 @@ theorem loops_refused (planted : Octets) (steps routeSteps : Sizes → Nat) (rou
   have given : Runs (loops planted) [] [(.deviceMut 0#usize planted, idle [])] planted :=
     .next (r := loops planted) ⟨rfl, rfl⟩ (.none (r := loops planted) planted)
   obtain ⟨⟨_, _, does⟩, _⟩ := answers.returns (ports := []) (routes := []) (program := ()) ⟨rfl, rfl⟩ given
-    (.poll ⟨0#i64⟩) trivial
+    (.poll ⟨0#u64⟩) trivial
   exact does.1 rfl
 
 /-- A router whose calls may return after one step, and after any other number of them. -/
@@ -66,7 +66,7 @@ theorem neverRests_runs (now : Instant) : ∀ rounds, Runs neverRests () (List.r
 
 theorem neverRests_refused (steps routeSteps : Sizes → Nat) (rounds : Nat) :
     ¬ Answers neverRests steps routeSteps rounds := fun answers => by
-  have quiet : ∀ step ∈ List.replicate rounds (Call.poll ⟨0#i64⟩, idle []), Quiet (D := Unit) (R := Unit) ⟨0#i64⟩ step :=
+  have quiet : ∀ step ∈ List.replicate rounds (Call.poll ⟨0#u64⟩, idle []), Quiet (D := Unit) (R := Unit) ⟨0#u64⟩ step :=
     fun step mem => List.eq_of_mem_replicate mem ▸ ⟨rfl, fun _ => rfl⟩
   exact lt_irrefl _ (answers.settles (ports := []) (routes := []) (program := ()) (took := 1) ⟨rfl, rfl⟩
     (.none (r := neverRests) ()) List.length_replicate quiet (neverRests_runs _ rounds) ⟨rfl, rfl⟩ _ rfl)

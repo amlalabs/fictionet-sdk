@@ -52,7 +52,7 @@ theorem reversed_refuted : ¬ BuildAnswers copyUnit reversed := by
   intro accepts
   let b := DhcpClientCheck.sampleBuilder 1#u8
   obtain ⟨n, layout, -⟩ := DhcpReturns.layout_returns b
-  obtain ⟨out, run, iff⟩ := accepts b 0#u64 () rfl
+  obtain ⟨out, run, iff⟩ := accepts b ⟨0#u64⟩ () rfl
   cases refusal : denied Unit n () <;> simp [reversed, layout, refusal] at run iff <;> grind
 
 end DhcpAllocation

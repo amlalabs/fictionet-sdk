@@ -45,7 +45,7 @@ theorem gateways_give6 (four : U32) (six : U128) (tried : Usize) (dst : Std.Arra
 /-- What a right table gives at the start of the clock, before any router failed to answer. -/
 theorem right_at {list : List GivenRoute} {table : Routing} (right : RoutesRight list table) {dst : addresses.Address}
     {router : Option Nat} (gives : routerOf table 0#usize dst 0#u64 = ok router) : ByTheList list False 0 dst router := by
-  obtain ⟨_, same, by_⟩ := right 0#usize dst 0#i64 0#u64 (by simp)
+  obtain ⟨_, same, by_⟩ := right 0#usize dst ⟨0#u64⟩ 0#u64 (by simp)
   rw [gives, ok.injEq] at same
   simpa [← same] using by_
 

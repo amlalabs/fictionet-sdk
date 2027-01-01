@@ -312,7 +312,7 @@ theorem dialled {o : Offsets} {s : Settings} {a b c : Step} {g : Program} {r : R
 
 /-- What a poll that sends adds to what the program knows. -/
 theorem polled {o : Offsets} {s : Settings} {steps : List Step} {step : Step} {g : Program} {r : Records}
-    {t : time.Instant} {answer : iface.PollResult} (replay : Replay o s (steps ++ [step]) g r)
+    {t : fictionet_core.Time} {answer : iface.PollResult} (replay : Replay o s (steps ++ [step]) g r)
     (call : step.call = .poll t answer) :
     ∃ g₀ r₀ more n, Replay o s steps g₀ r₀ ∧ g = g₀.after o s step r more n ∧ step.now = max g₀.now t.micros.val ∧
       heldBy step.addressing false = g₀.addrs false ∧ PollDoes o s g r₀ more step ∧ r = r₀.and more := by
@@ -492,7 +492,7 @@ theorem dial_run_on {D : Type} (driver : device.Device D) (dev : D) (address : O
     .cons (.addTcp (p := OnNet driver) _ (.Ok run.server) added ranAdd) <| .cons (.setIpAddrs hereCidrs taken set told ranSet) <|
     .cons (.connect run.server run.mintedServer there at_ opened table context ranDial) <| .nil _, rfl, rfl, rfl, rfl, ?_⟩
   intro change ob o s asked
-  have zero : s.started = 0 := by rw [asked.started]; show old.now.micros.val = 0; rw [began.now]; rfl
+  have zero : s.started = 0 := by rw [asked.started]; show (old.now.micros.val : Int) = 0; rw [began.now]; rfl
   refine ⟨zero, ?_⟩
   intro x g r all replay
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, all₁⟩ := steps_cons all
@@ -533,7 +533,7 @@ theorem fromHere_named : ∀ a, fromHere.address = some a → a = here := fun _ 
 
 /-- A poll reads what the peer sent, and refuses no length. -/
 theorem peer_poll {caps : device.DeviceCapabilities} {answer : List U8 → List (Slice U8)}
-    {before next : (PeerNet caps answer).State} {t : time.Instant} {said : iface.PollResult}
+    {before next : (PeerNet caps answer).State} {t : fictionet_core.Time} {said : iface.PollResult}
     {ran} {step : Step} (is : StepOf (p := PeerNet caps answer) (.poll (before := before) t said next ran) step) :
     step.call = .poll t said ∧ step.read = before.dev.queue.map (·.val) ∧ step.refused = [] ∧
       next.dev = ({ before.dev with queue := [] } : PeerState).tookAll answer step.wrote := by

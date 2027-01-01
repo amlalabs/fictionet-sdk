@@ -299,7 +299,7 @@ def View.start (ports : List (NewPort D)) (routes : List RouteBy) (rule : R) : V
   failed := []
   routes
   rule
-  now := ⟨0#i64⟩
+  now := ⟨0#u64⟩
   coming _ := []
   held := []
   written := none

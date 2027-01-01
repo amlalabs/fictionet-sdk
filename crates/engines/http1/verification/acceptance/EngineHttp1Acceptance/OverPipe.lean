@@ -1,3 +1,4 @@
+import Millis
 import EngineHttp1Acceptance.Fixture
 import Http1Engine.Top.OverPipe
 import Http1BridgeEncoderState
@@ -41,7 +42,7 @@ structure Fresh {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
 
 theorem server_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
     Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
-      NoClock.Insts.Fictionet_engine_http1Clock 0#u64 cfg true () () = ok (some s0) ∧ Fresh s0 := by
+      NoClock.Insts.Fictionet_engine_http1Clock ⟨0#u64⟩ cfg true () () = ok (some s0) ∧ Fresh s0 := by
   obtain ⟨d, hd⟩ := server_ok
   obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 270#usize) kKU () cfg.decoder.limits
   obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
@@ -49,12 +50,13 @@ theorem server_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usiz
   obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
   unfold Http1.new
   rw [fits_ok]
-  simp only [bind_ok, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
+  simp only [bind_ok, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new,
+    Machines.as_micros_eq]
   exact ⟨_, rfl, rfl, rfl⟩
 
 theorem client_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
     Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
-      NoClock.Insts.Fictionet_engine_http1Clock 0#u64 cfg false () () = ok (some s0) ∧ Fresh s0 := by
+      NoClock.Insts.Fictionet_engine_http1Clock ⟨0#u64⟩ cfg false () () = ok (some s0) ∧ Fresh s0 := by
   obtain ⟨d, hd⟩ := client_ok
   obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 270#usize) kKU () cfg.decoder.limits
   obtain ⟨t, ht⟩ := table_new_ok U64 (Exchange Unit) 1#usize
@@ -62,7 +64,8 @@ theorem client_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usiz
   obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
   unfold Http1.new
   rw [fits_ok]
-  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new,
+    Machines.as_micros_eq]
   exact ⟨_, rfl, rfl, rfl⟩
 
 abbrev E := Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize

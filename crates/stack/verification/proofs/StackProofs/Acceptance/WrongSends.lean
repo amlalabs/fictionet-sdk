@@ -62,15 +62,15 @@ theorem first_poll {frames : Step → List (List U8)}
     ∃ (d : Dial) (step : Step) (seq : Nat), step.now = 0 ∧ d.remote = there ∧ isV6 d.source = false ∧
       valueOf d.source = 3221225985 ∧ ∃ frame ∈ frames step, CarriesSyn .Ip frame d.toFlow seq := by
   obtain ⟨_, middle, start, h, _, dial, dev, _, reads⟩ := dial_run sources ports ipv4Ids silent idle at_ port named
-  obtain ⟨said, next, ran⟩ := peer_poll_returns start dial ⟨0#i64⟩
+  obtain ⟨said, next, ran⟩ := peer_poll_returns start dial ⟨0#u64⟩
   obtain ⟨o, meets⟩ := meets.onOne
-  obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.poll ⟨0#i64⟩ said next ran) (.nil _)))
+  obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.poll ⟨0#u64⟩ said next ran) (.nil _)))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
   obtain ⟨_, _, rfl, ⟨p, isP, rfl⟩, last⟩ := steps_cons all
   obtain rfl := steps_nil last
   obtain ⟨bare, _, known⟩ := reads (sending_obliges none_) made
   obtain ⟨called, read, _, _⟩ := peer_poll isP
-  have called : (sending frames [] p).call = .poll ⟨0#i64⟩ said := by simp only [sending]; rw [called]; rfl
+  have called : (sending frames [] p).call = .poll ⟨0#u64⟩ said := by simp only [sending]; rw [called]; rfl
   obtain ⟨g₀, r₀, more, n, before, rfl, now, held, does, rfl⟩ := polled replay called
   obtain ⟨outward, d, k⟩ := known early before
   have now : p.now = 0 := by rw [show p.now = _ from now, k.fresh.now]; rfl
@@ -102,9 +102,9 @@ theorem stopsAt_refuted (sources : fictionet_layer_link.Sources) (ports : entrop
     ¬ MeetsRfc (changed stopsAt) := by
   intro meets
   obtain ⟨_, _, start, h, _, dial, dev, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
-  obtain ⟨said, next, ran⟩ := peer_poll_returns start dial ⟨0#i64⟩
+  obtain ⟨said, next, ran⟩ := peer_poll_returns start dial ⟨0#u64⟩
   obtain ⟨o, meets⟩ := meets.onOne
-  obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.poll ⟨0#i64⟩ said next ran) (.nil _)))
+  obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.poll ⟨0#u64⟩ said next ran) (.nil _)))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
   obtain ⟨_, _, rfl, ⟨p, isP, rfl⟩, last⟩ := steps_cons all
   obtain rfl := steps_nil last
@@ -123,9 +123,9 @@ theorem asksTooMuch_refuted (sources : fictionet_layer_link.Sources) (ports : en
     ¬ MeetsRfc (changed asksTooMuch) := by
   intro meets
   obtain ⟨_, _, start, h, _, dial, _, long, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
-  obtain ⟨said, next, ran⟩ := peer_poll_returns start dial ⟨1000#i64⟩
+  obtain ⟨said, next, ran⟩ := peer_poll_returns start dial ⟨1000#u64⟩
   obtain ⟨o, meets⟩ := meets.onOne
-  obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.poll ⟨1000#i64⟩ said next ran) (.nil _)))
+  obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.poll ⟨1000#u64⟩ said next ran) (.nil _)))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
   obtain ⟨_, _, rfl, ⟨p, isP, rfl⟩, last⟩ := steps_cons all
   obtain rfl := steps_nil last
@@ -227,7 +227,7 @@ structure OnePoll (s : Settings) (frames : Step → List (List U8)) (d : Dial) (
     ∀ last most, g.sent.length ≤ most → 0 ≤ last → (∀ x ∈ g.sent, x.1 ≤ last) →
       t < last + 1000 * (1000 * 2 ^ (most - 1) + 1) ∨ t < last + last + 1000 * (1000 + 1)
 
-theorem one_poll {o : Offsets} {s : Settings} {frames : Step → List (List U8)} {t : time.Instant}
+theorem one_poll {o : Offsets} {s : Settings} {frames : Step → List (List U8)} {t : fictionet_core.Time}
     {said : iface.PollResult} {x : List Step} {p : Step} {g : Program} {r : Records} (bare : OnBareIp s)
     (replay : Replay o s (x ++ [sending frames [] p]) g r) (call : p.call = .poll t said) (quiet : p.read = []) :
     ∃ g₀ r₀, Replay o s x g₀ r₀ ∧ ∀ d, (∀ step ∈ x, Outward s.medium step) → Waiting g₀ d → g₀.now ≤ t.micros.val →
@@ -267,11 +267,11 @@ theorem oneSyn_refuted (sources : fictionet_layer_link.Sources) (ports : entropy
     ¬ MeetsRfc (changed oneSyn) := by
   intro meets
   obtain ⟨_, middle, start, h, _, dial, dev, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
-  obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
-  obtain ⟨said₂, next₂, ran₂⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨10000000#i64⟩
+  obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#u64⟩
+  obtain ⟨said₂, next₂, ran₂⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁) (.nil _))) ⟨10000000#u64⟩
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start
-    (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.cons (.poll ⟨10000000#i64⟩ said₂ next₂ ran₂) (.nil _))))
+    (join dial (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁) (.cons (.poll ⟨10000000#u64⟩ said₂ next₂ ran₂) (.nil _))))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
   obtain ⟨_, _, rfl, ⟨p, isP, rfl⟩, all₁⟩ := steps_cons all
   obtain ⟨_, _, rfl, ⟨q, isQ, rfl⟩, all₂⟩ := steps_cons all₁
@@ -298,14 +298,14 @@ theorem lateForEver_refuted (sources : fictionet_layer_link.Sources) (ports : en
     ¬ MeetsRfc (changed lateForEver) := by
   intro meets
   obtain ⟨_, middle, start, h, _, dial, dev, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
-  obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
-  obtain ⟨said₂, next₂, ran₂⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨10000000#i64⟩
-  obtain ⟨said₃, next₃, ran₃⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁)
-    (.cons (.poll ⟨10000000#i64⟩ said₂ next₂ ran₂) (.nil _)))) ⟨110000000#i64⟩
+  obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#u64⟩
+  obtain ⟨said₂, next₂, ran₂⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁) (.nil _))) ⟨10000000#u64⟩
+  obtain ⟨said₃, next₃, ran₃⟩ := peer_poll_returns start (join dial (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁)
+    (.cons (.poll ⟨10000000#u64⟩ said₂ next₂ ran₂) (.nil _)))) ⟨110000000#u64⟩
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start
-    (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.cons (.poll ⟨10000000#i64⟩ said₂ next₂ ran₂)
-      (.cons (.poll ⟨110000000#i64⟩ said₃ next₃ ran₃) (.nil _)))))
+    (join dial (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁) (.cons (.poll ⟨10000000#u64⟩ said₂ next₂ ran₂)
+      (.cons (.poll ⟨110000000#u64⟩ said₃ next₃ ran₃) (.nil _)))))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
   obtain ⟨_, _, rfl, ⟨p, isP, rfl⟩, all₁⟩ := steps_cons all
   obtain ⟨_, _, rfl, ⟨q, isQ, rfl⟩, all₂⟩ := steps_cons all₁

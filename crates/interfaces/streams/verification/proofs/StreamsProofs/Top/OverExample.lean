@@ -121,7 +121,7 @@ def ring₀' : pipe.Ring 1#usize := { ring₀ with start := 0#usize, held := 0#u
 def pipe₁ : pipe.Pipe 1#usize := { rings := Array.make 2#usize [ring₀', ring₁], life := .Open }
 
 /-- The time of the poll. -/
-def now₀ : fictionet_core.Time := (0#u64 : U64)
+def now₀ : fictionet_core.Time := ⟨0#u64⟩
 
 theorem lit_sub_1_1 : (1#usize - 1#usize) = ok 0#usize := usub_eq (by simp)
 

@@ -19,7 +19,7 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-variable {D : Type} (driver : device.Device D) (now : time.Instant)
+variable {D : Type} (driver : device.Device D) (now : fictionet_core.Time)
 
 /-- The device gives the frames it has, one after the other, till it has none. -/
 inductive Receives : D → List (List U8) → D → Prop where

@@ -32,18 +32,18 @@ set_option autoImplicit false
 namespace NetAccept
 
 def never : Wakes where
-  pollAt _ n _ := ok (none, n)
-  pollDelay _ n _ := ok (none, n)
+  pollAt _ _ _ := ok none
+  pollDelay _ _ _ := ok none
 
 def late : Wakes where
-  pollAt _ n now := do
-    let at_ ← now.micros + 1000000#i64
-    ok (some ⟨at_⟩, n)
-  pollDelay _ n _ := ok (some ⟨1000000#u64⟩, n)
+  pollAt _ _ now := do
+    let at_ ← now.micros + 1000000#u64
+    ok (some ⟨at_⟩)
+  pollDelay _ _ _ := ok (some ⟨1#u64, 0#u32, by decide⟩)
 
 def always : Wakes where
-  pollAt _ n now := ok (some now, n)
-  pollDelay _ n _ := ok (some ⟨0#u64⟩, n)
+  pollAt _ _ now := ok (some now)
+  pollDelay _ _ _ := ok (some ⟨0#u64, 0#u32, by decide⟩)
 
 /-! ## Two real uses -/
 
@@ -53,10 +53,10 @@ private def one_ : Slice U8 := Slice.from [7#u8] (by scalar_tac)
 
 /-- A network with an address whose UDP holds a datagram no poll has taken yet, at time 0. -/
 theorem waiting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : PublicNetStart Lo initial)
-    (_ : PublicTrace Lo initial (stateOf n dev)) (rowA rowB : _), n.iface.core.now = ⟨0#i64⟩ ∧
+    (_ : PublicTrace Lo initial (stateOf n dev)) (rowA rowB : _), n.iface.core.now = ⟨0#u64⟩ ∧
       n.sockets.udp.udp.deferred_at = core.num.U64.MAX ∧
       n.sockets.udp.udp.rows.slice.val = [rowA, rowB] ∧ rowA.tx.len ≠ 0#usize := by
-  obtain ⟨fresh, next, make, gives, sources, sizes, ip, ready⟩ := bare_ip_loopback_ready StackEffect.sampleOwned_room StackEffect.sampleIp_room keys ports ipv4Ids ⟨0#i64⟩
+  obtain ⟨fresh, next, make, gives, sources, sizes, ip, ready⟩ := bare_ip_loopback_ready StackEffect.sampleOwned_room StackEffect.sampleIp_room keys ports ipv4Ids ⟨0#u64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
   obtain ⟨a, b, s₁, s₂, pair⟩ := standard_owned_add_udp_pair set
@@ -89,7 +89,7 @@ theorem resting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
       OwnedTcpIdle n.sockets.tcp.host ∧ n.sockets.udp.count = 0#usize ∧
       Stack.sync_link_due Lo.link.mem Lo.ip.mem n.iface.core.stack = ok n.iface.core.stack := by
   obtain ⟨fresh, next, make, configured, _, _, source, _, _, _, _, _, _, _, generation, up, later, six, _, _, lower, _, sync⟩ :=
-    bare_ip_loopback_interface_configure StackEffect.sampleOwned_room StackEffect.sampleIp_room keys ports ipv4Ids ⟨0#i64⟩
+    bare_ip_loopback_interface_configure StackEffect.sampleOwned_room StackEffect.sampleIp_room keys ports ipv4Ids ⟨0#u64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
   obtain ⟨told, _, ran, _, idle⟩ := set.set_ip_addrs configured source generation up later six
@@ -98,10 +98,10 @@ theorem resting : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : Publ
 
 /-- What the statement says at `waiting`: at once. -/
 private theorem at_once {wakes : Wakes} (meets : WakesMeet wakes) :
-    ∃ n : NetOf Lo, wakes.pollAt Lo n ⟨0#i64⟩ = ok (some ⟨0#i64⟩, n) := by
+    ∃ n : NetOf Lo, wakes.pollAt Lo n ⟨0#u64⟩ = ok (some ⟨0#u64⟩) := by
   obtain ⟨initial, n, dev, start, calls, rowA, rowB, now, deferred, rows, busy⟩ := waiting
   obtain ⟨_, m, _, _, _, _, _, _, reached, _⟩ := public_net_trace_correspondence Lo start calls
-  obtain ⟨due, delay, run, _, right⟩ := meets Lo n dev start calls m reached ⟨0#i64⟩
+  obtain ⟨due, delay, run, _, right⟩ := meets Lo n dev start calls m reached ⟨0#u64⟩
   have count := reached.udp.carrier.table.rowCount
   have two : m.udpRows.val = 2 := by
     change (vecUdpMemory .Off).fictionet_corelayerRowsSelf_RowsSocketInst.count n.sockets.udp.udp.rows = _ at count
@@ -115,59 +115,51 @@ private theorem at_once {wakes : Wakes} (meets : WakesMeet wakes) :
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   have timed := ((StackAccept.DatagramsWait.trace calls first (StackAccept.DatagramsWait.start start)).waits 0#u64).timed
   obtain ⟨at_, rfl, value⟩ := right.udp 0#usize rowA queued (timed.may_go deferred queued)
-  have zero : at_ = ⟨0#i64⟩ := by
-    have none_ : readMicros n.iface.core.stack.last_now ⟨0#i64⟩ = 0 := by
+  have zero : at_ = ⟨0#u64⟩ := by
+    have none_ : readMicros n.iface.core.stack.last_now ⟨0#u64⟩ = 0 := by
       have start : n.iface.core.stack.last_now.val = 0 := clock_zero now reached.lower.timeRead
       simp [readMicros, start]
     have value : at_.micros.val = 0 := value.trans none_
     cases at_
-    exact congrArg time.Instant.mk (IScalar.eq_of_val_eq value)
+    exact congrArg Time.mk (UScalar.eq_of_val_eq value)
   exact ⟨n, zero ▸ run⟩
 
 theorem never_refuted : ¬ WakesMeet never := by
   intro meets
   obtain ⟨n, run⟩ := at_once meets
-  cases (Prod.mk.inj (Library.ok_inj run)).1
+  cases Library.ok_inj run
 
 theorem late_refuted : ¬ WakesMeet late := by
   intro meets
   obtain ⟨n, run⟩ := at_once meets
   obtain ⟨at_, add, done⟩ := Library.bind_ok_inv run
   obtain ⟨sum, ran, value⟩ := Library.ok_of_spec
-    (I64.add_spec (x := 0#i64) (y := 1000000#i64) (by scalar_tac) (by scalar_tac))
-  have same_ : at_ = 0#i64 :=
-    congrArg time.Instant.micros (Option.some.inj (Prod.mk.inj (Library.ok_inj done)).1)
+    (U64.add_spec (x := 0#u64) (y := 1000000#u64) (by scalar_tac))
+  have same_ : at_ = 0#u64 := congrArg Time.micros (Option.some.inj (Library.ok_inj done))
   rw [Library.ok_inj (ran.symm.trans add), same_] at value
   exact absurd value (by decide)
 
 /-- "At once" is right only when a layer's own wake time is 0. -/
 private theorem now_only {clock wake : U64}
-    (answer : PublicWakeAnswer clock ⟨0#i64⟩ wake (some ⟨0#i64⟩) (some ⟨0#u64⟩)) : wake.val = 0 := by
-  have top := max_instant_micros_val
-  have start : (0 : Int) ≤ readMicros clock ⟨0#i64⟩ := by
-    unfold readMicros instantMicros
-    rw [top]
-    split
-    · omega
-    · exact le_refl _
+    {delay : core.time.Duration} (answer : PublicWakeAnswer clock ⟨0#u64⟩ wake (some ⟨0#u64⟩) (some delay)) :
+    wake.val = 0 := by
   cases answer with
   | dueNow _ due at_eq _ =>
-    have at_eq : (0 : Int) = readMicros clock ⟨0#i64⟩ := at_eq
-    rw [← at_eq] at due
-    unfold instantMicros at due
+    have at_eq : 0 = readMicros clock ⟨0#u64⟩ := at_eq
+    rw [← at_eq, instantMicros, U64.max_eq] at due
     omega
   | future _ later at_eq _ =>
-    have at_eq : (0 : Int) = instantMicros wake := at_eq
+    have at_eq : 0 = instantMicros wake := at_eq
     omega
 
 theorem always_refuted : ¬ WakesMeet always := by
   intro meets
   obtain ⟨initial, n, dev, start, calls, lower, up, tcp, udp, sync⟩ := resting
   obtain ⟨_, m, _, _, _, _, _, _, reached, _⟩ := public_net_trace_correspondence Lo start calls
-  obtain ⟨due, delay, run, delayRun, right⟩ := meets Lo n dev start calls m reached ⟨0#i64⟩
+  obtain ⟨due, delay, run, delayRun, right⟩ := meets Lo n dev start calls m reached ⟨0#u64⟩
   obtain ⟨wake, ⟨lowerWake, tcpWake, udpWake, _, lowerRun, tcpRun, udpRun, _, _, least⟩, answer⟩ := right.notEarly
-  obtain rfl := (Prod.mk.inj (Library.ok_inj run)).1
-  obtain rfl := (Prod.mk.inj (Library.ok_inj delayRun)).1
+  obtain rfl := Library.ok_inj run
+  obtain rfl := Library.ok_inj delayRun
   have zero := now_only answer
   -- TCP and UDP never need a poll.
   have far : tcpWake.val ≠ 0 := by

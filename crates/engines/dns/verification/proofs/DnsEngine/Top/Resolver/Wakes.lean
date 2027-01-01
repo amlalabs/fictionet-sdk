@@ -26,7 +26,7 @@ theorem wake_rfc (mem : resolver.Memory M L S T C R D P) (lawful : MemoryLawful 
     give_ok lawful tables₀ tables shape₀ gave
   · cases none_
   cases tables₁.unique tables
-  have now_ := now_ok reads
+  have now_ := now_ok reads shape.now.2
   have goes : ∀ slot x, t.held r.settings slot = some x → x.row.state ≠ .Free →
       x.row.state = .Live ∧ r.now.val < x.row.deadline.val ∧
         (0 < x.row.remaining.val ∨ r.now.val < x.row.next.val) := fun slot x at_ used =>
@@ -35,9 +35,10 @@ theorem wake_rfc (mem : resolver.Memory M L S T C R D P) (lawful : MemoryLawful 
   constructor
   · intro before r' waiting
     let early (n : Nat) : Prop :=
-      r.opened.val + n ≤ U64.max ∧ ∀ time, until_ = some time → r.opened.val + n < time.val
+      r.opened.val + n ≤ U64.max / 1000 ∧
+        ∀ time, until_ = some time → (r.opened.val + n) * 1000 < time.micros.val
     have naps := fun n (is_ : early n) => (wake_ok tables wakes is_.1).1 is_.2
-    have here : early r.now.val := ⟨shape.now.2, now_ ▸ before⟩
+    have here : early r.now.val := ⟨shape.now.2, fun time is_ => now_ ▸ before time is_⟩
     have asleep : Asleep early r t := {
       now := here
       rows := fun slot x at_ used => by
@@ -63,7 +64,7 @@ theorem wake_rfc (mem : resolver.Memory M L S T C R D P) (lawful : MemoryLawful 
         cases ok_inj (call.symm.trans call')
         have ⟨opened', asleep⟩ := asleep.step lawful tables₁ tables₂ (fun n is_ => by
           rw [opened] at is_
-          exact ⟨by have := now.hBounds; scalar_tac, is_ ▸ before⟩) call
+          exact ⟨by scalar_tac, fun time later => by have := before time later; omega⟩) call
         exact ⟨opened'.trans opened, t₂, tables₂, shape₂, asleep⟩
       | draw r₁ r₂ _ draw answer call ih =>
         obtain ⟨opened, t₁, tables₁, shape₁, asleep⟩ := ih

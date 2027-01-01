@@ -29,7 +29,7 @@ private structure Waiting (s : E) (n : Nat) : Prop where
 
 /-- There is no body to finish, so the answer is one more refusal. -/
 private theorem one_more {s : E} {n} (h : Waiting s n) :
-    ∃ next, late.above s 0#u64 .Finish = ok (.Ok (), next) ∧
+    ∃ next, late.above s ⟨0#u64⟩ .Finish = ok (.Ok (), next) ∧
       (next.overrun = false → Waiting next (n + 1)) := by
   have declined : CommandStepRun aRU aMU cBU hHU kKU fixtureClock s s .Finish false :=
     .finishBody rfl (by simp [h.write]) ((send_end_iff ..).mpr (.notBody (.inl h.write) rfl))
@@ -53,7 +53,7 @@ private theorem one_more {s : E} {n} (h : Waiting s n) :
 
 theorem late_refuted : ¬ NeverOverruns late := by
   intro claim
-  have filled : ∀ n, ∃ turns s, Run late cfg 0#u64 turns s ∧
+  have filled : ∀ n, ∃ turns s, Run late cfg ⟨0#u64⟩ turns s ∧
       (∀ before t ev, (before, .below t ev) ∉ turns) ∧ Waiting s n := by
     intro n
     induction n with
@@ -65,8 +65,8 @@ theorem late_refuted : ¬ NeverOverruns late := by
     | succ n ih =>
       obtain ⟨turns, s, run, none, h⟩ := ih
       obtain ⟨next, call, more⟩ := one_more h
-      have ran : Run late cfg 0#u64 ((s, .above 0#u64 .Finish) :: turns) next := .more run call
-      have quiet : ∀ before t ev, (before, .below t ev) ∉ (s, .above 0#u64 .Finish) :: turns := by
+      have ran : Run late cfg ⟨0#u64⟩ ((s, .above ⟨0#u64⟩ .Finish) :: turns) next := .more run call
+      have quiet : ∀ before t ev, (before, .below t ev) ∉ (s, .above ⟨0#u64⟩ .Finish) :: turns := by
         simpa using none
       exact ⟨_, next, ran, quiet,
         more (claim _ _ _ _ ran fun b t ev at_ => absurd at_ (quiet b t ev))⟩

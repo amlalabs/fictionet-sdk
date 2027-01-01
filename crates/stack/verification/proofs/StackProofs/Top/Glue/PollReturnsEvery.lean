@@ -71,7 +71,7 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | connect handle minted remote endpoint => exact reached.connect_returns handle minted remote endpoint needs
   | learnNeighbour4 address link => exact PublicAsk.learnNeighbour4_returns reached kept.link address link
   | addTcp => exact reached.addTcp_returns kept.tcp.seated.sized kept.tcp.ready.entries _
-  | tcpOptions handle minted => exact PublicAsk.tcpOptions_returns kept.tcp.fit handle minted
+  | tcpOptions handle minted => exact PublicAsk.tcpOptions_returns handle minted
   | pollAt => exact reached.pollAt_returns _
   | pollDelay => exact reached.pollDelay_returns _
   | setIpAddrs => exact reached.setIpAddrs_returns needs _

@@ -60,7 +60,7 @@ def ports : List (NewPort Unit) := [portOn random 0#u8, portOn random 1#u8, port
 def routeBy (p : Usize) (net : U8) : RouteBy :=
   (p, ⟨⟨address 192#u8 0#u8 2#u8 0#u8, 24#u8⟩, address 10#u8 0#u8 net 9#u8, none⟩)
 
-def zero : fictionet_stack.time.Instant := ⟨0#i64⟩
+def zero : fictionet_core.Time := ⟨0#u64⟩
 
 /-- The frames of these at each port. -/
 def at_ (frames : List (Usize × Octets)) (p : Nat) : List Octets :=

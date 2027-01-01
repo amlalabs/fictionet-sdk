@@ -603,10 +603,10 @@ theorem client_step_expire_rfc (N : Nat)
     (l : Lease B) (exp : U64) (xs : List (Output B))
     (hq : outputsHold inst N self.outputs xs) (hroom : xs.length < N)
     (hl : self.lease = some l) (hexp : l.expires = some exp)
-    (hstart : self.config.opened.val + self.now.val ≤ now.val)
-    (hn : now.val - self.config.opened.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
+    (hstart : self.config.opened_ms.val + self.now.val ≤ now.micros.val / 1000)
+    (hn : now.micros.val / 1000 - self.config.opened_ms.val ≤ 2 ^ 62) (he : self.entropy_index.val ≤ 2 ^ 62)
     (htries : self.tries.val ≤ 2 ^ 62)
-    (hdue : exp.val ≤ now.val - self.config.opened.val)
+    (hdue : exp.val ≤ now.micros.val / 1000 - self.config.opened_ms.val)
     (x : U64) (hb : EInst.bounded entropy self.entropy_index 9000#u64 = ok x)
     (s : Dhcp.ClientState)
     (href : clientRefines inst self s)
@@ -616,7 +616,7 @@ theorem client_step_expire_rfc (N : Nat)
       clientRefines inst self' s' ∧
       self'.phase = Phase.Init ∧
       self'.lease = none ∧
-      self'.now.val = now.val - self.config.opened.val ∧
+      self'.now.val = now.micros.val / 1000 - self.config.opened_ms.val ∧
       self'.outputs = q' ∧
       outputsHold inst N q' (xs ++ [.Notice (.StopAddress l.configuration.address)]) ∧
       Dhcp.ClientStep s (.expire self'.now.val) s' [] :=

@@ -56,10 +56,10 @@ inductive Reading where
   | group (v6 : Bool) (group : Nat) (joined : Bool)
   | anyIp (on : Bool)
   | receiveLimit (limit : Usize)
-  | reassemblyTimeout (wait : time.Duration)
+  | reassemblyTimeout (wait : core.time.Duration)
   | hardware (address : Option (Std.Array U8 6#usize))
   | medium (medium : fictionet_layer_link.Medium)
-  | clock (now : time.Instant)
+  | clock (now : fictionet_core.Time)
   | addressing (addressing : iface.Addressing)
   /-- The addresses and the routes the interface was given, in the order given. -/
   | addresses (list : List fictionet_core.addresses.Cidr)
@@ -75,21 +75,21 @@ inductive Reading where
   | udpStatus (handle : sockets.UdpHandle) (answer : core.result.Result sockets.udp.UdpStatus sockets.InvalidHandle)
 
 inductive ProgramCall where
-  | poll (asked : time.Instant) (answer : iface.PollResult)
-  | pollEgress (asked : time.Instant) (answer : iface.PollResult)
+  | poll (asked : fictionet_core.Time) (answer : iface.PollResult)
+  | pollEgress (asked : fictionet_core.Time) (answer : iface.PollResult)
   /-- At most one frame is taken, and none sent. -/
-  | pollOne (asked : time.Instant) (answer : iface.PollIngressSingleResult)
+  | pollOne (asked : fictionet_core.Time) (answer : iface.PollIngressSingleResult)
   /-- When the next poll is needed. -/
-  | wakeAt (asked : time.Instant) (due : Option time.Instant)
+  | wakeAt (asked : fictionet_core.Time) (due : Option fictionet_core.Time)
   /-- How long until then. -/
-  | wakeIn (asked : time.Instant) (wait : Option time.Duration)
+  | wakeIn (asked : fictionet_core.Time) (wait : Option core.time.Duration)
   | addresses (asked : List fictionet_core.addresses.Cidr) (answer : Bool)
   | routes (asked : List fictionet_layer_ip.given.GivenRoute) (answer : Bool)
   /-- The routes given since the last poll are in force from here on. -/
   | routesApplied
   | anyIp (on : Bool)
   | group (change : MulticastCall) (answer : Bool)
-  | reassemblyTimeout (asked : time.Duration) (answer : Bool)
+  | reassemblyTimeout (asked : core.time.Duration) (answer : Bool)
   | receiveLimit (limit : Usize)
   | hardware (address : Option (Std.Array U8 6#usize)) (answer : Bool)
   | learn4 (address : U32) (link : Std.Array U8 6#usize)
@@ -166,8 +166,8 @@ def shownBy {p : PublicProfile} {before after : p.State} : PublicCall p before a
   | .poll asked answer _ _ => .poll asked answer
   | .pollEgress asked answer _ _ => .pollEgress asked answer
   | .pollIngressSingle asked answer _ _ => .pollOne asked answer
-  | .pollAt asked due _ _ => .wakeAt asked due
-  | .pollDelay asked wait _ _ => .wakeIn asked wait
+  | .pollAt asked due _ => .wakeAt asked due
+  | .pollDelay asked wait _ => .wakeIn asked wait
   | .setIpAddrs asked answer _ _ _ => .addresses asked.val answer
   | .setRoutes asked answer _ _ => .routes asked.val answer
   | .applyRoutes .. => .routesApplied
@@ -267,7 +267,7 @@ def Step.noRoom (step : Step) : Prop := step.refused ≠ []
 
 /-- What the calls take from the device and give it. A poll reads all the device has, then
 writes; the clock is the one the interface shows after it. -/
-def OnTheDevice {p : PublicProfile} {before after : p.State} (call : PublicCall p before after) (now : time.Instant)
+def OnTheDevice {p : PublicProfile} {before after : p.State} (call : PublicCall p before after) (now : fictionet_core.Time)
     (read : List (List U8)) (refused : List Nat) (wrote : List (List U8)) : Prop :=
   match call with
   | .poll _ _ next _ => ∃ middle, Receives p.driver now before.dev read middle ∧

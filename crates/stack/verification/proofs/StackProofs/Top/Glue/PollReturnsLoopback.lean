@@ -26,7 +26,7 @@ theorem bareIpLoopback_sends (most : Nat) : DeviceSends bareIpLoopbackDevice (fu
 /-- The crate's own memories over the loopback: `poll` returns after any sequence of calls. -/
 theorem loopback_poll_returns {im : IpMemory} {boot : fictionet_layer_udp.Bootstrap}
     {initial final : (PublicProfile.owned im bareIpLoopbackDevice boot).State} (start : PublicNetStart _ initial)
-    (calls : PublicTrace _ initial final) (timestamp : time.Instant) :
+    (calls : PublicTrace _ initial final) (timestamp : fictionet_core.Time) :
     (PublicAsk.poll timestamp : PublicAsk (.owned im bareIpLoopbackDevice boot)).Returns final :=
   public_net_calls_return start calls _ ⟨addressesSet_owned im _ boot, _, _, bareIpLoopback_receives,
     bareIpLoopback_sends _, trivial⟩

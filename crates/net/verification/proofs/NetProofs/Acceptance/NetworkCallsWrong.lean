@@ -54,8 +54,8 @@ set_option autoImplicit false
 namespace NetAccept.NetworkWrong
 
 def idle : NetworkCalls := { nativeNetwork with poll := fun _ n _ dev => ok (.None, n, dev) }
-def never : NetworkCalls := { nativeNetwork with pollAt := fun _ n _ => ok (none, n) }
-def neverDelay : NetworkCalls := { nativeNetwork with pollDelay := fun _ n _ => ok (none, n) }
+def never : NetworkCalls := { nativeNetwork with pollAt := fun _ _ _ => ok none }
+def neverDelay : NetworkCalls := { nativeNetwork with pollDelay := fun _ _ _ => ok none }
 def reads : NetworkCalls :=
   { nativeNetwork with
     pollEgress := fun p n now dev => do
@@ -152,9 +152,9 @@ private theorem a_status_says_so (start : PublicNetStart Lo (OwnedLoopbackExchan
 
 /-- With a datagram waiting, neither read of the next poll says never. -/
 private theorem a_poll_is_due (start : PublicNetStart Lo (OwnedLoopbackExchange.initial iface0 ss)) (e : Exchange iface0 ss)
-    (now : time.Instant) :
-    (∀ next, iface.InterfaceOf.poll_at Lo.link.mem Lo.ip.mem Lo.tcp Lo.udp e.iface1 now (queuedNet e).sockets ≠ ok (none, next)) ∧
-    (∀ next, iface.InterfaceOf.poll_delay Lo.link.mem Lo.ip.mem Lo.tcp Lo.udp e.iface1 now (queuedNet e).sockets ≠ ok (none, next)) := by
+    (now : fictionet_core.Time) :
+    iface.InterfaceOf.poll_at Lo.link.mem Lo.ip.mem Lo.tcp Lo.udp e.iface1 now (queuedNet e).sockets ≠ ok none ∧
+    iface.InterfaceOf.poll_delay Lo.link.mem Lo.ip.mem Lo.tcp Lo.udp e.iface1 now (queuedNet e).sockets ≠ ok none := by
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   obtain ⟨m, reached, kept⟩ := (e.setUp (one (sending e))).tablesKept first (start.tablesKept first)
   obtain ⟨wake, _, reads, inTime⟩ := reached.wake_in_time kept.tcp.ready
@@ -165,8 +165,8 @@ private theorem a_poll_is_due (start : PublicNetStart Lo (OwnedLoopbackExchange.
   cases answer with
   | never isMax => exact absurd (isMax ▸ zero) (by decide)
   | dueNow | future =>
-    exact ⟨fun _ ran => Option.some_ne_none _ (Library.ok_pair_inj (atRun.symm.trans ran)).1,
-      fun _ ran => Option.some_ne_none _ (Library.ok_pair_inj (delayRun.symm.trans ran)).1⟩
+    exact ⟨fun ran => Option.some_ne_none _ (Library.ok_inj (atRun.symm.trans ran)),
+      fun ran => Option.some_ne_none _ (Library.ok_inj (delayRun.symm.trans ran))⟩
 
 end
 
@@ -183,10 +183,7 @@ theorem idle_refuted : ¬ NetworkCallsMeet idle := by
 theorem never_refuted : ¬ NetworkCallsMeet never := by
   intro meets
   obtain ⟨_, _, start, ⟨e⟩⟩ := some_exchange
-  have run := meets.1.pollAt Lo (queuedNet e) e.iface1.now
-  obtain ⟨⟨answer, core⟩, ran, told⟩ := Library.bind_ok_inv run.symm
-  obtain ⟨rfl, _⟩ := Library.ok_pair_inj told
-  exact (a_poll_is_due start e _).1 core ran
+  exact (a_poll_is_due start e _).1 (meets.1.pollAt Lo (queuedNet e) e.iface1.now).symm
 
 /-- Nothing waits after `sleeps`, so `NeighbourMeetsItsUse.waits` takes it, and `due` refuses it. -/
 theorem sleeps_waits {p : PublicProfile} (n : NetOf p) : NothingWaits (unwaited n) := ⟨rfl, rfl, rfl⟩
@@ -195,18 +192,15 @@ theorem sleeps_refuted : ¬ NeighbourMeetsItsUse sleeps := by
   intro meets
   obtain ⟨iface0, ss, start, ⟨e⟩⟩ := some_exchange
   obtain ⟨status, ran, some_⟩ := a_status_says_so start e
-  obtain ⟨_, _, never_, _⟩ := meets.due Lo (queuedNet e) (unwaited (queuedNet e)) { octets := Array.repeat 4#usize 1#u8 }
+  obtain ⟨_, never_, _⟩ := meets.due Lo (queuedNet e) (unwaited (queuedNet e)) { octets := Array.repeat 4#usize 1#u8 }
     (Array.repeat 6#usize 2#u8) e.handleA status e.iface1.now
-    ⟨_, _, ⟨start⟩, ⟨e.setUp (one (sending e))⟩⟩ rfl ran some_ (Int.le_refl _)
+    ⟨_, _, ⟨start⟩, ⟨e.setUp (one (sending e))⟩⟩ rfl ran some_ (Nat.le_refl _)
   cases Library.ok_inj never_
 
 theorem neverDelay_refuted : ¬ NetworkCallsMeet neverDelay := by
   intro meets
   obtain ⟨_, _, start, ⟨e⟩⟩ := some_exchange
-  have run := meets.1.pollDelay Lo (queuedNet e) e.iface1.now
-  obtain ⟨⟨answer, core⟩, ran, told⟩ := Library.bind_ok_inv run.symm
-  obtain ⟨rfl, _⟩ := Library.ok_pair_inj told
-  exact (a_poll_is_due start e _).2 core ran
+  exact (a_poll_is_due start e _).2 (meets.1.pollDelay Lo (queuedNet e) e.iface1.now).symm
 
 theorem reads_refuted : ¬ NetworkCallsMeet reads := by
   intro meets

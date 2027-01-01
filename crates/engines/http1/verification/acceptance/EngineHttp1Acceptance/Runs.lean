@@ -1,3 +1,4 @@
+import Millis
 import EngineHttp1Acceptance.OverPipe
 import Http1Engine.Top.Runs
 import Http1Reference.Config
@@ -43,7 +44,7 @@ theorem strictClient_clientChoices : Http1Spec.Ref.StrictClient Http1Spec.Ref.cl
 theorem client_new_ok :
     ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
       Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
-        NoClock.Insts.Fictionet_engine_http1Clock 0#u64 cfg false () () = ok (some s0) ∧
+        NoClock.Insts.Fictionet_engine_http1Clock ⟨0#u64⟩ cfg false () () = ok (some s0) ∧
       s0.user.head.val = 0 ∧ s0.user.len.val = 0 := by
   obtain ⟨d, hd⟩ := client_ok
   obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 270#usize) kKU () cfg.decoder.limits
@@ -52,7 +53,8 @@ theorem client_new_ok :
   obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
   unfold Http1.new
   rw [fits_ok]
-  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new,
+    Machines.as_micros_eq]
   exact ⟨_, rfl, by simp, by simp⟩
 
 theorem outstandingMethods_nil_of_no_send {pre : List Http1Spec.ClientEvent}

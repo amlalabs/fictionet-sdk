@@ -50,6 +50,6 @@ inductive Turn (law : Engine → Engine → Prop) : Engine → Bool → Engine �
 def StepActivity : Prop :=
   ∀ cfg opened turns s, Run calls cfg opened turns s →
     ∀ now did final, calls.step s now = ok (did, final) →
-      Turn calls Activity { s with now := max s.now now } did final
+      Turn calls Activity { s with now := max s.now now.micros } did final
 
 end Http1Timeout

@@ -106,7 +106,7 @@ def alwaysNow : ProgramCall → ProgramCall
   | call => call
 
 def aMicroLater : ProgramCall → ProgramCall
-  | .wakeAt asked _ => .wakeAt asked (some ⟨core.num.I64.wrapping_add asked.micros 1#i64⟩)
+  | .wakeAt asked _ => .wakeAt asked (some ⟨core.num.U64.wrapping_add asked.micros 1#u64⟩)
   | call => call
 
 def refusesGroups : ProgramCall → ProgramCall
@@ -344,7 +344,7 @@ theorem closesEvery_refuted (sources : fictionet_layer_link.Sources) (ports : en
 theorem queuedEvery_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (saying queuedEvery) := by
   intro meets
-  obtain ⟨i, ss, start, e, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids ⟨0#i64⟩ 1#u32 someKey someKey 7#u16 9#u16 (by decide)
+  obtain ⟨i, ss, start, e, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids ⟨0#u64⟩ 1#u32 someKey someKey 7#u16 9#u16 (by decide)
     (by decide) (by decide) hello hello (by decide) (by decide)
   let bound := e.setUp (.nil _)
   obtain ⟨answer, next, ran⟩ := public_net_calls_return start bound (.udpSendSlice e.handleA e.mintedA hello ⟨ended 0#u16, none⟩) trivial
@@ -363,19 +363,19 @@ theorem queuedEvery_refuted (sources : fictionet_layer_link.Sources) (ports : en
 
 /-- The program dialled and polled at 0, and the device took all. It asks at 0 when to poll next, and
 hears a time in the same millisecond. -/
-private theorem soon_refuted {say : ProgramCall → ProgramCall} {soon : time.Instant} (same : msOf soon.micros.val = 0)
-    (wakes : ∀ due, say (.wakeAt ⟨0#i64⟩ due) = .wakeAt ⟨0#i64⟩ (some soon)) (poll : ∀ t said, say (.poll t said) = .poll t said)
+private theorem soon_refuted {say : ProgramCall → ProgramCall} {soon : fictionet_core.Time} (same : msOf soon.micros.val = 0)
+    (wakes : ∀ due, say (.wakeAt ⟨0#u64⟩ due) = .wakeAt ⟨0#u64⟩ (some soon)) (poll : ∀ t said, say (.poll t said) = .poll t said)
     (obliges : Obliges (answering say)) (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (answering say)) := by
   intro meets
   obtain ⟨_, _, start, h, minted, dial, dev, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide)
       fromHere_named
-  obtain ⟨said, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
-  obtain ⟨due, next₂, ran₂⟩ :=
-    public_net_calls_return start (join dial (.cons (.poll ⟨0#i64⟩ said next₁ ran₁) (.nil _))) (.pollAt ⟨0#i64⟩) trivial
+  obtain ⟨said, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#u64⟩
+  obtain ⟨due, ran₂⟩ :=
+    public_net_calls_return start (join dial (.cons (.poll ⟨0#u64⟩ said next₁ ran₁) (.nil _))) (.pollAt ⟨0#u64⟩) trivial
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start
-    (join dial (.cons (.poll ⟨0#i64⟩ said next₁ ran₁) (.cons (.pollAt ⟨0#i64⟩ due next₂ ran₂) (.nil _))))
+    (join dial (.cons (.poll ⟨0#u64⟩ said next₁ ran₁) (.cons (.pollAt ⟨0#u64⟩ due ran₂) (.nil _))))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, all₁⟩ := steps_cons all
   obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, all₂⟩ := steps_cons all₁
@@ -384,8 +384,8 @@ private theorem soon_refuted {say : ProgramCall → ProgramCall} {soon : time.In
   obtain ⟨bare, _, known⟩ := reads obliges made
   obtain ⟨called, read, refused, _⟩ := peer_poll isA
   obtain ⟨g₁, r₁, more, _, _, before, _, _, _, shown, _, _⟩ := Replay.last replay
-  have callA : (answering say a).call = .poll ⟨0#i64⟩ said := by simp only [answering]; rw [called]; exact poll _ _
-  have callB : (answering say b).call = .wakeAt ⟨0#i64⟩ (some soon) := (congrArg (say ∘ obliging) isB.said).trans (wakes _)
+  have callA : (answering say a).call = .poll ⟨0#u64⟩ said := by simp only [answering]; rw [called]; exact poll _ _
+  have callB : (answering say b).call = .wakeAt ⟨0#u64⟩ (some soon) := (congrArg (say ∘ obliging) isB.said).trans (wakes _)
   obtain ⟨g₀, _, moreA, _, before₀, rfl, now, _, _, rfl⟩ := polled before callA
   obtain ⟨outward, d, k⟩ := known early before₀
   have now₁ : (answering say a).now = 0 := by rw [now, k.fresh.now]; rfl
@@ -408,12 +408,12 @@ private theorem soon_refuted {say : ProgramCall → ProgramCall} {soon : time.In
 
 theorem alwaysNow_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (answering alwaysNow)) :=
-  soon_refuted (soon := ⟨0#i64⟩) (by decide) (fun _ => rfl) (fun _ _ => rfl)
+  soon_refuted (soon := ⟨0#u64⟩) (by decide) (fun _ => rfl) (fun _ _ => rfl)
     (answering_obliges (fun _ => rfl) (fun _ _ => rfl) fun _ _ _ => rfl) sources ports ipv4Ids
 
 theorem aMicroLater_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed (answering aMicroLater)) :=
-  soon_refuted (soon := ⟨core.num.I64.wrapping_add 0#i64 1#i64⟩) (by decide) (fun _ => rfl) (fun _ _ => rfl)
+  soon_refuted (soon := ⟨core.num.U64.wrapping_add 0#u64 1#u64⟩) (by decide) (fun _ => rfl) (fun _ _ => rfl)
     (answering_obliges (fun _ => rfl) (fun _ _ => rfl) fun _ _ _ => rfl) sources ports ipv4Ids
 
 /-! ## A stack that lies on an open connection -/
@@ -430,8 +430,8 @@ theorem readsZeros_refuted (sources : fictionet_layer_link.Sources) (ports : ent
       (StackEffect.tcp_view_set_options _ ▸ e.clientOptions)) <|
     .cons (.tcpSendSlice run.client e.mintedClient hello (.Ok e.count) e.queued
       (StackEffect.tcp_view_send_slice _ ▸ e.send)) <|
-    .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface1, ⟨[e.sent], none⟩, e.s₁⟩ e.poll₁) <|
-    .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface2, ⟨[e.seen], none⟩, e.s₂⟩ e.poll₂) <| .nil _
+    .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨e.iface1, ⟨[e.sent], none⟩, e.s₁⟩ e.poll₁) <|
+    .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨e.iface2, ⟨[e.seen], none⟩, e.s₂⟩ e.poll₂) <| .nil _
   obtain ⟨answer, next, filled, ran⟩ :=
     public_net_calls_return start (join opened <|
       .cons (.tcpPeekSlice run.server e.mintedServer hello (.Ok e.count) e.shown e.peeked

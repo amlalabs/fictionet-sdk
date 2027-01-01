@@ -54,7 +54,7 @@ def bareIpLoopbackStorage : LoopbackStorageSpec bareIpLoopbackDevice where
 /-- Starting from an empty loopback, the actual transmit writeback and
 send return exactly the written frame to receive. The receive view itself
 keeps the frame queued, and release removes it. -/
-theorem bare_ip_loopback_round_trip (now : time.Instant) (frame : Slice U8) :
+theorem bare_ip_loopback_round_trip (now : fictionet_core.Time) (frame : Slice U8) :
     ∃ (buf : Slice U8) (put : Option (Slice U8) → BareIpLoopbackState) (queued : BareIpLoopbackState),
       bareIpLoopbackDevice.transmit ⟨[], none⟩ now frame.len = ok (some buf, put) ∧
       buf.len = frame.len ∧
@@ -68,7 +68,7 @@ theorem bare_ip_loopback_round_trip (now : time.Instant) (frame : Slice U8) :
 
 /-- The empty device lends an exact-sized transmit slice and stores all
 octets passed to the native send callback as the first receive frame. -/
-theorem bare_ip_loopback_transmit (now : time.Instant) (len : Usize) :
+theorem bare_ip_loopback_transmit (now : fictionet_core.Time) (len : Usize) :
     ∃ (buf : Slice U8) (put : Option (Slice U8) → BareIpLoopbackState),
       bareIpLoopbackDevice.transmit ⟨[], none⟩ now len = ok (some buf, put) ∧
       buf.len = len ∧
@@ -78,7 +78,7 @@ theorem bare_ip_loopback_transmit (now : time.Instant) (len : Usize) :
 /-- The standard bare-IP interface can be constructed with the same empty
 loopback device used for the exact round trip. -/
 theorem bare_ip_loopback_interface (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500) (sources : fictionet_layer_link.Sources)
-    (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : time.Instant) :
+    (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (now : fictionet_core.Time) :
     ∃ (s : ifaceOn! lm im),
       iface.InterfaceOf.new lm.mem im.mem bareIpLoopbackDevice arenas ipArenas none sources ports ipv4Ids 1500#usize
         ⟨[], none⟩ now = ok (some s, ⟨[], none⟩) ∧ s.cx.device_ip_mtu = 1500#u32 :=

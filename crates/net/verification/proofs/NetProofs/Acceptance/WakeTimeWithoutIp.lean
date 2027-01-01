@@ -36,7 +36,7 @@ theorem missingRest : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : 
   obtain ⟨answer, ⟨core, dev, ss'⟩, ran, left⟩ := polls m there
   have calls : PublicTrace Lo ⟨fresh, loopedDevice, ss⟩ ⟨core, dev, ss'⟩ :=
     .cons (.setIpAddrs bareIpLoopbackCidrs true next told (by exact configured)) <|
-    .cons (.pollIngressSingle ⟨0#i64⟩ answer ⟨core, dev, ss'⟩ (by exact ran)) (.nil _)
+    .cons (.pollIngressSingle ⟨0#u64⟩ answer ⟨core, dev, ss'⟩ (by exact ran)) (.nil _)
   obtain ⟨_, m', _, _, _, _, _, _, there, _⟩ := public_net_trace_correspondence Lo start calls
   refine ⟨_, { iface := { core }, sockets := ss' }, dev, start, calls, ?_, left.link, ?_, ?_⟩
   · obtain ⟨_, made, first⟩ := public_net_constructed_reached start
@@ -52,11 +52,11 @@ theorem missingRest : ∃ (initial : Lo.State) (n : NetOf Lo) (dev : Lo.D) (_ : 
 theorem withoutIp_refuted : ¬ WakesMeet withoutIp := by
   intro meets
   obtain ⟨initial, n, dev, start, calls, ⟨m, reached, t, deadline⟩, link, tcp, udp⟩ := missingRest
-  obtain ⟨due, delay, run, _, right⟩ := meets Lo n dev start calls m reached ⟨0#i64⟩
-  have silent : withoutIp.pollAt Lo n ⟨0#i64⟩ = ok (none, n) :=
+  obtain ⟨due, delay, run, _, right⟩ := meets Lo n dev start calls m reached ⟨0#u64⟩
+  have silent : withoutIp.pollAt Lo n ⟨0#u64⟩ = ok none :=
     (wakesOf_never (p := Lo) (least := fun p n => first (linkWake p n) (first (tcpWake p n) (udpWake p n)))
-      (first_never link (first_never tcp udp)) ⟨0#i64⟩).1
-  obtain rfl := (Prod.mk.inj (Library.ok_inj (run.symm.trans silent))).1
+      (first_never link (first_never tcp udp)) ⟨0#u64⟩).1
+  obtain rfl := Library.ok_inj (run.symm.trans silent)
   obtain ⟨_, none_, _⟩ := right.ip t (ipRoutedExceptIds4_counted .. ▸ deadline)
   cases none_
 

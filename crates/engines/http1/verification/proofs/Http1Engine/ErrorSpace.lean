@@ -1,3 +1,4 @@
+import Millis
 import Http1Engine.TimeoutSpec
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
@@ -18,7 +19,7 @@ def ErrorSpace (calls : Calls Engine B H K C) : Prop :=
   ∀ cfg opened turns s, Run calls cfg opened turns s → s.connection.live = true →
     s.server = true → s.write = .Ready → s.front = none →
       Space s 4 ∧ (s.below ≠ .Failed → ∀ row, Oldest s row → row.error ≠ none →
-        calls.wake s = ok (some 0#u64) ∧ ∀ now,
+        calls.wake s = ok (some (Machines.moment 0#u64)) ∧ ∀ now,
           First calls s now (fun mid => mid.connection.live = false ∨
             (mid.write = .Ended ∧ ∃ head, mid.front = some (.Octets (.Short head) false))) ∧
           ∃ final, calls.step s now = ok (true, final))

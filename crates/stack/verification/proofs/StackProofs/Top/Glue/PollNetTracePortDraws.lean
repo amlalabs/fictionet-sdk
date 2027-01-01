@@ -6,7 +6,6 @@ import StackProofs.Top.Glue.PollNativeGivenSetters
 import StackProofs.Top.Glue.PollNetTraceReplay
 import StackProofs.Top.Glue.PollNetTraceStart
 import StackProofs.Top.Glue.PollPublicContextKept
-import StackProofs.Top.Glue.PollPublicWakeReads
 import StackProofs.Top.Glue.PollReturnsDrawPort
 import StackProofs.Top.Glue.PollTcpTableRanConnect
 

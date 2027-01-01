@@ -1,4 +1,4 @@
-import FictionetStack.Groups.time_Instant
+import FictionetStack.Groups.device_Device
 
 /-! # What the polls ask of a device in order to return
 
@@ -21,13 +21,13 @@ variable {D : Type}
 
 /-- Receiving returns, and each frame taken leaves fewer. -/
 structure DeviceReceives (driver : device.Device D) (Holds : D → Prop) (waiting : D → Nat) : Prop where
-  receive : ∀ {dev : D} (now : time.Instant), Holds dev → ∃ frame lent, driver.receive dev now = ok (frame, lent) ∧
+  receive : ∀ {dev : D} (now : fictionet_core.Time), Holds dev → ∃ frame lent, driver.receive dev now = ok (frame, lent) ∧
     (frame = none → Holds lent) ∧
     (frame ≠ none → ∃ next, driver.release lent = ok next ∧ Holds next ∧ waiting next < waiting dev)
 
 /-- Sending returns, for a frame of at most `most` octets. -/
 structure DeviceSends (driver : device.Device D) (Holds : D → Prop) (most : Nat) : Prop where
-  transmit : ∀ {dev : D} (now : time.Instant) {len : Usize}, Holds dev → len.val ≤ most →
+  transmit : ∀ {dev : D} (now : fictionet_core.Time) {len : Usize}, Holds dev → len.val ≤ most →
     ∃ lent back, driver.transmit dev now len = ok (lent, back) ∧
       ((lent = none ∨ ∃ room, lent = some room ∧ room.length < len.val) → Holds (back lent)) ∧
       ∀ room, lent = some room → len.val ≤ room.length → ∀ written : Slice U8, written.length = room.length →

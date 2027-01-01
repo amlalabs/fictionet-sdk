@@ -34,7 +34,7 @@ namespace StackAccept
 def LeadsTo (clock : Int) (dst : addresses.Address) (r : GivenRoute) : Prop :=
   isV6 r.cidr.address = isV6 dst ∧ isV6 r.via_router = isV6 dst ∧ valueOf r.via_router ≠ 0 ∧
   r.cidr.length.val ≤ widthOf (isV6 dst) ∧
-  (∀ t, r.expires_at = some t → clock.toNat / 1000 ≤ t.val.toNat / 1000) ∧
+  (∀ t, r.expires_at = some t → clock.toNat / 1000 ≤ t.micros.val / 1000) ∧
   Shares (isV6 dst) (valueOf r.cidr.address, r.cidr.length.val) (valueOf dst)
 
 /-- For an IPv4 destination it is `Leads`, the rule by which the frames are judged. -/
@@ -62,7 +62,7 @@ def ByTheList (list : List GivenRoute) (moved : Prop) (clock : Int) (dst : addre
 
 /-- The table gives for every destination, at every time, the router that the program's list has for it. -/
 def RoutesRight (list : List GivenRoute) (table : Routing) : Prop :=
-  ∀ (tried : Usize) (dst : addresses.Address) (clock : I64) (now : U64), now.val = clock.val.toNat / 1000 →
-    ∃ router, routerOf table tried dst now = ok router ∧ ByTheList list (tried ≠ 0#usize) clock.val dst router
+  ∀ (tried : Usize) (dst : addresses.Address) (clock : fictionet_core.Time) (now : U64), now.val = clock.micros.val / 1000 →
+    ∃ router, routerOf table tried dst now = ok router ∧ ByTheList list (tried ≠ 0#usize) clock.micros.val dst router
 
 end StackAccept

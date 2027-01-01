@@ -44,7 +44,7 @@ theorem held6_next {o : Offsets} {s : Settings} {steps : List Step} {step : Step
 theorem wrongHop6_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed wrongHop6) := by
   intro meets
-  obtain ⟨i, ss, old, run, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids ⟨0#i64⟩ 1#u32 (Std.Array.repeat 32#usize 0#u8)
+  obtain ⟨i, ss, old, run, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids ⟨0#u64⟩ 1#u32 (Std.Array.repeat 32#usize 0#u8)
     (Std.Array.repeat 32#usize 0#u8) 1024#u16 80#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   let dev : PeerState := ⟨[Slice.from (advert false) (by simp [advert]; scalar_tac),
     Slice.from (advert true) (by simp [advert]; scalar_tac)],
@@ -65,9 +65,9 @@ theorem wrongHop6_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   obtain ⟨sent, set₅, ran₅⟩ := public_net_calls_return start calls₄
     (.udpSendSlice run.handleA run.mintedA (Slice.from [97#u8, 98#u8, 99#u8] (by scalar_tac)) beyond6) trivial
   let calls₅ := join calls₄ (.cons (.udpSendSlice run.handleA run.mintedA _ _ sent set₅ ran₅) (.nil _))
-  obtain ⟨said, next, ran⟩ := peer_poll_returns start calls₅ ⟨0#i64⟩
+  obtain ⟨said, next, ran⟩ := peer_poll_returns start calls₅ ⟨0#u64⟩
   obtain ⟨o, meets⟩ := meets.onOne
-  obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start (join calls₅ (.cons (.poll ⟨0#i64⟩ said next ran) (.nil _)))
+  obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start (join calls₅ (.cons (.poll ⟨0#u64⟩ said next ran) (.nil _)))
   have last {a b c : (PeerNet ethernet silent).State} {x : PublicTrace _ a b} {call : PublicCall _ b c} {steps : List Step}
       (all : StepsOf (changed wrongHop6 _) (join x (.cons call (.nil _))) steps) :
       ∃ early real, steps = early ++ [wrongHop6 real] ∧ StepOf call real ∧ StepsOf (changed wrongHop6 _) x early := by

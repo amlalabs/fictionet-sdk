@@ -23,7 +23,7 @@ private abbrev Row := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
 
 theorem bare_ip_loopback_owned_exchange (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
     (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (stamp : time.Instant) (id : U32) (tcpKey udpKey : Array U8 32#usize) (portA portB : U16) (nonzeroA : portA ≠ 0#u16)
+    (stamp : fictionet_core.Time) (id : U32) (tcpKey udpKey : Array U8 32#usize) (portA portB : U16) (nonzeroA : portA ≠ 0#u16)
     (nonzeroB : portB ≠ 0#u16) (apart : portA ≠ portB) (data : Slice U8) (fits : data.length ≤ 1452) (mtu : U32) :
     ∃ (fresh s next : ifaceOn! lm im)
       (ss s₁ s₂ s₃ s₄ told queued emitted delivered : AppVecSockets) (a b : sockets.UdpHandle)
@@ -84,7 +84,7 @@ theorem LoopbackDelivered.lookup {queued delivered : AppVecSockets} {portA : U16
 interface calls at the standard 1500-byte device MTU. An unset TCP host MTU
 follows the builder order and is written when the sockets are told of the addresses. -/
 theorem bare_ip_loopback_owned_udp_exchange (room : StackEffect.LinkRoom arenas) (ipRoom : StackDifftest.ArenasSuit ipArenas 1500)
-    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : time.Instant)
+    (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) (stamp : fictionet_core.Time)
     (id : U32) (tcpKey udpKey : Array U8 32#usize)
     (portA portB : U16) (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16)
     (differentPorts : portA ≠ portB)

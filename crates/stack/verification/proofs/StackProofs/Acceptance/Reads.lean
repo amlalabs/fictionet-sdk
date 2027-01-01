@@ -23,12 +23,12 @@ variable (o : Offsets) (s : Settings) (r : Records) (g : Program) (addressing : 
 
 /-! ## Options -/
 
-/-- The options read are the ones set. Times are kept in whole milliseconds, and an ACK waits 200 ms at
-most. -/
+/-- The options read are the ones set. Times are kept in whole milliseconds, a part of one as a whole one, and an ACK
+waits 200 ms at most. -/
 structure SameOptions (asked read : sockets.tcp.TcpOptions) : Prop where
   timeout : millisOf read.timeout = millisOf asked.timeout
   keepAlive : millisOf read.keep_alive = millisOf asked.keep_alive
-  ackDelay : (read.ack_delay.elim 0 (·.micros.val / 1000)) = min 200 (asked.ack_delay.elim 0 (·.micros.val / 1000))
+  ackDelay : read.ack_delay.elim 0 wholeMs = min 200 (asked.ack_delay.elim 0 wholeMs)
   nagle : read.nagle_enabled = asked.nagle_enabled
   hopLimit : read.hop_limit = asked.hop_limit
   tos : read.tos = asked.tos
@@ -127,8 +127,8 @@ def ReadsTrue (step : Step) : Reading → Prop
   | .group v6 group joined => joined = true ↔ (v6, group) ∈ g.groups
   | .anyIp on => on = g.anyIp
   | .receiveLimit limit => limit = g.limit
-  -- In whole milliseconds; the longest duration when they fit none.
-  | .reassemblyTimeout wait => IpNow s r fun st => wait.micros.val = min (st.timeout4.val * 1000) U64.max
+  | .reassemblyTimeout wait => IpNow s r fun st =>
+      wait.secs.val * 1000000000 + wait.nanos.val = st.timeout4.val * 1000000
   | .hardware address => match s.medium with
     | .Ip => address = none
     | .Ethernet => ∃ a, address = some a ∧ LinkNow s r fun q => q.station.hw = a.val.map _root_.Link.ofWire

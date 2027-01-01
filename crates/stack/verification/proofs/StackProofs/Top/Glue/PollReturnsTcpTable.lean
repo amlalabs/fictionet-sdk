@@ -6,7 +6,6 @@ import StackProofs.Top.Glue.PollPublicUdpBindTable
 import StackProofs.Top.Glue.PollNetTraceAddressesGiven
 import StackProofs.Top.Glue.PollReturnsTcpTablePolls
 import StackProofs.Top.Glue.PollPublicClockContextObservationsSequence
-import StackProofs.Top.Glue.PollPublicReachedSettings
 import StackProofs.Top.Glue.PollPublicReachedSettingsTags
 import StackProofs.Top.Glue.PollPublicTcpReportReads
 import StackProofs.Top.Glue.PollPublicTcpSplitSendLive
@@ -25,12 +24,11 @@ import TcpLayer.Top.Join.Released
 
 /-! # What every public call keeps of the TCP table, beside `PublicReached`
 
-`add_tcp` and `options` return only on a table that counts its named sockets and whose stored times
-fit a `Duration`. A new socket set has both, and every public call keeps them. The count goes
-with what `TcpTableReady` says beside it, which the poll's proof already carries.
+`add_tcp` returns only on a table that counts its named sockets. A new socket set has the count, and
+every public call keeps it. It goes with what `TcpTableReady` says beside it, which the poll's proof already carries.
 
-The third fact is that the TCP row of an entry in use has the generation of the OPEN the entry keeps, and that
-of a free entry generation 0. The fourth is that every entry has a row, and that no row in LISTEN has
+The second fact is that the TCP row of an entry in use has the generation of the OPEN the entry keeps, and that
+of a free entry generation 0. The third is that every entry has a row, and that no row in LISTEN has
 something to send. They hold because the states here start at `PublicNetStart`, whose TCP layer is fresh from
 `Tcp::new`. `SocketSet::new` on a TCP layer that was used before is not covered: after `OpenPassive` and
 `Abort` on the layer, the new set has a free entry over a row with a generation. -/
@@ -43,7 +41,6 @@ namespace StackGlue.Poll
 
 structure PublicTcpTableKept (p : PublicProfile) (table : p.TcpTable) : Prop extends TcpRowsNumbered p.tcp table where
   ready : TcpTableReady p.tcp table
-  fit : TcpTableSettingsFit p.tcp table
   /-- Every entry in use has a tag other than 0. -/
   tagged : TcpNamedTagged p.tcp table
 
@@ -380,7 +377,6 @@ theorem PublicReached.tcpTableKept (reached : PublicReached p before m)
     (kept : PublicTcpTableKept p before.sockets.tcp) (call : PublicCall p before after) :
     PublicTcpTableKept p after.sockets.tcp :=
   ⟨reached.numbered_kept kept call, reached.ready_kept kept call,
-    (call.socket_step kept.tagged).keeps_settings_fit p.storage.tcpEntries p.storage.tcpLayer p.storage.tcpMemory kept.fit,
     (tcpNamedTagged_frame p.storage.tcpEntries).step (tcpNamedTagged_set p.storage.tcpEntries) p.storage.tcpLayer
       p.storage.tcpMemory (call.socket_step kept.tagged) kept.tagged⟩
 
@@ -391,7 +387,6 @@ theorem PublicNetStart.tcpTableKept {state : p.State} (start : PublicNetStart p 
       tcpNamedNumbered_of_new p.storage.tcpEntries start.socketsNew,
       tcpSeated_of_new p.storage.tcpEntries p.storage.tcpLayer.rows start.tcpNew start.installed start.socketsNew,
       tcpListens_of_new p.storage.tcpLayer.rows start.tcpNew start.installed start.socketsNew⟩, ?_,
-    socketSet_new_tcp_settings_fit p.storage.tcpEntries start.socketsNew,
     socketSet_new_tcp_named_tagged p.storage.tcpEntries start.socketsNew⟩
   exact tcpTableReady_of_new p.storage.tcpLayer.rows p.storage.tcpEntries (deviceMtu := start.tcpHost.device_mtu)
     start.tcpNew start.installed rfl start.socketsNew reached.tcp_host_sound

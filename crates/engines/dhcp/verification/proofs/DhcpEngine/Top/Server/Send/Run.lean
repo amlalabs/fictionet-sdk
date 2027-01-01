@@ -189,19 +189,21 @@ theorem send_prefix (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (laws 
     refine ⟨hinv', ?_⟩
     set tr := traceOf inst config st call ans n with htrdef
     cases hc : call n with
-    | tick ms =>
+    | step time =>
       cases ha : ans n with
       | received o out' => rw [hc, ha] at hcall; exact hcall.elim
       | ticked done =>
         rw [hc, ha] at hcall
         cases done with
         | false =>
-          have hs : st (n + 1) = st n := DhcpServerTick.tick_false inst _ config ms _ hcall
+          have hs : st (n + 1) = st n := DhcpServerTick.tick_false inst _ config _ _ hcall.choose_spec.2
           rw [hs]
           simp only [stepOf, Option.toList_none, List.append_nil]
           exact ⟨hheld, hrun⟩
         | true =>
-          obtain ⟨-, -, -, hsub⟩ := DhcpServerTick.tick_contract inst config _ ms _ laws hinv hcall
+          obtain ⟨ms, read, run⟩ := hcall
+          obtain ⟨-, -, -, hsub⟩ :=
+            DhcpServerTick.tick_contract inst config _ ms _ laws hinv (as_millis_le read) run
           simp only [stepOf, Option.toList_some]
           refine ⟨fun h hh => ?_, run_snoc _ _ tr _ hrun trivial⟩
           obtain ⟨o, ho, hop⟩ := hheld h (hsub h hh)

@@ -191,13 +191,13 @@ include meets
 
 /-- What the statement says of a run on the generous heap. -/
 theorem on_generous {acquire : Bool} (caps : device.DeviceCapabilities) (b : Builder (NetCapacity Unit) acquire)
-    (now : time.Instant) : Builds (quiet caps) (noHeap_grows Unit) (fun h : Grants => h.1) b (limitsOf b.memory) caps nothing ((), ()) false now
+    (now : fictionet_core.Time) : Builds (quiet caps) (noHeap_grows Unit) (fun h : Grants => h.1) b (limitsOf b.memory) caps nothing ((), ()) false now
       (make.build (quiet caps) generous (noHeap Unit) b nothing ((), ()) false now) :=
   meets.build (quiet caps) generous _ generous_keeps _ (noHeap_grows Unit) b nothing ((), ()) false caps rfl now
 
 /-- On a device that is served there is a network. -/
 theorem network {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder (NetCapacity Unit) acquire}
-    (serves : Serves caps b.hardware) (good : Good (limitsOf b.memory)) (now : time.Instant) :
+    (serves : Serves caps b.hardware) (good : Good (limitsOf b.memory)) (now : fictionet_core.Time) :
     ∃ (net : Network (sample acquire caps)) (h : Grants),
       make.build (quiet caps) generous (noHeap Unit) b nothing ((), ()) false now = ok (.Ok net, h, false) := by
   obtain ⟨answer, h, events, run, logged, right, -⟩ := on_generous meets caps b now
@@ -206,7 +206,7 @@ theorem network {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder
 
 /-- The network of a run stands on new memory and is a start on the settings asked for. -/
 theorem started {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder (NetCapacity Unit) acquire}
-    {now : time.Instant} {net : Network (sample acquire caps)} {h : Grants}
+    {now : fictionet_core.Time} {net : Network (sample acquire caps)} {h : Grants}
     (run : make.build (quiet caps) generous (noHeap Unit) b nothing ((), ()) false now = ok (.Ok net, h, false)) :
     ∃ (link : HeapLink) (ip : HeapIp) (memory : MemoryOf (sample acquire caps)), NewLinkMemory (limitsOf b.memory) link ∧
       NewIpMemory (limitsOf b.memory) ip ∧ NewMemory (noHeap Unit) (limitsOf b.memory) ((), ()) memory ∧
@@ -217,7 +217,7 @@ theorem started {acquire : Bool} {caps : device.DeviceCapabilities} {b : Builder
   exact ⟨link, ip, memory, newLink, newIp, new, start, on⟩
 
 /-- One state that is a start on both settings, at both times. -/
-def Twice (caps : device.DeviceCapabilities) (one two : Builder (NetCapacity Unit) false) (then_ after : time.Instant) : Prop :=
+def Twice (caps : device.DeviceCapabilities) (one two : Builder (NetCapacity Unit) false) (then_ after : fictionet_core.Time) : Prop :=
   ∃ (state : (sample false caps).State) (link link' : HeapLink) (ip ip' : HeapIp)
     (first second : MemoryOf (sample false caps))
     (a b : PublicNetStart (sample false caps) state),
@@ -227,7 +227,7 @@ def Twice (caps : device.DeviceCapabilities) (one two : Builder (NetCapacity Uni
 omit meets in
 /-- Two settings with one run give one state. -/
 theorem twice (meets : NewNetworkMeets make) {caps : device.DeviceCapabilities} {one two : Builder (NetCapacity Unit) false}
-    {then_ after : time.Instant} (serves : Serves caps one.hardware) (good : Good (limitsOf one.memory))
+    {then_ after : fictionet_core.Time} (serves : Serves caps one.hardware) (good : Good (limitsOf one.memory))
     (alike : make.build (quiet caps) generous (noHeap Unit) one nothing ((), ()) false then_ =
       make.build (quiet caps) generous (noHeap Unit) two nothing ((), ()) false after) : Twice caps one two then_ after := by
   obtain ⟨net, _, run⟩ := network meets serves good then_

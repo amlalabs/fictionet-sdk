@@ -18,7 +18,7 @@ uses only option 43 for the client's vendor-specific information, and with
 several items in option 43 encodes it as encapsulated vendor-specific
 options. -/
 theorem server_vendor_rfc : srvVendorRfc server.Server.receive := by
-  intro A M B O D Pl J Po Va Pa Cl Cs Su inst lawful b now arenas s0 run n st ticks ms done payload
+  intro A M B O D Pl J Po Va Pa Cl Cs Su inst lawful b now arenas s0 run n st ticks time done payload
     iface out outcome out' start calls
   obtain ⟨config, runs⟩ := runs_of lawful run start calls
   have trace :=

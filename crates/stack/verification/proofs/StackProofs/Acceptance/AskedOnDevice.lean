@@ -131,7 +131,7 @@ theorem Replay.steady {o : Offsets} {s : Settings} {steps : List Step} {g : Prog
       have now := ih.now
       generalize step.call = call at calm
       cases call with
-      | poll asked _ => exact max_le now calm
+      | poll asked _ => exact max_le now (Int.ofNat_le.2 calm)
       | pollEgress | pollOne | learn4 => exact calm.elim
       | _ => exact now
     · rcases List.mem_append.mp (show _ ∈ r.linkLog ++ more.linkLog from mem) with mem | mem

@@ -16,11 +16,11 @@ namespace StackGlue.Poll
 
 /-- What a caller hands to a public call. -/
 inductive PublicAsk (p : PublicProfile) : Type where
-  | poll (timestamp : time.Instant)
-  | pollIngressSingle (timestamp : time.Instant)
-  | pollEgress (timestamp : time.Instant)
-  | pollAt (timestamp : time.Instant)
-  | pollDelay (timestamp : time.Instant)
+  | poll (timestamp : fictionet_core.Time)
+  | pollIngressSingle (timestamp : fictionet_core.Time)
+  | pollEgress (timestamp : fictionet_core.Time)
+  | pollAt (timestamp : fictionet_core.Time)
+  | pollDelay (timestamp : fictionet_core.Time)
   | setIpAddrs (cidrs : Slice fictionet_core.addresses.Cidr)
   | setRoutes (routes : Slice fictionet_layer_ip.given.GivenRoute)
   | applyRoutes
@@ -30,7 +30,7 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | leaveGroup4 (group : U32)
   | leaveGroup6 (group : U128)
   | setReceiveLimit (limit : Usize)
-  | setReassemblyTimeout (timeout : time.Duration)
+  | setReassemblyTimeout (timeout : core.time.Duration)
   | setHardwareAddr (address : Option (Std.Array U8 6#usize))
   | learnNeighbour4 (address : U32) (link : Std.Array U8 6#usize)
   | sourceFor (remote : fictionet_core.addresses.Address)
@@ -110,11 +110,11 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
     ∃ (answer : iface.PollResult) (next : p.State), iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp
       before.ifaceState timestamp before.dev before.sockets = ok (answer, next.toTuple)
   | .pollAt timestamp =>
-    ∃ (answer : Option time.Instant) (next : p.Iface), iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState
-      timestamp before.sockets = ok (answer, next)
+    ∃ answer : Option fictionet_core.Time, iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState
+      timestamp before.sockets = ok answer
   | .pollDelay timestamp =>
-    ∃ (answer : Option time.Duration) (next : p.Iface), iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp
-      before.ifaceState timestamp before.sockets = ok (answer, next)
+    ∃ answer : Option core.time.Duration, iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp
+      before.ifaceState timestamp before.sockets = ok answer
   | .setIpAddrs cidrs =>
     ∃ (answer : Bool) (next : p.Iface) (told : p.Sockets),
       iface.InterfaceOf.set_ip_addrs p.link.mem p.ip.mem p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)
@@ -153,7 +153,7 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
   | .sourceFor remote =>
     ∃ (answer : Option fictionet_core.addresses.Address), iface.settings.InterfaceOf.source_for p.link.mem p.ip.mem before.ifaceState remote = ok answer
   | .readNow =>
-    ∃ (answer : time.Instant), iface.InterfaceOf.impl.now p.link.mem p.ip.mem before.ifaceState = ok answer
+    ∃ (answer : fictionet_core.Time), iface.InterfaceOf.impl.now p.link.mem p.ip.mem before.ifaceState = ok answer
   | .readAddressing =>
     ∃ (answer : iface.Addressing), iface.InterfaceOf.addressing p.link.mem p.ip.mem before.ifaceState = ok answer
   | .readIpAddrs =>
@@ -167,7 +167,7 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
   | .readReceiveLimit =>
     ∃ (answer : Usize), iface.settings.InterfaceOf.receive_limit p.link.mem p.ip.mem before.ifaceState = ok answer
   | .readReassemblyTimeout =>
-    ∃ (answer : time.Duration), iface.settings.InterfaceOf.reassembly_timeout p.link.mem p.ip.mem before.ifaceState = ok answer
+    ∃ (answer : core.time.Duration), iface.settings.InterfaceOf.reassembly_timeout p.link.mem p.ip.mem before.ifaceState = ok answer
   | .readAnyIp =>
     ∃ (answer : Bool), iface.settings.InterfaceOf.any_ip p.link.mem p.ip.mem before.ifaceState = ok answer
   | .hasGroup4 group =>

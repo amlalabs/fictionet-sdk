@@ -249,8 +249,8 @@ where an offer with both meets every MUST, breaks the statement on the
 one-call run from `s0`. -/
 theorem refutes_timers : ¬ (srvBothRfc @mutReceive) := by
   intro h
-  have hrun := h mem lawful sample 1000#u64 arenas s0 build_ok 1
-    (fun _ => s0) (fun _ => false) (fun _ => 0#u64) (fun _ => false)
+  have hrun := h mem lawful sample ⟨1000000#u64⟩ arenas s0 build_ok 1
+    (fun _ => s0) (fun _ => false) (fun _ => ⟨0#u64⟩) (fun _ => false)
     (fun _ => Slice.new U8) (fun _ => DhcpAddress.unspecified) (fun _ => Slice.new U8)
     (fun _ => .Reply 260#usize DhcpServerSendCheck.dest0) (fun _ => mutWire) rfl
     (by intro i _; simp [mutReceive])

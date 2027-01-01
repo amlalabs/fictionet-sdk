@@ -50,10 +50,10 @@ theorem answersForAll_refuted (sources : fictionet_layer_link.Sources) (ports : 
     old.ports old.ipv4Ids old.now rfl (by decide)
   let start := onNet old dev (some station) made
   obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _)
-  obtain ⟨said, next, ran⟩ := peer_poll_returns start (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _)) ⟨0#i64⟩
+  obtain ⟨said, next, ran⟩ := peer_poll_returns start (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _)) ⟨0#u64⟩
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start
-    (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.cons (.poll ⟨0#i64⟩ said next ran) (.nil _)))
+    (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.cons (.poll ⟨0#u64⟩ said next ran) (.nil _)))
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, all₁⟩ := steps_cons all
   obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, all₂⟩ := steps_cons all₁
   obtain rfl := steps_nil all₂
@@ -66,7 +66,7 @@ theorem answersForAll_refuted (sources : fictionet_layer_link.Sources) (ports : 
   obtain ⟨g₀, r₀, _, _, _, _, _, rfl, _, shownA, _, _⟩ := Replay.last (steps := []) before
   have callA : (answersForAll a).call = .addresses hereCidrs.val true := by
     simp only [answersForAll]; rw [isA.said]; rfl
-  have callB : (answersForAll b).call = .poll ⟨0#i64⟩ said := by simp only [answersForAll]; rw [called]; rfl
+  have callB : (answersForAll b).call = .poll ⟨0#u64⟩ said := by simp only [answersForAll]; rw [called]; rfl
   have heldA := shownA.settings.addresses false
   rw [callA] at heldA
   have held := shown.settings.addresses false

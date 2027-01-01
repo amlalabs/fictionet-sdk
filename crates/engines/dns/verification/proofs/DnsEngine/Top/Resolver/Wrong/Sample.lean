@@ -156,7 +156,7 @@ theorem shape {id : U16} {route : fictionet_engine_dns.Route} :
     Shape (sample (row mode tcp qtype) (query id route))
       (sample (row mode tcp qtype) (query id route)).tables where
   settings := by constructor <;> simp [sample, settings]
-  now := by change 3000 ≤ 2 ^ 61 ∧ 0 + 3000 ≤ U64.max; scalar_tac
+  now := by change 3000 ≤ 2 ^ 61 ∧ 0 + 3000 ≤ U64.max / 1000; scalar_tac
   servers := by simp [sample, Sample.tables, table, settings]
   attempts := by simp [sample, Sample.tables, table, settings]
   oldest := by

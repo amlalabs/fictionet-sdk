@@ -22,14 +22,14 @@ def CanStop (s : Engine) : Prop :=
     s.rules.errors = 0#usize ∧ (∀ w, s.write ≠ .Body w) ∧
       ∀ row, Oldest s row → row.received = false)
 
-def Priority (cfg : Config) (last : Time) (s : Engine) : Prop :=
-  CanStop s ∧ ∃ due : Time, Http1Spec.IdleAt (cfg.idle_timeout.map (·.val)) last.val due.val ∧
+def Priority (cfg : Config) (last : U64) (s : Engine) : Prop :=
+  CanStop s ∧ ∃ due : U64, Http1Spec.IdleAt (cfg.idle_timeout.map (·.val)) last.val due.val ∧
     due ≤ s.now
 
 /-- Only a fitting nonempty fragment restarts the idle clock on arrival,
 and an already enabled timeout goes first. Other stream events may
 enable rules but their arrival alone is not activity. -/
-def Admission (storage : core.convert.AsRef B (Slice U8)) (cfg : Config) (last : Time)
+def Admission (storage : core.convert.AsRef B (Slice U8)) (cfg : Config) (last : U64)
     (s : Engine) (ev : fictionet_interface_byte_stream.Event B) (fed : Engine) : Prop :=
   match ev with
   | .Data span =>
@@ -49,11 +49,11 @@ variable (calls : Calls (Http1 B H K C HEAD LINES PENDING USER WIRE) B H K C)
 
 /-- Follow the origin from one history entry to the next, recording
 exactly the traffic seen along the way. -/
-def Restart (s next : Engine) (last origin : Time) : Prop :=
+def Restart (s next : Engine) (last origin : U64) : Prop :=
   ∃ events, Pushed s.user next.user events ∧
     (Traffic s next events → origin = s.now) ∧ (¬ Traffic s next events → origin = last)
 
-inductive Interval : Engine → Time → Engine → Time → Prop where
+inductive Interval : Engine → U64 → Engine → U64 → Prop where
   | done {s final last origin} (stop : calls.advance s = ok (false, final))
       (law : Restart s final last origin) : Interval s last final origin
   | more {s mid final last stamp origin} (move : calls.advance s = ok (true, mid))
@@ -63,12 +63,12 @@ inductive Interval : Engine → Time → Engine → Time → Prop where
 def OriginChange (cfg : Config) (s next : Engine) (old m : Times) (a : Call B H) : Prop :=
   next.connection.live = true →
   match a with
-  | .above t _ => (WritesMore s next → m.last = max old.now t) ∧
+  | .above t _ => (WritesMore s next → m.last = max old.now t.micros) ∧
       (¬ WritesMore s next → m.last = old.last)
   | .below t ev =>
-    ∃ fed, Admission calls.storage cfg old.last { s with now := max old.now t } ev fed ∧
+    ∃ fed, Admission calls.storage cfg old.last { s with now := max old.now t.micros } ev fed ∧
       Interval calls fed fed.last_activity next m.last
-  | .step t _ => Interval calls { s with now := max old.now t } old.last next m.last
+  | .step t _ => Interval calls { s with now := max old.now t.micros } old.last next m.last
   | .giveBelow (some (.Write _)) => m.last = if s.server then old.now else old.last
   | _ => m.last = old.last
 

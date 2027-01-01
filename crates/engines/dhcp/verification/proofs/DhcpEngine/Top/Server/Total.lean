@@ -14,7 +14,7 @@ returns on every payload, interface and reply buffer; with `tick_total`,
 every call returns (the translation's `fail` is a Rust panic: an overflow,
 an index or a slice out of bounds). `read_total` is `Request::read`'s part.
 
-`call_total`: from every such state every `tick` and every `receive` returns.
+`call_total`: from every such state every `step` and every `receive` returns.
 A run keeps the invariant (`DhcpServerTop.server_meets_rfc`). -/
 
 open Aeneas Aeneas.Std Result
@@ -105,7 +105,7 @@ theorem receive_total (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (law
 theorem call_total (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (laws : Laws inst)
     (config : server.config.Config) (s : server.State M B O D Pl J Po Va Pa Cl Cs Su)
         (hinv : Inv inst config s) :
-    (∀ ms, ∃ r, server.State.tick inst s config ms = ok r) ∧
+    (∀ ms, ∃ r, server.State.step inst s config ms = ok r) ∧
     (∀ payload iface out, ∃ r, server.State.receive inst s config payload iface out = ok r) :=
   ⟨DhcpServerTotalTick.tick_total inst laws config s hinv,
     receive_total inst laws config s hinv⟩

@@ -97,7 +97,7 @@ theorem only_ipv4 {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su} (lawful 
     {s : server.Server M B O D Pl J Po Va Pa Cl Cs Su}
     (run : server.builder.Builder.build_in inst b now arenas = ok (.Ok s)) :
     ∀ p ∈ b.settings.pools.val, ∃ octets, p.network.address = .V4 octets := by
-  obtain ⟨config, l, heads, built⟩ := build_in_ok (laws_of lawful) run
+  obtain ⟨_, _, config, l, heads, built⟩ := build_in_ok (laws_of lawful) run
   intro p mem
   obtain ⟨r, -, row⟩ := setting_of built.rows.pools.flip mem
   obtain ⟨octets, address, -⟩ := (row_ok row).network
@@ -123,7 +123,7 @@ theorem times_ok {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su} (lawful :
     {s : server.Server M B O D Pl J Po Va Pa Cl Cs Su}
     (run : server.builder.Builder.build_in inst b now arenas = ok (.Ok s)) :
     ∃ config, server.Kept.view inst s.kept = ok config ∧ TimesKept b.settings config := by
-  obtain ⟨config, l, heads, built⟩ := build_in_ok (laws_of lawful) run
+  obtain ⟨_, _, config, l, heads, built⟩ := build_in_ok (laws_of lawful) run
   exact ⟨config, built.view, {
     default_lease := built.rules.default_lease
     maximum_lease := built.rules.maximum_lease

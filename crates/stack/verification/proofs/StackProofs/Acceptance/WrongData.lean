@@ -47,13 +47,13 @@ theorem wholeFrames_sends (most : Nat) : DeviceSends (wholeFrames reply) (fun _ 
 
 /-- A poll returns on this device, after any calls. -/
 theorem wholeFrames_poll_returns {initial final : (OnNet (wholeFrames reply)).State} (start : PublicNetStart _ initial)
-    (calls : PublicTrace _ initial final) (timestamp : time.Instant) :
+    (calls : PublicTrace _ initial final) (timestamp : fictionet_core.Time) :
     (PublicAsk.poll timestamp : PublicAsk (OnNet (wholeFrames reply))).Returns final :=
   public_net_calls_return start calls _
     ⟨addressesSet_owned _ _ .Off, _, _, wholeFrames_receives, wholeFrames_sends _, trivial⟩
 
 /-- It gives the reply once, when its time has come. -/
-theorem wholeFrames_read {now : time.Instant} {dev after : Bool} {read : List (List U8)}
+theorem wholeFrames_read {now : fictionet_core.Time} {dev after : Bool} {read : List (List U8)}
     (run : Receives (wholeFrames reply) now dev read after) :
     if dev = true ∧ 1000 ≤ now.micros.val then read = [reply.val] ∧ after = false else read = [] ∧ after = dev := by
   induction run with
@@ -73,7 +73,7 @@ theorem wholeFrames_read {now : time.Instant} {dev after : Bool} {read : List (L
       rw [ite_eq_left yes]; exact ⟨rfl, rfl⟩
     · cases some_
 
-theorem wholeFrames_wrote {now : time.Instant} {dev after : Bool} {refused : List Nat} {wrote : List (List U8)}
+theorem wholeFrames_wrote {now : fictionet_core.Time} {dev after : Bool} {refused : List Nat} {wrote : List (List U8)}
     (run : Sends (wholeFrames reply) now dev refused wrote after) : after = dev := by
   induction run with
   | nothing => rfl
@@ -86,9 +86,9 @@ theorem wholeFrames_wrote {now : time.Instant} {dev after : Bool} {refused : Lis
     exact ih
 
 /-- What a poll reads there. -/
-theorem whole_frames_go {before next : (OnNet (wholeFrames reply)).State} {t : time.Instant} {said : iface.PollResult}
+theorem whole_frames_go {before next : (OnNet (wholeFrames reply)).State} {t : fictionet_core.Time} {said : iface.PollResult}
     {ran} {step : Step} (is : StepOf (p := OnNet (wholeFrames reply)) (.poll (before := before) t said next ran) step) :
-    step.call = .poll t said ∧ ∃ clock : time.Instant, step.now = clock.micros.val ∧
+    step.call = .poll t said ∧ ∃ clock : fictionet_core.Time, step.now = clock.micros.val ∧
       if (show Bool from before.dev) = true ∧ 1000 ≤ clock.micros.val then step.read = [reply.val] ∧ next.dev = false
       else step.read = [] ∧ next.dev = before.dev := by
   obtain ⟨clock, _, now, middle, reads, sent⟩ := is.device
@@ -169,15 +169,15 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     (some (Std.Array.make 6#usize [2#u8, 0#u8, 0#u8, 0#u8, 0#u8, 1#u8] (by decide)))
     (fun links ports ids now => (standard_ethernet_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room (wholeFrames reply) true false _ links ports ids now rfl station_).imp
       fun _ => And.left) sources ports ipv4Ids fromHere (by decide) fromHere_named
-  obtain ⟨said₁, next₁, ran₁⟩ := wholeFrames_poll_returns start dial ⟨0#i64⟩
-  let one := join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))
-  obtain ⟨said₂, next₂, ran₂⟩ := wholeFrames_poll_returns start one ⟨1000#i64⟩
-  let two_ := join one (.cons (.poll ⟨1000#i64⟩ said₂ next₂ ran₂) (.nil _))
+  obtain ⟨said₁, next₁, ran₁⟩ := wholeFrames_poll_returns start dial ⟨0#u64⟩
+  let one := join dial (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁) (.nil _))
+  obtain ⟨said₂, next₂, ran₂⟩ := wholeFrames_poll_returns start one ⟨1000#u64⟩
+  let two_ := join one (.cons (.poll ⟨1000#u64⟩ said₂ next₂ ran₂) (.nil _))
   obtain ⟨sent, next₃, ran₃⟩ := public_net_calls_return start two_ (.tcpSendSlice h minted hello) trivial
   let three := join two_ (.cons (.tcpSendSlice h minted hello sent next₃ ran₃) (.nil _))
-  obtain ⟨said₄, next₄, ran₄⟩ := wholeFrames_poll_returns start three ⟨2000#i64⟩
+  obtain ⟨said₄, next₄, ran₄⟩ := wholeFrames_poll_returns start three ⟨2000#u64⟩
   obtain ⟨o, meets⟩ := meets.onOne
-  obtain ⟨s, steps, made, all, _, _, replay⟩ := meets _ start (join three (.cons (.poll ⟨2000#i64⟩ said₄ next₄ ran₄) (.nil _)))
+  obtain ⟨s, steps, made, all, _, _, replay⟩ := meets _ start (join three (.cons (.poll ⟨2000#u64⟩ said₄ next₄ ran₄) (.nil _)))
   obtain ⟨_, _, rfl, upTo₃, all₄⟩ := steps_join three _ all
   obtain ⟨_, _, rfl, ⟨z, isZ, rfl⟩, none₄⟩ := steps_cons all₄
   obtain rfl := steps_nil none₄
@@ -196,20 +196,20 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   obtain ⟨callP, clockP, nowP, readP⟩ := whole_frames_go isP
   obtain ⟨callQ, clockQ, nowQ, readQ⟩ := whole_frames_go isQ
   obtain ⟨callZ, clockZ, nowZ, readZ⟩ := whole_frames_go isZ
-  obtain ⟨g₃, _, _, _, before₃, rfl, now₄, held₄, does, joined⟩ := polled (t := ⟨2000#i64⟩) (answer := said₄) replay
+  obtain ⟨g₃, _, _, _, before₃, rfl, now₄, held₄, does, joined⟩ := polled (t := ⟨2000#u64⟩) (answer := said₄) replay
     (by simp only [keepsData]; rw [callZ]; rfl)
   obtain ⟨g₂, r₂, _, told, _, before₂, _, rfl, _, shown₃, tells, _⟩ := Replay.last before₃
-  obtain ⟨g₁, r₁, moreQ, tcpQ, before₁, rfl, now₂, held₂, _, _⟩ := polled (t := ⟨1000#i64⟩) (answer := said₂) before₂
+  obtain ⟨g₁, r₁, moreQ, tcpQ, before₁, rfl, now₂, held₂, _, _⟩ := polled (t := ⟨1000#u64⟩) (answer := said₂) before₂
     (by simp only [keepsData]; rw [callQ]; rfl)
-  obtain ⟨g₀, _, moreP, tcpP, before₀, rfl, now₁, held₁, _, _⟩ := polled (t := ⟨0#i64⟩) (answer := said₁) before₁
+  obtain ⟨g₀, _, moreP, tcpP, before₀, rfl, now₁, held₁, _, _⟩ := polled (t := ⟨0#u64⟩) (answer := said₁) before₁
     (by simp only [keepsData]; rw [callP]; rfl)
   obtain ⟨outward, d, k⟩ := known early before₀
   have flows : d.toFlow = flow := by
     rw [show d.toFlow = ⟨d.source, d.port, d.remote⟩ from rfl, k.asked here rfl, k.port (by decide), k.remote]
   have now₁ : p.now = 0 := by rw [show p.now = _ from now₁, k.fresh.now]; rfl
   have now₂ : q.now = 1000 := by rw [show q.now = max p.now _ from now₂, now₁]; rfl
-  rw [ite_eq_right (by rw [← nowP, now₁]; rintro ⟨_, no⟩; revert no; decide)] at readP
-  rw [ite_eq_left ⟨by rw [readP.2, dev], by rw [← nowQ, now₂]⟩] at readQ
+  rw [ite_eq_right (by rintro ⟨_, no⟩; have := nowP.symm.trans now₁; omega)] at readP
+  rw [ite_eq_left ⟨by rw [readP.2, dev], by have := nowQ.symm.trans now₂; omega⟩] at readQ
   have quietA : a.read = [] := by obtain ⟨_, _, _, device⟩ := isA.device; exact device.1
   have quietWA : a.wrote = [] := by obtain ⟨_, _, _, device⟩ := isA.device; exact device.2.2
   have quietZ : z.read = [] := by
@@ -221,8 +221,8 @@ theorem keepsData_refuted (sources : fictionet_layer_link.Sources) (ports : entr
       simp only [tookEverything, hello_fits, ↓reduceDIte])
   have outward : ∀ step ∈ dialled ++ [keepsData p] ++ [keepsData q] ++ [keepsData a] ++ [keepsData z], Outward s.medium step := by
     simp only [List.forall_mem_append, List.forall_mem_singleton]
-    refine ⟨⟨⟨⟨outward, .quiet (call := .poll ⟨0#i64⟩ said₁) (by simp only [keepsData]; rw [callP]; rfl) readP.1⟩, ?_⟩,
-      .quiet callA quietA⟩, .quiet (call := .poll ⟨2000#i64⟩ said₄) (by simp only [keepsData]; rw [callZ]; rfl) quietZ⟩
+    refine ⟨⟨⟨⟨outward, .quiet (call := .poll ⟨0#u64⟩ said₁) (by simp only [keepsData]; rw [callP]; rfl) readP.1⟩, ?_⟩,
+      .quiet callA quietA⟩, .quiet (call := .poll ⟨2000#u64⟩ said₄) (by simp only [keepsData]; rw [callZ]; rfl) quietZ⟩
     refine ⟨by simp only [keepsData]; rw [callQ]; trivial, fun frame inside => ?_⟩
     rw [show (keepsData q).read = [answerFrame] from readQ.1, List.mem_singleton] at inside
     rw [inside, medium]

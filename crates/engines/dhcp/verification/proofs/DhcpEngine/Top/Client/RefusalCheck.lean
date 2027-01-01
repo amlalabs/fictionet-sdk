@@ -25,13 +25,13 @@ def refuseStep {B M E O Q V W S : Type}
   | .Step _ => ok (.Refused, c)
   | _ => clPublic asRef cl inst EInst c entropy a
 
-theorem refutes_refusal : ¬ (clRunsRfc @refuseStep) := by
+theorem refutes_refusal : ¬ (clRunsRfc @refuseStep @Client.wake) := by
   intro h
-  obtain ⟨c, made, -⟩ := build_ok 2#u8
+  obtain ⟨c, made, -⟩ := build_ok 2#u8 ⟨0#u64⟩
   obtain ⟨n, vals, fresh, -⟩ := DhcpEffect.build_in_ok (block_lawful _) (block_lawful _) made
   obtain ⟨-, stages, hst, -⟩ := h sliceAsRef sliceClone sampleMemory zeroEntropy
     (block_lawful _) (block_lawful _) (block_lawful _) (block_lawful _) (block_lawful _) clone_law
-    _ _ _ c made () 1 (fun _ => c) (fun _ => .Step 0#u64) (fun _ => .Refused) rfl
+    _ _ _ c made () 1 (fun _ => c) (fun _ => .Step ⟨0#u64⟩) (fun _ => .Refused) rfl
     (fun _ _ => rfl) (fun _ _ _ _ => Nat.zero_le _) (fun _ _ _ _ received => by cases received)
   have cut := hst 0 (by decide)
   generalize stages 0 = ss at cut

@@ -34,19 +34,19 @@ variable (calls : Calls (Http1 B H K C HEAD LINES PENDING USER WIRE) B H K C)
 uses up the room needed to stop may the stop be deferred. -/
 def IdleResult (s : Engine) (now : Time) (final : Engine) : Prop :=
   FinalStop s final ∨
-    ∃ mid n, calls.advance { s with now := max s.now now } = ok (true, mid) ∧
+    ∃ mid n, calls.advance { s with now := max s.now now.micros } = ok (true, mid) ∧
       Released s n mid ∧ FinalRelease s final n ∧ ¬ IdleEnabled mid
 
 def StepEffects : Prop :=
   ∀ cfg opened turns s, Run calls cfg opened turns s →
     ∃ m, History calls.storage cfg opened turns s m ∧ Deadlines calls cfg m.last m.head s ∧
       (s.connection.live = true → s.below ≠ .Failed →
-        (∀ due now : Time, Http1Spec.IdleAt (cfg.idle_timeout.map (·.val)) m.last.val due.val →
-          due ≤ now → IdleEnabled s → IdleTurn s →
+        (∀ (due : U64) (now : Time), Http1Spec.IdleAt (cfg.idle_timeout.map (·.val)) m.last.val due.val →
+          due ≤ now.micros → IdleEnabled s → IdleTurn s →
           ∃ final, calls.step s now = ok (true, final) ∧ IdleResult calls s now final) ∧
-        (∀ n sent (due now : Time), m.head = some (n, sent) →
+        (∀ n sent (due : U64) (now : Time), m.head = some (n, sent) →
           Http1Spec.ContinueAt cfg.continue_wait.val sent.val due.val →
-          due ≤ now → Space s 4 →
+          due ≤ now.micros → Space s 4 →
           ∃ final, calls.step s now = ok (true, final) ∧ FinalRelease s final n))
 
 end Http1Timeout

@@ -38,7 +38,7 @@ the queue, so a program of `Net` never fills it on a link with no test; one that
 `Tells` leaves that out.
 
 Left out: `set_reassembly_timeout` keeps the old
-timeout for one under a millisecond and does not tell the program, which is an open question; the clause here says
+timeout for one of zero and does not tell the program, which is an open question; the clause here says
 what the stack does with the value, and changes when the call tells. That a network is what the builder
 makes is not said here. -/
 
@@ -50,7 +50,7 @@ set_option autoImplicit false
 namespace NetAccept
 
 abbrev Refusable (α E : Type) := core.result.Result α E
-abbrev Instant := time.Instant
+abbrev Instant := fictionet_core.Time
 abbrev Cidr := addresses.Cidr
 abbrev Route := fictionet_net.iface.types.Route
 abbrev Hardware := fictionet_net.address.HardwareAddress
@@ -68,14 +68,14 @@ structure NetworkCalls where
   pollIngressSingle : ∀ p : PublicProfile, NetOf p → Instant → p.D →
     Result (iface.PollIngressSingleResult × NetOf p × p.D)
   pollEgress : ∀ p : PublicProfile, NetOf p → Instant → p.D → Result (iface.PollResult × NetOf p × p.D)
-  pollAt : ∀ p : PublicProfile, NetOf p → Instant → Result (Option Instant × NetOf p)
-  pollDelay : ∀ p : PublicProfile, NetOf p → Instant → Result (Option time.Duration × NetOf p)
+  pollAt : ∀ p : PublicProfile, NetOf p → Instant → Result (Option Instant)
+  pollDelay : ∀ p : PublicProfile, NetOf p → Instant → Result (Option core.time.Duration)
   setIpAddrs : ∀ p : PublicProfile, NetOf p → Slice Cidr → Result (Refusable Unit AddressRefused × NetOf p)
   setRoutes : ∀ p : PublicProfile, NetOf p → Slice Route → Result (Refusable Unit RouteTableFull × NetOf p)
   setHardwareAddr : ∀ p : PublicProfile, NetOf p → Hardware → Result (Refusable Unit HardwareAddrRefused × NetOf p)
   setAnyIp : ∀ p : PublicProfile, NetOf p → Bool → Result (NetOf p)
   setReceiveLimit : ∀ p : PublicProfile, NetOf p → Usize → Result (NetOf p)
-  setReassemblyTimeout : ∀ p : PublicProfile, NetOf p → time.Duration → Result (NetOf p)
+  setReassemblyTimeout : ∀ p : PublicProfile, NetOf p → core.time.Duration → Result (NetOf p)
   learnNeighbor : ∀ p : PublicProfile, NetOf p → fictionet_net.core.net.ip_addr.Ipv4Addr →
     fictionet_net.address.EthernetAddress → Result (NetOf p)
   joinGroup : ∀ (p : PublicProfile) {A : Type}, NamesGroup A → NetOf p → A → Result (Refusable Unit GroupError × NetOf p)
@@ -86,7 +86,7 @@ structure NetworkCalls where
   hardwareAddr : ∀ p : PublicProfile, NetOf p → Result Hardware
   anyIp : ∀ p : PublicProfile, NetOf p → Result Bool
   receiveLimit : ∀ p : PublicProfile, NetOf p → Result Usize
-  reassemblyTimeout : ∀ p : PublicProfile, NetOf p → Result time.Duration
+  reassemblyTimeout : ∀ p : PublicProfile, NetOf p → Result core.time.Duration
   udpMaxSizes : ∀ p : PublicProfile, NetOf p → addresses.Address → addresses.Address → U8 → Result (Usize × Usize)
   sourceAddress : ∀ p : PublicProfile, NetOf p → addresses.Address → Result (Option addresses.Address)
 
@@ -158,12 +158,10 @@ structure PollsMeet (calls : NetworkCalls) : Prop where
     let (answer, core, dev, sockets) ←
       iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp n.iface.core now dev n.sockets
     ok (answer, { iface := { core }, sockets }, dev)
-  pollAt : ∀ (p : PublicProfile) (n : NetOf p) (now : Instant), calls.pollAt p n now = do
-    let (answer, core) ← iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp n.iface.core now n.sockets
-    ok (answer, withInterface n core)
-  pollDelay : ∀ (p : PublicProfile) (n : NetOf p) (now : Instant), calls.pollDelay p n now = do
-    let (answer, core) ← iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp n.iface.core now n.sockets
-    ok (answer, withInterface n core)
+  pollAt : ∀ (p : PublicProfile) (n : NetOf p) (now : Instant), calls.pollAt p n now =
+    iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp n.iface.core now n.sockets
+  pollDelay : ∀ (p : PublicProfile) (n : NetOf p) (now : Instant), calls.pollDelay p n now =
+    iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp n.iface.core now n.sockets
 
 /-- The calls of `Net` lead a program to this state. `set_routes` is the only one that gives the stack routes; every other makes calls
 of the stack that give it none. -/
@@ -346,17 +344,16 @@ structure NeighbourMeetsItsUse (calls : NetworkCalls) : Prop where
   /-- What waited may go, whatever the link did with the pair. -/
   waits : ∀ (p : PublicProfile) (n next : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
     (link : fictionet_net.address.EthernetAddress), calls.learnNeighbor p n address link = ok next → NothingWaits next
-  /-- So with a datagram queued on a socket the next poll is due at once. The stack counts a time below 0 as 0, so for
-  such a time the answer is 0 at the latest, and the program waits until then. -/
+  /-- So with a datagram queued on a socket the next poll is due at once. -/
   due : ∀ (p : PublicProfile) (n next : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
     (link : fictionet_net.address.EthernetAddress) (h : sockets.UdpHandle) (status : sockets.udp.UdpStatus) (now : Instant),
     Reached n → calls.learnNeighbor p n address link = ok next →
       sockets.udp_calls.UdpSockets.status p.udp next.sockets.udp h = ok (.Ok status) → 0 < status.send_queue.val →
       next.iface.core.now.micros.val ≤ now.micros.val →
-      ∃ due after, calls.pollAt p next now = ok (some due, after) ∧ due.micros.val ≤ max now.micros.val 0
+      ∃ due, calls.pollAt p next now = ok (some due) ∧ due.micros.val ≤ now.micros.val
 
   /-- And with a segment that waited: when TCP, told that it may send (`heard`), has a segment to send, the next poll is
-  due at once, counted the same way. -/
+  due at once. -/
   segment : ∀ (p : PublicProfile) (n next : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
     (link : fictionet_net.address.EthernetAddress) (now : Instant), Reached n → calls.learnNeighbor p n address link = ok next →
       (∃ heard unit left, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
@@ -364,7 +361,7 @@ structure NeighbourMeetsItsUse (calls : NetworkCalls) : Prop where
         fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
           p.tcp.fictionet_layer_tcpmemoryMemoryInst heard n.iface.core.stack.last_now = ok (some unit, left)) →
       next.iface.core.now.micros.val ≤ now.micros.val →
-      ∃ due after, calls.pollAt p next now = ok (some due, after) ∧ due.micros.val ≤ max now.micros.val 0
+      ∃ due, calls.pollAt p next now = ok (some due) ∧ due.micros.val ≤ now.micros.val
 
 /-- The settings. -/
 structure SettingsMeet (calls : NetworkCalls) : Prop where
@@ -381,7 +378,7 @@ structure SettingsMeet (calls : NetworkCalls) : Prop where
   setReceiveLimit : ∀ (p : PublicProfile) (n : NetOf p) (limit : Usize), calls.setReceiveLimit p n limit = do
     let core ← iface.settings.InterfaceOf.set_receive_limit p.link.mem p.ip.mem n.iface.core limit
     ok (withInterface n core)
-  setReassemblyTimeout : ∀ (p : PublicProfile) (n : NetOf p) (timeout : time.Duration),
+  setReassemblyTimeout : ∀ (p : PublicProfile) (n : NetOf p) (timeout : core.time.Duration),
     calls.setReassemblyTimeout p n timeout = do
       let (_, core) ← iface.settings.InterfaceOf.set_reassembly_timeout p.link.mem p.ip.mem n.iface.core timeout
       ok (withInterface n core)

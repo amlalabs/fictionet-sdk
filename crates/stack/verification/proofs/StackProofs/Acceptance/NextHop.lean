@@ -37,7 +37,7 @@ namespace StackAccept
 /-- The route leads to `dst` at the time `clock`. Its expiry counts in whole milliseconds, as `Route` says. -/
 def Leads (clock : Int) (dst : Nat) (r : GivenRoute) : Prop :=
   isV6 r.cidr.address = false ∧ isV6 r.via_router = false ∧ valueOf r.via_router ≠ 0 ∧ r.cidr.length.val ≤ 32 ∧
-  (∀ t, r.expires_at = some t → clock.toNat / 1000 ≤ t.val.toNat / 1000) ∧
+  (∀ t, r.expires_at = some t → clock.toNat / 1000 ≤ t.micros.val / 1000) ∧
   Shares false (valueOf r.cidr.address, r.cidr.length.val) dst
 
 /-- `dst` is on the link for a packet from `src`. -/

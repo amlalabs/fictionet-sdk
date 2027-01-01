@@ -33,9 +33,9 @@ def asking (time : Instant) : Call Unit Unit × Seen :=
 
 /-- A packet waits for 10.0.0.9 until the program sets a new rule. The router asks once a second all the same. -/
 def asksForEver : Router Unit Unit :=
-  replay (mixed random) [] [polled [(1#usize, back)] [(0#usize, ask)], asking ⟨1000000#i64⟩,
-    (.setRule (), ⟨true, at_ [], at_ [], none, false, fun _ => false, 0⟩), asking ⟨2000000#i64⟩, asking ⟨3000000#i64⟩,
-    asking ⟨4000000#i64⟩, asking ⟨5000000#i64⟩, asking ⟨6000000#i64⟩, asking ⟨7000000#i64⟩, asking ⟨8000000#i64⟩]
+  replay (mixed random) [] [polled [(1#usize, back)] [(0#usize, ask)], asking ⟨1000000#u64⟩,
+    (.setRule (), ⟨true, at_ [], at_ [], none, false, fun _ => false, 0⟩), asking ⟨2000000#u64⟩, asking ⟨3000000#u64⟩,
+    asking ⟨4000000#u64⟩, asking ⟨5000000#u64⟩, asking ⟨6000000#u64⟩, asking ⟨7000000#u64⟩, asking ⟨8000000#u64⟩]
 
 /-- The questions that the lookups of `a` have left. -/
 def questions (lookups : List Lookup) (a : Nat × Octets) : Nat := ((lookups.filter (·.hop = a)).map (·.left)).sum
@@ -220,8 +220,8 @@ theorem empty_move {v after : View Unit} {out : List Sent} (none : ∀ p, v.comi
 /-- After its first two questions the link has few left, and no packet is there once the rule is new. -/
 theorem forgotten {rest : List (Call Unit Unit × Seen)}
     (all : AllowsAll asRouted (.start (mixed random) [] ()) (polled [(1#usize, back)] [(0#usize, ask)] ::
-      asking ⟨1000000#i64⟩ :: (.setRule (), ⟨true, at_ [], at_ [], none, false, fun _ => false, 0⟩) :: rest)) :
-    ∃ v, Left random v 0 ∧ v.now = ⟨1000000#i64⟩ ∧ AllowsAll asRouted v rest := by
+      asking ⟨1000000#u64⟩ :: (.setRule (), ⟨true, at_ [], at_ [], none, false, fun _ => false, 0⟩) :: rest)) :
+    ∃ v, Left random v 0 ∧ v.now = ⟨1000000#u64⟩ ∧ AllowsAll asRouted v rest := by
   obtain ⟨_, ⟨_, _, _, first, _⟩, all⟩ := split all
   obtain ⟨_, ⟨_, _, _, second, _⟩, all⟩ := split all
   obtain ⟨_, ⟨_, _, _, third, _⟩, all⟩ := split all
@@ -234,7 +234,7 @@ theorem forgotten {rest : List (Call Unit Unit × Seen)}
   have few := keeps second ((keeps first (start.begin random (by simp [polled, at_]) _)).begin random rfl _)
   have none := (moves_keep (fine := fun _ => True) (fun none move => ⟨empty_move none move, by simp⟩) second
     fun _ => rfl).1
-  have now := at_time second (now := ⟨1000000#i64⟩) (by
+  have now := at_time second (now := ⟨1000000#u64⟩) (by
     have := at_time first (now := zero) (by simp [polled, View.begin, View.at, View.start, zero])
     simp [asking, View.begin, View.at, this, zero])
   have two := few.wanted (0, [10#u8, 0#u8, 0#u8, 9#u8])

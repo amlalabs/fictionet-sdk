@@ -30,7 +30,7 @@ def shutAtFirst : device.Device Unit where
   send := fun dev => ok dev
 
 /-- At 0 it refuses the frame that `staleRefusal` asks for. -/
-theorem shut_refuses : ∃ back, shutAtFirst.transmit () ⟨0#i64⟩ 44#usize = ok (none, back) := ⟨_, rfl⟩
+theorem shut_refuses : ∃ back, shutAtFirst.transmit () ⟨0#u64⟩ 44#usize = ok (none, back) := ⟨_, rfl⟩
 
 theorem shut_receives : DeviceReceives shutAtFirst (fun _ => True) (fun _ => 0) where
   receive := @fun _ _ _ => ⟨_, _, rfl, fun _ => trivial, fun some_ => absurd rfl some_⟩
@@ -38,7 +38,7 @@ theorem shut_receives : DeviceReceives shutAtFirst (fun _ => True) (fun _ => 0) 
 theorem shut_sends (longest : Nat) : DeviceSends shutAtFirst (fun _ => True) longest where
   transmit := fun _ _ _ _ => ⟨_, _, rfl, fun _ => trivial, fun _ _ _ _ _ => ⟨_, rfl, trivial⟩⟩
 
-theorem shut_read {now : time.Instant} {dev after : Unit} {read : List (List U8)}
+theorem shut_read {now : fictionet_core.Time} {dev after : Unit} {read : List (List U8)}
     (run : Receives shutAtFirst now dev read after) : read = [] := by
   cases run with
   | none => rfl
@@ -64,14 +64,14 @@ theorem staleRefusal_refuted (sources : fictionet_layer_link.Sources) (ports : e
   obtain ⟨_, _, start, h, _, dial, _, device, _, _, reads⟩ := dial_run_on shutAtFirst () none
     (fun links ports ids now => (standard_bare_ip_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room shutAtFirst () false links ports ids now rfl).imp fun _ => And.left)
     sources ports ipv4Ids fromHere (by decide) fromHere_named
-  have returns {final : (OnNet shutAtFirst).State} (calls : PublicTrace _ _ final) (t : time.Instant) :
+  have returns {final : (OnNet shutAtFirst).State} (calls : PublicTrace _ _ final) (t : fictionet_core.Time) :
       (PublicAsk.poll t : PublicAsk (OnNet shutAtFirst)).Returns final :=
     public_net_calls_return start calls _ ⟨addressesSet_owned _ _ .Off, _, _, shut_receives, shut_sends _, trivial⟩
-  obtain ⟨said₁, next₁, ran₁⟩ := returns dial ⟨0#i64⟩
-  obtain ⟨said₂, next₂, ran₂⟩ := returns (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨1000#i64⟩
+  obtain ⟨said₁, next₁, ran₁⟩ := returns dial ⟨0#u64⟩
+  obtain ⟨said₂, next₂, ran₂⟩ := returns (join dial (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁) (.nil _))) ⟨1000#u64⟩
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start
-    (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.cons (.poll ⟨1000#i64⟩ said₂ next₂ ran₂) (.nil _))))
+    (join dial (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁) (.cons (.poll ⟨1000#u64⟩ said₂ next₂ ran₂) (.nil _))))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
   obtain ⟨_, _, rfl, ⟨p, isP, rfl⟩, all₁⟩ := steps_cons all
   obtain ⟨_, _, rfl, ⟨q, isQ, rfl⟩, all₂⟩ := steps_cons all₁
@@ -81,8 +81,8 @@ theorem staleRefusal_refuted (sources : fictionet_layer_link.Sources) (ports : e
   obtain ⟨_, known⟩ := reads staleRefusal_obliges made
   obtain ⟨_, _, _, _, readP, _⟩ := isP.device
   obtain ⟨_, _, _, _, readQ, _⟩ := isQ.device
-  have callP : (staleRefusal p).call = .poll ⟨0#i64⟩ said₁ := by simp only [staleRefusal, sending]; rw [isP.said]; rfl
-  have callQ : (staleRefusal q).call = .poll ⟨1000#i64⟩ said₂ := by simp only [staleRefusal, sending]; rw [isQ.said]; rfl
+  have callP : (staleRefusal p).call = .poll ⟨0#u64⟩ said₁ := by simp only [staleRefusal, sending]; rw [isP.said]; rfl
+  have callQ : (staleRefusal q).call = .poll ⟨1000#u64⟩ said₂ := by simp only [staleRefusal, sending]; rw [isQ.said]; rfl
   -- The poll at one millisecond, in which nothing is refused.
   obtain ⟨g₁, r₁, more₂, n₂, replay₁, rfl, nowQ, heldQ, does, rfl⟩ := polled replay callQ
   obtain ⟨g₀, r₀, more₁, n₁, replay₀, rfl, nowP, heldP, _, _⟩ := polled replay₁ callP

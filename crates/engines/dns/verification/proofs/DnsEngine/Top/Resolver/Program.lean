@@ -31,7 +31,7 @@ def Asks (addresses : Slice fictionet_core.addresses.Address)
     ∃ own ∈ addresses.val, (∀ port, Dns.Endpoint.SameFamily
         epOf((⟨own, port⟩ : fictionet_core.addresses.Endpoint)) epOf(s.remote)) ∧
       ∀ wanted, s.local = some wanted → addrOf(own) = addrOf(wanted)) ∧
-  request.deadline = asked.deadline.val ∧
+  request.deadline = asked.deadline.micros.val ⌈/⌉ 1000 ∧
   (request.needsEdns = true ↔ asked.edns = .Required) ∧
   request.tcpFirst = asked.tcp_first
 
@@ -116,12 +116,13 @@ def ShowsGive (run : List Event) : Option Output → List Event → Prop
           seen = [.ended handle.val (some m) (resultOf why)]
       | _ => seen = [.ended handle.val none (resultOf why)]
 
-/-- `run` shows what the program did and saw. -/
+/-- `run` shows what the program did and saw. Its times are whole milliseconds: a reading of the clock
+is rounded down, and the deadline of a lookup up. -/
 inductive Shows (addresses : Slice fictionet_core.addresses.Address) : List Did → List Event → Prop
-  | built (now : fictionet_core.Time) : Shows addresses [.built now] [.clock now.val]
+  | built (now : fictionet_core.Time) : Shows addresses [.built now] [.clock (now.micros.val / 1000)]
   | step (did : List Did) (run : List Event) (before : Shows addresses did run)
       (now : fictionet_core.Time) (taken : Bool) : Shows addresses (did ++ [.step now taken])
-        (run ++ if taken then [.clock now.val] else [])
+        (run ++ if taken then [.clock (now.micros.val / 1000)] else [])
   | late (did : List Did) (run : List Event) (before : Shows addresses did run)
       (now : fictionet_core.Time) (route : fictionet_engine_dns.Route) (octets : Slice U8)
       (m : Dns.Message) : Shows addresses (did ++ [.reply now route octets m none]) run
@@ -129,7 +130,7 @@ inductive Shows (addresses : Slice fictionet_core.addresses.Address) : List Did 
       (now : fictionet_core.Time) (route : fictionet_engine_dns.Route) (octets : Slice U8)
       (m : Dns.Message) (taken : Taken) (seen : List Event) (shows : ShowsBelow run m taken seen) :
       Shows addresses (did ++ [.reply now route octets m (some taken)])
-        (run ++ .clock now.val :: .received (wayOf route) m octets.val.length :: seen)
+        (run ++ .clock (now.micros.val / 1000) :: .received (wayOf route) m octets.val.length :: seen)
   | above (did : List Did) (run : List Event) (before : Shows addresses did run)
       (input : Application) (answer : Answer) (seen : List Event)
       (shows : ShowsAbove addresses input answer seen) :

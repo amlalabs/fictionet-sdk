@@ -1,3 +1,4 @@
+import Millis
 import Http1Engine.TimeoutSpec
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
@@ -10,9 +11,9 @@ namespace Http1Timeout
 variable {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
 local notation "Engine" => Http1 B H K C HEAD LINES PENDING USER WIRE
 
-/-- A natural sum beyond the last tick has no witness of type Time.
+/-- A natural sum beyond the last tick has no witness of type U64.
 Neither saturation nor wraparound gives it one. -/
-def Scheduled (cfg : Config) (m : Times) (due : Time) : Prop :=
+def Scheduled (cfg : Config) (m : Times) (due : U64) : Prop :=
   Http1Spec.IdleAt (cfg.idle_timeout.map (·.val)) m.last.val due.val ∨
     ∃ n sent, m.head = some (n, sent) ∧ Http1Spec.ContinueAt cfg.continue_wait.val sent.val due.val
 
@@ -28,10 +29,10 @@ has a representable end, time alone never changes anything but the clock. -/
 def ClockLimit : Prop :=
   ∀ cfg opened turns s, Run calls cfg opened turns s →
     ∃ m wake, History calls.storage cfg opened turns s m ∧ calls.wake s = ok wake ∧
-      (∀ t, wake = some t → t ≠ 0#u64 → Scheduled cfg m t) ∧
+      (∀ t, wake = some t → t.micros ≠ 0#u64 → Scheduled cfg m t.micros) ∧
       (s.connection.live = true → TimersOnly s →
-        (wake = some 0#u64 → ∃ due, Scheduled cfg m due ∧ due ≤ m.now) ∧
+        (wake = some (Machines.moment 0#u64) → ∃ due, Scheduled cfg m due ∧ due ≤ m.now) ∧
         ((∀ due, ¬ Scheduled cfg m due) → wake = none ∧
-          ∀ now, calls.step s now = ok (false, { s with now := max m.now now })))
+          ∀ now, calls.step s now = ok (false, { s with now := max m.now now.micros })))
 
 end Http1Timeout

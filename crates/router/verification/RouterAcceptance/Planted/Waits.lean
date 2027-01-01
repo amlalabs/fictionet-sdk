@@ -18,8 +18,8 @@ def later (time : Instant) (went : List (Usize × Octets)) : Call Unit Unit × S
   (.poll time, ⟨true, at_ [], at_ went, none, false, fun _ => false, 0⟩)
 
 def holds : Router Unit Unit :=
-  replay (ports random) [] [polled [(0#usize, packet)] [], later ⟨5000000#i64⟩ [], later ⟨10000000#i64⟩ [],
-    later ⟨15000000#i64⟩ [(1#usize, passedOn)]]
+  replay (ports random) [] [polled [(0#usize, packet)] [], later ⟨5000000#u64⟩ [], later ⟨10000000#u64⟩ [],
+    later ⟨15000000#u64⟩ [(1#usize, passedOn)]]
 
 /-- Only the `Net` gets this packet. -/
 def ForNet (k : Kept) : Prop := ∃ stop found gone asked, k.stage = .waits stop found .Host gone asked
@@ -205,11 +205,11 @@ theorem holds_refused : ¬ Contained asRouted (holds random) := refused (program
   have begun := (moves_keep Begun.move one ⟨(start_sound random _ _).begin (List.Subset.refl _),
     .inl (by simp [polled, View.begin, View.at, View.start, zero]), by simp [polled, View.begin, View.at, View.start, zero],
     by simp [polled, View.begin, View.at, View.start, zero]⟩).1
-  have second := at_time two (now := ⟨5000000#i64⟩) (by simp [later, View.begin, View.at, first, zero])
+  have second := at_time two (now := ⟨5000000#u64⟩) (by simp [later, View.begin, View.at, first, zero])
   have begun := (moves_keep Begun.move two ⟨sound_later begun.sound _ _, .inr fun _ => rfl,
     by simpa [later, View.begin, View.at, first, zero] using begun.time,
     fun l mem => (begun.last l (by simpa [later, View.begin, View.at, first, zero] using mem)).trans (ms_at _ _)⟩).1
-  have third := at_time three (now := ⟨10000000#i64⟩) (by simp [later, View.begin, View.at, second])
+  have third := at_time three (now := ⟨10000000#u64⟩) (by simp [later, View.begin, View.at, second])
   have old := (moves_keep (holds := Old 5000) (fine := fun _ => True) (fun old move => ⟨(old.move move).1, by simp⟩)
     three ⟨sound_later begun.sound _ _, fun _ => rfl, fun k mem made => ?_, fun l mem => .inl ?_⟩).1
   · have net : ∀ k ∈ x.held, k.made = false → ForNet k := fun k mem made => by

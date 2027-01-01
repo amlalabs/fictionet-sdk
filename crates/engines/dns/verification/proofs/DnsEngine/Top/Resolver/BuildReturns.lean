@@ -1,6 +1,7 @@
 import DnsEngine.Effect.Resolver.Fill
 import DnsEngine.Record.Resolver.Memory
 import DnsEngine.Top.Resolver.Settings
+import Millis
 
 /-! # `build_in` returns -/
 
@@ -30,7 +31,8 @@ private theorem new_returns (lawful : MemoryLawful mem) (now : fictionet_core.Ti
   obtain ⟨_, fills₁⟩ := fill_returns connections.ConnectionRow.Insts.CoreMarkerCopy links
     .EMPTY
   obtain ⟨_, fills₂⟩ := fill_returns round_trips.RoundTrip.Insts.CoreMarkerCopy times .EMPTY
-  exact ⟨_, by simp [resolver.Resolver.new, lookups.as_mut, conns.as_mut, trips.as_mut,
+  obtain ⟨_, reads, _⟩ := Machines.as_millis_spec now
+  exact ⟨_, by simp [resolver.Resolver.new, reads, lookups.as_mut, conns.as_mut, trips.as_mut,
     addresses_.as_mut, ports_.as_mut, fills, fills₁, fills₂, core.slice.Slice.copy_from_slice,
     own _ addresses_.as_ref, excluded _ ports_.as_ref]; rfl⟩
 

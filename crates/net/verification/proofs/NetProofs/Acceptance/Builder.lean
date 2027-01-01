@@ -116,10 +116,10 @@ structure Makers where
   /-- `Builder::build`: the builder, the heap, the two heaps for later, the device and the time, and nothing else. -/
   build : ∀ {A G D : Type} {H : Type u} {acquire : Bool}, device.Device D →
     fictionet_net.iface.heap.Heap H A → fictionet_net.iface.heap.Heap G A → Builder (NetCapacity A) acquire → H → G × G → D →
-      time.Instant → Result (Answer A G × H × D)
+      fictionet_core.Time → Result (Answer A G × H × D)
   /-- `Builder::build_in`: the same, on lent octets, and how many they are. -/
   buildIn : ∀ {D : Type} {H : Type u} {acquire : Bool}, device.Device D →
-    fictionet_net.iface.heap.Heap H fictionet_block.region.Borrowed → Builder NetLimits acquire → Usize → H → D → time.Instant →
+    fictionet_net.iface.heap.Heap H fictionet_block.region.Borrowed → Builder NetLimits acquire → Usize → H → D → fictionet_core.Time →
       Result (Answer fictionet_block.region.Borrowed fictionet_net.iface.heap.NoHeap × H × D)
 
 /-- The calls that run, as translated. -/

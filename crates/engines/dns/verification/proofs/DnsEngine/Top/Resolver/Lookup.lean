@@ -45,7 +45,7 @@ def TakesIn (mem : resolver.Memory M L S T C R D P)
     (answer = .Consumed → ∃ (slot : Usize) (was row : lookup.LookupRow),
       t.lookups.val[slot.val]? = some was ∧ was.state = .Free ∧ t'.Going slot row ∧
       row.handle = asked.handle ∧ row.question = asked.question ∧
-      row.deadline.val = min (asked.deadline.val - r.opened.val)
+      row.deadline.val = min (asked.deadline.micros.val ⌈/⌉ 1000 - r.opened.val)
         (r.now.val + r.settings.work.val * max 300000 r.settings.tcp_wait_ms.val) ∧
       row.remaining = r.settings.work ∧ row.udp_bytes = r.settings.udp_reply_bytes ∧
       row.attempts.val = 0 ∧ row.next = r.now ∧

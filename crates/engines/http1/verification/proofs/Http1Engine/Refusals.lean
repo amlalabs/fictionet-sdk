@@ -162,10 +162,10 @@ including the quiet last move. The event port removes the oldest item. -/
 def Accounted (s : Engine) (action : Call B H) (next : Engine) : Prop :=
   match action with
   | .step t did =>
-    Turn calls (Rule aR aM cB hH kK cC calls) {s with now := max s.now t} did next
+    Turn calls (Rule aR aM cB hH kK cC calls) {s with now := max s.now t.micros} did next
   | .below t ev =>
     ∃ fed did, rules.Http1.receive_stream aR aM cB hH kK cC
-        {s with now := max s.now t} ev = ok fed ∧ fed.user = s.user ∧
+        {s with now := max s.now t.micros} ev = ok fed ∧ fed.user = s.user ∧
       Turn calls (Rule aR aM cB hH kK cC calls) fed did next
   | .above .. => Reports s next (ok none)
   | .giveAbove out => fictionet_core.queue.Queue.pop s.user = ok (out, next.user)

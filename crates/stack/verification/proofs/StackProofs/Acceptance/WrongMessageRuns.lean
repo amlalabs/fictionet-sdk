@@ -40,7 +40,7 @@ theorem later_receives : DeviceReceives (later most) (fun _ => True) List.length
 theorem later_sends (longest : Nat) : DeviceSends (later most) (fun _ => True) longest where
   transmit := fun _ _ _ _ => ⟨_, _, rfl, fun _ => trivial, fun _ _ _ _ _ => ⟨_, rfl, trivial⟩⟩
 
-theorem later_read {now : time.Instant} {dev after : List (Slice U8)} {read : List (List U8)}
+theorem later_read {now : fictionet_core.Time} {dev after : List (Slice U8)} {read : List (List U8)}
     (run : Receives (later most) now dev read after) :
     if 1000 ≤ now.micros.val then read = dev.map (·.val) else read = [] ∧ after = dev := by
   induction run with
@@ -61,7 +61,7 @@ theorem later_read {now : time.Instant} {dev after : List (Slice U8)} {read : Li
       rw [ih, queue]; rfl
     · cases some_
 
-theorem later_wrote {now : time.Instant} {dev after : List (Slice U8)} {refused : List Nat} {wrote : List (List U8)}
+theorem later_wrote {now : fictionet_core.Time} {dev after : List (Slice U8)} {refused : List Nat} {wrote : List (List U8)}
     (run : Sends (later most) now dev refused wrote after) :
     (∀ len ∈ refused, 1000 ≤ now.micros.val ∧ most < len) ∧ after = dev := by
   induction run with
@@ -123,17 +123,17 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
     (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
   obtain ⟨fresh, made, _⟩ := standard_bare_ip_interface_constructor StackEffect.sampleOwned_room StackEffect.sampleIp_room (later most) asks false old.linkSources old.ports old.ipv4Ids old.now rfl
   let start := onNet old asks none made
-  have returns {final : (OnNet (later most)).State} (calls : PublicTrace _ _ final) (t : time.Instant) :
+  have returns {final : (OnNet (later most)).State} (calls : PublicTrace _ _ final) (t : fictionet_core.Time) :
       (PublicAsk.poll t : PublicAsk (OnNet (later most))).Returns final :=
     public_net_calls_return start calls _ ⟨addressesSet_owned _ _ .Off, _, _, later_receives, later_sends _, trivial⟩
   obtain ⟨taken, set, told, ranSet⟩ := public_net_calls_return start (.nil _) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _)
-  obtain ⟨said₁, next₁, ran₁⟩ := returns (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _)) ⟨0#i64⟩
+  obtain ⟨said₁, next₁, ran₁⟩ := returns (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.nil _)) ⟨0#u64⟩
   obtain ⟨said₂, next₂, ran₂⟩ :=
-    returns (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _))) ⟨1000#i64⟩
+    returns (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁) (.nil _))) ⟨1000#u64⟩
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start
-    (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁)
-      (.cons (.poll ⟨1000#i64⟩ said₂ next₂ ran₂) (.nil _))))
+    (.cons (.setIpAddrs hereCidrs taken set told ranSet) (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁)
+      (.cons (.poll ⟨1000#u64⟩ said₂ next₂ ran₂) (.nil _))))
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, all₁⟩ := steps_cons all
   obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, all₂⟩ := steps_cons all₁
   obtain ⟨_, _, rfl, ⟨c, isC, rfl⟩, all₃⟩ := steps_cons all₂
@@ -144,10 +144,10 @@ theorem messages_run (most : Nat) {frames : List (List U8) → List (List U8)} (
     obtain rfl := Result.ok_injective (show ok bareIp = ok caps from run)
     rw [mtu, bare, show start.packetBytes = 1500#usize from rfl]
     decide
-  have zero : s.started = 0 := by rw [asked.started]; show old.now.micros.val = 0; rw [began.now]; rfl
+  have zero : s.started = 0 := by rw [asked.started]; show (old.now.micros.val : Int) = 0; rw [began.now]; rfl
   have callA : (reframed frames a).call = .addresses hereCidrs.val true := by simp only [reframed]; rw [isA.said]; rfl
-  have callB : (reframed frames b).call = .poll ⟨0#i64⟩ said₁ := by simp only [reframed]; rw [isB.said]; rfl
-  have callC : (reframed frames c).call = .poll ⟨1000#i64⟩ said₂ := by simp only [reframed]; rw [isC.said]; rfl
+  have callB : (reframed frames b).call = .poll ⟨0#u64⟩ said₁ := by simp only [reframed]; rw [isB.said]; rfl
+  have callC : (reframed frames c).call = .poll ⟨1000#u64⟩ said₂ := by simp only [reframed]; rw [isC.said]; rfl
   obtain ⟨g₂, r₂, more₃, told₃, n₃, before₂, -, -, -, shown₃, -, -⟩ :=
     Replay.last (steps := [reframed frames a, reframed frames b]) replay
   obtain ⟨g₁, r₁, more₂, told₂, n₂, before₁, joined₂, rfl, -, shown₂, tells₂, -⟩ := Replay.last (steps := [reframed frames a])

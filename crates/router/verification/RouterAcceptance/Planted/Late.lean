@@ -18,9 +18,9 @@ variable (random : fictionet_router.interface.LinkSecrets)
 def lost : Octets := ((exceeded 1#u8 0#u8 0#u8 99#u8 back).set 20 3#u8).set 21 1#u8
 
 def reportsLate : Router Unit Unit :=
-  replay (mixed random) [] [polled [(1#usize, back)] [(0#usize, ask)], asking ⟨1000000#i64⟩,
-    (.setRule (), ⟨true, at_ [], at_ [], none, false, fun _ => false, 0⟩), asking ⟨2000000#i64⟩,
-    (.poll ⟨3600000000#i64⟩, ⟨true, at_ [(1#usize, back)], at_ [(1#usize, lost)], none, false, fun _ => false, 0⟩)]
+  replay (mixed random) [] [polled [(1#usize, back)] [(0#usize, ask)], asking ⟨1000000#u64⟩,
+    (.setRule (), ⟨true, at_ [], at_ [], none, false, fun _ => false, 0⟩), asking ⟨2000000#u64⟩,
+    (.poll ⟨3600000000#u64⟩, ⟨true, at_ [(1#usize, back)], at_ [(1#usize, lost)], none, false, fun _ => false, 0⟩)]
 
 theorem plain_back : Plain back := by constructor <;> decide
 
@@ -140,13 +140,13 @@ theorem reportsLate_refused : ¬ Contained asRouted (reportsLate random) := refu
   obtain ⟨w, one, all⟩ := split all
   have asked := start.poll random one
   obtain ⟨_, _, _, moves, _⟩ := one
-  have now := (moves_keep (holds := fun v => v.now = ⟨2000000#i64⟩) (fine := fun _ => True)
+  have now := (moves_keep (holds := fun v => v.now = ⟨2000000#u64⟩) (fine := fun _ => True)
     (fun is move => ⟨now_move is move, by simp⟩) moves (by simp [asking, View.begin, View.at, now])).1
   obtain ⟨_, ⟨sent, seen, _, moves, _⟩, _⟩ := split all
   have few := asked.few.begin random (seen := ⟨true, at_ [(1#usize, back)], at_ [(1#usize, lost)], none, false,
-    fun _ => false, 0⟩) (by simp [at_]) ⟨3600000000#i64⟩
+    fun _ => false, 0⟩) (by simp [at_]) ⟨3600000000#u64⟩
   have late : Late random (w.begin (D := Unit) ⟨true, at_ [(1#usize, back)], at_ [(1#usize, lost)], none, false,
-      fun _ => false, 0⟩ (.poll ⟨3600000000#i64⟩)) := by
+      fun _ => false, 0⟩ (.poll ⟨3600000000#u64⟩)) := by
     refine ⟨few, fun p f mem => ?_, fun l mem _ => ?_, ?_, ?_⟩
     · simp only [View.begin, at_, List.mem_filterMap, List.mem_singleton] at mem
       obtain ⟨_, rfl, eq⟩ := mem

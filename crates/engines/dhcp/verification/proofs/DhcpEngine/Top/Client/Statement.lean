@@ -5,7 +5,7 @@ import CoreProofs.Effect.Ring
 
 /-! # What a run of the DHCP client meets, as the RFC spec states it
 
-`clRunsRfc step` names only the translation (`FictionetEngineDhcp`, and
+`clRunsRfc step wake` names only the translation (`FictionetEngineDhcp`, and
 `fictionet_core`'s ring), the RFC spec (`rfc/dhcp`: `DhcpBehavior`,
 `DhcpProtoSpec`), Aeneas, Lean core and `core/verification`
 (`Machines.Storage.SliceLawful`, `QueueProofs.pos`). `Top/Client/Rfc.lean`
@@ -456,9 +456,10 @@ entropy source, whose received messages `Received::new` built and whose clock
 never passes the client's wake moment, cuts into stages whose trace
 `Dhcp.ClientRunOk` allows with the run's random words and the strategy
 `clPol`, which meets `Dhcp.ClientRandomMust`; after every call no deadline is
-overdue. The hardware address, the client identifier, the known server and
+overdue, and `wake` names no moment before the client's own time, the last moment of the clock where
+that is past it: a wake that starts again from zero there is refused. The hardware address, the client identifier, the known server and
 what each message says of them are the builder's. -/
-scoped notation "clRunsRfc " step:max =>
+scoped notation "clRunsRfc " step:max wake:max =>
   ∀ {A B M O Q V W S E : Type}
     (asRef : core.convert.AsRef B (Slice U8)) (cl : core.clone.Clone B)
     (inst : Memory M B O Q V W S) (EInst : Entropy E),
@@ -484,10 +485,10 @@ scoped notation "clRunsRfc " step:max =>
         Dhcp.ClientRandomMust clPol id ∧
         ∃ stages : Nat → List (Client B M O Q V W S × Option Dhcp.ClientEvent ×
             Client B M O Q V W S),
-          (∀ i < n, Dhcp.ClientCut (fun t : U64 => t.val)
-            (fun c : Client B M O Q V W S => opened.val + c.now.val)
-            (fun c t => clBadTime opened c t)
-            (fun c t => clReturn asRef cl inst opened c t)
+          (∀ i < n, Dhcp.ClientCut (fun t : fictionet_core.Time => t.micros.val / 1000) (fun d : U64 => d.val)
+            (fun c : Client B M O Q V W S => opened.micros.val / 1000 + c.now.val)
+            (fun c t => clBadTime (opened.micros.val / 1000) c t)
+            (fun c t => clReturn asRef cl inst (opened.micros.val / 1000) c t)
             (fun c a o c' ss =>
               clStagesOf (Client B M O Q V W S) asRef cl inst EInst entropy c a o c' ss)
             (st i) (act i) (obs i) (st (i + 1)) (stages i)) ∧
@@ -495,6 +496,8 @@ scoped notation "clRunsRfc " step:max =>
           Dhcp.ClientRunOk (clHtype b) (clHw b)
             (b.settings.known_server.map fun x : core.net.ip_addr.Ipv4Addr => clAddr x)
             (clSrc EInst entropy (tr n)) clPol id ((tr n).map (·.1)) ∧
-          ∀ k ≤ n, clDueBy (clSrc EInst entropy (tr n)) ((tr k).map (·.1)) (st k).now.val
+          ∀ k ≤ n, clDueBy (clSrc EInst entropy (tr n)) ((tr k).map (·.1)) (st k).now.val ∧
+            ∀ at_, (wake) asRef cl inst (st k) = ok (some at_) →
+              min ((opened.micros.val / 1000 + (st k).now.val) * 1000) U64.max ≤ at_.micros.val
 
 end DhcpEngineRfc

@@ -1,6 +1,7 @@
 import DnsEngine.Top.Resolver.Places
 import DnsEngine.Top.Resolver.Witness
 import DnsEngine.Top.Resolver.Wrong.OneLookup
+import Millis
 
 /-! # A resolver that closes a connection although a place is free
 
@@ -95,7 +96,8 @@ theorem hasty_refuted : ¬ MakesPlace sliceMemory Witness.builder (hasty sliceMe
       x.row.preferred = none := by
     rw [row, settings, now]; exact ⟨rfl, rfl, rfl⟩
   have late : x.row.deadline.val = 10000 := by
-    rw [until_, opened, now, settings]; simp [Witness.askedBoth, Witness.asked, Witness.builder]
+    rw [until_, opened, now, settings]; 
+    simp [Witness.askedBoth, Witness.asked, Witness.builder, Nat.ceilDiv_eq_add_pred_div]
   have servers : ∃ s₁ s₂, x.servers = [s₁, s₂] ∧ ∀ s ∈ x.servers,
       s.removed = false ∧ s.tried = false ∧ s.tcp_sends.val = 0 := by
     obtain ⟨own, reach⟩ := Witness.reaches 53#u8
@@ -172,9 +174,9 @@ theorem hasty_refuted : ¬ MakesPlace sliceMemory Witness.builder (hasty sliceMe
   obtain ⟨flights, ⟨_, next₃, row₃⟩, left₃, -⟩ := did
   -- No reply comes in its wait.
   obtain ⟨taken, r₄, steps, t₄, tables₄, shape₄⟩ :=
-    step_returns lawful ⟨t₃, tables₃, shape₃⟩ 5000#u64
-  have opened₃ : r₃.opened = 0#u64 :=
-    keeps₃.opened.trans (keeps₂.opened.trans (keeps₁.opened.trans (keeps.opened.trans opened)))
+    step_returns lawful ⟨t₃, tables₃, shape₃⟩ (Machines.moment 5000000#u64)
+  have opened₃ : r₃.opened.val = 0 := by
+    rw [keeps₃.opened, keeps₂.opened, keeps₁.opened, keeps.opened, opened]; rfl
   rcases step_ok lawful tables₃ tables₄ steps with
     ⟨-, -, refused⟩ | ⟨-, keeps₄, -, now₄, -, aged, timed⟩
   · simp [opened₃, now₃, time₂] at refused

@@ -14,28 +14,29 @@ set_option autoImplicit false
 namespace NetAccept
 
 /-- The time and the delay for the wake `wake`. -/
-def answers (last : U64) (asked : time.Instant) (wake : U64) : Result (Option time.Instant × Option time.Duration) := do
-  let raw ← clock.micros_to_ms asked.micros
+def answers (last : U64) (asked : fictionet_core.Time) (wake : U64) : Result (Option fictionet_core.Time × Option core.time.Duration) := do
+  let raw ← fictionet_core.Time.as_millis asked
   let now := if raw < last then last else raw
-  let base ← facade.effective_micros last asked.micros
-  let at_ ← facade.poll_at_micros base
+  let base ← facade.effective last asked
+  let at_ ← facade.poll_at base
     (if wake = core.num.U64.MAX then none else if wake < now then some now else some wake)
   match at_ with
   | none => ok (none, none)
   | some at_ => do
-    let delay ← facade.poll_delay_micros base at_
-    ok (some ⟨at_⟩, some ⟨delay⟩)
+    let wait ← at_.micros - base.micros
+    let delay ← core.time.Duration.from_micros wait
+    ok (some at_, some delay)
 
 /-- The two calls, from the wake `least`. -/
 def wakesOf (least : ∀ p : PublicProfile, NetOf p → Result U64) : Wakes where
   pollAt p n asked := do
     let wake ← least p n
     let (at_, _) ← answers n.iface.core.stack.last_now asked wake
-    ok (at_, n)
+    ok at_
   pollDelay p n asked := do
     let wake ← least p n
     let (_, delay) ← answers n.iface.core.stack.last_now asked wake
-    ok (delay, n)
+    ok delay
 
 /-- The first of two wakes. -/
 def first (a b : Result U64) : Result U64 := do
@@ -64,13 +65,13 @@ theorem first_never {a b : Result U64} (left : a = ok core.num.U64.MAX) (right :
 
 /-- When the layers left have nothing to wait for, both calls answer `None`. -/
 theorem wakesOf_never {least : ∀ p : PublicProfile, NetOf p → Result U64} {p : PublicProfile} {n : NetOf p}
-    (never : least p n = ok core.num.U64.MAX) (asked : time.Instant) :
-    (wakesOf least).pollAt p n asked = ok (none, n) ∧ (wakesOf least).pollDelay p n asked = ok (none, n) := by
+    (never : least p n = ok core.num.U64.MAX) (asked : fictionet_core.Time) :
+    (wakesOf least).pollAt p n asked = ok none ∧ (wakesOf least).pollDelay p n asked = ok none := by
   have none_ : answers n.iface.core.stack.last_now asked core.num.U64.MAX = ok (none, none) := by
-    obtain ⟨_, raw, _⟩ := micros_to_ms_spec asked.micros
-    obtain ⟨_, base, _⟩ := effective_micros_spec n.iface.core.stack.last_now asked.micros
+    obtain ⟨_, raw, _⟩ := Machines.as_millis_spec asked
+    obtain ⟨_, base, _⟩ := effective_spec n.iface.core.stack.last_now asked
     unfold answers
-    simp only [raw, base, Std.bind_ok, ↓reduceIte, poll_at_micros_none]
+    simp only [raw, base, Std.bind_ok, ↓reduceIte, facade.poll_at]
   constructor <;> simp only [wakesOf, never, none_, Std.bind_ok, Std.uncurry_apply_pair]
 
 end NetAccept

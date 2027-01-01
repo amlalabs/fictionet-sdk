@@ -1,5 +1,4 @@
 import NetProofs.Lemmas.Calls.Base
-import StackProofs.Effect.Time.TotalMicros
 
 /-! # The routes `net` hands the stack
 
@@ -12,19 +11,16 @@ set_option autoImplicit false
 
 namespace NetCalls
 
-/-- A route for the stack: its network, its router, and its two optional
-times in microseconds. -/
+/-- A route for the stack: its network, its router, and when it expires, if it
+does. -/
 def givenRoute (route : fictionet_net.iface.types.Route) : fictionet_layer_ip.given.GivenRoute :=
   { cidr := route.cidr
     via_router := route.via_router
-    expires_at := route.expires_at.map (·.micros) }
-
-theorem micros_of_eq (t : Option time.Instant) : fictionet_net.iface.micros_of t = ok (t.map (·.micros)) := by
-  cases t <;> simp [fictionet_net.iface.micros_of, StackTime.total_micros_eq]
+    expires_at := route.expires_at }
 
 theorem given_route_of_eq (route : fictionet_net.iface.types.Route) :
-    fictionet_net.iface.given_route_of route = ok (givenRoute route) := by
-  simp [fictionet_net.iface.given_route_of, micros_of_eq, givenRoute]
+    fictionet_net.iface.given_route_of route = ok (givenRoute route) :=
+  rfl
 
 /-- The first `most` entries of the user's list, each converted, in order. -/
 def firstOf {α β : Type} (most : Usize) (convert : α → β) (entries : Slice α) : Slice β :=

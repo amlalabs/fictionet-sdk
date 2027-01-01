@@ -17,7 +17,7 @@ open StackGlue.Poll StackGlue.Poll.TcpLoopback
 noncomputable section
 
 def sleepsOn : ProgramCall → ProgramCall
-  | .wakeAt asked _ => .wakeAt asked (some ⟨1000000#i64⟩)
+  | .wakeAt asked _ => .wakeAt asked (some ⟨1000000#u64⟩)
   | call => obliging call
 
 def untold (step : Step) : Step := { step with call := sleepsOn step.call, wrote := [] }
@@ -50,14 +50,14 @@ theorem untold_refuted (sources : fictionet_layer_link.Sources) (ports : entropy
   intro meets
   obtain ⟨_, _, start, h, _, dial, dev, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
   obtain ⟨_, _, _, gone⟩ := public_net_calls_return start dial (.setIpAddrs (Slice.from [] (by scalar_tac))) (addressesSet_owned _ _ _)
-  obtain ⟨_, _, poll⟩ := peer_poll_returns start (join dial (.cons (.setIpAddrs _ _ _ _ gone) (.nil _))) ⟨0#i64⟩
+  obtain ⟨_, _, poll⟩ := peer_poll_returns start (join dial (.cons (.setIpAddrs _ _ _ _ gone) (.nil _))) ⟨0#u64⟩
   obtain ⟨_, _, _, back⟩ := public_net_calls_return start
     (join dial (.cons (.setIpAddrs _ _ _ _ gone) (.cons (.poll _ _ _ poll) (.nil _)))) (.setIpAddrs hereCidrs) (addressesSet_owned _ _ _)
-  obtain ⟨_, _, wake⟩ := public_net_calls_return start (join dial (.cons (.setIpAddrs _ _ _ _ gone) (.cons (.poll _ _ _ poll)
-    (.cons (.setIpAddrs _ _ _ _ back) (.nil _))))) (.pollAt ⟨0#i64⟩) trivial
+  obtain ⟨_, wake⟩ := public_net_calls_return start (join dial (.cons (.setIpAddrs _ _ _ _ gone) (.cons (.poll _ _ _ poll)
+    (.cons (.setIpAddrs _ _ _ _ back) (.nil _))))) (.pollAt ⟨0#u64⟩) trivial
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, _, made, all, _, _, replay⟩ := meets _ start (join dial (.cons (.setIpAddrs _ _ _ _ gone) (.cons (.poll _ _ _ poll)
-    (.cons (.setIpAddrs _ _ _ _ back) (.cons (.pollAt _ _ _ wake) (.nil _))))))
+    (.cons (.setIpAddrs _ _ _ _ back) (.cons (.pollAt _ _ wake) (.nil _))))))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, all₁⟩ := steps_cons all
   obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, all₂⟩ := steps_cons all₁
@@ -66,9 +66,9 @@ theorem untold_refuted (sources : fictionet_layer_link.Sources) (ports : entropy
   obtain rfl := steps_nil all₄
   obtain ⟨bare, _, known⟩ := reads untold_obliges made
   have callA : (untold a).call = .addresses _ true := congrArg sleepsOn isA.said
-  have callB : (untold b).call = .poll ⟨0#i64⟩ _ := congrArg sleepsOn isB.said
+  have callB : (untold b).call = .poll ⟨0#u64⟩ _ := congrArg sleepsOn isB.said
   have callC : (untold c).call = .addresses hereCidrs.val true := congrArg sleepsOn isC.said
-  have callW : (untold w).call = .wakeAt ⟨0#i64⟩ (some ⟨1000000#i64⟩) := congrArg sleepsOn isW.said
+  have callW : (untold w).call = .wakeAt ⟨0#u64⟩ (some ⟨1000000#u64⟩) := congrArg sleepsOn isW.said
   obtain ⟨g, _, _, _, _, before, rfl, _, _, shown, _, _⟩ := Replay.last (steps := x ++ [untold a, untold b, untold c])
     (by simpa using replay)
   obtain ⟨g₀, _, first, dials, timeout, sent, got, zero⟩ := quiet_calls [untold a, untold b, untold c] (by

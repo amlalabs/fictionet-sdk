@@ -50,26 +50,24 @@ structure ListenerMinted (listener : sockets.listener.Listening) : Prop where
 
 inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type where
   -- Polls and the wake reads.
-  | poll (timestamp : time.Instant) (answer : iface.PollResult) (next : p.State)
+  | poll (timestamp : fictionet_core.Time) (answer : iface.PollResult) (next : p.State)
       (ran : iface.InterfaceOf.poll p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev before.sockets =
         ok (answer, next.toTuple)) :
       PublicCall p before next
-  | pollIngressSingle (timestamp : time.Instant) (answer : iface.PollIngressSingleResult) (next : p.State)
+  | pollIngressSingle (timestamp : fictionet_core.Time) (answer : iface.PollIngressSingleResult) (next : p.State)
       (ran : iface.ingress.InterfaceOf.poll_ingress_single p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp
         before.dev before.sockets = ok (answer, next.toTuple)) :
       PublicCall p before next
-  | pollEgress (timestamp : time.Instant) (answer : iface.PollResult) (next : p.State)
+  | pollEgress (timestamp : fictionet_core.Time) (answer : iface.PollResult) (next : p.State)
       (ran : iface.egress.InterfaceOf.poll_egress p.link.mem p.ip.mem p.driver p.tcp p.udp before.ifaceState timestamp before.dev
         before.sockets = ok (answer, next.toTuple)) :
       PublicCall p before next
-  | pollAt (timestamp : time.Instant) (answer : Option time.Instant) (next : p.Iface)
-      (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState timestamp before.sockets = ok
-      (answer, next)) :
-      PublicCall p before (before.withIface next)
-  | pollDelay (timestamp : time.Instant) (answer : Option time.Duration) (next : p.Iface)
-      (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState timestamp before.sockets = ok
-      (answer, next)) :
-      PublicCall p before (before.withIface next)
+  | pollAt (timestamp : fictionet_core.Time) (answer : Option fictionet_core.Time)
+      (ran : iface.InterfaceOf.poll_at p.link.mem p.ip.mem p.tcp p.udp before.ifaceState timestamp before.sockets = ok answer) :
+      PublicCall p before before
+  | pollDelay (timestamp : fictionet_core.Time) (answer : Option core.time.Duration)
+      (ran : iface.InterfaceOf.poll_delay p.link.mem p.ip.mem p.tcp p.udp before.ifaceState timestamp before.sockets = ok answer) :
+      PublicCall p before before
   -- What sets the interface.
   | setIpAddrs (cidrs : Slice fictionet_core.addresses.Cidr) (answer : Bool) (next : p.Iface) (told : p.Sockets)
       (ran : iface.InterfaceOf.set_ip_addrs p.link.mem p.ip.mem p.tcp p.udp before.ifaceState cidrs before.sockets = ok (answer, next, told)) :
@@ -100,7 +98,7 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   | setReceiveLimit (limit : Usize) (next : p.Iface)
       (ran : iface.settings.InterfaceOf.set_receive_limit p.link.mem p.ip.mem before.ifaceState limit = ok next) :
       PublicCall p before (before.withIface next)
-  | setReassemblyTimeout (timeout : time.Duration) (answer : Bool) (next : p.Iface)
+  | setReassemblyTimeout (timeout : core.time.Duration) (answer : Bool) (next : p.Iface)
       (ran : iface.settings.InterfaceOf.set_reassembly_timeout p.link.mem p.ip.mem before.ifaceState timeout = ok (answer, next)) :
       PublicCall p before (before.withIface next)
   | setHardwareAddr (address : Option (Std.Array U8 6#usize)) (answer : Bool) (next : p.Iface)
@@ -114,7 +112,7 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   | sourceFor (remote : fictionet_core.addresses.Address) (answer : Option fictionet_core.addresses.Address)
       (ran : iface.settings.InterfaceOf.source_for p.link.mem p.ip.mem before.ifaceState remote = ok answer) :
       PublicCall p before before
-  | readNow (answer : time.Instant)
+  | readNow (answer : fictionet_core.Time)
       (ran : iface.InterfaceOf.impl.now p.link.mem p.ip.mem before.ifaceState = ok answer) :
       PublicCall p before before
   | readAddressing (answer : iface.Addressing)
@@ -135,7 +133,7 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
   | readReceiveLimit (answer : Usize)
       (ran : iface.settings.InterfaceOf.receive_limit p.link.mem p.ip.mem before.ifaceState = ok answer) :
       PublicCall p before before
-  | readReassemblyTimeout (answer : time.Duration)
+  | readReassemblyTimeout (answer : core.time.Duration)
       (ran : iface.settings.InterfaceOf.reassembly_timeout p.link.mem p.ip.mem before.ifaceState = ok answer) :
       PublicCall p before before
   | readAnyIp (answer : Bool)

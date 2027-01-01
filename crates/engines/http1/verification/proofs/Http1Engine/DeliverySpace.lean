@@ -34,8 +34,8 @@ def IdleWithoutPull : Prop :=
         (s.server = true → s.front = none → s.write ≠ .Ended →
           s.rules.errors = 0#usize ∧ (∀ w, s.write ≠ .Body w) ∧
             ∀ row, Oldest s row → row.received = false) →
-        ∀ due : Time, Http1Spec.IdleAt (cfg.idle_timeout.map (·.val)) m.last.val due.val →
+        ∀ due : U64, Http1Spec.IdleAt (cfg.idle_timeout.map (·.val)) m.last.val due.val →
           WakesBy calls s due ∧ (s.below ≠ .Failed → IdleTurn s →
-            ∀ now, due ≤ now → ∃ final, calls.step s now = ok (true, final) ∧ FinalStop s final))
+            ∀ now, due ≤ now.micros → ∃ final, calls.step s now = ok (true, final) ∧ FinalStop s final))
 
 end Http1Timeout

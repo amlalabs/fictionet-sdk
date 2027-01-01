@@ -41,7 +41,7 @@ abbrev rest (i : Net.Iface) (ss : Net.Sockets) : Net.State := ⟨i, ⟨[], none�
 /-- One public poll at the time zero: the frames on the loopback before it and after it. -/
 abbrev Polled (i : Net.Iface) (before : List (Slice U8)) (ss : Net.Sockets)
     (i' : Net.Iface) (after : List (Slice U8)) (ss' : Net.Sockets) : Prop :=
-  iface.InterfaceOf.poll Net.link.mem Net.ip.mem Net.driver Net.tcp Net.udp i ⟨0#i64⟩ ⟨before, none⟩ ss =
+  iface.InterfaceOf.poll Net.link.mem Net.ip.mem Net.driver Net.tcp Net.udp i ⟨0#u64⟩ ⟨before, none⟩ ss =
     ok (.SocketStateChanged, i', ⟨after, none⟩, ss')
 
 /-- The loopback address with a port. -/
@@ -86,10 +86,10 @@ def calls : PublicTrace Net (rest iface0 ss) (rest o.iface5 o.s₄) :=
     (StackEffect.tcp_view_listen _ ▸ o.listen)) <|
   .cons (.connect o.client o.mintedClient (ended serverPort) ⟨some (.V4 home), clientPort⟩ (.Ok ())
     o.connecting o.iface1 (StackEffect.tcp_view_connect _ ▸ o.connect)) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨o.iface2, ⟨[o.syn], none⟩, o.s₁⟩ o.poll₁) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨o.iface3, ⟨[o.synAck], none⟩, o.s₂⟩ o.poll₂) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨o.iface4, ⟨[o.ack], none⟩, o.s₃⟩ o.poll₃) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨o.iface5, ⟨[], none⟩, o.s₄⟩ o.poll₄) <|
+  .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨o.iface2, ⟨[o.syn], none⟩, o.s₁⟩ o.poll₁) <|
+  .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨o.iface3, ⟨[o.synAck], none⟩, o.s₂⟩ o.poll₂) <|
+  .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨o.iface4, ⟨[o.ack], none⟩, o.s₃⟩ o.poll₃) <|
+  .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨o.iface5, ⟨[], none⟩, o.s₄⟩ o.poll₄) <|
   .cons (.tcpStatus o.server o.mintedServer (.Ok o.accepted) o.status) <| .nil _
 
 end Opening
@@ -154,8 +154,8 @@ def calls : PublicTrace Net (rest iface0 ss) (rest e.iface5 e.s₅) :=
     (StackEffect.tcp_view_set_options _ ▸ e.clientOptions)) <|
   .cons (.tcpSendSlice client e.mintedClient data (.Ok e.count) e.queued
     (StackEffect.tcp_view_send_slice _ ▸ e.send)) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface1, ⟨[e.sent], none⟩, e.s₁⟩ e.poll₁) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface2, ⟨[e.seen], none⟩, e.s₂⟩ e.poll₂) <|
+  .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨e.iface1, ⟨[e.sent], none⟩, e.s₁⟩ e.poll₁) <|
+  .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨e.iface2, ⟨[e.seen], none⟩, e.s₂⟩ e.poll₂) <|
   .cons (.tcpPeekSlice server e.mintedServer scratch (.Ok e.count) e.shown e.peeked
     (StackEffect.tcp_view_peek_slice _ ▸ e.peek)) <|
   .cons (.tcpConsume server e.mintedServer e.past (.Err .InvalidCount) e.shown
@@ -163,11 +163,11 @@ def calls : PublicTrace Net (rest iface0 ss) (rest e.iface5 e.s₅) :=
   .cons (.tcpSendSlice server e.mintedServer data (.Ok e.count) e.replied
     (StackEffect.tcp_view_send_slice _ ▸ e.reply)) <|
   .cons (.tcpConsume server e.mintedServer e.count (.Ok ()) e.consumed (StackEffect.tcp_view_consume _ ▸ e.consume)) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface3, ⟨[e.back], none⟩, e.s₃⟩ e.poll₃) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface4, ⟨[e.got], none⟩, e.s₄⟩ e.poll₄) <|
+  .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨e.iface3, ⟨[e.back], none⟩, e.s₃⟩ e.poll₃) <|
+  .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨e.iface4, ⟨[e.got], none⟩, e.s₄⟩ e.poll₄) <|
   .cons (.tcpRecvSlice client e.mintedClient out (.Ok e.count) e.taken e.filled
     (StackEffect.tcp_view_recv_slice _ ▸ e.read)) <|
-  .cons (.poll ⟨0#i64⟩ .SocketStateChanged ⟨e.iface5, ⟨[], none⟩, e.s₅⟩ e.poll₅) <| .nil _
+  .cons (.poll ⟨0#u64⟩ .SocketStateChanged ⟨e.iface5, ⟨[], none⟩, e.s₅⟩ e.poll₅) <| .nil _
 
 end Echo
 

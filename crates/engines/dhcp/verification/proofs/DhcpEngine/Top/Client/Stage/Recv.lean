@@ -313,10 +313,10 @@ theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
       revert h1; cases Dhcp.ltT (some c.now.val) (t.expires.map (·.val)) <;> simp
     have hx : Dhcp.ltT (some c.now.val)
         (DhcpEngineValues.leaseOf m.reading.header.yiaddr t).expiry = false := hlive
-    obtain ⟨tt, e, a, ⟨rfl, he⟩⟩ := restart_frame asRef cl inst EInst h
+    obtain ⟨tt, e, a, ⟨rfl, he, later⟩⟩ := restart_frame asRef cl inst EInst h
     exact recv_expired asRef cl inst EInst c g T m _ tt e a [] _ hpre
       (by rcases hp with h | h | h | h <;> simp [h]) hcn hm hack hlo hx rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl he hfl (by simpa using hinv.queue) (by simp) (by simp)
+      rfl rfl rfl rfl he later hfl (by simpa using hinv.queue) (by simp) (by simp)
   | .expired (ended := hb) (l := l0) (held := hl) (expire := h) =>
     have h1 : (!Dhcp.ltT (some c.now.val) (t.expires.map (·.val))) = true :=
       DhcpEffect.ok_inj ((DhcpEngineClient.reached_iff_ltT _ _).symm.trans hb)
@@ -325,10 +325,10 @@ theorem accept_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
     have hx : Dhcp.ltT (some c.now.val)
         (DhcpEngineValues.leaseOf m.reading.header.yiaddr t).expiry = false := hlive
     obtain ⟨q, hq, h⟩ := expire_frame asRef cl inst EInst h hinv.queue hroom1
-    obtain ⟨tt, e, a, ⟨rfl, he⟩⟩ := restart_frame asRef cl inst EInst h
+    obtain ⟨tt, e, a, ⟨rfl, he, later⟩⟩ := restart_frame asRef cl inst EInst h
     exact recv_expired asRef cl inst EInst c g T m _ tt e a _ _ hpre
       (by rcases hp with h | h | h | h <;> simp [h]) hcn hm hack hlo hx rfl rfl rfl rfl rfl rfl rfl
-      rfl rfl rfl rfl he hfl hq (by simp) (by simp [NotSend])
+      rfl rfl rfl rfl he later hfl hq (by simp) (by simp [NotSend])
   | .live (live := hb) (fuzzed := fz) (fuzz := hfz) (conf := conf) (configure := hcf)
       (i := i1) (spent := hi1v) (notices := hvn) (awaits := haw) (take := take) =>
     have h1 : (!Dhcp.ltT (some c.now.val) (t.expires.map (·.val))) = false :=
@@ -483,14 +483,14 @@ theorem answer_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice U8}
     have hroom1 : (itemsOf inst c.outputs).length < OUT := by have := hpre.room; omega
     obtain ⟨q, ns, c₂, nb, hq, ⟨hns, hnot, hres, rfl⟩⟩ :=
       nak_frame asRef cl inst EInst hn hinv.queue hroom1
-    obtain ⟨tt, e, a, ⟨rfl, he⟩⟩ := restart_frame asRef cl inst EInst hres
+    obtain ⟨tt, e, a, ⟨rfl, he, later⟩⟩ := restart_frame asRef cl inst EInst hres
     exact recv_nak asRef cl inst EInst c g T m
       { reread c idx scr with
         reboot_rejected := (c.reboot_rejected || isRebooting c.phase),
         previous_address := (c.lease.map (·.configuration.address)).or c.previous_address,
         outputs := q, nak_backoff_ms := nb }
       tt e a ns hpre hp (hm _ hk rfl)
-      (by rw [hmt, hk]; rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl he hfl hq (by omega) hnot
+      (by rw [hmt, hk]; rfl) rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl he later hfl hq (by omega) hnot
   | waiting hk l hc' =>
     have hc : c.candidate = some l := hc'
     have hack : (msgOf asRef m).msgType = some .ack := by rw [hmt, hk]; rfl
@@ -614,7 +614,8 @@ theorem selecting_ok (hlaw : Lawful inst) {config : ClientConfig} {vals : Slice 
       (DhcpBuild.offer m (DhcpAddress.addr s1)) hpre hfl' hp hcount
       (matches_of asRef inst c g m hpre.built hx (by rw [hk]; rfl) hid) hsel hx
       (hsid.trans (by rw [DhcpAddress.num_addr])) hmx
-      hmy rc.count_val rfl rfl rc.offers_val
+      hmy rc.count_val rfl rfl rc.offers_val fun t next =>
+        (rc.window t next).elim (fun kept => (hinv.waits.window hp t kept).2) id
 
 /-- The receive stage meets its contract. -/
 theorem receive_ok : ReceiveOk (OUT := OUT) asRef cl inst EInst := by

@@ -19,19 +19,19 @@ theorem oneSyn_refuted_by_a_second_dial (sources : fictionet_layer_link.Sources)
     ¬ MeetsRfc (changed oneSyn) := by
   intro meets
   obtain ⟨_, middle, start, h, minted, dial, dev, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
-  obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#i64⟩
-  obtain ⟨gone, next₂, ran₂⟩ := public_net_calls_return start (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.nil _)))
+  obtain ⟨said₁, next₁, ran₁⟩ := peer_poll_returns start dial ⟨0#u64⟩
+  obtain ⟨gone, next₂, ran₂⟩ := public_net_calls_return start (join dial (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁) (.nil _)))
     (.abortTcp h minted) trivial
   obtain ⟨opened, next₃, context, ran₃⟩ := public_net_calls_return start
-    (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.cons (.abortTcp h minted gone next₂ ran₂) (.nil _))))
+    (join dial (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁) (.cons (.abortTcp h minted gone next₂ ran₂) (.nil _))))
     (.connect h minted there fromHere) (fun zero => absurd zero (by decide))
   obtain ⟨said₄, next₄, ran₄⟩ := peer_poll_returns start
-    (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.cons (.abortTcp h minted gone next₂ ran₂)
-      (.cons (.connect h minted there fromHere opened next₃ context ran₃) (.nil _))))) ⟨1000#i64⟩
+    (join dial (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁) (.cons (.abortTcp h minted gone next₂ ran₂)
+      (.cons (.connect h minted there fromHere opened next₃ context ran₃) (.nil _))))) ⟨1000#u64⟩
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start
-    (join dial (.cons (.poll ⟨0#i64⟩ said₁ next₁ ran₁) (.cons (.abortTcp h minted gone next₂ ran₂)
-      (.cons (.connect h minted there fromHere opened next₃ context ran₃) (.cons (.poll ⟨1000#i64⟩ said₄ next₄ ran₄) (.nil _))))))
+    (join dial (.cons (.poll ⟨0#u64⟩ said₁ next₁ ran₁) (.cons (.abortTcp h minted gone next₂ ran₂)
+      (.cons (.connect h minted there fromHere opened next₃ context ran₃) (.cons (.poll ⟨1000#u64⟩ said₄ next₄ ran₄) (.nil _))))))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
   obtain ⟨_, _, rfl, ⟨p, isP, rfl⟩, all₁⟩ := steps_cons all
   obtain ⟨_, _, rfl, ⟨a, isA, rfl⟩, all₂⟩ := steps_cons all₁

@@ -171,7 +171,7 @@ private theorem read_once (ss : AppVecSockets) (h : sockets.UdpHandle) (idx : Us
 ports and any data that fits. The frame between the polls is one IPv4 datagram with the UDP datagram in
 it, the reader gets the octets sent, and its count is their number. -/
 theorem owned_loopback_exchange_runs (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (stamp : time.Instant) (id : U32) (tcpKey udpKey : Std.Array U8 32#usize) (portA portB : U16)
+    (stamp : fictionet_core.Time) (id : U32) (tcpKey udpKey : Std.Array U8 32#usize) (portA portB : U16)
     (nonzeroA : portA ≠ 0#u16) (nonzeroB : portB ≠ 0#u16) (distinctPorts : portA ≠ portB)
     (data out : Slice U8) (fits : data.length ≤ 1452)
     (outFits : data.length ≤ out.length) :

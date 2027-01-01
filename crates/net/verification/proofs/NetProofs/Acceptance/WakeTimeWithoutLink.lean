@@ -75,11 +75,11 @@ theorem withoutLink_refuted : ¬ WakesMeet withoutLink := by
   intro meets
   obtain ⟨initial, n, dev, start, calls, due_, ip, tcp, udp⟩ := testing
   obtain ⟨_, m, _, _, _, _, _, _, reached, _⟩ := public_net_trace_correspondence Eth start calls
-  obtain ⟨due, delay, run, _, right⟩ := meets Eth n dev start calls m reached ⟨0#i64⟩
-  have silent : withoutLink.pollAt Eth n ⟨0#i64⟩ = ok (none, n) :=
+  obtain ⟨due, delay, run, _, right⟩ := meets Eth n dev start calls m reached ⟨0#u64⟩
+  have silent : withoutLink.pollAt Eth n ⟨0#u64⟩ = ok none :=
     (wakesOf_never (p := Eth) (least := fun p n => first (ipWake p n) (first (tcpWake p n) (udpWake p n)))
-      (first_never ip (first_never tcp udp)) ⟨0#i64⟩).1
-  obtain rfl := (Prod.mk.inj (Library.ok_inj (run.symm.trans silent))).1
+      (first_never ip (first_never tcp udp)) ⟨0#u64⟩).1
+  obtain rfl := Library.ok_inj (run.symm.trans silent)
   obtain ⟨t, deadline⟩ := due_ m reached
   obtain ⟨_, none_, _⟩ := right.link t deadline
   cases none_

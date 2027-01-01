@@ -1,3 +1,4 @@
+import Millis
 import EngineHttp1Acceptance.Refusals
 import Http1Engine.Effect.Refusal.Run
 import EngineHttp1Acceptance.Runs
@@ -88,7 +89,7 @@ def mutAdvance {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
 head, with an empty application queue at slot 0. -/
 theorem new_ok : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
     Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
-      NoClock.Insts.Fictionet_engine_http1Clock 0#u64 cfg true () () = ok (some s0) ∧
+      NoClock.Insts.Fictionet_engine_http1Clock ⟨0#u64⟩ cfg true () () = ok (some s0) ∧
     s0.read = .Head ∧ s0.user.head.val = 0 ∧ s0.user.len.val = 0 := by
   obtain ⟨d, hd⟩ := server_ok
   obtain ⟨e, he, -⟩ := Http1Bridge.Encoder.new_spec (LINES := 270#usize) kKU () cfg.decoder.limits
@@ -97,7 +98,8 @@ theorem new_ok : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#us
   obtain ⟨u, hu⟩ := queue_new_ok (Event Unit) 6#usize
   unfold Http1.new
   rw [fits_ok]
-  simp only [bind_ok, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
+  simp only [bind_ok, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new,
+    Machines.as_micros_eq]
   exact ⟨_, rfl, rfl, by simp, by simp⟩
 
 private abbrev FixtureEngine := Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize
@@ -125,7 +127,7 @@ private structure LoadedRequestHead (s : FixtureEngine) (held : Held Unit)
     (d₀ d₁ : FixtureDecoder) (answer : fictionet_proto_http1.http1.decoder.Step)
     (bytes : Slice U8) : Prop where
   newCall : Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize
-    aRU aMU cBU hHU kKU fixtureClock 0#u64 cfg true () () = ok (some s)
+    aRU aMU cBU hHU kKU fixtureClock ⟨0#u64⟩ cfg true () () = ok (some s)
   fresh : FreshServer s
   room : rules.Http1.room_below aRU aMU cBU hHU kKU fixtureClock s = ok true
   load : rules.Http1.receive_stream aRU aMU cBU hHU kKU fixtureClock s
@@ -141,7 +143,7 @@ private theorem load_request_head :
     ∃ s held d₀ d₁ answer bytes, LoadedRequestHead s held d₀ d₁ answer bytes := by
   obtain ⟨s, newCall, _, userHead, userLen⟩ := new_ok
   have created := (Http1EngineRuns.http1_new_iff aRU aMU cBU hHU kKU fixtureClock
-    0#u64 cfg true () () (some s)).1 newCall
+    ⟨0#u64⟩ cfg true () () (some s)).1 newCall
   cases created with
   | unfit _ impossible | noDecoder _ _ impossible => cases impossible
   | created _ initial serverCall _ _ _ initialRules _ initialTable wire wireMade _ _ root same fields =>
@@ -207,23 +209,23 @@ theorem intake_refusal_witness :
     ∃ (fresh : FixtureEngine) (held : Held Unit)
       (returned : fictionet_interface_byte_stream.Event Unit) (after : FixtureEngine),
       Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize
-        aRU aMU cBU hHU kKU fixtureClock 0#u64 cfg true () () = ok (some fresh) ∧
+        aRU aMU cBU hHU kKU fixtureClock ⟨0#u64⟩ cfg true () () = ok (some fresh) ∧
       rules.Http1.receive_stream aRU aMU cBU hHU kKU fixtureClock fresh
         (.Data Http1AcceptanceInlineHead.headOctets) = ok { fresh with segment := some held } ∧
       let blocked := { fresh with segment := some held }
       let offered := fictionet_interface_byte_stream.Event.Data Http1AcceptanceInlineHead.headOctets
-      Http1.take_below aRU aMU cBU hHU kKU fixtureClock blocked 1#u64 offered =
+      Http1.take_below aRU aMU cBU hHU kKU fixtureClock blocked ⟨1#u64⟩ offered =
         ok (.Err returned, after) ∧
       returned = offered ∧ after = blocked ∧ after.now = blocked.now := by
   obtain ⟨fresh, held, _, _, _, _, loaded⟩ := load_request_head
   let blocked := { fresh with segment := some held }
   let offered := fictionet_interface_byte_stream.Event.Data Http1AcceptanceInlineHead.headOctets
-  have refused : Http1.take_below aRU aMU cBU hHU kKU fixtureClock blocked 1#u64 offered =
+  have refused : Http1.take_below aRU aMU cBU hHU kKU fixtureClock blocked ⟨1#u64⟩ offered =
       ok (.Err offered, blocked) := by
     rw [Http1.take_below, Http1EngineRuns.room_below_eq]
     simp [blocked]
   exact ⟨fresh, held, offered, blocked, loaded.newCall, loaded.load, refused,
-    (Http1EnginePorts.intake_refusal aRU aMU cBU hHU kKU fixtureClock blocked blocked 1#u64).1
+    (Http1EnginePorts.intake_refusal aRU aMU cBU hHU kKU fixtureClock blocked blocked ⟨1#u64⟩).1
       offered offered refused⟩
 
 /-- The lower intake returns the item but changes who holds the buffer. -/
@@ -266,7 +268,7 @@ private def offeredData : fictionet_interface_byte_stream.Event Unit :=
 
 private theorem refused_data_fixture :
     ∃ blocked : FixtureEngine,
-      Http1.take_below aRU aMU cBU hHU kKU fixtureClock blocked 1#u64 offeredData =
+      Http1.take_below aRU aMU cBU hHU kKU fixtureClock blocked ⟨1#u64⟩ offeredData =
         ok (.Err offeredData, blocked) := by
   obtain ⟨fresh, held, returned, priorAfter, _, _, refused, sameItem, sameState, _⟩ :=
     intake_refusal_witness
@@ -279,10 +281,10 @@ theorem intake_refusal_mutant_refuted : ¬ IntakeRefusalWith @mutTakeBelow := by
   intro claim
   obtain ⟨blocked, run⟩ := refused_data_fixture
   let after := { blocked with handed := !blocked.handed }
-  have mutated : mutTakeBelow aRU aMU cBU hHU kKU fixtureClock blocked 1#u64 offeredData =
+  have mutated : mutTakeBelow aRU aMU cBU hHU kKU fixtureClock blocked ⟨1#u64⟩ offeredData =
       ok (.Err offeredData, after) := by
     simp [mutTakeBelow, run, after]
-  have unchanged := ((claim aRU aMU cBU hHU kKU fixtureClock blocked after 1#u64).1
+  have unchanged := ((claim aRU aMU cBU hHU kKU fixtureClock blocked after ⟨1#u64⟩).1
     offeredData offeredData mutated).2.1
   have handed : (!blocked.handed) = blocked.handed := congrArg (·.handed) unchanged
   exact (Bool.not_eq_self _).mp handed
@@ -299,10 +301,10 @@ private def mutReturnOther : LowerTake :=
 theorem intake_refusal_wrong_item_refuted : ¬ IntakeRefusalWith mutReturnOther := by
   intro claim
   obtain ⟨blocked, run⟩ := refused_data_fixture
-  have mutated : mutReturnOther aRU aMU cBU hHU kKU fixtureClock blocked 1#u64 offeredData =
+  have mutated : mutReturnOther aRU aMU cBU hHU kKU fixtureClock blocked ⟨1#u64⟩ offeredData =
       ok (.Err .Closed, blocked) := by
     simp [mutReturnOther, run]
-  have same := ((claim aRU aMU cBU hHU kKU fixtureClock blocked blocked 1#u64).1
+  have same := ((claim aRU aMU cBU hHU kKU fixtureClock blocked blocked ⟨1#u64⟩).1
     offeredData .Closed mutated).1
   cases same
 
@@ -460,7 +462,7 @@ private theorem publish_origin_head (s : FixtureEngine) (bytes : Slice U8)
 
 private structure FixedHeadRun (start loaded finish : FixtureEngine) : Prop where
   newCall : Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize
-    aRU aMU cBU hHU kKU fixtureClock 0#u64 cfg true () () = ok (some start)
+    aRU aMU cBU hHU kKU fixtureClock ⟨0#u64⟩ cfg true () () = ok (some start)
   room : rules.Http1.room_below aRU aMU cBU hHU kKU fixtureClock start = ok true
   load : rules.Http1.receive_stream aRU aMU cBU hHU kKU fixtureClock start
     (.Data Http1AcceptanceInlineHead.headOctets) = ok loaded
@@ -571,10 +573,10 @@ open Http1EngineAcceptance
   (witness :=
     let ⟨start, loaded, finish, run⟩ := run_fixed_head
     ⟨Unit, Unit, Unit, NoClock, 1024#usize, 270#usize, 1#usize, 6#usize, 6#usize,
-      aRU, aMU, cBU, hHU, kKU, fixtureClock, 0#u64, cfg, true, (), (), start, run.newCall, 2,
+      aRU, aMU, cBU, hHU, kKU, fixtureClock, ⟨0#u64⟩, cfg, true, (), (), start, run.newCall, 2,
       (fun i => if i = 0 then start else if i = 1 then loaded else finish),
       (fun i => if i = 0 then 1 else 2),
-      (fun _ => 0#u64), (fun _ => .Data Http1AcceptanceInlineHead.headOctets),
+      (fun _ => ⟨0#u64⟩), (fun _ => .Data Http1AcceptanceInlineHead.headOctets),
       (fun _ => .Close), (fun _ => true), (fun _ => none), (fun _ => none), rfl,
       (fun i hi => by
         match i, hi with
@@ -590,10 +592,10 @@ open Http1EngineAcceptance
       unfold mutStep; rw [hread]
     -- Two `advance` steps of the mutant: the head of message 0 declaring 3
     -- octets, then the end of message 0 with none of them.
-    have hrun := (claim aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock 0#u64 cfg true () ()
+    have hrun := (claim aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock ⟨0#u64⟩ cfg true () ()
       s0 hnew) 2
       (fun i => if i = 0 then s0 else if i = 1 then (mutStep s0).2 else (mutStep (mutStep s0).2).2)
-      (fun _ => 2) (fun _ => 0#u64) (fun _ => .Closed) (fun _ => .Close) (fun _ => true)
+      (fun _ => 2) (fun _ => ⟨0#u64⟩) (fun _ => .Closed) (fun _ => .Close) (fun _ => true)
       (fun _ => none) (fun _ => none) rfl
       (by
         intro i hi
@@ -630,12 +632,12 @@ open Http1OverPipeAcceptance
     let ⟨sB, hB, _⟩ := server_fresh
     ⟨Unit, Unit, Unit, NoClock, Unit, 1024#usize, 270#usize, 1#usize, 6#usize, 6#usize, 4#usize,
       aRU, aMU, cBU, hHU, kKU, NoClock.Insts.Fictionet_engine_http1Clock,
-      fun _ => 0#u64, fun _ => cfg, isServer, fun _ => (), fun _ => (), fun _ => 64#usize, mkU, mkU_law,
+      fun _ => ⟨0#u64⟩, fun _ => cfg, isServer, fun _ => (), fun _ => (), fun _ => 64#usize, mkU, mkU_law,
       fixtureOps.read, fixtureOps.write, fixtureOps.clone, fixtureOps.head, fixtureOps.date,
       fixtureOps.knowledge, (fun _ _ _ => ⟨_, rfl⟩),
       5, fun i => if i < 2 then .A else .B,
       fun i => if i = 4 then 4 else if i = 1 ∨ i = 3 then 1 else 0,
-      fun _ => 0#u64, fun _ => .Close, pipeE, overAt,
+      fun _ => ⟨0#u64⟩, fun _ => .Close, pipeE, overAt,
       (fun e => match e with | .A => sA | .B => sB), (), pipeE_new, over_new,
       (fun e => match e with | .A => hA | .B => hB),
       trivial⟩)
@@ -651,14 +653,14 @@ open Http1OverPipeAcceptance
     -- mutant, the head of message 0 declaring 3 octets, then the end of message 0
     -- with none of them.
     have hrun := (claim aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
-      (fun _ => 0#u64) (fun _ => cfg) isServer (fun _ => ()) (fun _ => ()) (fun _ => 64#usize) mkU mkU_law
+      (fun _ => ⟨0#u64⟩) (fun _ => cfg) isServer (fun _ => ()) (fun _ => ()) (fun _ => 64#usize) mkU mkU_law
       fixtureOps.read fixtureOps.write fixtureOps.clone fixtureOps.head fixtureOps.date
       fixtureOps.knowledge (fun _ _ _ => ⟨_, rfl⟩)
-      0 (fun _ => .A) (fun _ => 0) (fun _ => 0#u64) (fun _ => .Close)
+      0 (fun _ => .A) (fun _ => 0) (fun _ => ⟨0#u64⟩) (fun _ => .Close)
       pipeE overAt (fun e => match e with | .A => sA | .B => s0) () pipeE_new over_new
       (fun e => match e with | .A => hA | .B => hnew)).1 .B 2
       (fun i => if i = 0 then s0 else if i = 1 then (mutStep s0).2 else (mutStep (mutStep s0).2).2)
-      (fun _ => 2) (fun _ => 0#u64) (fun _ => .Closed) (fun _ => .Close) (fun _ => true)
+      (fun _ => 2) (fun _ => ⟨0#u64⟩) (fun _ => .Closed) (fun _ => .Close) (fun _ => true)
       (fun _ => none) (fun _ => none) rfl
       (by
         intro i hi
@@ -695,9 +697,9 @@ open Http1EngineRunsAcceptance
     let ⟨s0, hnew, fresh⟩ := server_fresh
     ⟨Unit, Unit, Unit, NoClock, 1024#usize, 270#usize, 1#usize, 6#usize, 6#usize,
       aRU, aMU, cBU, hHU, kKU, NoClock.Insts.Fictionet_engine_http1Clock,
-      Http1Spec.Ref.serverChoices, 0#u64, cfg, (), (),
+      Http1Spec.Ref.serverChoices, ⟨0#u64⟩, cfg, (), (),
       strictServer_serverChoices, rfl, rfl, rfl, by scalar_tac, by simp [cfg]; scalar_tac,
-      s0, hnew, 1, fun _ => s0, fun _ => 4, fun _ => 0#u64, fun _ => .Closed,
+      s0, hnew, 1, fun _ => s0, fun _ => 4, fun _ => ⟨0#u64⟩, fun _ => .Closed,
       fun _ => .Close, fun _ => false, fun _ => none, fun _ => none, rfl,
       fun i hi => by
         match i, hi with
@@ -708,10 +710,10 @@ open Http1EngineRunsAcceptance
     obtain ⟨s0, hnew, htakes, hlen⟩ := server_new_cmd_ok
     obtain ⟨log, htr, -, hno2, -, hcmd⟩ :=
       (claim aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
-        Http1Spec.Ref.serverChoices 0#u64 cfg () ()
+        Http1Spec.Ref.serverChoices ⟨0#u64⟩ cfg () ()
         strictServer_serverChoices rfl rfl rfl (by scalar_tac) (by simp [cfg]; scalar_tac)
         s0 hnew) 1
-        (fun _ => s0) (fun _ => 3) (fun _ => 0#u64) (fun _ => .Closed)
+        (fun _ => s0) (fun _ => 3) (fun _ => ⟨0#u64⟩) (fun _ => .Closed)
         (fun _ => .Process 0#u64) (fun _ => false) (fun _ => none) (fun _ => none)
         rfl (fun i hi => by
           match i, hi with
@@ -731,9 +733,9 @@ open Http1EngineRunsAcceptance
     let ⟨s0, hnew, fresh⟩ := client_fresh
     ⟨Unit, Unit, Unit, NoClock, 1024#usize, 270#usize, 1#usize, 6#usize, 6#usize,
       aRU, aMU, cBU, hHU, kKU, NoClock.Insts.Fictionet_engine_http1Clock,
-      Http1Spec.Ref.clientChoices, 0#u64, cfg, (), (),
+      Http1Spec.Ref.clientChoices, ⟨0#u64⟩, cfg, (), (),
       strictClient_clientChoices, rfl, rfl, by scalar_tac, by simp [cfg]; scalar_tac,
-      s0, hnew, 1, fun _ => s0, fun _ => 4, fun _ => 0#u64, fun _ => .Closed,
+      s0, hnew, 1, fun _ => s0, fun _ => 4, fun _ => ⟨0#u64⟩, fun _ => .Closed,
       fun _ => .Close, fun _ => false, fun _ => none, fun _ => none, rfl,
       fun i hi => by
         match i, hi with
@@ -744,11 +746,11 @@ open Http1EngineRunsAcceptance
     obtain ⟨s0, hnew, hhead, hlen⟩ := client_new_ok
     obtain ⟨log, htr, -, -, hno3, hadv, -⟩ :=
       (claim aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
-        Http1Spec.Ref.clientChoices 0#u64 cfg () ()
+        Http1Spec.Ref.clientChoices ⟨0#u64⟩ cfg () ()
         strictClient_clientChoices rfl rfl (by scalar_tac) (by simp [cfg]; scalar_tac)
         s0 hnew) 1
         (fun i => if i = 0 then s0 else (mutClientStep s0).2)
-        (fun _ => 2) (fun _ => 0#u64) (fun _ => .Closed) (fun _ => .Close) (fun _ => true)
+        (fun _ => 2) (fun _ => ⟨0#u64⟩) (fun _ => .Closed) (fun _ => .Close) (fun _ => true)
         (fun _ => none) (fun _ => none)
         rfl (fun i hi => by
           match i, hi with

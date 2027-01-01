@@ -14,7 +14,7 @@ variable {M L S T C R D P A : Type}
 
 /-- The time `now` is before `until`, where `none` is never. -/
 def Before (now : fictionet_core.Time) (until_ : Option fictionet_core.Time) : Prop :=
-  ∀ time, until_ = some time → now.val < time.val
+  ∀ time, until_ = some time → now.micros.val < time.micros.val
 
 /-- What a program does while it waits: it reads the clock, before `until`, it has draws for the
 resolver, and it asks again for an output, in vain. -/

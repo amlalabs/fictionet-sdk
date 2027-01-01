@@ -3,6 +3,7 @@ import DnsEngine.Top.Loaded.Witness
 import DnsEngine.Top.Resolver.BuildReturns
 import DnsEngine.Top.Resolver.Calls
 import DnsEngine.Top.Resolver.Lookup
+import Millis
 
 /-! # A resolver that runs
 
@@ -58,8 +59,8 @@ theorem laid : ∃ n, builder.layout = ok (.Ok n) ∧ Sized builder n := by
   · simp [builder, table] at few
   · exact laid
 
-theorem made : ∃ r, builder.Builder.build_in sliceMemory builder 0#u64 tables = ok (.Ok r) := by
-  obtain ⟨answer, run, -, takes⟩ := build_in_returns sliceMemory_lawful builder 0#u64 tables
+theorem made : ∃ r, builder.Builder.build_in sliceMemory builder (Machines.moment 0#u64) tables = ok (.Ok r) := by
+  obtain ⟨answer, run, -, takes⟩ := build_in_returns sliceMemory_lawful builder (Machines.moment 0#u64) tables
   obtain ⟨n, layout, sized⟩ := laid
   obtain ⟨r, rfl⟩ := takes sound (by simp [builder]) (by simp [builder]) ⟨n, layout, by
     obtain ⟨lookups, servers, attempts, connections, trips, own, ports, -⟩ := sized
@@ -85,7 +86,7 @@ def asked : fictionet_engine_dns.Lookup where
   handle := 1#u64
   question := { «name» := DnsLoaded.Example.origin, qtype := 1#u16, qclass := 1#u16 }
   servers := table (serverAt 53#u8) 1#usize
-  deadline := 10000#u64
+  deadline := (Machines.moment 10000000#u64)
   edns := .Optional
   tcp_first := false
 
@@ -97,7 +98,7 @@ def askedBoth : fictionet_engine_dns.Lookup :=
 /-- A new resolver takes the lookup in. -/
 theorem taken {r} {asked : fictionet_engine_dns.Lookup}
     (which : asked = Witness.asked ∨ asked = askedBoth)
-    (run : builder.Builder.build_in sliceMemory builder 0#u64 tables = ok (.Ok r)) :
+    (run : builder.Builder.build_in sliceMemory builder (Machines.moment 0#u64) tables = ok (.Ok r)) :
     ∃ r', resolver.Resolver.take_above sliceMemory r (.Lookup asked) = ok (.Consumed, r') := by
   have shaped := build_in_shaped sliceMemory_lawful _ _ _ run
   obtain ⟨-, -, -, t, tables, many, -, -, -, -, free⟩ := built_ok sliceMemory_lawful run
@@ -130,21 +131,21 @@ theorem taken {r} {asked : fictionet_engine_dns.Lookup}
     obtain ⟨row, mem⟩ := List.exists_mem_of_ne_nil _ some_
     exact absurd (empty row mem) (full row mem)
 
-theorem ran : ∃ r, Ran sliceMemory builder [.built 0#u64, .above (.Lookup asked) .Consumed] r := by
+theorem ran : ∃ r, Ran sliceMemory builder [.built (Machines.moment 0#u64), .above (.Lookup asked) .Consumed] r := by
   obtain ⟨r, run⟩ := made
   obtain ⟨r', call⟩ := taken (.inl rfl) run
   exact ⟨r', .call _ _ _ _ (.built _ _ _ run) (.above _ _ call)⟩
 
 /-- Its run is one of `resolver_rfc`, and holds the lookup. -/
-theorem kept : ∃ r run, Ran sliceMemory builder [.built 0#u64, .above (.Lookup asked) .Consumed] r ∧
+theorem kept : ∃ r run, Ran sliceMemory builder [.built (Machines.moment 0#u64), .above (.Lookup asked) .Consumed] r ∧
     SendsOk (hostOf builder) run ∧ LookupsOk (settingsOf builder sound) run ∧
     ∃ request, .asked 1 request ∈ run := by
   obtain ⟨r, ran⟩ := ran
   obtain ⟨run, shows_, sends, lookups, -⟩ := resolver_rfc sliceMemory sliceMemory_lawful builder sound _
     r ran fun _ _ mem => by simp at mem; rw [mem.1]; exact DnsLoaded.Example.origin_ok
   refine ⟨r, run, ran, sends, lookups, ?_⟩
-  generalize is_ : [Did.built 0#u64, .above (.Lookup asked) .Consumed] = did at shows_
-  change [Did.built 0#u64] ++ [.above (.Lookup asked) .Consumed] = did at is_
+  generalize is_ : [Did.built (Machines.moment 0#u64), .above (.Lookup asked) .Consumed] = did at shows_
+  change [Did.built (Machines.moment 0#u64)] ++ [.above (.Lookup asked) .Consumed] = did at is_
   cases shows_ with
   | built => cases is_
   | above _ before _ _ _ _ shows_ =>

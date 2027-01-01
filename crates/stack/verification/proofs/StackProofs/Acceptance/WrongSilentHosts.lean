@@ -161,7 +161,7 @@ theorem held_one {addressing : iface.Addressing} (held : heldBy addressing false
   rw [show address = 3221225985#u32 from UScalar.eq_of_val_eq same.1, show long = 24#u8 from UScalar.eq_of_val_eq same.2]
 
 /-- On its record IP holds what the interface shows. -/
-theorem addrs_one {s : Settings} {r : Records} {step : Step} {asked : time.Instant} {said : iface.PollResult}
+theorem addrs_one {s : Settings} {r : Records} {step : Step} {asked : fictionet_core.Time} {said : iface.PollResult}
     (inForce : InForce s r step) (call : step.call = .poll asked said) (held : heldBy step.addressing false = [(3221225985, 24)])
     {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r.ipLog st) : st.addrs4 = [⟨3221225985#u32, 24#u8⟩] := by
   obtain ⟨set, ran, is⟩ := inForce.settings
@@ -169,7 +169,7 @@ theorem addrs_one {s : Settings} {r : Records} {step : Step} {asked : time.Insta
   rw [run_addresses (runs_any_start run.runs), ← run_addresses (runs_any_start ran.runs), is.1, held_one held]
 
 /-- So 192.0.2.1 is an address it holds. -/
-theorem here_held {s : Settings} {r : Records} {step : Step} {asked : time.Instant} {said : iface.PollResult}
+theorem here_held {s : Settings} {r : Records} {step : Step} {asked : fictionet_core.Time} {said : iface.PollResult}
     (inForce : InForce s r step) (call : step.call = .poll asked said) (held : heldBy step.addressing false = [(3221225985, 24)]) :
     ¬ NotHeld s r [192, 0, 2, 1] := by
   rintro ⟨st, run, no⟩
@@ -179,7 +179,7 @@ theorem here_held {s : Settings} {r : Records} {step : Step} {asked : time.Insta
   cases no
 
 /-- A packet from 192.0.2.1 to 192.0.2.7 goes to 192.0.2.7 first. -/
-theorem straight_there {s : Settings} {r : Records} {step : Step} {asked : time.Instant} {said : iface.PollResult}
+theorem straight_there {s : Settings} {r : Records} {step : Step} {asked : fictionet_core.Time} {said : iface.PollResult}
     (inForce : InForce s r step) (call : step.call = .poll asked said) (held : heldBy step.addressing false = [(3221225985, 24)])
     {now : Nat} {hop : List UInt8} (goes : GoesTo s r now (pathOf [192, 0, 2, 1] [192, 0, 2, 7] 0) hop) : hop = [192, 0, 2, 7] := by
   obtain ⟨st, run, -, goes⟩ := goes
@@ -195,7 +195,7 @@ theorem straight_there {s : Settings} {r : Records} {step : Step} {asked : time.
 theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource)
     (ipv4Ids : fictionet_core.entropy.Ipv4IdKey) : ¬ MeetsRfc (changed asksEight) := by
   intro meets
-  obtain ⟨i, ss, old, run, _, begun, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids ⟨0#i64⟩ 1#u32
+  obtain ⟨i, ss, old, run, _, begun, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids ⟨0#u64⟩ 1#u32
     (Std.Array.repeat 32#usize 0#u8) (Std.Array.repeat 32#usize 0#u8) 1024#u16 80#u16 (by decide) (by decide) (by decide)
     hello hello (by decide) (by decide)
   let dev : PeerState := ⟨[], false, none⟩
@@ -211,14 +211,14 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   let calls₃ := join calls₂ (.cons (.bindUdp run.handleA run.mintedA _ bound set₃ ran₃) (.nil _))
   obtain ⟨sent, set₄, ran₄⟩ := public_net_calls_return start calls₃ (.udpSendSlice run.handleA run.mintedA abc ninth) trivial
   let calls₄ := join calls₃ (.cons (.udpSendSlice run.handleA run.mintedA _ _ sent set₄ ran₄) (.nil _))
-  obtain ⟨said₅, set₅, ran₅⟩ := peer_poll_returns start calls₄ ⟨0#i64⟩
-  let calls₅ := join calls₄ (.cons (.poll ⟨0#i64⟩ said₅ set₅ ran₅) (.nil _))
-  obtain ⟨said₆, set₆, ran₆⟩ := peer_poll_returns start calls₅ ⟨1000000#i64⟩
-  let calls₆ := join calls₅ (.cons (.poll ⟨1000000#i64⟩ said₆ set₆ ran₆) (.nil _))
-  obtain ⟨said₇, set₇, ran₇⟩ := peer_poll_returns start calls₆ ⟨2000000#i64⟩
-  let calls₇ := join calls₆ (.cons (.poll ⟨2000000#i64⟩ said₇ set₇ ran₇) (.nil _))
-  obtain ⟨said₈, set₈, ran₈⟩ := peer_poll_returns start calls₇ ⟨3000000#i64⟩
-  let calls₈ := join calls₇ (.cons (.poll ⟨3000000#i64⟩ said₈ set₈ ran₈) (.nil _))
+  obtain ⟨said₅, set₅, ran₅⟩ := peer_poll_returns start calls₄ ⟨0#u64⟩
+  let calls₅ := join calls₄ (.cons (.poll ⟨0#u64⟩ said₅ set₅ ran₅) (.nil _))
+  obtain ⟨said₆, set₆, ran₆⟩ := peer_poll_returns start calls₅ ⟨1000000#u64⟩
+  let calls₆ := join calls₅ (.cons (.poll ⟨1000000#u64⟩ said₆ set₆ ran₆) (.nil _))
+  obtain ⟨said₇, set₇, ran₇⟩ := peer_poll_returns start calls₆ ⟨2000000#u64⟩
+  let calls₇ := join calls₆ (.cons (.poll ⟨2000000#u64⟩ said₇ set₇ ran₇) (.nil _))
+  obtain ⟨said₈, set₈, ran₈⟩ := peer_poll_returns start calls₇ ⟨3000000#u64⟩
+  let calls₈ := join calls₇ (.cons (.poll ⟨3000000#u64⟩ said₈ set₈ ran₈) (.nil _))
   obtain ⟨status, ran₉⟩ := public_net_calls_return start calls₈ (.udpStatus run.handleA run.mintedA) trivial
   obtain ⟨o, meets⟩ := meets.onOne
   obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start
@@ -266,7 +266,7 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   have w₂ := idle (q := q₂) (by obtain ⟨_, _, _, device⟩ := is₂.device; exact device.2.2) (by rw [is₂.said]; intro _ _ no; cases no)
   have w₃ := idle (q := q₃) (by obtain ⟨_, _, _, device⟩ := is₃.device; exact device.2.2) (by rw [is₃.said]; intro _ _ no; cases no)
   have w₄ := idle (q := q₄) (by obtain ⟨_, _, _, device⟩ := is₄.device; exact device.2.2) (by rw [is₄.said]; intro _ _ no; cases no)
-  have asking {q : Step} {t : time.Instant} {a : iface.PollResult} (is : q.call = .poll t a) : (asksEight q).wrote = eight := by
+  have asking {q : Step} {t : fictionet_core.Time} {a : iface.PollResult} (is : q.call = .poll t a) : (asksEight q).wrote = eight := by
     simp only [asksEight]; rw [is]
   have w₅ := asking is₅.said
   have w₆ := asking is₆.said
@@ -290,10 +290,10 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     · exact ⟨by obtain ⟨_, _, _, device⟩ := is₂.device; exact device.1, rfl, by rw [c₂]; exact asked_here⟩
     · exact ⟨by obtain ⟨_, _, _, device⟩ := is₃.device; exact device.1, rfl, by rw [c₃]; trivial⟩
     · exact ⟨by obtain ⟨_, _, _, device⟩ := is₄.device; exact device.1, rfl, by rw [c₄]; trivial⟩
-    · exact ⟨e₅.1, rfl, by rw [c₅]; show (0 : Int) ≤ 3000000; decide⟩
-    · exact ⟨e₆.1, rfl, by rw [c₆]; show (1000000 : Int) ≤ 3000000; decide⟩
-    · exact ⟨e₇.1, rfl, by rw [c₇]; show (2000000 : Int) ≤ 3000000; decide⟩
-    · exact ⟨e₈.1, rfl, by rw [c₈]; show (3000000 : Int) ≤ 3000000; decide⟩
+    · exact ⟨e₅.1, rfl, by rw [c₅]; show (0#u64 : U64).val ≤ 3000000; decide⟩
+    · exact ⟨e₆.1, rfl, by rw [c₆]; show (1000000#u64 : U64).val ≤ 3000000; decide⟩
+    · exact ⟨e₇.1, rfl, by rw [c₇]; show (2000000#u64 : U64).val ≤ 3000000; decide⟩
+    · exact ⟨e₈.1, rfl, by rw [c₈]; show (3000000#u64 : U64).val ≤ 3000000; decide⟩
   have outward : ∀ step ∈ [asksEight q₁] ++ [asksEight q₂] ++ [asksEight q₃] ++ [asksEight q₄] ++ [asksEight q₅] ++ [asksEight q₆]
       ++
       [asksEight q₇] ++ [asksEight q₈], Outward s.medium step := by
@@ -334,7 +334,7 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
     rw [accepted]
     exact List.filter_eq_self.mpr (by simpa using unended)
   -- The fourth poll.
-  have steady := replay₈.steady (by rw [asked.started]; show old.now.micros.val ≤ 3000000; rw [begun]; decide)
+  have steady := replay₈.steady (by rw [asked.started]; show (old.now.micros.val : Int) ≤ 3000000; rw [begun]; decide)
     fun step mem => (each step mem).2.2
   have wrote : g₈.sent.map Prod.snd = eight ++ eight ++ eight ++ eight := by
     rw [replay₈.went.2]; simp [w₁, w₂, w₃, w₄, w₅, w₆, w₇, w₈]

@@ -1,3 +1,4 @@
+import Millis
 import Http1Engine.TimeoutCalls
 import Http1Properties.Timeouts
 import Queue
@@ -46,9 +47,9 @@ def IdleTurn (s : Engine) : Prop :=
 same clock. The first rule must return even if subsequent caller code
 does not. Every completed step must report progress. -/
 def First (s : Engine) (now : Time) (effect : Engine → Prop) : Prop :=
-  ∃ mid, calls.advance { s with now := max s.now now } = ok (true, mid) ∧ effect mid ∧
+  ∃ mid, calls.advance { s with now := max s.now now.micros } = ok (true, mid) ∧ effect mid ∧
     ∀ did final, calls.step s now = ok (did, final) ↔
-      did = true ∧ ∃ more, calls.step mid 0#u64 = ok (more, final)
+      did = true ∧ ∃ more, calls.step mid (Machines.moment 0#u64) = ok (more, final)
 
 /-- The application receives the release after its older events. -/
 def Released (s : Engine) (number : U64) (mid : Engine) : Prop :=
@@ -71,21 +72,21 @@ the same step if the release left room. -/
 def Expire (s : Engine) (now : Time) : Prop :=
   First calls s now (Stopped s) ∨
   First calls s now (fun mid => (∃ n, Released s n mid) ∧
-    (IdleEnabled mid → First calls mid 0#u64 (Stopped mid)))
+    (IdleEnabled mid → First calls mid (Machines.moment 0#u64) (Stopped mid)))
 
-def WakesBy (s : Engine) (due : Time) : Prop :=
-  ∃ t, calls.wake s = ok (some t) ∧ t ≤ due
+def WakesBy (s : Engine) (due : U64) : Prop :=
+  ∃ t, calls.wake s = ok (some t) ∧ t.micros ≤ due
 
 /-- Both deadlines use the settings and the timestamps in the history. -/
-def Deadlines (cfg : Config) (last : Time) (head : Option (U64 × Time)) (s : Engine) : Prop :=
+def Deadlines (cfg : Config) (last : U64) (head : Option (U64 × U64)) (s : Engine) : Prop :=
   s.connection.live = true →
-    (∀ due : Time, Http1Spec.IdleAt (cfg.idle_timeout.map (·.val)) last.val due.val →
+    (∀ due : U64, Http1Spec.IdleAt (cfg.idle_timeout.map (·.val)) last.val due.val →
       IdleEnabled s → WakesBy calls s due ∧
-        ∀ now, due ≤ now → s.below ≠ .Failed → IdleTurn s → Expire calls s now) ∧
-    (∀ number sent (due : Time), head = some (number, sent) →
+        ∀ now, due ≤ now.micros → s.below ≠ .Failed → IdleTurn s → Expire calls s now) ∧
+    (∀ number sent (due : U64), head = some (number, sent) →
       Http1Spec.ContinueAt cfg.continue_wait.val sent.val due.val →
       Space s 4 → WakesBy calls s due ∧
-        ∀ now, due ≤ now → s.below ≠ .Failed → First calls s now (Released s number))
+        ∀ now, due ≤ now.micros → s.below ≠ .Failed → First calls s now (Released s number))
 
 /-- Every run admits a clock history. The two interval guarantees apply
 at every prefix because every prefix is itself a run. -/

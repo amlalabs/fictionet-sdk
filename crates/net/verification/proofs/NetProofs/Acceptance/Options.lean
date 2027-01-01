@@ -18,7 +18,7 @@ namespace NetAccept
 
 abbrev TcpOptions := sockets.tcp.TcpOptions
 abbrev UdpOptions := sockets.udp.UdpOptions
-abbrev Wait := Option time.Duration
+abbrev Wait := Option core.time.Duration
 
 /-- The calls. -/
 structure OptionCalls where

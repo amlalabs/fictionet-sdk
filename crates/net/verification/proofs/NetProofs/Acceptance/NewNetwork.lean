@@ -169,7 +169,7 @@ def Answers {M : Type} {acquire : Bool} (caps : device.DeviceCapabilities) (b : 
 
 /-- `start` is made on the user's settings, at the user's time, and on this memory. -/
 structure OnSettings {p : PublicProfile} {M : Type} {acquire : Bool} (b : Builder M acquire) (limits : NetLimits)
-    (link : p.link.Arenas) (ip : p.ip.Arenas) (memory : MemoryOf p) (device : p.D) (now : time.Instant)
+    (link : p.link.Arenas) (ip : p.ip.Arenas) (memory : MemoryOf p) (device : p.D) (now : fictionet_core.Time)
     {state : p.State} (start : PublicNetStart p state) :
     Prop where
   now : start.now = now
@@ -208,7 +208,7 @@ and its sockets', which owns all that the heap gave, and is a start of the whole
 later are in the network as they were given. -/
 def Builds {M B G D : Type} {H : Type u} {acquire : Bool} (driver : device.Device D)
     {later : fictionet_net.iface.heap.Heap G B} (grows : Grows later) (log : H → List Event) (b : Builder M acquire)
-    (limits : NetLimits) (caps : device.DeviceCapabilities) (h : H) (g : G × G) (dev : D) (now : time.Instant)
+    (limits : NetLimits) (caps : device.DeviceCapabilities) (h : H) (g : G × G) (dev : D) (now : fictionet_core.Time)
     (run : Result (Answer B G × H × D)) : Prop :=
   ∃ answer h' events, run = ok (answer, h', dev) ∧ log h' = log h ++ events ∧ Answers caps b limits events answer ∧
     ∀ net, answer = .Ok net →
@@ -224,7 +224,7 @@ the error, and the heap is asked nothing. With none wrong it is a run that would
 request was refused. -/
 def BuildsIn {D : Type} {H : Type u} {acquire : Bool} (driver : device.Device D)
     (log : H → List Event) (b : Builder NetLimits acquire) (caps : device.DeviceCapabilities) (octets : Usize) (h : H)
-    (dev : D) (now : time.Instant)
+    (dev : D) (now : fictionet_core.Time)
     (run : Result (Answer fictionet_block.region.Borrowed fictionet_net.iface.heap.NoHeap × H × D)) :
     core.result.Result Usize sockets.layout.LayoutError → Prop :=
   let device := Serves caps b.hardware
@@ -244,7 +244,7 @@ structure NewNetworkMeets (make : Makers.{u}) : Prop where
     (heap : fictionet_net.iface.heap.Heap H A) (log : H → List Event), Keeps heap log →
     ∀ (later : fictionet_net.iface.heap.Heap G A) (grows : Grows later) (b : Builder (NetCapacity A) acquire) (h : H) (g : G × G)
       (dev : D) (caps : device.DeviceCapabilities),
-      driver.capabilities dev = ok caps → ∀ (now : time.Instant),
+      driver.capabilities dev = ok caps → ∀ (now : fictionet_core.Time),
         Builds driver grows log b (limitsOf b.memory) caps h g dev now (make.build driver heap later b h g dev now)
   /-- `Limits::try_memory_bytes`. -/
   sizes : ∀ limits, ∃ sized, make.tryMemoryBytes limits = ok sized ∧ Sizes limits sized
@@ -254,7 +254,7 @@ structure NewNetworkMeets (make : Makers.{u}) : Prop where
   buildIn : ∀ {D : Type} {H : Type u} {acquire : Bool} (driver : device.Device D)
     (heap : fictionet_net.iface.heap.Heap H fictionet_block.region.Borrowed) (log : H → List Event) (left : H → Nat), Keeps heap log → Lends heap left →
     ∀ (b : Builder NetLimits acquire) (octets : Usize) (h : H) (dev : D) (caps : device.DeviceCapabilities),
-      octets.val ≤ left h → driver.capabilities dev = ok caps → ∀ (now : time.Instant),
+      octets.val ≤ left h → driver.capabilities dev = ok caps → ∀ (now : fictionet_core.Time),
         ∃ sized, make.tryMemoryBytes b.memory = ok sized ∧
           BuildsIn driver log b caps octets h dev now (make.buildIn driver heap b octets h dev now) sized
 

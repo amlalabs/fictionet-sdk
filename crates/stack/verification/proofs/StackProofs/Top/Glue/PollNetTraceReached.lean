@@ -76,8 +76,8 @@ structure PublicLowerReached (p : PublicProfile) (s : p.Iface) (m : PublicModel 
   /-- The interface's generation is never one a fresh socket set has. -/
   marked : StackConfigGenMarked s.stack.config_gen
   deviceMtu : s.cx.device_ip_mtu = m.base.mtu
-  maxTime : s.stack.last_now ≤ facade.MAX_INSTANT_MS
-  timeRead : fictionet_core.clock.micros_to_ms s.now.micros = ok s.stack.last_now
+  maxTime : s.stack.last_now.val ≤ U64.max / 1000
+  timeRead : fictionet_core.Time.as_millis s.now = ok s.stack.last_now
   installed : InstalledRoutesFrom s m.applied
   owed : PublicOwedAt s.stack.ip m.ipLog m.owed
   /-- Calls lead to the interface's link. -/

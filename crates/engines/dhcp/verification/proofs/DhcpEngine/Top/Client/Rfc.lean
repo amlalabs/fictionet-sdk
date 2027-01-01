@@ -257,7 +257,7 @@ of the translated client from `Builder::build_in`, for every builder it
 accepts, every lawful memory and every entropy source, is cut into stages
 whose trace `Dhcp.ClientRunOk` allows, and after every call no deadline of
 the spec is overdue. -/
-theorem client_meets_rfc_rfc : clRunsRfc clPublic := by
+theorem client_meets_rfc_rfc : clRunsRfc clPublic @Client.wake := by
   intro A B M O Q V W S E asRef cl inst EInst offers outputs values _ scratch hcl b opened arenas c0 hnew
     entropy n st act obs h0 hstep htime hbuilt
   subst h0
@@ -271,8 +271,9 @@ theorem client_meets_rfc_rfc : clRunsRfc clPublic := by
   have hdue := run.due
   have same := same_of_made inst made
   refine ⟨pol_random_must, fun i => (stages i).map sT, fun i hi => ?_, ?_⟩
-  · obtain ⟨cfg, spec⟩ := run.cuts i hi
-    have origin : (st i).config.opened = opened := by rw [cfg, opened_eq]
+  · have spec := run.cuts i hi
+    have origin : (st i).config.opened_ms.val = opened.micros.val / 1000 := by
+      rw [run.settings i hi.le, opened_eq]
     dsimp only
     unfold stages
     generalize act i = a, obs i = o, st (i + 1) = last, run.stages i = ss at spec ⊢
@@ -298,7 +299,16 @@ theorem client_meets_rfc_rfc : clRunsRfc clPublic := by
     rw [src_eq, same.htype, same.hw, same.known_server, ← hmap] at hok
     rw [src_eq] at hdue
     rw [trace n le_rfl]
-    exact ⟨hok, fun k hk => by rw [trace k hk]; exact hmap k ▸ hdue k hk⟩
+    refine ⟨hok, fun k hk => ⟨by rw [trace k hk]; exact hmap k ▸ hdue k hk, fun wake answer => ?_⟩⟩
+    obtain ⟨said, ran, value⟩ := DhcpClientTimers.wake_spec asRef cl inst (st k)
+    obtain rfl := DhcpEffect.ok_inj (ran.symm.trans answer)
+    obtain ⟨w, next, value⟩ := Option.map_eq_some_iff.1 value.symm
+    have config : (st k).config.opened_ms.val = opened.micros.val / 1000 := by
+      rw [run.settings k hk, opened_eq]
+    have := run.ahead k hk w next
+    dsimp only at value
+    rw [← value, config]
+    omega
 
 #print axioms client_meets_rfc_rfc
 

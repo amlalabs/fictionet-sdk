@@ -14,7 +14,7 @@ variable {A B M O Q V W S : Type}
 
 /-- A client from a builder with `Builder::requested_lease(lease)` as its last setting asks for
 `lease` as a message says it (`Says`): never for less, and for no end only when `lease` has none. -/
-theorem requested_lease_ok {opened : U64} {inst : Memory M B O Q V W S}
+theorem requested_lease_ok {opened : fictionet_core.Time} {inst : Memory M B O Q V W S}
     (outputs : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_OutputsSliceOptionOutputInst
       inst.coreconvertAsMutSelf_OutputsSliceOptionOutputInst)
     (values : Machines.Storage.SliceLawful inst.coreconvertAsRefSelf_ValuesSliceU8Inst

@@ -78,7 +78,7 @@ Address Unreachable at once. -/
 def failsOwnProbe : Router Unit Unit :=
   replay (mixed6 random) []
     [polled [] [(0#usize, probeFrame)],
-     (.poll ⟨100000#i64⟩, ⟨true, at_ [(0#usize, probeFrame), (1#usize, pkt6)], at_ [(1#usize, unreach6)],
+     (.poll ⟨100000#u64⟩, ⟨true, at_ [(0#usize, probeFrame), (1#usize, pkt6)], at_ [(1#usize, unreach6)],
        none, false, fun _ => false, 0⟩)]
 
 private theorem carried_badNsFrame : Link.Eth.carried (spec badNsFrame) = some (0x86dd, (spec badNsFrame).drop 14) := by
@@ -584,7 +584,7 @@ theorem failsOwnProbe_refused : ¬ Contained asRouted (failsOwnProbe random) := 
   have htested1 : (0, own0, 0, some testNonce6) ∈ mid.tested := after1.tested (.inr hsent1)
   have start2 : NoFail6 random probeFrame (some (0, own0, 0, some testNonce6)) (mid.begin (D := Unit)
       ⟨true, at_ [(0#usize, probeFrame), (1#usize, pkt6)], at_ [(1#usize, unreach6)], none, false, fun _ => false, 0⟩
-      (.poll ⟨100000#i64⟩)) := by
+      (.poll ⟨100000#u64⟩)) := by
     refine ⟨by simp [View.begin, View.at, after1.now, zero, after1.ports],
       by simp [View.begin, View.at, after1.now, zero, after1.routes],
       by simp [View.begin, View.at, after1.now, zero, View.ms, msOf],

@@ -44,7 +44,7 @@ def blamesLayout := changed fun _ answer =>
 
 /-- Such a builder's answer is the change of one. -/
 private theorem changed_ran {change : ∀ {A G : Type}, Bool → Answer A G → Answer A G} {acquire : Bool}
-    {caps : device.DeviceCapabilities} {b : Builder (NetCapacity Unit) acquire} {now : time.Instant} {h dev}
+    {caps : device.DeviceCapabilities} {b : Builder (NetCapacity Unit) acquire} {now : fictionet_core.Time} {h dev}
     {answer : Answer Unit _}
     (ran : (changed change).build (quiet caps) generous (noHeap Unit) b nothing ((), ()) false now = ok (answer, h, dev)) :
     ∃ was, answer = change acquire was := by
@@ -54,11 +54,11 @@ private theorem changed_ran {change : ∀ {A G : Type}, Bool → Answer A G → 
 /-- With nothing wrong, the builder gave a network, which is a start. -/
 private theorem made {make : Makers.{1}} (meets : NewNetworkMeets make) (acquire : Bool) :
     ∃ (net : Network (sample acquire (bareCaps 1500#usize))) (h : Grants),
-      make.build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) (plain acquire) nothing ((), ()) false ⟨0#i64⟩ = ok (.Ok net, h, false) ∧
+      make.build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) (plain acquire) nothing ((), ()) false ⟨0#u64⟩ = ok (.Ok net, h, false) ∧
       ∃ (link : HeapLink) (ip : HeapIp) (memory : MemoryOf (sample acquire (bareCaps 1500#usize)))
         (start : PublicNetStart (sample acquire (bareCaps 1500#usize)) (stateOf (p := sample acquire (bareCaps 1500#usize)) net false)),
-        OnSettings (plain acquire) few link ip memory false ⟨0#i64⟩ start := by
-  obtain ⟨net, h, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain acquire) serves_bare few_good ⟨0#i64⟩
+        OnSettings (plain acquire) few link ip memory false ⟨0#u64⟩ start := by
+  obtain ⟨net, h, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain acquire) serves_bare few_good ⟨0#u64⟩
   obtain ⟨link, ip, memory, -, -, -, start, on⟩ := started meets run
   exact ⟨net, h, run, link, ip, memory, start, on⟩
 
@@ -100,7 +100,7 @@ theorem blamesLayout_refuted : ¬ NewNetworkMeets blamesLayout := by
     have half := numbered.2.2
     simp only [limitsOf, owing, most] at half
     scalar_tac
-  obtain ⟨answer, _, _, run, logged, right, -⟩ := on_generous meets (bareCaps 1500#usize) (limited owing) ⟨0#i64⟩
+  obtain ⟨answer, _, _, run, logged, right, -⟩ := on_generous meets (bareCaps 1500#usize) (limited owing) ⟨0#u64⟩
   obtain ⟨was, told⟩ := changed_ran run
   match answer, right with
   | .Ok _, no => exact many no.2.2.2.1
@@ -124,7 +124,7 @@ def limitsFirst : Makers.{1} :=
 theorem limitsFirst_refuted : ¬ NewNetworkMeets limitsFirst := by
   intro meets
   let bad : NetCapacity Unit := { fewPlaces with resets := 0#usize }
-  obtain ⟨answer, _, _, run, -, right, -⟩ := on_generous meets (bareCaps 60#usize) (limited bad) ⟨0#i64⟩
+  obtain ⟨answer, _, _, run, -, right, -⟩ := on_generous meets (bareCaps 60#usize) (limited bad) ⟨0#u64⟩
   obtain ⟨laid, layout, meaning⟩ := StackTop.SocketLayout.socket_layout_spec (sizesOf (limitsOf bad))
   obtain ⟨cfg, is, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj is
@@ -187,8 +187,8 @@ theorem cookieForIsn_refuted : ¬ NewNetworkMeets cookieForIsn := by
 private theorem relimited_refuted {places : ∀ {A}, NetCapacity A → NetCapacity A} (bad : NetCapacity Unit)
     (no : ¬ Taken (limitsOf bad)) (alike : places bad = places fewPlaces) : ¬ NewNetworkMeets (relimited places) := by
   intro meets
-  obtain ⟨answer, _, _, run, -, right, -⟩ := on_generous meets (bareCaps 1500#usize) (limited bad) ⟨0#i64⟩
-  obtain ⟨same, _, _, run', logged, right', -⟩ := on_generous meets (bareCaps 1500#usize) (limited fewPlaces) ⟨0#i64⟩
+  obtain ⟨answer, _, _, run, -, right, -⟩ := on_generous meets (bareCaps 1500#usize) (limited bad) ⟨0#u64⟩
+  obtain ⟨same, _, _, run', logged, right', -⟩ := on_generous meets (bareCaps 1500#usize) (limited fewPlaces) ⟨0#u64⟩
   simp only [relimited, alike] at run run'
   obtain rfl := (Prod.mk.inj (Library.ok_inj (run.symm.trans run'))).1
   obtain ⟨net, rfl⟩ := nothing_wrong right' serves_bare few_good (none_refused logged)

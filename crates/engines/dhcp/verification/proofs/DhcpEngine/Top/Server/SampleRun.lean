@@ -314,15 +314,16 @@ private theorem restore_run {s s' : server.State Unit (Slice server.Binding) (Sl
   obtain ⟨_, -, run⟩ := bind_ok_iff.1 run
   exact (Prod.mk.inj (ok_inj run)).1.symm
 
-theorem made : ∃ s, server.builder.Builder.build_in mem sample 1000#u64 arenas = ok (.Ok s) := by
-  obtain ⟨r, run, -⟩ := DhcpServerBuild.build_in_answers (laws_of lawful) sample prefixes 1000#u64
+theorem made : ∃ s, server.builder.Builder.build_in mem sample ⟨1000000#u64⟩ arenas = ok (.Ok s) := by
+  obtain ⟨r, run, -⟩ := DhcpServerBuild.build_in_answers (laws_of lawful) sample prefixes ⟨1000000#u64⟩
     arenas
   cases r with
   | Ok s => exact ⟨s, run⟩
   | Err e =>
   exfalso
   obtain ⟨l, layout, values⟩ := layout_run
-  have time : ¬ 1000#u64 > 4611686018427387904#u64 := by decide
+  obtain ⟨ms, read, value⟩ := Machines.as_millis_spec ⟨1000000#u64⟩
+  obtain rfl : ms = 1000#u64 := UScalar.eq_of_val_eq (by simpa using value)
   have pools : mem.coreconvertAsMutSelf_PoolsSlicePoolRowInst.as_mut arenas.pools =
     ok (arenas.pools, fun s => s) := rfl
   have octets : mem.coreconvertAsMutSelf_ValuesSliceU8Inst.as_mut arenas.values =
@@ -340,9 +341,9 @@ theorem made : ∃ s, server.builder.Builder.build_in mem sample 1000#u64 arenas
     simp only [server.Kept.view, mem, bind_ok]
     rfl
   unfold server.builder.Builder.build_in at run
-  simp only [layout, DhcpEngineClient.limit_eq, time, rules_run, fits_run layout values, pools,
+  simp only [layout, read, rules_run, fits_run layout values, pools,
     octets, all, clients, classes, subnets, keep_run, view, sound_run, uncurry_apply_pair,
-    Library.result_branch_ok, bind_ok, ↓reduceIte] at run
+    Library.result_branch_ok, bind_ok] at run
   obtain ⟨heads, -, run⟩ := bind_ok_iff.1 run
   obtain ⟨⟨r, s⟩, restore, run⟩ := bind_ok_iff.1 run
   obtain rfl := restore_run rfl rfl restore

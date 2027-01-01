@@ -24,19 +24,21 @@ namespace DhcpServerClock
 variable {M B O D Pl J Po Va Pa Cl Cs Su : Type} {inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su}
   {clones : Clones B O D Pl J Po Va Pa Cl Cs Su}
   {copy : server.Server M B O D Pl J Po Va Pa Cl Cs Su → Result (server.Server M B O D Pl J Po Va Pa Cl Cs Su)}
-  {s s' : server.Server M B O D Pl J Po Va Pa Cl Cs Su} {time : Nat}
+  {s s' : server.Server M B O D Pl J Po Va Pa Cl Cs Su} {time : fictionet_core.Time}
 
 /-- What is true after any calls. -/
-structure Holds (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (s : server.Server M B O D Pl J Po Va Pa Cl Cs Su) (time : Nat)
+structure Holds (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su) (s : server.Server M B O D Pl J Po Va Pa Cl Cs Su) (time : fictionet_core.Time)
     (config : server.config.Config) : Prop where
   view : server.Kept.view inst s.kept = ok config
   inv : Inv inst config s.state
-  clock : s.state.now_ms.val = time
+  clock : s.state.now_ms.val = time.micros.val / 1000
 
 theorem Holds.next {config : server.config.Config} (holds : Holds inst s time config) (laws : Laws inst) {call : Call} {answer : Returned}
-    (step : Called inst s.state config call answer s'.state ∧ s'.kept = s.kept) : Holds inst s' (clockAfter s.state call answer) config := by
-  obtain ⟨inv, clock, -⟩ := DhcpServerTop.server_call_contract inst laws config _ _ _ _ holds.inv step.1
-  exact ⟨step.2 ▸ holds.view, inv, clock⟩
+    {after : fictionet_core.Time}
+    (step : Called inst s.state config call answer s'.state ∧ s'.kept = s.kept)
+    (moved : clockAfter s.state call answer = after.micros.val / 1000) : Holds inst s' after config := by
+  obtain ⟨inv, ⟨-, clock⟩, -⟩ := DhcpServerTop.server_call_contract inst laws config _ _ _ _ holds.inv step.1
+  exact ⟨step.2 ▸ holds.view, inv, clock.trans moved⟩
 
 theorem Holds.copied {config : server.config.Config} (holds : Holds inst s time config) (faithful : clones.Faithful inst)
     (run : clones.server inst s = ok s') : Holds inst s' time config := by
@@ -59,59 +61,64 @@ def KeepsHolds (inst : server.Memory M B O D Pl J Po Va Pa Cl Cs Su)
   ∀ {s s' time config}, Holds inst s time config → copy s = ok s' → Holds inst s' time config
 
 theorem reached_holds (lawful : srvLawful inst) (copies : KeepsHolds inst copy)
-    (reached : Reached inst (server.Server.tick inst) (server.Server.receive inst) copy s time) :
+    (reached : Reached inst (server.Server.step inst) (server.Server.receive inst) copy s time) :
     ∃ config, Holds inst s time config := by
   have laws := laws_of lawful
   induction reached with
   | built made =>
-    obtain ⟨config, l, heads, built⟩ := DhcpServerBuild.build_in_ok laws made
+    obtain ⟨_, read, config, l, heads, built⟩ := DhcpServerBuild.build_in_ok laws made
     obtain ⟨_, _, _, restored⟩ := built.restored
     obtain ⟨⟨_, same⟩, -⟩ := DhcpServerRestore.built_state laws.toLaws built restored
-    exact ⟨config, built.view, (DhcpServerRestore.built_inv laws.toLaws built).1, by rw [same]⟩
-  | ticked _ run before | refused _ run before =>
+    exact ⟨config, built.view, (DhcpServerRestore.built_inv laws.toLaws built).1, by rw [same]; exact read⟩
+  | stepped _ run before =>
     obtain ⟨config, holds⟩ := before
-    exact ⟨config, holds.clock ▸ holds.next laws.toLaws (tick_state holds.view run)⟩
+    exact ⟨config, holds.next laws.toLaws (step_state holds.view run) rfl⟩
+  | refused _ run before =>
+    obtain ⟨config, holds⟩ := before
+    exact ⟨config, holds.next laws.toLaws (step_state holds.view run) holds.clock⟩
   | received _ run before =>
     obtain ⟨config, holds⟩ := before
-    exact ⟨config, holds.clock ▸ holds.next laws.toLaws (receive_state holds.view run)⟩
+    exact ⟨config, holds.next laws.toLaws (receive_state holds.view run) holds.clock⟩
   | copied _ run before => exact before.imp fun _ holds => copies holds run
 
 private theorem keeps_time (lawful : srvLawful inst) (copies : KeepsHolds inst copy) :
-    KeepsTime inst (server.Server.tick inst) (server.Server.receive inst) copy where
+    KeepsTime inst (server.Server.step inst) (server.Server.receive inst) copy where
   clock reached := (reached_holds lawful copies reached).choose_spec.clock
   answers reached run := by
     obtain ⟨config, holds⟩ := reached_holds lawful copies reached
-    rw [← holds.clock]
-    exact (DhcpEffect.Server.tick_to_run _ _ _ _ _ _ (tick_state holds.view run).1).moved_iff
+    obtain ⟨⟨ms, read, run⟩, -⟩ := step_state holds.view run
+    rw [← holds.clock, ← as_millis_val read]
+    exact (DhcpEffect.Server.tick_to_run _ _ _ _ _ _ run).moved_iff
   unchanged {s _ _ s'} reached run := by
     obtain ⟨config, holds⟩ := reached_holds lawful copies reached
-    obtain ⟨called, kept⟩ := tick_state holds.view run
+    obtain ⟨⟨_, _, called⟩, kept⟩ := step_state holds.view run
     cases s
     cases s'
     exact congrArg₂ _ kept (DhcpServerTick.tick_false _ _ _ _ _ called)
 
 /-- On all lawful memory whose copies have the rows of the original, the clock of the server that runs is the time that the program gave. -/
 theorem server_keeps_time (lawful : srvLawful inst) (faithful : clones.Faithful inst) :
-    KeepsTime inst (server.Server.tick inst) (server.Server.receive inst) (clones.server inst) :=
+    KeepsTime inst (server.Server.step inst) (server.Server.receive inst) (clones.server inst) :=
   keeps_time lawful fun holds => holds.copied faithful
 
 /-- So it is on memory from an allocator, for a program that makes no copy. -/
 theorem allocated_keeps_time (A : Type) :
-    KeepsTime (owned A) (server.Server.tick (owned A)) (server.Server.receive (owned A)) noCopy :=
+    KeepsTime (owned A) (server.Server.step (owned A)) (server.Server.receive (owned A)) noCopy :=
   keeps_time (owned_lawful A) fun _ run => by simp [noCopy] at run
 
-/-- Every `tick` returns, also one of a copy. -/
-theorem tick_returns (lawful : srvLawful inst) (faithful : clones.Faithful inst)
-    (reached : Reached inst (server.Server.tick inst) (server.Server.receive inst) (clones.server inst) s time) (ms : U64) :
-    ∃ answer, server.Server.tick inst s ms = ok answer := by
+/-- Every `step` returns, also one of a copy. -/
+theorem step_returns (lawful : srvLawful inst) (faithful : clones.Faithful inst)
+    (reached : Reached inst (server.Server.step inst) (server.Server.receive inst) (clones.server inst) s time)
+    (now : fictionet_core.Time) : ∃ answer, server.Server.step inst s now = ok answer := by
   obtain ⟨config, holds⟩ := reached_holds lawful (fun holds => holds.copied faithful) reached
+  obtain ⟨ms, read, -⟩ := Machines.as_millis_spec now
   obtain ⟨_, run⟩ := (DhcpServerTotal.call_total inst (laws_of lawful).toLaws config _ holds.inv).1 ms
-  rw [server.Server.tick, holds.view, bind_ok, run, bind_ok]
+  rw [server.Server.step, holds.view, bind_ok, read, bind_ok, run, bind_ok]
   exact ⟨_, rfl⟩
 
 /-- `Builder::build` starts a run too, on the memory that it takes from the allocator. -/
-theorem allocated_reached {A : Type} {clone : core.clone.Clone A} {b : server.builder.Builder A} {now : fictionet_core.Time} {s tick receive copy}
-    (made : server.builder.Builder.build clone b now = ok (.Ok s)) : Reached (owned A) tick receive copy s now.val :=
+theorem allocated_reached {A : Type} {clone : core.clone.Clone A} {b : server.builder.Builder A} {now : fictionet_core.Time} {s step receive copy}
+    (made : server.builder.Builder.build clone b now = ok (.Ok s)) : Reached (owned A) step receive copy s now :=
   .built (server_build_starts made).choose_spec
 
 /-- The `Clone` of each array of `arrays`. -/

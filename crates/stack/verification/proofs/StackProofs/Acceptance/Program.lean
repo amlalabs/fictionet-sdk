@@ -1,3 +1,4 @@
+import ClockEnd
 import StackProofs.Acceptance.NewOptions
 import StackProofs.Acceptance.Rules
 import StackProofs.Acceptance.Wire
@@ -76,7 +77,7 @@ structure Program where
   /-- The size of the memory the socket was opened with. -/
   tcpMemory : sockets.TcpHandle → RowPlaces := fun _ => ⟨0#usize, 0#usize, 0#usize, 0#usize⟩
   /-- The user timeout of that connection; once it is over, the one it had when it ended. -/
-  timeout : sockets.TcpHandle → Option time.Duration := fun _ => none
+  timeout : sockets.TcpHandle → Option core.time.Duration := fun _ => none
   udps : List sockets.UdpHandle := []
   /-- The slot and the port a handle is bound to. -/
   port : sockets.UdpHandle → Option (Usize × U16) := fun _ => none
@@ -516,24 +517,28 @@ def hopLimitOf : TcpSetting → Option (Option U8)
     | .Default => none)
   | _ => none
 
+/-- A span in whole milliseconds, a part of one as a whole one. A span past the end of the clock is the whole clock:
+what the host does after it comes at the last moment. -/
+def wholeMs (span : core.time.Duration) : Nat := (min (ClockEnd.micros span) U64.max + 999) / 1000
+
 /-- Whole milliseconds; none is a time that never comes. -/
-def millisOf : Option time.Duration → Nat
-  | some d => d.micros.val / 1000
+def millisOf : Option core.time.Duration → Nat
+  | some d => wholeMs d
   | none => U64.max
 
 /-- The time limit of a connection as TCP counts it, in whole milliseconds: rounded up, and one more, since a clock of whole
 milliseconds has the start of the limit up to one early. So the limit has all passed when TCP's clock says so: "If data is not
 successfully delivered to the destination within the timeout period, the TCP endpoint will abort the connection" (RFC 9293
 3.9.1.1). None is a time that never comes. -/
-def limitOf : Option time.Duration → Nat
-  | some d => (d.micros.val + 999) / 1000 + 1
+def limitOf : Option core.time.Duration → Nat
+  | some d => wholeMs d + 1
   | none => U64.max
 
 /-- The connection `nm` runs with the options `o`. A new connection starts with ACKs at
 once, Nagle's algorithm on, Reno, and everything else off. -/
 structure RunsWith (calls : List UserCall) (nm : TcpName) (o : sockets.tcp.TcpOptions) : Prop where
   ackDelay : settingNow calls nm (fun | .AckDelayMs v => some v.val | _ => none) 0 =
-    min 200 (match o.ack_delay with | some d => d.micros.val / 1000 | none => 0)
+    min 200 (match o.ack_delay with | some d => wholeMs d | none => 0)
   timestamps : settingNow calls nm (fun | .Timestamps b => some b | _ => none) false = o.timestamps
   nagle : settingNow calls nm (fun | .Nagle b => some b | _ => none) true = o.nagle_enabled
   hopLimit : settingNow calls nm hopLimitOf none = o.hop_limit

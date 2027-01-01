@@ -1,6 +1,7 @@
 import DnsEngine.Top.Resolver.Servers
 import DnsEngine.Top.Resolver.Wakes
 import DnsEngine.Top.Resolver.Witness
+import Millis
 
 /-! # Wrong answers to when a program should wake
 
@@ -87,10 +88,10 @@ theorem never_refuted : ¬ Sleeps sliceMemory Witness.builder fun _ => ok none :
       x.row.remaining = r.settings.work ∧ x.row.preferred = none := by
     rw [row]; exact ⟨rfl, rfl, rfl, rfl⟩
   have late : x.row.deadline.val ≤ 10000 := by
-    rw [until_, opened]; simp [Witness.asked]
+    rw [until_, opened]; simp [Witness.asked, Nat.ceilDiv_eq_add_pred_div]
   have goes : x.Goes r₀.now := (goes_iff live).2 (by
     rw [now₀, now, until_, opened, now, work, settings]
-    simp [Witness.asked, Witness.builder])
+    simp [Witness.asked, Witness.builder, Nat.ceilDiv_eq_add_pred_div])
   have asks : ∃ k s, x.Asks r₀.settings k s := by
     obtain ⟨own, reach⟩ := Witness.reaches 53#u8
     rw [addresses] at servers
@@ -110,12 +111,12 @@ theorem never_refuted : ¬ Sleeps sliceMemory Witness.builder fun _ => ok none :
       · exact absurd (empty other y ((alone.2 other same).symm.trans at_)) used
   obtain ⟨time, reads⟩ := now_returns ⟨t₁, tables₁, shape₁⟩
   obtain ⟨taken, r₂, steps, t₂, tables₂, shape₂⟩ :=
-    step_returns lawful ⟨t₁, tables₁, shape₁⟩ 10000#u64
+    step_returns lawful ⟨t₁, tables₁, shape₁⟩ (Machines.moment 10000000#u64)
   obtain ⟨_, ends⟩ := (sleeps _ r₀ r₁ time none
     (.call _ _ _ _ (.built _ _ _ built) (.above _ _ takes)) (fun asked _ mem => by
       simp at mem; rw [mem.1]; exact DnsLoaded.Example.origin_ok) gives reads rfl).1 nofun r₂
-    (.step r₁ r₂ .start 10000#u64 nofun taken steps)
-  have opened₁ : r₁.opened = 0#u64 := waits.opened.trans (keeps.opened.trans opened)
+    (.step r₁ r₂ .start (Machines.moment 10000000#u64) nofun taken steps)
+  have opened₁ : r₁.opened.val = 0 := by rw [waits.opened, keeps.opened, opened]; rfl
   have now₁ : r₁.now = 0#u64 := waits.now.trans (now₀.trans now)
   rcases step_ok lawful tables₁ tables₂ steps with ⟨-, -, refused⟩ | ⟨-, keeps₂, -, now₂, -, aged, -⟩
   · simp [opened₁, now₁] at refused

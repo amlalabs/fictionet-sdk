@@ -29,9 +29,9 @@ def mutStep {B M E O Q V W S : Type}
 /-- `clRunsRfc`, the text of `client_meets_rfc_rfc`, refuses a client whose
 `step` is `mutStep`: in a run of one call from the client built, a drain
 consumed with no output is no cut of the code's stages. -/
-theorem refutes_drain : ¬ (clRunsRfc @mutStep) := by
+theorem refutes_drain : ¬ (clRunsRfc @mutStep @Client.wake) := by
   intro h
-  obtain ⟨c0, made, -⟩ := build_ok 2#u8
+  obtain ⟨c0, made, -⟩ := build_ok 2#u8 ⟨0#u64⟩
   obtain ⟨-, stages, hst, -⟩ := h sliceAsRef sliceClone sampleMemory zeroEntropy
     (block_lawful _) (block_lawful _) (block_lawful _) (block_lawful _) (block_lawful _) clone_law
     _ _ _ c0 made () 1 (fun _ => c0) (fun _ => .Give) (fun _ => .Consumed) rfl
@@ -55,8 +55,9 @@ def wrongCopy {A B M O Q V W S : Type} (inst : Memory M B O Q V W S) (b : builde
     opened arenas
 
 /-- A client just made sends a DHCPINFORM when told to. -/
-theorem inform_runs {c : Client (Slice U8) Own Offers Outputs Values Vendors Values}
-    (made : builder.Builder.build_in sampleMemory (sampleBuilder 2#u8) 0#u64 builderArenas = ok (.Ok c))
+theorem inform_runs {opened : fictionet_core.Time}
+    {c : Client (Slice U8) Own Offers Outputs Values Vendors Values}
+    (made : builder.Builder.build_in sampleMemory (sampleBuilder 2#u8) opened builderArenas = ok (.Ok c))
     (queue : Queued sampleMemory 8 c.outputs []) :
     ∃ c', clPublic sliceAsRef sliceClone sampleMemory zeroEntropy c ()
       (.Command (.Inform (DhcpAddress.addr 167772162#u32))) = ok (.Consumed, c') := by
@@ -187,10 +188,10 @@ theorem witness :
       (_ : ∀ i < n, clPublic asRef cl inst EInst (st i) entropy (act i) = ok (obs i, st (i + 1)))
       (_ : ∀ i < n, clTimely asRef cl inst (st i) (act i))
       (_ : ∀ i < n, ∀ t m, act i = .Receive t m → clBuilt asRef m), True := by
-  obtain ⟨c0, made, -⟩ := build_ok 2#u8
+  obtain ⟨c0, made, -⟩ := build_ok 2#u8 ⟨0#u64⟩
   exact ⟨Unit, Slice U8, Own, ⟨Offers, Outputs, Values, ⟨Vendors, Values, Unit, ⟨sliceAsRef,
     sliceClone, sampleMemory, ⟨zeroEntropy, block_lawful _, block_lawful _, ⟨block_lawful _,
-    block_lawful _, block_lawful _, ⟨clone_law, sampleBuilder _, 0#u64, builderArenas, ⟨c0, made, (), ⟨0,
+    block_lawful _, block_lawful _, ⟨clone_law, sampleBuilder _, ⟨0#u64⟩, builderArenas, ⟨c0, made, (), ⟨0,
     fun _ => c0, fun _ => .Give, ⟨fun _ => .Consumed, rfl,
     fun _ h => absurd h (Nat.not_lt_zero _), ⟨fun _ h => absurd h (Nat.not_lt_zero _),
     fun _ h => absurd h (Nat.not_lt_zero _), trivial⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩⟩

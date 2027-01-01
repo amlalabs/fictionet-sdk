@@ -61,7 +61,7 @@ theorem peer_sends (most : Nat) : DeviceSends (peer caps answer) (fun _ => True)
   transmit := fun _ _ _ _ => ⟨_, _, rfl, fun _ => trivial, fun _ _ _ _ _ => ⟨_, rfl, trivial⟩⟩
 
 /-- What a poll reads is what was on its way. -/
-theorem peer_read {now : time.Instant} {dev after : PeerState} {read : List (List U8)}
+theorem peer_read {now : fictionet_core.Time} {dev after : PeerState} {read : List (List U8)}
     (run : Receives (peer caps answer) now dev read after) :
     read = dev.queue.map (·.val) ∧ after = { dev with queue := [] } := by
   induction run with
@@ -83,7 +83,7 @@ def PeerState.tookAll (answer : List U8 → List (Slice U8)) (s : PeerState) (fr
   frames.foldl (PeerState.took answer) s
 
 /-- It refuses nothing, and gets each frame as it was sent. -/
-theorem peer_wrote {now : time.Instant} {dev after : PeerState} {refused : List Nat} {wrote : List (List U8)}
+theorem peer_wrote {now : fictionet_core.Time} {dev after : PeerState} {refused : List Nat} {wrote : List (List U8)}
     (run : Sends (peer caps answer) now dev refused wrote after) :
     refused = [] ∧ after = dev.tookAll answer wrote := by
   induction run with
@@ -198,7 +198,7 @@ def onNet {arenas : _root_.Link.Calls.LinkMemory.owned.Arenas} {D : Type} {drive
 
 /-- A poll returns on this device, after any calls. -/
 theorem peer_poll_returns {initial final : (PeerNet caps answer).State} (start : PublicNetStart _ initial)
-    (calls : PublicTrace _ initial final) (timestamp : time.Instant) :
+    (calls : PublicTrace _ initial final) (timestamp : fictionet_core.Time) :
     (PublicAsk.poll timestamp : PublicAsk (PeerNet caps answer)).Returns final :=
   public_net_calls_return start calls _
     ⟨addressesSet_owned _ _ .Off, _, _, peer_receives, peer_sends _, trivial⟩

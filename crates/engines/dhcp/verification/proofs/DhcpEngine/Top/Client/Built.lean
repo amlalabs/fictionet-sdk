@@ -105,9 +105,9 @@ theorem layout_ok (octet : U8) :
 /-! ## The client -/
 
 /-- The settings of `sampleBuilder` hold no list, so the copy writes nothing. -/
-theorem store_ok (octet : U8) (waits : setup.Waits) (values : Slice U8)
+theorem store_ok (octet : U8) (opened : fictionet_core.Time) (waits : setup.Waits) (values : Slice U8)
     (vendors : Slice server.config.Span) :
-    ∃ config, setup.Settings.store (sampleBuilder octet).settings 0#u64 waits values vendors =
+    ∃ config, setup.Settings.store (sampleBuilder octet).settings opened waits values vendors =
         ok (config, values, vendors) ∧
       config.defaults = { start := 0#usize, length := 0#usize } := by
   obtain ⟨address, addressed⟩ : ∃ r,
@@ -138,8 +138,9 @@ theorem store_ok (octet : U8) (waits : setup.Waits) (values : Slice U8)
     unfold setup.write_each
     rw [setup.write_each_loop]
     simp [empty_len]
+  obtain ⟨ms, read, -⟩ := Machines.as_millis_spec opened
   unfold setup.Settings.store
-  simp [sampleBuilder, addressed, setup.identifier, setup.write_maybe, setup.write_addresses,
+  simp [sampleBuilder, addressed, read, setup.identifier, setup.write_maybe, setup.write_addresses,
     octets, codes, classes]
   exact ⟨_, rfl, rfl⟩
 
@@ -150,7 +151,7 @@ theorem client_ok {B M O Q V W S : Type} {inst : Memory M B O Q V W S}
       inst.coreconvertAsMutSelf_ValuesSliceU8Inst)
     (vendors : SliceLawful inst.coreconvertAsRefSelf_VendorsSliceSpanInst
       inst.coreconvertAsMutSelf_VendorsSliceSpanInst)
-    (octet : U8) (waits : setup.Waits) (arenas : Arenas B M O Q V W S)
+    (octet : U8) (opened : fictionet_core.Time) (waits : setup.Waits) (arenas : Arenas B M O Q V W S)
     {slots : Slice (Option (Output B))}
     (slots_ : inst.coreconvertAsRefSelf_OutputsSliceOptionOutputInst.as_ref arenas.outputs =
       ok slots)
@@ -158,7 +159,7 @@ theorem client_ok {B M O Q V W S : Type} {inst : Memory M B O Q V W S}
     (readV : inst.coreconvertAsRefSelf_ValuesSliceU8Inst.as_ref arenas.values = ok bytes)
     (readW : inst.coreconvertAsRefSelf_VendorsSliceSpanInst.as_ref arenas.vendors = ok rows)
     (emptyV : bytes.len = 0#usize) (emptyW : rows.len = 0#usize) :
-    ∃ c, builder.client inst 0#u64 (sampleBuilder octet).settings waits arenas
+    ∃ c, builder.client inst opened (sampleBuilder octet).settings waits arenas
       { offers := 4#usize, outputs := 8#usize, values := 0#usize, vendors := 0#usize,
         scratch := dhcp.MAX_MESSAGE } = ok (.Ok c) ∧
       Queued inst slots.val.length c.outputs [] := by
@@ -166,7 +167,7 @@ theorem client_ok {B M O Q V W S : Type} {inst : Memory M B O Q V W S}
   obtain ⟨w, wback, hw, vends, -⟩ := vendors arenas.vendors
   obtain ⟨q, new, holds⟩ := RingProofs.new_spec outputs slots_
   obtain ⟨index, indexed⟩ := DhcpEffect.index_new_ok
-  obtain ⟨config, stored, codes⟩ := store_ok octet waits v w
+  obtain ⟨config, stored, codes⟩ := store_ok octet opened waits v w
   obtain ⟨o, view, octets⟩ := DhcpEngineClient.span_octets_spec v config.defaults
   have empty : Slice.len o = 0#usize :=
     UScalar.eq_of_val_eq (by simp [octets, codes, DhcpEngineSend.spanOctets])
@@ -186,8 +187,8 @@ theorem client_ok {B M O Q V W S : Type} {inst : Memory M B O Q V W S}
   exact ⟨_, rfl, outputs, holds⟩
 
 /-- `Builder::build_in` makes the client, with 8 places for outputs. -/
-theorem build_ok (octet : U8) :
-    ∃ c, builder.Builder.build_in sampleMemory (sampleBuilder octet) 0#u64 builderArenas = ok (.Ok c) ∧
+theorem build_ok (octet : U8) (opened : fictionet_core.Time) :
+    ∃ c, builder.Builder.build_in sampleMemory (sampleBuilder octet) opened builderArenas = ok (.Ok c) ∧
       Queued sampleMemory 8 c.outputs [] := by
   obtain ⟨waits, checked⟩ := checked_ok octet
   have long {T : Type} (n : Nat) (x : T) (h : n ≤ 4294967295) {m : Usize} (same : m.val = n) :
@@ -201,7 +202,7 @@ theorem build_ok (octet : U8) :
   have scratch : Slice.len builderArenas.scratch.slice = dhcp.MAX_MESSAGE :=
     long 65507 _ (by decide) DhcpEffect.max_message_val
   obtain ⟨c, made, queue⟩ := client_ok (inst := sampleMemory) (block_lawful _) (block_lawful _)
-    (block_lawful _) octet waits builderArenas rfl rfl rfl values vendors
+    (block_lawful _) octet opened waits builderArenas rfl rfl rfl values vendors
   rw [show builderArenas.outputs.slice.val.length = 8 from block_length 8 none (by decide)] at queue
   refine ⟨c, ?_, queue⟩
   unfold builder.Builder.build_in

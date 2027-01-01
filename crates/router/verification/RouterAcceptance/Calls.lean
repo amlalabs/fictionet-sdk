@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace RouterAccept
 
 abbrev Octets := List U8
-abbrev Instant := fictionet_stack.time.Instant
+abbrev Instant := fictionet_core.Time
 abbrev IpCidr := fictionet_core.addresses.Cidr
 
 /-- What a port is made with: the facts of its device, the hardware address, randomness and addresses. -/

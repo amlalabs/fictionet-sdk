@@ -21,7 +21,7 @@ structure PublicNetStart (p : PublicProfile) (state : p.State) : Type where
   ipv4Ids : fictionet_core.entropy.Ipv4IdKey
   packetBytes : Usize
   device : p.D
-  now : time.Instant
+  now : fictionet_core.Time
   fresh : p.Iface
   receiveLimit : Usize
   id : U32

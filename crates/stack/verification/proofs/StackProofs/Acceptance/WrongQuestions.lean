@@ -158,9 +158,9 @@ theorem neverWakes_refuted (sources : fictionet_layer_link.Sources) (ports : ent
     ¬ MeetsRfc (changed fun step => { step with call := neverWakes (obliging step.call) }) := by
   intro meets
   obtain ⟨_, _, start, h, _, dial, _, _, reads⟩ := dial_run sources ports ipv4Ids silent idle fromHere (by decide) fromHere_named
-  obtain ⟨due, next, ran⟩ := public_net_calls_return start dial (.pollDelay ⟨0#i64⟩) trivial
+  obtain ⟨due, ran⟩ := public_net_calls_return start dial (.pollDelay ⟨0#u64⟩) trivial
   obtain ⟨o, meets⟩ := meets.onOne
-  obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.pollDelay ⟨0#i64⟩ due next ran) (.nil _)))
+  obtain ⟨s, steps, made, all, g, r, replay⟩ := meets _ start (join dial (.cons (.pollDelay ⟨0#u64⟩ due ran) (.nil _)))
   obtain ⟨x, _, rfl, early, all⟩ := steps_join _ _ all
   obtain ⟨_, _, rfl, ⟨b, isB, rfl⟩, last⟩ := steps_cons all
   obtain rfl := steps_nil last
@@ -172,7 +172,7 @@ theorem neverWakes_refuted (sources : fictionet_layer_link.Sources) (ports : ent
   obtain ⟨bare, _, known⟩ := reads obliges made
   obtain ⟨g₀, r₀, more, _, _, before, rfl, _, _, shown, _, _⟩ := Replay.last replay
   obtain ⟨outward, d, k⟩ := known early before
-  have call : neverWakes (obliging b.call) = .wakeIn ⟨0#i64⟩ none := congrArg (neverWakes ∘ obliging) isB.said
+  have call : neverWakes (obliging b.call) = .wakeIn ⟨0#u64⟩ none := congrArg (neverWakes ∘ obliging) isB.said
   have clock := shown.clock
   unfold Clocked at clock
   simp only [call] at clock

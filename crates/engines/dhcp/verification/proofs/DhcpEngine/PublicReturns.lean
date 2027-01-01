@@ -37,7 +37,7 @@ def Returns {T : Type} (call : Result T) : Prop := ∃ result, call = ok result
 local notation "State" => Client B M O Q V W S
 
 inductive Reached : State → Prop where
-  | built {A : Type} (b : builder.Builder A) (opened : U64) (arenas : Arenas B M O Q V W S)
+  | built {A : Type} (b : builder.Builder A) (opened : fictionet_core.Time) (arenas : Arenas B M O Q V W S)
       {c : State} (made : builder.Builder.build_in inst b opened arenas = ok (.Ok c)) : Reached c
   | cloned {c c' : State} (before : Reached c)
       (offers : core.clone.Clone O) (outputs : core.clone.Clone Q) (values : core.clone.Clone V)
@@ -45,10 +45,10 @@ inductive Reached : State → Prop where
       (run : Client.Insts.CoreCloneClone.clone cl inst offers outputs values vendors scratch c =
         ok c') : Reached c'
   | step {c c' : State} (before : Reached c) {E : Type} (source : Entropy E)
-      (draws : Draws source) (now : U64) (e : E) (taken : Bool)
+      (draws : Draws source) (now : fictionet_core.Time) (e : E) (taken : Bool)
       (run : Client.step read cl inst source c now e = ok (taken, c')) : Reached c'
   | takeBelow {c c' : State} (before : Reached c) {E : Type} (source : Entropy E)
-      (draws : Draws source) (now : U64) (e : E) (m : Received B) (answer : core.result.Result Unit (Received B))
+      (draws : Draws source) (now : fictionet_core.Time) (e : E) (m : Received B) (answer : core.result.Result Unit (Received B))
       (run : Client.take_below read cl inst source c now e m = ok (answer, c')) : Reached c'
   | takeAbove {c c' : State} (before : Reached c) {E : Type} (source : Entropy E)
       (draws : Draws source) (e : E) (input : Application B) (answer : Answer)

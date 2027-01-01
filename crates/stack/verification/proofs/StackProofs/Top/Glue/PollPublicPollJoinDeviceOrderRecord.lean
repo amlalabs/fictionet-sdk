@@ -18,11 +18,11 @@ namespace StackGlue.Poll
 
 /-- One native call of a method of the device. -/
 inductive PublicDeviceEntry (D : Type) where
-  | received (now : time.Instant) (before : D) (answer : Option (Slice U8)) (after : D)
+  | received (now : fictionet_core.Time) (before : D) (answer : Option (Slice U8)) (after : D)
   | released (before after : D)
   /-- Room for a frame of `len` octets: what the device answered, and what the stack gave
   back when it was done with it. -/
-  | asked (now : time.Instant) (before : D) (len : Usize) (answer back : Option (Slice U8)) (after : D)
+  | asked (now : fictionet_core.Time) (before : D) (len : Usize) (answer back : Option (Slice U8)) (after : D)
   | sent (before after : D)
 
 /-- The same device. What it answers, and what it becomes, do not depend on the list. -/
@@ -46,24 +46,24 @@ are: a frame given and released, none given, no room, or a frame written. -/
 inductive PublicDeviceOrder {D : Type} (driver : device.Device D) :
     D → List (PublicDeviceEntry D) → List (PublicDeviceCall D) → D → Prop where
   | done (dev : D) : PublicDeviceOrder driver dev [] [] dev
-  | nothing {dev next out : D} {now : time.Instant} {entries : List (PublicDeviceEntry D)}
+  | nothing {dev next out : D} {now : fictionet_core.Time} {entries : List (PublicDeviceEntry D)}
       {calls : List (PublicDeviceCall D)} (receive : driver.receive dev now = ok (none, next))
       (rest : PublicDeviceOrder driver next entries calls out) :
       PublicDeviceOrder driver dev (.received now dev none next :: entries) (.nothing now :: calls) out
-  | received {dev lent next out : D} {now : time.Instant} {limit : Usize} {frame : Slice U8}
+  | received {dev lent next out : D} {now : fictionet_core.Time} {limit : Usize} {frame : Slice U8}
       {entries : List (PublicDeviceEntry D)} {calls : List (PublicDeviceCall D)}
       (receive : driver.receive dev now = ok (some frame, lent)) (release : driver.release lent = ok next)
       (rest : PublicDeviceOrder driver next entries calls out) :
       PublicDeviceOrder driver dev (.received now dev (some frame) lent :: .released lent next :: entries)
         (.received now limit frame :: calls) out
   /-- No buffer, or one too short, given back as it came. `back raw` may be `dev` again. -/
-  | noRoom {dev out : D} {now : time.Instant} {len : Usize} {raw : Option (Slice U8)}
+  | noRoom {dev out : D} {now : fictionet_core.Time} {len : Usize} {raw : Option (Slice U8)}
       {back : Option (Slice U8) → D} {entries : List (PublicDeviceEntry D)} {calls : List (PublicDeviceCall D)}
       (transmit : driver.transmit dev now len = ok (raw, back))
       (unavailable : raw = none ∨ ∃ buffer, raw = some buffer ∧ buffer.len < len)
       (rest : PublicDeviceOrder driver (back raw) entries calls out) :
       PublicDeviceOrder driver dev (.asked now dev len raw raw (back raw) :: entries) (.noRoom now len :: calls) out
-  | wrote {dev next out : D} {now : time.Instant} {len : Usize} {buffer emitted written : Slice U8}
+  | wrote {dev next out : D} {now : fictionet_core.Time} {len : Usize} {buffer emitted written : Slice U8}
       {back : Option (Slice U8) → D} {write : DeviceTransmitFrame D} {entries : List (PublicDeviceEntry D)}
       {calls : List (PublicDeviceCall D)}
       (transmit : driver.transmit dev now len = ok (some buffer, back)) (enough : len ≤ buffer.len)
@@ -98,7 +98,7 @@ theorem PublicDeviceOrder.append {D : Type} {driver : device.Device D} {first mi
   | wrote transmit enough length filled send same _ ih => exact .wrote transmit enough length filled send same (ih two)
 
 /-- How often the stack asked for room. -/
-def PublicDeviceEntry.asks {D : Type} (entries : List (PublicDeviceEntry D)) : List (time.Instant × Usize) :=
+def PublicDeviceEntry.asks {D : Type} (entries : List (PublicDeviceEntry D)) : List (fictionet_core.Time × Usize) :=
   entries.filterMap fun | .asked now _ len _ _ _ => some (now, len) | _ => none
 
 /-- The list has one entry for each attempt: each time without room and each write. -/

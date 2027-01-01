@@ -1,3 +1,4 @@
+import Millis
 import Http1Engine.IdleOrigin
 import Http1Engine.StepEffects
 
@@ -21,7 +22,7 @@ def Deferred (s final : Engine) : Prop :=
   (∃ n, Released s n final) ∧ final.user.len.val + 2 = USER.val ∧
   (∃ rd, final.read = .Body rd) ∧
   ∃ event ready after, calls.giveAbove final = ok (some event, ready) ∧
-    calls.wake ready = ok (some 0#u64) ∧ calls.step ready 0#u64 = ok (true, after) ∧
+    calls.wake ready = ok (some (Machines.moment 0#u64)) ∧ calls.step ready (Machines.moment 0#u64) = ok (true, after) ∧
     FinalStop ready after
 
 /-- A stop with no unfinished body can use the last two event places. -/
@@ -29,9 +30,9 @@ def IdleStop : Prop :=
   ∀ cfg opened turns s, Run calls cfg opened turns s →
     ∃ m, History calls.storage cfg opened turns s m ∧
       (s.connection.live = true → CanStop s →
-        ∀ due : Time, Http1Spec.IdleAt (cfg.idle_timeout.map (·.val)) m.last.val due.val →
+        ∀ due : U64, Http1Spec.IdleAt (cfg.idle_timeout.map (·.val)) m.last.val due.val →
           WakesBy calls s due ∧ (s.below ≠ .Failed → IdleTurn s →
-            ∀ now, due ≤ now → ∃ final, calls.step s now = ok (true, final) ∧
+            ∀ now, due ≤ now.micros → ∃ final, calls.step s now = ok (true, final) ∧
               (FinalStop s final ∨ Deferred calls s final)))
 
 end Http1Timeout

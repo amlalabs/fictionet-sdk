@@ -14,7 +14,7 @@ namespace StackAccept
 def newTcpOptions : sockets.tcp.TcpOptions where
   timeout := none
   keep_alive := none
-  ack_delay := some ⟨10000#u64⟩
+  ack_delay := some ⟨0#u64, 10000000#u32, by decide⟩
   nagle_enabled := true
   hop_limit := none
   tos := 0#u8

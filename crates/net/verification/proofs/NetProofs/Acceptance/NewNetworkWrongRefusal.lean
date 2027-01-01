@@ -16,8 +16,8 @@ namespace NetAccept
 
 /-- What the statement says of a run on a heap that refuses what `refuses` says, on a device that is served. -/
 private theorem on_heapThat {make : Makers.{1}} (meets : NewNetworkMeets make) (refuses : List Event → Bool) :
-    Builds (quiet (bareCaps 1500#usize)) (noHeap_grows Unit) id (plain false) few (bareCaps 1500#usize) [] ((), ()) false ⟨0#i64⟩
-      (make.build (quiet (bareCaps 1500#usize)) (heapThat refuses) (noHeap Unit) (plain false) [] ((), ()) false ⟨0#i64⟩) :=
+    Builds (quiet (bareCaps 1500#usize)) (noHeap_grows Unit) id (plain false) few (bareCaps 1500#usize) [] ((), ()) false ⟨0#u64⟩
+      (make.build (quiet (bareCaps 1500#usize)) (heapThat refuses) (noHeap Unit) (plain false) [] ((), ()) false ⟨0#u64⟩) :=
   meets.build _ _ _ (heapThat_keeps refuses) _ (noHeap_grows Unit) _ _ _ _ _ rfl _
 
 /-- One block was granted, one refused, and nothing came back. -/

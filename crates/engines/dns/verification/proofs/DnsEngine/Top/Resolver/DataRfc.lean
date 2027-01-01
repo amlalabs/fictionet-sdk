@@ -45,7 +45,7 @@ theorem data_rfc (mem : resolver.Memory M L S T C R D P) (lawful : MemoryLawful 
     cases (List.append_inj' is_ rfl).2
     cases (List.append_inj' is_ rfl).1
     obtain ⟨a, request, owner, rs, asked, live, owned, all, rfl⟩ := id shown
-    refine ⟨run ++ [.clock now.val, .received (wayOf route) m octets.val.length], a, request, rs,
+    refine ⟨run ++ [.clock (now.micros.val / 1000), .received (wayOf route) m octets.val.length], a, request, rs,
       answers, by simpa using Shows.reply _ _ before now route octets m _ _ shown,
       by simpa using lookups, (List.getElem?_append_left live.1).trans asked, ⟨?_, ?_⟩, tells, ?_⟩
     · simp; exact live.1.trans (by omega)

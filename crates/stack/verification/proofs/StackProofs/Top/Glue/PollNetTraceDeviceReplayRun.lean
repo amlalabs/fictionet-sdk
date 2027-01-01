@@ -19,13 +19,13 @@ namespace StackGlue.Poll
 /-- One native device call, at the time it was given. -/
 inductive PublicDeviceCall (D : Type) where
   /-- The device had no frame. -/
-  | nothing (now : time.Instant)
+  | nothing (now : fictionet_core.Time)
   /-- It gave a frame and took it back, while this was the receive limit. -/
-  | received (now : time.Instant) (limit : Usize) (frame : Slice U8)
+  | received (now : fictionet_core.Time) (limit : Usize) (frame : Slice U8)
   /-- It had no room for a frame of this length. -/
-  | noRoom (now : time.Instant) (len : Usize)
+  | noRoom (now : fictionet_core.Time) (len : Usize)
   /-- It took the frame, with the whole buffer it lent. -/
-  | wrote (now : time.Instant) (write : DeviceTransmitFrame D)
+  | wrote (now : fictionet_core.Time) (write : DeviceTransmitFrame D)
 
 /-- A frame that crossed the device. -/
 inductive PublicPhysicalFrame (D : Type) where
@@ -34,7 +34,7 @@ inductive PublicPhysicalFrame (D : Type) where
   | tooLong (frame : Slice U8)
   | written (write : DeviceTransmitFrame D)
 
-def PublicDeviceCall.now {D : Type} : PublicDeviceCall D → time.Instant
+def PublicDeviceCall.now {D : Type} : PublicDeviceCall D → fictionet_core.Time
   | .nothing now | .received now _ _ | .noRoom now _ | .wrote now _ => now
 
 def PublicDeviceCall.frame {D : Type} : PublicDeviceCall D → Option (PublicPhysicalFrame D)
@@ -45,20 +45,20 @@ def PublicDeviceCall.frame {D : Type} : PublicDeviceCall D → Option (PublicPhy
 /-- The native calls, each from the device the one before returned. -/
 inductive PublicDeviceRun {D : Type} (driver : device.Device D) : D → List (PublicDeviceCall D) → D → Prop where
   | done (dev : D) : PublicDeviceRun driver dev [] dev
-  | nothing {dev next out : D} {now : time.Instant} {calls : List (PublicDeviceCall D)}
+  | nothing {dev next out : D} {now : fictionet_core.Time} {calls : List (PublicDeviceCall D)}
       (receive : driver.receive dev now = ok (none, next)) (rest : PublicDeviceRun driver next calls out) :
       PublicDeviceRun driver dev (.nothing now :: calls) out
-  | received {dev lent next out : D} {now : time.Instant} {limit : Usize} {frame : Slice U8}
+  | received {dev lent next out : D} {now : fictionet_core.Time} {limit : Usize} {frame : Slice U8}
       {calls : List (PublicDeviceCall D)} (receive : driver.receive dev now = ok (some frame, lent))
       (release : driver.release lent = ok next) (rest : PublicDeviceRun driver next calls out) :
       PublicDeviceRun driver dev (.received now limit frame :: calls) out
-  | noRoom {dev out : D} {now : time.Instant} {len : Usize} {raw : Option (Slice U8)}
+  | noRoom {dev out : D} {now : fictionet_core.Time} {len : Usize} {raw : Option (Slice U8)}
       {back : Option (Slice U8) → D} {calls : List (PublicDeviceCall D)}
       (transmit : driver.transmit dev now len = ok (raw, back))
       (unavailable : raw = none ∨ ∃ buffer, raw = some buffer ∧ buffer.len < len)
       (rest : PublicDeviceRun driver (back raw) calls out) : PublicDeviceRun driver dev (.noRoom now len :: calls) out
   /-- The octets written are the first `len` of the buffer. What was behind them stays. -/
-  | wrote {dev next out : D} {now : time.Instant} {len : Usize} {buffer emitted written : Slice U8}
+  | wrote {dev next out : D} {now : fictionet_core.Time} {len : Usize} {buffer emitted written : Slice U8}
       {back : Option (Slice U8) → D} {write : DeviceTransmitFrame D} {calls : List (PublicDeviceCall D)}
       (transmit : driver.transmit dev now len = ok (some buffer, back)) (enough : len ≤ buffer.len)
       (length : emitted.len = len) (filled : written = grantWriteback buffer emitted)
@@ -81,7 +81,7 @@ theorem PublicDeviceRun.none_asked {D : Type} {driver : device.Device D} {before
   cases run; rfl
 
 /-- The receive loop of a poll ends at the first time the device has no frame. -/
-theorem RxDeviceTrace.run {D : Type} {driver : device.Device D} {now : time.Instant} {before after : D}
+theorem RxDeviceTrace.run {D : Type} {driver : device.Device D} {now : fictionet_core.Time} {before after : D}
     {frames : List (Slice U8)} (trace : RxDeviceTrace driver now before frames after) (limit : Usize) :
     PublicDeviceRun driver before (frames.map (.received now limit) ++ [.nothing now]) after := by
   induction trace with
@@ -89,7 +89,7 @@ theorem RxDeviceTrace.run {D : Type} {driver : device.Device D} {now : time.Inst
   | frame receive release _ ih => exact .received receive release ih
 
 /-- The writes of egress, and between them each time the device had no room. -/
-theorem TxGrantTrace.run {D : Type} {driver : device.Device D} {now : time.Instant} {before after : D}
+theorem TxGrantTrace.run {D : Type} {driver : device.Device D} {now : fictionet_core.Time} {before after : D}
     {writes : List (DeviceTransmitFrame D)}
     (trace : TxGrantTrace driver now before (writes.map DeviceTransmitFrame.operation) after) :
     ∃ calls, PublicDeviceRun driver before calls after ∧ calls.filterMap PublicDeviceCall.frame = writes.map .written ∧

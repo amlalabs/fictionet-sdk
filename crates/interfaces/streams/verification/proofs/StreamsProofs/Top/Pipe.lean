@@ -403,10 +403,10 @@ theorem pipe_run :
   refine ⟨p₀, h₀, ?_⟩
   let w : Slice U8 := Slice.from [71#u8, 69#u8, 84#u8, 0#u8] (by scalar_tac)
   have hw : w.length = 4 := by simp [w]
-  obtain ⟨room, back, p', hwm, hroom, hc, hl', hwf', hct'⟩ := first_send p₀ h₀ w hw 3#u64 (by simp) 0#u64
+  obtain ⟨room, back, p', hwm, hroom, hc, hl', hwf', hct'⟩ := first_send p₀ h₀ w hw 3#u64 (by simp) ⟨0#u64⟩
   have hct : content (ring p' (flip .B)) = [71#u8, 69#u8, 84#u8] := by
     rw [show flip .B = .A from rfl, hct']; simp [w]
-  obtain ⟨a, b, p'', hrd, hab, hc2⟩ := receive_ok p' hl' .B hwf' 3#u64 (by rw [hct]; simp) 0#u64
+  obtain ⟨a, b, p'', hrd, hab, hc2⟩ := receive_ok p' hl' .B hwf' 3#u64 (by rw [hct]; simp) ⟨0#u64⟩
   refine ⟨p'', _, Reached.receive (Reached.send Reached.start hwm (by rw [hw, hroom]) (by simp [hw]) rfl hc)
     hrd (by rw [hab, hct]; simp) hc2, ?_, ?_⟩
   · simp [atEnd, sent, w, side]
@@ -425,17 +425,17 @@ theorem broken_keeps_not (p₀ : pipe.Pipe 4#usize) (h : pipe.Pipe.new 4#usize =
   intro hk
   let w : Slice U8 := Slice.from [1#u8, 2#u8, 0#u8, 0#u8] (by scalar_tac)
   have hw : w.length = 4 := by simp [w]
-  obtain ⟨room, back, p', hwm, hroom, hc, hl', hwf', hct'⟩ := first_send p₀ h w hw 2#u64 (by simp) 0#u64
+  obtain ⟨room, back, p', hwm, hroom, hc, hl', hwf', hct'⟩ := first_send p₀ h w hw 2#u64 (by simp) ⟨0#u64⟩
   have hct : content (ring p' (flip .B)) = [1#u8, 2#u8] := by
     rw [show flip .B = .A from rfl, hct']; simp [w]
   obtain ⟨a, b, hra, hab⟩ := ring_readable _ hwf'
   have hrd : (inPlace 4#usize).readable p' .B = ok (a, b) := by rw [readable_eq p' hl' .B]; exact hra
   have hready : Streams.ready a b = [1#u8, 2#u8] := hab.trans hct
-  have hrc : (brokenCalls 4#usize).call p' 0#u64 .B (.Receive 1#u64) = ok (.Taken, p') := rfl
+  have hrc : (brokenCalls 4#usize).call p' ⟨0#u64⟩ .B (.Receive 1#u64) = ok (.Taken, p') := rfl
   have r1 := Reached.send (cs := brokenCalls 4#usize) (ip := inPlace 4#usize) (side := side) (Ends := Ends)
-    (now := 0#u64) Reached.start hwm (by rw [hw, hroom]) (by simp [hw]) rfl hc
-  have r2 := Reached.receive (now := 0#u64) r1 hrd (by rw [hready]; simp) hrc
-  have r3 := Reached.receive (now := 0#u64) r2 hrd (by rw [hready]; simp) hrc
+    (now := ⟨0#u64⟩) Reached.start hwm (by rw [hw, hroom]) (by simp [hw]) rfl hc
+  have r2 := Reached.receive (now := ⟨0#u64⟩) r1 hrd (by rw [hready]; simp) hrc
+  have r3 := Reached.receive (now := ⟨0#u64⟩) r2 hrd (by rw [hready]; simp) hrc
   have hd := (hk _ _ r3).1
   have := hd.inOrder _ _ [] rfl
   rw [hready] at this

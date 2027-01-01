@@ -58,7 +58,7 @@ structure AtOnce (g : Program) : Prop where
   got : ∀ came ∈ g.got, came.1 ≤ 0 ∧ came.2 = oneSecond
 
 def SetsNoRoute : ProgramCall → Prop
-  | .poll asked _ => asked.micros.val ≤ 0
+  | .poll asked _ => (asked.micros.val : Int) ≤ 0
   | .pollEgress .. | .pollOne .. | .routes .. => False
   | _ => True
 
@@ -109,7 +109,7 @@ theorem lifetime_over (before : Replay o s steps g r) (hold : RecordsHold o s (r
 theorem lateHop6_refuted (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
     ¬ MeetsRfc (changed lateHop6) := by
   intro meets
-  obtain ⟨i, ss, old, run, _, begun, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids ⟨0#i64⟩ 1#u32
+  obtain ⟨i, ss, old, run, _, begun, _⟩ := owned_loopback_exchange_runs sources ports ipv4Ids ⟨0#u64⟩ 1#u32
     (Std.Array.repeat 32#usize 0#u8) (Std.Array.repeat 32#usize 0#u8) 1024#u16 80#u16 (by decide) (by decide) (by decide)
     hello hello (by decide) (by decide)
   let dev : PeerState := ⟨[Slice.from oneSecond (by simp [oneSecond]; scalar_tac)], false, none⟩
@@ -120,17 +120,17 @@ theorem lateHop6_refuted (sources : fictionet_layer_link.Sources) (ports : entro
     .cons (.addUdp (p := PeerNet ethernet silent) _ (.Ok run.handleA) run.added₁ run.addA) (.nil _)
   obtain ⟨taken, set₂, told₂, ran₂⟩ := public_net_calls_return start calls₁ (.setIpAddrs here6) (addressesSet_owned _ _ _)
   let calls₂ := join calls₁ (.cons (.setIpAddrs here6 taken set₂ told₂ ran₂) (.nil _))
-  obtain ⟨said₃, set₃, ran₃⟩ := peer_poll_returns start calls₂ ⟨0#i64⟩
-  let calls₃ := join calls₂ (.cons (.poll ⟨0#i64⟩ said₃ set₃ ran₃) (.nil _))
+  obtain ⟨said₃, set₃, ran₃⟩ := peer_poll_returns start calls₂ ⟨0#u64⟩
+  let calls₃ := join calls₂ (.cons (.poll ⟨0#u64⟩ said₃ set₃ ran₃) (.nil _))
   obtain ⟨bound, set₄, ran₄⟩ := public_net_calls_return start calls₃ (.bindUdp run.handleA run.mintedA ⟨none, 1024#u16⟩)
     (addressesSet_owned _ _ .Off)
   let calls₄ := join calls₃ (.cons (.bindUdp run.handleA run.mintedA _ bound set₄ ran₄) (.nil _))
   obtain ⟨sent, set₅, ran₅⟩ := public_net_calls_return start calls₄
     (.udpSendSlice run.handleA run.mintedA (Slice.from [97#u8, 98#u8, 99#u8] (by scalar_tac)) beyond6) trivial
   let calls₅ := join calls₄ (.cons (.udpSendSlice run.handleA run.mintedA _ _ sent set₅ ran₅) (.nil _))
-  obtain ⟨said, next, ran⟩ := peer_poll_returns start calls₅ ⟨2000000#i64⟩
+  obtain ⟨said, next, ran⟩ := peer_poll_returns start calls₅ ⟨2000000#u64⟩
   obtain ⟨o, meets⟩ := meets.onOne
-  obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start (join calls₅ (.cons (.poll ⟨2000000#i64⟩ said next ran) (.nil _)))
+  obtain ⟨s, steps, asked, all, _, _, replay⟩ := meets _ start (join calls₅ (.cons (.poll ⟨2000000#u64⟩ said next ran) (.nil _)))
   have last {a b c : (PeerNet ethernet silent).State} {x : PublicTrace _ a b} {call : PublicCall _ b c} {steps : List Step}
       (all : StepsOf (changed lateHop6 _) (join x (.cons call (.nil _))) steps) :
       ∃ early real, steps = early ++ [lateHop6 real] ∧ StepOf call real ∧ StepsOf (changed lateHop6 _) x early := by
@@ -165,7 +165,7 @@ theorem lateHop6_refuted (sources : fictionet_layer_link.Sources) (ports : entro
   rw [c₁, c₂, c₃, c₄, c₅] at h₅
   obtain ⟨g₀, r₀, _, _, _, before, _, _, hold, shown, _, _⟩ := Replay.last replay
   have once : AtOnce g₀ := by
-    refine before.atOnce (by rw [asked.started]; show old.now.micros.val ≤ 0; rw [begun]; decide) ?_
+    refine before.atOnce (by rw [asked.started]; show (old.now.micros.val : Int) ≤ 0; rw [begun]; decide) ?_
     simp only [List.mem_append, List.mem_singleton]
     rintro _ ((((rfl | rfl) | rfl) | rfl) | rfl)
     · exact ⟨by rw [c₁]; trivial, by obtain ⟨_, _, _, device⟩ := is₁.device; exact device.1 ▸ nofun⟩

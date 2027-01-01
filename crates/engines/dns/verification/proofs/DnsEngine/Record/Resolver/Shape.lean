@@ -42,10 +42,11 @@ structure RowFits (set : resolver.Settings) (now : U64) (row : lookup.LookupRow)
   named : row.state ≠ .Free →
     ∃ n : Dns.Name, n.Valid ∧ DnsQueryWire.nameOf row.question = Dns.Name.flat n
 
-/-- The tables `t` of the resolver `r`. Its times are at most `LIMIT` after the first. -/
+/-- The tables `t` of the resolver `r`. It counts whole milliseconds, and the clock still
+counts the microseconds of its last reading. -/
 structure Shape (r : resolver.Resolver M L S T C R D P) (t : Tables) : Prop where
   settings : SettingsFit r.settings
-  now : r.now.val ≤ 2 ^ 61 ∧ r.opened.val + r.now.val ≤ U64.max
+  now : r.now.val ≤ 2 ^ 61 ∧ r.opened.val + r.now.val ≤ U64.max / 1000
   servers : t.servers.val.length = t.lookups.val.length * r.settings.servers.val
   attempts : t.attempts.val.length = t.lookups.val.length * r.settings.work.val
   oldest : r.oldest.val < t.roundTrips.val.length

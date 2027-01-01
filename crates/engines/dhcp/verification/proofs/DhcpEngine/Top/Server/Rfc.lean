@@ -14,8 +14,8 @@ namespace DhcpEngineRfc
 /-- The server's top theorem, stated against the RFC spec alone: every run
 of the translated server from `Builder::build_in`, on every setting it
 accepts and every lawful memory, is a trace `Dhcp.ServerRunOk` allows. -/
-theorem server_meets_rfc_rfc : srvRunsRfc server.Server.tick := by
-  intro A M B O D Pl J Po Va Pa Cl Cs Su inst lawful b now arenas s0 run n st ticks ms done payload
+theorem server_meets_rfc_rfc : srvRunsRfc server.Server.step := by
+  intro A M B O D Pl J Po Va Pa Cl Cs Su inst lawful b now arenas s0 run n st ticks time done payload
     iface out outcome out' start calls
   obtain ⟨config, runs⟩ := runs_of lawful run start calls
   obtain ⟨-, trace, refused⟩ :=

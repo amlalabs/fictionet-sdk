@@ -16,14 +16,11 @@ expires, if it does. -/
 def shownRoute (route : fictionet_layer_ip.given.GivenRoute) : fictionet_net.iface.types.Route :=
   { cidr := route.cidr
     via_router := route.via_router
-    expires_at := route.expires_at.map fun micros => { micros } }
-
-theorem instant_of_eq (t : Option I64) : fictionet_net.iface.instant_of t = ok (t.map fun micros => { micros }) := by
-  cases t <;> simp [fictionet_net.iface.instant_of, time.Instant.from_micros]
+    expires_at := route.expires_at }
 
 theorem route_of_eq (route : fictionet_layer_ip.given.GivenRoute) :
-    fictionet_net.iface.route_of route = ok (shownRoute route) := by
-  simp [fictionet_net.iface.route_of, instant_of_eq, shownRoute]
+    fictionet_net.iface.route_of route = ok (shownRoute route) :=
+  rfl
 
 /-- A loop that converts each entry and puts it at the end of a list with room
 for all of them returns the list with every entry added, in order. `held` is

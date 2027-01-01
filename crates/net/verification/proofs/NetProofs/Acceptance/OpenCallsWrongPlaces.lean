@@ -83,7 +83,7 @@ theorem anyTcpRow_refuted : ¬ OpensMeet anyTcpRow := by
 private theorem two_udp_rows : ∃ (n : NetOf OwnedLoopbackNet) (sizes : _), Reached n ∧
     UdpSuits n ⟨0#usize, 0#usize⟩ (0#u32 : U32).val sizes ∧ UdpSuits n ⟨0#usize, 0#usize⟩ (1#u32 : U32).val sizes := by
   obtain ⟨fresh, make, _⟩ := bare_ip_loopback_interface StackEffect.sampleOwned_room StackEffect.sampleIp_room keys ports ipv4Ids
-    ⟨0#i64⟩
+    ⟨0#u64⟩
   obtain ⟨ss, set⟩ := standard_owned_socket_constructor_at_mtu 0#u32 zeros zeros 0#u32
   obtain ⟨start⟩ := startOf make set
   obtain ⟨row, rows, -⟩ := standard_owned_udp_initial_rows set

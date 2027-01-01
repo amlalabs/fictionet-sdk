@@ -660,7 +660,7 @@ private theorem waitsAfterFrame_refused {f0 : Octets} {checkFail : Bool}
     | false => exact p1.noTested0
   have h0_2 : ∀ f ∈ framesBy 0 sent2, checkFail = true ∧ f = probeFrame := by
     intro f hf; rw [← seen2 0] at hf; simp [later, at_] at hf
-  have hnow2_start : (v1.begin (later ⟨1500000#i64⟩ []).2 (later ⟨1500000#i64⟩ []).1).now = ⟨1500000#i64⟩ := by
+  have hnow2_start : (v1.begin (later ⟨1500000#u64⟩ []).2 (later ⟨1500000#u64⟩ []).1).now = ⟨1500000#u64⟩ := by
     simp [later, View.begin, View.at, p1.now, zero]
   have hnow2 := at_time moves2 hnow2_start
   have hmoves_f : ∀ {cap : Nat} {na : Bool} {v after : View Unit} {out : List Sent},
@@ -679,7 +679,7 @@ private theorem waitsAfterFrame_refused {f0 : Octets} {checkFail : Bool}
         have := now_move (v := _) rfl m; simp [View.ms, this]
       exact ih h0_2' (by rwa [hms_eq move]) (h.move random h0_1 hcap move)
   have start2 : FailedPeer0Inv random 1500 false checkFail
-      (v1.begin (later ⟨1500000#i64⟩ []).2 (later ⟨1500000#i64⟩ []).1) :=
+      (v1.begin (later ⟨1500000#u64⟩ []).2 (later ⟨1500000#u64⟩ []).1) :=
     ⟨by simpa [later, View.begin, View.at, p1.now, zero] using p1.ports,
      by simpa [later, View.begin, View.at, p1.now, zero] using p1.routes,
      fun _ => by simp [later, View.begin, at_],
@@ -692,13 +692,13 @@ private theorem waitsAfterFrame_refused {f0 : Octets} {checkFail : Bool}
        have hl1 : l ∈ v1.lookups := by simpa [later, View.begin, View.at, p1.now, zero] using hl
        have := p1.lookups l hl1; omega)⟩
   have p2 := hmoves_f moves2 h0_2 (.inl (by simp [View.ms, msOf, hnow2_start])) start2
-  let c3 : Call Unit Unit × Seen := later ⟨2600000#i64⟩ (if checkFail then [(0#usize, probeFrame)] else [])
+  let c3 : Call Unit Unit × Seen := later ⟨2600000#u64⟩ (if checkFail then [(0#usize, probeFrame)] else [])
   have h0_3 : ∀ f ∈ framesBy 0 sent3, checkFail = true ∧ f = probeFrame := by
     intro f hf; rw [← seen3 0] at hf
     cases checkFail with
     | true => simp [later, at_] at hf; exact ⟨rfl, hf⟩
     | false => simp [later, at_] at hf
-  have hnow3_start : (v2.begin c3.2 c3.1).now = ⟨2600000#i64⟩ := by
+  have hnow3_start : (v2.begin c3.2 c3.1).now = ⟨2600000#u64⟩ := by
     simp [c3, later, View.begin, View.at, hnow2]
   have hnow3 := at_time moves3 hnow3_start
   have start3 : FailedPeer0Inv random 1500 true checkFail (v2.begin c3.2 c3.1) := by
@@ -755,7 +755,7 @@ private theorem waitsAfterFrame_refused {f0 : Octets} {checkFail : Bool}
       | _ => rw [hs] at hit; exact False.elim hit
   have start4 : NoPeer0Inv random (v3.begin (D := Unit)
       ⟨true, at_ [(0#usize, naPeer0)], at_ [(0#usize, passed6Eth)], none, false, fun _ => false, 0⟩
-      (.poll ⟨2900000#i64⟩)) := by
+      (.poll ⟨2900000#u64⟩)) := by
     refine ⟨by simpa [View.begin, View.at, hnow3] using p3.ports, fun p f mem => ?_,
       by simpa [View.begin, View.at, hnow3] using hno_peer0_3⟩
     simp only [View.begin, at_, List.mem_filterMap, List.mem_singleton] at mem

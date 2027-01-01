@@ -120,7 +120,7 @@ private def reversed (b : server.builder.Builder Unit) (_ : fictionet_core.Time)
 theorem reversed_refuted : ¬ BuildAnswers copyUnit reversed := by
   intro accepts
   obtain ⟨n, layout, -⟩ := DhcpServerCheck.layout_run
-  obtain ⟨out, run, iff⟩ := accepts DhcpServerCheck.sample 0#u64 () DhcpServerCheck.prefixes rfl
+  obtain ⟨out, run, iff⟩ := accepts DhcpServerCheck.sample ⟨0#u64⟩ () DhcpServerCheck.prefixes rfl
   cases refusal : denied n () <;> simp [reversed, layout, refusal] at run iff <;> grind
 
 end DhcpServerAllocation

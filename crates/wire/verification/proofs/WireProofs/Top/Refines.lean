@@ -62,7 +62,7 @@ theorem step_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State) (in
   have cfg : s.config = c := (NetReach.good r).config
   rw [step_eq]
   obtain ⟨t, ht, htv⟩ : ∃ t : Time,
-      (if m.now < now then ok now else ok m.now : Result Time) = ok t ∧
+      (if m.now.micros < now.micros then ok now else ok m.now : Result Time) = ok t ∧
         tval t = max s.now (tval now) := by
     rw [← inv.now]
     split
@@ -138,7 +138,7 @@ def stepAt (m : Net) (now : Nat) (port : Nat) (packets : List Packet) :
     Option (Net × StepResult) :=
   match NetCreate.scalarOf .U64 now with
   | none => none
-  | some t => NetCreate.toOption (stepCall m t port packets)
+  | some t => NetCreate.toOption (stepCall m ⟨t⟩ port packets)
 
 /-- The port picked with the translated `at`, then the network's translated
 `Network::delivery`. -/
@@ -271,8 +271,8 @@ theorem stepAt_spec (c : NetworkSpec.Config) (m : Net)
       stepResult x.2 = (NetworkSpec.step s now port (packets.map bytesOf)).2.erase := by
   obtain ⟨t, ht, htv⟩ := NetCreate.scalarOf_fits (ty := .U64) (n := now)
     (by simpa [NetworkSpec.Limit] using timely)
-  have e : tval t = now := htv
-  obtain ⟨x, hx, hp⟩ := NetCreate.toOption_spec (stepCall_spec c m s inv r t port packets)
+  have e : tval ⟨t⟩ = now := htv
+  obtain ⟨x, hx, hp⟩ := NetCreate.toOption_spec (stepCall_spec c m s inv r ⟨t⟩ port packets)
   rw [e] at hp
   refine ⟨x, ?_, hp⟩
   simp only [stepAt, ht]

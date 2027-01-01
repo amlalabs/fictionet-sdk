@@ -9,7 +9,7 @@ import UdpLayer.Top.Wake
 `Net::poll_delay` how long that is from now. `WakesMeet` says, for every network the
 constructors make and every state its public calls reach, asked at any time:
 
-* both calls answer, and leave the network as it was;
+* both calls answer (they give no network back, so they leave it as it was);
 * the time is before each deadline of Link, IP and TCP: the first time by which the layer
   must act for its log to meet its RFC. When that has passed, it is the time counted from;
 * while UDP holds a datagram it may send, it is the time counted from: at once;
@@ -37,8 +37,8 @@ namespace NetAccept
 
 /-- The two calls. -/
 structure Wakes where
-  pollAt : ∀ p : PublicProfile, NetOf p → time.Instant → Result (Option time.Instant × NetOf p)
-  pollDelay : ∀ p : PublicProfile, NetOf p → time.Instant → Result (Option time.Duration × NetOf p)
+  pollAt : ∀ p : PublicProfile, NetOf p → fictionet_core.Time → Result (Option fictionet_core.Time)
+  pollDelay : ∀ p : PublicProfile, NetOf p → fictionet_core.Time → Result (Option core.time.Duration)
 
 /-- The ones that run. -/
 def nativeWakes : Wakes where
@@ -52,13 +52,13 @@ def Deadline {E B U W D : Type} (r : Rfc E B U W D) (log : List E) (t : Nat) : P
 
 /-- `answer` is before `t` milliseconds, or, when `t` has passed at the time `from_`
 (microseconds), it is `from_`. -/
-def Before (from_ : Int) (answer : Option time.Instant) (t : Nat) : Prop :=
+def Before (from_ : Int) (answer : Option fictionet_core.Time) (t : Nat) : Prop :=
   ∃ due, answer = some due ∧
     if from_ < (t : Int) * 1000 then due.micros.val < (t : Int) * 1000 else due.micros.val = from_
 
 /-- What the two calls answer at `state`, whose layers are at their logs in `m`. -/
-structure InTime (p : PublicProfile) (state : p.State) (m : PublicModel p) (asked : time.Instant)
-    (due : Option time.Instant) (delay : Option time.Duration) : Prop where
+structure InTime (p : PublicProfile) (state : p.State) (m : PublicModel p) (asked : fictionet_core.Time)
+    (due : Option fictionet_core.Time) (delay : Option core.time.Duration) : Prop where
   link : ∀ t, Deadline m.base.link.r₁ m.linkLog t →
     Before (readMicros state.ifaceState.stack.last_now asked) due t
   /-- IP's rules, with what the stack keeps of RFC 6864 4.3 in place of the rule it breaks (`StackAccept.ipRules`). -/
@@ -79,8 +79,8 @@ structure InTime (p : PublicProfile) (state : p.State) (m : PublicModel p) (aske
 /-- The statement, for the calls `wakes`. -/
 def WakesMeet (wakes : Wakes) : Prop :=
   ∀ (p : PublicProfile) {initial : p.State} (n : NetOf p) (dev : p.D), PublicNetStart p initial →
-    PublicTrace p initial (stateOf n dev) → ∀ m, PublicReached p (stateOf n dev) m → ∀ asked : time.Instant,
-      ∃ due delay, wakes.pollAt p n asked = ok (due, n) ∧ wakes.pollDelay p n asked = ok (delay, n) ∧
+    PublicTrace p initial (stateOf n dev) → ∀ m, PublicReached p (stateOf n dev) m → ∀ asked : fictionet_core.Time,
+      ∃ due delay, wakes.pollAt p n asked = ok due ∧ wakes.pollDelay p n asked = ok delay ∧
         InTime p (stateOf n dev) m asked due delay
 
 /-- The calls that run. -/

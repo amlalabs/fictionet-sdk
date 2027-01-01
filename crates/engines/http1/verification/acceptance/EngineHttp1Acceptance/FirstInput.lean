@@ -22,7 +22,7 @@ private def settings (n : Usize) : Config :=
 
 private structure Fresh (n : Usize) (s : E) : Prop where
   made : Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize sliceRef sliceMut sliceClone hHU kKU
-    fixtureClock 0#u64 (settings n) true () () = ok (some s)
+    fixtureClock ⟨0#u64⟩ (settings n) true () () = ok (some s)
   live : s.connection.live = true
   peer : s.connection.peer_ended = false
   below : s.below = .Open
@@ -55,7 +55,7 @@ private theorem fresh (n : Usize) (positive : 0#usize < n) : ∃ s, Fresh n s :=
     | pendingZero _ eq | userSmall _ _ eq | wireSmall _ _ _ _ _ eq
     | userPendingSmall _ _ _ _ _ _ _ _ eq => cases eq
   obtain ⟨_, new⟩ := new_returns sliceRef sliceMut sliceClone hHU kKU fixtureClock
-    1024#usize 270#usize 1#usize 6#usize 6#usize 0#u64 (settings n) true () ()
+    1024#usize 270#usize 1#usize 6#usize 6#usize ⟨0#u64⟩ (settings n) true () ()
   cases (http1_new_iff sliceRef sliceMut sliceClone hHU kKU fixtureClock _ _ _ _ _ _).mp new with
   | unfit bad _ => cases Result.ok_injective (fit.symm.trans bad)
   | noDecoder _ bad _ =>
@@ -99,7 +99,7 @@ theorem first_input (buf : Slice U8) (positive : 0#usize < buf.len) :
   have room : rules.Http1.room_below sliceRef sliceMut sliceClone hHU kKU fixtureClock s = ok true := by
     rw [room_below_eq, h.segment, h.handed]
     rfl
-  have tick : rules.Http1.time sliceRef sliceMut sliceClone hHU kKU fixtureClock s s.now = ok s := by
+  have tick : rules.Http1.time sliceRef sliceMut sliceClone hHU kKU fixtureClock s ⟨s.now⟩ = ok s := by
     rw [http1_time_eq, ite_eq_right (by scalar_tac)]
   have off : s.config.idle_timeout = none := by rw [h.config]; rfl
   obtain ⟨held, input, same, zero⟩ := take_below_data sliceRef sliceMut sliceClone hHU kKU
@@ -113,7 +113,7 @@ theorem first_input (buf : Slice U8) (positive : 0#usize < buf.len) :
   have rest := tail_eq buf held.at
   have len := tail_len buf held.at _ rest
   refine ⟨next, held, _, {
-    path := .take (.start (server := true) (knowledge := ()) (clock := ()) (opened := 0#u64)
+    path := .take (.start (server := true) (knowledge := ()) (clock := ()) (opened := ⟨0#u64⟩)
       (cfg := settings buf.len) h.made) room tick input
     work, own, server := h.side, head := h.read, first := h.started, segment := rfl
     zero, bytes, len := size, tail := rest, size := ?_ }⟩

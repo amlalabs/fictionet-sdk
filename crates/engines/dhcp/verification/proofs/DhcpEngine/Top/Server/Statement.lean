@@ -7,14 +7,14 @@ import StorageLaws
 
 A run begins with a server that `Builder::build_in` made of the program's
 settings (`crates/engines/dhcp/src/server/builder.rs`), and goes on with calls
-of `tick` and `receive`. Each notation here reads the settings the program
+of `step` and `receive`. Each notation here reads the settings the program
 gave, the state of the server or a message as the RFC spec states it
 (`rfc/dhcp`: `DhcpBehavior`, `DhcpProtoSpec`, `HostDefaults`), so a statement
 names only the translation (`FictionetEngineDhcp`), the RFC spec, Aeneas, Lean
 core and `core/verification` (`Machines.Storage.SliceLawful`).
 
 The statements take the calls as parameters, so that the refutations state them
-over a wrong `tick` or `receive`. -/
+over a wrong `step` or `receive`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp fictionet_proto_dhcp
@@ -284,9 +284,9 @@ scoped notation "srvLawful " inst:max =>
       (inst).coreconvertAsMutSelf_SubnetParametersSliceSubnetParamRowInst)
 
 /-- `holds` of every run from `Builder::build_in`, whatever the settings and
-the lawful memory: `n` calls, `st i` the server before call `i`, a `tick` of
-`ms i` where `ticks i` and else a `receive`. -/
-scoped macro "srvRuns " tick:term:max ppSpace receive:term:max " | " c:ident inst:ident n:ident
+the lawful memory: `n` calls, `st i` the server before call `i`, a `step` to
+`time i` where `ticks i` and else a `receive`. -/
+scoped macro "srvRuns " step:term:max ppSpace receive:term:max " | " c:ident inst:ident n:ident
     st:ident ticks:ident done:ident payload:ident iface:ident out:ident outcome:ident out':ident
     " => " holds:term : term =>
   `(∀ {A M B O D Pl J Po Va Pa Cl Cs Su : Type}
@@ -296,17 +296,17 @@ scoped macro "srvRuns " tick:term:max ppSpace receive:term:max " | " c:ident ins
         (s0 : server.Server M B O D Pl J Po Va Pa Cl Cs Su),
         server.builder.Builder.build_in $inst b now arenas = ok (.Ok s0) →
         ∀ ($n : Nat) ($st : Nat → server.Server M B O D Pl J Po Va Pa Cl Cs Su)
-          ($ticks : Nat → Bool) (ms : Nat → U64) ($done : Nat → Bool)
+          ($ticks : Nat → Bool) (time : Nat → fictionet_core.Time) ($done : Nat → Bool)
           ($payload : Nat → Slice U8) ($iface : Nat → core.net.ip_addr.Ipv4Addr)
           ($out : Nat → Slice U8) ($outcome : Nat → server.Outcome) ($out' : Nat → Slice U8),
           $st 0 = s0 →
-          (∀ i < $n, if $ticks i then ($tick) $inst ($st i) (ms i) = ok ($done i, $st (i + 1))
+          (∀ i < $n, if $ticks i then ($step) $inst ($st i) (time i) = ok ($done i, $st (i + 1))
             else ($receive) $inst ($st i) ($payload i) ($iface i) ($out i) =
               ok ($outcome i, $st (i + 1), $out' i)) →
           let $c := b.settings
           $holds)
 
-/-- The spec's trace of a run: a step for each `tick` that reports `true` and for
+/-- The spec's trace of a run: a step of the spec for each `step` that reports `true` and for
 each datagram that is not refused. -/
 scoped notation "srvTrace " c:max inst:max n:max st:max ticks:max done:max payload:max iface:max
     outcome:max out':max =>
@@ -329,24 +329,24 @@ scoped notation "srvTrace " c:max inst:max n:max st:max ticks:max done:max paylo
 
 /-- The trace of every run is one that `Dhcp.ServerRunOk` allows, and a datagram
 is refused, which is no step of the trace, only for a `srvRefusal`. -/
-scoped notation "srvRunsRfc " tick:max =>
-  srvRuns tick server.Server.receive
+scoped notation "srvRunsRfc " step:max =>
+  srvRuns step server.Server.receive
     | c inst n st ticks done payload iface out outcome out' =>
     (∀ i < n, ticks i = false → outcome i = server.Outcome.Refused →
       srvRefusal inst c (st i) (payload i) (out i)) ∧
     Dhcp.ServerRunOk (srvSelf c) (srvCfg c)
       (srvTrace c inst n st ticks done payload iface outcome out')
 
-/-- As `srvRunsRfc`, and from the server a run ends with every `tick` and every
+/-- As `srvRunsRfc`, and from the server a run ends with every `step` and every
 `receive` returns: the translation's `fail` is a Rust panic. -/
-scoped notation "srvRunsTotal " tick:max =>
-  srvRuns tick server.Server.receive
+scoped notation "srvRunsTotal " step:max =>
+  srvRuns step server.Server.receive
     | c inst n st ticks done payload iface out outcome out' =>
     (∀ i < n, ticks i = false → outcome i = server.Outcome.Refused →
       srvRefusal inst c (st i) (payload i) (out i)) ∧
     Dhcp.ServerRunOk (srvSelf c) (srvCfg c)
       (srvTrace c inst n st ticks done payload iface outcome out') ∧
-    (∀ ms, ∃ r, (tick) inst (st n) ms = ok r) ∧
+    (∀ time, ∃ r, (step) inst (st n) time = ok r) ∧
     ∀ payload iface out, ∃ r, server.Server.receive inst (st n) payload iface out = ok r
 
 /-- The typed value of the value that `want` selects for code `c`. -/
@@ -355,12 +355,12 @@ scoped notation "srvSelValue " want:max c:max =>
    | some v, some k => Dhcp.Kind.decode k v
    | _, _ => none)
 
-/-- Of every run: a `tick` that reports `true` lets go of each offer whose hold
+/-- Of every run: a `step` that reports `true` lets go of each offer whose hold
 has ended (RFC 2131 sections 3.1 and 4.3.2), and a reply keeps the order of the
 address lists and the static routes that the rules of RFC 2131 section 4.3.1
 select for the client (RFC 2132 sections 3.5 to 3.13, 5.8 and 8). -/
-scoped notation "srvShouldsRfc " tick:max =>
-  srvRuns tick server.Server.receive
+scoped notation "srvShouldsRfc " step:max =>
+  srvRuns step server.Server.receive
     | c inst n st ticks done payload iface out outcome out' =>
     ∀ i < n,
       (ticks i = true → done i = true →
@@ -391,7 +391,7 @@ scoped notation "srvShouldsRfc " tick:max =>
 
 /-- Of every run: the rule `rule` holds on its trace. -/
 scoped notation "srvRunRule " rule:max receive:max =>
-  srvRuns server.Server.tick receive
+  srvRuns server.Server.step receive
     | c inst n st ticks done payload iface out outcome out' =>
     (rule) (srvSelf c) (srvCfg c) (srvTrace c inst n st ticks done payload iface outcome out')
 
@@ -407,7 +407,7 @@ scoped notation "srvBothRfc " receive:max => srvRunRule Dhcp.ServerRunTimersBoth
 several items (section 8.4). An option carries such information when RFC 2132
 does not define it and the settings have a value of it for the client's class. -/
 scoped notation "srvVendorRfc " receive:max =>
-  srvRuns server.Server.tick receive
+  srvRuns server.Server.step receive
     | c inst n st ticks done payload iface out outcome out' =>
     List.Forall (fun r : Dhcp.ServerRunStep =>
         match r.ev with

@@ -37,7 +37,7 @@ abbrev Net := fictionet_wire.Network Unit Packet Rows (Slice Link) Routes (Slice
   (Slice NetLookup.Node)
 
 /-- A moment of the world's clock as a number. -/
-def tval (t : Time) : Nat := @UScalar.val UScalarTy.U64 t
+def tval (t : Time) : Nat := t.micros.val
 
 /-- A step's packets, handed over in order. -/
 def listSource : core.iter.traits.iterator.Iterator (List Packet) Packet where
