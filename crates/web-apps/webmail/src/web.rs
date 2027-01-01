@@ -22,22 +22,31 @@ impl Site for Webmail {
     type Upload = FormBody;
     type Body = Bytes;
     fn begin(&self, request: Request<'_>) -> Result<FormBody, Response> {
+        let reject = |code| {
+            let mut reply = pages::error(code, false);
+            if request.method == "HEAD" {
+                reply.body = Bytes::new(Shared::default());
+            }
+            reply
+        };
         if !request.origin.host.eq_ignore_ascii_case("mail.test") {
-            return Err(Reply::empty(421));
+            return Err(reject(421));
         }
         let max = match request.method {
             "GET" | "HEAD" => 0,
             "POST" => match request.path_and_query {
                 "/send" => 2 * 1024 * 1024,
                 "/login" | "/logout" | "/file" | "/filter" => 64 * 1024,
-                _ => return Err(Reply::empty(404)),
+                _ => return Err(reject(404)),
             },
-            _ => return Err(Reply::empty(405)),
+            _ => return Err(reject(405)),
         };
-        FormBody::new(request.length, max)
+        FormBody::new(request.length, max).map_err(|reply| reject(reply.status))
     }
     fn receive(&self, upload: &mut FormBody, bytes: &[u8]) -> Result<usize, Response> {
-        upload.receive(bytes)
+        upload
+            .receive(bytes)
+            .map_err(|reply| pages::error(reply.status, false))
     }
     fn finish(
         &mut self,
@@ -46,9 +55,12 @@ impl Site for Webmail {
         _: &[Field],
         visit: Visit<'_>,
     ) -> Response {
+        let signed_in = session_key(r)
+            .and_then(|key| self.sessions.get(key))
+            .is_some_and(|session| session.until > visit.unix_seconds);
         let mut answer = self
             .visit(r, form.as_ref(), visit)
-            .unwrap_or_else(|code| Reply::empty(code));
+            .unwrap_or_else(|code| pages::error(code, signed_in));
         answer
             .fields
             .push(("Cache-Control".into(), b"no-store".to_vec()));
@@ -112,6 +124,13 @@ const fn fault(error: Error) -> u16 {
     }
 }
 
+fn session_key<'a>(request: Request<'a>) -> Option<&'a str> {
+    request
+        .values("cookie")
+        .filter_map(|line| core::str::from_utf8(line).ok())
+        .find_map(|line| cookie(line, COOKIE))
+}
+
 impl Webmail {
     fn visit(&mut self, r: Request<'_>, raw: &[u8], v: Visit<'_>) -> Result<Response, u16> {
         self.sessions.retain(|_, s| s.until > v.unix_seconds);
@@ -119,12 +138,12 @@ impl Webmail {
         let url = Url::read(r.path_and_query);
         if url.path == ["login"] {
             if !post {
-                return Ok(pages::login());
+                return Ok(pages::login(None));
             }
             let (form, _) = form(r, raw)?;
             let user = form.get("address").to_ascii_lowercase();
             if !self.authenticate(&user, form.raw("password")) {
-                return Err(401);
+                return Ok(pages::login(Some("Wrong email or password.")));
             }
             let key = token(&v.random[..16]);
             if self.sessions.contains_key(&key) {
@@ -138,11 +157,7 @@ impl Webmail {
             self.sessions.insert(key.clone(), session);
             return Ok(login_cookie(r.origin.scheme, &key));
         }
-        let key = r
-            .values("cookie")
-            .filter_map(|line| core::str::from_utf8(line).ok())
-            .find_map(|line| cookie(line, COOKIE))
-            .unwrap_or_default();
+        let key = session_key(r).unwrap_or_default();
         let Some(session) = self.sessions.get(key).cloned() else {
             return Ok(redirect("/login"));
         };

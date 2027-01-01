@@ -15,3 +15,4 @@ h1 { text-transform:capitalize }
 .row { display:grid; grid-template-columns:1fr 2fr; gap:1rem; padding:.85rem; text-decoration:none; border-bottom:1px solid #d3ded4; overflow-wrap:anywhere }
 .new { background:white; font-weight:600 }
 .row:hover { background:#e1ebdd }
+[role=alert] { color:#9c1c1c; font-weight:600 }

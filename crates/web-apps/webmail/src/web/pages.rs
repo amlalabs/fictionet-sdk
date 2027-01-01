@@ -7,23 +7,62 @@ use fictionet_interface_http::Bytes;
 use fictionet_proto_message::{Address, Limits, Message, addresses};
 use fictionet_web_app_common::{Url, escape};
 
-fn page(title: &str, content: &str) -> Response {
+fn page_status(status: u16, title: &str, content: &str) -> Response {
     let html = format!(
         r#"<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{} · Postbox</title><style>{}</style></head><body><main>{content}</main></body></html>"#,
         escape(title),
         include_str!("style.css")
     );
     Response {
-        status: 200,
+        status,
         fields: vec![("Content-Type".into(), b"text/html; charset=utf-8".to_vec())],
         body: Bytes::new(html.into_bytes().into()),
     }
 }
 
-pub(super) fn login() -> Response {
-    page(
+fn page(title: &str, content: &str) -> Response {
+    page_status(200, title, content)
+}
+
+pub(super) fn login(notice: Option<&str>) -> Response {
+    let alert = notice
+        .map(|text| format!(r#"<p role="alert">{}</p>"#, escape(text)))
+        .unwrap_or_default();
+    let status = if notice.is_some() { 401 } else { 200 };
+    page_status(
+        status,
         "Sign in",
-        r#"<section class="login"><strong>Postbox</strong><h1>Sign in</h1><form action="/login" method="post"><label>Email <input type="email" name="address" autocomplete="username" required></label><label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Open inbox</button></form></section>"#,
+        &format!(
+            r#"<section class="login"><strong>Postbox</strong><h1>Sign in</h1>{alert}<form action="/login" method="post"><label>Email <input type="email" name="address" autocomplete="username" required></label><label>Password <input type="password" name="password" autocomplete="current-password" required></label><button>Open inbox</button></form></section>"#
+        ),
+    )
+}
+
+pub(super) fn error(status: u16, signed_in: bool) -> Response {
+    let (title, detail) = match status {
+        400 => ("Bad request", "The submitted form could not be accepted."),
+        401 => ("Sign in required", "Your credentials were not accepted."),
+        403 => ("Request refused", "The form token was missing or expired."),
+        404 => ("Not found", "That page or message does not exist."),
+        405 => ("Method not allowed", "That request method is not allowed."),
+        413 => ("Too large", "The submission exceeded the size limit."),
+        415 => ("Unsupported format", "The request format is not supported."),
+        421 => ("Wrong host", "This mailbox is served at mail.test."),
+        422 => ("Unreadable message", "The message could not be decoded."),
+        503 => ("Unavailable", "Please try again."),
+        _ => ("Error", "The request could not be completed."),
+    };
+    let (href, label) = if signed_in {
+        ("/", "Back to inbox")
+    } else {
+        ("/login", "Back to sign in")
+    };
+    page_status(
+        status,
+        title,
+        &format!(
+            r#"<section class="login"><strong>Postbox</strong><h1>{title}</h1><p role="alert">{detail}</p><p><a href="{href}">{label}</a></p></section>"#
+        ),
     )
 }
 
