@@ -12,13 +12,19 @@ use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::HardwareAddress;
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
 use fictionet_net::time::{Duration, Instant};
-use fictionet_net::{Net, Secrets};
+use fictionet_net::{
+    Net, OwnedNet, Secrets,
+    phy::{Device, Loopback, Medium},
+};
 use fictionet_web::{
     Bytes, Field, Limits, Origin, Reply, Request, Scheme, Server, Site, Turn, Visit,
 };
 use fictionet_web_app_reddit::{API, HOST, Reddit, Start};
 
 use tun::Tun;
+
+#[path = "checks.rs"]
+mod checks;
 
 #[path = "tun.rs"]
 mod tun;
@@ -64,10 +70,11 @@ fn random() -> io::Result<[u8; 32]> {
 struct Demo {
     site: Reddit,
     port: u16,
+    testing: bool,
 }
 
 impl Demo {
-    fn alias(&self, origin: Origin<'_>) -> Option<(&'static str, Option<&'static str>)> {
+    fn alias<'a>(&self, origin: Origin<'a>) -> Option<(&'static str, Option<&'a str>)> {
         if origin.scheme != Scheme::Http || origin.port != self.port {
             return None;
         }
@@ -78,6 +85,11 @@ impl Demo {
             "bob.reddit.test" => Some((HOST, Some("bob"))),
             "ann.api.reddit.test" => Some((API, Some("ann"))),
             "bob.api.reddit.test" => Some((API, Some("bob"))),
+            _ if self.testing => {
+                // Each browser test has its own local reader.
+                let user = origin.host.strip_suffix(".reddit.test")?;
+                (!user.is_empty() && !user.contains('.')).then_some((HOST, Some(user)))
+            }
             _ => None,
         }
     }
@@ -104,22 +116,25 @@ impl Site for Demo {
         mut request: Request<'_>,
         upload: Self::Upload,
         trailers: &[Field],
-        mut visit: Visit<'_>,
+        visit: Visit<'_>,
     ) -> Reply<Bytes> {
         let Some((host, user)) = self.alias(request.origin) else {
             return Reply::empty(421);
         };
         request.origin.host = host;
-        visit.user = user;
-        self.site.finish(request, upload, trailers, visit)
+        self.site
+            .finish(request, upload, trailers, Visit { user, ..visit })
     }
 }
 
 /// Serves `site` at `port`, for ever.
-fn serve(site: Reddit, port: u16) -> Result<(), Box<dyn Error>> {
-    let mut device = Tun::open(DEVICE).map_err(|error| {
-        format!("{DEVICE}: {error}. The start of examples/serve.rs says how to make it.")
-    })?;
+fn serve<D: Device>(
+    site: Reddit,
+    port: u16,
+    mut device: D,
+    mut idle: impl FnMut(&D, &mut OwnedNet, Option<Duration>) -> io::Result<()>,
+) -> Result<(), Box<dyn Error>> {
+    let testing = device.capabilities().loopback;
     let secrets = Secrets {
         tcp_sequence_numbers: random()?,
         tcp_ports: random()?,
@@ -137,7 +152,11 @@ fn serve(site: Reddit, port: u16) -> Result<(), Box<dyn Error>> {
         ..Limits::default()
     };
     let mut server = Server::http1(listener, limits);
-    let mut demo = Demo { site, port };
+    let mut demo = Demo {
+        site,
+        port,
+        testing,
+    };
     let budget = NonZeroUsize::new(128).unwrap();
     println!("http://{NAME}:{port}/");
     let start = time::Instant::now();
@@ -161,7 +180,8 @@ fn serve(site: Reddit, port: u16) -> Result<(), Box<dyn Error>> {
                 let delay = server
                     .wake()
                     .map(|time| Duration::from_micros(time.0.saturating_sub(now.0)));
-                device.wait(delay.into_iter().chain(net.poll_delay(at)).min())?;
+                let delay = delay.into_iter().chain(net.poll_delay(at)).min();
+                idle(&device, &mut net, delay)?;
             }
             Err(error @ fictionet_web::Error::Transport) => return Err(error.into()),
             Err(error) => eprintln!("connection closed after {error}"),
@@ -180,5 +200,15 @@ pub fn main() -> Result<(), Box<dyn Error>> {
         println!("{start} is a good beginning");
         return Ok(());
     };
-    serve(site, port.parse()?)
+    let port = port.parse()?;
+    if args.next().as_deref() == Some("--loopback") {
+        let mut clients = checks::Clients::new(port)?;
+        return serve(site, port, Loopback::new(Medium::Ip), |_, net, _| {
+            clients.drive(net)
+        });
+    }
+    let device = Tun::open(DEVICE).map_err(|error| {
+        format!("{DEVICE}: {error}. The start of examples/serve.rs says how to make it.")
+    })?;
+    serve(site, port, device, |tun, _, delay| tun.wait(delay))
 }

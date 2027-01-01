@@ -35,6 +35,11 @@
 //! photo is from. To serve another site, give a directory with the file
 //! `start.json` and, if it has pictures, the directory `pictures`, and then a
 //! port. Without a port the directory is only checked.
+//!
+//! The client checks pass `--loopback` after the port in a private network
+//! with only loopback. A local byte relay joins each program to a Fictionet
+//! TCP stream in that network. In this mode only, a single label before
+//! `reddit.test` names a test user. See the commands in `checks/`.
 
 #[cfg(target_os = "linux")]
 #[path = "serve/linux.rs"]

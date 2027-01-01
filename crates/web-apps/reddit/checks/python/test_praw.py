@@ -1,11 +1,11 @@
 """PRAW, the best known client of Reddit, against this site.
 
-It needs the TUN device and the names that `examples/serve.rs` says how to make.
+Build and install first. Run both ends with only loopback up.
 
     cargo build -p fictionet-web-app-reddit --example serve
     cd crates/web-apps/reddit/checks/python
     python -m venv venv && venv/bin/pip install -r requirements.txt
-    venv/bin/python -m unittest
+    unshare -Urn sh -ec 'ip link set lo up; venv/bin/python -m unittest'
 """
 
 import unittest
@@ -13,6 +13,7 @@ import urllib.parse
 
 import praw
 import prawcore
+import requests
 import served
 from praw.exceptions import RedditAPIException
 from prawcore.exceptions import Forbidden, NotFound, Redirect
@@ -32,9 +33,17 @@ def ids(things):
 class Check(unittest.TestCase):
     """ann, who has a community, and bob."""
 
+    def client(self, **settings):
+        # The suite makes more clients than there are simultaneous slots.
+        # Release their keep-alive sockets at the end of each test.
+        session = requests.Session()
+        session.trust_env = False
+        self.addCleanup(session.close)
+        return praw.Reddit(requestor_kwargs={"session": session}, **settings)
+
     def setUp(self):
         self.browsers = [served.Browser(served.fresh(name)) for name in ("ann", "bob")]
-        self.ann, self.bob = (praw.Reddit(**browser.script()) for browser in self.browsers)
+        self.ann, self.bob = (self.client(**browser.script()) for browser in self.browsers)
         self.place = served.fresh("kites")
         self.ann.subreddit.create(
             self.place, title="Kites", link_type="any", subreddit_type="public", wikimode="modonly"
@@ -185,7 +194,7 @@ class Users(Check):
         comment = self.ann.submission(post.id).reply("answer")
         [reply] = self.bob.inbox.submission_replies()
         self.assertEqual((reply.id, reply.subject), (comment.id, "post reply"))
-        other = praw.Reddit(**served.Browser(served.fresh("cy")).script())
+        other = self.client(**served.Browser(served.fresh("cy")).script())
         named = other.submission(post.id).reply(f"ask u/{self.browsers[0].name}")
         [mention] = self.ann.inbox.mentions()
         self.assertEqual((mention.id, mention.subject), (named.id, "username mention"))
@@ -387,17 +396,17 @@ class Apps(Check):
             ({"client_secret": "no"}, prawcore.exceptions.ResponseException),
         ):
             with self.subTest(wrong), self.assertRaises(error):
-                praw.Reddit(**{**script, **wrong}).user.me()
+                self.client(**{**script, **wrong}).user.me()
 
     def test_an_app_without_a_user_reads(self):
-        reddit = praw.Reddit(**self.browsers[0].app("script"))
+        reddit = self.client(**self.browsers[0].app("script"))
         self.assertTrue(reddit.read_only)
         post = self.his.submit("a title", selftext="")
         self.assertEqual(ids(reddit.subreddit(self.place).new()), [post.id])
 
     def test_a_user_allows_an_app_something(self):
         app = self.browsers[0].app("web")
-        reddit = praw.Reddit(**app, redirect_uri=served.CALLBACK)
+        reddit = self.client(**app, redirect_uri=served.CALLBACK)
         url = reddit.auth.url(scopes=["identity", "read"], state="xyz", duration="permanent")
         back = urllib.parse.urlparse(self.browsers[1].allow(url))
         answer = urllib.parse.parse_qs(back.query)
@@ -405,14 +414,14 @@ class Apps(Check):
         refresh = reddit.auth.authorize(answer["code"][0])
         self.assertEqual(reddit.user.me(), self.browsers[1].name)
         self.assertEqual(reddit.auth.scopes(), {"identity", "read"})
-        later = praw.Reddit(**app, refresh_token=refresh)
+        later = self.client(**app, refresh_token=refresh)
         self.assertEqual(later.user.me(), self.browsers[1].name)
         with self.assertRaises(prawcore.exceptions.InsufficientScope):
             later.subreddit(self.place).submit("a title", selftext="")
 
     def test_an_installed_app_gets_a_token_at_once(self):
         app = self.browsers[0].app("installed")
-        reddit = praw.Reddit(**app, redirect_uri=served.CALLBACK)
+        reddit = self.client(**app, redirect_uri=served.CALLBACK)
         url = reddit.auth.url(scopes=["identity"], state="xyz", implicit=True)
         back = urllib.parse.urlparse(self.browsers[1].allow(url))
         answer = dict(urllib.parse.parse_qsl(back.fragment))
@@ -425,7 +434,7 @@ class Apps(Check):
         self.assertEqual(reddit.user.me(), self.browsers[1].name)
 
     def test_requests_are_counted(self):
-        reddit = praw.Reddit(**self.browsers[0].script())
+        reddit = self.client(**self.browsers[0].script())
         for used in (1, 2):
             reddit.user.me(use_cache=False)
             limits = reddit.auth.limits

@@ -1,9 +1,10 @@
 // Clicks through the site in Chromium, as a reader does.
 //
-// It needs the TUN device and the names that `examples/serve.rs` says how to make.
+// Build and install first. Run both ends with only loopback up.
 //
 //   cargo build -p fictionet-web-app-reddit --example serve
-//   cd crates/web-apps/reddit/checks && npm ci && npm run browser
+//   cd crates/web-apps/reddit/checks && npm ci
+//   unshare -Urn sh -ec 'ip link set lo up; npm run browser'
 //
 // CHROMIUM_PATH is the browser, /usr/bin/chromium without it.
 
@@ -23,7 +24,7 @@ before(async () => {
   browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH ?? '/usr/bin/chromium',
     args: [
-      '--host-resolver-rules=MAP *.reddit.test 10.7.0.2',
+      '--host-resolver-rules=MAP reddit.test 127.0.0.1, MAP *.reddit.test 127.0.0.1',
       // As with HTTPS, so that a page has the clipboard.
       `--unsafely-treat-insecure-origin-as-secure=${SITE}`,
     ],

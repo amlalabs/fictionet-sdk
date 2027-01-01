@@ -1,11 +1,13 @@
 // snoowrap, the best known client of Reddit for JavaScript, against this site.
 //
-// It needs the TUN device and the names that `examples/serve.rs` says how to make.
+// Build and install first. Run both ends with only loopback up.
 //
 //   cargo build -p fictionet-web-app-reddit --example serve
-//   cd crates/web-apps/reddit/checks && npm ci && npm run snoowrap
+//   cd crates/web-apps/reddit/checks && npm ci
+//   unshare -Urn sh -ec 'ip link set lo up; npm run snoowrap'
 
 import assert from 'node:assert/strict';
+import dns from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
 import { after, before, test } from 'node:test';
@@ -13,6 +15,10 @@ import { serve } from './serve.mjs';
 
 const PORT = 8125;
 const PASSWORD = 'pass word 1';
+
+// Keep the HTTP host while sending both names to the local relay.
+const lookup = dns.lookup;
+dns.lookup = (name, ...args) => lookup(name === 'reddit.test' ? '127.0.0.1' : name, ...args);
 
 // snoowrap only knows the addresses of Reddit, so its connections are led here.
 https.request = ({ method, path, headers = {}, host, hostname }, take) => {

@@ -5,11 +5,31 @@ import itertools
 import json
 import os
 import re
+import socket
 import subprocess
 import tempfile
 import urllib.parse
 from pathlib import Path
 
+_mapping = Path("/proc/self/uid_map").read_text().split()
+if (
+    len(_mapping) != 3
+    or _mapping[::2] != ["0", "1"]
+    or socket.if_nameindex() != [(1, "lo")]
+    or "UP" not in json.loads(subprocess.check_output(["ip", "-j", "link", "show", "lo"]))[0]["flags"]
+):
+    raise RuntimeError("Run under unshare -Urn with only loopback up")
+
+_lookup = socket.getaddrinfo
+
+
+def _local(host, *args, **kwargs):
+    if host in ("reddit.test", "api.reddit.test"):
+        host = "127.0.0.1"
+    return _lookup(host, *args, **kwargs)
+
+
+socket.getaddrinfo = _local
 PORT = 8124
 SITE = f"http://reddit.test:{PORT}"
 API = f"http://api.reddit.test:{PORT}"
@@ -33,8 +53,9 @@ def start():
     (beginning / "start.json").write_text(json.dumps({**example, "requests": REQUESTS}))
     (beginning / "pictures").symlink_to(_crate / "examples/sample/pictures")
     program = os.environ.get("SERVE", _crate.parents[2] / "target/debug/examples/serve")
-    process = subprocess.Popen([program, beginning, str(PORT)], stdout=subprocess.PIPE)
-    process.stdout.readline()
+    process = subprocess.Popen([program, beginning, str(PORT), "--loopback"], stdout=subprocess.PIPE)
+    if not process.stdout.readline():
+        raise RuntimeError(f"Server exited with {process.wait()}")
     _server = process, directory
 
 

@@ -2,8 +2,8 @@
 //! bytes between curl's loopback socket and a client TCP stream in the Net.
 #![cfg(target_os = "linux")]
 
-use std::io::{ErrorKind, Read, Write};
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::io::ErrorKind;
+use std::net::{Ipv4Addr, TcpListener};
 use std::num::NonZeroUsize;
 use std::process::Command;
 use std::time::Instant;
@@ -56,23 +56,8 @@ fn network(device: &mut Loopback) -> (OwnedNet, fictionet_net::TcpStream, Server
     (net, peer, server)
 }
 
-fn bridge(host: &mut TcpStream, net: &mut OwnedNet, peer: &fictionet_net::TcpStream) {
-    let mut tcp = net.tcp_mut(peer);
-    let status = tcp.status().unwrap();
-    if status.can_send {
-        match host.read(tcp.reserve().unwrap()) {
-            Ok(0) => tcp.shutdown().unwrap(),
-            Ok(n) => tcp.commit(n).unwrap(),
-            Err(e) => assert_eq!(e.kind(), ErrorKind::WouldBlock),
-        }
-    }
-    if status.can_recv {
-        match host.write(tcp.peek(usize::MAX).unwrap()) {
-            Ok(n) => tcp.consume(n).unwrap(),
-            Err(e) => assert_eq!(e.kind(), ErrorKind::WouldBlock),
-        }
-    }
-}
+#[path = "support/relay.rs"]
+mod relay;
 
 fn login_and_follow(url: &str) -> std::process::Output {
     Command::new("curl")
@@ -136,7 +121,11 @@ fn login() {
         }
         let now = Time(clock.elapsed().as_micros() as u64);
         net.poll(Tick::from_micros(now.0 as i64), &mut device);
-        bridge(host.as_mut().unwrap(), &mut net, &peer);
+        if !relay::relay(host.as_mut().unwrap(), &mut net, &peer).unwrap() {
+            assert_eq!(calls, 2, "the connection ended before both requests");
+            host = None;
+            break;
+        }
         if let Turn::Request(ready) = server
             .drive(now, &mut net, &reddit, NonZeroUsize::new(32).unwrap())
             .unwrap()
@@ -153,7 +142,9 @@ fn login() {
             );
         }
     }
-    net.close(peer).unwrap();
+    if host.is_some() {
+        net.close(peer).unwrap();
+    }
     server.abort(&mut net);
     let reply = curl.join().unwrap();
     assert!(
