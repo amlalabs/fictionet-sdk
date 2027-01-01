@@ -1,3 +1,5 @@
+import LinkLayer.Top.ReceiveLimit
+import LinkLayer.Top.NewStart
 import LinkLayer.Top.Form.StartTick
 import StackProofs.Effect.Time.MaxInstantMs
 import StackProofs.Top.Glue.PollEgressState
@@ -25,16 +27,12 @@ theorem initial_iface_receive_policy {im : IpMemory} {ipArenas : im.Arenas} {D :
     fresh.stack.link.receive_limit = core.num.Usize.MAX ∧ LowerStackReady fresh.stack := by
   obtain ⟨_, medium, linkAddr, _, link, _, _, _, _, _, newLink, advanced,
     _, _, _, _, _, _, _, _, _, ipClock⟩ := initial.readback
-  have ⟨receiveLimit, linkClock⟩ : link.receive_limit = core.num.Usize.MAX ∧ link.now = 0#u64 := by
-    match LinkEffect.link_new_to_run lm.mem _
-        arenas medium linkAddr sources fresh.cx.device_ip_mtu (some link) newLink with
-    | .created (fields := fields) .. => exact ⟨fields.receiveLimitEq, fields.nowEq⟩
   refine ⟨?_, initial.ifaceInvariants.linkDue, ?_, ?_⟩
   · rw [advanced]
-    exact receiveLimit
+    exact (LinkLayerTop.new_receive_limit newLink :)
   · rw [advanced]
     change (LinkEffect.advancedNow link.now fresh.stack.last_now).val ≤ fresh.stack.last_now.val
-    rw [LinkEffect.advancedNow_val, linkClock]
+    rw [LinkEffect.advancedNow_val, LinkLayerTop.link_new_now newLink]
     change max (min _ _) 0 ≤ _
     omega
   · rw [ipClock]
@@ -60,17 +58,13 @@ theorem link_now_of_made {im : IpMemory} {ipArenas : im.Arenas} {D : Type} {driv
     (initial : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now fresh dev') :
     fresh.stack.link.now.val = fresh.stack.last_now.val := by
   obtain ⟨_, medium, linkAddr, _, link, _, _, _, _, _, newLink, advanced, _⟩ := initial.readback
-  have linkClock : link.now = 0#u64 := by
-    match LinkEffect.link_new_to_run lm.mem _
-        arenas medium linkAddr sources fresh.cx.device_ip_mtu (some link) newLink with
-    | .created (fields := fields) .. => exact fields.nowEq
   have few : fresh.stack.last_now.val ≤ facade.MAX_INSTANT_MS.val := initial.ifaceInvariants.lastNowLeMax
   rw [StackTime.max_instant_ms_eq] at few
   change _ ≤ 9223372036854775 at few
   have most := U64.max_eq
   rw [advanced]
   change (LinkEffect.advancedNow link.now fresh.stack.last_now).val = fresh.stack.last_now.val
-  rw [LinkEffect.advancedNow_val, linkClock]
+  rw [LinkEffect.advancedNow_val, LinkLayerTop.link_new_now newLink]
   change max (min _ _) 0 = _
   omega
 

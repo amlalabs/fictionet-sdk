@@ -1,3 +1,4 @@
+import RfcFormLinkWorth.Runs
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack
 import StackProofs.Top.Glue.PollNetTraceStepQuietEventCore
 import StackProofs.Top.Glue.PollNetTraceModel
@@ -175,16 +176,8 @@ private theorem linkStep_of_single {cfg : _root_.Link.Calls.Config} {first last 
     {event : LinkConfigEv}
     (runs : Machines.Rfc.Runs (fun x => x = first) (LinkConfigStep cfg) [event] last) :
     LinkConfigStep cfg first event last := by
-  generalize shape : ([event] : List LinkConfigEv) = log at runs
-  cases runs with
-  | nil _ => simp at shape
-  | @snoc prefixLog before _ lastEvent earlier step =>
-    cases prefixLog with
-    | nil =>
-      have same : lastEvent = event := by simpa using shape.symm
-      rw [LinkLayerState.runs_nil_eq earlier, same] at step
-      exact step
-    | cons _ _ => simp at shape
+  obtain ⟨_, start, step⟩ := Link.Calls.Logs.runs_last (xs := []) runs
+  exact Link.Calls.Logs.runs_nil start ▸ step
 
 private theorem startEvents_arp_eq {c₀ : _root_.Link.Calls.Config} {t : Nat} {start_ev : List _root_.Link.Calls.Ev}
     {cs₀ cs₁ : LinkConfigState}
@@ -193,15 +186,11 @@ private theorem startEvents_arp_eq {c₀ : _root_.Link.Calls.Config} {t : Nat} {
     cs₁.state.arp.table = cs₀.state.arp.table ∧ cs₁.state.arp.asked = cs₀.state.arp.asked := by
   induction start_ev using List.reverseRecOn generalizing cs₁ with
   | nil =>
-    rw [List.map_nil] at runs
-    generalize hl : ([] : List LinkConfigEv) = l0 at runs
-    cases runs with
-    | nil h => subst h; exact ⟨rfl, rfl⟩
-    | snoc _ _ => simp at hl
+    cases Link.Calls.Logs.runs_nil runs
+    exact ⟨rfl, rfl⟩
   | append_singleton pre e ih =>
     rw [List.map_append, List.map_singleton] at runs
-    obtain ⟨cs_m, hpre, hlast⟩ := LinkLayerProgress.runs_split_append runs
-    have hst := linkStep_of_single hlast
+    obtain ⟨cs_m, hpre, hst⟩ := Link.Calls.Logs.runs_last runs
     obtain ⟨ht, ha⟩ := ih (fun x hx => mem_ok x (List.mem_append_left _ hx)) hpre
     rcases mem_ok e (by simp) with rfl | ⟨_, _, rfl⟩
     · obtain ⟨⟨_, _, _, state⟩, _⟩ := hst
@@ -295,8 +284,8 @@ private theorem ethernet_logs {Origin Requests : Prop} (call : ConfigureLinkCall
           rwa [agree.own_eq]
         exact LinkLayerProgress.putsOff_startEvents waiting pending (agree.owedNs_perm.mem_iff.mpr member)
     have hruns_after := after.choose_spec.at_target.runs
-    obtain ⟨cs_mid, hrun_mid, hrun_req⟩ := LinkLayerProgress.runs_split_append hruns_after
-    obtain ⟨cs_b, hrun_b, hrun_st⟩ := LinkLayerProgress.runs_split_append hrun_mid
+    obtain ⟨cs_mid, hrun_mid, hrun_req⟩ := Link.Calls.Logs.runs_split hruns_after
+    obtain ⟨cs_b, hrun_b, hrun_st⟩ := Link.Calls.Logs.runs_split hrun_mid
     obtain ⟨ht_st, ha_st⟩ := startEvents_arp_eq hmem hrun_st
     have harp_req : after.choose.state.arp.table = cs_mid.state.arp.table ∧
         after.choose.state.arp.asked = cs_mid.state.arp.asked := by

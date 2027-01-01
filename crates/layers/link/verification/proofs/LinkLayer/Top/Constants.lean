@@ -25,6 +25,9 @@ theorem default_notices : 0 < memory.Config.DEFAULT.upward_notices.val := by
 theorem default_notices_val : memory.Config.DEFAULT.upward_notices.val = 16 := by
   rw [LinkEffect.default_config_eq, LinkEffect.owed_up_eq]; rfl
 
+/-- A link whose settings do not say otherwise owes IP up to 16 notices, beside those of failed lookups. -/
+theorem owed_up_val : OWED_UP.val = 16 := by rw [LinkEffect.owed_up_eq]; rfl
+
 /-- By default a link holds the next lookup back for three seconds after one failed. -/
 theorem default_unreachable : memory.Config.DEFAULT.unreachable_ms = 3000#u64 := by
   rw [LinkEffect.default_config_eq, LinkEffect.unreachable_default_ms_eq]

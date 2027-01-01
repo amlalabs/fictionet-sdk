@@ -149,4 +149,29 @@ theorem link_new_answers {config : memory.Config} {arenas : lm.Arenas} {layout :
       laid fit hold range.1 range.2 valid madeNd (mem_nb_mut _) fillNeighbours (mem_owed_up_mut _) fillUp (by constructor <;> rfl)),
       by simp [range]⟩
 
+/-- `Link::new` at the default sizes, with as many neighbours as the memory has places, always answers. It makes a link
+exactly on memory with a place for an IPv4 neighbour, more places for IPv6 neighbours than for default routers and a
+place for each notice, at an MTU of 68 to 65535 octets and with a hardware address a station may have. -/
+theorem link_new_for_host (arenas : lm.Arenas) {neighbours neighbours6 : Usize}
+    (rows : neighbours.val = arenas.neighbours.val.length) (cache : neighbours6.val = arenas.neighbours6.val.length)
+    (medium : Medium) (address : Std.Array U8 6#usize) (sources : Sources) (mtu : U32) :
+    ∃ made, Link.new lm.mem { memory.Config.DEFAULT with neighbours, neighbours6 } arenas medium address sources mtu = ok made ∧
+      (made.isSome ↔ (0 < arenas.neighbours.val.length ∧ nd.ROUTERS6.val < arenas.neighbours6.val.length ∧
+          arenas.neighbours.val.length + arenas.neighbours6.val.length + memory.Config.DEFAULT.upward_notices.val ≤
+            arenas.owed_up.val.length) ∧
+        68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧ LinkEffect.isInvalidEthAddress medium address = false) := by
+  obtain ⟨layout, laid⟩ := layout_answers { memory.Config.DEFAULT with neighbours, neighbours6 }
+  obtain ⟨fits, ran⟩ := fit_answers arenas layout
+  cases fits with
+  | true =>
+    have room := places_of_fit laid ran
+    simpa only [LinkEffect.routers6_eq, show (2#usize : Usize).val = 2 from rfl, room, and_self, true_and] using
+      link_new_answers laid ran (by simp [LinkEffect.default_config_eq, LinkEffect.unreachable_default_ms_eq])
+        medium address sources mtu
+  | false =>
+    refine ⟨none, LinkEffect.link_new_of_run _ _ _ _ _ _ _ _ (.unfit laid ran), by simp, fun ⟨⟨some4, some6, room⟩, _⟩ => ?_⟩
+    obtain ⟨_, laid', fit⟩ := host_fits arenas rows (rows ▸ some4) cache (cache ▸ some6) (by rw [rows, cache]; exact room)
+    obtain rfl := Library.ok_inj (laid.symm.trans laid')
+    exact Bool.noConfusion (Library.ok_inj (ran.symm.trans fit))
+
 end LinkLayerState

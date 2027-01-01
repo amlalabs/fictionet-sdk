@@ -105,9 +105,10 @@ theorem emit_tcp_eth_station {M B G C O : Type} (memory : fictionet_layer_tcp.me
         rw [put5, twelve, take_setSlice (Nat.le_refl _) (by change 12 ≤ (back4 s9).length; omega)]
       have value : s9.val = before.link.address.val := by
         have same := (Counted.len_copy_from_slice copied).2
-        obtain ⟨r, again, read⟩ := LinkLayerNdWire.copy_from_slice_u8_spec s7 s8 same.symm
+        obtain ⟨_, again, rfl⟩ := Library.ok_of_spec
+          (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 s7 s8 same.symm)
         cases Library.ok_inj (again.symm.trans copied)
-        rw [read, ← Library.ok_inj own, Std.Array.val_to_slice]
+        rw [← Library.ok_inj own, Std.Array.val_to_slice]
       rw [last, source_written (put4 s9) (by rw [value]; exact before.link.address.property)
         (by change 12 ≤ (back3 s6).length; omega), value]
     | V6 _ =>

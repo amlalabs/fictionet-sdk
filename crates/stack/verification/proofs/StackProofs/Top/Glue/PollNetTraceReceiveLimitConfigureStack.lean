@@ -1,3 +1,4 @@
+import Library
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Effect.Stack.KeptAddrs4
 import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureLoops
@@ -31,10 +32,10 @@ private theorem copied_unbounded (stack : stackOn! lm im) :
     Stack.copied lm.mem im.mem (unboundedStack stack) = (Stack.copied lm.mem im.mem stack >>= fun out => ok (unboundedStack out)) := by
   unfold Stack.copied
   simp only [Std.bind_assoc, bind_tc_eq]
-  refine LinkMarkFree.bind_congr' fun _ => LinkMarkFree.bind_congr' fun ⟨v4, v6⟩ => ?_
-  iterate 4 refine LinkMarkFree.bind_congr' fun _ => ?_
+  refine Library.bind_congr_of_ok fun _ _ => Library.bind_congr_of_ok fun ⟨v4, v6⟩ _ => ?_
+  iterate 4 refine Library.bind_congr_of_ok fun _ _ => ?_
   simp only [Std.bind_ok]
-  repeat refine LinkMarkFree.bind_congr' fun _ => ?_
+  repeat refine Library.bind_congr_of_ok fun _ _ => ?_
   rfl
 
 private theorem sync_link_due_unbounded (stack : stackOn! lm im) :

@@ -1,3 +1,4 @@
+import LinkLayer.Top.NewStart
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import StackProofs.Top.Glue.PollInitialIface
 import IpLayer.Lemmas.LimitsValid
@@ -425,10 +426,7 @@ theorem ip_native_evolved_inv_of_iface_new {D : Type}
   obtain ⟨caps, medium, linkAddr, mtu, link0, limits, ip0, ipCfg,
       _, _, hLinkNew, _, _, _, hMtuVal, _, hLimValid, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
     f.readback
-  have hMtuBounds : 68 ≤ s.cx.device_ip_mtu.val ∧ s.cx.device_ip_mtu.val ≤ 65535 := by
-    match LinkEffect.link_new_to_run lm.mem _
-        arenas medium linkAddr linkSources s.cx.device_ip_mtu (some link0) hLinkNew with
-    | .created (mtuMin := hLo) (mtuLe := hHi) .. => exact ⟨hLo, hHi⟩
+  have hMtuBounds := LinkLayerTop.link_new_mtu hLinkNew
   have hMtu68 : 68 ≤ mtu.val := by omega
   have hMtuHi : mtu.val ≤ 65535 := by omega
   obtain ⟨hInv, hV6, hEgress, hRoom, hNow, hIcmpPos, hSlotsPos⟩ :=

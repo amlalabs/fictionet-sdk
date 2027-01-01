@@ -1,3 +1,4 @@
+import Library
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Driven.IfaceChain
 import LinkLayer.Lemmas.Arp.Hint.Header
@@ -116,7 +117,7 @@ private theorem bare_link_header (s : stackOn! lm im) (frame : fictionet_interfa
     (.bare enabled fits medium)
 
 private theorem zero_add_usize (n : Usize) : 0#usize + n = ok n := by
-  obtain ⟨sum, added, value⟩ := LinkStationSend.ok_of_spec
+  obtain ⟨sum, added, value⟩ := Library.ok_of_spec
     (Usize.add_spec (x := 0#usize) (y := n) (by scalar_tac))
   have same : sum = n := by scalar_tac
   simpa only [same] using added

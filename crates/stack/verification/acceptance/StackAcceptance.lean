@@ -295,10 +295,8 @@ theorem ready_owed_prepares :
       then LinkLayerState.callNow stackWithReadyOwed.last_now
       else stackWithReadyOwed.link.now).val = (1000#u64).val
     rw [LinkLayerState.advance_now_val]
-    have hmax := LinkLayerState.u64_max_nat
     simp only [stackWithReadyOwed, baseStack, baseLink]
-    have h1000 : (1000#u64).val = 1000 := rfl
-    omega
+    scalar_tac
   have hnot_due : ¬ (s1.now ≥ s1.due) := by
     rw [hs1_now]; change ¬ (core.num.U64.MAX ≤ 1000#u64); decide
   have hpos : s1.owed_len > 0#usize := by

@@ -43,20 +43,9 @@ theorem link_layer_answers (arenas : lm.Arenas) (medium : fictionet_layer_link.M
     ∃ made, link_layer lm.mem arenas medium address mtu sources = ok made ∧
       (made.isSome ↔ LinkRoom arenas ∧ 68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧
         LinkEffect.isInvalidEthAddress medium address = false) := by
-  have rows := LinkLayerState.nb_slice_len arenas.neighbours
-  have cache := LinkLayerState.cache_slice_len arenas.neighbours6
-  rw [link_layer_eq]
-  by_cases room : LinkRoom arenas
-  · obtain ⟨_, laid, fit⟩ := LinkLayerState.host_fits arenas rows (by rw [rows]; exact room.neighbours) cache
-      (by rw [cache]; exact room.neighbours6) (by rw [rows, cache]; exact room.notices)
-    simpa only [linkConfig, room, true_and] using LinkLayerState.link_new_answers laid fit
-      (by simp [LinkEffect.default_config_eq, LinkEffect.unreachable_default_ms_eq]) medium address sources mtu
-  · obtain ⟨layout, laid⟩ := LinkLayerState.layout_answers (linkConfig arenas)
-    obtain ⟨fits, ran⟩ := LinkLayerState.fit_answers arenas layout
-    cases fits with
-    | true =>
-      obtain ⟨neighbours, neighbours6, notices⟩ := LinkLayerState.places_of_fit laid ran
-      exact absurd ⟨neighbours, by rwa [LinkEffect.routers6_eq], notices⟩ room
-    | false => exact ⟨none, LinkEffect.link_new_of_run _ _ _ _ _ _ _ _ (.unfit laid ran), by simp [room]⟩
+  obtain ⟨made, ran, isMade⟩ := LinkLayerState.link_new_for_host arenas (LinkLayerState.nb_slice_len _)
+    (LinkLayerState.cache_slice_len _) medium address sources mtu
+  exact ⟨made, (link_layer_eq ..).trans ran, isMade.trans (and_congr_left' ⟨fun ⟨four, six, up⟩ => ⟨four, six, up⟩,
+    fun ⟨four, six, up⟩ => ⟨four, six, up⟩⟩)⟩
 
 end StackEffect

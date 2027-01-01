@@ -1,3 +1,4 @@
+import Library
 import StackProofs.Acceptance.OnMemory
 import FictionetStack.Groups.Upper
 import FictionetStack.Groups.Stack_poll_maintenance_now
@@ -8,9 +9,7 @@ import LinkLayer.Effect.DeferredNow
 import LinkLayer.Effect.WakeDeferred
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Effect.FailDueArp
-import LinkLayer.Lemmas.Nd.Core.Apply6Repair
 import LinkLayer.Lemmas.PlacesKeeper
-import LinkLayer.Lemmas.U64
 import LinkLayer.Top.LookupRows
 import IpLayer.Effect.Ip.Wake
 import IpLayer.Effect.Ip.Unblocked
@@ -119,7 +118,7 @@ theorem arp_scan_drain_frame {now : U64} {start : Nat} {s final : lm.State} {fai
       obtain ⟨bound, read⟩ := List.getElem?_eq_some_iff.mp step.entry
       obtain ⟨failed, rows, idle⟩ : ∃ failed, after.neighbours.val = before.neighbours.val.set _ failed ∧ isPendingArp failed = false :=
         ⟨_, step.neighbours, rfl⟩
-      have count := LinkLayerNdCore.countP_set isPendingArp before.neighbours.val _ failed bound
+      have count := Library.countP_set_eq before.neighbours.val isPendingArp _ bound failed
       rw [read, ← rows, idle] at count
       have rowPending := step.due.1
       simp [isPendingArp, rowPending] at count

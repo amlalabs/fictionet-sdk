@@ -133,16 +133,8 @@ structure IpWrapFieldsPreserved (ip ip' : StackDriven.IpState im) (tick : U64) :
     (ip.host.last6.2.2 = none ∨ Machines.callNow tick < ip.host.last6_until) →
     ip'.host.last6.2.2 = none ∨ Machines.callNow tick < ip'.host.last6_until
 
-theorem callNow_lt_u64_max (tick : U64) : Machines.callNow tick < core.num.U64.MAX := by
-  show (Machines.callNow tick).val < core.num.U64.MAX.val
-  rw [Machines.callNow_val, LinkLayerState.u64_max_val]
-  have : 1 ≤ U64.max := by rw [LinkLayerState.u64_max_nat]; decide
-  omega
-
-theorem callNow_callNow_eq (tick : U64) :
-    Machines.callNow (Machines.callNow tick) = Machines.callNow tick := by
-  apply UScalar.eq_of_val_eq
-  simp only [Machines.callNow_val, min_assoc, min_self]
+theorem callNow_lt_u64_max (tick : U64) : Machines.callNow tick < core.num.U64.MAX :=
+  (Machines.callNow_val tick).trans_lt (by simp [core.num.U64.MAX, U64.rMax, U64.max, U64.numBits])
 
 theorem if_gt_eq_max (a b : U64) :
     (if a > b then a else b) = core.cmp.impls.OrdU64.max a b := by
@@ -261,7 +253,7 @@ theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState im} {tick : U64}
         · rename_i hne
           have hr6 : ip.host.routes6_len ≠ 0#usize := by simpa using hne
           unfold Host.set_now at hhost
-          rw [Machines.call_time_eq, callNow_callNow_eq, bind_ok] at hhost
+          rw [Machines.call_time_eq, Machines.callNow_callNow, bind_ok] at hhost
           obtain ⟨clock, pick, hhost⟩ := Library.bind_ok_inv hhost
           have hClock := IpLayerHost.later_clock_val pick
           dsimp only at hClock

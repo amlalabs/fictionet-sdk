@@ -114,7 +114,7 @@ theorem configure_loop0_calls {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
   intro rec ih link at_ t h
   dsimp only at h
   by_cases more : at_ < link.addresses_len
-  · simp only [more, ↓reduceIte, LinkLayerState.array_as_ref_eq, Std.bind_ok, StackEffect.read_place] at h
+  · simp only [more, ↓reduceIte, StackEffect.read_held] at h
     obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨asked, _, h⟩ := Library.bind_ok_inv h
     cases asked with
@@ -155,7 +155,7 @@ theorem configure_loop2_calls {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 a
   intro rec ih link at_ t h
   dsimp only at h
   by_cases more : at_ < link.nd.own_len
-  · simp only [more, ↓reduceIte, LinkLayerState.array_as_ref_eq, Std.bind_ok, StackEffect.read_place] at h
+  · simp only [more, ↓reduceIte, StackEffect.read_held] at h
     obtain ⟨own, read, h⟩ := Library.bind_ok_inv h
     obtain ⟨wanted, asked, h⟩ := Library.bind_ok_inv h
     cases wanted with

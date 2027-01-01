@@ -1,3 +1,5 @@
+import LinkLayer.Top.Refused
+import LinkLayer.Top.NewStart
 import LinkLayer.Top.Deps.TopDeps
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
@@ -52,15 +54,11 @@ theorem stack_new_lowerStackReady
   obtain ⟨⟨link0, hLinkNew, hLinkEq⟩, hLastNow, _, hDue, hLDue, hArp,
       _, _, _, _, _, _, _, _, _, _, _, _, _, hIpNow⟩ :=
     stack_new_initial_parts medium address mtu sources ipv4Ids initMs st hNew
-  have hLink0Now : link0.now = 0#u64 := by
-    match LinkEffect.link_new_to_run lm.mem _
-        arenas medium address sources (UScalar.cast .U32 mtu) (some link0) hLinkNew with
-    | .created (fields := f) .. => exact f.nowEq
   refine
     { linkDue := by rw [hDue, hLDue, hArp, min_self]
       linkClock := by
         rw [hLinkEq, hLastNow]
-        exact LinkEffect.advancedNow_le (by rw [hLink0Now]; exact Nat.zero_le _) (Nat.le_refl _)
+        exact LinkEffect.advancedNow_le (by rw [LinkLayerTop.link_new_now hLinkNew]; exact Nat.zero_le _) (Nat.le_refl _)
       ipClock := by rw [hIpNow]; exact Nat.zero_le _ }
 
 /-- `InterfaceOf.new` establishes all three `LowerStackReady` legs
@@ -74,15 +72,11 @@ theorem iface_new_lowerStackReady
   have facts := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
   obtain ⟨_, medium, linkAddr, _, link0, _, _, _, _, _, hLinkNew, hLinkEq,
       _, _, _, _, _, _, _, _, _, hIpNow⟩ := facts.readback
-  have hLink0Now : link0.now = 0#u64 := by
-    match LinkEffect.link_new_to_run lm.mem _
-        arenas medium linkAddr linkSources s.cx.device_ip_mtu (some link0) hLinkNew with
-    | .created (fields := f) .. => exact f.nowEq
   refine
     { linkDue := facts.ifaceInvariants.linkDue
       linkClock := by
         rw [hLinkEq]
-        exact LinkEffect.advancedNow_le (by rw [hLink0Now]; exact Nat.zero_le _) (Nat.le_refl _)
+        exact LinkEffect.advancedNow_le (by rw [LinkLayerTop.link_new_now hLinkNew]; exact Nat.zero_le _) (Nat.le_refl _)
       ipClock := by rw [hIpNow]; exact Nat.zero_le _ }
 
 /-! ## Section 2: Clock advance, configuration, and acquisition mode -/
@@ -258,7 +252,7 @@ private theorem finish_ip_packet_ready {U : Type} (upperInst : Upper U)
     obtain ⟨l1, href, h1⟩ := Library.bind_ok_inv h1
     obtain ⟨_, -, h1⟩ := Library.bind_ok_inv h1
     cases (Library.ok_pair_inj h1).1
-    have hl1 : l1 = l := Library.ok_inj (href.symm.trans (LinkEffect.refused_eq ..))
+    have hl1 : l1 = l := LinkLayerTop.link_refused (now := st.last_now) (why := why) href
     subst hl1
     have h := sync_link_due_ready hsync hl hi
     exact h
@@ -311,7 +305,7 @@ theorem deliver_frame_keeps_ready {U : Type} (upperInst : Upper U)
       obtain ⟨l1, href, hstep⟩ := Library.bind_ok_inv hstep
       obtain ⟨_, -, hstep⟩ := Library.bind_ok_inv hstep
       cases (Library.ok_pair_inj hstep).1
-      have hl1 : l1 = l := Library.ok_inj (href.symm.trans (LinkEffect.refused_eq ..))
+      have hl1 : l1 = l := LinkLayerTop.link_refused (now := st.last_now) (why := why) href
       subst hl1
       have h := sync_link_due_ready hsync hlLe hiLe
       exact h

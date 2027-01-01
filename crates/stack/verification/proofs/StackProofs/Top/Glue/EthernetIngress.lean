@@ -1,3 +1,4 @@
+import Library
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Lemmas.OctetReads
 import StackProofs.Top.Glue.BareIngress
@@ -55,7 +56,7 @@ theorem deliver_frame_eth_eq {U : Type} (upper : Upper U) (s : stackOn! lm im) (
   simp only [Bool.and_eq_true, decide_eq_true_eq] at here
   obtain ⟨⟨⟨kind, unicast⟩, first⟩, last⟩ := here
   obtain ⟨own, ipv4⟩ := OctetReads.own_ipv4_octets kind first last
-  obtain ⟨payload, slice, _, _⟩ := LinkStationSend.ok_of_spec
+  obtain ⟨payload, slice, _, _⟩ := Library.ok_of_spec
     (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
       ({ start := HEADER } : core.ops.range.RangeFrom Usize) frame (by
         have hHeader : HEADER.val = 14 := by simp [HEADER]

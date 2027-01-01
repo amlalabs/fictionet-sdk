@@ -1,3 +1,4 @@
+import LinkLayer.Top.NewStart
 import LinkLayer.Top.Form.StartTick
 import StackProofs.Lemmas.ArenaData
 import StackProofs.Top.Glue.PollIpStaticExpire
@@ -58,10 +59,7 @@ theorem linkConfigBundlePack_of_new_ticks
   intro c₀
   obtain ⟨_, hstart, hmeets⟩ :=
     linkConfigRel_start_of_new config arenas medium address sources deviceMtu link0 hEth h1280 hNew
-  have hnow0 : link0.now = 0#u64 := by
-    match LinkEffect.link_new_to_run lm.mem config arenas medium address sources deviceMtu
-        (some link0) hNew with
-    | .created (fields := f) .. => exact f.nowEq
+  have hnow0 := LinkLayerTop.link_new_now hNew
   refine ⟨
     { r₁ := linkConfigRfc c₀
       Rel₁ := Unlimited (LinkConfigRel c₀)

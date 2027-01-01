@@ -1,6 +1,6 @@
+import LinkLayer.Top.Hardware
 import StackProofs.Acceptance.OnMemory
 import CodecMeaning
-import LinkLayer.Effect.StationAllowed
 import LinkLayer.Top.StationAddressRead
 import StackProofs.Lemmas.HeldMtu
 import StackProofs.Top.Glue.PollStackConstructor
@@ -102,7 +102,7 @@ theorem takes_device_answers (caps : device.DeviceCapabilities) (address : Optio
   obtain ⟨mtuVal, station⟩ := reads _ _ _ rfl
   have least : (UScalar.cast .Usize fictionet_layer_link.MIN_DEVICE_MTU : Usize).val = 68 := by
     rw [U32.cast_Usize_val_eq]; decide +kernel
-  simp only [Std.uncurry, LinkEffect.station_allowed_spec, lift, Std.bind_ok]
+  simp only [Std.uncurry, LinkHardware.station_allowed_spec, lift, Std.bind_ok]
   refine ⟨_, rfl, ?_⟩
   have low : mtu ≥ (UScalar.cast .Usize fictionet_layer_link.MIN_DEVICE_MTU : Usize) ↔ 68 ≤ deviceMtu caps := by
     rw [← mtuVal, ← least]; rfl

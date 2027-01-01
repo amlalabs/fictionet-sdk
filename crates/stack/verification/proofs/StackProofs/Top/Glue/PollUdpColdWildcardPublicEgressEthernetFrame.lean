@@ -1,3 +1,4 @@
+import Library
 import LinkLayer.Top.Written
 import StackProofs.Lemmas.SliceParts
 import StackProofs.Top.Glue.PollDeviceGrantLengths
@@ -209,7 +210,7 @@ theorem EthernetUdpWritten.octets {mem : fictionet_layer_udp.memory.Memory UM U 
   have header {src : Std.Array U8 6#usize} {k : U16} {out' : Slice U8}
       (wrote : write_header w.framed plan.mac src k = ok out') :
       out'.val = plan.mac.val ++ src.val ++ (core.num.U16.to_be_bytes k).val ++ w.ipWire.val := by
-    obtain ⟨o, run, value⟩ := LinkStationSend.ok_of_spec
+    obtain ⟨o, run, value⟩ := Library.ok_of_spec
       (LinkStationSend.write_header_spec w.framed plan.mac src k framedLen)
     cases Library.ok_inj (run.symm.trans wrote)
     rw [value, behind]

@@ -1,3 +1,4 @@
+import RfcFormLinkWorth.Runs
 import IpLayer.Top.Given.Routers6
 import IpLayer.Top.Runs.Routers6
 import LinkLayer.Top.ParametersTold
@@ -96,9 +97,9 @@ theorem RoutersStand.hop6 (stand : RoutersStand m) (reached : PublicReached p be
   obtain ⟨past, later, split⟩ := List.append_of_mem here
   have named := stand.named
   rw [split] at runs named
-  obtain ⟨_, whole, -⟩ := LinkLayerProgress.runs_split_append (List.append_cons .. ▸ runs)
+  obtain ⟨_, whole, -⟩ := Link.Calls.Logs.runs_split (List.append_cons .. ▸ runs)
   obtain ⟨_, ran, step⟩ := ipNativeRoutedRuns_snoc_inv whole
-  obtain ⟨_, begun, more⟩ := LinkLayerProgress.runs_split_append (l₁ := []) ran
+  obtain ⟨_, begun, more⟩ := Link.Calls.Logs.runs_split (l := []) ran
   have known := (Routers6.start (ipNativeRoutedRuns_nil_inv begun) rfl rfl).runs
     (fun e there => named e (List.mem_append_left _ there)) more
   have six : (RfcFormIpReading.ipRequestOf asked).ipv6 = true := by

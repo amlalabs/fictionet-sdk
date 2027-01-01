@@ -238,7 +238,7 @@ private theorem loop0_held4 {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize} {l
     rw [held4, List.length_take, show link.addresses.val.length = 4 from link.addresses.property]
     omega
   by_cases more : at_ < link.addresses_len
-  · simp only [more, ↓reduceIte, LinkLayerState.array_as_ref_eq, Std.bind_ok, StackEffect.read_place] at run
+  · simp only [more, ↓reduceIte, StackEffect.read_held] at run
     have below : at_.val < link.addresses_len.val := more
     obtain ⟨address, read, run⟩ := Library.bind_ok_inv run
     obtain ⟨wanted, scan, run⟩ := Library.bind_ok_inv run

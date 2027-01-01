@@ -23,8 +23,7 @@ theorem callNow_eq_of_le_max_instant_ms {t : U64} (hle : t ≤ facade.MAX_INSTAN
     have h1 : t.val ≤ facade.MAX_INSTANT_MS.val := hle
     have h2 : facade.MAX_INSTANT_MS.val = 9223372036854775 := by
       unfold facade.MAX_INSTANT_MS; decide
-    rw [LinkLayerState.u64_max_nat]
-    omega
+    scalar_tac
   refine ⟨hlt, UScalar.eq_of_val_eq ?_⟩
   rw [Machines.callNow_val]
   omega

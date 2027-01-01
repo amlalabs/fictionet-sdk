@@ -1,3 +1,4 @@
+import RfcFormLinkWorth.Runs
 import IpLayer.Top.Form.KeptMarks
 import LinkLayer.Top.BareTold
 import LinkLayer.Top.Constants
@@ -134,8 +135,8 @@ private theorem MarkedOrOwed.carried (owed : MarkedOrOwed before m) (untested : 
   have commits change here := configured_of (commits change here).configured6 ((there.lower.held.shown.1.addrs6 a).mp held)
   rw [LinkRuns, follows.base, follows.linkLog] at linkRuns
   rw [IpRuns, follows.base, follows.ipLog] at ipRuns
-  obtain ⟨cs, first, more⟩ := LinkLayerProgress.runs_split_append linkRuns
-  obtain ⟨st, was, steps⟩ := LinkLayerProgress.runs_split_append ipRuns
+  obtain ⟨cs, first, more⟩ := Link.Calls.Logs.runs_split linkRuns
+  obtain ⟨st, was, steps⟩ := Link.Calls.Logs.runs_split ipRuns
   have passed := bare_passed untested (bare_passed untested idle_init first).idle more
   by_cases old : a ∈ heldAddrs6 before.ifaceState.stack.link
   · have after_ := marked_after steps (configured_held reached was old) (fun _ => plain) commits
@@ -238,7 +239,7 @@ theorem BareStand.step {call : PublicCall p before after} (stand : BareStand bef
     refine ⟨owed.carried stand.untested bare reached there follows commits
       fun a held new => (new (held_same reached there same held)).elim, fun cs runs => ?_⟩
     rw [LinkRuns, follows.base, follows.linkLog] at runs
-    obtain ⟨cs₀, first, more⟩ := LinkLayerProgress.runs_split_append runs
+    obtain ⟨cs₀, first, more⟩ := Link.Calls.Logs.runs_split runs
     have few := (bare_passed stand.untested (bare_passed stand.untested idle_init first).idle more).few
     have none_ : (PublicObservation.linkSteps seen).countP (·.request6.isSome) = 0 := List.countP_eq_zero.mpr fun e here => by
       cases e with

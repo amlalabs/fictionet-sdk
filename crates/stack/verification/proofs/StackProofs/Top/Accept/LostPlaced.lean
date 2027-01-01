@@ -1,3 +1,4 @@
+import RfcFormLinkWorth.Runs
 import LinkLayer.Top.Form.Replies
 import LinkLayer.Top.OwnBefore
 import StackProofs.Top.Accept.Hop6
@@ -44,7 +45,7 @@ private theorem had_address {q : LinkConfigState}
     intro x has
     obtain ⟨ev, rfl⟩ := normal e (by simp)
     have plain := setters ev (by simp)
-    have held := linkConfigRuns_repliesHeld (LinkLayerProgress.runs_append ran prior)
+    have held := linkConfigRuns_repliesHeld (Link.Calls.Logs.runs_append ran prior)
     have adds := (linkConfigStep_repliesHeld held step).2 x has
     refine ih (fun ev there => setters ev (List.mem_append_left _ there))
       (fun e there => normal e (List.mem_append_left _ there)) x (adds.resolve_right ?_)
@@ -84,7 +85,7 @@ private theorem asked_at (c : CallRan o s n call m next seen entries calls items
   obtain ⟨_, whole, -⟩ := reached_rules c.there
   obtain ⟨past, later, split⟩ := List.append_of_mem there
   rw [c.ordered.valid.follows.base, c.ordered.valid.follows.ipLog, split, ← List.append_assoc, List.append_cons] at whole
-  obtain ⟨_, ran, -⟩ := LinkLayerProgress.runs_split_append whole
+  obtain ⟨_, ran, -⟩ := Link.Calls.Logs.runs_split whole
   obtain ⟨at_, ran, step⟩ := ipNativeRoutedRuns_snoc_inv ran
   exact ⟨past, _, at_, _, split, ran, step⟩
 
@@ -164,8 +165,10 @@ private theorem refused_at (c : CallRan o s n call m next seen entries calls ite
   rw [config, log] at runs
   rw [public_, ← List.map_append] at record
   obtain ⟨cs, rfl, runs⟩ := runs_back runs record
-  obtain ⟨q, ran, runs⟩ := LinkLayerProgress.runs_split_append runs
-  obtain ⟨_, step, -⟩ := LinkLayerState.runs_cons_split runs
+  obtain ⟨q, ran, runs⟩ := Link.Calls.Logs.runs_split runs
+  obtain ⟨_, first, -⟩ := Link.Calls.Logs.runs_split (l := [_]) runs
+  obtain ⟨_, start, step⟩ := Link.Calls.Logs.runs_last (xs := []) first
+  rw [Link.Calls.Logs.runs_nil start] at step
   exact ⟨_, _, q, cs, public_, log ▸ setters, log ▸ noAny, fun e here => split ▸ List.mem_append_right _ here, ran, runs, shown,
     (refusable step asked told device).1⟩
 

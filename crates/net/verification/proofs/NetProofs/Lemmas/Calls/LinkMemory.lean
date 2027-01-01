@@ -1,3 +1,4 @@
+import LinkLayer.Top.Constants
 import LinkLayer.Top.Clone
 import NetProofs.Acceptance.NewMemory
 import NetProofs.Lemmas.Calls.HeapCalls
@@ -8,7 +9,7 @@ import StackProofs.Effect.Stack.LinkLayer
 The one place its body is opened. -/
 
 open Aeneas Aeneas.Std Result fictionet_stack
-open LinkClone (copies_of_spec)
+open LinkClone (neighbour_copies neighbour6_copies notice_copies)
 open NetAccept
 open SameVec (same same_val thenOk)
 open _root_.Link.Calls (LinkMemory)
@@ -45,11 +46,11 @@ theorem link_memory_gives (keeps : Keeps heap log) {limits : NetLimits} {need : 
       (fictionet_net.iface.owned.link_memory heap start need) (NewLinkMemory limits) := by
   unfold fictionet_net.iface.owned.link_memory
   rw [← LinkMemory.owned_is_translated A]
-  refine (places_gives keeps .neighbour (copies_of_spec LinkLayerState.nb_clone_eq) start _ _).next (fun _ => rfl) ?_
+  refine (places_gives keeps .neighbour neighbour_copies start _ _).next (fun _ => rfl) ?_
   rintro _ h rfl held
-  refine .join keeps held (places_gives keeps .neighbour6 (copies_of_spec LinkLayerState.nb6_clone_eq) h _ _) (fun _ => rfl) ?_
+  refine .join keeps held (places_gives keeps .neighbour6 neighbour6_copies h _ _) (fun _ => rfl) ?_
   rintro _ h rfl held
-  refine .join keeps held (places_gives keeps .notice (copies_of_spec LinkLayerState.up_clone_eq) h _ _) (fun _ => rfl) ?_
+  refine .join keeps held (places_gives keeps .notice notice_copies h _ _) (fun _ => rfl) ?_
   rintro _ h rfl held
   refine .boxed .ownAddresses keeps held three_blocks (fun _ => rfl) fun held three => ?_
   refine .boxed .destinations6 keeps held three (fun _ => rfl) fun held three => ?_
@@ -75,8 +76,7 @@ theorem new_link_memory_room {limits : NetLimits} {arenas : HeapLink} (new : New
   have up : arenas.owed_up.val.length = noticesFor limits :=
     (congrArg List.length new.notices).trans List.length_replicate
   refine ⟨by omega, by omega, ?_⟩
-  rw [four, six, up, LinkEffect.default_config_eq, noticesFor, LinkEffect.owed_up_eq]
-  simp only
-  scalar_tac
+  rw [four, six, up, LinkConstants.default_notices_val, noticesFor]
+  omega
 
 end NetCalls

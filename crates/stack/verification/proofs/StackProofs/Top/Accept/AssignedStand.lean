@@ -1,3 +1,4 @@
+import RfcFormLinkWorth.Runs
 import IpLayer.Top.Form.MarkedAddresses
 import LinkLayer.Top.AssignedKept
 import StackProofs.Top.Accept.BelowCrossed
@@ -84,7 +85,7 @@ private theorem spares_marked (stand : AssignedStand before m) (reached : Public
       exact IpLayerWire.natBytes16_inj _ _ (by scalar_tac) (by scalar_tac) ((congrArg Prod.fst same).trans named)
     have held_ : a ∈ heldAddrs6 before.ifaceState.stack.link := by
       rw [follows.ipLog] at runs
-      obtain ⟨_, was, more⟩ := LinkLayerProgress.runs_split_append runs
+      obtain ⟨_, was, more⟩ := Link.Calls.Logs.runs_split runs
       obtain ⟨own, inside, same, -⟩ := stand.assigned _ was a (marked_before gave gives more marked)
       exact List.mem_map.mpr ⟨own, inside, same⟩
     obtain ⟨b, ⟨rfl, -, absent⟩ | ⟨rfl, left, -⟩⟩ := adds.requests6 reached.lower.called here
@@ -122,8 +123,8 @@ theorem AssignedStand.carried (stand : AssignedStand before m) (reached : Public
   obtain ⟨cs, first, _, reads⟩ := reached.link_reads (reached.lower.medium.trans ethernet)
   obtain ⟨cs', last, _, reads'⟩ := there.link_reads (there.lower.medium.trans (follows.base ▸ ethernet))
   rw [follows.base, follows.linkLog] at last
-  obtain ⟨_, was, more⟩ := LinkLayerProgress.runs_split_append runs
-  obtain ⟨mid, first', rest⟩ := LinkLayerProgress.runs_split_append last
+  obtain ⟨_, was, more⟩ := Link.Calls.Logs.runs_split runs
+  obtain ⟨mid, first', rest⟩ := Link.Calls.Logs.runs_split last
   have same := (linkConfigRuns_agree first first').2
   refine (reads'.assigned6 a).mp (assigned_of_runs rest ?_ ?_ ?_ spares ?_)
   · exact linkConfigRuns_ownNodup first'

@@ -383,17 +383,4 @@ theorem link_new_device_mtu
   match link_new_to_run mem config arenas medium address sources deviceMtu _ h with
   | .created (mtuLe := hle) (fields := fields) .. => exact ⟨fields.deviceMtuEq, hle⟩
 
-/-- A successfully constructed link has at least the minimum IPv4 device MTU. -/
-theorem link_new_device_mtu_min
-    {M A N O N6 R6 D6 Ow OU : Type _}
-    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
-    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
-    (medium : Medium) (address : Std.Array U8 6#usize) (sources : Sources)
-    (deviceMtu : U32)
-    (link : Link M A N O N6 R6 D6 Ow OU)
-    (h : Link.new mem config arenas medium address sources deviceMtu = ok (some link)) :
-    68 ≤ deviceMtu.val := by
-  match link_new_to_run mem config arenas medium address sources deviceMtu _ h with
-  | .created (mtuMin := minimum) .. => exact minimum
-
 end LinkEffect

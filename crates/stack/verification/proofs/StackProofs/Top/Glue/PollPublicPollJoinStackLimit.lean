@@ -1,3 +1,4 @@
+import Library
 import StackProofs.Top.Glue.PollNetTraceReached
 
 /-! # The copy of IP's addresses does not read the receive limit -/
@@ -20,8 +21,8 @@ theorem copied_unlimited {before after : stackOn! lm im} (run : Stack.copied lm.
   have same : Stack.copied lm.mem im.mem (unlimitedStack before) = (Stack.copied lm.mem im.mem before >>= fun s => ok (unlimitedStack s)) := by
     unfold Stack.copied
     simp only [Std.bind_assoc, bind_tc_eq]
-    refine LinkMarkFree.bind_congr' fun _ => LinkMarkFree.bind_congr' fun ⟨v4, v6⟩ => ?_
-    iterate 4 refine LinkMarkFree.bind_congr' fun _ => ?_
+    refine Library.bind_congr_of_ok fun _ _ => Library.bind_congr_of_ok fun ⟨v4, v6⟩ _ => ?_
+    iterate 4 refine Library.bind_congr_of_ok fun _ _ => ?_
     simp only [Std.bind_ok]
   refine ⟨by rw [same, run]; exact Std.bind_ok _ _, ?_⟩
   rw [(copied_preserves_layers run).1]

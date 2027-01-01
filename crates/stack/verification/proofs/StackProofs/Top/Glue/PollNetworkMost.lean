@@ -1,3 +1,4 @@
+import LinkLayer.Top.Constants
 import IpLayer.Top.HeaderMost
 import IpLayer.Top.Pads
 import IpLayer.Top.Rfc.PreparedRefusal
@@ -31,7 +32,7 @@ private theorem PublicReached.send_mtu (reached : PublicReached p state m) {hop 
   | V6 a =>
     have six : 1280 ≤ m.base.mtu.val := by
       by_contra small
-      exact on ⟨⟨a, rfl⟩, by rw [mtu, LinkEffect.min_link_mtu_eq]; scalar_tac⟩
+      exact on ⟨⟨a, rfl⟩, by rw [mtu, UScalar.lt_equiv, LinkConstants.min_link_mtu_val]; omega⟩
     refine (Nat.min_le_right ..).trans ?_
     obtain ⟨_, -, held⟩ := reached.link_log_held
     cases medium : m.base.medium with

@@ -1,3 +1,4 @@
+import Library
 import LinkLayer.Top.Written
 import StackProofs.Lemmas.SliceParts
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLowerLength
@@ -145,10 +146,10 @@ theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
     unfold linkDueAfter
     cases hop : plan.link_request.next_hop with
     | V4 a =>
-      obtain ⟨frame, write, frameVal⟩ := LinkStationSend.ok_of_spec
+      obtain ⟨frame, write, frameVal⟩ := Library.ok_of_spec
         (LinkStationSend.write_header_spec framed plan.mac s.link.address IPV4 (by
           change 14 ≤ framed.val.length; omega))
-      obtain ⟨whole, writeWhole, wholeVal⟩ := LinkStationSend.ok_of_spec
+      obtain ⟨whole, writeWhole, wholeVal⟩ := Library.ok_of_spec
         (LinkStationSend.write_header_spec (put₂ ipWire) plan.mac s.link.address IPV4 (by
           change 14 ≤ (put₂ ipWire).val.length
           rw [wrapped, ← framedVal, List.length_append]; omega))
@@ -247,7 +248,7 @@ theorem EthernetTcpWritten.octets {mem : fictionet_layer_tcp.memory.Memory T B G
   have header {src : Std.Array U8 6#usize} {k : U16} {out' : Slice U8}
       (wrote : write_header w.framed plan.mac src k = ok out') :
       out'.val = plan.mac.val ++ src.val ++ (core.num.U16.to_be_bytes k).val ++ w.ipWire.val := by
-    obtain ⟨o, run, value⟩ := LinkStationSend.ok_of_spec
+    obtain ⟨o, run, value⟩ := Library.ok_of_spec
       (LinkStationSend.write_header_spec w.framed plan.mac src k (by omega))
     cases Library.ok_inj (run.symm.trans wrote)
     rw [value, behind]

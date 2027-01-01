@@ -75,6 +75,12 @@ theorem copies_of_spec {T : Type} {c : core.clone.Clone T}
   have h := h v
   cases r : c.clone v <;> simp_all
 
+theorem neighbour_copies : Copies Neighbour.Insts.CoreCloneClone := copies_of_spec LinkLayerState.nb_clone_eq
+
+theorem neighbour6_copies : Copies nd.Neighbour6.Insts.CoreCloneClone := copies_of_spec LinkLayerState.nb6_clone_eq
+
+theorem notice_copies : Copies OwedUp.Insts.CoreCloneClone := copies_of_spec LinkLayerState.up_clone_eq
+
 /-- The same on a link that owns its memory, with no hypothesis. -/
 theorem owned_copies (A : Type) : Copies (Link.Insts.CoreCloneClone
     _root_.Link.Calls.LinkMemory.owned.mem
@@ -89,12 +95,12 @@ theorem owned_copies (A : Type) : Copies (Link.Insts.CoreCloneClone
     (core.clone.CloneArray 8#usize Owed.Insts.CoreCloneClone)
     (core.clone.CloneallocvecVec OwedUp.Insts.CoreCloneClone)) :=
   link_copies _ (copies_array (fun _ => rfl) _)
-    (copies_vec (copies_of_spec LinkLayerState.nb_clone_eq))
+    (copies_vec neighbour_copies)
     (copies_array (copies_of_spec LinkLayerState.own_clone_eq) _)
-    (copies_vec (copies_of_spec LinkLayerState.nb6_clone_eq))
+    (copies_vec neighbour6_copies)
     (copies_array (copies_of_spec LinkLayerState.router6_clone_eq) _)
     (copies_array (copies_of_spec LinkLayerState.dest6_clone_eq) _)
     (copies_array (fun _ => rfl) _)
-    (copies_vec (copies_of_spec LinkLayerState.up_clone_eq))
+    (copies_vec notice_copies)
 
 end LinkClone

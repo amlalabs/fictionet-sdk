@@ -1,3 +1,4 @@
+import LinkLayer.Top.NewStart
 import StackProofs.Top.Glue.PollBuilderOrderInit
 import TcpLayer.Top.Calls.DialsStand
 
@@ -20,11 +21,8 @@ theorem initial_iface_device_mtu_range {im : IpMemory} {ipArenas : im.Arenas} {D
     {now : time.Instant} {fresh : ifaceOn! lm im}
     (initial : InitialIfaceFacts arenas ipArenas driver address sources ipv4Ids dev now fresh dev') :
     68 ≤ fresh.cx.device_ip_mtu.val ∧ fresh.cx.device_ip_mtu.val ≤ 65535 := by
-  obtain ⟨_, medium, linkAddr, _, link, _, _, _, _, _, newLink, _⟩ := initial.readback
-  exact ⟨LinkEffect.link_new_device_mtu_min lm.mem _ arenas medium linkAddr sources
-      fresh.cx.device_ip_mtu link newLink,
-    (LinkEffect.link_new_device_mtu lm.mem _ arenas medium linkAddr sources
-      fresh.cx.device_ip_mtu link newLink).2⟩
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, newLink, _⟩ := initial.readback
+  exact LinkLayerTop.link_new_mtu newLink
 
 section
 

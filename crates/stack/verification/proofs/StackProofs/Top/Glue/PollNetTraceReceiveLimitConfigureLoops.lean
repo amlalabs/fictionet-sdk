@@ -46,7 +46,7 @@ theorem loop0_row {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usi
   rw [Stack.configure_loop0, show (unboundedReceive link).addresses_len = link.addresses_len from rfl,
     show (unboundedReceive link).addresses = link.addresses from rfl]
   by_cases more : at_ < link.addresses_len
-  · simp only [more, ↓reduceIte, LinkLayerState.array_as_ref_eq, Std.bind_ok, StackEffect.read_place] at h ⊢
+  · simp only [more, ↓reduceIte, StackEffect.read_held] at h ⊢
     obtain ⟨_, read, h⟩ := Library.bind_ok_inv h
     obtain ⟨asked, scan, h⟩ := Library.bind_ok_inv h
     rw [read, Std.bind_ok, scan, Std.bind_ok]
@@ -87,7 +87,7 @@ theorem loop2_row {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize} 
   dsimp only at h
   rw [Stack.configure_loop2, show (unboundedReceive link).nd = link.nd from rfl]
   by_cases more : at_ < link.nd.own_len
-  · simp only [more, ↓reduceIte, LinkLayerState.array_as_ref_eq, Std.bind_ok, StackEffect.read_place] at h ⊢
+  · simp only [more, ↓reduceIte, StackEffect.read_held] at h ⊢
     obtain ⟨own, read, h⟩ := Library.bind_ok_inv h
     obtain ⟨wanted, asked, h⟩ := Library.bind_ok_inv h
     rw [read, Std.bind_ok, asked, Std.bind_ok]
@@ -141,7 +141,7 @@ theorem configure_loop0_course {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {l
   intro rec ih link at_ t h
   dsimp only at h
   by_cases more : at_ < link.addresses_len
-  · simp only [more, ↓reduceIte, LinkLayerState.array_as_ref_eq, Std.bind_ok, StackEffect.read_place] at h
+  · simp only [more, ↓reduceIte, StackEffect.read_held] at h
     obtain ⟨held, read, h⟩ := Library.bind_ok_inv h
     obtain ⟨asked, scan, h⟩ := Library.bind_ok_inv h
     cases asked with

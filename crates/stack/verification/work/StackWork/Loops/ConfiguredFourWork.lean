@@ -23,11 +23,8 @@ theorem configured_add4_work {im : IpMemory} (host : AddressHost im) (cidr : fic
   apply fictionet_layer_ip.Counted.Host.add4.work (ipMem im) host cidr 4
   intro s back run
   change Array.Insts.CoreConvertAsMutSlice.as_mut host.v4 = ok (s, back) at run
-  rw [array_as_mut_eq] at run
-  have eq := (Library.ok_pair_inj run).1
-  subst s
-  simp only [Slice.len_val, Slice.length, Array.val_to_slice, host.v4.property]
-  decide
+  obtain rfl := (Library.ok_pair_inj run).1
+  exact (Slice.len_val _).trans_le ((congrArg List.length (Array.val_to_slice host.v4)).trans_le host.v4.property.le)
 
 theorem Stack.configure_loop1_fixed_work {im : IpMemory}
     (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)

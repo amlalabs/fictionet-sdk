@@ -1,3 +1,4 @@
+import Library
 import LinkLayer.Top.ArriveReads
 import StackProofs.Lemmas.OctetReads
 import StackProofs.Top.Glue.PollNetTraceIpParts
@@ -108,7 +109,7 @@ theorem bareFrameCalls_eq (s : stackOn! lm im) (u : U) (frame : Slice U8) (mediu
     swap
     · simp only [fits, ↓reduceIte]
     simp only [fits, ↓reduceIte, byte, bind_ok]
-    obtain ⟨version, shift, value, _⟩ := LinkStationSend.ok_of_spec
+    obtain ⟨version, shift, value, _⟩ := Library.ok_of_spec
       (U8.ShiftRight_IScalar_spec (x := first) (y := 4#i32) (by decide) (by decide))
     rw [shift, bind_ok]
     by_cases ipv4 : version = 4#u8
@@ -157,7 +158,7 @@ theorem etherFrameCalls_eq (s : stackOn! lm im) (u : U) (frame : Slice U8) (medi
   | false => simp only [Bool.false_eq_true, ↓reduceIte]
   | true =>
     obtain ⟨own, unicast, ipv4⟩ := etherHere_reads long test
-    obtain ⟨payload, slice, _, _⟩ := LinkStationSend.ok_of_spec
+    obtain ⟨payload, slice, _, _⟩ := Library.ok_of_spec
       (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
         ({ start := HEADER } : core.ops.range.RangeFrom Usize) frame (by
           have header : HEADER.val = 14 := by simp [HEADER]

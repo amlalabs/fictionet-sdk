@@ -1,6 +1,6 @@
+import LinkLayer.Top.Constants
 import NetProofs.Acceptance.NewMemory
 import IpLayer.Top.ArenaParts
-import LinkLayer.Effect.Constants
 import StackProofs.Lemmas.SameVec
 import StackProofs.Lemmas.SliceWalk
 import StackProofs.Top.IpArenas
@@ -73,11 +73,11 @@ private theorem too_few_neighbours_answers (limits : NetLimits) :
       (few = false ↔ fictionet_layer_link.nd.ROUTERS6.val < neighboursFor limits) := by
   have fewest : fictionet_net.net.limits.FEWEST_NEIGHBORS = ok 3#usize := by
     unfold fictionet_net.net.limits.FEWEST_NEIGHBORS
-    rw [LinkEffect.routers6_eq]
-    obtain ⟨sum, run, value⟩ := Library.ok_of_spec (Usize.add_spec (x := 2#usize) (y := 1#usize) (by scalar_tac))
-    exact run.trans (congrArg ok (UScalar.eq_of_val_eq (by simpa using value)))
+    obtain ⟨sum, run, value⟩ := Library.ok_of_spec (Usize.add_spec (x := fictionet_layer_link.nd.ROUTERS6) (y := 1#usize)
+      (by rw [LinkConstants.routers6_val]; scalar_tac))
+    exact run.trans (congrArg ok (UScalar.eq_of_val_eq (by simpa [LinkConstants.routers6_val] using value)))
   unfold fictionet_net.net.limits.Limits.too_few_neighbors neighboursFor
-  rw [LinkEffect.routers6_eq]
+  rw [LinkConstants.routers6_val]
   cases limits.neighbors with
   | ForSockets => exact ⟨false, rfl, by simp⟩
   | Set count =>
@@ -197,7 +197,7 @@ theorem limits_layout_answers (limits : NetLimits) :
   obtain ⟨notices, noticesRun, noticed⟩ := add_spec fictionet_layer_link.OWED_UP failures
   simp only [noticesRun, bind_ok]
   simp only [ProdIs] at failed
-  rw [LinkEffect.owed_up_eq] at noticed
+  rw [LinkConstants.owed_up_val] at noticed
   cases notices with
   | none => exact ⟨_, rfl, over (by simp only [SumIs] at noticed; scalar_tac)⟩
   | some notices =>
