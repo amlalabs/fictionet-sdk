@@ -18,14 +18,10 @@ def LinkPlaced (m : PublicModel p) (l : List LinkConfigEv) : Prop :=
 
 namespace LinkPlaced
 
-/-- Events that keep every place. -/
-theorem quiet (keep : ∀ e, .normal e ∈ es → LinkLayerState.KeepsPlaces e) (is : l = m.linkLog ++ es) : LinkPlaced m l :=
-  fun _ _ => ⟨_, is, .quiet keep⟩
-
-theorem same (is : l = m.linkLog) : LinkPlaced m l := .quiet (es := []) nofun (by simpa using is)
-
 theorem settings {t : Nat} (at_ : ∀ e ∈ es, LinkLayerForm.SettingAt t e) (is : l = m.linkLog ++ es) : LinkPlaced m l :=
   fun _ _ => ⟨_, is, .settings at_⟩
+
+theorem same (is : l = m.linkLog) : LinkPlaced m l := .settings (t := 0) (es := []) nofun (by simpa using is)
 
 theorem append (before : LinkPlaced m l)
     (next : 1280 ≤ m.base.mtu.val → LinkPlacesForHeard m.base.linkCfg l es) : LinkPlaced m (l ++ es) := fun eth six => by

@@ -118,7 +118,7 @@ theorem station_valid {after : p.State} {address : Std.Array U8 6#usize}
   constructor
   case follows => exact follows
   case device => exact device
-  case ipSteps => exact ⟨[], ip, .none follows (.quiet (es := [_]) (by simp [setAddressEv]) rfl) rfl (.same rfl) rfl List.prefix_rfl rfl⟩
+  case ipSteps => exact ⟨[], ip, .none follows (.settings (t := 0) (es := [_]) (by simp [setAddressEv, SettingAt]) rfl) rfl (.same rfl) rfl List.prefix_rfl rfl⟩
   case frames => rfl
   case bypass => intro _ held; cases List.mem_singleton.mp held
   all_goals exact fun _ held => nomatch held

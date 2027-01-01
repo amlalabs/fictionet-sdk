@@ -51,6 +51,10 @@ theorem quiet (keep : ∀ e, .normal e ∈ es → KeepsPlaces e) : LinkPlacesHea
 theorem settings {t : Nat} (at_ : ∀ e ∈ es, SettingAt t e) : LinkPlacesHeard c₀ l es :=
   .quiet fun e here => by obtain rfl | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ := at_ _ here <;> trivial
 
+/-- The device's "later" gives no place away. -/
+theorem deferral {t : Nat} : LinkPlacesHeard c₀ l [.normal (.deferred t)] :=
+  .quiet fun _ here => by obtain rfl := LinkConfigEv.normal.inj (List.mem_singleton.mp here); trivial
+
 theorem append (first : LinkPlacesHeard c₀ l es) (next : LinkPlacesHeard c₀ (l ++ es) more) :
     LinkPlacesHeard c₀ l (es ++ more) := by
   intro before e after whole gives
