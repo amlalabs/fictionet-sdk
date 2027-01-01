@@ -306,3 +306,22 @@ fn an_empty_folder_name_preserves_the_draft_with_a_plain_error() {
     assert!(page.contains(r#"role="alert""#));
     assert!(!page.contains("api_folder_key"));
 }
+
+#[test]
+fn search_is_linked_in_the_footer_and_has_a_form_on_the_search_page() {
+    let mut site = site();
+    let home = body(get(&mut site, None, "/"));
+    let footer = home.split("<footer>").nth(1).unwrap();
+    assert!(footer.contains(r#"<a href="/search">search</a>"#));
+    let search = body(get(&mut site, None, "/search?q=hello"));
+    let main = search
+        .split("<main>")
+        .nth(1)
+        .unwrap()
+        .split("</main>")
+        .next()
+        .unwrap();
+    assert!(main.contains(r#"action="/search""#));
+    assert!(main.contains(r#"<label for="search-q">"#));
+    assert!(main.contains(r#"value="hello""#));
+}
