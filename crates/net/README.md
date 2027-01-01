@@ -73,6 +73,7 @@ Run one with `cargo run -p fictionet-net --example tcp_echo`.
 | `many_connections` | Several connections on one port |
 | `declared_memory` | A network without a heap |
 | `frames` | Writing the packets to a capture file |
+| `http1` | Answering one HTTP/1.1 request, with `fictionet-engine-http1` |
 
 ## Features
 

@@ -101,10 +101,12 @@ and poll early, late or not at all. After every call:
   [NextHop6.lean](../crates/stack/verification/proofs/StackProofs/Acceptance/NextHop6.lean)
   say what the next hop is, and where broadcasts, groups and later fragments go.
 - **Nothing due is left undone.** A poll does all that is due, however late it
-  comes, unless the device refused a frame. A TCP connection with nothing in
-  flight is left with no data that may go. With data in flight, the theorem asks
-  that retransmissions, window probes and ACKs go in time, but not that more data
-  goes before the next ACK.
+  comes, with two exceptions: a poll in which the device refused a frame, and, for
+  what TCP and UDP have to send, a poll in which 64 of their packets went to the
+  host's own addresses. A TCP connection with nothing in flight is left with no
+  data that may go. With data in flight, the theorem asks that retransmissions,
+  window probes and ACKs go in time, but not that more data goes before the next
+  ACK.
 - **It asks to be woken in time.** `poll_at` and `poll_delay` name a time that
   is early enough for the next thing due.
 - **The program is told the truth.** Each answer, refusal and status agrees
@@ -193,11 +195,11 @@ groups, what they must do is
 [stated](../crates/net/verification/proofs/NetProofs/Acceptance/NetworkCalls.lean),
 with what the statement leaves out, and
 [proved](../crates/net/verification/proofs/NetProofs/Top/NetworkCalls.lean).
-Two things are not proved of the other calls:
-
-- That the free socket which a refused `listen` or `connect` took is clean again.
-- `phy::Loopback`, and the calls that take a closure to write, such as `send_with`.
-  They are not translated.
+So it is for the calls that open a socket, take a connection or close
+([statement](../crates/net/verification/proofs/NetProofs/Acceptance/OpenCalls.lean),
+[proof](../crates/net/verification/proofs/NetProofs/Top/RefusalsMeet.lean)).
+Nothing is proved of `phy::Loopback` and of the calls that take a closure to write,
+such as `send_with`. They are not translated.
 
 **What the statement leaves open.**
 [WholeStack.lean](../crates/stack/verification/proofs/StackProofs/Acceptance/WholeStack.lean)
@@ -352,11 +354,13 @@ more sockets than it can number), Rust drops that memory. A test shows that it g
 back, not a proof.
 
 Kani tries every answer an allocator may give. The proofs named `in_any_length`, `too_large_a_layout_is_refused` and
-`a_block_goes_back_as_it_came` hold for every length. `octets_stay_in_order`,
-`each_value_is_dropped_once`, `a_change_stays_and_a_closed_room_opens_full` and the
-two named `is_its_own` go up to 3 values, `a_grown_room_keeps_its_values` up to 4, and
-`a_changed_block_keeps_its_octets` up to 8 octets: they say nothing of longer
-ones. Those named `cut_anywhere` hold for up to 2^40 octets that begin at any of 128
+`a_block_goes_back_as_it_came` hold for every length, the last one for alignments up to
+4,096. `octets_stay_in_order`, `each_value_is_dropped_once`,
+`a_change_stays_and_a_closed_room_opens_full` and the two named `is_its_own` go up to
+3 values, `one_value_stays_as_it_is_written` and `one_value_is_dropped_once` up to 3
+places, `a_grown_room_keeps_its_values` up to 4 values, and
+`a_changed_block_keeps_its_octets` up to 8 octets and an alignment of 16: they say
+nothing of larger ones. Those named `cut_anywhere` hold for up to 2^40 octets that begin at any of 128
 offsets. Kani stops at a panic, so what happens after one is checked by Miri only.
 `cargo xtask verify` runs neither; both are run by hand:
 
