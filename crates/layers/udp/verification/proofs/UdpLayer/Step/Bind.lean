@@ -66,7 +66,7 @@ theorem bind_runs
           rfl
         · obtain ⟨-, rfl⟩ := Library.ok_pair_inj ((socket_bind_bound _ _ _ _ s0 req zero).symm.trans bound)
           rfl
-      obtain ⟨s2, check, -⟩ := check_source_row _ _ _ _ hM s1 (same_ ▸ tx)
+      obtain ⟨s2, check, -⟩ := check_source_row _ _ _ _ hM hs.config.cfg_ok s1 (same_ ▸ tx)
         mem.AddressListInst s.addresses hs.config.addresses s.source4 s.source6 hs.config.source4 hs.config.source6
       exact ⟨s2, check⟩
 

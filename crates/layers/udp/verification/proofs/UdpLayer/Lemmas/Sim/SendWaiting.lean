@@ -24,11 +24,9 @@ theorem SendOf.elsewhere {c : Cfg} {pay pay' : List U8} {m : Meta} {p : Udp.Host
     (octets : octetsOf pay' { m with offset, wait_v6 := wait } = octetsOf pay m) :
     SendOf c pay' { m with offset, wait_v6 := wait } p := by
   obtain ⟨o, ho⟩ := h.outbound
-  refine { h with outbound := ⟨o, { ho with source := ?_ }⟩, data := by rw [octets]; exact h.data }
-  rcases ho.source with h | h | h
-  · exact .inl { h with }
-  · exact .inr (.inl { h with })
-  · exact .inr (.inr { h with boot := { h.boot with } })
+  exact { h with
+    outbound := ⟨o, { ho with source := ho.source.congr rfl rfl }⟩
+    data := by rw [octets]; exact h.data }
 
 /-- An entry that stands for the same datagram stands for the same send. -/
 theorem SendOf.waiting {c : Cfg} {pay pay' : List U8} {m m' : Meta} {p : Udp.Host.Taken}
@@ -41,6 +39,17 @@ theorem SendOf.waiting {c : Cfg} {pay pay' : List U8} {m m' : Meta} {p : Udp.Hos
   subst from_ to_ port len entry wait
   exact h.elsewhere octets
 
+/-- It may go as before, too. -/
+theorem FixedSend.waiting {c : Cfg} {pay pay' : List U8} {m m' : Meta} {p : Udp.Host.Taken}
+    (same_ : waitingOf pay' m' = waitingOf pay m) (h : FixedSend c m p) : FixedSend c m' p := by
+  simp only [waitingOf, Waiting.mk.injEq] at same_
+  obtain ⟨from_, to_, port, len, entry, wait, _⟩ := same_
+  obtain ⟨_, _, _, _, _, _, _⟩ := m
+  obtain ⟨_, _, _, _, _, _, _⟩ := m'
+  dsimp only at from_ to_ port len entry wait
+  subst from_ to_ port len entry wait
+  exact { h with }
+
 /-- The queue `remove` leaves holds the other sends. -/
 theorem TxQueue.removed {M P : Type} {refM : core.convert.AsRef M (Slice Meta)}
     {mutM : core.convert.AsMut M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
@@ -51,7 +60,9 @@ theorem TxQueue.removed {M P : Type} {refM : core.convert.AsRef M (Slice Meta)}
     TxQueue refM refP c tx' (g.eraseIdx before.val) es' met' pay' := {
   view := out.view
   sends := older_forall₂ (es := es.eraseIdx before.val) SendOf.waiting
-    (by rw [out.others, List.eraseIdx_map]) (forall₂_eraseIdx h.sends _) }
+    (by rw [out.others, List.eraseIdx_map]) (forall₂_eraseIdx h.sends _)
+  fixed := older_forall₂ (es := es.eraseIdx before.val) FixedSend.waiting
+    (by rw [out.others, List.eraseIdx_map]) (forall₂_eraseIdx h.fixed _) }
 
 /-- Entries that wait for other lookups, the octets where they were, stand for
 the same sends. -/
@@ -59,13 +70,12 @@ theorem TxQueue.rewaited {M P : Type} {refM : core.convert.AsRef M (Slice Meta)}
     {c : Cfg} {tx tx' : Queue M P} {g : List Udp.Host.Taken} {es es' : List Meta} {met met' : Slice Meta} {pay : Slice U8}
     (h : TxQueue refM refP c tx g es met pay) (v : View refM refP tx' es' met' pay)
     (others : List.Forall₂ (fun m' m => ∃ wait, m' = waitingFor wait m) es' es) : TxQueue refM refP c tx' g es' met' pay := by
-  refine { view := v, sends := ?_ }
-  have sends := List.forall₂_iff_get.1 h.sends
-  have others := List.forall₂_iff_get.1 others
-  refine List.forall₂_iff_get.2 ⟨others.1.trans sends.1, fun k inside there => ?_⟩
-  obtain ⟨wait, is⟩ := others.2 k inside (others.1 ▸ inside)
-  have one := sends.2 k (others.1 ▸ inside) there
-  rw [is]
-  exact one.elsewhere rfl
+  have places := others.length_eq
+  refine { view := v
+           sends := List.forall₂_iff_get.2 ⟨places.trans h.sends.length_eq, fun k inside there => ?_⟩
+           fixed := List.forall₂_iff_get.2 ⟨places.trans h.fixed.length_eq, fun k inside there => ?_⟩ } <;>
+    obtain ⟨wait, is⟩ := others.get inside (places ▸ inside) <;> rw [is]
+  · exact (h.sends.get _ there).elsewhere rfl
+  · exact { h.fixed.get (places ▸ inside) there with }
 
 end UdpLayerSim

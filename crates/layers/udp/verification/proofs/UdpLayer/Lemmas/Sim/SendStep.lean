@@ -102,33 +102,53 @@ private theorem tosOf_val : (UdpEffect.tosOf req).val = Udp.Host.sendTos (sendOf
   cases asked : req.tos <;> simp [UdpEffect.tosOf, asked, sendOf, Udp.Host.sendTos]
 
 /-- The entry a send queues, whose octets are its options and its data, stands for the send. -/
-private theorem SendOf.queued {count : Leading} {front unit : Slice U8} (is : SendUnit req count front unit) {pay : List U8} {source : fictionet_core.addresses.Address} {check : SourceCheck}
+private theorem SendOf.queued (cfg : CfgOk c) {count : Leading} {front unit : Slice U8} (is : SendUnit req count front unit)
+    {pay : List U8} {source : fictionet_core.addresses.Address} {check : SourceCheck}
     {at_ : Usize} {slot : Nat} {ports boots : List Udp.Host.ReceivePort}
     (reads : octetsOf pay (UdpBuild.queueMeta source req.destination req.dst_port at_ (Slice.len unit)
       (UdpEffect.sendEntry req check count)) = unit.val)
     (chosen : Udp.Host.sendSource (sendFactsOf c ports boots (sendOf req)) (sendOf req) = some (toAddress source))
-    (how : ∀ m : Meta, m.local = source → m.remote = req.destination →
-      CheckedSource c m check ∨ BootSource c m (sendOf req) check) :
+    {addrs : Udp.IpAddrs} (between : SameIp source req.destination addrs)
+    (how : (check = .Held ∧ toAddress source ∈ hostAddressesOf c) ∨
+      (check = .Unspecified ∧ ∀ m : Meta, m.local = source → m.remote = req.destination →
+        BootSource c m (sendOf req) .Unspecified)) :
     SendOf c pay (UdpBuild.queueMeta source req.destination req.dst_port at_ (Slice.len unit)
       (UdpEffect.sendEntry req check count)) ⟨sendOf req, some (toAddress source), slot, false⟩ where
   outbound := by
     refine ⟨⟨req.src_port, check, UdpEffect.tosOf req, req.ttl, UdpBuild.explicitDfMode req.dont_fragment, count⟩,
       { entry := rfl, src_port := rfl, tos := tosOf_val, ttl := ?_, df := by simp [sendOf, UdpBuild.explicitDfMode]
         options := by rw [← is.octets, octs_length]; exact is.counted
-        source := (how _ rfl rfl).imp_right .inl }⟩
-    cases asked : req.ttl <;> simp [asked, sendOf]
+        source := ?_ }⟩
+    · cases asked : req.ttl <;> simp [asked, sendOf]
+    · rcases how with ⟨rfl, host⟩ | ⟨rfl, boot⟩
+      · refine .named nofun nofun (namedSource_of_host cfg host) (fun _ => host) ?_ rfl
+        unfold Udp.Host.sendSource at chosen
+        split at chosen
+        · next from_ => exact .inr (from_.trans chosen)
+        · next from_ => exact .inl from_
+      · exact .boot (boot _ rfl rfl) rfl
+  sameFamily := same_family_of_sameIp between
   destination := rfl
   dst_port := rfl
   data := by rw [reads, is.whole]; exact (List.map_append ..).trans (congrArg (· ++ _) is.octets)
   options_fit := by simpa [sendOf] using is.short
   no_limit := rfl
+  fits := is.allowed
+  ended := revokedEntry_false rfl (by rcases how with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> nofun)
+
+/-- It may go as it stands. -/
+private theorem FixedSend.queued {count : Leading} {source : fictionet_core.addresses.Address} {check : SourceCheck}
+    {at_ length : Usize} {slot : Nat} {ports boots : List Udp.Host.ReceivePort}
+    (chosen : Udp.Host.sendSource (sendFactsOf c ports boots (sendOf req)) (sendOf req) = some (toAddress source))
+    (how : (check = .Held ∧ toAddress source ∈ hostAddressesOf c) ∨ check = .Unspecified) :
+    FixedSend c (UdpBuild.queueMeta source req.destination req.dst_port at_ length (UdpEffect.sendEntry req check count))
+      ⟨sendOf req, some (toAddress source), slot, false⟩ where
   reported := rfl
   source := chosen
-  fits := is.allowed
-  ended := revokedEntry_false rfl fun revoked =>
-    (how (UdpBuild.queueMeta source req.destination req.dst_port at_ (Slice.len unit) (UdpEffect.sendEntry req check count))
-      rfl rfl).elim
-      (·.not_revoked revoked) fun boot => nomatch boot.unspecified.symm.trans revoked
+  own := by
+    rcases how with ⟨rfl, host⟩ | rfl
+    · exact .inr ⟨host, .inl rfl⟩
+    · exact .inl rfl
 
 /-- **A datagram taken** into the queue of the socket at `j`. -/
 theorem SendStep.taken (rules : LayerFactsOf c facts)
@@ -147,8 +167,10 @@ theorem SendStep.taken (rules : LayerFactsOf c facts)
     {addrs : Udp.IpAddrs} (between : SameIp source req.destination addrs)
     (accepted : Udp.Host.SourceOk (sendFactsOf c q.host.ports q.host.bootstrap (sendOf req)) (toAddress source)
       (sendOf req).destination)
-    (how : ∀ m : Meta, m.local = source → m.remote = req.destination →
-      CheckedSource c m check ∨ BootSource c m (sendOf req) check) (initializing : Bool) :
+    (how : (check = .Held ∧ toAddress source ∈ hostAddressesOf c) ∨
+      (check = .Unspecified ∧ ∀ m : Meta, m.local = source → m.remote = req.destination →
+        BootSource c m (sendOf req) .Unspecified))
+    (initializing : Bool) :
     SendStep mem facts c s q ups n g req out (some (UdpEffect.sentFrom req source options initializing))
       { s with rows := after } := by
   obtain ⟨es, met, pay, was⟩ := (view.1 j sock at_.lt at_.row).tx
@@ -178,7 +200,8 @@ theorem SendStep.taken (rules : LayerFactsOf c facts)
     funext fun i => by split <;> simp_all
   have next := sends_replaced view at_.lt at_.row at_.rows same_
     (left := g j.val ++ [⟨sendOf req, some (toAddress source), j.val, false⟩])
-    ⟨_, met', pay', new.view, sends_moved was.sends new.keeps (.queued is new.reads chosen how)⟩
+    ⟨_, met', pay', new.view, sends_moved was.sends new.keeps (.queued sim.config.cfg_ok is new.reads chosen between how),
+      fixed_moved was.fixed (.queued chosen (how.imp_right And.left))⟩
     (by simpa [or_imp, forall_and] using (view.1 j sock at_.lt at_.row).slot)
     (shape ▸ (perm_flatMap_set g n.val j.val ⟨sendOf req, some (toAddress source), j.val, false⟩ at_.lt).trans
       (view.2.2.append_right _))

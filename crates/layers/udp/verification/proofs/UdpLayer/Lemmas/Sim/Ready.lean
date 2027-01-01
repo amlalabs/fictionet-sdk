@@ -1,3 +1,5 @@
+import UdpLayer.Lemmas.Sim.HeldRefusal
+import UdpLayer.Lemmas.Sim.HostAddress
 import UdpLayer.Lemmas.Sim.SendSource
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Top.LengthAllowed
@@ -77,29 +79,20 @@ binding holds it, valid as an initialization send; or 0.0.0.0 once its
 port's binding no longer holds it, refused `SourceNotLocal`. -/
 theorem sendOf_source {c : Cfg} {pay : List U8} {m : Meta}
     {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {slot : Nat} {ended : Bool} (f : Udp.Host.SendFacts)
-    (hhost : f.hostAddresses = hostAddressesOf c) (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩) :
+    (hOk : CfgOk c) (hhost : f.hostAddresses = hostAddressesOf c) (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩)
+    (fixed : FixedSend c m ⟨req, rep, slot, ended⟩) :
     ∃ A, SourceRead c f m req A := by
-  obtain ⟨o, ho⟩ := hsend.outbound
-  have hent := ho.entry
   have hdest := hsend.destination
-  obtain hcs | ⟨hbs, hun⟩ : CheckedSource c m o.check ∨
-      (BootSource c m req SourceCheck.Unspecified ∧ unspecOf m.entry = true) := by
-    rcases ho.source with hcs | hbs | hrv
-    · exact Or.inl hcs
-    · exact Or.inr ⟨hbs.unspecified ▸ hbs, by rw [hent, hbs.unspecified]; rfl⟩
-    · exact Or.inr ⟨hrv.boot, by rw [hent, hrv.revoked]; rfl⟩
-  · have hsc := hcs.specified
-    have hsr := hcs.not_revoked
-    have hres := hcs.resolved
-    have hsok := hcs.held
-    obtain ⟨A, hsf⟩ := src_facts (hsok.imp id And.left) hres
+  rcases fixed.own with hun | ⟨host, _⟩
+  swap
+  · obtain ⟨hres, _, source⟩ := hostAddress_source hOk hsend.sameFamily host
+    obtain ⟨A, hsf⟩ := src_facts source hres
     have hA := hsf.same_ip
     have hmem := hsf.host
     have hgrp := hsf.not_group
     have hzero := hsf.not_zero
-    have hun : unspecOf m.entry = false := by
-      rw [hent]; generalize o.check = sc at hsc hsr
-      cases sc <;> first | rfl | exact absurd rfl hsc | exact absurd rfl hsr
+    have hun : unspecOf m.entry = false :=
+      Bool.eq_false_iff.2 fun marked => by simp [(hsend.boot marked).zero] at hzero
     have hinit : Udp.Host.InitializationSend f (toAddress m.local) req.destination = false := by
       simp [Udp.Host.InitializationSend, hzero]
     exact ⟨A,
@@ -107,7 +100,8 @@ theorem sendOf_source {c : Cfg} {pay : List U8} {m : Meta}
         verdict := Or.inl
           { specified := hun, resolved := hres,
             source_ok := Or.inl ⟨by rw [hhost]; exact hmem, hgrp, hzero⟩, not_init := hinit } }⟩
-  · have hbso := bootSendOf_true hbs.boot_send
+  · have hbs := hsend.boot hun
+    have hbso := bootSendOf_true hbs.boot_send
     have hlb := hbso.broadcast
     obtain ⟨A, hA⟩ := hbso.same_ip
     have hlb' : req.destination.limitedBroadcast = true := by rw [← hdest]; exact hlb
@@ -143,7 +137,8 @@ flag of the send (`InitializationSend`): allowed by `rfc/udp`. -/
 theorem sendOf_allowed {c : Cfg} {pay : List U8} {m : Meta}
     {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {slot : Nat} {ended : Bool}
     (ports boots : List Udp.Host.ReceivePort) {A : Udp.IpAddrs}
-    (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩) (hA : SameIp m.local m.remote A)
+    (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩) (fixed : FixedSend c m ⟨req, rep, slot, ended⟩)
+    (hA : SameIp m.local m.remote A)
     (hsok : Udp.Host.SourceOk (sendFactsOf c ports boots req) (toAddress m.local) req.destination) :
     Udp.Host.SendAllowed (sendFactsOf c ports boots req) req
       (.sent { ipv6 := !req.destination.isV4
@@ -160,8 +155,8 @@ theorem sendOf_allowed {c : Cfg} {pay : List U8} {m : Meta}
                  (Udp.transmittedChecksum (Udp.computedChecksum (Udp.sourceRouted A (Udp.Host.optionOctets req))
                    (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) } rep) := by
   have hdest := hsend.destination
-  have hrep := hsend.reported
-  have hssrc := hsend.source
+  have hrep := fixed.reported
+  have hssrc := fixed.source
   have hipA : Udp.Host.ipAddrs (toAddress m.local) req.destination = some A := hdest ▸ hA.ipAddrs
   have hchkAddrs : (Udp.Host.sendCtx (sendFactsOf c ports boots req) req A).checksumAddrs =
       Udp.sourceRouted A (Udp.Host.optionOctets req) := by

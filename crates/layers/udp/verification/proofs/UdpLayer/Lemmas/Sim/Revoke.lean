@@ -1,6 +1,7 @@
 import UdpLayer.Lemmas.QueueRevoke
 import UdpLayer.Lemmas.QueueSizes
 import UdpLayer.Effect.RevokeEnded
+import UdpLayer.Lemmas.Sim.NamedSource
 import UdpLayer.Lemmas.Sim.Sockets
 import UdpLayer.Lemmas.Sim.SendSource
 import UdpLayer.Lemmas.Rfc.Ended
@@ -33,39 +34,34 @@ theorem sendOf_revoke {c : Cfg} {pay : List U8} {m : Meta} {t : Udp.Host.Taken}
     (hp : p.port = port.val) (hnot : host.bootstrap.contains p = false)
     (h : SendOf c pay m t) :
     SendOf c pay (revokeMeta port m) (permitAfter host p t) := by
-  have hends : ∀ req, Udp.Host.EndsSend (Message := Msg) host (.permitBootstrap p)
-      (.bootstrap .permitted) req = Udp.Host.FromZero p.port req := by
-    intro req
-    show (!(host.bootstrap.contains p) && Udp.Host.FromZero p.port req) = _
+  have hends : Udp.Host.EndsSend (Message := Msg) host (.permitBootstrap p)
+      (.bootstrap .permitted) t.req = Udp.Host.FromZero p.port t.req := by
+    show (!(host.bootstrap.contains p) && Udp.Host.FromZero p.port t.req) = _
     rw [hnot]
     rfl
   obtain ⟨o, ho⟩ := h.outbound
   have hent := ho.entry
-  have hsrc := h.source
-  rcases ho.source with hcs | hbs | hrv
-  · have hkeep : revokeMeta port m = m := by
+  have same_ (specified : o.check ≠ .Unspecified) (kept : permitAfter host p t = t) :
+      SendOf c pay (revokeMeta port m) (permitAfter host p t) := by
+    have hkeep : revokeMeta port m = m := by
       unfold revokeMeta
       rw [hent]
-      have hsu := hcs.specified
-      generalize o.check = sc at hsu
-      cases sc <;> simp_all
-    have hzero : (toAddress m.local).zero = false := by
-      obtain ⟨A, hsf⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
-      exact hsf.not_zero
-    have hfz : Udp.Host.FromZero p.port t.req = false := by
-      unfold Udp.Host.FromZero
-      cases hreq : t.req.source with
-      | none => simp
-      | some a =>
-        have ha : a = toAddress m.local := by
-          simp only [Udp.Host.sendSource, hreq] at hsrc
-          exact Option.some.inj hsrc
-        subst ha
-        simp [hzero]
-    unfold permitAfter
-    rw [hkeep, Udp.Host.Taken.after_of_not_ends (by rw [hends, hfz])]
+      cases is : o.check <;> simp_all
+    rw [hkeep, kept]
     exact h
-  · have hU := hbs.unspecified
+  have not_ends (zero : Udp.Host.FromZero p.port t.req = false) : permitAfter host p t = t :=
+    Udp.Host.Taken.after_of_not_ends (hends.trans zero)
+  cases ho.source with
+  | named specified _ names _ asked _ =>
+    refine same_ specified (not_ends ?_)
+    rcases asked with is | is <;> simp [Udp.Host.FromZero, is, namedSource_not_zero names]
+  | unnamed checked _ asked _ =>
+    exact same_ (by rcases checked with is | is <;> rw [is] <;> nofun) (not_ends (by simp [Udp.Host.FromZero, asked]))
+  | revoked hrv _ =>
+    exact same_ (by rw [hrv.revoked]; nofun) (Udp.Host.Taken.after_of_ended
+      (h.ended.trans ((revokedEntry_iff hent).2 hrv.revoked)))
+  | boot hbs reported =>
+    have hU := hbs.unspecified
     by_cases hsp : o.srcPort = port
     · have hrev : revokeMeta port m =
           { m with entry := .Outbound o.srcPort .Revoked o.tos o.ttl o.df o.options } := by
@@ -78,16 +74,12 @@ theorem sendOf_revoke {c : Cfg} {pay : List U8} {m : Meta} {t : Udp.Host.Taken}
         rw [hsp] at hsp'
         simp [hbs.asked, hbs.v4, hbs.zero, ← hsp', hp]
       unfold permitAfter
-      rw [hrev, Udp.Host.Taken.after_of_ends (by rw [hends, hfz])]
+      rw [hrev, Udp.Host.Taken.after_of_ends (by exact hends.trans hfz)]
       exact { h with
         outbound := ⟨{ o with check := .Revoked },
           { ho with
             entry := rfl
-            source := Or.inr (Or.inr
-              { revoked := rfl
-                boot :=
-                  { hbs with
-                    unspecified := rfl } }) }⟩
+            source := .revoked { revoked := rfl, boot := { hbs with unspecified := rfl } } reported }⟩
         ended := rfl }
     · have hkeep : revokeMeta port m = m := by
         unfold revokeMeta
@@ -101,26 +93,18 @@ theorem sendOf_revoke {c : Cfg} {pay : List U8} {m : Meta} {t : Udp.Host.Taken}
           exact fun e => hsp (UScalar.eq_of_val_eq e)
         simp [hne]
       unfold permitAfter
-      rw [hkeep, Udp.Host.Taken.after_of_not_ends (by rw [hends, hfz])]
+      rw [hkeep, Udp.Host.Taken.after_of_not_ends (by exact hends.trans hfz)]
       exact h
-  · have hkeep : revokeMeta port m = m := by
-      unfold revokeMeta
-      rw [hent, hrv.revoked]
-    have hend : t.ended = true := by
-      rw [h.ended]
-      exact (revokedEntry_iff hent).2 hrv.revoked
-    unfold permitAfter
-    rw [hkeep, Udp.Host.Taken.after_of_ended hend]
-    exact h
 
-theorem forall₂_sendOf_revoke {c : Cfg} {pay : List U8}
-    {host : Udp.Host.State} {p : Udp.Host.ReceivePort} {port : U16}
-    (hp : p.port = port.val) (hnot : host.bootstrap.contains p = false) :
-    ∀ {es : List Meta} {g : List Udp.Host.Taken}, List.Forall₂ (SendOf c pay) es g →
-      List.Forall₂ (SendOf c pay) (es.map (revokeMeta port)) (g.map (permitAfter host p))
-  | [], [], .nil => .nil
-  | _ :: _, _ :: _, .cons h1 h2 =>
-    .cons (sendOf_revoke hp hnot h1) (forall₂_sendOf_revoke hp hnot h2)
+/-- An entry revoked may go as before: only the mark of a send from 0.0.0.0 changes. -/
+theorem FixedSend.revoked {c : Cfg} {m : Meta} {t : Udp.Host.Taken} {host : Udp.Host.State} {p : Udp.Host.ReceivePort}
+    (port : U16) (h : FixedSend c m t) : FixedSend c (revokeMeta port m) (permitAfter host p t) := by
+  unfold revokeMeta
+  split
+  · split
+    · exact { h with own := .inl rfl }
+    · exact { h with }
+  · exact { h with }
 
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
@@ -191,7 +175,8 @@ theorem rows_revoke
         rx := RxQueue.socket r0.rx rfl rfl rfl rfl
         tx := ⟨_, met', pay, { htq with
           view := hro.view
-          sends := forall₂_sendOf_revoke hp hnot htq.sends }⟩
+          sends := List.forall₂_map_left_iff.2 (List.forall₂_map_right_iff.2 (htq.sends.imp fun _ _ => sendOf_revoke hp hnot))
+          fixed := List.forall₂_map_left_iff.2 (List.forall₂_map_right_iff.2 (htq.fixed.imp fun _ _ => .revoked port)) }⟩
         slot := by simpa [Udp.Host.Taken.after] using r0.slot }
   · change mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = ok none at hsk
     cases hout.revoked i (Nat.zero_le _) hi with

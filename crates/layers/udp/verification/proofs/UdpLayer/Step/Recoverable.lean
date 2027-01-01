@@ -46,25 +46,14 @@ theorem send_allowed_in_sim
   · have hnil := (hgn ji (by omega) hro).1
     rw [hjv] at hnil; rw [hnil] at hpg; cases hpg
   · obtain ⟨es, met, pay, htq⟩ := (hg ji sock (by omega) hro).tx
-    have hv := htq.view
-    have hfa := htq.sends
-    rw [hjv] at hfa
-    have hex : ∃ m ∈ es, SendOf c pay.val m p := by
-      have hmem : ∀ {l1 l2}, List.Forall₂ (SendOf c pay.val) l1 l2 → p ∈ l2 →
-          ∃ m ∈ l1, SendOf c pay.val m p := by
-        intro l1 l2 hfa' hp'
-        induction hfa' with
-        | nil => cases hp'
-        | cons h _ ih =>
-          rcases List.mem_cons.1 hp' with rfl | hp''
-          · exact ⟨_, List.mem_cons_self, h⟩
-          · obtain ⟨m, hm, hsm⟩ := ih hp''
-            exact ⟨m, List.mem_cons_of_mem _ hm, hsm⟩
-      exact hmem hfa hpg
-    obtain ⟨m, -, hsm⟩ := hex
+    rw [hjv] at htq
+    obtain ⟨m, hsm, hfm⟩ : ∃ m, SendOf c pay.val m p ∧ FixedSend c m p := by
+      obtain ⟨⟨k, inside⟩, rfl⟩ := List.get_of_mem hpg
+      have here : k < es.length := htq.sends.length_eq ▸ inside
+      exact ⟨_, htq.sends.get here inside, htq.fixed.get here inside⟩
     rcases p with ⟨req, rep, slot, ended⟩
     cases ended
-    · rcases sendOf_sendAllowed hsm with h | h
+    · rcases sendOf_sendAllowed hs.config.cfg_ok hsm hfm with h | h
       · exact Or.inl ⟨rfl, h⟩
       · exact Or.inr ⟨.sourceNotLocal, h⟩
     · exact Or.inr ⟨.sourceNotLocal, hsm.ended_not_local rfl _ rfl⟩

@@ -63,9 +63,16 @@ theorem sends_moved {c : Cfg} {pay pay' : List U8} {gap : Nat} {es : List Meta} 
     obtain ⟨parts, outbound⟩ := h.outbound
     exact { h with
       outbound := ⟨parts, { outbound with
-        source := outbound.source.imp (fun s => { s with })
-          (.imp (fun s => { s with }) fun s => { s with boot := { s.boot with } }) }⟩
+        source := outbound.source.congr rfl rfl }⟩
       data := by rw [keeps _ List.mem_cons_self]; exact h.data }
+
+/-- They may go as before, too. -/
+theorem fixed_moved {c : Cfg} {gap : Nat} {es : List Meta} {g : List Udp.Host.Taken} {m : Meta} {t : Udp.Host.Taken}
+    (fixed : List.Forall₂ (FixedSend c) es g) (last : FixedSend c m t) :
+    List.Forall₂ (FixedSend c) (es.map (moved gap) ++ [m]) (g ++ [t]) := by
+  induction fixed with
+  | nil => exact .cons last .nil
+  | cons h _ ih => exact .cons { h with } ih
 
 /-- A send queue `tx` reads as `es`, `met`, `pay` and cannot take the octets `unit`: it
 holds an entry, has no memory, or its payload is shorter than `unit`. -/

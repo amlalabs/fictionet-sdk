@@ -58,7 +58,7 @@ theorem send_boot_step {facts : Udp.Host.Facts} {c : Cfg} (rules : LayerFactsOf 
     have from_ : (sendOf req).source = some (toAddress UdpEffect.unspecified4) := by simp [sendOf, holder.src]
     refine ⟨_, _, sent, .taken rules metas payloads laws sim view is (from_ := j) (check := .Unspecified)
       ⟨Nat.le_refl _, holder.lt, holder.row, push.call, rows⟩ counted fits
-      (by simp [Udp.Host.sendSource, from_]) between (.inr ?_) (fun m here there => .inr ?_) true⟩
+      (by simp [Udp.Host.sendSource, from_]) between (.inr ?_) (.inr ⟨rfl, fun m here there => ?_⟩) true⟩
     · simp only [Udp.Host.InitializationSend, Bool.and_eq_true]
       exact ⟨⟨⟨held, asked.v4⟩, asked.zero⟩, asked.broadcast⟩
     · exact ⟨rfl, holder.boot, here ▸ asked.v4, here ▸ asked.zero, by rw [here, there]; exact holder.boot_send,

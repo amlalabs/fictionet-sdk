@@ -75,7 +75,8 @@ theorem send_from_own_copy
   obtain ⟨taken, next⟩ := next_send_at below row view place rows
   have queued := next.send
   obtain ⟨A, read⟩ := sendOf_source
-    (sendFactsOf c q.host.ports q.host.bootstrap taken.req) rfl (rep := taken.source) (ended := taken.ended) queued
+    (sendFactsOf c q.host.ports q.host.bootstrap taken.req) sim.config.cfg_ok rfl (rep := taken.source)
+    (ended := taken.ended) queued next.fixed
   obtain ⟨parts, outbound⟩ := queued.outbound
   have asked : hd.requested.source = source ∧ hd.requested.destination = m.remote ∧
       hd.requested.initializing = initializing := by

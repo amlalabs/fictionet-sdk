@@ -39,6 +39,8 @@ structure NextSend (c : Cfg) (table : R) (n : Usize) (g : Nat → List Udp.Host.
   here : (g at_.val)[sock.waiting.val]? = some taken
   /-- The datagram stands for it. -/
   send : SendOf c pay.val m taken
+  /-- It may go from the source that `rfc/udp` gives the send. -/
+  fixed : FixedSend c m taken
 
 variable {mem} {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n at_ : Usize}
   {g : Nat → List Udp.Host.Taken} {sock : Socket M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} {m : Meta}
@@ -66,7 +68,7 @@ theorem next_send (found : UdpLayerRfc.QueuedAt mem s.rows n at_) (view : RowsWi
   have here : sock.waiting.val < es.length := queue.view.len ▸ queued
   have there := queue.sends.length_eq ▸ here
   exact ⟨sock, es, met, pay, _, _, found.below, read, queue, List.getElem?_eq_getElem here,
-    List.getElem?_eq_getElem there, queue.sends.get here there⟩
+    List.getElem?_eq_getElem there, queue.sends.get here there, queue.fixed.get here there⟩
 
 /-- The datagram behind those that wait in a row's send queue stands for a send. -/
 theorem next_send_at (within : at_.val < n.val)
@@ -78,7 +80,8 @@ theorem next_send_at (within : at_.val < n.val)
   obtain ⟨rfl, rfl, rfl⟩ := view_det queue held.view
   obtain ⟨here, rfl⟩ := List.getElem?_eq_some_iff.1 place
   have there := held.sends.length_eq ▸ here
-  exact ⟨_, within, read, held, place, List.getElem?_eq_getElem there, held.sends.get here there⟩
+  exact ⟨_, within, read, held, place, List.getElem?_eq_getElem there, held.sends.get here there,
+    held.fixed.get here there⟩
 
 theorem NextSend.first (next : NextSend mem c s.rows n g at_ sock es met pay m taken) : Udp.first mem s at_ = ok (some m) :=
   (first_effect mem s at_ (some m)).2 (.socket next.read (by rw [at_view _ _ _ _ next.queue.view, next.place]))
@@ -95,17 +98,7 @@ private theorem NextSend.not_local (sim : Sim mem c s q ups n)
   have send := next.send
   obtain ⟨o, out⟩ := send.outbound
   simp only [Bool.and_eq_true] at unspecified
-  obtain ⟨zero, boot, asked⟩ : (toAddress m.local).zero = true ∧
-      bootSendOf .Acquiring m.local m.remote = true ∧ taken.req.source = some (toAddress m.local) := by
-    rcases out.source with checked | boot | revoked
-    · have marked := unspecified.1
-      have specified := checked.specified
-      have not_revoked := checked.not_revoked
-      rw [out.entry] at marked
-      generalize o.check = check at marked specified not_revoked
-      cases check <;> simp_all [unspecOf]
-    · exact ⟨boot.zero, boot.boot_send, boot.asked⟩
-    · exact ⟨revoked.boot.zero, revoked.boot.boot_send, revoked.boot.asked⟩
+  have boot := send.boot unspecified.1
   have no_permission : (heldFacts (sendFactsOf c q.host.ports q.host.bootstrap taken.req) taken.ended).bootstrap = false := by
     cases ended : taken.ended with
     | true => rfl
@@ -119,13 +112,13 @@ private theorem NextSend.not_local (sim : Sim mem c s q ups n)
       have same_ : other.port = o.srcPort := UScalar.eq_of_val_eq (by
         rw [out.src_port]
         simpa [portOfSock] using port)
-      refine lost ⟨by simp [marked, unspecified.2], boot, i, other, bound.lt, bound.row, ?_, ?_, bound.acquiring⟩
+      refine lost ⟨by simp [marked, unspecified.2], boot.boot_send, i, other, bound.lt, bound.row, ?_, ?_, bound.acquiring⟩
       · rw [out.entry, same_]; rfl
       · rw [out.entry]
         exact fun none_ => bound.bound (same_.trans none_)
-  refine ⟨toAddress m.local, asked, ?_⟩
+  refine ⟨toAddress m.local, boot.asked, ?_⟩
   rintro (⟨_, _, not_zero⟩ | initializing)
-  · rw [zero] at not_zero; cases not_zero
+  · rw [boot.zero] at not_zero; cases not_zero
   · simp [Udp.Host.InitializationSend, no_permission] at initializing
 
 /-- **How `pull` and `prepare` judge the datagram.** It can go; or `unsendable`
@@ -166,22 +159,15 @@ theorem NextSend.can_go (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocke
     | Off => rw [boot] at marked; cases marked.2
   | false =>
     rw [unspecified] at source
-    obtain ⟨o, out⟩ := next.send.outbound
-    have checked : CheckedSource c m o.check := by
-      rcases out.source with checked | boot | revoked
-      · exact checked
-      · rw [out.entry, boot.unspecified, boot.acquiring] at unspecified
-        cases unspecified
-      · rw [out.entry, revoked.revoked, revoked.boot.acquiring] at unspecified
-        cases unspecified
+    obtain ⟨host, goes_⟩ := next.fixed.own.resolve_left fun marked => by
+      simp [marked, (next.send.boot marked).acquiring, acquiringOf] at unspecified
     obtain ⟨can, asked, goes⟩ := sendable_spec mem s m
-    obtain rfl : can = true := goes.2 (checked.held.symm.imp (fun other => by rw [out.entry, other.2]; rfl)
-      fun own => by rw [sim.config.source4, sim.config.source6]; exact own)
+    obtain rfl : can = true := goes.2 (by rw [sim.config.source4, sim.config.source6]; exact goes_)
     refine ⟨true, .sourced source asked, fun _ => ⟨false, .inl ⟨rfl, fun b is => ?_, ?_⟩, source⟩, nofun⟩
     · rw [← Library.ok_inj (mode.symm.trans is)]
       exact unspecified
     · rw [sim.config.source4, sim.config.source6]
-      exact checked.resolved
+      exact (hostAddress_source sim.config.cfg_ok next.send.sameFamily host).1
 
 /-- **Taking the datagram out of its queue**, whatever is chosen or owed to the
 application then. -/

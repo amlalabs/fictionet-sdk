@@ -66,8 +66,7 @@ structure RetainedSendOf (c : Cfg) (ports boots : List Udp.Host.ReceivePort)
     Udp.Host.udpDfMode o.df = ps.request.dfMode ∧
     (BootSource c m ps.request o.check ∨
      RevokedSource c m ps.request o.check ∨
-     (o.check = .Held ∧ CheckedSource c m .Held ∧
-       (toAddress m.local).zero = false ∧ toAddress m.local ∈ hostAddressesOf c) ∨
+     (o.check = .Held ∧ (toAddress m.local).zero = false ∧ toAddress m.local ∈ hostAddressesOf c) ∨
      (o.check = .Withdrawn ∧ (toAddress m.local).zero = false ∧
        toAddress m.local ∉ hostAddressesOf c ∧
        UdpEffect.checkOf c.s4 c.s6 c.addrs m.local = .Unchecked))
@@ -101,42 +100,35 @@ theorem RetainedSendOf.sendFits {c : Cfg} {ports boots : List Udp.Host.ReceivePo
 `RetainedSendOf` at the same configuration. -/
 theorem RetainedSendOf.of_sendOf {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
     {pay : List U8} {m : Meta} {ps : Udp.Host.PendingSend}
-    (hSend : SendOf c pay m ps.taken)
+    (hOk : CfgOk c) (hSend : SendOf c pay m ps.taken)
     (hAcc : RetainedAcceptedEntry c ports boots m ps) (waits : EntryResolution m.wait_v6 ps.resolution) :
     RetainedSendOf c ports boots pay m ps := by
   obtain ⟨o, ho⟩ := hSend.outbound
-  have hFam : same_family m.local m.remote = ok true := by
-    rcases ho.source with hcs | hbs | hrv
-    · rcases hcs.held with h5 | ⟨hoth, -⟩
-      · revert h5; unfold source_ok
-        rcases m.local with x | x <;> rcases m.remote with y | y <;> simp [same_family]
-      · exact (check_held_of_other c.s4 c.s6 c.addrs m.local m.remote hoth).2
-    · exact same_family_of_bootSend hbs.boot_send
-    · exact same_family_of_bootSend hrv.boot.boot_send
+  have hFam : same_family m.local m.remote = ok true := hSend.sameFamily
   have hKind :
       BootSource c m ps.request o.check ∨
       RevokedSource c m ps.request o.check ∨
-      (o.check = .Held ∧ CheckedSource c m .Held ∧
-        (toAddress m.local).zero = false ∧ toAddress m.local ∈ hostAddressesOf c) ∨
+      (o.check = .Held ∧ (toAddress m.local).zero = false ∧ toAddress m.local ∈ hostAddressesOf c) ∨
       (o.check = .Withdrawn ∧ (toAddress m.local).zero = false ∧
         toAddress m.local ∉ hostAddressesOf c ∧
         UdpEffect.checkOf c.s4 c.s6 c.addrs m.local = .Unchecked) := by
-    rcases ho.source with hcs | hbs | hrv
-    · obtain ⟨_, hSF⟩ := src_facts (hcs.held.imp id And.left) hcs.resolved
-      rcases hAcc.origin with ⟨_, hUR, _, _, _⟩ | ⟨_, sc0, hTag, hNz, _, _⟩
-      · rcases hUR with hU | hR
-        · exact absurd (Entry.Outbound.inj (ho.entry.symm.trans hU)).2.1 hcs.specified
-        · exact absurd (Entry.Outbound.inj (ho.entry.symm.trans hR)).2.1 hcs.not_revoked
-      · have hEq : o.check = sc0 := (Entry.Outbound.inj (ho.entry.symm.trans hTag.1)).2.1
-        have hScH : sc0 = .Held := hTag.2.2.2.mpr hSF.host
-        have hOH : o.check = .Held := hEq.trans hScH
-        exact Or.inr (Or.inr (Or.inl ⟨hOH, hOH ▸ hcs, hNz, hSF.host⟩))
-    · exact Or.inl hbs
-    · exact Or.inr (Or.inl hrv)
+    cases ho.source with
+    | named hNotU hNotR _ _ _ _ =>
+      rcases hAcc.origin with ⟨_, hU | hR, _, _, _⟩ | ⟨_, _, hTag, hNz, _, _⟩
+      · exact absurd (Entry.Outbound.inj (ho.entry.symm.trans hU)).2.1 hNotU
+      · exact absurd (Entry.Outbound.inj (ho.entry.symm.trans hR)).2.1 hNotR
+      · have hCheck := (Entry.Outbound.inj (ho.entry.symm.trans hTag.1)).2.1
+        by_cases hMem : toAddress m.local ∈ hostAddressesOf c
+        · exact Or.inr (Or.inr (Or.inl ⟨hCheck.trans (hTag.2.2.2.mpr hMem), hNz, hMem⟩))
+        · exact Or.inr (Or.inr (Or.inr ⟨hCheck.trans (hTag.2.2.1.resolve_left (hMem ∘ hTag.2.2.2.mp)), hNz, hMem,
+            (checkOf_unchecked_iff_not_mem_hostAddressesOf hOk hNz).mpr hMem⟩))
+    | boot hbs _ => exact Or.inl hbs
+    | revoked hrv _ => exact Or.inr (Or.inl hrv)
+    | unnamed _ _ _ hNone => exact absurd (hNone.symm.trans hAcc.reported) (by intro h; cases h)
   exact ⟨⟨o, ho.entry, ho.src_port, ho.tos, ho.ttl, ho.df, hKind⟩,
     hSend.destination, hSend.dst_port, hSend.data,
     by rw [optionsOf, ho.entry]; exact (U8.cast_Usize_val_eq _).trans ho.options, hSend.options_fit, hSend.no_limit,
-    hSend.reported, hSend.fits, hSend.ended, hFam, hAcc, waits⟩
+    hAcc.reported, hSend.fits, hSend.ended, hFam, hAcc, waits⟩
 
 /-- What the entry begins with, what stands behind it, and that both are in the entry. -/
 theorem RetainedSendOf.parts {c : Cfg} {ports boots : List Udp.Host.ReceivePort} {pay : List U8} {m : Meta}
@@ -183,7 +175,7 @@ theorem RetainedSendOf.recheck {c₁ c₂ : Cfg} {ports boots : List Udp.Host.Re
     retainedAcceptedEntry_recheck hOk₂ hRec h.sameFamily h.accepted
   have hEnd : ps.taken.ended = revokedEntry m' := by
     rw [h.ended]
-    rcases hKind with hbs | hrv | ⟨hH, _, hNz, _⟩ | ⟨hW, hNz, _, _⟩
+    rcases hKind with hbs | hrv | ⟨hH, hNz, _⟩ | ⟨hW, hNz, _, _⟩
     · have hEq : m'.entry = m.entry := by
         simp only [hMEnt, hbs.unspecified] at hEntRec; rw [hMEnt, hbs.unspecified]; exact hEntRec
       simp [revokedEntry, hEq]
@@ -203,8 +195,7 @@ theorem RetainedSendOf.recheck {c₁ c₂ : Cfg} {ports boots : List Udp.Host.Re
         o'.srcPort.val = ps.request.srcPort ∧ o'.tos.val = Udp.Host.sendTos ps.request.tos ∧
         o'.ttl.map (fun t => (⟨t.bv⟩ : UInt8)) = ps.request.ttl ∧
         Udp.Host.udpDfMode o'.df = ps.request.dfMode ∧
-        ((o'.check = .Held ∧ CheckedSource c₂ m' .Held ∧
-            (toAddress m'.local).zero = false ∧ toAddress m'.local ∈ hostAddressesOf c₂) ∨
+        ((o'.check = .Held ∧ (toAddress m'.local).zero = false ∧ toAddress m'.local ∈ hostAddressesOf c₂) ∨
          (o'.check = .Withdrawn ∧ (toAddress m'.local).zero = false ∧
             toAddress m'.local ∉ hostAddressesOf c₂ ∧
             UdpEffect.checkOf c₂.s4 c₂.s6 c₂.addrs m'.local = .Unchecked)) := by
@@ -217,13 +208,10 @@ theorem RetainedSendOf.recheck {c₁ c₂ : Cfg} {ports boots : List Udp.Host.Re
       · simp only [hMEnt, hW] at hEntRec; simpa [hW] using hEntRec
     obtain ⟨sc', hM'E, hRecEq⟩ := hEnt'
     by_cases hMem : toAddress m.local ∈ hostAddressesOf c₂
-    · obtain ⟨hResNew, hHeldNew, hSrcOrOth⟩ := hostAddress_source hOk₂ h.sameFamily hMem
+    · obtain ⟨_, hHeldNew, _⟩ := hostAddress_source hOk₂ h.sameFamily hMem
       have hScH : sc' = .Held := by rw [← hRecEq h.sameFamily, hHeldNew, recheckOf_held]
-      have hChecked : CheckedSource c₂ m' .Held :=
-        ⟨(by intro h; cases h), (by intro h; cases h), (by rw [hLoc]; exact hResNew),
-         (by rw [hLoc, hRem]; exact hSrcOrOth.imp id (fun hoth => ⟨hoth, rfl⟩))⟩
       exact ⟨{ o with check := .Held }, by rw [hM'E, hScH], hSp, hTos, hTtl, hDf,
-        Or.inl ⟨rfl, hChecked, by rw [hLoc]; exact hNz, by rw [hLoc]; exact hMem⟩⟩
+        Or.inl ⟨rfl, by rw [hLoc]; exact hNz, by rw [hLoc]; exact hMem⟩⟩
     · have hChkU := (checkOf_unchecked_iff_not_mem_hostAddressesOf hOk₂ hNz).mpr hMem
       have hNamed : namedSource m.local = true := by
         rcases h.accepted.origin with ⟨_, _, _, _, hZ⟩ | ⟨_, _, hTag, _, _, _⟩
@@ -244,12 +232,11 @@ theorem RetainedSendOf.recheck {c₁ c₂ : Cfg} {ports boots : List Udp.Host.Re
       Udp.Host.udpDfMode o'.df = ps.request.dfMode ∧
       (BootSource c₂ m' ps.request o'.check ∨
        RevokedSource c₂ m' ps.request o'.check ∨
-       (o'.check = .Held ∧ CheckedSource c₂ m' .Held ∧
-         (toAddress m'.local).zero = false ∧ toAddress m'.local ∈ hostAddressesOf c₂) ∨
+       (o'.check = .Held ∧ (toAddress m'.local).zero = false ∧ toAddress m'.local ∈ hostAddressesOf c₂) ∨
        (o'.check = .Withdrawn ∧ (toAddress m'.local).zero = false ∧
          toAddress m'.local ∉ hostAddressesOf c₂ ∧
          UdpEffect.checkOf c₂.s4 c₂.s6 c₂.addrs m'.local = .Unchecked)) := by
-    rcases hKind with hbs | hrv | ⟨hH, _, hNz, _⟩ | ⟨hW, hNz, _, _⟩
+    rcases hKind with hbs | hrv | ⟨hH, hNz, _⟩ | ⟨hW, hNz, _, _⟩
     · have hEq : m'.entry = m.entry := by
         simp only [hMEnt, hbs.unspecified] at hEntRec; rw [hMEnt, hbs.unspecified]; exact hEntRec
       refine ⟨o, hEq.trans hMEnt, hSp, hTos, hTtl, hDf, Or.inl ?_⟩
@@ -297,13 +284,11 @@ theorem RetainedSendOf.congr {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
       sameFamily := h.sameFamily
       accepted := ⟨h.accepted.reported, h.accepted.accepted, h.accepted.origin⟩
       waits := waits }
-  rcases hKind with hb | hr | ⟨hH, hc, hRest⟩ | hW
+  rcases hKind with hb | hr | named
   · exact Or.inl ⟨hb.unspecified, hb.acquiring, hb.v4, hb.zero, hb.boot_send, hb.asked⟩
   · exact Or.inr (Or.inl ⟨hr.revoked, ⟨hr.boot.unspecified, hr.boot.acquiring, hr.boot.v4,
       hr.boot.zero, hr.boot.boot_send, hr.boot.asked⟩⟩)
-  · exact Or.inr (Or.inr (Or.inl
-      ⟨hH, ⟨hc.specified, hc.not_revoked, hc.resolved, hc.held⟩, hRest⟩))
-  · exact Or.inr (Or.inr (Or.inr hW))
+  · exact Or.inr (Or.inr named)
 
 theorem RetainedSendOf.same {c : Cfg} {ports boots : List Udp.Host.ReceivePort} {pay pay' : List U8} {m m' : Meta}
     {ps : Udp.Host.PendingSend} (h : RetainedSendOf c ports boots pay m ps)

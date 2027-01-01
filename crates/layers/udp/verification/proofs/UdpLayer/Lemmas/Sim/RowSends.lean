@@ -150,7 +150,7 @@ theorem sim_check_source
         c.s4 c.s6 s.addresses = ok checked ∧
       KeptSends mem c s { s with rows := back (some checked) } q ups n g at_ sock checked id := by
   obtain ⟨checked, run, out⟩ := check_source_row _ mem.coreconvertAsMutSelf_MetaSliceMetaInst _
-    mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM sock (view.1 at_ sock inside read).tx mem.AddressListInst s.addresses
+    mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM sim.config.cfg_ok sock (view.1 at_ sock inside read).tx mem.AddressListInst s.addresses
     sim.config.addresses c.s4 c.s6 rfl rfl
   exact ⟨checked, run, sim_keep rows sim view inside read write
     ⟨⟨out.port, out.bootstrap, out.address, out.remote⟩, out.rx, out.sizes⟩ out.tx out.waiting fun _ w => w.congr out.waits rfl⟩

@@ -2,7 +2,6 @@ import UdpLayer.Effect.Resolved
 import UdpLayer.Effect.SourceOk
 import UdpLayer.Effect.SameFamily
 import UdpLayer.Lemmas.Sim.Bind
-import UdpLayer.Lemmas.Sim.Small
 
 /-! # One of the host's addresses as a send's source
 
@@ -43,6 +42,11 @@ theorem mem_hostAddressesOf_native {c : Cfg} {a : Udp.Host.Address} (held : a �
     · exact listed member
     · obtain ⟨native, -, e⟩ := List.mem_map.1 member
       exact ⟨native, e.symm⟩
+
+/-- Two addresses of one IP version are of one family. -/
+theorem same_family_of_sameIp {l r : fictionet_core.addresses.Address} {addrs : Udp.IpAddrs} (between : SameIp l r addrs) :
+    same_family l r = ok true := by
+  cases l <;> cases r <;> first | rfl | (cases addrs <;> simp [SameIp] at between)
 
 /-- A source among the host's addresses, of the remote's family: it resolves to
 itself, the check answers `Held`, and it is the interface's or another of the

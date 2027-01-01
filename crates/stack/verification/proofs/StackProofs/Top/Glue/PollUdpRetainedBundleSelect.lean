@@ -15,55 +15,53 @@ namespace StackGlue.Poll
 section RetainedSelectAndPull
 
 /-- Any sendable (`Held` or `Unspecified`) `RetainedSendOf` entry satisfies
-`SendOf` on `committedReq ps.request ps.taken.source` with `ended = false`,
+`SendOf` and `FixedSend` on `committedReq ps.request ps.taken.source` with `ended = false`,
 letting `sendable_ipSend` produce `RetainedSendAllowed` and `downRel` directly. -/
 theorem RetainedSendOf.toSendOf_committed {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
     {pay : List U8} {m : Meta} {ps : Udp.Host.PendingSend}
-    (h : RetainedSendOf c ports boots pay m ps)
+    (hOk : CfgOk c) (h : RetainedSendOf c ports boots pay m ps)
     (hLive : ∀ o : Outbound, m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df o.options →
       o.check ≠ .Withdrawn ∧ o.check ≠ .Revoked) :
     ps.taken.ended = false ∧
-    SendOf c pay m ⟨committedReq ps.request ps.taken.source, some (toAddress m.local), ps.taken.slot, false⟩ := by
+    SendOf c pay m ⟨committedReq ps.request ps.taken.source, some (toAddress m.local), ps.taken.slot, false⟩ ∧
+    FixedSend c m ⟨committedReq ps.request ps.taken.source, some (toAddress m.local), ps.taken.slot, false⟩ := by
   obtain ⟨o, hEnt, hSp, hTos, hTtl, hDf, hKind⟩ := h.outbound
   obtain ⟨hNotW, hNotR⟩ := hLive o hEnt
   have hReq : committedReq ps.request ps.taken.source = { ps.request with source := some (toAddress m.local) } := by
     rw [h.reported]; rfl
   have hEnd : ps.taken.ended = false := by
     rw [h.ended]
-    rcases hKind with hbs | hrv | ⟨hH, _, _, _⟩ | ⟨hW, _, _, _⟩
+    rcases hKind with hbs | hrv | ⟨hH, _, _⟩ | ⟨hW, _, _, _⟩
     · simp [revokedEntry, hEnt, hbs.unspecified]
     · exact (hNotR hrv.revoked).elim
     · simp [revokedEntry, hEnt, hH]
     · exact (hNotW hW).elim
-  refine ⟨hEnd, ?_⟩
-  refine
+  refine ⟨hEnd,
     { outbound := ⟨o, hEnt, by rw [hReq]; exact hSp, by rw [hReq]; exact hTos,
         by rw [hReq]; exact hTtl, by
           have counted := h.counted
           rw [UdpQueue.optionsOf, hEnt] at counted
           rw [hReq]; exact (U8.cast_Usize_val_eq _).symm.trans counted, by rw [hReq]; exact hDf, ?_⟩
+      sameFamily := h.sameFamily
       destination := by rw [hReq]; exact h.destination
       dst_port := by rw [hReq]; exact h.dst_port
       data := by rw [hReq]; exact h.data
       options_fit := by rw [hReq]; exact h.options_fit
       no_limit := by rw [hReq]; exact h.no_limit
-      source := by
-        change Udp.Host.sendSource (sendFactsOf c [] [] (committedReq ps.request ps.taken.source))
-          (committedReq ps.request ps.taken.source) = some (toAddress m.local)
-        rw [hReq]; rfl
-      reported := rfl
       fits := h.fits
-      ended := by
-        rcases hKind with hbs | hrv | ⟨hH, _, _, _⟩ | ⟨hW, _, _, _⟩
-        · simp [revokedEntry, hEnt, hbs.unspecified]
-        · exact (hNotR hrv.revoked).elim
-        · simp [revokedEntry, hEnt, hH]
-        · exact (hNotW hW).elim }
-  rcases hKind with hbs | hrv | ⟨hH, hcs, _, _⟩ | ⟨hW, _, _, _⟩
-  · exact Or.inr (Or.inl ⟨hbs.unspecified, hbs.acquiring, hbs.v4, hbs.zero, hbs.boot_send, by rw [hReq]⟩)
-  · exact (hNotR hrv.revoked).elim
-  · exact Or.inl (hH ▸ hcs)
-  · exact (hNotW hW).elim
+      ended := hEnd.symm.trans h.ended }, ?_⟩
+  · rcases hKind with hbs | hrv | ⟨hH, _, hHost⟩ | ⟨hW, _, _, _⟩
+    · exact .boot ⟨hbs.unspecified, hbs.acquiring, hbs.v4, hbs.zero, hbs.boot_send, by rw [hReq]⟩ rfl
+    · exact (hNotR hrv.revoked).elim
+    · exact .named (by rw [hH]; nofun) hNotR (namedSource_of_host hOk hHost) (fun _ => hHost) (.inr (by rw [hReq])) rfl
+    · exact (hNotW hW).elim
+  · refine { reported := rfl, source := by rw [hReq]; rfl, own := ?_ }
+    rw [hEnt]
+    rcases hKind with hbs | hrv | ⟨hH, _, hHost⟩ | ⟨hW, _, _, _⟩
+    · exact .inl (by rw [hbs.unspecified]; rfl)
+    · exact (hNotR hrv.revoked).elim
+    · exact .inr ⟨hHost, .inl (by rw [hH]; rfl)⟩
+    · exact (hNotW hW).elim
 
 end RetainedSelectAndPull
 

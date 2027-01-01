@@ -49,7 +49,7 @@ theorem RetainedSendOf.head_verdict {mem : memory.Memory UM U P Rows Addr} (laws
     refine ⟨.unspecified copied hus, ?_⟩
     have hAcq : c.boot = .Acquiring := by
       cases hc : c.boot <;> simp [hc, acquiringOf] at hU; rfl
-    rcases hKind with hbs | hrv | ⟨hH, _, _, _⟩ | ⟨hW, _, _, _⟩
+    rcases hKind with hbs | hrv | ⟨hH, _, _⟩ | ⟨hW, _, _, _⟩
     · have notNow : ¬ BootsNow mem.fictionet_corelayerRowsSelf_RowsSocketInst s.rows n m := fun hBn =>
         Bool.false_ne_true (hbv.mpr ⟨by simp [hEnt, hbs.unspecified, bootOf, hAcq, acquiringOf], hBn⟩)
       have hBootF : (sendFactsOf c ports boots packet.request).bootstrap = false := by
@@ -81,7 +81,7 @@ theorem RetainedSendOf.head_verdict {mem : memory.Memory UM U P Rows Addr} (laws
       | sourced _ no => exact Library.ok_inj (hb.symm.trans no)
     obtain ⟨hNz, hAbs, hChk⟩ : (toAddress m.local).zero = false ∧ toAddress m.local ∉ hostAddressesOf c ∧
         UdpEffect.checkOf c.s4 c.s6 c.addrs m.local = .Unchecked := by
-      rcases hKind with hbs | hrv | ⟨hH, _, _, _⟩ | ⟨_, hNz, hAbs, hChk⟩
+      rcases hKind with hbs | hrv | ⟨hH, _, _⟩ | ⟨_, hNz, hAbs, hChk⟩
       · exact absurd (by simp [hEnt, hbs.unspecified, hbs.acquiring, unspecOf, acquiringOf]) hU
       · exact absurd (by simp [hEnt, hrv.revoked, hrv.boot.acquiring, unspecOf, acquiringOf]) hU
       · exact (Bool.false_ne_true (hbv.mpr (Or.inl (by simp [hEnt, hH, checkedOf])))).elim

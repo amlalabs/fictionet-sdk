@@ -61,14 +61,8 @@ private theorem send_ordinary {facts : Udp.Host.Facts} {c : Cfg} (rules : LayerF
         (sim.same_rows run.row_count same_)⟩
     · obtain ⟨j, sock, tx, at_⟩ := run.queued
       exact ⟨_, _, sent, .taken rules metas payloads laws sim view whole at_ run.row_count fits names is.same_ip
-        (.inl ⟨is.host, is.not_group, is.not_zero⟩) (fun m here there => .inl
-          { specified := fun is => check_not_unspecified c.s4 c.s6 c.addrs source is
-            not_revoked := fun is => check_not_revoked c.s4 c.s6 c.addrs source is
-            resolved := here ▸ resolves
-            held := by
-              rw [here, there]
-              exact accepted.imp_right fun other =>
-                ⟨other, (check_held_of_other c.s4 c.s6 c.addrs source req.destination other).1⟩ }) false⟩
+        (.inl ⟨is.host, is.not_group, is.not_zero⟩)
+        (.inl ⟨(hostAddress_source cfg (same_family_of_sameIp is.same_ip) is.host).2.1, is.host⟩) false⟩
 
 /-- **A send is one event of `rfc/udp`**, whatever it asks. -/
 theorem send_step {facts : Udp.Host.Facts} {c : Cfg} (rules : LayerFactsOf c facts)

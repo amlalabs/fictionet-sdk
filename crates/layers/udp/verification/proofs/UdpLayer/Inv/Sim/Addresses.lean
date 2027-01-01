@@ -24,16 +24,36 @@ abbrev Cfg.withAddresses (c : Cfg) (a : UdpEffect.AddressLists) : Cfg := { c wit
 /-- The addresses with `any_ip` on. -/
 abbrev anyIpOn (a : UdpEffect.AddressLists) : UdpEffect.AddressLists := { a with any_ip := true }
 
-/-- A queued send stands for the same request when no source it could use is lost. -/
-theorem SendOf.with_addresses {c : Cfg} {a : UdpEffect.AddressLists}
-    (keeps : ∀ l r, OtherAddr c.addrs l r → OtherAddr a l r) {pay : List U8} {m : Meta} {p : Udp.Host.Taken}
+/-- No host address is lost when no other source is. -/
+theorem hostAddressesOf_kept {c : Cfg} {a : UdpEffect.AddressLists} (before : CfgOk c) (after : CfgOk (c.withAddresses a))
+    (keeps : ∀ l r, OtherAddr c.addrs l r → OtherAddr a l r) {l : fictionet_core.addresses.Address}
+    (host : toAddress l ∈ hostAddressesOf c) : toAddress l ∈ hostAddressesOf (c.withAddresses a) := by
+  cases l with
+  | V4 u =>
+    exact (mem_hostAddressesOf_v4_unicast after u).2
+      (((mem_hostAddressesOf_v4_unicast before u).1 host).imp_right (keeps (.V4 u) (.V4 u)))
+  | V6 u =>
+    exact (mem_hostAddressesOf_v6_unicast after u).2
+      (((mem_hostAddressesOf_v6_unicast before u).1 host).imp_right (keeps (.V6 u) (.V6 u)))
+
+/-- A queued send stands for the same request when no host address is lost. -/
+theorem SendOf.with_addresses {c : Cfg} {a : UdpEffect.AddressLists} {pay : List U8} {m : Meta} {p : Udp.Host.Taken}
+    (kept : toAddress m.local ∈ hostAddressesOf c → toAddress m.local ∈ hostAddressesOf (c.withAddresses a))
     (h : SendOf c pay m p) : SendOf (c.withAddresses a) pay m p := by
   obtain ⟨o, ho⟩ := h.outbound
-  refine { h with outbound := ⟨o, { ho with source := ?_ }⟩, source := h.source }
-  rcases ho.source with hc | hb | hr
-  · exact Or.inl { hc with held := hc.held.imp_right fun ⟨hoth, ck⟩ => ⟨keeps _ _ hoth, ck⟩ }
-  · exact Or.inr (Or.inl { hb with })
-  · exact Or.inr (Or.inr { revoked := hr.revoked, boot := { hr.boot with } })
+  refine { h with outbound := ⟨o, { ho with source := ?_ }⟩ }
+  cases ho.source with
+  | named specified not_revoked names held asked reported =>
+    exact .named specified not_revoked names (kept ∘ held) asked reported
+  | boot boot reported => exact .boot { boot with } reported
+  | revoked ended reported => exact .revoked { ended with boot := { ended.boot with } } reported
+  | unnamed checked zero asked none_ => exact .unnamed checked zero asked none_
+
+/-- It may go as before, too. -/
+theorem FixedSend.with_addresses {c : Cfg} {a : UdpEffect.AddressLists} {m : Meta} {p : Udp.Host.Taken}
+    (kept : toAddress m.local ∈ hostAddressesOf c → toAddress m.local ∈ hostAddressesOf (c.withAddresses a))
+    (h : FixedSend c m p) : FixedSend (c.withAddresses a) m p :=
+  { h with own := h.own.imp_right (.imp_left kept) }
 
 /-- UDP's copy of the host's addresses changes to one that allows every source
 the old one did: the state stands for the same `rfc/udp` state. -/
@@ -42,6 +62,7 @@ theorem Sim.with_addresses {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {up
     (reads : UdpEffect.ReadsAs mem.AddressListInst ad a) (ok : CfgOk (c.withAddresses a))
     (keeps : ∀ l r, OtherAddr c.addrs l r → OtherAddr a l r) :
     Sim mem (c.withAddresses a) { s with addresses := ad } q ups n := by
+  have kept := fun {l} => hostAddressesOf_kept (l := l) h.config.cfg_ok ok keeps
   obtain ⟨g, rows, empty, perm⟩ := h.rows
   refine { h with
     config := { h.config with addresses := reads, cfg_ok := ok }
@@ -51,7 +72,9 @@ theorem Sim.with_addresses {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {up
     obtain ⟨es, met, pay, rx⟩ := old.rx
     obtain ⟨es', met', pay', tx⟩ := old.tx
     exact { handle := old.handle, slot := old.slot, rx := ⟨es, met, pay, { rx with }⟩,
-            tx := ⟨es', met', pay', { tx with sends := tx.sends.imp fun _ _ => SendOf.with_addresses keeps }⟩ }
+            tx := ⟨es', met', pay', { tx with
+              sends := tx.sends.imp fun _ _ => .with_addresses kept
+              fixed := tx.fixed.imp fun _ _ => .with_addresses kept }⟩ }
   · exact { h.boot with
       ports := fun p => (h.boot.ports p).trans
         ⟨fun ⟨i, s', hb, e⟩ => ⟨i, s', { hb with }, e⟩, fun ⟨i, s', hb, e⟩ => ⟨i, s', { hb with }, e⟩⟩ }

@@ -4,6 +4,8 @@ import UdpLayer.Effect.SourceOk
 import UdpLayer.Effect.SameFamily
 import UdpLayer.Lemmas.QueueSizes
 import UdpLayer.Lemmas.Sim.Bind
+import UdpLayer.Lemmas.Sim.HostAddress
+import UdpLayer.Lemmas.Sim.NamedSource
 import UdpLayer.Lemmas.Rfc.OtherAddr
 import UdpLayer.Inv.Sim.Frame
 import UdpLayer.Record.Build.BindRequest
@@ -15,7 +17,7 @@ A row stands for the same part after a step that keeps the held datagrams and
 its handle (`row_congr`); an answer that names no handle leaves what every
 handle names (`sim_ups`); the first free row (`first_free`); and the source
 checks of a socket's queued sends across a check (`check_source_row`,
-`forall₂_sendOf_sameBut`). -/
+`SendOf.sameBut`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc UdpQueue
 open Machines Machines.Calls
@@ -45,24 +47,6 @@ theorem sim_ups
   refine sim_frame h [] [] (by sim_same) (by sim_kept) ?_
   sim_rest
 
-/-- A source among the host's other addresses passes the source check. -/
-theorem check_held_of_other (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
-    (l r : fictionet_core.addresses.Address) (h : OtherAddr a l r) :
-    UdpEffect.checkOf s4 s6 a l = SourceCheck.Held ∧ same_family l r = ok true := by
-  rcases l with u | u <;> rcases r with y | y <;> simp only [OtherAddr] at h
-  · obtain ⟨h0, hng, hm⟩ := h
-    refine ⟨?_, UdpEffect.same_family_spec _ _⟩
-    rcases hm with hm | hon
-    · have hany := (UdpEffect.any_heldTest4_iff a.v4.val (core.num.U32.from_be_bytes u)).2 ⟨h0, hm⟩
-      simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hng, hany]
-    · simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hon, hng]
-  · obtain ⟨h0, hng, hm⟩ := h
-    refine ⟨?_, UdpEffect.same_family_spec _ _⟩
-    rcases hm with hm | hon
-    · have hany := (UdpEffect.any_heldTest6_iff a.v6.val (core.num.U128.from_be_bytes u)).2 ⟨h0, hm⟩
-      simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hng, hany]
-    · simp [UdpEffect.checkOf, UdpEffect.checkHeld, UdpEffect.holdsOf, h0, hon, hng]
-
 /-- The source check never answers the bootstrap mark. -/
 theorem check_not_unspecified (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
     (x : fictionet_core.addresses.Address) :
@@ -78,68 +62,50 @@ theorem check_not_revoked (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists)
   split <;> simp
 
 /-- A queued entry with only its source check changed stands for the same send. -/
-theorem sendOf_sameBut {c : Cfg} {pay : List U8} {m m' : Meta}
-    {p : Udp.Host.Taken}
-    (hm : UdpQueue.SameBut c.s4 c.s6 c.addrs m m')
-    (h : SendOf c pay m p) : SendOf c pay m' p := by
-  have he := hm.entry
-  rw [hm.rest]
-  generalize m'.entry = e at he
-  obtain ⟨o, ho⟩ := h.outbound
-  rcases he with rfl | ⟨o', sc'', hr⟩
-  · exact { h with outbound := ⟨o, ho⟩, ended := h.ended }
-  · have he1 := hr.outbound
-    have hnu := hr.specified
-    have hnr := hr.not_revoked
-    have hchk := hr.checked
-    have hre := hr.rewritten
-    cases o'
-    dsimp only at he1 hnu hnr hre
-    subst hre
-    rw [ho.entry] at he1
-    cases he1
-    rcases ho.source with hcs | hb | hrv
-    · have hres := hcs.resolved
-      have hsf : same_family m.local m.remote = ok true := by
-        rcases hcs.held with h5 | ⟨hoth, -⟩
-        · revert h5
-          rcases m.local with x | x <;> rcases m.remote with y | y <;>
-            simp [UdpEffect.same_family_spec, UdpEffect.source_ok_mixed46,
-              UdpEffect.source_ok_mixed64, toAddress, Udp.Host.Address.sameFamily,
-              Udp.Host.Address.isV4]
-        · exact (check_held_of_other c.s4 c.s6 c.addrs m.local m.remote hoth).2
-      have hck := hchk hsf
-      have hnr'' : sc'' ≠ SourceCheck.Revoked := by
-        rw [← hck]
-        exact UdpQueue.recheckOf_not_revoked _ _ _ (check_not_revoked c.s4 c.s6 c.addrs m.local)
-      have hsrc : CheckedSource c { m with entry := .Outbound o.srcPort sc'' o.tos o.ttl o.df o.options } sc'' := by
-        rcases hcs.held with h5 | ⟨hoth, -⟩
-        · exact { specified := (by
-                    rw [← hck]
-                    exact UdpQueue.recheckOf_not_unspecified _ _ _
-                      (check_not_unspecified c.s4 c.s6 c.addrs m.local)),
-                  not_revoked := hnr'', resolved := hres, held := Or.inl h5 }
-        · have hheld := (check_held_of_other c.s4 c.s6 c.addrs m.local m.remote hoth).1
-          rw [hheld, UdpQueue.recheckOf_held] at hck
-          exact { specified := (by rw [← hck]; intro h; cases h), not_revoked := hnr'',
-                  resolved := hres, held := Or.inr ⟨hoth, hck.symm⟩ }
-      have hsame : revokedEntry { m with entry := .Outbound o.srcPort sc'' o.tos o.ttl o.df o.options } =
-          revokedEntry m := by
-        rw [Bool.eq_iff_iff, revokedEntry_iff rfl, revokedEntry_iff ho.entry]
-        exact ⟨fun h => absurd h hnr'', fun h => absurd h hnr⟩
-      exact { h with
-        outbound := ⟨{ o with check := sc'' }, { ho with entry := rfl, source := Or.inl hsrc }⟩
-        ended := by rw [hsame]; exact h.ended }
-    · exact absurd hb.unspecified hnu
-    · exact absurd hrv.revoked hnr
+theorem SendOf.sameBut {c : Cfg} (ok_ : CfgOk c) {pay : List U8} {m m' : Meta} {p : Udp.Host.Taken}
+    (h : SendOf c pay m p) (same_ : SameBut c.s4 c.s6 c.addrs m m') : SendOf c pay m' p := by
+  have entry := same_.entry
+  rw [same_.rest]
+  generalize m'.entry = e at entry
+  rcases entry with rfl | ⟨o, check, again⟩
+  · exact h
+  obtain ⟨was, out⟩ := h.outbound
+  obtain ⟨entry, specified, not_revoked, rfl, checked⟩ := again
+  obtain rfl : was = o := by cases was; cases o; cases out.entry.symm.trans entry; rfl
+  obtain rfl := checked h.sameFamily
+  have now_not_revoked := recheckOf_not_revoked m.local was.check _ (check_not_revoked c.s4 c.s6 c.addrs m.local)
+  refine { h with
+    outbound := ⟨{ was with check := recheckOf m.local was.check (UdpEffect.checkOf c.s4 c.s6 c.addrs m.local) },
+      { out with entry := rfl, source := ?_ }⟩
+    ended := h.ended.trans ((revokedEntry_false entry not_revoked).symm.trans (revokedEntry_false rfl now_not_revoked)) }
+  cases out.source with
+  | named _ _ names _ asked reported =>
+    exact .named (recheckOf_not_unspecified _ _ _ (check_not_unspecified _ _ _ _)) now_not_revoked names
+      (fun held => host_of_checkOf ok_ names (checked_of_recheckOf held)) asked reported
+  | boot boot => exact absurd boot.unspecified specified
+  | revoked ended => exact absurd ended.revoked not_revoked
+  | unnamed _ zero asked none_ =>
+    refine .unnamed ?_ zero asked none_
+    rw [recheckOf_zero zero, UdpEffect.checkOf]
+    split <;> simp
 
-theorem forall₂_sendOf_sameBut {c : Cfg} {pay : List U8} :
-    ∀ {es es' : List Meta} {g : List Udp.Host.Taken},
-      List.Forall₂ (UdpQueue.SameBut c.s4 c.s6 c.addrs) es es' → List.Forall₂ (SendOf c pay) es g →
-      List.Forall₂ (SendOf c pay) es' g
-  | [], [], [], .nil, .nil => .nil
-  | _ :: _, _ :: _, _ :: _, .cons h1 h2, .cons h3 h4 =>
-    .cons (sendOf_sameBut h1 h3) (forall₂_sendOf_sameBut h2 h4)
+/-- It may go as before, too: a source that is the host's is now checked. -/
+theorem FixedSend.sameBut {c : Cfg} (ok_ : CfgOk c) {m m' : Meta} {p : Udp.Host.Taken}
+    (h : FixedSend c m p) (family : same_family m.local m.remote = ok true)
+    (same_ : SameBut c.s4 c.s6 c.addrs m m') : FixedSend c m' p := by
+  have entry := same_.entry
+  rw [same_.rest]
+  generalize m'.entry = e at entry
+  rcases entry with rfl | ⟨o, check, again⟩
+  · exact h
+  obtain ⟨entry, specified, not_revoked, rfl, checked⟩ := again
+  refine { h with own := .inr ?_ }
+  obtain ⟨host, _⟩ := h.own.resolve_left fun marked => by
+    rw [entry] at marked
+    cases is : o.check <;> simp_all [unspecOf]
+  refine ⟨host, .inl ?_⟩
+  rw [← checked family, (hostAddress_source ok_ family host).2.1, recheckOf_held]
+  rfl
 
 /-- Changing source checks changes no datagram's neighbour lookup. -/
 theorem waits_sameBut {s4 : U32} {s6 : U128} {a : UdpEffect.AddressLists} {es es' : List Meta}
@@ -177,7 +143,7 @@ structure CheckSourceOut (c : Cfg) (s s' : Socket M P)
 `g` leaves one whose send queue stands for them too, its port, addresses
 and receive queue unchanged. -/
 theorem check_source_row
-    (hM : Lawful refM mutM) {c : Cfg} (s : Socket M P)
+    (hM : Lawful refM mutM) {c : Cfg} (ok_ : CfgOk c) (s : Socket M P)
     {g : List Udp.Host.Taken}
     (htx : ∃ es met pay, TxQueue refM refP c s.tx g es met pay)
     {AD' : Type} (inst : memory.AddressList AD') (ad : AD') (reads : UdpEffect.ReadsAs inst ad c.addrs)
@@ -197,12 +163,18 @@ theorem check_source_row
   have hsb := hcso.rechecked.imp fun _ _ h => h.sameBut
   obtain ⟨_, _, _, checked, rfl⟩ := socket_check_source_writes hck
   subst h4 h6
+  have places := hsb.length_eq.symm.trans ht.sends.length_eq
   exact ⟨_, hck,
     { port := hp, address := ha, remote := hr, rx := hrx, waiting := hd, bootstrap := hb,
       sizes := UdpQueue.check_sources_sizes hM _ checked,
       waits := fun _ _ _ v => by
         obtain ⟨rfl, _, _⟩ := view_det v ht.view
         exact ⟨es', met', pay, v', waits_sameBut hsb⟩,
-      tx := ⟨es', met', pay, { ht with view := v', sends := forall₂_sendOf_sameBut hsb ht.sends }⟩ }⟩
+      tx := ⟨es', met', pay, { ht with
+        view := v'
+        sends := List.forall₂_iff_get.2 ⟨places, fun _ inside there =>
+          (ht.sends.get (hsb.length_eq ▸ inside) there).sameBut ok_ (hsb.get _ inside)⟩
+        fixed := List.forall₂_iff_get.2 ⟨places, fun _ inside there =>
+          (ht.fixed.get (hsb.length_eq ▸ inside) there).sameBut ok_ (ht.sends.get _ there).sameFamily (hsb.get _ inside)⟩ }⟩ }⟩
 
 end UdpLayerSim

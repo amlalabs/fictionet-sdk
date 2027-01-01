@@ -94,41 +94,43 @@ theorem refuseEv_pending {host : Udp.Host.State} {f : Udp.Host.SendFacts}
       (earlier ++ later) := by
   cases ended <;> exact ⟨earlier, packet, later, rfl, key, hend, pending, rfl⟩
 
+/-- An entry that is revoked names the unspecified address. -/
+theorem unspecOf_of_revoked {m : Meta} (ended : revokedEntry m = true) : unspecOf m.entry = true := by
+  revert ended
+  unfold revokedEntry
+  rcases m.entry with ⟨_, check, _, _, _, _⟩ | _ <;> (try cases check) <;> simp [unspecOf]
+
+/-- An entry from 0.0.0.0 under a bootstrap permission, ended or not, was queued as `BootSource` says. -/
+theorem SendOf.boot {c : Cfg} {pay : List U8} {m : Meta} {t : Udp.Host.Taken}
+    (h : SendOf c pay m t) (unspecified : unspecOf m.entry = true) : BootSource c m t.req .Unspecified := by
+  obtain ⟨o, out⟩ := h.outbound
+  rw [out.entry] at unspecified
+  cases out.source with
+  | named specified not_revoked => cases is : o.check <;> simp_all [unspecOf]
+  | boot boot => exact boot.unspecified ▸ boot
+  | revoked ended => exact ended.boot
+  | unnamed checked => rcases checked with is | is <;> simp [is, unspecOf] at unspecified
+
 /-- An entry that carries no bootstrap mark the configuration honours stands
 for a send whose permission has not ended. -/
 theorem SendOf.not_ended {c : Cfg} {pay : List U8} {m : Meta} {t : Udp.Host.Taken}
     (h : SendOf c pay m t) (hU : (unspecOf m.entry && acquiringOf c.boot) = false) :
     t.ended = false := by
-  rw [h.ended]
-  obtain ⟨o, ho⟩ := h.outbound
-  rcases ho.source with hcs | hb | hrv
-  · rw [Bool.eq_false_iff]
-    intro hr
-    exact hcs.not_revoked ((revokedEntry_iff ho.entry).1 hr)
-  · rw [Bool.eq_false_iff]
-    intro hr
-    have hc := (revokedEntry_iff ho.entry).1 hr
-    rw [hb.unspecified] at hc
-    cases hc
-  · exfalso
-    rw [ho.entry, hrv.revoked, hrv.boot.acquiring] at hU
-    simp [unspecOf, acquiringOf] at hU
+  rw [h.ended, Bool.eq_false_iff]
+  intro ended
+  have marked := unspecOf_of_revoked ended
+  simp [marked, (h.boot marked).acquiring, acquiringOf] at hU
 
 /-- A send whose bootstrap permission ended is refused `SourceNotLocal` under
 send facts without the permission: it names 0.0.0.0. -/
 theorem SendOf.ended_not_local {c : Cfg} {pay : List U8} {m : Meta} {t : Udp.Host.Taken}
     (h : SendOf c pay m t) (hend : t.ended = true) (f : Udp.Host.SendFacts)
     (hb : f.bootstrap = false) : Udp.Host.RefusalAllowed f t.req .sourceNotLocal := by
-  obtain ⟨o, ho⟩ := h.outbound
-  have hr : revokedEntry m = true := by rw [← h.ended]; exact hend
-  have hc := (revokedEntry_iff ho.entry).1 hr
-  rcases ho.source with hcs | hbs | hrv
-  · exact absurd hc hcs.not_revoked
-  · rw [hbs.unspecified] at hc; cases hc
-  · refine ⟨toAddress m.local, hrv.boot.asked, ?_⟩
-    rintro (⟨-, -, hz⟩ | hinit)
-    · rw [hrv.boot.zero] at hz; cases hz
-    · simp [Udp.Host.InitializationSend, hb] at hinit
+  have boot := h.boot (unspecOf_of_revoked (h.ended ▸ hend))
+  refine ⟨toAddress m.local, boot.asked, ?_⟩
+  rintro (⟨-, -, not_zero⟩ | initializing)
+  · simp [boot.zero] at not_zero
+  · simp [Udp.Host.InitializationSend, hb] at initializing
 
 /-- An entry from 0.0.0.0 whose permission has not ended carries no
 `SourceCheck::Revoked`: it is `SourceCheck::Unspecified`. -/

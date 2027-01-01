@@ -89,13 +89,13 @@ datagram, satisfies `rfc/udp`'s `SendAllowed` under the configured send facts
 theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {pay : List U8} {m : Meta}
     {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {slot : Nat} {ended : Bool}
     {addrR : fictionet_core.addresses.Address} {hdLen : Usize} {initializing : Bool} {rq : Rd}
-    (hadd : HEADER + m.len = ok hdLen)
+    (hOk : CfgOk c) (hadd : HEADER + m.len = ok hdLen)
     (hrq : send_of addrR m.remote m.entry hdLen initializing = ok rq)
-    (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩) (hfit : m.offset.val + m.len.val ≤ pay.length)
+    (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩) (fixed : FixedSend c m ⟨req, rep, slot, ended⟩) (hfit : m.offset.val + m.len.val ≤ pay.length)
     (hcase : ResolvedSend c m addrR initializing ∨ InitSend c st req m addrR initializing) :
     ∃ (A : Udp.IpAddrs) (sp : U16), SendableOut c st req rep addrR m hdLen rq A sp := by
   set effF := sendFactsOf c st.ports st.bootstrap req with heffF
-  obtain ⟨A, hsr⟩ := sendOf_source effF rfl hsend
+  obtain ⟨A, hsr⟩ := sendOf_source effF hOk rfl hsend fixed
   have hA := hsr.same_ip
   obtain ⟨ob, hob⟩ := hsend.outbound
   have hent := hob.entry
@@ -108,7 +108,7 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {pay : List U8} {m : Met
   have hdata := hsend.data
   have hopt := fun _ : req.destination.isV4 = true => hsend.options_fit
   have counted := hob.options
-  have hssrc := hsend.source
+  have hssrc := fixed.source
   obtain ⟨haddr_eq, hsrcOk, hinit_val⟩ : addrR = m.local ∧
       Udp.Host.SourceOk effF (toAddress m.local) req.destination ∧
       Udp.Host.InitializationSend effF (toAddress m.local) req.destination = initializing := by
@@ -174,7 +174,7 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {pay : List U8} {m : Met
     rw [heffF]; exact hssrc
   have hmode : req.dfMode = Udp.Host.udpDfMode ob.df := hdf.symm
   refine ⟨o, ?_, ?_, ?_⟩
-  · rw [hodef, hout]; exact sendOf_allowed st.ports st.bootstrap hsend hA hsrcOk
+  · rw [hodef, hout]; exact sendOf_allowed st.ports st.bootstrap hsend fixed hA hsrcOk
   · exact {
       ipv6 := hipv6, source := toAddress_octets' m.local,
       destination := (by simp only [o]; rw [← hdest, toAddress_octets']), protocol := hproto,
@@ -196,15 +196,15 @@ send, or, from 0.0.0.0 once its port's binding no longer holds the bootstrap
 permission, a `SourceNotLocal` refusal. -/
 theorem sendOf_sendAllowed {c : Cfg} {st : Udp.Host.State} {pay : List U8} {m : Meta}
     {req : Udp.Host.SendRequest} {rep : Option Udp.Host.Address} {slot : Nat} {ended : Bool}
-    (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩) :
+    (hOk : CfgOk c) (hsend : SendOf c pay m ⟨req, rep, slot, ended⟩) (fixed : FixedSend c m ⟨req, rep, slot, ended⟩) :
     (∃ o : Udp.Host.IpSend,
       Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap req) req (.sent o rep)) ∨
     Udp.Host.RefusalAllowed (sendFactsOf c st.ports st.bootstrap req) req .sourceNotLocal := by
-  obtain ⟨A, hsr⟩ := sendOf_source (sendFactsOf c st.ports st.bootstrap req) rfl hsend
+  obtain ⟨A, hsr⟩ := sendOf_source (sendFactsOf c st.ports st.bootstrap req) hOk rfl hsend fixed
   have hA := hsr.same_ip
   rcases hsr.verdict with hc | hb | hr
-  · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hc.source_ok⟩
-  · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend hA hb.source_ok⟩
+  · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend fixed hA hc.source_ok⟩
+  · exact Or.inl ⟨_, sendOf_allowed st.ports st.bootstrap hsend fixed hA hb.source_ok⟩
   · exact Or.inr hr.refusal
 
 /-- **The send behind a prepared datagram**: the one its socket sends next,
@@ -226,8 +226,8 @@ theorem Ready.sends {X M P R AD : Type} {mem : memory.Memory X M P R AD} {c : Cf
     · exact send.not_ended_of_boot boot
   have inside : m.offset.val + m.len.val ≤ pay.val.length :=
     UdpRing.layout_bounds queue.layout (UdpQueue.run m) (List.mem_map_of_mem (List.mem_of_getElem? place))
-  obtain ⟨A, port, out⟩ := sendable_ipSend (st := q.host) total asked send
-    inside (by
+  obtain ⟨A, port, out⟩ := sendable_ipSend (st := q.host) sim.config.cfg_ok total asked send
+    next.fixed inside (by
       rcases goes with ⟨own, not_boot, from_⟩ | ⟨init, from_, boot, acquiring, held⟩
       · exact .inl ⟨own, not_boot c.boot sim.boot.mode, by rw [← sim.config.source4, ← sim.config.source6]; exact from_⟩
       · exact .inr ⟨init, from_, unspecOf_of_bootOf_eq boot, bootstrap_of_bootsNow sim acquiring held send _⟩)

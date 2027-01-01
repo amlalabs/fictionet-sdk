@@ -98,34 +98,30 @@ theorem ExplicitUdpEntry.retainedSendOf {occ : ExplicitUdpOccurrence} {pay : Lis
             obtain ⟨same_, length⟩ := occ.fit.optionOctets req.options
             exact ((congrArg List.length same_).trans length).symm
           df := req.df
-          source := Or.inl
-            { specified := by intro h; cases h
-              not_revoked := by intro h; cases h
-              resolved := by rw [e.localEq]; exact hResolved
-              held := by
-                rw [e.localEq, e.remoteEq]
-                exact hAccepts.imp id fun h => ⟨h, rfl⟩ } }⟩
+          source := .named nofun nofun (by rw [e.localEq]; exact hNamed) (fun _ => by rw [e.localEq]; exact hHost)
+            (.inr (by rw [e.localEq]; exact req.source))
+            (by rw [e.localEq]; exact req.reported) }⟩
+      sameFamily := by rw [e.localEq, e.remoteEq]; exact occ.sameFamily
       destination := by rw [e.remoteEq]; exact req.destination
       dst_port := by rw [e.portEq]; exact req.dstPort
       data := by rw [e.octetsEq]; exact req.octets.symm
       options_fit := req.short
       no_limit := req.no_limit
-      reported := by rw [e.localEq]; exact req.reported
-      source := by
-        change Udp.Host.sendSource _ ps.request = _
-        simp only [Udp.Host.sendSource, req.source, e.localEq]
       fits := e.allowed
       ended := by
         change ps.ended = _
         rw [req.notEnded]; simp [revokedEntry, e.entryEq] }
-  have hAllowed := sendOf_allowed ports boots (A := A) hSend
-    (by rw [e.localEq, e.remoteEq]; exact facts.same_ip)
-    (by rw [e.localEq]; exact Or.inl ⟨hHost, facts.not_group, occ.nonzero⟩)
   have hReported : ps.taken.source = some (toAddress m.local) := by
     rw [e.localEq]; exact req.reported
+  have hSource : Udp.Host.sendSource (sendFactsOf c [] [] ps.request) ps.request = some (toAddress m.local) := by
+    simp only [Udp.Host.sendSource, req.source, e.localEq]
+  have hAllowed := sendOf_allowed ports boots (A := A) hSend
+    { reported := hReported, source := hSource, own := .inr ⟨by rw [e.localEq]; exact hHost, .inl (by rw [e.entryEq]; rfl)⟩ }
+    (by rw [e.localEq, e.remoteEq]; exact facts.same_ip)
+    (by rw [e.localEq]; exact Or.inl ⟨hHost, facts.not_group, occ.nonzero⟩)
   have hAllowed' := hAllowed
   rw [req.reported, ← e.localEq] at hAllowed'
-  refine RetainedSendOf.of_sendOf hSend ⟨hReported, ⟨_, _, ?_, hAllowed', ⟨rfl, rfl, rfl, rfl⟩⟩, ?_⟩ waits
+  refine RetainedSendOf.of_sendOf hOk hSend ⟨hReported, ⟨_, _, ?_, hAllowed', ⟨rfl, rfl, rfl, rfl⟩⟩, ?_⟩ waits
   · exact AcceptedSendWitness.of_sendAllowed hReported hAllowed' req.no_limit (fun _ => req.notEnded)
       (fun _ _ => by rw [e.localEq]; exact req.source)
   · refine Or.inr ⟨⟨occ.srcPort, .Held, 0#u8, occ.hop, occ.df, occ.options⟩, .Held,

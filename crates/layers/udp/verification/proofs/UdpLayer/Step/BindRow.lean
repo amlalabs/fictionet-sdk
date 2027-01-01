@@ -259,7 +259,7 @@ theorem bind_row_sim
   have hsb := socket_bind_bound mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0 chosen named
   have checked := fun (sent : List Udp.Host.Taken) htx =>
     check_source_row (c := c) (g := sent) mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM
-      { s0 with
+      hs.config.cfg_ok { s0 with
         port := chosen.port
         address := chosen.address
         checked4 := SourceCheck.Unchecked

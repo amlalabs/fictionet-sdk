@@ -38,7 +38,7 @@ theorem Row.unbound {sock : Socket M P} {o : QueueSlices} (reads : ReadAs refM r
   handle := by rw [ite_eq_left port]; exact handle
   rx := ⟨[], _, _, { view := cleared_reads reads.rx_meta reads.rx_payload metas.1 octets.1, datagrams := by simp
                      unbound := fun _ => rfl, held := fun bound => absurd port bound }⟩
-  tx := ⟨[], _, _, { view := cleared_reads reads.tx_meta reads.tx_payload metas.2 octets.2, sends := .nil }⟩
+  tx := ⟨[], _, _, { view := cleared_reads reads.tx_meta reads.tx_payload metas.2 octets.2, sends := .nil, fixed := .nil }⟩
   slot := by simp
 
 /-- A closed socket whose queues can be read. -/

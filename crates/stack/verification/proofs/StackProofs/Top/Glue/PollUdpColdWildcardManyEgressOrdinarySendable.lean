@@ -57,7 +57,7 @@ theorem udp_prepared_sendable {mem : memory.Memory UM U P Rows Addr}
           | .Outbound _ check _ _ _ _ => check
           | _ => SourceCheck.Unchecked) (hEnt.symm.trans hEnt2)
       rw [hChkEq]
-      rcases hKind2 with hbs | hrv | ⟨hH, _, _, _⟩ | ⟨hW, hNz, hAbs, _⟩
+      rcases hKind2 with hbs | hrv | ⟨hH, _, _⟩ | ⟨hW, hNz, hAbs, _⟩
       · exfalso; have : (unspecOf m.entry && acquiringOf c.boot) = true := by
           simp [hEnt2, hbs.unspecified, hbs.acquiring, unspecOf, acquiringOf]
         rw [this] at hNoUc; cases hNoUc
@@ -73,7 +73,7 @@ theorem udp_prepared_sendable {mem : memory.Memory UM U P Rows Addr}
             (named_source_kept hNz c.s4 c.s6)
           exact hAbs source.host
     · rw [hEnt] at hBootT; cases hC : o.check <;> simp [hC, bootOf] at hBootT ⊢
-  obtain ⟨hEndF, hSendComm⟩ := hSend.toSendOf_committed hLive
+  obtain ⟨hEndF, hSendComm, hFixed⟩ := hSend.toSendOf_committed config.cfg_ok hLive
   have hCase' : ResolvedSend c m addrR initializing ∨
       InitSend c q.udp.host (committedReq packet.request packet.taken.source) m addrR initializing := by
     rcases hcase with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3, h4, h5⟩
@@ -86,7 +86,7 @@ theorem udp_prepared_sendable {mem : memory.Memory UM U P Rows Addr}
       refine ⟨portOfSock sj, (boot.ports _).2 ⟨j, sj,
         ⟨hat.below, hat.row, (by rw [hat.port_eq]; exact hat.port_ne), hat.acquiring, hcb⟩, rfl⟩, ?_⟩
       simp [portOfSock, hat.port_eq, ho.entry, portOfEntry, ho.src_port]
-  exact ⟨hEndF, sendable_ipSend hadd hrq hSendComm next.bound hCase'⟩
+  exact ⟨hEndF, sendable_ipSend config.cfg_ok hadd hrq hSendComm hFixed next.bound hCase'⟩
 
 end UdpPreparedSendable
 
