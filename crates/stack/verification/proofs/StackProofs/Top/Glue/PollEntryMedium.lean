@@ -1,4 +1,4 @@
-import LinkLayer.Top.StationKept
+import LinkLayer.Top.Reading
 import StackProofs.Top.Glue.PollEntryPrefixPull
 
 /-! Neither a timer pass nor the drain of pending link reports changes
@@ -29,8 +29,8 @@ theorem drain_link_up_keeps_medium {U : Type} {upper : Upper U} {s after : stack
       upper s.last_now start ip first out → out.1.medium = start.medium := by
     intro start ip first out steps
     induction steps with
-    | stop read => exact (StationLater.pull read).medium
-    | taken read _ _ ih | up read _ _ _ _ _ ih => exact ih.trans (StationLater.pull read).medium
+    | stop read => exact (Later.pull read).medium
+    | taken read _ _ ih | up read _ _ _ _ _ ih => exact ih.trans (Later.pull read).medium
   rw [StackEffect.sync_link_due_eq] at sync
   split at sync <;> (rw [← Library.ok_inj sync]; exact keeps history)
 

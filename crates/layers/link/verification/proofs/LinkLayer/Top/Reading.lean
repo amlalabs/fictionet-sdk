@@ -99,6 +99,9 @@ theorem trans (first : Later a b) (next : Later b c) : Later a c :=
 theorem keeps {P : Reading → Prop} (later : Later a b) (any_time : ∀ {known clock}, P known → P { known with clock })
     (before : P (reading a)) : P (reading b) := later.1 ▸ any_time before
 
+theorem medium (later : Later a b) : b.medium = a.medium :=
+  later.keeps (P := (·.medium = a.medium)) id rfl
+
 private theorem of (station : StationLater a b) (limit : b.receive_limit = a.receive_limit)
     (places : tablePlaces b = tablePlaces a) : Later a b := by
   obtain ⟨neighbours, neighbours6, -⟩ := tablePlaces_eq.mp places

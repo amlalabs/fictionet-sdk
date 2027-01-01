@@ -1,6 +1,6 @@
 import StackProofs.Acceptance.OnMemory
 import LinkLayer.Top.HeaderLength
-import LinkLayer.Top.StationKept
+import LinkLayer.Top.Reading
 import StackProofs.Effect.Tx.LinkIpChain
 import LinkLayer.Effect.Wrap
 import LinkLayer.Effect.WrapResolved
@@ -24,7 +24,7 @@ theorem native_link_header_payload_offset {before staged : lm.State}
     {hd : layer.Header fictionet_interface_frames.Device}
     (header : lm.takes.LayerInst.header before rq = ok (.Now hd, staged)) :
     hd.len.val = (match staged.medium with | .Ethernet => 14 | .Ip => 0) := by
-  rw [(LinkLayerTop.StationLater.header header).medium]
+  rw [(LinkLayerTop.Later.header header).medium]
   exact LinkLayerTop.header_len header
 
 private theorem ethernet_header_keeps_payload {input output : Slice U8}

@@ -4,8 +4,7 @@ import StackProofs.Top.Glue.PollReceiveLoopQuiet
 import StackProofs.Top.Glue.IpHeld
 import StackProofs.Top.Glue.IpUp
 import StackProofs.Top.Glue.Ingress
-import LinkLayer.Top.LimitKept
-import LinkLayer.Top.StationKept
+import LinkLayer.Top.Reading
 import StackProofs.Effect.Stack.SyncLinkDue
 
 /-! # The socket set as the upper layer of a delivery, and what a delivery keeps -/
@@ -45,7 +44,7 @@ theorem deliver_frame_keeps_fields {U : Type} (upper : Upper U)
     st'.last_now = st.last_now ∧ st'.turn = st.turn ∧ st'.link.medium = st.link.medium := by
   unfold Stack.deliver_frame at run
   obtain ⟨⟨a, l⟩, hlink, run⟩ := Library.bind_ok_inv run
-  have hmed : l.medium = st.link.medium := (LinkLayerTop.StationLater.arrive hlink).medium
+  have hmed : l.medium = st.link.medium := (LinkLayerTop.Later.arrive hlink).medium
   obtain ⟨⟨st1, u1⟩, hstep, hsync⟩ := Library.bind_ok_inv run
   have h1 : st1.last_now = st.last_now ∧ st1.turn = st.turn ∧ st1.link.medium = st.link.medium := by
     cases a with
@@ -67,7 +66,7 @@ theorem deliver_frame_keeps_fields {U : Type} (upper : Upper U)
         obtain ⟨l', href, hstep⟩ := Library.bind_ok_inv hstep
         obtain ⟨_, -, hstep⟩ := Library.bind_ok_inv hstep
         cases Library.ok_inj hstep
-        exact ⟨rfl, rfl, (LinkLayerTop.StationLater.refused (now := st.last_now) (why := why) href).medium.trans hmed⟩
+        exact ⟨rfl, rfl, (LinkLayerTop.Later.refused (now := st.last_now) (why := why) href).medium.trans hmed⟩
     | Held =>
       obtain ⟨_, -, hstep⟩ := Library.bind_ok_inv hstep
       cases Library.ok_inj hstep
