@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollUdpColdWildcardManyArriveBody
 import StackProofs.Top.Glue.PollUdpColdWildcardManyCheckQueue
 import StackProofs.Top.Glue.PollUdpColdWildcardPullQuietHead
 import StackProofs.Top.Glue.PollUdpColdWildcardManyEgressNoSendNative
-import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_waiting_for_v6
+import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_waiting_for_v6
 
 /-! # `SocketSet.pull_transports` with both report histories
 

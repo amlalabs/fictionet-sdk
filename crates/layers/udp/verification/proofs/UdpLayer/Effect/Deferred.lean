@@ -1,4 +1,4 @@
-import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
+import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_deferred
 import Library
 
 /-! # Effect of UDP's `Layer::deferred`

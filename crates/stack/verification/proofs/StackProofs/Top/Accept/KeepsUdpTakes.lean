@@ -53,10 +53,10 @@ theorem keepsProgram_takeUdpError (handle : sockets.UdpHandle) (minted : handle.
         (fun _ ne => ⟨rfl, by simp [put, ne], rfl⟩) table.drafted)
 
 theorem keepsProgram_setUdpOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
-    (options : sockets.udp.UdpOptions) (answer : core.result.Result Unit sockets.udp.UdpOptionsError)
-    (next : p.UdpTable)
+    (options : sockets.udp.UdpOptions) (made : MadeByNew options.ip_options)
+    (answer : core.result.Result Unit sockets.udp.UdpOptionsError) (next : p.UdpTable)
     (ran : sockets.calls.UdpCallsMutAUdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, next)) :
-    KeepsProgram o s (PublicCall.setUdpOptions (p := p) (before := before) handle minted options answer next ran) := by
+    KeepsProgram o s (PublicCall.setUdpOptions (p := p) (before := before) handle minted options made answer next ran) := by
   rw [StackEffect.udp_view_set_options] at ran
   intro n m nx seen g told r step items tcpNow stands saw ⟨_, _, valid, _, _, _⟩ reached ⟨shown, _⟩ read tells placed clock
   obtain ⟨rfl, rfl⟩ := saw.of_free rfl

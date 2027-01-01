@@ -262,13 +262,13 @@ theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {othe
             rows := mkSlice [{ borrowedBoundRow portA check4 with tx := qTx }, rowB] (by simp) } } })) ∧
       UdpQueue.View bMetaRead bPayRead qTx [m] met pay ∧
       m.local = .V4 src ∧ m.remote = .V4 ip ∧ m.port = portB ∧ m.len = data.len ∧
-      m.entry = .Outbound portA check 0#u8 none .Want ∧ UdpQueue.octetsOf pay.val m = data.val := by
-  let outbound := Entry.Outbound portA check 0#u8 none .Want
+      m.entry = .Outbound portA check 0#u8 none .Want .NONE ∧ UdpQueue.octetsOf pay.val m = data.val := by
+  let outbound := Entry.Outbound portA check 0#u8 none .Want .NONE
   have hPayLen : concreteEmptyQueue.payload.length = 1452 := concretePayloadSlice_length 0#u8 0#u8
   obtain ⟨okPush, qTx, hPushRunRan, hPushRun⟩ := UdpLayerTop.push_joins bMetaRead bMetaWrite bPayRead bPayWrite
     (UdpLayerRfc.Lawful.of_chain (borrowUdpStorageLaws .Off).metas)
     (UdpLayerRfc.Lawful.of_chain (borrowUdpStorageLaws .Off).payload)
-    cold_empty_queue_view (.V4 src) (.V4 ip) portB outbound data
+    cold_empty_queue_view (.V4 src) (.V4 ip) portB outbound (options := noOptions) (data := data) (unit := data) rfl
   have hPushTrue : okPush = true := by
     cases okPush
     · rcases (hPushRun.refused rfl).2 (.of_small (by rw [UdpLayerRfc.slice_len_val]; omega)) with hImp | hPlaces | hTooLarge
@@ -279,7 +279,7 @@ theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {othe
   obtain ⟨_, _, met, pay, hQueued⟩ := hPushRun.joined hPushTrue
   obtain rfl := List.map_eq_nil_iff.mp hQueued.older
   have hPushEq : Queue.push bMetaRead bMetaWrite bPayRead bPayWrite concreteEmptyQueue
-      (.V4 src) (.V4 ip) portB outbound data = ok (true, qTx) := hPushTrue ▸ hPushRunRan
+      (.V4 src) (.V4 ip) portB outbound noOptions data = ok (true, qTx) := hPushTrue ▸ hPushRunRan
   have hNotDo : (borrowedEntry a.tag).df_mode ≠ .Do := by simp [sockets.UdpEntry.EMPTY]
   refine ⟨qTx, _, met, pay, fun im i addresses picked reaches short => ?_, hQueued.view, rfl, rfl, rfl, rfl, rfl, hQueued.newest⟩
   have row : borrowUdpMem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.udp.udp.rows 0#usize =
@@ -287,6 +287,7 @@ theorem borrowed_first_send {s : AppBorrowSockets} {a : sockets.UdpHandle} {othe
   have edit := borrow_mutable_row s.udp 0#usize (borrowedBoundRow portA check4) (by rw [rows]; simp [mkSlice_val])
   have run := udpSockets_send_slice_of_push (udp := borrowUdpSockMem) (before := s.udp) (i := i) (es := s.udp.entries)
     (entriesBack := _root_.id) (entry := borrowedEntry a.tag) lookup rfl (by rw [entries]; simp [mkSlice_val])
+    (by simp [sockets.UdpEntry.EMPTY, fictionet_layer_ip.options4.SendOptions.NONE, DatagramsEffect.none_len])
     (.of_chosen4 hNotDo row rfl nonzeroA nonzeroB remoteValid short addresses picked given judged reaches) edit
     (by simp only [udpSlicePush, sockets.UdpEntry.EMPTY]; exact hPushEq)
   have hNoPend : udpEntryGivenUp (borrowedEntry a.tag) = borrowedEntry a.tag := by

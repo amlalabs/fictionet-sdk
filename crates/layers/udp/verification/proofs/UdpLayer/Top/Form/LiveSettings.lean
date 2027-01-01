@@ -37,7 +37,7 @@ def effectiveConfigFacts (facts₀ : Udp.Host.Facts) (c₀ : Cfg) : Option UdpLi
 /-- Immutable base-fact equations satisfied by `Udp.Host.udpLayerFacts` for `c₀`. -/
 structure FactsMatchesBase (facts₀ : Udp.Host.Facts) (c₀ : Cfg) : Prop where
   settings : facts₀.settings = {}
-  maxSendOptions : facts₀.maxSendOptions = some 0
+  maxSendOptions : facts₀.maxSendOptions = Udp.Host.udpMaxOptions
   sendTunnelPorts : facts₀.sendTunnelPorts = Udp.noTunnelPorts
   localFragmentation : facts₀.localFragmentation = false
   hostAddresses : facts₀.hostAddresses = hostAddressesOf c₀

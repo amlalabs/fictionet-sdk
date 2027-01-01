@@ -38,7 +38,7 @@ tag strictly in `{.Held, .Withdrawn}`, never `.Unchecked`, `.Unspecified`, or
 `.Revoked`) and tracks its live `Held` versus `Withdrawn` status against
 `hostAddressesOf cNow` across arbitrary repeated rechecks. -/
 def OrdinaryAcceptedTag (cNow : Cfg) (m : Meta) (o : Outbound) (sc : SourceCheck) : Prop :=
-  m.entry = .Outbound o.srcPort sc o.tos o.ttl o.df ∧
+  m.entry = .Outbound o.srcPort sc o.tos o.ttl o.df o.options ∧
   namedSource m.local = true ∧
   (sc = .Held ∨ sc = .Withdrawn) ∧
   (sc = .Held ↔ toAddress m.local ∈ hostAddressesOf cNow)
@@ -49,7 +49,7 @@ theorem OrdinaryAcceptedTag.withdrawn_of_absent {cNow : Cfg} {m : Meta}
     {o : Outbound} {sc : SourceCheck}
     (hTag : OrdinaryAcceptedTag cNow m o sc)
     (hAbs : toAddress m.local ∉ hostAddressesOf cNow) :
-    sc = .Withdrawn ∧ m.entry = .Outbound o.srcPort .Withdrawn o.tos o.ttl o.df := by
+    sc = .Withdrawn ∧ m.entry = .Outbound o.srcPort .Withdrawn o.tos o.ttl o.df o.options := by
   obtain ⟨hEnt, _, hHW, hIff⟩ := hTag
   rcases hHW with rfl | rfl
   · exact (hAbs (hIff.mp rfl)).elim
@@ -69,8 +69,8 @@ structure RetainedAcceptedEntry (cNow : Cfg) (ports boots : List Udp.Host.Receiv
     SameWireSendFacts fAccept (sendFactsOf cNow ports boots ps.request)
   origin :
     (∃ o : Outbound,
-      (m.entry = .Outbound o.srcPort .Unspecified o.tos o.ttl o.df ∨
-       m.entry = .Outbound o.srcPort .Revoked o.tos o.ttl o.df) ∧
+      (m.entry = .Outbound o.srcPort .Unspecified o.tos o.ttl o.df o.options ∨
+       m.entry = .Outbound o.srcPort .Revoked o.tos o.ttl o.df o.options) ∧
       ps.request.source = some (toAddress m.local) ∧
       (toAddress m.local).isV4 = true ∧ (toAddress m.local).zero = true) ∨
     (∃ o : Outbound, ∃ sc : SourceCheck,
@@ -117,10 +117,10 @@ theorem retainedAcceptedEntry_recheck
     RetainedAcceptedEntry c₂ ports boots m' ps ∧
     ((toAddress m.local).zero = false →
       toAddress m.local ∈ hostAddressesOf c₂ →
-      ∃ o : Outbound, m'.entry = .Outbound o.srcPort .Held o.tos o.ttl o.df) ∧
+      ∃ o : Outbound, m'.entry = .Outbound o.srcPort .Held o.tos o.ttl o.df o.options) ∧
     ((toAddress m.local).zero = false →
       toAddress m.local ∉ hostAddressesOf c₂ →
-      ∃ o : Outbound, m'.entry = .Outbound o.srcPort .Withdrawn o.tos o.ttl o.df) := by
+      ∃ o : Outbound, m'.entry = .Outbound o.srcPort .Withdrawn o.tos o.ttl o.df o.options) := by
   have hLoc : m'.local = m.local := by rw [hRec.1]
   obtain ⟨fAcc, out, hw, hAcc, hWire⟩ := hEnt.accepted
   have hWire₂ : SameWireSendFacts fAcc (sendFactsOf c₂ ports boots ps.request) :=

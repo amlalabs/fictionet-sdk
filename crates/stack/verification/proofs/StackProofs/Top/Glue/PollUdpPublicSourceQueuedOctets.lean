@@ -34,13 +34,17 @@ private theorem source_places (ordered : entries.Pairwise fun a b => a.slot = b.
       exact ⟨(es[e.pos]'(tracked e here row), e.pos),
         List.mem_zipIdx_iff_getElem?.mpr (List.getElem?_eq_getElem _), ⟨e, here, row, rfl⟩, rfl⟩
 
+/-- How many octets of the queue an ordinary packet takes: its IP options and its data. -/
+def packetOctets (packet : Udp.Host.PendingSend) : Nat :=
+  (Udp.Host.optionOctets packet.request ++ packet.request.data).length
+
 /-- The entries of a row's queue have the lengths of its tracked entries and of its ordinary packets. -/
 theorem PublicSourceTxQueue.sum (f : Nat → Nat)
     (tx : PublicSourceTxQueue mem c ports boots entries i q pending es met pay)
     (ordered : entries.Pairwise fun a b => a.slot = b.slot → a.pos < b.pos)
     (phase : ∀ e ∈ entries, e.QueuedPhase c) :
     (es.map (f ·.len.val)).sum = ((entries.filter fun e => e.slot = i).map (f ·.occ.payload.length)).sum +
-      (pending.map (f ·.request.data.length)).sum := by
+      (pending.map (f <| packetOctets ·)).sum := by
   have inside : ∀ m ∈ es, m.offset.val + m.len.val ≤ pay.val.length := fun m here =>
     UdpRing.layout_bounds tx.view.layout (run m) (List.mem_map_of_mem here)
   -- The entry at a place of the queue.
@@ -60,7 +64,7 @@ theorem PublicSourceTxQueue.sum (f : Nat → Nat)
       obtain ⟨_, wire⟩ := match_.wire (phase e here) (inside m (List.mem_of_getElem? read))
       simpa [long, read, PublicSourceEntry.payload] using congrArg f wire.lenEq
   have ordinary : ((publicOrdinaryFrom entries i 0 es).map (f ·.len.val)).sum =
-      (pending.map (f ·.request.data.length)).sum := by
+      (pending.map (f <| packetOctets ·)).sum := by
     have sent := tx.ordinary
     have here : ∀ m ∈ publicOrdinaryFrom entries i 0 es, m ∈ es := fun _ => mem_of_publicOrdinaryFrom
     generalize publicOrdinaryFrom entries i 0 es = ms at sent here ⊢
@@ -69,7 +73,7 @@ theorem PublicSourceTxQueue.sum (f : Nat → Nat)
     | nil => rfl
     | cons one _ ih =>
       obtain ⟨first, others⟩ := List.forall_mem_cons.mp here
-      rw [List.map_cons, List.map_cons, List.sum_cons, List.sum_cons, ih others, ← one.data, octs_length,
+      rw [List.map_cons, List.map_cons, List.sum_cons, List.sum_cons, ih others, packetOctets, ← one.data, octs_length,
         octetsOf_length (inside _ first)]
   rw [← sources, ← ordinary, publicOrdinaryFrom, List.map_map, ← List.sum_append, ← List.map_append]
   conv_lhs => rw [← List.zipIdx_map_fst 0 es, List.map_map]
@@ -79,8 +83,8 @@ theorem PublicSourceTxQueue.sum (f : Nat → Nat)
 theorem UdpLedgerHolds.sum (f : Nat → Nat) {accepted : List PublicUdpOrdinalEntry} (holds : UdpLedgerHolds accepted)
     (i : Usize) :
     (((accepted.filterMap (·.sourceEntry)).filter fun e => e.slot = i).map (f ·.occ.payload.length)).sum +
-      ((pendingAtRow i (accepted.filterMap (·.ordinaryEntry))).map (f ·.request.data.length)).sum =
-    ((accepted.filter fun e => e.accepted.slot = i ∧ e.queued.isSome).map (f ·.accepted.data.length)).sum := by
+      ((pendingAtRow i (accepted.filterMap (·.ordinaryEntry))).map (f <| packetOctets ·)).sum =
+    ((accepted.filter fun e => e.accepted.slot = i ∧ e.queued.isSome).map (f ·.accepted.payload.length)).sum := by
   induction accepted with
   | nil => rfl
   | cons entry rest ih =>
@@ -93,13 +97,14 @@ theorem UdpLedgerHolds.sum (f : Nat → Nat) {accepted : List PublicUdpOrdinalEn
       cases place with
       | source e =>
         have row : e.slot = sent.slot := PublicSourceOccurrence.Sends.slot held
-        have data : e.occ.payload = sent.data := (PublicSourceOccurrence.Sends.datagram held).2.2
+        have data : e.occ.payload = sent.payload := (PublicSourceOccurrence.Sends.datagram held).2.2.1
         by_cases here : sent.slot = i <;>
           simp_all [List.filterMap_cons, PublicUdpOrdinalEntry.sourceEntry, PublicUdpOrdinalEntry.ordinaryEntry,
             PublicUdpOrdinalPosition.sourceEntry, PublicUdpOrdinalPosition.ordinaryEntry, Nat.add_assoc]
       | ordinary slot _ packet =>
         obtain ⟨rfl, asked, _⟩ := held
-        have data : packet.request.data.length = sent.data.length := by rw [asked]; exact octs_length _
+        have data : packetOctets packet = sent.payload.length := by
+          rw [packetOctets, asked, sent.octets]; exact octs_length _
         by_cases here : sent.slot = i <;>
           simp_all [List.filterMap_cons, PublicUdpOrdinalEntry.sourceEntry, PublicUdpOrdinalEntry.ordinaryEntry,
             PublicUdpOrdinalPosition.sourceEntry, PublicUdpOrdinalPosition.ordinaryEntry, pendingAtRow,

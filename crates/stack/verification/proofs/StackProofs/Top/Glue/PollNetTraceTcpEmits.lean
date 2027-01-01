@@ -22,7 +22,7 @@ variable {TM B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory TM B G C O
   {start ready next : fictionet_layer_tcp.Tcp TM B G C O} {log : List TcpSettleEv} {events : List LayerEvSettle}
 
 theorem TcpLeftRel.emits (live : TcpLeftRel mem laws config key cookieKey deviceMtu start log events) {now : U64}
-    {hd : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {out out' : Slice U8}
+    {hd : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)} {out out' : Slice U8}
     (prepare : (TcpLayerTopInv.tcpTakes mem).LayerInst.prepare start now = ok (some hd, ready)) (len : out.length = hd.len.val)
     (emit : (TcpLayerTopInv.tcpTakes mem).LayerInst.emit ready now out = ok (next, out')) :
     ∃ es, TcpSinceRel mem laws config key cookieKey deviceMtu start log next (log ++ es)

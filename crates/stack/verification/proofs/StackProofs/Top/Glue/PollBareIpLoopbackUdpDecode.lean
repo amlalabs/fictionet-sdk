@@ -1,3 +1,4 @@
+import UdpLayer.Top.OptionsRead
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpEmit
 import UdpLayer.Lemmas.Rfc.Checksum
 import UdpLayer.Lemmas.Rfc.Options
@@ -75,6 +76,7 @@ theorem bare_ip_loopback_udp_read (bytes data : Slice U8) (portA portB : U16)
       rcases field with eq | ⟨eq, _⟩
       · left
         change check ≠ Udp.noChecksum ∧ _
+        rw [UdpLayerRfc.checksumAddrs_eq] at eq
         rw [layout, Udp.computedChecksum_layout]
         exact ⟨eq ▸ Udp.transmittedChecksum_ne_zero _, eq⟩
       · exact Or.inr ⟨eq, rfl⟩
@@ -88,6 +90,7 @@ theorem bare_ip_loopback_udp_decode (d : fictionet_interface_datagrams.Datagram 
     (bounds : 20 ≤ frame.length ∧ frame.length ≤ 65535)
     (endpoints : d.endpoints = .V4 addr addr)
     (specificDst : d.specific = .Destination) (unicastSource : d.source_class = .Unicast)
+    (plain : Udp.Host.udpOptionsOf d = [])
     (encoded : Udp.Encodes { addrs := bareIpLoopbackUdpAddresses } ⟨portA.val, portB.val, octs data.val⟩
       (octs (frame.val.drop 20))) :
     ∃ (bytes : Slice U8) (parsed : fictionet_proto_udp.datagram.Datagram) (check : Checksummed),
@@ -132,14 +135,8 @@ theorem bare_ip_loopback_udp_decode (d : fictionet_interface_datagrams.Datagram 
     apply UdpLayerRfc.octs_inj
     rw [List.map_drop, viewBytes, layout, Udp.layout_eq]
     exact List.drop_left' (Udp.length_headerBytes _)
-  obtain ⟨options, optionsRead, optionsBytes⟩ := UdpLayerRfc.options_in_spec d
-  have noOptions : options.val = [] := by
-    apply UdpLayerRfc.octs_inj
-    rw [optionsBytes, start]
-    have ipv4 : DatagramsEffect.datagramIsIpv6 d = false := by
-      unfold DatagramsEffect.datagramIsIpv6
-      rw [endpoints]
-    simp [ipv4]
+  obtain ⟨options, optionsRead, optionsBytes⟩ := UdpLayerTop.options_in_spec d
+  have noOptions : options.val = [] := UdpLayerRfc.octs_inj (optionsBytes.trans plain)
   obtain ⟨ck, layout, _⟩ := encoded.2.2.2
   have enough : 8 ≤ bytes.length := by
     have length := congrArg List.length layout

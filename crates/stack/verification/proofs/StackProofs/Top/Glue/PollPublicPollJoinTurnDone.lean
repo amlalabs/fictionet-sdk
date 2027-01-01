@@ -40,7 +40,7 @@ theorem PublicStepDone.Stands.turn {done : PublicStepDone p} {before after : p.S
     (link : m.base.link.Rel₁ (unlimitedStack after.ifaceState.stack).link (m.linkLog ++ done.linkLog) (m.linkEvents ++ done.link))
     (gives : done.Gives turn calls unit) (sent : unit.isSome = true ↔ went = .Sent)
     (octets : ∀ handed, unit = some handed → calls ≠ [] → ∃ now write front padding, calls = [.wrote now write] ∧
-      write.operation.emitted.val = front ++ handed.2 ++ List.replicate padding 0#u8)
+      write.operation.emitted.val = front ++ handed.2.drop handed.1.options.len.val ++ List.replicate padding 0#u8)
     {writes : List (GrantFrameOp p.D)} (trace : TxGrantTrace p.driver now before.dev writes after.dev)
     (written : calls.filterMap PublicDeviceCall.written = writes.map fun op => .transmitted (publicWriteOf isIp op))
     (frames : linkDeviceFrames done.link = writes.map fun write => .transmitted write.emitted.val)

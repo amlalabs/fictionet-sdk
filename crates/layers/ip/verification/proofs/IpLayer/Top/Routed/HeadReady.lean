@@ -44,7 +44,7 @@ theorem kept (ready : HeadReady mem now host) (paths : paths6 next = paths6 host
   · rw [most_eq, ← still.messages, ← owes.messages]; exact id
 
 /-- A packet for the host itself is written without a change to what IP owes or to what paths take. -/
-theorem wrapped {rq : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8} {call : U64}
+theorem wrapped {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {out out' : Slice U8} {call : U64}
     (ready : HeadReady mem now host)
     (run : Host.wrap mem host call rq out = ok (next, out')) (most : next.now.val ≤ now) : HeadReady mem now next := by
   obtain ⟨_, owes, -⟩ := ready.room
@@ -54,8 +54,8 @@ theorem wrapped {rq : fictionet_interface_datagrams.IpSend U32 Unit} {out out' :
 /-- It stays so when the first message is given up, once a place is free or no message is ready. -/
 theorem unsent {ip after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {call : U64} {why : fictionet_interface_datagrams.SendRefusal}
     {start} {unit} (ready : HeadReady mem now ip.host) (clock : ip.host.now.val ≤ (Machines.callNow call).val)
-    (offered : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem start call = ok (some unit, ip))
-    (given : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip call why = ok after)
+    (offered : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem start call = ok (some unit, ip))
+    (given : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem ip call why = ok after)
     (eased : after.host.icmp.len < after.host.icmp.most ∨ Ip.ready mem after call = ok false) : HeadReady mem now after.host := by
   obtain ⟨_, owes, -⟩ := ready.room
   obtain ⟨left, still⟩ : ∃ left, Owes mem after.host.icmp left := by

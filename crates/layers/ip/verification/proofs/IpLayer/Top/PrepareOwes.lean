@@ -17,7 +17,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 doesn't pass the time of the call, and is that time on a host with static routes. -/
 theorem prepare_owes (laws : MemLaws mem) {owed : List StackBoundary.Frame} (owes : Owes mem ip.host.icmp owed)
     (small : ip.host.payload_max.2.val ≤ 65535) (behind : ip.host.now ≤ now) (early : now < ip.reasm.earliest) {offer}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (offer, after)) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now = ok (offer, after)) :
     (∃ left, left <:+ owed ∧ Owes mem after.host.icmp left) ∧ after.reasm = ip.reasm ∧ after.host.now ≤ now ∧
       (IpLayerNoRoutes.RouteHeld ip.host → after.host.now = now) := by
   obtain ⟨_, timed, aged, settled, ended, ran⟩ := prepare_ran run

@@ -60,7 +60,7 @@ theorem ip_meets_rfc_join
       Rel = IpRelHosts mem hosts config addrs4.val g4 g6 (fun _ => True) ∧
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc
-        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
           mem)
         (IpLayerTop.ipTransportApi mem)
         (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
@@ -73,7 +73,7 @@ theorem ip_meets_rfc_join
         RfcFormIpReading.ipBackUp
         Rel
         (fun rq n => n = rq.payload.val)
-        (fun rd n => n = rd.bytes.val) true ∧
+        (fun rd n => n = rd.bytes.val) true (fills := some fun rq => rq.options.len.val) ∧
       ∀ {L Rd : Type}
         {lower : fictionet_core.layer.Layer L (fictionet_interface_packets.Frame U32) Rd
           fictionet_interface_datagrams.SendRefusal},
@@ -81,7 +81,7 @@ theorem ip_meets_rfc_join
           lower.want l now q = ok l' → lower.wake l' = ok w →
             ∃ r, lower.want_retry l now q = ok (r, l')) →
         Machines.Calls.JoinCalls lower
-          (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+          (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
             mem).LayerInst
           (fun u h => ∃ l, Rel u l h) := by
   intro H

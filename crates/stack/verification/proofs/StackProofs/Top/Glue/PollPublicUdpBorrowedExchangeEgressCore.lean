@@ -55,7 +55,7 @@ theorem borrow_tcp_count0 :
 theorem borrow_tcp_prepare_empty (h : AppBorrowTcpHost) (now : U64)
     (hRows : h.rows = Slice.new _) (hOwed : h.owed_len = 0#usize)
     (hDef : h.deferred_mask = 0#u8) (hPrep : h.prepared = .Nothing) :
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       borrowTcpMemory h now = ok (none, h) := by
   have hCount0 := hRows ▸ borrow_tcp_count0
   have hChoose : fictionet_layer_tcp.Tcp.choose_len borrowTcpMemory h now = ok (none, h) := by
@@ -76,7 +76,7 @@ theorem borrow_tcp_prepare_empty (h : AppBorrowTcpHost) (now : U64)
     rw [hCond]
     simp only [Bool.false_eq_true, ↓reduceIte, hCount0, Std.bind_ok,
       show ¬ (0#usize : Usize) > 0#usize by decide]
-  unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
   rw [hChoose, Std.bind_ok]; rfl
 
 /-- Idle lower drain on the configured bare-IP loopback stack. Only `link.now`
@@ -144,10 +144,10 @@ theorem borrow_tx_ip_header_loopback {im : IpMemory} (st : stackOn! lm im) (payL
     (hPmtu4 : st.ip.host.has_pmtu4 = false)
     (hPayMax : st.ip.host.payload_max.1 = 1480#u32)
     (hFit : payLen.val ≤ 1480) :
-    let req : fictionet_interface_datagrams.IpSend U32 Unit :=
+    let req : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading :=
       { source := .V4 borrowedBareIpLoopbackOctets, destination := .V4 borrowedBareIpLoopbackOctets,
         protocol := PROTOCOL, tos := 0#u8, hop_limit := none, df_mode := .Want,
-        options := (), payload := payLen, receiver_limit := none, initializing := false }
+        options := .NONE, payload := payLen, receiver_limit := none, initializing := false }
     ∃ bytes, 20#u32 + payLen = ok bytes ∧
       tx.Stack.tx_ip_header lm.mem im.mem { st with turn := .Second } req =
         ok (.Now {
@@ -235,7 +235,7 @@ theorem borrow_emit_udp_ip_loopback
     (lone : UdpLayerTop.OnlySend borrowUdpMem u 2#usize 0#usize rowA m met pay)
     (hResolved : resolved m.local u.source4 u.source6 = ok (.V4 borrowedBareIpLoopbackOctets))
     (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets) (hPort : m.port = portB)
-    (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
+    (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want .NONE)
     (hOct : UdpQueue.octetsOf pay.val m = data.val)
     (hFit : data.length ≤ 1452)
     (hUdpLen : udpLen.val = 8 + data.length)
@@ -248,10 +248,10 @@ theorem borrow_emit_udp_ip_loopback
     (hRedir : st.ip.host.redirect4_set = false)
     (hR4 : st.ip.host.routes4_len = 0#usize)
     (hPmtu4 : st.ip.host.has_pmtu4 = false) :
-    let req : fictionet_interface_datagrams.IpSend U32 Unit :=
+    let req : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading :=
       { source := .V4 borrowedBareIpLoopbackOctets, destination := .V4 borrowedBareIpLoopbackOctets,
         protocol := PROTOCOL, tos := 0#u8, hop_limit := none, df_mode := .Want,
-        options := (), payload := payLen, receiver_limit := none, initializing := false }
+        options := .NONE, payload := payLen, receiver_limit := none, initializing := false }
     let plan : tx.IpPlan := { hdr_len := 20#usize, total, request := req }
     let udpAddrs : Udp.IpAddrs :=
       .v4 (wire borrowedBareIpLoopbackOctets.val) (wire borrowedBareIpLoopbackOctets.val) (by decide) (by decide)
@@ -280,7 +280,7 @@ theorem borrow_emit_udp_ip_loopback
       Udp.Encodes { addrs := udpAddrs }
         ⟨portA.val, portB.val, wire data.val⟩ (wire udpOut.val) ∧
       ∃ scratch : Slice U8, scratch.length = 8 + data.length ∧
-        Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit borrowUdpMem
+        Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit borrowUdpMem
           { u with chosen := 0#usize } st.last_now scratch = ok (u', udpOut) := by
   intro req plan udpAddrs
   have hDataLen : m.len.val = data.length := by
@@ -313,7 +313,7 @@ theorem borrow_emit_udp_ip_loopback
   rw [hRowsAfter, hTurnAfter] at hAfter
   rw [hAfter] at hUdpEmit
   have hOut2Len : udpOut.length = 8 + data.length := by
-    rw [emitted.length, UdpLayerRfc.octs_length, hOct]
+    rw [emitted.length, UdpLayerRfc.octs_length, hOct, List.length_nil, Nat.zero_add]
   have hEncoded : Udp.Encodes { addrs := udpAddrs } ⟨portA.val, portB.val, wire data.val⟩ (wire udpOut.val) := by
     rw [← hOct, ← hPort]; exact emitted.encodes
   -- 2. Put `udpOut` back into `buf` (`out1`), then run `Ip.wrap` via `Ipv4Write.ipv4_header_write`.
@@ -388,11 +388,11 @@ theorem borrow_emit_udp_ip_loopback
       ← hLenEq, List.take_length] at hB
     exact hB
   have hIpWrap :
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap
         (ipMem im) st.ip st.last_now req out1 =
       ok ({ st.ip with host := hCached }, pkt0) := by
-    refine IpLayerTop.wrap_iff.mpr ⟨_, rfl, ?_⟩
-    unfold fictionet_layer_ip.Host.wrap
+    refine IpLayerTop.wrap_iff.mpr ⟨_, rfl, (IpLayerTop.host_wrap_bare_iff DatagramsEffect.none_len).mpr ?_⟩
+    unfold fictionet_layer_ip.Host.wrap_bare
     apply thenOk hCallNow
     have hNowIf : (if now1 > st.ip.host.now then ok now1 else ok st.ip.host.now) = ok hostNow := by
       by_cases hGt : now1 > st.ip.host.now <;> simp [hostNow, hGt]

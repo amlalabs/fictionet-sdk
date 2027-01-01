@@ -39,7 +39,7 @@ structure RefusedPost
       (fictionet_interface_datagrams.PortUnreachable
         (fictionet_interface_datagrams.Datagram (Slice U8))))
     (s'' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (es' : List Whole.Ev) : Prop where
-  refused_eq : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+  refused_eq : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
     mem s now why = ok s''
   rel : IpRelCore mem H c e4 e6 g4 g6 ct s'' (l ++ es') (h ++ [.above (.refusal why)])
   at_clock : (Whole.wholeAnyIds4 H ipChoices).At
@@ -129,7 +129,7 @@ theorem ip_refused_v4
         have hinv' := hrefused.inv
         have hnow' : h'.now.val = eff.val := congrArg _ hrefused.clock
         have hrf_full :
-            Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+            Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
               mem s now (.Neither (.Upward (.Transport pr d))) = ok { s with host := h' } :=
           ip_refused_step mem s now eff _ h' _ d .Protocol b0 ver rfl htick_ok hempty hb0_ok hver_ok
             (by simp only [hver_ne6, ↓reduceIte, hrf_ok])
@@ -203,7 +203,7 @@ theorem ip_refused_v4
     have hinv' := hrefused.inv
     have hnow' : h'.now.val = eff.val := congrArg _ hrefused.clock
     have hrf_full :
-        Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+        Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
           mem s now (.Refused ⟨d⟩) = ok { s with host := h' } :=
       ip_refused_step mem s now eff _ h' _ d .Port b0 ver rfl htick_ok hempty hb0_ok hver_ok
         (by simp only [hver_ne6, ↓reduceIte, hrf_ok])
@@ -335,7 +335,7 @@ theorem ip_refused_v6
           v6_refused_spec mem c e4 e6 g4 g6 { s with host := { s.host with now := eff } } q eff
             d.link d.packet .Protocol hinv_t rfl ⟨pr.val, hacc⟩
         have hrf_full :
-            Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+            Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
               mem s now (.Neither (.Upward (.Transport pr d))) = ok { s with host := h' } :=
           ip_refused_step mem s now eff _ h' _ d .Protocol b0 ver rfl htick_ok hempty hb0_ok hver_ok
             (by simp only [hver_eq6, ↓reduceIte, hrf.refused_ok])
@@ -405,7 +405,7 @@ theorem ip_refused_v6
       v6_refused_spec mem c e4 e6 g4 g6 { s with host := { s.host with now := eff } } q eff
         d.link d.packet .Port hinv_t rfl ⟨pr.val, hacc⟩
     have hrf_full :
-        Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+        Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
           mem s now (.Refused ⟨d⟩) = ok { s with host := h' } :=
       ip_refused_step mem s now eff _ h' _ d .Port b0 ver rfl htick_ok hempty hb0_ok hver_ok
         (by simp only [hver_eq6, ↓reduceIte, hrf.refused_ok])

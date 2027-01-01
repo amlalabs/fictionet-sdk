@@ -1,5 +1,5 @@
 import DatagramsInterface.Effect.TooBig
-import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_c55109f799daa171
+import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_a61f0ab9bec1dcb5
 import UdpLayer.Effect.Take
 import Library
 
@@ -80,10 +80,10 @@ theorem arrive_to_run {X M P R AD : Type} {mem : memory.Memory X M P R AD}
       (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8))}
     {out : TakeArrival × Udp X M P R AD}
-    (h : Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    (h : Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
       mem self now below = ok out) :
     ArriveRun mem self below out := by
-  unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive at h
+  unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive at h
   cases below with
   | Upward u =>
     cases u with
@@ -109,9 +109,9 @@ theorem arrive_of_run {X M P R AD : Type} {mem : memory.Memory X M P R AD}
       (fictionet_interface_datagrams.Errored (Slice U8))}
     {out : TakeArrival × Udp X M P R AD}
     (run : ArriveRun mem self below out) :
-    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
       mem self now below = ok out := by
-  unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+  unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
   match run with
   | .transport (take_run := ht) => exact take_of_run ht
   | .error (report_ok := hr) (read := read) => exact report_taken_of_slot hr read
@@ -124,7 +124,7 @@ theorem arrive_effect {X M P R AD : Type} (mem : memory.Memory X M P R AD)
       (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8)))
     (out : TakeArrival × Udp X M P R AD) :
-    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
       mem self now below = ok out ↔
       ArriveRun mem self below out :=
   ⟨arrive_to_run, arrive_of_run⟩

@@ -306,17 +306,17 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       let o := (lw.view s.owed).val[s.owed_start.val]'hstart
       UInt16.ofNat o.ends.local_port.val = s_in.header.dstPort ∧
       UInt16.ofNat o.ends.remote_port.val = s_in.header.srcPort) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 ∧
-    ∃ (hdr : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok 0#u64 ∧
+    ∃ (hdr : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
       (s1 : Tcp M Bf Rn Rw Ow),
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
         ok (some hdr, s1) ∧
       hdr.len.val =
         (if ((lw.view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16 then 20 else 24) ∧
       hdr.requested.protocol = 6#u8 ∧
       hdr.least = 0#usize ∧
       ∃ (s2 : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (r : TcpProtoSpec.Segment),
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out =
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem s1 now out =
           ok (s2, out') ∧
         s2.prepared = .Nothing ∧
         TcpProtoSpec.Encodes net⟦((lw.view s.owed).val[s.owed_start.val]'hstart).ends.network⟧ r
@@ -346,7 +346,7 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     { s with clock := TcpLayerStepClock.effNow s now, prepared := .Reset }
   have reply : TcpLayerTopInv.ChosenReply lw chosen o := .first (s := chosen) clear hpos read
   refine ⟨?_, ?_⟩
-  · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
+  · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake Tcp.earliest
     rw [TcpEffect.Tcp.chosen_owed_eq, bind_ok, TcpEffect.chosenOwed_first clear,
       ite_eq_left (show 0#usize < s.owed_len from hpos)]
   · obtain ⟨ip, hip⟩ := TcpLayerHost.send_of_owed_ok o (TcpEffect.wireLen o)

@@ -23,7 +23,7 @@ local notation "Steps" => List (IpStepMade p.ip p.TransportTurn)
 
 /-- A transport's step whose packet stayed inside the host, with the unit it gave IP. -/
 def IpStepMade.Crossed (step : IpStepMade p.ip p.TransportTurn) : Prop :=
-  step.kind.turn ≠ none ∧ ∃ call ∈ step.calls, ∃ rq written octets, call.op = .crosses rq written ∧ ipCallUnit call = some
+  step.kind.turn ≠ none ∧ ∃ call ∈ step.calls, ∃ rq room written octets, call.op = .crosses rq room written ∧ ipCallUnit call = some
       (rq, octets)
 
 open Classical in
@@ -58,10 +58,10 @@ theorem Walked.after {b : Steps} {s mid s' : p.Iface} (two : Walked isIp b mid s
 private theorem CrossedTurn.listed {V Host : Type} {above : Upper V} {s s' : p.Iface} {set' : V} {prepared emit}
     {mid : Host → V} {calls : List (IpCallAt p.ip)} (sent : CrossedTurn above s prepared emit mid calls s' set')
     (same : ∀ {host left lent body}, emit host lent = ok (left, body) → body.length = lent.length) :
-    ∃ call ∈ calls, ∃ rq written octets, call.op = .crosses rq written ∧ ipCallUnit call = some (rq, octets) := by
+    ∃ call ∈ calls, ∃ rq room written octets, call.op = .crosses rq room written ∧ ipCallUnit call = some (rq, octets) := by
   cases sent with
-  | mk _ header _ _ wrote stood wraps _ _ _ one =>
-    exact ⟨_, (List.mem_filter.mp (one ▸ List.mem_singleton_self _)).1, _, _, _, rfl, crossed_unit header stood (same wrote) wraps⟩
+  | mk _ header _ _ wrote stood _ _ _ _ one =>
+    exact ⟨_, (List.mem_filter.mp (one ▸ List.mem_singleton_self _)).1, _, _, _, _, rfl, crossed_unit header stood (same wrote)⟩
 
 private theorem Walked.one {step : IpStepMade p.ip p.TransportTurn} {s s' : p.Iface}
     (medium : isIp = isIpMediumBool s'.stack.link.medium)

@@ -34,7 +34,7 @@ theorem udpSockets_send_slice_occupied {im : IpMemory} {udp : sockets.UdpMemory 
   obtain ⟨set, count, leaving, rowCount⟩ := udpSockets_send_slice_fields storage entriesLaw ran
   cases udpSockets_send_slice_gives_up storage entriesLaw ran with
   | invalidHandle _ same_ => rw [same_]; exact table
-  | named selected entries rows =>
+  | named selected _ entries rows =>
     exact UdpSlotWritten.occupied ⟨entries, rows⟩ table set count leaving rowCount (selected.named table minted) rfl rfl rfl
 
 /-- `udpSendSlice` moves a reached state to a reached state, whatever it queues. -/

@@ -60,7 +60,7 @@ theorem HoldsAddresses.source4 {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : 
   exact ⟨e, here, of_decide_eq_true same⟩
 
 /-- The send says so when the IPv6 initialization test lets it through. -/
-theorem initializing_of_asked6 {send : fictionet_interface_datagrams.IpSend U32 Unit} {d : Std.Array U8 16#usize}
+theorem initializing_of_asked6 {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {d : Std.Array U8 16#usize}
     (aim : send.destination = .V6 d)
     (asked : initialization6 send (core.num.U128.from_be_bytes d) = ok true) : send.initializing = true := by
   rw [initialization6_eq send send d [] aim rfl rfl rfl] at asked
@@ -69,7 +69,7 @@ theorem initializing_of_asked6 {send : fictionet_interface_datagrams.IpSend U32 
   exact yes.1.1.1
 
 private theorem route6_source {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : List Cidr4} {e6 : Addresses6}
-    (addresses : HoldsAddresses mem h e4 e6) {send : fictionet_interface_datagrams.IpSend U32 Unit}
+    (addresses : HoldsAddresses mem h e4 e6) {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {d : Std.Array U8 16#usize} {hop : Option fictionet_core.addresses.Address} (aim : send.destination = .V6 d)
     (route : Host.route6_for mem h send (core.num.U128.from_be_bytes d) = ok (.Ok hop)) :
     send.initializing = true ∨ h.config.any_ip = true ∨ HeldSource e4 e6 send.source := by
@@ -98,9 +98,9 @@ private theorem route6_source {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : L
 /-- **A send that gets a header** is an initializing host's, or `any_ip` is on, or its source is an
 address the host holds. -/
 theorem header_now_source {ip next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : List Cidr4} {e6 : Addresses6}
-    (addresses : HoldsAddresses mem ip.host e4 e6) {send : fictionet_interface_datagrams.IpSend U32 Unit}
+    (addresses : HoldsAddresses mem ip.host e4 e6) {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
-    (header : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem ip send =
+    (header : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header mem ip send =
       ok (.Now head, next)) :
     send.initializing = true ∨ ip.host.config.any_ip = true ∨ HeldSource e4 e6 send.source := by
   have found := ((IpEffect.header_effect mem _ _ _ _).mp header).1

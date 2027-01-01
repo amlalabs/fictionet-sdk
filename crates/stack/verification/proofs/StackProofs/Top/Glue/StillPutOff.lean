@@ -43,7 +43,7 @@ def StaysOut (s : stackOn! lm im) : fictionet_proto_tcp.segment.Network → Prop
   | .V6 source destination =>
     Apart s (.V6 (core.num.U128.to_be_bytes source)) (.V6 (core.num.U128.to_be_bytes destination))
 
-variable {who : Option fictionet_layer_tcp.Owed} {tos : U8} {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+variable {who : Option fictionet_layer_tcp.Owed} {tos : U8} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
 
 theorem stays_out_iff (asks : TcpTop.AsksFor who network tos rq) : StaysOut s network ↔ Apart s rq.source rq.destination := by
   cases network with
@@ -72,7 +72,7 @@ variable {p : PublicProfile} {start a b : stackOn! p.link p.ip} {who : Option fi
 
 /-- **A segment that waits in IP, or is refused there for its addresses, has a foreign source.** -/
 theorem LowerAt.foreign_source {m : PublicModel p} (at_ : LowerAt m (unlimitedStack a)) {tos : U8}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} (asks : TcpTop.AsksFor who network tos rq)
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} (asks : TcpTop.AsksFor who network tos rq)
     (refused : (∃ next, (ipTakes p.ip).LayerInst.header a.ip rq = ok (.Later, next)) ∨
       tx.Stack.turns_back p.link.mem p.ip.mem a rq.destination = ok true ∧
         fictionet_layer_ip.Ip.header_inside (ipMem p.ip) a.ip rq = ok (.Never .Arguments)) :
@@ -89,7 +89,8 @@ theorem LowerAt.foreign_source {m : PublicModel p} (at_ : LowerAt m (unlimitedSt
       | V6 =>
         exact iff_of_false (fun ⟨_, is⟩ => nomatch (asks.six rfl).1.symm.trans is) fun ⟨_, is⟩ =>
             nomatch (asks.six rfl).2.symm.trans is
-    · rw [asks.protocol, tcp_protocol_number, IpEffect.extensionProtocol6]; decide
+    · refine not_or.mpr ⟨not_not.mpr asks.bare, ?_⟩
+      rw [asks.protocol, tcp_protocol_number, IpEffect.extensionProtocol6]; decide
 
 /-- It stays so while the routing does. -/
 theorem StaysOut.kept {c₀ c₁ e4₀ e4₁ g4 g4₁ g6 g6₁ six₀ six₁ ctor ctor₁ l h l' h'} (out : StaysOut a network)

@@ -29,7 +29,7 @@ variable {p : PublicProfile}
 of `m`: what `PublicCrossed.upper` says there is. -/
 structure PublicModel.UpperAt (m : PublicModel p) (crossed : List PublicUdpHistoryItem)
     (pair : List (Ev PollIpUp (layer.Either TcpLayerTop.Ab UdpLayerSim.Ab) (layer.Either layer.NoUnit layer.NoUnit)
-      (layer.Either TcpLayerTop.Ur UdpLayerSim.Ur) (fictionet_interface_datagrams.IpSend U32 Unit) PollIpRefusal
+      (layer.Either TcpLayerTop.Ur UdpLayerSim.Ur) (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) PollIpRefusal
       (layer.Either TcpLayerTopJoin.TcpSettleCall PublicUdpQuestion)
       (layer.Either TcpLayerTopJoin.TcpSettleAnswer PublicUdpAnswer) fictionet_interface_datagrams.SendRefusal)) :
     Prop where
@@ -50,10 +50,10 @@ structure PublicTurnUnit (turn : layer.Turn) (went : iface.Went) (calls : List (
     (m next : PublicModel p) (unit : Option PublicTransportUnit) : Prop where
   /-- One unit if the step sent, and none if it did not. -/
   sent : unit.isSome = true ↔ went = .Sent
-  /-- A frame written for it has the unit's octets, behind the headers and before Ethernet's
-  padding. -/
+  /-- A frame written for it has the unit's octets behind its IP options, after the headers and before Ethernet's padding. The options
+  are in IP's header, where IP may have recorded a time. -/
   frame : ∀ handed, unit = some handed → calls ≠ [] → ∃ now write front padding, calls = [.wrote now write] ∧
-    write.operation.emitted.val = front ++ handed.2 ++ List.replicate padding 0#u8
+    write.operation.emitted.val = front ++ handed.2.drop handed.1.options.len.val ++ List.replicate padding 0#u8
   /-- It stands after all units IP was given before. -/
   units : next.transportUnits = m.transportUnits ++ unit.toList
   /-- Link's history gained the frame written, and no other. -/
@@ -87,10 +87,9 @@ structure PublicTurnNative (p : PublicProfile) (turn : layer.Turn) (isIp : Bool)
   owed : OwesOf (OwesStill before.ifaceState.stack) after.ifaceState.stack.ip
   /-- IP goes on choosing its next hops from the same routes. -/
   routed : IpLayerTop.routing after.ifaceState.stack.ip.host = IpLayerTop.routing before.ifaceState.stack.ip.host
-  /-- TCP hears errors at most from a step of UDP: those that the host sent itself for the datagram. It is not told to go on when
-  nothing IP owes was for the host itself. -/
+  /-- TCP hears errors at most from a step of UDP: those that the host sent itself for the datagram. -/
   hears : turn = .Second → ∃ own, own.tcp = before.sockets.tcp ∧
-    HearsErrors (socketUpper p.tcp p.udp) before.ifaceState.stack.last_now (InsideSettled before.ifaceState.stack) own after.sockets
+    HearsErrors (socketUpper p.tcp p.udp) before.ifaceState.stack.last_now own after.sockets
   /-- What a SYN of a TCP step passed in the queue of replies was put off when the step began. -/
   syns : turn = .First → ∀ handed, unit = some handed → ∃ es, next.tcpLog = m.tcpLog ++ es ∧
     TcpTop.SynsPass p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu before.sockets.tcp.host m.base.mtu) m.tcpLog es

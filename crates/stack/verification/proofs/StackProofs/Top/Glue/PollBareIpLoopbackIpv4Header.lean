@@ -117,7 +117,7 @@ theorem bare_ip_loopback_ipv4_header {im : IpMemory} (ip : StackEffect.StackIp i
 extent from the prepared UDP header. -/
 theorem bare_ip_loopback_udp_plan {im : IpMemory} (s : stackOn! lm im) (udp : AppVecUdpState)
     (ready : BareIpLoopbackIpv4Ready s.ip.host) (medium : s.link.medium = .Ip) (len : Usize) (fits : len.val ≤ 1480)
-    (prepare : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    (prepare : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       (StackEffect.StorageSliceVec.vecUdpMemory .Off) udp s.last_now =
       ok (some (bareIpLoopbackUdpHeader len none .Want), { udp with chosen := 0#usize })) :
     ∃ total : Usize, total.val = 20 + len.val ∧

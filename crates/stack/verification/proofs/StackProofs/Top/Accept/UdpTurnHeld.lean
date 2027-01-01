@@ -63,7 +63,7 @@ theorem _root_.StackGlue.Poll.PublicStepsMade.udp_source {rows : List (PublicSte
     (reached : PublicReached p before m) (shown : call.LowerShown seen)
     (held : HeldIn before.ifaceState.stack.ip (heldBy before.ifaceState.cx.asked)) {row : PublicStepRow p}
     (listed : row ∈ rows) {turn : p.TransportTurn} {calls : List (IpCallAt p.ip)} (is : row.step = ⟨.udp turn, calls⟩)
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {wire : List U8}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {wire : List U8}
     (unit_ : (request, wire) ∈ ipCallsUnits calls) (ready : request.initializing = false) :
     before.ifaceState.stack.ip.host.config.any_ip = true ∨ HoldsNow after.ifaceState.cx.asked request.source := by
   have here : ⟨.udp turn, calls⟩ ∈ rows.map (·.step) := List.mem_map.mpr ⟨row, listed, is⟩

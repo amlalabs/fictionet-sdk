@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollPublicPollJoinReportsUdp
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsUdpRan
-import StackProofs.Top.Glue.PollPublicPollJoinSocketsRooms
+import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsKept
 import StackProofs.Top.Glue.PollPublicPollJoinUdpLawful
 import StackProofs.Top.Glue.SocketUdpDrains
 
@@ -56,7 +56,7 @@ theorem public_udp_pull_law (p : PublicProfile) : PublicUdpPullLaw p := by
   intro before next handed run m at_ synced
   have table : UdpSocketOccupiedTable p.udp next m.udpRows :=
     (udpPullAll_aged p.storage.udpLayer p.storage.udpEntries run).steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
-  have rooms := (udpPullAll_aged p.storage.udpLayer p.storage.udpEntries run).rooms p.storage.udpEntries at_.udp.rooms
+  have rooms := at_.udp.rooms.aged p.storage.udpEntries (udpPullAll_aged p.storage.udpLayer p.storage.udpEntries run)
   have start : PublicUdpAboveSince m [] before.sockets.udp.udp := ⟨⟨_, _, _, _, at_.udpSince⟩, fun _ here => nomatch here⟩
   obtain ⟨reports, pulls, noted, told⟩ := pull_all_pulled run
   obtain ⟨⟨_, _, _, _, _, _, _, on⟩, above⟩ := start.pulls pulls

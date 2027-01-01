@@ -117,7 +117,7 @@ theorem borrow_cold_sync_sockets_slow
       keeps := cfg.configGenNoAux
       unblocked := ?_ }⟩
   unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
     sockets.udp.UdpSockets.unblock
   simp [hTcpDef, show u3.deferred_at = _ from hDefAt]
   rfl

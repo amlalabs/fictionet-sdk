@@ -32,14 +32,14 @@ variable {M Bf Rn Rw Ow : Type}
 /-- A queued reset waits that was not passed over: TCP's wake is 0. -/
 theorem wake_owed_reset (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw Ow}
     (waits : TcpEffect.chosenOwed s < s.owed_len) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 := by
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok 0#u64 := by
   rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq, ite_eq_left waits]
 
 /-- A queued reset waits while deferred at an earlier clock: TCP's wake is 0. -/
 theorem wake_deferred_clock_moved_reset (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw Ow}
     (owed : s.owed_len > 0#usize)
     (moved : s.clock ≠ s.deferred_at) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 := by
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok 0#u64 := by
   by_cases waits : TcpEffect.chosenOwed s < s.owed_len
   · exact wake_owed_reset mem waits
   · have some_ : s.owed_len ≠ 0#usize := fun none_ => lt_irrefl _ (none_ ▸ owed)
@@ -70,7 +70,7 @@ theorem wake_ready_row {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
         (s.deferred_mask = 0#u8 ∨
           ∃ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl ∧
             s.owed_len < Slice.len sl))) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 := by
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok 0#u64 := by
   by_cases waits : TcpEffect.chosenOwed s < s.owed_len
   · exact wake_owed_reset mem waits
   · obtain ⟨-, _, inv, -⟩ := rel
@@ -133,7 +133,7 @@ theorem wake_deferred_row_clock_moved {mem : memory.Memory M Bf Rn Rw Ow} {laws 
     (hasDef : (s.deferred_mask &&& DEFERRED_ROWS) ≠ 0#u8)
     (rowDef : (row.incarnation.cold_mask &&& conn.COLD_DEFERRED) ≠ 0#u8)
     (moved : s.clock ≠ s.deferred_at) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 := by
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok 0#u64 := by
   by_cases waits : TcpEffect.chosenOwed s < s.owed_len
   · exact wake_owed_reset mem waits
   · obtain ⟨-, _, inv, -⟩ := rel
@@ -173,7 +173,7 @@ theorem wake_timer_due {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
     (present : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row))
     (free : s.deferred_mask = 0#u8 ∨ (row.incarnation.cold_mask &&& conn.COLD_DEFERRED) = 0#u8)
     (due : row.incarnation.timers.wake ≤ s.clock) :
-    ∃ w, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok w ∧
+    ∃ w, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok w ∧
       w.val ≤ s.clock.val := by
   by_cases waits : TcpEffect.chosenOwed s < s.owed_len
   · exact ⟨0#u64, wake_owed_reset mem waits, Nat.zero_le _⟩

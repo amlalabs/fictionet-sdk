@@ -11,7 +11,7 @@ user timeout before its row is due, so none is past it (`TcpEffect.halfOpenOver`
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines.Storage (RowsAgree RowsLawful)
-open Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal (prepare unblocked)
+open Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal (prepare unblocked)
 
 set_option autoImplicit false
 

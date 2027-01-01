@@ -1,5 +1,5 @@
 import
-    FictionetLayerUdpCounted.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_54d542bc0ea547ed
+    FictionetLayerUdpCounted.Udp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagram_27188dc7143b8939
 import UdpWork.Values
 import UdpWork.Prepare
 import UdpWork.Holds
@@ -90,7 +90,7 @@ theorem Udp.unsendable.work {M : Type _} {Clause0_Meta : Type _} {Clause0_Payloa
   bound_done_split
 
 theorem
-    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull.work {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) (now : Std.U64) {n : Usize} {A T E : Nat}
+    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull.work {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) (now : Std.U64) {n : Usize} {A T E : Nat}
     (hRows : UdpLayerSim.RowsOk memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst)
     (hc : memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
     (reads : SendQueues memoryMemoryInst self.rows T E)
@@ -100,7 +100,7 @@ theorem
       (∀ s, memoryMemoryInst.AddressListInst.ipv6 s2.addresses = ok s → (Slice.len s).val ≤ A) ∧
       SendQueues memoryMemoryInst s2.rows T E) :
     Bounded
-        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull memoryMemoryInst self now) (n.val * (4 * E + 15) + 4 * T + 3 * A + 220 + E * (A + 17)) := by
+        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull memoryMemoryInst self now) (n.val * (4 * E + 15) + 4 * T + 3 * A + 220 + E * (A + 17)) := by
   have counts := fun s2 c h => (retried s2 c h).1
   have ipv4 := fun s2 c h => (retried s2 c h).2.1
   have ipv6 := fun s2 c h => (retried s2 c h).2.2.1
@@ -109,7 +109,7 @@ theorem
   have scan : n.val * (4 * E + 15) = n.val * (4 * E + 7) + n.val * 8 := by rw [← Nat.mul_add]
   have split : E * (A + 17) = E * (A + 12) + E * 5 := by rw [← Nat.mul_add]
   unfold
-      Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+      Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
   bound_done_split
 
 end fictionet_layer_udp.Counted

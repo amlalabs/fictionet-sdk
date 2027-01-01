@@ -1,3 +1,4 @@
+import UdpLayer.Top.OptionsRead
 import UdpLayer.Lemmas.Sim.Deliver
 import UdpLayer.Lemmas.Sim.Sockets
 import UdpLayer.Inv.SendQueues
@@ -315,8 +316,8 @@ theorem take_acquiring_sim
           show _ = List.map _ (List.drop 8 (List.take (core.num.U16.from_be_bytes dd.header.length).val
             octets.val))
           congr 1; rw [List.drop_take, hdl, hHlen]; rw [UdpLayerSend.header_val]
-        obtain ⟨opts, hopts, hoptsv⟩ := options_in_spec dg
-        have hoptl : opts.length = (optionsOf dg).length := by rw [← hoptsv, octs_length]
+        obtain ⟨opts, hopts, hoptsv⟩ := UdpLayerTop.options_in_spec dg
+        have hoptl : opts.length = (Udp.Host.udpOptionsOf dg).length := by rw [← hoptsv, octs_length]
         have hpS0 : Udp.parseHeader (octs s0.val) = some H := by
           rw [hs0v]
           simp only [List.slice, Nat.sub_zero, List.drop_zero]
@@ -341,7 +342,7 @@ theorem take_acquiring_sim
             (.matched hval hpts (UdpEffect.find_acquiring_to_run hfind)
               (.mk (UdpEffect.specific_to_run hspc)
                 (.queued
-                  { options_run := UdpEffect.options_in_to_run hopts
+                  { options_run := hopts
                     checksum_run := UdpEffect.checksummed_to_run hcs }
                   hrm
                   (.mk hs2 (UdpEffect.queue_push_parts_to_run hpush))))))
@@ -371,8 +372,8 @@ theorem take_acquiring_sim
             · obtain ⟨h1, h2⟩ := hA; subst h1 h2; rfl
             · obtain ⟨h1, h2⟩ := hA; subst h1 h2; rfl
           have hnew_held : heldOfEntry sj1 pay'.val m1 = ⟨p, D, a.options, none⟩ := by
-            have hkl : optLen m1 = opts.length := by
-              simp [optLen, m1, m0, slice_len_val]
+            have hkl : (optionsOf m1).val = opts.length := by
+              simp [optionsOf, m1, m0, slice_len_val]
             simp only [heldOfEntry, hkl, hread, List.drop_left, List.take_left, hs2data, m1, m0]
             have hopt_eq : octs opts.val = a.options := hoptsv
             rw [hopt_eq]

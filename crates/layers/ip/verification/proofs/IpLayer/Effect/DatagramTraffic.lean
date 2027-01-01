@@ -30,6 +30,7 @@ theorem datagram4_traffic_class {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   obtain ⟨_, _, delivered⟩ := Library.bind_ok_inv delivered
   obtain ⟨_, _, delivered⟩ := Library.bind_ok_inv delivered
   obtain ⟨_, _, delivered⟩ := Library.bind_ok_inv delivered
+  obtain ⟨_, _, delivered⟩ := Library.bind_ok_inv delivered
   have equal := Library.ok_inj delivered
   exact ⟨(congrArg (fun d => d.packet) equal).symm,
     (congrArg (fun d => d.traffic_class) equal).symm⟩
@@ -91,6 +92,7 @@ theorem datagram6_traffic_class_wire (h : fictionet_proto_ip.ipv6.Packet) (proto
   obtain ⟨second, secondOk, delivered⟩ := Library.bind_ok_inv delivered
   obtain ⟨low, lowOk, delivered⟩ := Library.bind_ok_inv delivered
   obtain ⟨traffic, joinOk, delivered⟩ := Library.bind_ok_inv delivered
+  obtain ⟨_, _, delivered⟩ := Library.bind_ok_inv delivered
   obtain ⟨_, _, delivered⟩ := Library.bind_ok_inv delivered
   obtain ⟨_, _, delivered⟩ := Library.bind_ok_inv delivered
   obtain ⟨_, _, delivered⟩ := Library.bind_ok_inv delivered

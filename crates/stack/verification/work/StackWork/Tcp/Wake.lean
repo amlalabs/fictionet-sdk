@@ -30,9 +30,9 @@ theorem tcp_wake_work {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h : _
       flightPlaces (runsLaw laws) row.flight ≤ F)
     (hS : ∀ i row, SlotSome mem s i row →
       ((bufLaw laws).view row.send_buffer.storage).length ≤ S) :
-    ∃ out w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s).run = ok (out, w) ∧ w ≤ wakeBound n.val R F S := by
+    ∃ out w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s).run = ok (out, w) ∧ w ≤ wakeBound n.val R F S := by
   obtain ⟨w0, hw0⟩ := TcpLayerTopAssemblyDischarges.wake_total inv
-  obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake.erase mem s w0).mp hw0
+  obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake.erase mem s w0).mp hw0
   exact ⟨w0, w, hw, (tcp_wake_bounded inv hn hR hF hS).run_le hw⟩
 
 end StackWork.Tcp

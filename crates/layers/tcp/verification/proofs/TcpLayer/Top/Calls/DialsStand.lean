@@ -62,7 +62,7 @@ theorem DialsStand.of_failed (stand : DialsStand mem laws config key cookieKey d
 theorem DialsStand.of_waiting (stand : DialsStand mem laws config key cookieKey deviceMtu s l h)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {l₀ : List TcpSettleEv} {h₀ : List LayerEvSettle}
     (rel₀ : TcpRel mem laws config key cookieKey deviceMtu s₀ l₀ h₀)
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (prep : (tcpTakes mem).LayerInst.prepare s₀ now = ok (some hd, s)) {named : Tcp M Bf Rn Rw Ow} {token : U128}
     (waits : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok named)
     (run : (tcpTakes mem).LayerInst.deferred named now = ok s') :

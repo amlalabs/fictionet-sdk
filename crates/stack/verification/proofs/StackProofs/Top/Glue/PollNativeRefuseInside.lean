@@ -21,7 +21,7 @@ namespace StackGlue.Poll
 variable {im : IpMemory} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
   {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState} {now : U64}
-  {was : StackAccept.Turning} {rq : IpSend U32 Unit} {why : fictionet_interface_datagrams.SendRefusal}
+  {was : StackAccept.Turning} {rq : IpSend U32 fictionet_interface_datagrams.Leading} {why : fictionet_interface_datagrams.SendRefusal}
   {but : List UInt8 → Prop}
 
 /-- **A datagram to the host itself that IP refuses** is one event of the record, at the time of the call. A size that the refusal

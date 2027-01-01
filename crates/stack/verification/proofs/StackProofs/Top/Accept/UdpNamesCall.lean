@@ -92,7 +92,7 @@ theorem PublicCall.udp_names {before after : p.State} {m : PublicModel p} (reach
       obtain ⟨_, selected⟩ := udpSplitEntryAt_of_row_of read lookup
       exact ⟨slot, port, selected.row, ⟨_, _, _, table, run⟩, (udp_bind_at_names rows run).trans (by rw [kept])⟩
     | Err _ => exact (udpSockets_bind_refused_names rows bind).trans kept
-  | setUdpOptions _ _ _ _ _ ran =>
+  | setUdpOptions _ _ _ _ _ _ ran =>
     exact same (congrArg (·.udp) (udp_set_options_of_run entries (StackEffect.udp_view_set_options p.udp ▸ ran)).2)
   | takeUdpError _ _ _ _ ran =>
     exact same (congrArg (·.udp) (udp_take_error_of_run entries (StackEffect.udp_view_take_error p.udp ▸ ran)).2)

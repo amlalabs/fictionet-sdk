@@ -34,10 +34,10 @@ theorem tcp_prepare_work {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h 
       flightPlaces (runsLaw laws) row.flight ≤ F)
     (hS : ∀ i row, SlotSome mem s i row →
       ((bufLaw laws).view row.send_buffer.storage).length ≤ S) :
-    ∃ out w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now).run = ok (out, w) ∧
+    ∃ out w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now).run = ok (out, w) ∧
       w ≤ prepareBound n.val ((owedLaw laws).view s.owed).length R E F S := by
   obtain ⟨o, s', hp⟩ := TcpLayerTopAssemblyDischarges.prepare_total now inv
-  obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare.erase mem s now (o, s')).mp hp
+  obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare.erase mem s now (o, s')).mp hp
   exact ⟨(o, s'), w, hw, (tcp_prepare_bounded inv now hn hR hE hF hS).run_le hw⟩
 
 end StackWork.Tcp

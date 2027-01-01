@@ -24,13 +24,17 @@ namespace StackGlue.Poll
 
 /-- The native fields of a queued entry. `check` is the one it carries. -/
 structure PublicSourceWire (e : PublicSourceEntry) (check : SourceCheck) (pay : List U8) (m : Meta) : Prop where
-  entryEq : m.entry = .Outbound e.srcPort check 0#u8 e.hop e.df
+  entryEq : m.entry = .Outbound e.srcPort check 0#u8 e.hop e.df e.options
   remoteEq : m.remote = e.remote
   portEq : m.port = e.dstPort
   octetsEq : octetsOf pay m = e.payload
   lenEq : m.len.val = e.payload.length
   named : e.occ.initializing = false → NamedCheck check
   boot : e.occ.initializing = true → check = .Unspecified ∨ check = .Revoked
+
+theorem PublicSourceWire.options {e : PublicSourceEntry} {check : SourceCheck} {pay : List U8} {m : Meta}
+    (w : PublicSourceWire e check pay m) : (optionsOf m).val = e.options.len.val := by
+  rw [optionsOf, w.entryEq]; exact U8.cast_Usize_val_eq _
 
 /-- The octets of an entry inside the storage are as many as its length says. -/
 theorem octetsOf_length {pay : List U8} {m : Meta} (bound : m.offset.val + m.len.val ≤ pay.length) :
@@ -203,7 +207,7 @@ theorem PublicSourceState.prepare_front {mem : memory.Memory UM U P Rows Addr}
     {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)} {now : U64}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal)
     (run : udpPrepare mem u now = ok (some unit, ready)) :
     refusal = none ∧ (∃ s1, UdpPreparedHead mem n u s1 ready now unit) ∧ ready.chosen.val < n.val ∧
@@ -229,7 +233,7 @@ theorem PublicSourceBody.entry_asked {mem : memory.Memory UM U P Rows Addr} {c :
     {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {e : PublicSourceEntry} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {e : PublicSourceEntry} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (b : PublicSourceBody mem c s q ups n tagged entries refusal) (queued : e ∈ entries)
     {sock : Socket U P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} {m : Meta}
     (next : UdpNextAt mem s e.slot e.pos sock es met pay m)
@@ -255,7 +259,7 @@ theorem PublicSourceBody.entry_asked {mem : memory.Memory UM U P Rows Addr} {c :
     obtain ⟨_, _, request⟩ := Library.bind_ok_inv request
     have fields := Library.ok_inj request
     exact ⟨len, by rw [← fields], held, by rw [← fields]; exact w.remoteEq, by rw [← fields], by rw [← fields],
-      by rw [← fields], by rw [← fields], by rw [← fields]⟩
+      by rw [← fields], by rw [← fields], by rw [← fields], by rw [← fields]⟩
   cases zero_ : e.occ.initializing with
   | true =>
     cases e with
@@ -328,7 +332,7 @@ theorem PublicSourceBody.bootstrap_goes {mem : memory.Memory UM U P Rows Addr} {
     {q : Udp.Host.RunWithResolution} {ups : List Up'} {n : Usize}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {t : BootstrapUdpTracked} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {t : BootstrapUdpTracked} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (b : PublicSourceBody mem c s q ups n tagged entries refusal) (queued : .bootstrap t ∈ entries)
     (sends : UdpSendsAt mem s t.occ.slot t.pos) (ready : RetainedReady mem s n unit) (chosen : s.chosen = t.occ.slot) :
     t.check = .Unspecified ∧ ∃ i, UdpHolds mem s t.occ.srcPort i := by
@@ -354,7 +358,7 @@ theorem PublicSourceState.ordinary_selected {mem : memory.Memory UM U P Rows Add
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (st : PublicSourceState mem c₀ facts₀ n s l h q tagged entries refusal)
     {k : Nat} (ready : RetainedReady mem s n unit) (sends : UdpSendsAt mem s s.chosen k)
     (ordinary : publicSourceAt entries s.chosen k = false) :
@@ -376,6 +380,8 @@ theorem PublicSourceState.ordinary_selected {mem : memory.Memory UM U P Rows Add
   have committed : committedReq packet.request packet.taken.source =
       { packet.request with source := some (toAddress m'.local) } := by rw [sent.reported]; rfl
   obtain ⟨out, allowed, asks, unit_⟩ := out_.sends _ rfl
+  have options : Udp.Host.optionOctets (committedReq packet.request packet.taken.source) =
+      Udp.Host.optionOctets packet.request := by rw [committed]; rfl
   obtain ⟨hSource, hDestination⟩ := UdpEffect.send_of_addresses request
   refine ⟨earlier, packet, later, toAddress m'.local, addrs, out,
     { split := split
@@ -383,10 +389,10 @@ theorem PublicSourceState.ordinary_selected {mem : memory.Memory UM U P Rows Add
       live := live
       notFailed := st.slotSound noError noErrors packet queued
       allowed := ?_
-      len := by simpa [committed] using out_.len
+      len := by rw [← options]; simpa [committed] using out_.len
       sameIp := by rw [hSource, hDestination]; exact out_.same_ip
       request := asks
-      unit := fun raw h => unit_ raw (by simpa [committed] using h)
+      unit := fun raw h => unit_ raw (by rw [← options] at h; simpa [committed] using h)
       before, ordinary
       entry := ⟨_, _, _, _, _, next, sent⟩ }, ?_, by rw [hDestination]; exact sent.destination.symm⟩
   · unfold RetainedSendAllowed

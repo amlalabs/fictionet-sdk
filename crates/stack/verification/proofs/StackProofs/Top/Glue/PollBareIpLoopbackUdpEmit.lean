@@ -25,10 +25,10 @@ theorem bare_ip_loopback_udp_emit {u : AppVecUdpState} {a b : Row} {m : Meta} {m
     (lone : UdpLayerTop.OnlySend mem u 2#usize 0#usize a m met pay)
     (src : resolved m.local u.source4 u.source6 = ok localIp)
     {sourcePort : U16} {hop : Option U8} {df : fictionet_interface_datagrams.DfMode}
-    (entry : m.entry = .Outbound sourcePort .Held 0#u8 hop df) (remote : m.remote = localIp)
+    (entry : m.entry = .Outbound sourcePort .Held 0#u8 hop df .NONE) (remote : m.remote = localIp)
     (length : len.val = 8 + m.len.val) (room : out.length = len.val) (fits : len.val ≤ 1480) :
     ∃ (u' : AppVecUdpState) (a' : Row) (wire : Slice U8),
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem { u with chosen := 0#usize } now out =
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem { u with chosen := 0#usize } now out =
         ok (u', wire) ∧
       u'.rows.slice.val = [a', b] ∧ a'.tx.len = 0#usize ∧ a' = { a with tx := a'.tx } ∧
       u' = { u with rows := u'.rows, chosen := core.num.Usize.MAX, turn := 1#usize } ∧
@@ -46,7 +46,7 @@ theorem bare_ip_loopback_udp_emit {u : AppVecUdpState} {a b : Row} {m : Meta} {m
   have two := (owned_two_rows.2 rows).first_changed row
   refine ⟨u', { a with tx }, wire, run, owned_two_rows.1 two, empty, rfl,
     emitted.frame.trans (by rw [turn]), ?_, octs_inj emitted.payload, emitted.encodes⟩
-  rw [emitted.length, length, octs_length, lone.length]
+  rw [emitted.length, length, octs_length, lone.length, List.length_nil, Nat.zero_add]
 
 #print axioms bare_ip_loopback_udp_emit
 

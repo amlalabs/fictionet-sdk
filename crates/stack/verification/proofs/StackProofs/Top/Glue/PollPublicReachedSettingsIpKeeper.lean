@@ -25,11 +25,11 @@ variable {im : IpMemory}
 /-- The two IP calls of a transport's send keep `P`. -/
 structure IpAskKeeper (P : StackEffect.StackIp im → Prop) : Prop where
   want : ∀ {s s' : StackEffect.StackIp im} {now : U64}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     (_ : (ipTakes im).LayerInst.want s now rq = ok s'),
     IpKept P s s'
   wrap : ∀ {s s' : StackEffect.StackIp im} {now : U64}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {out out' : Slice U8}
     (_ : (ipTakes im).LayerInst.wrap s now rq out = ok (s', out')),
     IpKept P s s'
 

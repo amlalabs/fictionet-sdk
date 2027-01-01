@@ -30,7 +30,7 @@ the state the sender selection left, and `s'.chosen` the row it chose. `ready` i
 the native state `emit` and `unsent` start from. -/
 structure UdpPreparedHead (mem : memory.Memory X M P R AD) (n : Usize)
     (s s1 s' : Udp X M P R AD) (now : U64)
-    (header : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) : Prop where
+    (header : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) : Prop where
   noError : s.send_error = none
   select : UdpSelectRun mem n s now s1 (some s'.chosen)
   state : s' = { s1 with chosen := s'.chosen }
@@ -39,13 +39,13 @@ structure UdpPreparedHead (mem : memory.Memory X M P R AD) (n : Usize)
 
 theorem udp_prepare_head_of_run {mem : memory.Memory X M P R AD}
     (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {n : Usize} {s s' : Udp X M P R AD} {now : U64} {boot : Bootstrap}
-    {header : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {header : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n) (mode : mem.BOOTSTRAP = ok boot)
     (bootstrap : s.bootstrap.mode = boot)
     (queues : ∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
       ∃ es met, ∃ pay : Slice U8, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
         mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay ∧ ∀ m ∈ es, LengthAllowed m.remote m.len)
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some header, s')) :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (some header, s')) :
     ∃ s1, UdpPreparedHead mem n s s1 s' now header := by
   cases prepares_of_prepare mem run with
   | @ready i len m s1 initializing source requested noError turn first can unspecified from_ total asked =>
@@ -98,19 +98,19 @@ theorem udp_prepare_head_of_run {mem : memory.Memory X M P R AD}
 
 /-- The chosen row sends a datagram next. -/
 theorem RetainedReady.sends {mem : memory.Memory X M P R AD} {n : Usize} {s : Udp X M P R AD}
-    {unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} (ready : RetainedReady mem s n unit) :
+    {unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)} (ready : RetainedReady mem s n unit) :
     s.chosen.val < n.val ∧ ∃ k, UdpSendsAt mem s s.chosen k :=
   let ⟨_, _, _, _, _, _, _, _, _, chosen, inside, read, view, place, _⟩ := ready.ready
   ⟨chosen ▸ inside, _, _, _, _, _, _, ⟨chosen ▸ read, view, place⟩, rfl⟩
 
 theorem RetainedReady.queued {mem : memory.Memory X M P R AD} {n : Usize} {s : Udp X M P R AD}
-    {unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} (ready : RetainedReady mem s n unit) :
+    {unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)} (ready : RetainedReady mem s n unit) :
     QueuedAt mem s.rows n s.chosen :=
   let ⟨inside, _, sends⟩ := ready.sends; sends.queued inside
 
 /-- The fields of the SEND that no entry chooses. -/
 theorem RetainedReady.request {mem : memory.Memory X M P R AD} {n : Usize}
-    {s : Udp X M P R AD} {unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {s : Udp X M P R AD} {unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (ready : RetainedReady mem s n unit) : unit.len.val ≤ Udp.maxLength ∧
       unit.requested.payload.val = unit.len.val ∧ unit.requested.receiver_limit = none := by
   obtain ⟨_, _, _, _, _, _, m, source, initializing, _, _, _, _, _, allowed, total, request, _⟩ := ready.ready
@@ -132,7 +132,7 @@ theorem RetainedReady.request {mem : memory.Memory X M P R AD} {n : Usize}
     exact Nat.mod_eq_of_lt (by change unit.len.val < 2 ^ 32; omega)
   unfold send_of at request
   cases entry : m.entry with
-  | Outbound _ _ _ _ _ | Datagram _ _ _ =>
+  | Outbound _ _ _ _ _ _ | Datagram _ _ _ =>
     rw [entry] at request
     obtain ⟨i, length, request⟩ := Library.bind_ok_inv request
     rw [← Library.ok_inj request]; exact ⟨small, exact_ i length, rfl⟩

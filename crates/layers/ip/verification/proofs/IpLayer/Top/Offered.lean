@@ -17,11 +17,11 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 /-- `prepare` offered `head`, and left the host as it is. -/
 def Offered (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (head : layer.Header (Frame U32)) : Prop :=
-  ∃ before after now, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem before now =
+  ∃ before after now, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem before now =
     ok (some head, after) ∧ after.host = host
 
 theorem Offered.of_prepare
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (some head, after)) :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now = ok (some head, after)) :
     Offered mem after.host head := ⟨_, _, _, ran, rfl⟩
 
 /-- `head` asks the layer below to take the frame `f`. -/

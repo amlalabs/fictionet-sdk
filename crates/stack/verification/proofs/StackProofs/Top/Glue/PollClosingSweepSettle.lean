@@ -23,7 +23,7 @@ local notation "PulledReport" =>
 
 /-- Shortcut for TCP's `Takes` instance on `tcpMem`. -/
 abbrev tcpTakesOf (tcpMem : memory.Memory M B G C O) :=
-  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple
     tcpMem
 
 /-- `Tcp.queue_owed` ignores `self.rows` and preserves it verbatim. -/

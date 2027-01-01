@@ -2,6 +2,7 @@ import StackProofs.Effect.SocketViewCalls
 import StackProofs.Top.Accept.ReadsOptions
 import StackProofs.Top.Accept.RunRecords
 import StackProofs.Top.Accept.TellsNames
+import StackProofs.Top.Accept.UdpOptionsNow
 import StackProofs.Top.Accept.UdpWaiting
 import StackProofs.Top.Glue.PollPublicUdpEffect
 
@@ -23,8 +24,8 @@ variable {p : PublicProfile} {before after : p.State} {o : Offsets} {s : Setting
   {r more : Records} {m next : PublicModel p} {n : Nat} {one : Step} {call : PublicCall p before after} {tcpNow : Nat}
 
 def DraftsHeld (state : p.State) (g : Program) (r : Records) : Prop :=
-  ∀ h data to_, g.draft h = some (data, to_) → h.tag ≠ 0#u64 ∧ ∃ slot row pending written,
-    UdpRoomLive p.udp state.sockets.udp h slot row pending written ∧ written.val = data ∧
+  ∀ h options data to_, g.draft h = some (options, data, to_) → h.tag ≠ 0#u64 ∧ ∃ slot row pending written,
+    UdpRoomLive p.udp state.sockets.udp h slot row pending written ∧ written.val = options ++ data ∧
       (udpTxPlace (udpMemOf p.udp) row.tx pending.len ≠ ok (some pending.place) → g.drafted h < r.ended.length)
 
 /-- Where fewer datagrams wait than did, one ended. -/
@@ -84,7 +85,7 @@ theorem DraftsHeld.step (held : DraftsHeld before g r) (reached : PublicReached 
     (shown : StepOf call one) (tells : TellsOne o s r more g told one)
     (placed : DraftAsPlaced after.sockets told one.call) :
     DraftsHeld after (told.after o s one (r.and more) more tcpNow) (r.and more) := by
-  intro h data to_ some_
+  intro h options data to_ some_
   change told.draft h = _ at some_
   change _ ∧ ∃ _ _ _ _, _ ∧ _ ∧ (_ → told.drafted h < _)
   have storage := p.storage.udpLayer
@@ -98,12 +99,12 @@ theorem DraftsHeld.step (held : DraftsHeld before g r) (reached : PublicReached 
       obtain ⟨rfl, rfl, lent, rfl⟩ := gives
       obtain ⟨-, -, -, -, rfl⟩ := udp
       simp only [put, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at some_
-      obtain ⟨slot, row, pending, live, place⟩ := NativeUdpRoomCall.given storage p.storage.udpEntries
-        (driver := p.driver) (tcp := p.tcp) (after := before.withUdp (back (loanReturned (.Ok lent) _)))
-        (.splitSend (.room _ len to_ (.Ok lent) back _ ran length rfl rfl))
-        (fun i row read => (udpQueuesRead_of_source_history storage reached.udp.carrier.rows i row read).2)
-        ⟨rfl, rfl, _, rfl⟩
-      exact ⟨minted, slot, row, pending, _, live, some_.1, fun moved => (moved place).elim⟩
+      obtain ⟨slot, entry, row, place, unit, selected, octets, live, free⟩ :=
+        (udpSockets_send_room_call storage p.storage.udpEntries ran _ length).given (length _ rfl)
+          fun i row read => (udpQueuesRead_of_source_history storage reached.udp.carrier.rows i row read).2
+      rw [udpFront_now reached program minted selected] at octets
+      obtain ⟨rfl, rfl, rfl⟩ := some_
+      exact ⟨minted, slot, row, _, unit, live, octets, fun moved => (moved free).elim⟩
     | _ => exact gives.elim
   · have no : ∀ len to_ octets, one.call ≠ .udpRoom h len to_ (.Ok octets) := by
       rw [shown.said]
@@ -112,7 +113,7 @@ theorem DraftsHeld.step (held : DraftsHeld before g r) (reached : PublicReached 
       | udpSendRoom _ _ _ _ answer => cases answer <;> cases is; exact gives ⟨_, rfl, rfl, _, rfl⟩
       | _ => cases is
     obtain ⟨was, drafted⟩ := tells.draft_was some_ no
-    obtain ⟨minted, slot, row, pending, written, live, octets, since⟩ := held h data to_ was
+    obtain ⟨minted, slot, row, pending, written, live, octets, since⟩ := held h options data to_ was
     obtain ⟨stays, over⟩ := (reached.udp_effect call).room storage reached.udp.carrier.table minted live
     obtain ⟨entry, ⟨_, row_, ⟨_, read, here⟩, tag⟩, -⟩ := live.stands.entry
     have mine := (program.udps h).mpr ⟨entry, minted, ⟨_, read, by rw [← row_]; exact here⟩, tag⟩

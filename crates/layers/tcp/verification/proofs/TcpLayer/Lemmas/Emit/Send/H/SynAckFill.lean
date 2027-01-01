@@ -47,7 +47,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg}
-  {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+  {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {end1 : U64}
 
 /-- The ACK bit on the wire is set exactly when the plan's flags carry `ACK`. -/

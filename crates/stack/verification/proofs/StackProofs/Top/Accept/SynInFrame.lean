@@ -73,24 +73,22 @@ theorem segment_octet {v6 : Bool} {packet octets : List U8} {n : Nat} (inside : 
 
 /-- **A SYN of a flow in the frame of a unit** is the unit's segment, and the unit is TCP's from the flow's address to
 the peer's. -/
-theorem CarriesUnit.syn {medium : fictionet_layer_link.Medium} {request : IpSend U32 Unit} {octets frame : List U8}
+theorem CarriesUnit.syn {medium : fictionet_layer_link.Medium} {request : IpSend U32 fictionet_interface_datagrams.Leading} {octets frame : List U8}
     {flow : Flow} {seq : Nat} (carried : CarriesUnit medium request octets frame)
-    (syn : CarriesSyn medium frame flow seq) :
+    (bare : request.protocol = 6#u8 → request.options.len = 0#u8) (syn : CarriesSyn medium frame flow seq) :
     request.protocol = 6#u8 ∧ request.destination = flow.remote.address ∧
       SynBetween flow.pair (tcpToAddr request.source, tcpToAddr request.destination, tcpOcts octets) ∧
       (parseHeader (tcpOcts octets)).seq.toNat = seq ∧
       (parseHeader (tcpOcts octets)).window.toNat = windowIn medium frame flow := by
-  obtain ⟨-, packet, n, is, inside, header⟩ := carried
+  obtain ⟨-, packet, n, is, holds⟩ := carried
+  obtain ⟨-, header⟩ := id holds
   unfold CarriesSyn at syn
   simp only [is, octet_zeros] at syn
   obtain ⟨names, ports⟩ := syn
   have family : isV6 request.destination = isV6 flow.remote.address := by
     cases six : isV6 request.destination <;> cases six' : isV6 flow.remote.address <;> try rfl
     all_goals simp only [six, six', Bool.false_eq_true, ↓reduceIte] at header names; omega
-  rw [family] at inside header
-  have same := segment_octet (n := n) inside
-  simp only [word, long, same] at ports
-  obtain ⟨source, destination, flag, rfl⟩ := ports
+  rw [family] at header
   obtain ⟨protocol, from_, to_⟩ : request.protocol = 6#u8 ∧ request.source = flow.source ∧
       request.destination = flow.remote.address := by
     cases six : isV6 flow.remote.address <;>
@@ -111,6 +109,10 @@ theorem CarriesUnit.syn {medium : fictionet_layer_link.Medium} {request : IpSend
         simp [octetsOf] at this; omega
       exact ⟨UScalar.eq_of_val_eq (protocol.symm.trans protocol'), field_zeros (by omega) from_ from',
         field_zeros (by omega) to_ to'⟩
+  have inside := family ▸ holds.segment (bare protocol)
+  have same := segment_octet (n := n) inside
+  simp only [word, long, same] at ports
+  obtain ⟨source, destination, flag, rfl⟩ := ports
   obtain ⟨sourcePort, destinationPort, number, flags, window⟩ := header_reads octets
   refine ⟨protocol, to_, ⟨by rw [from_]; rfl, by rw [to_]; rfl, sourcePort.trans (congrArg _ source),
     destinationPort.trans (congrArg _ destination), ?_⟩, number, ?_⟩

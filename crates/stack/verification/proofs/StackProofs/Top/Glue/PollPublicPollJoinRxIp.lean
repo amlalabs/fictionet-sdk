@@ -24,7 +24,7 @@ variable {r : Rfc E B U W D} {rd : PollIpReading B U W D} {bound : Nat}
 variable {back : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
 variable {backUp : PollIpRefusal → PollIpUp → Prop}
 variable {Rel : StackDriven.IpState im → List E → List PollIpEv → Prop}
-variable {sized : IpSend U32 Unit → Nat → Prop} {sizedDown : fictionet_interface_packets.Frame U32 → Nat → Prop}
+variable {sized : IpSend U32 fictionet_interface_datagrams.Leading → Nat → Prop} {sizedDown : fictionet_interface_packets.Frame U32 → Nat → Prop}
 variable {al : Bool} {ev : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
 
 /-- IP went on from `l₀` and `h₀` by calls at `T`, and its clock is at most `T`. -/
@@ -137,7 +137,7 @@ theorem IpAdmittedClockSpec.answers_since
 /-- The header IP would write. It changes nothing. -/
 theorem IpAdmittedClockSpec.header_since
     (spec : IpAdmittedClockSpec im r rd bound back backUp Rel sized sizedDown al ev)
-    {s : StackDriven.IpState im} {l : List E} {h : List PollIpEv} (rq : IpSend U32 Unit) (rel : Rel s l h) :
+    {s : StackDriven.IpState im} {l : List E} {h : List PollIpEv} (rq : IpSend U32 fictionet_interface_datagrams.Leading) (rel : Rel s l h) :
     ∃ o, (ipTakes im).LayerInst.header s rq = ok (o, s) := by
   obtain ⟨o, prepared, e, r', -⟩ := spec.header_decision rq rel
   exact ⟨o, by rw [e, ip_header_keeps_ip e]⟩

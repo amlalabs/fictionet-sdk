@@ -248,12 +248,10 @@ theorem udpSockets_send_slice_fields {im : IpMemory} (storage : UdpStorageLaws (
     (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ = ok (answer, after)) :
     after.set = before.set ∧ after.count = before.count ∧ after.leaving = before.leaving ∧
       (rowsOf udp).count after.udp.rows = (rowsOf udp).count before.udp.rows := by
-  cases udpSockets_send_slice_call storage.rows entriesLaw ran with
+  cases udpSockets_send_slice_call storage entriesLaw ran with
   | invalidHandle => exact ⟨rfl, rfl, rfl, rfl⟩
-  | refused _ _ _ frame => rw [frame]; exact ⟨rfl, rfl, rfl, rfl⟩
-  | full _ _ _ _ _ mutRow _ frame =>
-    rw [frame]; exact ⟨rfl, rfl, rfl, (udpSplitRowsSame_of_back storage.rows mutRow).count⟩
-  | queued _ _ _ _ rows _ frame => rw [frame]; exact ⟨rfl, rfl, rfl, rows.count⟩
+  | refused _ _ _ _ kept | full _ _ _ _ _ _ kept => rw [kept.frame]; exact ⟨rfl, rfl, rfl, kept.rows.count⟩
+  | queued _ _ _ _ _ _ rows _ _ frame => rw [frame]; exact ⟨rfl, rfl, rfl, rows.count⟩
 
 /-- What `close` leaves: for a refused handle the table as it was, else an entry that
 has no tag and no reservation, on its own row only. -/

@@ -1,3 +1,4 @@
+import IpLayer.Top.HostWrap
 import LinkLayer.Top.FrameWritten
 import StackProofs.Lemmas.SliceParts
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLowerLength
@@ -55,7 +56,7 @@ structure EthernetTcpWritten (mem : fictionet_layer_tcp.memory.Memory T B G C O)
 
 theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
     {s s' : stackOn! lm im} {host host' : fictionet_layer_tcp.Tcp T B G C O}
-    {plan : tx.EthPlan} {buf out : Slice U8} (medium : s.link.medium = .Ethernet)
+    {plan : tx.EthPlan} {buf out : Slice U8} (bare : plan.ip_request.options.len = 0#u8) (medium : s.link.medium = .Ethernet)
     (linkRoom : 14 ≤ plan.hdr_len.val) (ordered : plan.hdr_len.val ≤ plan.total.val)
     (fits : plan.total.val ≤ plan.frame_len.val) (room : plan.frame_len.val ≤ buf.length)
     (run : tx.Stack.emit_tcp_eth lm.mem im.mem mem s host plan buf = ok (s', host', out)) :
@@ -84,9 +85,10 @@ theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
     (by rw [back₁ wire wireLenR]; simp only [List.append_assoc]) (by omega)
     (by rw [List.length_append]; omega)
   rw [open₂, bind_ok, uncurry_apply_pair] at afterTcp
-  obtain ⟨⟨ip, ipWire⟩, ipRun, afterIp⟩ := Library.bind_ok_inv afterTcp
+  obtain ⟨⟨host₁, ipWire⟩, wrote, afterIp⟩ := Library.bind_ok_inv afterTcp
+  have ipRun := IpLayerTop.wrap_iff.mpr ⟨_, rfl, (IpLayerTop.host_wrap_bare_iff bare).mpr wrote⟩
   simp only [uncurry_apply_pair] at afterIp
-  have ipLen : ipWire.length = packet.length := ip_wrap_length ipRun
+  have ipLen : ipWire.length = packet.length := IpLayerTop.wrap_length ipRun
   have ipLenQ : ipWire.val.length = (q ++ wire.val).length := by rw [← packetVal]; exact ipLen
   have packetLen : packet.val.length = plan.total.val - 14 := by
     rw [packetVal, List.length_append]; omega
@@ -143,7 +145,7 @@ theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
       Link.wrap_resolved lm.mem s.link s.last_now plan.link_request plan.mac framed = ok (link, linkWire) ∧
       linkWire.val.length = plan.total.val ∧
       s' = { s with
-        link, ip, turn := .Second
+        link, ip := { s.ip with host := host₁ }, turn := .Second
         link_due := linkDueAfter plan.link_request.next_hop s.link_due link } ∧ host' = next ∧
       out.val = linkWire.val ++ List.replicate (plan.frame_len.val - plan.total.val) 0#u8 ++ t := by
     unfold linkDueAfter
@@ -169,7 +171,7 @@ theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
       have framedRoom : 14 ≤ framed.length := by change 14 ≤ framed.val.length; omega
       obtain ⟨frame, write⟩ := LinkLayerTop.wrap_resolved_ipv4 (lm := lm) (now := s.last_now) (mac := plan.mac) medium hop framedRoom
       have frameLen := (LinkLayerTop.Written.wrap_resolved write).length.trans framedLen
-      refine ⟨s.link, frame, write, frameLen, finish { s with ip } frame _ frameLen ?_ afterIp⟩
+      refine ⟨s.link, frame, write, frameLen, finish { s with ip := { s.ip with host := host₁ } } frame _ frameLen ?_ afterIp⟩
       rw [wholeVal, LinkLayerTop.wrap_resolved_octets medium framedRoom write, hop, framedVal, List.drop_left' lenP]
       simp [ipv4_kind]
     | V6 a =>
@@ -185,10 +187,10 @@ theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
       by_cases due : link.due < link.arp_due
       · simp only [due, ↓reduceIte, bind_ok, ok.injEq, Prod.mk.injEq] at middle ⊢
         obtain ⟨rfl, rfl⟩ := middle
-        exact finish { s with link, ip, link_due := link.due } linkWire _ linkLen wrote rest
+        exact finish { s with link, ip := { s.ip with host := host₁ }, link_due := link.due } linkWire _ linkLen wrote rest
       · simp only [due, ↓reduceIte, bind_ok, ok.injEq, Prod.mk.injEq] at middle ⊢
         obtain ⟨rfl, rfl⟩ := middle
-        exact finish { s with link, ip, link_due := link.arp_due } linkWire _ linkLen wrote rest
+        exact finish { s with link, ip := { s.ip with host := host₁ }, link_due := link.arp_due } linkWire _ linkLen wrote rest
   subst stack host
   have takeP : buf.val.take 14 = p := by
     rw [parts]; simp only [List.append_assoc]; exact List.take_left' lenP

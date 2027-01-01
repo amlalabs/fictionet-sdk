@@ -137,7 +137,7 @@ theorem bootOf_of_not_revoked {m : Meta} (hu : unspecOf m.entry = true)
   revert hu hr
   unfold revokedEntry
   cases m.entry with
-  | Outbound _ sc _ _ _ => cases sc <;> simp [unspecOf, bootOf]
+  | Outbound _ sc _ _ _ _ => cases sc <;> simp [unspecOf, bootOf]
   | Datagram _ _ _ => simp [unspecOf]
 
 /-- An entry under a bootstrap permission that has not ended

@@ -18,7 +18,7 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32}
   {g6 : List U128} {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
-  {rq : fictionet_interface_datagrams.IpSend U32 Unit} {sa da : Std.Array U8 16#usize}
+  {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {sa da : Std.Array U8 16#usize}
 
 /-- The next hop of a packet from `source`: the one the reading gives, and none when the host does not hold `source`. -/
 private theorem IpAdmissionReads.next_hop6_v6_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
@@ -66,7 +66,7 @@ private theorem RoutedInv.remembers6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip
 
 /-- **IP writes the header of an IPv6 send**, and remembers its next hop. -/
 theorem RoutedInv.wraps6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (source : rq.source = .V6 sa)
-    (destination : rq.destination = .V6 da) {out out' : Slice U8} {written : Bool}
+    (destination : rq.destination = .V6 da) (bare : rq.options.len = 0#u8) {out out' : Slice U8} {written : Bool}
     (write : fictionet_proto_ip.ipv6.write out
       { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol, hop_limit := rq.hop_limit.getD c.hop_limit,
         source := core.num.U128.from_be_bytes sa, destination := core.num.U128.from_be_bytes da } = ok (written, out'))
@@ -93,8 +93,8 @@ theorem RoutedInv.wraps6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (source 
   obtain ⟨last, until_, remembers, wrote⟩ := IpEffect.wrap6_remembers (mem := mem) (host := host₁) (s := sa) (d := da)
     (let ⟨_, reads⟩ := IpReads.exists inv₂.memLaws _; ⟨_, (inv₂.admission_reads reads).next_hop6_v6_run _ _⟩)
     (by obtain ⟨_, rows, _⟩ := inv₂.routes6Take; exact ⟨_, rows⟩) write
-  refine ⟨{ host₁ with last6 := last, last6_until := until_ }, ?_, inv₂.remembers6 remembers, redirect, ident⟩
-  unfold Host.wrap
+  refine ⟨{ host₁ with last6 := last, last6_until := until_ }, (host_wrap_bare_iff bare).mpr ?_, inv₂.remembers6 remembers, redirect, ident⟩
+  unfold Host.wrap_bare
   rw [Machines.call_time_eq, Std.bind_ok, clock, Std.bind_ok]
   cases limit : rq.hop_limit <;>
     simp only [Std.bind_ok, Std.uncurry_apply_pair, source, destination, moved] <;>

@@ -27,7 +27,7 @@ theorem PublicSourceState.ordinary_asked {mem : memory.Memory UM U P Rows Addr} 
     {tagged earlier later : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry} {k : Nat}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
     {packet : Udp.Host.PendingSend} {src : Udp.Host.Address} {addrs : Udp.IpAddrs} {sent : Udp.Host.IpSend}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal)
     (noErrors : q.res.udp.errors = [])
     (selected : ColdWildcardOrdinarySelected mem c₀ u q tagged earlier later entries k packet src addrs sent unit) :

@@ -6,7 +6,7 @@ import IpLayer.Effect.Host.Testing6
 /-! # `Host::route6_for`, the one place proofs read it
 
 `route6_for` finds the IPv6 next hop of a send, or why the send is refused.
-An IPv4 source, a protocol number that names an extension header or No Next
+An IPv4 source, IP options, which only IPv4 has, a protocol number that names an extension header or No Next
 Header, an unspecified, loopback or scope-0 multicast destination, an
 interface-local one (scope 1) while the link does not loop back, or a loopback or
 multicast source is refused (`Arguments`). An unspecified source
@@ -38,6 +38,10 @@ local notation "Answer6" => core.result.Result (Option fictionet_core.addresses.
 def extensionProtocol6 (protocol : U8) : Prop :=
   protocol.val = 0 ∨ protocol.val = 43 ∨ protocol.val = 44 ∨ protocol.val = 46 ∨
     protocol.val = 50 ∨ protocol.val = 51 ∨ protocol.val = 59 ∨ protocol.val = 60
+
+/-- What no IPv6 packet of the host carries: the options of an IPv4 header, or such a protocol. -/
+def notCarried6 (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Prop :=
+  send.options.len ≠ 0#u8 ∨ extensionProtocol6 send.protocol
 
 /-- A destination `route6_for` refuses: unspecified, loopback, multicast of scope 0, or
 multicast of scope 1 when `loopback`, the host's setting, is off. `high16` and `high8` are the
@@ -90,7 +94,7 @@ inductive Lookup6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (source destinat
 
 /-- The next hop for a source and destination `route6_for` admits. -/
 inductive Pick6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (source destination : U128) :
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (source destination : U128) :
     Answer6 → Prop
   /-- An unspecified source of an initialization message: the route table's next hop. -/
   | unspecified {hop : Option fictionet_core.addresses.Address} (zero : source = 0#u128)
@@ -113,25 +117,25 @@ inductive Pick6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 /-- The answer to an IPv6 send whose source and destination may be sent from and to is `Pick`'s, by the source; any
 other is refused. `loopback` is the host's setting. -/
-inductive Route6ForRun (Pick : U128 → Answer6 → Prop) (loopback : Bool) (send : fictionet_interface_datagrams.IpSend U32 Unit)
+inductive Route6ForRun (Pick : U128 → Answer6 → Prop) (loopback : Bool) (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (destination : U128) : Answer6 → Prop
   /-- An IPv4 source: refused. -/
   | v4Source {s : Std.Array U8 4#usize} (source : send.source = .V4 s) :
       Route6ForRun Pick loopback send destination (.Err (.Never .Arguments))
-  /-- A protocol that names an extension header: refused. -/
+  /-- Options of an IPv4 header, or a protocol that names an extension header: refused. -/
   | extension {s : Std.Array U8 16#usize} (source : send.source = .V6 s)
-      (extension : extensionProtocol6 send.protocol) :
+      (extension : notCarried6 send) :
       Route6ForRun Pick loopback send destination (.Err (.Never .Arguments))
   /-- A destination that may not be sent to: refused. -/
   | badDestination {s : Std.Array U8 16#usize} {high16 high8 : U128} (source : send.source = .V6 s)
-      (plain : ¬ extensionProtocol6 send.protocol)
+      (plain : ¬ notCarried6 send)
       (scopeShift : destination >>> 112#i32 = ok high16)
       (topShift : destination >>> 120#i32 = ok high8)
       (refused : destinationRefused6 loopback destination high16 high8) :
       Route6ForRun Pick loopback send destination (.Err (.Never .Arguments))
   /-- A source that may not be sent from: refused. -/
   | badSource {s : Std.Array U8 16#usize} {high16 high8 first : U128} (source : send.source = .V6 s)
-      (plain : ¬ extensionProtocol6 send.protocol)
+      (plain : ¬ notCarried6 send)
       (scopeShift : destination >>> 112#i32 = ok high16)
       (topShift : destination >>> 120#i32 = ok high8)
       (allowed : ¬ destinationRefused6 loopback destination high16 high8)
@@ -141,7 +145,7 @@ inductive Route6ForRun (Pick : U128 → Answer6 → Prop) (loopback : Bool) (sen
   /-- Source and destination admitted: what `Pick` says. -/
   | checked {s : Std.Array U8 16#usize} {high16 high8 first : U128} {r : Answer6}
       (source : send.source = .V6 s)
-      (plain : ¬ extensionProtocol6 send.protocol)
+      (plain : ¬ notCarried6 send)
       (scopeShift : destination >>> 112#i32 = ok high16)
       (topShift : destination >>> 120#i32 = ok high8)
       (allowed : ¬ destinationRefused6 loopback destination high16 high8)
@@ -152,7 +156,7 @@ inductive Route6ForRun (Pick : U128 → Answer6 → Prop) (loopback : Bool) (sen
 
 /-- What `Host.route6_for mem host send destination` answers. -/
 abbrev Route6OutRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128) : Answer6 → Prop :=
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (destination : U128) : Answer6 → Prop :=
   Route6ForRun (Pick6 mem host send · destination) host.config.loopback send destination
 
 /-- Whether the host may send from the assigned address `source`: no next hop yet, or the refusal. -/
@@ -170,7 +174,7 @@ inductive From6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (source : U128) : 
 /-- What `Host.check_send6` answers for a source and destination it admits: the hop of the last-route cache when it is
 asked (`useCache`) and holds one, no hop when the caller is to choose it, or the refusal. -/
 inductive Check6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (useCache : Bool) (destination source : U128) :
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (useCache : Bool) (destination source : U128) :
     Answer6 → Prop
   | unspecified (zero : source = 0#u128) (initialization : initialization6 send destination = ok true) :
       Check6 host send useCache destination source (.Ok none)
@@ -200,6 +204,11 @@ private theorem extension_check (p : U8) :
   split
   case h_9 => exact ⟨false, rfl, by simp_all [UScalar.eq_equiv]; exact ⟨‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›, ‹_›⟩⟩
   all_goals exact ⟨true, rfl, by decide⟩
+
+/-- The test of the options, as the translation writes it. -/
+private theorem options_check (options : fictionet_interface_datagrams.Leading) :
+    ∃ front, options.octets = ok front ∧ ((front != 0#usize) = true ↔ options.len ≠ 0#u8) :=
+  ⟨_, rfl, by simp only [bne_iff_ne, ne_eq, UScalar.eq_equiv]; scalar_tac⟩
 
 /-- Whether the host sends from an assigned address, as the translation reads it. -/
 private theorem check_sender (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (source : U128) (r : Answer6) :
@@ -231,9 +240,10 @@ private theorem check_sender (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (sour
     | later holds ours turned => subst turned; simp [holds, ours, testing6_effect]; split <;> rfl
 
 theorem check_send6_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128) (useCache : Bool) (r : Answer6) :
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (destination : U128) (useCache : Bool) (r : Answer6) :
     Host.check_send6 mem host send destination useCache = ok r ↔
       Route6ForRun (Check6 mem host send useCache destination) host.config.loopback send destination r := by
+  obtain ⟨front, count, none_⟩ := options_check send.options
   obtain ⟨named, check, extension⟩ := extension_check send.protocol
   unfold Host.check_send6
   constructor
@@ -241,12 +251,16 @@ theorem check_send6_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     split at run
     next s source => cases Library.ok_inj run; exact .v4Source source
     next s source =>
+      simp only [count, bind_ok] at run
+      split at run
+      next options => cases Library.ok_inj run; exact .extension source (.inl (none_.mp options))
+      next bare =>
       obtain ⟨_, again, run⟩ := CodecMeaning.bind_eq_ok run
       cases Library.ok_inj (check.symm.trans again)
       split at run
-      next isExtension => cases Library.ok_inj run; exact .extension source (extension.mp isExtension)
+      next isExtension => cases Library.ok_inj run; exact .extension source (.inr (extension.mp isExtension))
       next plain =>
-        have plain := fun e => plain (extension.mpr e)
+        have plain := not_or.mpr ⟨fun e => bare (none_.mpr e), fun e => plain (extension.mpr e)⟩
         obtain ⟨high16, scopeShift, run⟩ := CodecMeaning.bind_eq_ok run
         simp only [lift, bind_ok] at run
         obtain ⟨high8, topShift, run⟩ := CodecMeaning.bind_eq_ok run
@@ -283,23 +297,26 @@ theorem check_send6_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     cases run with
     | v4Source source => simp [source]
     | extension source isExtension =>
-      simp only [source]
-      refine Library.bind_eq_ok.mpr ⟨_, check, ?_⟩
-      simp [extension.mpr isExtension]
+      simp only [source, count, bind_ok]
+      by_cases options : send.options.len = 0#u8
+      · simp only [mt none_.mp (not_not.mpr options)]
+        refine Library.bind_eq_ok.mpr ⟨_, check, ?_⟩
+        simp [extension.mpr (isExtension.resolve_left (not_not.mpr options))]
+      · exact ite_eq_left (none_.mpr options)
     | badDestination source plain scopeShift topShift refused =>
-      simp only [source]
+      simp only [source, count, bind_ok, mt none_.mp (not_or.mp plain).1]
       refine Library.bind_eq_ok.mpr ⟨_, check, ?_⟩
-      simp only [mt extension.mp plain, scopeShift, lift, bind_ok, topShift]
+      simp only [mt extension.mp (not_or.mp plain).2, scopeShift, lift, bind_ok, topShift]
       exact ite_eq_left refused
     | badSource source plain scopeShift topShift allowed sourceTop refused =>
-      simp only [source]
+      simp only [source, count, bind_ok, mt none_.mp (not_or.mp plain).1]
       refine Library.bind_eq_ok.mpr ⟨_, check, ?_⟩
-      simp only [mt extension.mp plain, scopeShift, lift, bind_ok, topShift, sourceTop]
+      simp only [mt extension.mp (not_or.mp plain).2, scopeShift, lift, bind_ok, topShift, sourceTop]
       exact (ite_eq_right allowed).trans (ite_eq_left refused)
     | checked source plain scopeShift topShift allowed sourceTop sourceAllowed pick =>
-      simp only [source]
+      simp only [source, count, bind_ok, mt none_.mp (not_or.mp plain).1]
       refine Library.bind_eq_ok.mpr ⟨_, check, ?_⟩
-      simp only [mt extension.mp plain, scopeShift, lift, bind_ok, topShift, sourceTop]
+      simp only [mt extension.mp (not_or.mp plain).2, scopeShift, lift, bind_ok, topShift, sourceTop]
       refine (ite_eq_right allowed).trans ((ite_eq_right sourceAllowed).trans ?_)
       cases pick with
       | unspecified zero initialization =>
@@ -329,7 +346,7 @@ theorem check_send6_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
             next miss => exact (ite_eq_left rfl).trans ((ite_eq_right (by simpa using miss)).trans answer)
 
 theorem route6_for_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128) (r : Answer6) :
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (destination : U128) (r : Answer6) :
     Host.route6_for mem host send destination = ok r ↔ Route6OutRun mem host send destination r := by
   unfold Host.route6_for
   constructor

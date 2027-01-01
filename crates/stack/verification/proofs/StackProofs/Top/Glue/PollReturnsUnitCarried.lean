@@ -27,7 +27,7 @@ variable {p : PublicProfile} {m : PublicModel p}
 
 /-- IP's answer for the unit `rq`. A packet it can carry fits the interface's MTU, and is written. -/
 structure IpCarries (m : PublicModel p) (s : stackOn! p.link p.ip)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (answer : layer.Sending (fictionet_interface_packets.Frame U32) fictionet_interface_datagrams.SendRefusal) : Prop where
   decides : fictionet_layer_ip.Host.header_for (ipMem p.ip) s.ip.host rq = ok answer
   header : (ipTakes p.ip).LayerInst.header s.ip rq = ok (answer, s.ip)
@@ -38,7 +38,7 @@ structure IpCarries (m : PublicModel p) (s : stackOn! p.link p.ip)
   wants : ∃ ip, (ipTakes p.ip).LayerInst.want s.ip s.last_now rq = ok ip
 
 theorem LowerAt.ip_carries {s : stackOn! p.link p.ip} (at_ : LowerAt m s)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) : ∃ answer, IpCarries m s rq answer := by
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : ∃ answer, IpCarries m s rq answer := by
   have spec := ipNativeUnifiedRel_admittedClockSpec (im := p.ip) m.base.ipCfg [] [] [] publicInitialSix
     m.base.ipStart m.base.mtu m.base.ipMtu
   obtain ⟨answer, decides⟩ := ipNativeUnifiedRel_header_totality rq at_.ip

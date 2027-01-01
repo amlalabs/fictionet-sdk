@@ -72,7 +72,7 @@ private theorem emit_udp_ip_work_lt
     {u u₁ u₂ : Udp UM Meta Payload UdpRows Addresses}
     {hd : layer.Header Rd} {plan : tx.IpPlan} {buf out' : Slice U8}
     (live : TableReads mem n u)
-    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       mem u st.last_now = ok (some hd, u₁))
     (hord : plan.hdr_len ≤ plan.total)
     (hlen : plan.total.val - plan.hdr_len.val = hd.len.val)
@@ -111,7 +111,7 @@ private theorem emit_udp_eth_work_lt
     {u u₁ u₂ : Udp UM Meta Payload UdpRows Addresses}
     {hd : layer.Header Rd} {plan : tx.EthPlan} {buf out' : Slice U8}
     (live : TableReads mem n u)
-    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       mem u st.last_now = ok (some hd, u₁))
     (hlink : fictionet_layer_link.HEADER ≤ plan.hdr_len)
     (hord : plan.hdr_len ≤ plan.total)
@@ -181,7 +181,7 @@ private theorem prepare_udp_unresolved_eth_work_le
     {hd : layer.Header Rd} {req : fictionet_interface_packets.Frame U32}
     (live : TableReads mem n u)
     (hnow : st.last_now.val < U64.max)
-    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       mem u st.last_now = ok (some hd, u₁))
     (hunres : tx.Stack.prepare_udp_unresolved_eth lm.mem im.mem mem st u₁ st.last_now req = ok (st', u₂)) :
     TableReads mem n u₂ ∧

@@ -1,7 +1,7 @@
 import IpLayer.Top.WrapProtocol
 import StackProofs.Top.Accept.OwedLowerStep
 import StackProofs.Top.Glue.PollNetTraceIpTransportRan
-import StackProofs.Top.Glue.PollNetTraceWrapBehind
+import IpLayer.Top.WrapBehind
 import StackProofs.Top.Glue.PollNetTraceWriteProducerTurn
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLowerPayload
 import StackProofs.Top.Glue.TcpBareRetry
@@ -47,7 +47,7 @@ private theorem turn_not_icmp {s s' : stackOn! lm im} {calls : List (IpCallAt im
     | sent | inside => exact absurd rfl unsent
   | crossed => rfl
   | @wrap write unit head _ _ room written asked header _ _ _ sized _ ran _ frame =>
-    have ready := ip_header_ready header
+    have ready := (IpLayerTop.header_ready.mp header).1
     obtain ⟨length, other⟩ := asks asked ready
     obtain ⟨-, -, bytes⟩ := IpLayerPads.header_shape (ipMem im) s.ip _ _ ready
     have most := StackGlue.ip_ready_bytes_le s _ _ header
@@ -80,7 +80,7 @@ theorem owed_tcp_step {s s' : ifaceOn! lm im} {set set' : Socks} (owes : BareOwe
     tcp_step_produced (by rw [owes.link.medium]; rfl) ran made
   refine ⟨entries, device, order.order.1, turn_not_icmp owes.ip produced order fun prepared ready => ?_⟩
   refine ⟨tcp_unit_payload_of_ready prepared ready, ?_⟩
-  rw [(tcp_unit_request prepared).2, tcp_protocol_number]
+  rw [(tcp_unit_request prepared).2.1, tcp_protocol_number]
   decide
 
 theorem owed_udp_step {s s' : ifaceOn! lm im} {set set' : Socks} (owes : BareOwes rest s.stack)

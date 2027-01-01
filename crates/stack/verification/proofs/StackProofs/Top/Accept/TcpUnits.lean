@@ -29,8 +29,8 @@ variable {p : PublicProfile}
 
 /-- What UDP asks IP to send has UDP's protocol number. -/
 private theorem udp_protocol {m : PublicModel p} (crossed : PublicCrossed p m) {items : List PublicUdpHistoryItem}
-    (crossing : PublicUdpCrossing [] m.udp.log items) {item : Item (IpSend U32 Unit) UdpLayerSim.Rf}
-    (gave : .down item ∈ items) {request : IpSend U32 Unit} (is : item.request? = some request) :
+    (crossing : PublicUdpCrossing [] m.udp.log items) {item : Item (IpSend U32 fictionet_interface_datagrams.Leading) UdpLayerSim.Rf}
+    (gave : .down item ∈ items) {request : IpSend U32 fictionet_interface_datagrams.Leading} (is : item.request? = some request) :
     request.protocol = 17#u8 := by
   have ordinary (here : .down item ∈ m.udp.log.model) : request.protocol = 17#u8 := by
     have gave : item ∈ downs m.udp.log.model := List.mem_filterMap.mpr ⟨_, here, rfl⟩
@@ -56,8 +56,8 @@ private theorem udp_protocol {m : PublicModel p} (crossed : PublicCrossed p m) {
   | _ => simp_all [PublicUdpLog.model]
 
 /-- What TCP asks IP to send has TCP's protocol number. -/
-private theorem tcp_protocol {m : PublicModel p} (crossed : PublicCrossed p m) {item : Item (IpSend U32 Unit) TcpLayerTop.Rf}
-    (gave : item ∈ downs m.tcpEvents) {request : IpSend U32 Unit} (is : item.request? = some request) :
+private theorem tcp_protocol {m : PublicModel p} (crossed : PublicCrossed p m) {item : Item (IpSend U32 fictionet_interface_datagrams.Leading) TcpLayerTop.Rf}
+    (gave : item ∈ downs m.tcpEvents) {request : IpSend U32 fictionet_interface_datagrams.Leading} (is : item.request? = some request) :
     request.protocol = 6#u8 := by
   obtain ⟨o, _, reads⟩ := LinkMtu.forall₂_mem_left crossed.tcp.down gave
   cases item <;> cases is <;> rcases o with ⟨_, _, _ | _⟩ | _ <;> first | exact reads.elim | exact reads.2.2.1

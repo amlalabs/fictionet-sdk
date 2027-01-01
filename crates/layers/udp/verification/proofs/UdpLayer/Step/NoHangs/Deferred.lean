@@ -27,9 +27,9 @@ theorem deferred_lowers
     {c : Cfg} {s s1 s' : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim mem c s q ups n) {now : U64} (hnow : now.val < U64.max)
     {hd : fictionet_core.layer.Header Rd}
-    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
       ok (some hd, s1))
-    (hdef : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem s1 now =
+    (hdef : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem s1 now =
       ok s') :
     free mem n now s' < free mem n now s ∧ burst mem n s' = burst mem n s ∧ errs s' = errs s := by
   obtain ⟨o, s1', hres⟩ := prepare_sim mem hM hP hRows hs now

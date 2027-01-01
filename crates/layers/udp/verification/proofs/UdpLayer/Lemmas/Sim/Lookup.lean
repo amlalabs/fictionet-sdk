@@ -1,4 +1,4 @@
-import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_waiting_for_v6
+import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_waiting_for_v6
 import UdpLayer.Lemmas.Sim.RowSends
 import UdpLayer.Top.LookupFailed
 
@@ -23,19 +23,19 @@ theorem waiting_for_v6_at {s : Udp X M P R AD} {sock : Socket M P} {put : Option
     (marked : Queue.set_wait mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx sock.waiting
       (.Resolving token) = ok tx) :
-    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token =
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem s token =
       ok { s with rows := put (some { sock with tx }) } := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6
   simp only [chosen, bind_ok, uncurry_apply_pair, marked]
 
 /-- Every run of `waiting_for_v6` changes nothing, or writes the lookup to the next datagram of the chosen socket. -/
 theorem waiting_for_v6_run (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {s s' : Udp X M P R AD} {token : U128} (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok s') :
+    {s s' : Udp X M P R AD} {token : U128} (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem s token = ok s') :
     s' = s ∨ ∃ sock put tx, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows s.chosen = ok (some sock, put) ∧
       Queue.set_wait mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
         mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx sock.waiting
         (.Resolving token) = ok tx ∧ s' = { s with rows := put (some { sock with tx }) } := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 at run
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 at run
   obtain ⟨⟨slot, put⟩, row, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
   cases slot with
@@ -51,7 +51,7 @@ theorem waiting_for_v6_spec
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run}
     {ups : List Up'} {n : Usize} (sim : Sim mem c s q ups n) {g : Nat → List Udp.Host.Taken}
     (view : RowsWithSends mem c s q ups n g) (token : U128) :
-    ∃ next, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok next ∧
+    ∃ next, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem s token = ok next ∧
       ((mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows s.chosen = ok none ∧ next = s) ∨
         ∃ old new, KeptSends mem c s next q ups n g s.chosen old new
           (List.modify · old.waiting.val fun packet => { packet with resolution := .waiting token.val })) := by
@@ -59,7 +59,7 @@ theorem waiting_for_v6_spec
   cases slot with
   | none =>
     refine ⟨s, ?_, .inl ⟨access.row, rfl⟩⟩
-    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6
     simp only [access.row_mut, bind_ok, uncurry_apply_pair, rows.none_back s.rows s.chosen back access.row_mut]
   | some sock =>
     have inside : s.chosen.val < n.val := by
@@ -82,7 +82,7 @@ theorem failed_v6_spec
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run}
     {ups : List Up'} {n : Usize} (sim : Sim mem c s q ups n) {g : Nat → List Udp.Host.Taken}
     (view : RowsWithSends mem c s q ups n g) (now : U64) (token : U128) :
-    ∃ after, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token =
+    ∃ after, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token =
         Udp.queue_failed_v6 mem { s with rows := after } ∧
       EachSocket mem (LookupFailed mem token) s.rows after n ∧ Sim mem c { s with rows := after } q ups n ∧
       RowsWithSends mem c { s with rows := after } q ups n g := by
@@ -105,13 +105,13 @@ theorem failed_v6_spec
 theorem failed_v6_each (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {E : Socket M P → Socket M P → Prop}
     (same_ : ∀ sock, E sock sock) (joins : ∀ {x y z}, E x y → E y z → E x z) {hop : U128}
     (edit : ∀ old new, LookupFailed mem hop new old → E old new) {n : Usize} {table after : R}
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop mem table hop n 0#usize = ok after) :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6_loop mem table hop n 0#usize = ok after) :
     EachRow mem E table after := by
   refine .of_loop same_ joins (n := n)
-    (loop := fun table at_ => Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop mem table hop n at_)
+    (loop := fun table at_ => Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6_loop mem table hop n at_)
     (fun table at_ stop => ?_) (fun table at_ after inside run => ?_) run
-  · rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop, ite_eq_right stop]
-  · rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop, ite_eq_left inside] at run
+  · rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6_loop, ite_eq_right stop]
+  · rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6_loop, ite_eq_left inside] at run
     obtain ⟨⟨slot, back⟩, row, run⟩ := Library.bind_ok_inv run
     obtain ⟨mid, wrote, run⟩ := Library.bind_ok_inv run
     obtain ⟨next, advance, run⟩ := Library.bind_ok_inv run
@@ -125,10 +125,10 @@ theorem failed_v6_each (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocket
 
 /-- `failed_v6` ends in `queue_failed_v6`, after its loop over the rows. -/
 theorem failed_v6_run {s s' : Udp X M P R AD} {now : U64} {hop : U128}
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now hop = ok s') :
-    ∃ n rows, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop mem s.rows hop n 0#usize = ok rows ∧
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now hop = ok s') :
+    ∃ n rows, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6_loop mem s.rows hop n 0#usize = ok rows ∧
       Udp.queue_failed_v6 mem { s with rows } = ok s' := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 at run
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 at run
   obtain ⟨n, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨rows, marks, run⟩ := Library.bind_ok_inv run
   exact ⟨n, rows, marks, run⟩

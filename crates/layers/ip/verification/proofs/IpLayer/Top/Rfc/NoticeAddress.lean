@@ -61,7 +61,7 @@ abbrev bringsFragment4 : fictionet_interface_packets.ToIp (Slice U8) → Prop
   | _ => False
 
 theorem ip_arrive_moves (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {out}
-    (ran : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    (ran : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
       mem ip now below = ok out) :
     LinkMoves mem (Machines.callNow now) ip out.2 (bringsRedirect out.2.host below ∧ out.1 = .Done) (bringsFragment4 below) ∧
       match below with
@@ -71,7 +71,7 @@ theorem ip_arrive_moves (laws : MemLaws mem) {below : fictionet_interface_packet
   have both : ∀ {b learns opens4}, IpMoves mem (Machines.callNow now) ip b learns opens4 →
       LinkMoves mem (Machines.callNow now) ip b learns opens4 ∧ IpMoves mem (Machines.callNow now) ip b learns opens4 :=
     fun moves => ⟨moves.link, moves⟩
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive at ran
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive at ran
   rw [Machines.call_time_eq, bind_ok] at ran
   have clocked : ∀ {c : Bool} {h} {opens4 : Prop}, (if c then Host.set_now mem ip.host (Machines.callNow now) else ok ip.host) = ok h →
       IpMoves mem (Machines.callNow now) ip { ip with host := h } False opens4 := by

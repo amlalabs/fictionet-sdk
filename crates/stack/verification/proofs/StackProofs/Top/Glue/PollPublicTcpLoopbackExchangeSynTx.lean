@@ -126,7 +126,7 @@ structure BareIpLoopbackSynTxOutcome
   issVal : iss64.val = seq.CYCLE.val + iss32.val
   nextVal : next64.val = iss64.val + 1
   prepareSyn :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory opened.ssConnect.tcp.host 0#u64 =
       ok (some { len := 32#usize, requested := loopbackSynIpSend, least := 0#usize }, hostPrep)
   hostPrepEq : hostPrep =
@@ -136,7 +136,7 @@ structure BareIpLoopbackSynTxOutcome
       built := synBuilt }
   emitSyn : ∀ (out : Slice U8), out.length = 32 →
     ∃ out' : Slice U8,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
         vecTcpMemory hostPrep 0#u64 out = ok (hostAfter, out') ∧
       out'.length = 32 ∧
       TcpSegmentRfc.tb out'.val =
@@ -163,7 +163,7 @@ structure BareIpLoopbackSynTxOutcome
   afterReset : rowAfter.reset = .None
   afterReportsPending : rowAfter.reports.pending = false
   prepareQuiet :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)
   rowRun : LoopbackClientSynTxRun opened.synSentRow rowSeated rowAfter tcpKey opened.ssConnect.tcp.host.micros iss64
       synBuilt
@@ -227,7 +227,7 @@ structure BareIpLoopbackNativeSynTxOutcome
   issVal : iss64.val = seq.CYCLE.val + iss32.val
   nextVal : next64.val = iss64.val + 1
   prepareSyn :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory host 0#u64 =
       ok (some { len := 32#usize, requested := loopbackSynIpSend, least := 0#usize }, hostPrep)
   hostPrepEq : hostPrep =
@@ -237,7 +237,7 @@ structure BareIpLoopbackNativeSynTxOutcome
       built := synBuilt }
   emitSyn : ∀ (out : Slice U8), out.length = 32 →
     ∃ out' : Slice U8,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
         vecTcpMemory hostPrep 0#u64 out = ok (hostAfter, out') ∧
       out'.length = 32 ∧
       TcpSegmentRfc.tb out'.val =
@@ -264,7 +264,7 @@ structure BareIpLoopbackNativeSynTxOutcome
   afterReset : rowAfter.reset = .None
   afterReportsPending : rowAfter.reports.pending = false
   prepareQuiet :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)
   rowRun : ∃ source,
     host.rows = loopbackSynTable listenRow source extra ∧
@@ -391,7 +391,7 @@ theorem bare_ip_loopback_native_syn_tx
     have hSet1 : alloc.vec.Vec.mk ((loopbackSynTable listenRow synSentRow extra).slice.set_opt
         1#usize (some rowSeated)) = loopbackSynTable listenRow rowSeated extra := syn_table_write1 _ _ _ _
     rw [hSet1]; congr 1; simp [hostPrep, hostClock, hostKey]
-  have hPrep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  have hPrep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory host 0#u64 =
       ok (some { len := 32#usize, requested := loopbackSynIpSend, least := 0#usize }, hostPrep) := by
     rw [TcpEffect.Tcp.layer_prepare_eq]
@@ -581,7 +581,7 @@ theorem bare_ip_loopback_native_syn_tx
       built := synBuilt }
   have hEmit : ∀ (out : Slice U8), out.length = 32 →
       ∃ out' : Slice U8,
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
           vecTcpMemory hostPrep 0#u64 out = ok (hostAfter, out') ∧
         out'.length = 32 ∧
         TcpSegmentRfc.tb out'.val =
@@ -711,7 +711,7 @@ theorem bare_ip_loopback_native_syn_tx
         change (if (2#usize : Usize) < 3#usize then _ else _) = _
         rw [ite_eq_left (by decide : (2#usize : Usize) < 3#usize)]
         rfl
-  have hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  have hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter) := by
     have hQ0 : Tcp.offer vecTcpMemory hostAfter 0#usize 0#u64 = ok (none, hostAfter) :=
       loopback_tcp_row_prepare_quiet_at hostAfter listenRow 0#usize (syn_table_get0 _ _ _)

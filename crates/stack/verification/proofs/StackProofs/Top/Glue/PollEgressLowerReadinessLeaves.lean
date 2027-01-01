@@ -1,3 +1,4 @@
+import IpLayer.Top.HostWrap
 import StackProofs.Effect.Iface.TurnBack
 import StackProofs.Top.Glue.IpWrapReading
 import StackProofs.Top.Glue.PollIpExpireStep
@@ -351,7 +352,7 @@ theorem emit_tcp_ip_keeps_ready
       obtain ⟨⟨ip1, _⟩, hwrap, h⟩ := Library.bind_ok_inv h
       simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, -⟩ := h
-      exact ⟨⟨hr.linkDue, hr.linkClock, ip_wrap_clock_le hwrap hr.ipClock le_rfl⟩, rfl⟩
+      exact ⟨⟨hr.linkDue, hr.linkClock, ip_wrap_clock_le (IpLayerTop.wrap_of_bare hwrap) hr.ipClock le_rfl⟩, rfl⟩
     · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, -⟩ := h; exact ⟨ready_turn hr, rfl⟩
   · simp only [ok.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, -⟩ := h; exact ⟨ready_turn hr, rfl⟩
 
@@ -367,7 +368,7 @@ theorem emit_tcp_eth_keeps_ready
   · pop2 h; pop2 h; pop2 h; pop2 h
     obtain ⟨⟨ip1, _⟩, hwrap, h⟩ := Library.bind_ok_inv h
     simp only [Std.uncurry_apply_pair] at h
-    have hip1 := ip_wrap_clock_le hwrap hr.ipClock le_rfl
+    have hip1 := ip_wrap_clock_le (IpLayerTop.wrap_of_bare hwrap) hr.ipClock le_rfl
     obtain ⟨⟨st1, _⟩, haddr, h⟩ := Library.bind_ok_inv h
     simp only [Std.uncurry_apply_pair] at h
     have h1 : LowerStackReady st1 ∧ st1.last_now = st.last_now := by

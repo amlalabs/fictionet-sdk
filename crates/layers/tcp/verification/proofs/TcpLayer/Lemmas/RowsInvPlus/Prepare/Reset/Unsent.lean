@@ -24,7 +24,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
 
 /-- `unsent` gives the chosen reply up. No segment of a connection is lost by it. -/
-theorem unsent_reset_plus (now : U64) {rq : fictionet_interface_datagrams.IpSend U32 Unit} (why : Nr)
+theorem unsent_reset_plus (now : U64) {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} (why : Nr)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (selected : s.prepared = .Reset) {reply : Owed}
     (chosen : ChosenReply (owedLaw laws) s reply)

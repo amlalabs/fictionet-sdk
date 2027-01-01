@@ -34,7 +34,7 @@ theorem link_ip_resolution
     JoinResolution
       (fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
         lm.mem)
-      (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         mem)
       (fun s h => ∃ l, linkRel s l h)
       (fun s h => ∃ l, IpLayerTop.IpRelHosts mem hosts ipConfig addresses4 groups4 groups6 initial s l h)
@@ -73,7 +73,7 @@ theorem link_ip_take_failed
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
         lm.mem
     let up :=
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         mem
     let ipRel := fun s h => ∃ l, IpLayerTop.IpRelHosts mem hosts ipConfig addresses4 groups4 groups6 initial s l h
     ∀ {s h}, ChainInv lo up linkRel ipRel s h → ∃ token next,
@@ -104,17 +104,18 @@ theorem link_ip_outer_resolving
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
         lm.mem
     let up :=
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         mem
     let ipRel := fun s h => ∃ l, IpLayerTop.IpRelHosts mem hosts ipConfig addresses4 groups4 groups6 initial s l h
     ∀ {api bound backM backU sizeAbove sizeBelow okTime due accepts}
-      (_ipLawful : Lawful up api bound backM backU ipRel sizeAbove sizeBelow okTime due accepts)
+      {fills : Option (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading → Nat)}
+      (_ipLawful : Lawful up api bound backM backU ipRel sizeAbove sizeBelow okTime due accepts (fills := fills))
       (_inside : JoinResolution lo up linkRel ipRel okTime)
-      {s h} (request : fictionet_interface_datagrams.IpSend U32 Unit),
+      {s h} (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading),
       ChainInv lo up linkRel ipRel s h → ∃ token next,
         (chainT up lo tells learns).LayerInst.resolving_v6 s request = ok (token, next) ∧
         ChainInv lo up linkRel ipRel next (h ++ token.toList.map fun t => Ev.resolving t.val) := by
-  intro lo up ipRel api bound backM backU sizeAbove sizeBelow okTime due accepts ipLawful inside s h request related
+  intro lo up ipRel api bound backM backU sizeAbove sizeBelow okTime due accepts fills ipLawful inside s h request related
   exact chain_resolving (tells := tells) (learns := learns) ipLawful inside.resolving
     (fun {ip _} _ related => ⟨none, ip, rfl, by simpa using related⟩) request related
 
@@ -129,7 +130,7 @@ theorem link_ip_failed_token
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
         lm.mem
     let up :=
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         mem
     ∀ {s next token},
       (chainT up lo tells learns).LayerInst.take_failed_v6 s = ok (some token, next) →
@@ -159,9 +160,9 @@ theorem link_ip_resolution_token
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
         lm.mem
     let up :=
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         mem
-    ∀ {s next token} (request : fictionet_interface_datagrams.IpSend U32 Unit),
+    ∀ {s next token} (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading),
       (chainT up lo tells learns).LayerInst.resolving_v6 s request = ok (some token, next) →
       token ≠ 0#u128 ∧ ∃ address, request.destination = .V6 address := by
   intro lo up s next token request reported
@@ -204,9 +205,9 @@ theorem link_ip_resolution_is_ipv6
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
         lm.mem
     let up :=
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         mem
-    ∀ {s next token} (request : fictionet_interface_datagrams.IpSend U32 Unit),
+    ∀ {s next token} (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading),
       (chainT up lo tells learns).LayerInst.resolving_v6 s request = ok (some token, next) →
       ∃ address, request.destination = .V6 address :=
   fun request reported => (link_ip_resolution_token mem tells learns request reported).2
@@ -229,9 +230,9 @@ theorem udp_waiting_on_link_ip
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple
         lm.mem
     let ip :=
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         ipMem
-    let udp := fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal udpMem
+    let udp := fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal udpMem
     let related := fun s h => ∃ l q tagged, UdpLayerTop.StableCallRel udpMem c facts n s l h q tagged
     ∀ {net net' s₀ h₀ s h now hd} (token : U128),
       (chainT ip lo tells learns).LayerInst.resolving_v6 net hd.requested = ok (some token, net') →

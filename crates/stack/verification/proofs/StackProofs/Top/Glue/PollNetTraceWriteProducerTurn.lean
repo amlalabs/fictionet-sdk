@@ -1,5 +1,6 @@
 import Batteries.Tactic.OpenPrivate
 import StackProofs.Top.Glue.PollNetTraceWriteProducerCross
+import StackProofs.Top.Glue.TcpPlanBare
 
 /-! # The producer of a transport step's write -/
 
@@ -221,7 +222,7 @@ theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
         have a₁ : 14 ≤ plan.hdr_len.val := by rw [planned.headLen]; omega
         have a₂ : plan.hdr_len.val ≤ plan.total.val := by rw [planned.total]; omega
         have a₃ : plan.total.val ≤ plan.frame_len.val := by rw [planned.frame]; exact Nat.le_max_left _ _
-        obtain ⟨w, native⟩ := emit_tcp_eth_written ether a₁ a₂ a₃ enough wrote
+        obtain ⟨w, native⟩ := emit_tcp_eth_written ((tcp_eth_plan_bare prepared).1 _ rfl) ether a₁ a₂ a₃ enough wrote
         obtain ⟨part, rfl, partIs⟩ := prefix_room enough taken
         have whole : plan.frame_len.val ≤ op.grantBuf.val.length := enough
         have fits : plan.frame_len.val ≤ part.length := le_of_eq (by
@@ -305,7 +306,7 @@ theorem tcp_step_produced {isIp : Bool} {state state' : ifaceOn! lm im} {dev dev
         obtain ⟨unit, head, asked, planned, rfl⟩ := tcp_ip_plan prepared
         have ordered : plan.hdr_len.val ≤ plan.total.val := by rw [planned.total, planned.headLen]; omega
         obtain ⟨lentTo, body, inner, written, used, wroteBody, bodyLen, innerIs, wrapped, writtenLen, whole⟩ :=
-          emit_tcp_ip_written ordered enough wrote
+          emit_tcp_ip_written (tcp_ip_plan_bare prepared (.inl rfl)) ordered enough wrote
         obtain ⟨part, rfl, partIs⟩ := prefix_room enough taken
         have fits : plan.total.val ≤ part.length := le_of_eq (by
           rw [Slice.length, partIs, List.length_take]; exact (Nat.min_eq_left enough).symm)

@@ -1,5 +1,5 @@
 import TcpWork.Calls.TcpPrepare
-import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
+import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_prepare
 import StackWork.Tcp.Facts.RowsWork
 import StackWork.Tcp.Bounds
 
@@ -37,10 +37,10 @@ theorem tcp_prepare_bounded {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} 
     (hF : ∀ i row, SlotSome mem s i row → flightPlaces (runsLaw laws) row.flight ≤ F)
     (hS : ∀ i row, SlotSome mem s i row →
       ((bufLaw laws).view row.send_buffer.storage).length ≤ S) :
-    Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now)
+    Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now)
       (prepareBound n.val ((owedLaw laws).view s.owed).length R E F S) := by
   rw [← prepareBound_eq]
-  exact fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare.work
+  exact fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare.work
     mem laws s now hn (rows_work_of_inv inv hn hR hE hF hS)
 
 end StackWork.Tcp

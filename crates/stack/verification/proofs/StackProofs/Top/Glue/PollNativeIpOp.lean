@@ -36,9 +36,9 @@ inductive IpOp where
   | refused (why : IpRefusal)
   | pull (answer : layer.Pulled (Up (Datagram (Slice U8)) (Errored (Slice U8))))
   | release (why : Option (Option Refused))
-  | header (request : IpSend U32 Unit) (answer : layer.Sending (Frame U32) SendRefusal)
-  | wrap (request : IpSend U32 Unit) (room written : Slice U8)
-  | want (request : IpSend U32 Unit)
+  | header (request : IpSend U32 fictionet_interface_datagrams.Leading) (answer : layer.Sending (Frame U32) SendRefusal)
+  | wrap (request : IpSend U32 fictionet_interface_datagrams.Leading) (room written : Slice U8)
+  | want (request : IpSend U32 fictionet_interface_datagrams.Leading)
   | prepare (found : Option (layer.Header (Frame U32)))
   | emit (room written : Slice U8)
   | unsent (why : SendRefusal)
@@ -49,8 +49,8 @@ inductive IpOp where
   | unblocked
   /-- What IP owes the host itself is settled, at the head of a phase of egress. -/
   | settles
-  /-- A transport's unit, in the packet `written`, stays inside the host. -/
-  | crosses (request : IpSend U32 Unit) (written : Slice U8)
+  /-- A transport's unit, given behind the header's place in `room`, stays inside the host, in the packet `written`. -/
+  | crosses (request : IpSend U32 fictionet_interface_datagrams.Leading) (room written : Slice U8)
   | pathTooBig (lesson : TooBig)
   | pathMtuClock
   | acquiring (enabled : Bool)
@@ -117,7 +117,7 @@ inductive IpNativeCall : IpOp → U64 → StackEffect.StackIp im → StackEffect
       (wraps : Host.wrap_inside (StackEffect.Tx.ipMem im) ip.host now request room = ok (wrapped, written))
       (inside : StackEffect.Tx.InsideRun above now
         ({ ip with host := wrapped, reasm := { ip.reasm with memory := memory } }, upper) (after, upper')) :
-      IpNativeCall (.crosses request written) now ip after
+      IpNativeCall (.crosses request room written) now ip after
   | pathTooBig {now ip after lesson}
       (run : Ip.path_too_big (StackEffect.Tx.ipMem im) ip now lesson = ok after) :
       IpNativeCall (.pathTooBig lesson) now ip after

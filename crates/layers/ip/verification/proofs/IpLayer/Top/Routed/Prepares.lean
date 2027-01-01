@@ -173,7 +173,7 @@ end Stages
 
 /-- **What `prepare` does** at `call`, the later of its time and IP's clock. -/
 theorem RoutedAt.prepares (at_ : RoutedAt mem c₀ h s st) {call : U64} (is : call.val = max (callNow now).val s.host.now.val) :
-    ∃ o s' es st', Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s') ∧
+    ∃ o s' es st', Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (o, s') ∧
       Prepared mem c₀ h call s st o es s' st' := by
   obtain ⟨want, woken⟩ := IpLayerExpire.prepare_want_wake_spec s.host.want_wake (callNow now) s.host.now
   have owes : LeftOwed mem s.host call ↔ LeftOwed mem s.host (callNow now) := by
@@ -215,7 +215,7 @@ theorem RoutedAt.prepares (at_ : RoutedAt mem c₀ h s st) {call : U64} (is : ca
       waits := fun none_ some_ => by
         obtain ⟨rfl, why⟩ := waits none_ (mt empty.mp (by rcases same with rfl | rfl <;> exact some_))
         exact ⟨⟨deferred, retry⟩, deferred ▸ retry ▸ why⟩ }⟩
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare
   simp only [call_time_eq, bind_ok, lift]
   rw [woken.run, bind_ok, run0, bind_ok, run1, bind_ok, run2, bind_ok, run3, bind_ok, read, bind_ok]
   have clock : core.cmp.impls.OrdU64.max (callNow now) s3.host.now = call :=

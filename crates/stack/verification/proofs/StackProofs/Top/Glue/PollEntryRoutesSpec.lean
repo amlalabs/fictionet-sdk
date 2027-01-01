@@ -441,17 +441,17 @@ theorem chain_routes_schedule_reach
     {sizedMid : Rq₂ → Nat → Prop} {sizedUp : Rq₃ → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {lowerInside : layer.Chain L₁ L₂ Rq₂ Rq₁ N → U64 → Prop}
     {chainInside : layer.Chain (layer.Chain L₁ L₂ Rq₂ Rq₁ N) U Rq₃ Rq₂ N → U64 → Prop}
-    (lowerLaws : Lawful netTakes lowerApi lowerBound back backMid
-      (Unlessoned ci ai (ChainInv lo up I₁ I₂)) sizedMid sizedDown (fun _ => True) lowerInside)
+    {fillsLo : Option (Rq₂ → Nat)} (lowerLaws : Lawful netTakes lowerApi lowerBound back backMid
+      (Unlessoned ci ai (ChainInv lo up I₁ I₂)) sizedMid sizedDown (fun _ => True) lowerInside (fills := fillsLo))
     {upperApi : Api U Q₃ A₃} {upperBound : Nat}
     {upperInside : U → U64 → Prop} {upperArrival : Ab' → Prop}
     (upperLaws : Lawful transTakes upperApi upperBound backMid backUp upperInv
       sizedUp sizedMid (fun _ => True) upperInside upperArrival)
     (res : JoinResolution netTakes transTakes
       (Unlessoned ci ai (ChainInv lo up I₁ I₂)) upperInv (fun _ => True))
-    (chainLaws : Lawful chain baseApi chainBound back backUp
+    {fills : Option (Rq₃ → Nat)} (chainLaws : Lawful chain baseApi chainBound back backUp
       (ChainInv netTakes transTakes (Unlessoned ci ai (ChainInv lo up I₁ I₂)) upperInv)
-      sizedUp sizedDown (fun _ => True) chainInside)
+      sizedUp sizedDown (fun _ => True) chainInside (fills := fills))
     (answers : Answers chain backUp
       (ChainInv netTakes transTakes (Unlessoned ci ai (ChainInv lo up I₁ I₂)) upperInv))
     {applyLink : L₁ → LC → Result L₁} {applyIp : L₂ → IC → Result L₂}
@@ -510,9 +510,9 @@ theorem iface_reach_joined_recorded_with_routes
     {Rel₄ : B₀ → List E₄ → List (Ev Ab' Ab₂ Rq₂ Ur₂ Rq₀ Rf' Q₄ X₄ N) → Prop}
     {sz₃ : Rq₁ → Nat → Prop} {sz₄ : Rq₂ → Nat → Prop} {sz₂ : Rq₀ → Nat → Prop}
     {sz₁ : Rq → Nat → Prop} {sz₀ : Rd → Nat → Prop}
-    {al₁ al₂ al₃ al₄ : Bool}
+    {al₁ al₂ al₃ al₄ : Bool} {fills : Option (Rq₀ → Nat)}
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀ al₁)
-    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂)
+    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ none fills)
     {ev₃ ev₄ : Option (Ab' → Prop)}
     (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ al₃ ev₃)
     (m₄ : MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ al₄ ev₄)
@@ -561,13 +561,13 @@ theorem iface_reach_joined_recorded_with_routes
       JoinedPairRecorded ci ai r₂ rd₂ r₃ rd₃ r₄ rd₄ num
         s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
   have hC := chain_lawful joini.toHeldLessons insideRetry resi m₁.lawful m₁.answers m₂.lawful
-    p₂.ofRel (by omega) (fun _ _ _ _ _ => trivial)
+    p₂.ofRel .none (by omega) (fun _ _ _ _ _ => trivial)
   have haC := chain_answers joini resi m₁.lawful m₁.answers m₂.lawful m₂.answers
     (fun _ _ _ _ _ => trivial)
   have hP := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
   have haP := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
-  have hc := chain_lawful join.toHeldLessons retries (res.unlessoned ci ai) hC.unlessoned
-    haC.unlessoned hP (pair_padsNothing p₃.ofRel p₄.ofRel) hb hand.unlessoned
+  have hc := chain_lawful join.toHeldLessons retries (res.unlessoned ci ai) hC.unlessoned.anyUnit
+    haC.unlessoned hP.anyUnit (pair_padsNothing p₃.ofRel p₄.ofRel) .any hb hand.unlessoned
   have ha := chain_answers join (res.unlessoned ci ai) hC.unlessoned haC.unlessoned hP haP
     hand.unlessoned
   have sLink : ∀ link h₁ lc, (∃ l, Rel₁ link l h₁) →

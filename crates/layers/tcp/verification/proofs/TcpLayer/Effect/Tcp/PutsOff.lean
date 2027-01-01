@@ -21,7 +21,7 @@ def PutsOff (s : Tcp M Bf Rn Rw Ow) (why : fictionet_interface_datagrams.SendRef
 /-- A segment put off is one the layer below answered "later" for. -/
 theorem Tcp.refused_puts_off (waits : PutsOff s why) :
     Tcp.refusedChosen mem s now why =
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem s now := by
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem s now := by
   obtain ⟨⟨_, row⟩, refused⟩ := waits
   rw [Tcp.layer_deferred_eq]
   rcases refused with rfl | rfl <;> simp only [Tcp.refusedChosen, row]

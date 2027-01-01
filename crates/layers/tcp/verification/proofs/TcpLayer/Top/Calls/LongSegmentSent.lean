@@ -47,7 +47,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {s s' : Tcp M Bf Rn Rw Ow} {l : List TcpSettleEv} {h : List LayerEvSettle}
 
 theorem long_segment_sent (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) {now : U64}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) (long : 60 < hd.len.val) :
     ∃ at_ row, s'.prepared = .Row at_ ∧ SlotSome mem s at_ row ∧ row.incarnation.state ≠ .Closed ∧
       row.generation ≠ 0#u64 ∧ NameSent (project l) (slotRecordId at_ row) := by

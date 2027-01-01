@@ -66,6 +66,7 @@ structure IpBundlePack (im : IpMemory) (ip : StackDriven.IpState im)
     RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack
     (pairBack TcpProtoSpec.HostCalls.tcpBack) Rel₂
     (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized true none
+    (some fun rq => rq.options.len.val)
   expires₂ : IpExpireStep Rel₂
   deferredFor : ∀ {u u' l h now} (retry : layer.Retry),
     (ipTakes im).LayerInst.deferred u now = ok u' → Rel₂ u' l h →

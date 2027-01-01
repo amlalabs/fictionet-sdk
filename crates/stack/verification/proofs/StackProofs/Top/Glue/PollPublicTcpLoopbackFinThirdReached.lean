@@ -19,8 +19,8 @@ theorem loopback_fin_ack_prepare_normalize (host : AppVecTcpHost) (server client
     (fields : LoopbackFinWaitTwoQuietFields client) :
     let quietClient : LoopbackTcpRow := { client with owes := false }
     let quietHost : AppVecTcpHost := { host with rows := loopbackTcpRowsOf server quietClient extra }
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory quietHost 0#u64 := by
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory quietHost 0#u64 := by
   let quietClient : LoopbackTcpRow := { client with owes := false }
   let quietHost : AppVecTcpHost := { host with rows := loopbackTcpRowsOf server quietClient extra }
   have quietAt : quietHost.rows.slice.val[(1#usize).val]? = some quietClient := by cases extra <;> rfl

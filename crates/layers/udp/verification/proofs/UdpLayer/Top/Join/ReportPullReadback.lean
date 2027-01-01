@@ -14,7 +14,7 @@ namespace UdpLayerTop
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
 local notation "UdpTakes" =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple mem
 local notation "History" => List (Calls.Ev Bl Ab layer.NoUnit Ur Rd Rf Qy An Nr)
 
 /-- UDP's ordinary API plus an internal operation that drains one report
@@ -29,7 +29,7 @@ abbrev udpApiWithPull (mem : memory.Memory X M P R AD) (api : Api (Udp X M P R A
       ok (.inl answer, next)
     | .inr (.refit ..) => fail .panic
     | .inr .report => do
-      let (report, next) ← (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+      let (report, next) ← (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
         mem).pull state now
       ok (.inr (.pulled report), next)
   admits state request :=

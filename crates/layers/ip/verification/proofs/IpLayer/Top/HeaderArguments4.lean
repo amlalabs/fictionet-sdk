@@ -14,7 +14,7 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32}
   {g6 : List U128} {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {view : IpHostView}
-  {rq : fictionet_interface_datagrams.IpSend U32 Unit} {sa da : Std.Array U8 4#usize}
+  {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {sa da : Std.Array U8 4#usize}
 
 /-- **`header_for` of an IPv4 send** that it does not refuse for its arguments: the next hop decides the answer. -/
 theorem RoutedInv.header_arguments4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)

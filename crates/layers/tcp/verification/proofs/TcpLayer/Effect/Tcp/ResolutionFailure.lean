@@ -1,5 +1,5 @@
-import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_failed_v6_loop
-import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_waiting_for_v6
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_failed_v6_loop
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_waiting_for_v6
 import StorageLaws
 import Library
 
@@ -18,7 +18,7 @@ variable {M B E R O : Type} (mem : memory.Memory M B E R O)
 
 private abbrev connRows := mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
 private abbrev failureLoop :=
-  Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop mem
+  Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6_loop mem
 
 /-- The row update from the local IPv6 failure callback, with the same
 report switch as the ordinary ICMP report. -/
@@ -69,7 +69,7 @@ private theorem failureLoop_rows (rows : Machines.Storage.RowsLawful (connRows m
     have outside : ¬ start < count := by scalar_tac
     refine ⟨before, owed, ?_, rfl, ?_, fun i => ?_⟩
     · unfold failureLoop
-      rw [Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop.eq_1,
+      rw [Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6_loop.eq_1,
         ite_eq_right outside]
     · have noRows : ¬ ∃ i : Usize, start.val ≤ i.val ∧ i.val < count.val ∧
           failureOwesReport mem token before i := by
@@ -104,7 +104,7 @@ private theorem failureLoop_rows (rows : Machines.Storage.RowsLawful (connRows m
       ih next (back changed) owedHere (by scalar_tac)
     refine ⟨after, reports, ?_, tailCount.trans writeCount, ?_, ?_⟩
     · unfold failureLoop at *
-      rw [Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop.eq_1,
+      rw [Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6_loop.eq_1,
         ite_eq_left inside, edit, Std.bind_ok, Std.uncurry_apply_pair]
       cases slot with
       | none => simpa [changed, owedHere, increment, Std.bind_ok, Std.uncurry_apply_pair] using tail
@@ -161,15 +161,15 @@ private theorem failureLoop_rows (rows : Machines.Storage.RowsLawful (connRows m
 /-- Token 0 names no resolution: a row that waits for none holds it, and the
 callback leaves the host as it was. -/
 theorem failed_v6_zero (s : Tcp M B E R O) (now : U64) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now 0#u128 = ok s := by
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now 0#u128 = ok s := by
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
   rw [ite_eq_left rfl]
 
 /-- A callback with a token that names a resolution reads the row count. -/
 theorem failed_v6_count {s next : Tcp M B E R O} {now : U64} {token : U128} (names : token ≠ 0#u128)
-    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next) :
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token = ok next) :
     ∃ count, (connRows mem).count s.rows = ok count := by
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 at run
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 at run
   rw [ite_eq_right names] at run
   obtain ⟨count, read, _⟩ := Library.bind_ok_inv run
   exact ⟨count, read⟩
@@ -178,14 +178,14 @@ theorem failed_v6_count {s next : Tcp M B E R O} {now : U64} {token : U128} (nam
 nothing else of it: a host that shares those two gets the same ones back. -/
 theorem failed_v6_reads {s host next : Tcp M B E R O} {now : U64} {token : U128}
     (rows : host.rows = s.rows) (owed : host.reports_owed = s.reports_owed)
-    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem host now token =
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token = ok next) :
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem host now token =
       ok { host with rows := next.rows, reports_owed := next.reports_owed } := by
   by_cases zero : token = 0#u128
   · subst zero
     cases Library.ok_inj ((failed_v6_zero mem s now).symm.trans run)
     rw [failed_v6_zero, ← rows, ← owed]
-  · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 at run ⊢
+  · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 at run ⊢
     rw [ite_eq_right zero] at run ⊢
     obtain ⟨count, counted, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨after, reports⟩, loop, run⟩ := Library.bind_ok_inv run
@@ -199,7 +199,7 @@ rows whose native waiter equals it. -/
 theorem failed_v6_effect (rows : Machines.Storage.RowsLawful (connRows mem))
     (s : Tcp M B E R O) (now : U64) {token : U128} (names : token ≠ 0#u128) {count : Usize}
     (countRead : (connRows mem).count s.rows = ok count) :
-    ∃ s', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok s' ∧
+    ∃ s', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token = ok s' ∧
       s' = { s with rows := s'.rows, reports_owed := s'.reports_owed } ∧
       (connRows mem).count s'.rows = ok count ∧
       (s'.reports_owed = true ↔ s.reports_owed = true ∨
@@ -212,7 +212,7 @@ theorem failed_v6_effect (rows : Machines.Storage.RowsLawful (connRows mem))
   obtain ⟨after, reports, result, sameCount, owed, read⟩ :=
     failureLoop_rows mem rows token count count.val 0#usize s.rows s.reports_owed (by simp)
   refine ⟨{ s with rows := after, reports_owed := reports }, ?_, rfl, sameCount.trans countRead, ?_, ?_⟩
-  · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+  · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
     unfold failureLoop at result
     rw [ite_eq_right names, countRead, Std.bind_ok, result, Std.bind_ok, Std.uncurry_apply_pair]
   · simpa using owed
@@ -233,7 +233,7 @@ theorem failed_v6_no_waiter (rows : Machines.Storage.RowsLawful (connRows mem))
     (countRead : (connRows mem).count s.rows = ok count)
     (noWaiter : ∀ i row, (connRows mem).row s.rows i = ok (some row) →
       row.incarnation.wait_v6 ≠ token) :
-    ∃ next, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next ∧
+    ∃ next, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token = ok next ∧
       next = { s with rows := next.rows } ∧
       (connRows mem).count next.rows = ok count ∧
       ∀ i, (connRows mem).row next.rows i = (connRows mem).row s.rows i := by
@@ -265,7 +265,7 @@ theorem waiting_v6_row (rows : Machines.Storage.RowsLawful (connRows mem))
     (selected : s.prepared = .Row slot)
     (present : (connRows mem).row s.rows slot = ok (some row)) :
     ∃ next,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem s token =
         ok next ∧
       next = { s with rows := next.rows } ∧
       (connRows mem).count next.rows = (connRows mem).count s.rows ∧
@@ -277,22 +277,22 @@ theorem waiting_v6_row (rows : Machines.Storage.RowsLawful (connRows mem))
   have wrote := rows.2.1 s.rows slot row back edit { row with incarnation.wait_v6 := token }
   refine ⟨{ s with rows := back (some { row with incarnation.wait_v6 := token }) },
     ?_, rfl, wrote.1, wrote.2⟩
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6
   rw [selected]
   simp only [edit, Std.bind_ok, Std.uncurry_apply_pair]
 
 /-- An owed reset carries no mark. -/
 theorem waiting_v6_reset {s : Tcp M B E R O} (selected : s.prepared = .Reset) (token : U128) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok s := by
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem s token = ok s := by
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6
   rw [selected]
 
 /-- The mark is written into the row chosen, if there is one, and nowhere else. -/
 theorem waiting_v6_effect {s next : Tcp M B E R O} {token : U128}
-    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok next) :
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem s token = ok next) :
     next = s ∨ ∃ slot row back, (connRows mem).row_mut s.rows slot = ok (row, back) ∧
       next = { s with rows := back (row.map fun conn => { conn with incarnation.wait_v6 := token }) } := by
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 at run
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 at run
   split at run
   · exact .inl (Library.ok_inj run).symm
   · exact .inl (Library.ok_inj run).symm

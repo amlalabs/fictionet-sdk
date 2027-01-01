@@ -161,7 +161,7 @@ section UnsentCondAndTimerRowUnsent
 /-- Extract `rq.tos = tos` and `rq.hop_limit = hop` from `send_of_with`. -/
 theorem send_of_with_tos_hop {net : fictionet_proto_tcp.segment.Network}
     {len : Usize} {tos : U8} {hop : Option U8}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     (h : send_of_with net len tos hop = ok rq) :
     rq.tos = tos ∧ rq.hop_limit = hop := by
   simp only [TcpEffect.send_of_with_eq] at h

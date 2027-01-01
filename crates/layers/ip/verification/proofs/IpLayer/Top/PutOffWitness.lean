@@ -35,7 +35,7 @@ include ip to_ in
 /-- Wrong: that `unblocked` keeps a wait. -/
 theorem unblocked_keeps_refused :
     ¬ ∀ (before after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (t : U64) (hop : List UInt8),
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked mem before = ok after →
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked mem before = ok after →
       PutOff before t hop → PutOff after t hop := fun wrong =>
   have run := IpEffect.ip_unblocked_effect mem (untilFive ip to_)
   (unblocked_not_put_off run).1 (wrong _ _ _ _ run (at_four ip to_))

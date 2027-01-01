@@ -14,11 +14,12 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 /-- The datagram `accepted` ended with `outcome`: what was written is its octets in a
-UDP datagram with its ports. -/
+UDP datagram with its ports, behind its IP options. -/
 def UdpOutcome.Ends (accepted : PublicUdpSend) : UdpOutcome → Prop
   | .reported _ | .refused => True
-  | .sent wire => ∃ addrs : Udp.IpAddrs, Udp.Encodes { addrs := addrs }
-      ⟨accepted.srcPort.val, accepted.to_.remote.port.val, octs accepted.data⟩ (octs wire)
+  | .sent wire => ∃ addrs : Udp.IpAddrs, Udp.Encodes { addrs, options := octs accepted.options }
+      ⟨accepted.srcPort.val, accepted.to_.remote.port.val, octs accepted.data⟩
+      (octs (wire.drop accepted.count.len.val))
 
 /-- The datagram `occ` from 0.0.0.0 is this send. -/
 structure BootstrapUdpOccurrence.Sends (occ : BootstrapUdpOccurrence) (s : PublicUdpSend) : Prop where
@@ -29,7 +30,8 @@ structure BootstrapUdpOccurrence.Sends (occ : BootstrapUdpOccurrence) (s : Publi
   dstPort : occ.dstPort = s.to_.remote.port
   hop : occ.hop = s.hop
   df : occ.df = s.df
-  payload : occ.payload = s.data
+  payload : occ.payload = s.payload
+  options : occ.options = s.count
   check : s.check = .Unspecified
 
 /-- The occurrence is the accepted datagram. -/
@@ -55,17 +57,17 @@ theorem PublicSourceOccurrence.Sends.remote {occ : PublicSourceOccurrence} {send
 /-- Its ports and octets are the accepted ones. -/
 theorem PublicSourceOccurrence.Sends.datagram {occ : PublicSourceOccurrence} {send : PublicUdpSend}
     (sends : occ.Sends send) : occ.srcPort = send.srcPort ∧ occ.dstPort = send.to_.remote.port ∧
-      occ.payload = send.data := by
+      occ.payload = send.payload ∧ occ.options = send.count := by
   cases occ with
   | wildcard occ =>
     have sends : occ.Sends send := sends
-    exact ⟨sends.srcPort, sends.dstPort, sends.payload⟩
+    exact ⟨sends.srcPort, sends.dstPort, sends.payload, sends.options⟩
   | named occ =>
     have sends : occ.Sends send := sends
-    exact ⟨sends.srcPort, sends.dstPort, sends.payload⟩
+    exact ⟨sends.srcPort, sends.dstPort, sends.payload, sends.options⟩
   | bootstrap occ =>
     have sends : occ.Sends send := sends
-    exact ⟨sends.srcPort, sends.dstPort, sends.payload⟩
+    exact ⟨sends.srcPort, sends.dstPort, sends.payload, sends.options⟩
 
 /-- Its hop limit and DF mode are the accepted ones. -/
 theorem PublicSourceOccurrence.Sends.options {occ : PublicSourceOccurrence} {send : PublicUdpSend}

@@ -118,14 +118,14 @@ theorem loopback_echo_ack_host {window : U16} (host : AppVecTcpHost) (row : Loop
       Tcp.choose_len vecTcpMemory host 0#u64 = ok (some 20#usize, loopbackEchoAckPrepared host row slot window)) :
     ∃ sequence acknowledgment,
       seq.wire row.incarnation.send.max = ok sequence ∧ seq.wire row.incarnation.recv.next = ok acknowledgment ∧
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
         ok (some { len := 20#usize, requested := loopbackHdr20IpSend, least := 0#usize },
           loopbackEchoAckPrepared host row slot window) ∧
       ∀ (out : Slice U8), out.length = 20 → ∃ out' : Slice U8,
         let chosen := loopbackEchoAckPrepared host row slot window
         let rows := alloc.vec.Vec.mk (host.rows.slice.set_opt slot (some (loopbackPureAckSentRow row)))
         let turn := if next < rows.slice.len then next else 0#usize
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
           ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') ∧
         out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf row.incarnation.ends.network)

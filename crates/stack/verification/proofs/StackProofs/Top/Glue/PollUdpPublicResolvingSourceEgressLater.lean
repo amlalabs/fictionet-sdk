@@ -68,7 +68,7 @@ theorem PublicSourceState.waits_ordinary {mem : memory.Memory UM U P Rows Addr} 
     {tagged earlier later : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry} {k : Nat}
     {packet : Udp.Host.PendingSend} {src : Udp.Host.Address} {addrs : Udp.IpAddrs} {sent : Udp.Host.IpSend}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hop : U128}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)} {hop : U128}
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal) (ready : RetainedReady mem u n unit)
     (selected : ColdWildcardOrdinarySelected mem c₀ u q tagged earlier later entries k packet src addrs sent unit)
     (v6 : packet.request.destination.isV4 = false) (run : udpWaitingV6 mem u hop = ok marked) :

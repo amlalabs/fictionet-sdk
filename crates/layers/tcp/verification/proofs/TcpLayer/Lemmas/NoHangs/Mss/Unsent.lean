@@ -43,7 +43,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A refusal keeps every connected row's send MSS, or lowers it, and connects no row. -/
 theorem refused_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64)
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {f : fictionet_interface_datagrams.SendRefusal}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))

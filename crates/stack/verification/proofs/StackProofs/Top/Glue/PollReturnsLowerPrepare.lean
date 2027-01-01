@@ -120,7 +120,7 @@ theorem prepare_lower_ip_returns (ipMtu : cfg.mtu.val = mtu.val) {s : stackOn! l
       obtain ⟨plan, last, _, again, lastLive, lastShape⟩ :=
         prepare_link_returns (s := mid) (by rw [shape]; exact askedLive)
       have lastIp : last.ip = ip := by rw [lastShape, shape]; exact askedIp
-      have held : ∀ r, ∃ kept, fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
+      have held : ∀ r, ∃ kept, fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for
           (im.mem)
           last.ip last.last_now r = ok kept := fun r => deferred_for_returns r (lastIp ▸ ipNext)
       obtain ⟨linkWake, linkWakes, _⟩ := pack.m₁.wake lastLive

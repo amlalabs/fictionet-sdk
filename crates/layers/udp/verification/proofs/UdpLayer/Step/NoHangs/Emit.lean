@@ -26,10 +26,10 @@ theorem emit_lowers
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c)
     (hs : Sim mem c s q ups n) {now : U64}
     {hd : fictionet_core.layer.Header Rd} {out out' : Slice U8}
-    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
       ok (some hd, s1))
     (hout : out.length = hd.len.val)
-    (hemit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out =
+    (hemit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem s1 now out =
       ok (s2, out')) :
     2 * burst mem n s2 + errs s2 < 2 * burst mem n s + errs s := by
   obtain ⟨o, s1', hres⟩ := prepare_sim mem hM hP hRows hs now

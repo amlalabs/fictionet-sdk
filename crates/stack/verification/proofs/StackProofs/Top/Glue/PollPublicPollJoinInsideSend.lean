@@ -31,7 +31,7 @@ variable {S Bl Ab Rq Ur Rd Rf Q A N K : Type} {m : layer.Takes S Bl Ab Rf Ur Rq 
 
 /-- What a layer prepares and then writes goes down, at the size it asked for. -/
 theorem _root_.Machines.Calls.Lawful.sends
-    (laws : Lawful m api bound back backUp Inv sized sizedDown okT (fun _ _ => False) arrivalOk header) {s mid after : S} {h}
+    {fills : Option (Rq → Nat)} (laws : Lawful m api bound back backUp Inv sized sizedDown okT (fun _ _ => False) arrivalOk header (fills := fills)) {s mid after : S} {h}
     {now : U64} (ok_ : okT now) (inv : Inv s h) {hd} (offered : m.LayerInst.prepare s now = ok (some hd, mid))
         {out written : Slice U8}
     (length : out.length = hd.len.val) (emitted : m.LayerInst.emit mid now out = ok (after, written)) :
@@ -46,7 +46,7 @@ theorem _root_.Machines.Calls.Lawful.sends
 end Layer
 
 variable {p : PublicProfile} {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64} {heard : Prop}
-  {links : p.link.State → List PollLinkEv → Prop} {errsOnly : Prop} {older : List StackBoundary.Frame → Prop}
+  {links : p.link.State → List PollLinkEv → Prop} {older : List StackBoundary.Frame → Prop}
 
 local notation "PTcp" => p.tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "PUdp" => p.udp.fictionet_layer_udpmemoryMemoryInst
@@ -74,29 +74,30 @@ IP did up to its answer is on its record, and it takes back what a transport han
 theorem publicIp_gave (within : callNow T = T) {s : stackOn! p.link p.ip} (ready : IpTurnReadyAt T s.ip) {rq hd}
     (header : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) s.ip rq = ok (.Now hd))
     (home : tx.Stack.turns_back p.link.mem p.ip.mem s rq.destination = ok true) (not4 : rq.protocol.val ≠ 1)
-    (not6 : rq.protocol.val ≠ 58)
+    (not6 : rq.protocol.val ≠ 58) (bare : rq.protocol.val ≠ 17 → rq.options.len = 0#u8)
     {room packet : Slice U8} (length : room.length = hd.requested.bytes.val) {memory} (written : WroteScratch s.ip memory)
     {wrapped} (wraps : fictionet_layer_ip.Host.wrap_inside (ipMem p.ip) s.ip.host T rq room = ok (wrapped, packet))
-    (since : PublicIpTimed m T s.ip []) (now : s.last_now = T) (errs : errsOnly → rq.protocol.val = 17 ∧ InsideSettled s) :
+    (since : PublicIpTimed m T s.ip []) (now : s.last_now = T) :
     let unit := (rq, room.val.drop hd.len.val)
     ∃ ipLog, PublicIpGave m T unit packet.val ipLog ∧ ∃ a taken, fictionet_layer_ip.Host.arrive_local (ipMem p.ip) wrapped T packet
         = ok (a, taken) ∧
-      IpLayerTop.routing taken = IpLayerTop.routing wrapped ∧ (∃ d, a = .Up (.Upward (.Transport rq.protocol d))) ∧
-      PublicIpLeft (m.gave unit ipLog tcpLog tcp udp accepted ends) T errsOnly (OwesStill s) none
+      IpLayerTop.routing taken = IpLayerTop.routing wrapped ∧
+      (FictionetSpec.Ip.v4Version (IpLayerWire.wire packet.val) = 4 ∧ a = .Done ∨ ∃ d, a = .Up (.Upward (.Transport rq.protocol d))) ∧
+      PublicIpLeft (m.gave unit ipLog tcpLog tcp udp accepted ends) T (OwesStill s) none
           (max m.base.ring s.ip.host.icmp.len.val)
         { s.ip with host := taken, reasm := { s.ip.reasm with memory } } (answer a) ∧
       ∀ {x why}, a = .Up x → RfcFormIpReading.ipBackUp why x →
         ∃ told, fictionet_layer_ip.Host.refused_local (ipMem p.ip) taken T why = ok told ∧
-          PublicIpLeft (m.gave unit ipLog tcpLog tcp udp accepted ends) T errsOnly (OwesStill s) none
+          PublicIpLeft (m.gave unit ipLog tcpLog tcp udp accepted ends) T (OwesStill s) none
               (max m.base.ring s.ip.host.icmp.len.val)
             { s.ip with host := told, reasm := { s.ip.reasm with memory } }
             [.up (.record x), .above (.refusal why)] := by
   have time : callTime T = T.val := (callNow_val T).symm.trans (congrArg (·.val) within)
   obtain ⟨ipLog, _, _, a, taken, ran, sent, came, routed, goes, here, went, few, back⟩ :=
     publicIp_crosses_inside (tcpLog := tcpLog) (tcp := tcp) (udp := udp) (accepted := accepted) (ends := ends) within ready header
-      home not4 not6 length written since now errs
+      home not4 not6 bare length written since now
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (wraps.symm.trans ran)
-  refine ⟨ipLog, sent, a, taken, came, routed, goes,
+  refine ⟨ipLog, sent, a, taken, came, routed, goes.imp_left fun dropped => ⟨dropped.2.1, dropped.2.2.2⟩,
     ⟨went, ⟨by dsimp only; rw [here, time], by cases a <;> simp [answer, NoUnitAbove]⟩, few, nofun⟩,
     fun is holds => ?_⟩
   obtain ⟨told, refused, here, handed, few⟩ := back is holds
@@ -106,26 +107,28 @@ theorem publicIp_gave (within : callNow T = T) {s : stackOn! p.link p.ip} (ready
 structure PublicInside (links : p.link.State → List PollLinkEv → Prop) (m : PublicModel p)
     (host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O) (T : U64) (heard : Prop) (s : p.Iface) (set : p.Sockets)
         (control : Control)
-    (ip : StackDriven.IpState p.ip) (protocol : U8) (packet : Slice U8) (errsOnly : Prop)
-        (older : List StackBoundary.Frame → Prop) : Prop where
+    (ip : StackDriven.IpState p.ip) (protocol : U8) (packet : Slice U8)
+    (older : List StackBoundary.Frame → Prop) : Prop where
   linked : LinkedRecords m.linkEvents m.ipEvents
   start : PublicJoinedAs links (fun _ h => h = []) m host T heard (joinedView s set control) []
   clock : ip.host.now = T
   arrives : ∃ a taken, fictionet_layer_ip.Host.arrive_local (ipMem p.ip) ip.host T packet = ok (a, taken) ∧
-    IpLayerTop.routing taken = IpLayerTop.routing ip.host ∧ (∃ d, a = .Up (.Upward (.Transport protocol d))) ∧
-    PublicIpLeft m T errsOnly older none (max m.base.ring ip.host.icmp.len.val) { ip with host := taken } (answer a) ∧
+    IpLayerTop.routing taken = IpLayerTop.routing ip.host ∧
+    (FictionetSpec.Ip.v4Version (IpLayerWire.wire packet.val) = 4 ∧ a = .Done ∨ ∃ d, a = .Up (.Upward (.Transport protocol d))) ∧
+    PublicIpLeft m T older none (max m.base.ring ip.host.icmp.len.val) { ip with host := taken } (answer a) ∧
     ∀ {x why}, a = .Up x → RfcFormIpReading.ipBackUp why x →
       ∃ told, fictionet_layer_ip.Host.refused_local (ipMem p.ip) taken T why = ok told ∧
-        PublicIpLeft m T errsOnly older none (max m.base.ring ip.host.icmp.len.val) { ip with host := told } [.up (.record x), .above (.refusal why)]
+        PublicIpLeft m T older none (max m.base.ring ip.host.icmp.len.val) { ip with host := told } [.up (.record x), .above (.refusal why)]
 
 /-- A packet that a transport wrote for the host itself, and that IP wrapped, is about to arrive. The transports are as in `mid`
 when they have written it. -/
 theorem publicInside_gave (linked : LinkedRecords m.linkEvents m.ipEvents) {s : p.Iface} (within : callNow T = T)
     (ready : IpTurnReadyAt T s.stack.ip) {mid : p.Sockets} {turn : layer.Turn}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hd} {total : Usize}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)} {hd} {total : Usize}
     (header : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) s.stack.ip unit.requested = ok (.Now hd))
     (home : tx.Stack.turns_back p.link.mem p.ip.mem s.stack unit.requested.destination = ok true)
     (not4 : unit.requested.protocol.val ≠ 1) (not6 : unit.requested.protocol.val ≠ 58)
+    (bare : unit.requested.protocol.val ≠ 17 → unit.requested.options.len = 0#u8)
     (payload : unit.requested.payload.val = min unit.len.val 4294967295) (sum : hd.len + unit.len = ok total)
     {out body room packet : Slice U8} {wrapped memory} (same : body.length = out.length)
     (stood : BodyWritten ⟨hd.len, total, unit.requested⟩ out body room)
@@ -133,18 +136,16 @@ theorem publicInside_gave (linked : LinkedRecords m.linkEvents m.ipEvents) {s : 
     (written : WroteScratch s.stack.ip memory)
     (gave : PublicGave m host T mid (unit.requested, body.val) tcpLog tcp items udp log accepted ends)
     (link : links s.stack.link []) (since : PublicIpTimed m T s.stack.ip []) (now : s.stack.last_now = T)
-    (errs : errsOnly → unit.requested.protocol.val = 17 ∧ InsideSettled s.stack)
     (control : Control) :
     ∃ ipLog, PublicIpGave m T (unit.requested, body.val) packet.val ipLog ∧
       PublicInside links (m.gave (unit.requested, body.val) ipLog tcpLog tcp udp accepted ends) mid.tcp.host T heard
         { s with stack := { s.stack with ip := { s.stack.ip with host := wrapped, reasm := { s.stack.ip.reasm with memory } }, turn
             } }
-        mid control { s.stack.ip with host := wrapped, reasm := { s.stack.ip.reasm with memory } } unit.requested.protocol packet
-            errsOnly (OwesStill s.stack) := by
+        mid control { s.stack.ip with host := wrapped, reasm := { s.stack.ip.reasm with memory } } unit.requested.protocol packet (OwesStill s.stack) := by
   obtain ⟨-, long, behind⟩ := stood.stands same
   have arrives := publicIp_gave (tcpLog := tcpLog) (tcp := tcp) (udp := udp) (accepted := accepted) (ends := ends) within ready
-      header home not4 not6
-    (long.trans (inside_bytes header payload sum).symm) written wraps since now errs
+      header home not4 not6 bare
+    (long.trans (inside_bytes header payload sum).symm) written wraps since now
   obtain ⟨-, owes, -, -, is⟩ := IpLayerTop.host_wrap_keeps (IpLayerTop.wrap_of_inside wraps)
   rw [show room.val.drop hd.len.val = body.val from behind, ← owes] at arrives
   obtain ⟨ipLog, sent, arrives⟩ := arrives
@@ -159,8 +160,7 @@ theorem publicInside_gave (linked : LinkedRecords m.linkEvents m.ipEvents) {s : 
 
 /-- The clock stands while the packet is delivered. -/
 theorem PublicInside.stands {s : p.Iface} {set after : p.Sockets} {control : Control} {ip : StackDriven.IpState p.ip}
-    {protocol : U8} {packet : Slice U8} {last} (inside : PublicInside links m host T heard s set control ip protocol packet errsOnly
-        older)
+    {protocol : U8} {packet : Slice U8} {last} (inside : PublicInside links m host T heard s set control ip protocol packet older)
     (delivered : tx.deliver_local_packet (socketUpper p.tcp p.udp) p.ip.mem ip.host set T packet = ok (last, after)) :
     last.now = T :=
   (StackEffect.Tx.deliver_local_packet_run delivered).keeps (fun at_ => at_.1.host.now = T)
@@ -168,8 +168,7 @@ theorem PublicInside.stands {s : p.Iface} {set after : p.Sockets} {control : Con
 
 /-- The next hops are chosen from what they were chosen from before. -/
 theorem PublicInside.routed {s : p.Iface} {set after : p.Sockets} {control : Control} {ip : StackDriven.IpState p.ip}
-    {protocol : U8} {packet : Slice U8} {last} (inside : PublicInside links m host T heard s set control ip protocol packet errsOnly
-        older)
+    {protocol : U8} {packet : Slice U8} {last} (inside : PublicInside links m host T heard s set control ip protocol packet older)
     (delivered : tx.deliver_local_packet (socketUpper p.tcp p.udp) p.ip.mem ip.host set T packet = ok (last, after)) :
     IpLayerTop.routing last = IpLayerTop.routing ip.host :=
   delivered_routing delivered fun ran => by
@@ -179,39 +178,37 @@ theorem PublicInside.routed {s : p.Iface} {set after : p.Sockets} {control : Con
 
 /-- The packet leaves what paths take. -/
 theorem PublicInside.paths {s : p.Iface} {set after : p.Sockets} {control : Control} {ip : StackDriven.IpState p.ip}
-    {protocol : U8} {packet : Slice U8} {last} (inside : PublicInside links m host T heard s set control ip protocol packet errsOnly
-        older)
+    {protocol : U8} {packet : Slice U8} {last} (inside : PublicInside links m host T heard s set control ip protocol packet older)
     (delivered : tx.deliver_local_packet (socketUpper p.tcp p.udp) p.ip.mem ip.host set T packet = ok (last, after)) :
     paths6 last = paths6 ip.host :=
   delivered_paths delivered fun ran => by
     obtain ⟨_, _, arrives, _, goes, -⟩ := inside.arrives
     cases Library.ok_inj (arrives.symm.trans ran)
-    exact ⟨_, goes⟩
+    exact goes.imp_right fun goes => ⟨_, goes⟩
 
 /-- TCP hears errors at most from a packet for another transport. -/
 theorem PublicInside.beside_tcp {s : p.Iface} {set after : p.Sockets} {control : Control} {ip : StackDriven.IpState p.ip}
-    {protocol : U8} {packet : Slice U8} {last} (inside : PublicInside links m host T heard s set control ip protocol packet errsOnly
-        older)
+    {protocol : U8} {packet : Slice U8} {last} (inside : PublicInside links m host T heard s set control ip protocol packet older)
     (other : protocol ≠ fictionet_layer_tcp.PROTOCOL)
     (delivered : tx.deliver_local_packet (socketUpper p.tcp p.udp) p.ip.mem ip.host set T packet = ok (last, after)) :
-    ∃ own, own.tcp = set.tcp ∧ HearsErrors (socketUpper p.tcp p.udp) T errsOnly own after :=
+    ∃ own, own.tcp = set.tcp ∧ HearsErrors (socketUpper p.tcp p.udp) T own after :=
   have ⟨_, _, arrives, _, goes, _⟩ := inside.arrives
-  deliver_local_beside_tcp other goes arrives delivered
+  deliver_local_beside_tcp other (goes.imp_left And.right) arrives delivered
 
 /-- The packet is delivered. What the host owes itself then is still to be taken in. -/
 theorem PublicInside.joined (udpLaws : PublicUdpLawfulSince p)
     (related : ∀ {link h}, links link h → ∃ s l, m.base.link.Rel₁ s l (m.linkEvents ++ h)) {s : p.Iface} {set after : p.Sockets}
     {control : Control} {ip : StackDriven.IpState p.ip} {protocol : U8} {packet : Slice U8} {last}
-    (inside : PublicInside links m host T heard s set control ip protocol packet errsOnly older) (now : s.stack.last_now = T)
+    (inside : PublicInside links m host T heard s set control ip protocol packet older) (now : s.stack.last_now = T)
     (delivered : tx.deliver_local_packet (socketUpper p.tcp p.udp) p.ip.mem ip.host set T packet = ok (last, after))
     (marks : SocketsMarked after → heard) :
-    ∃ holder more, PublicJoinedAs links (PublicIpLeft m T errsOnly older none (max m.base.ring ip.host.icmp.len.val)) m host T heard
+    ∃ holder more, PublicJoinedAs links (PublicIpLeft m T older none (max m.base.ring ip.host.icmp.len.val)) m host T heard
         (joinedView { s with stack := { s.stack with ip := { ip with host := last } } } after { control with holder }) more ∧
       PublicHeard set after more := by
   obtain ⟨a, taken, arrives, -, goes, went, back⟩ := inside.arrives
   exact publicJoined_packet udpLaws (publicOuter_lessons udpLaws publicIp_left_told).toHeldLessons.toLessons
     (publicNet_hands publicIp_left_reads inside.linked related) now inside.start arrives delivered marks
-    (by obtain ⟨_, rfl⟩ := goes; exact ⟨nofun, nofun⟩)
+    (by obtain ⟨-, rfl⟩ | ⟨_, rfl⟩ := goes <;> exact ⟨nofun, nofun⟩)
     (by rintro _ rfl; exact went) fun is holds ran none_ => by
       obtain ⟨_, same, kept⟩ := back is holds
       cases Library.ok_inj (same.symm.trans ran)
@@ -223,7 +220,7 @@ private theorem PublicInside.settles (udpLaws : PublicUdpLawfulSince p)
     (related : ∀ {link h}, links link h → ∃ s l, m.base.link.Rel₁ s l (m.linkEvents ++ h)) {s : p.Iface}
         {set after set' : p.Sockets}
     {control : Control} {ip ip' : StackDriven.IpState p.ip} {protocol : U8} {packet : Slice U8} {last}
-    (inside : PublicInside links m host T heard s set control ip protocol packet errsOnly older) (now : s.stack.last_now = T)
+    (inside : PublicInside links m host T heard s set control ip protocol packet older) (now : s.stack.last_now = T)
         (within : callNow T = T)
     (delivered : tx.deliver_local_packet (socketUpper p.tcp p.udp) p.ip.mem ip.host set T packet = ok (last, after))
     {away : Bool} (medium : Stack.is_ip_medium p.link.mem p.ip.mem s.stack = ok away)
@@ -237,7 +234,7 @@ private theorem PublicInside.settles (udpLaws : PublicUdpLawfulSince p)
         (joinedView { s with stack := { s.stack with ip := ip' } } set' { control with holder }) more ∧
       PublicHeard set set' more ∧
       (T.val < ip.reasm.earliest.val → InsideSettled { s.stack with ip := ip' }) ∧ OwesOf older ip' ∧
-      (protocol ≠ fictionet_layer_tcp.PROTOCOL → ∃ own, own.tcp = set.tcp ∧ HearsErrors (socketUpper p.tcp p.udp) T errsOnly own
+      (protocol ≠ fictionet_layer_tcp.PROTOCOL → ∃ own, own.tcp = set.tcp ∧ HearsErrors (socketUpper p.tcp p.udp) T own
           set') := by
   have marked : SocketsMarked after → SocketsMarked set' :=
     rest.run.keeps (fun at_ => SocketsMarked at_.2) (fun call mark => inside_call_marks call mark)
@@ -276,10 +273,11 @@ theorem publicJoined_gave (udpLaws : PublicUdpLawfulSince p)
     (related : ∀ {link h}, links link h → ∃ s l, m.base.link.Rel₁ s l (m.linkEvents ++ h)) {s : p.Iface}
         (now : s.stack.last_now = T)
     (within : callNow T = T) (ready : IpTurnReadyAt T s.stack.ip) {mid after set' : p.Sockets} {turn : layer.Turn}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {hd} {total : Usize}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)} {hd} {total : Usize}
     (header : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) s.stack.ip unit.requested = ok (.Now hd))
     (home : tx.Stack.turns_back p.link.mem p.ip.mem s.stack unit.requested.destination = ok true)
     (not4 : unit.requested.protocol.val ≠ 1) (not6 : unit.requested.protocol.val ≠ 58)
+    (bare : unit.requested.protocol.val ≠ 17 → unit.requested.options.len = 0#u8)
     (payload : unit.requested.payload.val = min unit.len.val 4294967295) (sum : hd.len + unit.len = ok total)
     {out body room packet : Slice U8} {wrapped last memory ip} (same : body.length = out.length)
     (stood : BodyWritten ⟨hd.len, total, unit.requested⟩ out body room)
@@ -291,8 +289,7 @@ theorem publicJoined_gave (udpLaws : PublicUdpLawfulSince p)
       { s.stack with ip := { s.stack.ip with host := wrapped, reasm := { s.stack.ip.reasm with memory } }, turn }
       last.icmp.count.val
       ({ s.stack.ip with host := last, reasm := { s.stack.ip.reasm with memory } }, after) (ip, set'))
-    (marks : SocketsMarked set' → heard) (link : links s.stack.link []) (since : PublicIpTimed m T s.stack.ip [])
-    (errs : errsOnly → unit.requested.protocol.val = 17 ∧ InsideSettled s.stack) (takes : m.Apart)
+    (marks : SocketsMarked set' → heard) (link : links s.stack.link []) (since : PublicIpTimed m T s.stack.ip []) (takes : m.Apart)
     (control : Control) :
     ∃ ipLog, PublicIpGave m T (unit.requested, body.val) packet.val ipLog ∧
       IpLayerTop.routing ip.host = IpLayerTop.routing wrapped ∧
@@ -302,9 +299,9 @@ theorem publicJoined_gave (udpLaws : PublicUdpLawfulSince p)
       PublicHeard mid set' more ∧
       (T.val < s.stack.ip.reasm.earliest.val → InsideSettled { s.stack with ip, turn }) ∧ OwesOf (OwesStill s.stack) ip ∧
       (unit.requested.protocol ≠ fictionet_layer_tcp.PROTOCOL →
-        ∃ own, own.tcp = mid.tcp ∧ HearsErrors (socketUpper p.tcp p.udp) T errsOnly own set') := by
-  obtain ⟨ipLog, sent, inside⟩ := publicInside_gave (heard := heard) (turn := turn) linked within ready header home not4 not6
-    payload sum same stood wraps written gave link since now errs control
+        ∃ own, own.tcp = mid.tcp ∧ HearsErrors (socketUpper p.tcp p.udp) T own set') := by
+  obtain ⟨ipLog, sent, inside⟩ := publicInside_gave (heard := heard) (turn := turn) linked within ready header home not4 not6 bare
+    payload sum same stood wraps written gave link since now control
   obtain ⟨away, medium, apart⟩ := turns_back_apart home
   obtain ⟨_, ⟨⟨⟨_, _, _, _, _, _, atSt⟩, -⟩, -⟩, -⟩ := id since
   rw [atSt.loopback_eq] at apart
@@ -323,7 +320,7 @@ theorem publicJoined_gave (udpLaws : PublicUdpLawfulSince p)
     holder, more, joined, hears, settled, owed, beside⟩
 
 /-- The octets that a transport writes for a packet inside the host are as many as it asked for. -/
-theorem inside_out_length {len total : Usize} {rq : fictionet_interface_datagrams.IpSend U32 Unit} {head : Usize}
+theorem inside_out_length {len total : Usize} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {head : Usize}
     {out body room : Slice U8}
     (stood : BodyWritten ⟨head, total, rq⟩ out body room) (same : body.length = out.length) (sum : head + len = ok total) :
     out.length = len.val := by

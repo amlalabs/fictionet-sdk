@@ -19,14 +19,14 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- `emit` leaves the routes and the wake, and brings the clock to its time at most. -/
 theorem emit_clock {out out' : Slice U8}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
     ClockMoves now ip.host ip'.host := by
   obtain ⟨_, _, _, _, _, tick, rfl⟩ := IpEffect.emit_writes ran
   exact (host_tick_moves tick).1.clocked.trans (.same rfl rfl rfl)
 
 /-- `unsent` leaves the routes, the wake and the clock. -/
 theorem unsent_clock {why : fictionet_interface_datagrams.SendRefusal}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip now why = ok ip') :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem ip now why = ok ip') :
     ClockMoves now ip.host ip'.host := by
   obtain ⟨_, _, rfl⟩ := IpEffect.unsent_writes ran
   exact .same rfl rfl rfl
@@ -34,7 +34,7 @@ theorem unsent_clock {why : fictionet_interface_datagrams.SendRefusal}
 /-- `emit` writes the first frame owed, and takes it. -/
 theorem emit_owes {out out' : Slice U8} (laws : MemLaws mem) (quiet : ip.host.reports.len = 0#usize)
     (owes : Owes mem ip.host.icmp frames)
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
     (∀ f ∈ frames.head?, out.length = f.bytes.length → wire out'.val = f.bytes) ∧ ip'.host.reports.len = 0#usize ∧
       Owes mem ip'.host.icmp frames.tail := by
   obtain ⟨⟨_, _⟩, tick, ran⟩ := Library.bind_ok_inv ran
@@ -61,9 +61,9 @@ theorem emit_owes {out out' : Slice U8} (laws : MemLaws mem) (quiet : ip.host.re
 /-- `unsent` gives up the first frame owed, and the rest of its datagram with it. -/
 theorem unsent_owes {why : fictionet_interface_datagrams.SendRefusal} (quiet : ip.host.reports.len = 0#usize)
     (owes : Owes mem ip.host.icmp frames)
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip now why = ok ip') :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem ip now why = ok ip') :
     ip'.host.reports.len = 0#usize ∧ Owes mem ip'.host.icmp (frames.tail.dropWhile laterFragment) := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at ran
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent at ran
   rw [ite_eq_right (by simp [quiet])] at ran
   obtain ⟨_, pop, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj ran
@@ -78,7 +78,7 @@ theorem unsent_owes {why : fictionet_interface_datagrams.SendRefusal} (quiet : i
 
 /-- After `emit` IP owes the last ones of its messages, all of them when the frame was a report. -/
 theorem emit_fewer {out out' : Slice U8} (laws : MemLaws mem) (owes : Owes mem ip.host.icmp frames)
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
     ∃ left, left <:+ frames ∧ Owes mem ip'.host.icmp left := by
   obtain ⟨-, -, held⟩ | ⟨none_, -⟩ := IpEffect.emit_gone ran
   · exact ⟨_, List.suffix_rfl, held ▸ owes⟩
@@ -86,7 +86,7 @@ theorem emit_fewer {out out' : Slice U8} (laws : MemLaws mem) (owes : Owes mem i
 
 /-- So it does after `unsent`. -/
 theorem unsent_fewer {why : fictionet_interface_datagrams.SendRefusal} (owes : Owes mem ip.host.icmp frames)
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip now why = ok ip') :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem ip now why = ok ip') :
     ∃ left, left <:+ frames ∧ Owes mem ip'.host.icmp left := by
   obtain ⟨-, -, held⟩ | ⟨none_, -⟩ := IpEffect.unsent_gone ran
   · exact ⟨_, List.suffix_rfl, held ▸ owes⟩

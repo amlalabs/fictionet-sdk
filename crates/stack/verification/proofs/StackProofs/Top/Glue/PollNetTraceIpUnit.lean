@@ -20,7 +20,7 @@ namespace StackGlue.Poll
 variable {im : IpMemory} {p : PublicProfile}
 
 /-- What a transport gives IP to send: the request and the transport's octets. -/
-abbrev PublicTransportUnit := fictionet_interface_datagrams.IpSend U32 Unit × List U8
+abbrev PublicTransportUnit := fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading × List U8
 
 /-- Every unit the transports gave IP, in order. -/
 def PublicModel.transportUnits (m : PublicModel p) : List PublicTransportUnit :=
@@ -87,21 +87,21 @@ theorem ipCallsWriting_append (a b : List (IpCallAt im)) :
 
 /-- The unit a call was given: its request, and the octets behind the header that IP gives for that request at that
 very call. One that stays inside the host has its own header, and no frame is written for it. -/
-def ipCallUnit (call : IpCallAt im) : Option (fictionet_interface_datagrams.IpSend U32 Unit × List U8) :=
+def ipCallUnit (call : IpCallAt im) : Option (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading × List U8) :=
   match call.op with
   | .wrap request room _ =>
     match ((ipTakes im).LayerInst.header call.before request).match with
     | .ok (.Now head, _) => some (request, room.val.drop head.len.val)
     | _ => none
-  | .crosses request written =>
+  | .crosses request room _ =>
     match (fictionet_layer_ip.Ip.header_inside (StackEffect.Tx.ipMem im) call.before request).match with
-    | .ok (.Now head) => some (request, written.val.drop head.len.val)
+    | .ok (.Now head) => some (request, room.val.drop head.len.val)
     | _ => none
   | _ => none
 
 /-- The units the calls gave to IP, in order. -/
 def ipCallsUnits {im : IpMemory} (calls : List (IpCallAt im)) :
-    List (fictionet_interface_datagrams.IpSend U32 Unit × List U8) := calls.filterMap ipCallUnit
+    List (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading × List U8) := calls.filterMap ipCallUnit
 
 theorem ipCallsUnits_append {im : IpMemory} (a b : List (IpCallAt im)) :
     ipCallsUnits (a ++ b) = ipCallsUnits a ++ ipCallsUnits b := List.filterMap_append ..
@@ -118,14 +118,14 @@ theorem mem_ipCallsFraming {im : IpMemory} {call : IpCallAt im} {calls : List (I
 
 /-- A unit that is in no frame stayed inside the host. -/
 theorem ipCallUnit_unframed {im : IpMemory} {call : IpCallAt im}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {octets : List U8} (inside : call.op.frames = false)
-    (gave : ipCallUnit call = some (request, octets)) : ∃ written, call.op = .crosses request written := by
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {octets : List U8} (inside : call.op.frames = false)
+    (gave : ipCallUnit call = some (request, octets)) : ∃ room written, call.op = .crosses request room written := by
   obtain ⟨op, _, _, _⟩ := call
   cases op with
-  | crosses request written =>
+  | crosses request room written =>
     dsimp only [ipCallUnit] at gave
     split at gave <;> cases gave
-    exact ⟨written, rfl⟩
+    exact ⟨room, written, rfl⟩
   | wrap => cases inside
   | _ => cases gave
 

@@ -33,7 +33,7 @@ structure AskRan (ask : Result (List (IpCallAt im))) (s ready : stackOn! lm im) 
   clock : ready.last_now = s.last_now
 
 private theorem want_ran {now : U64} {ip after : StackEffect.StackIp im}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     (run : (ipTakes im).LayerInst.want ip now request = ok after) :
     wantCalls now ip request .Later = ok [⟨.want request, now, ip, after⟩] ∧
       IpCallsRan [⟨.want request, now, ip, after⟩] ip after := by
@@ -42,7 +42,7 @@ private theorem want_ran {now : U64} {ip after : StackEffect.StackIp im}
   follow run
 
 /-- The header is read and is there, or can never be: nothing more is asked. -/
-private theorem AskRan.read {s ready : stackOn! lm im} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+private theorem AskRan.read {s ready : stackOn! lm im} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {home answer} (found : HeaderFound s unit.requested (tx.Stack.tx_ip_header lm.mem im.mem s unit.requested) home answer)
     (settled : answer ≠ .Later) (ip : ready.ip = s.ip) (clock : ready.last_now = s.last_now) :
     AskRan (readAskCalls s (some unit)) s ready := by
@@ -54,7 +54,7 @@ private theorem AskRan.read {s ready : stackOn! lm im} {unit : layer.Header (fic
   | Now | Never => rfl
 
 /-- The header is read, the unit must wait, and IP is asked for a way. -/
-private theorem AskRan.waits {s ready : stackOn! lm im} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+private theorem AskRan.waits {s ready : stackOn! lm im} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {home after} (found : HeaderFound s unit.requested (tx.Stack.tx_ip_header lm.mem im.mem s unit.requested) home .Later)
     (want : (ipTakes im).LayerInst.want s.ip s.last_now unit.requested = ok after) (ip : ready.ip = after)
     (clock : ready.last_now = s.last_now) : AskRan (readAskCalls s (some unit)) s ready := by
@@ -118,7 +118,7 @@ private theorem unresolved_keeps {mem : fictionet_layer_udp.memory.Memory UM P Q
     exact ⟨by rw [ip, frame], by rw [clock, frame]⟩
 
 /-- UDP on Ethernet asks for the header of a unit that leaves. -/
-private theorem AskRan.asks {s ready : stackOn! lm im} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+private theorem AskRan.asks {s ready : stackOn! lm im} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {answer read want} (header : (ipTakes im).LayerInst.header s.ip unit.requested = ok (answer, read))
     (away : tx.Stack.turns_back lm.mem im.mem s unit.requested.destination = ok false)
     (listed : wantCalls s.last_now read unit.requested answer = ok want) (ran : IpCallsRan want read ready.ip)
@@ -131,18 +131,18 @@ private theorem AskRan.asks {s ready : stackOn! lm im} {unit : layer.Header (fic
   follow listed
 
 /-- One that stays inside has its header read. -/
-private theorem AskRan.stays {s ready : stackOn! lm im} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+private theorem AskRan.stays {s ready : stackOn! lm im} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (home : tx.Stack.turns_back lm.mem im.mem s unit.requested.destination = ok true)
     (ask : AskRan (readAskCalls s (some unit)) s ready) : AskRan (headerAskCalls s (some unit)) s ready := by
   unfold headerAskCalls
   simpa only [home, bind_ok, ↓reduceIte] using ask
 
 /-- IP's `header` answers as `header_for` and leaves IP as it is. -/
-private theorem header_of_read {s : stackOn! lm im} {request : fictionet_interface_datagrams.IpSend U32 Unit} {answer}
+private theorem header_of_read {s : stackOn! lm im} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {answer}
     (read : fictionet_layer_ip.Host.header_for (StackEffect.Tx.ipMem im) s.ip.host request = ok answer) :
     (ipTakes im).LayerInst.header s.ip request = ok (answer, s.ip) := by
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header _ s.ip request = _
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header _ s.ip request = _
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
   rw [read, bind_ok]
 
 theorem prepare_udp_eth_asked {mem : fictionet_layer_udp.memory.Memory UM P Q Rows Addr} {s ready : stackOn! lm im}

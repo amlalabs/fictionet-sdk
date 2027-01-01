@@ -64,7 +64,7 @@ theorem ip_silence_moves {silent : Bool} {hop : fictionet_core.addresses.Address
 /-- Progress of the link leaves the host as the moves before it did. -/
 theorem IpMoves.progressed {before : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {learns : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Prop}
     (moves : IpMoves mem now before ip (learns ip.host))
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem ip = ok ip') :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem ip = ok ip') :
     IpMoves mem now before ip' (learns ip'.host) := by
   rcases IpEffect.ip_lower_progress_effect mem ip with same | cleared
   · rw [same] at ran; cases Library.ok_inj ran; exact moves
@@ -73,7 +73,7 @@ theorem IpMoves.progressed {before : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {learns
 
 theorem LinkMoves.progressed {before : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {learns : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Prop}
     (link : LinkMoves mem now before ip (learns ip.host))
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem ip = ok ip') :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem ip = ok ip') :
     LinkMoves mem now before ip' (learns ip'.host) := by
   have moves := link.moves.progressed ran
   rcases IpEffect.ip_lower_progress_effect mem ip with same | cleared
@@ -81,7 +81,7 @@ theorem LinkMoves.progressed {before : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {lear
   · rw [cleared] at ran; cases Library.ok_inj ran; exact ⟨moves, link.places⟩
 
 theorem ip_lower_progress_moves {learns : Prop}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem ip = ok ip') :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem ip = ok ip') :
     IpMoves mem now ip ip' learns := IpMoves.progressed (learns := fun _ => learns) (.refl _) ran
 
 end IpLayerMoves

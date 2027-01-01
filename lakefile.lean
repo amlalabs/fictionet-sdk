@@ -995,7 +995,7 @@ input_file protoHuffmanAcceptancePins where
   srcDir := "crates/protocols/ip/verification/proofs"
   roots := #[`IpCodecWire, `Ipv6HeaderRfc, `IcmpHeaderRfc, `Ipv4HeaderRfc,
     `Ipv4Options, `Ipv4Encode, `Ipv4Decode, `Ipv4Write, `Ipv4WriteFrag, `Ipv4Rejoin, `Ipv6Walk,
-    `Ipv6Upper, `Ipv6Write, `IcmpChecksum, `IcmpWrite, `IcmpMessage, `IcmpEncoder, `Ipv4SendWalk,
+    `Ipv6Upper, `Ipv6Write, `IcmpChecksum, `IcmpWrite, `IcmpMessage, `IcmpEncoder, `Ipv4SendWalk, `Ipv4PutEmit,
     `Ipv4EncodeComplete, `IpAddress, `Ipv4Fields, `Ipv6Valid, `Ipv4Deliver, `Ipv6Fragment,
     `Ipv4Rows, `Ipv6Carries, `IpAcceptanceFacts, `Ipv6EncodeDefs, `Ipv6EncodeWalk, `Ipv6EncodeSend,
     `Ipv6EncodeInvert, `Ipv6EncodeBytes, `Ipv6EncodeWrite, `Ipv6EncodePut, `Ipv6EncodeRun,

@@ -58,9 +58,9 @@ theorem unsent_silent_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     {why : fictionet_interface_datagrams.SendRefusal}
     (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
-    (hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
+    (hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now =
       ok (some hd, s'))
-    (hunsent : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s' now why =
+    (hunsent : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem s' now why =
       ok s'') :
     activeSlots mem s'' + framesOwed mem s''.host.icmp < activeSlots mem s + framesOwed mem s.host.icmp ∧
       ¬ DeferralUsed s now := by
@@ -98,9 +98,9 @@ theorem unsent_silentMeasure_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     {why : fictionet_interface_datagrams.SendRefusal}
     (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
-    (hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
+    (hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now =
       ok (some hd, s'))
-    (hunsent : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s' now why =
+    (hunsent : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem s' now why =
       ok s'') :
     silentMeasure mem now s'' < silentMeasure mem now s := by
   obtain ⟨hlt, hdn⟩ := unsent_silent_lt mem hrq hprep hunsent
@@ -117,9 +117,9 @@ theorem deferred_silentMeasure_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
     {q : Whole.State} {now : U64}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
-    (hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
+    (hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now =
       ok (some hd, s'))
-    (hdeferred : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred mem s' now =
+    (hdeferred : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred mem s' now =
       ok s'') :
     silentMeasure mem now s'' < silentMeasure mem now s := by
   have hrun := hrq.runsInit

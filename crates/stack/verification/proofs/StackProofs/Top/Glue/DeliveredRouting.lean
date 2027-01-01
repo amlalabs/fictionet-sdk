@@ -20,7 +20,7 @@ Of a datagram none learns anything. -/
 theorem delivered_keeps {α : Type} (read : StackDifftest.StackHost im → α)
     (run : tx.deliver_local_packet above im.mem host upper now packet = ok (last, upper'))
     (kept : ∀ {a taken}, fictionet_layer_ip.Host.arrive_local (StackEffect.Tx.ipMem im) host now packet = ok (a, taken) →
-      read taken = read host ∧ ((∃ protocol d, a = .Up (.Upward (.Transport protocol d))) ∨
+      read taken = read host ∧ ((a = .Done ∨ ∃ protocol d, a = .Up (.Upward (.Transport protocol d))) ∨
         ∀ {h next report}, fictionet_layer_ip.Host.path_too_big_local (StackEffect.Tx.ipMem im) h now report = ok next →
           read next = read h))
     (refused : ∀ {h next why}, fictionet_layer_ip.Host.refused_local (StackEffect.Tx.ipMem im) h now why = ok next →
@@ -31,8 +31,7 @@ theorem delivered_keeps {α : Type} (read : StackDifftest.StackHost im → α)
   obtain ⟨kept, learns⟩ := kept arrived
   simp only [uncurry_apply_pair] at run
   cases answer with
-  | Held | Refused => cases Library.ok_inj run; exact kept
-  | Done => obtain ⟨_, -, run⟩ := Library.bind_ok_inv run; cases Library.ok_inj run; exact kept
+  | Held | Refused | Done => cases Library.ok_inj run; exact kept
   | Up handed =>
     obtain ⟨error, is, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨why, _⟩, -, run⟩ := Library.bind_ok_inv run
@@ -54,7 +53,8 @@ theorem delivered_keeps {α : Type} (read : StackDifftest.StackHost im → α)
         obtain ⟨_, learned, run⟩ := Library.bind_ok_inv run
         cases Library.ok_inj run
         refine (learns.resolve_left ?_ learned).trans kept
-        rintro ⟨_, _, datagram⟩
+        rintro (done | ⟨_, _, datagram⟩)
+        · cases done
         cases datagram
         cases Library.ok_inj is
 
@@ -65,14 +65,15 @@ theorem delivered_routing (run : tx.deliver_local_packet above im.mem host upper
   delivered_keeps routing run (fun ran => ⟨kept ran, .inr fun learns => (path_too_big_local_rests learns).routing.resolve_right id⟩)
     fun refused => (refused_local_rests refused).routing.resolve_right id
 
-/-- A datagram for a transport leaves what paths take. -/
+/-- No datagram for a transport, nor an IPv4 one that IP dropped, teaches what paths take. -/
 theorem delivered_paths (run : tx.deliver_local_packet above im.mem host upper now packet = ok (last, upper'))
     (datagram : ∀ {a taken}, fictionet_layer_ip.Host.arrive_local (StackEffect.Tx.ipMem im) host now packet = ok (a, taken) →
-      ∃ protocol d, a = .Up (.Upward (.Transport protocol d))) :
+      FictionetSpec.Ip.v4Version (IpLayerWire.wire packet.val) = 4 ∧ a = .Done ∨ ∃ protocol d, a = .Up (.Upward (.Transport protocol d))) :
     IpLayerFrontFitting.paths6 last = IpLayerFrontFitting.paths6 host :=
   delivered_keeps IpLayerFrontFitting.paths6 run (fun ran => by
-    obtain ⟨protocol, d, up⟩ := datagram ran
-    exact ⟨arrive_local_paths ran (by rw [up]; nofun), .inl ⟨protocol, d, up⟩⟩) refused_local_paths
+    rcases datagram ran with ⟨four, done⟩ | ⟨protocol, d, up⟩
+    · exact ⟨arrive_local_paths4 ran four, .inl (.inl done)⟩
+    · exact ⟨arrive_local_paths ran (by rw [up]; nofun), .inl (.inr ⟨protocol, d, up⟩)⟩) refused_local_paths
 
 #print axioms delivered_routing
 #print axioms delivered_paths

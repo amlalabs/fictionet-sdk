@@ -56,7 +56,7 @@ theorem takes_pull_report_progress
     (law : Machines.Storage.RowsLawful (rows mem)) (s : Tcp M B E R O) (now : U64) {count : Usize}
     (countRead : (rows mem).count s.rows = ok count) :
     ∃ p next,
-      Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+      Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
         mem s now = ok (p, next) ∧
       (rows mem).count next.rows = ok count ∧
       ((p = .Nothing ∧ next.reports_owed = false) ∨

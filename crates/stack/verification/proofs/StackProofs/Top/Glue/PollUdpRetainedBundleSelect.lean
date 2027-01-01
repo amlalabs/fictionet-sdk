@@ -20,7 +20,7 @@ letting `sendable_ipSend` produce `RetainedSendAllowed` and `downRel` directly. 
 theorem RetainedSendOf.toSendOf_committed {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
     {pay : List U8} {m : Meta} {ps : Udp.Host.PendingSend}
     (h : RetainedSendOf c ports boots pay m ps)
-    (hLive : ∀ o : Outbound, m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df →
+    (hLive : ∀ o : Outbound, m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df o.options →
       o.check ≠ .Withdrawn ∧ o.check ≠ .Revoked) :
     ps.taken.ended = false ∧
     SendOf c pay m ⟨committedReq ps.request ps.taken.source, some (toAddress m.local), ps.taken.slot, false⟩ := by
@@ -38,11 +38,15 @@ theorem RetainedSendOf.toSendOf_committed {c : Cfg} {ports boots : List Udp.Host
   refine ⟨hEnd, ?_⟩
   refine
     { outbound := ⟨o, hEnt, by rw [hReq]; exact hSp, by rw [hReq]; exact hTos,
-        by rw [hReq]; exact hTtl, by rw [hReq]; exact hDf, ?_⟩
+        by rw [hReq]; exact hTtl, by
+          have counted := h.counted
+          rw [UdpQueue.optionsOf, hEnt] at counted
+          rw [hReq]; exact (U8.cast_Usize_val_eq _).symm.trans counted, by rw [hReq]; exact hDf, ?_⟩
       destination := by rw [hReq]; exact h.destination
       dst_port := by rw [hReq]; exact h.dst_port
       data := by rw [hReq]; exact h.data
-      no_options := by rw [hReq]; exact h.no_options
+      options_fit := by rw [hReq]; exact h.options_fit
+      no_limit := by rw [hReq]; exact h.no_limit
       source := by
         change Udp.Host.sendSource (sendFactsOf c [] [] (committedReq ps.request ps.taken.source))
           (committedReq ps.request ps.taken.source) = some (toAddress m.local)

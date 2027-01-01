@@ -18,7 +18,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c₀ : Config}
   {limits : memory.Limits} {h : Hosted} {k : Carried} {s prepared : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {st : IpEvolvedState}
-  {request : IpSend U32 Unit} {head : layer.Header (Frame U32)}
+  {request : IpSend U32 fictionet_interface_datagrams.Leading} {head : layer.Header (Frame U32)}
 
 /-- **IP refuses a datagram** of a transport when it is asked for the header, and keeps its state. For one too long it names
 the longest payload that the path carries. -/

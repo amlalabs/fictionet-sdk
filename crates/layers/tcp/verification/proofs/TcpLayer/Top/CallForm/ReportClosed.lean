@@ -147,7 +147,7 @@ scoped notation:max "tcpReadingN" =>
         fictionet_interface_datagrams.SendRefusal)
       (Asked fictionet_core.layer.NoUnit fictionet_interface_streams.tcp.TcpError Empty)
       (Item
-        (fictionet_interface_datagrams.IpSend U32 Unit)
+        (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
         (fictionet_interface_datagrams.PortUnreachable
           (fictionet_interface_datagrams.Datagram (Slice U8)))))
 

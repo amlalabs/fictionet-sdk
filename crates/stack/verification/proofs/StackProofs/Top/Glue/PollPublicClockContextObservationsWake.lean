@@ -23,12 +23,12 @@ local notation "Socks" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 /-- The deadline of the TCP host of a socket set. -/
 abbrev tcpHostWake (tcp : sockets.TcpMemory TM TE B G C O) (ss : Socks) : Result U64 :=
-  fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+  fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
     tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host
 
 /-- The deadline of the UDP layer of a socket set. -/
 abbrev udpLayerWake (udp : sockets.UdpMemory UM UE U P Rows Addr) (ss : Socks) : Result U64 :=
-  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
     udp.fictionet_layer_udpmemoryMemoryInst ss.udp.udp
 
 /-- The two facts under which the socket set may skip a transport's deadline. -/

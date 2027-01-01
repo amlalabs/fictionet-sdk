@@ -110,8 +110,8 @@ theorem bare_ip_loopback_tcp_third_released_poll_with_readback
       ok (true, second.ifcAfter, ⟨[], none⟩, loopbackPeerFinReceivedSockets release.released receivedHost))
     (planningHost : AppVecTcpHost)
     (prepareEq :
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory receivedHost 0#u64 =
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory planningHost 0#u64)
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory receivedHost 0#u64 =
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory planningHost 0#u64)
     (rows : planningHost.rows =
       loopbackTcpRowsOf (loopbackServerReleasedRow (loopbackPureAckSentRow receiver)) clientAfter extra)
     (planningClock : planningHost.clock = 0#u64) (turn : planningHost.turn = 1#usize)

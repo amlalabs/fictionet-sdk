@@ -24,7 +24,7 @@ theorem PublicSourceState.prepare_kept {mem : memory.Memory UM U P Rows Addr} (s
     {u u' : UdpState} {l : List RetainedUdpEvent} {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)} {now : U64}
-    {answer : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
+    {answer : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))}
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal)
     (run : udpPrepare mem u now = ok (answer, u')) :
     PublicSourceState mem c₀ facts₀ n u' l h q tagged entries refusal :=

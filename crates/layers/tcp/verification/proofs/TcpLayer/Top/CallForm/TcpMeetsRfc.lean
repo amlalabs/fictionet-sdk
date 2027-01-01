@@ -99,7 +99,7 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc
-        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple
           mem)
         (Api.none (Tcp M Bf Rn Rw Ow))
         (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm cfg)
@@ -190,19 +190,19 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
             (b : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
               (fictionet_interface_datagrams.Errored (Slice U8))), Rel s l h →
             ∃ a s',
-              (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive s now b = ok (a, s') ∧
+              (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple mem).arrive s now b = ok (a, s') ∧
               Hands (fun pu b => ∃ proto, b = fictionet_interface_datagrams.Up.Upward
                 (fictionet_interface_datagrams.Upward.Transport proto pu.datagram)) b a ∧
               ((∃ es, Rel s' (l ++ es) (h ++ .below b :: answer a) ∧
                 rfc.At (rfc.clock l now) es ∧ OnTime rfc l es (rfc.clock l now) (rfc.clock l now) ∧
-                (a = .Held → HeldThen (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem) rfc (fun _ _ => False) Rel s' (l ++ es) (h ++ [.below b]) now) ∧
+                (a = .Held → HeldThen (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple mem) rfc (fun _ _ => False) Rel s' (l ++ es) (h ++ [.below b]) now) ∧
                 ∀ x, a = .Up x → ∀ why, (fun _ _ => False) why x → ∃ s'' es',
-                  (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).refused s' now why = ok s'' ∧
+                  (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple mem).refused s' now why = ok s'' ∧
                   Rel s'' (l ++ es ++ es') (h ++ .below b :: answer a ++ [.above (.refusal why)]) ∧
                   rfc.At (rfc.clock (l ++ es) now) es' ∧
                   OnTime rfc (l ++ es) es' (rfc.clock (l ++ es) now) (rfc.clock (l ++ es) now)) ∨
-               (a = .Done ∧ (OwesPrepare (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem) s now ∨
-                  HeldBack (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem) s now) ∧
+               (a = .Done ∧ (OwesPrepare (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple mem) s now ∨
+                  HeldBack (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple mem) s now) ∧
                 rfc.controlOnly l (rd.below (downs h) (.record b)) ∧
                 ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
                 rfc.At (rfc.clock l now) es ∧ OnTime rfc l es (rfc.clock l now) (rfc.clock l now))))
@@ -235,7 +235,7 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
         fun e he => clkStep now sClk hclk (TcpLayerStepClock.stepped_clock s now) he
       cases b with
       | ProbeDue p pn =>
-        have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+        have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
             mem s now (.ProbeDue p pn) = ok (.Done, sClk) := by
           change Tcp.arrive_ready mem s now (.ProbeDue p pn) = _
           simp only [TcpEffect.Tcp.arrive_ready_eq, TcpEffect.Tcp.arrive_slow_eq]
@@ -268,7 +268,7 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
         | Error proto e =>
           have hrep_e := report_closed hRows' sClk n hcl_clk e
           let sClk' : Tcp M Bf Rn Rw Ow := { sClk with too_big := none }
-          have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+          have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
               mem s now (.Upward (.Error proto e)) = ok (.Done, sClk') := by
             change Tcp.arrive_ready mem s now (.Upward (.Error proto e)) = _
             simp only [TcpEffect.Tcp.arrive_ready_eq, TcpEffect.Tcp.arrive_slow_eq]
@@ -305,13 +305,13 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
           let traffic := dg.traffic_class
           let groupDest := (match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup
           have discardGroup (group : groupDest = true) :
-              (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
+              (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple mem).arrive
                 s now (.Upward (.Transport proto dg)) = ok (.Done, sClk) := by
             refine arrive_closed_group hRows' hcl hqm proto dg hbytes haddr hnet_of ?_
             cases net <;> exact group
           have arrives (r : Arrived) (s' : Tcp M Bf Rn Rw Ow) (unicast : groupDest = false)
               (general : TcpEffect.takeGeneral mem s net bytes syns traffic now s.device_mtu = ok (r, s')) :
-              (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
+              (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple mem).arrive
                 s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
             arrive_closed_unicast hRows' hcl hqm proto dg haddr hnet_of hbytes hsyns (by cases net <;> exact unicast)
               ((take_falls_to_general hRows' s n hcl net bytes syns traffic now).trans general)
@@ -369,7 +369,7 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
           | Err decErr =>
             have htg : TcpEffect.takeGeneral mem s net bytes syns traffic now s.device_mtu = ok (.Dropped, sClk) :=
               TcpLayerTakeGeneral.of_run mem (.dropped hsc hdec)
-            have harr : (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
+            have harr : (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple mem).arrive
                 s now (.Upward (.Transport proto dg)) = ok (.Done, sClk) := by
               cases group : groupDest
               · exact arrives .Dropped sClk group htg
@@ -448,7 +448,7 @@ theorem tcp_meets_rfc_quiet_of_rows {Secret : Type}
             cases ingress : TcpProtoSpec.Lookup.discardsIngress arr.arrival with
             | true =>
               have harr :
-                  (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
+                  (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple mem).arrive
                   s now (.Upward (.Transport proto dg)) = ok (.Done, sClk) := by
                 cases group : groupDest
                 · have hdisc : TcpProtoSpec.discardsSyn arr.arrival = true := by
@@ -739,7 +739,7 @@ theorem tcp_meets_rfc {Secret : Type}
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc
-        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple
           mem)
         (Api.none (Tcp M Bf Rn Rw Ow))
         (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm cfg)

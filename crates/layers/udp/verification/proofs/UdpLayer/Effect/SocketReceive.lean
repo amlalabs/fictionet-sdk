@@ -101,7 +101,7 @@ structure HeldTells (hl : fictionet_interface_datagrams_with_ports.Held Usize) (
   dst : hl.datagram.addrs.dst = m.local
   /-- The port the sender gave, or none for 0. -/
   port : hl.datagram.src_port.getD 0#u16 = m.port
-  data : hl.datagram.data.val = ((octetsOf pay m).drop (optLen m)).length
+  data : hl.datagram.data.val = ((octetsOf pay m).drop (optionsOf m).val).length
 
 /-- A receive of the oldest datagram `m` from socket `s` into `out`: it answers
 with record `hl`, the queue `q'` and the buffer `out2`; `q'` holds the rest;
@@ -211,7 +211,7 @@ theorem receive_spec
       rw [hX, hY]; show _ ≤ out.val.length; simp only [Slice.length] at hout; omega)
     rw [hX] at hval c1 c2
     rw [hY] at c2
-    simp only [heldOf, heldOfEntry, hhl, optLen, hent, portOfRec, portOfSock]
+    simp only [heldOf, heldOfEntry, hhl, optionsOf, hent, portOfRec, portOfSock]
     rw [hval, c1, c2, hrunv]
     congr 1
     congr 1
@@ -223,7 +223,7 @@ theorem receive_spec
   · refine ⟨rfl, rfl, ?_, ?_⟩
     · change (if m.port = 0#u16 then none else some m.port).getD 0#u16 = m.port
       split <;> simp_all
-    · simp only [optLen, hent, ← hrunv, List.length_drop]
+    · simp only [optionsOf, hent, ← hrunv, List.length_drop]
       change i.val = run.length - k.val
       omega
 

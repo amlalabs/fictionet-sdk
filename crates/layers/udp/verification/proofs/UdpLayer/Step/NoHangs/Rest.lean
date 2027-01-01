@@ -26,10 +26,10 @@ theorem rest_wake
     {c : Cfg} {s s1 s2 : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c)
     (hs : Sim mem c s q ups n) {now : U64}
-    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
       ok (none, s1))
     (hpull : udpPull mem s1 now = ok (.Nothing, s2)) {w : U64}
-    (hw : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s2 = ok w) :
+    (hw : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s2 = ok w) :
     w = core.num.U64.MAX ∨ w.val = U64.max - 1 := by
   obtain ⟨o, s1', hres⟩ := prepare_sim mem hM hP hRows hs now
   have hp := hprep.symm.trans hres.prepare

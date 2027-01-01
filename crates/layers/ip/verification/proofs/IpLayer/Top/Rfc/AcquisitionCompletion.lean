@@ -56,7 +56,7 @@ theorem ipTotalApi_call_transport
 
 abbrev IpEvWithCompletion :=
   Ev (fictionet_interface_packets.ToIp (Slice U8)) IpLayerUp
-    (fictionet_interface_datagrams.IpSend U32 Unit)
+    (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (fictionet_core.layer.PairRefusal IpLayerUp
       (fictionet_interface_datagrams.PortUnreachable
         (fictionet_interface_datagrams.Datagram (Slice U8))))

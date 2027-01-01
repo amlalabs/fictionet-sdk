@@ -21,7 +21,7 @@ namespace UdpLayerSim
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 local notation "UdpTakes" =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
 
 /-- What UDP answers a pull. -/
 abbrev PulledUp := fictionet_core.layer.Pulled
@@ -64,8 +64,8 @@ inductive Pulls (s : Udp X M P R AD) (now : U64) : PulledUp → Udp X M P R AD �
 /-- `pull`'s answer is one of its runs. -/
 theorem pulls_of_pull {s s' : Udp X M P R AD} {now : U64} {p : PulledUp}
     (run : (UdpTakes mem).pull s now = ok (p, s')) : Pulls mem s now p s' := by
-  change Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem s now = ok (p, s') at run
-  unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at run
+  change Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull mem s now = ok (p, s') at run
+  unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull at run
   cases owes : s.send_error with
   | some why =>
     simp only [owes] at run
@@ -97,8 +97,8 @@ theorem pulls_of_pull {s s' : Udp X M P R AD} {now : U64} {p : PulledUp}
 /-- A run gives `pull`'s answer. -/
 theorem pull_of_pulls {s s' : Udp X M P R AD} {now : U64} {p : PulledUp}
     (run : Pulls mem s now p s') : (UdpTakes mem).pull s now = ok (p, s') := by
-  change Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem s now = ok (p, s')
-  unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+  change Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull mem s now = ok (p, s')
+  unfold Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
   have ask {s1 : Udp X M P R AD} {m : Meta} {can : Bool} (goes : CanGo mem s1 m can) :
       ∃ b, unspecified_source mem m s1.bootstrap = ok b ∧
         (if b then Udp.boots mem s1 m else Udp.sendable mem s1 m) = ok can := by
@@ -138,7 +138,7 @@ theorem pull_sendable_single (s : Udp X M P R AD) (now : U64) (m : Meta)
     (first : Udp.first mem s 0#usize = ok (some m))
     (noRefusal : s.send_error = none) (noDeferral : s.deferred_at = core.num.U64.MAX)
     (sendable : Udp.queued_is_sendable mem s m = ok true) :
-    (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+    (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
       mem).pull s now = ok (.Nothing, s) := by
   have turn : NextTurn mem s now (some 0#usize) s := by
     cases (first_effect mem s 0#usize _).mp first with
@@ -154,12 +154,12 @@ theorem pull_sendable_single (s : Udp X M P R AD) (now : U64) (m : Meta)
 theorem pull_ip_refusal_effect (s : Udp X M P R AD) (now : U64)
     {reason : fictionet_interface_datagrams.SendRefusal}
     (pending : s.send_error = some reason) :
-    (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+    (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
       mem).pull s now =
       (do
         let next ← Udp.queue_failed_v6 mem { s with send_error := none }
         ok (.Up (.IpResult (some s.send_error_at) (.Refused reason)), next)) := by
-  simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull,
+  simp [Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull,
     pending]
 
 end UdpLayerSim

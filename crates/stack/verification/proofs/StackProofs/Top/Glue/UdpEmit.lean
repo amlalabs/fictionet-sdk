@@ -32,7 +32,7 @@ theorem emit_udp_ip_eq
     (head : plan.hdr_len ≤ plan.total) (room : plan.total ≤ input.len)
     (part : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) input
       { start := plan.hdr_len, «end» := plan.total } = ok (payload, putPayload))
-    (emitted : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+    (emitted : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
       udp u s.last_now payload = ok (next, body))
     (prefixPacket : core.slice.index.Slice.index_mut
       (core.slice.index.SliceIndexRangeToUsizeSlice U8) (putPayload body)
@@ -51,7 +51,7 @@ theorem emit_udp_ip_eq
         ⟨t, fictionet_layer_tcp.PROTOCOL, next, fictionet_layer_udp.PROTOCOL, .First, holder⟩,
         .Nothing⟩, putPacket wire) := by
   constructor
-  · change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+  · change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap
       (StackEffect.Tx.ipMem im) s.ip s.last_now plan.request packet = _ at wrapped
     unfold StackEffect.Tx.ipMem at wrapped
     unfold tx.Stack.emit_udp_ip

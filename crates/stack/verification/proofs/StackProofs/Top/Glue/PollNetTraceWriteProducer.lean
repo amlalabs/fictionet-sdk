@@ -39,7 +39,7 @@ inductive FrameOf (s s' : stackOn! lm im) (request : fictionet_interface_packets
 
 /-- The unit of a `wrap` is what stands in its room behind the header IP announced. -/
 theorem ipCallUnit_wrap {ip after : StackEffect.StackIp im} {at_ : U64}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {head : layer.Header (fictionet_interface_packets.Frame U32)}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {head : layer.Header (fictionet_interface_packets.Frame U32)}
     {room written : Slice U8} (header : (ipTakes im).LayerInst.header ip request = ok (.Now head, ip)) :
     ipCallUnit ⟨.wrap request room written, at_, ip, after⟩ = some (request, room.val.drop head.len.val) := by
   dsimp only [ipCallUnit] at header ⊢
@@ -47,10 +47,10 @@ theorem ipCallUnit_wrap {ip after : StackEffect.StackIp im} {at_ : U64}
   rfl
 
 theorem ipCallUnit_crosses {ip after : StackEffect.StackIp im} {at_ : U64}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {head : layer.Header (fictionet_interface_packets.Frame U32)}
-    {written : Slice U8}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {head : layer.Header (fictionet_interface_packets.Frame U32)}
+    {room written : Slice U8}
     (header : fictionet_layer_ip.Ip.header_inside (StackEffect.Tx.ipMem im) ip request = ok (.Now head)) :
-    ipCallUnit ⟨.crosses request written, at_, ip, after⟩ = some (request, written.val.drop head.len.val) := by
+    ipCallUnit ⟨.crosses request room written, at_, ip, after⟩ = some (request, room.val.drop head.len.val) := by
   dsimp only [ipCallUnit]
   rw [header]
   rfl
@@ -93,11 +93,11 @@ inductive LowerProduced (s s' : stackOn! lm im) (now : fictionet_core.Time) (cal
 the transport prepared in this step, and `writer` writes its octets and leaves the transport. A step that writes a frame
 leaves it so, as `left`. A packet that stays inside the host is in no frame, and the transports may hear of it in the same step. -/
 inductive TurnProduced (isIp : Bool) (s s' : stackOn! lm im) (now : fictionet_core.Time) (calls : List (IpCallAt im))
-    {Host : Type} (prepared : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit) → Prop)
+    {Host : Type} (prepared : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) → Prop)
     (writer : Slice U8 → Result (Host × Slice U8)) (left : Host) : iface.Went → List (PublicDeviceCall D) → Prop
   | unwritten {went : iface.Went} {device : List (PublicDeviceCall D)} (unsent : went ≠ .Sent)
       (none_ : ipCallsWriting calls = []) : TurnProduced isIp s s' now calls prepared writer left went device
-  | wrap {write : GrantFrameOp D} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+  | wrap {write : GrantFrameOp D} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
       {head : layer.Header (fictionet_interface_packets.Frame U32)} {lent body room written : Slice U8}
       (asked : prepared unit) (header : (ipTakes im).LayerInst.header s.ip unit.requested = ok (.Now head, s.ip))
       (used : lent.val = (write.grantBuf.val.take (linkRoom isIp + head.len.val + unit.len.val)).drop
@@ -110,13 +110,13 @@ inductive TurnProduced (isIp : Bool) (s s' : stackOn! lm im) (now : fictionet_co
       (frame : FrameOf s s' head.requested written.val isIp write.emitted.val)
       (away : tx.Stack.turns_back lm.mem im.mem s unit.requested.destination = ok false) :
       TurnProduced isIp s s' now calls prepared writer left .Sent [.wrote now (publicWriteOf isIp write)]
-  | crossed {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-      {head : layer.Header (fictionet_interface_packets.Frame U32)} {lent body packet : Slice U8} {host : Host}
+  | crossed {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
+      {head : layer.Header (fictionet_interface_packets.Frame U32)} {lent body room packet : Slice U8} {host : Host}
       (asked : prepared unit)
       (header : fictionet_layer_ip.Ip.header_inside (StackEffect.Tx.ipMem im) s.ip unit.requested = ok (.Now head))
       (length : lent.length = unit.len.val) (wrote : writer lent = ok (host, body))
-      (one : ipCallsWriting calls = [⟨.crosses unit.requested packet, s.last_now, s.ip, s'.ip⟩])
-      (unitOf : ipCallUnit ⟨.crosses unit.requested packet, s.last_now, s.ip, s'.ip⟩ =
+      (one : ipCallsWriting calls = [⟨.crosses unit.requested room packet, s.last_now, s.ip, s'.ip⟩])
+      (unitOf : ipCallUnit ⟨.crosses unit.requested room packet, s.last_now, s.ip, s'.ip⟩ =
         some (unit.requested, body.val)) :
       TurnProduced isIp s s' now calls prepared writer left .Sent []
 

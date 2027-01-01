@@ -96,17 +96,18 @@ private theorem draft_kept (stands : StandsWith o s n before m g r) (minted : ha
 private theorem draft_of_reserved (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)
     (selected : UdpSplitEntryAt p.udp before.sockets.udp handle slot entry)
     (reserved : entry.pending.len ≠ core.num.Usize.MAX) :
-    ∃ row written, g.draft handle = some (written.val, entry.pending.to) ∧
+    ∃ row written options data, g.draft handle = some (options, data, entry.pending.to) ∧
+      written.val = options ++ data ∧ options.length = entry.pending.options.len.val ∧
       UdpRoomLive p.udp before.sockets.udp handle slot row entry.pending written ∧
       (udpTxPlace (udpMemOf p.udp) row.tx entry.pending.len ≠ ok (some entry.pending.place) →
         g.drafted handle < r.ended.length) := by
   have socket := stands.program.udp handle entry (udpNamed_of_selected minted selected)
-  obtain ⟨⟨_, to_⟩, draft⟩ := Option.isSome_iff_exists.mp (socket.placed.mpr reserved)
-  obtain ⟨-, rfl⟩ := socket.draft _ _ draft
-  obtain ⟨_, _, row, _, written, live, rfl, ended⟩ := stands.drafts _ _ _ draft
+  obtain ⟨⟨_, _, to_⟩, draft⟩ := Option.isSome_iff_exists.mp (socket.placed.mpr reserved)
+  obtain ⟨-, front, rfl⟩ := socket.draft _ _ _ draft
+  obtain ⟨_, _, row, _, written, live, parts, ended⟩ := stands.drafts _ _ _ _ draft
   obtain ⟨_, again, rfl⟩ := live.stands.entry
   obtain ⟨rfl, rfl⟩ := selected.unique again
-  exact ⟨row, written, draft, live, ended⟩
+  exact ⟨row, written, _, _, draft, parts, front.symm, live, ended⟩
 
 /-! ## The three calls -/
 
@@ -117,14 +118,14 @@ theorem tellsCall_udpSendSlice (addresses : AddressesHeld before.ifaceState.cx)
       ok (answer, now)) :
     TellsCall o s (PublicCall.udpSendSlice (p := p) (before := before) handle minted data to_ answer now ran) := by
   rw [StackEffect.udp_view_send_slice] at ran
-  have done := udpSockets_send_slice_call p.storage.udpLayer.rows p.storage.udpEntries ran
+  have done := udpSockets_send_slice_call p.storage.udpLayer p.storage.udpEntries ran
   cases answer with
   | Ok _ =>
     refine tellsCall_send rfl rfl _ id (fun _ none_ => (none_ : False).elim) fun stands sends log => ?_
     cases sends with
-    | slice input =>
+    | slice input fit =>
       cases done with
-      | queued selected found goes _ rows =>
+      | queued selected found goes front _ _ rows =>
         obtain rfl := UScalar.eq_of_val_eq
           (congrArg UScalar.val (core.result.Result.Ok.inj (Library.ok_inj (input.rowOf.symm.trans selected.selected))))
         obtain ⟨_, read, here⟩ := input.entryAt
@@ -133,7 +134,10 @@ theorem tellsCall_udpSendSlice (addresses : AddressesHeld before.ifaceState.cx)
         cases here.symm.trans here'
         cases Library.ok_inj (input.rowAt.symm.trans rows.read)
         cases Library.ok_inj (input.source.symm.trans (udpSendEnds_taken found))
-        exact ⟨_, ⟨rfl, rfl, _, rfl, queuedAs_of_ends stands addresses minted log selected rows.read found goes rfl⟩, trivial⟩
+        refine ⟨_, ⟨rfl, rfl, _, rfl, ?_⟩, trivial⟩
+        rw [← udpFront_now stands.reached stands.program minted selected]
+        exact queuedAs_of_ends stands addresses minted log selected rows.read found goes
+          (by rw [List.length_append, front, udpWhole_val found, Slice.len_val, Nat.add_comm]) fit rfl front
   | Err why =>
     refine tellsCall_send rfl rfl (fun _ => False) (fun made => (made : False).elim) (fun {_ _ _ g _} stands _ => ?_)
       fun _ none_ => none_.elim
@@ -141,16 +145,16 @@ theorem tellsCall_udpSendSlice (addresses : AddressesHeld before.ifaceState.cx)
     · cases done with
       | invalidHandle refused => exact .handle (unknown_of_refused stands refused)
       | refused selected now =>
-        exact datagramRefused_of_ends_now stands addresses minted stands.records.ipLog selected now
-      | full selected read found _ push =>
-        exact full_of_place stands minted selected read (udpSplitEnds_source (udpSendEnds_taken found)).1
-          (UdpLayerTop.push_none (udpSplitEnds_allowed (udpSendEnds_taken found)) push) _ _
+        exact datagramRefused_of_refused stands addresses minted stands.records.ipLog selected now
+      | full selected read found full =>
+        exact (full_of_place stands minted selected read (udpSplitEnds_source (udpSendEnds_taken found)).1 full _ _).longer
+          (udpWhole_le stands.reached stands.program minted selected _)
     · cases done with
       | invalidHandle refused => exact (not_named_of_refused refused named).elim
-      | refused selected _ entries | full selected _ _ _ _ _ entries =>
+      | refused selected _ none_ entries | full selected _ _ _ none_ entries =>
         obtain rfl := (udpEntryAt_written (set := before.sockets) (set' := (before.withUdp now).sockets)
           selected.row entries).mp named.2.1
-        rfl
+        exact none_
 
 theorem tellsCall_udpSendRoom (addresses : AddressesHeld before.ifaceState.cx)
     (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (len : Usize) (to_ : sockets.udp.UdpTo)
@@ -174,18 +178,15 @@ theorem tellsCall_udpSendRoom (addresses : AddressesHeld before.ifaceState.cx)
   | invalidHandle refused =>
     exact ⟨_, ⟨rfl, rfl, .inr rfl, .handle (unknown_of_refused stands refused)⟩,
       draft_gone fun e named => (not_named_of_refused refused named).elim⟩
-  | noRow selected missing => exact (udp_row_there stands.reached selected.selected missing).elim
-  | ends selected read refused kept =>
-    exact ⟨g, ⟨rfl, rfl, .inl rfl, datagramRefused_of_ends_now stands addresses minted stands.records.ipLog selected
-      (.ends read refused)⟩, draft_kept stands minted selected (by rw [show now = _ from kept.frame])⟩
-  | source selected read found refused kept =>
-    exact ⟨g, ⟨rfl, rfl, .inl rfl, datagramRefused_of_ends_now stands addresses minted stands.records.ipLog selected
-      (.source read found refused)⟩, draft_kept stands minted selected (by rw [show now = _ from kept.frame])⟩
-  | full selected read found none_ kept =>
-    exact ⟨g, ⟨rfl, rfl, .inl rfl, full_of_place stands minted selected read
-      (udpSplitEnds_source (udpSendEnds_taken found)).1 none_ _ _⟩,
+  | refused selected judged kept =>
+    exact ⟨g, ⟨rfl, rfl, .inl rfl, datagramRefused_of_refused stands addresses minted stands.records.ipLog selected judged⟩,
       draft_kept stands minted selected (by rw [show now = _ from kept.frame])⟩
-  | room selected found _ _ shown_ _ rows =>
+  | full selected read found none_ kept =>
+    exact ⟨g, ⟨rfl, rfl, .inl rfl, (full_of_place stands minted selected read
+      (udpSplitEnds_source (udpSendEnds_taken found)).1 none_ _ _).longer
+        (udpWhole_le stands.reached stands.program minted selected _)⟩,
+      draft_kept stands minted selected (by rw [show now = _ from kept.frame])⟩
+  | room selected found _ _ shown_ _ _ _ rows =>
     exact ⟨_, ⟨rfl, rfl, (length _ rfl).trans shown_.2, by
       rw [udp_row_port stands minted selected rows.read (udpSplitEnds_source (udpSendEnds_taken found)).1]; rfl, rfl⟩,
       trivial⟩
@@ -197,7 +198,7 @@ private theorem written_moved (stands : StandsWith o s n before m g r) (minted :
     (read : (udpRowsOf p.udp).row before.sockets.udp.udp.rows slot = ok (some row))
     (placed : udpSplitPlace p.udp row entry.pending.len = ok now) (elsewhere : now ≠ some entry.pending.place) :
     g.drafted handle < r.ended.length := by
-  obtain ⟨_, _, -, live, ended⟩ := draft_of_reserved stands minted selected reserved
+  obtain ⟨_, _, _, _, -, -, -, live, ended⟩ := draft_of_reserved stands minted selected reserved
   cases Library.ok_inj (read.symm.trans live.stands.read)
   exact ended fun is => elsewhere (Library.ok_inj (placed.symm.trans is))
 
@@ -212,17 +213,17 @@ theorem tellsCall_udpSendWritten (addresses : AddressesHeld before.ifaceState.cx
   | Ok _ =>
     refine tellsCall_send rfl rfl _ id (fun _ none_ => (none_ : False).elim) fun stands sends log => ?_
     cases sends with
-    | @written _ _ _ _ _ _ _ pay _ _ _ selected read view _ found goes =>
+    | written selected read view _ found goes fit =>
       cases done with
       | queued again reserved =>
         obtain ⟨rfl, rfl⟩ := selected.unique again
-        obtain ⟨_, written, draft, live, -⟩ := draft_of_reserved stands minted selected reserved
+        obtain ⟨_, _, _, _, draft, parts, front, live, -⟩ := draft_of_reserved stands minted selected reserved
         cases Library.ok_inj (read.symm.trans live.stands.read)
         obtain ⟨_, octets, -, bytes⟩ := live.stands.bytes
         cases Library.ok_inj (view.hpay.symm.trans octets)
-        refine ⟨_, ⟨rfl, rfl, _, _, _, draft, rfl, ?_⟩, trivial⟩
-        rw [show UdpQueue.octetsOf pay.val (udpSplitMeta _ _ _ _) = written.val from bytes]
-        exact queuedAs_of_ends stands addresses minted log selected read found goes live.stands.length
+        refine ⟨_, ⟨rfl, rfl, _, _, _, _, draft, rfl, ?_⟩, trivial⟩
+        exact queuedAs_of_ends stands addresses minted log selected read found goes
+          ((congrArg List.length bytes).trans live.stands.length) fit (bytes.trans parts) front
   | Err why =>
     refine tellsCall_send rfl rfl (fun _ => False) (fun made => (made : False).elim) (fun stands _ => ?_)
       fun _ none_ => none_.elim
@@ -236,9 +237,9 @@ theorem tellsCall_udpSendWritten (addresses : AddressesHeld before.ifaceState.cx
     | moved selected reserved read placed elsewhere =>
       exact .none_ (.inr (written_moved stands minted selected reserved read placed elsewhere))
     | refused selected reserved _ _ judged =>
-      obtain ⟨_, written, draft, live, -⟩ := draft_of_reserved stands minted selected reserved
-      refine .judged _ _ draft ?_ (ends_now_room judged)
-      rw [show written.val.length = _ from live.stands.length]
+      obtain ⟨_, _, _, _, draft, parts, -, live, -⟩ := draft_of_reserved stands minted selected reserved
+      refine .judged _ _ _ draft ?_ (ends_now_room judged)
+      rw [← List.length_append, ← parts, show List.length _ = _ from live.stands.length]
       exact datagramRefused_of_ends_now stands addresses minted stands.records.ipLog selected judged
 
 theorem tellsCall_giveUpUdpRoom (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)

@@ -112,7 +112,7 @@ theorem sendOf_sameBut {c : Cfg} {pay : List U8} {m m' : Meta}
       have hnr'' : sc'' ≠ SourceCheck.Revoked := by
         rw [← hck]
         exact UdpQueue.recheckOf_not_revoked _ _ _ (check_not_revoked c.s4 c.s6 c.addrs m.local)
-      have hsrc : CheckedSource c { m with entry := .Outbound o.srcPort sc'' o.tos o.ttl o.df } sc'' := by
+      have hsrc : CheckedSource c { m with entry := .Outbound o.srcPort sc'' o.tos o.ttl o.df o.options } sc'' := by
         rcases hcs.held with h5 | ⟨hoth, -⟩
         · exact { specified := (by
                     rw [← hck]
@@ -123,7 +123,7 @@ theorem sendOf_sameBut {c : Cfg} {pay : List U8} {m m' : Meta}
           rw [hheld, UdpQueue.recheckOf_held] at hck
           exact { specified := (by rw [← hck]; intro h; cases h), not_revoked := hnr'',
                   resolved := hres, held := Or.inr ⟨hoth, hck.symm⟩ }
-      have hsame : revokedEntry { m with entry := .Outbound o.srcPort sc'' o.tos o.ttl o.df } =
+      have hsame : revokedEntry { m with entry := .Outbound o.srcPort sc'' o.tos o.ttl o.df o.options } =
           revokedEntry m := by
         rw [Bool.eq_iff_iff, revokedEntry_iff rfl, revokedEntry_iff ho.entry]
         exact ⟨fun h => absurd h hnr'', fun h => absurd h hnr⟩

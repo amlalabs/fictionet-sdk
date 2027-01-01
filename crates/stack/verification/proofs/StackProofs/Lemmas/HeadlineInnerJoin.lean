@@ -46,7 +46,7 @@ theorem link_ip_lessons {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 Q A Q' A' : Type}
       (fictionet_interface_packets.ToIp (Slice U8))
       (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
-      (fictionet_interface_datagrams.IpSend U32 Unit)
+      (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
       (layer.PairRefusal
         (fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
           (fictionet_interface_datagrams.Errored (Slice U8)))

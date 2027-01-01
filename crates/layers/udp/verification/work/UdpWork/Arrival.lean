@@ -2,7 +2,6 @@ import FictionetLayerUdpCounted.Udp_queue_arrival
 import FictionetInterfaceDatagramsCounted.DatagramSharedASliceU8_datagram_options
 import FictionetLayerUdpCounted.checksum_ok
 import FictionetLayerUdpCounted.Udp_sender_loop
-import FictionetLayerUdpCounted.Queue_put
 import UdpWork.Find
 import UdpWork.Rows
 import UdpWork.Holds
@@ -28,37 +27,6 @@ open Aeneas Aeneas.Std Result Counted
 
 set_option autoImplicit false
 
-namespace UdpWork
-
-theorem options_in_len {d : fictionet_interface_datagrams.Datagram (Slice U8)} {r : Slice U8}
-    (h : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram_options d = ok r) : r.length ≤ d.packet.length := by
-  unfold fictionet_interface_datagrams.DatagramSharedASliceU8.datagram_options at h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-  unfold Aeneas.Std.lift at h
-  simp only [bind_ok] at h
-  split at h
-  · have := Counted.len_index_range_to h
-    omega
-  · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
-    split at h
-    · have := Counted.len_index_range_to h
-      omega
-    · have := Counted.len_index_range h
-      omega
-
-theorem options_in_run_len (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    ∀ r c, (fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram_options d).run = ok (r, c) →
-      r.length ≤ d.packet.length := by
-  intro r c h
-  have hd := fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram_options.down d
-  unfold Counted.Down at hd
-  exact options_in_len (hd r c h)
-
-end UdpWork
-
-counted_work fictionet_layer_udp.Counted.Queue.put
 counted_work fictionet_layer_udp.Counted.checksum_ok
 
 namespace fictionet_layer_udp.Counted
@@ -92,7 +60,7 @@ theorem Udp.queue_arrival.work {M : Type _} {Clause0_Meta : Type _} {Clause0_Pay
         (some s) → s.rx.tail.val ≤ T) :
     Bounded (Udp.queue_arrival memoryMemoryInst self «at» d octets p source_port specific1)
       (T * 4 + E * 8 + 2 * L + 30) := by
-  have hopt := UdpWork.options_in_run_len d
+  have hopt := DatagramsWork.options_run_len d
   have hrow : ∀ s back, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut self.rows
       «at» = ok (some s, back) → s.rx.tail.val ≤ T ∧ s.rx.len.val ≤ E := by
     intro s back hm

@@ -26,7 +26,7 @@ takes in, by the rule of `header_any_ip4`; from any other, and from a broadcast 
 the host's networks, refused. -/
 theorem _root_.IpLayerTop.IpAdmissionReads.header4_source {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpAdmissionView}
-    (reads : IpAdmissionReads mem host view) {send : fictionet_interface_datagrams.IpSend U32 Unit}
+    (reads : IpAdmissionReads mem host view) {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {s d : Std.Array U8 4#usize} {answer : _}
     (destination : send.destination = .V4 d) (source : send.source = .V4 s)
     (ttl : IpEffect.ttl4 host send ≠ 0#u8) (assigned : (core.num.U32.from_be_bytes s).val / 2 ^ 24 ≠ 0)

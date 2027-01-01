@@ -22,7 +22,7 @@ def takenSender6 (c : Config) (e6 : Addresses6) (r6 : List routes.Route6) (clock
 /-- The source of the request `rq` as an address taken in: none when the host holds it or does
 not send from it. -/
 def senderOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4)
-    (r6 : List routes.Route6) (clock : U64) (rq : IpSend U32 Unit) : TakenAddress :=
+    (r6 : List routes.Route6) (clock : U64) (rq : IpSend U32 fictionet_interface_datagrams.Leading) : TakenAddress :=
   match rq.source, rq.destination with
   | .V4 s, .V4 d => senderAddress4 c e4 r4 clock (core.num.U32.from_be_bytes s) (core.num.U32.from_be_bytes d)
   | .V6 s, .V6 _ =>
@@ -33,11 +33,11 @@ def senderOf (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.
 /-- The configured host, with the source of the request `rq` among its own when it only takes
 that in. -/
 def sendHost (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
-    (r4 : List routes.Route4) (r6 : List routes.Route6) (clock : U64) (rq : IpSend U32 Unit) : HostConfig :=
+    (r4 : List routes.Route4) (r6 : List routes.Route6) (clock : U64) (rq : IpSend U32 fictionet_interface_datagrams.Leading) : HostConfig :=
   hostConfigTaking (hostOf c e4 e6 g4 g6) (senderOf c e4 e6 r4 r6 clock rq)
 
 variable {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6}
-  {g4 : List U32} {g6 : List U128} {clock : U64} {rq : IpSend U32 Unit}
+  {g4 : List U32} {g6 : List U128} {clock : U64} {rq : IpSend U32 fictionet_interface_datagrams.Leading}
 
 theorem senderOf_v6 {s d : Std.Array U8 16#usize} (source : rq.source = .V6 s) (destination : rq.destination = .V6 d) :
     senderOf c e4 e6 r4 r6 clock rq =

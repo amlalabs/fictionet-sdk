@@ -123,7 +123,7 @@ timeout of it is due at the host's clock.** -/
 theorem prepare_row_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    (now : U64) {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {at_ : Usize}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
@@ -131,7 +131,7 @@ theorem prepare_row_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     RowQuietAt mem s' at_ := by
   obtain ⟨_, _, hRows, _, _⟩ := hRel.witness
   obtain ⟨n, hcnt, _⟩ := hRows.count_ok
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
   exact choose_len_row_quiet mem laws s s' now n _ hcnt
     (fun i row hi hr => quietRowWf_of_rel hRel ⟨n, hcnt, hi, hr⟩)

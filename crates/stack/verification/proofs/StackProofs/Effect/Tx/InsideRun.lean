@@ -34,8 +34,6 @@ inductive InsideCall (above : Upper U) (now : U64) : StackIp im × U → StackIp
       InsideCall above now (ip, upper) ({ ip with host := host, reasm := { ip.reasm with memory := memory } }, upper)
   | passes {ip : StackIp im} {upper upper' : U} {handed refusal}
       (run : above.arrive upper now handed = ok (refusal, upper')) : InsideCall above now (ip, upper) (ip, upper')
-  | unblocks {ip : StackIp im} {upper upper' : U}
-      (run : above.unblocked upper = ok upper') : InsideCall above now (ip, upper) (ip, upper')
   | tells {ip : StackIp im} {upper upper' : U} {told}
       (run : above.too_big_taken upper = ok (told, upper')) : InsideCall above now (ip, upper) (ip, upper')
 
@@ -73,11 +71,7 @@ theorem deliver_local_packet_run {ip : StackIp im} {packet : Slice U8} {host}
     (InsideCall.host (above := above) (ip := ip) (upper := upper) (memory := ip.reasm.memory) (.arrives arrive))
   simp only [uncurry_apply_pair] at run
   cases answer with
-  | Held | Refused => cases Library.ok_inj run; exact first
-  | Done =>
-    obtain ⟨_, unblock, run⟩ := Library.bind_ok_inv run
-    cases Library.ok_inj run
-    exact first.tail (.unblocks unblock)
+  | Held | Refused | Done => cases Library.ok_inj run; exact first
   | Up handed =>
     obtain ⟨error, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨refusal, got⟩, pass, run⟩ := Library.bind_ok_inv run

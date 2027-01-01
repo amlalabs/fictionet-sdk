@@ -29,7 +29,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem unsent_workLt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64)
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {f : fictionet_interface_datagrams.SendRefusal}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
@@ -48,7 +48,7 @@ theorem unsent_workLt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)
 
 /-- **A segment put off lowers the work left**, at the clock's ceiling too, where a reset is given up. -/
 theorem put_off_workLt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
     (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)

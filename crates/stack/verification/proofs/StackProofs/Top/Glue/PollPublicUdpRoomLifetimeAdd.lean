@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollPublicUdpRoomLifetimeFrame
 import StackProofs.Top.Glue.PollPublicUdpTableAdd
+import StackProofs.Top.Glue.UdpOptionsFit
 
 /-! # An open, the end of a poll, and the rooms of the UDP sockets
 
@@ -23,27 +24,29 @@ local notation "EntriesLaw" udp => SliceLawful (sockets.UdpMemory.coreconvertAsR
 variable {udp : sockets.UdpMemory UM UE U P Rows Addr}
 
 /-- Only an entry that no handle names is written. What it holds then is no reservation, or the one it held. A new one
-holds none. -/
+holds none. Its options are the ones it had, or whole words. -/
 inductive UdpEntryAdded : Option sockets.UdpEntry → Option sockets.UdpEntry → Prop
   | same (e) : UdpEntryAdded e e
   | written {e e'} (unnamed : e.state ≠ .Named)
-      (room : e'.pending.len = core.num.Usize.MAX ∨ e'.tag = e.tag ∧ e'.pending = e.pending) : UdpEntryAdded (some e) (some e')
-  | new {e} (none_ : e.pending.len = core.num.Usize.MAX) : UdpEntryAdded none (some e)
+      (room : e'.pending.len = core.num.Usize.MAX ∨ e'.tag = e.tag ∧ e'.pending = e.pending)
+      (words : OptionsCounted e'.ip_options ∨ e'.ip_options = e.ip_options) : UdpEntryAdded (some e) (some e')
+  | new {e} (none_ : e.pending.len = core.num.Usize.MAX) (words : OptionsCounted e.ip_options) : UdpEntryAdded none (some e)
 
 theorem _root_.StackEffect.UdpEntryFreed.added {before after} (freed : UdpEntryFreed before after) :
     UdpEntryAdded before after := by
   cases freed with
   | same => exact .same _
-  | left leaving => exact .written (by simp [leaving]) (.inr ⟨rfl, rfl⟩)
-  | new => exact .new (by simp only [sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE])
+  | left leaving => exact .written (by simp [leaving]) (.inr ⟨rfl, rfl⟩) (.inr rfl)
+  | new => exact .new (by simp only [sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]) .empty
 
 /-- The entry of a free row was written, after that row was left or made. -/
 private theorem UdpEntryAdded.named {before mid} (freed : UdpEntryFreed before (some mid)) (free : mid.state = .Free)
-    {next : sockets.UdpEntry} (none_ : next.pending.len = core.num.Usize.MAX) : UdpEntryAdded before (some next) := by
+    {next : sockets.UdpEntry} (none_ : next.pending.len = core.num.Usize.MAX)
+    (words : OptionsCounted next.ip_options) : UdpEntryAdded before (some next) := by
   cases freed with
-  | same => exact .written (by simp [free]) (.inl none_)
-  | left leaving => exact .written (by simp [leaving]) (.inl none_)
-  | new => exact .new none_
+  | same => exact .written (by simp [free]) (.inl none_) (.inl words)
+  | left leaving => exact .written (by simp [leaving]) (.inl none_) (.inl words)
+  | new => exact .new none_ words
 
 /-- What they do to the entries and the rows. -/
 structure UdpTableAdded (udp : sockets.UdpMemory UM UE U P Rows Addr) (before after : UdpSocks) : Prop where
@@ -87,7 +90,7 @@ theorem UdpTableAdd.added {before after : UdpSocks} {buffers : sockets.layout.Ud
       · subst here
         rw [List.getElem?_set_self (List.getElem?_eq_some_iff.mp was).1]
         exact .named (was ▸ freed at_.val) state
-          (by simp only [newUdpEntry, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE])
+          (by simp only [newUdpEntry, sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]) .empty
       · rw [List.getElem?_set_ne here]
         exact (freed i).added
 

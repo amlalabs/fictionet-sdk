@@ -92,7 +92,7 @@ theorem IdleUntil.wake_far (idle : IdleUntil mem s seq.FAR)
   obtain ⟨_, _, base⟩ := rel
   obtain ⟨_, _, rows, _, _⟩ := base.1.toRel.witness
   obtain ⟨count, counted, _⟩ := rows.count_ok
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = _
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = _
   rw [TcpEffect.Tcp.layer_wake_eq, TcpLayerTopTimersChosen.earliest_spec mem s count idle.owed idle.mask counted]
   rcases TcpLayerTopTimersWake.earliest_loop_spec mem laws.rows s count.val count 0#usize seq.FAR (by simp)
       (fun _ _ _ inside found _ => TcpLayerTopTimersPlan.planOf_total mem laws _ key rows
@@ -129,7 +129,7 @@ theorem IdleUntil.pull (laws : TcpStorageLaws mem) (idle : IdleUntil mem s wake)
 
 /-- The report that a next hop cannot be reached keeps the host idle. -/
 theorem IdleUntil.failed_v6 (laws : TcpStorageLaws mem) (idle : IdleUntil mem s wake) {now : U64} {token : U128}
-    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next) :
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token = ok next) :
     IdleUntil mem next wake := by
   have shape := (TcpLayerTop.failed_v6_frame run).1
   obtain ⟨count, rows⟩ := TcpLayerTop.failed_v6_rows laws.rows run

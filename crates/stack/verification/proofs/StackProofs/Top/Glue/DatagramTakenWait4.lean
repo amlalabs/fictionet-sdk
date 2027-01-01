@@ -38,7 +38,7 @@ theorem DatagramTakenWait4.untold {im : IpMemory} {a b : stackOn! lm im} {t : U6
   exact ⟨takes, hop, goes, kept⟩
 
 variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {next : stackOn! p.link p.ip}
-  {source destination : U32} {tos : U8} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+  {source destination : U32} {tos : U8} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
 
 private theorem answered (at_ : LowerAt m (unlimitedStack i.stack)) (asks : AsksPath4 source destination tos request)
     (named : source ≠ 0#u32) {answer ip}

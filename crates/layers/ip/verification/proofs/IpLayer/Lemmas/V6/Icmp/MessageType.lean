@@ -58,16 +58,4 @@ theorem error_allowed {cfg : Ipv6Config} {n : Ipv6NodeAddresses} {source destina
     cases delivered : deliveredQuotedProtocol6 _ <;>
       simp [Icmp6AllowedAction, Icmp6MessageAction, read, type, delivered, ipChoices, RfcFormIpReading.ipHostChoices]
 
-/-- A Destination Unreachable or Parameter Problem that names a transport goes nowhere else. -/
-theorem goes_up_of_allowed {cfg : Ipv6Config} {recognizes : Nat → Bool} {refused fragments : Bool} {n : Ipv6NodeAddresses}
-    {source destination : BitVec 128} {m quote : Bytes} {x : Icmp6Message} {act : Icmp6Action} {protocol : Nat} {code : BitVec 8}
-    {pointer : BitVec 32} (is : x = .destinationUnreachable code quote ∨ x = .parameterProblem code pointer quote)
-    (named : deliveredQuotedProtocol6 quote = some protocol)
-    (allowed : Icmp6AllowedAction cfg recognizes refused n source destination m x act false fragments) :
-    act = .toUpperLayer protocol x := by
-  have read : icmp6Meaning m = some x := by rcases is with rfl | rfl <;> exact allowed.1
-  have type : icmp6NdNoFragmentType (icmpType m) = false :=
-    not_discovery_of_lt (lt_of_quote (quote := quote) read (by rcases is with rfl | rfl <;> rfl))
-  rcases is with rfl | rfl <;> simpa [Icmp6AllowedAction, Icmp6MessageAction, read, type, named] using allowed
-
 end IpLayerV6

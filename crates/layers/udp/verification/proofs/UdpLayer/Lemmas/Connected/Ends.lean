@@ -35,12 +35,6 @@ theorem same_ip_octets {A : Udp.IpAddrs} (named : SameIp a b A) :
   | .V4 _, .V4 _, .v4 _ _ _ _, ⟨hs, hd⟩ => exact ⟨hs.symm, hd.symm⟩
   | .V6 _, .V6 _, .v6 _ _ _ _, ⟨hs, hd⟩ => exact ⟨hs.symm, hd.symm⟩
 
-theorem same_ip_unique {A B : Udp.IpAddrs} (named : SameIp a b A) (also : SameIp a b B) :
-    A = B := by
-  match a, b, A, B, named, also with
-  | .V4 _, .V4 _, .v4 _ _ _ _, .v4 _ _ _ _, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩ => rfl
-  | .V6 _, .V6 _, .v6 _ _ _ _, .v6 _ _ _ _, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩ => rfl
-
 /-- A datagram to a single host has its destination as its specific one. -/
 theorem specific_valid {A : Udp.IpAddrs} {sourceInvalid : Bool} (named : SameIp a b A)
     (single : (toAddress b).groupAddress = false) :

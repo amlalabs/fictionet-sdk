@@ -9,7 +9,7 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
 
 private theorem route6_named {d : Std.Array U8 16#usize} {answer} (aim : rq.destination = .V6 d) (plain : rq.initializing = false)
     (route : Host.route6_for mem host rq (core.num.U128.from_be_bytes d) = ok answer) (taken : answer ≠ .Err (.Never .Arguments)) :

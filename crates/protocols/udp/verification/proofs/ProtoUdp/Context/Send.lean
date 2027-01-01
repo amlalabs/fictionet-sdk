@@ -244,6 +244,7 @@ theorem write_recommended_out (T : Type) (inst : datagram.SendTunnels T) (t : T)
     (ha : same sctx.addresses ctx.addrs)
     (hroute : route.val.map (fun a => octs a.val) = ctx.route.map Subtype.val)
     (hseg : segLeft.val = ctx.routeSegmentsLeft)
+    (direct : ctx.checksumAddrs = Udp.routingAddrs ctx.addrs ctx.route ctx.routeSegmentsLeft)
     (hv4 : (match sctx.ipv4_checksum with | .On => false | .Off => true) = ctx.checksumOff)
     (hreq : (match sctx.require_checksum with | .Default => false | .Required => true) =
       ctx.requireChecksum)
@@ -272,6 +273,7 @@ theorem write_recommended_out (T : Type) (inst : datagram.SendTunnels T) (t : T)
     obtain ⟨ca, hca_run, hca_same⟩ :=
       routing_addresses_run_spec sctx.addresses ctx.addrs ha route segLeft ctx.route
         ctx.routeSegmentsLeft hroute hseg
+    rw [← direct] at hca_same
     cases hck : req.checksum with
     | Computed =>
       obtain ⟨wr⟩ := UdpDatagram.write_out ca ctx hca_same req.source_port req.destination_port

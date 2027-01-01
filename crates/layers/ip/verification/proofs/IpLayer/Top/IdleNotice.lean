@@ -68,14 +68,14 @@ private theorem link_parameters (idle : Idle s) {parameters : fictionet_interfac
     exact { idle with }
 
 private theorem lower_progress (idle : Idle s)
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s = ok out) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem s = ok out) :
     Idle out := by
   rcases IpEffect.ip_lower_progress_effect mem s with same | same <;>
     (cases Library.ok_inj (same.symm.trans run); exact { idle with })
 
 theorem notice (idle : Idle s) {below : fictionet_interface_packets.ToIp (Slice U8)} {taken}
     (report : ∀ packet, below ≠ .Packet packet)
-    (run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    (run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
       mem s now below = ok (taken, out)) : Idle out := by
   cases below with
   | Packet packet => exact absurd rfl (report packet)
@@ -83,14 +83,14 @@ theorem notice (idle : Idle s) {below : fictionet_interface_packets.ToIp (Slice 
     obtain ⟨_, _, first, next, last, -⟩ := IpEffect.arrive_unreachable_ran run
     exact ((idle.unreachable first).silence next).lower_progress last
   | Address _ =>
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive at run
+    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive at run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, first, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, last, run⟩ := Library.bind_ok_inv run
     cases Library.ok_inj run
     exact (idle.address6 first).lower_progress last
   | Parameters _ =>
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive at run
+    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive at run
     obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, first, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, next, run⟩ := Library.bind_ok_inv run
@@ -99,7 +99,7 @@ theorem notice (idle : Idle s) {below : fictionet_interface_packets.ToIp (Slice 
     exact ((idle.link_parameters first).router6 next).lower_progress last
 
 theorem take_failed_v6 (idle : Idle s) {failure : Option U128}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6 mem s =
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.take_failed_v6 mem s =
       ok (failure, out)) : Idle out := by
   rw [IpEffect.ip_take_failed_v6_effect] at run
   cases Library.ok_inj run

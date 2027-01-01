@@ -21,12 +21,13 @@ namespace StackGlue.Poll
 
 /-- `outcome` is the end of the accepted datagram `send` that the item `finish` shows. -/
 inductive UdpOutcome.Shown (send : PublicUdpSend) : UdpOutcome → UdpFinish → Prop where
-  /-- The unit is the SEND of the datagram. Its octets are a UDP datagram between the two addresses of that
-  same unit, with the accepted ports and data. -/
-  | sent {request : fictionet_interface_datagrams.IpSend U32 Unit} {wire : List U8} {addrs : Udp.IpAddrs}
+  /-- The unit is the SEND of the datagram. Its octets are the accepted IP options and a UDP datagram between
+  the two addresses of that same unit, with the accepted ports and data. -/
+  | sent {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {wire : List U8} {addrs : Udp.IpAddrs}
       (asked : send.Asked request) (ends : SameIp request.source request.destination addrs)
-      (octets : Udp.Encodes { addrs := addrs }
-        ⟨send.srcPort.val, send.to_.remote.port.val, octs send.data⟩ (octs wire)) :
+      (front : wire.take send.count.len.val = send.options)
+      (octets : Udp.Encodes { addrs, options := octs send.options }
+        ⟨send.srcPort.val, send.to_.remote.port.val, octs send.data⟩ (octs (wire.drop send.count.len.val))) :
       UdpOutcome.Shown send (.sent wire) (.written request wire)
   /-- The report was for the datagram's own row, with this reason. -/
   | reported (why : fictionet_interface_datagrams.SendRefusal) :
@@ -44,7 +45,7 @@ def UdpEndsRead (accepted : List PublicUdpOrdinalEntry) (ended : List (Nat × Ud
 theorem UdpOutcome.Shown.ends {send : PublicUdpSend} {outcome : UdpOutcome} {finish : UdpFinish}
     (shown : outcome.Shown send finish) : outcome.Ends send := by
   cases shown with
-  | sent _ _ octets => exact ⟨_, octets⟩
+  | sent _ _ _ octets => exact ⟨_, octets⟩
   | _ => trivial
 
 /-- What was written alone, as `UdpEndsWritten` has it. -/

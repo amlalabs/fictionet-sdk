@@ -27,9 +27,9 @@ set_option autoImplicit false
 namespace IpLayerPads
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 local notation "ipTakes" =>
-  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
+  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused mem
 
-private theorem header_to_shape {send : fictionet_interface_datagrams.IpSend U32 Unit} {len : Usize}
+private theorem header_to_shape {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {len : Usize}
     {most : U32} {hop : Option fictionet_core.addresses.Address}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (bounded : len.val ≤ 40) (header : header_to send len most hop = ok (.Now hd)) :
@@ -48,7 +48,7 @@ private theorem header_to_shape {send : fictionet_interface_datagrams.IpSend U32
 
 /-- A ready IPv4 header is the header produced for its chosen hop. -/
 private theorem header4_to_now {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {dst : U32}
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {dst : U32}
     {hop : Option fictionet_core.addresses.Address}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (run : Host.header4 mem h rq dst hop = ok (.Now hd)) : ∃ most, header_to rq v4.HEADER most hop = ok (.Now hd) := by
@@ -56,7 +56,7 @@ private theorem header4_to_now {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   exact ⟨most, made⟩
 
 private theorem header4_shape {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {dst : U32}
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {dst : U32}
     {hop : Option fictionet_core.addresses.Address}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (run : Host.header4 mem h rq dst hop = ok (.Now hd)) :
@@ -66,7 +66,7 @@ private theorem header4_shape {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   exact header_to_shape (by rw [IpEffect.v4_HEADER_eq]; scalar_tac) made
 
 private theorem header4_hop {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {dst : U32}
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {dst : U32}
     {hop : Option fictionet_core.addresses.Address} {located : Option U32}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (run : Host.header4 mem h rq dst hop = ok (.Now hd))
@@ -82,7 +82,7 @@ private theorem header4_hop {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- An IPv4 transport request that IP can forward has an IPv4 next hop. -/
 theorem header_for_ipv4_hop (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     {destination : Std.Array U8 4#usize} (ipv4 : request.destination = .V4 destination)
     (read : Host.header_for mem s.host request = ok (.Now hd)) :
@@ -100,19 +100,19 @@ theorem header_for_ipv4_hop (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 /-- The translated layer's prepared header retains the destination family. -/
 theorem ipv4_header_hop (s next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     {destination : Std.Array U8 4#usize} (ipv4 : request.destination = .V4 destination)
-    (read : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s request =
+    (read : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header mem s request =
       ok (.Now hd, next)) : ∃ a, hd.requested.next_hop = .V4 a := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at read
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header at read
   obtain ⟨_, ready, same⟩ := Library.bind_ok_inv read
   obtain ⟨rfl, _⟩ := Prod.mk.inj (Library.ok_inj same)
   exact header_for_ipv4_hop mem s request hd ipv4 ready
 
 /-- A ready IP header gives the complete datagram length and the request’s traffic class, with no padding. -/
 theorem header_frame_shape (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (h : Host.header_for mem s.host rq = ok (.Now hd)) :
     hd.len.val ≤ 40 ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val ∧
@@ -138,7 +138,7 @@ theorem header_frame_shape (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 /-- A ready IP header describes the complete datagram length and requires no padding. -/
 theorem header_shape (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (h : Host.header_for mem s.host rq = ok (.Now hd)) :
     hd.len.val ≤ 40 ∧ hd.least.val = 0 ∧ hd.requested.bytes.val = hd.len.val + rq.payload.val := by
@@ -147,18 +147,18 @@ theorem header_shape (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 /-- Every header IP answers has least length zero. -/
 theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (h : Host.header_for mem s.host rq = ok (.Now hd)) : hd.least.val = 0 :=
   (header_shape mem s rq hd h).2.1
 
 /-- A ready IP header retains the IP state and asks for no padding. -/
 theorem ready_header_state (s next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
-    (ready : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq =
+    (ready : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header mem s rq =
       ok (.Now hd, next)) : next = s ∧ hd.least.val = 0 := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at ready
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header at ready
   obtain ⟨_, read, same⟩ := Library.bind_ok_inv ready
   cases Library.ok_inj same
   exact ⟨rfl, header_least mem s rq hd read⟩
@@ -169,8 +169,8 @@ theorem ready_header_state (s next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 /-- IP pads nothing (`PadsNothing`), in every state. -/
 theorem pads_nothing : Machines.Calls.PadsNothing (ipTakes) (fun _ => True) := by
   intro s prepared rq hd _ h
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq = _ at h
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at h
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header mem s rq = _ at h
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header at h
   obtain ⟨_, read, same⟩ := Library.bind_ok_inv h
   cases Result.ok_injective same
   rw [header_least mem s rq hd read]

@@ -166,7 +166,7 @@ theorem ColdWildcardLowerPrepared.histories {s mid : stackOn! lm im} {plan : Opt
       (linkNow hd rfl).2.2.1 s.last_now framed (by omega)
         (by change framed.length - hd.len.val = _; omega)
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (actual.symm.trans wrapped)
-    refine ⟨Within.grow ipGrown live at' onTime, ?_, wireLen, by rw [kept, behind]⟩
+    refine ⟨Within.grow ipGrown live at' onTime, ?_, wireLen, kept.trans behind⟩
     rw [behind] at live'
     have padded : pad hd.least.val wire.val = wire.val ++
         List.replicate ((if total < hd.least then hd.least else total).val - total.val) 0#u8 := by

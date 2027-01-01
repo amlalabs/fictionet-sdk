@@ -35,7 +35,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem unsent_silentMss_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64)
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {f : fictionet_interface_datagrams.SendRefusal}
     (early : now.val < U64.max / 2)
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
@@ -58,7 +58,7 @@ theorem unsent_silentMss_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsE
 
 theorem deferred_silentMss_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64)
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (early : now.val < U64.max / 2)
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))

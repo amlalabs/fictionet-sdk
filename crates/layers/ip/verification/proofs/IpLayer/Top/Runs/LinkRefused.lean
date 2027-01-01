@@ -70,7 +70,9 @@ private theorem whole_link_refused {cfg : HostConfig} {ch : Whole.Choices} {q q'
       · simp [SendResultUp6] at result
   case send6Refused req why' =>
     obtain rfl : why = why' := by simpa [Whole.whole, Rfc.ofSteps] using up
-    have result := step.1 (List.replicate req.length 0) List.length_replicate
+    rcases step.1 with ⟨-, -, rfl⟩ | result
+    · rcases link with link | link <;> cases link
+    have result := result (List.replicate req.length 0) List.length_replicate
     rcases link with rfl | rfl
     · exact absurd rfl result.2.1
     · simp [SendResultUp6] at result

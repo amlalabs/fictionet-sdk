@@ -47,7 +47,7 @@ variable {E B U W D : Type}
         (fictionet_interface_datagrams.Errored (Slice U8)))
       RfcFormIpReading.IpAnswer fictionet_interface_datagrams.SendRefusal)
     (Machines.Calls.Asked
-      (fictionet_interface_datagrams.IpSend U32 Unit)
+      (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
       (fictionet_core.layer.PairRefusal
         (fictionet_interface_datagrams.Up
           (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -57,14 +57,14 @@ variable {E B U W D : Type}
       RfcFormIpReading.IpCall)
     (Machines.Calls.Item (fictionet_interface_packets.Frame U32)
       fictionet_interface_packets.Taken)}
-  {bound : Nat} {back backUp sized sizedDown} {al : Bool} {ev}
+  {bound : Nat} {back backUp sized sizedDown} {al : Bool} {ev fills}
 
 /-- **Telling IP is its `pathTooBig` call**, recorded with the answer
 `taken` in what crossed IP: the relation holds after it on the grown
 history. -/
 theorem ip_told_rec {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {r : Machines.Rfc E B U W D}
     {Rel : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → List E → List IpLayerTop.IpEv → Prop}
-    (m : Machines.Calls.MeetsRfc (ipTakes mem) (ipApi mem) r rd bound back backUp Rel sized sizedDown al ev)
+    (m : Machines.Calls.MeetsRfc (ipTakes mem) (ipApi mem) r rd bound back backUp Rel sized sizedDown al ev fills)
     {okT : U64 → Prop} {valid : fictionet_interface_datagrams.TooBig → Prop} :
     ∀ {s h now x}, okT now → (∃ l, Rel s l h) → valid x →
       ∃ s' q a, (ipTold mem).told s now x = ok s' ∧
@@ -79,7 +79,7 @@ its events timed at the clock and keeping the log finishable. -/
 theorem ip_told_rec_within {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {r : Machines.Rfc E B U W D}
     {Rel : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → List E → List IpLayerTop.IpEv → Prop}
-    (m : Machines.Calls.MeetsRfc (ipTakes mem) (ipApi mem) r rd bound back backUp Rel sized sizedDown al ev)
+    (m : Machines.Calls.MeetsRfc (ipTakes mem) (ipApi mem) r rd bound back backUp Rel sized sizedDown al ev fills)
     (G : List E) (T : U64) {valid : fictionet_interface_datagrams.TooBig → Prop} :
     ∀ {s h now x}, (fun now => now = T) now → Within Rel r G T s h → valid x →
       ∃ s' q a, (ipTold mem).told s now x = ok s' ∧
@@ -108,14 +108,14 @@ theorem ip_lessons (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
           (fictionet_interface_datagrams.Errored (Slice U8)))
         (fictionet_interface_datagrams.PortUnreachable
           (fictionet_interface_datagrams.Datagram (Slice U8))))
-      Ur' Rq' (fictionet_interface_datagrams.IpSend U32 Unit)
+      Ur' Rq' (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
       fictionet_interface_datagrams.SendRefusal KU}
     {learns : layer.Learns U fictionet_interface_datagrams.TooBig}
     {I : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → List (Ev (fictionet_interface_packets.ToIp (Slice U8))
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
-      (fictionet_interface_datagrams.IpSend U32 Unit)
+      (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
       (fictionet_core.layer.PairRefusal
         (fictionet_interface_datagrams.Up
           (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -159,7 +159,7 @@ theorem link_ip_lessons_below (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
           (fictionet_interface_datagrams.Errored (Slice U8)))
         (fictionet_interface_datagrams.PortUnreachable
           (fictionet_interface_datagrams.Datagram (Slice U8))))
-      Ur' Rq' (fictionet_interface_datagrams.IpSend U32 Unit)
+      Ur' Rq' (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
       fictionet_interface_datagrams.SendRefusal KU}
     {learns : layer.Learns U fictionet_interface_datagrams.TooBig}
     {I₁ : lm.State → List (Ev (fictionet_interface_frames.Wire (Slice U8))
@@ -170,7 +170,7 @@ theorem link_ip_lessons_below (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
-      (fictionet_interface_datagrams.IpSend U32 Unit)
+      (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
       (fictionet_core.layer.PairRefusal
         (fictionet_interface_datagrams.Up
           (fictionet_interface_datagrams.Datagram (Slice U8))

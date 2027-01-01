@@ -46,7 +46,7 @@ local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
 variable {tcp : sockets.TcpMemory TM TE B G C O}
 local notation "tcpWake" =>
-  fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake tcp.fictionet_layer_tcpmemoryMemoryInst
+  fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake tcp.fictionet_layer_tcpmemoryMemoryInst
 
 variable (tcp) in
 /-- What a phase of a poll keeps of the TCP sockets, with the stack's clock at `reads`. -/

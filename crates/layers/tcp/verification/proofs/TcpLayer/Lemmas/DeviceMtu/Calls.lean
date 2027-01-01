@@ -274,14 +274,14 @@ theorem abort_at_ignores_mtu (now : U64) (at_ : Usize) : IgnoresMtu fun host => 
   same_text
 
 theorem unblocked_at (host : Tcp TM B G C O) (mtu : U32) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem { host with device_mtu := mtu } =
-      (do let next ← Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem host
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem { host with device_mtu := mtu } =
+      (do let next ← Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem host
           ok { next with device_mtu := mtu }) := by
   simp only [TcpEffect.Tcp.layer_unblocked_eq, TcpEffect.Tcp.clear_deferred_eq, lift]
   same_text
 
 theorem pull_ignores_mtu (now : U64) : IgnoresMtu fun host =>
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
       mem host now := by
   have report : IgnoresMtu fun host => Tcp.pull_report mem host := by
     intro host mtu

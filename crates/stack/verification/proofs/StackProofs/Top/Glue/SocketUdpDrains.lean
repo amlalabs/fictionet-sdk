@@ -21,7 +21,7 @@ local notation "UdpSet" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "UdpState" => fictionet_layer_udp.Udp UM U P Rows Addr
 local notation "UdpMem" => fictionet_layer_udp.memory.Memory UM U P Rows Addr
 local notation "UdpTakes" =>
-  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
 
 /-- Pulls of UDP at one clock, and the reports they hand up, in order. -/
 inductive UdpPulls (mem : UdpMem) (now : U64) : UdpState → List UdpLayerSim.Ab → UdpState → Prop where
@@ -168,9 +168,9 @@ theorem socket_failed_v6_eq {TM TE B Runs TcpRows Owed : Type} {tcp : sockets.Tc
     {s after : sockets.SocketSet TM UM TE B Runs TcpRows Owed UE U P Rows Addr} {now : U64} {hop : U128}
     (run : sockets.SocketSet.Insts.Fictionet_stackUpper.failed_v6 tcp udp s now hop = ok after) :
     ∃ host failed reports,
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
         tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp.host now hop = ok host ∧
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
         mem s.udp.udp now hop = ok failed ∧
       UdpRefusalPulls mem now failed reports after.udp.udp ∧
       UdpSetAfter udp s.udp after.udp after.udp.udp reports ∧

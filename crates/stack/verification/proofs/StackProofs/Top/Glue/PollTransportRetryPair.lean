@@ -50,7 +50,7 @@ theorem pair_unsent_first {s : Socks} {afterTcp : Tcp} (holder : layer.Turn)
     layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
   unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.unsent
-  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent
     TcpMem s.tcp.host tick why = ok afterTcp at unsent
   simp only [unsent, ↓reduceIte, Std.bind_ok]
 
@@ -66,7 +66,7 @@ theorem pair_unsent_second {s : Socks} {afterUdp : Udp} (holder : layer.Turn)
     layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
   unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.unsent
-  change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+  change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent
     UdpMem s.udp.udp tick why = ok afterUdp at unsent
   simp only [unsent, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
 
@@ -91,7 +91,7 @@ theorem pair_waiting_for_v6_first {s : Socks} {marked : Tcp} (holder : layer.Tur
       layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
       layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
     unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6
-    change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+    change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6
       TcpMem s.tcp.host t = ok marked at waiting
     simp only [waiting, Std.bind_ok]
 
@@ -116,7 +116,7 @@ theorem pair_waiting_for_v6_second {s : Socks} {marked : Udp} (holder : layer.Tu
       layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
       layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
     unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.waiting_for_v6
-    change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+    change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6
       UdpMem s.udp.udp t = ok marked at waiting
     simp only [waiting, Std.bind_ok]
 
@@ -131,7 +131,7 @@ theorem pair_deferred_first {s : Socks} {afterTcp : Tcp} (holder : layer.Turn) {
     layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
   unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred
-  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
     TcpMem s.tcp.host tick = ok afterTcp at deferred
   simp only [deferred, ↓reduceIte, Std.bind_ok]
 
@@ -146,7 +146,7 @@ theorem pair_deferred_second {s : Socks} {afterUdp : Udp} (holder : layer.Turn) 
     layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
   unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred
-  change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+  change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
     UdpMem s.udp.udp tick = ok afterUdp at deferred
   simp only [deferred, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
 
@@ -157,7 +157,7 @@ component `prepare` and `unsent` directly to the joined transport pair,
 retaining `.First` and `holder` on the prepared pair and switching to `.Second`
 with only `tcp.host` updated on the final pair. -/
 theorem preferred_tcp_retry_refusal_pair {s : Socks} {offered afterTcp : Tcp}
-    (holder : layer.Turn) {tick : U64} {offer : layer.Header (IpSend U32 Unit)}
+    (holder : layer.Turn) {tick : U64} {offer : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)}
     {why : SendRefusal}
     (prepared : (tcpLayer TcpMem).prepare s.tcp.host tick = ok (some offer, offered))
     (unsent : (tcpLayer TcpMem).unsent offered tick why = ok afterTcp) :
@@ -177,7 +177,7 @@ component `prepare`, optional `waiting_for_v6` at native `token`, and
 intermediate `.First` turn and `holder` and switching to `.Second` with only
 `tcp.host` updated on the final pair. -/
 theorem preferred_tcp_retry_deferral_pair {s : Socks} {offered marked afterTcp : Tcp}
-    (holder : layer.Turn) {tick : U64} {offer : layer.Header (IpSend U32 Unit)}
+    (holder : layer.Turn) {tick : U64} {offer : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)}
     (token : Option U128)
     (prepared : (tcpLayer TcpMem).prepare s.tcp.host tick = ok (some offer, offered))
     (waiting : (match (generalizing := false) token with
@@ -205,7 +205,7 @@ component `prepare` and `unsent` directly to the joined transport pair,
 retaining `.Second` and `holder` on the prepared pair and switching to `.First`
 with only `udp.udp` updated on the final pair. -/
 theorem preferred_udp_retry_refusal_pair {s : Socks} {offered afterUdp : Udp}
-    (holder : layer.Turn) {tick : U64} {offer : layer.Header (IpSend U32 Unit)}
+    (holder : layer.Turn) {tick : U64} {offer : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)}
     {why : SendRefusal}
     (prepared : (udpLayer UdpMem).prepare s.udp.udp tick = ok (some offer, offered))
     (unsent : (udpLayer UdpMem).unsent offered tick why = ok afterUdp) :
@@ -225,7 +225,7 @@ component `prepare`, optional `waiting_for_v6` at native `token`, and
 intermediate `.Second` turn and `holder` and switching to `.First` with only
 `udp.udp` updated on the final pair. -/
 theorem preferred_udp_retry_deferral_pair {s : Socks} {offered marked afterUdp : Udp}
-    (holder : layer.Turn) {tick : U64} {offer : layer.Header (IpSend U32 Unit)}
+    (holder : layer.Turn) {tick : U64} {offer : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)}
     (token : Option U128)
     (prepared : (udpLayer UdpMem).prepare s.udp.udp tick = ok (some offer, offered))
     (waiting : (match (generalizing := false) token with

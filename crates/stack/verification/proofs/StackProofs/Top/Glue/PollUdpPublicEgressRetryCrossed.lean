@@ -37,7 +37,7 @@ def TransportRetryAnswer.owes : TransportRetryAnswer → Option SendRefusal
 
 /-- The native answer to the SEND `rq` from the stack `s`, the stack `s'` it left,
 and what crossed Link and IP, in order. Only the fields named in `stack` differ. -/
-inductive TransportRetryCrossed (isIp : Bool) (s s' : stackOn! lm im) (rq : IpSend U32 Unit) :
+inductive TransportRetryCrossed (isIp : Bool) (s s' : stackOn! lm im) (rq : IpSend U32 fictionet_interface_datagrams.Leading) :
     TransportRetryAnswer → List PollLinkEv → List IpEv → Prop
   /-- IP has to wait. It recorded its wake. -/
   | ipWait
@@ -94,7 +94,7 @@ inductive TransportRetryCrossed (isIp : Bool) (s s' : stackOn! lm im) (rq : IpSe
         [.above (.request rq), .down (.request hd.requested), .unsent why, .up (.never told)]
 
 /-- No Link history item of a step that sent nothing is a device frame. -/
-theorem TransportRetryCrossed.no_device_frames {isIp : Bool} {s s' : stackOn! lm im} {rq : IpSend U32 Unit}
+theorem TransportRetryCrossed.no_device_frames {isIp : Bool} {s s' : stackOn! lm im} {rq : IpSend U32 fictionet_interface_datagrams.Leading}
     {answer : TransportRetryAnswer} {linkCrossed : List PollLinkEv} {ipCrossed : List IpEv}
     (crossed : TransportRetryCrossed isIp s s' rq answer linkCrossed ipCrossed) :
     linkDeviceFrames linkCrossed = [] := by

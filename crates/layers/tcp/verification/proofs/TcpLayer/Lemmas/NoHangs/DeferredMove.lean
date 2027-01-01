@@ -46,7 +46,7 @@ theorem effAt_of_effNow_clock {s t : Tcp M Bf Rn Rw Ow} {now : U64} (h : t.clock
 
 theorem deferred_move_silent_lt_of_below {s s₁ s' : Tcp M Bf Rn Rw Ow}
     {l es : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
     (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)

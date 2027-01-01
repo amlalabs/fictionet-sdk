@@ -166,9 +166,9 @@ theorem tcp_waiting_v6_preserves_egressWork
     (hwait : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok marked) :
     retryBurst mem marked = retryBurst mem s ∧ tailHead mem marked = tailHead mem s ∧
       tcpEgressWork mem marked = tcpEgressWork mem s := by
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6
     mem s token = ok marked at hwait
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 at hwait
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 at hwait
   cases hprep : s.prepared with
   | Nothing | Reset =>
     rw [hprep] at hwait
@@ -220,9 +220,9 @@ theorem tcp_prepare_none_egressWork_le {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
   obtain ⟨l, h, rel⟩ := live
   obtain ⟨es, rel'⟩ := TcpLayerTopAssemblyDischarges.prepare_keeps rel hprep
   refine ⟨?_, ⟨l ++ es, h, rel'⟩⟩
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
     ok (none, s') at hprep
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at hprep
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare at hprep
   obtain ⟨⟨o, s₁⟩, hcl, rest⟩ := Library.bind_ok_inv hprep
   simp only [uncurry_apply_pair] at rest
   obtain ⟨_, _, hRows, _, _⟩ := rel.toRel.witness
@@ -343,9 +343,9 @@ theorem tcp_waiting_v6_deferred_egressWork_lt {s s₁ marked s' : Tcp M Bf Rn Rw
   cases hp : s₁.prepared with
   | Nothing | Reset =>
     have hEq : marked = s₁ := by
-      change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+      change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6
         mem s₁ token = ok marked at hwait
-      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 at hwait
+      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 at hwait
       rw [hp] at hwait
       exact (Library.ok_inj hwait).symm
     subst hEq

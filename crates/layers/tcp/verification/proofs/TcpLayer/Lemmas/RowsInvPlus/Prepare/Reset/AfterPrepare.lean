@@ -29,7 +29,7 @@ history may have grown since (`kept`). -/
 theorem resetAfterPrepare_plus {priorConfig : TcpHostConfig}
     {s s' : Tcp M Bf Rn Rw Ow} {before after : List (CallsEv Msg)} {prior h : List LayerEv}
     (now : U64)
-    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (H : TcpTopInvPlus mem laws priorConfig key cookieKey deviceMtu s before prior)
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (reset : s'.prepared = .Reset)

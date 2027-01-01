@@ -25,13 +25,13 @@ structure PrepareOut (s : Udp X M P R AD) (now : U64) (c : Cfg) (q : Udp.Host.Ru
     (ups : List Up') (n : Usize) (o : Option (fictionet_core.layer.Header Rd))
     (s1 : Udp X M P R AD) : Prop where
   /-- What `prepare` returns. -/
-  prepare : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  prepare : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
     mem s now = ok (o, s1)
   /-- `Sim` after it, with no event. -/
   sim : Sim mem c s1 q ups n
   /-- Nothing prepared or pulled: no error waits, and every queued datagram does. -/
   idle : o = none → ∀ s'',
-    (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+    (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
       mem).pull s1 now = ok (.Nothing, s'') →
     s1.send_error = none ∧ q.errors = [] ∧ AllWait mem s1.rows n
   /-- A prepared datagram is at most 65535 octets and `Ready`. -/

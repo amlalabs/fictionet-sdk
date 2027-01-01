@@ -16,13 +16,14 @@ set_option autoImplicit false
 
 namespace NetCalls
 
-variable {p : PublicProfile} {named : LocalEnd} {buffers : UdpBuffers} {options : UdpOptions} {before last : p.State}
+variable {p : PublicProfile} {named : LocalEnd} {buffers : UdpBuffers} {options : UdpOptions}
+  {fromNew : MadeByNew options.ip_options} {before last : p.State}
   {m : PublicModel p} {calls : PublicTrace p before last}
 
 /-- The socket that `net.bind_udp(local, buffers, options)` answers holds the handle of
 a row that was not in use and that it names. It reads back its options. -/
 theorem BindUdpCalls.names {socket : BoundSocket} (reached : PublicReached p before m)
-    (made : BindUdpCalls named buffers options before calls (.Ok socket)) :
+    (made : BindUdpCalls named buffers options fromNew before calls (.Ok socket)) :
     (∃ entries final old new, UdpRowTurned .Named before.sockets.udp last.sockets.udp socket.h entries final old new) ∧
       UdpNames last.sockets.udp socket.h ∧
       sockets.udp_calls.UdpSockets.options p.udp last.sockets.udp socket.h = ok (.Ok options) := by
@@ -47,7 +48,7 @@ theorem BindUdpCalls.names {socket : BoundSocket} (reached : PublicReached p bef
 
 /-- The queues of the socket: those asked for, or, where rows keep theirs, some that are no smaller. -/
 theorem BindUdpCalls.sized {socket : BoundSocket} (reached : PublicReached p before m)
-    (made : BindUdpCalls named buffers options before calls (.Ok socket)) :
+    (made : BindUdpCalls named buffers options fromNew before calls (.Ok socket)) :
     ∃ sizes, fictionet_layer_udp.Udp.queue_sizes (udpMemOf p.udp) last.sockets.udp.udp (UScalar.cast .Usize socket.h.row) =
         ok (some sizes) ∧ (p.udp.AT_OPEN = ok true → sizes = ⟨buffers.datagrams, buffers.bytes⟩) ∧
       buffers.datagrams ≤ sizes.entries ∧ buffers.bytes ≤ sizes.payload_bytes := by
@@ -93,7 +94,7 @@ private theorem gives_back {tried : p.State} {left : p.Sockets} {h : sockets.Udp
     onlyUdp := (socketSet_remove_udp_closes remove).2.trans (by rw [onlyUdp]) }
 
 theorem BindUdpCalls.leaves {e : BindError} (reached : PublicReached p before m)
-    (made : BindUdpCalls named buffers options before calls (.Err e)) : BindUdpLeaves before last e := by
+    (made : BindUdpCalls named buffers options fromNew before calls (.Err e)) : BindUdpLeaves before last e := by
   have only_ {next : p.Sockets} {answer} (added : sockets.SocketSet.add_udp p.tcp p.udp before.sockets buffers = ok (answer, next)) :=
     (socketSet_add_udp_native_exact p.storage.udpLayer p.storage.udpEntries p.storage.udpMemory (udp_table_of reached) added).2.2
   cases made with
@@ -102,13 +103,13 @@ theorem BindUdpCalls.leaves {e : BindError} (reached : PublicReached p before m)
   | refusedOptions h minted next added e kept changed removed last remove
   | noPort h minted next added kept changed asks removed last remove =>
     obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp buffers (.Ok h) next added) reached
-    obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options _ kept changed) r2
+    obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options fromNew _ kept changed) r2
     obtain ⟨_, _, _, _, held⟩ := udp_row_held (udp_table_of reached) added
     obtain ⟨_, _, held, -⟩ := held.set_options (StackEffect.udp_view_set_options _ ▸ changed)
     exact gives_back rfl (by rw [only_ added]) r3 held minted remove
   | refused h minted next added kept changed _ _ e tried asked removed last remove =>
     obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp buffers (.Ok h) next added) reached
-    obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options _ kept changed) r2
+    obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options fromNew _ kept changed) r2
     obtain ⟨_, _, _, r4⟩ := public_call_steps (.bindUdp h minted _ _ tried asked) r3
     obtain ⟨_, _, _, _, held⟩ := udp_row_held (udp_table_of reached) added
     obtain ⟨_, _, held, -⟩ := held.set_options (StackEffect.udp_view_set_options _ ▸ changed)

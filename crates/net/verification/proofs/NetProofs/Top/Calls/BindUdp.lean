@@ -61,28 +61,28 @@ path the code takes. `named` is the end the user named, and `own` is that end as
 `addUdp` gave, and its tag is not 0 (`minted`). A refused row is given to `removeUdp`, whose answer (`removed`) the code
 does not read. -/
 inductive BindUdpCalls {p : PublicProfile} (named : LocalEnd) (buffers : UdpBuffers)
-    (options : sockets.udp.UdpOptions)
+    (options : sockets.udp.UdpOptions) (fromNew : MadeByNew options.ip_options)
     (before : p.State) : {after : p.State} → PublicTrace p before after →
       SocketAnswer BoundSocket BindError → Prop
   /-- No row is free that has memory for the buffers. -/
   | full (next : p.Sockets) (added) :
-      BindUdpCalls named buffers options before (one (.addUdp buffers (.Err ()) next added)) (.Err .Full)
+      BindUdpCalls named buffers options fromNew before (one (.addUdp buffers (.Err ()) next added)) (.Err .Full)
   /-- The options are refused; `removeUdp` is called. -/
   | refusedOptions (h : sockets.UdpHandle) (minted : h.tag ≠ 0#u64) (next : p.Sockets) (added)
       (e : sockets.udp.UdpOptionsError) (kept : p.UdpTable) (changed)
       (removed : core.result.Result Unit sockets.InvalidHandle) (last : p.Sockets) (remove) :
-      BindUdpCalls named buffers options before
+      BindUdpCalls named buffers options fromNew before
         (.cons (.addUdp buffers (.Ok h) next added)
-          (.cons (.setUdpOptions h minted options (.Err e) kept changed)
+          (.cons (.setUdpOptions h minted options fromNew (.Err e) kept changed)
             (one (.removeUdp h minted removed last remove))))
         (.Err .InvalidOption)
   /-- The port is given as 0; the stack is not asked, and `removeUdp` is called. -/
   | noPort (h : sockets.UdpHandle) (minted : h.tag ≠ 0#u64) (next : p.Sockets) (added)
       (kept : p.UdpTable) (changed) (asks : forStack named = none)
       (removed : core.result.Result Unit sockets.InvalidHandle) (last : p.Sockets) (remove) :
-      BindUdpCalls named buffers options before
+      BindUdpCalls named buffers options fromNew before
         (.cons (.addUdp buffers (.Ok h) next added)
-          (.cons (.setUdpOptions h minted options (.Ok ()) kept changed)
+          (.cons (.setUdpOptions h minted options fromNew (.Ok ()) kept changed)
             (one (.removeUdp h minted removed last remove))))
         (.Err .Unaddressable)
   /-- The bind is refused; `removeUdp` is called. -/
@@ -90,9 +90,9 @@ inductive BindUdpCalls {p : PublicProfile} (named : LocalEnd) (buffers : UdpBuff
       (kept : p.UdpTable) (changed) (own : ListenEnd) (asks : forStack named = some own)
       (e : sockets.udp.BindError) (tried : p.Sockets) (asked)
       (removed : core.result.Result Unit sockets.InvalidHandle) (last : p.Sockets) (remove) :
-      BindUdpCalls named buffers options before
+      BindUdpCalls named buffers options fromNew before
         (.cons (.addUdp buffers (.Ok h) next added)
-          (.cons (.setUdpOptions h minted options (.Ok ()) kept changed)
+          (.cons (.setUdpOptions h minted options fromNew (.Ok ()) kept changed)
             (.cons (.bindUdp h minted own (.Err e) tried asked)
               (one (.removeUdp h minted removed last remove)))))
         (.Err (bindRefused e))
@@ -100,9 +100,9 @@ inductive BindUdpCalls {p : PublicProfile} (named : LocalEnd) (buffers : UdpBuff
   | taken (h : sockets.UdpHandle) (minted : h.tag ≠ 0#u64) (next : p.Sockets) (added)
       (kept : p.UdpTable) (changed) (own : ListenEnd) (asks : forStack named = some own)
       (last : p.Sockets) (asked) :
-      BindUdpCalls named buffers options before
+      BindUdpCalls named buffers options fromNew before
         (.cons (.addUdp buffers (.Ok h) next added)
-          (.cons (.setUdpOptions h minted options (.Ok ()) kept changed)
+          (.cons (.setUdpOptions h minted options fromNew (.Ok ()) kept changed)
             (one (.bindUdp h minted own (.Ok ()) last asked))))
         (.Ok { h })
 
@@ -112,12 +112,12 @@ whatever `net.bind_udp(local, buffers, options)` answered, it made the stack cal
 they leave the network it left. -/
 theorem bind_udp {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd}
     {«local» : T} {n n' : NetOf p} {dev : p.D} {buffers : UdpBuffers} {options : sockets.udp.UdpOptions}
-    {answer : SocketAnswer BoundSocket BindError}
+    {answer : SocketAnswer BoundSocket BindError} (fromNew : MadeByNew options.ip_options)
     (ran : fictionet_net.net.Net.bind_udp p.tcp p.udp p.link.mem p.ip.mem into n «local» buffers options = ok (answer, n')) :
     ∃ named, into.into «local» = ok named ∧
       if ¬ StackAccept.UdpBuffersFit buffers then answer = .Err .InvalidOption ∧ n' = n
       else ∃ calls : PublicTrace p (stateOf n dev) (stateOf n' dev),
-        BindUdpCalls named buffers options (stateOf n dev) calls answer := by
+        BindUdpCalls named buffers options fromNew (stateOf n dev) calls answer := by
   unfold fictionet_net.net.Net.bind_udp at ran
   obtain ⟨named, converted, ran⟩ := Counted.bind_ok_inv ran
   refine ⟨named, converted, ?_⟩
@@ -157,7 +157,7 @@ theorem bind_udp {p : PublicProfile} {T : Type} {into : core.convert.Into T Loca
         obtain ⟨⟨r, tried⟩, asked, ran⟩ := Counted.bind_ok_inv ran
         cases r with
         | Err e =>
-          have done := fun removed last remove => BindUdpCalls.refused (before := stateOf n dev) h row.tag
+          have done := fun removed last remove => BindUdpCalls.refused (fromNew := fromNew) (before := stateOf n dev) h row.tag
             next added kept changed own asks e tried asked removed last remove
           cases e <;>
           · obtain ⟨_, chosen, ran⟩ := Counted.bind_ok_inv ran

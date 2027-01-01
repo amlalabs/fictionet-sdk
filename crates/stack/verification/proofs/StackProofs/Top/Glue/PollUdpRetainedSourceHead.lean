@@ -19,15 +19,15 @@ section RetainedSourceHead
 
 variable {UM U P Rows Addr : Type}
 abbrev udpPrepare (mem : memory.Memory UM U P Rows Addr) :=
-  Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem
+  Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem
 abbrev udpEmit (mem : memory.Memory UM U P Rows Addr) :=
-  Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
+  Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem
 abbrev udpUnsent (mem : memory.Memory UM U P Rows Addr) :=
-  Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem
+  Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem
 abbrev udpDeferred (mem : memory.Memory UM U P Rows Addr) :=
-  Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem
+  Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem
 abbrev udpWaitingV6 (mem : memory.Memory UM U P Rows Addr) :=
-  Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem
+  Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem
 
 end RetainedSourceHead
 

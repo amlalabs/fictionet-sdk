@@ -59,7 +59,7 @@ the exact `SourceCheck` classification at `c` (`.Unspecified`, `.Revoked`,
 structure RetainedSendOf (c : Cfg) (ports boots : List Udp.Host.ReceivePort)
     (pay : List U8) (m : Meta) (ps : Udp.Host.PendingSend) : Prop where
   outbound : ∃ o : Outbound,
-    m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df ∧
+    m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df o.options ∧
     o.srcPort.val = ps.request.srcPort ∧
     o.tos.val = Udp.Host.sendTos ps.request.tos ∧
     o.ttl.map (fun t => (⟨t.bv⟩ : UInt8)) = ps.request.ttl ∧
@@ -73,8 +73,11 @@ structure RetainedSendOf (c : Cfg) (ports boots : List Udp.Host.ReceivePort)
        UdpEffect.checkOf c.s4 c.s6 c.addrs m.local = .Unchecked))
   destination : toAddress m.remote = ps.request.destination
   dst_port : m.port.val = ps.request.dstPort
-  data : octs (octetsOf pay m) = ps.request.data
-  no_options : ps.request.options = [] ∧ ps.request.receiverLimit = none
+  /-- The IP options and the data behind them. -/
+  data : octs (octetsOf pay m) = Udp.Host.optionOctets ps.request ++ ps.request.data
+  counted : (optionsOf m).val = (Udp.Host.optionOctets ps.request).length
+  options_fit : ps.request.options.length ≤ 40
+  no_limit : ps.request.receiverLimit = none
   reported : ps.taken.source = some (toAddress m.local)
   /-- It is no longer than the Length fields can say. -/
   fits : LengthAllowed m.remote m.len
@@ -89,7 +92,9 @@ theorem RetainedSendOf.sendFits {c : Cfg} {ports boots : List Udp.Host.ReceivePo
     {ps : Udp.Host.PendingSend} (h : RetainedSendOf c ports boots pay m ps) :
     Udp.Host.SendFits (sendFactsOf c ports boots ps.request) ps.request := by
   obtain ⟨o, _, source, _⟩ := h.outbound
-  exact h.fits.sendFits (by rw [h.destination]) (by rw [← h.data, octs_length]; exact List.length_take_le _ _) h.no_options.1 rfl
+  exact h.fits.sendFits (by rw [h.destination]) (by
+      rw [← List.length_append, ← h.data, octs_length]; exact List.length_take_le _ _)
+    (fun _ => h.options_fit) rfl
     (by rw [← source]; exact o.srcPort.hBounds) (by rw [← h.dst_port]; exact m.port.hBounds) rfl
 
 /-- Any `SendOf` entry with `RetainedAcceptedEntry` provenance satisfies
@@ -129,8 +134,33 @@ theorem RetainedSendOf.of_sendOf {c : Cfg} {ports boots : List Udp.Host.ReceiveP
     · exact Or.inl hbs
     · exact Or.inr (Or.inl hrv)
   exact ⟨⟨o, ho.entry, ho.src_port, ho.tos, ho.ttl, ho.df, hKind⟩,
-    hSend.destination, hSend.dst_port, hSend.data, hSend.no_options,
+    hSend.destination, hSend.dst_port, hSend.data,
+    by rw [optionsOf, ho.entry]; exact (U8.cast_Usize_val_eq _).trans ho.options, hSend.options_fit, hSend.no_limit,
     hSend.reported, hSend.fits, hSend.ended, hFam, hAcc, waits⟩
+
+/-- What the entry begins with, what stands behind it, and that both are in the entry. -/
+theorem RetainedSendOf.parts {c : Cfg} {ports boots : List Udp.Host.ReceivePort} {pay : List U8} {m : Meta}
+    {ps : Udp.Host.PendingSend} (h : RetainedSendOf c ports boots pay m ps) :
+    octs ((octetsOf pay m).take (optionsOf m).val) = Udp.Host.optionOctets ps.request ∧
+      octs ((octetsOf pay m).drop (optionsOf m).val) = ps.request.data ∧ (optionsOf m).val ≤ m.len.val := by
+  have whole := congrArg List.length h.data
+  rw [octs_length, List.length_append, ← h.counted, octetsOf, List.length_take] at whole
+  refine ⟨?_, ?_, by omega⟩
+  · rw [List.map_take, h.data, h.counted, List.take_left' rfl]
+  · rw [List.map_drop, h.data, h.counted, List.drop_left' rfl]
+
+/-- A recheck changes no options. -/
+private theorem rechecked_options {s4 : U32} {s6 : U128} {addrs : UdpEffect.AddressLists} {m m' : Meta}
+    (h : StrictRechecked s4 s6 addrs m m') : optionsOf m' = optionsOf m := by
+  obtain ⟨_, entry⟩ := h
+  unfold optionsOf
+  cases is : m.entry with
+  | Datagram => rw [is] at entry; rw [entry]
+  | Outbound _ check =>
+    rw [is] at entry
+    cases check <;> first
+      | rw [entry]
+      | (obtain ⟨_, entry, _⟩ := entry; rw [entry])
 
 /-- Rechecking a `RetainedSendOf` entry under `StrictRechecked` preserves
 `RetainedSendOf` at the new configuration `c₂` (covering `Held → Held`,
@@ -169,7 +199,7 @@ theorem RetainedSendOf.recheck {c₁ c₂ : Cfg} {ports boots : List Udp.Host.Re
   have hOrdStep : ∀ (hHW : o.check = .Held ∨ o.check = .Withdrawn)
       (hNz : (toAddress m.local).zero = false),
       ∃ o' : Outbound,
-        m'.entry = .Outbound o'.srcPort o'.check o'.tos o'.ttl o'.df ∧
+        m'.entry = .Outbound o'.srcPort o'.check o'.tos o'.ttl o'.df o'.options ∧
         o'.srcPort.val = ps.request.srcPort ∧ o'.tos.val = Udp.Host.sendTos ps.request.tos ∧
         o'.ttl.map (fun t => (⟨t.bv⟩ : UInt8)) = ps.request.ttl ∧
         Udp.Host.udpDfMode o'.df = ps.request.dfMode ∧
@@ -179,7 +209,7 @@ theorem RetainedSendOf.recheck {c₁ c₂ : Cfg} {ports boots : List Udp.Host.Re
             toAddress m'.local ∉ hostAddressesOf c₂ ∧
             UdpEffect.checkOf c₂.s4 c₂.s6 c₂.addrs m'.local = .Unchecked)) := by
     intro hHW hNz
-    have hEnt' : ∃ sc', m'.entry = .Outbound o.srcPort sc' o.tos o.ttl o.df ∧
+    have hEnt' : ∃ sc', m'.entry = .Outbound o.srcPort sc' o.tos o.ttl o.df o.options ∧
         (same_family m.local m.remote = ok true →
           recheckOf m.local o.check (UdpEffect.checkOf c₂.s4 c₂.s6 c₂.addrs m.local) = sc') := by
       rcases hHW with hH | hW
@@ -207,7 +237,7 @@ theorem RetainedSendOf.recheck {c₁ c₂ : Cfg} {ports boots : List Udp.Host.Re
       exact ⟨{ o with check := .Withdrawn }, by rw [hM'E, hScW], hSp, hTos, hTtl, hDf,
         Or.inr ⟨rfl, by rw [hLoc]; exact hNz, by rw [hLoc]; exact hMem, by rw [hLoc]; exact hChkU⟩⟩
   have hOut' : ∃ o' : Outbound,
-      m'.entry = .Outbound o'.srcPort o'.check o'.tos o'.ttl o'.df ∧
+      m'.entry = .Outbound o'.srcPort o'.check o'.tos o'.ttl o'.df o'.options ∧
       o'.srcPort.val = ps.request.srcPort ∧
       o'.tos.val = Udp.Host.sendTos ps.request.tos ∧
       o'.ttl.map (fun t => (⟨t.bv⟩ : UInt8)) = ps.request.ttl ∧
@@ -237,7 +267,7 @@ theorem RetainedSendOf.recheck {c₁ c₂ : Cfg} {ports boots : List Udp.Host.Re
       exact ⟨o', h1, h2, h3, h4, h5, Or.inr (Or.inr h6)⟩
   exact ⟨hOut', by rw [hRem]; exact h.destination, by rw [hPort]; exact h.dst_port,
     by rw [show octetsOf pay m' = octetsOf pay m by unfold octetsOf; rw [hOff, hLen]]; exact h.data,
-    h.no_options, by rw [hLoc]; exact h.reported, by rw [hRem, hLen]; exact h.fits, hEnd,
+    by rw [rechecked_options hRec]; exact h.counted, h.options_fit, h.no_limit, by rw [hLoc]; exact h.reported, by rw [hRem, hLen]; exact h.fits, hEnd,
     by rw [hLoc, hRem]; exact h.sameFamily, hAcc', by rw [hRest]; exact h.waits⟩
 
 end RetainedLiveBundleEntry
@@ -258,7 +288,9 @@ theorem RetainedSendOf.congr {c : Cfg} {ports boots : List Udp.Host.ReceivePort}
       destination := h.destination
       dst_port := h.dst_port
       data := by rw [octets]; exact h.data
-      no_options := h.no_options
+      counted := h.counted
+      options_fit := h.options_fit
+      no_limit := h.no_limit
       reported := h.reported
       fits := h.fits
       ended := h.ended

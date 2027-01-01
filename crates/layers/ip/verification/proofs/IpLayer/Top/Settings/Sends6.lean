@@ -18,7 +18,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c₀ : Config} {h : Hosted} {st : IpEvolvedState} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpHostView}
-  {rq : fictionet_interface_datagrams.IpSend U32 Unit} {da : Std.Array U8 16#usize}
+  {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {da : Std.Array U8 16#usize}
 
 /-- The address that the host only takes in may count as its own for the send. -/
 theorem RoutedAt.taking6 (at_ : RoutedAt mem c₀ h s st) (reads : IpReads mem s view) (source : U128) :
@@ -41,8 +41,9 @@ theorem RoutedAt.taking6 (at_ : RoutedAt mem c₀ h s st) (reads : IpReads mem s
 /-- What the rules say of an IPv6 send that IP neither refuses for its arguments nor puts off: under the router `selected` of the
 static routes, and with `address` counted among the host's own, its first hop is `hop`, and a packet is built for every payload
 that fits one. -/
-structure Sends6 (c₀ : Config) (st : IpEvolvedState) (clock : U64) (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+structure Sends6 (c₀ : Config) (st : IpEvolvedState) (clock : U64) (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (selected : Option U128) (address : TakenAddress) (hop : Option U128) : Prop where
+  bare : rq.options.len = 0#u8
   taking : st.Taking c₀ clock address none
   longest : LongestPrefixRoute6 (st.routes6.map toSpecRoute6) (addr6 (RfcFormIpReading.ipAddrOf rq.destination)) clock.val
     (selected.map UScalar.bv)
@@ -76,7 +77,7 @@ theorem RoutedAt.sends_at6 (at_ : RoutedAt mem c₀ h s st) (reads : IpReads mem
       hop6Of (router6 h.config h.routes6 (core.num.U128.from_be_bytes da) s.host.now) h.addresses6
         (core.num.U128.from_be_bytes da) := by
     unfold IpAdmissionView.nextHop6; rw [config, addresses, tried]
-  refine ⟨at_.taking6 reads (core.num.U128.from_be_bytes sa), ?_, fun payload _ some_ => ?_, fun payload none_ => ?_,
+  refine ⟨args.bare, at_.taking6 reads (core.num.U128.from_be_bytes sa), ?_, fun payload _ some_ => ?_, fun payload none_ => ?_,
       fun payload fits => ?_⟩
   · rw [to6]
     exact longest6_set (first := st.default6) ((at_.routes6.trans tried.symm) ▸ selectRoute6_longest _ _ _)

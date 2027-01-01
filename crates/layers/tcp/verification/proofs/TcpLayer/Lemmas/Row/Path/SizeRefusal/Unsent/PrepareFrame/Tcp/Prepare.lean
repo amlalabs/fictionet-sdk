@@ -32,8 +32,8 @@ theorem prepare_rel
     (lawful : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {at_ : Usize} {pm : U64} (s : Tcp M Bf Rn Rw Ow) (t' : Rw) (hP : RowsPath mem at_ pm s.rows t')
     (now : U64) :
-    RelOk (PairR mem at_ pm) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now)
-      (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem
+    RelOk (PairR mem at_ pm) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now)
+      (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem
         { s with rows := t' } now) := by
   rintro ⟨header, after⟩ prep
   have step : ∀ {offered}, Tcp.choose_len mem s now = ok (offered, after) →
@@ -109,10 +109,10 @@ in slot `at_` with its path MSS set to `pm`. -/
 theorem prepare_path
     (lawful : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {at_ : Usize} {pm : U64} {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
-    {o : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
-    (prep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (o, s'))
+    {o : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))}
+    (prep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (o, s'))
     (t₀ : Rw) (h₀ : RowsPath mem at_ pm s.rows t₀) :
-    ∃ t₁, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem
+    ∃ t₁, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem
         { s with rows := t₀ } now = ok (o, { s' with rows := t₁ }) ∧
       RowsPath mem at_ pm s'.rows t₁ := by
   obtain ⟨⟨o', s''⟩, run, ho, hs, hr⟩ := prepare_rel mem lawful s t₀ h₀ now _ prep

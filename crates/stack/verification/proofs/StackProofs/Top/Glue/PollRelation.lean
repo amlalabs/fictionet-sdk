@@ -23,7 +23,7 @@ namespace StackGlue.Poll
 /-- Link and IP share the pending reservation for the frame at the device. -/
 abbrev Network (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) :=
   layer.Chain lm.State (StackDriven.IpState im)
-    (IpSend U32 Unit) (Frame U32) SendRefusal
+    (IpSend U32 fictionet_interface_datagrams.Leading) (Frame U32) SendRefusal
 
 /-- The same TCP/UDP pair used by `StackDriven.Prepare.transportsTakes`. -/
 abbrev TransportPair (TM UM B Runs Rows Owed Meta Payload UdpRows Addresses : Type) :=
@@ -33,16 +33,16 @@ abbrev TransportPair (TM UM B Runs Rows Owed Meta Payload UdpRows Addresses : Ty
     (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
       fictionet_interface_streams.tcp.TcpError)
     (PortUnreachable (Datagram (Slice U8))) fictionet_interface_streams.tcp.TcpError
-    layer.NoUnit (IpSend U32 Unit) SendRefusal Unit
+    layer.NoUnit (IpSend U32 fictionet_interface_datagrams.Leading) SendRefusal Unit
     (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8) IcmpMessage)
     fictionet_interface_datagrams_with_ports.RecvError
-    layer.NoUnit (IpSend U32 Unit) SendRefusal Unit layer.NoUnit
+    layer.NoUnit (IpSend U32 fictionet_interface_datagrams.Leading) SendRefusal Unit layer.NoUnit
 
 /-- The actual nested chain used by the existing composition theorems. -/
 abbrev Joined (lm : _root_.Link.Calls.LinkMemory) (im : IpMemory) (TM UM B Runs Rows Owed Meta Payload UdpRows Addresses : Type) :=
   layer.Chain (Network lm im)
     (TransportPair TM UM B Runs Rows Owed Meta Payload UdpRows Addresses)
-    (layer.Either layer.NoUnit layer.NoUnit) (IpSend U32 Unit) SendRefusal
+    (layer.Either layer.NoUnit layer.NoUnit) (IpSend U32 fictionet_interface_datagrams.Leading) SendRefusal
 
 /-- Control kept by the generic join and represented by the current call
 and its receipts in the fused poll. These values are threaded through
@@ -50,7 +50,7 @@ each matched call, including a prepare that is followed by TX denial. -/
 structure Control where
   holder : layer.Turn
   networkPending : layer.Pending (Frame U32)
-  transportPending : layer.Pending (IpSend U32 Unit)
+  transportPending : layer.Pending (IpSend U32 fictionet_interface_datagrams.Leading)
 
 variable {im : IpMemory}
 variable {TM UM TE UE B Runs Rows Owed Meta Payload UdpRows Addresses : Type}

@@ -30,7 +30,7 @@ structure PreparedSend {B E : Type} (now : U64) (row : conn.Conn B E) (plan : ou
   starts : StartsPastUna row plan
 
 theorem PreparedSend.of_prepared {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (prepared : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (rel : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h)
     {i : Usize} {row : conn.Conn Bf Rn} (selected : s'.prepared = .Row i) (slot : SlotSome mem s' i row)

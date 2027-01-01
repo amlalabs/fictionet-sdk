@@ -207,32 +207,31 @@ theorem StepSend6UnsentFacts.step {cfg : HostConfig} {ch : Choices} {q : State} 
   obtain ⟨x_every_payload, x_within, x_state_eq⟩ := hview
   exact ⟨x_every_payload, x_within, x_state_eq⟩
 
-/-- The facts of a `send6Refused` step (RFC 8200 3, 4.5; RFC 6980 5), by name:
-for every payload of the request's length. -/
+/-- The facts of a `send6Refused` step (RFC 8200 3, 4.5; RFC 6980 5), by name: the request has options of IPv4, or
+what holds for every payload of its length. -/
 structure StepSend6RefusedFacts (cfg : HostConfig) (q : State) (req : SendRequest)
     (why : StackBoundary.SendRefusal) (q' : State) : Prop where
-  every_payload : ∀ payload : List UInt8, payload.length = req.length →
-    let req := req.send payload
-    req.ipv6 = true ∧ why ≠ .localNetwork ∧
-      SendResultUp6 (q.cfg6 cfg) q.paths req [] (.refused why) ∧
-      Ipv6DontFragmentHonored req [] (.refused why) ∧ Ipv6NdNoFragment req []
+  refused : (req.ipv6 = true ∧ req.optionLength ≠ 0 ∧ why = .arguments) ∨
+    ∀ payload : List UInt8, payload.length = req.length →
+      let req := req.send payload
+      req.ipv6 = true ∧ why ≠ .localNetwork ∧
+        SendResultUp6 (q.cfg6 cfg) q.paths req [] (.refused why) ∧
+        Ipv6DontFragmentHonored req [] (.refused why) ∧ Ipv6NdNoFragment req []
   state_eq : q' = q
 
 /-- `Step` on `.send6Refused`, read by name. -/
 theorem step_send6_refused_facts {cfg : HostConfig} {ch : Choices} {q : State}
     {req : SendRequest} {why : StackBoundary.SendRefusal} {q' : State}
     (hview : Step cfg ch q (.send6Refused req why) q') :
-    StepSend6RefusedFacts cfg q req why q' := by
-  obtain ⟨x_every_payload, x_state_eq⟩ := hview
-  exact ⟨x_every_payload, x_state_eq⟩
+    StepSend6RefusedFacts cfg q req why q' :=
+  ⟨hview.1, hview.2⟩
 
 /-- `Step` on `.send6Refused`, from its named facts. -/
 theorem StepSend6RefusedFacts.step {cfg : HostConfig} {ch : Choices} {q : State}
     {req : SendRequest} {why : StackBoundary.SendRefusal} {q' : State}
     (hview : StepSend6RefusedFacts cfg q req why q') :
-    Step cfg ch q (.send6Refused req why) q' := by
-  obtain ⟨x_every_payload, x_state_eq⟩ := hview
-  exact ⟨x_every_payload, x_state_eq⟩
+    Step cfg ch q (.send6Refused req why) q' :=
+  ⟨hview.refused, hview.state_eq⟩
 
 /-- The facts of an `out` step (RFC 791 3.2, RFC 1122 3.3.1, RFC 8201 1), by name. -/
 structure StepOutFacts (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat)

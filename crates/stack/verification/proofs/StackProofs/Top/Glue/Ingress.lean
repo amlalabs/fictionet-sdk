@@ -30,7 +30,7 @@ private abbrev glueUpper := hosts tcp udp
 and return the same state, including the glue's cached deadline. -/
 theorem deliver_link_done_eq (s : stackOn! lm im) (u : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
-    (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8) (link : _)
+    (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) (frame : Slice U8) (link : _)
     (taken : lm.takes.arrive s.link s.last_now { bytes := frame } = ok (.Done, link)) :
     Stack.deliver_frame lm.mem im.mem (glueUpper tcp udp) s u frame =
       joinedDelivery tcp udp s u turn holder inner outer frame := by
@@ -58,7 +58,7 @@ state returned by that case. The delivery has told them of a route that
 ends before (`told`). -/
 theorem deliver_ip_consumed_eq (s : stackOn! lm im) (u told : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
-    (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8)
+    (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) (frame : Slice U8)
     (packet : _) (afterLink afterIp answer : _)
     (linkUp : lm.takes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, afterLink))
     (ipArrival : (ipTakes im).arrive s.ip s.last_now packet = ok (answer, afterIp))
@@ -68,7 +68,7 @@ theorem deliver_ip_consumed_eq (s : stackOn! lm im) (u told : StackDriven.Transp
       joinedDelivery tcp udp s told turn holder inner outer frame := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     lm.mem s.link s.last_now { bytes := frame } = _ at linkUp
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
     (StackEffect.Tx.ipMem im) s.ip s.last_now packet = _ at ipArrival
   have transport := transport_unblocked_eq tcp udp told turn holder
   unfold Stack.deliver_frame joinedDelivery ifaceArrive
@@ -90,7 +90,7 @@ theorem deliver_ip_consumed_eq (s : stackOn! lm im) (u told : StackDriven.Transp
 transports as supplied. Both entrances also read back the link deadline. -/
 theorem deliver_link_refused_eq (s : stackOn! lm im) (u : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
-    (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8)
+    (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) (frame : Slice U8)
     (why : _) (link : _)
     (refused : lm.takes.arrive s.link s.last_now { bytes := frame } = ok (.Refused why, link)) :
     Stack.deliver_frame lm.mem im.mem (glueUpper tcp udp) s u frame =

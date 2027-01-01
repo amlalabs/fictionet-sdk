@@ -20,7 +20,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
   {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-  {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {at_ : Usize}
+  {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)} {at_ : Usize}
   {row : conn.Conn Bf Rn}
 
 /-- The octets and the segment of the chosen row's plan, and the request that asks IP to take it. -/
@@ -56,12 +56,12 @@ theorem chosen_segment (rows : RowsInv mem laws config key cookieKey deviceMtu s
   have sizes := build_header_and_len _ _ _ _ row s.built.plan s.built
     ready.cold_tx_sound ready.tx_ok ready.built_ok
   have fits : hd.len.val ≤ 4294967295 := by have := ready.len_eq; have := sizes.1; have := sizes.2.2.1; omega
-  obtain ⟨source, destination, protocol, tosRead, hop, whole, payload⟩ :=
+  obtain ⟨source, destination, protocol, bare, tosRead, hop, whole, payload⟩ :=
     TcpLayerTopTimersReset.send_of_owed_fields
       ⟨row.ends, 0#u32, 0#u32, 0#u8, 0#u16, tos, row.settings.hop_limit, false, 0#u32, 0#u32⟩
       hd.len fits hd.requested send
   simp only [tcpReading]
-  refine ⟨?_, ?_, protocol, whole, ?_, fun v set_ => ?_, trivial, ?_⟩
+  refine ⟨?_, ?_, protocol, bare, whole, ?_, fun v set_ => ?_, trivial, ?_⟩
   · rw [source, ← ends]; dsimp only [endsToPair]; cases row.ends.network <;> rfl
   · rw [destination, ← ends]; dsimp only [endsToPair]; cases row.ends.network <;> rfl
   · rw [tosRead, class_]; rfl

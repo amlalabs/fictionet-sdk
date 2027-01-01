@@ -47,7 +47,7 @@ private theorem front_of_next (at_ : ReportsAt s.host due) (owes : IpLayerQueue.
 /-- IP's wake is later than `t`: it waits at `t` with the packet that goes next. -/
 theorem wake_put_off {wake : U64} (at_ : ReportsAt s.host due) (owes : IpLayerQueue.Owes mem s.host.icmp owed)
     (named : ¬ PutOffUnnamed s)
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok wake)
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok wake)
     (later : t < wake) : ∀ hop ∈ (nextHops due owed).head?, PutOff s t hop := by
   intro hop next
   obtain ⟨unit, read, rfl⟩ := front_of_next at_ owes next
@@ -95,7 +95,7 @@ theorem put_off_of_not_ready (at_ : ReportsAt s.host due) (owes : IpLayerQueue.O
 
 /-- Of a host that waits with nothing, `prepare` offers nothing only when nothing is owed. -/
 theorem NoWait.owes_none (free : NoWait done) (early : done.host.now.val < U64.max)
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (none, done)) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (none, done)) :
     IpEffect.OwesNone done.host := by
   obtain ⟨front, read, waits⟩ := IpLayerExpire.ip_prepare_none run
   cases front with

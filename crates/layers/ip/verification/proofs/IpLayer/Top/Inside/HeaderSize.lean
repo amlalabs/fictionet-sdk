@@ -19,11 +19,11 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+  {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
   {head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
 
 /-- `head` stands before the payload of `rq` alone and has the octets of its family's header. -/
-structure HeaderSize (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+structure HeaderSize (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)) : Prop where
   whole : head.requested.bytes.val = head.len.val + rq.payload.val
   family : (∃ d s, rq.destination = .V4 d ∧ rq.source = .V4 s ∧ head.len.val = 20) ∨
@@ -39,7 +39,7 @@ theorem HeaderSize.six (size : HeaderSize rq head) (d) (aim : rq.destination = .
 
 /-- A send of allowed addresses is answered by its length: a header for up to `most` octets of payload, else a refusal that names
 `most`. -/
-def SizedAnswer (rq : fictionet_interface_datagrams.IpSend U32 Unit) (most : U32)
+def SizedAnswer (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (most : U32)
     (answer : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32) fictionet_interface_datagrams.SendRefusal) :
         Prop :=
   (∃ head, answer = .Now head) ∧ rq.payload.val ≤ most.val ∨ answer = .Never (.TooLarge most) ∧ most.val < rq.payload.val

@@ -178,7 +178,7 @@ theorem TcpTablePolled.ready {reads : U64} {before : sockets.tcp.TcpSockets TM T
     TcpTableReady tcp after.tcp := by
   have rests {one : sockets.tcp.TcpSockets TM TE B G C O} (polled : TcpSocketsPolled tcp reads before one)
       (none : one.count = 0#usize) (quiet : one.pending = false) :
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
         tcp.fictionet_layer_tcpmemoryMemoryInst one.host = ok core.num.U64.MAX := by
     have none := polled.count.symm.trans none
     exact (polled.rest none quiet ⟨sound, ready.resting none (polled.pending quiet)⟩).2

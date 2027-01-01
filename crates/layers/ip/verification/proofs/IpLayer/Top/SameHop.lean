@@ -15,13 +15,13 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {one two : IpSend U32 Unit} {from_ to_ : Std.Array U8 16#usize}
+  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {one two : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {from_ to_ : Std.Array U8 16#usize}
   {header : layer.Header (fictionet_interface_packets.Frame U32)}
 
 /-- **For IPv6**, where one packet goes the other is never put off, and it has the same next hop. -/
 theorem same_hop6 (first : one.destination = .V6 to_) (second : two.destination = .V6 to_) (source : one.source = .V6 from_)
     (same : two.source = .V6 from_) (specified : core.num.U128.from_be_bytes from_ ≠ 0#u128) (protocol : two.protocol =
-        one.protocol)
+        one.protocol) (bare : two.options.len = 0#u8)
     (now_ : Host.header_for mem host one = ok (.Now header)) :
     Host.header_for mem host two ≠ ok .Later ∧ ∀ other, Host.header_for mem host two = ok (.Now other) →
       other.requested.next_hop = header.requested.next_hop := by
@@ -31,7 +31,7 @@ theorem same_hop6 (first : one.destination = .V6 to_) (second : two.destination 
     cases (IpEffect.route6_for_effect mem _ _ _ _).mp goes with
     | checked from_ plain scopeShift topShift allowed sourceTop sourceAllowed pick =>
       cases source.symm.trans from_
-      refine .checked same (protocol ▸ plain) scopeShift topShift allowed sourceTop sourceAllowed ?_
+      refine .checked same (fun barred => plain (.inr (protocol ▸ barred.resolve_left (· bare)))) scopeShift topShift allowed sourceTop sourceAllowed ?_
       cases pick with
       | unspecified zero => exact absurd zero specified
       | cached assigned cache made => exact .cached assigned cache made

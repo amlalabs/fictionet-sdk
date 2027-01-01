@@ -43,15 +43,15 @@ variable {Lesson : Type} {tells : layer.Told L Lesson} {learns : layer.Learns U 
 
 variable {valid : Lesson → Prop}
 
-theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
-    (hpu : PadsNothing up (fun t => ∃ h, I₂ t h))
+theorem chain_header {fillsLo : Option (Rq → Nat)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU (fills := fillsUp))
+    (hpu : PadsNothing up (fun t => ∃ h, I₂ t h)) (own : FillsHeader up (fun t => ∃ h, I₂ t h) fillsLo fillsUp)
     (hb : b₁ + b₂ ≤ Usize.max) {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (rq : Rq') (inv : ChainInv lo up I₁ I₂ s H) :
     ∃ o prepared, (chainT up lo tells learns).LayerInst.header s rq = ok (o, prepared) ∧
       ChainInv lo up I₁ I₂ prepared H ∧
       (chainT up lo tells learns).LayerInst.header prepared rq = ok (o, prepared) ∧
-      ChainHeader tells learns lo up b₁ b₂ I₁ I₂ szU szD okT prepared H rq o := by
+      ChainHeader tells learns lo up b₁ b₂ I₁ I₂ szU szD okT fillsUp prepared H rq o := by
   obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := inv
   obtain ⟨o₂, prepared₂, eh₂, ih₂, stable₂, k₂, n₂⟩ := hu.header rq i₂
   let afterUpper : layer.Chain L U Rq' Rq N := { s with upper := prepared₂ }
@@ -72,6 +72,7 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL 
   | Now inner =>
     obtain ⟨bi, -, k₂, u₂⟩ := k₂ inner rfl
     have pi : inner.least.val ≤ inner.len.val := hpu _ _ _ _ ⟨h₂, i₂⟩ eh₂
+    have own := own _ _ _ _ ⟨h₂, i₂⟩ eh₂
     obtain ⟨o₁, prepared₁, eh₁, ih₁, stable₁, k₁, n₁⟩ := hl.header inner.requested i₁
     let afterBoth : layer.Chain L U Rq' Rq N := { s with lower := prepared₁, upper := prepared₂ }
     have bothInv : ChainInv lo up I₁ I₂ afterBoth H :=
@@ -106,7 +107,7 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL 
           ∃ o prepared, (chainT up lo tells learns).LayerInst.header s rq = ok (o, prepared) ∧
             ChainInv lo up I₁ I₂ prepared H ∧
             (chainT up lo tells learns).LayerInst.header prepared rq = ok (o, prepared) ∧
-            ChainHeader tells learns lo up b₁ b₂ I₁ I₂ szU szD okT prepared H rq o := by
+            ChainHeader tells learns lo up b₁ b₂ I₁ I₂ szU szD okT fillsUp prepared H rq o := by
         intro hdC ehC stable hlC hrC hleC
         refine ⟨.Now hdC, afterBoth, ehC, bothInv, stable, (And.intro ?_ (fun f h => by cases h))⟩
         rintro hd ⟨⟩
@@ -140,9 +141,9 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL 
             k₁ now hok (back' s1) (by rw [hl1]; exact hol) hsz1
           have hd1 : (back' s1).val.drop outer.len.val = s1.val := by
             rw [hback]; exact setSlice_drop _ _ _ hs1 hol
-          have hunit : out.val.drop (outer.len.val + inner.len.val) =
-              s1.val.drop inner.len.val := by
-            rw [d2]; simp [List.drop_drop]
+          have behind : s1.val.drop (inner.len.val + fillsUp.elim 0 (· rq)) =
+              out.val.drop (len.val + fillsUp.elim 0 (· rq)) := by
+            rw [d2]; simp [List.drop_drop, hlen, Nat.add_assoc]
           have hl2 : out2.val.length = out.val.length := by
             have := l1; rw [hl1] at this; simpa [Slice.length] using this
           have hp2 : pad hdC.least.val out2.val = pad outer.least.val out2.val := by
@@ -154,10 +155,11 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL 
           · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.wrap, layer.wrap_through, afterBoth, stable₂, stable₁,
               eix, ew₂, ew₁]
           · rw [l1, hl1]
-          · simp only [hlen]
-            rw [← List.drop_drop, d1, hd1, ← hunit]
+          · obtain ⟨more, reach⟩ := Nat.exists_eq_add_of_le (show outer.len.val + fillsLo.elim 0 (· inner.requested) ≤
+              outer.len.val + (inner.len.val + fillsUp.elim 0 (· rq)) by omega)
+            rw [← behind, ← hd1, List.drop_drop, hlen, Nat.add_assoc, reach, ← List.drop_drop, d1, List.drop_drop]
           · rw [hrC, hp2]; exact sd1
-          all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh, hd1, hlen, hunit,
+          all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, Item.asked, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh, hd1, hlen,
             hp1, hp2, hrC]
         · obtain ⟨g₁, eg₁, j₁⟩ := u₁ f false
           obtain ⟨g, eg, j₂⟩ := u₂ g₁ false
@@ -173,8 +175,8 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL 
         · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, afterBoth, eh₂, eh₁, eil, el, c]
         · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, afterBoth, stable₂, stable₁, eil, el, c]
 
-theorem chain_want_of_header_decision {headerUp : Option (U → Prop)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
+theorem chain_want_of_header_decision {headerUp : Option (U → Prop)} {fillsLo : Option (Rq → Nat)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp (fills := fillsUp))
     (header : ∀ {u h} (rq : Rq'), I₂ u h →
       ∃ offer after, up.LayerInst.header u rq = ok (offer, after) ∧ I₂ after h)
     {s : layer.Chain L U Rq' Rq N}
@@ -198,8 +200,8 @@ theorem chain_want_of_header_decision {headerUp : Option (U → Prop)} (hl : Law
       simp [layer.Chain.Insts.Fictionet_coreLayerLayer.want, eh₂, ew], h₁, h₂, j₁, ih₂, lk, eb, ev,
       ed, eu, ea, eh, dk⟩
 
-theorem chain_want (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
+theorem chain_want {fillsLo : Option (Rq → Nat)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU (fills := fillsUp))
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now) (rq : Rq')
     (inv : ChainInv lo up I₁ I₂ s H) :
@@ -209,8 +211,8 @@ theorem chain_want (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL ok
       let ⟨offer, after, ran, live, _⟩ := hu.header rq related
       ⟨offer, after, ran, live⟩) now hok rq inv
 
-theorem chain_wake {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
+theorem chain_wake {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} {fillsLo : Option (Rq → Nat)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp (fills := fillsUp))
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (inv : ChainInv lo up I₁ I₂ s H) :
     ∃ w, (chainT up lo tells learns).LayerInst.wake s = ok w := by
@@ -438,7 +440,7 @@ theorem chain_resolution_step {X : Prop} {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A
 /-- A lower offer is returned before consulting the upper layer. Its
 writeback and the later emit both retain the same joined histories. -/
 theorem chain_prepare_lower_some {headerLo : Option (L → Prop)}
-    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo)
+    {fillsLo : Option (Rq → Nat)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo (fills := fillsLo))
     (progress : ∀ {u h}, I₂ u h → ∃ v, up.LayerInst.lower_progress u = ok v ∧ I₂ v h)
     {s : layer.Chain L U Rq' Rq N} {lower : L}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} {now : U64} {hd : layer.Header Rd}
@@ -461,8 +463,8 @@ theorem chain_prepare_lower_some {headerLo : Option (L → Prop)}
 
 theorem chain_prepare {headerUp : Option (U → Prop)} (retries : JoinCalls lo.LayerInst up.LayerInst I₂)
     (res : JoinResolution lo up I₁ I₂ okT)
-    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
+    {fillsLo : Option (Rq → Nat)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp (fills := fillsUp))
     (hb : b₁ + b₂ ≤ Usize.max) {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (ht : okT now)
     (inv : ChainInv lo up I₁ I₂ s H) :
@@ -689,20 +691,22 @@ theorem chain_prepare {headerUp : Option (U → Prop)} (retries : JoinCalls lo.L
             emitOk _ (by simp only; omega), unsentOk, deferredOk⟩
 
 /-- A chain is lawful, its parts linked, when its lower layer is lawful and
-takes refusals of what it hands up, its upper layer is lawful and refuses
+takes refusals of what it hands up, its upper layer is lawful, put its header
+on all that the lower layer fills (`FillsHeader`) and refuses
 only with refusals that hold the record it was given, as the lower layer
 reads them, and their lengths add up inside a `usize`. -/
 theorem chain_lawful (lessons : HeldLessons up tells learns I₁ I₂ backU okT valid)
     (retries : JoinCalls lo.LayerInst up.LayerInst I₂) (res : JoinResolution lo up I₁ I₂ okT)
-    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL) (ha : Answers lo backM I₁ okT okL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU) (hpu : PadsNothing up (fun t => ∃ h, I₂ t h))
-    (hb : b₁ + b₂ ≤ Usize.max) (hand : HandsOff I₁ okU) :
+    {fillsLo : Option (Rq → Nat)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL (fills := fillsLo)) (ha : Answers lo backM I₁ okT okL)
+    {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU (fills := fillsUp)) (hpu : PadsNothing up (fun t => ∃ h, I₂ t h))
+    (own : FillsHeader up (fun t => ∃ h, I₂ t h) fillsLo fillsUp) (hb : b₁ + b₂ ≤ Usize.max) (hand : HandsOff I₁ okU) :
     Lawful (chainT up lo tells learns) (chainApi (L := L) api₂) (b₁ + b₂)
-      back backU (ChainInv lo up I₁ I₂) szU szD okT (ChainInside lo up dL dU) okL where
+      back backU (ChainInv lo up I₁ I₂) szU szD okT (ChainInside lo up dL dU) okL
+      (fills := fillsUp) where
   arrive now ht b okb inv := chain_arrive lessons hl ha hu hand now ht b okb inv
   pull now ht inv := chain_pull lessons.toLessons res hl ha hu hand now ht inv
   call now ht q ha inv := chain_call hu now ht q ha inv
-  header rq inv := chain_header hl hu hpu hb rq inv
+  header rq inv := chain_header hl hu hpu own hb rq inv
   want now ht rq inv := chain_want hl hu now ht rq inv
   prepare now ht inv := chain_prepare retries res hl hu hb now ht inv
   unblocked := by
@@ -750,8 +754,8 @@ So a chain is a lower layer like any other, and chains nest on either
 side. -/
 theorem chain_answers {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (lessons : JoinLessons lo up tells learns I₁ I₂ backM backU okT valid)
     (_ : JoinResolution lo up I₁ I₂ okT)
-    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo)
-    (_ : Answers lo backM I₁ okT okL) (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
+    {fillsLo : Option (Rq → Nat)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo (fills := fillsLo))
+    (_ : Answers lo backM I₁ okT okL) {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp (fills := fillsUp))
     (hau : Answers up backU I₂ okT okU) (hand : HandsOff I₁ okU) :
     Answers (chainT up lo tells learns) backU (ChainInv lo up I₁ I₂) okT okL where
   refused := by
@@ -801,8 +805,8 @@ theorem chain_answers {headerLo : Option (L → Prop)} {headerUp : Option (U →
 /-- A chain pads nothing behind its header when neither of its layers
 does: its least length is its lower layer's, or its upper layer's behind
 the lower header, and neither passes the header. -/
-theorem chain_padsNothing (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
+theorem chain_padsNothing {fillsLo : Option (Rq → Nat)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU (fills := fillsUp))
     (hb : b₁ + b₂ ≤ Usize.max) (hpl : PadsNothing lo (fun t => ∃ h, I₁ t h))
     (hpu : PadsNothing up (fun t => ∃ h, I₂ t h)) :
     PadsNothing (chainT up lo tells learns) (fun t => ∃ H, ChainInv lo up I₁ I₂ t H) := by

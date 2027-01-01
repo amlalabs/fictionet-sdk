@@ -64,13 +64,13 @@ theorem loopback_send_of_with_data26 :
 /-- The native chosen data row supplies the actual lower-layer send request. -/
 theorem loopback_echo_host_prepare_request
     (host chosen : AppVecTcpHost) (row : LoopbackTcpRow) (slot len : Usize)
-    (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (choose : Tcp.choose_len vecTcpMemory host 0#u64 = ok (some len, chosen))
     (prepared : chosen.prepared = .Row slot)
     (lookup : chosen.rows.slice.val[slot.val]? = some row)
     (masked : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8)
     (nativeRequest : send_of_with row.incarnation.ends.network len 0#u8 none = ok request) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
       ok (some { len := len, requested := request, least := 0#usize }, chosen) := by
   rw [Tcp.layer_prepare_eq]
   apply bindPairOk choose
@@ -99,7 +99,7 @@ theorem loopback_echo_six_bytes_host_prepare
     (lookup : chosen.rows.slice.val[slot.val]? = some row)
     (masked : (row.incarnation.cold_mask &&& conn.COLD_TX) = 0#u8)
     (network : row.incarnation.ends.network = .V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
       ok (some { len := 26#usize, requested := loopbackData26IpSend, least := 0#usize }, chosen) :=
   loopback_echo_host_prepare_request host chosen row slot 26#usize loopbackData26IpSend choose
     prepared lookup masked (by rw [network]; exact loopback_send_of_with_data26)
@@ -118,7 +118,7 @@ theorem loopback_echo_six_bytes_host_emit
     let turn := if next < rows.slice.len then next else 0#usize
     chosen.built.plan.text = 0#u64 ∨ (∃ after, Tcp.grow_sent vecTcpMemory
       { chosen with rows := rows, turn := turn, prepared := .Nothing } (.Row slot) = ok after) →
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
       ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') := by
   intro rows turn grows
   have read : vecTcpMemory.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut chosen.rows slot =

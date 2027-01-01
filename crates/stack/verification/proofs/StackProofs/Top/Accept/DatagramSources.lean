@@ -46,16 +46,20 @@ private theorem receipt_sources {table : p.UdpTable} {receipt : UdpPushReceipt b
     isV6 (datagramOf sent).source = isV6 (datagramOf sent).to_.remote.address ∧ (Unspecified (datagramOf sent).source →
       (datagramOf sent).to_.remote.address = .V4 (core.num.U32.to_be_bytes core.num.U32.MAX)) := by
   cases sends with
-  | @slice handle data to_ _ slot row entry loc check ran input =>
+  | @slice handle data to_ _ slot row entry loc check ran input _ =>
     have found := input.source
     have family := (sameFamily_iff.mp (udpSplitEnds_source found).2.2.1)
-    cases udpSockets_send_slice_call p.storage.udpLayer.rows p.storage.udpEntries ran with
-    | queued selected found' goes _ rows =>
+    cases udpSockets_send_slice_call p.storage.udpLayer p.storage.udpEntries ran with
+    | queued selected found' goes _ _ _ rows =>
       obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (input.rowOf.symm.trans selected.selected))
       cases Library.ok_inj (input.rowAt.symm.trans rows.read)
+      obtain ⟨_, read, here⟩ := input.entryAt
+      obtain ⟨_, read', here'⟩ := selected.read
+      cases Library.ok_inj (read.symm.trans read')
+      cases Option.some.inj (here.symm.trans here')
       cases Library.ok_inj (found.symm.trans (udpSendEnds_taken found'))
       exact ⟨family, limited_of_unspecified goes⟩
-  | written _ _ _ _ found goes =>
+  | written _ _ _ _ found goes _ =>
     have family := sameFamily_iff.mp (udpSplitEnds_source (udpSendEnds_taken found)).2.2.1
     exact ⟨family, limited_of_unspecified goes⟩
 

@@ -38,14 +38,6 @@ private theorem errorHop4_iff {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {vie
     simp only [ErrorHop, errorHop4, Bool.false_eq_true, ↓reduceIte, reads.next_hop4_for_run, ok.injEq, Option.map_eq_some_iff]
     exact exists_congr fun _ => and_congr_right fun _ => eq_comm
 
-/-- The frame `f` carries a whole Destination Unreachable, `out`, with the quote `quote`. -/
-structure CarriesUnreachable (quote : List UInt8) (f : StackBoundary.Frame) (out : Ipv4Datagram) : Prop where
-  encodes : Ipv4Encodes out f.bytes
-  size : f.bytes.length = 28 + quote.length
-  whole : Ipv4Whole out
-  icmp : out.header.protocol.toNat = 1
-  message : ∃ code, Icmp4Encodes (.destinationUnreachable code none quote) out.payload
-
 /-- The room check of a report at the host's clock leaves `ring`: the messages `drops` went from the head, `owed` stay. -/
 private theorem room_left (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {now : U64} (clock : now = s.host.now) {room : Bool}
     {settled : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {left : Whole.State} {drops : List StackBoundary.Frame}
@@ -80,9 +72,6 @@ structure Refused4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Co
         ∃ next, errorHop4 own (hostView c e4 e6 r4 r6 s.host) s.host.now h.destination h.source = some next ∧
           hop = natBytes 4 next.val) →
     RefusedMessage4 cfg r4 r6 { q with owed := left } now.val (wire p.val) (castOf cast) own s.host.limit4 host.limit4 owe
-  /-- No MTU cuts the quote of a datagram whose header has no options. -/
-  carries : v4HeaderLen (wire p.val) = 20 → ∀ f ∈ owe, ∃ quote out,
-    Icmp4Quote (datagram4 (wire p.val)) quote ∧ CarriesUnreachable quote f out
 
 /-- **A transport hands back the octets `p`**, which came as `cast`, or from the host itself when `own`. -/
 theorem RoutedInv.refused4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {now : U64} (clock : now = s.host.now)
@@ -113,7 +102,7 @@ theorem RoutedInv.refused4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {now : 
       ∃ host owe left drops, Refused4 mem c e4 e6 r4 r6 g4 g6 s q cfg now cast own p why host owe left drops :=
     ⟨_, [], left, drops, {
               run, room, has_room, free := .inl rfl, inv := by simpa using kept, kept := rfl
-              ids := .undrawn (.refl _) nofun, back := .inl rfl, carries := fun _ => nofun
+              ids := .undrawn (.refl _) nofun, back := .inl rfl
               message := fun hops => { silent := reason hops, counted := counts, still, routed := nofun, from_ := nofun, one := Nat.zero_le _, long := absurd rfl } }⟩
   have answer := v4_refused_runs mem s.host now cast own p why
   generalize ran : v4.refused mem s.host now cast own p why = result at answer
@@ -202,10 +191,6 @@ theorem RoutedInv.refused4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {now : 
       cases why <;> exact handBack4_reply read other leaves.first_fragment leaves.source_not_zero
         leaves.source_not_class_e addressed broadcast (to_ ▸ mine) (single h read mine) limit inv.cfgOk.hop_limit_pos quoted
         (after.owedWire f (by simp)).1 frame
-    carries := fun plain => by
-      have uncut := cutSent.resolve_right fun ⟨cut, _⟩ => by have := quoted.tight; rw [same.header_len] at this; omega
-      exact List.forall_mem_singleton.mpr ⟨_, out, quoted.quote, (frame.uncut uncut).1, by rw [frame.length_eq, uncut, wire_length],
-        frame.unfragmented, frame.protocol_icmp, _, frame.payload_encodes⟩
     message := fun hops => {
       silent := nofun, counted := by rw [limited]; exact counts
       still := by rw [limited]; exact still

@@ -1,6 +1,6 @@
 import StackProofs.Top.Glue.PollNetTraceWriteProducerUnits
 import StackProofs.Top.Glue.PollNetTraceWriteProducerTurnUnit
-import StackProofs.Top.Glue.PollNetTraceWrapBehind
+import IpLayer.Top.WrapBehind
 
 /-! # The index of a step's frame and of its unit
 
@@ -142,11 +142,11 @@ theorem units_later {index index' : Nat} {step : IpStepMade p.ip p.TransportTurn
     rw [ipCallsUnits, ipCallsOf, List.filterMap_flatMap]; rfl
   rw [flat, flat]; exact flat_later _ here one lt
 
-/-- The call of a step of UDP that wrote gave a unit, and the frame holds its octets behind the headers, with zeros
-after them. -/
+/-- The call of a step of UDP that wrote gave a unit, and the frame holds its octets behind the headers, but for its IP options, which
+are in IP's header. Zeros stand after them. -/
 theorem WroteBy.udp_frame {turn : p.TransportTurn} {call : IpCallAt p.ip} {write : DeviceTransmitFrame p.D}
     (wrote : WroteBy p now (.udp turn, call) write) : ∃ unit front padding, ipCallUnit call = some unit ∧
-      write.operation.emitted.val = front ++ unit.2 ++ List.replicate padding 0#u8 := by
+      write.operation.emitted.val = front ++ unit.2.drop unit.1.options.len.val ++ List.replicate padding 0#u8 := by
   obtain ⟨writes_, _, _, _, made⟩ := wrote
   have alone := ipCallsFraming_alone writes_
   cases made with
@@ -157,13 +157,13 @@ theorem WroteBy.udp_frame {turn : p.TransportTurn} {call : IpCallAt p.ip} {write
       | unwritten _ quiet => rw [alone] at quiet; cases quiet
       | @wrap write unit head lent body room written asked header used length wrote sized one ran unitOf frame =>
         obtain rfl := (List.cons.inj (alone.symm.trans one)).1
-        have keeps := ip_wrap_keeps_body header ran
+        have keeps := IpLayerTop.wrap_keeps_body header ran
         have bodyIs : body.val = room.val.drop head.len.val :=
           (Prod.mk.inj (Option.some.inj (unitOf.symm.trans (ipCallUnit_wrap header)))).2
         obtain ⟨link, zeros, _, whole⟩ := frame.parts
-        refine ⟨_, link ++ written.val.take head.len.val, zeros, unitOf, ?_⟩
+        refine ⟨_, link ++ written.val.take (head.len.val + unit.requested.options.len.val), zeros, unitOf, ?_⟩
         dsimp only
-        rw [publicWriteOf_operation, whole, bodyIs, ← keeps,
+        rw [publicWriteOf_operation, whole, bodyIs, List.drop_drop, ← keeps,
           List.append_assoc link (written.val.take _), List.take_append_drop]
 
 #print axioms PublicTrace.Walked.single

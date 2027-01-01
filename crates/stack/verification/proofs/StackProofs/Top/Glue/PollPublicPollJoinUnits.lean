@@ -115,7 +115,7 @@ private theorem ended_in_turn {turn : layer.Turn} {went : iface.Went} {device : 
   have same : m.ended.length = (items.filterMap PublicUdpHistoryItem.finish).length := List.Forall₂.length_eq read
   obtain ⟨item, found, mapped, rank⟩ := placed
   cases shown with
-  | @sent request _ _ asked endpoints octets =>
+  | @sent request _ _ asked endpoints front octets =>
     obtain rfl := udp_finish_is_unit mapped
     have late : items.length ≤ position := by
       by_contra early
@@ -142,7 +142,7 @@ private theorem ended_in_turn {turn : layer.Turn} {went : iface.Went} {device : 
     | First => cases unitIn
     | Second =>
       exact ⟨rfl, entry, request, accepted, Option.mem_toList.mp unitIn,
-        .sent asked endpoints octets, _, position, upper.crossing,
+        .sent asked endpoints front octets, _, position, upper.crossing,
         _, found, mapped, rank⟩
 
 /-- What a step of TCP leaves: its units, no datagram that ended as sent, a unit first of what passed TCP and alone if it left

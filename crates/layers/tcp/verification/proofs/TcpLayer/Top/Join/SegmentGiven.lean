@@ -15,7 +15,7 @@ namespace TcpLayerTopJoin
 
 theorem given_of_unit {config : TcpHostConfig} {deviceMtu : U32} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {log es : List TcpSettleEv} {h : List LayerEvSettle}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {octets : List U8}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {octets : List U8}
     (before : Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle log h)
     (after : Kept (openResolutionFormWithSettle config deviceMtu key cookieKey) tcpReadingWithSettle (log ++ es)
       (h ++ [.down (.unit request octets)])) :
@@ -31,10 +31,10 @@ theorem given_of_unit {config : TcpHostConfig} {deviceMtu : U32} {key : Std.Arra
     · cases e <;> cases limited <;>
       cases below ▸ List.mem_flatMap.mpr ⟨_, inside, List.mem_singleton_self _⟩
     · cases d with
-      | reply => obtain ⟨rfl, rfl, -, -, -, rfl⟩ := read; rfl
+      | reply => obtain ⟨rfl, rfl, -, -, -, -, rfl⟩ := read; rfl
       | conn _ _ x =>
         cases x with
-        | segment => obtain ⟨rfl, rfl, -, -, -, -, -, -, rfl⟩ := read; rfl
+        | segment => obtain ⟨rfl, rfl, -, -, -, -, -, -, -, rfl⟩ := read; rfl
         | negativeAdvice => cases read
   | _ => cases gives
 

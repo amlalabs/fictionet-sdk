@@ -88,11 +88,11 @@ private theorem heldThen_timed {s : S} {l₀ l : List E} {h₀ h : List (Ev Bl A
 
 /-- A layer that meets its RFC stays lawful in the calls at `T`, with the history before kept in front and
 its events on the clock. -/
-theorem MeetsRfc.lawful_timed {al : Bool} {ev : Option (Bl → Prop)}
-    (meets : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev) (T : U64) (l₀ : List E)
+theorem MeetsRfc.lawful_timed {al : Bool} {ev : Option (Bl → Prop)} {fills : Option (Rq → Nat)}
+    (meets : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev fills) (T : U64) (l₀ : List E)
     (h₀ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     Lawful m api bound back backUp (LayerTimed Rel r T l₀ h₀) sized sizedDown (fun now => now = T)
-      (fun _ _ => False) (evidenceOk ev) where
+      (fun _ _ => False) (evidenceOk ev) (fills := fills) where
   arrive := by
     rintro s h now rfl b okb ⟨l, rel, st⟩
     obtain ⟨a, s', e, hb, k⟩ := withArrivalEvidence_apply okb (meets.arrive now b rel)
@@ -171,8 +171,8 @@ theorem MeetsRfc.lawful_timed {al : Bool} {ev : Option (Bl → Prop)}
     obtain ⟨w, e, -⟩ := meets.wake rel
     exact ⟨w, e⟩
 
-theorem MeetsRfc.answers_timed {al : Bool} {ev : Option (Bl → Prop)}
-    (meets : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev) (T : U64) (l₀ : List E)
+theorem MeetsRfc.answers_timed {al : Bool} {ev : Option (Bl → Prop)} {fills : Option (Rq → Nat)}
+    (meets : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev fills) (T : U64) (l₀ : List E)
     (h₀ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)) :
     Answers m backUp (LayerTimed Rel r T l₀ h₀) (fun now => now = T) (evidenceOk ev) where
   refused := by

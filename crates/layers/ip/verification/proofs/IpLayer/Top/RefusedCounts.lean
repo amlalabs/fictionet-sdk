@@ -21,12 +21,12 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 
 /-- `Ip::refused` counts at most one error, and only for an IPv4 packet that carries no ICMP message. -/
 theorem refused_counts {why}
-    (run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+    (run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
       mem ip now why = ok ip')
     (within : ErrorsWithin ip.host.limit4 n) :
     ErrorsWithin ip'.host.limit4 n ∨ (ErrorsWithin ip'.host.limit4 (n + 1) ∧ ∃ d which,
       refusal_of why = ok (some (d, which)) ∧ WellFormed4 (wire d.packet.val) ∧ v4Protocol (wire d.packet.val) ≠ 1) := by
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused at run
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused at run
   obtain ⟨back, reads, run⟩ := Library.bind_ok_inv run
   cases back with
   | none => cases Library.ok_inj run; exact .inl within

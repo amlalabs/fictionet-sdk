@@ -36,10 +36,10 @@ private abbrev udpMem (udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addres
   udp.fictionet_layer_udpmemoryMemoryInst
 
 abbrev tcpLayerTakes (mem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed) :=
-  fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem
+  fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple mem
 
 abbrev udpLayerTakes (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses) :=
-  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem
+  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple mem
 
 private theorem tcp_pull_report_loop_nothing_false
     (mem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed) (b : Bool) (count : Usize) :
@@ -127,7 +127,7 @@ theorem tcp_pull_keeps_too_big
 theorem tcp_unblocked_reports
     (mem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
     {s next : fictionet_layer_tcp.Tcp TM B Runs Rows Owed}
-    (h : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    (h : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
       mem s = ok next) :
     next.too_big = s.too_big ∧ next.reports_owed = s.reports_owed :=
   have kept := TcpTop.unblocked_keeps_reports mem h
@@ -136,7 +136,7 @@ theorem tcp_unblocked_reports
 theorem tcp_unblocked_keeps_too_big
     (mem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
     {s next : fictionet_layer_tcp.Tcp TM B Runs Rows Owed}
-    (h : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    (h : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
       mem s = ok next) :
     next.too_big = s.too_big := by
   exact (tcp_unblocked_reports mem h).1
@@ -145,7 +145,7 @@ theorem tcp_unblocked_keeps_too_big
 theorem tcp_failed_v6_keeps_too_big
     (mem : fictionet_layer_tcp.memory.Memory TM B Runs Rows Owed)
     {s next : fictionet_layer_tcp.Tcp TM B Runs Rows Owed} {now : U64} {hop : U128}
-    (h : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+    (h : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
       mem s now hop = ok next) :
     next.too_big = s.too_big := by
   rw [(TcpLayerTop.failed_v6_frame h).1]
@@ -154,7 +154,7 @@ theorem tcp_failed_v6_keeps_too_big
 theorem udp_unblocked_keeps_too_big
     (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
     {u u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses}
-    (h : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    (h : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
       mem u = ok u') :
     u'.too_big = u.too_big := by
   rw [UdpLayerTop.unblocked_shape mem h]
@@ -163,7 +163,7 @@ theorem udp_unblocked_keeps_too_big
 theorem udp_failed_v6_keeps_too_big
     (mem : fictionet_layer_udp.memory.Memory UM Meta Payload UdpRows Addresses)
     {u u' : fictionet_layer_udp.Udp UM Meta Payload UdpRows Addresses} {now : U64} {hop : U128}
-    (h : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+    (h : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
       mem u now hop = ok u') :
     u'.too_big = u.too_big :=
   (UdpLayerTop.udp_failed_v6_keeps_host mem h).tooBig

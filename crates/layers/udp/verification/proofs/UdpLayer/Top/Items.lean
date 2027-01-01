@@ -23,7 +23,7 @@ abbrev Rf := fictionet_interface_datagrams.PortUnreachable
 /-- A refusal from above. -/
 abbrev Ur := fictionet_interface_datagrams_with_ports.RecvError
 /-- What UDP asks of IP. -/
-abbrev Rd := fictionet_interface_datagrams.IpSend U32 Unit
+abbrev Rd := fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading
 /-- The error IP answers a SEND it can never carry out with. -/
 abbrev Nr := fictionet_interface_datagrams.SendRefusal
 /-- A call of the API, with the buffer a receive copies into. -/

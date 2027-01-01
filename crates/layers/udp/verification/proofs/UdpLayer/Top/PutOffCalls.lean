@@ -7,6 +7,7 @@ import UdpLayer.Effect.Prepare
 import UdpLayer.Effect.RevokeEnded
 import UdpLayer.Effect.SocketBind
 import UdpLayer.Effect.Unblocked
+import UdpLayer.Effect.Unsent
 import UdpLayer.Lemmas.Sim.Deferred
 import UdpLayer.Lemmas.Sim.Lookup
 import UdpLayer.Top.QueueFailedV6
@@ -21,7 +22,7 @@ import UdpLayer.Top.PutOffRows
 
 open Aeneas Aeneas.Std Result fictionet_core.addresses fictionet_layer_udp
 open UdpEffect UdpLayerRfc UdpLayerSim UdpQueue
-open Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal (prepare emit unsent deferred unblocked waiting_for_v6)
+open Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal (prepare emit unsent deferred unblocked waiting_for_v6)
 
 set_option autoImplicit false
 
@@ -40,7 +41,7 @@ structure Offers (mem : memory.Memory X M P R AD) (now : U64) (source destinatio
     es[sock.waiting.val]? = some m ∧ m.local = source ∧ m.remote = destination ∧ tosOf m = tos
 
 theorem arrive_kept (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {below up}
-    (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+    (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
       mem).arrive s now below = ok (up, s')) : SendsKept mem s s' := by
   have queued {at_ d octets p port specific} (run : QueueArrivalRun mem s at_ d octets p port specific s') :
       SendsKept mem s s' := by
@@ -130,7 +131,7 @@ theorem waiting_kept (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst 
 theorem PutOffOnly.deferred (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (put : PutOffOnly mem t Q s) {source destination tos}
     (offers : Offers mem now source destination tos s) (holds : now.val = t → Q source destination tos)
     (run : deferred mem s now = ok s') : PutOffOnly mem t Q s' := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred at run
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred at run
   rcases deferred_chosen_run mem run with ⟨slot, _, back, early, row, one, rfl⟩ | rfl
   · obtain ⟨sock, es, met, pay, m, there, view, next, rfl, rfl, rfl⟩ := offers.asks
     obtain ⟨_, _, access⟩ := laws.law.agree s.rows s.chosen
@@ -194,7 +195,7 @@ theorem emit_kept {out out'} (run : emit mem s now out = ok (s', out')) : SendsK
   | sent chosen taken => exact .write laws.law chosen rfl rfl (removed_kept metas payloads taken (by simp))
 
 theorem unsent_kept {why} (run : unsent mem s now why = ok s') : SendsKept mem s s' := by
-  obtain ⟨_, _, refused, rfl⟩ := unsent_run mem run
+  obtain ⟨_, _, _, _, refused, _, rfl⟩ := (unsent_effect ..).1 run
   exact .trans (refuse_kept (s := { s with chosen := core.num.Usize.MAX }) metas payloads laws refused) (.of_rows rfl rfl)
 
 /-- The report slot is filled with the refusal of a datagram whose lookup failed. -/
@@ -204,7 +205,7 @@ theorem refill_kept (run : Udp.queue_failed_v6 mem s = ok s') : SendsKept mem s 
   · exact .write laws.law row rfl rfl (removed_kept metas payloads removed fewer)
 
 theorem pull_kept {answer}
-    (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+    (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
       mem).pull s now = ok (answer, s')) : SendsKept mem s s' := by
   cases pulls_of_pull mem run with
   | owed _ refill => exact refill_kept (s := { s with send_error := none }) metas payloads laws refill

@@ -44,7 +44,7 @@ variable {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U
 def RefusedStep (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) (config : TcpHostConfig)
     (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : U32)
     (settled : Nat → Nat → Prop) (prepared : Tcp M Bf Rn Rw Ow) (log : List (CallsEv Msg)) (h : List LayerEv)
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (why : fictionet_interface_datagrams.SendRefusal) (next : Tcp M Bf Rn Rw Ow) (es : List (CallsEv Msg)) :
     Prop :=
   let form := tcpHostFormStrict config.receive_bytes deviceMtu key (tcpCookieTags cookieKey) settled
@@ -70,7 +70,7 @@ private theorem WithNames.of_done (lasting : Lasting settled) {prepared next : T
 /-- The step of a refused segment, with what the log says of the wait of its row. None is lost for want of a route. -/
 theorem refused_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow}
     {log es : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {why : fictionet_interface_datagrams.SendRefusal}
     (before : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h)
     (read : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, prepared))
@@ -106,7 +106,7 @@ theorem refused_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow
 /-- The step of a segment that goes, with what the log says of the wait of its row. -/
 theorem emitted_told (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow}
     {log es : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (before : TcpTopInvPlus mem laws config key cookieKey deviceMtu s log h)
     (read : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, prepared))
     (kept : WithNames mem settled (TcpTopInvPlus mem laws config key cookieKey deviceMtu) prepared (log ++ es) h)

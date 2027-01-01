@@ -401,7 +401,7 @@ theorem pull_nothing_no_pending {laws : TcpStorageLaws mem} {s s' : Tcp M Bf Rn 
     (hQ : HostQueueInv mem laws s l)
     (hpull : (tcpTakes mem).pull s now = ok (.Nothing, s')) :
     ∀ i row, SlotSome mem s i row → row.reports.pending = false := by
-  change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem s now = ok (.Nothing, s') at hpull
+  change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull mem s now = ok (.Nothing, s') at hpull
   rw [TcpLayerTopClosePull.takes_pull_spec] at hpull
   cases hro : s.reports_owed with
   | false =>

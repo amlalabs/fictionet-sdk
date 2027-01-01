@@ -1,7 +1,7 @@
 import TcpWork.Calls.TcpGrowSent
 import TcpWork.Calls.TcpWriteChosen
 import TcpWork.Keeps.ChosenPackets
-import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
+import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_emit
 
 /-! # Work of the layer's `emit`
 
@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.work {M Buffer Runs Rows Owed : Type}
+theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit.work {M Buffer Runs Rows Owed : Type}
     (mem : memory.Memory M Buffer Runs Rows Owed)
     (laws : TcpLayerTopInv.TcpStorageLaws mem)
     (self : Tcp M Buffer Runs Rows Owed) {F R E O : Nat}
@@ -26,13 +26,13 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.w
     (hO : ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed = ok (places, back) →
       places.length ≤ O)
     (now : Std.U64) (out : Slice Std.U8) :
-    Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem self now out)
+    Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem self now out)
       (20041 + Tcp.step_clock.cost + 6 * O + ring.Ring.run_at.cost + flight.Flight.is_short.cost +
         ring.Ring.capacity.cost + flight.flight_runs_for.cost + flight.Flight.more_runs.cost +
         49 * F + 5 * R + 8 * E + 100 * out.length) := by
   unfold Counted.Bounded
   intro r c h
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit at h
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit at h
   obtain ⟨_, _, _, tick, h, _⟩ := Counted.run_bind_inv_explicit h
   dsimp only at h
   obtain ⟨⟨written, _⟩, _, _, wrote, h, _⟩ := Counted.run_bind_inv_explicit h

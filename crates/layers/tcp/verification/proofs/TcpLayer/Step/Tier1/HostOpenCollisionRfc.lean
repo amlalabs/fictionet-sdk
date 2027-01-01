@@ -101,7 +101,7 @@ theorem upward_reports_and_urgent_rfc {Message : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c m v6 q total ihl = ok (eff, c_icmp)) :
     (s.reports_owed = false → ∃ clock : U64,
       clock.val = (if s.deferred_mask = 0#u8 then s.clock.val else max (Machines.callTime now) s.clock.val) ∧
-      Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+      Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
         mem s now = ok (.Nothing, { s with clock := clock })) ∧
     ((c.reports.pending = true → c.reports.close = .Normal →
         rep = some .ClosedNormally ∧ c_rep.reports.close = .None) ∧

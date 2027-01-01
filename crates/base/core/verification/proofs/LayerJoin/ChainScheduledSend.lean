@@ -22,7 +22,7 @@ theorem chain_lower_prepare_none
     {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {okT : U64 → Prop} {inside : L → U64 → Prop} {arrivalOk : Bl → Prop}
     {headerEvidence : Option (L → Prop)}
-    (lawful : Lawful lo api bound back backMid lowerInv sizedMid sizedDown okT inside arrivalOk headerEvidence)
+    {fillsLo : Option (Rq → Nat)} (lawful : Lawful lo api bound back backMid lowerInv sizedMid sizedDown okT inside arrivalOk headerEvidence (fills := fillsLo))
     {state : layer.Chain L U Rq' Rq N} {tick : U64} {lower : L}
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
     (timeOk : okT tick)
@@ -80,8 +80,8 @@ theorem chain_scheduled_upper_emit
     {sizedUp : Rq' → Nat → Prop} {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {okT : U64 → Prop} {insideLower : L → U64 → Prop} {insideUpper : U → U64 → Prop}
     {arrivalLower : Bl → Prop} {arrivalUpper : Ab → Prop}
-    (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
-    (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
+    {fillsLo : Option (Rq → Nat)} (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper (fills := fillsUp))
     {s : layer.Chain L U Rq' Rq N} {tick : U64}
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
     {upperPrepared upperWritten : U} {lowerPrepared lowerWritten : L}
@@ -227,8 +227,8 @@ theorem scheduledUpperSend.write_lengths
     {sizedUp : Rq' → Nat → Prop} {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {okT : U64 → Prop} {insideLower : L → U64 → Prop} {insideUpper : U → U64 → Prop}
     {arrivalLower : Bl → Prop} {arrivalUpper : Ab → Prop}
-    (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
-    (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
+    {fillsLo : Option (Rq → Nat)} (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper (fills := fillsUp))
     {s : layer.Chain L U Rq' Rq N} {tick : U64}
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
     {upperPrepared : U} {lowerPrepared : L}
@@ -275,8 +275,8 @@ theorem scheduledUpperSend.keeps_history
     {sizedUp : Rq' → Nat → Prop} {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {okT : U64 → Prop} {insideLower : L → U64 → Prop} {insideUpper : U → U64 → Prop}
     {arrivalLower : Bl → Prop} {arrivalUpper : Ab → Prop}
-    (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
-    (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
+    {fillsLo : Option (Rq → Nat)} (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper (fills := fillsUp))
     {s after : layer.Chain L U Rq' Rq N} {tick : U64}
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
     {room assembled : Slice U8} {bytes : List U8}

@@ -76,8 +76,8 @@ inductive UdpPeekRead (table : UdpSocks) (handle : sockets.UdpHandle) :
       (held : View udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
         udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst row.rx (m :: rest) metas octets)
       (kind : ∃ source sum options, DatagramAt m source sum options)
-      (value : data.val = (octetsOf octets.val m).drop (optLen m))
-      (length : data.length + optLen m = m.len.val) :
+      (value : data.val = (octetsOf octets.val m).drop (optionsOf m).val)
+      (length : data.length + (optionsOf m).val = m.len.val) :
       UdpPeekRead table handle (.Ok (data, ⟨⟨m.remote, m.port⟩, some m.local⟩))
 
 /-- What `peek_options` answers. -/
@@ -116,12 +116,12 @@ inductive UdpOptionsObserved (table : UdpSocks) (handle : sockets.UdpHandle) :
     core.result.Result sockets.udp.UdpOptions sockets.InvalidHandle → Prop
   | stale (refused : sockets.udp.UdpSockets.row_of udp table handle = ok (.Err ())) :
       UdpOptionsObserved table handle (.Err ())
-  /-- The two settings are the entry's. The layer's row is not read. -/
+  /-- The settings are the entry's. The layer's row is not read. -/
   | settings (slot : Usize) (entries : Slice sockets.UdpEntry) (entry : sockets.UdpEntry)
       (selected : sockets.udp.UdpSockets.row_of udp table handle = ok (.Ok slot))
       (read : udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref table.entries = ok entries)
       (entryAt : entries.val[slot.val]? = some entry) (tag : entry.tag = handle.tag) :
-      UdpOptionsObserved table handle (.Ok ⟨entry.hop_limit, entry.df_mode⟩)
+      UdpOptionsObserved table handle (.Ok ⟨entry.hop_limit, entry.df_mode, entry.ip_options⟩)
 
 /-- What `status` answers. -/
 inductive UdpStatusObserved (table : UdpSocks) (handle : sockets.UdpHandle) :

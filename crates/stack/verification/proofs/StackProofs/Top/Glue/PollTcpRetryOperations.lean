@@ -37,7 +37,7 @@ local notation "Sockets" => sockets.SocketSet TM UM TE B G C O UE U P Rows Addr
 
 /-! ## Section 1: `tx_ip_header` inversion -/
 
-private theorem tx_ip_header_inv {stack : stackOn! lm im} {req : IpSend U32 Unit}
+private theorem tx_ip_header_inv {stack : stackOn! lm im} {req : IpSend U32 fictionet_interface_datagrams.Leading}
     {decision : layer.Sending (Frame U32) SendRefusal}
     (ran : tx.Stack.tx_ip_header lm.mem im.mem { stack with turn := .First } req = ok decision) :
     match (generalizing := false) decision with
@@ -53,16 +53,13 @@ private theorem tx_ip_header_inv {stack : stackOn! lm im} {req : IpSend U32 Unit
             (ipLayer im).header stack.ip req = ok (.Now ipHdr, stack.ip) ∧
             LinkEffect.v6DisabledHop stack.link req.destination ∧
             LinkEffect.v6DisabledHop stack.link ipHdr.requested.next_hop) := by
-  have unitOptions : { req with options := () } = req := by
-    cases req with | mk _ _ _ _ _ _ opts _ _ _ => cases opts; rfl
   unfold tx.Stack.tx_ip_header at ran
-  rw [unitOptions] at ran
   obtain ⟨carried, hFam, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨ipAns, hFor, ran⟩ := Library.bind_ok_inv ran
   have hIpHdr : (ipLayer im).header stack.ip req = ok (ipAns, stack.ip) := by
-    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
       (ipMem im) stack.ip req = _
-    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header ipMem
+    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header ipMem
     rw [hFor, bind_ok]
   cases carried with
   | true =>
@@ -100,7 +97,7 @@ inductive TcpRetryOps
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack) :
       TcpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
   | ipWait {isIp : Bool} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
-      {set set' : Sockets} {unit : layer.Header (IpSend U32 Unit)}
+      {set set' : Sockets} {unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)}
       {offered afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {ipWaiting : StackDriven.IpState im}
       (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok (some unit, offered))
       (ipHdr : (ipLayer im).header s.stack.ip unit.requested = ok (.Later, s.stack.ip))
@@ -112,7 +109,7 @@ inductive TcpRetryOps
       (netWrite : TransportRetryNetworkWrite s.stack s'.stack) :
       TcpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
   | ipRefused {isIp : Bool} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
-      {set set' : Sockets} {unit : layer.Header (IpSend U32 Unit)}
+      {set set' : Sockets} {unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)}
       {offered afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {why : SendRefusal}
       (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok (some unit, offered))
       (ipHdr : (ipLayer im).header s.stack.ip unit.requested = ok (.Never why, s.stack.ip))
@@ -124,7 +121,7 @@ inductive TcpRetryOps
       (away : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok false) :
       TcpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
   | familyDisabled {isIp : Bool} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
-      {set set' : Sockets} {unit : layer.Header (IpSend U32 Unit)}
+      {set set' : Sockets} {unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)}
       {offered afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {ipHdr : layer.Header (Frame U32)}
       (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok (some unit, offered))
       (notCarried : Link.supports_family lm.mem s.stack.link unit.requested.destination = ok false)
@@ -140,7 +137,7 @@ inductive TcpRetryOps
       (away : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok false) :
       TcpRetryOps driver tcp udp isIp s s' ts dev dev' set set'
   | ethLinkWait {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
-      {set set' : Sockets} {unit : layer.Header (IpSend U32 Unit)}
+      {set set' : Sockets} {unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)}
       {offered marked afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {ipHdr : layer.Header (Frame U32)}
       {asked : stackOn! lm im} {token : Option U128}
       (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok (some unit, offered))
@@ -162,7 +159,7 @@ inductive TcpRetryOps
       (away : tx.Stack.turns_back lm.mem im.mem s.stack unit.requested.destination = ok false) :
       TcpRetryOps driver tcp udp false s s' ts dev dev' set set'
   | ethLinkRefused {s s' : ifaceOn! lm im} {ts : fictionet_core.Time} {dev dev' : D}
-      {set set' : Sockets} {unit : layer.Header (IpSend U32 Unit)}
+      {set set' : Sockets} {unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)}
       {offered afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {ipHdr : layer.Header (Frame U32)}
       {why sr : SendRefusal}
       (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok (some unit, offered))
@@ -305,7 +302,7 @@ inductive TcpRetryNetworkOps
     (tcp : sockets.TcpMemory TM TE B G C O)
     (s s' : ifaceOn! lm im) (set set' : Sockets)
     (netPending : layer.Pending (Frame U32)) : Prop
-  | deferred {unit : layer.Header (IpSend U32 Unit)}
+  | deferred {unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)}
       {offered marked afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {token : Option U128}
       (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok (some unit, offered))
       (netHdr : (networkTakes lm im).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
@@ -322,7 +319,7 @@ inductive TcpRetryNetworkOps
       (turnEq : s'.stack.turn = .Second)
       (socketsEq : set' = { set with tcp := { set.tcp with host := afterTcp } }) :
       TcpRetryNetworkOps tcp s s' set set' netPending
-  | refused {unit : layer.Header (IpSend U32 Unit)}
+  | refused {unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)}
       {offered afterTcp : fictionet_layer_tcp.Tcp TM B G C O} {reported : SendRefusal}
       (tcpPrep : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok (some unit, offered))
       (netHdr : (networkTakes lm im).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
@@ -338,7 +335,7 @@ section Network
 
 variable {tcp : sockets.TcpMemory TM TE B G C O} {s s' : ifaceOn! lm im}
   {set set' : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr}
-  {unit : layer.Header (IpSend U32 Unit)} {offered afterTcp : fictionet_layer_tcp.Tcp TM B G C O}
+  {unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)} {offered afterTcp : fictionet_layer_tcp.Tcp TM B G C O}
 
 /-- A segment that IP cannot head yet waits on the network. -/
 private theorem network_waits {ipWaiting : StackDriven.IpState im} (netPending : layer.Pending (Frame U32))
@@ -360,7 +357,7 @@ private theorem network_waits {ipWaiting : StackDriven.IpState im} (netPending :
       lm.takes linkTold (ipLearns im) ⟨s.stack.link, s.stack.ip, netPending⟩ s.stack.last_now unit.requested = _
     unfold layer.Chain.Insts.Fictionet_coreLayerLayer.want
     rw [hIpHdr, bind_ok]
-    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want
       (ipMem im) s.stack.ip s.stack.last_now unit.requested = _ at hIpWant
     simp only [uncurry_apply_pair, hIpWant, bind_ok]
   have hNoRes := ip_want_keeps_resolving_v6_none (link := s.stack.link) (pending := netPending) hIpHdr hIpWant
@@ -386,7 +383,7 @@ private theorem network_refuses {why : SendRefusal} (netPending : layer.Pending 
 TCP is told, and nothing else moves. -/
 inductive TcpRefusedInside (tcp : sockets.TcpMemory TM TE B G C O) (s : ifaceOn! lm im) (set : Sockets) :
     ifaceOn! lm im → Sockets → Prop
-  | mk {unit : layer.Header (IpSend U32 Unit)} {offered told : fictionet_layer_tcp.Tcp TM B G C O} {why}
+  | mk {unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)} {offered told : fictionet_layer_tcp.Tcp TM B G C O} {why}
       (prepared : (tcpLayer tcp.fictionet_layer_tcpmemoryMemoryInst).prepare set.tcp.host s.stack.last_now = ok
           (some unit, offered))
       (headed : fictionet_layer_ip.Ip.header_inside (ipMem im) s.stack.ip unit.requested =
@@ -431,7 +428,7 @@ theorem tcp_retry_network_operations
   | @familyDisabled _ _ _ _ _ _ _ _ unit _ _ ipHdr hTcpPrep _ _ hHopDis hIpReady _ hTcpUnsent
       hIfaceEq _ _ hSetEq _ away =>
     have hLinkHdr := LinkLayerTop.header_refused (mem := lm.mem) (.disabledV6 hHopDis)
-    have hFwd : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
+    have hFwd : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.forward_prepared_refusal
         (ipMem im) s.stack.ip .LocalNetwork ipHdr.len = ok .LocalNetwork := rfl
     have hNetHdr : (networkTakes lm im).LayerInst.header ⟨s.stack.link, s.stack.ip, netPending⟩ unit.requested =
         ok (.Never .LocalNetwork, ⟨s.stack.link, s.stack.ip, netPending⟩) := by
@@ -475,7 +472,7 @@ theorem tcp_retry_network_operations
       change (do
         let (tok, l) ← lm.takes.LayerInst.resolving_v6 asked.link ipHdr.requested
         ok (tok, (⟨l, s.stack.ip, netPending⟩ :
-          layer.Chain _ _ (IpSend U32 Unit) (Frame U32) SendRefusal))) =
+          layer.Chain _ _ (IpSend U32 fictionet_interface_datagrams.Leading) (Frame U32) SendRefusal))) =
         ok (token, ⟨asked.link, s.stack.ip, netPending⟩)
       rw [hResolving, bind_ok]; rfl
     rw [hIfaceEq]; exact .inr <| .deferred hTcpPrep hNetHdr hNetAsked hNetRes hRec hTcpDefer rfl hSetEq

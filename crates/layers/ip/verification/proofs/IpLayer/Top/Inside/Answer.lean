@@ -16,7 +16,7 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 Unit} {view : IpAdmissionView}
+  {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {view : IpAdmissionView}
 
 /-- **`header_inside` of an IPv4 send** that it does not refuse for its arguments. -/
 theorem IpAdmissionReads.header_inside4 (reads : IpAdmissionReads mem s.host view) {da : Std.Array U8 4#usize}

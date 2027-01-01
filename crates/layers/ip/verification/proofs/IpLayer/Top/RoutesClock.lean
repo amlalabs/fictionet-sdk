@@ -105,7 +105,7 @@ theorem PrepareRan.clocks {want : U64} {timed aged settled : Host M A4 A6 R4 R6 
 
 theorem prepare_clock_le (laws : MemLaws mem) (behind : ip.host.now ≤ now) (small : now.val < U64.max)
     {owed : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (owed, next)) : next.host.now
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now = ok (owed, next)) : next.host.now
         ≤ now := by
   obtain ⟨_, _, _, _, _, ran⟩ := prepare_ran run
   exact (ran.clocks laws behind small).2
@@ -113,7 +113,7 @@ theorem prepare_clock_le (laws : MemLaws mem) (behind : ip.host.now ≤ now) (sm
 /-- Asked for a packet it owes at `now`, IP reads its routes at `now`. -/
 theorem RoutesAt.prepare (laws : MemLaws mem) (behind : ip.host.now ≤ now) (small : now.val < U64.max)
     {owed : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (owed, next)) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now = ok (owed, next)) :
     RoutesAt mem next now := by
   refine .of_clock fun view reads => ?_
   refine or_iff_not_imp_left.mpr fun some_ => ?_

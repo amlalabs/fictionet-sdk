@@ -1,4 +1,5 @@
 import NetProofs.Acceptance.Options
+import StackProofs.Top.Accept.IpOptionsMade
 
 /-! # The settings of a socket are what their names say -/
 
@@ -17,6 +18,8 @@ private theorem new_tcp_options : sockets.tcp.TcpOptions.new = ok newTcpOptions 
 theorem native_options_meet : OptionsAreAsNamed := by
   constructor
   case tcp => exact new_tcp_options
+  case newIpOptions => exact StackAccept.new_ipOptions
+  case ipOptionBytes => exact fun _ => StackAccept.ipOptions_bytes
   all_goals intros; rfl
 
 #print axioms native_options_meet

@@ -27,11 +27,11 @@ theorem UdpSendRoomCall.occupied {UM UE U P Rows Addr : Type} {udp : sockets.Udp
     (table : UdpSocketOccupiedTable udp before capacity) (minted : handle.tag ≠ 0#u64) :
     UdpSocketOccupiedTable udp after capacity := by
   cases call with
-  | invalidHandle | noRow => exact table
-  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept =>
+  | invalidHandle => exact table
+  | refused _ _ kept | full _ _ _ _ kept =>
     exact (UdpTableSteady.of_rows (by rw [kept.frame]) (by rw [kept.frame]) (by rw [kept.frame])
       kept.rows.aged (by rw [kept.frame])).occupied table rowsLaw
-  | room selected _ _ _ _ _ rows entries frame =>
+  | room selected _ _ _ _ _ _ _ rows entries frame =>
     exact UdpSlotWritten.occupied ⟨entries, rows.other⟩ table (by rw [frame]) (by rw [frame]) (by rw [frame]) rows.count
       (selected.named table minted) rfl rfl rfl
 
@@ -41,9 +41,9 @@ theorem UdpSendRoomCall.report_slot {UM UE U P Rows Addr : Type} {udp : sockets.
     {to_ : sockets.udp.UdpTo} {written : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     (call : UdpSendRoomCall udp before st handle len to_ written answer after) : UdpCallKept before after := by
   cases call with
-  | invalidHandle | noRow => exact ⟨rfl, rfl⟩
-  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept => rw [kept.frame]; exact ⟨rfl, rfl⟩
-  | room _ _ _ _ _ _ _ _ frame => rw [frame]; exact ⟨rfl, rfl⟩
+  | invalidHandle => exact ⟨rfl, rfl⟩
+  | refused _ _ kept | full _ _ _ _ kept => rw [kept.frame]; exact ⟨rfl, rfl⟩
+  | room _ _ _ _ _ _ _ _ _ _ frame => rw [frame]; exact ⟨rfl, rfl⟩
 
 /-- `udpSendRoom` moves a reached state to a reached state. -/
 theorem PublicCall.udpSendRoom_steps {p : PublicProfile} {before : p.State} {model : PublicModel p}
@@ -61,7 +61,7 @@ theorem PublicCall.udpSendRoom_steps {p : PublicProfile} {before : p.State} {mod
   rw [← same_] at call
   exact .udpRan (run := []) (items := []) rfl reached rfl (fun _ here => nomatch here)
     (call.occupied p.storage.udpLayer.rows reached.udp.carrier.table minted)
-    (call.rooms_made p.storage.udpEntries reached.udp.rooms)
+    (call.rooms_made reached.udp.rooms)
     call.report_slot
     fun q tagged st => ⟨q, by simpa using st.filled p.storage.udpLayer (call.filled length)⟩
 

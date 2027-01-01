@@ -1,3 +1,4 @@
+import UdpLayer.Top.OptionsRead
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangePoll1
 import StackProofs.Top.Glue.PollBareIpLoopbackClass4
 import IpLayer.Lemmas.V4.Base.Taken
@@ -159,7 +160,7 @@ theorem borrow_ip_arrive_loopback {im : IpMemory} (ip : StackEffect.StackIp im) 
     (hSrc : d.header.src.toNat = bareIpLoopbackCidr.address.val)
     (hDst : d.header.dst.toNat = bareIpLoopbackCidr.address.val) :
     ∃ dg : fictionet_interface_datagrams.Datagram (Slice U8),
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
         (ipMem im) ip now (.Packet (.Ipv4 pkt .Unicast)) =
         ok (.Up (.Upward (.Transport PROTOCOL dg)), ip) ∧
       dg.packet = pkt ∧
@@ -168,7 +169,8 @@ theorem borrow_ip_arrive_loopback {im : IpMemory} (ip : StackEffect.StackIp im) 
       dg.start = 20#u32 ∧
       dg.end = UScalar.cast .U32 pkt.len ∧
       dg.specific = .Destination ∧
-      dg.from_outside = true := by
+      dg.from_outside = true ∧
+      Udp.Host.udpOptionsOf dg = [] := by
   obtain ⟨h, hTaken, hHL, hTL, hMF, hFO, hPr, hS, hD, _⟩ :=
     borrow_v4_taken_ingress_loopback pkt d hEnc hIhl hTot hMf hFrag hProto hSrc hDst
   have hAddr : fictionet_layer_ip.v4.Host.addressed4 (ipMem im) ip.host
@@ -204,7 +206,9 @@ theorem borrow_ip_arrive_loopback {im : IpMemory} (ip : StackEffect.StackIp im) 
       directed_broadcast := false,
       source_directed_broadcast := false,
       from_outside := true,
-      source_anycast := false }
+      source_anycast := false,
+      options_start := UScalar.cast .U8 fictionet_layer_ip.v4.HEADER,
+      options_apart := 0#u16 }
   have hDatagram : fictionet_layer_ip.v4.datagram (ipMem im) ip.host h .Ours .Unicast pkt =
       ok dg := by
     unfold fictionet_layer_ip.v4.datagram fictionet_layer_ip.v4.specific
@@ -230,6 +234,7 @@ theorem borrow_ip_arrive_loopback {im : IpMemory} (ip : StackEffect.StackIp im) 
       apply thenOk hSr24
       apply thenOk bare_ip_loopback_addr4_top_nibble
       exact congrArg ok (by decide))
+    apply thenOk (a := UScalar.cast .U8 fictionet_layer_ip.v4.HEADER) rfl
     rfl
   have hDeliver : fictionet_layer_ip.v4.deliver (ipMem im) ip.host (Machines.callNow now) h
       { cast := .Ours, link := .Unicast } pkt =
@@ -240,8 +245,8 @@ theorem borrow_ip_arrive_loopback {im : IpMemory} (ip : StackEffect.StackIp im) 
     apply thenOk hIdxTo
     apply thenOk hDatagram
     unfold PROTOCOL; rfl
-  refine ⟨dg, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  refine ⟨dg, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, UdpLayerTop.options_none (by simp [dg, fictionet_layer_ip.v4.HEADER, fictionet_proto_ip.ipv4.HEADER_MIN])⟩
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
   apply thenOk (Machines.call_time_eq now)
   have hNoRoutes : (ip.host.routes4_len != 0#usize) = false := by rw [hR4]; decide
   simp only [hNoRoutes, Bool.false_eq_true, ↓reduceIte, bind_ok]

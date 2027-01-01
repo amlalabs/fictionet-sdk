@@ -20,7 +20,7 @@ set_option autoImplicit false
 namespace IpEffect
 
 /-- What `header_to send len most hop` answers. -/
-inductive HeaderToRun (send : fictionet_interface_datagrams.IpSend U32 Unit) (len : Usize)
+inductive HeaderToRun (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (len : Usize)
     (most : U32) : Option fictionet_core.addresses.Address →
     fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal → Prop
@@ -38,7 +38,7 @@ inductive HeaderToRun (send : fictionet_interface_datagrams.IpSend U32 Unit) (le
         (.Now { len, requested := { next_hop := nextHop, bytes, tos := send.tos },
                 least := 0#usize })
 
-theorem header_to_to_run {send : fictionet_interface_datagrams.IpSend U32 Unit} {len : Usize}
+theorem header_to_to_run {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {len : Usize}
     {most : U32} {hop : Option fictionet_core.addresses.Address}
     {r : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal}
@@ -62,7 +62,7 @@ theorem header_to_to_run {send : fictionet_interface_datagrams.IpSend U32 Unit} 
       subst h
       exact .now over length sum
 
-theorem header_to_of_run {send : fictionet_interface_datagrams.IpSend U32 Unit} {len : Usize}
+theorem header_to_of_run {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {len : Usize}
     {most : U32} {hop : Option fictionet_core.addresses.Address}
     {r : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal}
@@ -72,7 +72,7 @@ theorem header_to_of_run {send : fictionet_interface_datagrams.IpSend U32 Unit} 
   | tooLarge over => unfold header_to; simp only [over, ↓reduceIte]
   | now within length sum => unfold header_to; simp only [within, ↓reduceIte, length, sum, bind_ok]
 
-theorem header_to_effect (send : fictionet_interface_datagrams.IpSend U32 Unit) (len : Usize)
+theorem header_to_effect (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (len : Usize)
     (most : U32) (hop : Option fictionet_core.addresses.Address)
     (r : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal) :

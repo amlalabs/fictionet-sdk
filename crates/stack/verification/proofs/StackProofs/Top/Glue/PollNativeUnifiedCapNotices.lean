@@ -31,7 +31,7 @@ theorem IpNativeUnifiedAt.notice_done_quiet
       (l ++ es) (h ++ .below b :: Machines.Calls.answer .Done) st') :
     IpNativeUnifiedArrivesQuiet apart c₀ e4₀ g4 g6 six₀ ctor l₀ s l h now b :=
   ⟨.Done, s', run, trivial, .inl ⟨es, fun _ => ⟨⟨_, _, _, _, _, _, next⟩, htail.append hquiet⟩, ipOwnClock_at at_,
-    atSt.onTime next at_, nofun, nofun⟩⟩
+    atSt.onTime next at_, nofun, fun _ => nofun⟩⟩
 
 /-- Quiet-tail arrival clause of a notice that answers `Done` and adds one quiet untimed event. -/
 theorem IpNativeUnifiedAt.notice_arrives_quiet

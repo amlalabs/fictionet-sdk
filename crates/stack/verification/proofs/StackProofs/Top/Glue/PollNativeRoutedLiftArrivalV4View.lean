@@ -518,7 +518,7 @@ theorem routed_v4_call {s : StackDriven.IpState im} {hE : StackDifftest.StackHos
     (run : v4.arrive (ipMem im) { s with host := hE } (callNow now) link p = ok (a, s')) :
     (ipTakes im).arrive s now (.Packet (.Ipv4 p link)) = ok (a, s') := by
   dsimp only [ipTakes]
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
   rw [call_time_eq, bind_ok]
   dsimp only
   rw [entered, bind_ok]

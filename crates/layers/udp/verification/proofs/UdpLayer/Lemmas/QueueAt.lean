@@ -3,7 +3,8 @@ import UdpLayer.Lemmas.QueueEntries
 /-! # Reading a datagram of a queue
 
 `Queue::at` reads the entry of the datagram with a number of older ones
-(`at_view`), `Queue::data` the octets of an entry (`data_view`). -/
+(`at_view`), `Queue::options` and `Queue::data`
+the two parts of an entry's octets (`data_view`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc
 
@@ -77,11 +78,17 @@ theorem octetsOf_length (v : View refM refP q es met pay) {m : Meta} (queued : m
   rw [octetsOf, List.length_take, List.length_drop]
   omega
 
-/-- `data` reads the octets of an entry that holds a datagram to send. -/
+/-- The IP options that an entry's octets start with, which `options` reads, and the data behind them, which `data`
+reads. -/
 theorem data_view (v : View refM refP q es met pay) {m : Meta} (queued : m ∈ es)
-    (plain : Meta.options m = ok 0#usize) :
-    ∃ d, Queue.data refM mutM refP mutP q m = ok d ∧ d.val = octetsOf pay.val m :=
-  data_spec refM mutM refP mutP q pay m v.hpay
-    (UdpRing.layout_bounds v.layout (run m) (List.mem_map_of_mem queued)) plain
+    (few : (optionsOf m).val ≤ m.len.val) :
+    ∃ front data, Queue.options refM mutM refP mutP q m = ok front ∧ Queue.data refM mutM refP mutP q m = ok data ∧
+      front.val = (octetsOf pay.val m).take (optionsOf m).val ∧
+      data.val = (octetsOf pay.val m).drop (optionsOf m).val := by
+  have inside : m.offset.val + m.len.val ≤ pay.length :=
+    UdpRing.layout_bounds v.layout (run m) (List.mem_map_of_mem queued)
+  obtain ⟨data, reads, value⟩ := data_spec refM mutM refP mutP q pay m v.hpay inside few
+  obtain ⟨front, lends, is⟩ := options_spec refM mutM refP mutP q pay m v.hpay inside few
+  exact ⟨front, data, lends, reads, is, value⟩
 
 end UdpQueue

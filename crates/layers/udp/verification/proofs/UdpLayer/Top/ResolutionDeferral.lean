@@ -17,7 +17,7 @@ theorem ResolutionCallRel.unblocked {X M P R AD : Type}
     (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) :
     ∃ next,
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok next ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = ok next ∧
       ResolutionCallRel mem c ledger n next l h q tagged := by
   obtain ⟨next, run, sim, each⟩ := unblocked_sim mem rows related.sim
   exact ⟨next, run, related.rewaits rows each sim⟩
@@ -28,7 +28,7 @@ theorem ResolutionCallRel.deferred {X M P R AD : Type}
     (related : ResolutionCallRel mem c ledger n s l h q tagged)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (now : U64) :
     ∃ next,
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem s now = ok next ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem s now = ok next ∧
       ResolutionCallRel mem c ledger n next l (h ++ [.deferred (callTime now)]) q tagged := by
   obtain ⟨next, run, sim, _, each⟩ := deferred_sim mem rows related.sim now
   have waits := related.rewaits rows each sim

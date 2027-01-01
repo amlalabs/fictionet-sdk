@@ -24,14 +24,14 @@ theorem PublicSourceState.emit_entry {mem : memory.Memory UM U P Rows Addr} (sto
     {h : List PublicUdpHistoryItem} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}
     {entries : List PublicSourceEntry}
     {refusal : Option (PublicSourceOccurrence × fictionet_interface_datagrams.SendRefusal)}
-    {e : PublicSourceEntry} {now : U64} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {e : PublicSourceEntry} {now : U64} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {out : Slice U8}
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal)
     (queued : e ∈ entries) (sends : UdpSendsAt mem u e.slot e.pos) (chosen : u.chosen = e.slot)
     (ready : RetainedReady mem u n unit) (asked : e.Asked (cfgWithLive c₀ q.live) u unit)
     (size : out.length = unit.len.val) :
     ∃ u' wire, udpEmit mem u now out = ok (u', wire) ∧
-      (∃ addrs, SameIp unit.requested.source unit.requested.destination addrs ∧ Emitted mem u u' e.datagram addrs wire) ∧
+      (∃ addrs, SameIp unit.requested.source unit.requested.destination addrs ∧ Emitted mem u u' e.optionOctets e.datagram addrs wire) ∧
       PublicSourceState mem c₀ facts₀ n u' l h q tagged (publicSourceLeft entries e.slot e.pos) refusal := by
   have rows := udpRowsOkOfLawful storage.rows
   have ⟨_, _, _, _, _, next⟩ := sends
@@ -40,8 +40,8 @@ theorem PublicSourceState.emit_entry {mem : memory.Memory UM U P Rows Addr} (sto
   rw [← asked.source, ← asked.destination] at sameIp
   obtain ⟨u', wire, ran, emitted⟩ := udp_emit_next (now := now) rows (.of_chain storage.metas) (.of_chain storage.payload)
     st.body.count st.body.boot.mode st.body.bootstrapMode ready.ready (chosen ▸ next.read) next.view next.place w.entryEq
-    sameIp size
-  rw [w.portEq, w.octetsEq] at emitted
+    (by rw [w.options, w.lenEq]; exact e.occ.fit.inside) sameIp size
+  rw [w.portEq, w.octetsEq, w.options] at emitted
   have left := st.entry_left storage (st.body.present e queued).1 sends
     (publicSourceAt_iff.mpr ⟨e, queued, rfl, rfl⟩) (chosen ▸ emitted.left_)
   exact ⟨u', wire, ran, ⟨addrs, sameIp, emitted⟩, left.with_selection rows (by unfold UdpPullFrame; rw [emitted.frame]) left.body.count
@@ -53,11 +53,11 @@ theorem PublicSourceState.emit_ordinary {mem : memory.Memory UM U P Rows Addr} (
     {h : List PublicUdpHistoryItem} {q : RunWithConfig}
     {tagged earlier later : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry} {k : Nat}
     {packet : Udp.Host.PendingSend} {src : Udp.Host.Address} {addrs : Udp.IpAddrs} {sent : Udp.Host.IpSend}
-    {now : U64} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} {out : Slice U8}
+    {now : U64} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)} {out : Slice U8}
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries none) (ready : RetainedReady mem u n unit)
     (selected : ColdWildcardOrdinarySelected mem c₀ u q tagged earlier later entries k packet src addrs sent unit)
     (size : out.length = unit.len.val) :
-    ∃ u' wire, udpEmit mem u now out = ok (u', wire) ∧ Emitted mem u u' (udpDatagramOf packet) addrs wire ∧
+    ∃ u' wire, udpEmit mem u now out = ok (u', wire) ∧ Emitted mem u u' (Udp.Host.optionOctets packet.request) (udpDatagramOf packet) addrs wire ∧
       downRel (.unit unit.requested wire.val) (.send sent) ∧
       PublicSourceState mem c₀ facts₀ n u'
         (l ++ [.retainedSend (udpSendFactsAt c₀ q packet) packet.request src sent])
@@ -69,10 +69,11 @@ theorem PublicSourceState.emit_ordinary {mem : memory.Memory UM U P Rows Addr} (
   obtain ⟨_, noErrors⟩ := b.free noError
   obtain ⟨_, _, _, _, _, next, entry⟩ := selected.entry
   obtain ⟨o, native, port, _⟩ := entry.outbound
+  obtain ⟨options, data, few⟩ := entry.parts
   obtain ⟨u', wire, ran, emitted⟩ := udp_emit_next (now := now) (udpRowsOkOfLawful storage.rows) (.of_chain storage.metas)
-    (.of_chain storage.payload) b.count b.boot.mode b.bootstrapMode ready.ready next.read next.view next.place native
+    (.of_chain storage.payload) b.count b.boot.mode b.bootstrapMode ready.ready next.read next.view next.place native few
     selected.sameIp size
-  rw [port, entry.dst_port, entry.data] at emitted
+  rw [port, entry.dst_port, options, data] at emitted
   have down := selected.unit _ emitted.layout
   refine ⟨u', wire, ran, emitted, down, ?_⟩
   obtain ⟨step, sub⟩ := st.ordinary_asked sendFacts noErrors selected

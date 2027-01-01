@@ -2,6 +2,7 @@ import UdpLayer.Effect.Deferred
 import UdpLayer.Effect.Emit
 import UdpLayer.Effect.Prepare
 import UdpLayer.Effect.Unblocked
+import UdpLayer.Effect.Unsent
 import UdpLayer.Top.PullWork
 
 /-! # The calls of UDP return, from any table that reads back
@@ -17,7 +18,7 @@ namespace UdpLayerTop
 
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD} {n : Usize} {s : Udp X M P R AD}
 
-local notation "UdpLayer" => Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
+local notation "UdpLayer" => Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal
 
 theorem udp_wake_returns (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n) :
@@ -154,14 +155,14 @@ theorem udp_prepare_idle (rows : RowsLawful mem.fictionet_corelayerRowsSelf_Rows
 
 /-- Every header `prepare` gives asks for no minimum length. -/
 theorem udp_prepare_least {s' : Udp X M P R AD} {now : U64}
-    {header : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {header : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (run : (UdpLayer mem).prepare s now = ok (some header, s')) : header.least = 0#usize := by
   cases prepares_of_prepare mem run with
   | ready => rfl
 
 /-- `emit` fills the buffer it was given. -/
 theorem udp_emit_length {s' : Udp X M P R AD} {now : U64} {out out' : Slice U8}
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out = ok (s', out')) :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem s now out = ok (s', out')) :
     out'.length = out.length :=
   let ⟨_, _, _, _, length⟩ := emit_run mem run; length
 
@@ -176,10 +177,8 @@ theorem udp_unsent_returns
     (table.chosen core.num.Usize.MAX) queued
   obtain ⟨_, turn, _⟩ := Library.ok_of_spec (Usize.add_spec (x := s.chosen) (y := 1#usize) (by
     have := queued.below; have := n.hBounds; scalar_tac))
-  change ∃ next, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why = ok next
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
-  simp only [refused, turn, bind_ok]
-  exact ⟨_, rfl⟩
+  obtain ⟨_, first, _⟩ := udp_first_returns rows (table.chosen core.num.Usize.MAX) queued.below
+  exact ⟨_, (UdpLayerSim.unsent_effect mem s _ now why).2 ⟨_, _, _, first, refused, turn, rfl⟩⟩
 
 theorem udp_deferred_returns (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n) (now : U64) :

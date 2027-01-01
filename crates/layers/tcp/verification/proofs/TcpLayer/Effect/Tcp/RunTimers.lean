@@ -1,5 +1,5 @@
 import FictionetLayerTcp.Groups.Tcp_run_timers_loop
-import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unblocked
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_unblocked
 import CoreProofs.Lemmas.Loop.For
 import Library
 import TcpLayer.Lemmas.Scoreboard
@@ -139,9 +139,9 @@ private theorem loop_ran {P : Tcp M B E R O → Prop} {now : U64} {count : Usize
 over the places: what holds then, and is kept by each place, holds after it. -/
 theorem run_timers_ran {s after : Tcp M B E R O} {asked : U64} (run : Tcp.run_timers mem s asked = ok after) :
     ∃ fresh drained ready now clocked count,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok fresh ∧
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = ok fresh ∧
       Tcp.put_off_firsts mem fresh asked = ok drained ∧
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem drained = ok ready ∧
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem drained = ok ready ∧
       Tcp.step_clock mem ready asked = ok (now, clocked) ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count clocked.rows = ok count ∧
       ∀ P : Tcp M B E R O → Prop, P clocked → (∀ (at_ : Usize) current next, at_.val < count.val →
@@ -162,9 +162,9 @@ theorem run_timers_ran {s after : Tcp M B E R O} {asked : U64} (run : Tcp.run_ti
 returns. -/
 theorem run_timers_walk (P : Nat → Tcp M B E R O → Prop) {s fresh drained ready clocked : Tcp M B E R O}
     {asked now : U64} {count : Usize}
-    (free : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok fresh)
+    (free : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = ok fresh)
     (putOff : Tcp.put_off_firsts mem fresh asked = ok drained)
-    (told : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem drained = ok ready)
+    (told : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem drained = ok ready)
     (clock : Tcp.step_clock mem ready asked = ok (now, clocked))
     (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count clocked.rows = ok count)
     (start : P 0 clocked)

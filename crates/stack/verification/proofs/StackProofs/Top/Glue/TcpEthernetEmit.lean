@@ -1,3 +1,4 @@
+import IpLayer.Top.HostWrap
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Driven.EmitLower
 import StackProofs.Top.Glue.EthernetWrap
@@ -90,14 +91,14 @@ theorem emit_tcp_eth_eq
     (plan : tx.EthPlan) (headerLen least : Usize)
     (input payload tcpBytes ipPacket ipWire packet frame output : Slice U8)
     (putTcp putIp putFrame : Slice U8 → Slice U8) (ip link : _)
-    (medium : s.link.medium = .Ethernet)
+    (bare : plan.ip_request.options.len = 0#u8) (medium : s.link.medium = .Ethernet)
     (turn : s.turn = .First)
     (roomLink : HEADER ≤ plan.hdr_len) (roomIp : plan.hdr_len ≤ plan.total)
     (frameFits : plan.total ≤ plan.frame_len) (grant : plan.frame_len = input.len)
     (payloadPart : core.slice.index.Slice.index_mut
       (core.slice.index.SliceIndexRangeUsizeSlice U8) input { start := plan.hdr_len, «end» := plan.total } =
       ok (payload, putTcp))
-    (emit : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+    (emit : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
       tcp t s.last_now payload = ok (next, tcpBytes))
     (ipPart : core.slice.index.Slice.index_mut
       (core.slice.index.SliceIndexRangeUsizeSlice U8) (putTcp tcpBytes)
@@ -185,8 +186,10 @@ theorem emit_tcp_eth_eq
       rw [← pad]
       exact wireLen.trans (ipLen.trans tcpLen)
   constructor
-  · change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+  · change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap
       (ipMem im) s.ip s.last_now plan.ip_request ipPacket = _ at ipWrap
+    obtain ⟨host, rfl, hostWrap⟩ := IpLayerTop.wrap_iff.mp ipWrap
+    replace ipWrap := (IpLayerTop.host_wrap_bare_iff bare).mp hostWrap
     unfold ipMem at ipWrap
     have linkRun := linkWrap
     unfold tx.Stack.emit_tcp_eth
@@ -224,7 +227,7 @@ theorem emit_tcp_eth_eq
         have written := Library.ok_inj rest
         simp only [dstField, dstWrite, srcField, srcWrite, typeField, typeWrite, written, lift,
           bind_ok, uncurry_apply_pair, fullLen]
-        have fast := padWith (fun bytes => ({ s with ip, turn := .Second }, next, putGrant bytes))
+        have fast := padWith (fun bytes => ({ s with ip := { s.ip with host }, turn := .Second }, next, putGrant bytes))
         rw [grantBack output outLen] at fast
         exact fast
     | V6 a =>
@@ -233,13 +236,13 @@ theorem emit_tcp_eth_eq
       · simp only [due, ↓reduceIte, bind_ok]
         change (if plan.total < (putFrame frame).len then _ else _) = _
         rw [fullLen]
-        have fast := padWith (fun bytes => ({ s with link, ip, link_due := link.due, turn := .Second }, next, putGrant bytes))
+        have fast := padWith (fun bytes => ({ s with link, ip := { s.ip with host }, link_due := link.due, turn := .Second }, next, putGrant bytes))
         rw [grantBack output outLen] at fast
         exact fast
       · simp only [due, ↓reduceIte, bind_ok]
         change (if plan.total < (putFrame frame).len then _ else _) = _
         rw [fullLen]
-        have fast := padWith (fun bytes => ({ s with link, ip, link_due := link.arp_due, turn := .Second }, next, putGrant bytes))
+        have fast := padWith (fun bytes => ({ s with link, ip := { s.ip with host }, link_due := link.arp_due, turn := .Second }, next, putGrant bytes))
         rw [grantBack output outLen] at fast
         exact fast
   · change layer.Chain.Insts.Fictionet_coreLayerLayer.wrap (ipTakes im) (ipLayer im)
@@ -253,7 +256,7 @@ theorem emit_tcp_eth_eq
       uncurry_apply_pair, ↓reduceIte]
     rw [padWith (fun bytes => (layer.Chain.mk link ip pending,
       layer.Pair.mk next fictionet_layer_tcp.PROTOCOL u fictionet_layer_udp.PROTOCOL .Second holder,
-      (layer.Pending.Nothing : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)), bytes)), bind_ok]
+      (layer.Pending.Nothing : layer.Pending (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)), bytes)), bind_ok]
     rfl
 
 #print axioms emit_tcp_eth_eq

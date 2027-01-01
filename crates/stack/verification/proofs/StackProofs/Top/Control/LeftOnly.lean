@@ -69,7 +69,7 @@ structure IpPassed (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : Li
 
 variable {more : List IpNativeRoutedEv} {xs : List IpEv}
 
-theorem IpPassed.nil (l : List IpNativeRoutedEv) : IpPassed c₀ e4₀ g4 g6 six₀ ctor l [] := ⟨.nil l, nofun, nofun⟩
+theorem IpPassed.nil (l : List IpNativeRoutedEv) : IpPassed c₀ e4₀ g4 g6 six₀ ctor l [] := ⟨.nil l, fun _ => nofun, fun _ _ => nofun⟩
 
 theorem IpPassed.append (passed : IpPassed c₀ e4₀ g4 g6 six₀ ctor l h) (crosses : ∀ e ∈ xs, IpCrosses e) :
     IpPassed c₀ e4₀ g4 g6 six₀ ctor (l ++ more) (h ++ xs) :=
@@ -85,7 +85,7 @@ theorem IpPassed.append (passed : IpPassed c₀ e4₀ g4 g6 six₀ ctor l h) (cr
         exact (crosses _ (mem_ups.mp (List.mem_of_getElem? here))).elim }
 
 theorem IpPassed.append_log (passed : IpPassed c₀ e4₀ g4 g6 six₀ ctor l h) : IpPassed c₀ e4₀ g4 g6 six₀ ctor (l ++ more) h :=
-  by simpa using passed.append (more := more) (xs := []) nofun
+  by simpa using passed.append (more := more) (xs := []) fun _ => nofun
 
 theorem IpPassed.append_events (passed : IpPassed c₀ e4₀ g4 g6 six₀ ctor l h) (crosses : ∀ e ∈ xs, IpCrosses e) :
     IpPassed c₀ e4₀ g4 g6 six₀ ctor l (h ++ xs) := by

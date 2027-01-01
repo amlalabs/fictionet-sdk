@@ -56,8 +56,8 @@ theorem notice_failure (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H 
     (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
     (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
   refine ⟨.Done, s, (by
-    show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Packet (.Failure f)) = ok (.Done, s)
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive mem s now (.Packet (.Failure f)) = ok (.Done, s)
+    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
     rw [call_time_eq, bind_ok]), trivial, Or.inl ⟨[.linkFailure f'],
     ⟨fun _ => ⟨c, e6, hc, q, { runs := hrun'C, host := hrun'CH, inv := hinv, v6_entries := hinv6, kept := hkept', now_eq := ?_, aged := hrq.aged }⟩,
     (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
@@ -101,7 +101,7 @@ theorem notice_unreachable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     { rel2 with
       runs := by rw [same]; exact rel2.runs
       inv := inv', now_eq := by rw [same]; exact rel2.now_eq, aged := by rw [same]; exact rel2.aged }⟩, at_,
-    onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q2 rel.runsInit rel.inv rel2.host.now runs2 inv' _ at_, nofun, nofun, nofun⟩⟩
+    onTime_of_runs mem H c e4 e6 g4 g6 s s' l _ q q2 rel.runsInit rel.inv rel2.host.now runs2 inv' _ at_, nofun, fun _ => nofun, nofun⟩⟩
   exact (IpEffect.arrive_unreachable_effect u_ (silent := u_.reason matches .NoAnswer) rfl).trans
     (by simp only [given, left, lower, Std.bind_ok])
 
@@ -113,7 +113,7 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     (hrel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) :
     IpArrives mem H c₀ e4 g4 g6 ct s l h now (.Parameters p_) := by
   obtain ⟨c, e6, hc, q, hrq⟩ := hrel
-  set m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
+  set m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused mem
   have hHq := hrq.host
   have hrunC := hrq.runs
   have hrun := hrq.runsInit
@@ -146,13 +146,13 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
     have hrun' := hrun'C.runs
     have hqr : q'.reasm = q.reasm := (IpLayerRuns.step_frame hstep (fun h => h)).1
     have harr : m.arrive s now (.Parameters p_) = ok (.Done, s') := by
-      show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Parameters p_) = ok (.Done, s')
-      unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+      show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive mem s now (.Parameters p_) = ok (.Done, s')
+      unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
       rw [call_time_eq, bind_ok]
       change (do
         let h ← Host.link_parameters mem s.host p_
         let s1 ← Ip.router6 mem { s with host := h } (callNow now) p_.router
-        let s2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s1
+        let s2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem s1
         ok (fictionet_core.layer.Arrival.Done, s2)) = _
       rw [native, bind_tc_ok, hr6, bind_tc_ok, hlower, bind_tc_ok]
     have hagedP' : q'.aged = s'.host.now.val := by
@@ -201,13 +201,13 @@ theorem notice_parameters (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
       (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
       (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.wholeAnyIds4, Whole.whole, Machines.Rfc.ofSteps])
       s2 post (fun s3 hl => ?_)
-    show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Parameters p_) = ok (.Done, s3)
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive mem s now (.Parameters p_) = ok (.Done, s3)
+    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
     rw [call_time_eq, bind_ok]
     change (do
       let h ← Host.link_parameters mem s.host p_
       let s1 ← Ip.router6 mem { s with host := h } (callNow now) p_.router
-      let s2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s1
+      let s2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem s1
       ok (fictionet_core.layer.Arrival.Done, s2)) = _
     rw [native, bind_tc_ok, hr6, bind_tc_ok, hl, bind_tc_ok]
 

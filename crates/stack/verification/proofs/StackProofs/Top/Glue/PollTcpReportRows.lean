@@ -84,10 +84,10 @@ keeps the table returned by its own pull. -/
 theorem tcp_pull_rows (law : Machines.Storage.RowsLawful rowOps)
     {host : Tcp M B G C O} {other : C} (same : RowsAgree rowOps host.rows other)
     {now : U64} {report : PulledReport} {next : Tcp M B G C O}
-    (run : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    (run : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
       tcp host now = ok (report, next)) :
     ∃ out,
-      Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+      Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
         tcp { host with rows := other } now = ok (report, { next with rows := out }) ∧
       RowsAgree rowOps next.rows out := by
   have after {host : Tcp M B G C O} (same : RowsAgree rowOps host.rows other)

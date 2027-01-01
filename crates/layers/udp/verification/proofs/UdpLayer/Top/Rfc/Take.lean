@@ -1,4 +1,6 @@
+import UdpLayer.Top.OptionsRead
 import RfcFormUdpViews
+import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Lemmas.Rfc.Options
 import UdpLayer.Lemmas.Rfc.Sources
 import UdpLayer.Lemmas.QueueSend
@@ -67,8 +69,7 @@ What the statement assumes, beyond the storage reading back:
   destination with the arrival interface (`Udp.IpDelivery`, RFC 1122
   3.2.1.3: an IP-layer rule). The typed delivery agrees with the destination
   and link classification (`hdelivery`).
-* The IP options are the record's (`hopt`): the octets of its
-  packet after the fixed IPv4 or IPv6 header up to the datagram.
+* The IP options are the record's (`hopt`).
 * Each receive queue has at least one entry and room for this datagram's
   options and the largest data (65527 octets): `rfc/udp` allows a loss only
   when the receive buffer still holds data, so an empty queue must take any
@@ -106,16 +107,7 @@ theorem take_rfc
         | .V6 d => (Udp.Host.Address.v6 (octs d.val) (by simp)).groupAddress) ||
         a.directedBroadcast || a.linkBroadcast))
     (hdel : ∀ ctx, a.ctx {} = some ctx → Udp.IpDelivery ctx)
-    (hopt : a.options =
-      (let fixed := match (generalizing := false) (fictionet_interface_datagrams.Datagram.endpoints dg) with
-            | .V4 _ _ => 20
-            | .V6 _ _ => 40
-         let start := (fictionet_interface_datagrams.Datagram.start dg).val
-         let «end» := (fictionet_interface_datagrams.Datagram.end dg).val
-         if fixed ≤ start ∧ start ≤ «end» ∧ «end» ≤ (fictionet_interface_datagrams.Datagram.packet dg).length ∧
-             «end» - fixed ≤ 65535 then
-           octs (((fictionet_interface_datagrams.Datagram.packet dg).val.drop fixed).take (start - fixed))
-         else []))
+    (hopt : a.options = Udp.Host.udpOptionsOf dg)
     (hspec : dg.specific ≠ .Acquiring)
     (hM : lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (hR : ∀ i, ∃ o back, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows i = ok o ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut self.rows i = ok (o, back))
@@ -446,11 +438,8 @@ theorem take_rfc
           rw [UdpLayerSend.header_val]
         have hs2small : s2.length ≤ Udp.maxLength - Udp.headerLen := by
           rw [hs2len]; omega
-        obtain ⟨opts, hopts, readOpts⟩ := options_in_spec dg
-        have optionsRead : (optionsOf dg) = a.options := by
-          rw [hopt]
-          cases h : dg.endpoints <;> simp only [DatagramsEffect.datagramIsIpv6, h, Bool.false_eq_true, ↓reduceIte]
-        have hoptsv := readOpts.trans optionsRead
+        obtain ⟨opts, hopts, readOpts⟩ := UdpLayerTop.options_in_spec dg
+        have hoptsv := readOpts.trans hopt.symm
         have hpS0 : Udp.parseHeader (octs s0.val) = some H := by
           rw [hs0v]
           simp only [List.slice, Nat.sub_zero, List.drop_zero]
@@ -483,7 +472,7 @@ theorem take_rfc
             ok (.Done, { self with rows := back (some { s with rx := q' }) }) :=
           UdpEffect.take_of_run (.matched hacq hval hlk
             (.queued
-              { options_run := UdpEffect.options_in_to_run hopts
+              { options_run := hopts
                 checksum_run := UdpEffect.checksummed_to_run hcs }
               hrm
               (.mk hs2 (UdpEffect.queue_push_parts_to_run hpush))))

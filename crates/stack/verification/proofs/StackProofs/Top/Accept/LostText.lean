@@ -62,7 +62,7 @@ theorem lost_text (stood : Stood codeOffsets s n state m g r) (rest : AtRest sta
       · rintro ⟨_, went, _, _, unit, carries, -⟩
         exact lost _ went (shows carries unit)
       · rintro ⟨_, _, _, packet, ⟨_, _, _, among, sends⟩, unit, carries, at_, late⟩
-        rcases sends with ⟨_, rfl⟩ | rfl <;>
+        rcases sends with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
           exact outside ⟨_, among, _, _, _, _, packet, rfl, at_ ▸ late, rfl, rfl, shows carries unit⟩
     obtain ⟨_, refused⟩ := held_back stood dialled rst (text_fits stood four) held
     obtain ⟨hop, went, no, lost⟩ := lost_hop stood rest refused

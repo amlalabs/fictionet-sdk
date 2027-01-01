@@ -1,6 +1,7 @@
 import AddressOctets
 import RfcFormTcpReading
 import DatagramsInterface.Effect.Length
+import DatagramsInterface.Effect.LeadingNone
 import Library
 import TcpLayer.Effect.Tcp.AddressesOf
 import TcpLayer.Effect.Tcp.OwedWireLen
@@ -22,13 +23,13 @@ set_option autoImplicit false
 
 namespace TcpTop
 
-variable {owed : Owed} {request : IpSend U32 Unit}
+variable {owed : Owed} {request : IpSend U32 fictionet_interface_datagrams.Leading}
 
 /-- TCP asks IP for `request` to send the reset `owed`. -/
-def OwedRequest (owed : Owed) (request : IpSend U32 Unit) : Prop :=
+def OwedRequest (owed : Owed) (request : IpSend U32 fictionet_interface_datagrams.Leading) : Prop :=
   send_of_owed owed (TcpEffect.wireLen owed) = ok request
 
-theorem OwedRequest.unique {other : IpSend U32 Unit} (asks : OwedRequest owed request) (again : OwedRequest owed other) :
+theorem OwedRequest.unique {other : IpSend U32 fictionet_interface_datagrams.Leading} (asks : OwedRequest owed request) (again : OwedRequest owed other) :
     other = request := Library.ok_inj (again.symm.trans asks)
 
 /-- What `send_of_with` asks for goes between the addresses it was given. -/
@@ -61,17 +62,17 @@ theorem OwedRequest.plain (asks : OwedRequest owed request) : request.initializi
   obtain ⟨_, -, asks⟩ := Library.bind_ok_inv asks
   exact Library.ok_inj asks ▸ rfl
 
-/-- The request is TCP's own, on the way of the reply. -/
+/-- The request is TCP's own, on the way of the reply, without IP options. -/
 theorem OwedRequest.fields (asks : OwedRequest owed request) :
     tcpToAddr request.source = localAddrOf owed.ends.network ∧ tcpToAddr request.destination = remoteAddrOf owed.ends.network ∧
-      request.protocol = 6#u8 ∧ request.tos = owed.tos := by
+      request.protocol = 6#u8 ∧ request.options.len = 0#u8 ∧ request.tos = owed.tos := by
   have ends := asks.ends
   unfold OwedRequest at asks
   rw [TcpEffect.send_of_owed_eq, TcpEffect.send_of_with_eq] at asks
   obtain ⟨⟨_, _⟩, -, asks⟩ := Library.bind_ok_inv asks
   obtain ⟨_, -, asks⟩ := Library.bind_ok_inv asks
   obtain rfl := Library.ok_inj asks
-  refine and_assoc.mp ⟨?_, by simp [PROTOCOL], rfl⟩
+  refine and_assoc.mp ⟨?_, by simp [PROTOCOL], DatagramsEffect.none_len, rfl⟩
   cases network : owed.ends.network <;> rw [network] at ends
   · rw [TcpEffect.addresses_of_v4] at ends
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj ends

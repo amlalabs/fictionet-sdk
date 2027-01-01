@@ -21,7 +21,7 @@ private theorem unsent_from {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whol
     (step : Whole.Step cfg ch q (.send4Unsent now clock req why hop bytes tos) q') (tcp : req.protocol = 6) :
     (∃ a, cfg.local4 a = true) ∧ FirstHop cfg q.paths ⟨req.ipv6, req.source, req.destination, req.tos⟩ hop ∧
       req.destination.length = 4 := by
-  obtain ⟨-, -, goes, _, ⟨-, -, long, -, -, protocol, -, -, -, -, -, -, -, -, -, from_, -⟩, -, -⟩ :=
+  obtain ⟨-, -, goes, _, ⟨-, -, long, -, -, protocol, -, -, -, -, -, -, -, -, -, -, from_, -⟩, -, -⟩ :=
     step.1 (List.replicate _ 0) List.length_replicate
   refine ⟨?_, goes, long⟩
   rcases from_ with ⟨own, -⟩ | ⟨-, -, -, udp⟩

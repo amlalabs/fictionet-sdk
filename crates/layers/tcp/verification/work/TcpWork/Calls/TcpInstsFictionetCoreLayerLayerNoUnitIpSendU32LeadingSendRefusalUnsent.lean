@@ -3,7 +3,7 @@ import TcpWork.Calls.TcpGrowSent
 import TcpWork.Calls.TcpTooLargeChosen
 import TcpWork.Keeps.ChosenPackets
 import TcpLayer.Effect.Tcp.ResolutionFailure
-import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
+import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_unsent
 
 /-! # Work of the layer's `unsent`
 
@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.work {M Buffer Runs Rows Owed : Type}
+theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent.work {M Buffer Runs Rows Owed : Type}
     (mem : memory.Memory M Buffer Runs Rows Owed)
     (laws : TcpLayerTopInv.TcpStorageLaws mem)
     (self : Tcp M Buffer Runs Rows Owed) {F R O : Nat}
@@ -27,13 +27,13 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
     (hO : ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed = ok (places, back) →
       places.length ≤ O)
     (now : Std.U64) (why : fictionet_interface_datagrams.SendRefusal) :
-    Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem self now why)
+    Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem self now why)
       (9050 + Tcp.step_clock.cost + 6 * O + output.Conn.refused_after_sent.cost + icmp.Conn.limit_segment.cost +
         icmp.Conn.resolution_failed_v6.cost + flight.Flight.is_short.cost + ring.Ring.capacity.cost +
         flight.flight_runs_for.cost + flight.Flight.more_runs.cost + 49 * F + 5 * R) := by
   unfold Counted.Bounded
   intro r c h
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent at h
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent at h
   obtain ⟨_, _, _, tick, h, _⟩ := Counted.run_bind_inv_explicit h
   dsimp only at h
   obtain ⟨refused, cost, _, step, grew, _⟩ := Counted.run_bind_inv_explicit h

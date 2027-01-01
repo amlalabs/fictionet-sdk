@@ -142,7 +142,7 @@ theorem owned_udp_recv_slice_fits (us : OwnedUdp) (h : sockets.UdpHandle) (idx :
       Queue.pop metaRead metaWrite payloadRead payloadWrite row.rx = ok q ∧
       UdpQueue.View metaRead payloadRead q rest met pay := by
   obtain ⟨src, check, entry⟩ := optionless
-  have noOptions : Meta.options m = ok 0#usize := by unfold Meta.options; rw [entry]
+  have noOptions : Meta.options m = ok 0#usize := by rw [UdpQueue.options_eq, UdpQueue.optionsOf, entry]
   have front := UdpQueue.front_view metaRead metaWrite payloadRead payloadWrite view
   obtain ⟨payload, data, exactData⟩ := receive_payload row.rx m rest met pay view noOptions
   have length : payload.len.val = (UdpQueue.octetsOf pay.val m).length := by

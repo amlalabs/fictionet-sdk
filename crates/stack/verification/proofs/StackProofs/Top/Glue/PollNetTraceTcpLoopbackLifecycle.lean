@@ -83,7 +83,7 @@ structure Reuse.Facts {old client : sockets.TcpHandle} {data out : Slice U8} {ss
 
 /-- What TCP hands over next, if anything: the native pull a poll makes. -/
 abbrev handsOver (host : fictionet_layer_tcp.Tcp Net.TM Net.B Net.G Net.C Net.O) :=
-  fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+  fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
     Net.tcp.fictionet_layer_tcpmemoryMemoryInst host 0#u64
 
 /-- What the last poll does with the released row. `received` is what its native receive leaves, from

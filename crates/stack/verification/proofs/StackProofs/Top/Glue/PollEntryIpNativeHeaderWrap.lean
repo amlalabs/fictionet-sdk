@@ -34,7 +34,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState im} {q : Whole.State}
-    {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {now : U64} {out out' : Slice U8}
+    {rq : IpSend U32 fictionet_interface_datagrams.Leading} {sa da : Array U8 4#usize} {now : U64} {out out' : Slice U8}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (entries : Slice PathMtu4) (cache : IpLayerPmtu.Pmtu4View (ipMem im) s.host entries)
     (floorHeld : Bool)
@@ -53,11 +53,11 @@ theorem ipNativeEvolvedInv_wrap4_exact
         lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
         id4.Identifications.take s.host.ident4 tuple eff lifetime (s.host.icmp.len > 0#usize) = ok (id, after) ∧
         IpLayerId4.Issue s.host.ident4 after tuple eff lifetime (s.host.icmp.len > 0#usize) id)
-    (hw : fictionet_proto_ip.ipv4.write out
+    (hw : IpLayerTop.Ipv4Written rq.options (if callNow now > s.host.now then callNow now else s.host.now)
         { tos := rq.tos, identification := id,
           dont_fragment := (sendOf rq []).df4 floorHeld, ttl := rq.hop_limit.getD c.hop_limit,
           protocol := rq.protocol, source := core.num.U32.from_be_bytes sa,
-          destination := core.num.U32.from_be_bytes da } = ok (true, out')) :
+          destination := core.num.U32.from_be_bytes da } out out') :
     let eff := if callNow now > s.host.now then callNow now else s.host.now
     ∃ last until_,
       let host := { s.host with now := eff, last4 := last, last4_until := until_, ident4 := after }

@@ -1,15 +1,17 @@
 import UdpLayer.Lemmas.Rfc.Find
 import UdpLayer.Lemmas.Rfc.ReceiveQueue
+import UdpLayer.Effect.MetaOptions
 import UdpLayer.Effect.QueuePop
 import UdpLayer.Effect.QueueFront
 import FictionetLayerUdp.Groups.Queue_at
 import FictionetLayerUdp.Groups.Queue_data
+import FictionetLayerUdp.Groups.Queue_options
 import UdpLayer.Top.QueuedAt
 
 /-! # Sending: the send queue
 
 `front_spec`, `at_zero_spec` and `pop_spec` read a queue's oldest entry and
-`data_spec` an entry's octets; `next_sender_loop_spec` finds the next socket with a datagram that does
+`options_spec` and `data_spec` an entry's IP options and data; `next_sender_loop_spec` finds the next socket with a datagram that does
 not wait, round robin from `turn`; `TxInv` is what `send_rfc` assumes of each queued entry. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
@@ -45,24 +47,41 @@ theorem at_zero_spec
   simp only [Queue.at, inQueue, ↓reduceIte, hm, bind_ok, hi, hslot, hmv]
   exact congrArg (fun m => ok (some m)) hmeq
 
-/-- `data` reads the octets of an entry with no IP options. -/
-theorem data_spec
+/-- `options` reads the IP options that an entry's octets start with. -/
+theorem options_spec
     (q : Queue M P) (pay : Slice U8) (m : Meta) (hp : refP.as_ref q.payload = ok pay)
-    (hfit : m.offset.val + m.len.val ≤ pay.length) (hout : Meta.options m = ok 0#usize) :
-    ∃ d, Queue.data refM mutM refP mutP q m = ok d ∧ d.val = (pay.val.drop m.offset.val).take m.len.val := by
-  obtain ⟨first, hfirst, firstVal⟩ := ok_of_spec (Usize.add_spec (x := m.offset) (y := 0#usize) (by
+    (hfit : m.offset.val + m.len.val ≤ pay.length) (few : (UdpQueue.optionsOf m).val ≤ m.len.val) :
+    ∃ front, Queue.options refM mutM refP mutP q m = ok front ∧
+      front.val = ((pay.val.drop m.offset.val).take m.len.val).take (UdpQueue.optionsOf m).val := by
+  obtain ⟨last, hlast, lastVal⟩ := ok_of_spec (Usize.add_spec (x := m.offset) (y := UdpQueue.optionsOf m) (by
     have := pay.property; scalar_tac))
-  obtain rfl : first = m.offset := UScalar.eq_of_val_eq (firstVal.trans rfl)
-  obtain ⟨last, hlast, lastVal⟩ := ok_of_spec (Usize.add_spec (x := m.offset) (y := m.len) (hfit.trans pay.property))
-  obtain ⟨d, read, dVal, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+  obtain ⟨front, read, is, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
     ({ start := m.offset, «end» := last } : core.ops.range.Range Usize) pay
     (by show m.offset.val ≤ last.val; omega) (by show last.val ≤ pay.length; omega))
-  have few : ¬ (0#usize) > m.len := Nat.not_lt_zero _
-  refine ⟨d, ?_, ?_⟩
-  · simp only [Queue.data, hout, bind_ok, few, ↓reduceIte, hp, hfirst, hlast]
+  have inside : ¬ UdpQueue.optionsOf m > m.len := Nat.not_lt.2 few
+  refine ⟨front, ?_, ?_⟩
+  · simp only [Queue.options, UdpQueue.options_eq, bind_ok, inside, ↓reduceIte, hp, hlast]
     exact read
-  · rw [dVal, List.slice, lastVal]
-    exact congrArg (fun n => List.take n _) (Nat.add_sub_cancel_left ..)
+  · rw [is, List.slice, lastVal, List.take_take, Nat.add_sub_cancel_left, Nat.min_eq_left few]
+
+/-- `data` reads the octets of an entry behind its IP options. -/
+theorem data_spec
+    (q : Queue M P) (pay : Slice U8) (m : Meta) (hp : refP.as_ref q.payload = ok pay)
+    (hfit : m.offset.val + m.len.val ≤ pay.length) (few : (UdpQueue.optionsOf m).val ≤ m.len.val) :
+    ∃ d, Queue.data refM mutM refP mutP q m = ok d ∧
+      d.val = ((pay.val.drop m.offset.val).take m.len.val).drop (UdpQueue.optionsOf m).val := by
+  obtain ⟨first, hfirst, firstVal⟩ := ok_of_spec (Usize.add_spec (x := m.offset) (y := UdpQueue.optionsOf m) (by
+    have := pay.property; scalar_tac))
+  obtain ⟨last, hlast, lastVal⟩ := ok_of_spec (Usize.add_spec (x := m.offset) (y := m.len) (hfit.trans pay.property))
+  obtain ⟨d, read, dVal, -⟩ := ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
+    ({ start := first, «end» := last } : core.ops.range.Range Usize) pay
+    (by show first.val ≤ last.val; omega) (by show last.val ≤ pay.length; omega))
+  have few : ¬ UdpQueue.optionsOf m > m.len := Nat.not_lt.2 few
+  refine ⟨d, ?_, ?_⟩
+  · simp only [Queue.data, UdpQueue.options_eq, bind_ok, few, ↓reduceIte, hp, hfirst, hlast]
+    exact read
+  · rw [dVal, List.slice, lastVal, firstVal, List.drop_take, List.drop_drop]
+    exact congrArg (fun n => List.take n _) (Nat.add_sub_add_left ..)
 
 theorem pop_spec
     (q : Queue M P) (met : Slice Meta)
@@ -235,7 +254,8 @@ def TxInv
     q.len.val ≤ met.length ∧ (q.len.val ≠ 0 → q.start.val < met.length) ∧
     ∀ k, k < q.len.val → ∀ m ∈ met.val[(q.start.val + k) % met.length]?,
       m.offset.val + m.len.val ≤ pay.length ∧ LengthAllowed m.remote m.len ∧
-        ∃ sp sc t hl df, m.entry = .Outbound sp sc t hl df
+        ∃ sp sc t hl df opts, m.entry = .Outbound sp sc t hl df opts ∧
+        opts.len.val ≤ m.len.val
 
 /-- Row `i` of `t` is `o` for `row`, and `o` with the write-back `back` for
 `row_mut`. -/

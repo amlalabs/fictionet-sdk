@@ -62,7 +62,7 @@ theorem failed_v6_marks {before after : Socks} {now : U64} {hop : U128}
 /-- A failed lookup of which UDP makes no error leaves the entries too. -/
 theorem failed_v6_kept {before after : Socks} {now : U64} {hop : U128} {failed}
     (run : (socketUpper tcp udp).failed_v6 before now hop = ok after)
-    (lost : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+    (lost : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
       udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp now hop = ok failed)
     (owed : failed.send_error = none) : SocketsKept before after := by
   obtain ⟨_, _, _, _, ran, pulls, noted, same⟩ := socket_failed_v6_eq run
@@ -72,7 +72,7 @@ theorem failed_v6_kept {before after : Socks} {now : U64} {hop : U128} {failed}
 /-- A failed lookup of which UDP makes an error marks the sockets. -/
 theorem failed_v6_error_marks {before after : Socks} {now : U64} {hop : U128} {failed why}
     (run : (socketUpper tcp udp).failed_v6 before now hop = ok after)
-    (lost : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+    (lost : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
       udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp now hop = ok failed)
     (owed : failed.send_error = some why) : after.arrived_changed = true := by
   obtain ⟨_, _, _, _, ran, _, _, same⟩ := socket_failed_v6_eq run

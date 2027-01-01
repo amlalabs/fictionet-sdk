@@ -19,7 +19,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 addresses, traffic class and next header, with the payload after it, and is the frame the spec builds. -/
 structure Ipv6BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (s d : Std.Array U8 16#usize)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (s d : Std.Array U8 16#usize)
     (nh : U128) (out out' : Slice U8) : Prop where
   write_eq : fictionet_proto_ip.ipv6.write out
       { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol,
@@ -38,9 +38,9 @@ structure Ipv6BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
 /-- `ipv6::write` produces an `Ipv6Built` frame when the header checks pass. -/
 theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (s d : Std.Array U8 16#usize)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (s d : Std.Array U8 16#usize)
     (nh : U128) (out : Slice U8)
-    (hsrc_eq : rq.source = .V6 s) (hdst_eq : rq.destination = .V6 d)
+    (hsrc_eq : rq.source = .V6 s) (hdst_eq : rq.destination = .V6 d) (bare : rq.options.len = 0#u8)
     (h40 : 40 ≤ out.length) (hmax : out.length - 40 ≤ 65535)
     (hp0 : rq.protocol.val ≠ 0) (hp43 : rq.protocol.val ≠ 43) (hp44 : rq.protocol.val ≠ 44)
     (hp46 : rq.protocol.val ≠ 46) (hp50 : rq.protocol.val ≠ 50) (hp51 : rq.protocol.val ≠ 51)
@@ -193,6 +193,7 @@ theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
       ⟨natBytes 16 nh.val, wire out'.val, rq.tos.val⟩ := by
     have hs_len : (wire s.val).length = 16 := by rw [wire_length]; exact s.property
     have hd_len : (wire d.val).length = 16 := by rw [wire_length]; exact d.property
+    rw [sendOf_bare (by simp [bare, Whole.optionsLength])]
     refine Ipv6BuiltFields.spec (pk := pk) (off := 40)
         { ipv6 := (by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]),
           source_len := (by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf]; exact hs_len),
@@ -200,7 +201,7 @@ theorem ipv6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
           unspecified_initializing := (by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf]; exact hunspec),
           encodes := henc, may_send := hmay,
           tail_upper := (by simp [sendOf, RfcFormIpReading.ipSendOf, pktail]),
-          options_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, slice]),
+          options_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, Whole.optionsTaken, slice]),
           no_options := (fun _ => ⟨pkexts, rfl⟩),
           src_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf]; exact hpk_src),
           dst_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf]; exact hpk_dst),

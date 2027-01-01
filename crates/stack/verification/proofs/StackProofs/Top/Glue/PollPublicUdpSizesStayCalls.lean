@@ -30,7 +30,7 @@ theorem PublicReached.udp_sizes_stay {before after : p.State} {m : PublicModel p
       exact .close storage entries p.storage.udpMemory table minted (StackEffect.udp_view_close p.udp ▸ ran)
     | udpSendSlice _ _ _ _ _ _ ran =>
       rw [StackEffect.udp_view_send_slice] at ran
-      exact .sendSlice storage (udpSockets_send_slice_call storage.rows entries ran)
+      exact .sendSlice (udpSockets_send_slice_call storage entries ran)
     | udpSendWritten _ _ _ _ ran =>
       exact .sendWritten (udpQueuesRead_of_source_history storage reached.udp.carrier.rows)
         (udpSockets_send_written_call storage entries (StackEffect.udp_view_send_written p.udp ▸ ran))

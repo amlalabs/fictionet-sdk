@@ -51,13 +51,13 @@ theorem bare_ip_loopback_told_receive {im : IpMemory} {s next : ifaceOn! lm im} 
   have length := wire.length
   have host : OwnedTcpIdle emitted.tcp.host := by rw [went.tcp, sent.tcp]; exact { sent.idle.tcpIdle with }
   have reports : emitted.tcp.host.reports_owed = false := by rw [went.tcp, sent.tcp]; exact sent.idle.tcpReports
-  obtain ⟨d, arrive, whole, start, stop, ends, _, unicast, specific, _, _⟩ :=
+  obtain ⟨d, arrive, whole, start, stop, ends, _, unicast, specific, _, _, plain⟩ :=
     bare_ip_loopback_ipv4_arrive next.stack.ip (Machines.callNow next.stack.last_now) frame packet ready.one ready.head
       ready.loopback wire.framing wire.ihl wire.mf wire.offset wire.proto wire.src wire.dst
   obtain ⟨after, receiver, m', met', pay', take, kept, rows, receives, view, loc, remote, fromPort, ⟨check, entry⟩, octets⟩ :=
     bare_ip_loopback_take_udp emitted.udp.udp sender rowB d frame data portA portB went.rows (by rw [went.row]; exact sent.atA)
       sent.atB apart nonzeroB (by rw [went.row]; exact sent.wildA) sent.wildB (by rw [went.row]; exact sent.remoteA)
-      sent.spaceB fits whole start stop (by omega) ends specific unicast (wire.payload ▸ wire.udp)
+      sent.spaceB fits whole start stop (by omega) ends specific unicast plain (wire.payload ▸ wire.udp)
   have deliver := bare_ip_loopback_deliver_udp next.stack { emitted with udp_quiet := true } frame packet d after wire.framing
     wire.ihl (by rw [ready.limit]; exact frame.length_ineq) ready.due
     ready.lower.routes4Empty ready.lower.routes6Empty arrive specific take

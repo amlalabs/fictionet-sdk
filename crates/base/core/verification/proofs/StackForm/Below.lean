@@ -269,10 +269,10 @@ theorem stack_meets_rfc_below
     have hap := pair_answers (num := num) w₃ w₄ (m₃.answersWithin _ T) (m₄.answersWithin _ T) total
     have pp := pair_padsNothing (num := num) pw₃ pw₄
     have resi := ((rsi g T).unlessoned ci ai).fromBelow (P := P)
-    have hi := chain_lawful (inner g T).fromBelow.toHeldLessons (ri g T) resi w₂ a₂ hp pp (by omega) hand₂'
+    have hi := chain_lawful (inner g T).fromBelow.toHeldLessons (ri g T) resi w₂ a₂ hp pp .none (by omega) hand₂'
     have hai := chain_answers (inner g T).fromBelow resi w₂ a₂ hp hap hand₂'
     exact ⟨chain_lawful (outer g T).toHeldLessons (ro g T) (rso g T) w₁ (m₁.answersWithin _ T) hi
-        (chain_padsNothing w₂ hp (by omega) pw₂ pp) hb hand₁',
+        (chain_padsNothing w₂ hp (by omega) pw₂ pp) .none hb hand₁',
       chain_answers (outer g T) (rso g T) w₁ (m₁.answersWithin _ T) hi hai hand₁'⟩
   have same : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
       StackWithin r₁ r₂ r₃ r₄

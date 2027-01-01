@@ -28,9 +28,9 @@ inductive DeferUdpEth (mem : fictionet_layer_udp.memory.Memory M Meta Payload Ro
         asked.link request = ok (hop, link))
       (named : (match (generalizing := false) hop with
         | none => ok host
-        | some hop => fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem host hop) = ok told)
+        | some hop => fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem host hop) = ok told)
       (sync : Stack.sync_link_due lm.mem im.mem { asked with link := link } = ok synced)
-      (deferred : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem told now = ok kept) :
+      (deferred : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem told now = ok kept) :
       DeferUdpEth mem s host now request
         { synced with turn := .First } kept
 
@@ -46,9 +46,9 @@ theorem prepare_udp_unresolved_eth_eq :
         asked.link request
       let told ← match hop with
         | none => ok host
-        | some hop => fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem host hop
+        | some hop => fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem host hop
       let synced ← Stack.sync_link_due lm.mem im.mem { asked with link := link }
-      let kept ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem told now
+      let kept ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem told now
       ok ({ synced with turn := .First }, kept)) := by
   unfold tx.Stack.prepare_udp_unresolved_eth ask
   rw [Std.bind_assoc]

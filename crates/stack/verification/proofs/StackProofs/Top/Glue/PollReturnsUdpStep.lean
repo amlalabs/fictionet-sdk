@@ -100,10 +100,10 @@ private theorem emit_udp_ip_returns {s s' : stackOn! p.link p.ip} {u : UdpState}
   unfold tx.Stack.emit_udp_ip
   simp only [first, last, decide_true, Bool.and_self, ↓reduceIte]
   rw [cut, Std.bind_ok, uncurry_apply_pair, now, ip, request,
-    show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit UdpMem u s.last_now
+    show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit UdpMem u s.last_now
       part = _ from emits, Std.bind_ok, uncurry_apply_pair]
   rw [cut1, Std.bind_ok, uncurry_apply_pair,
-    show fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap _ s.ip s.last_now
+    show fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap _ s.ip s.last_now
       unit.requested part1 = _ from wraps, Std.bind_ok, uncurry_apply_pair]
   exact ⟨_, _, _, rfl, (window1.put wrapped).trans (window.put written)⟩
 
@@ -117,7 +117,7 @@ private structure EthPlanned (m : PublicModel p) (s s' : stackOn! p.link p.ip) (
     EthLengths m.base hd.len.val unit.len.val plan.hdr_len plan.total plan.frame_len
 
 private theorem unresolved_returns {s : stackOn! p.link p.ip} {u : UdpState} {now : U64}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} (sends : UnitSends (udpOf p) u now unit)
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)} (sends : UnitSends (udpOf p) u now unit)
     {rq : fictionet_interface_packets.Frame U32} {asked : stackOn! p.link p.ip}
     (asks : StackEffect.Tx.ask s now rq = ok asked)
     (named : ∀ a, rq.next_hop = .V6 a → ∃ a, unit.requested.destination = .V6 a) :
@@ -223,10 +223,10 @@ private theorem emit_udp_eth_returns {s s' : stackOn! p.link p.ip} {u : UdpState
   unfold tx.Stack.emit_udp_eth
   simp only [one, two, three, four, decide_true, Bool.and_self, ↓reduceIte]
   rw [cut, Std.bind_ok, uncurry_apply_pair, now, ip, request,
-    show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit UdpMem u s.last_now
+    show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit UdpMem u s.last_now
       part = _ from emits, Std.bind_ok, uncurry_apply_pair]
   rw [cut1, Std.bind_ok, uncurry_apply_pair,
-    show fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap _ s.ip s.last_now
+    show fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap _ s.ip s.last_now
       unit.requested part1 = _ from wraps, Std.bind_ok, uncurry_apply_pair]
   rw [cut2, Std.bind_ok, uncurry_apply_pair, linkRequest,
     show fictionet_layer_link.Link.wrap_resolved _ s'.link s.last_now hd.requested plan.mac part2 = _ from frames,

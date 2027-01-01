@@ -21,7 +21,7 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {c₀ : Config} {h : Hosted} {st : IpEvolvedState} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : IpSend U32 Unit} {now : U64}
+  {c₀ : Config} {h : Hosted} {st : IpEvolvedState} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : IpSend U32 fictionet_interface_datagrams.Leading} {now : U64}
 
 /-- **IP writes an IPv6 packet to the host itself.** -/
 theorem RoutedAt.writes_inside6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = s.host.now.val)
@@ -35,7 +35,7 @@ theorem RoutedAt.writes_inside6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.ag
   obtain ⟨_, out', wrote, built⟩ := args.written from_ h.addresses4 h.groups4 h.groups6 (core.num.U128.from_be_bytes da) out
     (by omega) (by unfold receives6 at fits; omega)
   rw [addresses] at built
-  obtain ⟨host, run, inv, redirect, ident4⟩ := at_.inv.wraps6 args.source args.destination wrote.write_eq now
+  obtain ⟨host, run, inv, redirect, ident4⟩ := at_.inv.wraps6 args.source args.destination args.bare wrote.write_eq now
   have clock : host.now = s.host.now := by
     obtain ⟨_, _, _, _, _, _, later, -, same⟩ := IpEffect.wrap_writes (wrap_iff.mpr ⟨host, rfl, run⟩)
     have same := congrArg (·.host.now) same
@@ -59,9 +59,9 @@ theorem RoutedAt.writes_inside6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.ag
   exact ⟨host, out', _, _, {
     run := (wrap_inside_six args.source args.destination).trans run
     length := wrote.length_eq
-    payload := wrote.drop_eq
+    payload := by simpa [args.bare] using wrote.drop_eq
     clock, redirect
-    event := .inr rfl
+    event := .inr ⟨args.bare, rfl⟩
     plain := .inr ⟨wrote.next_header_eq ▸ simple6_of_encodes encodes (by
       rw [wrote.next_header_eq]
       simp [IpLayerOwedSource.UpperHeader, args.p0, args.p43, args.p44, args.p50, args.p51, args.p59, args.p60]),

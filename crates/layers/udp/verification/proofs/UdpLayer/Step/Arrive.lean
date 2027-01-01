@@ -58,7 +58,7 @@ is. -/
 structure ArriveOut (s : Udp X M P R AD) (now : U64) (b : Bl)
     (a : fictionet_core.layer.Arrival Ab Rf) (s' : Udp X M P R AD) (event : Prop) : Prop where
   /-- What `arrive` returns. -/
-  arrive : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+  arrive : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
     mem).arrive s now b = ok (a, s')
   /-- The arrival is not held. -/
   not_held : a ≠ .Held

@@ -145,7 +145,7 @@ theorem public_call_stepsSaw {p : PublicProfile} {before after : p.State} (call 
   | removeUdp _ _ _ _ ran => exact PublicCall.removeUdp_steps reached ran
   | closeUdp _ _ _ _ ran => exact PublicCall.closeUdp_stepsSaw reached (StackEffect.udp_view_close p.udp ▸ ran)
   | bindUdp _ _ _ _ _ ran => exact PublicCall.bindUdp_steps reached ran
-  | setUdpOptions _ _ _ _ _ ran =>
+  | setUdpOptions _ _ _ _ _ _ ran =>
     exact PublicCall.setUdpOptions_steps reached (StackEffect.udp_view_set_options p.udp ▸ ran)
   | takeUdpError _ _ _ _ ran =>
     exact PublicCall.takeUdpError_steps reached (StackEffect.udp_view_take_error p.udp ▸ ran)

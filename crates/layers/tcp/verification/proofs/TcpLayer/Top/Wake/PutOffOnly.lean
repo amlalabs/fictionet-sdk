@@ -55,12 +55,13 @@ structure Offers (now : U64) (who : Option Owed) (network : fictionet_proto_tcp.
 /-- `request` asks IP to carry a segment between the addresses `network`, with the octet `tos`. That for the reset `who`
 depends on the reset alone. -/
 structure AsksFor (who : Option Owed) (network : fictionet_proto_tcp.segment.Network) (tos : U8)
-    (request : fictionet_interface_datagrams.IpSend U32 Unit) : Prop where
+    (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Prop where
   four : ∀ {source destination}, network = .V4 source destination →
     request.source = .V4 (core.num.U32.to_be_bytes source) ∧ request.destination = .V4 (core.num.U32.to_be_bytes destination)
   six : ∀ {source destination}, network = .V6 source destination →
     request.source = .V6 (core.num.U128.to_be_bytes source) ∧ request.destination = .V6 (core.num.U128.to_be_bytes destination)
   protocol : request.protocol = PROTOCOL
+  bare : request.options.len = 0#u8
   tos : request.tos = tos
   lives : request.hop_limit ≠ some 0#u8
   reset : ∀ owed ∈ who, OwedRequest owed request

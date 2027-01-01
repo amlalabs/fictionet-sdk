@@ -1,5 +1,6 @@
 import IpLayer.Top.UnreachableRedirect4
 import LinkLayer.Top.CalledTables
+import StackProofs.Top.Glue.InsideRouted
 import StackProofs.Top.Glue.PollNetTraceLinkStage
 import StackProofs.Top.Glue.QuietAt
 import StackProofs.Top.Glue.Settles
@@ -53,27 +54,19 @@ private theorem Settles.of_routing {a b : stackOn! p.link p.ip} (held : Settles 
 theorem Settles.phase (medium : fictionet_layer_link.Medium) : PhaseKept p medium LowerRest fun s => Settles mid s.ifaceState.stack
     where
   rest := lower_rest_kept
-  tcp := fun ⟨_, at_, turn⟩ _ held ran =>
-    (Untold.tcp_step at_.lower.ready ran).elim (·.settles held) fun ⟨_, stayed⟩ => by
+  tcp := fun here _ held ran =>
+    (Untold.tcp_step here.choose_spec.1.lower.ready ran).elim (·.settles held) fun ⟨_, stayed⟩ => by
       obtain ⟨link, -, clock⟩ := stayed.link
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, native⟩ :=
-        (public_poll_step_laws p).tcpStep (turn.medium.trans (congrArg _ turn.ready.lowerAt.medium.symm)) ran _ at_ turn.synced
-            turn.ready
-      exact held.of_routing link clock native.routed
-  udp := fun ⟨_, at_, turn⟩ _ held ran =>
-    (Untold.udp_step at_.lower.ready ran).elim (·.settles held) fun ⟨_, stayed⟩ => by
+      exact held.of_routing link clock (here.tcp_routed ran)
+  udp := fun here _ held ran =>
+    (Untold.udp_step here.choose_spec.1.lower.ready ran).elim (·.settles held) fun ⟨_, stayed⟩ => by
       obtain ⟨link, -, clock⟩ := stayed.link
-      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, native⟩ :=
-        (public_poll_step_laws p).udpStep (turn.medium.trans (congrArg _ turn.ready.lowerAt.medium.symm)) ran _ at_ turn.synced
-            turn.ready
-      exact held.of_routing link clock native.routed
+      exact held.of_routing link clock (here.udp_routed ran)
   withTcp held _ := held
   lower _ reached held ran := (Untold.lower_step reached ran).settles held
-  inside := fun ⟨_, at_, synced, _⟩ held settles => by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, routed, -⟩ := (public_poll_step_laws p).inside settles _ at_ synced
-    obtain ⟨call⟩ := settles
-    exact held.of_routing (by rw [(StackEffect.Tx.SettlesInside.of_due call).beside])
-        (by rw [(StackEffect.Tx.SettlesInside.of_due call).beside]) routed
+  inside := fun here held settles =>
+    have ⟨call⟩ := settles
+    (Untold.settles_inside (.of_due call) (here.inside_routed ⟨call⟩)).settles held
   pulled held _ := held
 
 /-- The one walk: phases, the turn of the lookups between them, and the pulls. -/

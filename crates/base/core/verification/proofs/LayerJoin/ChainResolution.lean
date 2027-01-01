@@ -69,7 +69,7 @@ the lower part answers for the unit handed down (`lower`, the inner join's
 (`upRes`); when it refuses, the chain answers none. What the chain answered
 is what one of its parts answered. -/
 theorem chain_resolving
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
+    {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU (fills := fillsUp))
     (lower : ∀ {l h} (q : Rq), I₁ l h → ∃ o l',
       lo.LayerInst.resolving_v6 l q = ok (o, l') ∧
         I₁ l' (h ++ o.toList.map fun t => Ev.resolving t.val))

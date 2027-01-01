@@ -21,8 +21,8 @@ variable {M P : Type}
 place of `SourceCheck::Unspecified` when it was queued from `port`, else `m`. -/
 def revokeMeta (port : U16) (m : Meta) : Meta :=
   match m.entry with
-  | .Outbound sp .Unspecified tos ttl df =>
-      if sp = port then { m with entry := .Outbound sp .Revoked tos ttl df } else m
+  | .Outbound sp .Unspecified tos ttl df opts =>
+      if sp = port then { m with entry := .Outbound sp .Revoked tos ttl df opts } else m
   | _ => m
 
 /-- Revoking changes at most an entry's source check. -/
@@ -120,13 +120,13 @@ theorem revoke_loop_spec
         rw [hih.before seen.val (by omega), hslots seen.val hseen (le_refl _), ← hm_es, hkeep]
       · exact hih.after j hj (by omega)
     cases hent' : m.entry with
-    | Outbound sp sc tos hl df =>
+    | Outbound sp sc tos hl df opts =>
       cases sc
       case Unspecified =>
         by_cases hp : sp = port
         · subst hp
           obtain ⟨back, hmut, hback⟩ := lawful_of hM hm
-          set m' : Meta := { m with entry := .Outbound sp .Revoked tos hl df } with hm'def
+          set m' : Meta := { m with entry := .Outbound sp .Revoked tos hl df opts } with hm'def
           set s2 := met.set slot m' with hs2
           have hs2l : s2.length = met.length := by rw [hs2]; simp
           have hm2 : refM.as_ref (back s2) = ok s2 := hback s2 hs2l

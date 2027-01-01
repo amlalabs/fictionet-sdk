@@ -32,11 +32,12 @@ private theorem source_answers (standing : Standing n) :
   exact ⟨held, run, holdsSource_reads run⟩
 
 /-- A bind to an address that IP has is not refused as one to another's. -/
-private theorem local_bind (standing : Standing n) (has : IpHas n.iface.core.stack.ip address) :
+private theorem local_bind (standing : Standing n) (fromNew : MadeByNew options.ip_options)
+    (has : IpHas n.iface.core.stack.ip address) :
     bindTo n address port buffers options ≠ ok (.Err .NotLocal, left) := by
   intro ran
   obtain ⟨_, _, _, _, dev, _, _⟩ := id standing
-  obtain ⟨_, converted, made⟩ := bind_udp (dev := dev) ran
+  obtain ⟨_, converted, made⟩ := bind_udp (dev := dev) fromNew ran
   cases Library.ok_inj converted
   split at made
   · cases made.1
@@ -47,7 +48,8 @@ private theorem local_bind (standing : Standing n) (has : IpHas n.iface.core.sta
   | full | refusedOptions | noPort | taken => cases told
   | refused h minted next added kept changed own asks e tried asked =>
     have added : Standing (withSockets n next) := standing.step (.addUdp _ _ next added)
-    have set : Standing (withUdp (withSockets n next) kept) := added.step (.setUdpOptions h minted _ _ kept changed)
+    have set : Standing (withUdp (withSockets n next) kept) :=
+      added.step (.setUdpOptions h minted _ fromNew _ kept changed)
     obtain ⟨_, _, _, _, _, _, stood⟩ := set
     obtain ⟨_, _, _, table, bind, -⟩ := public_bind_of_run asked
     have why := bindRefused_of_run stood.with_ stood.settings.addresses minted table bind stood.with_.records.ipLog
@@ -64,14 +66,15 @@ theorem usable_of_ipHas (standing : Standing n) (has : IpHas n.iface.core.stack.
     cases held with
     | true => exact run
     | false => exact absurd has reads
-  binds _ _ _ _ := local_bind standing has
+  binds _ _ _ _ fromNew := local_bind standing fromNew has
 
 /-- A bind that is taken names an address IP has. -/
-private theorem taken_bind (standing : Standing n) (off : n.iface.core.stack.ip.host.config.any_ip = false)
+private theorem taken_bind (standing : Standing n) (fromNew : MadeByNew options.ip_options)
+    (off : n.iface.core.stack.ip.host.config.any_ip = false)
     {socket : fictionet_net.net.handles.UdpSocket} (ran : bindTo n address port buffers options = ok (.Ok socket, left)) :
     IpHas n.iface.core.stack.ip address := by
   obtain ⟨_, _, _, _, dev, _, _⟩ := id standing
-  obtain ⟨_, converted, made⟩ := bind_udp (dev := dev) ran
+  obtain ⟨_, converted, made⟩ := bind_udp (dev := dev) fromNew ran
   cases Library.ok_inj converted
   split at made
   · cases made.1
@@ -82,7 +85,8 @@ private theorem taken_bind (standing : Standing n) (off : n.iface.core.stack.ip.
   | full | refusedOptions | noPort | refused => cases told
   | taken h minted next added kept changed own asks _ asked =>
     have added : Standing (withSockets n next) := standing.step (.addUdp _ _ next added)
-    have set : Standing (withUdp (withSockets n next) kept) := added.step (.setUdpOptions h minted _ _ kept changed)
+    have set : Standing (withUdp (withSockets n next) kept) :=
+      added.step (.setUdpOptions h minted _ fromNew _ kept changed)
     obtain ⟨_, _, _, _, _, _, stood⟩ := set
     exact bound_ipHas stood.with_.reached off asked (forStack_port asks).1
 
@@ -93,7 +97,7 @@ theorem unusable_of_lacks (standing : Standing n) (off : n.iface.core.stack.ip.h
     cases held with
     | false => exact run
     | true => exact absurd reads (by simp [off, lacks])
-  binds _ _ _ _ _ ran := lacks (taken_bind standing off ran)
+  binds _ _ _ _ _ fromNew ran := lacks (taken_bind standing fromNew off ran)
 
 #print axioms usable_of_ipHas
 #print axioms unusable_of_lacks

@@ -54,7 +54,7 @@ theorem L5_of_at_clock {t : Tcp M Bf Rn Rw Ow} (h : t.deferred_at = t.clock) : L
 
 theorem deferred_move_work_lt {s s₁ marked s' : Tcp M Bf Rn Rw Ow}
     {l es : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
     (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)

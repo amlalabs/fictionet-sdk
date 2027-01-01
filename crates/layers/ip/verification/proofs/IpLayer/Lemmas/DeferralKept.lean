@@ -22,9 +22,9 @@ local macro "same_deferral" : tactic => `(tactic| (answer_steps; all_goals exact
 
 /-- `prepare` keeps the deferral or clears it, and what it offers is the first message IP owes. -/
 theorem prepare_deferral (laws : IpLayerWire.MemLaws mem) {offered}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (offered, ip')) :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now = ok (offered, ip')) :
     DeferralKept ip ip' ∧ ∀ unit, offered = some unit → Host.front mem ip'.host = ok (some unit) := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at ran
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare at ran
   iterate 6 obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨ended, expire, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, front, ran⟩ := Library.bind_ok_inv ran
@@ -47,45 +47,45 @@ theorem prepare_deferral (laws : IpLayerWire.MemLaws mem) {offered}
        exact ⟨.inr ⟨rfl, rfl⟩, fun _ same => same ▸ front⟩)
 
 theorem emit_deferral {out : Slice U8} {answer}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok answer) :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem ip now out = ok answer) :
     DeferralKept ip answer.1 := by
   walk ran answer
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit
   same_deferral
 
 theorem unsent_deferral {why : fictionet_interface_datagrams.SendRefusal}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip now why = ok ip') :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem ip now why = ok ip') :
     DeferralKept ip ip' := by
   walk ran ip'
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent
   same_deferral
 
-theorem want_deferral {request : fictionet_interface_datagrams.IpSend U32 Unit}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now request = ok ip') :
+theorem want_deferral {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want mem ip now request = ok ip') :
     DeferralKept ip ip' := by
   walk ran ip'
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want
   same_deferral
 
 theorem take_failed_v6_deferral {failure}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6 mem ip = ok (failure, ip')) :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.take_failed_v6 mem ip = ok (failure, ip')) :
     DeferralKept ip ip' := by
   rw [IpEffect.ip_take_failed_v6_effect] at ran
   cases Library.ok_inj ran
   exact .inl ⟨rfl, rfl⟩
 
-theorem wrap_deferral {request : fictionet_interface_datagrams.IpSend U32 Unit} {out : Slice U8} {answer}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now request out = ok answer) :
+theorem wrap_deferral {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {out : Slice U8} {answer}
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap mem ip now request out = ok answer) :
     DeferralKept ip answer.1 := by
   walk ran answer
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap
   same_deferral
 
 theorem refused_deferral {why}
-    (ran : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+    (ran : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
       mem ip now why = ok ip') : DeferralKept ip ip' := by
   walk ran ip'
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
   same_deferral
 
 theorem release_deferral {refused : Option (Option Refused)}

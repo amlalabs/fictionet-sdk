@@ -1,3 +1,4 @@
+import DatagramsInterface.Effect.LeadingNone
 import UdpLayer.Effect.Prepare
 import UdpLayer.Top.NextLeft
 import UdpLayer.Top.Pull
@@ -70,16 +71,16 @@ variable {source : fictionet_core.addresses.Address}
 /-- A pull leaves it, when it may go. -/
 theorem pull (now : U64) (named : unspecified_source mem m s.bootstrap = ok false)
     (sendable : Udp.sendable mem s m = ok true) :
-    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
       mem s now = ok (.Nothing, s) :=
   udp_pull_sendable mem now lone.unowed lone.awake (lone.turn rows now).next lone.first named sendable
 
 /-- `prepare` heads it, when it may go. -/
 theorem prepare (now : U64) (named : unspecified_source mem m s.bootstrap = ok false)
     (sendable : Udp.sendable mem s m = ok true) (from_ : resolved m.local s.source4 s.source6 = ok source) {len : Usize}
-    (total : HEADER + m.len = ok len) {requested : fictionet_interface_datagrams.IpSend U32 Unit}
+    (total : HEADER + m.len = ok len) {requested : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     (asked : send_of source m.remote m.entry len false = ok requested) :
-    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
       ok (some { len, requested, least := 0#usize }, { s with chosen := i }) :=
   prepare_of_prepares mem
     (.ready lone.unowed (lone.turn rows now) lone.first (.sourced named sendable) named from_ total asked)
@@ -90,20 +91,22 @@ variable
 
 include metas payloads
 
-/-- `emit` writes it, and leaves its socket nothing to send. -/
+/-- `emit` writes one without options, and leaves its socket nothing to send. -/
 theorem emit (now : U64) (named : unspecified_source mem m s.bootstrap = ok false)
     (from_ : resolved m.local s.source4 s.source6 = ok source) {addrs : Udp.IpAddrs} (sameIp : SameIp source m.remote addrs)
     {port : U16} {check : SourceCheck} {tos : U8} {ttl : Option U8} {df : fictionet_interface_datagrams.DfMode}
-    (entry : m.entry = .Outbound port check tos ttl df) {len : Usize} (total : HEADER + m.len = ok len)
+    (entry : m.entry = .Outbound port check tos ttl df .NONE) {len : Usize} (total : HEADER + m.len = ok len)
     (small : len.val ≤ Udp.maxLength) {out : Slice U8} (size : out.length = len.val) :
-    ∃ s' wire tx, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem { s with chosen := i } now out =
+    ∃ s' wire tx, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem { s with chosen := i } now out =
         ok (s', wire) ∧
-      Emitted mem { s with chosen := i } s' ⟨port.val, m.port.val, octs (octetsOf pay.val m)⟩ addrs wire ∧
+      Emitted mem { s with chosen := i } s' [] ⟨port.val, m.port.val, octs (octetsOf pay.val m)⟩ addrs wire ∧
       OneRow mem s { s with rows := s'.rows } i sock { sock with tx } ∧ tx.len = 0#usize := by
   have within : i.val < Usize.max := lone.inside.trans_le (by have := n.hBounds; scalar_tac)
+  have none_ : (optionsOf m).val = 0 := by simp [optionsOf, entry, DatagramsEffect.none_len]
   obtain ⟨s', wire, run, emitted⟩ := udp_emit_from (now := now) (s := { s with chosen := i }) rows metas payloads
     (fun first => ⟨false, first_boots_of mem first (boots_false_of mem _ m named), from_⟩) within lone.row lone.view
-    lone.place entry sameIp total small size
+    lone.place entry (none_ ▸ Nat.zero_le _) sameIp total small size
+  rw [none_, List.take_zero, List.drop_zero, List.map_nil] at emitted
   obtain ⟨_, tx, left_⟩ := emitted.left_
   obtain rfl := Option.some.inj (Library.ok_inj (left_.row.read.symm.trans lone.row))
   refine ⟨s', wire, tx, run, emitted, ⟨rfl, left_.row.count, lone.row, left_.row.written, left_.row.other⟩, ?_⟩

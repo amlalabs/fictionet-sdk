@@ -24,7 +24,7 @@ variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 variable {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 variable {next : PublicSourceHistory} {accepted : List PublicUdpOrdinalEntry} {ended : List (Nat × UdpOutcome)}
-variable {owing : Option Nat} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+variable {owing : Option Nat} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
 
 theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
     (carried : UdpCarried mem c₀ facts₀ n u next accepted ended owing) (ready : RetainedReady mem u n unit)
@@ -41,10 +41,10 @@ theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFac
     let after := next.entryRetried now e (e.sendSource u) (.never why)
     obtain ⟨id, entry, next', place, left, aligned⟩ := at_.aligned.source_leaves (after := middle) at_.ordered queued rfl
       rfl (by simp [middle, PublicSourceHistory.next])
-    have ⟨owes, _, _, _⟩ := aligned.set_owed (after := after) left.left at_.noRefusal e.occ why rfl rfl
+    have ⟨owes, _, _, _⟩ := aligned.set_owed (after := after) left.left at_.noRefusal e.occ (e.owes why) rfl rfl
       (by simp [middle, after, PublicSourceHistory.entryRetried, PublicSourceHistory.next]; rfl)
     have sent : e.occ.Sends entry.accepted := carried.ledger.holds entry (List.mem_of_getElem? left.at_) _ place
-    have error : u'.send_error = some why := by rw [write.frame]
+    have error := congrArg Udp.send_error write.frame
     have asks : entry.accepted.Asked unit.requested := e.asked_send sent asked ready
     have sends : after.log.sends = next.log.sends := by
       simp [after, PublicSourceHistory.entryRetried, PublicSourceHistory.next]; rfl
@@ -53,25 +53,29 @@ theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFac
         rw [same_, ← carried.sends]; exact List.mem_map_of_mem (List.mem_of_getElem? left.at_), asks⟩
     refine ⟨after, [], _, _, none, by simp [after, PublicSourceHistory.entryRetried, PublicSourceHistory.next],
       rfl, rfl, crosses,
-      .nil, ⟨left.move carried.ledger (.owes e.occ why sent), ⟨by rw [error]; rfl, fun _ no => nomatch no⟩, ?_, ?_, q,
+      .nil, ⟨left.move carried.ledger (.owes e.occ (e.owes why) sent), ⟨by rw [error]; rfl, fun _ no => nomatch no⟩, ?_, ?_, q,
         tagged, ?_, owes⟩, left.ledgerKept.trans (.set _ left.left (fun _ => rfl) fun _ => nofun),
       fun _ h => by cases e <;> cases h⟩
     · rw [List.append_nil]
       have here {new : PublicUdpOrdinalEntry} : (next'.set id new)[id]? = some new :=
         List.getElem?_set_self (List.getElem?_eq_some_iff.mp left.left).1
-      exact carried.told.refused at_.free (crosses rfl) (at_.aligned.numbers owes sends) error here asks (.inr ⟨_, here, rfl⟩)
+      exact carried.told.refused at_.free (crosses rfl) (at_.aligned.numbers owes sends) (by rw [error, (asked.asks ready).options]; rfl) here asks (.inr ⟨_, here, rfl⟩)
     · have same_ : after.log.lookups = next.log.lookups := by
         simp [after, PublicSourceHistory.entryRetried, PublicSourceHistory.next]; rfl
       rw [same_]; exact carried.logged.left e.slot e.pos
     · cases e <;> simpa [after, PublicSourceHistory.entryRetried, PublicSourceHistory.next, PublicUdpLog.model,
         publicSourceRetried, List.filterMap_append] using state
-  · obtain ⟨write, state⟩ := at_.state.unsent_ordinary (now := now) storage sendFacts ready selected run
-    let after := next.ordinaryRetried c₀ q now u.chosen k packet src sent unit (.never why)
+  · let after := next.ordinaryRetried c₀ q now u.chosen k packet src sent unit (.never why)
     obtain ⟨id, entry, next', _, place, left, aligned⟩ := at_.aligned.packet_leaves (after := after) selected.split
       selected.ordinary selected.before rfl at_.noRefusal.symm
       (by simp [after, PublicSourceHistory.ordinaryRetried, PublicSourceHistory.next, publicLayerLog_sends])
     have held := carried.ledger.holds entry (List.mem_of_getElem? left.at_) _ place
-    have error : u'.send_error = some why := by rw [write.frame]
+    have asks := ordinary_asked ready selected held
+    obtain ⟨write, state⟩ := at_.state.unsent_ordinary (now := now) storage sendFacts ready selected
+      (count := UScalar.cast .Usize unit.requested.options.len) (by
+        have ⟨same_, length⟩ := entry.accepted.fit.optionOctets (request := entry.accepted.request) rfl
+        rw [held.2.1, same_, length, asks.options]; exact U8.cast_Usize_val_eq _) run
+    have error := congrArg Udp.send_error write.frame
     have owedRow : u'.send_error_at = u.chosen := by rw [write.frame]
     have crosses {old l crossed} (crossing : PublicUdpCrossing old l crossed) :=
       crossing.layer [.down (.request unit.requested), .unsent why] (by simp [PublicUdpHistoryItem.layerEvent])
@@ -85,7 +89,7 @@ theorem UdpCarried.unsent {u : UdpState} (storage : UdpStorageLaws mem) (sendFac
     · rw [List.append_nil]
       exact carried.told.refused at_.free crosses (at_.aligned.numbers aligned (by
           simp [after, PublicSourceHistory.ordinaryRetried, PublicSourceHistory.next, publicLayerLog_sends])) error left.left
-        (ordinary_asked ready selected held) (.inl rfl)
+        asks (.inl rfl)
     · change PublicSourceLookupsLogged _ (PublicUdpLog.lookups (next.log ++ _))
       rw [PublicUdpLog.lookups_append, (publicLayerLog_model _).2, List.append_nil]
       exact carried.logged.left u.chosen k

@@ -278,7 +278,7 @@ theorem quietClock_between (s : Tcp M Bf Rn Rw Ow) (now : U64) :
 answers `Nothing` and changes the clock at most (`quietClock`); else the host clock steps to `now` read by
 `seq::clock_at` (`TcpLayerStepClock.step_clock_ite`) and it is `Tcp::pull_report`. -/
 theorem takes_pull_spec (s : Tcp M Bf Rn Rw Ow) (now : U64) :
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
         mem s now =
       if s.reports_owed then
         Tcp.pull_report mem (if s.clock.val < (TcpLayerStepClock.clockAt now).val then

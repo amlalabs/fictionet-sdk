@@ -37,7 +37,7 @@ theorem ip_arrive_rejects_excess_options_or_padding
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (now : U64) (mc : Bool) (p : Slice U8) (pos : Nat)
     (hlim : ipv6OptionLimitAt Ipv6Walk.C 8 (wire p.val) = some pos) :
-    (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem).arrive
+    (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused mem).arrive
       s now (.Packet (.Ipv6 p mc)) = ok (.Done, s) := by
   let lc : fictionet_interface_packets.LinkCast := if mc then .Multicast else .Unicast
   have hcast6 : cast6 mc = ok lc := by unfold cast6; dsimp only [lc]; cases mc <;> rfl
@@ -47,9 +47,9 @@ theorem ip_arrive_rejects_excess_options_or_padding
   obtain ⟨q_pos, -, rfl⟩ := hdec_pos
   have hv6 : v6.arrive mem s (Machines.callNow now) lc p = ok (.Done, s) :=
     v6_arrive_optionLimit_done mem c e4 e6 g4 g6 s q hinv (Machines.callNow now) lc p q_pos hdec_ok
-  show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
     mem s now (.Packet (.Ipv6 p mc)) = ok (.Done, s)
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
   simp only [Machines.call_time_eq, hr6z, Bool.false_eq_true, ↓reduceIte, bind_ok, hcast6, hv6]
 
 end IpLayerTop

@@ -102,7 +102,7 @@ theorem emit_udp_eth_written {mem : fictionet_layer_udp.memory.Memory UM U P Row
   rw [open₂, bind_ok, uncurry_apply_pair] at run
   obtain ⟨⟨ip, ipWire⟩, ipRun, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
-  have ipLen : ipWire.length = packet.length := ip_wrap_length ipRun
+  have ipLen : ipWire.length = packet.length := IpLayerTop.wrap_length ipRun
   have ipLenQ : ipWire.val.length = (q ++ wire.val).length := by rw [← packetVal]; exact ipLen
   have packetLen : packet.val.length = plan.total.val - 14 := by
     rw [packetVal, List.length_append]; omega

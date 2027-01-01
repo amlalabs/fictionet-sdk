@@ -379,7 +379,7 @@ private theorem choose_len_loop1_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
 `s'.prepared = .Row at_` with slot row `row`, `PlanFlagFacts row s'.built.plan` holds. -/
 theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
@@ -387,7 +387,7 @@ theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
     PlanFlagFacts row s'.built.plan ∧
       HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built.plan := by
   have hprep := prep
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
   obtain ⟨len, hcl⟩ : ∃ len, Tcp.choose_len mem s now = ok (some len, s') :=
     ⟨_, ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep).offered⟩
@@ -431,7 +431,7 @@ theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **Unconditional `PlanFlagFacts` for `Layer.prepare`** (`prepare_row_plan_facts`). -/
 theorem prepare_row_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
@@ -443,7 +443,7 @@ theorem prepare_row_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
 `s'.prepared = .Row at_`, the planned segment has `s'.built.plan.flags.val.testBit 2 = false`. -/
 theorem prepare_row_no_rst_bit {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)

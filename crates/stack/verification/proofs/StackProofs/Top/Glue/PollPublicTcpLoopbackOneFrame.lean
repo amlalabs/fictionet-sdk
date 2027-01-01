@@ -187,7 +187,7 @@ The deadline that the poll leaves is the answer of `Tcp::idle_wake`, whatever it
 theorem bare_ip_loopback_egress_one_tcp_frame
     (start : ifaceOn! lm im) (ss : AppVecSockets) (ssOut : U64 → AppVecSockets)
     (hostPrep hostAfter : AppVecTcpHost)
-    (req : fictionet_interface_datagrams.IpSend U32 Unit)
+    (req : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (segLen total : Usize) (segBytes : List UInt8) (received : Bool)
     (hQuiet : BareIpLoopbackStackQuiet start.stack)
     (hDue : ss.tcp.due_at = 0#u64)
@@ -200,18 +200,18 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     (hSegBound : segLen.val ≤ 1480)
     (hTotAdd : (20#usize + segLen : Result Usize) = ok total)
     (hTotVal : total.val = 20 + segLen.val)
-    (hPrep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    (hPrep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
         vecTcpMemory ss.tcp.host 0#u64 =
       ok (some { len := segLen, requested := req, least := 0#usize }, hostPrep))
     (hEmit : ∀ out : Slice U8, out.length = segLen.val →
       ∃ out' : Slice U8,
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
           vecTcpMemory hostPrep 0#u64 out = ok (hostAfter, out') ∧
         out'.length = segLen.val ∧
         TcpSegmentRfc.tb out'.val = segBytes)
     (hAfterDef : hostAfter.deferred_mask = 0#u8)
     (hAfterRep : hostAfter.reports_owed = false)
-    (hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    (hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
         vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter))
     (hFinPoll : ∀ due, ∃ changed, sockets.upper.SocketSet.finish_egress_poll vecTcpSocketsMemory udpSockMem
         { ss with tcp := { ss.tcp with
@@ -257,10 +257,11 @@ theorem bare_ip_loopback_egress_one_tcp_frame
   have hPutPaySliceLen : total = (putPay body).len :=
     UScalar.eq_of_val_eq (by simpa [Slice.len_val] using hPutPayLen.symm)
   obtain ⟨backPkt, hIdxPkt, hBackPktId⟩ := full_prefix_idx_mut (putPay body) total hPutPaySliceLen
-  obtain ⟨ip', frame, d, hWrap, hQuiet', hFrameLen, _, hEnc, hIhl, hTotD, hTos, hId,
+  obtain ⟨host', frame, d, hWrap, hQuiet', hFrameLen, _, hEnc, hIhl, hTotD, hTos, hId,
       hDfD, hMf, hOff, hTtl, hPr, hSrcD, hDstD, hOpts, hPayD⟩ :=
     bare_ip_loopback_ip_wrap_tcp { ifc.stack with turn := .First } req (putPay body)
       { hQuiet with } hSrc hDst hProto hHop hDf (by omega) (by omega)
+  let ip' : StackEffect.StackIp im := { ifc.stack.ip with host := host' }
   have hBackPkt : backPkt frame = frame := hBackPktId frame hFrameLen
   have hPayEq : d.payload = segBytes := by
     rw [hPayD, ← List.map_drop, hPutPayDrop, wireBytes_eq_tb, hBodyBytes]
@@ -270,7 +271,7 @@ theorem bare_ip_loopback_egress_one_tcp_frame
     have h20Le : (20#usize : Usize) ≤ buf.len := by rw [hBufLen]; change 20 ≤ total.val; omega
     have hTotLe : total ≤ buf.len := le_of_eq hBufLen.symm
     simp only [plan, h20Le, hTotLe, ↓reduceIte, hIdxFull, hIdxPay, hQuiet.lastNow, hEmitCall,
-      hBackFull, hIdxPkt, hWrap, hBackPkt, Std.bind_ok, Std.uncurry_apply_pair]
+      hBackFull, hIdxPkt, hWrap, hBackPkt, ip', Std.bind_ok, Std.uncurry_apply_pair]
   let ssNow : AppVecSockets := { ss with tcp := { ss.tcp with now := 0#u64 } }
   let ssSent : AppVecSockets := { ssNow with tcp := { ssNow.tcp with host := hostAfter } }
   let ifcSent : ifaceOn! lm im :=

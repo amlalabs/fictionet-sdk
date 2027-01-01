@@ -46,7 +46,7 @@ theorem PublicReached.udpCarried {state : p.State} {m : PublicModel p} (reached 
 /-- A row that holds the permission after `prepare` held it before. -/
 private theorem UdpHolds.before_prepare {UM U P Rows Addr : Type} {mem : fictionet_layer_udp.memory.Memory UM U P Rows Addr}
     (storage : StackEffect.StorageSliceVec.UdpStorageLaws mem) {u ready : fictionet_layer_udp.Udp UM U P Rows Addr} {n i : Usize} {port : U16}
-    {tick : U64} {answer : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
+    {tick : U64} {answer : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))}
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n)
     (run : udpPrepare mem u tick = ok (answer, ready)) (holds : UdpHolds mem ready port i) : UdpHolds mem u port i := by
   obtain ⟨row, read, port_, boot⟩ := holds
@@ -64,7 +64,7 @@ private theorem UdpHolds.before_prepare {UM U P Rows Addr : Type} {mem : fiction
 /-- UDP after the step that sent `asked`: the history that went on has one new end, the number of that
 SEND. If it goes from 0.0.0.0, it had its permission when the step started. -/
 theorem permitted_kept {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
-    {asked : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {asked : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {ready sent : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr} {tick : U64}
     (run : udpPrepare p.udp.fictionet_layer_udpmemoryMemoryInst state.sockets.udp.udp tick = ok (some asked, ready))
     {lent wire : Slice U8} (size : lent.length = asked.len.val)
@@ -88,6 +88,20 @@ theorem permitted_kept {state : p.State} {m : PublicModel p} (at_ : PublicPollAt
   obtain ⟨entry, t, there, queued, check, i, holds⟩ := goes acquires
   exact ⟨entry, t, there, queued, check, i, holds.before_prepare p.storage.udpLayer st.body.count run⟩
 
+/-- After a `prepare` that answered, `emit` writes the same into every room of that length. -/
+theorem PublicPollAt.udp_emits_alike {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
+    {asked : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
+    {ready left₁ left₂ : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr} {tick : U64}
+    (run : udpPrepare p.udp.fictionet_layer_udpmemoryMemoryInst state.sockets.udp.udp tick = ok (some asked, ready))
+    {lent₁ lent₂ wire₁ wire₂ : Slice U8} (size₁ : lent₁.length = asked.len.val) (size₂ : lent₂.length = asked.len.val)
+    (one : udpEmit p.udp.fictionet_layer_udpmemoryMemoryInst ready tick lent₁ = ok (left₁, wire₁))
+    (two : udpEmit p.udp.fictionet_layer_udpmemoryMemoryInst ready tick lent₂ = ok (left₂, wire₂)) : wire₁.val = wire₂.val := by
+  obtain ⟨_, carried⟩ := at_.udpCarried
+  obtain ⟨_, _, ran, after, answered⟩ := carried.prepare p.storage.udpLayer tick
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ran.symm.trans run)
+  exact after.emit_alike p.storage.udpLayer m.base.udpLayer.send_facts (answered _ rfl) size₁ size₂ one two
+
 #print axioms permitted_kept
+#print axioms PublicPollAt.udp_emits_alike
 
 end StackGlue.Poll

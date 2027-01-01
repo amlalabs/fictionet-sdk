@@ -355,12 +355,12 @@ theorem tcpPullReportLoop_kept (laws : TcpStorageLaws mem) (slot count : Usize) 
       exact .of_rows rfl
 
 local notation "TcpPull" =>
-  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
 
 /-- A report pulled leaves every row as it was to SEND. -/
 theorem tcpPull_kept (laws : TcpStorageLaws mem) (slot : Usize) {host next : Host} {now : U64} {answer}
     (run : TcpPull mem host now = ok (answer, next)) : TcpRowSendKept mem slot host next := by
-  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull at run
+  unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull at run
   obtain ⟨ticked, tick, run⟩ := Library.bind_ok_inv run
   have moved : TcpRowSendKept mem slot host ticked := by
     split at tick
@@ -385,7 +385,7 @@ theorem tcpPull_kept (laws : TcpStorageLaws mem) (slot : Usize) {host next : Hos
 
 /-- A failed IPv6 lookup leaves every row as it was to SEND. -/
 theorem tcpFailedV6_kept (laws : TcpStorageLaws mem) (slot : Usize) {host next : Host} {now : U64} {token : U128}
-    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem host now token = ok next) :
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem host now token = ok next) :
     TcpRowSendKept mem slot host next := by
   intro row read
   have after := (TcpLayerTop.failed_v6_rows laws.rows run).2 slot
@@ -396,7 +396,7 @@ theorem tcpFailedV6_kept (laws : TcpStorageLaws mem) (slot : Usize) {host next :
 
 /-- The end of a deferral leaves every row as it was to SEND. -/
 theorem tcpUnblocked_kept (laws : TcpStorageLaws mem) (slot : Usize) {host next : Host}
-    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem host = ok next) :
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem host = ok next) :
     TcpRowSendKept mem slot host next := by
   rw [TcpEffect.Tcp.layer_unblocked_eq] at run
   split at run

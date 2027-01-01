@@ -17,7 +17,7 @@ variable {log : List Whole.Ev} {calls : List IpEvWithCompletion}
 
 theorem ipRelWithCompletion_header
     (configured : HostsOf hosts c₀ e4 g4 g6)
-    (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct ip log calls) :
     let m := ipCompletionNativeLayer mem
     let r := ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)
@@ -29,7 +29,7 @@ theorem ipRelWithCompletion_header
           out.length - hd.len.val = request.payload.val →
           ∃ written out' events, m.LayerInst.wrap prepared now request out = ok (written, out') ∧
             out'.length = out.length ∧
-            out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
+            out'.val.drop (hd.len.val + request.options.len.val) = out.val.drop (hd.len.val + request.options.len.val) ∧
             (pad hd.least.val out'.val).length = hd.requested.bytes.val ∧
             Rel written (log ++ events) (calls ++ [.above (.unit request (out.val.drop hd.len.val)),
               .down (.unit hd.requested (pad hd.least.val out'.val))]) ∧

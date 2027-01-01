@@ -23,7 +23,7 @@ structure AcceptedSendWitness (fAccept : Udp.Host.SendFacts)
     (t : Udp.Host.Taken) (src : Udp.Host.Address) : Prop where
   reported : t.source = some src
   accepted : ∃ o, Udp.Host.SendAllowed fAccept t.req (.sent o (some src))
-  noOptions : t.req.options = [] ∧ t.req.receiverLimit = none
+  noLimit : t.req.receiverLimit = none
   originSpec :
     (t.req.source = some src ∧ src.isV4 = true ∧ src.zero = true ∧
       t.req.destination.limitedBroadcast = true) ∨
@@ -34,7 +34,7 @@ theorem AcceptedSendWitness.of_sendAllowed {fAccept : Udp.Host.SendFacts}
     {t : Udp.Host.Taken} {src : Udp.Host.Address} {o : Udp.Host.IpSend}
     (hRep : t.source = some src)
     (hAcc : Udp.Host.SendAllowed fAccept t.req (.sent o (some src)))
-    (hNoOpt : t.req.options = [] ∧ t.req.receiverLimit = none)
+    (noLimit : t.req.receiverLimit = none)
     (hOrdinaryNotEnded : src.zero = false → t.ended = false)
     (hBootExplicit : src.isV4 = true → src.zero = true → t.req.source = some src) :
     AcceptedSendWitness fAccept t src := by
@@ -42,10 +42,10 @@ theorem AcceptedSendWitness.of_sendAllowed {fAccept : Udp.Host.SendFacts}
   obtain ⟨s, _, _, _, _, _, _, _, _, _, hRepEq, hSrcOk, _, _, _⟩ := hAccCopy
   obtain rfl : src = s := hRepEq src rfl
   rcases hSrcOk with ⟨_, hGrp, hZero⟩ | hInit
-  · exact ⟨hRep, ⟨o, hAcc⟩, hNoOpt, Or.inr ⟨hZero, hGrp, hOrdinaryNotEnded hZero⟩⟩
+  · exact ⟨hRep, ⟨o, hAcc⟩, noLimit, Or.inr ⟨hZero, hGrp, hOrdinaryNotEnded hZero⟩⟩
   · simp only [Udp.Host.InitializationSend, Bool.and_eq_true] at hInit
     obtain ⟨⟨⟨_, hv4⟩, hz⟩, hlb⟩ := hInit
-    exact ⟨hRep, ⟨o, hAcc⟩, hNoOpt, Or.inl ⟨hBootExplicit hv4 hz, hv4, hz, hlb⟩⟩
+    exact ⟨hRep, ⟨o, hAcc⟩, noLimit, Or.inl ⟨hBootExplicit hv4 hz, hv4, hz, hlb⟩⟩
 
 end HistoricalClassification
 
@@ -81,11 +81,11 @@ private theorem sendAllowed_transfer_same_source {fAccept fNow : Udp.Host.SendFa
   obtain ⟨s, hAddr, hProto, hOpts, hHop, hTos, hDf, hInit, hRl, _, hRepEq, _, _, _, addrs, hIp, hEnc⟩ := hAcc
   obtain rfl : src = s := hRepEq src rfl
   obtain ⟨hDst, hSp, hDp, hDat, hOptEq, hTtl, hTosEq, hDfEq, hRlEq, hChkOff, hReqChk⟩ := hSame
-  refine ⟨src, hDst ▸ hAddr, hProto, hOptEq ▸ hOpts, hTtl ▸ hHop, hTosEq ▸ hTos, hDfEq ▸ hDf,
+  refine ⟨src, hDst ▸ hAddr, hProto, by rw [hOpts, Udp.Host.optionOctets, Udp.Host.optionOctets, hDst, hOptEq], hTtl ▸ hHop, hTosEq ▸ hTos, hDfEq ▸ hDf,
     hInit.trans hInitEq.symm, hRlEq ▸ hRl, hSrcNow, fun a ha => (Option.some.inj ha).symm,
     hSrcOkNow, hOwns, hFits, addrs, hDst ▸ hIp, ?_⟩
   have hCtx : Udp.Host.sendCtx fNow req' addrs = Udp.Host.sendCtx fAccept req addrs := by
-    simp only [Udp.Host.sendCtx, hChkOff, hWire.route, hWire.routeSegmentsLeft,
+    simp only [Udp.Host.sendCtx, Udp.Host.optionOctets, hDst, hOptEq, hChkOff, hWire.route, hWire.routeSegmentsLeft,
       hWire.tunnelPorts, hWire.receiverTunnelPorts, hReqChk]
   rw [hCtx, hSp, hDp, hDat]; exact hEnc
 

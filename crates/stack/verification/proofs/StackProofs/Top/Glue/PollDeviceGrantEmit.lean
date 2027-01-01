@@ -1,3 +1,4 @@
+import IpLayer.Top.HostWrap
 import UdpLayer.Top.Returns
 import LinkLayer.Top.Written
 import StackProofs.Top.Glue.PollDeviceGrantLengths
@@ -430,7 +431,7 @@ theorem emit_tcp_ip_prefix_local
     obtain ⟨⟨_, s3⟩, hWrap, returned⟩ := Library.bind_ok_inv returned
     simp only [uncurry_apply_pair] at returned
     cases Library.ok_inj returned
-    obtain ⟨hPre2Len, hCur2Eq⟩ := hBack2 s3 (ip_wrap_length hWrap)
+    obtain ⟨hPre2Len, hCur2Eq⟩ := hBack2 s3 (IpLayerTop.wrap_length (IpLayerTop.wrap_of_bare hWrap))
     refine ⟨backPre2 s3, UScalar.eq_of_val_eq hPre2Len, ?_, hCur2Eq⟩
     rw [hSub, Std.bind_ok, uncurry_apply_pair, hEmit, Std.bind_ok, uncurry_apply_pair,
       hPre2, Std.bind_ok, uncurry_apply_pair, hWrap, Std.bind_ok, uncurry_apply_pair]
@@ -570,7 +571,7 @@ theorem emit_udp_ip_prefix_local
     obtain ⟨⟨_, s3⟩, hWrap, returned⟩ := Library.bind_ok_inv returned
     simp only [uncurry_apply_pair] at returned
     cases Library.ok_inj returned
-    obtain ⟨hPre2Len, hCur2Eq⟩ := hBack2 s3 (ip_wrap_length hWrap)
+    obtain ⟨hPre2Len, hCur2Eq⟩ := hBack2 s3 (IpLayerTop.wrap_length hWrap)
     refine ⟨backPre2 s3, UScalar.eq_of_val_eq hPre2Len, ?_, hCur2Eq⟩
     rw [hPre, Std.bind_ok, uncurry_apply_pair, hEmit, Std.bind_ok, uncurry_apply_pair,
       hPre2, Std.bind_ok, uncurry_apply_pair, hWrap, Std.bind_ok, uncurry_apply_pair]
@@ -613,7 +614,7 @@ theorem emit_udp_eth_prefix_local
     rw [hCur1Eq, hCur2, Std.bind_ok, uncurry_apply_pair] at returned
     obtain ⟨⟨_, s3⟩, hWrap, returned⟩ := Library.bind_ok_inv returned
     simp only [uncurry_apply_pair] at returned
-    obtain ⟨hPre2Len, hCur2Eq⟩ := hBack2 s3 (ip_wrap_length hWrap)
+    obtain ⟨hPre2Len, hCur2Eq⟩ := hBack2 s3 (IpLayerTop.wrap_length hWrap)
     obtain ⟨_, backCur3, backPre3, hCur3, hPre3, _, hBack3⟩ :=
       index_mut_range_to_grantWriteback hPre2Len enough hF
     rw [hCur2Eq, hCur3, Std.bind_ok, uncurry_apply_pair] at returned

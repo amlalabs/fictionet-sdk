@@ -71,8 +71,8 @@ theorem RetainedSendOf.not_fromZero {c : Cfg} {ports boots : List Udp.Host.Recei
     (port : Nat) : Udp.Host.FromZero port packet.request = false := by
   have nonzero : (toAddress m.local).zero = false := by
     rcases sent.accepted.origin with ⟨o, e | e, _⟩ | ⟨_, _, _, nonzero, _⟩
-    · exact (other ⟨_, _, _, _, _, e, .inl rfl⟩).elim
-    · exact (other ⟨_, _, _, _, _, e, .inr rfl⟩).elim
+    · exact (other ⟨_, _, _, _, _, _, e, .inl rfl⟩).elim
+    · exact (other ⟨_, _, _, _, _, _, e, .inr rfl⟩).elim
     · exact nonzero
   obtain ⟨facts, out, _, allowed, _⟩ := sent.accepted.accepted
   obtain ⟨src, _, _, _, _, _, _, _, _, source, same_, _⟩ := allowed

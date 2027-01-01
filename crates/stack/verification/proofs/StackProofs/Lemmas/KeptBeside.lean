@@ -19,7 +19,7 @@ variable {S Bl Ab Rq Rd Rf Ur N K E B U W D Q A : Type}
   {bound : Nat} {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
   {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
   {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop} {wait : Bool} {ev : Option (Bl → Prop)}
-  {P : List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+  {fills : Option (Rq → Nat)} {P : List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
 
 /-- `P` stays when one call adds to a log and to what crossed, both kept by the rules. -/
 def Grows (r : Rfc E B U W D) (rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf))
@@ -61,9 +61,9 @@ private theorem heldThen_beside {s : S} {l : List E} {h : List (Ev Bl Ab Rq Ur R
 
 /-- **A layer that meets its rules keeps `P` too**, when `P` grows with its calls and its arrivals keep it. -/
 theorem MeetsRfc.beside
-    (meets : MeetsRfc m api r rd bound back backUp Rel sized sizedDown wait ev) (grows : Grows r rd P)
+    (meets : MeetsRfc m api r rd bound back backUp Rel sized sizedDown wait ev fills) (grows : Grows r rd P)
     (arrives : ArrivesBeside m r rd back backUp Rel P ev) :
-    MeetsRfc m api r rd bound back backUp (fun s l h => Rel s l h ∧ P l h) sized sizedDown wait ev := by
+    MeetsRfc m api r rd bound back backUp (fun s l h => Rel s l h ∧ P l h) sized sizedDown wait ev fills := by
   have grow {s l h s' es hs} (rel : Rel s l h ∧ P l h) (after : Rel s' (l ++ es) (h ++ hs)) (call : OneCall hs) :
       P (l ++ es) (h ++ hs) := grows (meets.kept rel.1) (meets.kept after) call rel.2
   have plain {s l h s' es hs} (rel : Rel s l h ∧ P l h) (after : Rel s' (l ++ es) (h ++ hs))

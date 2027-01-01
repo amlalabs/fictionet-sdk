@@ -1,9 +1,10 @@
 import StackProofs.Acceptance.OnMemory
+import StackProofs.Effect.Tx.EmitLocal
+import StackProofs.Effect.Tx.TxIpHeader
+import StackProofs.Lemmas.HeadlineBridges
 import StackProofs.Top.Glue.PollNetTraceIpOp
 import StackProofs.Top.Glue.PollTcpTurn
 import StackProofs.Top.Glue.PollUdpTurn
-import StackProofs.Lemmas.HeadlineBridges
-import StackProofs.Effect.Tx.TxIpHeader
 import FictionetStack.Groups.iface_egress_InterfaceOf_turn_back_tcp
 import FictionetStack.Groups.iface_egress_InterfaceOf_turn_back_udp
 
@@ -30,7 +31,7 @@ variable {im : IpMemory}
 local notation "Calls" => List (IpCallAt im)
 
 /-- IP is asked for a route when it answered that the unit must wait. -/
-def wantCalls (now : U64) (ip : StackEffect.StackIp im) (request : fictionet_interface_datagrams.IpSend U32 Unit)
+def wantCalls (now : U64) (ip : StackEffect.StackIp im) (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (answer : layer.Sending (fictionet_interface_packets.Frame U32) fictionet_interface_datagrams.SendRefusal) :
     Result Calls := do
   match answer with
@@ -40,7 +41,7 @@ def wantCalls (now : U64) (ip : StackEffect.StackIp im) (request : fictionet_int
   | _ => ok []
 
 /-- A unit the transport offers, on the path that reads its header. -/
-def readAskCalls (s : stackOn! lm im) (offered : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))) :
+def readAskCalls (s : stackOn! lm im) (offered : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))) :
     Result Calls := do
   match offered with
   | none => ok []
@@ -49,7 +50,7 @@ def readAskCalls (s : stackOn! lm im) (offered : Option (layer.Header (fictionet
     wantCalls s.last_now s.ip unit.requested answer
 
 /-- The datagram UDP offers on Ethernet. One that stays inside the host has its header read. -/
-def headerAskCalls (s : stackOn! lm im) (offered : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))) :
+def headerAskCalls (s : stackOn! lm im) (offered : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))) :
     Result Calls := do
   match offered with
   | none => ok []
@@ -66,7 +67,7 @@ abbrev UnitWriter : Type := Slice U8 → Result (Slice U8)
 
 /-- IP wraps the octets `start` to `total` of the room, after the transport wrote from
 `header` to `total`. -/
-def wrapCalls (s : stackOn! lm im) (write : UnitWriter) (request : fictionet_interface_datagrams.IpSend U32 Unit)
+def wrapCalls (s : stackOn! lm im) (write : UnitWriter) (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (start header total : Usize) (out : Slice U8) : Result Calls := do
   let (body, back) ← core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
     { start := header, «end» := total }
@@ -108,9 +109,10 @@ def etherEmitCalls (s : stackOn! lm im) (write : UnitWriter) (plan : tx.EthPlan)
       wrapCalls s write plan.ip_request fictionet_layer_link.HEADER plan.hdr_len plan.total out
     else ok []
 
-/-- A unit that stays inside the host is listed as one call, with the packet as IP wrapped it. There is none when the
+/-- A unit that stays inside the host is listed as one call, with what `write` put behind the header's place and the packet that
+IP made of it. There is none when the
 poll has taken in as many as it may, or the packet has no room. -/
-def crossCalls {Host Rest : Type} (ready : stackOn! lm im) (plan : tx.IpPlan)
+def crossCalls {Host Rest : Type} (ready : stackOn! lm im) (write : UnitWriter) (plan : tx.IpPlan)
     (emit : Result (Option Usize × stackOn! lm im × Host)) (turned : Result (iface.Went × ifaceOn! lm im × Rest)) :
     Result Calls := do
   let (went, after, _) ← turned
@@ -123,7 +125,8 @@ def crossCalls {Host Rest : Type} (ready : stackOn! lm im) (plan : tx.IpPlan)
       let octets ← im.reassemblyRef.as_ref wrote.ip.reasm.memory
       let packet ← core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice U8) octets
         { start := start, «end» := stop }
-      ok [⟨.crosses plan.request packet, ready.last_now, ready.ip, after.stack.ip⟩]
+      let room ← StackEffect.Tx.localRoom ready.ip.reasm.memory plan start write
+      ok [⟨.crosses plan.request room packet, ready.last_now, ready.ip, after.stack.ip⟩]
     | none => ok []
   | _ => ok []
 
@@ -151,7 +154,7 @@ def tcpStepCalls (isIp : Bool) (now : fictionet_core.Time) (s : ifaceOn! lm im) 
       let emit ← bareEmitCalls ready (tcpWriter tcp unit ready.last_now) plan room
       ok (ask ++ emit)
     | .Local plan => do
-      let cross ← crossCalls ready plan (tx.Stack.emit_local_tcp_into lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst ready
+      let cross ← crossCalls ready (tcpWriter tcp unit ready.last_now) plan (tx.Stack.emit_local_tcp_into lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst ready
           unit plan)
         (iface.egress.InterfaceOf.turn_back_tcp lm.mem im.mem tcp udp { s with stack := ready }
           { set with tcp := { set.tcp with host := unit } } plan)
@@ -166,7 +169,7 @@ def tcpStepCalls (isIp : Bool) (now : fictionet_core.Time) (s : ifaceOn! lm im) 
       let emit ← etherEmitCalls ready (tcpWriter tcp unit ready.last_now) plan room
       ok (ask ++ emit)
     | .Local plan => do
-      let cross ← crossCalls ready plan (tx.Stack.emit_local_tcp_into lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst ready
+      let cross ← crossCalls ready (tcpWriter tcp unit ready.last_now) plan (tx.Stack.emit_local_tcp_into lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst ready
           unit plan)
         (iface.egress.InterfaceOf.turn_back_tcp lm.mem im.mem tcp udp { s with stack := ready }
           { set with tcp := { set.tcp with host := unit } } plan)
@@ -191,7 +194,7 @@ def udpStepCalls (isIp : Bool) (now : fictionet_core.Time) (s : ifaceOn! lm im) 
       let emit ← bareEmitCalls ready (udpWriter udp unit ready.last_now) plan room
       ok (ask ++ emit)
     | .Local plan => do
-      let cross ← crossCalls ready plan (tx.Stack.emit_local_udp_into lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst ready
+      let cross ← crossCalls ready (udpWriter udp unit ready.last_now) plan (tx.Stack.emit_local_udp_into lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst ready
           unit plan)
         (iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp { s with stack := ready }
           { set with udp := { set.udp with udp := unit } } plan)
@@ -206,7 +209,7 @@ def udpStepCalls (isIp : Bool) (now : fictionet_core.Time) (s : ifaceOn! lm im) 
       let emit ← etherEmitCalls ready (udpWriter udp unit ready.last_now) plan room
       ok (ask ++ emit)
     | .Local plan => do
-      let cross ← crossCalls ready plan (tx.Stack.emit_local_udp_into lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst ready
+      let cross ← crossCalls ready (udpWriter udp unit ready.last_now) plan (tx.Stack.emit_local_udp_into lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst ready
           unit plan)
         (iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp { s with stack := ready }
           { set with udp := { set.udp with udp := unit } } plan)

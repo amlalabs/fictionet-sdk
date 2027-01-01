@@ -56,6 +56,11 @@ theorem waiting_queued (reached : PublicUdpReached p before.sockets m) (records 
   simp only [List.zipIdx_map, List.map_map, List.filter_map]
   exact congrArg _ (List.filter_congr fun x here => decide_eq_decide.mpr (and_congr_right fun _ => waits x here))
 
+private theorem datagram_length (sent : PublicUdpSend) :
+    (datagramOf sent).options.length + (datagramOf sent).data.length = sent.payload.length := by
+  rw [← List.length_append]
+  exact congrArg List.length (List.take_append_drop ..)
+
 /-- The entries of the send queue of a slot have the lengths of the datagrams that wait there. -/
 theorem waiting_sum (f : Nat → Nat) (reached : PublicReached p before m) (records : RecordsOf n m r)
     (unowed : before.sockets.udp.udp.send_error = none) {slot : Usize} {row : Socket p.U p.P} {sent : List Meta}
@@ -64,14 +69,14 @@ theorem waiting_sum (f : Nat → Nat) (reached : PublicReached p before m) (reco
       before.sockets.udp.udp.rows slot = ok (some row))
     (tx : View p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       p.udp.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst row.tx sent metas octets) :
-    (sent.map (f ·.len.val)).sum = ((waiting r slot).map (f ·.2.data.length)).sum := by
+    (sent.map (f ·.len.val)).sum = ((waiting r slot).map fun x => f (x.2.options.length + x.2.data.length)).sum := by
   obtain ⟨_, _, state, aligned⟩ := reached.udp.aligned
   obtain ⟨_, ledger, _⟩ := reached.udp.ledger
   obtain ⟨_, _, _, queue⟩ :=
     (state.body.fifo slot row (udp_row_inside p.storage.udpLayer.rows state.body.count at_) at_).tx
   obtain ⟨rfl, -, -⟩ := UdpLayerSim.view_det queue.view tx
-  have waits := congrArg (List.map (f ·.data.length)) (waiting_queued reached.udp records unowed slot)
-  rw [List.map_map, List.map_map] at waits
+  have waits := congrArg (List.map fun d => f (d.options.length + d.data.length)) (waiting_queued reached.udp records unowed slot)
+  simp only [List.map_map, Function.comp_def, datagram_length] at waits
   rw [queue.sum f state.body.ordered state.body.queuedPhase, ← aligned.sources, ← aligned.ordinary,
     ledger.holds.sum f]
   exact congrArg List.sum waits.symm

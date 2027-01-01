@@ -62,7 +62,7 @@ theorem send_of_owed_facts (o : Owed) :
               tos := o.tos
               hop_limit := o.hop_limit
               df_mode := .Want
-              options := ()
+              options := fictionet_interface_datagrams.Leading.NONE
               payload := p32
               receiver_limit := none
               initializing := false }, ?_, ?_, ?_, by simp [PROTOCOL_eq], rfl, hp32_val⟩
@@ -77,7 +77,7 @@ theorem send_of_owed_facts (o : Owed) :
               tos := o.tos
               hop_limit := o.hop_limit
               df_mode := .Want
-              options := ()
+              options := fictionet_interface_datagrams.Leading.NONE
               payload := p32
               receiver_limit := none
               initializing := false }, ?_, ?_, ?_, by simp [PROTOCOL_eq], rfl, hp32_val⟩

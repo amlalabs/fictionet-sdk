@@ -66,7 +66,7 @@ structure LoopbackSent {im : IpMemory} (s : ifaceOn! lm im) (bound told queued :
   loc : m.local = .V4 bareIpLoopbackOctets
   remote : m.remote = .V4 bareIpLoopbackOctets
   toPort : m.port = portB
-  entry : m.entry = .Outbound portA .Held 0#u8 none .Want
+  entry : m.entry = .Outbound portA .Held 0#u8 none .Want .NONE
   len : m.len = data.len
   octets : UdpQueue.octetsOf pay.val m = data.val
 

@@ -1,5 +1,6 @@
 import IpLayer.Top.SendKeepsRouting
 import IpLayer.Lemmas.Send.Wrap4NoRoutes
+import DatagramsInterface.Effect.LeadingNone
 import LayerIpAcceptance.SendFixture
 import Ipv4Write
 
@@ -16,7 +17,7 @@ namespace IpLayerTop.SendKeepsRoutingWitness
 
 theorem redirect_stays : ∃ ip next out',
     ip.host.redirect4_set = true ∧ ip.host.last4.1 ≠ core.num.U32.from_be_bytes fixtureDestination ∧
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap testMem ip 0#u64
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap testMem ip 0#u64
       { testRq with df_mode := .Do } zeroBuf = ok (next, out') ∧
     KeepsRouting ip.host next.host ∧
     ¬ KeepsRouting ip.host { next.host with redirect4_set := false } := by
@@ -37,7 +38,8 @@ theorem redirect_stays : ∃ ip next out',
   subst written
   obtain ⟨_, _, run, _⟩ := IpLayerSend.wrap4_writes (ip := ip) (rq := { testRq with df_mode := .Do })
     (id := 0#u16) (after := ip.host.ident4) testMem_laws inv.addr4 view rfl rfl rfl
-    (fun one => Bool.noConfusion one.noRedirect) (And.intro rfl rfl) write
+    (fun one => Bool.noConfusion one.noRedirect) (And.intro rfl rfl)
+    ⟨_, write, ite_eq_left DatagramsEffect.none_len⟩
   refine ⟨ip, _, out', rfl, ?_, run, wrap_keeps_routing run, fun same => Bool.noConfusion same.redirect4_set⟩
   intro none
   have value : (0#u32 : U32).val = _ := congrArg UScalar.val none

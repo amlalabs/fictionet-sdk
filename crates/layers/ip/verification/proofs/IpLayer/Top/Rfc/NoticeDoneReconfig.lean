@@ -59,8 +59,8 @@ theorem reconfigured_done (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
       ([ev].flatMap (Whole.wholeAnyIds4 H ipChoices).down))
     (s2 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (post : IpLayerSix.Apply6Post mem { s1 with host := { s1.host with six := six1 } } (callNow now) q1.owed s2)
-    (run : ∀ s3, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s2 = ok s3 →
-      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem).arrive s now b = ok (.Done, s3))
+    (run : ∀ s3, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem s2 = ok s3 →
+      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused mem).arrive s now b = ok (.Done, s3))
     (silent : ev.Silent4 := by rfl) :
     ∃ s3, NoticeDone mem H { c with gateway6 := IpLayerSix.gatewayOf six1 } e4
         ⟨IpLayerSix.assignedFrom six1 0, IpLayerHost.configuredCidrs six1, IpLayerHost.duplicateCidrs six1⟩ g4 g6 ct s l h now b ev s3

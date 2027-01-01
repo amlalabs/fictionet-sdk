@@ -47,10 +47,10 @@ structure WrittenAs (c : Cfg) (s : Udp X M P R AD) (q : Udp.Host.Run) (ups : Lis
     (hd : fictionet_core.layer.Header Rd) (m : Meta) (now : U64) (out : Slice U8) : Prop where
   /-- The call, the octets and the send. -/
   written : ∃ s' out' request reported packet q',
-    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out = ok (s', out') ∧
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem s now out = ok (s', out') ∧
     Udp.Host.SendAllowed (sendFactsOf c q.host.ports q.host.bootstrap request) request (.sent packet reported) ∧
     packet.source = (toAddress m.local).octets ∧ packet.destination = (toAddress m.remote).octets ∧
-    packet.payload = octs out'.val ∧ Sim mem c s' q' ups n
+    octs out'.val = packet.options ++ packet.payload ∧ Sim mem c s' q' ups n
 
 /-- `prepare` then `emit` from any state that stands for `rfc/udp`'s host, with
 `any_ip` on or off in the layer's copy. A datagram it gives goes from an address
@@ -61,7 +61,7 @@ theorem send_from_own_copy
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD}
     {q : Udp.Host.Run} {ups : List Up'} {n : Usize} (hs : Sim mem c s q ups n)
     (facts : Udp.Host.Facts) (configured : facts.sendFacts = sendFactsOf c) (now : U64) :
-    ∃ o s1, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (o, s1) ∧
+    ∃ o s1, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (o, s1) ∧
       Sim mem c s1 q ups n ∧
       ∀ hd, o = some hd → ∃ m, SentFrom mem c s1 hd m ∧
         ∀ (later : U64) (out : Slice U8), out.length = hd.len.val → WrittenAs mem c s1 q ups n hd m later out := by
@@ -119,7 +119,7 @@ theorem send_from_own_copy
     simpa [Udp.Host.Ev.down, downRel] using this
   exact ⟨s', out', req, reported, packet, q', result.returns, allowed,
     by rw [down.source, from_.source, toAddress_octets'], by rw [down.destination, from_.destination, toAddress_octets'],
-    down.payload, step.sim⟩
+    by rw [down.options, down.payload, ← List.map_append, List.take_append_drop], step.sim⟩
 
 #print axioms send_from_own_copy
 

@@ -79,7 +79,7 @@ theorem _root_.StackGlue.Poll.PublicCall.udp_unbound_idle {before after : p.Stat
   | closeUdp _ minted _ _ ran =>
     exact idle.close storage entries memory table minted (StackEffect.udp_view_close p.udp ▸ ran)
   | bindUdp _ minted _ _ _ ran => exact idle.steady storage.rows entries (public_bind_steady minted ran)
-  | setUdpOptions _ minted _ _ _ ran =>
+  | setUdpOptions _ minted _ _ _ _ ran =>
     rw [StackEffect.udp_view_set_options] at ran
     exact idle.steady storage.rows entries (udpSockets_set_options_steady entries table minted ran)
   | takeUdpError _ minted _ _ ran =>

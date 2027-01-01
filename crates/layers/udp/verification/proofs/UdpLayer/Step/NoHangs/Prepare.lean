@@ -23,7 +23,7 @@ theorem errs_of_prepare_some
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : Cfg} {s s1 : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim mem c s q ups n) {now : U64} {hd : fictionet_core.layer.Header Rd}
-    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
       ok (some hd, s1)) :
     errs s = 0 := by
   obtain ⟨o, s1', hres⟩ := prepare_sim mem hM hP hRows hs now
@@ -40,7 +40,7 @@ theorem free_of_prepare_some
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : Cfg} {s s1 : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim mem c s q ups n) {now : U64} {hd : fictionet_core.layer.Header Rd}
-    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
       ok (some hd, s1)) :
     0 < free mem n now s := by
   obtain ⟨o, s1', hres⟩ := prepare_sim mem hM hP hRows hs now

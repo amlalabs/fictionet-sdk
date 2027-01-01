@@ -21,16 +21,16 @@ variable {p : PublicProfile} {m : PublicModel p} {one : p.TcpTable}
 local notation "UdpMem" => p.udp.fictionet_layer_udpmemoryMemoryInst
 
 theorem TcpTableLive.failed_v6 (live : TcpTableLive p m one) (now : U64) (hop : U128) (some_ : hop ≠ 0#u128) :
-    ∃ next, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+    ∃ next, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
       p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host now hop = ok next ∧
         TcpTableLive p m { one with host := next } := by
   obtain ⟨_, _, rel⟩ := live
   obtain ⟨next, _, run, after, _⟩ := TcpLayerTopJoin.tcp_resolution_failed_with_settle now hop some_ rel
-  suffices own : ∃ host, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+  suffices own : ∃ host, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
       p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host now hop = ok host ∧ tcpAtMtu host m.base.mtu = next by
     obtain ⟨host, own, rfl⟩ := own
     exact ⟨host, own, _, _, after⟩
-  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
     p.tcp.fictionet_layer_tcpmemoryMemoryInst (tcpAtMtu one.host m.base.mtu) now hop = ok next at run
   obtain ⟨frame, reads⟩ := TcpLayerTop.failed_v6_frame run
   exact ⟨_, reads one.host rfl rfl, frame.symm⟩
@@ -62,7 +62,7 @@ theorem failed_lookup_returns (p : PublicProfile) : FailedLookupReturns p := fun
   obtain ⟨tcp, tells, live⟩ := tables.tcp.failed_v6 now hop some_
   obtain ⟨udp, fails, reads⟩ := udp_failed_v6_reads p.storage.udpLayer.metas p.storage.udpLayer.payload
     p.storage.udpLayer.rows tables.udp now hop
-  change Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+  change Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
     p.udp.fictionet_layer_udpmemoryMemoryInst ss.udp.udp now hop = ok udp at fails
   obtain ⟨_, _, pulls, after, _⟩ := udp_send_error_drain_returns p.storage.udpLayer now reads
   obtain ⟨last, loop, rfl⟩ := report_loop_of_pulls (p := p) pulls { ss.udp with udp } ss.arrived_changed rfl

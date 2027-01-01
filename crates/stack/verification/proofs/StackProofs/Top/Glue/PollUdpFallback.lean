@@ -42,7 +42,7 @@ variable (udp : fictionet_layer_udp.memory.Memory X U P D A)
 /-- The ready UDP offer selects UDP and retains TCP's idle writeback when TCP went first. -/
 theorem pair_prepare_udp_ready (t tIdle : fictionet_layer_tcp.Tcp T B G C O)
     (u next : fictionet_layer_udp.Udp X U P D A) (turn holder : layer.Turn) (now : U64)
-    (offer : layer.Header (IpSend U32 Unit))
+    (offer : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading))
     (udpReady : (udpLayer udp).prepare u now = ok (some offer, next))
     (tcpIdle : turn = .First → (tcpLayer tcp).prepare t now = ok (none, tIdle)) :
     (transportsTakes tcp udp).LayerInst.prepare
@@ -53,11 +53,11 @@ theorem pair_prepare_udp_ready (t tIdle : fictionet_layer_tcp.Tcp T B G C O)
   dsimp only [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither,
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable]
   unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare
-  change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
     udp u now = _ at udpReady
   cases turn
   · have idle := tcpIdle rfl
-    change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       tcp t now = _ at idle
     simp only [idle, udpReady, bind_ok, uncurry_apply_pair, ↓reduceIte, tcp_after_preference]
   · simp only [udpReady, bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, tcp_after_preference]

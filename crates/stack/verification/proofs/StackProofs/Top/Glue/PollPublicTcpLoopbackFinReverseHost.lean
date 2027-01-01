@@ -84,10 +84,10 @@ theorem loopback_native_reverse_fin_host_with_readback
         0#u64 < server.incarnation.timers.time_wait → 0#u64 < server.incarnation.timers.idle →
         0#u64 < rtoMs server → 0#u64 < sent.incarnation.timers.wake) ∧
       LoopbackFinSentReadback server sent ∧
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
         ok (some { len := 20#usize, requested := loopbackHdr20IpSend, least := 0#usize }, chosen) ∧
       ∀ (out : Slice U8), out.length = 20 → ∃ out' : Slice U8,
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
           ok ({ chosen with rows := loopbackTcpRowsOf sent client extra,
                             turn := 1#usize, prepared := .Nothing }, out') ∧
         out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode

@@ -55,7 +55,7 @@ theorem abort_at_any_mtu (now : U64) (at_ : Usize) : AnyMtu mem fun host => stre
   any_of_ignores (abort_at_ignores_mtu now at_)
 
 theorem pull_any_mtu (now : U64) : AnyMtu mem fun host =>
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
       mem host now :=
   any_of_ignores (pull_ignores_mtu now)
 
@@ -78,8 +78,8 @@ theorem settleWith_any_mtu {memoryOf : TcpProtoSpec.HostCalls.RowPlaces → Opti
 /-- The layers below may take what waits again. TCP gives no answer to that. -/
 theorem unblocked_any_mtu (host : Tcp M B R W O) (mtu : U32) :
     (do let host' ← Tcp.set_device_mtu mem host mtu
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem host' : Result (Tcp M B R W O)) =
-      (do let next ← Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem host
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem host' : Result (Tcp M B R W O)) =
+      (do let next ← Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem host
           Tcp.set_device_mtu mem next mtu : Result (Tcp M B R W O)) := by
   simp only [TcpEffect.Tcp.set_device_mtu_eq, bind_ok]
   exact unblocked_at host mtu

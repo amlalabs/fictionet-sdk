@@ -31,10 +31,10 @@ inductive PrepareTcpEth (mem : fictionet_layer_tcp.memory.Memory M Buffer Runs R
     (host : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed) :
     tx.TcpEthStep → stackOn! lm im → fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed → Prop
   | idle {host' : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed}
-      (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (none, host')) :
+      (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (none, host')) :
       PrepareTcpEth mem s host .None s host'
   | emit {host' : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} {unit header mac link} {ahead total : Usize}
-      (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
+      (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
       (now : tx.Stack.tx_ip_header lm.mem im.mem s unit.requested = ok (.Now header))
       (hop : fictionet_layer_link.Link.send_to lm.mem
         s.link header.requested = ok (.Now mac, link))
@@ -46,7 +46,7 @@ inductive PrepareTcpEth (mem : fictionet_layer_tcp.memory.Memory M Buffer Runs R
           mac, unit.requested, header.requested⟩)
         { s with link := link, turn := .First } host'
   | unresolved {host' kept : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} {unit header link s'}
-      (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
+      (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
       (now : tx.Stack.tx_ip_header lm.mem im.mem s unit.requested = ok (.Now header))
       (hop : fictionet_layer_link.Link.send_to lm.mem
         s.link header.requested = ok (.Later, link))
@@ -54,35 +54,35 @@ inductive PrepareTcpEth (mem : fictionet_layer_tcp.memory.Memory M Buffer Runs R
       (away : tx.Stack.turns_back lm.mem im.mem s unit.requested.destination = ok false) :
       PrepareTcpEth mem s host .Retry s' kept
   | refused {host' told : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} {unit header link why said}
-      (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
+      (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
       (now : tx.Stack.tx_ip_header lm.mem im.mem s unit.requested = ok (.Now header))
       (hop : fictionet_layer_link.Link.send_to lm.mem
         s.link header.requested = ok (.Never why, link))
       (converted : tx.transport_refusal why header.len = ok said)
-      (unsent : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem host' s.last_now
+      (unsent : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem host' s.last_now
           said = ok told)
       (away : tx.Stack.turns_back lm.mem im.mem s unit.requested.destination = ok false) :
       PrepareTcpEth mem s host .Retry { s with link := link, turn := .Second } told
   | inside {host' : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} {unit header} {total : Usize}
-      (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now =
+      (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now =
           ok (some unit, host'))
       (found : HeaderFound s unit.requested
         (tx.Stack.tx_ip_header lm.mem im.mem s unit.requested) true (.Now header))
       (size : header.len + unit.len = ok total) :
       PrepareTcpEth mem s host (.Local ⟨header.len, total, unit.requested⟩) { s with turn := .First } host'
   | later {host' kept : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} {unit ip' home}
-      (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
+      (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
       (wait : HeaderFound s unit.requested
         (tx.Stack.tx_ip_header lm.mem im.mem s unit.requested) home .Later)
-      (asked : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want (im.mem)
+      (asked : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want (im.mem)
         s.ip s.last_now unit.requested = ok ip')
-      (deferred : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem host' s.last_now = ok kept) :
+      (deferred : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem host' s.last_now = ok kept) :
       PrepareTcpEth mem s host .Retry { s with ip := ip', turn := .Second } kept
   | never {host' told : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} {unit why home}
-      (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
+      (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
       (denied : HeaderFound s unit.requested
         (tx.Stack.tx_ip_header lm.mem im.mem s unit.requested) home (.Never why))
-      (unsent : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem host' s.last_now why = ok told) :
+      (unsent : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem host' s.last_now why = ok told) :
       PrepareTcpEth mem s host .Retry { s with turn := .Second } told
 
 variable {mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Rows Owed} {s s' : stackOn! lm im}
@@ -91,7 +91,7 @@ variable {mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Rows Owed} {s s'
 theorem prepare_tcp_eth_iff :
     tx.Stack.prepare_tcp_eth lm.mem im.mem mem s host = ok (step, s', host') ↔ PrepareTcpEth mem s host step s' host' := by
   unfold tx.Stack.prepare_tcp_eth
-  simp only [tx_ip_header_turn, turns_back_turn, request_options]
+  simp only [tx_ip_header_turn, turns_back_turn]
   constructor
   · intro run
     obtain ⟨⟨offer, next⟩, offered, run⟩ := Library.bind_ok_inv run
@@ -173,7 +173,7 @@ theorem PrepareTcpEth.run (case_ : PrepareTcpEth mem s host step s' host') :
 
 /-- With a datagram to send, the call does not read whose turn it is. -/
 theorem prepare_tcp_eth_turn (turn : fictionet_core.layer.Turn) {unit}
-    (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host')) :
+    (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host')) :
     tx.Stack.prepare_tcp_eth lm.mem im.mem mem { s with turn := turn } host = tx.Stack.prepare_tcp_eth lm.mem im.mem mem s host := by
   unfold tx.Stack.prepare_tcp_eth
   simp only [offered, bind_ok, uncurry_apply_pair]
@@ -181,7 +181,7 @@ theorem prepare_tcp_eth_turn (turn : fictionet_core.layer.Turn) {unit}
 /-- When the link must first resolve the next hop, the case that ran is that wait. -/
 theorem PrepareTcpEth.unresolved_of_run {unit header link} {after : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed}
     (run : tx.Stack.prepare_tcp_eth lm.mem im.mem mem s host = ok (step, s', after))
-    (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
+    (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
     (now : tx.Stack.tx_ip_header lm.mem im.mem s unit.requested = ok (.Now header))
     (hop : fictionet_layer_link.Link.send_to lm.mem
       s.link header.requested = ok (.Later, link))
@@ -227,7 +227,7 @@ theorem prepare_tcp_eth_link (change : _ → _) (gen) (medium : (change s.link).
   have turned := turns_back_reads (s := s)
     (t := { s with link := change s.link, config_gen := gen, turn := .First }) rfl medium
   unfold tx.Stack.prepare_tcp_eth
-  simp only [tx_ip_header_turn, turns_back_turn, request_options, bind_tc_eq, Std.bind_assoc]
+  simp only [tx_ip_header_turn, turns_back_turn, bind_tc_eq, Std.bind_assoc]
   simp only [header, turned]
   refine congrArg (Std.bind _) (funext fun ⟨offer, next⟩ => ?_)
   cases offer with

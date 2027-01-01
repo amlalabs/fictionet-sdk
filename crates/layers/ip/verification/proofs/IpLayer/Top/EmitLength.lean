@@ -1,5 +1,5 @@
 import CoreProofs.Lemmas.CountedLength
-import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_emit
 import IpLayer.Top.Multicast.WriteIgmpPacket
 import IpLayer.Top.Multicast.WriteMldPacket
 import Ipv4WriteFrag
@@ -107,9 +107,9 @@ private theorem report_length {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rep
     cases Library.ok_inj ran; exact mld_length wrote
 
 theorem emit_length {ip after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {out written : Slice U8}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (after, written)) :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem ip now out = ok (after, written)) :
     written.length = out.length := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at ran
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit at ran
   obtain ⟨⟨_, _⟩, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨first, _, ran⟩ := Library.bind_ok_inv ran
   cases first with

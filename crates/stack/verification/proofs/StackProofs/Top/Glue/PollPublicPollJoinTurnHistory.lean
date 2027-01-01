@@ -28,8 +28,8 @@ theorem UpperRetry.keeps_history_grown
     {sizedUp : Rq' → Nat → Prop} {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {okT : U64 → Prop} {insideLower : L → U64 → Prop} {insideUpper : U → U64 → Prop}
     {arrivalLower : Bl → Prop} {arrivalUpper : Ab → Prop}
-    (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
-    (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
+    {fillsLo : Option (Rq → Nat)} (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper (fills := fillsUp))
     (res : JoinResolution lo up lowerInv upperInv okT)
     {s after : layer.Chain L U Rq' Rq N} {tick : U64}
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}

@@ -42,10 +42,10 @@ private theorem if_ok_cases {α : Type _} {c : Prop} [Decidable c] {t e : Result
 
 /-- `Ip.Layer.header` is read-only on IP state. -/
 theorem ip_header_eq_self {ip ip' : StackDriven.IpState im}
-    {req : fictionet_interface_datagrams.IpSend U32 Unit} {ans}
+    {req : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {ans}
     (h : (ipLayer im).header ip req = ok (ans, ip')) : ip' = ip := by
   dsimp only [ipLayer] at h
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at h
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header at h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   exact (Library.ok_pair_inj h).2.symm
 
@@ -62,7 +62,7 @@ theorem link_wrap_resolved_v4_eq_self {l l' : lm.State} {now : U64}
 
 /-- Any successful IPv4 `Host.header_for` returns an IPv4 source and an IPv4 next hop. -/
 theorem header_for_v4_next_hop_v4 {h : StackIpHost im}
-    {req : fictionet_interface_datagrams.IpSend U32 Unit} {d : Std.Array U8 4#usize}
+    {req : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {d : Std.Array U8 4#usize}
     {hdr : layer.Header (fictionet_interface_packets.Frame U32)} (hDst : req.destination = .V4 d)
     (hh : fictionet_layer_ip.Host.header_for (ipMem im) h req = ok (.Now hdr)) :
     (∃ s, req.source = .V4 s) ∧ (∃ nh, hdr.requested.next_hop = .V4 nh) := by
@@ -76,7 +76,7 @@ theorem header_for_v4_next_hop_v4 {h : StackIpHost im}
 `.Sent`, indexed by the emitted IP request and preserving Link requests, resolved
 MACs, slices, and intermediate Link state across Bare IP and Ethernet media. -/
 inductive UdpSentLowerOps (isIp : Bool) (before after : stackOn! lm im) :
-    fictionet_interface_datagrams.IpSend U32 Unit → Prop where
+    fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading → Prop where
   | bareIpShort (hIsIp : isIp = true) (plan : tx.IpPlan)
       (ipHdr : layer.Header (fictionet_interface_packets.Frame U32))
       (hHeader : tx.Stack.tx_ip_header lm.mem im.mem { before with turn := .Second } plan.request = ok (.Now ipHdr))
@@ -146,7 +146,7 @@ theorem udp_ip_step_sent_operations (driver : device.Device D)
     (step : iface.egress.InterfaceOf.udp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
     StackEffect.Iface.UdpStayed tcp udp s set .Sent s' set' ∧ dev' = dev ∨
-    ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
       (header : layer.Header (fictionet_interface_packets.Frame U32))
       (total : Usize) (prepared : fictionet_layer_udp.Udp UM U P Rows Addr)
       (grant frame : Slice U8) (back : Option (Slice U8) → D),
@@ -191,7 +191,7 @@ theorem udp_eth_step_sent_operations (driver : device.Device D)
     (step : iface.egress.InterfaceOf.udp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
     StackEffect.Iface.UdpStayed tcp udp s set .Sent s' set' ∧ dev' = dev ∨
-    ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
       (header : layer.Header (fictionet_interface_packets.Frame U32))
       (link : lm.State) (mac : Std.Array U8 6#usize) (offset total : Usize)
       (prepared : fictionet_layer_udp.Udp UM U P Rows Addr)
@@ -277,9 +277,9 @@ theorem udp_step_sent_lower_ops (isIp : Bool) (driver : device.Device D)
     · exact .inl stayed
     refine .inr ?_
     have clock := congrArg (fun point : ifaceOn! lm im => point.now) state
-    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
       (ipMem im) s.stack.ip unit.requested = _ at ipHeader
-    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
       at ipHeader
     obtain ⟨answer, hhdr, ipHeader⟩ := Library.bind_ok_inv ipHeader
     obtain ⟨rfl, _⟩ := Library.ok_pair_inj ipHeader
@@ -335,7 +335,7 @@ theorem udp_step_sent_lower_ops (isIp : Bool) (driver : device.Device D)
 /-- Any `.Sent` UDP step whose emitted IP request has an IPv4 destination never
 enters the Ethernet IPv6 branch, preserving `link_due` unconditionally. -/
 theorem udp_sent_v4_never_ethV6 {isIp : Bool} {before after : stackOn! lm im}
-    {req : fictionet_interface_datagrams.IpSend U32 Unit} {d : Std.Array U8 4#usize}
+    {req : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {d : Std.Array U8 4#usize}
     (ops : UdpSentLowerOps isIp before after req) (hDst : req.destination = .V4 d) :
     after.link_due = before.link_due ∧
     (after.link = before.link ∨

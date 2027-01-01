@@ -30,7 +30,7 @@ namespace UdpLayerTop
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 local notation "UdpTakes" =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
 
 /-- The calls of UDP's user. -/
 def userApi : Api (Udp X M P R AD) (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
@@ -46,9 +46,9 @@ inductive Edited (old : Socket M P) : Socket M P → Prop
   | close {new} (ran : Socket.close mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
       mem.coreconvertAsMutSelf_PayloadSliceU8Inst old = ok new) : Edited old new
-  | push {here there port entry data taken tx} (ran : Queue.push mem.coreconvertAsRefSelf_MetaSliceMetaInst
+  | push {here there port entry options data taken tx} (ran : Queue.push mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-      mem.coreconvertAsMutSelf_PayloadSliceU8Inst old.tx here there port entry data = ok (taken, tx)) :
+      mem.coreconvertAsMutSelf_PayloadSliceU8Inst old.tx here there port entry options data = ok (taken, tx)) :
       Edited old { old with tx }
   | reserve {here there port entry len place tx} (ran : Queue.reserve mem.coreconvertAsRefSelf_MetaSliceMetaInst
       mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
@@ -72,9 +72,9 @@ inductive Step : Udp X M P R AD → List UdpConfiguredEvent → Udp X M P R AD �
   | permit {s s' slot answer} (ran : Udp.permit_bootstrap mem s slot = ok (answer, s')) : Step s [] s'
   | endPermit {s s' slot} (ran : Udp.end_bootstrap mem s slot = ok s') : Step s [] s'
   | failed {s s' now hop}
-      (ran : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now hop = ok s') :
+      (ran : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now hop = ok s') :
       Step s [] s'
-  | unblocked {s s'} (ran : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok s') :
+  | unblocked {s s'} (ran : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = ok s') :
       Step s [] s'
   | learned {s s' lesson} (ran : Udp.Insts.Fictionet_coreLayerLearnsTooBig.learned mem s = ok (lesson, s')) :
       Step s [] s'

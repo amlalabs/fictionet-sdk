@@ -23,19 +23,19 @@ variable {M Buffer Runs Rows Owed Meta Payload Addresses : Type}
 keeps the datagram (`later`), or the datagram can never go and TCP is told why (`never`). -/
 inductive PrepareInsideTcp (mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Rows Owed) (s : stackOn! lm im)
     (host : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed) (now : U64)
-    (unit : fictionet_core.layer.Header (IpSend U32 Unit)) :
+    (unit : fictionet_core.layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)) :
     Option tx.IpPlan → stackOn! lm im → fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed → Prop
   | now {found} {total : Usize} (header : fictionet_layer_ip.Ip.header_inside im.mem s.ip unit.requested = ok (.Now found))
       (size : found.len + unit.len = ok total) :
       PrepareInsideTcp mem s host now unit (some ⟨found.len, total, unit.requested⟩) s host
   | later {ip kept} (header : fictionet_layer_ip.Ip.header_inside im.mem s.ip unit.requested = ok .Later)
-      (asked : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want im.mem
+      (asked : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want im.mem
         s.ip now unit.requested = ok ip)
-      (deferred : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+      (deferred : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
         mem host now = ok kept) :
       PrepareInsideTcp mem s host now unit none { s with ip := ip, turn := .Second } kept
   | never {why told} (header : fictionet_layer_ip.Ip.header_inside im.mem s.ip unit.requested = ok (.Never why))
-      (unsent : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+      (unsent : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent
         mem host now why = ok told) :
       PrepareInsideTcp mem s host now unit none { s with turn := .Second } told
 
@@ -43,7 +43,7 @@ section Tcp
 
 variable {mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Rows Owed} {s s' : stackOn! lm im}
   {host host' : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed}
-  {now : U64} {unit : fictionet_core.layer.Header (IpSend U32 Unit)} {plan : Option tx.IpPlan}
+  {now : U64} {unit : fictionet_core.layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)} {plan : Option tx.IpPlan}
 
 theorem prepare_inside_tcp_iff : tx.Stack.prepare_inside_tcp lm.mem im.mem mem s host now unit = ok (plan, s', host') ↔
     PrepareInsideTcp mem s host now unit plan s' host' := by
@@ -84,19 +84,19 @@ end Tcp
 keeps the datagram (`later`), or the datagram can never go and UDP is told why (`never`). -/
 inductive PrepareInsideUdp (mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses) (s : stackOn! lm im)
     (host : fictionet_layer_udp.Udp M Meta Payload Rows Addresses) (now : U64)
-    (unit : fictionet_core.layer.Header (IpSend U32 Unit)) :
+    (unit : fictionet_core.layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)) :
     Option tx.IpPlan → stackOn! lm im → fictionet_layer_udp.Udp M Meta Payload Rows Addresses → Prop
   | now {found} {total : Usize} (header : fictionet_layer_ip.Ip.header_inside im.mem s.ip unit.requested = ok (.Now found))
       (size : found.len + unit.len = ok total) :
       PrepareInsideUdp mem s host now unit (some ⟨found.len, total, unit.requested⟩) s host
   | later {ip kept} (header : fictionet_layer_ip.Ip.header_inside im.mem s.ip unit.requested = ok .Later)
-      (asked : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want im.mem
+      (asked : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want im.mem
         s.ip now unit.requested = ok ip)
-      (deferred : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+      (deferred : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
         mem host now = ok kept) :
       PrepareInsideUdp mem s host now unit none { s with ip := ip, turn := .First } kept
   | never {why told} (header : fictionet_layer_ip.Ip.header_inside im.mem s.ip unit.requested = ok (.Never why))
-      (unsent : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+      (unsent : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent
         mem host now why = ok told) :
       PrepareInsideUdp mem s host now unit none { s with turn := .First } told
 
@@ -104,7 +104,7 @@ section Udp
 
 variable {mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses} {s s' : stackOn! lm im}
   {host host' : fictionet_layer_udp.Udp M Meta Payload Rows Addresses}
-  {now : U64} {unit : fictionet_core.layer.Header (IpSend U32 Unit)} {plan : Option tx.IpPlan}
+  {now : U64} {unit : fictionet_core.layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)} {plan : Option tx.IpPlan}
 
 theorem prepare_inside_udp_iff : tx.Stack.prepare_inside_udp lm.mem im.mem mem s host now unit = ok (plan, s', host') ↔
     PrepareInsideUdp mem s host now unit plan s' host' := by

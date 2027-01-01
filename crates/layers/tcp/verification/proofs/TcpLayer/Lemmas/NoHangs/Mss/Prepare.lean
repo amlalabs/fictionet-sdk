@@ -29,7 +29,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem prepare_rows {s s₁ : Tcp M Bf Rn Rw Ow} {now : U64} {o}
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (o, s₁)) :
     ∃ o' s1, Tcp.choose_len mem s now = ok (o', s1) ∧ s₁.rows = s1.rows := by
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
     ok (o, s₁) at hprep
   obtain ⟨o', chosen⟩ := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep).chosen_len
   exact ⟨o', s₁, chosen, rfl⟩

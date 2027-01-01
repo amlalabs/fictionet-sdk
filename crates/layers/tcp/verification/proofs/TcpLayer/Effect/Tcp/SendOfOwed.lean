@@ -23,6 +23,6 @@ theorem send_of_owed_eq
     fictionet_layer_tcp.send_of_owed item len =
       ((do
       send_of_with item.ends.network len item.tos item.hop_limit
-      ) : Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)) := rfl
+      ) : Result (fictionet_interface_datagrams.IpSend Std.U32 fictionet_interface_datagrams.Leading)) := rfl
 
 end TcpEffect

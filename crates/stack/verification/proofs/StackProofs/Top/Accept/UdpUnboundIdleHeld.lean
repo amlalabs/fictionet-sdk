@@ -49,7 +49,7 @@ theorem udpUnboundIdle_step {m : PublicModel p} {call : PublicCall p before afte
     cases answer with
     | Err _ => trivial
     | Ok _ =>
-      obtain ⟨-, -, _, _, _, -, -, queued⟩ := udp
+      obtain ⟨-, -, _, _, _, _, -, -, queued⟩ := udp
       exact names.handleBound program minted (by simp [queued.port])
   | _ => trivial
 

@@ -30,13 +30,13 @@ def hosts.arrive (self : Transports T X B G C O U P D A) (now : U64)
       Transports T X B G C O U P D A) := do
   let number ← fictionet_interface_datagrams.Up.Insts.Fictionet_coreLayerRouted.protocol above
   if number = fictionet_layer_tcp.PROTOCOL then
-    let (answer, t) ← fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    let (answer, t) ← fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
       tcp self.tcp now above
     match answer with
     | .Refused why => ok (some (.Refused why), { self with tcp := t })
     | _ => ok (none, { self with tcp := t })
   else if number = fictionet_layer_udp.PROTOCOL then
-    let (answer, u) ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    let (answer, u) ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
       udp self.udp now above
     match answer with
     | .Refused why => ok (some (.Refused why), { self with udp := u })
@@ -44,14 +44,14 @@ def hosts.arrive (self : Transports T X B G C O U P D A) (now : U64)
   else ok (some (.Neither above), self)
 
 def hosts.unblocked (self : Transports T X B G C O U P D A) : Result (Transports T X B G C O U P D A) := do
-  let t ← fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked tcp self.tcp
-  let u ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked udp self.udp
+  let t ← fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked tcp self.tcp
+  let u ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked udp self.udp
   ok { tcp := t, udp := u }
 
 def hosts.failed_v6 (self : Transports T X B G C O U P D A) (now : U64) (hop : U128) :
     Result (Transports T X B G C O U P D A) := do
-  let t ← fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 tcp self.tcp now hop
-  let u ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 udp self.udp now hop
+  let t ← fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 tcp self.tcp now hop
+  let u ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 udp self.udp now hop
   ok { tcp := t, udp := u }
 
 /-- TCP's path lesson, or UDP's when TCP has none. -/

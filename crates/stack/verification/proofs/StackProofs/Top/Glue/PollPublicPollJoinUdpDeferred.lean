@@ -21,7 +21,7 @@ variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 variable {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 variable {next : PublicSourceHistory} {accepted : List PublicUdpOrdinalEntry} {ended : List (Nat × UdpOutcome)}
-variable {owing : Option Nat} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+variable {owing : Option Nat} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
 
 /-- "Later" for the chosen entry `e`, with the lookup it waits for if there is one. -/
 private theorem entry_later {u u' : UdpState} {q : RunWithConfig} {tagged : List (Usize × Udp.Host.PendingSend)}

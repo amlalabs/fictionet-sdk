@@ -200,9 +200,10 @@ private theorem udp_place_inside (reached : PublicReached p before m) (records :
   exact (List.getElem?_eq_some_iff.mp here).1
 
 theorem tellsCall_setUdpOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
-    (options : sockets.udp.UdpOptions) (answer : core.result.Result Unit sockets.udp.UdpOptionsError) (now : p.UdpTable)
+    (options : sockets.udp.UdpOptions) (made : MadeByNew options.ip_options)
+    (answer : core.result.Result Unit sockets.udp.UdpOptionsError) (now : p.UdpTable)
     (ran : sockets.calls.UdpCallsMutAUdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, now)) :
-    TellsCall o s (PublicCall.setUdpOptions (p := p) (before := before) handle minted options answer now ran) :=
+    TellsCall o s (PublicCall.setUdpOptions (p := p) (before := before) handle minted options made answer now ran) :=
   tellsCall_quiet (fun saw => (saw.of_free rfl).1) (fun _ => trivial) fun _ stands =>
     ⟨_, rfl, tellsUdp_options stands.program minted (StackEffect.udp_view_set_options _ ▸ ran) _ _, nofun⟩
 

@@ -278,7 +278,7 @@ theorem CallsAt.arrive_parameters (here : CallsAt mem c₀ limits h k s st) (now
       (lower : (ipCompletionNativeLayer mem).LayerInst.lower_progress s1 = ok s2) :
       (ipCompletionNativeLayer mem).arrive s now (.Parameters told) = ok (.Done, s2) := by
     dsimp only [ipCompletionNativeLayer] at lower ⊢
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
     rw [call_time_eq, bind_ok]
     dsimp only
     rw [run, bind_ok, router, bind_ok, lower, bind_ok]
@@ -313,7 +313,7 @@ theorem CallsAt.arrive_address (here : CallsAt mem c₀ limits h k s st) (now : 
       (lower : (ipCompletionNativeLayer mem).LayerInst.lower_progress s1 = ok s2) :
       (ipCompletionNativeLayer mem).arrive s now (.Address told) = ok (.Done, s2) := by
     dsimp only [ipCompletionNativeLayer] at lower ⊢
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
     rw [call_time_eq, bind_ok]
     dsimp only
     rw [report, bind_ok, lower, bind_ok]

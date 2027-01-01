@@ -11,7 +11,7 @@ import FictionetLayerIpCounted.Host_route6_for
 import FictionetLayerIpCounted.v6_Host_any_ip_ours6
 import FictionetLayerIpCounted.v6_Host_any_ip_ours6_at
 import FictionetLayerIpCounted.Host_next_hop4_for
-import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
+import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_wake
 
 /-! # Work of routing helper calls -/
 
@@ -29,4 +29,4 @@ counted_work fictionet_layer_ip.Counted.Host.route6_for
 counted_work fictionet_layer_ip.Counted.Host.finish_hop6
 counted_work fictionet_layer_ip.Counted.Host.hop6_for
 counted_work fictionet_layer_ip.Counted.Host.route_end
-counted_work fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+counted_work fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake

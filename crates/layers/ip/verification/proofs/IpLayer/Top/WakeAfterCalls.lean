@@ -31,7 +31,7 @@ structure WaitsAfter (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 /-- When no message is ready, IP's wake is after the clock. -/
 theorem WaitsAfter.wake_later (waits : WaitsAfter mem s now) (quiet : Ip.ready mem s now = ok false)
     (early : max (callNow now).val s.host.now.val < U64.max - 1) {w : U64}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w) :
     max (callNow now).val s.host.now.val < w.val := by
   obtain ⟨_, read, first⟩ := IpEffect.of_not_ready quiet
   obtain ⟨timers, run, -, least⟩ := IpEffect.ip_wake_timers run

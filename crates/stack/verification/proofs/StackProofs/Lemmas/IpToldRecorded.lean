@@ -46,7 +46,7 @@ theorem ip_told_recorded {E B U W D : Type}
           (fictionet_interface_datagrams.Errored (Slice U8)))
         RfcFormIpReading.IpAnswer fictionet_interface_datagrams.SendRefusal)
       (Machines.Calls.Asked
-        (fictionet_interface_datagrams.IpSend U32 Unit)
+        (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
         (fictionet_core.layer.PairRefusal
           (fictionet_interface_datagrams.Up
             (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -56,13 +56,13 @@ theorem ip_told_recorded {E B U W D : Type}
         RfcFormIpReading.IpCall)
       (Machines.Calls.Item (fictionet_interface_packets.Frame U32)
         fictionet_interface_packets.Taken)}
-    {bound : Nat} {back backUp sized sizedDown} {al : Bool} {ev}
+    {bound : Nat} {back backUp sized sizedDown} {al : Bool} {ev fills}
     {Rel : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → List E → List IpLayerTop.IpEv → Prop}
     (m : Machines.Calls.MeetsRfc
-      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         mem)
       (IpLayerTop.ipTransportApi mem)
-      r rd bound back backUp Rel sized sizedDown al ev)
+      r rd bound back backUp Rel sized sizedDown al ev fills)
     {okT : U64 → Prop} {valid : fictionet_interface_datagrams.TooBig → Prop} :
     ∀ {s h now x}, okT now →
       Unlessoned ipLessonCall ipLessonAnswer (fun s h => ∃ l, Rel s l h) s h → valid x →

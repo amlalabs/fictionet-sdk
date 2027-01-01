@@ -28,7 +28,7 @@ structure Program.SameButUdpSockets (g g' : Program) : Prop extends Program.Same
 
 theorem Program.SameButUdpSockets.set (g : Program) (options : sockets.UdpHandle → sockets.udp.UdpOptions)
     (error : sockets.UdpHandle → Option sockets.udp.UdpError)
-    (draft : sockets.UdpHandle → Option (List U8 × sockets.udp.UdpTo)) (drafted : sockets.UdpHandle → Nat) :
+    (draft : sockets.UdpHandle → Option (List U8 × List U8 × sockets.udp.UdpTo)) (drafted : sockets.UdpHandle → Nat) :
     Program.SameButUdpSockets g { g with udpOptions := options, udpError := error, draft, drafted } :=
   { Program.SameTcp.refl g with
     udps := rfl, port := rfl, bound := rfl, next := rfl, udpRows := rfl, permitted := rfl }

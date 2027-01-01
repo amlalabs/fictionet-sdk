@@ -99,27 +99,26 @@ private theorem OnRecordAt.few {c e4 e6 r4 r6 l₀ l l' h h' st st' q was but bu
   · exact le_max_of_le_left (now.symm.le.trans (few.trans_eq (record.inv.ringFrozen.trans record.ring)))
 
 /-- **IP writes a packet for the host itself and takes it in**, and takes it back when a transport hands it back. All of it is on
-the record of the model that has the unit, and the clock is that of the step. When nothing that IP owed was for the host itself and
-the packet is UDP's, IP owes the host only errors about UDP datagrams; what it owes that is not for the host itself stays, and
+the record of the model that has the unit, and the clock is that of the step. What IP owes that is not for the host itself stays, and
 with an error at most the places for replies are taken. -/
 theorem publicIp_crosses_inside (within : callNow T = T) {s : stackOn! p.link p.ip} (ready : IpTurnReadyAt T s.ip) {rq hd}
     (header : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) s.ip rq = ok (.Now hd))
     (home : tx.Stack.turns_back p.link.mem p.ip.mem s rq.destination = ok true) (not4 : rq.protocol.val ≠ 1)
-    (not6 : rq.protocol.val ≠ 58)
+    (not6 : rq.protocol.val ≠ 58) (bare : rq.protocol.val ≠ 17 → rq.options.len = 0#u8)
     {room : Slice U8} (length : room.length = hd.requested.bytes.val) {memory} (written : WroteScratch s.ip memory)
-    (since : PublicIpTimed m T s.ip []) (now : s.last_now = T) {errsOnly : Prop}
-        (errs : errsOnly → rq.protocol.val = 17 ∧ InsideSettled s) :
+    (since : PublicIpTimed m T s.ip []) (now : s.last_now = T) :
     let unit := (rq, room.val.drop hd.len.val)
     ∃ log wrapped packet a taken, Host.wrap_inside (ipMem p.ip) s.ip.host T rq room = ok (wrapped, packet) ∧
       PublicIpGave m T unit packet.val log ∧
       Host.arrive_local (ipMem p.ip) wrapped T packet = ok (a, taken) ∧
-      IpLayerTop.routing taken = IpLayerTop.routing wrapped ∧ (∃ d, a = .Up (.Upward (.Transport rq.protocol d))) ∧
-      taken.now = T ∧ PublicIpInside (m.gave unit log tcpLog tcp udp accepted ends) T errsOnly (OwesStill s)
+      IpLayerTop.routing taken = IpLayerTop.routing wrapped ∧
+      IpLayerTop.GoesUp rq (IpLayerWire.wire packet.val) a ∧
+      taken.now = T ∧ PublicIpInside (m.gave unit log tcpLog tcp udp accepted ends) T (OwesStill s)
         { s.ip with host := taken, reasm := { s.ip.reasm with memory } } (answer a) ∧
       taken.icmp.len.val ≤ max m.base.ring s.ip.host.icmp.len.val ∧
       ∀ {x why}, a = .Up x → RfcFormIpReading.ipBackUp why x →
         ∃ told, Host.refused_local (ipMem p.ip) taken T why = ok told ∧ told.now = T ∧
-          PublicIpInside (m.gave unit log tcpLog tcp udp accepted ends) T errsOnly (OwesStill s) { s.ip with host := told, reasm :=
+          PublicIpInside (m.gave unit log tcpLog tcp udp accepted ends) T (OwesStill s) { s.ip with host := told, reasm :=
               { s.ip.reasm with memory } }
             [.up (.record x), .above (.refusal why)] ∧
           told.icmp.len.val ≤ max m.base.ring s.ip.host.icmp.len.val := by
@@ -127,26 +126,22 @@ theorem publicIp_crosses_inside (within : callNow T = T) {s : stackOn! p.link p.
   rw [List.append_nil] at atSt
   have self := turns_back_self atSt.routedAt home
   have away (settled : InsideSettled s) := now ▸ settled.away atSt home
-  replace errs (is : errsOnly) : rq.protocol.val = 17 ∧ OnlyErrors m.base.ipCfg st T.val :=
-    (errs is).imp_right fun settled f there self => (away settled f there self).elim
   have stays : OwesStill s (owedAway m.base.ipCfg st T.val) := fun settled => owedAway_all (away settled) ▸ atSt.inv.owed
   replace atSt := atSt.forget (but' := fun b => st.ToSelf m.base.ipCfg T.val (aimOf b)) fun _ no => no.elim
   have time : callTime T = T.val := (callNow_val T).symm.trans (congrArg (·.val) within)
-  obtain ⟨_, packet, wrote, -, -, es, _, _, table, went, came, here, record, a, taken, ran, routed, goes, ⟨_, on, keep⟩, back⟩ :
+  obtain ⟨_, packet, wrote, -, es, _, _, table, went, came, here, record, a, taken, ran, routed, goes, ⟨_, on, keep⟩, back⟩ :
       ∃ host packet, Host.wrap_inside (ipMem p.ip) s.ip.host T rq room = ok (host, packet) ∧ packet.length = room.length ∧
-        packet.val.drop hd.len.val = room.val.drop hd.len.val ∧
           CrossesInside (but := fun b => st.ToSelf m.base.ipCfg T.val (aimOf b)) .. := by
     exact atSt.crosses_inside (quiet.mono (·.mono fun _ => trivial)) within ready header (ipAddrOf_eq _ ▸ self) not4 not6
-      (fun _ => id) length
+      bare (fun _ => id) length
   have clock : m.ipClockRules.clock (m.ipLog ++ l) T = T.val := by
     rw [Rfc.clock, time, ← atSt.now_eq]; exact Nat.max_eq_left (ready.ceiling.trans_eq time)
   have aims {b} := (atSt.same_self record table (t := T.val) (address := aimOf b)).mpr
   have split := List.append_assoc m.ipLog l es
   rw [split] at record on
-  have few := on.few atSt keep.2
+  have few := on.few atSt keep
   refine ⟨l ++ es, _, packet, a, taken, wrote, ⟨went.mono (List.subset_append_right ..), ?_, ?_, ?_⟩, ran, routed, goes, on.1,
-    (on.scratch written).starts within here record (fun _ => aims) ⟨fun is => keep.1 (errs is).1 (errs is).2, keep.2.away ▸ stays⟩, few,
-    fun is holds => ?_⟩
+    (on.scratch written).starts within here record (fun _ => aims) (keep.away ▸ stays), few, fun is holds => ?_⟩
   · exact EventTailFrom.extract (l₀ := m.ipLog) (split ▸ came.tail)
   · rw [← split, ipOffTurn_append, sent, came.silent, List.append_nil]
   · rw [← split]
@@ -154,9 +149,9 @@ theorem publicIp_crosses_inside (within : callNow T = T) {s : stackOn! p.link p.
       (ipOwnClock_onTime.1 (by rw [time]; exact came.onTime))
   · obtain ⟨told, _, refused, on, keep⟩ := back is holds
     rw [split] at on
-    have few := on.few atSt keep.2
+    have few := on.few atSt keep
     exact ⟨told, refused, on.1, (on.scratch written).starts within here record (fun _ => aims)
-        ⟨fun is => keep.1 (errs is).1 (errs is).2, keep.2.away ▸ stays⟩, few⟩
+        (keep.away ▸ stays), few⟩
 
 #print axioms publicIp_crosses_inside
 

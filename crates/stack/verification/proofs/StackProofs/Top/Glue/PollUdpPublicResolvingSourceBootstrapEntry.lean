@@ -5,6 +5,7 @@ import UdpLayer.Top.LengthAllowed
 import UdpLayer.Top.SendQueue
 import UdpLayer.Top.SocketSizes
 import UdpLayer.Effect.FindAcquiring
+import StackProofs.Top.Glue.UdpOptionsFit
 
 /-! # A datagram queued from 0.0.0.0 under the bootstrap permission
 
@@ -35,10 +36,13 @@ structure BootstrapUdpOccurrence where
   dstPort : U16
   hop : Option U8
   df : fictionet_interface_datagrams.DfMode
+  /-- `options` octets of IP options, and its data behind them. -/
   payload : List U8
+  options : fictionet_interface_datagrams.Leading
   remoteNz : core.num.U32.from_be_bytes remote ≠ 0#u32
   srcPortNz : srcPort ≠ 0#u16
   dstPortNz : dstPort ≠ 0#u16
+  fit : UdpOptionsFit (.V4 remote) options payload.length
 
 /-- The native entry `m` over the octets `pay` is this datagram, with the check
 `check`. -/
@@ -49,13 +53,13 @@ structure BootstrapUdpEntry (occ : BootstrapUdpOccurrence) (check : SourceCheck)
   remoteEq : m.remote = .V4 occ.remote
   portEq : m.port = occ.dstPort
   octetsEq : octetsOf pay m = occ.payload
-  entryEq : m.entry = .Outbound occ.srcPort check 0#u8 occ.hop occ.df
+  entryEq : m.entry = .Outbound occ.srcPort check 0#u8 occ.hop occ.df occ.options
   /-- It is no longer than the Length fields can say. -/
   allowed : UdpLayerRfc.LengthAllowed m.remote m.len
 
 /-- A native entry queued under a permission, whether or not that has ended. -/
 def IsBootstrapMeta (m : Meta) : Prop :=
-  ∃ port check tos hop df, m.entry = .Outbound port check tos hop df ∧
+  ∃ port check tos hop df opts, m.entry = .Outbound port check tos hop df opts ∧
     (check = .Unspecified ∨ check = .Revoked)
 
 /-- An entry is read by the datagram it stands for. -/

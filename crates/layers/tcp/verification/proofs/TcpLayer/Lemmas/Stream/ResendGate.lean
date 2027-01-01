@@ -498,13 +498,13 @@ private theorem choose_len_resend_gate
 starts below SND.MAX passed `retransmission_allowed` at the prepared clock. The row owes a segment. -/
 theorem prepare_resend_gate_owes {mem : memory.Memory M Bf Rn Rw Ow}
     (laws : TcpLayerTopInv.TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hprep : (TcpLayerTopInv.tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hsel : s'.prepared = Prepared.Row at_)
     (hslot : TcpLayerTopInv.SlotSome mem s' at_ row) :
     ResendGate row s'.clock s'.built.plan ∧ row.owes = true := by
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
   obtain ⟨c, hc, gate⟩ := choose_len_resend_gate mem laws.rows s s' now hd.len at_
     ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep).offered hsel

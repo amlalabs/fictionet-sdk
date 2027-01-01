@@ -16,13 +16,14 @@ variable {M P : Type}
 (`Entry::Outbound`'s `source`) and nothing else. -/
 
 /-- The parts an `Entry::Outbound` carries: Source Port, source check, TOS,
-TTL and DF flag. -/
+TTL, DF flag and count of IP options. -/
 structure _root_.UdpLayerSim.Outbound where
   srcPort : U16
   check : SourceCheck
   tos : U8
   ttl : Option U8
   df : fictionet_interface_datagrams.DfMode
+  options : fictionet_interface_datagrams.Leading
 
 /-- Whether an address can record the withdrawal of a named source. -/
 def namedSource : fictionet_core.addresses.Address → Bool
@@ -105,13 +106,13 @@ records withdrawal if the previous named source was accepted. -/
 structure Rechecked (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists) (m : Meta) (e : Entry)
     (o : UdpLayerSim.Outbound) (sc' : SourceCheck) : Prop where
   /-- `m`'s entry is outbound, with the parts `o`. -/
-  outbound : m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df
+  outbound : m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df o.options
   /-- Its source check is not `Unspecified`. -/
   specified : o.check ≠ .Unspecified
   /-- Its source check is not `Revoked`. -/
   not_revoked : o.check ≠ .Revoked
   /-- `e` is it with the source check `sc'`. -/
-  rewritten : e = .Outbound o.srcPort sc' o.tos o.ttl o.df
+  rewritten : e = .Outbound o.srcPort sc' o.tos o.ttl o.df o.options
   /-- `sc'` is the source check when the source and remote are of one family. -/
   checked : same_family m.local m.remote = ok true →
     recheckOf m.local o.check (UdpEffect.checkOf s4 s6 a m.local) = sc'
@@ -133,10 +134,10 @@ theorem sameBut_refl (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists) (m : Me
 def QueueRechecked (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLists) (m m' : Meta) : Prop :=
   m' = { m with entry := m'.entry } ∧
   match m.entry with
-  | .Outbound sp sc tos hl df =>
+  | .Outbound sp sc tos hl df opts =>
       match sc with
       | .Unspecified | .Revoked => m'.entry = m.entry
-      | .Unchecked | .Held | .Withdrawn => ∃ sc', m'.entry = .Outbound sp sc' tos hl df ∧
+      | .Unchecked | .Held | .Withdrawn => ∃ sc', m'.entry = .Outbound sp sc' tos hl df opts ∧
         (same_family m.local m.remote = ok true → recheckOf m.local sc (UdpEffect.checkOf s4 s6 a m.local) = sc')
   | .Datagram _ _ _ => m'.entry = m.entry
 
@@ -147,35 +148,35 @@ theorem QueueRechecked.sameBut {s4 : U32} {s6 : U128} {a : UdpEffect.AddressList
   refine ⟨h1, ?_⟩
   cases hEnt : m.entry with
   | Datagram _ _ _ => rw [hEnt] at h2; exact Or.inl h2
-  | Outbound sp sc tos hl df =>
+  | Outbound sp sc tos hl df opts =>
     rw [hEnt] at h2
     cases sc with
     | Unspecified => exact Or.inl h2
     | Revoked => exact Or.inl h2
     | Unchecked =>
       obtain ⟨sc', hEnt', hChk⟩ := h2
-      right; refine ⟨⟨sp, .Unchecked, tos, hl, df⟩, sc', ?_⟩
+      right; refine ⟨⟨sp, .Unchecked, tos, hl, df, opts⟩, sc', ?_⟩
       exact ⟨hEnt, (by intro hc; cases hc), (by intro hc; cases hc), hEnt', hChk⟩
     | Held =>
       obtain ⟨sc', hEnt', hChk⟩ := h2
-      right; refine ⟨⟨sp, .Held, tos, hl, df⟩, sc', ?_⟩
+      right; refine ⟨⟨sp, .Held, tos, hl, df, opts⟩, sc', ?_⟩
       exact ⟨hEnt, (by intro hc; cases hc), (by intro hc; cases hc), hEnt', hChk⟩
 
     | Withdrawn =>
       obtain ⟨sc', hEnt', hChk⟩ := h2
-      right; refine ⟨⟨sp, .Withdrawn, tos, hl, df⟩, sc', ?_⟩
+      right; refine ⟨⟨sp, .Withdrawn, tos, hl, df, opts⟩, sc', ?_⟩
       exact ⟨hEnt, (by intro hc; cases hc), (by intro hc; cases hc), hEnt', hChk⟩
 
 /-- Rechecking an accepted named source that is now absent records withdrawal.
 The previous withdrawal mark survives a repeated check of an absent source. -/
 theorem QueueRechecked.withdrawn {s4 : U32} {s6 : U128} {a : UdpEffect.AddressLists}
     {m m' : Meta} {o : UdpLayerSim.Outbound} (h : QueueRechecked s4 s6 a m m')
-    (hEntry : m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df)
+    (hEntry : m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df o.options)
     (hTag : o.check = .Held ∨ o.check = .Withdrawn)
     (hNamed : namedSource m.local = true)
     (hFamily : same_family m.local m.remote = ok true)
     (hAbsent : UdpEffect.checkOf s4 s6 a m.local = .Unchecked) :
-    m'.entry = .Outbound o.srcPort .Withdrawn o.tos o.ttl o.df := by
+    m'.entry = .Outbound o.srcPort .Withdrawn o.tos o.ttl o.df o.options := by
   obtain ⟨_, hOutput⟩ := h
   rw [hEntry] at hOutput
   rcases hTag with hHeld | hWithdrawn
@@ -192,11 +193,11 @@ theorem QueueRechecked.withdrawn {s4 : U32} {s6 : U128} {a : UdpEffect.AddressLi
 address is still held, has disappeared, or has returned. -/
 theorem QueueRechecked.keeps_named {s4 : U32} {s6 : U128} {a : UdpEffect.AddressLists}
     {m m' : Meta} {o : UdpLayerSim.Outbound} (h : QueueRechecked s4 s6 a m m')
-    (hEntry : m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df)
+    (hEntry : m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df o.options)
     (hTag : o.check = .Held ∨ o.check = .Withdrawn)
     (hNamed : namedSource m.local = true)
     (hFamily : same_family m.local m.remote = ok true) :
-    ∃ tag, m'.entry = .Outbound o.srcPort tag o.tos o.ttl o.df ∧
+    ∃ tag, m'.entry = .Outbound o.srcPort tag o.tos o.ttl o.df o.options ∧
       (tag = .Held ∨ tag = .Withdrawn) := by
   have hCheck : UdpEffect.checkOf s4 s6 a m.local = .Held ∨
       UdpEffect.checkOf s4 s6 a m.local = .Unchecked := by
@@ -205,7 +206,7 @@ theorem QueueRechecked.keeps_named {s4 : U32} {s6 : U128} {a : UdpEffect.Address
   rcases hCheck with hHeld | hAbsent
   · obtain ⟨_, hOutput⟩ := h
     rw [hEntry] at hOutput
-    have tagResult : ∃ tag, m'.entry = .Outbound o.srcPort tag o.tos o.ttl o.df ∧
+    have tagResult : ∃ tag, m'.entry = .Outbound o.srcPort tag o.tos o.ttl o.df o.options ∧
         recheckOf m.local o.check (UdpEffect.checkOf s4 s6 a m.local) = tag := by
       rcases hTag with hPrior | hPrior
       · rw [hPrior] at hOutput
@@ -296,7 +297,7 @@ theorem check_sources_loop_spec
       · exact UdpQueue.mod_ne h (by omega)
       · exact fun e => UdpQueue.mod_ne h (by omega) e.symm
     cases hent' : m.entry with
-    | Outbound sp sc tos hl df =>
+    | Outbound sp sc tos hl df opts =>
       cases sc
       case Unspecified | Revoked =>
         obtain ⟨back, hmut, hback⟩ := lawful_of hM hm
@@ -335,13 +336,13 @@ theorem check_sources_loop_spec
               exact ⟨rfl, by rw [hent']⟩
           · exact hnew j hj (by omega)
       all_goals
-        obtain ⟨scx, hscx, hscxu, hscxr⟩ : ∃ scx, m.entry = .Outbound sp scx tos hl df ∧
+        obtain ⟨scx, hscx, hscxu, hscxr⟩ : ∃ scx, m.entry = .Outbound sp scx tos hl df opts ∧
             scx ≠ .Unspecified ∧ scx ≠ .Revoked := ⟨_, hent', (fun h => by cases h), (fun h => by cases h)⟩
         obtain ⟨fam, hfam⟩ := same_family_total m.local m.remote
         let sc' : SourceCheck :=
           if fam then recheckOf m.local scx (UdpEffect.checkOf s4 s6 a m.local) else .Unchecked
         obtain ⟨back, hmut, hback⟩ := lawful_of hM hm
-        set m' : Meta := { m with entry := .Outbound sp sc' tos hl df } with hm'def
+        set m' : Meta := { m with entry := .Outbound sp sc' tos hl df opts } with hm'def
         set s2 := met.set slot m' with hs2
         have hs2l : s2.length = met.length := by rw [hs2]; simp
         have hm2 : refM.as_ref (back s2) = ok s2 := hback s2 hs2l
@@ -364,7 +365,7 @@ theorem check_sources_loop_spec
           have hCheck := UdpEffect.check_eq reads s4 s6 m.local
           have hSource := congrArg (fun e : Entry =>
             match e with
-            | .Outbound _ source _ _ _ => source
+            | .Outbound _ source _ _ _ _ => source
             | _ => .Unchecked) (hscx.symm.trans hent')
           simp at hSource
           have hRead := read_recheck_named m.local scx (UdpEffect.checkOf s4 s6 a m.local)

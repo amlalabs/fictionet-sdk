@@ -24,7 +24,7 @@ read on the actual stack that entered the IP preparation. -/
 structure NativeOwedPreparedPlan (entry staged : stackOn! lm im) (plan : tx.IpOnlyPlan) : Prop where
   headers : ∃ (ipHeader : layer.Header (fictionet_interface_packets.Frame U32))
       (linkHeader : layer.Header fictionet_interface_frames.Device),
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare
       (ipMem im) entry.ip entry.last_now = ok (some ipHeader, staged.ip) ∧
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
       lm.mem entry.link plan.request = ok (.Now linkHeader, staged.link) ∧

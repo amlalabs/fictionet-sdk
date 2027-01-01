@@ -41,7 +41,7 @@ structure ClosingSweepBookkeeping
     before.tcp.touched = true → before.tcp.pending = true → after.tcp.pending = false →
       sockets.tcp.TcpSockets.any_leaving tcp after.tcp = ok false ∧
       (after.tcp.count = 0#usize →
-        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
           tcp.fictionet_layer_tcpmemoryMemoryInst after.tcp.host = ok core.num.U64.MAX)
 
 /-- Unconditional bookkeeping and closing wake receipt for

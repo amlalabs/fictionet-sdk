@@ -125,7 +125,7 @@ theorem PublicReached.other_calls_return (reached : PublicReached p before m) (k
   | removeUdp _ minted => exact reached.removeUdp_returns _ minted
   | closeUdp _ minted => exact reached.closeUdp_returns _ minted
   | bindUdp _ minted => exact reached.bindUdp_returns needs _ minted _
-  | setUdpOptions _ minted => exact PublicAsk.setUdpOptions_returns _ minted _
+  | setUdpOptions _ minted _ made => exact PublicAsk.setUdpOptions_returns _ minted _ made
   | takeUdpError _ minted => exact PublicAsk.takeUdpError_returns _ minted
   | permitBootstrap _ minted => exact reached.permitBootstrap_returns _ minted
   | endBootstrap _ minted => exact PublicAsk.endBootstrap_returns _ minted

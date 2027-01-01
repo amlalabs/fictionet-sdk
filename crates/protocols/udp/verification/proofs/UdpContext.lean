@@ -235,7 +235,8 @@ theorem may_omit_checksum_rfc (T : Type) (inst : datagram.SendTunnels T) (t : T)
 /-- `write_recommended` writes a datagram following RFC 8085 section 5.1
 (nonzero source port), RFC 8200 section 8.1 (Routing header final destination),
 and `Udp.MayOmitChecksum`, producing `Udp.EncodesRecommended` on success and
-leaving the buffer unchanged on refusal. -/
+leaving the buffer unchanged on refusal. The call takes no IP options, so the
+datagram has none with a source route still to go (`direct`). -/
 theorem write_recommended_rfc (T : Type) (inst : datagram.SendTunnels T) (t : T)
     (sctx : datagram.SendContext) (route : Slice (Std.Array U8 16#usize))
     (segLeft : Usize) (req : datagram.SendRequest) (o : Slice U8)
@@ -243,6 +244,7 @@ theorem write_recommended_rfc (T : Type) (inst : datagram.SendTunnels T) (t : T)
     (ha : same sctx.addresses ctx.addrs)
     (hroute : route.val.map (fun a => octs a.val) = ctx.route.map Subtype.val)
     (hseg : segLeft.val = ctx.routeSegmentsLeft)
+    (direct : ctx.checksumAddrs = Udp.routingAddrs ctx.addrs ctx.route ctx.routeSegmentsLeft)
     (hv4 : (match sctx.ipv4_checksum with | .On => false | .Off => true) = ctx.checksumOff)
     (hreq : (match sctx.require_checksum with | .Default => false | .Required => true) =
       ctx.requireChecksum)
@@ -269,7 +271,7 @@ theorem write_recommended_rfc (T : Type) (inst : datagram.SendTunnels T) (t : T)
           (octs o'.val)) ∧
       (w = false → o' = o) := by
   obtain ⟨r⟩ := write_recommended_out T inst t sctx route segLeft req o ctx id
-    ha hroute hseg hv4 hreq hsend hrecv hinj
+    ha hroute hseg direct hv4 hreq hsend hrecv hinj
   have htail : (r.wrote = true ↔ Udp.headerLen ≤ o.length ∧
         Udp.Datagram.Fits ⟨req.source_port.val, req.destination_port.val,
           octs (o.val.drop Udp.headerLen)⟩ ∧

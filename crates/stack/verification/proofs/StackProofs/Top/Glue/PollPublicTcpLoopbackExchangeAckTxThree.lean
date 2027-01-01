@@ -56,7 +56,7 @@ structure BareIpLoopbackThreeAckTxOutcome
   srvAckWire : seq.wire p2.synAckTx.srvNext64 = ok srvAck32
   srvAckVal : srvAck32.val = (p2.synAckTx.srvIss32.val + 1) % 2 ^ 32
   prepareAck :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory
       { p2.synAckTx.hostAfter with
         rows := loopbackThreeTcpRows p2.synAckTx.serverAfter clientEstab f.closedRow
@@ -71,7 +71,7 @@ structure BareIpLoopbackThreeAckTxOutcome
       built := ackBuilt }
   emitAck : ∀ (out : Slice U8), out.length = 20 →
     ∃ out' : Slice U8,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
         vecTcpMemory hostPrep 0#u64 out = ok (hostAfter, out') ∧
       out'.length = 20 ∧
       TcpSegmentRfc.tb out'.val =
@@ -89,7 +89,7 @@ structure BareIpLoopbackThreeAckTxOutcome
   clientFields : LoopbackClientQuietEstabFields clientQuiet serverPort clientPort
     p1.synTx.iss64 p1.synTx.next64 p2.synAckTx.srvIss64 p2.synAckTx.srvNext64 srvEdge64
   prepareQuiet :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)
 
 /-- Prepare and emit the native pure ACK from the reached three-row client.
@@ -198,7 +198,7 @@ theorem bare_ip_loopback_three_tcp_ack_tx
       turn := 2#usize
       prepared := .Nothing
       built := ackBuilt }
-  have hPrep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  have hPrep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory host0 0#u64 =
       ok (some { len := 20#usize, requested := loopbackAckIpSend, least := 0#usize }, hostPrep) := by
     rw [TcpEffect.Tcp.layer_prepare_eq]
@@ -217,7 +217,7 @@ theorem bare_ip_loopback_three_tcp_ack_tx
     exact thenOk loopback_send_of_with_ack rfl
   have hEmit : ∀ (out : Slice U8), out.length = 20 →
       ∃ out' : Slice U8,
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
           vecTcpMemory hostPrep 0#u64 out = ok (hostAfter, out') ∧
         out'.length = 20 ∧
         TcpSegmentRfc.tb out'.val =
@@ -257,7 +257,7 @@ theorem bare_ip_loopback_three_tcp_ack_tx
     apply thenOk (loopback_syn_table_count p2.synAckTx.serverAfter clientQuiet (some f.closedRow))
     change (if (2#usize : Usize) < 3#usize then _ else _) = _
     rw [ite_eq_left (by decide : (2#usize : Usize) < 3#usize)]
-  have hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  have hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter) := by
     have hQ0 : Tcp.offer vecTcpMemory hostAfter 0#usize 0#u64 = ok (none, hostAfter) :=
       loopback_tcp_row_prepare_quiet_at hostAfter p2.synAckTx.serverAfter 0#usize rfl rfl hHost0Clk

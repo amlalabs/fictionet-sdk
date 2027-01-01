@@ -21,7 +21,7 @@ def tooLongMost : fictionet_interface_datagrams.SendRefusal → Option U32
   | _ => none
 
 /-- The SENDs of UDP that came back as too long, each with the length that would have gone. -/
-def tooLongSends (items : List PublicUdpHistoryItem) : List (fictionet_interface_datagrams.IpSend U32 Unit × U32) :=
+def tooLongSends (items : List PublicUdpHistoryItem) : List (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading × U32) :=
   (StackAccept.refusedSends items).filterMap fun (request, why) => (tooLongMost why).map (request, ·)
 
 theorem tooLongSends_more (crossed : List PublicUdpHistoryItem) {items : List PublicUdpHistoryItem}
@@ -34,11 +34,12 @@ def tooLongEnds (ended : List (Nat × UdpOutcome)) : List (Nat × U32) :=
     | (id, .reported why) => (tooLongMost why).map (id, ·)
     | _ => none
 
-/-- The SEND `sent` is that of the datagram `told.1`, and both name the same length. -/
-def TooLongOf (accepted : List PublicUdpOrdinalEntry) (sent : fictionet_interface_datagrams.IpSend U32 Unit × U32)
+/-- The SEND `sent` is that of the datagram `told.1`, and its socket is told the length that `sent` names, less the octets of the
+datagram's IP options. -/
+def TooLongOf (accepted : List PublicUdpOrdinalEntry) (sent : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading × U32)
     (told : Nat × U32) :
     Prop :=
-  told.2 = sent.2 ∧ ∃ entry, accepted[told.1]? = some entry ∧ entry.accepted.Asked sent.1
+  told.2.val = sent.2.val - sent.1.options.len.val ∧ ∃ entry, accepted[told.1]? = some entry ∧ entry.accepted.Asked sent.1
 
 /-- The report of the datagram `id` is owed, in its own entry or in the native slot alone. -/
 def UdpReportOwed (accepted : List PublicUdpOrdinalEntry) (owing : Option Nat) (id : Nat) : Prop :=
@@ -89,7 +90,7 @@ theorem UdpReportOwed.unique {refusal : Option (PublicSourceOccurrence × fictio
     · exact two less readY readX owedY owedX
 
 theorem TooLongOf.kept {more : List PublicUdpSend} (sends : accepted'.map (·.accepted) = accepted.map (·.accepted) ++ more)
-    {sent : fictionet_interface_datagrams.IpSend U32 Unit × U32} {told : Nat × U32} (of_ : TooLongOf accepted sent told) :
+    {sent : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading × U32} {told : Nat × U32} (of_ : TooLongOf accepted sent told) :
     TooLongOf accepted' sent told := by
   obtain ⟨same_, entry, read, asked⟩ := of_
   have here : (accepted'.map (·.accepted))[told.1]? = some entry.accepted := by
@@ -163,25 +164,33 @@ theorem UdpTooLongTold.free (told : UdpTooLongTold u accepted log ended owing) (
   told.goes crosses quiet (sends.trans (List.append_nil _).symm) none_ (by rw [slot, free]; rfl) fun some_ =>
       by rw [free] at some_; cases some_
 
+/-- UDP names the length that IP names, less the octets of the options. -/
+private theorem most_behind (most : U32) (count : U8) :
+    (core.num.U32.saturating_sub most (UScalar.cast .U32 (UScalar.cast .Usize count))).val = most.val - count.val := by
+  have small : (UScalar.cast .U32 (UScalar.cast .Usize count)).val = count.val := by simp; scalar_tac
+  rw [← small]
+  exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ _) most.bv.isLt)
+
 /-- The SEND of the datagram `id` came back, for `why`. -/
 theorem UdpTooLongTold.refused (told : UdpTooLongTold u accepted log ended owing) (free : u.send_error = none)
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {why : fictionet_interface_datagrams.SendRefusal}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {why : fictionet_interface_datagrams.SendRefusal}
     (crosses : ∀ {crossed}, PublicUdpCrossing [] log crossed →
       PublicUdpCrossing [] log' (crossed ++ [.down (.request request), .unsent why]))
-    (sends : accepted'.map (·.accepted) = accepted.map (·.accepted)) (slot : u'.send_error = some why) {id : Nat}
+    (sends : accepted'.map (·.accepted) = accepted.map (·.accepted)) 
+    (slot : u'.send_error = some (behindOptions (UScalar.cast .Usize request.options.len) why)) {id : Nat}
     {entry : PublicUdpOrdinalEntry} (read : accepted'[id]? = some entry) (asked : entry.accepted.Asked request)
     (owed : UdpReportOwed accepted' owing' id) : UdpTooLongTold u' accepted' log' ended owing' := by
   obtain ⟨crossed, waits, below, each, pending, -⟩ := told
   obtain rfl : waits = none := by rw [free] at pending; cases waits <;> first | rfl | cases pending
   rw [Option.toList_none, List.append_nil] at each
   have each := each.imp fun _ _ => TooLongOf.kept (accepted' := accepted') (more := []) (by rw [sends, List.append_nil])
-  refine ⟨_, (tooLongMost why).map (id, ·), crosses below, ?_,
+  refine ⟨_, (tooLongMost (behindOptions (UScalar.cast .Usize request.options.len) why)).map (id, ·), crosses below, ?_,
       by rw [slot, Option.bind_some, Option.map_map]; exact (Option.map_id' ..).symm,
     fun one here => ?_⟩
   · rw [tooLongSends, StackAccept.refusedSends_append _ _ (by simp), List.filterMap_append]
     refine List.rel_append each ?_
     cases why with
-    | TooLarge most => exact .cons ⟨rfl, entry, read, asked⟩ .nil
+    | TooLarge most => exact .cons ⟨most_behind .., entry, read, asked⟩ .nil
     | _ => exact .nil
   · obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp (Option.mem_def.mp here); exact owed
 

@@ -37,7 +37,7 @@ theorem IpNativeEvolvedInv.lower_progress
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
-    ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
+    ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress
       (ipMem im) s = ok s' ∧ s'.host = s.host ∧
       IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q := by
   obtain ⟨next, ran⟩ := lower_progress_returns (ipMem im) s

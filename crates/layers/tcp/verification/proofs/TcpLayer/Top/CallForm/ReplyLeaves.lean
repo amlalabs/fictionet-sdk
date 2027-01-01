@@ -31,7 +31,7 @@ private theorem stepped_settled (settled : effNow s now = s.clock) : stepped s n
 theorem emit_closed (ring : OwedRing lw s) (chosen : ChosenReply lw s o)
     (prepared : s.prepared = .Reset) (reset : o.syn_mss = 0#u16)
     (settled : effNow s now = s.clock) {out : Slice U8} (room : out.length = (owedLen o).val) :
-    ∃ s' out', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out =
+    ∃ s' out', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem s now out =
         ok (s', out') ∧ ReplyLeft lw s s' ∧ out'.length = (owedLen o).val ∧
       octsN out'.val = owedBytes o := by
   obtain ⟨_, _, _, take, taken⟩ := TcpEffect.Tcp.take_owed_spec ring chosen.below chosen.read
@@ -51,7 +51,7 @@ private theorem unsent_chosen_closed (ring : OwedRing lw s) (chosen : ChosenRepl
 /-- A refused reset leaves the queue. -/
 theorem unsent_closed (ring : OwedRing lw s) (chosen : ChosenReply lw s o)
     (prepared : s.prepared = .Reset) (settled : effNow s now = s.clock) (why : Nr) :
-    ∃ s', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why =
+    ∃ s', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem s now why =
       ok s' ∧ ReplyLeft lw s s' := by
   rw [TcpEffect.Tcp.layer_unsent_not_row mem s now why (by simp [prepared])]
   exact unsent_chosen_closed ring chosen prepared settled
@@ -69,7 +69,7 @@ theorem ClosedHost.deferred
     (start : s₀.clock.val < seq.FAR.val - 1) (chosen : ChosenReply lw s o)
     (prepared : s.prepared = .Reset) (settled : effNow s now = s.clock)
     (fresh : s.deferred_mask ≠ 0#u8 → s.deferred_at = s.clock) :
-    ∃ s' e, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem s now =
+    ∃ s' e, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem s now =
         ok s' ∧
       OwnEvent ((form Msg cfgOf secret tolPpm cfg).clock l now) e ∧
       topRel mem lw cap n s₀ (form Msg cfgOf secret tolPpm cfg) tcpReadingN rowsOk s' (l ++ [e]) h := by

@@ -1,3 +1,4 @@
+import DatagramsInterface.Effect.LeadingNone
 import IpLayer.Top.HostWrap
 import StackProofs.Top.Glue.PollBareIpLoopbackUdpEmit
 import Ipv4Write
@@ -99,10 +100,10 @@ theorem bare_ip_loopback_ipv4_wrap (ip : StackEffect.StackIp im)
       change (0#u32 : U32) ≠ bareIpLoopbackCidr.address
       unfold bareIpLoopbackCidr
       decide
-    change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap (ipMem im) ip now
+    change Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap (ipMem im) ip now
       (bareIpLoopbackUdpHeader len none .Want).requested out = _
-    refine IpLayerTop.wrap_iff.mpr ⟨_, rfl, ?_⟩
-    unfold fictionet_layer_ip.Host.wrap
+    refine IpLayerTop.wrap_iff.mpr ⟨_, rfl, (IpLayerTop.host_wrap_bare_iff DatagramsEffect.none_len).mpr ?_⟩
+    unfold fictionet_layer_ip.Host.wrap_bare
     simp only [Machines.call_time_eq, Std.bind_ok, Std.uncurry_apply_pair, timestamp,
       bareIpLoopbackUdpHeader, lift, readAddr, ready.lastRoute, bne_iff_ne, defaultTtl]
     rw [ite_eq_left differs, ← ready.lastRoute]

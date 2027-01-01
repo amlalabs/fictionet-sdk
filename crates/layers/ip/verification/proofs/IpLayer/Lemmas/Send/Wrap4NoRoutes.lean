@@ -29,7 +29,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 theorem select_df4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (entries : Slice PathMtu4) (cache : IpLayerPmtu.Pmtu4View mem h entries) (dst : U32) :
     Host.send_df4 mem h rq.df_mode dst =
     ok (if (sendOf rq []).df4
@@ -50,7 +50,7 @@ identifications changed. The cache is the one before, empty, or the next hop to 
 every source held and every TOS: that last one only with no Redirect and no static route. -/
 theorem wrap4_writes
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {e4 : List Cidr4} {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+    {e4 : List Cidr4} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {sa da : Std.Array U8 4#usize} {now : U64} {out out' : Slice U8} (laws : MemLaws mem)
     (addr4 : ∃ s4, mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref ip.host.v4 = ok s4 ∧
       ip.host.v4_len.val ≤ s4.length ∧ s4.val.take ip.host.v4_len.val = e4)
@@ -71,14 +71,14 @@ theorem wrap4_writes
         lifetime.val = max 120000 (max 1 ip.host.config.reassembly_timeout_ms.val) ∧
         id4.Identifications.take ip.host.ident4 tuple eff lifetime (ip.host.icmp.len > 0#usize) = ok (id, after) ∧
         IpLayerId4.Issue ip.host.ident4 after tuple eff lifetime (ip.host.icmp.len > 0#usize) id)
-    (write : fictionet_proto_ip.ipv4.write out
+    (write : IpLayerTop.Ipv4Written rq.options (if callNow now > ip.host.now then callNow now else ip.host.now)
         { tos := rq.tos, identification := id,
           dont_fragment := (sendOf rq []).df4 floorHeld, ttl := rq.hop_limit.getD ip.host.config.hop_limit,
           protocol := rq.protocol, source := core.num.U32.from_be_bytes sa,
-          destination := core.num.U32.from_be_bytes da } = ok (true, out')) :
+          destination := core.num.U32.from_be_bytes da } out out') :
     let eff := if callNow now > ip.host.now then callNow now else ip.host.now
     ∃ last until_,
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now rq out =
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap mem ip now rq out =
         ok ({ ip with host := { ip.host with
           now := eff, last4 := last, last4_until := until_, ident4 := after } }, out') ∧
       (last = ip.host.last4 ∨ last = (0#u32, none) ∨ ∃ dst hop, last = (dst, hop) ∧
@@ -130,8 +130,9 @@ theorem wrap4_writes
   rw [← show floorHeld = IpLayerPmtu.floorHeld4 entries base.path_mtu_entries.1.val dst base.now
     base.config.path_mtu_expiry_ms.1 from floor] at select
   refine ⟨last, until_, ?_, hops, ?_⟩
-  · refine IpLayerTop.wrap_iff.mpr ⟨_, rfl, ?_⟩
-    unfold Host.wrap
+  · obtain ⟨plain, write, took⟩ := write
+    refine IpLayerTop.wrap_iff.mpr ⟨_, rfl, IpEffect.host_wrap_effect.mpr ⟨plain, ?_, took⟩⟩
+    unfold Host.wrap_bare
     rw [call_time_eq, bind_ok, clock, bind_ok]
     refine (congrArg (Std.bind · _) (?_ :
       _ = ok (ip.host.config, rq.hop_limit.getD ip.host.config.hop_limit))).trans ?_
@@ -161,10 +162,10 @@ structure Wrapped4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (sa da : Std.Array U8 4#usize) (now : U64) (out out' : Slice U8)
     (host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (floorHeld : Bool) (id : U16) : Prop where
-  wrap_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem s now rq out =
+  wrap_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap mem s now rq out =
     ok ({ s with host := host_new }, out')
   routes4_len : host_new.routes4_len = s.host.routes4_len
   routes6_len : host_new.routes6_len = s.host.routes6_len
@@ -216,7 +217,7 @@ theorem wrap4_no_routes
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (sa da : Std.Array U8 4#usize) (now : U64) (out out' : Slice U8)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
     (entries : Slice PathMtu4) (cache : IpLayerPmtu.Pmtu4View mem s.host entries)
@@ -241,11 +242,11 @@ theorem wrap4_no_routes
         id4.Identifications.take s.host.ident4 tuple eff lifetime (s.host.icmp.len > 0#usize) = ok (id, after) ∧
         IpLayerId4.Issue s.host.ident4 after tuple eff lifetime (s.host.icmp.len > 0#usize) id)
     (_hdst_nz : (core.num.U32.from_be_bytes da).val / 2 ^ 24 ≠ 0)
-    (hw : fictionet_proto_ip.ipv4.write out
+    (hw : IpLayerTop.Ipv4Written rq.options (if callNow now > s.host.now then callNow now else s.host.now)
         { tos := rq.tos, identification := id,
           dont_fragment := (sendOf rq []).df4 floorHeld, ttl := rq.hop_limit.getD c.hop_limit,
           protocol := rq.protocol, source := core.num.U32.from_be_bytes sa,
-          destination := core.num.U32.from_be_bytes da } = ok (true, out')) :
+          destination := core.num.U32.from_be_bytes da } out out') :
     ∃ host_new : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6,
       Wrapped4 mem c e4 s rq sa da now out out' host_new floorHeld id := by
   obtain rfl := hinv.cfgEq
@@ -275,9 +276,9 @@ structure Wrapped6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e6 : Addresses6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (now : U64) (out out' : Slice U8)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (now : U64) (out out' : Slice U8)
     (eff : U64) (last6_new : U128 × U128 × Option U128) : Prop where
-  wrap_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem s now rq out =
+  wrap_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap mem s now rq out =
     ok ({ s with host := { s.host with now := eff, last6 := last6_new } }, out')
   now_val : eff.val = max (min now.val (U64.max - 1)) s.host.now.val
   /-- `IpInv0.last6` for the new cached first hop. -/
@@ -290,10 +291,10 @@ theorem wrap6_no_routes
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (sa da : Std.Array U8 16#usize) (now : U64) (out out' : Slice U8)
     (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hsrc_eq : rq.source = .V6 sa) (hdst_eq : rq.destination = .V6 da)
+    (hsrc_eq : rq.source = .V6 sa) (hdst_eq : rq.destination = .V6 da) (bare : rq.options.len = 0#u8)
     (hw : fictionet_proto_ip.ipv6.write out
         { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol,
           hop_limit := rq.hop_limit.getD c.hop_limit, source := core.num.U128.from_be_bytes sa,
@@ -381,8 +382,9 @@ theorem wrap6_no_routes
               hop_limit := rq.hop_limit.getD c.hop_limit, source := src128, destination := dst128 } >>=
         fun (_, out1) => ok ({ hBase with last6 := (a, b, c0), last6_until := hBase.last6_until }, out1)) = _
     rw [hw, bind_tc_ok]
-  refine IpLayerTop.wrap_iff.mpr ⟨{ hBase with last6 := last6_new }, rfl, ?_⟩
-  unfold Host.wrap
+  refine IpLayerTop.wrap_iff.mpr ⟨{ hBase with last6 := last6_new }, rfl,
+    IpEffect.host_wrap_effect.mpr ⟨out', ?_, ite_eq_left bare⟩⟩
+  unfold Host.wrap_bare
   rw [call_time_eq, bind_ok, heff_ok, bind_ok]
   cases hhl : rq.hop_limit with
   | none =>
@@ -413,7 +415,7 @@ structure HeaderSpecFor
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (o : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal) : Prop where
   header_eq : Host.header_for mem s.host rq = ok o
@@ -425,10 +427,10 @@ structure HeaderSpecFor
         t = max (min now.val (U64.max - 1)) s.host.now.val →
         out.length = hd.len.val + rq.payload.val →
         ∃ s' out' e q',
-          Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem s now rq out =
+          Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap mem s now rq out =
             ok (s', out') ∧
           out'.length = out.length ∧
-          out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
+          out'.val.drop (hd.len.val + rq.options.len.val) = out.val.drop (hd.len.val + rq.options.len.val) ∧
           Whole.StepAnyIds4 (hostOf c e4 e6 g4 g6) ipChoices q e q' ∧
           (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
           (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
@@ -453,9 +455,9 @@ structure HeaderSpecFor
         (Whole.wholeAnyIds4 (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none)
   /-- `Sending.Later`: `want` asks for a wake-up the host will give. -/
   later : o = .Later → ∀ (now : U64) s',
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s' →
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want mem s now rq = ok s' →
       IpEffect.RetryArmed s'.host (max (min now.val (U64.max - 1)) s.host.now.val) ∧
-      ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w ∧
+      ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s' = ok w ∧
         w.val ≠ U64.max
   /-- `Sending.Never f`: the spec refuses the request with `f`. -/
   never : ∀ f, o = .Never f → ∀ _t : Nat,
@@ -471,14 +473,14 @@ structure HeaderSpecFor
 theorem header_spec_later
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (routes : IpEffect.RoutesReadable mem s.host)
     (later : Host.header_for mem s.host rq = ok .Later)
     {frames : List StackBoundary.Frame} (owed : Owes mem s.host.icmp frames)
     (now : U64) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s') :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want mem s now rq = ok s') :
     IpEffect.RetryArmed s'.host (max (min now.val (U64.max - 1)) s.host.now.val) ∧
-      ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w ∧
+      ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s' = ok w ∧
         w.val ≠ U64.max := by
   have armed := IpEffect.want_later_armed mem s s' now rq later ran
   have kept : IpEffect.RoutesReadable mem s'.host := by
@@ -497,7 +499,7 @@ def HeaderSpecProp
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Prop :=
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Prop :=
   ∃ o, HeaderSpecFor mem c e4 e6 g4 g6 s q rq o
 
 end IpLayerSend

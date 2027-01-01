@@ -7,7 +7,8 @@ import UdpLayer.Effect.QueueReserve
   place found for it;
 * `reserve_view`: `reserve` appends one entry whose run is left as it was,
   or, when `place` finds no room, changes nothing;
-* `push_tx_view`: `push` does the same and fills the run.
+* `push_tx_view`: `push` does the same and fills the run with the options and
+  the data.
 
 Every other entry stays, in the same order and with its octets. Its run may
 lie further on (`moved`): the queue moves its runs to the end of the octets
@@ -213,14 +214,14 @@ structure PushTxQueued (es : List Meta) (q' : Queue M P) (loc rem : fictionet_co
   packed : UdpRing.Packed pay.length (es.map run) → UdpRing.Packed pay.length
     ((es.map (moved gap) ++ [UdpBuild.queueMeta loc rem port at' (Slice.len data) entry]).map run)
 
-/-- What `push` answers on a queue holding `es`: appended (`true`,
-`PushTxQueued`), or nothing changed (`false`), only when the queue holds an
-entry, or has no memory, or `data` does not fit its octets. -/
-structure PushTxOut (q : Queue M P) (es : List Meta) (pay : Slice U8)
+/-- What the call `ran`, which appends the send of `data` to a queue holding `es`, answers: appended (`true`,
+`PushTxQueued`), or nothing changed (`false`), only when the queue holds an entry, or has no memory, or `data` does
+not fit its octets. -/
+structure PushTxOut (ran : Result (Bool × Queue M P)) (q : Queue M P) (es : List Meta) (pay : Slice U8)
     (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (data : Slice U8)
     (b : Bool) (q' : Queue M P) : Prop where
   /-- The call. -/
-  call : Queue.push refM mutM refP mutP q loc rem port entry data = ok (b, q')
+  call : ran = ok (b, q')
   /-- Refused, nothing changed. -/
   full : b = false → q' = q ∧ (LengthAllowed rem (Slice.len data) → es ≠ [] ∨ NoPlaces refM q ∨ pay.length < data.length)
   /-- The places for entries are as many. -/
@@ -229,59 +230,104 @@ structure PushTxOut (q : Queue M P) (es : List Meta) (pay : Slice U8)
   queued : b = true → ∃ (at' : Usize) (gap : Nat) (met' : Slice Meta) (pay' : Slice U8),
     PushTxQueued refM refP es q' loc rem port entry data pay at' gap met' pay'
 
-/-- `push` appends one entry holding `data`, or, when it is too long or `place` finds no room,
-changes nothing. -/
-theorem push_tx_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
+/-- `q'` is `q` with the octets `data` written at `at'` in the octets `pay`. -/
+structure Filled (q q' : Queue M P) (at' : Usize) (data : List U8) (pay : Slice U8) : Prop where
+  metas : q'.meta = q.meta
+  start : q'.start = q.start
+  len : q'.len = q.len
+  tail : q'.tail = q.tail
+  payload : ∃ pay', refP.as_ref q'.payload = ok pay' ∧ pay'.val = pay.val.setSlice! at'.val data
+
+variable {refM refP} in
+/-- A queue filled holds the same entries, in as many octets. -/
+theorem View.filled {q q' : Queue M P} {es : List Meta} {met : Slice Meta} {pay pay' : Slice U8} {at' : Usize}
+    {data : List U8} (v : View refM refP q es met pay) (f : Filled refP q q' at' data pay)
+    (read : refP.as_ref q'.payload = ok pay') : View refM refP q' es met pay' ∧ pay'.length = pay.length := by
+  obtain ⟨_, read', written⟩ := f.payload
+  obtain rfl := Library.ok_inj (read.symm.trans read')
+  have size : pay'.length = pay.length := by simp [Slice.length, written]
+  exact ⟨{ hmeta := by rw [f.metas]; exact v.hmeta, hpay := read,
+           len := by rw [f.len]; exact v.len, room := by rw [f.len]; exact v.room,
+           start := by rw [f.start]; exact v.start, slots := by rw [f.start]; exact v.slots,
+           layout := by rw [f.tail, size]; exact v.layout, fitsP := by rw [size]; exact v.fitsP,
+           fitsM := v.fitsM }, size⟩
+
+/-- A call that reserves a run for `data` and then writes `data` into it (`fill`) appends one entry holding
+`data`, or, when it is too long or `place` finds no room, changes nothing. -/
+private theorem reserve_filled (hM : Lawful refM mutM) (hP : Lawful refP mutP)
     {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} (v : View refM refP q es met pay)
-    (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (data : Slice U8) :
-    ∃ b q', PushTxOut refM mutM refP mutP q es pay loc rem port entry data b q' := by
+    {loc rem : fictionet_core.addresses.Address} {port : U16} {entry : Entry} {data : Slice U8}
+    (fill : Queue M P → Usize → Result (Bool × Queue M P))
+    (fills : ∀ {q₁ : Queue M P} {pay₁ : Slice U8} {at' : Usize}, refP.as_ref q₁.payload = ok pay₁ →
+      at'.val + data.length ≤ pay₁.length → pay₁.length + pay₁.length ≤ Usize.max →
+      ∃ q₂, fill q₁ at' = ok (true, q₂) ∧ Filled refP q₁ q₂ at' data.val pay₁) :
+    ∃ b q', PushTxOut refM refP (do
+      let (place, q₁) ← Queue.reserve refM mutM refP mutP q loc rem port entry (Slice.len data)
+      match place with
+      | none => ok (false, q₁)
+      | some at' => fill q₁ at') q es pay loc rem port entry data b q' := by
   have dataVal := slice_len_val data
   obtain ⟨place, q₁, out⟩ := reserve_view refM mutM refP mutP hM hP v loc rem port entry (Slice.len data)
   cases place with
   | none =>
     obtain ⟨rfl, why⟩ := out.full rfl
-    refine ⟨false, q₁, ?_, fun _ => ⟨rfl, by rw [← dataVal]; exact why⟩, out.places,
-      fun h => (by cases h)⟩
-    unfold Queue.push
-    simp only [out.call, Std.bind_ok, uncurry_apply_pair]
+    exact ⟨false, q₁, by simp only [out.call, Std.bind_ok, uncurry_apply_pair],
+      fun _ => ⟨rfl, by rw [← dataVal]; exact why⟩, out.places, nofun⟩
   | some at' =>
     obtain ⟨gap, met', pay₁, r⟩ := out.queued at' rfl
     have fits := r.fits
     have size := r.pay_len
-    have view := r.view
-    have twice := view.fitsP
-    obtain ⟨back, hmut, keep⟩ := lawful_of hP view.hpay
-    obtain ⟨last, hlast, lastVal⟩ := ok_of_spec (Usize.add_spec (x := at') (y := Slice.len data) (by omega))
-    obtain ⟨window, put_, hwindow, shape⟩ := range_mut_spec
-      ({ start := at', «end» := last } : core.ops.range.Range Usize) pay₁
-      (by show at'.val ≤ last.val; omega) (by show last.val ≤ pay₁.length; omega)
-    obtain ⟨copied, hcopied, isData⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec
-      core.marker.CopyU8 window data (by rw [shape.length]; show last.val - at'.val = _; omega))
-    subst isData
-    have value : (put_ copied).val = pay₁.val.setSlice! at'.val copied.val := by
-      rw [shape.write, Slice.setSlice!_val]
-    have size' : (put_ copied).length = pay₁.length := by
-      show (put_ copied).val.length = pay₁.val.length
-      rw [value, List.length_setSlice!]
-    have inside : at'.val + copied.val.length ≤ pay₁.val.length := by
-      simp only [Slice.length] at dataVal size fits ⊢; omega
-    refine ⟨true, { q₁ with payload := back (put_ copied) }, ?_, fun h => (by cases h), out.places, fun _ =>
-      ⟨at', gap, met', put_ copied, by omega, r.allowed,
-        { view with hpay := keep _ size', layout := by rw [size']; exact view.layout,
-                    fitsP := by rw [size']; exact twice },
-        fun e he => ?_, ?_, r.packed⟩⟩
-    · unfold Queue.push
-      simp only [out.call, Std.bind_ok, uncurry_apply_pair, hmut, hlast,
-        Slice.index_mut_SliceIndexRangeUsizeSliceInst, hwindow, hcopied]
+    rw [dataVal] at fits
+    obtain ⟨q₂, ran, filled⟩ := fills r.view.hpay (at' := at') (by omega) r.view.fitsP
+    obtain ⟨pay₂, read, written⟩ := filled.payload
+    obtain ⟨view, size'⟩ := r.view.filled filled read
+    have inside : at'.val + data.val.length ≤ pay₁.val.length := by
+      simp only [Slice.length] at size fits ⊢; omega
+    refine ⟨true, q₂, by simp only [out.call, Std.bind_ok, uncurry_apply_pair, ran], nofun,
+      by rw [filled.metas]; exact out.places,
+      fun _ => ⟨at', gap, met', pay₂, size'.trans size, r.allowed, view, fun e he => ?_, ?_, r.packed⟩⟩
     · rw [← r.keeps e he]
       unfold octetsOf
-      rw [value]
+      rw [written]
       exact setSlice_keeps _ _ _ _ _ inside (by have := r.apart e he; rw [dataVal] at this; exact this)
     · unfold octetsOf
-      rw [value]
-      show ((pay₁.val.setSlice! at'.val copied.val).drop at'.val).take (Slice.len copied).val = _
+      rw [written]
+      show ((pay₁.val.setSlice! at'.val data.val).drop at'.val).take (Slice.len data).val = _
       rw [dataVal]
       exact setSlice_reads _ _ _ inside
+
+/-- The length of a unit that is the options and the data behind them. -/
+theorem unit_len {options data unit : Slice U8} (whole : unit.val = options.val ++ data.val) :
+    Slice.len options + Slice.len data = ok (Slice.len unit) := by
+  have long : unit.length = options.length + data.length := by simp [Slice.length, whole]
+  obtain ⟨len, ran, value⟩ := ok_of_spec (Usize.add_spec (x := Slice.len options) (y := Slice.len data) (by
+    rw [slice_len_val, slice_len_val, ← long]; exact unit.property))
+  exact ran.trans (congrArg ok (UScalar.eq_of_val_eq (by
+    rw [value, slice_len_val, slice_len_val, slice_len_val, long])))
+
+/-- `push` appends one entry holding the options and the data behind them, or, when `place`
+finds no room, changes nothing. -/
+theorem push_tx_view (hM : Lawful refM mutM) (hP : Lawful refP mutP)
+    {q : Queue M P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} (v : View refM refP q es met pay)
+    (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) {options data unit : Slice U8}
+    (whole : unit.val = options.val ++ data.val) :
+    ∃ b q', PushTxOut refM refP (Queue.push refM mutM refP mutP q loc rem port entry options data)
+      q es pay loc rem port entry unit b q' := by
+  have long : unit.length = options.length + data.length := by simp [Slice.length, whole]
+  unfold Queue.push
+  simp only [unit_len whole, Std.bind_ok]
+  refine reserve_filled refM mutM refP mutP hM hP v _ fun {q₁ pay₁ at'} read inside twice => ?_
+  obtain ⟨next, q₂, first⟩ := put_spec refM mutM refP mutP hP q₁ at' options pay₁ read (by omega)
+  obtain ⟨pay₂, read₂, written₂⟩ := first.payload
+  have size : pay₂.length = pay₁.length := by simp [Slice.length, written₂]
+  obtain ⟨last, q₃, second⟩ := put_spec refM mutM refP mutP hP q₂ next data pay₂ read₂
+    (by have := first.next_val; omega)
+  obtain ⟨pay₃, read₃, written₃⟩ := second.payload
+  refine ⟨q₃, by simp only [first.call, second.call, Std.bind_ok, uncurry_apply_pair],
+    second.metas.trans first.metas, second.start.trans first.start, second.len.trans first.len,
+    second.tail.trans first.tail, pay₃, read₃, ?_⟩
+  rw [written₃, written₂, first.next_val, whole]
+  exact setSlice_append _ _ _ _ (by simp only [Slice.length] at inside long ⊢; omega)
 
 /-- What `push_parts` leaves when it appends `m` with its run at `at'` of
 `len` octets: the queue holds the entries `es`, their runs `gap` octets
@@ -382,17 +428,10 @@ theorem push_view
     have hp3eq : pay3.val = pay₁.val.setSlice! at'.val (first.val ++ second.val) := by
       rw [hp3v, hp2v, p1.next_val]
       exact setSlice_append _ _ _ _ (by simp only [Slice.length] at hat hpay1len hlenf ⊢; omega)
-    have hp3l : pay3.length = pay₁.length := by simp only [Slice.length]; rw [hp3eq]; simp
-    have hq2m : q2.meta = ready.meta := p2.metas.trans p1.metas
     have hq2s : q2.start = ready.start := p2.start.trans p1.start
     have hq2l : q2.len = ready.len := p2.len.trans p1.len
     have hq2t : q2.tail = ready.tail := p2.tail.trans p1.tail
-    have v2 : View refM refP q2 (es.map (moved gap)) met₁ pay3 := {
-      hmeta := by rw [hq2m]; exact r.view.hmeta, hpay := hp3,
-      len := by rw [hq2l]; exact r.view.len, room := by rw [hq2l]; exact r.view.room,
-      start := by rw [hq2s]; exact r.view.start, slots := by rw [hq2s]; exact r.view.slots,
-      layout := by rw [hq2t, hp3l]; exact r.view.layout, fitsP := by rw [hp3l]; exact r.view.fitsP,
-      fitsM := r.view.fitsM }
+    obtain ⟨v2, hp3l⟩ := r.view.filled ⟨p2.metas.trans p1.metas, hq2s, hq2l, hq2t, pay3, hp3, hp3eq⟩ hp3
     have placed2 : Placement q2 len met₁ pay3 at' := {
       fits := by rw [hp3l]; exact r.placed.fits, room := by rw [hq2l]; exact r.placed.room,
       placed_empty := by rw [hq2l, hq2t, hp3l]; exact r.placed.placed_empty,

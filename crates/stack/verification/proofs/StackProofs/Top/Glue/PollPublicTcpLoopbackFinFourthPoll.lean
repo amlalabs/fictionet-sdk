@@ -186,7 +186,7 @@ theorem bare_ip_loopback_tcp_fourth_close_poll_of_sockets
   let bytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf receiver.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing receiver sequence acknowledgment 8185#u16) [] [])
   have emit (out : Slice U8) (len : out.length = 20) : ∃ out',
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
         vecTcpMemory chosen 0#u64 out = ok (hostAfter, out') ∧
         out'.length = 20 ∧ TcpSegmentRfc.tb out'.val = bytes := by
     obtain ⟨out', run, length, raw⟩ := emitRaw out len

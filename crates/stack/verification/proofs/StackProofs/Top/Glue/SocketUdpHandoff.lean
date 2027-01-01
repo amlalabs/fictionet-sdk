@@ -18,11 +18,11 @@ theorem socket_arrive_udp_ran {s after : sockets.SocketSet TM UM TE B G C O UE U
     {record : Up (Datagram (Slice U8)) (Errored (Slice U8))} {refusal}
     (run : sockets.SocketSet.Insts.Fictionet_stackUpper.arrive tcp udp s now record = ok (refusal, after)) :
     after.udp = s.udp ∨ after.udp.count = s.udp.count ∧ ∃ answer,
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
         udp.fictionet_layer_udpmemoryMemoryInst s.udp.udp now record = ok (answer, after.udp.udp) := by
   have cold (run : sockets.upper.SocketSet.arrive_udp_cold tcp udp s now record = ok (refusal, after)) :
       after.udp.count = s.udp.count ∧ ∃ answer,
-        fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+        fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
           udp.fictionet_layer_udpmemoryMemoryInst s.udp.udp now record = ok (answer, after.udp.udp) := by
     unfold sockets.upper.SocketSet.arrive_udp_cold at run
     obtain ⟨⟨answer, _⟩, took, run⟩ := Library.bind_ok_inv run

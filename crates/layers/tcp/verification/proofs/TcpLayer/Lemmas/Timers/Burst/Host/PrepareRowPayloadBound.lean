@@ -46,7 +46,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem prepare_retry_flight_spec {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) {prepared : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
+    (now : U64) {prepared : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))}
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (prepared, s')) :
     (RowsPlanningFlightWf laws s → RowsPlanningFlightWf laws s') ∧
@@ -59,7 +59,7 @@ theorem prepare_retry_flight_spec {mem : memory.Memory M Bf Rn Rw Ow}
           mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built hd.len) := by
   obtain ⟨cs, _, hRows, _, _⟩ := hRel.witness
   obtain ⟨n, hcnt, _⟩ := hRows.count_ok
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (prepared, s') at hprep
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (prepared, s') at hprep
   have run := (TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep
   obtain ⟨_, hcl⟩ := run.chosen_len
   obtain ⟨flight1, hb1, -, hcnt1, hsome1⟩ := choose_len_retryBurst_le mem laws s s' now n _
@@ -76,7 +76,7 @@ theorem prepare_retry_flight_spec {mem : memory.Memory M Bf Rn Rw Ow}
 theorem prepare_some_retry_spec {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) :
     retryBurst mem s' ≤ retryBurst mem s ∧
@@ -92,7 +92,7 @@ theorem prepare_some_retry_spec {mem : memory.Memory M Bf Rn Rw Ow}
 theorem prepare_some_spec {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) :
     burst mem s' ≤ burst mem s ∧
@@ -108,7 +108,7 @@ theorem prepare_some_spec {mem : memory.Memory M Bf Rn Rw Ow}
 theorem prepare_row_payload_bound {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {i : Usize}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))

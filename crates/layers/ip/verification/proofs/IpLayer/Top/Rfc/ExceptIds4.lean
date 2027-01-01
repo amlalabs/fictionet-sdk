@@ -153,7 +153,7 @@ theorem ip_arrives_held (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
     (hH : HostsOf H c₀ e4 g4 g6)
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} (now : U64)
     (b : fictionet_interface_packets.ToIp (Slice U8)) (hrel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) :
-    let m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
+    let m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused mem
     let r := Whole.wholeAnyIds4 H ipChoices
     m.arrive s now b = ok (.Held, s') →
     ∃ es, r.At (r.clock l now) es ∧
@@ -209,11 +209,11 @@ theorem IpRelHosts.onTime_ids4
 theorem ip_meets_rfc_exceptIds4 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     (hH : HostsOf H c₀ e4 g4 g6) :
-    Machines.Calls.MeetsRfc (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
+    Machines.Calls.MeetsRfc (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused mem)
       (IpLayerTop.ipTransportApi mem) (ipRfcIds4 c₀ H)
       RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack
       RfcFormIpReading.ipBackUp (IpRelHosts mem H c₀ e4 g4 g6 ct)
-      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true :=
+      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true (fills := some fun rq => rq.options.len.val) :=
   (ip_meets_rfc_aux mem H c₀ e4 g4 g6 hH).withRuns
     (fun rel => rel.restable.allowed) ipRfcIds4_fewer
     (fun {s l h w} rel wake never rec quiet => by

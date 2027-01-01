@@ -198,10 +198,11 @@ theorem reserve_sizes (metas : Lawful refM mutM) (payloads : Lawful refP mutP) {
   each_statement [gives_as_mut metas _, wrap_runs_sizes metas payloads]
 
 theorem push_sizes (metas : Lawful refM mutM) (payloads : Lawful refP mutP) {q : Queue M P}
-    {here there : fictionet_core.addresses.Address} {port : U16} {entry : Entry} {data : Slice U8} :
-    Gives (Queue.push refM mutM refP mutP q here there port entry data) fun got => SameSizes refM refP q got.2 := by
+    {here there : fictionet_core.addresses.Address} {port : U16} {entry : Entry} {options data : Slice U8} :
+    Gives (Queue.push refM mutM refP mutP q here there port entry options data)
+      fun got => SameSizes refM refP q got.2 := by
   unfold Queue.push
-  each_statement [gives_as_mut payloads _, reserve_sizes metas payloads]
+  each_statement [reserve_sizes metas payloads, put_sizes payloads]
 
 theorem push_parts_sizes (metas : Lawful refM mutM) (payloads : Lawful refP mutP) {q : Queue M P}
     {m : Meta} {first second : Slice U8} :

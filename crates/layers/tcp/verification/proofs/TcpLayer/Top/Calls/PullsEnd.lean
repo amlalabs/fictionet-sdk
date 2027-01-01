@@ -20,9 +20,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- The pulls at `now`, one after the other, each answer a report until one answers that there is none. -/
 inductive PullsEnd (mem : memory.Memory M Bf Rn Rw Ow) (now : U64) : Tcp M Bf Rn Rw Ow → Prop
-  | last {s next} (read : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+  | last {s next} (read : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
       mem s now = ok (.Nothing, next)) : PullsEnd mem now s
-  | more {s next notice} (read : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+  | more {s next notice} (read : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
       mem s now = ok (.Up notice, next)) (rest : PullsEnd mem now next) : PullsEnd mem now s
 
 private theorem pulls_end_of_count (laws : TcpStorageLaws mem) (now : U64) {n : Usize} {s : Tcp M Bf Rn Rw Ow}

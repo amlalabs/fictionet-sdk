@@ -56,7 +56,7 @@ private theorem any_ip_off_at (ip : IpHeld IpMemory.owned) (now : U64) :
   change (do
     let h ← Host.revalidate_owed (ipMem IpMemory.owned) host now .V4
     let h1 ← Host.revalidate_owed (ipMem IpMemory.owned) h now .V6
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked (ipMem IpMemory.owned) { ip with host := h1 }) = _
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked (ipMem IpMemory.owned) { ip with host := h1 }) = _
   rw [run4, bind_tc_ok, run6, bind_tc_ok, IpEffect.ip_unblocked_effect]
 
 /-- **Refused**: at 5 seconds the message must go no more, and that stack leaves it. -/

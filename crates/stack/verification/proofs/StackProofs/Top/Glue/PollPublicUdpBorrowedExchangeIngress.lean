@@ -103,7 +103,7 @@ private theorem borrow_poll2_finish_cycle
   have hTcpTurn : iface.egress.InterfaceOf.tcp_turn true lm.mem im.mem bareIpLoopbackDevice borrowTcpSocketsMemory
       borrowUdpSockMem iface3 iface2.now ⟨[], none⟩ sReady false true =
       ok (.Nothing, iface3, ⟨[], none⟩, sAfterTcp, true) := by
-    have hPrep : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    have hPrep : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
         borrowTcpMemory sReady.tcp.host iface3.stack.last_now = ok (none, sReady.tcp.host) :=
       borrow_tcp_prepare_empty sReady.tcp.host iface3.stack.last_now
         hTcpRows hTcpOwed hTcpDef hTcpPrep
@@ -247,13 +247,13 @@ theorem borrow_deliver_frame_ip_loopback
   have hTotPkt : d.header.totalLength.toNat = pkt.length := by omega
   obtain ⟨_, _, _, _, _, _, _, _, _, hVer4⟩ :=
     borrow_v4_taken_ingress_loopback pkt d hEnc hIhl hTotPkt hMf hFrag hProto hSrc hDst
-  obtain ⟨dg, hIpArr, hDgPkt, hDgEp, hDgSrcCls, hDgStart, hDgEnd, hDgSpec, hDgOut⟩ :=
+  obtain ⟨dg, hIpArr, hDgPkt, hDgEp, hDgSrcCls, hDgStart, hDgEnd, hDgSpec, hDgOut, hDgPlain⟩ :=
     borrow_ip_arrive_loopback st.ip st.last_now pkt d hLoop hV4Len hV4Head hR4
       hEnc hIhl hTotPkt hMf hFrag hProto hSrc hDst
   obtain ⟨qRx1, mRx, metRx, payRx, hUdpTake, hRxView, hMRxLoc, hMRxRem, hMRxPort, hMRxEnt, hMRxOct⟩ :=
     borrow_udp_take_row1 s₆.udp.udp rowA dg pkt udpOut data portA portB hRows hRowAPort hPortNe
       hPortBNz hPktLen hUdpOutLen hDrop20 hFit hDgPkt hDgEp hDgSrcCls hDgStart hDgEnd hDgSpec
-      hDgOut hUdpEnc
+      hDgOut hDgPlain hUdpEnc
   let rowB1 : BorrowRow := { concreteEmptySocket with port := portB, checked4 := .Held, rx := qRx1 }
   let u1 : AppBorrowUdpState := { s₆.udp.udp with rows := mkSlice [rowA, rowB1] (by simp) }
   let sRx : AppBorrowSockets := { s₆ with udp := { s₆.udp with udp := u1 } }
@@ -297,7 +297,7 @@ theorem borrow_deliver_frame_ip_loopback
           fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
             (fictionet_interface_datagrams.Errored (Slice U8))) = ok PROTOCOL := rfl
     have hUdpArr :
-        (fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+        (fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
           borrowUdpSockMem.fictionet_layer_udpmemoryMemoryInst).arrive
           s₆.udp.udp st.last_now (.Upward (.Transport PROTOCOL dg)) = ok (.Done, u1) := hUdpTake
     exact socket_arrive_udp_eq borrowTcpSocketsMemory borrowUdpSockMem s₆ st.last_now

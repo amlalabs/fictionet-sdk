@@ -29,7 +29,7 @@ structure SyncSocketsSlowReturn
     udp := { ss.udp with udp := ss'.udp.udp }
     config_gen := ss'.config_gen }
   /-- The TCP host is the old one at the device MTU of the context, unblocked. -/
-  tcpHost : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+  tcpHost : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
     tcp.fictionet_layer_tcpmemoryMemoryInst
     { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } = ok ss'.tcp.host
   deviceMtu : ss'.tcp.host.device_mtu = s.cx.device_ip_mtu
@@ -40,9 +40,9 @@ structure SyncSocketsSlowReturn
 private theorem tcp_unblocked_device_mtu
     {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
     {t t' : fictionet_layer_tcp.Tcp TM B G C O}
-    (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
       mem t = ok t') : t'.device_mtu = t.device_mtu := by
-  unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at run
+  unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked at run
   split at run
   · unfold fictionet_layer_tcp.Tcp.clear_deferred at run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run

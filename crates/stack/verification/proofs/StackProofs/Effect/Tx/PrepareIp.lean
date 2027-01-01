@@ -21,11 +21,11 @@ variable {im : IpMemory}
 
 /-- IP's preparation. -/
 abbrev ipPrepare (im : IpMemory) :=
-  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare (ipMem im)
+  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare (ipMem im)
 
 /-- IP's answer to a frame the link will never send. -/
 abbrev ipUnsent (im : IpMemory) :=
-  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent (ipMem im)
+  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent (ipMem im)
 
 /-- The link's header for a frame IP asks for. -/
 abbrev linkHeader :=
@@ -274,7 +274,7 @@ theorem prepare_ip_ready_from_current_header (s : stackOn! lm im)
       im.Messages im.MessageBytes (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (ipHeader : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (linkHeader : fictionet_core.layer.Header fictionet_interface_frames.Device)
-    (prepared : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+    (prepared : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare
       (im.mem)
       s.ip s.last_now = ok (some ipHeader, ip))
     (link : _)
@@ -299,7 +299,7 @@ theorem prepare_ip_ready_from_current_header (s : stackOn! lm im)
     · rw [show frameLen = total from ite_eq_right pad, Nat.max_eq_left (by scalar_tac)]
   refine ⟨plan, next, ?_, rfl, rfl, totalVal, length, rfl, rfl, rfl⟩
   rw [StackEffect.Tx.prepare_ip_eq]
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare
     (StackEffect.Tx.ipMem im) s.ip s.last_now = _ at prepared
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
     lm.mem s.link ipHeader.requested = _ at resolved

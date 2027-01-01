@@ -88,7 +88,7 @@ theorem pull_sim_from_rows
     {g : Nat → List Udp.Host.Taken}
     (rowView : RowsWithSends mem c s q ups n g)
     (hsendFacts : facts.sendFacts = sendFactsOf c) :
-    ∃ p s', Returns ((Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+    ∃ p s', Returns ((Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
         mem).pull s now) (p, s')
       (∃ es q', PullSteps mem facts q p c s now s' ups n es q' ∧
         PullDequeue mem c s s' q q' ups now n g es p) := by
@@ -158,7 +158,7 @@ theorem pull_sim
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (hs : Sim mem c s q ups n) (now : U64) (facts : Udp.Host.Facts)
     (hsendFacts : facts.sendFacts = sendFactsOf c) :
-    ∃ p s', Returns ((Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+    ∃ p s', Returns ((Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
         mem).pull s now) (p, s')
       (∃ es q', PullSteps mem facts q p c s now s' ups n es q') := by
   obtain ⟨g, view⟩ := hs.rows

@@ -41,8 +41,8 @@ theorem BootstrapUdpEntry.revoked {t : BootstrapUdpTracked} {pay : List U8} {m :
 theorem revokeMeta_other {m : Meta} (port : U16) (other : ¬ IsBootstrapMeta m) : revokeMeta port m = m := by
   unfold revokeMeta
   split
-  · rename_i sp tos ttl df is_
-    exact (other ⟨sp, .Unspecified, tos, ttl, df, is_, .inl rfl⟩).elim
+  · rename_i sp tos ttl df opts is_
+    exact (other ⟨sp, .Unspecified, tos, ttl, df, opts, is_, .inl rfl⟩).elim
   · rfl
 
 end StackGlue.Poll

@@ -333,7 +333,7 @@ theorem emit_touched_state_sync
     {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {tx : Tx} {more : SendMore} {end1 : U64}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (hslot : SlotSome mem s' at_ row)
@@ -521,7 +521,7 @@ theorem ts_sync_of_emit
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {nm : Nat}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {tx : Tx} {more : SendMore} {end1 : U64} (l2 : List (CallsEv Msg))
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst

@@ -79,7 +79,7 @@ private theorem asks4 {source destination : U32} {tos : U8} {who request} (asks 
 
 private theorem asks6 {source destination : U128} {tos : U8} {who request} (asks : TcpTop.AsksFor who (.V6 source destination) tos request) :
     AsksPath6 source destination request :=
-  ⟨(asks.six rfl).1, (asks.six rfl).2, asks.protocol.trans tcp_protocol_number⟩
+  ⟨(asks.six rfl).1, (asks.six rfl).2, asks.protocol.trans tcp_protocol_number, asks.bare⟩
 
 /-- IP does not carry the segment, and not because it is too large: its path has no hop. -/
 private theorem SegmentWaits.no_hop {m : PublicModel p} {i : p.Iface} (at_ : LowerAt m (unlimitedStack i.stack))

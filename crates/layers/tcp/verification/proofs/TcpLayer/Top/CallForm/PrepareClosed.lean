@@ -119,7 +119,7 @@ private theorem prepare_closed_idle
     (lawful : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (closed : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (free : s.deferred_mask = 0#u8) (none_ : s.owed_len = 0#usize) (now : U64) :
-    ∃ s', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+    ∃ s', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
       ok (none, s') ∧ ClosedPrepared mem n s now s' := by
   obtain ⟨table, walk, closed', reads⟩ :=
     choose_len_loop1_closed_or_empty lawful n (TcpLayerStepClock.clockAt now) s closed
@@ -134,7 +134,7 @@ private theorem prepare_closed_owing {cap : Nat} {q : List TcpProtoSpec.HostCall
     (lawful : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (closed : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (queued : QueueMatch lw cap s q) (putOff : OwedPutOff s) (some_ : 0 < s.owed_len.val) (now : U64) :
-    ∃ offer s', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+    ∃ offer s', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
       ok (offer, s') ∧ ClosedPrepared mem n s now s' ∧ ClosedOffer lw now s' offer := by
   obtain ⟨s₁, -, settled, native⟩ :=
     TcpLayerTopTimersDeferred.choose_len_owing lawful now some_ closed.1
@@ -180,7 +180,7 @@ theorem prepare_closed {cap : Nat} {q : List TcpProtoSpec.HostCalls.QueuedReply}
     (lawful : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (closed : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (queued : QueueMatch lw cap s q) (putOff : OwedPutOff s) (now : U64) :
-    ∃ offer s', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+    ∃ offer s', Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
       ok (offer, s') ∧ ClosedPrepared mem n s now s' ∧ ClosedOffer lw now s' offer := by
   rcases Nat.eq_zero_or_pos s.owed_len.val with none_ | some_
   · have free := putOff.resolve_right fun ⟨_, some_, _⟩ => by omega
@@ -205,7 +205,7 @@ theorem ClosedOffer.isSome {now : U64} {offer : Option (fictionet_core.layer.Hea
 
 /-- `unblocked` clears a deferred owed reply. -/
 theorem unblocked_owed (s : Tcp M Bf Rn Rw Ow) (mask : s.deferred_mask = DEFERRED_OWED) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s =
       ok { s with deferred_mask := 0#u8, deferred_at := seq.FAR } := by
   rw [TcpEffect.Tcp.layer_unblocked_eq,
     ite_eq_left (by rw [mask, DEFERRED_OWED_eq]; decide)]
@@ -213,7 +213,7 @@ theorem unblocked_owed (s : Tcp M Bf Rn Rw Ow) (mask : s.deferred_mask = DEFERRE
 
 /-- `unblocked` clears what was put off. -/
 theorem unblocked_closed (putOff : OwedPutOff s) :
-    ∃ at_, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s =
+    ∃ at_, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s =
       ok { s with deferred_mask := 0#u8, deferred_at := at_ } := by
   rcases putOff with free | ⟨mask, -⟩
   · refine ⟨s.deferred_at, ?_⟩
@@ -244,7 +244,7 @@ theorem wake_closed_idle {mem : memory.Memory M Bf Rn Rw Ow}
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (closed : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (owed : s.owed_len = 0#usize) (deferred : s.deferred_mask = 0#u8) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok seq.FAR := by
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok seq.FAR := by
   rw [TcpEffect.Tcp.layer_wake_eq, TcpEffect.Tcp.earliest_eq,
     ite_eq_right (show ¬ chosenOwed s < s.owed_len by rw [owed]; exact Nat.not_lt_zero _),
     ite_eq_right (show ¬ (s.deferred_mask != 0#u8) = true by simp [deferred]), closed.1, bind_ok]
@@ -260,7 +260,7 @@ theorem wake_closed_waiting
     (putOff : OwedPutOff s) (some_ : 0 < s.owed_len.val)
     (all : s.owed_len.val ≤ (chosenOwed s).val) :
     s.deferred_mask ≠ 0#u8 ∧
-      ∃ w, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok w ∧
+      ∃ w, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok w ∧
         (s.deferred_at = s.clock → w.val = seq.FAR.val - 1) := by
   have waits : s.deferred_mask ≠ 0#u8 := fun free => by
     rw [TcpEffect.owed_none_of_free free all] at some_
@@ -280,7 +280,7 @@ theorem wake_closed
     (lawful : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (closed : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
     (putOff : OwedPutOff s) :
-    ∃ w, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok w := by
+    ∃ w, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok w := by
   rcases Nat.eq_zero_or_pos s.owed_len.val with none_ | some_
   · exact ⟨_, wake_closed_idle lawful s n closed (UScalar.eq_of_val_eq none_)
       (putOff.resolve_right fun ⟨_, some_, _⟩ => by omega)⟩

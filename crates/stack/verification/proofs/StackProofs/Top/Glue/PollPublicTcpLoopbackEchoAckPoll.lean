@@ -172,7 +172,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
   let segBytes := TcpProtoSpec.WireRoundTrip.encode (TcpSegmentRfc.netOf receiver.incarnation.ends.network)
     (TcpSegmentRfc.segOf (loopbackEchoAckOutgoing receiver sequence acknowledgment window) [] [])
   have emit (out : Slice U8) (outLen : out.length = (20#usize).val) : ∃ out' : Slice U8,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory hostPrep 0#u64 out =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory hostPrep 0#u64 out =
         ok (hostAfter, out') ∧ out'.length = (20#usize).val ∧ TcpSegmentRfc.tb out'.val = segBytes := by
     obtain ⟨out', run, len, body⟩ := nativeEmit out outLen
     let writeback (reached : alloc.vec.Vec LoopbackTcpRow) : AppVecTcpHost := { hostPrep with
@@ -180,7 +180,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
       turn := if next < reached.slice.len then next else 0#usize
       prepared := .Nothing }
     have finalWriteback : writeback hostAfter.rows = hostAfter := by unfold writeback; rw [nativeTurn]
-    change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory hostPrep 0#u64 out =
+    change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory hostPrep 0#u64 out =
       ok (writeback (alloc.vec.Vec.mk (hostRx.rows.slice.set_opt slot (some sent))), out') at run
     have result := run.trans (congrArg (fun reached => ok (writeback reached, out')) nativeRows)
     exact ⟨out', result.trans (congrArg (fun reached => ok (reached, out')) finalWriteback), len, body⟩
@@ -191,7 +191,7 @@ theorem bare_ip_loopback_tcp_echo_ack_poll {window : U16}
     rw [seq.FAR_val]
     decide
   have sentOwes : sent.owes = false := rfl
-  have postQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  have postQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter) := by
     apply loopback_echo_prepare_after_ack hostAfter serverAfter clientAfter extra clientAck rfl owed deferred rfl rfl
     · have read : hostAfter.rows.slice.val[(0#usize).val]? = some serverAfter := by cases extra <;> rfl

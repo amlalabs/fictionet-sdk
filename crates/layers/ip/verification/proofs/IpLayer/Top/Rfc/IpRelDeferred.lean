@@ -86,7 +86,7 @@ theorem ipInv_lower_progress
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hinv : IpInv mem c e4 e6 g4 g6 s q) :
-    ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s = ok s' ∧
+    ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem s = ok s' ∧
       s'.host = s.host ∧ IpInv mem c e4 e6 g4 g6 s' q := by
   rcases IpEffect.ip_lower_progress_effect mem s with kept | cleared
   · exact ⟨s, kept, rfl, hinv⟩
@@ -125,7 +125,7 @@ theorem IpRelHosts.take_failed_v6
     {ct : Whole.State → Prop} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {l : List Whole.Ev} {h : List IpEv} (rel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) :
     ∃ failed next,
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6 mem s =
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.take_failed_v6 mem s =
         ok (failed, next) ∧
       IpRelHosts mem H c₀ e4 g4 g6 ct next l
         (h ++ failed.toList.map fun t => Machines.Calls.Ev.failedUp t.val) := by

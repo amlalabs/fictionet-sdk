@@ -47,7 +47,7 @@ def RouteFreeEntry (e : Entry Msg) : Prop :=
 /-! ## What the reading reads -/
 
 /-- The TCP reading's arrivals carry no return route and no IP options. -/
-theorem tcpReading_segment_routeFree {d : List (Item (fictionet_interface_datagrams.IpSend U32 Unit)
+theorem tcpReading_segment_routeFree {d : List (Item (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
       (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8))))}
     {b : Took (fictionet_interface_datagrams.Up
           (fictionet_interface_datagrams.Datagram (Slice U8))

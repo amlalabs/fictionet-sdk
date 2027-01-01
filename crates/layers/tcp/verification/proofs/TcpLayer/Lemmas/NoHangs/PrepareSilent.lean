@@ -31,7 +31,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem prepare_silent_le {s s₁ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64)
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (early : now.val < U64.max / 2)
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁)) :
@@ -39,7 +39,7 @@ theorem prepare_silent_le {s s₁ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have _ := early
   obtain ⟨cs, _, rows, _, _⟩ := rel.witness
   obtain ⟨n, hcnt, _⟩ := rows.1.count_ok
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
     ok (some hd, s₁) at hprep
   exact choose_len_silent_le laws s s₁ now n _ hcnt rel.clock_inv.clock_lt_far
     (fun _ _ hi hr => rowPre_of_rel rel ⟨n, hcnt, hi, hr⟩) ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep).offered

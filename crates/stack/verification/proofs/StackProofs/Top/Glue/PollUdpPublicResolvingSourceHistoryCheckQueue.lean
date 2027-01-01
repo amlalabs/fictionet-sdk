@@ -83,15 +83,15 @@ theorem publicSourceAt_rechecked (s4 : U32) (s6 : U128) (a : UdpEffect.AddressLi
 theorem not_bootstrap_rechecked {s4 : U32} {s6 : U128} {a : UdpEffect.AddressLists} {m m' : Meta}
     (family : same_family m.local m.remote = ok true) (checked : QueueRechecked s4 s6 a m m')
     (other : ¬ IsBootstrapMeta m) : ¬ IsBootstrapMeta m' := by
-  rintro ⟨port, sc, tos, hop, df, entry, two⟩
+  rintro ⟨port, sc, tos, hop, df, _, entry, two⟩
   obtain ⟨_, kept⟩ := checked
   revert kept
   cases was : m.entry with
   | Datagram _ _ _ => intro kept; rw [kept] at entry; cases entry
-  | Outbound sp before tos' hop' df' =>
+  | Outbound sp before tos' hop' df' opts =>
     cases before with
-    | Unspecified => exact fun _ => other ⟨_, _, _, _, _, was, .inl rfl⟩
-    | Revoked => exact fun _ => other ⟨_, _, _, _, _, was, .inr rfl⟩
+    | Unspecified => exact fun _ => other ⟨_, _, _, _, _, _, was, .inl rfl⟩
+    | Revoked => exact fun _ => other ⟨_, _, _, _, _, _, was, .inr rfl⟩
     | Unchecked | Held | Withdrawn =>
       rintro ⟨now, now_, value⟩
       rw [now_] at entry

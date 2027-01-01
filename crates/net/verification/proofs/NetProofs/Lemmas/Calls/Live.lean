@@ -122,7 +122,7 @@ private theorem udp_given_back {S E : Type} {opened : Result (SocketAnswer S E �
 /-- The same for UDP. -/
 theorem on_new_udp_returns {S E : Type} {full noOption : E} {buffers : UdpBuffers} {options : UdpOptions}
     {opening : NetOf p → sockets.UdpHandle → Result (SocketAnswer S E × NetOf p)}
-    (live : Live (stateOf n dev))
+    (fromNew : MadeByNew options.ip_options) (live : Live (stateOf n dev))
     (opens : ∀ (made : NetOf p) (h : sockets.UdpHandle), h.tag ≠ 0#u64 →
       Live (stateOf made dev) → ∃ answer left, opening made h = ok (answer, left) ∧ Live (stateOf left dev)) :
     ∃ answer, onNewUdp full noOption n buffers options opening = ok answer := by
@@ -138,9 +138,9 @@ theorem on_new_udp_returns {S E : Type} {full noOption : E} {buffers : UdpBuffer
   | Ok h =>
     obtain ⟨_, _, row⟩ := StackEffect.add_udp_new p.storage.udpEntries add
     have minted := row.tag
-    obtain ⟨set, udp, change⟩ := made.returns (.setUdpOptions h minted options) rfl trivial
+    obtain ⟨set, udp, change⟩ := made.returns (.setUdpOptions h minted options fromNew) rfl trivial
     have changed : Live (stateOf (withUdp (withSockets n next) udp) dev) :=
-      made.step (.setUdpOptions h minted options set udp change)
+      made.step (.setUdpOptions h minted options fromNew set udp change)
     have change : sockets.udp_calls.UdpSockets.set_options p.udp next.udp h options = ok (set, udp) :=
       StackEffect.udp_view_set_options p.udp ▸ change
     dsimp only

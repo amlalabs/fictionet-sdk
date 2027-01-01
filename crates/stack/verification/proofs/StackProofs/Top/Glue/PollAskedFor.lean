@@ -135,7 +135,7 @@ variable {p : PublicProfile} {start before : p.recording.State} {m₀ m : Public
   {now : fictionet_core.Time} {went : iface.Went}
 
 /-- An IP header has at most 40 octets. -/
-private theorem ip_header_short {s : stackOn! p.link p.ip} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+private theorem ip_header_short {s : stackOn! p.link p.ip} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {header : layer.Header (fictionet_interface_packets.Frame U32)}
     (ran : tx.Stack.tx_ip_header p.link.mem p.ip.mem s request = ok (.Now header)) : header.len.val ≤ 40 := by
   obtain ⟨_, headed⟩ := StackGlue.tx_ip_header_now_inv ran

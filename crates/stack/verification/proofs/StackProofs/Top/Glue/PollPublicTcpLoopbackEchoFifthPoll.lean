@@ -55,7 +55,7 @@ theorem bare_ip_loopback_tcp_echo_quiet_poll
     (spareQuiet : ∀ spare, extra = some spare → 0#u64 < spare.incarnation.timers.wake ∧ spare.owes = false)
     (cookie : ss.tcp.host.cookie_sent_at = none) :
     Nonempty (LoopbackTcpEchoFifthPoll ack.ifcAfter ss ack.frame hostRx server client extra) := by
-  have postQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  have postQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory hostRx 0#u64 = ok (none, hostRx) := by
     apply loopback_echo_prepare_after_ack hostRx server client extra clientAck rows owed deferred turn prepared
     · apply quiet_at_row hostRx server 0#usize ?_ clock serverWake serverOwes

@@ -29,7 +29,7 @@ theorem arrive_refuses
     {ctx : Udp.RecvCtx} (at_ : (arrivalOf dg).ctx {} = some ctx) {d : Udp.Delivered}
     (accepted : Udp.Receive ctx (arrivalOf dg).bytes (.accept d)) (free : ∀ p ∈ q.host.ports, p.port ≠ d.dstPort)
     (single : ¬ Udp.Host.IcmpErrorForbidden (arrivalOf dg) ctx.addrs) {a}
-    (ran : Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    (ran : Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
       mem s now (.Upward (.Transport proto dg)) = ok (a, next)) :
     a = .Refused { datagram := dg } := by
   cases UdpEffect.arrive_to_run ran with

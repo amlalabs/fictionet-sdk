@@ -23,7 +23,7 @@ def RoutesRest (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ip : Ip M 
 
 /-- Before IP's wake. -/
 theorem RoutesRest.of_wake {wake : U64}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem ip = ok wake)
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem ip = ok wake)
     (early : u.val < wake.val) : RoutesRest mem ip u := by
   intro view reads
   obtain ⟨_, read4, is4⟩ := reads.routes4

@@ -52,7 +52,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) (K N : Nat)
     (hH : HostsOf H c₀ e4 g4 g6) :
     NoHangs
-      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         mem)
       (fun s => ∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h)
       (K + 8192 * (N + K) + 1) := by
@@ -61,7 +61,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
   -- The prepare post of a related state.
   have post : ∀ {s l h} {now : U64} {o s'},
       IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h →
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s') →
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (o, s') →
       ∃ (c : Config) (e6 : Addresses6), ∃ q q1 ag ds es, PreparePost mem c e4 e6 g4 g6 s q now o s' q1 ag ds es := by
     intro s l h now o s' ⟨c, e6, _, q, hrq⟩ e
     obtain ⟨q1, ag, ds, es, P⟩ :=
@@ -69,7 +69,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
         (hrq.inv.unfinished hrq.runsInit) e
     exact ⟨c, e6, q, q1, ag, ds, es, P⟩
   have pullNothing : ∀ {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (now : U64) {p},
-      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
+      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.pull
         mem s now = ok (p, s') → p = .Nothing ∧ s' = s := by
     intro s s' now p e
     rw [pull_spec, ok.injEq, Prod.mk.injEq] at e
@@ -77,9 +77,9 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
   -- A poll that finds nothing leaves a wake after the call.
   have noRest : ∀ {now : U64} {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w : U64}, now.val < U64.max / 2 →
       (∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h) →
-      Rest (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      Rest (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         mem) now s s' →
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w →
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s' = ok w →
       w.val ≤ now.val → False := by
     intro now s s' w early ⟨l, h, rel⟩ ⟨s₁, e, pl⟩ hw hle
     obtain ⟨-, rfl⟩ := pullNothing now pl
@@ -87,7 +87,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
     have := P.wake_gt rfl hw early
     omega
   have base : NoHangs
-      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
           mem)
       (fun s => ∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h)
       (2 * (2 * K + 8192 * (N + K)) + 1) := by
@@ -171,7 +171,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H
   -- The silent moves lower `silentMeasure`, which is at most `K + N + 1`.
   have silentLe : ∀ {now : U64} {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {k : Nat},
       now.val < U64.max / 2 →
-      Silent (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      Silent (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         mem) now s k s' →
       (∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h) →
       k ≤ silentMeasure mem now s := by

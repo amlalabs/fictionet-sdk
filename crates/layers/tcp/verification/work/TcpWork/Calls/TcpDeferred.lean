@@ -1,4 +1,4 @@
-import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
+import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_deferred
 import TcpWork.Calls.AliveConnPutOff
 import TcpWork.Calls.TcpTakeOwed
 import TcpWork.Hosts.StepClockRows
@@ -35,7 +35,7 @@ theorem Tcp.deferred.work {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw
     (hO : ∀ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut self.owed = ok (places, back) →
       places.length ≤ O)
     (now : Std.U64) :
-    Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem self now) (104 + 6 * O) :=
+    Bounded (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem self now) (104 + 6 * O) :=
   (Bounded.bind_tick (Tcp.deferred_chosen.work mem self hO now)).mono (by omega)
 
 end fictionet_layer_tcp.Counted

@@ -18,7 +18,7 @@ theorem arrive_slots {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (laws
     {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
     {table : Slice reasm.Slot} {i : Nat} {slot : reasm.Slot}
-    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
       mem).arrive ip now below = ok (a, ip')) :
     mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref ip'.reasm.slots = ok table →
     table.val[i]? = some slot → slot.phase ≠ .Free →

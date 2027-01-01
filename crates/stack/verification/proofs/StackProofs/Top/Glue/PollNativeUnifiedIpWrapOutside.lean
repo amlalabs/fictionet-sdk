@@ -22,7 +22,7 @@ variable {im : IpMemory}
 /-- **IP wraps a datagram for the link**, and what goes on the record crosses no datagram inside the host. -/
 theorem IpNativeUnifiedRel.wrap_outside {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {ctor : Whole.State → Prop} {s prepared s' : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
-    {rq : IpSend U32 Unit} {hd : layer.Header (fictionet_interface_packets.Frame U32)} {now : U64} {out out' : Slice U8}
+    {rq : IpSend U32 fictionet_interface_datagrams.Leading} {hd : layer.Header (fictionet_interface_packets.Frame U32)} {now : U64} {out out' : Slice U8}
     (rel : IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
     (header : (ipTakes im).LayerInst.header s rq = ok (.Now hd, prepared)) (fits : hd.len.val ≤ out.length)
     (sized : out.length - hd.len.val = rq.payload.val) (run : (ipTakes im).LayerInst.wrap prepared now rq out = ok (s', out')) :
@@ -44,7 +44,7 @@ theorem IpNativeUnifiedRel.wrap_outside {c₀ : Config} {e4₀ : List Cidr4} {g4
 /-- **The link refuses a datagram of a transport**, and what goes on the record gives the link no message the host owed. -/
 theorem IpNativeUnifiedRel.refuses_outside {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {ctor : Whole.State → Prop} {s prepared : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv}
-    {rq : IpSend U32 Unit} {hd : layer.Header (fictionet_interface_packets.Frame U32)} {now : U64} {why g : SendRefusal}
+    {rq : IpSend U32 fictionet_interface_datagrams.Leading} {hd : layer.Header (fictionet_interface_packets.Frame U32)} {now : U64} {why g : SendRefusal}
         {selected : Bool}
     (rel : IpQuietFrom apart (IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h)
     (header : (ipTakes im).LayerInst.header s rq = ok (.Now hd, prepared))

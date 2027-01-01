@@ -18,7 +18,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {im : IpMemory} {ip next : StackDriven.IpState im} {now : U64}
-  {send : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
+  {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {out out' : Slice U8}
 
 /-- What a wrap keeps of the stack's IP. -/
 theorem ip_wrap_reads (run : (ipLayer im).wrap ip now send out = ok (next, out')) :

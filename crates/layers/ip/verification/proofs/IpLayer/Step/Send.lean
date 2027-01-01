@@ -130,7 +130,7 @@ theorem fits_sendLimit {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
 theorem pull_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) :
-    Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
+    Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.pull
       mem s now = ok (.Nothing, s) := rfl
 
 /-- `Ip.wake` answers `w`: 0 while frames are owed and none is deferred at a clock IP's time has
@@ -140,7 +140,7 @@ when none wants one. -/
 structure WakePost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (w : U64) : Prop where
-  wake_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w
+  wake_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w
   effect : IpEffect.IpWakeRun mem s w
   owed_zero : ¬ IpEffect.OwesNone s.host → s.retry = none → ¬ IpEffect.DeferredLive s → w.val = 0
   /-- Owed and deferred with no retry: never after the time after the deferral, and not
@@ -203,7 +203,7 @@ structure EmitPost
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64) (t : Nat)
     (f : StackBoundary.Frame) (rest : List StackBoundary.Frame) (out : Slice U8)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (out' : Slice U8) (q' : Whole.State) : Prop where
-  emit_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem s now out = ok (s', out')
+  emit_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem s now out = ok (s', out')
   length_eq : out'.length = f.bytes.length
   wire_eq : wire out'.val = f.bytes
   now_val : s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val
@@ -254,9 +254,9 @@ theorem emit_spec
       (held.ge.trans' (Nat.le_max_left _ _)) (held.ge.trans' (by
         rw [lasts, hinv.cfgEq]
         exact Nat.le_max_right _ _))
-  have hemit : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem s now out =
+  have hemit : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem s now out =
       ok (s', out') := by
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit
     rw [htick, bind_ok]
     simp only [Std.uncurry_apply_pair, IpEffect.first_none hinv.noReports, lifetime, hold, hpop, bind_ok]
     rfl
@@ -338,7 +338,7 @@ structure UnsentPost
     (why : fictionet_interface_datagrams.SendRefusal)
     (f : StackBoundary.Frame) (rest : List StackBoundary.Frame)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
-  unsent_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s now why = ok s'
+  unsent_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem s now why = ok s'
   now_eq : s'.host.now = s.host.now
   /-- The deferral is kept. -/
   deferred_eq : s'.deferred_at = s.deferred_at
@@ -366,9 +366,9 @@ theorem unsent_spec
   have hsz := hpopPost.size_eq
   let s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s with host := { s.host with icmp := q_icmp } }
   let q' : Whole.State := { q with owed := rest.dropWhile Whole.laterFragment }
-  have hunsent : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s now why =
+  have hunsent : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem s now why =
       ok s' := by
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent
     simp [hinv.noReports, hpop, s']
   have ready := howed ▸ hinv.owedOk
   have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.outUnsent f (sendRefusalOf why)) q' :=
@@ -493,7 +493,7 @@ packets are whole, with the selected DF bit and Identification. An oversized req
 theorem ipv4_send_current_path_rfc
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (now : U64)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (now : U64)
     (src dst : Std.Array U8 4#usize) (sizes : U32 × U32)
     (source : rq.source = .V4 src) (destination : rq.destination = .V4 dst)
     (minLink : 576 ≤ s.host.config.mtu.val) (maxLink : s.host.config.mtu.val ≤ 65535)
@@ -501,16 +501,16 @@ theorem ipv4_send_current_path_rfc
     (query : Ip.max_sizes4 mem s now
       (core.num.U32.from_be_bytes src, core.num.U32.from_be_bytes dst, rq.tos) = ok sizes)
     (probe : U32) (hprobe : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
-    (route : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    (route : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
       mem s { rq with payload := probe } = ok (.Now hprobe, s)) :
     (rq.payload.val > sizes.2.val →
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq =
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header mem s rq =
         ok (.Never (.TooLarge sizes.2), s)) ∧
-    (∀ hd, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    (∀ hd, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
         mem s rq = ok (.Now hd, s) →
       ∀ (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (out sent : Slice U8),
         out.length = 20 + rq.payload.val →
-        Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+        Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap
           mem s now rq out = ok (s', sent) →
         ∃ d, Ipv4Encodes d (List.map (fun b : U8 => UInt8.ofBitVec b.bv) sent.val) ∧
           d.header.totalLength.toNat = out.length ∧
@@ -529,7 +529,7 @@ theorem ipv4_send_current_path_rfc
               clock lifetime (s.host.icmp.len > 0#usize) = ok (id, s'.host.ident4) ∧
             d.header.identification.toNat = id.val)) := by
   have capRun := IpLayerPmtu.max_sizes4_send_result query
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at route
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header at route
   have routeRead : Host.header_for mem s.host { rq with payload := probe } = ok (.Now hprobe) := by
     obtain ⟨_, read, answer⟩ := Library.bind_ok_inv route
     cases Result.ok_injective answer
@@ -537,9 +537,9 @@ theorem ipv4_send_current_path_rfc
   have refused := header_ipv4_path_oversize mem s rq src dst source destination probe hprobe
     routeRead sizes.2 capRun
   have refuses (large : rq.payload > sizes.2) :
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq =
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header mem s rq =
         ok (.Never (.TooLarge sizes.2), s) := by
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
     rw [refused large, bind_ok]
   refine ⟨refuses, ?_⟩
   intro hd accepted s' out sent outLength wrapped
@@ -564,11 +564,11 @@ to ask again. -/
 theorem want_of_header
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (now : U64)
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     (header : ∃ o, Host.header_for mem s.host rq = ok o)
     (inside : (∃ b, Host.takes_local mem s.host rq.destination = ok b) ∧
       ∃ o, Ip.header_inside mem s rq = ok o) :
-    ∃ wake, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq =
+    ∃ wake, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want mem s now rq =
       ok { s with host := { s.host with want_wake := wake } } := by
   obtain ⟨o, hhf⟩ := header
   obtain ⟨⟨b, takes⟩, here, hhl⟩ := inside
@@ -593,7 +593,7 @@ theorem want_of_header
         omega))
       exact ⟨i1, by rw [sum, bind_ok]⟩
     · exact ⟨0#u64, rfl⟩
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want
   simp only [call_time_eq, bind_ok, hhf, takes, hhl]
   cases o <;> cases b <;> cases here <;> simp only [bind_ok, Bool.false_eq_true, ↓reduceIte] <;>
     first | exact ⟨s.host.want_wake, rfl⟩ | exact later
@@ -605,9 +605,9 @@ structure WantPost
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
-  want_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s'
+  want_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want mem s now rq = ok s'
   now_eq : s'.host.now = s.host.now
   ident4_eq : s'.host.ident4 = s.host.ident4
   count_eq : s'.host.icmp.count = s.host.icmp.count
@@ -621,7 +621,7 @@ theorem want_spec
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now : U64)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (aged : q.aged = s.host.now.val) :
     ∃ s', WantPost mem c e4 e6 g4 g6 s q now rq s' := by
   obtain ⟨o, hho⟩ := header_spec mem c e4 e6 g4 g6 s q rq hinv aged

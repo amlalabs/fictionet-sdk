@@ -3,13 +3,15 @@ import DatagramsInterface.Effect.EndpointsAddresses
 import FictionetLayerUdp.Groups.connected_ConnectedUdp_receive
 import PzProofs
 import UdpLayer.Effect.Connected.AddressNe
+import UdpLayer.Effect.Connected.InnerCapacity
 import UdpLayer.Effect.OptionsIn
+import UdpLayer.Lemmas.Connected.DataLent
 
 /-! # `ConnectedUdp::receive`, the one place proofs read it
 
 It takes a datagram from the remote UDP endpoint to the local one, and hands up
 its data as a datagram between the binding's logical endpoints, with the IPv4
-options beside it. -/
+options still before it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_udp fictionet_layer_udp.connected
@@ -35,55 +37,84 @@ structure Accepts (binding : ConnectedUdp) (incoming : Datagram (Slice U8))
   to_port : core.num.U16.from_be_bytes read.header.destination = binding.local.port
   summed : checksum_ok binding.remote.address binding.local.address read.octets = ok true
 
-/-- `data` as the datagram that was carried in `incoming`. -/
-def uncarried (incoming : Datagram (Slice U8)) (endpoints : DatagramEndpoints)
-    (data : Slice U8) : Datagram (Slice U8) :=
-  { incoming with
-    packet := data
-    start := 0#u32
-    «end» := UScalar.cast .U32 (Slice.len data)
-    endpoints
-    delivery := .Unicast
-    source_class := .Unicast
-    specific := .Destination
-    link := .Unicast
-    reply_allowed := false
-    directed_broadcast := false
-    source_directed_broadcast := false
-    source_anycast := false }
-
-/-- Its octets are `data`. -/
-theorem uncarried_datagram {incoming : Datagram (Slice U8)} {endpoints : DatagramEndpoints}
-    {data : Slice U8} (short : data.length ≤ U32.max) :
-    DatagramSharedASliceU8.datagram (uncarried incoming endpoints data) = ok data := by
-  rw [DatagramsEffect.datagram_datagram_eq]
-  have whole : (UScalar.cast .Usize (UScalar.cast .U32 (Slice.len data))).val = data.length := by
-    scalar_tac
-  congr 1
-  apply Slice.ext
-  simp [DatagramsEffect.withinSlice, uncarried, whole, List.slice]
+/-- `up` is the datagram that was carried in `incoming`, with the octets `data`, between `endpoints`. Over IPv4 the
+options that stand before `incoming` stand before `up` too. -/
+structure Uncarried (binding : ConnectedUdp) (incoming : Datagram (Slice U8)) (endpoints : DatagramEndpoints)
+    (data : Slice U8) (up : Datagram (Slice U8)) : Prop where
+  carries : DatagramSharedASliceU8.datagram up = ok data
+  between : up.endpoints = endpoints
+  tos : up.traffic_class = incoming.traffic_class
+  options : incoming.options_apart.val + 8 ≤ 65535 → Udp.Host.udpOptionsOf up = match binding.remote.address with
+    | .V4 _ => Udp.Host.udpOptionsOf incoming
+    | .V6 _ => []
 
 /-- What `receive` answers, `endpoints` being those of a datagram between the
 binding's logical endpoints. -/
 inductive ReceiveRun (binding : ConnectedUdp) (incoming : Datagram (Slice U8))
-    (endpoints : DatagramEndpoints) : Option (Datagram (Slice U8) × Slice U8) → Prop
-  | accepted {read : datagram.Datagram} {options : Slice U8} (accepts : Accepts binding incoming read)
-      (beside : match binding.remote.address with
-        | .V4 _ => options_in incoming = ok options
-        | .V6 _ => options.val = []) :
-      ReceiveRun binding incoming endpoints (some (uncarried incoming endpoints read.data, options))
+    (endpoints : DatagramEndpoints) : Option (Datagram (Slice U8)) → Prop
+  | accepted {read : datagram.Datagram} {up : Datagram (Slice U8)} (accepts : Accepts binding incoming read)
+      (uncarried : Uncarried binding incoming endpoints read.data up) : ReceiveRun binding incoming endpoints (some up)
   | dropped (refuses : ∀ read, ¬ Accepts binding incoming read) :
       ReceiveRun binding incoming endpoints none
 
+private theorem u32_most (x : U32) : x.val ≤ U32.max := by scalar_tac
+
+section Placed
+
+variable {packet : Slice U8} {start end_ : U32} {read : datagram.Datagram}
+  (parsed : datagram.read (DatagramsEffect.withinSlice packet (UScalar.cast .Usize start) (UScalar.cast .Usize end_)) =
+    ok (.Ok read))
+include parsed
+
+private theorem data_counted : (UScalar.cast .U32 (Slice.len read.data)).val = read.data.length := by
+  have inside := (UdpLayerRfc.data_placed parsed).1
+  rw [UScalar.cast_val_eq, Slice.len_val]
+  exact Nat.mod_eq_of_lt (lt_of_le_of_lt (by omega) end_.hBounds)
+
+/-- The data in the same packet, eight octets behind the start of the datagram. -/
+private theorem behind_header : ∃ eight first last, connected.HEADER_OCTETS = ok eight ∧ start + eight = ok first ∧
+    first + UScalar.cast .U32 (Slice.len read.data) = ok last ∧ first.val = start.val + 8 ∧
+    DatagramsEffect.withinSlice packet (UScalar.cast .Usize first) (UScalar.cast .Usize last) = read.data := by
+  have ⟨inside, room, is⟩ := UdpLayerRfc.data_placed parsed
+  have counted := data_counted parsed
+  have most := u32_most end_
+  obtain ⟨eight, header, value⟩ := header_octets
+  obtain ⟨first, behind, starts⟩ := Library.ok_of_spec (U32.add_spec (x := start) (y := eight) (by omega))
+  obtain ⟨last, sum, ends⟩ := Library.ok_of_spec (U32.add_spec (x := first)
+    (y := UScalar.cast .U32 (Slice.len read.data)) (by omega))
+  refine ⟨eight, first, last, header, behind, sum, by omega, Slice.ext _ _ ?_⟩
+  rw [DatagramsInterface.withinSlice_val]
+  simp only [U32.cast_Usize_val_eq]
+  rw [ite_eq_left (by omega), is, List.slice]
+  congr 2 <;> omega
+
+/-- The data as a packet of their own. -/
+private theorem all_data : ∃ last, 0#u32 + UScalar.cast .U32 (Slice.len read.data) = ok last ∧
+    DatagramsEffect.withinSlice read.data (UScalar.cast .Usize 0#u32) (UScalar.cast .Usize last) = read.data := by
+  have counted := data_counted parsed
+  obtain ⟨last, sum, ends⟩ := Library.ok_of_spec (U32.add_spec (x := 0#u32)
+    (y := UScalar.cast .U32 (Slice.len read.data)) (by scalar_tac))
+  have whole : last.val = read.data.val.length := by rw [ends, counted]; exact Nat.zero_add _
+  refine ⟨last, sum, Slice.ext _ _ ?_⟩
+  rw [DatagramsInterface.withinSlice_val]
+  simp [whole, List.slice]
+
+end Placed
+
+private theorem options_farther {apart : U16} (near : apart.val + 8 ≤ 65535) :
+    (core.num.U16.saturating_add apart (UScalar.cast .U16 HEADER)).val = apart.val + 8 := by
+  have eight : HEADER = 8#usize := UScalar.eq_of_val_eq UdpLayerSend.header_val
+  rw [core.num.U16.saturating_add_val_eq, eight]
+  scalar_tac
+
 theorem receive_effect {binding : ConnectedUdp} (incoming : Datagram (Slice U8))
     {endpoints : DatagramEndpoints} {invalid : Bool}
-    {read : core.result.Result datagram.Datagram datagram.Refusal} {options : Slice U8}
+    {read : core.result.Result datagram.Datagram datagram.Refusal}
     (paired : connected.endpoints binding.inner_destination binding.inner_source =
       ok (some endpoints))
     (judged : source_invalid binding.remote.address incoming = ok invalid)
     (parsed : datagram.read (DatagramsEffect.withinSlice incoming.packet
       (UScalar.cast .Usize incoming.start) (UScalar.cast .Usize incoming.end)) = ok read)
-    (lent : options_in incoming = ok options)
     (sums : ∀ d, read = .Ok d →
       ∃ holds, checksum_ok binding.remote.address binding.local.address d.octets = ok holds) :
     ∃ answer, ConnectedUdp.receive binding incoming = ok answer ∧
@@ -142,11 +173,19 @@ theorem receive_effect {binding : ConnectedUdp} (incoming : Datagram (Slice U8))
             to_port := by grind }
         cases family : binding.remote.address with
         | V4 _ =>
-          simp only [family, lent, bind_ok] at ran
-          exact ⟨_, ran.symm, .accepted accepts (by rw [family]; exact lent)⟩
+          obtain ⟨eight, start, last, header, behind, sum, starts, lends⟩ := behind_header parsed
+          simp only [family, header, behind, sum, bind_ok, uncurry_apply_pair] at ran
+          exact ⟨_, ran.symm, .accepted accepts {
+            carries := (DatagramsEffect.datagram_datagram_eq _).trans (congrArg ok lends), between := rfl, tos := rfl
+            options := fun near => by
+              rw [family]
+              simp only [Udp.Host.udpOptionsOf, options_farther near, starts, Nat.add_sub_add_right] }⟩
         | V6 _ =>
-          simp only [family, bind_ok] at ran
-          exact ⟨_, ran.symm, .accepted accepts (by rw [family]; rfl)⟩
+          obtain ⟨last, sum, lends⟩ := all_data parsed
+          simp only [family, sum, bind_ok, uncurry_apply_pair] at ran
+          exact ⟨_, ran.symm, .accepted accepts {
+            carries := (DatagramsEffect.datagram_datagram_eq _).trans (congrArg ok lends), between := rfl, tos := rfl
+            options := fun _ => by rw [family]; simp [Udp.Host.udpOptionsOf, Udp.Host.udpOcts, List.slice] }⟩
   all_goals
     exact ⟨_, ran.symm, .dropped fun _ accepts => by
       grind [accepts.unicast, accepts.one_source]⟩

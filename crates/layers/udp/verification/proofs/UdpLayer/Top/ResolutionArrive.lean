@@ -23,7 +23,7 @@ theorem ResolutionCallRel.arrive {c : Cfg} {facts : Facts} {ledger : Ledger fact
     (rules : LayerFactsOf c facts)
     (now : U64) (b : Bl) (evidence : udpArrivalEvidence b) :
     ∃ a next after events,
-      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
         mem).arrive s now b = ok (a, next) ∧
       a ≠ .Held ∧ Hands udpBack b a ∧
       ResolutionCallRel mem c ledger n next (l ++ events) (h ++ .below b :: answer a) after tagged ∧

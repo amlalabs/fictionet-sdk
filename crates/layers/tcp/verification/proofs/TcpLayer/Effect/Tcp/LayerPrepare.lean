@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_prepare
 import Library
 import TcpLayer.Effect.Tcp.ChosenOwed
 
@@ -11,7 +11,7 @@ chosen. The tables are left as `choose_len` leaves them.
 
 `Tcp.layer_prepare_eq` states the call as the translation writes it, for the
 stack proofs that still read it so. It is the only proof of the TCP layer that unfolds
-`fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare`;
+`fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare`;
 proofs of the stack still do.
 -/
 
@@ -25,7 +25,7 @@ namespace TcpEffect
 /-- `Tcp::prepare` as the translation writes it. -/
 theorem Tcp.layer_prepare_eq
     {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64) :
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memoryMemoryInst self now =
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare memoryMemoryInst self now =
       ((do
       let (o, self1) ← Tcp.choose_len memoryMemoryInst self now
       match o with
@@ -63,13 +63,13 @@ theorem Tcp.layer_prepare_eq
               send_of_with row.incarnation.ends.network len tos hop_limit
             ok (some { len, requested, least := 0#usize },
               { self1 with built := b })
-      ) : Result ((Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend Std.U32 Unit))) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
+      ) : Result ((Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend Std.U32 fictionet_interface_datagrams.Leading))) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
 
 variable {M Bf Rn Rw Ow : Type _} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- What `prepare` answers and the tables it leaves. -/
 inductive PrepareRun (before : Tcp M Bf Rn Rw Ow) (now : U64) :
-    Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) →
+    Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) →
       Tcp M Bf Rn Rw Ow → Prop
   | quiet {after : Tcp M Bf Rn Rw Ow}
       (chosen : Tcp.choose_len mem before now = ok (none, after)) :
@@ -79,7 +79,7 @@ inductive PrepareRun (before : Tcp M Bf Rn Rw Ow) (now : U64) :
       (prepared : after.prepared = .Nothing) :
       PrepareRun before now none after
   | reset {len : Usize} {after : Tcp M Bf Rn Rw Ow} {reply : Owed}
-      {requested : fictionet_interface_datagrams.IpSend U32 Unit}
+      {requested : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
       (chosen : Tcp.choose_len mem before now = ok (some len, after))
       (prepared : after.prepared = .Reset)
       (first : Tcp.owed_at mem after (chosenOwed after) = ok reply)
@@ -92,7 +92,7 @@ inductive PrepareRun (before : Tcp M Bf Rn Rw Ow) (now : U64) :
       PrepareRun before now none after
   | row {len at_ : Usize} {after : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
       {tos : U8} {hop_limit : Option U8}
-      {requested : fictionet_interface_datagrams.IpSend U32 Unit}
+      {requested : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
       (chosen : Tcp.choose_len mem before now = ok (some len, after))
       (prepared : after.prepared = .Row at_)
       (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows at_ =
@@ -107,9 +107,9 @@ inductive PrepareRun (before : Tcp M Bf Rn Rw Ow) (now : U64) :
 
 /-- `prepare` ends exactly as `PrepareRun` says. -/
 theorem Tcp.prepare_effect (before : Tcp M Bf Rn Rw Ow) (now : U64)
-    (header : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)))
+    (header : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)))
     (after : Tcp M Bf Rn Rw Ow) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem before now =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem before now =
         ok (header, after) ↔
       PrepareRun mem before now header after := by
   rw [Tcp.layer_prepare_eq]
@@ -177,15 +177,15 @@ theorem Tcp.prepare_effect (before : Tcp M Bf Rn Rw Ow) (now : U64)
 /-- `prepare` answers alike, failures too, where `choose_len` does. -/
 theorem Tcp.prepare_congr {a b : Tcp M Bf Rn Rw Ow} {now later : U64}
     (choose : Tcp.choose_len mem a now = Tcp.choose_len mem b later) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem a now =
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem b later := by
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem a now =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem b later := by
   rw [Tcp.layer_prepare_eq, Tcp.layer_prepare_eq, choose]
 
 variable {mem}
 
 /-- The tables `prepare` leaves are `choose_len`'s. -/
 theorem PrepareRun.chosen_len {before after : Tcp M Bf Rn Rw Ow} {now : U64}
-    {header : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
+    {header : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))}
     (run : PrepareRun mem before now header after) :
     ∃ offered, Tcp.choose_len mem before now = ok (offered, after) := by
   cases run with
@@ -197,7 +197,7 @@ theorem PrepareRun.chosen_len {before after : Tcp M Bf Rn Rw Ow} {now : U64}
 
 /-- A header is given only for a length `choose_len` offered. -/
 theorem PrepareRun.offered {before after : Tcp M Bf Rn Rw Ow} {now : U64}
-    {header : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {header : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (run : PrepareRun mem before now (some header) after) :
     Tcp.choose_len mem before now = ok (some header.len, after) := by
   cases run with

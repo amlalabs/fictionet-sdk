@@ -22,7 +22,7 @@ namespace StackGlue.Poll
 variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 local notation "UdpTakes" mem =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple mem
 private abbrev rowsAf (mem : memory.Memory UM U P Rows Addr) := mem.fictionet_corelayerRowsSelf_RowsSocketInst
 
 /-- A datagram put on row `slot`'s receive queue: its addresses, its remote port,

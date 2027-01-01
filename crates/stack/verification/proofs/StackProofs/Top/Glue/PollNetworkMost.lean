@@ -4,7 +4,7 @@ import IpLayer.Top.Rfc.PreparedRefusal
 import LinkLayer.Top.HeaderMost
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollNetTraceLinkHeld
-import StackProofs.Top.Glue.PollNetTraceWrapBehind
+import IpLayer.Top.WrapBehind
 import StackProofs.Top.Glue.PollPublicPollJoinStill
 
 /-! # The size that Link and IP name when they refuse a packet of a transport
@@ -41,7 +41,7 @@ theorem PublicReached.network_most (reached : PublicReached p state m) {lower ne
     (ip : lower.upper = state.ifaceState.stack.ip)
     (family : Link.supports_family p.link.mem lower.lower = Link.supports_family p.link.mem state.ifaceState.stack.link)
     (mtu : Link.mtu_for p.link.mem lower.lower = Link.mtu_for p.link.mem state.ifaceState.stack.link)
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {most : U32}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {most : U32}
     (run : (networkStill p.link p.ip).LayerInst.header lower request = ok (.Never (.TooLarge most), next)) :
     IpLayerTop.OverMost m.base.ipCfg.mtu.val request most := by
   obtain ⟨_, _, _, _, _, st, at_⟩ : IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
@@ -82,7 +82,7 @@ theorem PublicReached.network_most (reached : PublicReached p state m) {lower ne
     | Never why =>
       obtain ⟨told, forward, run⟩ := Library.bind_ok_inv run
       cases (Prod.mk.inj (Library.ok_inj run)).1
-      change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
+      change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.forward_prepared_refusal
         (ipMem p.ip) _ why head.len = _ at forward
       cases why with
       | TooLarge limit =>

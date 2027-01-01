@@ -72,7 +72,7 @@ theorem ipBackUp_eq_pairBack :
       simp [RfcFormIpReading.ipBackUp, pairBack, TcpProtoSpec.HostCalls.tcpBack]
 
 theorem udpReading_down_len
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (octets : List U8)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (octets : List U8)
     (o : Udp.Host.ToIp) (h : Udp.Host.udpReading.down (.unit rq octets) o) :
     octets.length = rq.payload.val := by
   cases o with
@@ -83,24 +83,24 @@ theorem udpReading_down_len
   | advise _ => exact False.elim h
 
 theorem tcpReading_down_len
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (octets : List U8)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (octets : List U8)
     (o : TcpProtoSpec.HostForm.Down)
     (h : TcpProtoSpec.HostCalls.tcpReading.down (.unit rq octets) o) :
     octets.length = rq.payload.val := by
   cases o with
   | reply _ _ _ _ =>
-    rcases h with ⟨-, -, -, -, hlen, -⟩
+    rcases h with ⟨-, -, -, -, -, hlen, -⟩
     exact hlen.symm
   | conn _ _ ev =>
     cases ev with
     | segment _ _ _ _ =>
-      rcases h with ⟨-, -, -, -, -, -, -, hlen, -⟩
+      rcases h with ⟨-, -, -, -, -, -, -, -, hlen, -⟩
       exact hlen.symm
     | negativeAdvice => exact False.elim h
 
 open scoped TcpLayerTop in
 theorem tcpReadingN_down_len
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (octets : List U8)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (octets : List U8)
     (o : TcpProtoSpec.HostForm.Down)
     (h : (tcpReadingN).down (.unit rq octets) o) :
     octets.length = rq.payload.val := by
@@ -144,19 +144,19 @@ abbrev linkApi : Api lm.State fictionet_interface_packets.LinkCall
 /-- Convenience abbreviation for the IP layer's `Takes` instance. -/
 abbrev ipTakes {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     (mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :=
-  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
     mem
 
 /-- Convenience abbreviation for the TCP layer's `Takes` instance. -/
 abbrev tcpTakes {M Bf Rn Rw Ow : Type}
     (mem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow) :=
-  fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+  fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple
     mem
 
 /-- Convenience abbreviation for the UDP layer's `Takes` instance. -/
 abbrev udpTakes {X M P R AD : Type}
     (mem : fictionet_layer_udp.memory.Memory X M P R AD) :=
-  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
     mem
 
 /-- Convenience abbreviation for the UDP layer's `Api`. -/

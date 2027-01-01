@@ -28,7 +28,7 @@ abbrev IpHistory :=
     (fictionet_interface_datagrams.Up
       (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8)))
-    (fictionet_interface_datagrams.IpSend U32 Unit)
+    (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (fictionet_core.layer.PairRefusal
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))

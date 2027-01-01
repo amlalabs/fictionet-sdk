@@ -23,7 +23,7 @@ theorem udp_step_nothing_keeps_stack
     {udp : sockets.UdpMemory UM UE Meta Payload UdpRows Addresses} {s s' : ifaceOn! lm im} {ts : fictionet_core.Time}
     {dev dev' : D} {set set' : sockets.SocketSet TM UM TE B G C O UE Meta Payload UdpRows Addresses}
     (step : iface.egress.InterfaceOf.udp_step IS_IP lm.mem im.mem driver tcp udp s ts dev set = ok (.Nothing, s', dev', set')) :
-    s'.stack = s.stack ∧ fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    s'.stack = s.stack ∧ fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       udp.fictionet_layer_udpmemoryMemoryInst set.udp.udp s.stack.last_now = ok (none, set'.udp.udp) := by
   unfold iface.egress.InterfaceOf.udp_step at step
   cases IS_IP with

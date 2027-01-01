@@ -4,7 +4,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinStackLimit
 import StackProofs.Top.Glue.PollStandardStackCopy
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsSync
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsUdpRan
-import StackProofs.Top.Glue.PollPublicPollJoinSocketsRooms
+import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsKept
 
 /-! # The step of UDP taking the interface's settings
 
@@ -34,7 +34,7 @@ theorem PublicPollAt.udpTook (at_ : PublicPollAt p before m) {next : p.UdpTable}
   obtain ⟨_, _, _, _, _, _, _, _, done, logged, shown, _, rfl, silent⟩ := took
   exact (at_.udpRan synced (items := []) (fun _ no => nomatch no) done logged
     (aged.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows)
-    (aged.rooms p.storage.udpEntries at_.udp.rooms)
+    (at_.udp.rooms.aged p.storage.udpEntries aged)
     (fun marks => marks.elim id fun ⟨_, no, _⟩ => (List.not_mem_nil no).elim)
     (.of_entries entries fun _ => rfl)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, _, _, shown, h.2, silent⟩
 

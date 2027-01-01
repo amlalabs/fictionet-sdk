@@ -27,7 +27,7 @@ theorem IpRest.same {s s' : stackOn! lm im} (rest : IpRest s) (clock : s'.last_n
   rwa [clock, ip]
 
 theorem IpRest.wrap {s s' : stackOn! lm im} {rq out out'} (rest : IpRest s) (clock : s'.last_now = s.last_now)
-    (run : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap (ipMem im) s.ip s.last_now rq
+    (run : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap (ipMem im) s.ip s.last_now rq
         out =
       ok (s'.ip, out')) : IpRest s' := by
   unfold IpRest

@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.SpecFields.HostState
 import IpLayer.Top.HeaderMost
+import IpLayer.Top.Rfc.IpReadingBridge
 import IpLayer.Top.Settings.Refused
 import IpLayer.Top.Settings.Sends6
 import IpLayer.Top.Unbuilt
@@ -16,7 +17,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c₀ : Config} {h : Hosted} {st : IpEvolvedState} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpHostView}
-  {rq : fictionet_interface_datagrams.IpSend U32 Unit} {da : Std.Array U8 16#usize}
+  {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {da : Std.Array U8 16#usize}
 
 private theorem sends_six (to_ : rq.destination = .V6 da) (payload : List UInt8) : (sendOf rq payload).ipv6 = true := by
   simp [sendOf, RfcFormIpReading.ipSendOf, to_]
@@ -25,13 +26,19 @@ private theorem sends_six (to_ : rq.destination = .V6 da) (payload : List UInt8)
 private theorem RoutedAt.header_arguments_refused6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = s.host.now.val)
     (to_ : rq.destination = .V6 da) (run : Host.header_for mem s.host rq = ok (.Never .Arguments)) :
     ∃ ev, RefusedRequest c₀ st rq [] [] (sendRefusalOf .Arguments) ev := by
+  by_cases bare : rq.options.len = 0#u8
+  swap
+  · exact ⟨_, IpEvolvedState.Taking.refuses (clock := s.host.now) (address := {}) (selected4 := none) (selected6 := none)
+      (ev := .send6Refused (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf .Arguments)) ⟨nofun, nofun, nofun⟩ aged.symm nofun nofun
+      (.of_step (Whole.StepSend6RefusedFacts.step ⟨.inl ⟨by simp [RfcFormIpReading.ipRequestOf, to_],
+        fun none_ => bare (UScalar.eq_of_val_eq none_), rfl⟩, rfl⟩)) ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
   have unbuilt (payload : List UInt8) :
       ¬ ∃ f, Ipv6Built (hostConfigTaking (hostConfigWithStatic (st.hostConfig c₀) none none) {}) (sendOf rq payload) f := by
-    rw [hostConfigTaking_none, at_.host]; exact at_.inv.unbuilt6 to_ run payload
+    rw [hostConfigTaking_none, at_.host]; exact at_.inv.unbuilt6 to_ bare run payload
   exact ⟨_, IpEvolvedState.Taking.refuses (clock := s.host.now) (address := {}) (selected4 := none) (selected6 := none)
     (ev := .send6Refused (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf .Arguments)) ⟨nofun, nofun, nofun⟩ aged.symm nofun nofun
     (.of_step
-      (Whole.StepSend6RefusedFacts.step ⟨fun payload length => ⟨sends_six to_ payload, nofun,
+      (Whole.StepSend6RefusedFacts.step ⟨.inr fun payload length => ⟨sends_six to_ payload, nofun,
         .inr ⟨rfl, .inl ⟨rfl, unbuilt payload⟩⟩, fun _ _ => .inr (.inl ⟨rfl, rfl⟩), fun _ _ _ no => by cases no⟩, rfl⟩))
           ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
 
@@ -44,7 +51,7 @@ theorem RoutedAt.header_never6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.age
   obtain ⟨selected, address, hop, sends, answers⟩ := at_.sends6 to_ run (fun is => bad (by cases is; rfl)) nofun
   refine ⟨_, sends.taking.refuses (ev := .send6Refused (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf why)) aged.symm
     (selected4 := none) (selected6 := selected) nofun (fun gw is => ⟨_, by subst is; exact sends.longest⟩) (.of_step
-      (Whole.StepSend6RefusedFacts.step ⟨fun payload length => ?_, rfl⟩)) ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
+      (Whole.StepSend6RefusedFacts.step ⟨.inr fun payload length => ?_, rfl⟩)) ⟨rfl, rfl, rfl, rfl, rfl⟩⟩
   rcases answers with ⟨rfl, rfl⟩ | ⟨⟨most, rfl⟩, some_⟩
   · exact ⟨sends_six to_ payload, nofun,
       .inr ⟨rfl, .inr (.inl ⟨rfl, fun ⟨_, first⟩ => sends.none_ payload rfl ⟨_, (Whole.firstHop_cfg6 ..).mp first⟩⟩)⟩,
@@ -60,7 +67,7 @@ theorem RoutedAt.header_never6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.age
     by_cases fits : payload.length ≤ 65535
     · refine .inl ⟨(sends.built payload fits).imp fun _ is => is.1, fun f made => ?_⟩
       have long := ipv6_built_bytes_ge _ _ _ made
-      change 40 + payload.length ≤ _ at long
+      rw [RfcFormIpReading.ipRequestOf_send, ipSendOf_payload sends.bare] at long
       have limit := limit (sendOf rq payload).source rq.tos.val
       have key : sendKey (sendOf rq payload) = ⟨true, (sendOf rq payload).source, natBytes 16 (core.num.U128.from_be_bytes da).val,
           rq.tos.val⟩ := by
@@ -69,7 +76,9 @@ theorem RoutedAt.header_never6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.age
       have host : st.hostConfig c₀ = hostOf h.config h.addresses4 h.addresses6 h.groups4 h.groups6 := at_.host
       rw [← key, ← host] at limit
       exact (limit.symm.trans_lt (by omega)).trans_le long
-    · exact .inr ⟨Nat.lt_of_not_le fits, (sends.built [] (by simp)).imp fun _ is => is.1⟩
+    · refine .inr ⟨by rwa [RfcFormIpReading.ipRequestOf_send, ipSendOf_payload sends.bare, gt_iff_lt, ← not_le], (sends.built [] (by simp)).imp fun _ is => ?_⟩
+      have made := is.1
+      rwa [← sendOf_empty sends.bare payload] at made
 
 /-- **The layer below refuses an IPv6 send** that IP gave a header. -/
 theorem RoutedAt.header_refused6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = s.host.now.val) (to_ : rq.destination = .V6 da)

@@ -16,8 +16,8 @@ variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 variable {c : Cfg} {facts : Facts} {n : Usize}
 
 local notation "UdpTakes" =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem
-local notation "UdpLayer" => Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal mem
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple mem
+local notation "UdpLayer" => Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal mem
 
 abbrev UdpReportPullRel (mem : memory.Memory X M P R AD) (c : Cfg) (facts : Facts) (n : Usize) :=
   UdpPullRel facts (fun s l h => ∃ q tagged, StableCallRel mem c facts n s l h q tagged)

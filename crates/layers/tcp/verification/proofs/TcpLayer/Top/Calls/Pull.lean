@@ -12,7 +12,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M B
 
 /-- With no report owed, a pull answers nothing and changes the clock at most. -/
 theorem pull_nothing (quiet : s.reports_owed = false) :
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
       mem s now = ok (.Nothing, { s with clock := TcpLayerTopClosePull.quietClock s now }) := by
   rw [TcpLayerTopClosePull.takes_pull_spec, quiet]
   rfl
@@ -20,7 +20,7 @@ theorem pull_nothing (quiet : s.reports_owed = false) :
 /-- With nothing put off either, or at a time that the clock has reached, the host is the same. -/
 theorem pull_nothing_same (quiet : s.reports_owed = false)
     (still : s.deferred_mask = 0#u8 ∨ Machines.callTime now ≤ s.clock.val) :
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
       mem s now = ok (.Nothing, s) := by
   rw [pull_nothing mem quiet, TcpLayerTopClosePull.quietClock]
   rcases still with free | reached
@@ -29,7 +29,7 @@ theorem pull_nothing_same (quiet : s.reports_owed = false)
 
 /-- After a pull TCP's clock is not before it, while something is put off. -/
 theorem pull_clock {next : Tcp M Bf Rn Rw Ow} {report}
-    (read : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    (read : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
       mem s now = ok (report, next)) (put : next.deferred_mask ≠ 0#u8) : Machines.callTime now ≤ next.clock.val := by
   rw [TcpLayerTopClosePull.takes_pull_spec] at read
   split at read
@@ -48,9 +48,9 @@ theorem pull_clock {next : Tcp M Bf Rn Rw Ow} {report}
 
 /-- A pull that found nothing left the host as the next pull at that time leaves it. -/
 theorem pull_nothing_again {next : Tcp M Bf Rn Rw Ow} (quiet : next.reports_owed = false)
-    (read : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    (read : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
       mem s now = ok (.Nothing, next)) :
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
       mem next now = ok (.Nothing, next) :=
   pull_nothing_same mem quiet (or_iff_not_imp_left.mpr (pull_clock mem read))
 

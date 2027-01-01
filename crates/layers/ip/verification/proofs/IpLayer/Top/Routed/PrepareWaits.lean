@@ -67,7 +67,7 @@ theorem RoutedAt.prepare_waits {st : IpEvolvedState} (at_ : RoutedAt mem c₀ h 
     (early : max (callNow now).val s.host.now.val < U64.max - 1)
     {o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
     {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s')) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (o, s')) :
     WaitsAfter mem s' now := by
   obtain ⟨want, h0, h2, h3, s1, ran⟩ := prepare_ran run
   have asked : RoutedAt mem c₀ h { s with host := { s.host with want_wake := want } } st :=

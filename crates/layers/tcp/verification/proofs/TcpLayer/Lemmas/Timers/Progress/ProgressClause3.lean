@@ -548,7 +548,7 @@ theorem prepare_none_inv
     (hfar : s.clock.val < seq.FAR.val)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) :
     Tcp.choose_len mem s now = ok (none, s') := by
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (none, s') at hprep
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (none, s') at hprep
   cases (TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep with
   | quiet chosen => exact chosen
   | @nothing len _ chosen prepared =>
@@ -567,13 +567,13 @@ theorem prepare_none_inv
 theorem prepare_clock_le
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
-    (o : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)))
+    (o : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)))
     (count : Usize)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hfar : s.clock.val < seq.FAR.val)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (o, s')) :
     s.clock.val ≤ s'.clock.val := by
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (o, s') at hprep
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (o, s') at hprep
   obtain ⟨_, chosen⟩ := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep).chosen_len
   exact (choose_len_facts mem hRows s s' now _ count hcnt hfar chosen).1
 

@@ -52,8 +52,8 @@ theorem scheduledUpperReserve.keeps_history
     {sizedUp : Rq' → Nat → Prop} {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {okT : U64 → Prop} {insideLower : L → U64 → Prop} {insideUpper : U → U64 → Prop}
     {arrivalLower : Bl → Prop} {arrivalUpper : Ab → Prop}
-    (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
-    (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
+    {fillsLo : Option (Rq → Nat)} (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper (fills := fillsUp))
     {s after : layer.Chain L U Rq' Rq N} {tick : U64} {grant : Usize}
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
     (timeOk : okT tick)
@@ -145,8 +145,8 @@ theorem scheduledUpperRetry.keeps_history
     {sizedUp : Rq' → Nat → Prop} {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {okT : U64 → Prop} {insideLower : L → U64 → Prop} {insideUpper : U → U64 → Prop}
     {arrivalLower : Bl → Prop} {arrivalUpper : Ab → Prop}
-    (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
-    (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
+    {fillsLo : Option (Rq → Nat)} (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper (fills := fillsUp))
     (res : JoinResolution lo up lowerInv upperInv okT)
     {s after : layer.Chain L U Rq' Rq N} {tick : U64}
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
@@ -377,7 +377,7 @@ private theorem chain_lower_pull_none
     {upperInv : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
     {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {okT : U64 → Prop} {inside : L → U64 → Prop} {arrivalOk : Bl → Prop}
-    (lawful : Lawful lo api bound back backMid lowerInv sizedMid sizedDown okT inside arrivalOk)
+    {fillsLo : Option (Rq → Nat)} (lawful : Lawful lo api bound back backMid lowerInv sizedMid sizedDown okT inside arrivalOk (fills := fillsLo))
     {state : layer.Chain L U Rq' Rq N} {tick : U64} {lower : L}
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
     (timeOk : okT tick)
@@ -400,7 +400,7 @@ private theorem chain_failed_pull
     {upperInv : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
     {sizedMid : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {inside : L → U64 → Prop}
-    (laws : Lawful lo api bound back backMid lowerInv sizedMid sizedDown (fun _ => True) inside)
+    {fillsLo : Option (Rq → Nat)} (laws : Lawful lo api bound back backMid lowerInv sizedMid sizedDown (fun _ => True) inside (fills := fillsLo))
     (res : JoinResolution lo up lowerInv upperInv (fun _ => True))
     {state : layer.Chain L U Rq' Rq N} {tick : U64} {hop : U128} {middle lower : L}
     {history : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)}
@@ -470,15 +470,15 @@ theorem chain_schedule_reach
     {sizedMid : Rq → Nat → Prop} {sizedUp : Rq' → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {lowerInside : L → U64 → Prop}
     {chainInside : layer.Chain L U Rq' Rq N → U64 → Prop}
-    (lowerLaws : Lawful lo lowerApi lowerBound back backMid lowerInv sizedMid sizedDown
-      (fun _ => True) lowerInside)
+    {fillsLo : Option (Rq → Nat)} (lowerLaws : Lawful lo lowerApi lowerBound back backMid lowerInv sizedMid sizedDown
+      (fun _ => True) lowerInside (fills := fillsLo))
     {upperApi : Api U Q' A'} {upperBound : Nat} {upperInside : U → U64 → Prop} {upperArrival : Ab → Prop}
     (upperLaws : Lawful up
       upperApi upperBound backMid backUp upperInv sizedUp sizedMid
       (fun _ => True) upperInside upperArrival)
     (res : JoinResolution lo up lowerInv upperInv (fun _ => True))
-    (chainLaws : Lawful chain baseApi chainBound back backUp (ChainInv lo up lowerInv upperInv)
-      sizedUp sizedDown (fun _ => True) chainInside)
+    {fills : Option (Rq' → Nat)} (chainLaws : Lawful chain baseApi chainBound back backUp (ChainInv lo up lowerInv upperInv)
+      sizedUp sizedDown (fun _ => True) chainInside (fills := fills))
     (answers : Answers chain backUp (ChainInv lo up lowerInv upperInv))
     {initial final : layer.Chain L U Rq' Rq N}
     (run : Reach chain (chainScheduleApi lo up.LayerInst baseApi) backUp initial sizedUp final)

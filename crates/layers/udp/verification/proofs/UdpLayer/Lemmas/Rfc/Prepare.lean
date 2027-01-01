@@ -65,9 +65,9 @@ of the socket `s` at row `at'` (below `n`), now `chosen`, its length `i`,
 its request `rq`, from the source `resolved` gives or, under the bootstrap
 permission the socket holds, from 0.0.0.0. -/
 structure Chosen (b : Bootstrap) (n : Usize) (u1 : Udp X M P R AD)
-    (h : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) (at' : Usize)
+    (h : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) (at' : Usize)
     (s : Socket M P) (met : Slice Meta) (m : Meta) (i : Usize)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Prop where
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Prop where
   /-- The row is chosen. -/
   chosen : u1.chosen = at'
   /-- The row is below the count. -/
@@ -97,10 +97,10 @@ structure Chosen (b : Bootstrap) (n : Usize) (u1 : Udp X M P R AD)
 `send_rfc` reads unchanged, and none (every send queue empty, or an
 `Unsendable` front datagram) or a `Chosen` datagram. -/
 structure PrepareOut (b : Bootstrap) (n : Usize) (u : Udp X M P R AD) (now : U64)
-    (o : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)))
+    (o : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)))
     (u1 : Udp X M P R AD) : Prop where
   /-- The call. -/
-  call : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  call : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
     { mem with BOOTSTRAP := ok b } u now = ok (o, u1)
   /-- The rows are untouched. -/
   rows : u1.rows = u.rows
@@ -125,7 +125,7 @@ structure PrepareOut (b : Bootstrap) (n : Usize) (u : Udp X M P R AD) (now : U64
           mem.fictionet_corelayerRowsSelf_RowsSocketInst.row u1.rows i = ok (some s) →
             s.tx.len = 0#usize) ∨
         ∃ f : FrontOf M P, Unsendable mem b n u u1 f.row f.sock f.metas f.entry
-    | some h => ∃ (f : FrontOf M P) (i : Usize) (rq : fictionet_interface_datagrams.IpSend U32 Unit),
+    | some h => ∃ (f : FrontOf M P) (i : Usize) (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading),
         Chosen mem b n u1 h f.row f.sock f.metas f.entry i rq
 
 /-- What `prepare` gives when `send_error = none`: it leaves the rows
@@ -153,7 +153,7 @@ theorem prepare_spec
       call := ?_, rows := rfl, turn := rfl,
       source4 := rfl, source6 := rfl, send_error := rfl,
       send_error_at := rfl, addresses := rfl, bootstrap := rfl, result := Or.inl ?_ }⟩
-    · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       simp [Udp.retry_at, hse, hdef, hns]
     · intro i s hi hs
       have none_ := hm i s hi hs
@@ -188,7 +188,7 @@ theorem prepare_spec
           turn := rfl, source4 := rfl, source6 := rfl,
           send_error := rfl, send_error_at := rfl, addresses := rfl, bootstrap := rfl,
           result := Or.inr ?_ }⟩
-        · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+        · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
           simp [Udp.retry_at, hse, hdef, hns, hfirst, hus, hc]
         · exact ⟨{ row := at', sock := s, metas := met, entry := m }, {
             below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm,
@@ -206,7 +206,7 @@ theorem prepare_spec
           turn := rfl, source4 := rfl, source6 := rfl,
           send_error := rfl, send_error_at := rfl, addresses := rfl, bootstrap := rfl,
           result := ?_ }⟩
-        · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+        · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
           simp [Udp.retry_at, hse, hdef, hns, hfirst, hus, hc, haddrR, hi, hrq]
         · refine ⟨{ row := at', sock := s, metas := met, entry := m }, i, rq, ?_⟩
           exact {
@@ -227,7 +227,7 @@ theorem prepare_spec
           turn := rfl, source4 := rfl, source6 := rfl,
           send_error := rfl, send_error_at := rfl, addresses := rfl, bootstrap := rfl,
           result := Or.inr ?_ }⟩
-        · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+        · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
           simp [Udp.retry_at, hse, hdef, hns, hfirst, hus, Udp.prepare_unspecified, hsu]
         · exact ⟨{ row := at', sock := s, metas := met, entry := m }, {
             below := hatn, row := hs, nonempty := hne, metas := hmet, front := hmm,
@@ -239,7 +239,7 @@ theorem prepare_spec
           turn := rfl, source4 := rfl, source6 := rfl,
           send_error := rfl, send_error_at := rfl, addresses := rfl, bootstrap := rfl,
           result := ?_ }⟩
-        · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+        · unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
           simp [Udp.retry_at, hse, hdef, hns, hfirst, hus, Udp.prepare_unspecified, hsu, hi, hrq]
         · refine ⟨{ row := at', sock := s, metas := met, entry := m }, i, rq, ?_⟩
           exact {
@@ -334,6 +334,7 @@ theorem source_facts (l r : fictionet_core.addresses.Address) (s4 : U32) (s6 : U
         rw [hlist]; decide
 
 theorem checksumAddrs_eq (A : Udp.IpAddrs) : ({ addrs := A } : Udp.SendCtx).checksumAddrs = A := by
+  simp only [Udp.SendCtx.checksumAddrs, Udp.sourceRouted_nil]
   cases A <;> rfl
 
 set_option quotPrecheck false in
@@ -377,7 +378,8 @@ scoped notation:max "txInv " rm:max rp:max q:max =>
     ∀ k, k < (Queue.len q).val → ∀ m ∈ met.val[((Queue.start q).val + k) % Slice.length met]?,
       (Meta.offset m).val + (Meta.len m).val ≤ Slice.length pay ∧
         Udp.headerLen + (Meta.len m).val ≤ Udp.Host.lengthLimit (Udp.Host.Address.isV4 (hostAddr (Meta.remote m))) 0 ∧
-        ∃ sp sc t hl df, Meta.entry m = Entry.Outbound sp sc t hl df
+        ∃ sp sc t hl df opts, Meta.entry m = Entry.Outbound sp sc t hl df opts ∧
+          opts.len.val ≤ (Meta.len m).val
 
 theorem hostAddr_eq (x : fictionet_core.addresses.Address) : (hostAddr x) = toAddress x := by
   rcases x with _ | _ <;> rfl

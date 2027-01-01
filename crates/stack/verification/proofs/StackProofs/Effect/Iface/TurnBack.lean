@@ -34,14 +34,14 @@ inductive TurnBackTcp (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.Udp
         tx.Stack.emit_local_tcp_into lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst self.stack set.tcp.host plan =
           ok (none, self.stack, set.tcp.host)) :
       TurnBackTcp tcp udp self set plan .Full self set
-  | sent {packet : Slice U8} {turns : U8} {wrote : stackOn! lm im} {ip : StackEffect.StackIp im} {host after heard set'}
+  | sent {start : Usize} {packet : Slice U8} {turns : U8} {wrote : stackOn! lm im} {ip : StackEffect.StackIp im} {host after heard set'}
       (room : self.local_turns < iface.egress.LOCAL_TURN_LIMIT) (count : self.local_turns + 1#u8 = ok turns)
-      (emitted : EmitLocalTcp tcp.fictionet_layer_tcpmemoryMemoryInst self.stack set.tcp.host plan (some packet) wrote host)
+      (emitted : EmitLocalTcp tcp.fictionet_layer_tcpmemoryMemoryInst self.stack set.tcp.host plan (some (start, packet)) wrote host)
       (delivered : tx.deliver_local_packet (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) im.mem wrote.ip.host
         { set with tcp := { set.tcp with host := host } } wrote.last_now packet = ok (after, heard))
       (rest : Drained (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) wrote after.icmp.count.val
         ({ wrote.ip with host := after }, heard) (ip, set'))
-      (placed : ∃ start stop, tx.Stack.emit_local_tcp_into lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst self.stack
+      (placed : ∃ stop, tx.Stack.emit_local_tcp_into lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst self.stack
           set.tcp.host plan =
         ok (some start, wrote, host) ∧ start + plan.total = ok stop ∧ Stands wrote start stop packet) :
       TurnBackTcp tcp udp self set plan .Sent
@@ -65,7 +65,7 @@ theorem TurnBackTcp.of_run {tcp : sockets.TcpMemory TM TE B G C O}
     obtain ⟨same, _, _, delivered, rest⟩ := deliver_local_scratch_run reach stands deliver
     cases Library.ok_inj run
     rw [same]
-    exact .sent (Nat.lt_of_not_le room) count emitted delivered rest ⟨_, _, emit, reach, stands⟩
+    exact .sent (Nat.lt_of_not_le room) count emitted delivered rest ⟨_, emit, reach, stands⟩
 
 /-- What every call of the host keeps of IP, a segment that is taken in keeps. -/
 theorem TurnBackTcp.keeps_ip {tcp : sockets.TcpMemory TM TE B G C O}
@@ -121,14 +121,14 @@ inductive TurnBackUdp (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.Udp
         tx.Stack.emit_local_udp_into lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst self.stack set.udp.udp plan =
           ok (none, self.stack, set.udp.udp)) :
       TurnBackUdp tcp udp self set plan .Full self set
-  | sent {packet : Slice U8} {turns : U8} {wrote : stackOn! lm im} {ip : StackEffect.StackIp im} {host after heard set'}
+  | sent {start : Usize} {packet : Slice U8} {turns : U8} {wrote : stackOn! lm im} {ip : StackEffect.StackIp im} {host after heard set'}
       (room : self.local_turns < iface.egress.LOCAL_TURN_LIMIT) (count : self.local_turns + 1#u8 = ok turns)
-      (emitted : EmitLocalUdp udp.fictionet_layer_udpmemoryMemoryInst self.stack set.udp.udp plan (some packet) wrote host)
+      (emitted : EmitLocalUdp udp.fictionet_layer_udpmemoryMemoryInst self.stack set.udp.udp plan (some (start, packet)) wrote host)
       (delivered : tx.deliver_local_packet (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) im.mem wrote.ip.host
         { set with udp := { set.udp with udp := host } } wrote.last_now packet = ok (after, heard))
       (rest : Drained (sockets.SocketSet.Insts.Fictionet_stackUpper tcp udp) wrote after.icmp.count.val
         ({ wrote.ip with host := after }, heard) (ip, set'))
-      (placed : ∃ start stop, tx.Stack.emit_local_udp_into lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst self.stack
+      (placed : ∃ stop, tx.Stack.emit_local_udp_into lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst self.stack
           set.udp.udp plan =
         ok (some start, wrote, host) ∧ start + plan.total = ok stop ∧ Stands wrote start stop packet) :
       TurnBackUdp tcp udp self set plan .Sent
@@ -152,7 +152,7 @@ theorem TurnBackUdp.of_run {tcp : sockets.TcpMemory TM TE B G C O}
     obtain ⟨same, _, _, delivered, rest⟩ := deliver_local_scratch_run reach stands deliver
     cases Library.ok_inj run
     rw [same]
-    exact .sent (Nat.lt_of_not_le room) count emitted delivered rest ⟨_, _, emit, reach, stands⟩
+    exact .sent (Nat.lt_of_not_le room) count emitted delivered rest ⟨_, emit, reach, stands⟩
 
 /-- What every call of the host keeps of IP, a datagram that is taken in keeps. -/
 theorem TurnBackUdp.keeps_ip {tcp : sockets.TcpMemory TM TE B G C O}

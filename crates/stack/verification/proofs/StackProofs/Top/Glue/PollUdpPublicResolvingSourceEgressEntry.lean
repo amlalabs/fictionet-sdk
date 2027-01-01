@@ -31,8 +31,12 @@ def PublicSourceEntry.df (e : PublicSourceEntry) : fictionet_interface_datagrams
 
 def PublicSourceEntry.payload (e : PublicSourceEntry) : List U8 := e.occ.payload
 
+def PublicSourceEntry.options (e : PublicSourceEntry) : fictionet_interface_datagrams.Leading := e.occ.options
+
+def PublicSourceEntry.optionOctets (e : PublicSourceEntry) : Udp.Bytes := octs (e.payload.take e.options.len.val)
+
 def PublicSourceEntry.datagram (e : PublicSourceEntry) : Udp.Datagram :=
-  ⟨e.srcPort.val, e.dstPort.val, octs e.payload⟩
+  ⟨e.srcPort.val, e.dstPort.val, octs (e.payload.drop e.options.len.val)⟩
 
 /-- `prepare` gave the SEND of the entry to IP, from `source`. -/
 def PublicSourceEntry.selectEvent (e : PublicSourceEntry) (source : addresses.Address) : PublicSourceEvent :=
@@ -57,6 +61,11 @@ def PublicSourceEntry.unsentEvent (e : PublicSourceEntry) (why : fictionet_inter
   | .wildcard occ => .wildcard (.unsentRefusal occ why)
   | .named occ => .named (.unsent occ why)
   | .bootstrap occ => .bootstrap (.unsent occ why)
+
+/-- What the host reports of that refusal: UDP says it of the datagram without its options. -/
+def PublicSourceEntry.owes (e : PublicSourceEntry) (why : fictionet_interface_datagrams.SendRefusal) :
+    fictionet_interface_datagrams.SendRefusal :=
+  UdpLayerSim.behindOptions (UScalar.cast .Usize e.options.len) why
 
 /-- `pull` dropped the entry and answered `why`: that is its one report. -/
 def PublicSourceEntry.refuseEvent (e : PublicSourceEntry) (why : fictionet_interface_datagrams_with_ports.SendRefusal) :
@@ -86,7 +95,7 @@ def PublicSourceEntry.fromHost : PublicSourceEntry → Prop
 
 /-- `unit` is the SEND of the entry at `u`, whose host is `c`. -/
 structure PublicSourceEntry.Asked (e : PublicSourceEntry) (c : Cfg) (u : UdpState)
-    (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) : Prop where
+    (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) : Prop where
   len : unit.len.val = 8 + e.payload.length
   source : unit.requested.source = e.sendSource u
   /-- The host has that source now, when the check of the entry says so. -/
@@ -96,6 +105,7 @@ structure PublicSourceEntry.Asked (e : PublicSourceEntry) (c : Cfg) (u : UdpStat
   tos : unit.requested.tos = 0#u8
   hop : unit.requested.hop_limit = e.hop
   df : unit.requested.df_mode = e.df
+  options : unit.requested.options = e.options
   initializing : unit.requested.initializing = e.occ.initializing
 
 end Asked

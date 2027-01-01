@@ -115,11 +115,11 @@ variable {S E B U W D Bl Ab Rq Rd Rf Ur Q A N K : Type}
   {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
   {bound : Nat} {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
   {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
-  {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
+  {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop} {fills : Option (Rq → Nat)}
 
 /-- **Time may pass up to the wake**, for a layer that meets its RFC spec. -/
 theorem MeetsRfc.wait {al : Bool} {ev : Option (Bl → Prop)}
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev) {s : S}
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev fills) {s : S}
     {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (rel : Rel s l h) {w : U64}
     (ew : m.LayerInst.wake s = ok w) {T T' : Nat} (good : OnTimeAt r l T) (le : T ≤ T')
     (before : T' ≤ w.val) : OnTimeAt r l T' := by
@@ -219,10 +219,10 @@ theorem HeldThen.within {s : S} {g l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q
 layer that meets its RFC spec keeps `Within` from any log: each call's
 events are timed at the clock and keep the log finishable from it. -/
 theorem MeetsRfc.lawfulWithin {al : Bool} {ev : Option (Bl → Prop)}
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev)
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev fills)
     (g : List E) (T : U64) :
     Lawful m api bound back backUp (Within Rel r g T) sized sizedDown (fun now => now = T)
-      (fun _ _ => False) (evidenceOk ev) where
+      (fun _ _ => False) (evidenceOk ev) (fills := fills) where
   arrive := by
     rintro s h now rfl b okb ⟨l, rel, hl⟩
     obtain ⟨a, s', e, hb, k⟩ := withArrivalEvidence_apply okb (hm.arrive now b rel)
@@ -293,7 +293,7 @@ theorem MeetsRfc.lawfulWithin {al : Bool} {ev : Option (Bl → Prop)}
 /-- A layer that meets its RFC spec takes, in a call at `T`, a refusal of
 what it handed up, keeping `Within`. -/
 theorem MeetsRfc.answersWithin {al : Bool} {ev : Option (Bl → Prop)}
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev)
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev fills)
     (g : List E) (T : U64) :
     Answers m backUp (Within Rel r g T) (fun now => now = T) (evidenceOk ev) where
   refused := by
@@ -328,7 +328,7 @@ def AtTime (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop) (
 
 /-- A layer that meets its RFC spec lets time pass up to its wake. -/
 theorem MeetsRfc.waits {al : Bool} {ev : Option (Bl → Prop)}
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev)
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev fills)
     (l : List E) : Waits m (AtTime Rel r l) :=
   fun ⟨rel, good⟩ ew le before => ⟨rel, hm.wait rel ew good le before⟩
 

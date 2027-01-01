@@ -38,7 +38,7 @@ theorem arrive_of_take {h : Tcp M Bf Rn Rw Ow} {now : U64} {protocol : U8}
     (decoded : TcpProtoSpec.decode (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = .ok segment)
     (ack : segment.header.flags.ack = true) (never : h.cookie_sent_at = none) :
     ∃ syns, ∀ r h', (Tcp.take mem h net bytes syns d.traffic_class now h.device_mtu = ok (r, h') →
-      (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
+      (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple mem).arrive
         h now (.Upward (.Transport protocol d)) = ok (.Done, h')) := by
   obtain ⟨syns, sourced⟩ : ∃ syns, source_syns d.source_class = ok syns := by
     cases d.source_class <;> simp [source_syns]

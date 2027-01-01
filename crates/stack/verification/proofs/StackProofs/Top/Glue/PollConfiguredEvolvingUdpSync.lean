@@ -21,7 +21,7 @@ import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtu
 import StackProofs.Top.Glue.Maintenance
 import StackProofs.Top.Glue.PollUdpSyncSettings
-import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_waiting_for_v6
+import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_waiting_for_v6
 
 /-! Connect native UDP socket synchronization to the evolving poll bundle.
 

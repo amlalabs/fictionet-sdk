@@ -171,7 +171,7 @@ private theorem DialsNumbered.of_quiet (numbered : DialsNumbered mem key s l)
 private theorem DialsNumbered.of_segment (numbered : DialsNumbered mem key s l) (marked : DialsMarked mem s)
     {l₀ : List TcpSettleEv} {h₀ : List LayerEvSettle} {now : U64}
     (rel₀ : TcpRel mem laws config key cookieKey deviceMtu s₀ l₀ h₀)
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (prep : (tcpTakes mem).LayerInst.prepare s₀ now = ok (some hd, s))
     (rel : TcpRel mem laws config key cookieKey deviceMtu s l h) (step : RowsRel mem (SegmentStep s) s s')
     (kept : ∀ nm, NameKept mem s s' nm)

@@ -13,7 +13,7 @@ namespace TcpTop
 variable {TM B G C O : Type} {mem : memory.Memory TM B G C O}
 
 local notation "rowOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "wake" => Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem
+local notation "wake" => Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem
 
 theorem never_wakes_run_timers (law : RowsLawful rowOps) {host next : Tcp TM B G C O} {now : U64}
     (idle : TcpHostSound mem host ∧ wake host = ok core.num.U64.MAX)

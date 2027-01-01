@@ -1,5 +1,5 @@
-import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
-import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_wake
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_want
 import CallTime
 import IpLayer.Effect.Host.Front
 import IpLayer.Effect.Host.RouteEnd
@@ -27,9 +27,9 @@ def RetryArmed (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (eff : Nat) : Prop :=
 
 theorem want_later_armed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (later : Host.header_for mem s.host rq = ok .Later)
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s') :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want mem s now rq = ok s') :
     RetryArmed s'.host (max (Machines.callNow now).val s.host.now.val) := by
   let eff : U64 := if Machines.callNow now > s.host.now then Machines.callNow now else s.host.now
   have effRun : (if Machines.callNow now > s.host.now then ok (Machines.callNow now)
@@ -71,7 +71,7 @@ theorem want_later_armed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       rw [← run]
       exact Or.inl rfl
   rw [← effVal]
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at ran
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want at ran
   rw [Machines.call_time_eq, bind_ok, later, bind_ok] at ran
   simp only [bind_ok, ↓reduceIte] at ran
   rw [effRun, bind_ok] at ran
@@ -162,8 +162,8 @@ theorem no_routes_iff (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
 
 theorem ip_wake_exact (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (noRoutes : NoRoutes s.host) :
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ipWake mem s := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ipWake mem s := by
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake
   simp only [wake_timers_exact, lift, (no_routes_iff s.host).mpr noRoutes, bind_ok, ↓reduceIte]
   exact Std.bind_pure _
 
@@ -280,13 +280,13 @@ private theorem timers_of_none (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4
 private theorem wake_of_timers (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (routes : RoutesReadable mem s.host) {timers : U64}
     (run : ipWake mem s = ok timers) :
-    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧ w.val = min timers.val (routeEnd mem s.host) := by
+    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w ∧ w.val = min timers.val (routeEnd mem s.host) := by
   by_cases noRoutes : NoRoutes s.host
   · have le : timers.val ≤ U64.max := by scalar_tac
     exact ⟨timers, by rw [ip_wake_exact mem s noRoutes, run], by rw [routeEnd_none mem noRoutes]; omega⟩
   · obtain ⟨⟨table4, read4⟩, table6, read6⟩ := routes.resolve_left noRoutes
     obtain ⟨at_, ran, value⟩ := route_end_effect mem s.host read4 read6
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake
     simp only [wake_timers_exact, run, lift, mt (no_routes_iff s.host).mp noRoutes, ran, bind_ok, ↓reduceIte]
     split
     · rename_i less
@@ -300,11 +300,11 @@ private theorem wake_of_timers (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4
 and the first end of a static route. -/
 theorem ip_wake_timers {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w : U64}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w) :
     ∃ timers, ipWake mem s = ok timers ∧ w.val ≤ timers.val ∧
       (RoutesReadable mem s.host → w.val = min timers.val (routeEnd mem s.host)) := by
   have whole := run
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake at whole
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake at whole
   obtain ⟨timers, ran, whole⟩ := Library.bind_ok_inv whole
   rw [wake_timers_exact] at ran
   refine ⟨timers, ran, ?_, fun routes => ?_⟩
@@ -322,7 +322,7 @@ theorem ip_wake_timers {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 /-- `wake` is at or before the first end of a static route. -/
 theorem ip_wake_le_routeEnd (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (routes : RoutesReadable mem s.host) {w : U64}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w) : w.val ≤ routeEnd mem s.host := by
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w) : w.val ≤ routeEnd mem s.host := by
   obtain ⟨_, -, -, value⟩ := ip_wake_timers run
   rw [value routes]
   exact Nat.min_le_right _ _
@@ -332,7 +332,7 @@ route. -/
 theorem ip_wake_empty (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (routes : RoutesReadable mem s.host)
     (quiet : OwesNone s.host) :
-    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧
+    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w ∧
       w.val = min (routeEnd mem s.host)
         (min s.host.want_wake.val s.reasm.earliest.val) := by
   obtain ⟨timers, run, value⟩ := timers_quiet mem s quiet
@@ -343,7 +343,7 @@ theorem ip_wake_empty (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 theorem ip_wake_quiet (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (noRoutes : NoRoutes s.host)
     (quiet : OwesNone s.host) :
-    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧
+    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w ∧
       w.val = min s.host.want_wake.val s.reasm.earliest.val := by
   rw [ip_wake_exact mem s noRoutes]
   exact timers_quiet mem s quiet
@@ -352,7 +352,7 @@ theorem ip_wake_quiet (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 theorem ip_wake_readable (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (routes : RoutesReadable mem s.host)
     (readable : ∃ front, Host.front mem s.host = ok front) :
-    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧
+    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w ∧
       w.val ≤ min s.host.want_wake.val s.reasm.earliest.val := by
   obtain ⟨timers, run, bound⟩ := timers_readable mem s readable
   obtain ⟨w, ran, value⟩ := wake_of_timers mem s routes run
@@ -363,7 +363,7 @@ theorem ip_wake_finite_when_armed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
     (routes : RoutesReadable mem s.host)
     (readable : ∃ front, Host.front mem s.host = ok front)
     {eff : Nat} (armed : RetryArmed s.host eff) :
-    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧
+    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w ∧
       w.val ≠ U64.max := by
   obtain ⟨w, run, bound⟩ := ip_wake_readable mem s routes readable
   refine ⟨w, run, ?_⟩
@@ -401,7 +401,7 @@ it answers, as `IpWakeRun` says, for any retry. -/
 theorem ip_wake_effect (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (routes : RoutesReadable mem s.host)
     {owed : List StackBoundary.Frame} (owes : IpLayerQueue.Owes mem s.host.icmp owed) :
-    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧ IpWakeRun mem s w := by
+    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w ∧ IpWakeRun mem s w := by
   obtain ⟨timers, run, bound⟩ := timers_readable mem s owes.readable
   obtain ⟨w, ran, value⟩ := wake_of_timers mem s routes run
   refine ⟨w, ran, fun empty => ?_, fun owed none => ?_, fun owed none => ?_, by omega⟩
@@ -462,11 +462,11 @@ theorem IpWakeRun.finite_of_armed {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w : 
 /-- `Ip.want` writes the wake-up of a refused send and nothing else. -/
 theorem want_only_updates_wake (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {tick : U64} {req : fictionet_interface_datagrams.IpSend U32 Unit}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+    {tick : U64} {req : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want
       mem s tick req = ok s') :
     ∃ ww, s' = { s with host := { s.host with want_wake := ww } } := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want
     at ran
   obtain ⟨now1, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨ans, _, ran⟩ := Library.bind_ok_inv ran

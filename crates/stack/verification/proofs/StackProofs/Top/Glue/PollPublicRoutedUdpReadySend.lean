@@ -24,7 +24,8 @@ theorem nativeReadyTake_step {facts : Udp.Host.Facts} {c : Cfg}
     (agrees : q.res.agrees) (ready : packet.resolution = .ready) (fresh : packet.ended = false)
     (allowed : ∃ out, Udp.Host.SendAllowed ((effectiveConfigFacts facts c q.live).sendFacts
       q.res.udp.host.ports q.res.udp.host.bootstrap packet.request) packet.request (.sent out packet.reportedSource))
-    (room : q.res.udp.sockets.Holds packet.slot packet.request.data.length) :
+    (room : q.res.udp.sockets.Holds packet.slot
+      (Udp.Host.paddedOptionLen packet.request.destination.isV4 packet.request.options.length + packet.request.data.length)) :
     RetainedUdpEvent.step facts c q (nativeReadyTake facts c q packet)
       { q with res := { udp := { q.res.udp with sending := q.res.udp.sending ++ [packet.taken] },
                         pending := q.res.pending ++ [packet] } } := by

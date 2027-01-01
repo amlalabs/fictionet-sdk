@@ -150,7 +150,7 @@ theorem PublicReached.permit_back {handle : sockets.UdpHandle}
           rw [form] at is_
           exact (apart (Entry.Outbound.inj is_).1).elim
       · rename_i other
-        exact (other _ _ _ _ is_).elim
+        exact (other _ _ _ _ _ is_).elim
     · refine ⟨old, was, port_, ?_⟩
       rw [← boot, boots i old new was now, ite_eq_right at_]
 

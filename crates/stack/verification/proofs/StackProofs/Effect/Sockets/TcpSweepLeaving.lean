@@ -1,7 +1,7 @@
 import FictionetStack.Groups.sockets_tcp_TcpSockets_sweep_leaving_loop
 import StackProofs.Effect.Sockets.TcpPullReports
 import StackProofs.Effect.Sockets.TcpSettle
-import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_wake
 import FictionetStack.Groups.sockets_tcp_TcpSockets_any_leaving_loop
 import FictionetStack.Groups.sockets_tcp_TcpSockets_settle_pending
 
@@ -124,7 +124,7 @@ theorem tcpSockets_settle_pending_iff :
         sockets.tcp.TcpSockets.any_leaving tcp mid = ok any ∧
         ((any = true ∧ b = { mid with pending := true }) ∨
           (any = false ∧ mid.count = 0#usize ∧ ∃ due,
-            fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+            fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
               tcp.fictionet_layer_tcpmemoryMemoryInst mid.host = ok due ∧
             b = { mid with pending := due != core.num.U64.MAX }) ∨
           (any = false ∧ mid.count ≠ 0#usize ∧ b = { mid with pending := false })) := by
@@ -156,7 +156,7 @@ theorem tcpSockets_settle_pending_iff :
 /-- The layer has a report to hand up when the sweep asks it. -/
 def SweepHasReport (tcp : sockets.TcpMemory TM TE B G C O) (s : TcpSocks) : Prop :=
   ∃ pulled host,
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
       tcp.fictionet_layer_tcpmemoryMemoryInst s.host s.now = ok (pulled, host) ∧ pulled ≠ .Nothing
 
 /-- The sweep answers true exactly when the layer had a report to hand up. -/

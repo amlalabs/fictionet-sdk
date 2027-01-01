@@ -73,7 +73,8 @@ local notation "mutP" => mem.coreconvertAsMutSelf_PayloadSliceU8Inst
 
 /-- A datagram queued to be sent, or refused a place. -/
 theorem SameMemory.pushed (metas : UdpLayerRfc.Lawful refM mutM) (payloads : UdpLayerRfc.Lawful refP mutP)
-    {here there port entry data taken tx} (ran : Queue.push refM mutM refP mutP row.tx here there port entry data = ok (taken, tx)) :
+    {here there port entry options data taken tx}
+    (ran : Queue.push refM mutM refP mutP row.tx here there port entry options data = ok (taken, tx)) :
     SameMemory mem row { row with tx } := { tx := UdpQueue.push_sizes metas payloads _ ran }
 
 /-- The oldest datagram received, taken. -/

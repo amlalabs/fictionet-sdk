@@ -17,15 +17,15 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
-local notation "Layer" => Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal
+local notation "Layer" => Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal
 local notation "Takes" =>
-  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
 
 theorem path_mtu_clock_groups {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (run : Host.path_mtu_clock mem ip.host now = ok host) : groupsRead host = groupsRead ip.host :=
   (IpEffect.path_mtu_clock_fit run).settled.groupsRead
 
-theorem wrap_groups {send : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
+theorem wrap_groups {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {out out' : Slice U8}
     (run : (Layer mem).wrap ip now send out = ok (next, out')) : groupsRead next.host = groupsRead ip.host :=
   (IpEffect.wrap_fit run).settled.groupsRead
 

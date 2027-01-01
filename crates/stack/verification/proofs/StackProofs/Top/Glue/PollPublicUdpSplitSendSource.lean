@@ -122,6 +122,37 @@ theorem udpSplitEnds_allowed {udp : sockets.UdpMemory UM UE U P Rows Addr} {tabl
   cases is : to_.remote.address <;> rw [is] at size <;>
     simp [UdpLayerRfc.toAddress, Udp.Host.Address.isV4, Udp.Host.lengthLimit, Udp.headerLen] <;> scalar_tac
 
+/-- A datagram that may go has at most 65,535 octets. -/
+theorem udpEnds_short {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {im : IpMemory}
+    {st : stackOn! lm im} {row : Socket U P} {mode : fictionet_interface_datagrams.DfMode} {to_ : sockets.udp.UdpTo}
+    {len : Usize} {ends : addresses.Address × SourceCheck}
+    (found : udpSendEnds udp table st mode row to_ len = ok (.Ok ends)) : len.val ≤ 65535 := by
+  have small := (udpSplitEnds_allowed (udpSendEnds_taken found)).small
+  simp only [Udp.maxLength] at small
+  omega
+
+/-- So its length isn't the mark for no reservation. -/
+theorem udpEnds_counted {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {im : IpMemory}
+    {st : stackOn! lm im} {row : Socket U P} {mode : fictionet_interface_datagrams.DfMode} {to_ : sockets.udp.UdpTo}
+    {len : Usize} {ends : addresses.Address × SourceCheck}
+    (found : udpSendEnds udp table st mode row to_ len = ok (.Ok ends)) : len ≠ core.num.Usize.MAX := by
+  rintro rfl
+  have short := udpEnds_short found
+  rw [show (core.num.Usize.MAX).val = Usize.max from rfl] at short
+  scalar_tac
+
+/-- And its options and its data are counted exactly. -/
+theorem udpWhole_val {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {im : IpMemory}
+    {st : stackOn! lm im} {row : Socket U P} {entry : sockets.UdpEntry} {to_ : sockets.udp.UdpTo} {len : Usize}
+    {ends : addresses.Address × SourceCheck}
+    (found : udpSendEnds udp table st entry.df_mode row to_ (udpWhole entry len) = ok (.Ok ends)) :
+    (udpWhole entry len).val = len.val + entry.ip_options.count.len.val := by
+  have short := udpEnds_short found
+  have sum := Library.usize_sat_add_val len (UScalar.cast .Usize entry.ip_options.count.len)
+  rw [U8.cast_Usize_val_eq] at sum
+  unfold udpWhole at short ⊢
+  scalar_tac
+
 /-- And it goes to a remote that a datagram may go to. -/
 theorem udpSplitEnds_remote {udp : sockets.UdpMemory UM UE U P Rows Addr} {table : UdpSocks} {im : IpMemory}
     {st : stackOn! lm im} {row : Socket U P} {to_ : sockets.udp.UdpTo} {len : Usize}

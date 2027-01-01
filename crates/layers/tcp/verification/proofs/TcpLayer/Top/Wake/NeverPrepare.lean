@@ -14,7 +14,7 @@ namespace TcpTop
 variable {TM B G C O : Type} {mem : memory.Memory TM B G C O}
 
 local notation "rowOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "wake" => Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem
+local notation "wake" => Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem
 
 /-- Offering one row of a resting host answers nothing and leaves the host at rest. -/
 private theorem offer_resting (law : RowsLawful rowOps) {host : Tcp TM B G C O} {count index : Usize} {now : U64}
@@ -183,7 +183,7 @@ private theorem walk1_resting (law : RowsLawful rowOps) (now : U64) (low : now.v
 /-- `prepare` on a resting host answers no segment and leaves it at rest. -/
 theorem never_wakes_prepare (law : RowsLawful rowOps) {host next : Tcp TM B G C O} {now : U64} {answer}
     (idle : TcpHostSound mem host ∧ wake host = ok core.num.U64.MAX) (low : now.val < seq.FAR.val / 2)
-    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host now = ok (answer, next)) :
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host now = ok (answer, next)) :
     answer = none ∧ (TcpHostSound mem next ∧ wake next = ok core.num.U64.MAX) := by
   obtain ⟨count, countRead⟩ := idle.1.counted
   have nowLow : (TcpLayerStepClock.clockAt now).val = now.val := by
@@ -243,7 +243,7 @@ theorem never_wakes_prepare (law : RowsLawful rowOps) {host next : Tcp TM B G C 
       · rw [Std.bind_ok]
         exact walk steppedIdle countRead
   obtain ⟨out, ran, outIdle⟩ := chosen
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at run
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare at run
   rw [ran, Std.bind_ok] at run
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
   exact ⟨rfl, outIdle⟩

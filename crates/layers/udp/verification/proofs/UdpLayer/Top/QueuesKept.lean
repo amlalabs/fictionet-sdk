@@ -36,9 +36,9 @@ theorem queues_within_new (rows : Machines.Storage.RowsLawful mem.fictionet_core
 /-- One more datagram waits: the queue is the same. -/
 private theorem deferred_within (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {s s' : Udp X M P R AD} {now : U64}
     (within : QueuesWithin mem E T s)
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem s now = ok s') :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem s now = ok s') :
     QueuesWithin mem E T s' := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred at run
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred at run
   obtain ⟨slot, _, _, _, row, one, rfl⟩ | rfl := deferred_chosen_run mem run
   · cases one with
     | empty => exact fun i sock read => within i sock (laws.none_back _ _ _ row ▸ read)
@@ -60,7 +60,7 @@ theorem queues_within_kept {Rel : Udp X M P R AD → Prop}
     (payloads : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) (stands : ∀ {s}, Rel s → ∃ q ups, Sim mem c s q ups n) :
     Machines.Calls.Keeps
-      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem)
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple mem)
       ({ call := fun s now qy => do
            let (x, s', out') ← Udp.call mem s now qy.1 qy.2
            ok ((x, out'), s')

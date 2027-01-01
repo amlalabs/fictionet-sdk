@@ -20,10 +20,10 @@ namespace TcpLayerNoHangs
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem prepare_choose_len {s s₁ : Tcp M Bf Rn Rw Ow} {now : U64}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁)) :
     ∃ len, Tcp.choose_len mem s now = ok (some len, s₁) := by
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
     ok (some hd, s₁) at hprep
   exact ⟨_, ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep).offered⟩
 

@@ -21,7 +21,7 @@ namespace TcpTop
 variable {TM B G C O : Type} {mem : memory.Memory TM B G C O}
 
 local notation "rowOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "wake" => Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem
+local notation "wake" => Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem
 
 theorem never_wakes_same (law : RowsLawful rowOps) {host next : Tcp TM B G C O}
     (idle : TcpHostSound mem host ∧ wake host = ok core.num.U64.MAX)
@@ -70,9 +70,9 @@ theorem never_wakes_clear_deferred (law : RowsLawful rowOps) {host next : Tcp TM
 
 theorem never_wakes_unblocked (law : RowsLawful rowOps) {host next : Tcp TM B G C O}
     (idle : TcpHostSound mem host ∧ wake host = ok core.num.U64.MAX)
-    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem host = ok next) :
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem host = ok next) :
     TcpHostSound mem next ∧ wake next = ok core.num.U64.MAX := by
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at run
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked at run
   split at run
   · obtain ⟨count, countRead⟩ := idle.1.counted
     exact (never_wakes_clear_deferred law idle countRead run).1
@@ -95,7 +95,7 @@ theorem never_wakes_learned (law : RowsLawful rowOps) {host next : Tcp TM B G C 
 
 theorem never_wakes_failed_v6 (law : RowsLawful rowOps) {host next : Tcp TM B G C O} {now : U64} {token : U128}
     (idle : TcpHostSound mem host ∧ wake host = ok core.num.U64.MAX)
-    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem host now token = ok next) :
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem host now token = ok next) :
     TcpHostSound mem next ∧ wake next = ok core.num.U64.MAX := by
   obtain ⟨counts, read⟩ := TcpLayerTop.failed_v6_rows law run
   rw [(TcpLayerTop.failed_v6_frame run).1]

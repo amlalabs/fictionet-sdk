@@ -26,8 +26,8 @@ inductive CrossCalls {Host : Type} (emit : Slice U8 → Result (Host × Slice U8
       (wrote : emit lent = ok (host, body))
       (stood : BodyWritten plan lent body room)
       (wraps : fictionet_layer_ip.Host.wrap_inside (ipMem im) s.ip.host s.last_now plan.request room = ok (wrapped, packet))
-      (ran : IpNativeCall (.crosses plan.request packet) s.last_now s.ip after.ip) :
-      CrossCalls emit s plan .Sent after [⟨.crosses plan.request packet, s.last_now, s.ip, after.ip⟩]
+      (ran : IpNativeCall (.crosses plan.request room packet) s.last_now s.ip after.ip) :
+      CrossCalls emit s plan .Sent after [⟨.crosses plan.request room packet, s.last_now, s.ip, after.ip⟩]
 
 theorem CrossCalls.ran {Host : Type} {emit : Slice U8 → Result (Host × Slice U8)} {s after : stackOn! lm im}
     {calls : List (IpCallAt im)} (made : CrossCalls emit s plan went after calls) : IpCallsRan calls s.ip after.ip := by
@@ -37,7 +37,7 @@ theorem CrossCalls.ran {Host : Type} {emit : Slice U8 → Result (Host × Slice 
 
 theorem tcp_crossCalls_ran (run : iface.egress.InterfaceOf.turn_back_tcp lm.mem im.mem tcp udp s set plan = ok
     (went, after, set')) :
-    ∃ calls, crossCalls s.stack plan
+    ∃ calls, crossCalls s.stack (tcpWriter tcp set.tcp.host s.stack.last_now) plan
         (tx.Stack.emit_local_tcp_into lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s.stack set.tcp.host plan)
         (iface.egress.InterfaceOf.turn_back_tcp lm.mem im.mem tcp udp s set plan) = ok calls ∧
       CrossCalls ((StackHeadlineJoin.tcpTakes tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.emit set.tcp.host s.stack.last_now)
@@ -47,15 +47,16 @@ theorem tcp_crossCalls_ran (run : iface.egress.InterfaceOf.turn_back_tcp lm.mem 
   cases back with
   | full => exact ⟨[], by simp only [crossCalls, bind_ok, uncurry_apply_pair], .later⟩
   | sent _ _ emitted delivered rest placed =>
-    obtain ⟨_, _, emit, reach, _, octets, stands⟩ := placed
+    obtain ⟨_, emit, reach, _, octets, stands⟩ := placed
     cases emitted with
-    | wrote _ _ emitted wraps _ body =>
-      exact ⟨_, by simp only [crossCalls, bind_ok, uncurry_apply_pair, emit, reach, octets, stands],
+    | wrote _ _ emitted wraps _ body given =>
+      replace given : localRoom _ _ _ (tcpWriter tcp set.tcp.host s.stack.last_now) = _ := given
+      exact ⟨_, by simp only [crossCalls, bind_ok, uncurry_apply_pair, emit, reach, octets, stands, given],
         .crossed emitted body wraps (.crosses wraps ((deliver_local_packet_run delivered).trans rest.run))⟩
 
 theorem udp_crossCalls_ran (run : iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp s set plan = ok
     (went, after, set')) :
-    ∃ calls, crossCalls s.stack plan
+    ∃ calls, crossCalls s.stack (udpWriter udp set.udp.udp s.stack.last_now) plan
         (tx.Stack.emit_local_udp_into lm.mem im.mem udp.fictionet_layer_udpmemoryMemoryInst s.stack set.udp.udp plan)
         (iface.egress.InterfaceOf.turn_back_udp lm.mem im.mem tcp udp s set plan) = ok calls ∧
       CrossCalls ((StackHeadlineJoin.udpTakes udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.emit set.udp.udp s.stack.last_now)
@@ -65,10 +66,11 @@ theorem udp_crossCalls_ran (run : iface.egress.InterfaceOf.turn_back_udp lm.mem 
   cases back with
   | full => exact ⟨[], by simp only [crossCalls, bind_ok, uncurry_apply_pair], .later⟩
   | sent _ _ emitted delivered rest placed =>
-    obtain ⟨_, _, emit, reach, _, octets, stands⟩ := placed
+    obtain ⟨_, emit, reach, _, octets, stands⟩ := placed
     cases emitted with
-    | wrote _ _ emitted wraps _ body =>
-      exact ⟨_, by simp only [crossCalls, bind_ok, uncurry_apply_pair, emit, reach, octets, stands],
+    | wrote _ _ emitted wraps _ body given =>
+      replace given : localRoom _ _ _ (udpWriter udp set.udp.udp s.stack.last_now) = _ := given
+      exact ⟨_, by simp only [crossCalls, bind_ok, uncurry_apply_pair, emit, reach, octets, stands, given],
         .crossed emitted body wraps (.crosses wraps ((deliver_local_packet_run delivered).trans rest.run))⟩
 
 end StackGlue.Poll

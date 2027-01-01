@@ -8,9 +8,9 @@ A log of `retainedUdpForm` makes one IP send for each unit UDP handed down, in o
 the event that made the unit at a place, the run before it, and the SEND request it is for.
 `sent_units_as_asked`: each unit has such an event, and is what that request asked for: its
 destination, its source when the request named one, UDP's protocol number, the request's TOS, hop
-limit and fragment policy, a payload of the 8 octet header and the data, and a zero source exactly
-when it is an initialization send. `udp_prepare_receiver_limit_none`: every header `Layer.prepare`
-hands down asks IP for no receiver limit and UDP's protocol number. -/
+limit and fragment policy, a payload of the IP options, the 8 octet header and the data, and a zero
+source exactly when it is an initialization send. `udp_prepare_receiver_limit_none`: every header
+`Layer.prepare` hands down asks IP for no receiver limit and UDP's protocol number. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_udp
 open UdpLayerSim UdpLayerRfc Machines Machines.Calls
@@ -49,7 +49,7 @@ structure UnitAsAsked (req : Udp.Host.SendRequest) (unit : Rd) : Prop where
   tos : unit.tos.val = Udp.Host.sendTos req.tos
   hop_limit : unit.hop_limit.map (·.val) = req.ttl.map UInt8.toNat
   df_mode : Udp.Host.udpDfMode unit.df_mode = req.dfMode
-  payload : unit.payload.val = 8 + req.data.length
+  payload : unit.payload.val = (Udp.Host.optionOctets req).length + (8 + req.data.length)
   source_zero : (toAddress unit.source).zero = unit.initializing
 
 /-- A unit that is not an initialization send has a nonzero source address. -/
@@ -397,8 +397,9 @@ theorem sent_units_as_asked (kept : Kept (retainedUdpForm facts₀ c₀) rd l h)
         (committedReq req committed).tos = req.tos ∧
         (committedReq req committed).ttl = req.ttl ∧
         (committedReq req committed).dfMode = req.dfMode ∧
-        (committedReq req committed).data = req.data := by
-      cases committed <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+        (committedReq req committed).data = req.data ∧
+        Udp.Host.optionOctets (committedReq req committed) = Udp.Host.optionOctets req := by
+      cases committed <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     obtain ⟨addrs, -, encodes⟩ := allowed.encoded
     obtain ⟨-, -, -, _, octets, -⟩ := encodes
     refine
@@ -430,9 +431,11 @@ theorem sent_units_as_asked (kept : Kept (retainedUdpForm facts₀ c₀) rd l h)
         exact Eq.trans (by cases unit.source <;> rfl) (stands.source.symm.trans allowed.addressed.2.1)
       exact address_eq_of_octets srcOcts
     · have long := congrArg List.length (stands.payload.symm.trans octets)
-      rw [stands.length, ← agree.2.2.2.2]
+      have few := congrArg List.length (allowed.options.trans agree.2.2.2.2.2)
+      rw [stands.options] at few
+      rw [stands.length, ← agree.2.2.2.2.1, ← few]
       simp only [Udp.layout, Udp.beBytes, List.length_append, Wire.length_beBytes,
-        List.length_map] at long
+        List.length_map, List.length_drop, List.length_take] at long ⊢
       omega
     · have srcOcts : (toAddress unit.source).octets = src.octets :=
         Eq.trans (by cases unit.source <;> rfl) (stands.source.symm.trans allowed.addressed.2.1)
@@ -483,7 +486,7 @@ rather than from `Kept (retainedUdpForm ...)`.) -/
 theorem udp_prepare_receiver_limit_none {X M P R AD : Type}
     (mem : memory.Memory X M P R AD) (s s' : Udp X M P R AD) (now : U64)
     (hd : fictionet_core.layer.Header Rd)
-    (prepared : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    (prepared : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       mem s now = ok (some hd, s')) :
     hd.requested.receiver_limit = none ∧ hd.requested.protocol = 17#u8 :=
   UdpEffect.prepare_fixed mem s s' now hd prepared
@@ -491,7 +494,7 @@ theorem udp_prepare_receiver_limit_none {X M P R AD : Type}
 /-- Every header `Layer.prepare` gives down asks IP for the octets it names, up to the largest `u32`. -/
 theorem udp_prepare_payload {X M P R AD : Type} {mem : memory.Memory X M P R AD}
     {s s' : Udp X M P R AD} {now : U64} {hd : fictionet_core.layer.Header Rd}
-    (prepared : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    (prepared : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       mem s now = ok (some hd, s')) : hd.requested.payload.val = min hd.len.val 4294967295 :=
   UdpEffect.prepare_payload prepared
 

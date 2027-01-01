@@ -31,13 +31,13 @@ theorem tcp_ip_step_sent_operations (driver : device.Device D)
     (step : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
     StackEffect.Iface.TcpStayed tcp udp s set .Sent s' set' ∧ dev' = dev ∨
-    ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
       (header : layer.Header (fictionet_interface_packets.Frame U32))
       (total : Usize) (prepared : fictionet_layer_tcp.Tcp TM B G C O)
       (grant frame : Slice U8) (back : Option (Slice U8) → D),
       let staged := { s.stack with turn := layer.Turn.First }
       let plan : tx.IpPlan := ⟨header.len, total, unit.requested⟩
-      (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
+      (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal
         tcp.fictionet_layer_tcpmemoryMemoryInst).prepare
         set.tcp.host s.stack.last_now = ok (some unit, prepared) ∧
       tx.Stack.tx_ip_header lm.mem im.mem staged unit.requested = ok (.Now header) ∧
@@ -76,7 +76,7 @@ theorem tcp_eth_step_sent_operations (driver : device.Device D)
     (step : iface.egress.InterfaceOf.tcp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Sent, s', dev', set')) :
     StackEffect.Iface.TcpStayed tcp udp s set .Sent s' set' ∧ dev' = dev ∨
-    ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    ∃ (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
       (header : layer.Header (fictionet_interface_packets.Frame U32))
       (link : lm.State) (mac : Std.Array U8 6#usize) (offset total : Usize)
       (prepared : fictionet_layer_tcp.Tcp TM B G C O)
@@ -84,7 +84,7 @@ theorem tcp_eth_step_sent_operations (driver : device.Device D)
       let staged := { s.stack with turn := layer.Turn.First, link }
       let plan : tx.EthPlan := ⟨offset, total, if total < fictionet_layer_link.MIN_FRAME
         then fictionet_layer_link.MIN_FRAME else total, mac, unit.requested, header.requested⟩
-      (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
+      (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal
         tcp.fictionet_layer_tcpmemoryMemoryInst).prepare
         set.tcp.host s.stack.last_now = ok (some unit, prepared) ∧
       tx.Stack.tx_ip_header lm.mem im.mem { s.stack with turn := .First } unit.requested = ok (.Now header) ∧

@@ -25,7 +25,7 @@ theorem ResolutionCallRel.waiting {X M P R AD : Type}
     {packet : PendingSend} (here : (pendingAtRow s.chosen tagged)[sock.waiting.val]? = some packet)
     (ipv6 : packet.request.destination.isV4 = false) (token : U128) :
     ∃ next after tagged',
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok next ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem s token = ok next ∧
       ResolutionCallRel mem c ledger n next (l ++ [.notice (.waiting token.val)])
         (h ++ [.waiting token.val]) after tagged' ∧
       (q.ReportSlotSound → after.ReportSlotSound) := by

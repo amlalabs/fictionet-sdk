@@ -51,7 +51,7 @@ theorem owned_unblocked_cold (ss : AppVecSockets)
     sockets.upper.SocketSet.unblocked_cold vecTcpSocketsMemory udpMemory ss =
       ok { ss with tcp := { ss.tcp with due_at := 0#u64, input := true, touched := true } } := by
   unfold sockets.upper.SocketSet.unblocked_cold sockets.tcp.TcpSockets.mark_input
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
     sockets.udp.UdpSockets.unblock
   simp [tcpCold, udpCold]
 

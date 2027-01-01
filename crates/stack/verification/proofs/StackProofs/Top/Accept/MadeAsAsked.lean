@@ -239,7 +239,7 @@ theorem start_udpFacts {start : PublicNetStart p state} {m : PublicModel p} (ini
       (UdpLayerTop.socketsMade p.udp.fictionet_layer_udpmemoryMemoryInst start.udpArenas.rows) m.base.udpFacts :=
   let layer := m.base.udpLayer
   { sockets := by rw [initial.udpMade.factsEq]; rfl
-    settings := layer.settings, noOptions := layer.max_send_options
+    settings := layer.settings, options := layer.max_send_options
     addresses := layer.host_addresses, noTunnels := layer.send_tunnel_ports
     noFragments := layer.local_fragmentation, sends := layer.send_facts, host := layer.host
     range := layer.ephemeral

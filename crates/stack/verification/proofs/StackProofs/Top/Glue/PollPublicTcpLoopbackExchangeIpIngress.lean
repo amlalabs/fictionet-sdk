@@ -235,12 +235,14 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
       directed_broadcast := false
       source_directed_broadcast := false
       from_outside := true
-      source_anycast := false }
+      source_anycast := false
+      options_start := UScalar.cast .U8 fictionet_layer_ip.v4.HEADER
+      options_apart := 0#u16 }
   have hIpArr :
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
         (ipMem im) st.ip 0#u64 (.Packet (.Ipv4 pkt .Unicast)) =
       ok (.Up (.Upward (.Transport 6#u8 dg)), st.ip) := by
-    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
       fictionet_core.layer.call_time fictionet_layer_ip.v4.arrive
     rw [show core.num.U64.MAX = 18446744073709551615#u64 from
       UScalar.eq_of_val_eq (by unfold core.num.U64.MAX U64.rMax; decide)]
@@ -268,6 +270,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
       rw [ite_eq_right (by decide : ¬ false = true)]
       apply thenOk hSpecDest
       apply thenOk hMayRep
+      apply thenOk (a := UScalar.cast .U8 fictionet_layer_ip.v4.HEADER) rfl
       rfl
     have hDeliver : fictionet_layer_ip.v4.deliver (ipMem im) st.ip.host 0#u64 h
         { cast := .Ours, link := .Unicast } pkt =
@@ -320,7 +323,7 @@ theorem bare_ip_loopback_deliver_frame_ip_tcp
     simp [List.slice, h20, hP, Slice.length]
   obtain ⟨segBytes, hDgBytes, hSegDrop⟩ := hSegSlice
   have hTcpArr :
-      (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple vecTcpMemory).arrive
+      (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple vecTcpMemory).arrive
         ss.tcp.host 0#u64 (.Upward (.Transport 6#u8 dg)) =
       ok (.Done, t') := by
     refine ((atOnce segBytes hSegDrop).arrive hDgBytes rfl 6#u8).trans ?_

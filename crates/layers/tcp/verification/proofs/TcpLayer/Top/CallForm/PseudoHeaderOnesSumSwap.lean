@@ -60,7 +60,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- TCP pads nothing: its `header` answers no header, so no least length. -/
 theorem pads_nothing (mem : memory.Memory M Bf Rn Rw Ow) :
     PadsNothing
-      (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+      (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple
         mem)
       (fun _ => True) :=
   TcpLayerHost.pads_nothing mem
@@ -144,7 +144,7 @@ abbrev Rf :=
   fictionet_interface_datagrams.PortUnreachable
     (fictionet_interface_datagrams.Datagram (Slice U8))
 abbrev Ur := fictionet_interface_streams.tcp.TcpError
-abbrev Rd := fictionet_interface_datagrams.IpSend U32 Unit
+abbrev Rd := fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading
 abbrev Nr := fictionet_interface_datagrams.SendRefusal
 
 def netSwap : TcpProtoSpec.Network → TcpProtoSpec.Network

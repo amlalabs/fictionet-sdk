@@ -140,7 +140,7 @@ theorem IpLogShows.none_beside {what} (shows : IpLogShows c₀ es done (.above w
   obtain ⟨asked, taken, is⟩ := aimed_of_link on here aims
   obtain ⟨_, sent, to_, inside, kind⟩ := went
   obtain ⟨own, there, owns⟩ : ∃ own ∈ ipNativeRoutedAbove c₀ (.inHost (callTime T) sent to_), (aimed own).isSome := by
-    rcases kind with ⟨_, rfl⟩ | rfl <;> exact ⟨_, List.mem_singleton_self _, rfl⟩
+    rcases kind with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact ⟨_, List.mem_singleton_self _, rfl⟩
   have rest : ((tookAbove RfcFormIpReading.ipReading (done ++ [.above what]) more).countP fun asked => (aimed asked).isSome) =
       0 := by
     refine List.countP_eq_zero.mpr fun asked listed some_ => ?_

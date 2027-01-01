@@ -54,8 +54,13 @@ theorem ipSendRefusalOf_eq (f : fictionet_interface_datagrams.SendRefusal) :
     RfcFormIpReading.ipSendRefusalOf f = sendRefusalOf f := by
   cases f <;> rfl
 
-theorem ipSendOf_eq (rq : fictionet_interface_datagrams.IpSend U32 Unit) (pay : List UInt8) :
+theorem ipSendOf_eq (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (pay : List UInt8) :
     RfcFormIpReading.ipSendOf rq pay = sendOf rq pay := rfl
+
+/-- The unit of a request without options is all payload. -/
+theorem ipSendOf_payload {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
+    (bare : rq.options.len = 0#u8) (unit : List UInt8) : (RfcFormIpReading.ipSendOf rq unit).payload = unit :=
+  congrArg (·.payload) (IpLayerSend.sendOf_bare (by simp [bare, Whole.optionsLength]))
 
 theorem readUp4_to_reading
     (u : fictionet_interface_datagrams.Up

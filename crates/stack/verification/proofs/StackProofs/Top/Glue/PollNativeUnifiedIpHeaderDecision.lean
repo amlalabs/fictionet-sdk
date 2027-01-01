@@ -25,7 +25,7 @@ theorem ipNativeUnifiedRel_header_totality
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
-    (rq : IpSend U32 Unit)
+    (rq : IpSend U32 fictionet_interface_datagrams.Leading)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     ∃ o, Host.header_for (ipMem im) s.host rq = ok o := by
   obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := rel
@@ -35,7 +35,7 @@ theorem ipNativeUnifiedRel_header_decision
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
-    (rq : IpSend U32 Unit)
+    (rq : IpSend U32 fictionet_interface_datagrams.Leading)
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) :
     ∃ o, (ipLayer im).header s rq = ok (o, s) ∧
       ∀ hd, o = .Now hd →
@@ -52,7 +52,7 @@ theorem IpNativeUnifiedRel.wants
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
-    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (now : U64) (rq : IpSend U32 Unit) :
+    (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h) (now : U64) (rq : IpSend U32 fictionet_interface_datagrams.Leading) :
     ∃ s', (ipTakes im).LayerInst.want s now rq = ok s' ∧ IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' l h := by
   obtain ⟨_, _, _, _, _, _, atSt⟩ := rel
   obtain ⟨_, _, here, counted⟩ := atSt.calls
@@ -65,7 +65,7 @@ theorem ipNativeUnifiedRel_header_later
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
     {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv}
-    {rq : IpSend U32 Unit}
+    {rq : IpSend U32 fictionet_interface_datagrams.Leading}
     (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s l h)
     (later : Host.header_for (ipMem im) s.host rq = ok .Later) :
     let m := ipTakes im

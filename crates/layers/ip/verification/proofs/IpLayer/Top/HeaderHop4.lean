@@ -31,7 +31,7 @@ def AnswersHop4 (hop : Option U32) : fictionet_core.layer.Sending (fictionet_int
 
 /-- Once the hop is known, IP refuses only a packet that is too large or has no hop. -/
 theorem header4_answers {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {destination : U32} {hop address} {answer}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {destination : U32} {hop address} {answer}
     (made : IpEffect.Address4 hop address) (run : Host.header4 mem host request destination address = ok answer) :
     AnswersHop4 hop answer := by
   obtain ⟨_, _, run⟩ := IpEffect.header4_run mem run
@@ -60,7 +60,7 @@ private theorem RoutedInv.cached_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 i
   inv.last_hop4 reads (by unfold IpEffect.cachedHop4 at cached; grind) held clock tos
 
 /-- IP refuses the arguments of an IPv4 packet without time to live. -/
-theorem header_lives {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem header_lives {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {destination : Std.Array U8 4#usize} (to_ : request.destination = .V4 destination) {answer}
     (run : Host.header_for mem host request = ok answer) (takes : answer ≠ .Never .Arguments) :
     request.hop_limit ≠ some 0#u8 := by
@@ -72,7 +72,7 @@ theorem header_lives {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fi
   | unspecified _ _ lives | held _ _ lives | anyIp _ _ lives => exact lives ttl
 
 /-- IP refuses the arguments of a packet to 0/8 or 127/8. -/
-theorem header_away {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem header_away {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {destination : Std.Array U8 4#usize} (to_ : request.destination = .V4 destination) {answer}
     (run : Host.header_for mem host request = ok answer) (takes : answer ≠ .Never .Arguments) :
     (core.num.U32.from_be_bytes destination).val / 2 ^ 24 ≠ 0 ∧
@@ -98,7 +98,7 @@ theorem header_away {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fic
 
 /-- What IP answers for an IPv4 packet of a transport, by the next hop of its reading. -/
 theorem RoutedInv.header_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {source destination : Std.Array U8 4#usize}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {source destination : Std.Array U8 4#usize}
     (four : request.source = .V4 source) (to_ : request.destination = .V4 destination) {answer}
     (run : Host.header_for mem ip.host request = ok answer)
     (held : view.holds4 (core.num.U32.from_be_bytes source) = true) (lives : request.hop_limit ≠ some 0#u8)
@@ -151,7 +151,7 @@ theorem RoutedInv.header_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (re
 
 /-- An unheld, named IPv4 source accepted by IP uses the any-IP route and never waits at IP. -/
 theorem RoutedInv.header_taken_hop4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {source destination : Std.Array U8 4#usize}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {source destination : Std.Array U8 4#usize}
     (four : request.source = .V4 source) (to_ : request.destination = .V4 destination)
     (named : core.num.U32.from_be_bytes source ≠ 0#u32)
     (unheld : view.holds4 (core.num.U32.from_be_bytes source) = false) {answer}
@@ -194,7 +194,7 @@ private theorem nextHop4_limited (view : IpAdmissionView) (clock : U64) (source 
 
 /-- A packet that IP takes to the limited broadcast address goes to that address, from any source. -/
 theorem RoutedInv.header_limited4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
-    {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     (to_ : request.destination = .V4 (core.num.U32.to_be_bytes core.num.U32.MAX)) {answer}
     (run : Host.header_for mem ip.host request = ok answer) (takes : ∀ why, answer ≠ .Never why) :
     ∃ header, answer = .Now header ∧ header.requested.next_hop = .V4 (core.num.U32.to_be_bytes core.num.U32.MAX) := by

@@ -49,7 +49,7 @@ def goesOn (udp : sockets.UdpMemory UM UE U P Rows Addr) (s : stackOn! lm im) (u
   let owes ← owesNow s
   if owes then ok true
   else if asked then do
-    let wake ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+    let wake ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
       udp.fictionet_layer_udpmemoryMemoryInst u
     ok (wake = 0#u64)
   else ok false
@@ -59,7 +59,7 @@ variable {udp : sockets.UdpMemory UM UE U P Rows Addr} {u : fictionet_layer_udp.
 /-- It goes on for one of the two reasons. -/
 theorem goesOn_true {s : stackOn! lm im} {asked : Bool} (on : goesOn udp s u asked = ok true) :
     owesNow s = ok true ∨ asked = true ∧
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
         udp.fictionet_layer_udpmemoryMemoryInst u = ok 0#u64 := by
   obtain ⟨owes, ran, on⟩ := Library.bind_ok_inv on
   split at on
@@ -73,7 +73,7 @@ theorem goesOn_true {s : stackOn! lm im} {asked : Bool} (on : goesOn udp s u ask
 /-- It ends when neither holds. -/
 theorem goesOn_false {s : stackOn! lm im} {asked : Bool} (off : goesOn udp s u asked = ok false) :
     owesNow s = ok false ∧ (asked = true →
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
         udp.fictionet_layer_udpmemoryMemoryInst u ≠ ok 0#u64) := by
   obtain ⟨owes, ran, off⟩ := Library.bind_ok_inv off
   split at off
@@ -85,7 +85,7 @@ theorem goesOn_false {s : stackOn! lm im} {asked : Bool} (off : goesOn udp s u a
 
 /-- It ends when the layers below have nothing to do now and UDP's next poll is later. -/
 theorem goesOn_later {s : stackOn! lm im} {asked : Bool} {wake : U64} (none_ : owesNow s = ok false)
-    (run : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+    (run : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
       udp.fictionet_layer_udpmemoryMemoryInst u = ok wake) (later : wake ≠ 0#u64) : goesOn udp s u asked = ok false := by
   unfold goesOn
   cases asked <;> simp [none_, run, later]

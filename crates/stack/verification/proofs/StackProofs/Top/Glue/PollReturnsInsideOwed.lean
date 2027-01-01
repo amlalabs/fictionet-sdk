@@ -15,18 +15,18 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {p : PublicProfile} {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64}
-  {links : p.link.State → List PollLinkEv → Prop} {errsOnly : Prop} {older : List StackBoundary.Frame → Prop} {frames : Option Nat}
+  {links : p.link.State → List PollLinkEv → Prop} {older : List StackBoundary.Frame → Prop} {frames : Option Nat}
 
 /-- **The drain of the messages that IP owes the host itself returns.** -/
 theorem drain_local_icmp_returns (udpLaws : PublicUdpLawfulSince p) (linked : LinkedRecords m.linkEvents m.ipEvents)
     (related : ∀ {link h}, links link h → ∃ s l, m.base.link.Rel₁ s l (m.linkEvents ++ h)) {s : p.Iface}
     (now : s.stack.last_now = T) (within : callNow T = T) (here : s.stack.ip.host.now = T) {set : p.Sockets} {control : Control} {H}
-    {left : Nat} (at_ : PublicJoinedAs links (PublicIpLeft m T errsOnly older frames left) m host T True (joinedView s set control) H) :
+    {left : Nat} (at_ : PublicJoinedAs links (PublicIpLeft m T older frames left) m host T True (joinedView s set control) H) :
     ∃ r, tx.Stack.drain_local_icmp p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s.stack set = ok r := by
   obtain ⟨places, counted⟩ : ∃ places, s.stack.ip.host.icmp.count = places := ⟨_, rfl⟩
   suffices loop : ∀ n (steps : Usize), places.val - steps.val = n →
       ∀ {left ip set control H}, ip.host.now = T →
-      PublicJoinedAs links (PublicIpLeft m T errsOnly older frames left) m host T True
+      PublicJoinedAs links (PublicIpLeft m T older frames left) m host T True
           (joinedView { s with stack := { s.stack with ip } } set control) H →
       ∃ r, tx.Stack.drain_local_icmp_loop p.link.mem p.ip.mem (socketUpper p.tcp p.udp) s.stack.last_now s.stack.link_due
           s.stack.config_gen
@@ -64,9 +64,9 @@ theorem drain_local_icmp_returns (udpLaws : PublicUdpLawfulSince p) (linked : Li
     have length : out.length = bytes.length := (slice_range_length opened reach).trans (Slice.len_val bytes)
     obtain ⟨left_, packet, a, taken, _, leaves, arrives, -⟩ := takes length (scratch_kept room)
     obtain ⟨written, readsBack, stands_⟩ := scratch_written room lends opened (IpLayerTop.emit_icmp_at_length leaves)
-    obtain ⟨-, -, -, went, takesBack⟩ :=
+    obtain ⟨-, -, went, takesBack⟩ :=
       publicIp_owed_crosses (s := { s.stack with ip }) within here first none_ read length written leaves arrives since
-    obtain ⟨last, after, delivered⟩ := deliver_local_packet_returns udpLaws (ips := PublicIpLeft m T errsOnly older frames left)
+    obtain ⟨last, after, delivered⟩ := deliver_local_packet_returns udpLaws (ips := PublicIpLeft m T older frames left)
       (publicOuter_lessons udpLaws publicIp_left_told).toHeldLessons.toLessons (publicNet_hands publicIp_left_reads linked related)
       (s := { s with stack := { s.stack with ip } })
           (ip := { ip with host := left_, reasm := { ip.reasm with memory := putBack (back packet) } })

@@ -1,4 +1,4 @@
-import StackProofs.Lemmas.IpWrapLength
+import IpLayer.Top.WrapBehind
 import StackProofs.Top.Glue.PollNativeLowerFrame
 import StackProofs.Top.Glue.PollLowerMatch
 import StackProofs.Top.Glue.PollTcpEthernetMatch
@@ -23,6 +23,5 @@ theorem slice_fill_zero_length {s out : Slice U8}
   simp only [Slice.length, hLen, List.length_replicate]
 
 #print axioms slice_fill_zero_length
-#print axioms ip_wrap_length
 
 end StackGlue.Poll

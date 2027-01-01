@@ -20,12 +20,12 @@ variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 
 theorem PublicSourceEntry.Asked.asks {e : PublicSourceEntry} {c : Cfg} {u : UdpState}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} (asked : e.Asked c u unit)
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)} (asked : e.Asked c u unit)
     {mem : memory.Memory UM U P Rows Addr} {n : Usize} (ready : RetainedReady mem u n unit) :
     e.occ.Asks (e.sendSource u) unit.requested := by
   obtain ⟨_, payload, receiver⟩ := ready.request
   have len := payload.trans asked.len
-  cases e <;> exact ⟨asked.source, asked.destination, asked.protocol, asked.tos, asked.hop, asked.df, len, receiver,
+  cases e <;> exact ⟨asked.source, asked.destination, asked.protocol, asked.tos, asked.hop, asked.df, asked.options, len, receiver,
     asked.initializing⟩
 
 theorem PublicSourceEntry.select_selects (e : PublicSourceEntry) (u : UdpState) :
@@ -42,12 +42,12 @@ variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 variable {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 variable {next : PublicSourceHistory} {accepted : List PublicUdpOrdinalEntry} {ended : List (Nat × UdpOutcome)}
-variable {owing : Option Nat} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+variable {owing : Option Nat} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
 
 /-- The chosen head, at the state `u` with the history `next`. -/
 structure UdpHeadAt (mem : memory.Memory UM U P Rows Addr) (c₀ : Cfg) (facts₀ : Udp.Host.Facts) (n : Usize)
     (u : UdpState) (next : PublicSourceHistory) (accepted : List PublicUdpOrdinalEntry)
-    (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) (q : RunWithConfig)
+    (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) (q : RunWithConfig)
     (tagged : List (Usize × Udp.Host.PendingSend)) : Prop where
   inside : u.chosen.val < n.val
   free : u.send_error = none
@@ -89,9 +89,28 @@ theorem UdpCarried.head {u : UdpState} (carried : UdpCarried mem c₀ facts₀ n
 /-- The datagram of an entry is the one accepted. -/
 theorem PublicSourceOccurrence.Sends.datagram_eq {e : PublicSourceEntry} {send : PublicUdpSend} (sends : e.occ.Sends send) :
     e.datagram = ⟨send.srcPort.val, send.to_.remote.port.val, octs send.data⟩ := by
-  obtain ⟨srcPort, dstPort, payload⟩ := sends.datagram
-  change (⟨e.occ.srcPort.val, e.occ.dstPort.val, octs e.occ.payload⟩ : Udp.Datagram) = _
-  rw [srcPort, dstPort, payload]
+  obtain ⟨srcPort, dstPort, payload, options⟩ := sends.datagram
+  change (⟨e.occ.srcPort.val, e.occ.dstPort.val, octs (e.occ.payload.drop e.occ.options.len.val)⟩ : Udp.Datagram) = _
+  rw [srcPort, dstPort, payload, options]
+  rfl
+
+theorem PublicSourceOccurrence.Sends.optionOctets_eq {e : PublicSourceEntry} {send : PublicUdpSend}
+    (sends : e.occ.Sends send) : e.optionOctets = octs send.options ∧ e.options = send.count := by
+  obtain ⟨_, _, payload, options⟩ := sends.datagram
+  refine ⟨?_, options⟩
+  change octs (e.occ.payload.take e.occ.options.len.val) = _
+  rw [payload, options]
+  rfl
+
+/-- What was written for an accepted datagram: its options, and it behind them. -/
+theorem emitted_shown {u u' : UdpState} {send : PublicUdpSend} {addrs : Udp.IpAddrs} {wire : Slice U8}
+    (emitted : Emitted mem u u' (octs send.options) ⟨send.srcPort.val, send.to_.remote.port.val, octs send.data⟩ addrs wire) :
+    wire.val.take send.count.len.val = send.options ∧
+      Udp.Encodes { addrs, options := octs send.options }
+        ⟨send.srcPort.val, send.to_.remote.port.val, octs send.data⟩ (octs (wire.val.drop send.count.len.val)) := by
+  have length : (octs send.options).length = send.count.len.val := (send.fit.optionOctets (request := send.request) rfl).2
+  refine ⟨octs_inj ?_, length ▸ emitted.encodes⟩
+  rw [List.map_take, emitted.layout, List.take_left' length]
 
 end Head
 

@@ -39,7 +39,7 @@ theorem emit_udp_eth_eq
     (payloadPart : core.slice.index.Slice.index_mut
       (core.slice.index.SliceIndexRangeUsizeSlice U8) input { start := plan.hdr_len, «end» := plan.total } =
       ok (payload, putUdp))
-    (emit : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+    (emit : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
       udp u s.last_now payload = ok (next, udpBytes))
     (ipPart : core.slice.index.Slice.index_mut
       (core.slice.index.SliceIndexRangeUsizeSlice U8) (putUdp udpBytes)
@@ -115,7 +115,7 @@ theorem emit_udp_eth_eq
     · simp only [short, ↓reduceIte, ok.injEq] at pad ⊢
       rw [pad]
   constructor
-  · change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+  · change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap
       (ipMem im) s.ip s.last_now plan.ip_request ipPacket = _ at ipWrap
     unfold ipMem at ipWrap
     unfold tx.Stack.emit_udp_eth
@@ -140,7 +140,7 @@ theorem emit_udp_eth_eq
       uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     rw [padWith (fun bytes => (layer.Chain.mk link ip pending,
       layer.Pair.mk t fictionet_layer_tcp.PROTOCOL next fictionet_layer_udp.PROTOCOL .First holder,
-      (layer.Pending.Nothing : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)), bytes)), bind_ok]
+      (layer.Pending.Nothing : layer.Pending (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)), bytes)), bind_ok]
     rfl
 
 #print axioms emit_udp_eth_eq

@@ -148,9 +148,9 @@ theorem iface_resolution_failure {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     {Rel₄ : B₀ → List E₄ → List (Ev Ab' Ab₂ Rq₂ Ur₂ Rq₀ Rf' Q₄ X₄ N) → Prop}
     {sz₃ : Rq₁ → Nat → Prop} {sz₄ : Rq₂ → Nat → Prop} {sz₂ : Rq₀ → Nat → Prop}
     {sz₁ : Rq → Nat → Prop} {sz₀ : Rd → Nat → Prop}
-    {al₁ al₂ al₃ al₄ : Bool}
+    {al₁ al₂ al₃ al₄ : Bool} {fills : Option (Rq₀ → Nat)}
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀ al₁)
-    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂)
+    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ none fills)
     {ev₃ ev₄ : Option (Ab' → Prop)}
     (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ al₃ ev₃)
     (m₄ : MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ al₄ ev₄)
@@ -232,7 +232,7 @@ theorem iface_resolution_failure {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       (∀ t ∈ faileds H, t ∈ failedUps h₂ ∧ ∃ b, Told.record b ∈ ups h₁ ∧ unreach b = some t ∧
         LinkFailed h₁ t) ∧
       (∀ t ∈ waitings H, ∃ h₀ h', h₁ = h₀ ++ Ev.resolving t :: h' ∧ LinkResolves h₀ t) := by
-  have hC := chain_lawful joini.toHeldLessons insideRetry resi m₁.lawful m₁.answers m₂.lawful p₂.ofRel (by omega)
+  have hC := chain_lawful joini.toHeldLessons insideRetry resi m₁.lawful m₁.answers m₂.lawful p₂.ofRel .none (by omega)
     (fun _ _ _ _ _ => trivial)
   have haC := chain_answers joini resi m₁.lawful m₁.answers m₂.lawful m₂.answers (fun _ _ _ _ _ => trivial)
   have hP := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
@@ -248,7 +248,7 @@ theorem iface_resolution_failure {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
       (fun q i => chain_resolving m₂.lawful resi.resolving ipResolving q i)
       tcpFailed udpFailed (fun t i e _ => tcpWaiting t i e) (fun t i e _ => udpWaiting t i e)
   have haP := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
-  have hc := chain_lawful join.toHeldLessons retries res hC haC hP (pair_padsNothing p₃.ofRel p₄.ofRel) hb
+  have hc := chain_lawful join.toHeldLessons retries res hC.anyUnit haC hP.anyUnit (pair_padsNothing p₃.ofRel p₄.ofRel) .any hb
     hand
   have ha := chain_answers join res hC haC hP haP hand
   obtain ⟨_, hC', H, ⟨h₁, h₂, ⟨g₁, rel₁⟩, ⟨g₂, rel₂⟩, lk₁, -, -, -, -, -, -, dk₁⟩,

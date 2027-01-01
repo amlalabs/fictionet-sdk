@@ -24,7 +24,7 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c₀ : Config} {
   {unit : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
 
 private theorem RoutedAt.prepare_owes (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.val ≤ (callNow now).val)
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s')) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (o, s')) :
     ipBurst mem s' ≤ ipBurst mem s ∧ (∃ owed, Owes mem s'.host.icmp owed) ∧ (o ≠ none → ¬ IpEffect.OwesNone s'.host) := by
   obtain ⟨_, _, _, _, ran, prepared⟩ := at_.prepares (max_eq_left forward).symm
   cases Library.ok_inj (ran.symm.trans run)
@@ -35,14 +35,14 @@ private theorem RoutedAt.prepare_owes (at_ : RoutedAt mem c₀ h s st) (forward 
   exact Nat.add_le_add_right prepared.work _
 
 theorem RoutedAt.prepare_burst (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.val ≤ (callNow now).val)
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s')) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (o, s')) :
     ipBurst mem s' ≤ ipBurst mem s :=
   (at_.prepare_owes forward run).1
 
 /-- The packet that was offered, a report or a frame, is owed no more. -/
 private theorem RoutedAt.gone_burst {left : List StackBoundary.Frame → List StackBoundary.Frame} (at_ : RoutedAt mem c₀ h s st)
     (forward : s.host.now.val ≤ (callNow now).val)
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (some unit, s'))
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (some unit, s'))
     (report : IpEffect.FrontGone s'.host s''.host)
     (gone : ∀ {frames}, s'.host.reports.len = 0#usize → Owes mem s'.host.icmp frames → Owes mem s''.host.icmp (left frames))
     (fewer : ∀ frames, (left frames).length ≤ frames.tail.length) (table : s''.reasm = s'.reasm) :
@@ -63,16 +63,16 @@ private theorem RoutedAt.gone_burst {left : List StackBoundary.Frame → List St
 
 theorem RoutedAt.emit_burst {out out' : Slice U8} (at_ : RoutedAt mem c₀ h s st)
     (forward : s.host.now.val ≤ (callNow now).val)
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (some unit, s'))
-    (emit : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem s' now out = ok (s'', out')) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (some unit, s'))
+    (emit : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem s' now out = ok (s'', out')) :
     ipBurst mem s'' < ipBurst mem s :=
   at_.gone_burst forward run (IpEffect.emit_gone emit) (fun quiet owes => (emit_owes at_.inv.memLaws quiet owes emit).2.2)
     (fun _ => le_rfl) (emit_reasm emit)
 
 theorem RoutedAt.unsent_burst {why : fictionet_interface_datagrams.SendRefusal} (at_ : RoutedAt mem c₀ h s st)
     (forward : s.host.now.val ≤ (callNow now).val)
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (some unit, s'))
-    (unsent : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s' now why = ok s'') :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (some unit, s'))
+    (unsent : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem s' now why = ok s'') :
     ipBurst mem s'' < ipBurst mem s :=
   at_.gone_burst forward run (IpEffect.unsent_gone unsent) (fun quiet owes => (unsent_owes quiet owes unsent).2)
     (fun _ => (List.dropWhile_sublist _).length_le) (unsent_reasm unsent)

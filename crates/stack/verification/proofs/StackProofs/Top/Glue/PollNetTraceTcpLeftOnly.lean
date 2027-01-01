@@ -65,7 +65,7 @@ private theorem tcp_left_beside {memoryOf} :
   intro s l h now b rel evidence
   obtain ⟨s', es, _, ran, after, at_, on, rfl | ⟨rfl, held, control, _, before, later, rfl, mid, controlled, busy⟩⟩ :=
     TcpTop.taken_or_left_alone now b rel evidence
-  · exact ⟨.Done, s', ran, trivial, .inl ⟨es, fun _ => after, at_, on, nofun, nofun⟩⟩
+  · exact ⟨.Done, s', ran, trivial, .inl ⟨es, fun _ => after, at_, on, (fun held => by cases held), (fun _ up => by cases up)⟩⟩
   · exact ⟨.Done, s', ran, trivial, .inr ⟨rfl, .inr held, control, _, after,
       fun ⟨left, told⟩ => ⟨List.append_assoc .. ▸ (left.append_log.leave mid.1 controlled busy).append_log,
         told.left_alone tcp_refuses_alone rel.1 (StackAccept.kept_of_offered after.1) b⟩, at_, on⟩⟩

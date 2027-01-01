@@ -19,7 +19,7 @@ open StackGlue.Poll
 
 /-- The SEND asked of IP for an accepted datagram, in the text's words. -/
 theorem _root_.StackGlue.Poll.PublicUdpSend.Asked.asksIp {send : PublicUdpSend}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} (asked : send.Asked request) :
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} (asked : send.Asked request) :
     AsksIp (datagramOf send) request := by
   have permitted : request.initializing = (datagramOf send).permitted := by
     have := asked.permitted
@@ -33,7 +33,12 @@ theorem _root_.StackGlue.Poll.PublicUdpSend.Asked.asksIp {send : PublicUdpSend}
   exact {
     destination := asked.destination, source := asked.source, permitted, zero
     protocol := asked.protocol.trans udp_protocol_number, tos := asked.tos, hop := asked.hop, df := asked.df
-    long := asked.payload, noLimit := asked.receiver }
+    count := by rw [asked.options]; exact send.options_length.symm
+    long := by
+      have parts : send.options.length + send.data.length = send.payload.length := by
+        rw [← List.length_append]; exact congrArg _ (List.take_append_drop ..)
+      exact asked.payload.trans (by change _ = send.options.length + 8 + send.data.length; omega)
+    noLimit := asked.receiver }
 
 /-- The text's `ends` marks the items the model reads an end from. -/
 theorem ends_eq (item : UdpEv) : ends item = (PublicUdpHistoryItem.finish item).isSome := by

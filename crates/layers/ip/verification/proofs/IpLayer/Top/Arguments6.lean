@@ -10,14 +10,16 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 Unit} {view : IpAdmissionView}
+  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {view : IpAdmissionView}
 
-/-- `rq` goes from `sa` to `da`, which both may stand in a packet, and names no extension header as its protocol. `loopback` is the
+/-- `rq` goes from `sa` to `da`, which both may stand in a packet, has no options of an IPv4 header, and names
+no extension header as its protocol. `loopback` is the
 host's setting. -/
-structure Arguments6 (loopback : Bool) (rq : fictionet_interface_datagrams.IpSend U32 Unit) (sa da : Std.Array U8 16#usize) :
+structure Arguments6 (loopback : Bool) (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (sa da : Std.Array U8 16#usize) :
     Prop where
   source : rq.source = .V6 sa
   destination : rq.destination = .V6 da
+  bare : rq.options.len = 0#u8
   p0 : rq.protocol.val ≠ 0
   p43 : rq.protocol.val ≠ 43
   p44 : rq.protocol.val ≠ 44
@@ -35,7 +37,7 @@ structure Arguments6 (loopback : Bool) (rq : fictionet_interface_datagrams.IpSen
   unicast : (core.num.U128.from_be_bytes sa).val / 2 ^ 120 ≠ 255
 
 /-- The host sends `rq` from `source`: from `::` in address initialization, else from an address it holds or takes in. -/
-def SendsFrom6 (view : IpAdmissionView) (rq : fictionet_interface_datagrams.IpSend U32 Unit) (source destination : U128) : Prop :=
+def SendsFrom6 (view : IpAdmissionView) (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (source destination : U128) : Prop :=
   source = 0#u128 ∧ initialization6 rq destination = ok true ∨ source ≠ 0#u128 ∧ view.sends6 source = true
 
 end IpLayerTop

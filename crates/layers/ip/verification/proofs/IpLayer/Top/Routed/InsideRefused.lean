@@ -18,7 +18,7 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32}
   {g6 : List U128} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : FictionetSpec.Ip.Host.Whole.State}
-  {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+  {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
   {answer : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32) fictionet_interface_datagrams.SendRefusal}
 
 local notation "Answer.Now" => @fictionet_core.layer.Sending.Now (fictionet_interface_packets.Frame U32)

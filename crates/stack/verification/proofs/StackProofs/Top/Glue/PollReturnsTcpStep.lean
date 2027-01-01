@@ -1,3 +1,5 @@
+import StackProofs.Top.Glue.TcpUnitRequest
+import IpLayer.Top.HostWrap
 import LinkLayer.Top.Called.TakesKnown
 import LinkLayer.Top.ReceiveLimit
 import StackProofs.Top.Glue.PollReturnsStepParts
@@ -36,12 +38,13 @@ private def TcpPrepares (u : TcpState) (now : U64) : Prop :=
 private structure IpPlanned (m : PublicModel p) (s s' : stackOn! p.link p.ip) (u : TcpState) (plan : tx.IpPlan) : Prop where
   ip : s'.ip = s.ip
   now : s'.last_now = s.last_now
+  bare : plan.request.options.len = 0#u8
   planned : ∃ unit hd, UnitSends (tcpOf p) u s.last_now unit ∧ IpCarries m s unit.requested (.Now hd) ∧
     plan.request = unit.requested ∧ plan.hdr_len = hd.len ∧ plan.total.val = hd.len.val + unit.len.val
 
 private theorem IpPlanned.most {s s' : stackOn! p.link p.ip} {u : TcpState} {plan : tx.IpPlan} (planned : IpPlanned m s s' u plan) :
     plan.total.val ≤ m.base.mtu.val := by
-  obtain ⟨_, _, unit, hd, sends, carries, _, _, total⟩ := planned
+  obtain ⟨_, _, _, unit, hd, sends, carries, _, _, total⟩ := planned
   obtain ⟨_, bytes, fits⟩ := carries.short hd rfl
   have := sends.size
   omega
@@ -77,7 +80,7 @@ private theorem prepare_tcp_ip_returns {s : stackOn! p.link p.ip} (at_ : LowerAt
         (Usize.add_spec (x := hd.len) (y := unit.len) (by have := at_.mtu_small; scalar_tac))
       exact ⟨_, _, _, (StackEffect.Tx.PrepareTcpIp.emit run header adds away).run, fun plan is => by
         obtain rfl := tx.TcpIpStep.Emit.inj is
-        exact ⟨rfl, rfl, unit, hd, sends, carries, rfl, rfl, totalIs⟩⟩
+        exact ⟨rfl, rfl, (tcp_unit_request run).2.2, unit, hd, sends, carries, rfl, rfl, totalIs⟩⟩
     | Later =>
       obtain ⟨ip, wants⟩ := carries.wants
       obtain ⟨u', defers⟩ := sends.deferred
@@ -89,7 +92,7 @@ private theorem prepare_tcp_ip_returns {s : stackOn! p.link p.ip} (at_ : LowerAt
 private theorem emit_tcp_ip_returns {s s' : stackOn! p.link p.ip} {u : TcpState} {plan : tx.IpPlan}
     (planned : IpPlanned m s s' u plan) (out : Slice U8) (room : plan.total.val ≤ out.length) :
     ∃ after u' out', tx.Stack.emit_tcp_ip p.link.mem p.ip.mem TcpMem s' u plan out = ok (after, u', out') ∧ out'.length = out.length := by
-  obtain ⟨ip, now, unit, hd, sends, carries, request, hdr, total⟩ := planned
+  obtain ⟨ip, now, bare, unit, hd, sends, carries, request, hdr, total⟩ := planned
   have size : (Slice.len out).val = out.length := Slice.len_val out
   have first : plan.hdr_len ≤ plan.total := by change plan.hdr_len.val ≤ plan.total.val; rw [hdr]; omega
   have last : plan.total ≤ Slice.len out := by change plan.total.val ≤ (Slice.len out).val; omega
@@ -100,29 +103,32 @@ private theorem emit_tcp_ip_returns {s s' : stackOn! p.link p.ip} {u : TcpState}
   obtain ⟨u', written, emits, _⟩ := sends.emit part (by rw [window.size, hdr, total]; omega)
   obtain ⟨part1, put1, cut1, window1⟩ := room_to (put0 (put written)) plan.total (by rw [window0.put]; exact room)
   obtain ⟨ip', wrapped, wraps, _⟩ := carries.wraps hd rfl part1 (by rw [window1.size, total, sends.size])
+  obtain ⟨_, rfl, went⟩ := IpLayerTop.wrap_iff.mp wraps
+  rw [request] at bare
   unfold tx.Stack.emit_tcp_ip
   simp only [last, ↓reduceIte]
   rw [cut0, Std.bind_ok, uncurry_apply_pair]
   simp only [head, ↓reduceIte]
   rw [cut, Std.bind_ok, uncurry_apply_pair, now, ip, request,
-    show fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit TcpMem u s.last_now
+    show fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit TcpMem u s.last_now
       part = _ from emits, Std.bind_ok, uncurry_apply_pair]
   rw [cut1, Std.bind_ok, uncurry_apply_pair,
-    show fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap _ s.ip s.last_now
-      unit.requested part1 = _ from wraps, Std.bind_ok, uncurry_apply_pair]
+    show fictionet_layer_ip.Host.wrap_bare _ s.ip.host s.last_now
+      unit.requested part1 = _ from (IpLayerTop.host_wrap_bare_iff bare).mp went, Std.bind_ok, uncurry_apply_pair]
   exact ⟨_, _, _, rfl, (window1.put wrapped).trans (window0.put _)⟩
 
 /-- A segment planned on Ethernet. -/
 private structure EthPlanned (m : PublicModel p) (s s' : stackOn! p.link p.ip) (u : TcpState) (plan : tx.EthPlan) : Prop where
   ip : s'.ip = s.ip
   now : s'.last_now = s.last_now
+  bare : plan.ip_request.options.len = 0#u8
   planned : ∃ unit hd, UnitSends (tcpOf p) u s.last_now unit ∧ IpCarries m s unit.requested (.Now hd) ∧
     plan.ip_request = unit.requested ∧ plan.link_request = hd.requested ∧
     LinkCarries s.last_now s.link hd.requested (.Now plan.mac) s'.link ∧
     EthLengths m.base hd.len.val unit.len.val plan.hdr_len plan.total plan.frame_len
 
 private theorem unresolved_returns {s : stackOn! p.link p.ip} {u : TcpState} {now : U64}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} (sends : UnitSends (tcpOf p) u now unit)
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)} (sends : UnitSends (tcpOf p) u now unit)
     {rq : fictionet_interface_packets.Frame U32} {asked : stackOn! p.link p.ip}
     (asks : StackEffect.Tx.ask s now rq = ok asked)
     (named : ∀ a, rq.next_hop = .V6 a → ∃ a, unit.requested.destination = .V6 a) :
@@ -197,7 +203,7 @@ private theorem prepare_tcp_eth_returns {s : stackOn! p.link p.ip} (at_ : LowerA
           eth_lengths m.base at_.mtu_small (header := hd.len) (unit := unit.len) short (by omega)
         refine ⟨_, _, _, (StackEffect.Tx.PrepareTcpEth.emit run header sendTo adds sums away).run, fun plan is => ?_⟩
         obtain rfl := tx.TcpEthStep.Emit.inj is
-        refine ⟨rfl, rfl, unit, hd, sends, carries, rfl, rfl, whole, ?_⟩
+        refine ⟨rfl, rfl, (tcp_unit_request run).2.2, unit, hd, sends, carries, rfl, rfl, whole, ?_⟩
         dsimp only
         split
         · rename_i less; exact low less
@@ -206,7 +212,7 @@ private theorem prepare_tcp_eth_returns {s : stackOn! p.link p.ip} (at_ : LowerA
 private theorem emit_tcp_eth_returns {s s' : stackOn! p.link p.ip} {u : TcpState} {plan : tx.EthPlan}
     (planned : EthPlanned m s s' u plan) (out : Slice U8) (room : plan.frame_len.val ≤ out.length) :
     ∃ after u' out', tx.Stack.emit_tcp_eth p.link.mem p.ip.mem TcpMem s' u plan out = ok (after, u', out') ∧ out'.length = out.length := by
-  obtain ⟨ip, now, unit, hd, sends, carries, request, linkRequest, link_, lengths⟩ := planned
+  obtain ⟨ip, now, bare, unit, hd, sends, carries, request, linkRequest, link_, lengths⟩ := planned
   obtain ⟨start, length, whole, _⟩ := lengths
   have fourteen : fictionet_layer_link.HEADER.val = 14 := by simp [fictionet_layer_link.HEADER]
   have size : (Slice.len out).val = out.length := Slice.len_val out
@@ -234,14 +240,16 @@ private theorem emit_tcp_eth_returns {s s' : stackOn! p.link p.ip} {u : TcpState
     obtain ⟨part3, put3, cut3, _⟩ := room_from framed plan.total (by rw [long]; exact inside)
     obtain ⟨filled, fills⟩ := room_filled part3 0#u8
     exact ⟨part3, put3, filled, cut3, fills⟩
+  obtain ⟨host', rfl, went⟩ := IpLayerTop.wrap_iff.mp wraps
+  rw [request] at bare
   unfold tx.Stack.emit_tcp_eth
   simp only [one, two, three, four, decide_true, Bool.and_self, ↓reduceIte]
   rw [cut0, Std.bind_ok, uncurry_apply_pair, cut, Std.bind_ok, uncurry_apply_pair, now, ip, request,
-    show fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit TcpMem u s.last_now
+    show fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit TcpMem u s.last_now
       part = _ from emits, Std.bind_ok, uncurry_apply_pair]
   rw [cut1, Std.bind_ok, uncurry_apply_pair,
-    show fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap _ s.ip s.last_now
-      unit.requested part1 = _ from wraps, Std.bind_ok, uncurry_apply_pair, linkRequest]
+    show fictionet_layer_ip.Host.wrap_bare _ s.ip.host s.last_now
+      unit.requested part1 = _ from (IpLayerTop.host_wrap_bare_iff bare).mp went, Std.bind_ok, uncurry_apply_pair, linkRequest]
   cases link_ with
   | now _ resolved =>
   cases hd.requested.next_hop with
@@ -271,7 +279,7 @@ private theorem emit_tcp_eth_returns {s s' : stackOn! p.link p.ip} {u : TcpState
   | V6 hop =>
     obtain ⟨part2, put2, cut2, window2⟩ := room_to (put1 wrapped) plan.total (by rw [long1]; exact inside)
     obtain ⟨link', framed, frames, _⟩ := resolved part2 (by rw [window2.size, length, bytes]; omega)
-    obtain ⟨due, dues⟩ := link_due_returns { s' with last_now := s.last_now, link := link', ip := ip' }
+    obtain ⟨due, dues⟩ := link_due_returns { s' with last_now := s.last_now, link := link', ip := { s.ip with host := host' } }
     obtain ⟨part3, put3, filled, cut3, fills⟩ := pads (put2 framed) (by rw [window2.put, long1])
     dsimp only
     rw [cut2, Std.bind_ok, uncurry_apply_pair,
@@ -360,7 +368,7 @@ private theorem unlimited_step_returns (device : DeviceSends p.driver Holds m.ba
       have fits : plan.frame_len.val ≤ m.base.frameMost := by
         unfold PublicBase.frameMost
         rw [← medium, kind]
-        obtain ⟨_, _, _, _, _, _, _, _, _, lengths⟩ := planned
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, lengths⟩ := planned
         exact lengths.most
       obtain ⟨sent, after, ss', dev', sends, holds'⟩ := send_tcp_eth_returns device
         (ss := { ss with tcp := { ss.tcp with host := u' } }) planned fits now holds

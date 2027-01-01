@@ -20,7 +20,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 local notation "IpState" => Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 local notation "Mem" => memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 local notation "Takes" =>
-  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
 
 /-- An unreachable-next-hop notice drops any IPv4 Redirect through that hop and keeps any other. -/
 theorem arrive_unreachable_redirect4 {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now : U64}

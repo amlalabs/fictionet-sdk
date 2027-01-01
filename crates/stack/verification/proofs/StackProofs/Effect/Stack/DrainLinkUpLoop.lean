@@ -30,7 +30,7 @@ abbrev linkPull :=
     lm.mem
 
 abbrev takeResolutionFailure :=
-  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6
+  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.take_failed_v6
     (stackMem im)
 
 theorem drain_link_up_loop_eq {U : Type} (UpperInst : Upper U)

@@ -1,3 +1,4 @@
+import DatagramsInterface.Effect.LeadingNone
 import TcpLayer.Lemmas.Late.PutOffOnly
 import TcpLayer.Lemmas.NoHangs.Fixed.ChooseKeeps
 import TcpLayer.Lemmas.NoHangs.Keeps
@@ -29,14 +30,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {t : Nat}
   {Q : Option Owed → fictionet_proto_tcp.segment.Network → U8 → Prop} {s s' : Tcp M Bf Rn Rw Ow}
 
 /-- What `send_of_with` asks for. -/
-private theorem asks_for {network len tos hop} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+private theorem asks_for {network len tos hop} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     (ran : send_of_with network len tos hop = ok request) (lives : hop ≠ some 0#u8) : AsksFor none network tos request := by
   have named := ends_of_send ran
   rw [TcpEffect.send_of_with_eq] at ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   obtain rfl := Library.ok_inj ran
-  refine ⟨fun four => ?_, fun six => ?_, rfl, rfl, lives, nofun⟩
+  refine ⟨fun four => ?_, fun six => ?_, rfl, DatagramsEffect.none_len, rfl, lives, nofun⟩
   · have ⟨source, destination⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v4 _ _).symm.trans (four ▸ named))
     exact ⟨source.symm, destination.symm⟩
   · have ⟨source, destination⟩ := Library.ok_pair_inj ((TcpEffect.addresses_of_v6 _ _).symm.trans (six ▸ named))

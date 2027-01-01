@@ -55,7 +55,7 @@ inductive LookupsTurn (tcp : sockets.TcpMemory TM TE B G C O) (udp : sockets.Udp
   | turn (lookups : Lookups) (stays : s.ifaceState.stack.lookups = .PutOff → lookups = .PutOff) :
       LookupsTurn tcp udp s { s with ifaceState := { s.ifaceState with stack := { s.ifaceState.stack with lookups } } }
   | told (lookups : Lookups) {ip set}
-      (heard : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+      (heard : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked
         (StackEffect.stackMem im) s.ifaceState.stack.ip = ok ip)
       (above : sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked tcp udp s.sockets = ok set) :
       LookupsTurn tcp udp s
@@ -223,7 +223,7 @@ theorem EgressEnd.settle_dev (run : ended.settle tcp udp s marked = ok (answer, 
 /-- The interface after the turn of the lookups: IP may have been told that it may send. -/
 def LookupsTold (s s' : ifaceOn! lm im) : Prop :=
   ∃ lookups ip, s' = { s with stack := { s.stack with ip, lookups } } ∧
-    (ip = s.stack.ip ∨ fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+    (ip = s.stack.ip ∨ fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked
       (StackEffect.stackMem im) s.stack.ip = ok ip)
 
 theorem LookupsTold.host {s s' : ifaceOn! lm im} (told : LookupsTold s s') :

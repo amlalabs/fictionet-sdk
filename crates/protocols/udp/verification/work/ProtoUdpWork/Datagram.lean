@@ -1,11 +1,12 @@
 import FictionetProtoUdpCounted.datagram_transmitted
 import FictionetProtoUdpCounted.datagram_verify
-import CodecWork.Blocks
+import CodecWork.Bytewise
 import FictionetProtoUdpCounted.datagram_seal
+import FictionetProtoUdpCounted.datagram_write_header
 
-/-! # The work of sealing and verifying a UDP datagram
+/-! # The work of sealing, writing and verifying a UDP datagram
 
-`seal` writes the eight-octet header: 13 steps at most. `verify` sums the
+`seal` writes the eight-octet header: 13 steps at most. `write_header` sums the data once more. `verify` sums the
 octets once: `internet`'s work over them, and a few steps. -/
 
 open Aeneas Aeneas.Std Result Counted
@@ -25,6 +26,13 @@ theorem datagram.seal.bounded (source destination length : U16) (checksum : data
     simp
   unfold datagram.seal datagram.seal.cost
   bound_done
+
+/-- The header is written and the data summed once. -/
+theorem datagram.write_header.work (addresses : datagram.Addresses) (source destination : U16) (checksum : datagram.Checksum)
+    (header data : Slice U8) :
+    Bounded (datagram.write_header addresses source destination checksum header data) (data.length + 150) := by
+  unfold datagram.write_header
+  bound_done_split
 
 end fictionet_proto_udp.Counted
 

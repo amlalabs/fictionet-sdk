@@ -161,8 +161,8 @@ theorem expire_keeps_routing (ran : Ip.expire mem ip now = ok next) : KeepsRouti
   exact expire_loop_keeps loop
 
 /-- Writing the headers of a transport's packet keeps the routing. -/
-theorem wrap_keeps_routing {send : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now send out =
+theorem wrap_keeps_routing {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {out out' : Slice U8}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap mem ip now send out =
       ok (next, out')) :
     KeepsRouting ip.host next.host := by
   obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := IpEffect.wrap_writes run
@@ -170,10 +170,10 @@ theorem wrap_keeps_routing {send : fictionet_interface_datagrams.IpSend U32 Unit
 
 /-- Writing a packet IP owes keeps the routing. -/
 theorem emit_keeps_routing {out out' : Slice U8}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out =
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem ip now out =
       ok (next, out')) :
     KeepsRouting ip.host next.host := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit at run
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit at run
   obtain ⟨⟨_, _⟩, tick, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   refine .trans (tick_keeps tick) ?_
@@ -187,19 +187,19 @@ theorem emit_keeps_routing {out out' : Slice U8}
     same_routing
 
 /-- Asking for a transport's packet keeps the routing. -/
-theorem want_keeps_routing {send : fictionet_interface_datagrams.IpSend U32 Unit}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now send = ok next) :
+theorem want_keeps_routing {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want mem ip now send = ok next) :
     KeepsRouting ip.host next.host := by
   walk run next
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want
   answer_steps
   all_goals same_routing
 
 /-- Giving up a packet IP owes keeps the routing. -/
 theorem unsent_keeps_routing {why : fictionet_interface_datagrams.SendRefusal}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip now why = ok next) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem ip now why = ok next) :
     KeepsRouting ip.host next.host := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at run
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent at run
   split at run <;>
     (obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
      cases Library.ok_inj run
@@ -207,12 +207,12 @@ theorem unsent_keeps_routing {why : fictionet_interface_datagrams.SendRefusal}
 
 /-- A deferral, and its end by the progress of the link, keep the host. -/
 theorem lower_progress_host
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem ip = ok next) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem ip = ok next) :
     next.host = ip.host := by
   rcases IpEffect.ip_lower_progress_effect mem ip with same | same <;> (cases Library.ok_inj (same.symm.trans run); rfl)
 
 theorem deferred_for_host {retry : fictionet_core.layer.Retry}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem ip now retry = ok next) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for mem ip now retry = ok next) :
     next.host = ip.host := by
   obtain ⟨_, _, deferred, _, rfl⟩ := IpEffect.ip_deferred_for_effect run
   obtain ⟨_, same, _⟩ := IpEffect.ip_deferred_effect mem ip now
@@ -221,10 +221,10 @@ theorem deferred_for_host {retry : fictionet_core.layer.Retry}
 
 /-- Asking for a packet IP owes keeps the routing. -/
 theorem prepare_keeps_routing {owed : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now =
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now =
       ok (owed, next)) :
     KeepsRouting ip.host next.host := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare at run
   iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨moved, move, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run

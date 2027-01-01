@@ -32,32 +32,26 @@ theorem IpNativeUnifiedAt.forget (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six�
   { atSt with hops := fun plain f inside owed => (atSt.hops plain f inside owed).imp_left (more _)
               control := { atSt.control with own := atSt.control.own.imp fun _ _ => more _ } }
 
-/-- What the host owes while it takes in what it sent itself: when `errsOnly`, it owes itself only errors about UDP datagrams. What
-it owes that is not for itself is `older`. -/
-structure OwesInside (errsOnly : Prop) (older : List StackBoundary.Frame → Prop) (c₀ : Config) (st : IpEvolvedState) (t : Nat) :
-    Prop where
-  errs : errsOnly → OnlyErrors c₀ st t
-  away : older (owedAway c₀ st t)
-
 /-- IP at its log and its history, while the host takes in at the time `now` what it sent itself. The next hop of an IPv4 message
-owed is read, and its length known, only where the message is not for the host itself. -/
+owed is read, and its length known, only where the message is not for the host itself. What it owes that is not for itself is
+`older`. -/
 def IpInsideRel (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : StartSix) (ctor : Whole.State → Prop)
-    (now : Nat) (errsOnly : Prop) (older : List StackBoundary.Frame → Prop) (s : StackDriven.IpState im) (l : List IpNativeRoutedEv)
+    (now : Nat) (older : List StackBoundary.Frame → Prop) (s : StackDriven.IpState im) (l : List IpNativeRoutedEv)
         (h : List IpEv) : Prop :=
   ∃ c e4 e6 r4 r6 st, IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st .none
-    (fun b => st.ToSelf c₀ now (aimOf b)) ∧ OwesInside errsOnly older c₀ st now
+    (fun b => st.ToSelf c₀ now (aimOf b)) ∧ older (owedAway c₀ st now)
 
 theorem IpNativeUnifiedAt.inside {t : Nat} {older : List StackBoundary.Frame → Prop}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (start : older (owedAway c₀ st t)) : IpInsideRel c₀ e4₀ g4 g6 six₀ ctor t False older s l h :=
-  ⟨_, _, _, _, _, _, atSt.forget fun _ none_ => none_.elim, False.elim, start⟩
+    (start : older (owedAway c₀ st t)) : IpInsideRel c₀ e4₀ g4 g6 six₀ ctor t older s l h :=
+  ⟨_, _, _, _, _, _, atSt.forget fun _ none_ => none_.elim, start⟩
 
 /-- What a call inside the host put on the record, in that relation. -/
 theorem OnRecordAt.inside {q : Whole.State} (before : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but')
     (on : OnRecordAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 l₀ l' st now s' h' q .none but)
-    (aims : ∀ b, but b → st.ToSelf c₀ now.val (aimOf b)) {errsOnly : Prop} {older : List StackBoundary.Frame → Prop}
-        (owes : OwesInside errsOnly older c₀ { st with q } now.val) :
-    ∃ es, IpInsideRel c₀ e4₀ g4 g6 six₀ ctor now.val errsOnly older s' (l' ++ es) h' ∧ CameOn c₀ e4₀ g4 g6 six₀ l₀ l' es now :=
+    (aims : ∀ b, but b → st.ToSelf c₀ now.val (aimOf b)) {older : List StackBoundary.Frame → Prop}
+    (owes : older (owedAway c₀ { st with q } now.val)) :
+    ∃ es, IpInsideRel c₀ e4₀ g4 g6 six₀ ctor now.val older s' (l' ++ es) h' ∧ CameOn c₀ e4₀ g4 g6 six₀ l₀ l' es now :=
   let ⟨_, table, es, record, came⟩ := on
   ⟨es, ⟨_, _, _, _, _, _, record.forget fun b is => (before.same_self record table).mpr (aims b is), owes⟩, came⟩
 
@@ -93,15 +87,15 @@ theorem IpNativeUnifiedAt.settled {t : Nat} (atSt : IpNativeUnifiedAt c₀ e4₀
 
 /-- **The stack finds no message owed to the host itself**, or IP owes nothing: IP is as at a boundary, and what
 it owes is `older`. The device does not bring every packet back. -/
-theorem IpInsideRel.settled {s : stackOn! lm im} {errsOnly : Prop} {older : List StackBoundary.Frame → Prop}
-    (rel : IpInsideRel c₀ e4₀ g4 g6 six₀ ctor s.ip.host.now.val errsOnly older s.ip l h)
+theorem IpInsideRel.settled {s : stackOn! lm im} {older : List StackBoundary.Frame → Prop}
+    (rel : IpInsideRel c₀ e4₀ g4 g6 six₀ ctor s.ip.host.now.val older s.ip l h)
     {away : Bool} (medium : fictionet_stack.Stack.is_ip_medium lm.mem im.mem s = ok away)
         (apart : (s.ip.host.config.loopback && away) = false)
     (none_ : s.ip.host.icmp.len.val = 0 ∨ fictionet_stack.tx.Stack.first_owed_inside lm.mem im.mem s = ok s.ip.host.icmp.len) :
     IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s.ip l h ∧ OwesOf older s.ip := by
   obtain ⟨_, _, _, _, _, st, atSt, owes⟩ := rel
   suffices apart_ : ∀ f ∈ st.q.owed.dropWhile laterFragment, ¬ st.ToSelf c₀ s.ip.host.now.val (frameKey f).destination from
-    ⟨atSt.settled apart_, _, atSt.inv.owed, owedAway_all apart_ ▸ owes.away⟩
+    ⟨atSt.settled apart_, _, atSt.inv.owed, owedAway_all apart_ ▸ owes⟩
   rcases none_ with none_ | none_
   · rw [atSt.inv.owed.nil_iff.mpr none_]; nofun
   obtain ⟨_, found, before, -⟩ := first_owed_inside_reads atSt.routedAt medium apart

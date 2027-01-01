@@ -18,7 +18,7 @@ variable {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr} {c₀ 
 
 /-- The SEND prepared for an entry outside the ordinary run is the SEND of the accepted datagram. -/
 theorem PublicSourceEntry.asked_send {e : PublicSourceEntry} {send : PublicUdpSend} (sends : e.occ.Sends send)
-    {c : Cfg} {u : Udp UM U P Rows Addr} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {c : Cfg} {u : Udp UM U P Rows Addr} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (asked : e.Asked c u unit) {n : Usize} (ready : RetainedReady mem u n unit) : send.Asked unit.requested := by
   have asks := asked.asks ready
   refine {
@@ -31,7 +31,8 @@ theorem PublicSourceEntry.asked_send {e : PublicSourceEntry} {send : PublicUdpSe
     tos := asks.tos
     hop := asks.hop.trans sends.options.1
     df := asks.df.trans sends.options.2
-    payload := asks.payload.trans (by rw [sends.datagram.2.2])
+    options := asks.options.trans sends.datagram.2.2.2
+    payload := asks.payload.trans (by rw [sends.datagram.2.2.1])
     receiver := asks.receiver }
   · rw [asks.source]
     unfold PublicSourceEntry.sendSource
@@ -69,7 +70,7 @@ theorem ordinary_asked {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig
     {tagged earlier later : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry} {k : Nat}
     {packet : Udp.Host.PendingSend}
     {src : Udp.Host.Address} {addrs : Udp.IpAddrs} {out : Udp.Host.IpSend}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} (ready : RetainedReady mem u n unit)
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)} (ready : RetainedReady mem u n unit)
     (selected : ColdWildcardOrdinarySelected mem c₀ u q tagged earlier later entries k packet src addrs out unit)
     {send : PublicUdpSend} {slot : Usize} {pos : Nat}
     (held : (PublicUdpOrdinalPosition.ordinary slot pos packet).Holds send) : send.Asked unit.requested := by
@@ -110,7 +111,11 @@ theorem ordinary_asked {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig
     tos := (congrArg (·.tos) is_).trans (UScalar.eq_of_val_eq tos)
     hop := (congrArg (·.hop_limit) is_).trans (Option.map_injective ttl_injective ttl)
     df := (congrArg (·.df_mode) is_).trans (udpDfMode_injective df)
-    payload := by rw [payload, selected.len, request]; exact congrArg _ (List.length_map _)
+    options := (congrArg (·.options) is_).trans (congrArg fictionet_interface_datagrams.Leading.mk (UScalar.eq_of_val_eq (by
+      rw [← (send.fit.optionOctets (request := send.request) rfl).2, ← (send.fit.optionOctets (request := send.request) rfl).1,
+        ← request, ← entry.counted, UdpQueue.optionsOf, native]
+      exact (U8.cast_Usize_val_eq _).symm)))
+    payload := by rw [payload, selected.len, request, ← List.length_append, send.octets]; exact congrArg _ (List.length_map _)
     receiver }
 
 /-- An ordinary packet. -/
@@ -118,16 +123,15 @@ theorem ordinary_shown {u : Udp UM U P Rows Addr} {n : Usize} {q : RunWithConfig
     {tagged earlier later : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry} {k : Nat}
     {packet : Udp.Host.PendingSend}
     {src : Udp.Host.Address} {addrs : Udp.IpAddrs} {out : Udp.Host.IpSend}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} (ready : RetainedReady mem u n unit)
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)} (ready : RetainedReady mem u n unit)
     (selected : ColdWildcardOrdinarySelected mem c₀ u q tagged earlier later entries k packet src addrs out unit)
     {send : PublicUdpSend} {slot : Usize} {pos : Nat}
     (held : (PublicUdpOrdinalPosition.ordinary slot pos packet).Holds send) {wire : List U8}
-    (octets : Udp.Encodes { addrs := addrs } (udpDatagramOf packet) (octs wire)) :
-    UdpOutcome.Shown send (.sent wire) (.written unit.requested wire) := by
-  refine .sent (ordinary_asked ready selected held) selected.sameIp ?_
-  unfold udpDatagramOf at octets
-  rw [held.2.1] at octets
-  exact octets
+    (front : wire.take send.count.len.val = send.options)
+    (octets : Udp.Encodes { addrs, options := octs send.options }
+      ⟨send.srcPort.val, send.to_.remote.port.val, octs send.data⟩ (octs (wire.drop send.count.len.val))) :
+    UdpOutcome.Shown send (.sent wire) (.written unit.requested wire) :=
+  .sent (ordinary_asked ready selected held) selected.sameIp front octets
 
 #print axioms PublicSourceEntry.asked_send
 #print axioms ordinary_shown

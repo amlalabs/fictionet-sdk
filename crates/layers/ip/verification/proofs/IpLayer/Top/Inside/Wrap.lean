@@ -1,5 +1,5 @@
 import FictionetLayerIp.Groups.Host_wrap_inside
-import IpLayer.Top.HostWrap
+import IpLayer.Effect.Host.Wrap
 import RfcFormIpReading
 
 /-! # The header of a packet that stays inside the host
@@ -15,10 +15,10 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {rq : IpSend U32 Unit} {out : Slice U8}
+  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {rq : IpSend U32 Leading} {out : Slice U8}
 
 /-- The request, with Don't Fragment set whatever is known of the path, unless it asks for none. -/
-def wholeInside (rq : IpSend U32 Unit) : IpSend U32 Unit :=
+def wholeInside (rq : IpSend U32 Leading) : IpSend U32 Leading :=
   { rq with df_mode := match rq.df_mode with | .Dont => .Dont | .Want | .Do => .Do }
 
 theorem wrap_inside_eq : Host.wrap_inside mem host now rq out = Host.wrap mem host now (wholeInside rq) out := by
@@ -31,8 +31,8 @@ theorem wrap_of_inside {result} (run : Host.wrap_inside mem host now rq out = ok
 /-- An IPv6 header has no such bit. -/
 theorem wrap_inside_six {sa da} (source : rq.source = .V6 sa) (destination : rq.destination = .V6 da) :
     Host.wrap_inside mem host now rq out = Host.wrap mem host now rq out := by
-  rw [wrap_inside_eq]
-  unfold Host.wrap wholeInside
+  rw [wrap_inside_eq, IpEffect.host_wrap_eq, IpEffect.host_wrap_eq]
+  unfold Host.wrap_bare wholeInside
   simp only [source, destination]
 
 /-- A datagram for that request is one for `rq` on a path of which nothing is known. -/

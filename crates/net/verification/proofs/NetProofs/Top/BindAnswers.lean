@@ -17,11 +17,12 @@ namespace NetAccept
 variable {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n : NetOf p} {at_ : T}
   {buffers : UdpBuffers} {options : UdpOptions} {named : LocalEnd}
 
-theorem bind_udp_returns (addresses : AddressesSet p) (reached : Reached n) (converted : into.into at_ = ok named) :
+theorem bind_udp_returns (addresses : AddressesSet p) (reached : Reached n)
+    (fromNew : MadeByNew options.ip_options) (converted : into.into at_ = ok named) :
     ∃ answer, nativeOpens.bindUdp p into n at_ buffers options = ok answer := by
   obtain ⟨dev, live⟩ := reached.live
   rw [native_runs_meet.bindUdp, converted, Std.bind_ok]
-  refine on_new_udp_returns live fun made h minted live => ?_
+  refine on_new_udp_returns fromNew live fun made h minted live => ?_
   cases asks : forStack named with
   | none => exact ⟨_, _, rfl, live⟩
   | some given =>
@@ -34,16 +35,17 @@ theorem bind_udp_returns (addresses : AddressesSet p) (reached : Reached n) (con
   exact ⟨_, _, rfl, left⟩
 
 /-- A port given as 0 is refused before the stack is asked for it. -/
-theorem bind_udp_no_port (reached : Reached n) (converted : into.into at_ = ok named) (zero : named.port = .Number 0#u16) :
+theorem bind_udp_no_port (reached : Reached n) (fromNew : MadeByNew options.ip_options)
+    (converted : into.into at_ = ok named) (zero : named.port = .Number 0#u16) :
     ∃ e left, nativeOpens.bindUdp p into n at_ buffers options = ok (.Err e, left) ∧
       (e = .Full ∨ e = .InvalidOption ∨ e = .Unaddressable) := by
   have nothing := forStack_none.mpr zero
   obtain ⟨dev, live⟩ := reached.live
   have returned : ∃ answer, nativeOpens.bindUdp p into n at_ buffers options = ok answer := by
     rw [native_runs_meet.bindUdp, converted, Std.bind_ok, nothing]
-    exact on_new_udp_returns live fun _ _ _ live => ⟨_, _, rfl, live⟩
+    exact on_new_udp_returns fromNew live fun _ _ _ live => ⟨_, _, rfl, live⟩
   obtain ⟨⟨answer, left⟩, ran⟩ := returned
-  obtain ⟨_, again, made⟩ := bind_udp (dev := dev) ran
+  obtain ⟨_, again, made⟩ := bind_udp (dev := dev) fromNew ran
   cases Library.ok_inj (again.symm.trans converted)
   rw [ran]
   split at made

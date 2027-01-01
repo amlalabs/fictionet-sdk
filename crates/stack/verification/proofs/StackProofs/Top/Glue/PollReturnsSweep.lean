@@ -64,7 +64,7 @@ private theorem TcpTableLive.rows_returns (live : TcpTableLive p m one) :
   exact live.count
 
 theorem TcpTableLive.wake_returns (live : TcpTableLive p m one) : ∃ wake,
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
       p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host = ok wake := by
   obtain ⟨_, _, rel⟩ := live
   obtain ⟨wake, run, _⟩ := (TcpLayerTopJoin.tcp_meets_open_resolution_with_settle (memoryOf := fun _ => none)).wake rel

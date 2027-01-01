@@ -260,7 +260,7 @@ theorem receive_sim
           have : m.offset.val + m.len.val ≤ pay.val.length := hb; omega
         have hneed : m.len.val = (heldOfEntry s0 pay.val m).datagram.data.length +
             (heldOfEntry s0 pay.val m).options.length := by
-          simp only [heldOfEntry, optLen, hent, octs_length, List.length_take, List.length_drop, hoctlen]
+          simp only [heldOfEntry, optionsOf, hent, octs_length, List.length_take, List.length_drop, hoctlen]
           omega
         refine ⟨_, _, _,
             { returns := hcall,

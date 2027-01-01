@@ -35,7 +35,7 @@ theorem deferred_sim
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (sim : Sim mem c s q ups n) (now : U64) :
     ∃ s',
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem s now = ok s' ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem s now = ok s' ∧
       Sim mem c s' q ups n ∧ DeferredMarks mem s now n s' ∧ EachSocket mem Rewaits s.rows s'.rows n := by
   by_cases active : s.chosen < n ∧ now < core.num.U64.MAX
   swap
@@ -66,7 +66,7 @@ theorem unblocked_sim
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'}
     {n : Usize} (sim : Sim mem c s q ups n) :
     ∃ s',
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok s' ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = ok s' ∧
       Sim mem c s' q ups n ∧ EachSocket mem Rewaits s.rows s'.rows n := by
   by_cases quiet : s.deferred_at = core.num.U64.MAX
   · exact ⟨s, unblocked_quiet mem quiet, sim, .refl rows fun _ => rfl⟩

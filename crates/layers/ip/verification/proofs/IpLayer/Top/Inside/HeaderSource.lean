@@ -16,7 +16,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {e4 : List Cidr4} {e6 : Addresses6}
-  {rq : fictionet_interface_datagrams.IpSend U32 Unit} {view : IpAdmissionView}
+  {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {view : IpAdmissionView}
   {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- An IPv4 address of the host itself is one it holds, or one it takes in that is no broadcast address. -/

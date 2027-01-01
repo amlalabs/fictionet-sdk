@@ -56,7 +56,7 @@ private theorem InsideRoom.opened (room : InsideRoom s plan len place stop) : �
 theorem emit_local_tcp_returns {M Buffer Runs Rows Owed : Type} {mem : fictionet_layer_tcp.memory.Memory M Buffer Runs Rows Owed}
     {host : fictionet_layer_tcp.Tcp M Buffer Runs Rows Owed} (room : InsideRoom s plan len place stop)
     (emits : ∀ out : Slice U8, out.length = len.val → ∃ host' out',
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem host s.last_now out = ok (host', out') ∧ out'.length = out.length) :
+      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem host s.last_now out = ok (host', out') ∧ out'.length = out.length) :
     ∃ wrote host', tx.Stack.emit_local_tcp_into lm.mem im.mem mem s host plan = ok (some place, wrote, host') := by
   obtain ⟨octets, out, part, putBack, back, put, lends, opened, cut, size, long⟩ := room.opened
   obtain ⟨_, written, emitted, -⟩ := emits part size
@@ -75,7 +75,7 @@ theorem emit_local_udp_returns {M Meta Payload Rows Addresses : Type}
     {mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses}
     {udp : fictionet_layer_udp.Udp M Meta Payload Rows Addresses} (room : InsideRoom s plan len place stop)
     (emits : ∀ out : Slice U8, out.length = len.val → ∃ udp' out',
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem udp s.last_now out = ok (udp', out') ∧ out'.length = out.length) :
+      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem udp s.last_now out = ok (udp', out') ∧ out'.length = out.length) :
     ∃ wrote udp', tx.Stack.emit_local_udp_into lm.mem im.mem mem s udp plan = ok (some place, wrote, udp') := by
   obtain ⟨octets, out, part, putBack, back, put, lends, opened, cut, size, long⟩ := room.opened
   obtain ⟨_, written, emitted, -⟩ := emits part size

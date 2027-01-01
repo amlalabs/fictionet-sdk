@@ -153,10 +153,10 @@ theorem udpSendRoom_effect {before last : UdpSocks} {handle : sockets.UdpHandle}
     UdpCallEffect udp before last capacity False (fun _ => False)
       (fun h => ∃ written, handle = h ∧ octets = written ∧ ∃ first, answer = .Ok first) := by
   cases seen with
-  | invalidHandle | noRow => exact .steady (.refl _) fun _ h => h.elim
-  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept =>
+  | invalidHandle => exact .steady (.refl _) fun _ h => h.elim
+  | refused _ _ kept | full _ _ _ _ kept =>
     exact .steady (.of_rows set count (by rw [kept.frame]) kept.rows.aged leaving) fun _ h => h.elim
-  | room selected _ _ _ _ _ rows entries =>
+  | room selected _ _ _ _ _ _ _ rows entries =>
     have named := selected.named table minted
     refine .gave selected ⟨entries, rows.other⟩ ?_ (fun _ h => h) (UdpSlotWritten.bare ⟨entries, rows.other⟩ named) ⟨octets, rfl, rfl, _, rfl⟩
     exact UdpSlotWritten.occupied ⟨entries, rows.other⟩ table set count leaving rows.count
@@ -223,10 +223,10 @@ theorem udpTableCall_effect (storage : UdpStorageLaws (memOf udp)) (entriesLaw :
       have same_ : handle = h := same_
       subst same_
       exact live.not_refused refused
-    | named selected entries rows =>
+    | named selected none_ entries rows =>
       have named := selected.named table (minted _ rfl)
       exact .ended selected ⟨entries, rows⟩ (UdpSlotWritten.occupied ⟨entries, rows⟩ table set count leaving rowCount
-        named rfl rfl rfl) rfl (fun _ h => Eq.symm h) (UdpSlotWritten.bare ⟨entries, rows⟩ named) rfl
+        named rfl rfl rfl) none_ (fun _ h => Eq.symm h) (UdpSlotWritten.bare ⟨entries, rows⟩ named) rfl
   | bind handle endpoint answer ran => exact .steady (udpSockets_bind_steady storage (minted _ rfl) ran) fun _ h => h.elim
   | close handle answer ran =>
     obtain ⟨wrote, occupied⟩ := udpSockets_close_written storage entriesLaw memory table (minted _ rfl) ran

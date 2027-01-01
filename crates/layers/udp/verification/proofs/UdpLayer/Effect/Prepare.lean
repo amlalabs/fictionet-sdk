@@ -1,4 +1,4 @@
-import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
+import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_prepare
 import UdpLayer.Effect.Protocol
 import UdpLayer.Effect.Pull
 import UdpLayer.Effect.SendOf
@@ -21,7 +21,7 @@ namespace UdpLayerSim
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 /-- What `prepare` returns: the header of a datagram for the layer below, or none. -/
-abbrev Prepared := Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+abbrev Prepared := Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
 
 /-- The runs of `prepare`. -/
 inductive Prepares (s : Udp X M P R AD) (now : U64) : Prepared → Udp X M P R AD → Prop
@@ -39,7 +39,7 @@ inductive Prepares (s : Udp X M P R AD) (now : U64) : Prepared → Udp X M P R A
       (cannot : CanGo mem s1 m false) : Prepares s now none { s1 with chosen := core.num.Usize.MAX }
   /-- It can go, from its own source, or from the unspecified address while the host acquires one. -/
   | ready {at_ len : Usize} {m : Meta} {s1 : Udp X M P R AD} {initializing : Bool}
-      {source : fictionet_core.addresses.Address} {requested : fictionet_interface_datagrams.IpSend U32 Unit}
+      {source : fictionet_core.addresses.Address} {requested : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
       (free : s.send_error = none) (turn : NextTurn mem s now (some at_) s1)
       (first : Udp.first mem s1 at_ = ok (some m)) (can : CanGo mem s1 m true)
       (unspecified : unspecified_source mem m s1.bootstrap = ok initializing)
@@ -49,9 +49,9 @@ inductive Prepares (s : Udp X M P R AD) (now : U64) : Prepared → Udp X M P R A
 
 /-- `prepare`'s answer is one of its runs. -/
 theorem prepares_of_prepare {s s' : Udp X M P R AD} {now : U64} {o : Prepared}
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (o, s')) :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (o, s')) :
     Prepares mem s now o s' := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare at run
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare at run
   cases owes : s.send_error with
   | some why =>
     simp only [owes] at run
@@ -96,8 +96,8 @@ theorem prepares_of_prepare {s s' : Udp X M P R AD} {now : U64} {o : Prepared}
 
 /-- A run gives `prepare`'s answer. -/
 theorem prepare_of_prepares {s s' : Udp X M P R AD} {now : U64} {o : Prepared} (run : Prepares mem s now o s') :
-    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (o, s') := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (o, s') := by
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
   cases run with
   | owed owes =>
     obtain ⟨why, is⟩ := Option.ne_none_iff_exists'.1 owes
@@ -131,8 +131,8 @@ namespace UdpEffect
 /-- Every header `prepare` gives down asks IP for no receiver limit and UDP's protocol 17. -/
 theorem prepare_fixed {X M P R AD : Type}
     (mem : memory.Memory X M P R AD) (s s' : Udp X M P R AD) (now : U64)
-    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-    (prepared : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
+    (prepared : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       mem s now = ok (some hd, s')) :
     hd.requested.receiver_limit = none ∧ hd.requested.protocol = 17#u8 := by
   cases UdpLayerSim.prepares_of_prepare mem prepared with
@@ -143,8 +143,8 @@ theorem prepare_fixed {X M P R AD : Type}
 /-- Every header `prepare` gives down asks IP for the octets it names, up to the largest `u32`. -/
 theorem prepare_payload {X M P R AD : Type}
     {mem : memory.Memory X M P R AD} {s s' : Udp X M P R AD} {now : U64}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (prepared : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
+    (prepared : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       mem s now = ok (some hd, s')) :
     hd.requested.payload.val = min hd.len.val 4294967295 := by
   cases UdpLayerSim.prepares_of_prepare mem prepared with

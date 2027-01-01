@@ -73,7 +73,7 @@ structure EmitSendCtx
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
-    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (out out' : Slice U8) (seg : TcpProtoSpec.Segment) (end1 : U64) : Prop where
   hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
   hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l
@@ -126,12 +126,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc : Inc Msg}
-  {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+  {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {end1 : U64}
 
 /-- The transmission the row emits, exactly as the assembly states it. -/
 def emitTx (s' : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (inc : Inc Msg)
-    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (out' : Slice U8) (seg : TcpProtoSpec.Segment) : Tx :=
   { t := s'.clock.val, seg := seg, bytes := tcpOcts out'.val,
     ect := ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)),

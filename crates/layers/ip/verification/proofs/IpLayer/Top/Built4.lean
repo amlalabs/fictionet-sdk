@@ -17,7 +17,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {view : IpHostView}
-  {rq : fictionet_interface_datagrams.IpSend U32 Unit} {sa da : Std.Array U8 4#usize}
+  {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {sa da : Std.Array U8 4#usize}
 
 /-- The address `src` alone, as the one that a host holds. -/
 private theorem alone_ok {src : U32} (unicast : unicastSource4 src = true) : Addr4Ok [⟨src, 32#u8⟩] ⟨src, 32#u8⟩ := by
@@ -37,15 +37,15 @@ theorem Arguments4.written (args : Arguments4 view.config.hop_limit rq sa da)
     (held : ∀ e ∈ view.addresses4, Addr4Ok view.addresses4 e)
     (from_ : SendsFrom4 view.toIpAdmissionView rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (e6 : Addresses6) (g4 : List U32) (g6 : List U128) (out : Slice U8) (clock : Nat) (header : 20 ≤ out.length)
-    (fits : out.length ≤ 65535) (floorHeld : Bool) (identification : U16) :
-    ∃ e4 out' dg, Ipv4BuiltOfWrite view.config e4 e6 g4 g6 rq sa da out clock out' dg floorHeld identification ∧
+    (fits : out.length ≤ 65535) (floorHeld : Bool) (identification : U16) (now : U64) :
+    ∃ e4 out' dg, Ipv4BuiltOfWrite view.config e4 e6 g4 g6 rq sa da out clock out' dg floorHeld identification now ∧
       Ipv4Built (hostConfigTaking (hostOf view.config view.addresses4 e6 g4 g6)
           (view.takenFrom4 (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))) clock
         (sendOf rq (wire (out.val.drop 20))) dg floorHeld := by
   have lives : (rq.hop_limit.getD view.config.hop_limit).val ≠ 0 := fun zero => args.lives (UScalar.eq_of_val_eq zero)
   have write {e4 : List Cidr4} (ok : ∀ e ∈ e4, Addr4Ok e4 e) (may) :=
     ipv4_built_of_write view.config e4 e6 g4 g6 ok rq sa da out clock args.source args.destination header fits lives may
-      args.defined args.outside floorHeld identification
+      args.defined args.outside floorHeld identification now
   generalize src_ : core.num.U32.from_be_bytes sa = src at *
   generalize dst_ : core.num.U32.from_be_bytes da = dst at *
   by_cases only_ : view.takes4 src && !view.holds4 src
@@ -103,8 +103,22 @@ theorem Arguments4.built (args : Arguments4 view.config.hop_limit rq sa da)
   have bound : 20 + payload.length ≤ Usize.max := fits.trans (by scalar_tac)
   have size := mkBuf_length 20 payload bound
   obtain ⟨_, _, dg, written, built⟩ := args.written held from_ e6 g4 g6 (mkBuf 20 payload bound) 0 (by omega) (by omega)
-    floorHeld 0#u16
+    floorHeld 0#u16 0#u64
   rw [wire_drop, mkBuf_drop] at built
   exact ⟨dg, built, written.total_length.trans size⟩
+
+/-- So every unit has one, or its options and payload are too long for any: what the rules ask of a refusal for its length. -/
+theorem built_or_long4 {cfg : HostConfig} {floorHeld : Bool}
+    (built : ∀ unit, 20 + unit.length ≤ 65535 → ∃ dg, Ipv4Built cfg 0 (sendOf rq unit) dg floorHeld) (unit : List UInt8) :
+    (∃ dg, Ipv4Built cfg 0 (sendOf rq unit) dg floorHeld) ∨
+      (20 + (sendOf rq unit).options.length + (sendOf rq unit).payload.length > 65535 ∧
+        ∃ dg, Ipv4Built cfg 0 { sendOf rq unit with payload := [] } dg floorHeld) := by
+  by_cases fits : 20 + unit.length ≤ 65535
+  · exact .inl (built unit fits)
+  · have size := sendOf_length rq unit
+    refine .inr ⟨by omega, sendOf_front rq unit ▸ built _ ?_⟩
+    unfold Whole.optionsLength
+    split <;> simp
+    omega
 
 end IpLayerTop

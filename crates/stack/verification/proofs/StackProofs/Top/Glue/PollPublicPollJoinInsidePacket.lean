@@ -189,11 +189,10 @@ theorem publicJoined_packet (udpLaws : PublicUdpLawfulSince p)
   | Held => exact absurd rfl settled.1
   | Refused why => exact absurd rfl (settled.2 why)
   | Done =>
-    obtain ⟨_, told, same⟩ := Library.bind_ok_inv delivered
-    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj same
-    refine ⟨control.holder, [], ?_, .none (unblocked_kept told)⟩
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj delivered
+    refine ⟨control.holder, [], ?_, .none (.refl _)⟩
     rw [List.append_nil]
-    exact publicJoined_told udpLaws (publicJoined_ip at_ (fun held => by simpa [answer] using went held)) told
+    exact publicJoined_ip at_ fun held => by simpa [answer] using went held
   | Up x =>
     obtain ⟨error, _, delivered⟩ := Library.bind_ok_inv delivered
     obtain ⟨⟨refusal, mid⟩, gave, delivered⟩ := Library.bind_ok_inv delivered

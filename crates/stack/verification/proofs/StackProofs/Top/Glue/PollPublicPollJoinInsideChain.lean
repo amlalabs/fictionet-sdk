@@ -54,7 +54,7 @@ variable {szM : Rq → Nat → Prop} {okT : U64 → Prop} {inside : U → U64 �
 
 /-- **A chain's upper layer takes a record that its lower layer hands up by itself.** The lower layer is at `mid` when it has
 handed the record up, and at `low` when it has the answer. -/
-theorem _root_.Machines.Calls.ChainInv.handed_up (hu : Lawful up api bound backM backU I₂ szU szM okT inside okU header)
+theorem _root_.Machines.Calls.ChainInv.handed_up {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api bound backM backU I₂ szU szM okT inside okU header (fills := fillsUp))
     (inv : ChainInv lo up J₁ I₂ s H) {now : U64} (hok : okT now) {x : Ab} {mid low : L}
     (went : ∀ {h}, J₁ s.lower h → I₁ mid (h ++ [.up (.record x)]))
     (hand : ∀ {h}, I₁ mid h → Ev.up (.record x) ∈ h → okU x) {a : layer.Arrival Ab' Ur} {upper : U}

@@ -18,7 +18,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 /-- UDP's pull. -/
 abbrev udpPull (s : Udp X M P R AD) (now : U64) :=
-  (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+  (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
     mem).pull s now
 
 /-- The rank of the UDP report drain, in terms of the native send queues and

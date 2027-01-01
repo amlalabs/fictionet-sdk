@@ -62,7 +62,7 @@ theorem syn_gone_at_rest (stood : Stood codeOffsets s n state m g r) (rest : AtR
   · obtain ⟨⟨at_, frame⟩, went, _, _, unit, carries, -⟩ := went
     exact .inl ⟨at_, _, frame, went, carries.shows_syn unit encodes source destination isSyn, rfl⟩
   · obtain ⟨_, _, _, packet, ⟨_, _, _, among, is⟩, unit, carries, at_, late⟩ := went
-    rcases is with ⟨_, rfl⟩ | rfl <;>
+    rcases is with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
       exact .inr ⟨_, among, _, _, _, _, packet, rfl, at_ ▸ late, rfl, rfl, carries.shows_syn unit encodes source destination isSyn⟩
 
 /-- **The SYN of every dial on bare IP went again in time, or there is a reason.** -/

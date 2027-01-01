@@ -160,7 +160,7 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
 
 /-- **The timers of the prepared row have not run out** at the prepared host's clock. -/
 theorem prepare_row_tw_live {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {at_ : Usize}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
@@ -168,7 +168,7 @@ theorem prepare_row_tw_live {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} 
     effNow s' now = s'.clock ∧ ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.TimersPast s'.clock c := by
   obtain ⟨_, _, hRows, _, _⟩ := rel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
     ok (some hd, s') at prep
   have hcl := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp prep).offered
   obtain ⟨hclk_ge, _, _, _⟩ := choose_len_facts mem laws.rows s s' now _ count hcnt

@@ -54,7 +54,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem prepare_row_tx_tos {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
@@ -70,7 +70,7 @@ theorem prepare_row_tx_tos {mem : memory.Memory M Bf Rn Rw Ow}
   have hcms := (hRows.cold_mask_sound at_ row hslot).1
   have ⟨_, _, _, hslot_row⟩ := hslot
   have hprep := prep
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
   cases (TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep with
   | reset _ reset => cases reset.symm.trans selected
@@ -154,7 +154,7 @@ from `hd.requested.tos` (ECT(0) or ECT(1)) is set only with ECN agreed
 theorem prepare_row_tx_ect {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))

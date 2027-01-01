@@ -35,7 +35,7 @@ theorem plain_out_calls
     {sX s'' : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
     {cs cs' : Nat → List (Inc Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc2 : Inc Msg} {tx : Tx} {more : SendMore} {nm : Nat}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (f : Nr) (reason : IpRefusal)
     (refusalRead : reason.below (Message := Msg) = (tcpRefusalOf f).below)
     (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu sX L h)

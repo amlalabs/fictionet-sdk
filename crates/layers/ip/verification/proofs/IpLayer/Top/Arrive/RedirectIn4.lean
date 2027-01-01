@@ -25,7 +25,7 @@ theorem RedirectIn4.mono (brought : RedirectIn4 came redirect) (sub : came ⊆ m
 /-- A Redirect in force after an IPv4 packet arrived was in force before, or came in it. -/
 theorem arrive_redirectIn4 {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (laws : MemLaws mem)
     {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {p : Slice U8} {cast link a}
-    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
       mem).arrive ip now (.Packet (.Ipv4 p cast)) = ok (a, ip')) (is : redirOf ip'.host = some redirect) :
     redirOf ip.host = some redirect ∨ RedirectIn4 [.input (.ipv4 (wire p.val) link)] redirect :=
   (arrive_redirect4 laws run).imp (·.symm.trans is) fun brings =>

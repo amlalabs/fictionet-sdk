@@ -121,7 +121,7 @@ theorem RestsAt.wake_later (rests : RestsAt mem s t)
   obtain ⟨_, _, base⟩ := rel
   obtain ⟨_, _, rows, _, _⟩ := base.1.toRel.witness
   obtain ⟨count, counted, _⟩ := rows.count_ok
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = _ at wake
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = _ at wake
   rw [TcpEffect.Tcp.layer_wake_eq] at wake
   have := TcpLayerNoHangs.wake_bound mem (laws := laws) s count t counted rests.far rests.owed rests.putOff
     (fun j row inside found =>

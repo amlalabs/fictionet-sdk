@@ -63,7 +63,7 @@ theorem udp_step_nothing_eq (IS_IP : Bool)
       set.udp.udp s.stack.last_now = ok (none, nextUdp)) :
     iface.egress.InterfaceOf.udp_step IS_IP lm.mem im.mem driver tcpMem udpMem s ts dev set =
       ok (.Nothing, s, dev, { set with udp := { set.udp with udp := nextUdp } }) := by
-  change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  change fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
     udpMem.fictionet_layer_udpmemoryMemoryInst set.udp.udp s.stack.last_now = _ at udpIdle
   cases IS_IP <;>
     simp only [iface.egress.InterfaceOf.udp_step, tx.Stack.prepare_udp_ip, tx.Stack.prepare_udp_eth,

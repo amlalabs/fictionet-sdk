@@ -22,9 +22,9 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 local notation "HostState" => Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 local notation "IpState" => Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 local notation "Mem" => memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
-local notation "Layer" => Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal
+local notation "Layer" => Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal
 local notation "Takes" =>
-  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
 
 /-- `view` is what a caller can know of the IP value `ip` in memory `mem`. -/
 def IpReads (mem : Mem) (ip : IpState) (view : IpHostView) : Prop := IpEffect.HostReads mem ip.host view
@@ -287,7 +287,7 @@ theorem unsent_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now :
     (IpEffect.unsent_fit (mem := mem) (now := now) (why := why) run) view { reads with }
 
 theorem want_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now : U64}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit}
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     (run : (Layer mem).want ip now send = ok next) :
     Keeps IpHostView.Fitted mem ip next :=
   keeps_fitted laws (IpEffect.want_fit (mem := mem) run)
@@ -323,7 +323,7 @@ theorem local_reads {mem : Mem} (laws : MemLaws mem) {ip : IpState} {next : Host
 
 /-- What a wrap at `now` of `send` keeps of the reading, and where it leaves the clock: the later of the
 stored clock and the call's time. The IPv6 next hop last chosen stays under an IPv4 source. -/
-structure Wrapped (now : U64) (send : fictionet_interface_datagrams.IpSend U32 Unit) (view after : IpHostView) :
+structure Wrapped (now : U64) (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (view after : IpHostView) :
     Prop where
   fitted : view.Fitted after
   acquiring4 : after.acquiring4 = view.acquiring4
@@ -331,7 +331,7 @@ structure Wrapped (now : U64) (send : fictionet_interface_datagrams.IpSend U32 U
   lastHop6 : ∀ source, send.source = .V4 source → after.lastHop6 = view.lastHop6
 
 theorem wrap_reads {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {now : U64}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {out out' : Slice U8}
     (run : (Layer mem).wrap ip now send out = ok (next, out')) : Keeps (Wrapped now send) mem ip next := by
   intro view reads
   obtain ⟨after, read⟩ := IpReads.exists laws next

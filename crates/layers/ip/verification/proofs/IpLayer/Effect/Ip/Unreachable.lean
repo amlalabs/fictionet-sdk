@@ -1,4 +1,4 @@
-import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f4d41eff4a1c01bb
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f6412376476e3037
 import CallTime
 import Library
 
@@ -44,23 +44,23 @@ def afterSilence (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (silent :
 
 theorem arrive_unreachable_effect (notice : fictionet_interface_packets.AddressUnreachable (Slice U8)) {silent : Bool}
     (is : (notice.reason matches .NoAnswer) = silent) :
-    Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
       mem ip now (.Unreachable notice) = (do
         let given ← Ip.unreachable mem ip notice.next_hop
         let left ← afterSilence mem silent now notice.next_hop given
-        let reached ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem left
+        let reached ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem left
         ok (.Done, reached)) := by
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
   rw [Machines.call_time_eq, Std.bind_ok]
   subst is
   cases h : notice.reason <;> simp [h, afterSilence]
 
 theorem arrive_unreachable_ran {notice : fictionet_interface_packets.AddressUnreachable (Slice U8)} {taken}
-    (run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    (run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
       mem ip now (.Unreachable notice) = ok (taken, ip')) :
     ∃ given left, Ip.unreachable mem ip notice.next_hop = ok given ∧
       afterSilence mem (notice.reason matches .NoAnswer) now notice.next_hop given = ok left ∧
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem left = ok ip' ∧
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem left = ok ip' ∧
       taken = .Done := by
   rw [arrive_unreachable_effect _ rfl] at run
   obtain ⟨given, first, run⟩ := Library.bind_ok_inv run

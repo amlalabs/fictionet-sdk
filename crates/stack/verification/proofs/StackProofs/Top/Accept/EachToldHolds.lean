@@ -36,7 +36,7 @@ private theorem filterMap_right {α β : Type} {f : α → Option β} {all left 
   | right x _ ih => rw [List.filterMap_cons, List.filterMap_cons, ih none_]
 
 /-- What TCP asks IP to send is of its own protocol. -/
-private theorem tcp_request (reached : PublicReached p state m) {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+private theorem tcp_request (reached : PublicReached p state m) {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     (here : .down (.request rq) ∈ m.tcpEvents) : rq.protocol = 6#u8 := by
   obtain ⟨d, -, reads⟩ := forall₂_left_mem reached.crossed.tcp.down (List.mem_filterMap.mpr ⟨_, here, rfl⟩)
   cases d with
@@ -80,18 +80,19 @@ theorem each_told (reached : PublicReached p state m) (records : RecordsOf n m r
   rw [udp] at placed
   rw [EachTold, ended, records.ipLog]
   refine (forall₂_through placed told).imp ?_
-  rintro ⟨i, e, req⟩ ⟨_, most⟩ ⟨⟨rq, _⟩, ⟨⟨here, above, from_⟩, is_, names⟩, rfl, entry, read, asked⟩
+  rintro ⟨i, e, req⟩ ⟨_, most⟩ ⟨⟨rq, _⟩, ⟨⟨here, above, from_⟩, is_, names⟩, less, entry, read, asked⟩
+  obtain rfl : req = _ := is_
   obtain ⟨_, _, -, aligned⟩ := reached.udp.aligned
   have own : ipNativeRoutedBelow m.base.ipCfg e = [] := from_.resolve_right fun ⟨why, _, _, _, gave⟩ =>
     carries.carried e here _ _ _ _ (above ▸ List.mem_singleton_self _) gave why
-  obtain ⟨st, run, size⟩ := names req above own fun x inside => reached.covered x (List.mem_of_mem_take inside)
-  refine ⟨⟨datagramOf entry.accepted, rq, ?_, asked.asksIp, is_⟩, st, ?_, ?_⟩
+  obtain ⟨st, run, size⟩ := names _ above own fun x inside => reached.covered x (List.mem_of_mem_take inside)
+  refine ⟨⟨datagramOf entry.accepted, rq, ?_, asked.asksIp, rfl⟩, st, ?_, ?_⟩
   · rw [records.udpLog.accepted_eq, ← aligned.sends, List.map_map, List.getElem?_map, read]; rfl
   · change ControlRun s.ip (ipStart s) (r.ipLog.take i) st
     rw [records.ipLog]
     exact holds.control run
   · rw [← holds.ip] at size
-    exact Nat.eq_sub_of_add_eq size
+    exact less.trans (congrArg (· - _) (Nat.eq_sub_of_add_eq size))
 
 #print axioms each_told
 

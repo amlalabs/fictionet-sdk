@@ -15,7 +15,7 @@ namespace IpLayerTop
 
 /-- The source of `request`, when the host does not hold it but takes it in at `at_`. The host then counts it as its own for the
 send. -/
-def IpEvolvedState.takenFrom (c₀ : Config) (st : IpEvolvedState) (at_ : U64) (request : IpSend U32 Unit) : TakenAddress :=
+def IpEvolvedState.takenFrom (c₀ : Config) (st : IpEvolvedState) (at_ : U64) (request : IpSend U32 fictionet_interface_datagrams.Leading) : TakenAddress :=
   match request.source, request.destination with
   | .V4 source, .V4 destination =>
     let source := core.num.U32.from_be_bytes source
@@ -29,7 +29,7 @@ def IpEvolvedState.takenFrom (c₀ : Config) (st : IpEvolvedState) (at_ : U64) (
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c₀ : Config} {h : Hosted} {st : IpEvolvedState} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpHostView}
-  {request : IpSend U32 Unit}
+  {request : IpSend U32 fictionet_interface_datagrams.Leading}
 
 theorem RoutedAt.takenFrom4 (at_ : RoutedAt mem c₀ h s st) (reads : IpReads mem s view) {source destination : Std.Array U8 4#usize}
     (from_ : request.source = .V4 source) (to_ : request.destination = .V4 destination) :

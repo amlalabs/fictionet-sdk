@@ -16,7 +16,7 @@ theorem wake_later (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {s : Ip
     (routes : IpEffect.RoutesReadable mem s.host)
     (none : IpEffect.OwesNone s.host) (want : 0 < s.host.want_wake.val)
     (reasm : 0 < s.reasm.earliest.val) :
-    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧ 0 < w.val := by
+    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w ∧ 0 < w.val := by
   obtain ⟨w, run, value⟩ := IpEffect.ip_wake_empty mem s routes none
   have some_ : 0 < U64.max := by scalar_tac
   have later := IpEffect.routeEnd_later mem s.host
@@ -27,7 +27,7 @@ theorem wake_before_route_end (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {table4 : Slice routes.Route4} {table6 : Slice routes.Route6}
     (read4 : mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref s.host.routes4 = ok table4)
     (read6 : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref s.host.routes6 = ok table6)
-    {w : U64} (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w) {ends : Nat}
+    {w : U64} (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w) {ends : Nat}
     (route : (∃ row ∈ table4.val.take s.host.routes4_len.val, row.expires_at.val = ends) ∨
       ∃ row ∈ table6.val.take s.host.routes6_len.val, row.expires_at.val = ends)
     (after : s.host.now.val < ends) : w.val ≤ ends := by
@@ -47,7 +47,7 @@ theorem before_wake_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (read6 : mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref s.host.routes6 = ok table6)
     (none : IpEffect.OwesNone s.host) (want : s.host.want_wake = core.num.U64.MAX)
     (reasm : s.reasm.earliest = core.num.U64.MAX) :
-    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧ ∀ t : Nat, t < w.val ↔
+    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w ∧ ∀ t : Nat, t < w.val ↔
       t < U64.max ∧
       (∀ route ∈ table4.val.take s.host.routes4_len.val,
         s.host.now.val < route.expires_at.val → t < route.expires_at.val) ∧

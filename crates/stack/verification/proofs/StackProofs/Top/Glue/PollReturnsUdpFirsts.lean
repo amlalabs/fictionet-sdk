@@ -19,15 +19,15 @@ theorem PublicReached.firsts_outbound {p : PublicProfile} {state : p.State} {m :
   intro at_ x first
   obtain ⟨sock, row, next⟩ := udp_first_is_next first
   obtain ⟨es, _, _, view⟩ := table.views at_ _ row
-  obtain ⟨port, check, tos, hop, df, entry⟩ := udp.outbound p.storage.udpLayer ⟨row, view, next view⟩
-  refine ⟨⟨_, _, _, _, _, entry⟩, fun unspec => ?_⟩
+  obtain ⟨port, check, tos, hop, df, _, entry⟩ := udp.outbound p.storage.udpLayer ⟨row, view, next view⟩
+  refine ⟨⟨_, _, _, _, _, _, entry⟩, fun unspec => ?_⟩
   have two : check = .Unspecified ∨ check = .Revoked := by
     rw [entry] at unspec
     cases check with
     | Unspecified => exact .inl rfl
     | Revoked => exact .inr rfl
     | Unchecked | Held | Withdrawn => cases unspec
-  obtain ⟨t, here, _⟩ := table.complete at_ _ _ _ _ _ x row view (next view) ⟨_, _, _, _, _, entry, two⟩
+  obtain ⟨t, here, _⟩ := table.complete at_ _ _ _ _ _ x row view (next view) ⟨_, _, _, _, _, _, entry, two⟩
   have mode := table.mode (.inl (List.ne_nil_of_mem here))
   unfold unspecified_source
   rcases two with rfl | rfl <;> simp [entry, mode]

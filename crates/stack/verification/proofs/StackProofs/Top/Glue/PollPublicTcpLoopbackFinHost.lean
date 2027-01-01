@@ -233,10 +233,10 @@ theorem loopback_native_client_fin_host_of_choice (host : AppVecTcpHost) (server
       (client.incarnation.timers.retransmit = seq.FAR →
         0#u64 < client.incarnation.timers.time_wait → 0#u64 < client.incarnation.timers.idle →
         0#u64 < rtoMs client → 0#u64 < sent.incarnation.timers.wake) ∧
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
         ok (some { len := 20#usize, requested := loopbackHdr20IpSend, least := 0#usize }, chosen) ∧
       ∀ (out : Slice U8), out.length = 20 → ∃ out' : Slice U8,
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
           ok ({ chosen with
             rows := loopbackTcpRowsOf server sent extra
             turn := loopbackEchoClientTurn extra
@@ -319,10 +319,10 @@ theorem loopback_native_client_fin_host_with_frame (host : AppVecTcpHost) (serve
       (client.incarnation.timers.retransmit = seq.FAR →
         0#u64 < client.incarnation.timers.time_wait → 0#u64 < client.incarnation.timers.idle →
         0#u64 < rtoMs client → 0#u64 < sent.incarnation.timers.wake) ∧
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
         ok (some { len := 20#usize, requested := loopbackHdr20IpSend, least := 0#usize }, chosen) ∧
       ∀ (out : Slice U8), out.length = 20 → ∃ out' : Slice U8,
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
           ok ({ chosen with
             rows := loopbackTcpRowsOf server sent extra
             turn := loopbackEchoClientTurn extra
@@ -363,10 +363,10 @@ theorem loopback_native_client_fin_host_operative (host : AppVecTcpHost) (server
       (client.incarnation.timers.retransmit = seq.FAR →
         0#u64 < client.incarnation.timers.time_wait → 0#u64 < client.incarnation.timers.idle →
         0#u64 < rtoMs client → 0#u64 < sent.incarnation.timers.wake) ∧
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
         ok (some { len := 20#usize, requested := loopbackHdr20IpSend, least := 0#usize }, chosen) ∧
       ∀ (out : Slice U8), out.length = 20 → ∃ out' : Slice U8,
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
           ok ({ chosen with
             rows := loopbackTcpRowsOf server sent extra
             turn := loopbackEchoClientTurn extra
@@ -394,10 +394,10 @@ theorem loopback_native_client_fin_host_with_wake (host : AppVecTcpHost) (server
       (client.incarnation.timers.retransmit = seq.FAR →
         0#u64 < client.incarnation.timers.time_wait → 0#u64 < client.incarnation.timers.idle →
         0#u64 < rtoMs client → 0#u64 < sent.incarnation.timers.wake) ∧
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
         ok (some { len := 20#usize, requested := loopbackHdr20IpSend, least := 0#usize }, chosen) ∧
       ∀ (out : Slice U8), out.length = 20 → ∃ out' : Slice U8,
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
           ok ({ chosen with
             rows := loopbackTcpRowsOf server sent extra
             turn := loopbackEchoClientTurn extra
@@ -421,10 +421,10 @@ theorem loopback_native_client_fin_host (host : AppVecTcpHost) (server client : 
       seq.wire client.incarnation.send.next = ok sequence ∧
       seq.wire client.incarnation.recv.next = ok acknowledgment ∧
       sent.incarnation.send.fin = .Sent client.incarnation.send.next ∧ sent.owes = false ∧
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
         ok (some { len := 20#usize, requested := loopbackHdr20IpSend, least := 0#usize }, chosen) ∧
       ∀ (out : Slice U8), out.length = 20 → ∃ out' : Slice U8,
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
           ok ({ chosen with
             rows := loopbackTcpRowsOf server sent extra
             turn := loopbackEchoClientTurn extra

@@ -111,7 +111,7 @@ theorem UdpHeadIs.grown {table table' : p.UdpTable} {h : sockets.UdpHandle} {d :
   · rw [udpRow_of_eq read, here]
     simp only [tag, ↓reduceIte]
     exact congrArg (fun x => ok (core.result.Result.Ok x)) (UScalar.eq_of_val_eq (by rw [place]; scalar_tac))
-  · simp only [udpReadOctets, udpReadPeer, UdpLayerSim.optLen, hData, hEntry, hRemote, hPort, hLocal]
+  · simp only [udpReadOctets, udpReadPeer, UdpQueue.optionsOf, hData, hEntry, hRemote, hPort, hLocal]
   · exact (UdpLayerTop.optionsHeld_same sameHead).symm
 
 theorem UdpHeadIs.same_rows {set set' : p.Sockets} (rows : SameUdpRows set set') {h : sockets.UdpHandle}

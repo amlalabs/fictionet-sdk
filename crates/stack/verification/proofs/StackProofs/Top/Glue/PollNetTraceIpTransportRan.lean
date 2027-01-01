@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.TcpPlanBare
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceIpTransportAsk
 import StackProofs.Top.Glue.PollNetTraceIpTransportCross
@@ -65,7 +66,7 @@ theorem tcpStepCalls_ran {isIp : Bool} {now : fictionet_core.Time} {s after : if
         exact ⟨ask ++ [], rfl, by rw [List.append_nil]; exact ran⟩
       | sent lent emitted _ =>
         follow lent
-        obtain ⟨part, more, opened, listed, wraps⟩ := emit_tcp_ip_wrote emitted
+        obtain ⟨part, more, opened, listed, wraps⟩ := emit_tcp_ip_wrote (tcp_ip_plan_bare prepare (.inl rfl)) emitted
         follow opened
         follow listed
         exact ⟨ask ++ more, rfl, ran.trans wraps⟩
@@ -104,7 +105,7 @@ theorem tcpStepCalls_ran {isIp : Bool} {now : fictionet_core.Time} {s after : if
       | sent lent emitted _ =>
         dsimp only
         follow lent
-        obtain ⟨part, more, opened, listed, wraps⟩ := emit_tcp_eth_wrote emitted
+        obtain ⟨part, more, opened, listed, wraps⟩ := emit_tcp_eth_wrote ((tcp_eth_plan_bare prepare).1 _ rfl) emitted
         follow opened
         follow listed
         exact ⟨ask ++ more, rfl, ran.trans wraps⟩

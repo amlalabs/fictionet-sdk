@@ -1,4 +1,5 @@
 import StackProofs.Lemmas.StackStorageSliceVec
+import UdpLayer.Top.Form.SameMemory
 import UdpLayer.Top.SendQueue
 
 /-! # The octets of a UDP datagram sent in two calls, and its place in the queue
@@ -67,6 +68,15 @@ theorem UdpRoomFilled.outside {refP : core.convert.AsRef P (Slice U8)} {before a
   · rw [List.getElem?_append_right (by omega), List.getElem?_append_right (by omega), List.getElem?_drop, room]
     congr 1
     omega
+
+/-- Filling a run keeps the storage as large as it was. -/
+theorem UdpRoomFilled.sizes {refM : core.convert.AsRef M (Slice Meta)} {refP : core.convert.AsRef P (Slice U8)}
+    {before after : Queue M P} {place : Usize} {written : Slice U8} (filled : UdpRoomFilled refP before after place written) :
+    UdpQueue.SameSizes refM refP before after := by
+  obtain ⟨_, _, was, now, -, is⟩ := filled.bytes
+  refine ⟨by rw [filled.queue]; exact .refl _, ⟨fun read => ⟨_, now, ?_⟩⟩⟩
+  cases Library.ok_inj (was.symm.trans read)
+  simp [Slice.length, is]
 
 /-- The place `Queue.place` found on a queue that holds `es`. -/
 theorem udpPlace_placement {refM : core.convert.AsRef M (Slice Meta)} {mutM : core.convert.AsMut M (Slice Meta)}

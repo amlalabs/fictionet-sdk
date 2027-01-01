@@ -97,11 +97,11 @@ theorem ipNativeUnifiedRel_quiet_admittedClockSpec
       ⟨told, run, fun now => let ⟨es, live, atTime, onTime⟩ := events now
         ⟨es, live, atTime, onTime _ le_rfl⟩⟩⟩
     intro now clock out fits sized
-    obtain ⟨next, out', events, wrapped, payload, live, atTime, onTime⟩ := (ready hd rfl).1 now clock out fits sized
-    have length := ip_wrap_length wrapped
+    obtain ⟨next, out', events, wrapped, -, live, atTime, onTime⟩ := (ready hd rfl).1 now clock out fits sized
+    have length := IpLayerTop.wrap_length wrapped
     have noPadding : pad hd.least.val out'.val = out'.val :=
       pad_of_le (by rw [least]; exact Nat.zero_le _)
-    refine ⟨next, out', events, wrapped, length, payload, ?_, ?_, atTime, onTime _ le_rfl⟩
+    refine ⟨next, out', events, wrapped, length, IpLayerTop.wrap_keeps_body decision wrapped, ?_, ?_, atTime, onTime _ le_rfl⟩
     · rw [noPadding]
       change out'.length = hd.requested.bytes.val
       change out.length - hd.len.val = rq.payload.val at sized
@@ -153,11 +153,11 @@ theorem ipNativeUnifiedRel_admittedClockSpec
       ⟨told, run, fun now => let ⟨es, live, atTime, onTime⟩ := events now
         ⟨es, live, atTime, onTime _ le_rfl⟩⟩⟩
     intro now clock out fits sized
-    obtain ⟨next, out', events, wrapped, payload, live, atTime, onTime⟩ := (ready hd rfl).1 now clock out fits sized
-    have length := ip_wrap_length wrapped
+    obtain ⟨next, out', events, wrapped, -, live, atTime, onTime⟩ := (ready hd rfl).1 now clock out fits sized
+    have length := IpLayerTop.wrap_length wrapped
     have noPadding : pad hd.least.val out'.val = out'.val :=
       pad_of_le (by rw [least]; exact Nat.zero_le _)
-    refine ⟨next, out', events, wrapped, length, payload, ?_, ?_, atTime, onTime _ le_rfl⟩
+    refine ⟨next, out', events, wrapped, length, IpLayerTop.wrap_keeps_body decision wrapped, ?_, ?_, atTime, onTime _ le_rfl⟩
     · rw [noPadding]
       change out'.length = hd.requested.bytes.val
       change out.length - hd.len.val = rq.payload.val at sized

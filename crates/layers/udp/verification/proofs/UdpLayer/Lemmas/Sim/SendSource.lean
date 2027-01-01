@@ -67,19 +67,19 @@ theorem sends_moved {c : Cfg} {pay pay' : List U8} {gap : Nat} {es : List Meta} 
           (.imp (fun s => { s with }) fun s => { s with boot := { s.boot with } }) }⟩
       data := by rw [keeps _ List.mem_cons_self]; exact h.data }
 
-/-- A send queue `tx` reads as `es`, `met`, `pay` and cannot take `data`: it
-holds an entry, has no memory, or its payload is shorter than `data`. -/
-structure TxFull (tx : Queue M P) (data : Slice U8) (es : List Meta) (met : Slice Meta) (pay : Slice U8) :
+/-- A send queue `tx` reads as `es`, `met`, `pay` and cannot take the octets `unit`: it
+holds an entry, has no memory, or its payload is shorter than `unit`. -/
+structure TxFull (tx : Queue M P) (unit : Slice U8) (es : List Meta) (met : Slice Meta) (pay : Slice U8) :
     Prop where
   /-- The queue reads as `es`, `met`, `pay`. -/
   view : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst tx es met pay
   /-- It holds an entry, has no memory or is too short. -/
-  full : es ≠ [] ∨ NoPlaces mem.coreconvertAsRefSelf_MetaSliceMetaInst tx ∨ pay.length < data.length
+  full : es ≠ [] ∨ NoPlaces mem.coreconvertAsRefSelf_MetaSliceMetaInst tx ∨ pay.length < unit.length
 
-/-- `data` was queued from `at'` on at row `j` of `t`, its socket `s0` and the
-queue `q'` after the push, the rows `t'` holding `s0` with `q'` there. -/
+/-- `data` was queued behind the IP options `options` from `at'` on at row `j` of `t`, its socket
+`s0` and the queue `q'` after the push, the rows `t'` holding `s0` with `q'` there. -/
 structure QueuedAt (dst loc : fictionet_core.addresses.Address) (dport : U16) (e : Entry)
-    (data : Slice U8) (n at' : Usize) (t t' : R) (j : Usize) (s0 : Socket M P) (q' : Queue M P) : Prop where
+    (options data : Slice U8) (n at' : Usize) (t t' : R) (j : Usize) (s0 : Socket M P) (q' : Queue M P) : Prop where
   /-- The row is from `at'` on. -/
   ge : at'.val ≤ j.val
   /-- The row is one of the first `n`. -/
@@ -87,40 +87,40 @@ structure QueuedAt (dst loc : fictionet_core.addresses.Address) (dport : U16) (e
   /-- It holds `s0`. -/
   row : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t j = ok (some s0)
   /-- The push onto its send queue. -/
-  push : Queue.push mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0.tx loc dst dport e data = ok (true, q')
+  push : Queue.push mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst s0.tx loc dst dport e options data = ok (true, q')
   /-- The rows after. -/
   rows : ∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = if i = j then ok (some { s0 with tx := q' }) else mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i
 
 /-- What `Udp.queue_anywhere_loop` from `at'` answers (`b`, `t'`): the loop
-answers them with the same count, and either `data` was queued at one row, or
-the rows are unchanged and every send queue from `at'` on is full. -/
+answers them with the same count, and either `data` was queued behind `options` at one row, or
+the rows are unchanged and no send queue from `at'` on takes the two, `unit`. -/
 structure QueueAnywhereOut (dst loc : fictionet_core.addresses.Address) (dport : U16) (e : Entry)
-    (data : Slice U8) (n at' : Usize) (t t' : R) (b : Bool) : Prop where
+    (options data unit : Slice U8) (n at' : Usize) (t t' : R) (b : Bool) : Prop where
   /-- The loop answers `b` and `t'`. -/
-  loop : Udp.queue_anywhere_loop mem t loc dst dport e data n at' = ok (b, t')
+  loop : Udp.queue_anywhere_loop mem t loc dst dport e options data n at' = ok (b, t')
   /-- The row count. -/
   row_count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t' = ok n
   /-- Queued at one row, or every queue from `at'` on full. -/
   queued : match b with
-    | true => ∃ j s0 q', QueuedAt mem dst loc dport e data n at' t t' j s0 q'
+    | true => ∃ j s0 q', QueuedAt mem dst loc dport e options data n at' t t' j s0 q'
     | false =>
       (∀ i, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t' i = mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i) ∧
       (∀ i s, at'.val ≤ i.val → i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s) →
-        ∃ es met pay, TxFull mem s.tx data es met pay)
+        ∃ es met pay, TxFull mem s.tx unit es met pay)
 
 /-- `queue_anywhere_loop` pushes the send onto the first row with room and returns `true`,
 or returns `false` leaving every row unchanged when every populated row's send
-queue either already holds an entry or has payload buffer shorter than `data`. -/
+queue either already holds an entry or has payload buffer shorter than the options and the data, `unit`. -/
 theorem queue_anywhere_loop_spec
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst) (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst) (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (dst loc : fictionet_core.addresses.Address) (dport : U16) (e : Entry)
-    (data : Slice U8) (allowed : LengthAllowed dst (Slice.len data)) (n : Usize) :
+    {options data unit : Slice U8} (whole : unit.val = options.val ++ data.val) (allowed : LengthAllowed dst (Slice.len unit)) (n : Usize) :
     ∀ (k : Nat) (at' : Usize) (t : R), n.val - at'.val = k → at'.val ≤ n.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.count t = ok n →
       (∀ i s, at'.val ≤ i.val → i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row t i = ok (some s) →
         ∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
           mem.coreconvertAsRefSelf_PayloadSliceU8Inst s.tx es met pay) →
-      ∃ t' b, QueueAnywhereOut mem dst loc dport e data n at' t t' b := by
+      ∃ t' b, QueueAnywhereOut mem dst loc dport e options data unit n at' t t' b := by
   intro k
   induction k with
   | zero =>
@@ -156,7 +156,7 @@ theorem queue_anywhere_loop_spec
         · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
           exact hfull' i s (by omega) hi2 hs
     · obtain ⟨es, met, pay, hv⟩ := hviews at' s0 (le_refl _) hltv hro
-      obtain ⟨b, q', hpo⟩ := push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv loc dst dport e data
+      obtain ⟨b, q', hpo⟩ := push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv loc dst dport e whole
       have hpush := hpo.call
       have hfalse := hpo.full
       have htrue := hpo.queued

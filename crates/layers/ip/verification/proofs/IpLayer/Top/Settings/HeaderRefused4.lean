@@ -1,4 +1,5 @@
 import IpLayer.Top.HeaderMost
+import IpLayer.Top.Rfc.IpReadingBridge
 import IpLayer.Top.Settings.Refused
 import IpLayer.Top.Settings.Sends4
 import IpLayer.Top.Unbuilt
@@ -15,7 +16,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c₀ : Config} {h : Hosted} {st : IpEvolvedState} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpHostView}
-  {rq : fictionet_interface_datagrams.IpSend U32 Unit} {da : Std.Array U8 4#usize}
+  {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {da : Std.Array U8 4#usize}
 
 /-- A path takes no more than the device. -/
 theorem limit_le (cache : Whole.Pmtu4Cache) (link : Nat) (destination : BitVec 32) : cache.limit link destination ≤ link := by
@@ -75,13 +76,11 @@ theorem RoutedAt.header_never4 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.age
     refine ⟨⟨rfl, fun ⟨_, dg, _, sendable, fits⟩ => ?_⟩, .inr (.inr ⟨rfl, ?_, _, (first _).mpr ⟨next, rfl, rfl⟩⟩)⟩
     · rw [at_.host] at fits
       have fits := fits.trans_eq (sendLimit4_of to_ _ _ _ _ _ _ _ st.q payload)
-      have long := built4_length sendable.1
-      change 20 + payload.length ≤ _ at long
+      have size := sendOf_length rq payload
+      rw [sendable.1.fields.total_length, RfcFormIpReading.ipRequestOf_send, ipSendOf_eq] at fits
       change payload.length = rq.payload.val at length
       omega
-    · by_cases fits : 20 + payload.length ≤ 65535
-      · exact .inl ((sends.built _ payload fits).imp fun _ is => is.1)
-      · exact .inr ⟨Nat.lt_of_not_le fits, (sends.built _ [] (by simp)).imp fun _ is => is.1⟩
+    · exact built_or_long4 (fun unit fits => (sends.built _ unit fits).imp fun _ is => is.1) payload
 
 /-- **The layer below refuses an IPv4 send** that IP gave a header. -/
 theorem RoutedAt.header_refused4 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = s.host.now.val) (to_ : rq.destination = .V4 da)

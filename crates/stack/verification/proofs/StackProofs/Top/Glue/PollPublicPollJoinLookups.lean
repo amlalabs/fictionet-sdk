@@ -2,7 +2,7 @@ import StackProofs.Effect.Sockets.Unblocked
 import StackProofs.Top.Glue.PollNativeUnifiedIpControl
 import StackProofs.Top.Glue.PollPublicPollJoinRun
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsFull
-import StackProofs.Top.Glue.PollPublicPollJoinSocketsRooms
+import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsKept
 import StackProofs.Top.Glue.PollPublicPollJoinSocketsUdpRan
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
@@ -59,7 +59,7 @@ private theorem ip_told {ip : StackEffect.StackIp p.ip} (lookups : Lookups)
   · exact .inr ⟨aligned.link, reached, by change ip.host.now.val ≤ _; rw [host]; exact aligned.clock⟩
 
 private theorem tcp_told {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O}
-    (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
       p.tcp.fictionet_layer_tcpmemoryMemoryInst before.sockets.tcp.host = ok host) :
     PublicSyncedStep p PublicBookStill before
       (before.withTcp { before.sockets.tcp with due_at := 0#u64, input := true, touched := true, host }) := by
@@ -86,7 +86,7 @@ private theorem udp_told {next : p.UdpTable} (run : sockets.udp.UdpSockets.unblo
     (next := { before.sockets.udp with udp := layer }) synced (items := [])
     (List.forall_mem_nil _) after (List.append_nil _).symm
     (aged.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows)
-    (aged.rooms p.storage.udpEntries at_.udp.rooms)
+    (at_.udp.rooms.aged p.storage.udpEntries aged)
     (fun marks => marks.elim id fun ⟨_, no, _⟩ => (List.not_mem_nil no).elim)
     (.of_entries rfl fun _ => rfl)).weaken (fun _ h => h) fun _ _ _ h => ⟨h.1, h.2.1⟩
 

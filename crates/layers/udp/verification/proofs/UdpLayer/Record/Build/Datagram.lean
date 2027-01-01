@@ -28,7 +28,9 @@ namespace UdpBuild
     (directed_broadcast : Bool := false)
     (source_directed_broadcast : Bool := false)
     (from_outside : Bool := true)
-    (source_anycast : Bool := false) :
+    (source_anycast : Bool := false)
+    (options_start : U8 := 20#u8)
+    (options_apart : U16 := 0#u16) :
     fictionet_interface_datagrams.Datagram Pk :=
   { packet := packet,
     endpoints := endpoints,
@@ -43,6 +45,8 @@ namespace UdpBuild
     directed_broadcast := directed_broadcast,
     source_directed_broadcast := source_directed_broadcast,
     from_outside := from_outside,
-    source_anycast := source_anycast }
+    source_anycast := source_anycast,
+    options_start := options_start,
+    options_apart := options_apart }
 
 end UdpBuild

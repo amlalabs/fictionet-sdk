@@ -400,10 +400,8 @@ private theorem public_bind_rooms {p : PublicProfile} {before after : p.UdpTable
     UdpRoomsMade p.udp after := by
   obtain ⟨entries, _, _, keep⟩ := public_udp_checked_bind_keeps_bound_rows
     (udpRowsOkOfLawful p.storage.udpLayer.rows) run
-  intro es i entry read member stands
-  have readBefore : p.udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref before.entries = ok es := by
-    rw [← entries]; exact read
-  obtain ⟨row, beforeRow, made⟩ := rooms es i entry readBefore member stands
+  refine ⟨fun es i entry read => rooms.words es i entry (entries ▸ read), fun es i entry read member stands => ?_⟩
+  obtain ⟨row, beforeRow, made⟩ := rooms.stand es i entry (entries ▸ read) member stands
   exact ⟨row, keep i row beforeRow made.srcPort, made⟩
 
 /-- A bind on the socket table moves it as returned, and records a bind the layer heard even when the layer refused

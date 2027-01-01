@@ -54,12 +54,12 @@ theorem otherAddr_any_ip_off {ad : UdpEffect.AddressLists} (off : ad.any_ip = fa
 /-- Whether a queued entry's source was checked to be one of the host's
 addresses (`Entry::Outbound`'s `source`). -/
 def checkedOf : Entry → Bool
-  | .Outbound _ .Held _ _ _ => true
+  | .Outbound _ .Held _ _ _ _ => true
   | _ => false
 
 /-- The Source Port a queued entry was queued from. -/
 def portOfEntry : Entry → U16
-  | .Outbound sp _ _ _ _ => sp
+  | .Outbound sp _ _ _ _ _ => sp
   | .Datagram _ _ _ => 0#u16
 
 /-- What `sendable` answers: the source was checked when the datagram was

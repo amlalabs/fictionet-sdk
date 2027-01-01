@@ -23,7 +23,7 @@ theorem arrive_failure (c₀ : Config) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) 
   refine ⟨_, fun _ => rfl, ?_, IpEvolvedStep.normal id st.q (by simp [Whole.Ev.Reconfig]) ⟨st.q.paths, .inl rfl, rfl⟩,
     IpEvolvedEv.noEnd4 rfl⟩
   dsimp only [ipCompletionNativeLayer]
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
   rw [call_time_eq, bind_ok]
 
 end IpLayerTop

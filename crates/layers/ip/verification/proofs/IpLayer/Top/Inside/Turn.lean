@@ -72,12 +72,7 @@ theorem OwedWithout.plain {owed left : List StackBoundary.Frame} (without : Owed
     Simple4 f.bytes ∨ ∃ n, Simple6 f.bytes n := by
   obtain ⟨_, m, _, rfl, -, sound, -⟩ := without
   rcases (sound m (by simp)).own with @⟨d, written, -, -, -⟩ | @⟨p, x, written, -⟩
-  · obtain ⟨⟨long, -⟩, -⟩ := encodes4_source written.encodes
-    have total := written.encodes.2.1
-    refine .inl (simple4_of_encodes written.encodes ?_ written.whole.2 written.whole.1).1
-    rw [(meaning4_reads written.encodes.fields.meaning).2.2.2.2.2]
-    simp only [payload4, slice, v4Ihl, written.first, List.length_take, List.length_drop]
-    omega
+  · exact .inl (simple4_of_encodes written.encodes (fun _ => written.first) written.whole.2 written.whole.1).1
   · exact .inr ⟨_, simple6_of_encodes (written.encodes (protocolConfig6 cfg)) (by rw [written.next]; decide)⟩
 
 private theorem RoutedAt.leaves_arrives (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.val ≤ (callNow now).val)

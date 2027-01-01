@@ -15,7 +15,7 @@ theorem receive_tells {record : fictionet_interface_datagrams_with_ports.Held Us
     (tells : HeldTells record pay m) :
     record.datagram.addrs.src = m.remote ∧ record.datagram.src_port.getD 0#u16 = m.port ∧
       record.datagram.addrs.dst = m.local ∧
-      record.datagram.data.val = ((octetsOf pay m).drop (optLen m)).length :=
+      record.datagram.data.val = ((octetsOf pay m).drop (optionsOf m).val).length :=
   ⟨tells.src, tells.port, tells.dst, tells.data⟩
 
 end UdpLayerTop

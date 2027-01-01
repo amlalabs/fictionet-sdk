@@ -23,7 +23,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R
 
 /-- What `Host.hop6_for mem host send destination` answers. -/
 inductive Hop6ForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128) :
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (destination : U128) :
     core.result.Result (Option fictionet_core.addresses.Address)
       (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
         fictionet_interface_datagrams.SendRefusal) → Prop
@@ -50,7 +50,7 @@ inductive Hop6ForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 /-- `Host.finish_hop6` refuses a payload over the destination's path limit when there is a next hop, and else keeps
 the hop as it is. -/
 theorem finish_hop6_eq (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128)
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (destination : U128)
     (hop : Option fictionet_core.addresses.Address) :
     Host.finish_hop6 mem host send destination hop = (do
       let most ← Host.payload_max6 mem host destination
@@ -59,7 +59,7 @@ theorem finish_hop6_eq (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   cases hop <;> simp [core.option.Option.is_some, apply_ite ok]
 
 theorem hop6_for_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128)
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (destination : U128)
     (r : core.result.Result (Option fictionet_core.addresses.Address)
       (fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
         fictionet_interface_datagrams.SendRefusal)) :

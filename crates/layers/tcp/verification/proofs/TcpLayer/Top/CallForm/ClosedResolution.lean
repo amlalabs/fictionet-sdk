@@ -59,9 +59,9 @@ theorem closed_waiting_from_ready {Secret : Type}
       fun waits => (after.fresh waits).1
     obtain rfl := Library.ok_inj (deferredCall.symm.trans run)
     refine ⟨offered, deferred, ?_, deferredCall, _, q, { host with kept := kept_waiting rfl rfl host.kept }⟩
-    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6
       mem offered token = ok offered
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6
     rw [reset]
 
 /-- A delivered nonzero token cannot mark a closed, untagged row. The
@@ -80,7 +80,7 @@ theorem closed_failed
     {s : Tcp M Bf Rn Rw Ow} {l h} (now : U64) (token : U128) (nonzero : token ≠ 0#u128)
     (related : topRel mem lw cap n initial r rd (RowsUntagged mem) s l h)
 :
-    ∃ next, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token =
+    ∃ next, Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token =
       ok next ∧ topRel mem lw cap n initial r rd (RowsUntagged mem) next l (h ++ [.failed token.val]) := by
   obtain ⟨q, host⟩ := related
   obtain ⟨next, run, frame, count, read⟩ := TcpEffect.failed_v6_no_waiter mem rows s now token host.rows.1
@@ -124,7 +124,7 @@ theorem tcp_meets_rfc_quiet_resolving {Secret : Type}
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc
-        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple
           mem)
         (Api.none (Tcp M Bf Rn Rw Ow))
         (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm cfg)

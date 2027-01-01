@@ -42,7 +42,7 @@ private abbrev glueUpper := hosts tcp udp
 states and the glue's own deadline and configuration fields. -/
 def joinedDelivery (s : stackOn! lm im) (u : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
-    (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8) :
+    (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) (frame : Slice U8) :
     Result (stackOn! lm im × StackDriven.Transports T X B G C O U P D A) := do
   let (_, next) ← ifaceArrive tcp udp lm im
     ⟨⟨s.link, s.ip, inner⟩,
@@ -58,7 +58,7 @@ lesson. The ordinary data path requires empty lesson
 fields, since the glue skips reading them on a non-error record. -/
 theorem deliver_ip_up_eq (s : stackOn! lm im) (u told : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
-    (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8)
+    (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) (frame : Slice U8)
     (packet record : _) (link ip answer pair : _) (isError : Bool)
     (linkUp : lm.takes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
     (ipUp : (ipTakes im).arrive s.ip s.last_now packet = ok (.Up record, ip))
@@ -74,7 +74,7 @@ theorem deliver_ip_up_eq (s : stackOn! lm im) (u told : StackDriven.Transports T
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
         lm.mem s.link s.last_now { bytes := frame } = ok (.Up packet, link) := linkUp
   have ipRun :
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
         (StackEffect.Tx.ipMem im) s.ip s.last_now packet = ok (.Up record, ip) := ipUp
   have lower : (networkTakes lm im).arrive ⟨s.link, s.ip, inner⟩ s.last_now { bytes := frame } =
       ok (.Up record, ⟨link, ip, inner⟩) := by

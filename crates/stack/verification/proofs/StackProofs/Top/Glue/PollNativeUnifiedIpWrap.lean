@@ -21,14 +21,14 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {im : IpMemory} {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-  {ctor : Whole.State → Prop} {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {rq : IpSend U32 Unit}
+  {ctor : Whole.State → Prop} {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {rq : IpSend U32 fictionet_interface_datagrams.Leading}
 
 /-- The two events that IP's record gets when IP wraps `payload` for the request `rq` and has `written`: the send, by the
 header that IP gives for it, from an address of the host or one it takes in, and the age of that moment. -/
 def NativeTransportEvents
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
-    (rq : IpSend U32 Unit) (payload written : List U8) (es : List IpNativeRoutedEv) : Prop :=
+    (rq : IpSend U32 fictionet_interface_datagrams.Leading) (payload written : List U8) (es : List IpNativeRoutedEv) : Prop :=
   ∃ c e4 e6 r4 r6 st after hd at_ event now k4 k6,
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st ∧
     Host.header_for (ipMem im) s.host rq = ok (.Now hd) ∧
@@ -57,7 +57,7 @@ theorem IpNativeUnifiedRel.wraps (rel : IpNativeUnifiedRel c₀ e4₀ g4 g6 six�
     let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
     ∃ s' out' es, (ipLayer im).wrap s now rq out = ok (s', out') ∧
       NativeTransportEvents c₀ e4₀ g4 g6 six₀ ctor s l h rq (out.val.drop hd.len.val) out'.val es ∧
-      out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
+      out'.length = out.length ∧ out'.val.drop (hd.len.val + rq.options.len.val) = out.val.drop (hd.len.val + rq.options.len.val) ∧
       IpNativeUnifiedRel c₀ e4₀ g4 g6 six₀ ctor s' (l ++ es)
         (h ++ [.above (.unit rq (out.val.drop hd.len.val)), .down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock l now) es ∧ ∀ t, r.clock l now ≤ t → OnTime r l es t t := by

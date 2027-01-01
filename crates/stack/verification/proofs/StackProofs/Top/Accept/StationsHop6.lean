@@ -34,7 +34,7 @@ private theorem GivenUp6.silent {told : List FictionetSpec.Ip.Host.Whole.Below} 
   exact UScalar.eq_of_val_eq zero
 
 variable {p : PublicProfile} {state : p.State} {m : PublicModel p}
-  {request : fictionet_interface_datagrams.IpSend U32 Unit} {head : layer.Header (fictionet_interface_packets.Frame U32)}
+  {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {head : layer.Header (fictionet_interface_packets.Frame U32)}
   {sa da : Std.Array U8 16#usize} {failed : addresses.Address → Prop} {listed : Nat → Prop}
 
 /-- **The hop in the header that IP gives a transport** is the destination, the router of the program's list, or the router that

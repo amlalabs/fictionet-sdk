@@ -44,7 +44,7 @@ abbrev Rf :=
     (fictionet_interface_datagrams.Datagram (Slice U8))
 
 abbrev Ur := fictionet_interface_streams.tcp.TcpError
-abbrev Rd := fictionet_interface_datagrams.IpSend U32 Unit
+abbrev Rd := fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading
 abbrev Nr := fictionet_interface_datagrams.SendRefusal
 
 abbrev HostQ := fictionet_interface_streams.tcp.TcpHostCall × Slice U8
@@ -57,7 +57,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The translated `Takes` instance for `Tcp`. -/
 abbrev tcpTakes (mem : memory.Memory M Bf Rn Rw Ow) :=
-  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+  Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple
     mem
 
 /-- The unified host API (`Api.admits := True`): the in-place caller's call

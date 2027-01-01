@@ -1,3 +1,4 @@
+import IpLayer.Top.HostWrap
 import StackProofs.Top.Glue.PollLowerMatch
 import StackProofs.Top.Glue.PollTurnOrder
 import StackProofs.Top.Glue.BareNetwork
@@ -35,7 +36,7 @@ theorem tcp_bare_emit_to_joined
     {staged : Point} {plan : tx.IpPlan} {input bytes : Slice U8}
     {stack : stackOn! lm im} {host : fictionet_layer_tcp.Tcp TM B G C O}
     {header : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
-    (related : staged.related)
+    (related : staged.related) (bare : plan.request.options.len = 0#u8)
     (pending : staged.control.transportPending = .Upper plan.hdr_len plan.request plan.total)
     (selected : staged.concrete.ifaceState.stack.turn = .First)
     (medium : staged.concrete.ifaceState.stack.link.medium = .Ip)
@@ -69,20 +70,17 @@ theorem tcp_bare_emit_to_joined
   have replace : wholeBack (putPayload body) = putPayload body := backEq ▸ wrote
   simp only [uncurry_apply_pair, replace] at returned
   obtain ⟨⟨packet, putPacket⟩, packetPrefix, returned⟩ := Library.bind_ok_inv returned
-  obtain ⟨⟨ip, wire⟩, wrapped, returned⟩ := Library.bind_ok_inv returned
+  obtain ⟨⟨_, wire⟩, wrote, returned⟩ := Library.bind_ok_inv returned
+  have wrapped := IpLayerTop.wrap_iff.mpr ⟨_, rfl, (IpLayerTop.host_wrap_bare_iff bare).mpr wrote⟩
   have networkWrap := StackGlue.bare_network_wrap staged.concrete.ifaceState.stack
-    staged.control.networkPending plan.request header packet wire ip medium ipHeader enabled fits
+    staged.control.networkPending plan.request header packet wire _ medium ipHeader enabled fits
     wrapped (wrapLen (Counted.len_index_mut_range_to packetPrefix).1 wrapped)
   have matched := StackGlue.emit_tcp_ip_eq Tcp Udp staged.concrete.ifaceState.stack
     staged.concrete.sockets.tcp.host next staged.concrete.sockets.udp.udp
     staged.control.holder staged.control.networkPending plan input payload body packet
-    putPayload putPacket ip selected head exactLen.symm part emitted packetPrefix wire wrapped networkWrap
+    putPayload putPacket _ bare selected head exactLen.symm part emitted packetPrefix wire wrapped networkWrap
   cases Library.ok_inj returned
-  let j := joinedView
-    { staged.concrete.ifaceState with stack := { staged.concrete.ifaceState.stack with ip := ip, turn := .Second } }
-    { staged.concrete.sockets with tcp := { staged.concrete.sockets.tcp with host := host } }
-    { staged.control with transportPending := .Nothing }
-  refine ⟨j, ?_, rfl⟩
+  refine ⟨_, ?_, rfl⟩
   unfold EgressPoint.related at related
   rw [related, joinedView, pending]
   exact matched.2

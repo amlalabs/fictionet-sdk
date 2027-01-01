@@ -18,7 +18,7 @@ set_option autoImplicit false
 namespace TcpEffect
 
 open Machines.Storage (RowsLawful)
-open Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal (prepare deferred)
+open Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal (prepare deferred)
 
 variable {M B E R O : Type} (mem : memory.Memory M B E R O) {s after : Tcp M B E R O} {now clock : U64}
 

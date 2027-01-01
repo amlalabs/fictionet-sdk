@@ -17,11 +17,11 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {clock : U64}
-  {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 Unit}
+  {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 fictionet_interface_datagrams.Leading}
 
 /-- What holds of an IPv6 request from `sa` to `da` that the host's argument checks let pass. -/
 structure SendArguments6 (c : Config) (e6 : Addresses6) (r6 : List routes.Route6) (clock : U64)
-    (rq : IpSend U32 Unit) (sa da : Std.Array U8 16#usize) : Prop extends IpLayerTop.Arguments6 c.loopback rq sa da where
+    (rq : IpSend U32 fictionet_interface_datagrams.Leading) (sa da : Std.Array U8 16#usize) : Prop extends IpLayerTop.Arguments6 c.loopback rq sa da where
   from_ : SendSource6 c e6 r6 clock rq (core.num.U128.from_be_bytes sa)
 
 namespace SendArguments6
@@ -34,7 +34,7 @@ send. -/
 theorem write (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) (r4 : List routes.Route4) (nh : U128)
     (out : Slice U8) (header : 40 ≤ out.length) (fits : out.length - 40 ≤ 65535) :
     ∃ out', SenderWrote6 (sendHost c e4 e6 g4 g6 r4 r6 clock rq) c rq sa da nh out out' :=
-  sender6_built_of_write c e4 e6 g4 g6 r4 r6 clock rq sa da nh out args.source args.destination header fits
+  sender6_built_of_write c e4 e6 g4 g6 r4 r6 clock rq sa da nh out args.source args.destination args.bare header fits
     args.p0 args.p43 args.p44 args.p46 args.p50 args.p51 args.p59 args.p60 args.d0 args.d1 args.multicast
     args.s1 args.unicast args.from_
 
@@ -56,6 +56,10 @@ theorem packet (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) (r4 : List rou
 
 theorem family (pay : List UInt8) : (sendOf rq pay).ipv6 = true := by
   simp [sendOf, RfcFormIpReading.ipSendOf, args.destination]
+
+/-- Such a request has no options, so the whole unit is the payload. -/
+theorem whole (pay : List UInt8) : sendOf rq pay = { sendOf rq [] with payload := pay } :=
+  IpLayerSend.sendOf_bare (by simp [args.bare, Whole.optionsLength])
 
 theorem key (pay : List UInt8) : sendKey (sendOf rq pay) =
     ⟨true, wire sa.val, natBytes 16 (core.num.U128.from_be_bytes da).val, rq.tos.val⟩ := by

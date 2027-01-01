@@ -24,21 +24,21 @@ private theorem held_refused_error (s : StackDriven.IpState im)
     (pr : U8) (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     (ipTakes im).held_refused s (.Neither (.Upward (.Error pr e))) = ok none := by
   dsimp only [ipTakes]
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.held_refused
   simp only [refusal_of, bind_ok]
 
 private theorem held_refused_protocol (s : StackDriven.IpState im)
     (pr : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     (ipTakes im).held_refused s (.Neither (.Upward (.Transport pr dg))) = ok (some .Protocol) := by
   dsimp only [ipTakes]
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.held_refused
   simp only [refusal_of, bind_ok]; rfl
 
 private theorem held_refused_port (s : StackDriven.IpState im)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
     (ipTakes im).held_refused s (.Refused ⟨dg⟩) = ok (some .Port) := by
   dsimp only [ipTakes]
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.held_refused
   simp only [refusal_of, bind_ok]; rfl
 
 /-- The held datagram or error, and each native release of it. -/

@@ -17,7 +17,7 @@ variable {log : List Whole.Ev} {calls : List IpEvWithCompletion}
 
 theorem ipRelWithCompletion_want
     (configured : HostsOf hosts c₀ e4 g4 g6)
-    (now : U64) (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (now : U64) (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (live : IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct ip log calls) :
     ∃ written events, (ipCompletionNativeLayer mem).LayerInst.want ip now request = ok written ∧
       IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct written (log ++ events) calls ∧

@@ -1,3 +1,4 @@
+import StackProofs.Top.Glue.TcpUnitRequest
 import StackProofs.Top.Glue.PollNativeTransportSentEmission
 import StackProofs.Top.Glue.PollDeviceGrantEmit
 
@@ -94,7 +95,7 @@ theorem bare_udp_sent_exact
     have head : plan.hdr_len ≤ plan.total := by change header.len.val ≤ total.val; omega
     obtain ⟨joined, wrote, kept⟩ := udp_bare_emit_to_joined (staged := staged) (plan := plan)
       (header := header) rfl rfl rfl medium ipHeader enabled fits
-      (fun _ wrapped => ip_wrap_length wrapped) head exactRoom emitted
+      (fun _ wrapped => IpLayerTop.wrap_length wrapped) head exactRoom emitted
     have outRelated : Related after.ifaceState after.sockets
         { point.control with transportPending := .Nothing } joined := by
       change joined = _ at kept ⊢
@@ -186,7 +187,7 @@ theorem ethernet_udp_sent_exact
       · exact le_of_lt (by assumption)
       · exact le_rfl
     obtain ⟨joined, wrote, kept⟩ := udp_ethernet_emit_to_joined (staged := staged) (plan := plan)
-      rfl rfl rfl stagedMedium ipHeader linkHeader chosen (fun _ wrapped => ip_wrap_length wrapped) roomLink roomIp frameFits exactRoom emitted
+      rfl rfl rfl stagedMedium ipHeader linkHeader chosen (fun _ wrapped => IpLayerTop.wrap_length wrapped) roomLink roomIp frameFits exactRoom emitted
     have outRelated : Related after.ifaceState after.sockets
         { point.control with transportPending := .Nothing } joined := by
       change joined = _ at kept ⊢
@@ -285,8 +286,8 @@ theorem bare_tcp_sent_exact
       exact length
     have head : plan.hdr_len ≤ plan.total := by change header.len.val ≤ total.val; omega
     obtain ⟨joined, wrote, kept⟩ := tcp_bare_emit_to_joined (staged := staged) (plan := plan)
-      (header := header) rfl rfl rfl medium ipHeader enabled fits
-      (fun _ wrapped => ip_wrap_length wrapped) head exactRoom emitted
+      (header := header) rfl (tcp_unit_request ready_).2.2 rfl rfl medium ipHeader enabled fits
+      (fun _ wrapped => IpLayerTop.wrap_length wrapped) head exactRoom emitted
     have outRelated : Related after.ifaceState after.sockets
         { point.control with transportPending := .Nothing } joined := by
       change joined = _ at kept ⊢
@@ -382,7 +383,7 @@ theorem ethernet_tcp_sent_exact
       · exact le_of_lt (by assumption)
       · exact le_rfl
     obtain ⟨joined, wrote, kept⟩ := tcp_ethernet_emit_to_joined (staged := staged) (plan := plan)
-      rfl rfl rfl stagedMedium ipHeader linkHeader chosen (fun _ wrapped => ip_wrap_length wrapped) roomLink roomIp frameFits exactRoom emitted
+      rfl (tcp_unit_request ready_).2.2 rfl rfl stagedMedium ipHeader linkHeader chosen (fun _ wrapped => IpLayerTop.wrap_length wrapped) roomLink roomIp frameFits exactRoom emitted
     have outRelated : Related after.ifaceState after.sockets
         { point.control with transportPending := .Nothing } joined := by
       change joined = _ at kept ⊢

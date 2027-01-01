@@ -21,29 +21,28 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {m : PublicModel p} {T : U64} {errsOnly : Prop} {older : List StackBoundary.Frame → Prop}
+variable {p : PublicProfile} {m : PublicModel p} {T : U64} {older : List StackBoundary.Frame → Prop}
 
 /-- IP since the step began, without what is known of its clock. -/
 abbrev PublicIpTimed (m : PublicModel p) (T : U64) : StackDriven.IpState p.ip → List PollIpEv → Prop :=
   LayerTimed (PublicIpKept m) m.ipClockRules T m.ipLog m.ipEvents
 
-/-- The same while the host takes in what it sent itself: the next hop of a message owed to the host itself is not read
-(`OwesInside`). -/
-abbrev PublicIpInside (m : PublicModel p) (T : U64) (errsOnly : Prop) (older : List StackBoundary.Frame → Prop) :
+/-- The same while the host takes in what it sent itself: the next hop of a message owed to the host itself is not read. -/
+abbrev PublicIpInside (m : PublicModel p) (T : U64) (older : List StackBoundary.Frame → Prop) :
     StackDriven.IpState p.ip → List PollIpEv → Prop :=
-  LayerTimed (IpOwedSent (IpQuietFrom True (IpInsideRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart T.val errsOnly older)
+  LayerTimed (IpOwedSent (IpQuietFrom True (IpInsideRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart T.val older)
       m.ipLog)
     (ipOffTurn m.ipLog)) m.ipClockRules T m.ipLog m.ipEvents
 
 theorem publicIp_inside {ip : StackDriven.IpState p.ip} {h : List PollIpEv}
     (start : ∀ {c e4 e6 r4 r6 l h st}, IpNativeUnifiedAt m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart c e4 e6 r4 r6 ip l h
         st →
-      older (owedAway m.base.ipCfg st T.val)) : PublicIpTimed m T ip h → PublicIpInside m T False older ip h :=
+      older (owedAway m.base.ipCfg st T.val)) : PublicIpTimed m T ip h → PublicIpInside m T older ip h :=
   fun ⟨l, ⟨⟨⟨_, _, _, _, _, _, atSt⟩, quiet⟩, sent⟩, stamped⟩ =>
       ⟨l, ⟨⟨atSt.inside (start atSt), quiet.mono (·.mono fun _ => trivial)⟩, sent⟩, stamped⟩
 
 /-- **When no message owed is for the host itself any more**, IP is as at the start of a step, and what it owes is `older`. -/
-theorem publicIp_settled {s : stackOn! p.link p.ip} {h : List PollIpEv} (at_ : PublicIpInside m T errsOnly older s.ip h)
+theorem publicIp_settled {s : stackOn! p.link p.ip} {h : List PollIpEv} (at_ : PublicIpInside m T older s.ip h)
     (here : s.ip.host.now = T) {away : Bool} (medium : fictionet_stack.Stack.is_ip_medium p.link.mem p.ip.mem s = ok away)
     (apart : (m.base.ipCfg.loopback && away) = false) (takes : m.Apart)
     (none_ : s.ip.host.icmp.len.val = 0 ∨ fictionet_stack.tx.Stack.first_owed_inside p.link.mem p.ip.mem s = ok
@@ -63,29 +62,29 @@ theorem IpNativeUnifiedAt.ring {ip : StackDriven.IpState p.ip} {c e4 e6 r4 r6 l 
   rw [← atSt.inv.ringFrozen, same, m.base.ipRing _ start.2.2.2.2.2.2.2.2]
 
 /-- IP owes no more messages than its queue has places. -/
-theorem publicIp_count {ip : StackDriven.IpState p.ip} {h : List PollIpEv} (at_ : PublicIpInside m T errsOnly older ip h) :
+theorem publicIp_count {ip : StackDriven.IpState p.ip} {h : List PollIpEv} (at_ : PublicIpInside m T older ip h) :
     ip.host.icmp.len.val ≤ ip.host.icmp.count.val := by
   obtain ⟨_, ⟨⟨⟨_, _, _, _, _, _, atSt, -⟩, -⟩, -⟩, -⟩ := at_
   exact atSt.inv.owed.len_le
 
 /-- IP while the host takes in what it sent itself, and at most `left` messages are still owed. They have `frames` more frames than
 messages at most, if that is given. -/
-abbrev PublicIpLeft (m : PublicModel p) (T : U64) (errsOnly : Prop) (older : List StackBoundary.Frame → Prop) (frames : Option Nat)
+abbrev PublicIpLeft (m : PublicModel p) (T : U64) (older : List StackBoundary.Frame → Prop) (frames : Option Nat)
     (left : Nat) (ip : StackDriven.IpState p.ip)
     (h : List PollIpEv) : Prop :=
-  PublicIpInside m T errsOnly older ip h ∧ PublicAtMost p T ip h ∧ ip.host.icmp.len.val ≤ left ∧
+  PublicIpInside m T older ip h ∧ PublicAtMost p T ip h ∧ ip.host.icmp.len.val ≤ left ∧
     ∀ n ∈ frames, IpLayerQueue.framesOwed (ipMem p.ip) ip.host.icmp ≤ n + left
 
 theorem publicIp_opens {ip : StackDriven.IpState p.ip} {h : List PollIpEv}
     (start : ∀ {c e4 e6 r4 r6 l h st}, IpNativeUnifiedAt m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart c e4 e6 r4 r6 ip l h
         st →
       older (owedAway m.base.ipCfg st T.val)) :
-    PublicIpSince m T ip h → PublicIpLeft m T False older
+    PublicIpSince m T ip h → PublicIpLeft m T older
         (some (IpLayerQueue.framesOwed (ipMem p.ip) ip.host.icmp - ip.host.icmp.len.val)) ip.host.icmp.len.val ip h :=
   fun ⟨since, most⟩ =>
     ⟨publicIp_inside start since, most, le_rfl, fun _ is => by cases is; exact le_tsub_add⟩
 
-theorem publicIp_left_reads {frames : Option Nat} {left : Nat} : PublicIpReads m (PublicIpLeft m T errsOnly older frames left) :=
+theorem publicIp_left_reads {frames : Option Nat} {left : Nat} : PublicIpReads m (PublicIpLeft m T older frames left) :=
   fun ⟨⟨_, ⟨⟨⟨_, _, _, _, _, _, atSt, _⟩, _⟩, _⟩, _⟩, _⟩ => ⟨_, atSt.kept, _, atSt.control.crossed⟩
 
 /-- What a call at the stack's time put on the record belongs to the step. -/
@@ -96,7 +95,7 @@ theorem OnRecordAt.timed {c e4 e6 r4 r6 st q was but but'} {ip next : StackDrive
     (stamped : Stamped m.ipClockRules m.ipLog T (m.ipLog ++ l))
     (on : OnRecordAt m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart c e4 e6 r4 r6 m.ipLog (m.ipLog ++ l) st T next
       (m.ipEvents ++ h ++ xs) q .none but) (aims : ∀ b, but b → st.ToSelf m.base.ipCfg T.val (aimOf b))
-    (owes : OwesInside errsOnly older m.base.ipCfg { st with q } T.val) : PublicIpInside m T errsOnly older next (h ++ xs) := by
+    (owes : older (owedAway m.base.ipCfg { st with q } T.val)) : PublicIpInside m T older next (h ++ xs) := by
   obtain ⟨es, record, tail, timed, onTime, silent⟩ := on.inside before aims owes
   have clock : m.ipClockRules.clock (m.ipLog ++ l) T = T.val := by
     have time : callTime T = T.val := (callNow_val T).symm.trans (congrArg (·.val) within)
@@ -112,7 +111,7 @@ theorem OnRecordAt.starts {c e4 e6 r4 r6 st q was but but'} {ip next : StackDriv
       m.ipEvents st was but')
     (on : OnRecordAt m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart c e4 e6 r4 r6 m.ipLog m.ipLog st T next
       (m.ipEvents ++ xs) q .none but) (aims : ∀ b, but b → st.ToSelf m.base.ipCfg T.val (aimOf b))
-    (owes : OwesInside errsOnly older m.base.ipCfg { st with q } T.val) : PublicIpInside m T errsOnly older next xs := by
+    (owes : older (owedAway m.base.ipCfg { st with q } T.val)) : PublicIpInside m T older next xs := by
   rw [← List.append_nil m.ipLog, ← List.append_nil m.ipEvents] at before
   exact OnRecordAt.timed (l := []) (h := []) within (by rw [here]) before (by rw [List.append_nil])
       (by rw [List.append_nil]; exact .refl ..)
@@ -153,27 +152,26 @@ theorem publicIp_takes_owed {s : stackOn! p.link p.ip} (within : callNow T = T) 
     (written : WroteScratch s.ip memory) {host next packet a}
     (leaves : Host.emit_icmp_at (ipMem p.ip) s.ip.host T place out = ok (host, packet))
     (arrives : Host.arrive_local (ipMem p.ip) host T packet = ok (a, next)) {h : List PollIpEv}
-    (at_ : PublicIpInside m T errsOnly older s.ip h) :
-    PublicIpInside m T errsOnly older { s.ip with host := next, reasm := { s.ip.reasm with memory } } (h ++ answer a) ∧ next.now = T
+    (at_ : PublicIpInside m T older s.ip h) :
+    PublicIpInside m T older { s.ip with host := next, reasm := { s.ip.reasm with memory } } (h ++ answer a) ∧ next.now = T
         ∧
       next.icmp.len.val + 1 = s.ip.host.icmp.len.val ∧
       IpLayerQueue.framesOwed (ipMem p.ip) next.icmp < IpLayerQueue.framesOwed (ipMem p.ip) s.ip.host.icmp ∧
-      IpLayerTop.BringsError a ∧ IpLayerTop.routing next = IpLayerTop.routing s.ip.host ∧
-      (errsOnly → a ≠ .Done) := by
+      IpLayerTop.BringsError a ∧ IpLayerTop.routing next = IpLayerTop.routing s.ip.host := by
   obtain ⟨l, ⟨⟨⟨_, _, _, _, _, _, atSt, owes⟩, quiet⟩, sent⟩, stamped⟩ := at_
   obtain ⟨_, found, rest⟩ := atSt.takes_first quiet within here first owed
   cases Library.ok_inj (read.symm.trans found)
-  obtain ⟨_, _, _, _, _, left, came, fewer, frames, record, up, routed, stays, keep⟩ := rest length written
+  obtain ⟨_, _, _, _, _, left, came, fewer, frames, record, up, routed, stays⟩ := rest length written
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (leaves.symm.trans left)
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (arrives.symm.trans came)
   exact ⟨record.timed within (by rw [here]) atSt sent stamped (fun _ => id)
-    ⟨fun is => (keep (owes.errs is)).2, stays ▸ owes.away⟩, record.1, fewer, frames, up, routed, fun is => (keep (owes.errs is)).1⟩
+    (stays ▸ owes), record.1, fewer, frames, up, routed⟩
 
 /-- **An ICMP error handed back to IP** changes nothing, and is on the record. -/
 theorem publicIp_error_back {ip : StackDriven.IpState p.ip} (within : callNow T = T) (here : ip.host.now = T) {protocol e why}
     (back : RfcFormIpReading.ipBackUp why (.Upward (.Error protocol e))) :
     Host.refused_local (ipMem p.ip) ip.host T why = ok ip.host ∧
-      ∀ {h : List PollIpEv}, PublicIpInside m T errsOnly older ip h → PublicIpInside m T errsOnly older ip
+      ∀ {h : List PollIpEv}, PublicIpInside m T older ip h → PublicIpInside m T older ip
           (h ++ [.above (.refusal why)]) := by
   obtain rfl : why = .Neither (.Upward (.Error protocol e)) := by
     rcases back with is | ⟨_, _, no, -⟩
@@ -181,32 +179,32 @@ theorem publicIp_error_back {ip : StackDriven.IpState p.ip} (within : callNow T 
     · cases no
   refine ⟨by simp only [Host.refused_local, refusal_of, bind_ok], fun ⟨l, ⟨⟨⟨_, _, _, _, _, _, atSt, owes⟩, quiet⟩, sent⟩,
       stamped⟩ => ?_⟩
-  obtain ⟨_, _, -, record, -, -, same⟩ := atSt.back_inside quiet within here (record := .Error protocol e) nofun nofun (fun _ => id)
+  obtain ⟨_, _, -, record, -, same⟩ := atSt.back_inside quiet within here (record := .Error protocol e) nofun nofun (fun _ => id)
       back
   obtain ⟨rfl, rfl⟩ := same ⟨_, _, rfl⟩
   exact record.timed within (by rw [here]) atSt sent stamped (fun _ => id) owes
 
 /-- **IP takes a path report** in between, and owes as many messages as before. -/
 theorem publicIp_inside_told {ip : StackDriven.IpState p.ip} {h : List PollIpEv} (behind : ip.host.now.val ≤ callTime T)
-    (report : fictionet_interface_datagrams.TooBig) (at_ : PublicIpInside m T errsOnly older ip h) :
+    (report : fictionet_interface_datagrams.TooBig) (at_ : PublicIpInside m T older ip h) :
     ∃ next, Ip.path_too_big (ipMem p.ip) ip T report = ok next ∧ next.host.now.val ≤ callTime T ∧
       next.host.icmp.len = ip.host.icmp.len ∧
       IpLayerQueue.framesOwed (ipMem p.ip) next.host.icmp = IpLayerQueue.framesOwed (ipMem p.ip) ip.host.icmp ∧
-      PublicIpInside m T errsOnly older next (h ++ [.above (.call (.pathTooBig report)), .up (.answer .taken)]) := by
+      PublicIpInside m T older next (h ++ [.above (.call (.pathTooBig report)), .up (.answer .taken)]) := by
   obtain ⟨l, ⟨⟨⟨_, _, _, _, _, _, atSt, owes⟩, quiet⟩, sent⟩, stamped⟩ := at_
   obtain ⟨next, es, q, ran, clock, table, owed, after, tail, timed, onTime⟩ := atSt.path_too_big T report
   have silent : ipOffTurn es = [] := (IpLogShows.of_kept atSt.kept after.kept).on_turn ⟨rfl, rfl⟩
   refine ⟨next, ran, by rw [clock, Rfc.clock, ← atSt.now_eq]; exact max_le le_rfl behind, UScalar.eq_of_val_eq ?_, ?_, .grow stamped
     ⟨⟨⟨_, _, _, _, _, _, after.forget fun b self => (atSt.same_self after table).mpr self,
-      fun is => (owes.errs is).still (atSt.same_self after table) owed, owedAway_same (atSt.same_self after table) owed ▸ owes.away⟩, quiet.append tail⟩,
+      owedAway_same (atSt.same_self after table) owed ▸ owes⟩, quiet.append tail⟩,
       by rw [ipOffTurn_append, sent, silent, List.append_nil]⟩ timed onTime⟩
   · rw [← after.inv.owed.messages, owed]; exact atSt.inv.owed.messages
   · rw [after.inv.owed.framesOwed, atSt.inv.owed.framesOwed]; exact congrArg List.length owed
 
 theorem publicIp_left_told {frames : Option Nat} {left : Nat} {ip : StackDriven.IpState p.ip} {h : List PollIpEv}
-    (report : fictionet_interface_datagrams.TooBig) (at_ : PublicIpLeft m T errsOnly older frames left ip h) :
+    (report : fictionet_interface_datagrams.TooBig) (at_ : PublicIpLeft m T older frames left ip h) :
     ∃ next q a, (ipTold (ipMem p.ip)).told ip T report = ok next ∧
-      PublicIpLeft m T errsOnly older frames left next (h ++ [.above (.call q), .up (.answer a)]) ∧
+      PublicIpLeft m T older frames left next (h ++ [.above (.call q), .up (.answer a)]) ∧
       ipLessonCall q = true ∧ ipLessonAnswer a = true := by
   obtain ⟨next, ran, clock, count, same, inside⟩ := publicIp_inside_told at_.2.1.1 report at_.1
   exact ⟨next, _, _, ran, ⟨inside, ⟨clock, at_.2.1.2.append (by simp [NoUnitAbove])⟩, count ▸ at_.2.2.1, same ▸ at_.2.2.2⟩, rfl,

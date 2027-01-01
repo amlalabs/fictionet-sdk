@@ -2,6 +2,7 @@ import UdpLayer.Effect.BindWrites
 import UdpLayer.Effect.Send
 import UdpLayer.Effect.SocketClose
 import UdpLayer.Effect.SocketReceive
+import UdpLayer.Lemmas.Sim.SendOptions
 import UdpLayer.Lemmas.Sim.SendSource
 import UdpLayer.Top.PutOffCalls
 
@@ -36,14 +37,17 @@ include payloads sim
 
 theorem send_kept {req answer} (run : Udp.send mem s req = ok (answer, s')) : SendsKept mem s s' := by
   cases (send_effect mem s s' req answer).1 run with
-  | options | too_big | no_source => exact .of_rows rfl rfl
+  | options | too_many | too_big | no_source => exact .of_rows rfl rfl
   | vanished _ _ row => exact .of_rows rfl (laws.none_back _ _ _ row)
-  | bootstrap _ _ row push => exact .write laws.law row rfl rfl (push_kept metas payloads push)
+  | bootstrap takes _ row push =>
+    obtain ⟨_, is⟩ := takes.unit
+    exact .write laws.law row rfl rfl (push_kept metas payloads is.whole push)
   | ordinary takes _ _ _ queue =>
+    obtain ⟨_, is⟩ := takes.unit
     unfold Udp.queue_anywhere at queue
     obtain ⟨_, count, queue⟩ := Library.bind_ok_inv queue
     obtain rfl := Library.ok_inj (sim.count.symm.trans count)
-    obtain ⟨_, queued, out⟩ := queue_anywhere_loop_spec mem metas payloads laws _ _ _ _ _ takes.fits n _ 0#usize s.rows rfl
+    obtain ⟨_, queued, out⟩ := queue_anywhere_loop_spec mem metas payloads laws _ _ _ _ is.whole is.allowed n _ 0#usize s.rows rfl
       (by simp) sim.count
       fun i sock _ inside read => have ⟨_, _, _, tx⟩ := (sim.rows.choose_spec.1 i sock inside read).tx; ⟨_, _, _, tx.view⟩
     rw [out.loop, bind_ok] at queue
@@ -53,7 +57,7 @@ theorem send_kept {req answer} (run : Udp.send mem s req = ok (answer, s')) : Se
     | false => exact .of_reads rfl rows.1
     | true =>
       obtain ⟨_, _, _, at_⟩ := rows
-      exact .row rfl at_.row at_.rows (push_kept metas payloads at_.push)
+      exact .row rfl at_.row at_.rows (push_kept metas payloads is.whole at_.push)
 
 /-- **A request of the user puts off nothing.** -/
 theorem call_kept {now request out answer out'} (run : Udp.call mem s now request out = ok (answer, s', out')) :

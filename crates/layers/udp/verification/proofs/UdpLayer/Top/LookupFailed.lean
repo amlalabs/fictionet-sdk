@@ -1,4 +1,4 @@
-import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_failed_v6_loop
+import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_failed_v6_loop
 import UdpLayer.Inv.Sim.Memory
 import UdpLayer.Lemmas.QueueWait
 import UdpLayer.Top.EachSocket
@@ -38,29 +38,29 @@ theorem failed_v6_marks
     (views : ∀ i sock, i.val < n.val → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
       ∃ es met pay, View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay)
     (now : U64) (token : U128) :
-    ∃ after, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token =
+    ∃ after, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token =
         Udp.queue_failed_v6 mem { s with rows := after } ∧
       EachSocket mem (LookupFailed mem token) s.rows after n := by
   obtain ⟨after, run, each⟩ := EachSocket.loop (mem := mem) (E := LookupFailed mem token) (table := s.rows)
     (Q := fun sock => ∃ es met pay,
       View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay)
     (loop := fun table at_ =>
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop mem table token n at_) rows
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6_loop mem table token n at_) rows
     (fun table at_ stop => by
-      rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop, ite_eq_right stop])
+      rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6_loop, ite_eq_right stop])
     (fun table at_ next back inside succ read => by
-      rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop, ite_eq_left inside]
+      rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6_loop, ite_eq_left inside]
       simp only [read, succ, bind_ok, uncurry_apply_pair])
     (fun old ⟨_, _, _, queue⟩ => by
       obtain ⟨tx, _, run, _, _⟩ := fail_v6_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
         mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
         mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM queue token
       refine ⟨{ old with tx }, ⟨rfl, run⟩, fun table at_ next back inside succ read => ?_⟩
-      rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop, ite_eq_left inside]
+      rw [Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6_loop, ite_eq_left inside]
       simp only [read, succ, run, bind_ok, uncurry_apply_pair])
     views
   refine ⟨after, ?_, each⟩
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
   rw [count, bind_ok, run, bind_ok]
 
 variable {mem} in

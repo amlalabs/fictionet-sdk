@@ -49,7 +49,7 @@ include laws in
 /-- The rows go from step to step, all at the time of the call, and the host stays at that time. -/
 theorem PrepareSteps.prepare {before after : Tcp M Bf Rn Rw Ow} {now : U64}
     (steps : PrepareSteps mem (effNow before now) R)
-    {header : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
+    {header : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))}
     (held : RowsRel mem (fun _ => R) origin before)
     (run : (tcpTakes mem).LayerInst.prepare before now = ok (header, after)) :
     RowsRel mem (fun _ => R) origin after ∧ effNow after now = effNow before now := by
@@ -72,7 +72,7 @@ theorem PrepareSteps.prepare {before after : Tcp M Bf Rn Rw Ow} {now : U64}
 
 include laws in
 theorem RowsKept.of_prepare {before after : Tcp M Bf Rn Rw Ow} {now : U64}
-    {header : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
+    {header : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))}
     (held : RowsKept mem origin before)
     (run : (tcpTakes mem).LayerInst.prepare before now = ok (header, after)) : RowsKept mem origin after :=
   (PrepareSteps.holders.prepare (laws := laws) held run).1

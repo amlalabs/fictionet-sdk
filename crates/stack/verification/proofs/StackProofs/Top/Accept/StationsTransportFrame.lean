@@ -57,7 +57,7 @@ private theorem long_in {frame packet pad : List U8} (is : frame.drop 14 = packe
     ← at_ (k := 0 + 2 + 1) (by omega)]
   rfl
 
-variable {p : PublicProfile} {turn : p.TransportTurn} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+variable {p : PublicProfile} {turn : p.TransportTurn} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
   {head : layer.Header (fictionet_interface_packets.Frame U32)} {room packet : Slice U8} {frame : List U8}
 
 /-- The packet of a transport is not of ICMP or IGMP. -/

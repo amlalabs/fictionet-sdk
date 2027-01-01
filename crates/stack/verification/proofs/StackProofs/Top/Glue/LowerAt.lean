@@ -36,7 +36,7 @@ theorem LowerAt.medium {s : stackOn! p.link p.ip} (at_ : LowerAt m s) : s.link.m
 
 /-- A packet for the host itself that waits would wait for the link too. -/
 theorem LowerAt.header_of_inside {i : p.Iface} (at_ : LowerAt m (unlimitedStack i.stack))
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     (inside : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) i.stack.ip rq = ok .Later) :
     (ipTakes p.ip).LayerInst.header i.stack.ip rq = ok (.Later, i.stack.ip) :=
   have ⟨_, _, _, _, _, _, unified⟩ := at_.ip

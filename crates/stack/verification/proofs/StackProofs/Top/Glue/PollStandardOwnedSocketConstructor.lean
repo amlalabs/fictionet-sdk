@@ -167,7 +167,7 @@ structure OwnedTcpIdle (tcp : AppVecTcpHost) : Prop where
 
 /-- Preparing the unused native TCP host leaves the reset row and host unchanged. -/
 theorem OwnedTcpIdle.prepare {tcp : AppVecTcpHost} (idle : OwnedTcpIdle tcp) (now : U64) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory tcp now =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory tcp now =
       ok (none, tcp) := by
   obtain ⟨row, rows, closed, noOwed, far, -⟩ := idle.row
   have scan (time : U64) :

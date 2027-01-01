@@ -30,7 +30,7 @@ namespace Idle
 variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {s out : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 theorem wake (idle : Idle s) :
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok core.num.U64.MAX := by
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok core.num.U64.MAX := by
   obtain ⟨w, run, value⟩ := IpEffect.ip_wake_quiet mem s idle.routes idle.owes
   have top : core.num.U64.MAX.val = U64.max := by simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   rw [idle.resolution, idle.reassembly, top, Nat.min_self] at value

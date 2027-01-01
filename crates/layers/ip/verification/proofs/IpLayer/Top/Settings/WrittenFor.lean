@@ -31,12 +31,12 @@ inductive WroteEvent (c₀ : Config) (st : IpEvolvedState) (redirect : Option (U
 by `ev`. -/
 structure WrittenFor {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c₀ : Config) (h : Hosted) (st : IpEvolvedState) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (request : IpSend U32 Unit) (head : layer.Header (Frame U32)) (now : U64) (out : Slice U8)
+    (request : IpSend U32 fictionet_interface_datagrams.Leading) (head : layer.Header (Frame U32)) (now : U64) (out : Slice U8)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (out' : Slice U8) (address : TakenAddress) (ev : IpNativeRoutedEv)
     (q : Whole.State) : Prop where
   run : (ipCompletionNativeLayer mem).LayerInst.wrap s now request out = ok (s', out')
   length : out'.length = out.length
-  payload : out'.val.drop head.len.val = out.val.drop head.len.val
+  payload : out'.val.drop (head.len.val + request.options.len.val) = out.val.drop (head.len.val + request.options.len.val)
   event : WroteEvent c₀ st (redirOf s.host) address (st.clock now) (sendOf request (wire (out.val.drop head.len.val)))
     ⟨addrOf head.requested.next_hop, wire out'.val, head.requested.tos.val⟩ ev
   step : IpNativeRoutedStep c₀ st ev { st with q }

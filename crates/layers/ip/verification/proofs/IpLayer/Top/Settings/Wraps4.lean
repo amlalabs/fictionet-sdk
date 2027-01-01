@@ -20,7 +20,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c₀ : Config} {h : Hosted} {st : IpEvolvedState} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {rq : IpSend U32 Unit} {head : layer.Header (Frame U32)}
+  {rq : IpSend U32 fictionet_interface_datagrams.Leading} {head : layer.Header (Frame U32)}
 
 /-- **The rules send the datagram `dg`** to the first hop on those routes. -/
 private theorem RoutedAt.step4 (at_ : RoutedAt mem c₀ h s st) {da : Std.Array U8 4#usize}
@@ -67,9 +67,9 @@ theorem RoutedAt.writes4 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = s.
     (reads : IpReads mem s view) {sa da : Std.Array U8 4#usize} (args : Arguments4 h.config.hop_limit rq sa da)
     (from_ : SendsFrom4 view.toIpAdmissionView rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     {out : Slice U8} (header : 20 ≤ out.length) (fits : out.length ≤ 65535) (now : U64) :
-    ∃ host out' dg keep e4' floorHeld id, let sent := { st.q with sent4 := st.q.sent4 ++ [(st.clock now, h.host.mdl, dg)] }
+    ∃ host out' dg keep e4' floorHeld id stamp, let sent := { st.q with sent4 := st.q.sent4 ++ [(st.clock now, h.host.mdl, dg)] }
       (ipCompletionNativeLayer mem).LayerInst.wrap s now rq out = ok ({ s with host }, out') ∧ host.now.val = st.clock now ∧
-      Ipv4BuiltOfWrite h.config e4' h.addresses6 h.groups4 h.groups6 rq sa da out 0 out' dg floorHeld id ∧
+      Ipv4BuiltOfWrite h.config e4' h.addresses6 h.groups4 h.groups6 rq sa da out 0 out' dg floorHeld id stamp ∧
       Ipv4Built (hostConfigTaking h.host (view.takenFrom4 (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))) 0
         (sendOf rq (wire (out.val.drop 20))) dg ((st.q.pmtu4.keep keep).floorHeld (core.num.U32.from_be_bytes da).bv) ∧
       (∀ i, keep i = false → (st.q.pmtu4.entry i).isSome = true →
@@ -81,7 +81,7 @@ theorem RoutedAt.writes4 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = s.
   obtain ⟨config, addresses, tried⟩ := at_.inv.reads4 reads
   have clock : max (Machines.callTime now) s.host.now.val = st.clock now := by
     rw [IpEvolvedState.clock, aged, Machines.callNow_val]; rfl
-  obtain ⟨host, out', dg, keep, e4', floorHeld, id, run, time, rest⟩ := at_.inv.wraps4 aged args.source args.destination
+  obtain ⟨host, out', dg, keep, e4', floorHeld, id, stamp, run, time, rest⟩ := at_.inv.wraps4 aged args.source args.destination
     (fun one => by
       obtain ⟨_, _, _, take⟩ := at_.inv.routes4Take
       obtain ⟨-, own⟩ := from_.resolve_left fun zero => one.assigned (by rw [zero.1]; rfl)
@@ -90,13 +90,13 @@ theorem RoutedAt.writes4 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = s.
         using own)
     (may := fun floorHeld dg => Ipv4Built (hostConfigTaking h.host (view.takenFrom4 (core.num.U32.from_be_bytes sa)
       (core.num.U32.from_be_bytes da))) 0 (sendOf rq (wire (out.val.drop 20))) dg floorHeld)
-    (fun floorHeld id => by
+    (fun floorHeld id stamp => by
       obtain ⟨e4', out', dg, wrote, built⟩ := (config ▸ args : Arguments4 view.config.hop_limit rq sa da).written
-        (addresses ▸ at_.inv.cfgOk.addrs4_ok) from_ h.addresses6 h.groups4 h.groups6 out 0 header fits floorHeld id
+        (addresses ▸ at_.inv.cfgOk.addrs4_ok) from_ h.addresses6 h.groups4 h.groups6 out 0 header fits floorHeld id stamp
       rw [config, addresses] at built
       exact ⟨e4', out', dg, config ▸ wrote, built⟩) now
   rw [time, clock] at rest
-  exact ⟨host, out', dg, keep, e4', floorHeld, id, run, time.trans clock, rest⟩
+  exact ⟨host, out', dg, keep, e4', floorHeld, id, stamp, run, time.trans clock, rest⟩
 
 /-- **IP writes an IPv4 datagram for the link.** -/
 theorem RoutedAt.wraps4 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = s.host.now.val) {da : Std.Array U8 4#usize}
@@ -112,7 +112,7 @@ theorem RoutedAt.wraps4 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = s.h
   rw [is] at sends
   have room := path.trans (limit_le ..)
   have most := at_.inv.cfgOk.mtu_le
-  obtain ⟨host, out', dg, keep, _, _, _, run, -, wrote, built, mayForget, ids, redirect, inv⟩ :=
+  obtain ⟨host, out', dg, keep, _, _, _, _, run, -, wrote, built, mayForget, ids, redirect, inv⟩ :=
     at_.writes4 aged reads args from_ (out := out) (by omega) (by omega) now
   have step := at_.step4 to_ sends aged.symm mayForget (by rw [at_.host]; exact built) (by rw [wrote.total_length]; omega)
     (frame := ⟨natBytes 4 next.val, wire out'.val, rq.tos.val⟩) (by

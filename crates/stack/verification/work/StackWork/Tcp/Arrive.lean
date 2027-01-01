@@ -34,13 +34,13 @@ theorem tcp_arrive_work {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {log h}
     (hF : ∀ i row, SlotSome mem s i row →
       flightPlaces (runsLaw laws) row.flight ≤ F)
     (S V : Nat) :
-    ∃ out w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    ∃ out w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
       mem s now below).run = ok (out, w) ∧
       w ≤ arriveBound n.val R E F S V (Counted.belowLen below) := by
   obtain ⟨_, _, base⟩ := rel
   obtain ⟨a, s', hok⟩ :=
     TcpLayerTopAssemblyDischarges.tcp_arrive_returns base.1 now below base.2.1.released base.leads.free
-  obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive.erase
+  obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive.erase
     mem s now below (a, s')).mp hok
   exact ⟨(a, s'), w, hw, (tcp_arrive_bounded base.1 hn hR hE hF S V now below).run_le hw⟩
 

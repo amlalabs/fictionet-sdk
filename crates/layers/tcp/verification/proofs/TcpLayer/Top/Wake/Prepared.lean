@@ -29,8 +29,8 @@ theorem prepared_is_due {s s1 : Tcp M Bf Rn Rw Ow} {log : List TcpLayerTopJoin.T
     (rel : TcpLayerTopJoin.OpenResolutionRelWithSettle mem laws config key cookieKey deviceMtu
       { s with device_mtu := deviceMtu } log h)
     (free : s.deferred_mask = 0#u8)
-    (ready : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some unit, s1))
-    (wake : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok w) :
+    (ready : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (some unit, s1))
+    (wake : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok w) :
     w.val ≤ max s.clock.val now.val := by
   obtain ⟨-, _, rel, -⟩ := rel
   have low := callTime_le now

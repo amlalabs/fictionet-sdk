@@ -21,7 +21,7 @@ variable {D UM U P Rows Addr : Type}
 /-- The values one sent bare-IP UDP step computed. -/
 structure IpUdpValues (D UM U P Rows Addr : Type) where
   /-- The SEND that UDP `prepare` answered, and the UDP state it left. -/
-  unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)
+  unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
   prepared : fictionet_layer_udp.Udp UM U P Rows Addr
   /-- The IP header chosen for it. -/
   header : layer.Header (fictionet_interface_packets.Frame U32)

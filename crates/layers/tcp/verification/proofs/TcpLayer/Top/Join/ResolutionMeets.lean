@@ -53,7 +53,7 @@ theorem tcp_prepare_keeps
 /-- `emit` writes the segment that `prepare` offered, and keeps the open relation. -/
 theorem OpenResolutionRelOf.emitted {settled : Nat → Nat → Prop} (lasting : Lasting settled) {s prepared : Tcp M Bf Rn Rw Ow}
     {log es : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (rel : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled s log h)
     (read : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, prepared))
     (after : OpenResolutionRelOf mem laws config key cookieKey deviceMtu settled prepared (log ++ es) h)

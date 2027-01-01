@@ -171,7 +171,7 @@ private theorem forall2_append {α β : Type} {R : α → β → Prop} {l₁ l�
 
 theorem kept_append_down_unit {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv} {ev : CallsEv Msg}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {octets : List U8} {d : Down}
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {octets : List U8} {d : Down}
     (hKept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (hhost : toHostLog [ev] = [])
     (hbelow : ev.below = [])
@@ -227,7 +227,7 @@ theorem kept_append_down_unit {receiveBytes : Nat → Usize} {key : Std.Array U8
 
 theorem kept_append_down_unsent {receiveBytes : Nat → Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv} {ev : CallsEv Msg}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {f : Nr} {d : Down}
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {f : Nr} {d : Down}
     (hKept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (hhost : toHostLog [ev] = [])
     (hbelow : ev.below = [(tcpRefusalOf f).below])

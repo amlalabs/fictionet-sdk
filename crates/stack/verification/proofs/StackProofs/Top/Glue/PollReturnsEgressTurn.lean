@@ -73,7 +73,7 @@ end Left
 
 /-- UDP was asked for a datagram in `s`, gave none, and `next` has what that left of it. -/
 def UdpGaveNone (s next : p.State) : Prop :=
-  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
     p.udp.fictionet_layer_udpmemoryMemoryInst s.sockets.udp.udp s.ifaceState.stack.last_now = ok (none, next.sockets.udp.udp)
 
 /-- IP and the clock stay as they are. -/

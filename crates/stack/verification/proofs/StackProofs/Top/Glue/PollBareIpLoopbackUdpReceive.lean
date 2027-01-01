@@ -55,6 +55,7 @@ theorem bare_ip_loopback_take_udp (u : AppVecUdpState) (a b : Row)
     (bounds : 20 ≤ frame.length ∧ frame.length ≤ 65535)
     (endpoints : d.endpoints = .V4 addr addr)
     (specificDst : d.specific = .Destination) (unicastSource : d.source_class = .Unicast)
+    (plain : Udp.Host.udpOptionsOf d = [])
     (encoded : Udp.Encodes { addrs := bareIpLoopbackUdpAddresses } ⟨portA.val, portB.val, octs data.val⟩
       (octs (frame.val.drop 20))) :
     ∃ (after : AppVecUdpState) (receiver : Row) (m : Meta) (met : Slice Meta) (pay : Slice U8),
@@ -65,7 +66,7 @@ theorem bare_ip_loopback_take_udp (u : AppVecUdpState) (a b : Row)
       m.local = localIp ∧ m.remote = localIp ∧ m.port = portA ∧
       (∃ check, m.entry = .Datagram (some localIp) check 0#usize) ∧ UdpQueue.octetsOf pay.val m = data.val := by
   obtain ⟨bytes, parsed, check, valid, ports, specificRun, noAcq, checksum, body, enough, options, optionRead, noOptions⟩ :=
-    bare_ip_loopback_udp_decode d frame data portA portB packet start stop bounds endpoints specificDst unicastSource encoded
+    bare_ip_loopback_udp_decode d frame data portA portB packet start stop bounds endpoints specificDst unicastSource plain encoded
   have lookup : UdpEffect.TakeLookup mem u d parsed localIp localIp portA portB (some localIp) (some 1#usize) :=
     ⟨ports, UdpEffect.specific_to_run specificRun,
       bare_ip_loopback_find_receiver u a b portA portB rows aPort bPort different nonzero aAddress bAddress aRemote space.remote⟩
@@ -100,7 +101,7 @@ theorem bare_ip_loopback_take_udp (u : AppVecUdpState) (a b : Row)
   have rowRead : u.rows.slice.val[(1#usize : Usize).val]? = some b := by rw [rows]; rfl
   have edit := owned_udp_layer_row_mut u.rows 1#usize b rowRead
   have stored : UdpEffect.QueueArrivalRun mem u 1#usize d bytes (localIp, localIp) portA (some localIp) after :=
-    .queued ⟨UdpEffect.options_in_to_run optionRead, UdpEffect.checksummed_to_run checksum⟩
+    .queued ⟨optionRead, UdpEffect.checksummed_to_run checksum⟩
       edit (.mk takePayload (UdpEffect.queue_push_parts_to_run push.call))
   have afterRows : after.rows.slice.val = [a, receiver] := by
     change (u.rows.slice.set_opt 1#usize (some receiver)).val = _

@@ -1,10 +1,9 @@
 import StackProofs.Top.Glue.PollNetTraceWriteProducerTurn
 import StackProofs.Top.Glue.PollNetTraceWriteProducerPosition
 import StackProofs.Top.Glue.PollNetTraceWriteProducerCalls
-import StackProofs.Top.Glue.PollNetTraceWrapBehind
+import IpLayer.Top.WrapBehind
 import StackProofs.Top.Glue.PollPublicPollJoinTurnRan
 import StackProofs.Top.Glue.PollNativeOwedLinkPayload
-import StackProofs.Top.Glue.PollNativeUnifiedIpWrap
 import LinkLayer.Top.Reading
 
 /-! # The unit of the model is the one the native turn wrapped
@@ -23,14 +22,17 @@ namespace StackGlue.Poll
 
 variable {p : PublicProfile}
 
-/-- The unit this transport offers in this state. -/
+/-- The unit this transport offers in this state, and that it writes `octets` for it: IP may complete what stands in the options, so
+they are not read from the frame. TCP has none. -/
 def TurnAsks (p : PublicProfile) (turn : layer.Turn) (before : p.State)
-    (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) : Prop :=
+    (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) (octets : List U8) : Prop :=
   match turn with
   | .First => ∃ host, (tcpTakes p.tcp.fictionet_layer_tcpmemoryMemoryInst).LayerInst.prepare before.sockets.tcp.host
-      before.ifaceState.stack.last_now = ok (some unit, host)
+      before.ifaceState.stack.last_now = ok (some unit, host) ∧ unit.requested.options.len = 0#u8
   | .Second => ∃ host, (udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare before.sockets.udp.udp
-      before.ifaceState.stack.last_now = ok (some unit, host)
+      before.ifaceState.stack.last_now = ok (some unit, host) ∧ ∀ {lent out : Slice U8} {left}, lent.length = unit.len.val →
+        (udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.emit host before.ifaceState.stack.last_now lent =
+          ok (left, out) → out.val = octets
 
 /-- A frame on either medium: the link's octets, the packet, and zeros. -/
 theorem FrameOf.parts {s s' : stackOn! p.link p.ip} {request : _} {packet frame : List U8} {bare : Bool}
@@ -54,41 +56,42 @@ private theorem stretch {front front' body packet : List U8} {zeros zeros' heade
   · rw [List.length_drop]; omega
   · rfl
 
-/-- One turn that wrote: the listed unit is the one cut from its frame. -/
+/-- One turn that wrote: behind its options the listed unit is the one cut from its frame, and `front` gives the options. -/
 private theorem produced_unit {isIp : Bool} {s s' : stackOn! p.link p.ip} {now : fictionet_core.Time}
     {calls : List (IpCallAt p.ip)} {prepared : _ → Prop} {Host : Type} {writer : Slice U8 → Result (Host × Slice U8)}
     {left : Host} {device : List (PublicDeviceCall p.D)}
     (made : TurnProduced isIp s s' now calls prepared writer left .Sent device)
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {head : layer.Header (fictionet_interface_packets.Frame U32)} (unique : ∀ other, prepared other → other = unit)
     (header : (ipTakes p.ip).LayerInst.header s.ip unit.requested = ok (.Now head, s.ip))
-    (behind : ∀ {room written : Slice U8} {ip : _}, room.length = head.len.val + unit.len.val →
-      (ipTakes p.ip).LayerInst.wrap s.ip s.last_now unit.requested room = ok (ip, written) →
-        written.val.drop head.len.val = room.val.drop head.len.val)
-    {now' : fictionet_core.Time} {len : Nat} {front octets : List U8} {padding : Nat}
-    (extent : front.length = linkRoom isIp + head.len.val) (size : octets.length = unit.len.val)
+    {now' : fictionet_core.Time} {len : Nat} {front body octets : List U8} {padding : Nat}
+    (extent : front.length = linkRoom isIp + head.len.val) (size : body.length = unit.len.val)
+    (options : ∀ {lent out : Slice U8} {left}, prepared unit → lent.length = unit.len.val → writer lent = ok (left, out) →
+      out.val.take unit.requested.options.len.val = octets.take unit.requested.options.len.val)
+    (rest : body.drop unit.requested.options.len.val = octets.drop unit.requested.options.len.val)
     (frame : (deviceWrites device).map (fun frame =>
       (frame.1, frame.2.operation.len.val, frame.2.operation.emitted.val)) =
-        [(now', len, front ++ octets ++ List.replicate padding 0#u8)]) :
+        [(now', len, front ++ body ++ List.replicate padding 0#u8)]) :
     (∃ call, ipCallsWriting calls = [call] ∧ call.op.frames = true ∧ ipCallUnit call = some (unit.requested, octets)) ∧
       tx.Stack.turns_back p.link.mem p.ip.mem s unit.requested.destination = ok false := by
   cases made with
   | unwritten unsent => exact (unsent rfl).elim
   | crossed => cases frame
-  | @wrap write unit' head' lent body room written asked header' used length wrote sized one ran unitOf wrapped away =>
+  | @wrap write unit' head' lent given room written asked header' used length wrote sized one ran unitOf wrapped away =>
     obtain rfl := unique _ asked
     obtain ⟨same, -⟩ := Library.ok_pair_inj (header.symm.trans header')
     cases same
-    have bodyIs : body.val = room.val.drop head.len.val :=
+    have givenIs : given.val = room.val.drop head.len.val :=
       (Prod.mk.inj (Option.some.inj (unitOf.symm.trans (ipCallUnit_wrap header)))).2
     refine ⟨⟨_, one, rfl, unitOf.trans (congrArg (fun octets => some (unit'.requested, octets)) ?_)⟩, away⟩
-    have writtenLen : written.val.length = head.len.val + octets.length := by
-      rw [size]; exact (ip_wrap_length ran).trans sized
+    have writtenLen : written.val.length = head.len.val + body.length := by
+      rw [size]; exact (IpLayerTop.wrap_length ran).trans sized
     obtain ⟨link, zeros, linkLen, whole⟩ := wrapped.parts
     have emitted := (Prod.mk.inj (Prod.mk.inj (List.cons.inj frame).1).2).2
     rw [publicWriteOf_operation, whole] at emitted
-    rw [bodyIs, ← behind sized ran]
-    exact (stretch emitted.symm (by rw [extent, linkLen]) writtenLen).symm
+    have cut := stretch emitted.symm (by rw [extent, linkLen]) writtenLen
+    rw [← List.take_append_drop unit'.requested.options.len.val given.val, options asked length wrote, givenIs, List.drop_drop,
+      ← IpLayerTop.wrap_keeps_body header ran, ← List.drop_drop, ← cut, rest, List.take_append_drop]
 
 theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : fictionet_core.Time} {before after : p.State}
     {went : iface.Went} (medium : isIp = isIpMediumBool before.ifaceState.stack.link.medium)
@@ -98,16 +101,14 @@ theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : fictionet_core
     {write : DeviceTransmitFrame p.D} {now' : fictionet_core.Time}
     (order : PublicStepOrder p.driver now isIp before.dev went entries [.wrote now' write] after.dev)
     {made : List (IpCallAt p.ip)} (listed : turnStepCalls p turn isIp now before = ok made)
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    {head : layer.Header (fictionet_interface_packets.Frame U32)} (asks : TurnAsks p turn before unit)
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
+    {head : layer.Header (fictionet_interface_packets.Frame U32)} {octets : List U8} (asks : TurnAsks p turn before unit octets)
     (header : (ipTakes p.ip).LayerInst.header before.ifaceState.stack.ip unit.requested =
       ok (.Now head, before.ifaceState.stack.ip))
-    (behind : ∀ {room written : Slice U8} {ip : _}, room.length = head.len.val + unit.len.val →
-      (ipTakes p.ip).LayerInst.wrap before.ifaceState.stack.ip before.ifaceState.stack.last_now unit.requested
-        room = ok (ip, written) → written.val.drop head.len.val = room.val.drop head.len.val)
-    {front octets : List U8} {padding : Nat} (extent : front.length = linkRoom isIp + head.len.val)
-    (size : octets.length = unit.len.val)
-    (frame : write.operation.emitted.val = front ++ octets ++ List.replicate padding 0#u8) :
+    {front body : List U8} {padding : Nat} (extent : front.length = linkRoom isIp + head.len.val)
+    (size : body.length = unit.len.val)
+    (rest : body.drop unit.requested.options.len.val = octets.drop unit.requested.options.len.val)
+    (frame : write.operation.emitted.val = front ++ body ++ List.replicate padding 0#u8) :
     (∃ call, ipCallsWriting made = [call] ∧ call.op.frames = true ∧ ipCallUnit call = some (unit.requested, octets)) ∧
       tx.Stack.turns_back p.link.mem p.ip.mem before.ifaceState.stack unit.requested.destination = ok false := by
   have sent : went = .Sent := by
@@ -118,7 +119,7 @@ theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : fictionet_core
   subst sent
   have theirs := order.order.1.writes
   have written : entryWrites entries =
-      [(now', write.operation.len.val, front ++ octets ++ List.replicate padding 0#u8)] := by
+      [(now', write.operation.len.val, front ++ body ++ List.replicate padding 0#u8)] := by
     rw [← theirs, ← frame]; rfl
   cases turn with
   | First =>
@@ -126,17 +127,21 @@ theorem turn_unit_native {turn : layer.Turn} {isIp : Bool} {now : fictionet_core
     have same := Library.ok_inj ((all []).symm.trans recorded)
     have list : entries' = entries := congrArg (fun r => r.2.2.1.2) same
     subst list
-    obtain ⟨host', asked⟩ := asks
+    obtain ⟨host', asked, bare⟩ := asks
     exact produced_unit wrote (fun other prepared => by
-        cases (Library.ok_pair_inj (prepared.symm.trans asked)).1; rfl) header behind extent size (order'.order.1.writes.trans written)
+        cases (Library.ok_pair_inj (prepared.symm.trans asked)).1; rfl) header extent size
+      (fun _ _ _ => by simp [bare]) rest (order'.order.1.writes.trans written)
   | Second =>
     obtain ⟨entries', device, order', all, host, wrote⟩ := udp_step_produced medium step listed
     have same := Library.ok_inj ((all []).symm.trans recorded)
     have list : entries' = entries := congrArg (fun r => r.2.2.1.2) same
     subst list
-    obtain ⟨host', asked⟩ := asks
+    obtain ⟨host', asked, alike⟩ := asks
     exact produced_unit wrote (fun other prepared => by
-        cases (Library.ok_pair_inj (prepared.symm.trans asked)).1; rfl) header behind extent size (order'.order.1.writes.trans written)
+        cases (Library.ok_pair_inj (prepared.symm.trans asked)).1; rfl) header extent size
+      (fun again length wrote => by
+        obtain rfl := (Library.ok_pair_inj (again.symm.trans asked)).2
+        rw [alike length wrote]) rest (order'.order.1.writes.trans written)
 
 /-- A step that sent nothing gave IP no unit. -/
 theorem turn_unsent_writes {turn : layer.Turn} {isIp : Bool} {now : fictionet_core.Time} {before after : p.State}
@@ -151,66 +156,7 @@ theorem turn_unsent_writes {turn : layer.Turn} {isIp : Bool} {now : fictionet_co
     obtain ⟨_, _, _, _, _, wrote⟩ := udp_step_produced medium step listed
     cases wrote with | unwritten _ none_ => exact none_ | wrap | crossed => exact (unsent rfl).elim
 
-/-- The header the two lower layers announce together is Link's and IP's, one after the other. -/
-theorem network_header_length {lower prepared : Network p.link p.ip}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {outer : layer.Header fictionet_interface_frames.Device}
-    (run : (StackDriven.Prepare.networkTakes p.link p.ip).LayerInst.header lower request = ok (.Now outer, prepared)) :
-    ∃ head, (ipTakes p.ip).LayerInst.header lower.upper request = ok (.Now head, lower.upper) ∧
-      outer.len.val = linkRoom (isIpMediumBool lower.lower.medium) + head.len.val := by
-  change layer.Chain.Insts.Fictionet_coreLayerLayer.header (ipTakes p.ip) (StackDriven.Prepare.ipLayer p.ip)
-    p.link.takes StackDriven.Prepare.linkTold (StackDriven.Prepare.ipLearns p.ip) lower request =
-      _ at run
-  unfold layer.Chain.Insts.Fictionet_coreLayerLayer.header layer.header_through at run
-  obtain ⟨⟨_, _, _⟩, run, same⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at same
-  obtain ⟨rfl, _⟩ := same
-  obtain ⟨⟨answer, _⟩, ip, run⟩ := Library.bind_ok_inv run
-  simp only [uncurry_apply_pair] at run
-  obtain rfl := ip_header_keeps_ip ip
-  cases answer with
-  | Later | Never => cases (Prod.mk.inj (Library.ok_inj run)).1
-  | Now head =>
-    obtain ⟨⟨link, _⟩, linked, run⟩ := Library.bind_ok_inv run
-    simp only [uncurry_apply_pair] at run
-    cases link with
-    | Later => cases (Prod.mk.inj (Library.ok_inj run)).1
-    | Never _ => obtain ⟨_, _, run⟩ := Library.bind_ok_inv run; cases (Prod.mk.inj (Library.ok_inj run)).1
-    | Now first =>
-      obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-      obtain ⟨sum, added, run⟩ := Library.bind_ok_inv run
-      have whole := UScalar.add_equiv first.len head.len
-      rw [added] at whole
-      have offset := native_link_header_payload_offset linked
-      rw [(LinkLayerTop.Later.header linked).medium] at offset
-      refine ⟨head, ip, ?_⟩
-      have length : outer.len = sum := by
-        split at run <;> (obtain ⟨is_, _⟩ := Prod.mk.inj (Library.ok_inj run); rw [← layer.Sending.Now.inj is_])
-      rw [length, whole.2.1, offset, linkRoom]
-      cases lower.lower.medium <;> simp [isIpMediumBool, fictionet_layer_link.HEADER]
-
-/-- IP's wrap on a reached state keeps the body behind its header. -/
-theorem PublicPollAt.wrap_behind {state : p.State} {m : PublicModel p} (at_ : PublicPollAt p state m)
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    {head : layer.Header (fictionet_interface_packets.Frame U32)}
-    (header : (ipTakes p.ip).LayerInst.header state.ifaceState.stack.ip unit.requested =
-      ok (.Now head, state.ifaceState.stack.ip)) (payload : unit.len.val = unit.requested.payload.val)
-    {room written : Slice U8} {ip : _} (length : room.length = head.len.val + unit.len.val)
-    (ran : (ipTakes p.ip).LayerInst.wrap state.ifaceState.stack.ip state.ifaceState.stack.last_now unit.requested
-      room = ok (ip, written)) : written.val.drop head.len.val = room.val.drop head.len.val := by
-  have ready := ip_header_ready header
-  have live : IpNativeUnifiedRel m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart state.ifaceState.stack.ip
-      m.ipLog m.ipEvents := by
-    rcases at_.lower.lower with staged | aligned
-    · exact staged.ip
-    · exact aligned.ip
-  have bytes := (IpLayerPads.header_shape (StackEffect.Tx.ipMem p.ip) state.ifaceState.stack.ip _ _ ready).2.2
-  obtain ⟨_, _, _, wrapped, _, _, behind, _⟩ := live.wraps (out := room) ready state.ifaceState.stack.last_now (by omega)
-  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (wrapped.symm.trans ran)
-  exact behind
-
 #print axioms turn_unit_native
 #print axioms turn_unsent_writes
-#print axioms network_header_length
-#print axioms PublicPollAt.wrap_behind
 
 end StackGlue.Poll

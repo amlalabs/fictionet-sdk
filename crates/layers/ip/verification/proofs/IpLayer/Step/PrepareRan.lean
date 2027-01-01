@@ -35,9 +35,9 @@ structure PrepareRan (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s : 
   reasm : next.reasm = s1.reasm
 
 theorem prepare_ran {o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, next)) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (o, next)) :
     ∃ want timed aged settled ended, PrepareRan mem s now want timed aged settled ended next := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare at run
   rw [call_time_eq, bind_ok] at run
   obtain ⟨want, woken, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, both, run⟩ := Library.bind_ok_inv run

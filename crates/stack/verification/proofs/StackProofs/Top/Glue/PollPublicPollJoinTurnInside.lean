@@ -64,7 +64,7 @@ private theorem PublicStepDone.Stands.quiet {done : PublicStepDone p} {m : Publi
 /-- What the transport `turn` passed when it gave IP `octets` for `unit`: that alone. A datagram ends by it, and one from 0.0.0.0
 went under its permission. What a SYN passed in the queue of replies had been put off. -/
 def PublicTurnGave (turn : layer.Turn) (before : p.State) (m : PublicModel p) (mid : p.Sockets)
-    (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) (octets : List U8) : Prop :=
+    (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) (octets : List U8) : Prop :=
   ∃ tcpLog tcp items udp log accepted ends,
     PublicGave m (tcpAtMtu before.sockets.tcp.host m.base.mtu) before.ifaceState.stack.last_now mid (unit.requested, octets)
         tcpLog tcp items udp log accepted ends ∧
@@ -85,7 +85,7 @@ theorem PublicPollAt.sent_inside (udpLaws : PublicUdpLawfulSince p) {before afte
     (beside : turn = .Second → (∀ host, (mid host).tcp = before.sockets.tcp) ∧
       ∀ {unit host}, prepared = ok (some unit, host) → unit.requested.protocol.val = 17)
     (asks : ∀ {unit host}, prepared = ok (some unit, host) → unit.requested.protocol.val ≠ 1 ∧ unit.requested.protocol.val ≠ 58 ∧
-      unit.requested.payload.val = min unit.len.val 4294967295)
+      (unit.requested.protocol.val ≠ 17 → unit.requested.options.len = 0#u8) ∧ unit.requested.payload.val = min unit.len.val 4294967295)
     (same : ∀ {host left lent body}, emit host lent = ok (left, body) → body.length = lent.length)
     (gives : ∀ {unit host left lent body}, prepared = ok (some unit, host) → lent.length = unit.len.val → emit host lent = ok
         (left, body) →
@@ -102,16 +102,15 @@ theorem PublicPollAt.sent_inside (udpLaws : PublicUdpLawfulSince p) {before afte
   | @mk unit _ head total lent body room packet wrapped memory left last heard ip _ next turns offered header home sum wrote stood
       wraps
       written delivered rest one =>
-  obtain ⟨not4, not6, payload⟩ := asks offered
+  obtain ⟨not4, not6, bare, payload⟩ := asks offered
   have length := same wrote
   obtain ⟨tcpLog, tcp, items, udp, log, accepted, ends, gave, passed⟩ := gives offered (inside_out_length stood length sum) wrote
   obtain ⟨cap, within, -⟩ := callTime_eq_val_of_le_max_instant at_.lower.maxTime
   obtain ⟨ipLog, went, routed, head, holder, more, joined, hears, settled, owed, apart⟩ := publicJoined_gave
     (links := fun s h => s = before.ifaceState.stack.link ∧ h = []) (heard := SocketsMarked set') udpLaws at_.crossed.lower.linked
     (by rintro _ _ ⟨-, rfl⟩; exact (at_.link_rests before.ifaceState.stack.ip).related.imp fun _ rel => ⟨_, rel⟩)
-    rfl within ready.ip header home not4 not6 payload sum length stood wraps written gave delivered rest id ⟨rfl, rfl⟩
-    (LayerTimed.start ⟨⟨ready.lower.ip, .refl⟩, rfl⟩) (errsOnly := turn = .Second ∧ InsideSettled before.ifaceState.stack)
-    (.imp_left fun second => (beside second).2 offered) (at_.takes_inside home) initControl
+    rfl within ready.ip header home not4 not6 bare payload sum length stood wraps written gave delivered rest id ⟨rfl, rfl⟩
+    (LayerTimed.start ⟨⟨ready.lower.ip, .refl⟩, rfl⟩) (at_.takes_inside home) initControl
   have run := (StackEffect.Tx.deliver_local_packet_run (ip := { before.ifaceState.stack.ip with
     host := wrapped, reasm := { before.ifaceState.stack.ip.reasm with memory } }) delivered).trans rest.run
   have after_ : IpEgressClockReadyAt before.ifaceState.stack.last_now ip :=
@@ -135,7 +134,7 @@ theorem PublicPollAt.sent_inside (udpLaws : PublicUdpLawfulSince p) {before afte
     have then_ := List.Forall₂.length_eq was.read
     simp only [PublicStepDone.after, List.filterMap_append, unended, List.append_nil, List.length_append] at now_
     exact List.eq_nil_of_length_eq_zero (by omega)
-  have gaveUnit := crossed_unit (after := ip) header stood length wraps
+  have gaveUnit := crossed_unit (packet := packet) (now := before.ifaceState.stack.last_now) (after := ip) header stood length
   refine ⟨some (unit.requested, body.val), all.turn medium step at_ (fun was => was.beside at_.ip_at all.ip all.ipStamped
       (at_.takes_inside home) rfl
     stood_.2 (went.inside.mono (List.subset_append_left ..))) (writes := []) ⟨after_, head ready.settled⟩
@@ -165,7 +164,7 @@ theorem PublicPollAt.sent_inside (udpLaws : PublicUdpLawfulSince p) {before afte
       fun _ is_ => by cases is_; exact .inl ⟨home, _, header⟩⟩
     · cases Library.ok_inj (is_.symm.trans listed)
       refine ⟨by rw [← ipCallsUnits_writing, one, ipCallsUnits, List.filterMap_cons, gaveUnit]; rfl,
-        fun some_ => (some_ (by rw [ipCallsFraming, one]; rfl)).elim, fun call among _ _ _ op unitOf => ?_⟩
+        fun some_ => (some_ (by rw [ipCallsFraming, one]; rfl)).elim, fun call among _ _ _ _ op unitOf => ?_⟩
       have writes : call ∈ ipCallsWriting made := List.mem_filter.mpr ⟨among, by rw [op]; rfl⟩
       rw [one] at writes
       cases List.mem_singleton.mp writes
@@ -179,7 +178,7 @@ theorem PublicPollAt.sent_inside (udpLaws : PublicUdpLawfulSince p) {before afte
     · exact (IpLayerTop.host_wrap_keeps (IpLayerTop.wrap_of_inside wraps)).1.routing
     · have udp := (beside second).2 offered
       obtain ⟨own, same, heard⟩ := apart fun tcp => by rw [tcp, tcp_protocol_number] at udp; cases udp
-      exact ⟨own, same.trans ((beside second).1 left), by simpa only [second, true_and] using heard⟩
+      exact ⟨own, same.trans ((beside second).1 left), heard⟩
     · rintro rfl _ -
       exact ⟨_, rfl, gave.syns_pass stands stood_.2 passed.2.2⟩
 
@@ -204,9 +203,9 @@ theorem PublicPollAt.turn_inside (udpLaws : PublicUdpLawfulSince p) {before afte
       (fun offered => ?_) (fun wrote => tcp_emit_length wrote) fun offered length wrote =>
         have ⟨_, gave, syns⟩ := publicTcp_gave at_.tcp synced at_.udpSince (by rfl) offered length wrote
         ⟨_, _, _, _, _, _, _, gave, rfl, rfl, syns⟩
-    obtain ⟨payload, protocol⟩ := tcp_unit_request offered
+    obtain ⟨payload, protocol, bare⟩ := tcp_unit_request offered
     rw [protocol, tcp_protocol_number]
-    exact ⟨by decide, by decide, length_min payload⟩
+    exact ⟨by decide, by decide, fun _ => bare, length_min payload⟩
   | Second =>
     obtain ⟨_, listed, -⟩ := udpStepCalls_ran step
     refine at_.sent_inside udpLaws ready medium step dev listed (turned.sent listed) (fun _ => ⟨⟨id, id, id⟩, rfl, rfl⟩)
@@ -216,7 +215,7 @@ theorem PublicPollAt.turn_inside (udpLaws : PublicUdpLawfulSince p) {before afte
     · rw [(UdpLayerTop.udp_prepare_receiver_limit_none _ _ _ _ _ offered).2]
       decide
     · rw [(UdpLayerTop.udp_prepare_receiver_limit_none _ _ _ _ _ offered).2]
-      exact ⟨by decide, by decide, UdpLayerTop.udp_prepare_payload offered⟩
+      exact ⟨by decide, by decide, fun no => (no (by decide)).elim, UdpLayerTop.udp_prepare_payload offered⟩
     · obtain ⟨_, _, _, _, id, gave, allowed⟩ := publicUdp_gave
         (mid := { before.sockets with udp := { before.sockets.udp with udp := left } }) udpLaws at_ (at_.tcp.since synced _)
             offered length wrote

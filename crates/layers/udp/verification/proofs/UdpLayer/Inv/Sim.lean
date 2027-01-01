@@ -172,7 +172,7 @@ def bootstrapOf : fictionet_interface_datagrams_with_ports.BootstrapOutcome → 
 /-- A send the layer took (`o`, from `rep`) stands for `rfc/udp`'s `u`, its
 request `req` taken into the queue of `slot`. -/
 @[mk_iff sentUp_fields]
-structure SentUp (o : fictionet_interface_datagrams.IpSend Unit Unit)
+structure SentUp (o : fictionet_interface_datagrams.IpSend Unit fictionet_interface_datagrams.Options4)
     (rep : Option fictionet_core.addresses.Address) (u : Udp.Host.Up Msg)
     (req : Udp.Host.SendRequest) (slot : Nat) : Prop where
   /-- `rfc/udp` takes the request. -/
@@ -229,12 +229,6 @@ theorem listed_mem_hostAddressesOf {c : Cfg} {a : Udp.Host.Address} (h : a ∈ l
   · exact h
   · exact List.mem_append_left _ h
 
-/-- The octets of IP options in front of a received datagram's data. -/
-def optLen (m : Meta) : Nat :=
-  match m.entry with
-  | .Datagram _ _ k => k.val
-  | .Outbound .. => 0
-
 /-- The datagram a receive queue's entry holds, for the socket `s`, its run
 in `pay` holding its IP options then its data. -/
 def heldOfEntry {M P : Type} (s : Socket M P) (pay : List U8) (m : Meta) : Udp.Host.Held :=
@@ -242,7 +236,7 @@ def heldOfEntry {M P : Type} (s : Socket M P) (pay : List U8) (m : Meta) : Udp.H
     datagram :=
       { srcPort := if m.port.val = 0 then none else some m.port.val
         dstPort := s.port.val
-        data := octs ((octetsOf pay m).drop (optLen m))
+        data := octs ((octetsOf pay m).drop (optionsOf m).val)
         addrs := ipPair m.remote m.local
         checksummed := (match m.entry with
           | .Datagram _ .Checked _ => true
@@ -250,7 +244,7 @@ def heldOfEntry {M P : Type} (s : Socket M P) (pay : List U8) (m : Meta) : Udp.H
         specificDestination := (match m.entry with
           | .Datagram sp _ _ => sp.map addrOcts
           | _ => none) }
-    options := octs ((octetsOf pay m).take (optLen m))
+    options := octs ((octetsOf pay m).take (optionsOf m).val)
     tos := none }
 
 /-- The entry `m` of a send queue under the bootstrap permission stands for
@@ -298,19 +292,21 @@ structure CheckedSource (c : Cfg) (m : Meta) (check : SourceCheck) : Prop where
     (OtherAddr c.addrs m.local m.remote ∧ check = SourceCheck.Held)
 
 /-- The entry `m` carries the parts `o` of the send `req`: its Source Port,
-TOS, TTL and DF flag, and its synchronously validated and resolved source
+TOS, TTL, count of IP options and DF flag, and its synchronously validated and resolved source
 address (`m.local`): one `source_ok` accepts, or another of the host's
 addresses, its source check then set; or the bootstrap source (`BootSource`),
 or that source under a permission that has ended (`RevokedSource`). -/
 structure OutboundOk (c : Cfg) (m : Meta) (req : Udp.Host.SendRequest) (o : Outbound) : Prop where
   /-- The entry is `Entry::Outbound` with the parts `o`. -/
-  entry : m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df
+  entry : m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df o.options
   /-- Its Source Port. -/
   src_port : o.srcPort.val = req.srcPort
   /-- Its TOS. -/
   tos : o.tos.val = Udp.Host.sendTos req.tos
   /-- Its TTL. -/
   ttl : o.ttl.map (fun t => (⟨t.bv⟩ : UInt8)) = req.ttl
+  /-- As many octets of IP options as `rfc/udp` sends. -/
+  options : o.options.len.val = (Udp.Host.optionOctets req).length
   /-- Its DF flag. -/
   df : Udp.Host.udpDfMode o.df = req.dfMode
   /-- Its source: checked and resolved, the bootstrap source, or the bootstrap
@@ -321,18 +317,18 @@ structure OutboundOk (c : Cfg) (m : Meta) (req : Udp.Host.SendRequest) (o : Outb
 that has since ended (`SourceCheck::Revoked`). -/
 def revokedEntry (m : Meta) : Bool :=
   match m.entry with
-  | .Outbound _ .Revoked _ _ _ => true
+  | .Outbound _ .Revoked _ _ _ _ => true
   | _ => false
 
 /-- An `Entry::Outbound` entry is revoked exactly when its source check is. -/
 theorem revokedEntry_iff {m : Meta} {sp : U16} {sc : SourceCheck} {tos : U8} {ttl : Option U8}
-    {df : fictionet_interface_datagrams.DfMode} (h : m.entry = .Outbound sp sc tos ttl df) :
+    {df : fictionet_interface_datagrams.DfMode} {opts : fictionet_interface_datagrams.Leading} (h : m.entry = .Outbound sp sc tos ttl df opts) :
     revokedEntry m = true ↔ sc = SourceCheck.Revoked := by
   unfold revokedEntry; rw [h]; cases sc <;> simp
 
 /-- An `Entry::Outbound` entry whose source check is not `Revoked` is not revoked. -/
 theorem revokedEntry_false {m : Meta} {sp : U16} {sc : SourceCheck} {tos : U8} {ttl : Option U8}
-    {df : fictionet_interface_datagrams.DfMode} (h : m.entry = .Outbound sp sc tos ttl df)
+    {df : fictionet_interface_datagrams.DfMode} {opts : fictionet_interface_datagrams.Leading} (h : m.entry = .Outbound sp sc tos ttl df opts)
     (hr : sc ≠ SourceCheck.Revoked) : false = revokedEntry m := by
   symm
   rw [Bool.eq_false_iff]
@@ -340,8 +336,8 @@ theorem revokedEntry_false {m : Meta} {sp : U16} {sc : SourceCheck} {tos : U8} {
 
 /-- A send queue's entry, its run in `pay`, stands for the accepted send `p`
 (its request, reported source, and whether its permission ended): its Source
-Port, TOS, TTL, and DF flag (`OutboundOk`), destination and port, data, empty
-IP options, its synchronously validated and resolved source address
+Port, TOS, TTL, and DF flag (`OutboundOk`), destination and port, IP options
+and data, its synchronously validated and resolved source address
 (`m.local`, `Entry::Outbound`'s `source`), and its permission ended exactly
 when the entry is `SourceCheck::Revoked`. -/
 structure SendOf (c : Cfg) (pay : List U8) (m : Meta)
@@ -352,10 +348,12 @@ structure SendOf (c : Cfg) (pay : List U8) (m : Meta)
   destination : toAddress m.remote = p.req.destination
   /-- Its Destination Port. -/
   dst_port : m.port.val = p.req.dstPort
-  /-- Its data. -/
-  data : octs (octetsOf pay m) = p.req.data
-  /-- No IP options and no receiver limit. -/
-  no_options : p.req.options = [] ∧ p.req.receiverLimit = none
+  /-- Its IP options and its data. -/
+  data : octs (octetsOf pay m) = Udp.Host.optionOctets p.req ++ p.req.data
+  /-- An IPv4 header holds the options. -/
+  options_fit : p.req.options.length ≤ 40
+  /-- No receiver limit. -/
+  no_limit : p.req.receiverLimit = none
   /-- The reported source. -/
   reported : p.source = some (toAddress m.local)
   /-- `rfc/udp`'s source for the send. -/

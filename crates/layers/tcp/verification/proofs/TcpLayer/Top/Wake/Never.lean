@@ -692,7 +692,7 @@ private theorem dwalk_advanced_owed (law : RowsLawful rowOps) (host : Tcp TM B G
 
 /-- The native deadline of a TCP host is never exactly when the host rests. -/
 theorem tcp_wake_max_iff (law : RowsLawful rowOps) {host : Tcp TM B G C O} (sound : TcpHostSound mem host) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem host = ok core.num.U64.MAX ↔
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem host = ok core.num.U64.MAX ↔
       TcpHostRest mem host := by
   have far : core.num.U64.MAX = seq.FAR := seq.FAR_eq.symm
   obtain ⟨count, countRead⟩ := sound.counted

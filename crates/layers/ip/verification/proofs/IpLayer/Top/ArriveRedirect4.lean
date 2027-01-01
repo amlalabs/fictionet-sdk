@@ -20,7 +20,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 local notation "IpState" => Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 local notation "Mem" => memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 local notation "Takes" =>
-  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
 
 /-- A whole IPv4 packet that brings an IPv4 Redirect in force is an ICMPv4 Redirect quoting that
 destination. -/
@@ -39,7 +39,7 @@ theorem arrive_ipv4_redirect4 {mem : Mem} (laws : MemLaws mem) {ip next : IpStat
   refine ⟨after, read, ?_⟩
   dsimp only
   rw [read.redirect4, reads.redirect4]
-  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
     mem ip now (.Packet (.Ipv4 p cast)) = ok (answer, next) at ran
   have redirect := (IpLayerMoves.ip_arrive_moves laws ran).2.host.redirect
   rcases redirect with same | ⟨brings, _⟩

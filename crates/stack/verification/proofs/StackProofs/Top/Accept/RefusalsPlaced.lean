@@ -143,12 +143,12 @@ def OnRecord (c : fictionet_layer_ip.Config) (log : List IpNativeRoutedEv)
 
 /-- `refused` on IP's record is the SEND `sent.1`, which came back with the length `sent.2`. -/
 def CameBack (c : fictionet_layer_ip.Config) (start : IpEvolvedState → Prop) (log : List IpNativeRoutedEv)
-    (refused : Nat × IpNativeRoutedEv × SendRequest) (sent : fictionet_interface_datagrams.IpSend U32 Unit × U32) : Prop :=
+    (refused : Nat × IpNativeRoutedEv × SendRequest) (sent : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading × U32) : Prop :=
   refused.2.2 = RfcFormIpReading.ipRequestOf sent.1 ∧ NamesMost c start (log.take refused.1) refused.2.1 sent.2
 
 /-- A SEND of UDP that came back as too long, with the length that would have gone. -/
-def udpBack (sent : fictionet_interface_datagrams.IpSend U32 Unit × fictionet_interface_datagrams.SendRefusal) :
-    Option (fictionet_interface_datagrams.IpSend U32 Unit × U32) :=
+def udpBack (sent : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading × fictionet_interface_datagrams.SendRefusal) :
+    Option (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading × U32) :=
   if sent.1.protocol = 17#u8 then (tooLongMost sent.2).map (sent.1, ·) else none
 
 /-- Such a SEND on the record: what asked for it, and why it was refused. -/
@@ -169,7 +169,7 @@ private theorem forall₂_zip {α β γ δ : Type} {R : α → β → Prop} {S :
 section
 
 variable {h : List IpEv} {Bl Ab Rq Ur Q A : Type}
-  {H : List (Calls.Ev _ Ab Rq Ur (fictionet_interface_datagrams.IpSend U32 Unit) _ Q A fictionet_interface_datagrams.SendRefusal)}
+  {H : List (Calls.Ev _ Ab Rq Ur (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) _ Q A fictionet_interface_datagrams.SendRefusal)}
 
 /-- **The SENDs of UDP that IP has on record as too long are those that came back as too long, in order.** -/
 theorem too_long_placed {r : Rfc IpNativeRoutedEv Whole.Below Whole.Up Whole.FromTransport Whole.Down}

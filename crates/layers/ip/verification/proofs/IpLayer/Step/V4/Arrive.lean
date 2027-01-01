@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.SpecFields.WholeAnyIds4
+import IpLayer.Lemmas.V4.Arrive.Untaken
 import IpLayer.Lemmas.V4.Arrive.V4Fragment
 import IpLayer.Lemmas.V4.Arrive.V4FragmentMoves
 import IpLayer.Lemmas.V4.Deliver.V4Deliver
@@ -113,14 +114,7 @@ theorem v4_arrive_spec
   obtain ⟨ot, hot, htaken⟩ := ok_of_spec (taken_ingress_spec p)
   cases ot with
   | none =>
-    have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q := by
-      by_cases allowed : SourceRouteAllowed4 ipChoices (wire p.val)
-      · exact ⟨Or.inl ⟨allowed,
-          ⟨fun hc => htaken ⟨hc.left.left, hc.left.right.right.right, allowed⟩,
-           fun hc => htaken ⟨hc.left.left, hc.left.right.left, allowed⟩⟩,
-          fun hc => htaken ⟨hc.right.left, hc.right.right.right.right, allowed⟩,
-          fun hf => absurd ⟨hf.left, hf.right.left, allowed⟩ htaken⟩, rfl⟩
-      · exact ⟨Or.inr ⟨allowed, rfl⟩, rfl⟩
+    have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.recv4 (wire p.val) (castOf link) .none) q := recv4_untaken hot
     exact ⟨.Done, s, by unfold v4.arrive; rw [hot, bind_ok], trivial,
       s, q, [], Or.inl (.refl ..), hinv, rfl, rfl, Or.inr
         ⟨.recv4 (wire p.val) (castOf link) .none, q, _, hstep, .still rfl, rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩,

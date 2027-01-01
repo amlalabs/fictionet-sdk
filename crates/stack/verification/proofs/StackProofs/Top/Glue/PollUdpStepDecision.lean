@@ -20,12 +20,12 @@ variable {im : IpMemory}
 
 /-- IP header decisions use the native input IP state. -/
 theorem udp_ip_header_keeps_state
-    {s next : StackDriven.IpState im} {request : IpSend U32 Unit}
+    {s next : StackDriven.IpState im} {request : IpSend U32 fictionet_interface_datagrams.Leading}
     {answer : layer.Sending (Frame U32) SendRefusal}
     (header : (ipLayer im).header s request = ok (answer, next)) : next = s := by
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
     (ipMem im) s request = _ at header
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at header
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header at header
   obtain ⟨_, _, returned⟩ := Library.bind_ok_inv header
   exact (Library.ok_pair_inj returned).2.symm
 

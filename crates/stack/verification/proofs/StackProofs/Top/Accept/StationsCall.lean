@@ -97,7 +97,7 @@ private theorem CallRan.left_row (c : CallRan o s n call m next seen entries cal
       obtain ⟨op, _, _, _⟩ := by_
       cases op <;> first | rfl | cases unit
     rw [none_, List.append_nil]
-    exact left.other (frame.notOfIp (at_.lower.medium.trans medium) number)
+    exact left.other (frame.notOfIp (at_.lower.medium.trans medium) (number.imp_left And.left))
 
 private theorem writing_of_framing {row : PublicStepRow p} (most : (ipCallsWriting row.step.calls).length ≤ 1)
     {wrote : List (List U8)} (made : List.Forall₂ (WroteFrame p) (stepsWriting [row.step]) wrote) :

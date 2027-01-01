@@ -102,7 +102,7 @@ def PublicLowerStepLaw : Prop := ∀ {before : p.State} {now : fictionet_core.Ti
 and IP goes on choosing its next hops from the same routes. -/
 def PublicInsideLaw : Prop := ∀ {before after : p.State}, PhaseSettles p.tcp p.udp before after →
   PublicSyncedStep p (fun m next => PublicReceived m next ∧ InsideSettled after.ifaceState.stack ∧
-    HearsErrors (socketUpper p.tcp p.udp) before.ifaceState.stack.last_now False before.sockets after.sockets ∧
+    HearsErrors (socketUpper p.tcp p.udp) before.ifaceState.stack.last_now before.sockets after.sockets ∧
     IpLayerTop.routing after.ifaceState.stack.ip.host = IpLayerTop.routing before.ifaceState.stack.ip.host ∧
     InsideTakesWork before.ifaceState.stack after.ifaceState.stack before.sockets after.sockets ∧
     SettleLeaves before.ifaceState.stack after.ifaceState.stack.ip) before after

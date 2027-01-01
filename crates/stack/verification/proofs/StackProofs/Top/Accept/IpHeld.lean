@@ -134,7 +134,7 @@ theorem HeldIn.start {initial : p.State} {start : PublicNetStart p initial} {m :
 /-- **The source of a datagram IP gives a header**, for the link or inside the host, at a reached state. -/
 theorem HeldIn.source {state : p.State} {m : PublicModel p} (reached : PublicReached p state m)
     {held : Bool → List (Nat × Nat)} (at_ : HeldIn state.ifaceState.stack.ip held)
-    {send : fictionet_interface_datagrams.IpSend U32 Unit}
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {head : layer.Header (fictionet_interface_packets.Frame U32)}
     (header : (∃ next, (StackDriven.Prepare.ipTakes p.ip).LayerInst.header state.ifaceState.stack.ip send =
       ok (.Now head, next)) ∨

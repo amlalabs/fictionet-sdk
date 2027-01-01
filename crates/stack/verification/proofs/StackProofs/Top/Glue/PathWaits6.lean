@@ -42,13 +42,14 @@ theorem PathWaits6.untold {im : IpMemory} {a b : stackOn! lm im} {t : U64} {sour
     untold.link.learns.unresolved (.imp (.imp_right untold.link.asks6) untold.lookups)
 
 /-- `request` asks IP to carry a TCP segment from `source` to `destination`. -/
-structure AsksPath6 (source destination : U128) (request : fictionet_interface_datagrams.IpSend U32 Unit) : Prop where
+structure AsksPath6 (source destination : U128) (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Prop where
   source : request.source = .V6 (core.num.U128.to_be_bytes source)
   destination : request.destination = .V6 (core.num.U128.to_be_bytes destination)
   protocol : request.protocol = 6#u8
+  bare : request.options.len = 0#u8
 
 variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {synced : stackOn! p.link p.ip} {source destination : U128}
-  {request : fictionet_interface_datagrams.IpSend U32 Unit}
+  {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
 
 /-- IP's answer to a transport is the hop of the path. -/
 private theorem answers (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpRoutesNow i.stack)
@@ -61,7 +62,7 @@ private theorem answers (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpR
   obtain ⟨rfl, -⟩ := Library.ok_pair_inj (carries.header.symm.trans ran)
   obtain ⟨_, _, _, _, _, _, unified⟩ := at_.ip
   have inv := unified.inv.routed
-  have takes := inv.takes6 reads asks.source asks.destination asks.protocol carries.decides
+  have takes := inv.takes6 reads asks.source asks.destination asks.protocol asks.bare carries.decides
   have := inv.header_hop6 reads asks.source asks.destination carries.decides
   simp only [AddressOctets.u128_from_to] at this takes
   rw [← routes.2.next_hop6 reads]

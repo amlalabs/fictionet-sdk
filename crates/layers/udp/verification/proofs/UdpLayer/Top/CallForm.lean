@@ -35,7 +35,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 theorem pads_nothing
     (Pr : Udp X M P R AD → Prop) :
     PadsNothing
-      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
         mem) Pr :=
   fun _ _ rq _ _ _ => nomatch rq
 
@@ -62,7 +62,7 @@ theorem udp_meets_rfc_with_relation
       facts.sendFacts = sendFactsOf c ∧
       (∃ q tagged, StableCallRel mem c facts n s₀ [] [] q tagged) ∧
       MeetsRfc
-        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
           mem)
         ({ call := fun s now qy => do
              let (x, s', out') ← Udp.call mem s now qy.1 qy.2
@@ -106,7 +106,7 @@ theorem udp_meets_rfc_sim
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc
-        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
           mem)
         ({ call := fun s now qy => do
              let (x, s', out') ← Udp.call mem s now qy.1 qy.2
@@ -158,7 +158,7 @@ theorem udp_meets_rfc
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc
-        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+        (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
           mem)
         ({ call := fun s now qy => do
              let (x, s', out') ← Udp.call mem s now qy.1 qy.2

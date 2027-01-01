@@ -59,7 +59,7 @@ variable (udp : sockets.UdpMemory UM UE U P Rows Addr)
 local notation "UdpSet" => sockets.udp.UdpSockets UM UE U P Rows Addr
 local notation "UdpState" => fictionet_layer_udp.Udp UM U P Rows Addr
 local notation "UdpTakes" =>
-  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
     udp.fictionet_layer_udpmemoryMemoryInst
 
 /-- The native `note_error` for each note, in order. -/

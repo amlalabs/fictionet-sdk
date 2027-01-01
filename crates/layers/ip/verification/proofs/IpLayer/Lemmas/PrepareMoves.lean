@@ -32,13 +32,13 @@ private theorem path_mtu_clock_moves {host after : Host M A4 A6 R4 R6 Sl Re Ms M
 
 theorem prepare_moves (laws : MemLaws mem)
     {owed : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (owed, next)) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now = ok (owed, next)) :
     ∃ want start, IpLayerExpire.PrepareWantWakePost ip.host.want_wake (Machines.callNow now) ip.host.now want ∧
       (if (ip.host.routes4_len ||| ip.host.routes6_len) != 0#usize then
           Host.set_now mem { ip.host with want_wake := want } (Machines.callNow now)
         else ok { ip.host with want_wake := want }) = ok start ∧
       HostMoves (Machines.callNow now) start next.host ∧ ∃ front, Host.front mem next.host = ok front := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare at run
   rw [Machines.call_time_eq, Std.bind_ok] at run
   obtain ⟨want, woken, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, post⟩ := IpLayerExpire.prepare_want_wake_spec ip.host.want_wake (Machines.callNow now) ip.host.now
@@ -78,7 +78,7 @@ theorem prepare_moves (laws : MemLaws mem)
 /-- The reports still due stay. -/
 theorem _root_.IpLayerTop.prepare_reports (laws : MemLaws mem)
     {owed : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (owed, next)) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now = ok (owed, next)) :
     next.host.reports = ip.host.reports := by
   obtain ⟨want, start, -, set, moves, -⟩ := prepare_moves laws run
   refine (congrArg (·.2.2.2.2.2.2.1.2.2) moves.settings).trans ?_
@@ -89,8 +89,8 @@ theorem _root_.IpLayerTop.prepare_reports (laws : MemLaws mem)
 theorem prepare_wake_of_armed (laws : MemLaws mem) (routes : IpEffect.RoutesReadable mem next.host)
     (armed : IpEffect.RetryArmed ip.host (max (Machines.callNow now).val ip.host.now.val))
     {owed : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (owed, next)) :
-    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem next = ok w ∧ w.val ≠ U64.max := by
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now = ok (owed, next)) :
+    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem next = ok w ∧ w.val ≠ U64.max := by
   obtain ⟨want, start, post, set, moves, readable⟩ := prepare_moves laws run
   have kept : next.host.want_wake = want := by
     refine (congrArg (·.2.2.2.2.2.2.2.2.2.1) moves.settings).trans ?_

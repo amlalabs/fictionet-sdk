@@ -1,3 +1,4 @@
+import IpLayer.Top.HostWrap
 import StackProofs.Top.Glue.PollTransportMatch
 import StackProofs.Top.Glue.TcpEthernetEmit
 
@@ -47,7 +48,7 @@ theorem tcp_ethernet_emit_to_joined
     {staged : Point} {plan : tx.EthPlan} {input bytes : Slice U8}
     {stack : stackOn! lm im} {host : fictionet_layer_tcp.Tcp TM B G C O}
     {headerLen least : Usize}
-    (related : staged.related)
+    (related : staged.related) (bare : plan.ip_request.options.len = 0#u8)
     (pending : staged.control.transportPending = .Upper plan.hdr_len plan.ip_request plan.total)
     (selected : staged.concrete.ifaceState.stack.turn = .First)
     (medium : staged.concrete.ifaceState.stack.link.medium = .Ethernet)
@@ -79,7 +80,8 @@ theorem tcp_ethernet_emit_to_joined
   obtain ⟨⟨payload, putTcp⟩, payloadPart, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨next, tcpBytes⟩, emitted, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨ipPacket, putIp⟩, ipPart, ran⟩ := Library.bind_ok_inv ran
-  obtain ⟨⟨ip, ipWire⟩, ipWrap, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨⟨_, ipWire⟩, wrote, ran⟩ := Library.bind_ok_inv ran
+  have ipWrap := IpLayerTop.wrap_iff.mpr ⟨_, rfl, (IpLayerTop.host_wrap_bare_iff bare).mpr wrote⟩
   have ipWrittenLen : (putIp ipWire).length = plan.frame_len.val :=
     ((Counted.len_index_mut_range ipPart).2.2 ipWire).trans
       (((Counted.len_index_mut_range payloadPart).2.2 tcpBytes).trans
@@ -125,8 +127,8 @@ theorem tcp_ethernet_emit_to_joined
   have matched := StackGlue.emit_tcp_eth_eq Tcp Udp staged.concrete.ifaceState.stack
     staged.concrete.sockets.tcp.host next staged.concrete.sockets.udp.udp
     staged.control.holder staged.control.networkPending plan headerLen least
-    input payload tcpBytes ipPacket ipWire packet frame output putTcp putIp putFrame ip link
-    medium selected roomLink roomIp frameFits exactLen.symm payloadPart emitted ipPart
+    input payload tcpBytes ipPacket ipWire packet frame output putTcp putIp putFrame _ link
+    bare medium selected roomLink roomIp frameFits exactLen.symm payloadPart emitted ipPart
     ipHeader linkHeader chosen ipWrap (wrapLen (Counted.len_index_mut_range ipPart).1 ipWrap) packetPrefix linkWrap frameLen pad
   dsimp only [] at matched
   cases Library.ok_inj (matched.1.symm.trans returned)

@@ -37,7 +37,7 @@ theorem tcp_meets_rfc_progress {Secret : Type}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (hRows' : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) (rowsOk : Rw → Prop := fun _ => True) :
-    let m := Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem
+    let m := Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple mem
     let cap : Nat := (lw.view s₀.owed).length
     let rfc := TcpProtoSpec.HostCalls.form Msg cfgOf secret tolPpm cfg
     let rd : Reading (TcpProtoSpec.HostCalls.CallsBelow Msg) TcpProtoSpec.HostForm.Up

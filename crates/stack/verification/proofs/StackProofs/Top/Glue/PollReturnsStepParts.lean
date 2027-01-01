@@ -31,11 +31,11 @@ theorem IpCarries.stack_header {s : stackOn! p.link p.ip} {rq answer} (carries :
       (sending = answer ∨ ∃ why, sending = .Never why) := by
   obtain ⟨carried, family⟩ : ∃ b, fictionet_layer_link.Link.supports_family p.link.mem s.link rq.destination = ok b :=
     ⟨_, LinkEffect.supports_family_eq p.link.mem s.link rq.destination⟩
-  have decides : fictionet_layer_ip.Host.header_for (ipMem p.ip) s.ip.host { rq with options := () } = ok answer :=
+  have decides : fictionet_layer_ip.Host.header_for (ipMem p.ip) s.ip.host rq = ok answer :=
     carries.decides
   unfold tx.Stack.tx_ip_header
   rw [show fictionet_layer_link.Link.supports_family _ s.link rq.destination = _ from family, Std.bind_ok,
-    show fictionet_layer_ip.Host.header_for _ s.ip.host { rq with options := () } = _ from decides, Std.bind_ok]
+    show fictionet_layer_ip.Host.header_for _ s.ip.host rq = _ from decides, Std.bind_ok]
   cases carried with
   | true => exact ⟨answer, by simp only [↓reduceIte], .inl rfl⟩
   | false =>
@@ -91,7 +91,7 @@ theorem eth_lengths (b : PublicBase p) (small : b.mtu.val ≤ 65535) {header uni
 
 /-- **The stack finds out whether a packet stays inside the host, and with which header.** `outside` is the answer about a packet
 for the link. -/
-theorem LowerAt.header_found {s : stackOn! p.link p.ip} (at_ : LowerAt m s) (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+theorem LowerAt.header_found {s : stackOn! p.link p.ip} (at_ : LowerAt m s) (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     {outside : StackEffect.Tx.HeaderAnswer} :
     ∃ home answer, StackEffect.Tx.HeaderFound s rq (ok outside) home answer := by
   obtain ⟨_, _, _, _, _, _, unified⟩ := at_.ip
@@ -102,7 +102,7 @@ theorem LowerAt.header_found {s : stackOn! p.link p.ip} (at_ : LowerAt m s) (rq 
   | true => exact ⟨true, header, .stays inside turned⟩
 
 /-- The length of a packet that stays inside the host. -/
-theorem inside_total {s : stackOn! p.link p.ip} {rq : fictionet_interface_datagrams.IpSend U32 Unit} {head} {len : Usize}
+theorem inside_total {s : stackOn! p.link p.ip} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {head} {len : Usize}
     (inside : fictionet_layer_ip.Ip.header_inside (ipMem p.ip) s.ip rq = ok (.Now head))
     (size : len.val = rq.payload.val) : ∃ total, head.len + len = ok total := by
   have whole := (IpLayerTop.header_inside_size inside).1.whole

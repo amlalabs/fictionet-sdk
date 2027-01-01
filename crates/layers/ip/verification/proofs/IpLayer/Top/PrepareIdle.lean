@@ -29,7 +29,7 @@ theorem prepare_idle {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} (none
     (routes4 : ip.host.routes4_len = 0#usize) (routes6 : ip.host.routes6_len = 0#usize)
     (gathers : ip.reasm.earliest = core.num.U64.MAX ∨ max (callNow now).val ip.host.now.val < ip.reasm.earliest.val) :
     ∃ clock want, Host.path_mtu_clock mem ip.host now = ok { ip.host with now := clock } ∧
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now =
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now =
         ok (none, { ip with host := { ip.host with now := clock, want_wake := want } }) ∧
       (ip.host.want_wake = core.num.U64.MAX ∨ max (callNow now).val ip.host.now.val < ip.host.want_wake.val →
         want = ip.host.want_wake) ∧
@@ -39,7 +39,7 @@ theorem prepare_idle {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} (none
   refine ⟨clock, want, moved, ?_, woken.ahead, fun some_ over => ?_⟩
   · have still : IpEffect.OwesNone { ip.host with now := clock, want_wake := want } := none_
     have routes : ((ip.host.routes4_len ||| ip.host.routes6_len) != 0#usize) = false := by rw [routes4, routes6]; decide
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare
     simp only [call_time_eq, bind_ok, woken.run, lift, routes, Bool.false_eq_true, ↓reduceIte, moves, none_.2,
       bne_self_eq_false, reasm.Reassembly.wake]
     split

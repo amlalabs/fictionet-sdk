@@ -1,3 +1,4 @@
+import IpLayer.Top.HostWrap
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Driven.EmitLower
 import CoreProofs.Lemmas.CountedLength
@@ -50,11 +51,11 @@ theorem emit_tcp_ip_eq
     (holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
     (plan : tx.IpPlan) (input payload body packet : Slice U8)
     (putPayload putPacket : Slice U8 → Slice U8) (ip : _)
-    (tcpTurn : s.turn = .First)
+    (bare : plan.request.options.len = 0#u8) (tcpTurn : s.turn = .First)
     (head : plan.hdr_len ≤ plan.total) (grant : plan.total = input.len)
     (part : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) input
       { start := plan.hdr_len, «end» := plan.total } = ok (payload, putPayload))
-    (emitted : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+    (emitted : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
       tcp t s.last_now payload = ok (next, body))
     (prefixPacket : core.slice.index.Slice.index_mut
       (core.slice.index.SliceIndexRangeToUsizeSlice U8) (putPayload body)
@@ -79,8 +80,10 @@ theorem emit_tcp_ip_eq
     apply UScalar.eq_of_val_eq
     simpa only [grant, Slice.len_val] using (outLen.trans payloadLen).symm
   constructor
-  · change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+  · change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap
       (StackEffect.Tx.ipMem im) s.ip s.last_now plan.request packet = _ at wrapped
+    obtain ⟨_, rfl, hostWrapped⟩ := IpLayerTop.wrap_iff.mp wrapped
+    replace wrapped := (IpLayerTop.host_wrap_bare_iff bare).mp hostWrapped
     unfold StackEffect.Tx.ipMem at wrapped
     obtain ⟨putFull, full, restores⟩ := fullPrefix input plan.total grant
     have wrote : putFull (putPayload body) = putPayload body :=

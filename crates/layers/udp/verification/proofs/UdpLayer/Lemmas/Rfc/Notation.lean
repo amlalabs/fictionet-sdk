@@ -1,4 +1,3 @@
-import DatagramsInterface.Effect.DatagramHasIpv6Header
 import UdpLayer.Lemmas.Rfc.Find
 import UdpLayer.Lemmas.Rfc.Verdict
 
@@ -73,21 +72,6 @@ scoped notation:max "remoteOfN " r:max =>
       | fictionet_core.addresses.Address.V4 y => Udp.Host.Address.v4 (octs y.val) (by simp)
       | fictionet_core.addresses.Address.V6 y => Udp.Host.Address.v6 (octs y.val) (by simp)),
       x.2.val)) r
-
-set_option quotPrecheck false in
-/-- The IP options IP handed up with the datagram: the octets of its packet
-after the fixed IPv4 (20 octets) or IPv6 (40 octets) header, up to where the
-datagram starts (RFC 1122 3.4: "The parameter opt contains all the IP options
-received in the datagram"); none when the record's start is not past the
-fixed header. -/
-scoped notation:max "optionsOf " dg:max =>
-  (let fixed := if DatagramsEffect.datagramIsIpv6 dg then 40 else 20
-   let start := (fictionet_interface_datagrams.Datagram.start dg).val
-   let «end» := (fictionet_interface_datagrams.Datagram.end dg).val
-   if fixed ≤ start ∧ start ≤ «end» ∧ «end» ≤ (fictionet_interface_datagrams.Datagram.packet dg).length ∧
-       «end» - fixed ≤ 65535 then
-     octs (((fictionet_interface_datagrams.Datagram.packet dg).val.drop fixed).take (start - fixed))
-   else [])
 
 theorem remoteOf_eq (r : Option (fictionet_core.addresses.Address × U16)) :
     (remoteOfN r) = remoteOf r := by

@@ -1,3 +1,4 @@
+import UdpLayer.Top.OptionsRead
 import StackProofs.Top.Glue.PollPublicUdpBorrowedExchangePoll1
 import UdpLayer.Lemmas.Rfc.Checksum
 import UdpLayer.Lemmas.Queue
@@ -79,6 +80,7 @@ theorem borrow_udp_take_row1
     (hDgSrcCls : dg.source_class = .Unicast)
     (hDgStart : dg.start = 20#u32) (hDgEnd : dg.end = UScalar.cast .U32 pkt.len)
     (hDgSpec : dg.specific = .Destination) (hDgOut : dg.from_outside = true)
+    (hDgPlain : Udp.Host.udpOptionsOf dg = [])
     (hUdpEnc : Udp.Encodes
       { addrs := .v4 (wire borrowedBareIpLoopbackOctets.val) (wire borrowedBareIpLoopbackOctets.val)
           (by decide) (by decide) }
@@ -222,9 +224,7 @@ theorem borrow_udp_take_row1
         · left
           refine ⟨Udp.transmittedChecksum_ne_zero _, ?_⟩
           rw [hOutLay]
-          rw [Udp.computedChecksum_layout udpAddrs]
-          simp only [Udp.SendCtx.checksumAddrs, Udp.routingAddrs, List.length_nil]
-          rw [ite_eq_right (by decide : ¬ (0 : Nat) < 0)]
+          rw [Udp.computedChecksum_layout udpAddrs, UdpLayerRfc.checksumAddrs_eq]
         · right; exact ⟨rfl, rfl⟩)
       rwa [hTrue] at hc
     -- `source_invalid` returns `ok false`.
@@ -279,46 +279,8 @@ theorem borrow_udp_take_row1
         simp [rowB0, hPortBNz]
       rw [ite_eq_left hRow1Match]
     -- `Udp.queue_arrival` on row 1 pushes `data` into `concreteEmptyQueue`.
-    obtain ⟨opts, hOptsRun, hOptsNil⟩ :
-        ∃ opts : Slice U8,
-          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram_options dg = ok opts ∧
-          opts.val = [] := by
-      obtain ⟨s, hs, hsv, _⟩ := Library.ok_of_spec
-        (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
-          ({ start := 20#usize, «end» := 20#usize } : core.ops.range.Range Usize) pkt
-          (by decide) (by change 20 ≤ pkt.length; omega))
-      refine ⟨s, ?_, by rw [hsv, List.slice, Nat.sub_self, List.take_zero]⟩
-      unfold fictionet_interface_datagrams.DatagramSharedASliceU8.datagram_options
-        fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header
-      rw [hDgEp, hDgPkt, hDgStart, hDgEnd]
-      apply thenOk (a := false) rfl
-      apply thenOk (a := 20#usize) rfl
-      apply thenOk (a := 20#usize) (by simp [lift, hCastStart])
-      apply thenOk (a := pkt.len) (by simp [lift, hCastEnd])
-      have hIn : ¬ ((decide ((20#usize : Usize) > 20#usize) || decide ((20#usize : Usize) > pkt.len)) ||
-          decide (pkt.len > pkt.len)) = true := by
-        have hP : pkt.len.val = 28 + data.length := by simpa [Slice.len] using hPktLen
-        simp only [Bool.or_eq_true, decide_eq_true_eq, not_or]
-        refine ⟨⟨lt_irrefl _, by change ¬ pkt.len.val < 20; omega⟩, lt_irrefl _⟩
-      rw [ite_eq_right hIn]
-      obtain ⟨dLen, hSub, hSubV⟩ := Library.ok_of_spec
-        (Usize.sub_spec (x := pkt.len) (y := 20#usize)
-          (by have hP : pkt.len.val = 28 + data.length := by simpa [Slice.len] using hPktLen
-              change 20 ≤ pkt.len.val; omega))
-      apply thenOk hSub
-      apply thenOk (a := UScalar.cast .Usize core.num.U16.MAX) rfl
-      have hNotOver : ¬ dLen > UScalar.cast .Usize core.num.U16.MAX := by
-        change ¬ (UScalar.cast UScalarTy.Usize core.num.U16.MAX : Usize).val < dLen.val
-        have hP : pkt.len.val = 28 + data.length := by simpa [Slice.len] using hPktLen
-        have hLt : core.num.U16.MAX.val < 2 ^ UScalarTy.Usize.numBits := by
-          have hU := usize_max_ge_u32_max
-          have h16 : core.num.U16.MAX.val = 65535 := rfl
-          have h32 : core.num.U32.MAX.val = 4294967295 := rfl
-          omega
-        rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt hLt]
-        have : core.num.U16.MAX.val = 65535 := rfl; omega
-      rw [ite_eq_right hNotOver]
-      exact hs
+    obtain ⟨opts, hOptsRun, hOptsIs⟩ := UdpLayerTop.options_in_spec dg
+    have hOptsNil : opts.val = [] := UdpLayerRfc.octs_inj (hOptsIs.trans hDgPlain)
     have hOptsLen0 : opts.len = 0#usize :=
       UScalar.eq_of_val_eq (by simp [Slice.len, hOptsNil])
     obtain ⟨ck, hCkRun⟩ : ∃ ck, checksummed udpOut = ok ck := by

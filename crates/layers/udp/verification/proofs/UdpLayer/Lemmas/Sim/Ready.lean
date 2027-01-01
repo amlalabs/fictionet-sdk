@@ -134,8 +134,9 @@ theorem SendOf.sendFits {c : Cfg} {pay : List U8} {m : Meta} {t : Udp.Host.Taken
     (ports boots : List Udp.Host.ReceivePort) :
     Udp.Host.SendFits (sendFactsOf c ports boots t.req) t.req := by
   obtain ⟨_, out⟩ := send.outbound
-  exact send.fits.sendFits (by rw [send.destination]) (by rw [← send.data, octs_length]; exact List.length_take_le _ _)
-    send.no_options.1 rfl (by rw [← out.src_port]; scalar_tac) (by rw [← send.dst_port]; scalar_tac) rfl
+  exact send.fits.sendFits (by rw [send.destination]) (by
+      rw [← List.length_append, ← send.data, octs_length]; exact List.length_take_le _ _)
+    (fun _ => send.options_fit) rfl (by rw [← out.src_port]; scalar_tac) (by rw [← send.dst_port]; scalar_tac) rfl
 
 /-- The IP send of a queued send whose source `rfc/udp` finds valid, with the pseudo-header addresses `A` and the initialization
 flag of the send (`InitializationSend`): allowed by `rfc/udp`. -/
@@ -154,24 +155,24 @@ theorem sendOf_allowed {c : Cfg} {pay : List U8} {m : Meta}
                dfMode := req.dfMode
                initializing := Udp.Host.InitializationSend (sendFactsOf c ports boots req)
                  (toAddress m.local) req.destination
-               options := []
+               options := Udp.Host.optionOctets req
                payload := Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
-                 (Udp.transmittedChecksum (Udp.computedChecksum A
+                 (Udp.transmittedChecksum (Udp.computedChecksum (Udp.sourceRouted A (Udp.Host.optionOctets req))
                    (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) } rep) := by
   have hdest := hsend.destination
-  obtain ⟨hopt, hrl⟩ := hsend.no_options
   have hrep := hsend.reported
   have hssrc := hsend.source
   have hipA : Udp.Host.ipAddrs (toAddress m.local) req.destination = some A := hdest ▸ hA.ipAddrs
-  have hchkAddrs : (Udp.Host.sendCtx (sendFactsOf c ports boots req) req A).checksumAddrs = A := by
+  have hchkAddrs : (Udp.Host.sendCtx (sendFactsOf c ports boots req) req A).checksumAddrs =
+      Udp.sourceRouted A (Udp.Host.optionOctets req) := by
     cases A <;> rfl
   have hssrc' : Udp.Host.sendSource (sendFactsOf c ports boots req) req = some (toAddress m.local) :=
     hssrc
   have hsfits := hsend.sendFits ports boots
   have hdf := UdpClause.datagramFits_iff.mp (UdpClause.sendFits_iff.mp hsfits).datagram
   exact UdpClause.sent_allowed_iff.mpr ⟨toAddress m.local,
-    { addressed := ⟨rfl, rfl, rfl⟩, protocol := rfl, options := hopt.symm, hop_limit := rfl,
-      tos := rfl, df_mode := rfl, initializing := rfl, receiver_limit := hrl.symm,
+    { addressed := ⟨rfl, rfl, rfl⟩, protocol := rfl, options := rfl, hop_limit := rfl,
+      tos := rfl, df_mode := rfl, initializing := rfl, receiver_limit := hsend.no_limit.symm,
       source := hssrc',
       reported_eq := (fun a ha => by dsimp only at hrep; rw [hrep, Option.some.injEq] at ha; exact ha.symm),
       source_ok := hsok, owns_port := rfl, fits := hsfits,

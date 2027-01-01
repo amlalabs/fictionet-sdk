@@ -7,10 +7,11 @@ import FictionetLayerIp.Groups.Host_arrive_local
 /-! # Turning a packet back inside the host
 
 A Packet Too Big about an Echo Reply stays at IP. Any packet handed
-up by the local arrival therefore leaves the IPv6 path table alone. -/
+up by the local arrival therefore leaves the IPv6 path table alone, and so does any IPv4 packet. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerFrontFitting IpLayerMoves IpLayerWire IpLayerV6
+open Machines
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
@@ -77,15 +78,18 @@ theorem tick_paths6 {t : U64} (ran : Host.tick mem h now = ok (t, h')) : paths6 
   obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
   split at ran <;> cases (Library.ok_pair_inj ran).2 <;> rfl
 
+private theorem now_paths (ran : Host.set_now mem h now = ok h') : paths6 h' = paths6 h := by
+  unfold Host.set_now at ran
+  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
+  obtain ⟨⟨_, _⟩, -, ran⟩ := Library.bind_ok_inv ran
+  simp only [uncurry_apply_pair] at ran
+  split at ran <;> cases Library.ok_inj ran <;> rfl
+
 private theorem set_paths {c : Bool} (ran : (if c then Host.set_now mem h now else ok h) = ok h') :
     paths6 h' = paths6 h := by
   split at ran
-  · unfold Host.set_now at ran
-    obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨_, -, ran⟩ := Library.bind_ok_inv ran
-    obtain ⟨⟨_, _⟩, -, ran⟩ := Library.bind_ok_inv ran
-    simp only [uncurry_apply_pair] at ran
-    split at ran <;> cases Library.ok_inj ran <;> rfl
+  · exact now_paths ran
   · cases Library.ok_inj ran; rfl
 
 private theorem settle_paths (ran : Host.settle_owed mem h now = ok h') : paths6 h' = paths6 h := by
@@ -117,15 +121,32 @@ private theorem icmp6_paths {p fragments out} (ran : v6.icmp mem h now fragments
     | exact fun notDone => absurd rfl notDone
     | exact fun _ => congrArg paths6 (quoted_paths (by assumption) (by assumption))
 
-private theorem icmp4_paths {arrived p out} (ran : v4.icmp mem h now arrived p = ok out) :
-    out.1 ≠ .Done → paths6 out.2 = paths6 h := by
+private theorem echo4_paths {hd request p} (ran : v4.echo mem h hd request p = ok h') : paths6 h' = paths6 h := by
+  have frame := v4_echo_owed mem h hd request p
+  rw [ran, bind_ok, ok.injEq] at frame
+  rw [frame]
+  rfl
+
+private theorem redirect_paths {sender message} (ran : v4.handle_redirect mem h sender message = ok h') :
+    paths6 h' = paths6 h := by
+  walk ran h'
+  unfold v4.handle_redirect
+  answer_steps
+  all_goals rfl
+
+private theorem icmp4_paths {arrived p out} (ran : v4.icmp mem h now arrived p = ok out) : paths6 out.2 = paths6 h := by
   walk ran out
   unfold v4.icmp
   answer_steps
   all_goals first
-    | exact fun _ => rfl
-    | exact fun notDone => absurd rfl notDone
-    | exact fun _ => (set_paths (by assumption)).trans (tick_paths6 (by assumption))
+    | rfl
+    | exact tick_paths6 (by assumption)
+    | exact answer_room_paths (by assumption)
+    | exact (now_paths (by assumption)).trans (tick_paths6 (by assumption))
+    | exact (set_paths (by assumption)).trans (tick_paths6 (by assumption))
+    | exact (redirect_paths (by assumption)).trans ((set_paths (by assumption)).trans (tick_paths6 (by assumption)))
+    | exact (echo4_paths (by assumption)).trans ((set_paths (by assumption)).trans
+        ((tick_paths6 (by assumption)).trans (answer_room_paths (by assumption))))
 
 private theorem deliver6_paths {header link fragments p out}
     (ran : v6.deliver mem h now header link fragments p = ok out) :
@@ -141,20 +162,18 @@ private theorem deliver6_paths {header link fragments p out}
        first | rfl | exact answer_room_paths (by assumption))
 
 private theorem deliver4_paths {header arrived p out}
-    (ran : v4.deliver mem h now header arrived p = ok out) :
-    out.1 ≠ .Done → paths6 out.2 = paths6 h := by
+    (ran : v4.deliver mem h now header arrived p = ok out) : paths6 out.2 = paths6 h := by
   walk ran out
   unfold v4.deliver
   answer_steps
   · exact fun _ ran => icmp4_paths ran
-  · exact fun _ => rfl
+  · rfl
 
-private theorem local4_paths {p out} (ran : v4.arrive_local mem h now p = ok out) :
-    out.1 ≠ .Done → paths6 out.2 = paths6 h := by
+private theorem local4_paths {p out} (ran : v4.arrive_local mem h now p = ok out) : paths6 out.2 = paths6 h := by
   walk ran out
   unfold v4.arrive_local
   answer_steps
-  all_goals first | exact fun _ => rfl | exact fun _ ran => deliver4_paths ran
+  all_goals first | rfl | exact fun _ ran => deliver4_paths ran
 
 private theorem local6_paths {p out} (ran : v6.arrive_local mem h now p = ok out) :
     out.1 ≠ .Done → paths6 out.2 = paths6 h := by
@@ -172,7 +191,40 @@ theorem arrive_local_paths {packet : Slice U8} {answer}
   answer_steps
   all_goals first
     | exact fun _ => rfl
-    | exact fun _ ran is => (local4_paths ran is).trans (set_paths (by assumption))
+    | exact fun _ ran is => (local4_paths ran).trans (set_paths (by assumption))
     | exact fun _ ran is => (local6_paths ran is).trans (set_paths (by assumption))
+
+/-- The call reads the version, and has the time of the call when it has routes of that version. -/
+theorem arrive_local_reads (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) {p : Slice U8} (some_ : 0 < p.length) :
+    Host.arrive_local mem host now p =
+      if byteAt (wire p.val) 0 / 16 = 4 then (do
+        let host ← if host.routes4_len != 0#usize then Host.set_now mem host (callNow now) else ok host
+        v4.arrive_local mem host (callNow now) p)
+      else if byteAt (wire p.val) 0 / 16 = 6 then (do
+        let host ← if host.routes6_len != 0#usize then Host.set_now mem host (callNow now) else ok host
+        v6.arrive_local mem host (callNow now) p)
+      else ok (.Done, host) := by
+  obtain ⟨first, read, value⟩ := ok_of_spec (Slice.index_usize_spec p 0#usize some_)
+  obtain ⟨version, shift, is⟩ := ok_of_spec (show first >>> 4#i32 ⦃ v => v.val = first.val >>> 4 ⦄ by
+    step as ⟨v, same⟩; exact same)
+  have value : version.val = byteAt (wire p.val) 0 / 16 := by
+    rw [is, Nat.shiftRight_eq_div_pow, value, byteAt_wire _ _ some_]; rfl
+  have four : version = 4#u8 ↔ byteAt (wire p.val) 0 / 16 = 4 := by
+    rw [← value]; exact ⟨fun e => by rw [e]; rfl, fun e => UScalar.eq_of_val_eq (show _ = (4#u8).val from e)⟩
+  have six : version = 6#u8 ↔ byteAt (wire p.val) 0 / 16 = 6 := by
+    rw [← value]; exact ⟨fun e => by rw [e]; rfl, fun e => UScalar.eq_of_val_eq (show _ = (6#u8).val from e)⟩
+  have full : core.slice.Slice.is_empty p = ok false := by
+    simp [core.slice.Slice.is_empty, Nat.pos_iff_ne_zero.mp some_]
+  unfold Host.arrive_local
+  simp only [call_time_eq, full, read, shift, bind_ok, four, six, Bool.false_eq_true, ↓reduceIte]
+
+/-- An IPv4 packet leaves the IPv6 path estimates alone, whatever becomes of it. -/
+theorem arrive_local_paths4 {packet : Slice U8} {answer} (run : Host.arrive_local mem h now packet = ok (answer, h'))
+    (four : byteAt (wire packet.val) 0 / 16 = 4) : paths6 h' = paths6 h := by
+  have some_ : 0 < packet.length := Nat.pos_of_ne_zero fun none_ => by
+    rw [List.length_eq_zero_iff.mp none_] at four; cases four
+  rw [arrive_local_reads _ _ some_, ite_eq_left four] at run
+  obtain ⟨_, clock, run⟩ := Library.bind_ok_inv run
+  exact (local4_paths run).trans (set_paths clock)
 
 end IpLayerTop

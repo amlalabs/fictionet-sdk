@@ -125,7 +125,7 @@ private theorem RoutedAt.emits_first (at_ : RoutedAt mem c₀ h s st) (dues : Re
     (fits6 : ∀ f rest, st.q.owed = f :: rest → decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = true →
       f.bytes.length ≤ (st.q.cfg6 (st.hostConfig c₀)).mtu6 ∧
       f.bytes.length ≤ st.q.paths.sendLimit (st.q.cfg6 (st.hostConfig c₀)) (Whole.key6 f.bytes)) :
-    ∃ s' out' f ev q, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem s now out = ok (s', out') ∧
+    ∃ s' out' f ev q, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem s now out = ok (s', out') ∧
       HeaderOf head f ∧ wire out'.val = f.bytes ∧
       (st.due = [] ∧ ev = .configuredOut s'.host.now.val f ∧ (∃ rest, st.q.owed = f :: rest) ∨
         ∃ call rest, st.due = call :: rest ∧ ev = .groupOut s'.host.now.val call f ∧ ReportOf call f) ∧
@@ -145,7 +145,7 @@ private theorem RoutedAt.emits_first (at_ : RoutedAt mem c₀ h s st) (dues : Re
         IpEvolvedEv.noEnd4 rfl⟩,
         trivial, .of_no_more (by rw [owed]; exact Nat.le_succ _)⟩, ?_,
       { ticked with inv := popped }, rfl⟩
-    · unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
+    · unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit
       rw [tick.run]
       simp only [Std.uncurry_apply_pair, IpEffect.first_none quiet, lifetime, hold, pop, bind_ok]
     · refine ⟨clock.ge.trans' (Nat.le_max_right _ _), same, held.ge.trans' (Nat.le_max_left _ _), fun t _ d member => ?_⟩
@@ -176,7 +176,7 @@ theorem RoutedAt.emits (at_ : RoutedAt mem c₀ h s st) (dues : ReportsAt s.host
       f.bytes.length ≤ (st.q.cfg6 (st.hostConfig c₀)).mtu6 ∧
       f.bytes.length ≤ st.q.paths.sendLimit (st.q.cfg6 (st.hostConfig c₀)) (Whole.key6 f.bytes)) :
     ∃ s' out' f ev keep4 keep6 q,
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem s now out = ok (s', out') ∧
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem s now out = ok (s', out') ∧
       HeaderOf head f ∧ wire out'.val = f.bytes ∧
       (st.due = [] ∧ ev = .configuredOut s'.host.now.val f ∧ (∃ rest, st.q.owed = f :: rest) ∨
         ∃ call rest, st.due = call :: rest ∧ ev = .groupOut s'.host.now.val call f ∧ ReportOf call f) ∧
@@ -195,7 +195,7 @@ theorem RoutedAt.emits (at_ : RoutedAt mem c₀ h s st) (dues : ReportsAt s.host
 /-- **`unsent`** gives up the packet that `prepare` offered. -/
 theorem RoutedAt.gives_up (at_ : RoutedAt mem c₀ h s st) (dues : ReportsAt s.host st.due)
     (offered : Offered mem s.host head) (now : U64) (why : fictionet_interface_datagrams.SendRefusal) :
-    ∃ s' f ev q, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s now why = ok s' ∧
+    ∃ s' f ev q, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem s now why = ok s' ∧
       HeaderOf head f ∧
       (st.due = [] ∧ ev = .configuredOutUnsent f (RfcFormIpReading.ipSendRefusalOf why) ∧ (∃ rest, st.q.owed = f :: rest) ∨
         ∃ call rest, st.due = call :: rest ∧ ev = .groupOutUnsent call f (RfcFormIpReading.ipSendRefusalOf why) ∧
@@ -213,14 +213,14 @@ theorem RoutedAt.gives_up (at_ : RoutedAt mem c₀ h s st) (dues : ReportsAt s.h
       .one ⟨⟨⟨rest, owed, at_.mtu_eq ▸ wire_.1, wire_.2.1, by rw [none_]⟩, IpEvolvedEv.noEnd4 rfl⟩, trivial,
         .of_no_more (by rw [owed]; exact (List.dropWhile_suffix _).length_le.trans (Nat.le_succ _))⟩ (hostIds_idle rfl le_rfl),
       { at_ with inv := popped }, rfl, rfl, rfl, rfl⟩
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent
     simp [quiet, pop]
   · obtain ⟨report, left, first, drop, reportable, asked, due, -⟩ := at_.first_report dues offered quiet
     refine ⟨{ s with host := { s.host with reports := left } }, _, .groupOutUnsent _ _ _, st.q, ?_, asked,
       .inr ⟨_, _, due.1, rfl, reportable, _, _, rfl⟩,
       .one ⟨⟨⟨_, due, rfl⟩, IpEvolvedEv.noEnd4 rfl⟩, trivial, .of_no_more le_rfl⟩ (hostIds_idle rfl le_rfl),
       { at_ with inv := at_.inv.report_left left st.q.sent6 }, rfl, rfl, rfl, rfl⟩
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent
     simp [quiet, drop]
 
 end IpLayerTop

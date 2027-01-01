@@ -150,7 +150,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `TcpLayerTopRowsInvPlusPrepare.deferred_row_run`. -/
 theorem prepare_row_deferred_facts
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {at_ : Usize}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
@@ -161,7 +161,7 @@ theorem prepare_row_deferred_facts
       (effNow s' now).val ≤ c.now.val ∧ (SynSeated c ∧ c.owes = true) := by
   obtain ⟨_, _, hRows, _, _⟩ := rel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
     ok (some hd, s') at prep
   have hcl := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp prep).offered
   obtain ⟨_, hcnt1, _, _⟩ := choose_len_facts mem laws.rows s s' now _ count hcnt

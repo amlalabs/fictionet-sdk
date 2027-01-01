@@ -165,9 +165,9 @@ theorem native_owed_prepare_expiry_fields {before after : IpState} {now : U64}
       (afterExpiry.retry = none → afterExpiry.deferred_at = core.num.U64.MAX →
         after.retry = none ∧ after.deferred_at = core.num.U64.MAX ∧
           (afterExpiry.host.now.val < U64.max → offer = front ∧ after = afterExpiry)) := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare
     (ipMem im) before now = _ at ran
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at ran
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare at ran
   obtain ⟨clock, callTime, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran

@@ -20,7 +20,7 @@ theorem max_wake_reasm_empty
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (w : U64)
     (inv : IpInv mem c e4 e6 g4 g6 s q)
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w)
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w)
     (never : w.val = U64.max) : q.reasm = [] := by
   obtain ⟨wake, woke, bound⟩ := IpEffect.ip_wake_readable mem s (Or.inl ⟨inv.routes4Empty, inv.routes6Empty⟩) inv.owed.readable
   have same := Library.ok_inj (woke.symm.trans run)
@@ -37,9 +37,9 @@ theorem unblocked_wake_for_owed
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
     (noRoutes : IpEffect.NoRoutes s.host) (owed : Owes mem s.host.icmp q.owed) (pending : q.owed ≠ []) :
     ∃ released,
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked mem s =
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked mem s =
         ok released ∧
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem released =
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem released =
         ok 0#u64 := by
   refine ⟨_, IpEffect.ip_unblocked_effect mem s, ?_⟩
   have nonempty : s.host.icmp.len ≠ 0#usize := fun empty => pending (owed.nil_iff.mpr (by rw [empty]; rfl))

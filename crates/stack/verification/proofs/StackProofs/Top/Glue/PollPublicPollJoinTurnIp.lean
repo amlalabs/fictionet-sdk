@@ -23,7 +23,7 @@ variable {r : Rfc E B U W D} {rd : PollIpReading B U W D} {bound : Nat}
 variable {back : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
 variable {backUp : PollIpRefusal → PollIpUp → Prop}
 variable {Rel : StackDriven.IpState im → List E → List PollIpEv → Prop}
-variable {sized : IpSend U32 Unit → Nat → Prop} {sizedDown : fictionet_interface_packets.Frame U32 → Nat → Prop}
+variable {sized : IpSend U32 fictionet_interface_datagrams.Leading → Nat → Prop} {sizedDown : fictionet_interface_packets.Frame U32 → Nat → Prop}
 variable {al : Bool} {ev : Option (fictionet_interface_packets.ToIp (Slice U8) → Prop)}
 
 /-- IP went on from `l₀` and `h₀` by calls at `T`, with its clock and its route cache at the poll's clock. -/
@@ -38,7 +38,7 @@ egress cursor. All wrapping and refusal outcomes preserve the relation. -/
 theorem IpAdmittedClockSpec.header_turn
     (spec : IpAdmittedClockSpec im r rd bound back backUp Rel sized sizedDown al ev)
     {tick : U64} (bounded : tick.val < U64.max)
-    {s h} (rq : IpSend U32 Unit) (before : IpTurnSince r Rel l₀ h₀ tick s h) :
+    {s h} (rq : IpSend U32 fictionet_interface_datagrams.Leading) (before : IpTurnSince r Rel l₀ h₀ tick s h) :
     ∃ o prepared,
       (ipLayer im).header s rq = ok (o, prepared) ∧ IpTurnSince r Rel l₀ h₀ tick prepared h ∧
       (ipLayer im).header prepared rq = ok (o, prepared) ∧
@@ -46,7 +46,8 @@ theorem IpAdmittedClockSpec.header_turn
         (∀ now : U64, now = tick → ∀ out : Slice U8, hd.len.val ≤ out.length →
           sized rq (out.length - hd.len.val) →
           ∃ next out', (ipLayer im).wrap prepared now rq out = ok (next, out') ∧
-            out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
+            out'.length = out.length ∧
+            out'.val.drop (hd.len.val + rq.options.len.val) = out.val.drop (hd.len.val + rq.options.len.val) ∧
             sizedDown hd.requested (pad hd.least.val out'.val).length ∧
             IpTurnSince r Rel l₀ h₀ tick next (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
               .down (.unit hd.requested (pad hd.least.val out'.val))])) ∧
@@ -67,9 +68,9 @@ theorem IpAdmittedClockSpec.header_turn
     refine ⟨headerBound, leastBound, ?_, ?_⟩
     · intro now same out fits size
       subst now
-      obtain ⟨next, out', events, ran, length, suffix, frameSize, nextRel, at', on⟩ :=
+      obtain ⟨next, out', events, ran, length, behind, frameSize, nextRel, at', on⟩ :=
         wrap tick ready.ceiling out fits size
-      exact ⟨next, out', ran, length, suffix, frameSize, ⟨.grow st nextRel at' on, ready.of_wrap bounded ran⟩⟩
+      exact ⟨next, out', ran, length, behind, frameSize, ⟨.grow st nextRel at' on, ready.of_wrap bounded ran⟩⟩
     · intro f selected
       obtain ⟨answer, ran, continued⟩ := refuse f selected
       refine ⟨answer, ran, fun now same => ?_⟩
@@ -104,7 +105,8 @@ theorem IpAdmittedClockSpec.lawful_turn
     (spec : IpAdmittedClockSpec im r rd bound back backUp Rel sized sizedDown al ev)
     (tick : U64) (bounded : tick.val < U64.max) :
     Lawful (ipTakes im) (StackIpLessons.ipApi (ipMem im)) bound back backUp
-      (IpTurnSince r Rel l₀ h₀ tick) sized sizedDown (fun now => now = tick) (fun _ _ => False) (evidenceOk ev) := by
+      (IpTurnSince r Rel l₀ h₀ tick) sized sizedDown (fun now => now = tick) (fun _ _ => False) (evidenceOk ev)
+      (fills := some fun rq => rq.options.len.val) := by
   refine ⟨?_, ?_, ?_, spec.header_turn bounded, ?_, ?_, ?_, ?_⟩
   · rintro s h now same b evidence ⟨⟨log, rel, st⟩, ready⟩
     subst now

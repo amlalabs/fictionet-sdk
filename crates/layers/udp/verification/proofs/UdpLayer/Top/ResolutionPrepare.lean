@@ -57,13 +57,13 @@ theorem ResolutionCallRel.waiting_after_prepare {c : Cfg} {facts : Facts} {ledge
     (metaLaw : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
       ok (some header, next)) {address : Std.Array U8 16#usize}
     (ipv6 : header.requested.destination = .V6 address) (token : U128) :
     ∃ marked deferred after tagged',
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem next token =
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem next token =
         ok marked ∧
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem marked now =
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem marked now =
         ok deferred ∧
       ResolutionCallRel mem c ledger n deferred (l ++ [.notice (.waiting token.val)])
         (h ++ [.waiting token.val, .deferred (callTime now)]) after tagged' ∧

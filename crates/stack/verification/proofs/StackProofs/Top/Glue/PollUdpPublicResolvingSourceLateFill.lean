@@ -34,10 +34,10 @@ theorem UdpSendRoomCall.filled {udp : sockets.UdpMemory UM UE U P Rows Addr}
     ⟨by rw [h.frame], h.rows.count, fun i none_ => (h.rows.rows i).trans none_, fun i row read =>
       ⟨row.tx, (h.rows.rows i).trans read, same_ _⟩⟩
   cases call with
-  | invalidHandle | noRow =>
+  | invalidHandle =>
     exact ⟨rfl, rfl, fun _ h => h, fun _ row read => ⟨row.tx, read, same_ _⟩⟩
-  | ends _ _ _ h | source _ _ _ _ h | full _ _ _ _ h => exact kept h
-  | @room after slot entry row tx loc check place first old selected found placed read shown filled rows entries frame held =>
+  | refused _ _ h | full _ _ _ _ h => exact kept h
+  | @room after slot entry row tx loc check place first _ unit _ found placed _ shown octets front filled rows _ frame _ =>
     refine ⟨by rw [frame], rows.count, fun i none_ => ?_, fun i other at_ => ?_⟩
     · have elsewhere : i ≠ slot := by rintro rfl; cases Library.ok_inj (none_.symm.trans rows.read)
       exact (rows.other i elsewhere).trans none_
@@ -45,7 +45,9 @@ theorem UdpSendRoomCall.filled {udp : sockets.UdpMemory UM UE U P Rows Addr}
       · subst here
         obtain rfl := Option.some.inj (Library.ok_inj (at_.symm.trans rows.read))
         refine ⟨tx, rows.wrote, filled.queue, fun es met pay view => ?_⟩
-        have size : written.length = len.val := (length first rfl).trans shown.2
+        have size : unit.length = (udpWhole entry len).val := by
+          rw [Slice.length, octets, List.length_append, front, udpWhole_val found, Nat.add_comm]
+          exact congrArg (· + _) ((length first rfl).trans shown.2)
         obtain ⟨pay', view', same_⟩ := filled.keeps size view placed
         exact ⟨pay', view', (filled.outside view.hpay view'.hpay).1, same_⟩
       · exact ⟨other.tx, (rows.other i here).trans at_, same_ _⟩

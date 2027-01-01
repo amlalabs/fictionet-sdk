@@ -130,7 +130,7 @@ theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : cal
   | removeUdp _ minted _ _ ran => exact closed minted (socketSet_remove_udp_closes ran).1
   | closeUdp _ minted _ _ ran => exact closed minted (StackEffect.udp_view_close p.udp ▸ ran)
   | bindUdp _ _ _ _ _ ran => exact (bound ran).putsOffNone
-  | setUdpOptions _ _ _ _ _ ran =>
+  | setUdpOptions _ _ _ _ _ _ ran =>
     rw [StackEffect.udp_view_set_options] at ran
     exact same (by rw [(udp_set_options_of_run entries ran).2])
   | takeUdpError _ _ _ _ ran =>
@@ -153,8 +153,8 @@ theorem PublicCall.puts_off_none (call : PublicCall p before after) (alone : cal
       have rows := (udp_send_slice_refused_of_run layer entries ran).2.1
       exact SendsKept.of_reads (by rw [rows.sameFields]) rows.rowEq
     | Ok _ =>
-      obtain ⟨_, _, _, _, _, _, _, push, wrote⟩ := udpSockets_send_slice_pushed layer entries ran
-      exact .row (by rw [wrote.fields]) wrote.read (eq_ite_of wrote.written wrote.other) (push_kept (.of_chain layer.metas) (.of_chain layer.payload) push)
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, pushed, wrote⟩ := udpSockets_send_slice_pushed layer entries ran
+      exact .row (by rw [wrote.fields]) wrote.read (eq_ite_of wrote.written wrote.other) (sent_kept pushed)
   | udpSendRoom _ _ _ _ answer _ written ran length =>
     refine SendsKept.putsOffNone ?_
     rw [StackEffect.udp_view_send_room] at ran

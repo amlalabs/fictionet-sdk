@@ -20,7 +20,7 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {start prepared : Tcp M Bf Rn Rw Ow} {now : U64}
-  {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+  {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
 
 /-- What holds of each thing that `start` put off holds of a reset on the way of `reply`. -/
 def PutOffFrom (mem : memory.Memory M Bf Rn Rw Ow) (start : Tcp M Bf Rn Rw Ow) (reply : QueuedReply) : Prop :=

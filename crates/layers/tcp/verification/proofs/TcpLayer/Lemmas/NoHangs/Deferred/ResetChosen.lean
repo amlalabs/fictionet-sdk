@@ -24,7 +24,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
 /-- The reset `prepare` offers is an owed reply. -/
 theorem prepare_reset_owed {s s₁ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
     (hreset : s₁.prepared = .Reset) : (chosenOwed s₁).val < s₁.owed_len.val := by

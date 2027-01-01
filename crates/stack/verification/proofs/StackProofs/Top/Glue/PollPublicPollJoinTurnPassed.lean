@@ -47,8 +47,8 @@ private theorem units_none {P : Prop} {now : Nat} {h h' : List (Ev Ab Ab' Rq' Ur
 
 /-- An output refused or put off: no unit passes, and nothing goes down. -/
 theorem retry_passed
-    (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
-    (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
+    {fillsLo : Option (Rq → Nat)} (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper (fills := fillsUp))
     (res : JoinResolution lo up lowerInv upperInv okT) (timeOk : okT tick)
     (lowerLive : lowerInv s.lower []) (upperLive : upperInv s.upper [])
     {goes : Rq → Prop} (retry : UpperRetry lo.LayerInst up.LayerInst goes s tick after) :
@@ -87,8 +87,8 @@ theorem retry_passed
 
 /-- An output put off for want of room: no unit passes. -/
 theorem reserve_passed
-    (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
-    (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
+    {fillsLo : Option (Rq → Nat)} (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper (fills := fillsUp))
     (timeOk : okT tick) (lowerLive : lowerInv s.lower []) (upperLive : upperInv s.upper []) {room : Usize}
     (reserve : scheduledUpperReserve lo.LayerInst up.LayerInst s tick = ok (some (after, room))) :
     ∃ U', lowerInv after.lower [] ∧ upperInv after.upper U' ∧ came U' = [] ∧ downs U' = [] ∧
@@ -110,21 +110,24 @@ theorem reserve_passed
       obtain ⟨rfl, _⟩ := Prod.mk.inj (Option.some.inj (Library.ok_inj reserve))
       exact ⟨h, keptLower, keptUpper, cameNone, downNone, units, arrivedNone, upNone⟩
 
-/-- An output that went: one unit above the lower layer, and the bytes the lower layer made of it. -/
+/-- An output that went: one unit above the lower layer, and the bytes the lower layer made of it. The lower layer writes a header and may complete the
+first `fillsLo` octets of the unit; the rest stands in the bytes as it was handed over. -/
 theorem send_passed
-    (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
-    (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
+    {fillsLo : Option (Rq → Nat)} (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper (fills := fillsUp))
     (timeOk : okT tick) (lowerLive : lowerInv s.lower []) (upperLive : upperInv s.upper [])
     {room assembled : Slice U8} {bytes : List U8}
     (send : scheduledUpperSend lo.LayerInst up.LayerInst s tick room assembled = ok (some (after, bytes))) :
-    ∃ (unit : layer.Header Rq) (upper : U) (payload frame : Slice U8) (outer : layer.Header Rd) (lower : L) (front : List U8)
+    ∃ (unit : layer.Header Rq) (upper : U) (payload frame : Slice U8) (outer : layer.Header Rd) (lower : L) (front body : List U8)
         (padding : Nat),
       up.LayerInst.prepare s.upper tick = ok (some unit, upper) ∧ room.length = unit.len.val ∧
       up.LayerInst.emit upper tick room = ok (after.upper, payload) ∧
       lo.LayerInst.header s.lower unit.requested = ok (.Now outer, lower) ∧ assembled.length = outer.len.val + unit.len.val ∧
       assembled.val.drop outer.len.val = payload.val ∧
       lo.LayerInst.wrap lower tick unit.requested assembled = ok (after.lower, frame) ∧ bytes = pad outer.least.val frame.val ∧
-      front.length = outer.len.val ∧ bytes = front ++ payload.val ++ List.replicate padding 0#u8 := by
+      front.length = outer.len.val ∧ body.length = payload.val.length ∧
+      body.drop (fillsLo.elim 0 (· unit.requested)) = payload.val.drop (fillsLo.elim 0 (· unit.requested)) ∧
+      bytes = front ++ body ++ List.replicate padding 0#u8 := by
   unfold scheduledUpperSend at send
   obtain ⟨⟨answer, upper⟩, prepared, send⟩ := Library.bind_ok_inv send
   simp only [uncurry_apply_pair] at send
@@ -161,13 +164,15 @@ theorem send_passed
           obtain ⟨_, frame, ranWrap, wrapLen, suffix, _⟩ :=
             canWrap tick timeOk assembled fits.2 (rest.symm ▸ sized)
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (ranWrap.symm.trans wrapped)
-          rw [same] at suffix
-          refine ⟨unit, _, payload, frame, outer, _, frame.val.take outer.len.val, outer.least.val - frame.val.length,
-            prepared, fits.1, emitted, header, by omega, same, ranWrap, rfl, ?_, ?_⟩
+          refine ⟨unit, _, payload, frame, outer, _, frame.val.take outer.len.val, frame.val.drop outer.len.val,
+            outer.least.val - frame.val.length, prepared, fits.1, emitted, header, by omega, same, ranWrap, rfl,
+            ?_, ?_, ?_, ?_⟩
           · have long : outer.len.val ≤ frame.val.length := by
               change _ ≤ frame.length; rw [wrapLen]; exact fits.2
             rw [List.length_take]; omega
-          · rw [← suffix, List.take_append_drop]; rfl
+          · rw [← same, List.length_drop, List.length_drop]; exact congrArg (· - _) wrapLen
+          · rw [← same, List.drop_drop, List.drop_drop]; exact suffix
+          · rw [List.take_append_drop]; rfl
         · rw [ite_eq_right same] at send
           cases Library.ok_inj send
       · rw [ite_eq_right fits] at send
@@ -332,7 +337,7 @@ theorem none_passed {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B
 theorem unit_passed {before : p.State} {m : PublicModel p} (at_ : PublicPollAt p before m)
     {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64} {turn : layer.Turn} {lower : Network p.link p.ip}
     {first : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {second : fictionet_layer_udp.Udp p.UM p.U p.P p.Rows p.Addr}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {octets bytes : List U8}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {octets bytes : List U8}
     {device : fictionet_interface_frames.Device}
     (settled : HasRoutes before.ifaceState.stack.ip → before.ifaceState.stack.ip.host.now.val = callTime T)
     (away : ForLink before.ifaceState.stack request)

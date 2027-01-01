@@ -16,7 +16,7 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {c : Config} {view : IpHostView} {rq : fictionet_interface_datagrams.IpSend U32 Unit} {sa da : Std.Array U8 16#usize}
+  {c : Config} {view : IpHostView} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {sa da : Std.Array U8 16#usize}
 
 /-- The source as an address taken in: none when the host holds it or does not take it in. -/
 def IpAdmissionView.takenFrom6 (view : IpAdmissionView) (source : U128) : TakenAddress :=
@@ -34,7 +34,7 @@ theorem Arguments6.written (args : Arguments6 c.loopback rq sa da)
   have starting (asked : initialization6 rq (core.num.U128.from_be_bytes da) = ok true) :
       Initialization6Send (sendOf rq []) = true :=
     Library.ok_inj ((initialization6_eq rq rq da [] args.destination rfl rfl rfl).symm.trans asked)
-  have write (e6 : Addresses6) (may) := ipv6_built_of_write c e4 e6 g4 g6 rq sa da next out args.source args.destination
+  have write (e6 : Addresses6) (may) := ipv6_built_of_write c e4 e6 g4 g6 rq sa da next out args.source args.destination args.bare
     header fits args.p0 args.p43 args.p44 args.p46 args.p50 args.p51 args.p59 args.p60 args.d0 args.d1 args.multicast args.s1
     args.unicast may
   generalize src_ : core.num.U128.from_be_bytes sa = src at *

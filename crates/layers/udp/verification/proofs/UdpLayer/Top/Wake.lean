@@ -25,11 +25,11 @@ include rows count
 /-- A datagram is queued that does not wait: the wake is 0. -/
 theorem wake_ready {i : Usize} {sock : Socket M P} (busy : BusyRow mem s.rows n i sock)
     (free : sock.waiting.val < sock.tx.len.val) :
-    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 :=
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok 0#u64 :=
   UdpLayerSim.wake_ready mem (rows_ok rows) count ⟨busy.lt, sock, busy.row, free⟩
 
 /-- A wake of 0 is for a datagram that does not wait. -/
-theorem wake_now (call : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64) :
+theorem wake_now (call : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok 0#u64) :
     ∃ i sock, BusyRow mem s.rows n i sock ∧ sock.waiting.val < sock.tx.len.val := by
   by_contra none_
   refine UdpLayerSim.wake_later mem (rows_ok rows) count (fun i sock inside read => Nat.le_of_not_lt fun more => ?_) call
@@ -37,7 +37,7 @@ theorem wake_now (call : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleS
 
 /-- Nothing is queued to send: UDP asks for no poll. -/
 theorem wake_idle (idle : NoneQueued mem s.rows n) :
-    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok core.num.U64.MAX := by
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok core.num.U64.MAX := by
   obtain ⟨w, call, wakes⟩ := wake_spec mem (rows_ok rows) count
   cases wakes with
   | ready free =>
@@ -52,7 +52,7 @@ theorem wake_idle (idle : NoneQueued mem s.rows n) :
 
 /-- A wake that is not at once is at the end of the times. -/
 theorem wake_far {w : U64}
-    (call : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok w) (later : w ≠ 0#u64) :
+    (call : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok w) (later : w ≠ 0#u64) :
     U64.max - 1 ≤ w.val := by
   obtain ⟨_, again, wakes⟩ := wake_spec mem (rows_ok rows) count
   obtain rfl := Library.ok_inj (again.symm.trans call)

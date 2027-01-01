@@ -1,19 +1,17 @@
+import UdpLayer.Lemmas.Rfc.Checksum
 import UdpLayer.Top.Limits
-import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Lemmas.Rfc.ReceiveQueue
 import UdpLayer.Effect.Octet
 import UdpLayer.Effect.OptionsIn
 import UdpLayer.Effect.Acquiring
 import UdpLayer.Effect.Checksummed
 
-/-! # Receive: options and the checksum flag
+/-! # Receive: the checksum flag
 
-`options_in_spec`: `options_in` reads the IP options in front of a received
-datagram; `checksummed_spec` and `parseHeader_take` read whether it carried a
+`checksummed_spec` and `parseHeader_take` read whether a received datagram carried a
 checksum and its header. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp fictionet_interface_datagrams
-open UdpEffect (options_in)
 
 set_option autoImplicit false
 
@@ -42,79 +40,6 @@ theorem shr4 (n : U8) : ∃ z : U8, n >>> 4#i32 = ok z ∧ z.val = n.val / 16 :=
   obtain ⟨z, hz, hzv, -⟩ := ok_of_spec' (U8.ShiftRight_IScalar_spec n 4#i32 (by decide) (by decide))
   rw [show (4#i32).toNat = 4 from rfl, Nat.shiftRight_eq_div_pow] at hzv
   exact ⟨z, hz, hzv⟩
-
-/-- `options_in` reads the IP options IP handed up with the datagram
-(`optionsOf`). -/
-theorem options_in_spec (dg : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    ∃ o : Slice U8, options_in dg = ok o ∧ octs o.val = (optionsOf dg) := by
-  have hst : (UScalar.cast .Usize dg.start).val = dg.start.val := U32.cast_Usize_val_eq _
-  have hen : (UScalar.cast .Usize dg.end).val = dg.end.val := U32.cast_Usize_val_eq _
-  set fixed : Usize := if DatagramsEffect.datagramIsIpv6 dg then 40#usize else 20#usize with hfixed
-  have hfv : fixed.val = (if DatagramsEffect.datagramIsIpv6 dg then 40 else 20) := by
-    rw [hfixed]
-    split <;> rfl
-  have hfix_run : UdpEffect.OptionsFixed dg fixed := .mk
-  have hpl := slice_len_val dg.packet
-  have hL6 : LENGTH6_MAX.val = 65535 := UdpLayerTop.length6_max_val
-  by_cases h1 : fixed.val ≤ dg.start.val ∧ dg.start.val ≤ dg.end.val ∧ dg.end.val ≤ dg.packet.length
-  · have hc1 : (((fixed > UScalar.cast .Usize dg.start) ||
-        (UScalar.cast .Usize dg.start > UScalar.cast .Usize dg.end)) ||
-        (UScalar.cast .Usize dg.end > Slice.len dg.packet)) = false := by
-      simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
-      refine ⟨⟨?_, ?_⟩, ?_⟩
-      · show ¬ (UScalar.cast .Usize dg.start).val < fixed.val; rw [hst]; omega
-      · show ¬ (UScalar.cast .Usize dg.end).val < (UScalar.cast .Usize dg.start).val; rw [hst, hen]; omega
-      · show ¬ (Slice.len dg.packet).val < (UScalar.cast .Usize dg.end).val; rw [hen, hpl]; omega
-    obtain ⟨d, hd, hdv, -⟩ := ok_of_spec'
-      (Usize.sub_spec (x := UScalar.cast .Usize dg.end) (y := fixed) (by rw [hen]; omega))
-    rw [hen] at hdv
-    by_cases h2 : dg.end.val - fixed.val ≤ 65535
-    · have hc2 : ¬ (d > LENGTH6_MAX) := by
-        simp only [gt_iff_lt, not_lt]; show d.val ≤ LENGTH6_MAX.val; omega
-      obtain ⟨o, ho, hov, -⟩ := ok_of_spec'
-        (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
-          ({ start := fixed, «end» := UScalar.cast .Usize dg.start } : core.ops.range.Range Usize)
-          dg.packet (by show fixed.val ≤ _; rw [hst]; exact h1.1)
-          (by show _ ≤ dg.packet.length; rw [hst]; omega))
-      refine ⟨o, UdpEffect.options_in_of_run (.mk hfix_run (.ok hc1 hd hc2 ho)), ?_⟩
-      rw [hov]
-      simp only []
-      rw [← hfv]
-      simp only [h1.1, h1.2.1, h1.2.2, h2, and_self, ↓reduceIte, List.slice, hst]
-    · have hc2 : d > LENGTH6_MAX := by
-        show LENGTH6_MAX.val < d.val; omega
-      obtain ⟨o, ho, hov, -⟩ := ok_of_spec'
-        (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
-          ({ «end» := 0#usize } : core.ops.range.RangeTo Usize) dg.packet (by simp))
-      refine ⟨o, UdpEffect.options_in_of_run (.mk hfix_run (.too_long hc1 hd hc2 ho)), ?_⟩
-      rw [hov]
-      simp only []
-      rw [← hfv]
-      simp only [h2, and_false, ↓reduceIte]
-      simp [List.slice]
-  · have hc1 : (((fixed > UScalar.cast .Usize dg.start) ||
-        (UScalar.cast .Usize dg.start > UScalar.cast .Usize dg.end)) ||
-        (UScalar.cast .Usize dg.end > Slice.len dg.packet)) = true := by
-      simp only [Bool.or_eq_true, decide_eq_true_eq]
-      by_contra hn
-      simp only [not_or] at hn
-      apply h1
-      have ha : ¬ (UScalar.cast .Usize dg.start).val < fixed.val := hn.1.1
-      have hb : ¬ (UScalar.cast .Usize dg.end).val < (UScalar.cast .Usize dg.start).val := hn.1.2
-      have hc : ¬ (Slice.len dg.packet).val < (UScalar.cast .Usize dg.end).val := hn.2
-      rw [hst] at ha hb; rw [hen] at hb hc; rw [hpl] at hc; omega
-    obtain ⟨o, ho, hov, -⟩ := ok_of_spec'
-      (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
-        ({ «end» := 0#usize } : core.ops.range.RangeTo Usize) dg.packet (by simp))
-    refine ⟨o, UdpEffect.options_in_of_run (.mk hfix_run (.bad_bounds hc1 ho)), ?_⟩
-    rw [hov]
-    simp only []
-    rw [← hfv]
-    have hnot : ¬ (fixed.val ≤ dg.start.val ∧ dg.start.val ≤ dg.end.val ∧
-        dg.end.val ≤ dg.packet.length ∧ dg.end.val - fixed.val ≤ 65535) :=
-      fun ⟨a, b, c, _⟩ => h1 ⟨a, b, c⟩
-    simp only [hnot, ↓reduceIte]
-    simp [List.slice]
 
 /-- Whether IP took a datagram only for the host's address acquisition. -/
 theorem acquiring_false {x : fictionet_interface_datagrams.Specific} (h : x ≠ .Acquiring) :

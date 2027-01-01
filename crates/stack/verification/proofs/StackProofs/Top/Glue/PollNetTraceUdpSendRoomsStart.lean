@@ -25,9 +25,10 @@ theorem udpRoomsMade_of_new
     (newUdp : Udp.new (udpMemOf udp) cfg host arenas = ok (some udpHost))
     (newSockets : sockets.SocketSet.new tcp udp id (tcpHost, tcpEntries) (udpHost, udpEntries) =
       ok (.Ok ss)) : UdpRoomsMade udp ss.udp := by
-  intro es slot entry read here stands
   obtain ⟨_, _, empty⟩ := udpSocketTable_of_new rows entries newUdp newSockets
-  obtain rfl := empty es read entry (List.mem_of_getElem? here)
+  refine ⟨fun es slot entry read here => ?_, fun es slot entry read here stands => ?_⟩ <;>
+    obtain rfl := empty es read entry (List.mem_of_getElem? here)
+  · exact .empty
   exact absurd (by simp only [sockets.UdpEntry.EMPTY, sockets.udp.Pending.NONE]) stands
 
 #print axioms udpRoomsMade_of_new

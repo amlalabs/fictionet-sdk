@@ -421,7 +421,7 @@ theorem QuietUnput.of_prepare (laws : TcpStorageLaws mem) (quiet : QuietUnput me
     {now : U64} (by_ : callTime now ≤ t) {header}
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (header, next)) :
     QuietUnput mem t nm next ∧ NotPreparedFor mem nm next := by
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
     ok (header, next) at run
   obtain ⟨_, choose⟩ := ((TcpEffect.Tcp.prepare_effect mem s now _ _).mp run).chosen_len
   rw [TcpEffect.Tcp.choose_len_eq, clock_at_eq, bind_ok] at choose

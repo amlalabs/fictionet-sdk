@@ -29,7 +29,7 @@ section Tcp
 variable {M B G C O : Type} {mem : fictionet_layer_tcp.memory.Memory M B G C O}
 
 private theorem tcp_told (laws : TcpLayerTopInv.TcpStorageLaws mem) {host next : fictionet_layer_tcp.Tcp M B G C O}
-    (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem host = ok next) :
+    (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem host = ok next) :
     ∃ rows deferred_mask deferred_at, next = { host with rows, deferred_mask, deferred_at } ∧
       EachHeld mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst TcpTold host.rows rows := by
   have same := EachHeld.refl (rows := mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) (E := TcpTold)
@@ -94,7 +94,7 @@ private theorem source_told {s4 s6 ad}
 
 include laws in
 private theorem may_go {s s' : fictionet_layer_udp.Udp X M P R A}
-    (run : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok s') :
+    (run : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = ok s') :
     ∃ rows deferred_at, s' = { s with rows, deferred_at } ∧ EachRow mem (UdpTold mem) s.rows rows := by
   by_cases quiet : s.deferred_at = core.num.U64.MAX
   · obtain rfl := Library.ok_inj ((UdpEffect.unblocked_quiet mem quiet).symm.trans run)

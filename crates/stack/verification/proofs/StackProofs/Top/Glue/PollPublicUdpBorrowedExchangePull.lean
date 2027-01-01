@@ -72,7 +72,7 @@ theorem borrow_pull_phase_queued
     (hTcpRep : sSync.tcp.host.reports_owed = false) (hTcpDef : sSync.tcp.host.deferred_mask = 0#u8)
     (hUdpCount : sSync.udp.count = 2#usize)
     (lone : UdpLayerTop.OnlySend borrowUdpMem sSync.udp.udp 2#usize 0#usize rowA m met pay)
-    (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
+    (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want .NONE)
     (hSendable : Udp.sendable borrowUdpMem sSync.udp.udp m = ok true) :
     iface.InterfaceOf.pull_phase lm.mem im.mem borrowTcpSocketsMemory borrowUdpSockMem iface1 sSync =
       ok (false, iface1, { sSync with udp_quiet := false }) := by
@@ -107,7 +107,7 @@ theorem borrow_pull_phase_queued
       show (2#usize : Usize) ≠ 1#usize by decide, ↓reduceIte, Std.bind_ok, hL0]
     exact congrArg ok (by simp [hNe])
   have hUdpPull :
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
         borrowUdpMem sSync.udp.udp iface1.stack.last_now = ok (.Nothing, sSync.udp.udp) :=
     lone.pull (UdpLayerTop.rows_ok (borrowUdpStorageLaws .Off).rows) _ (by simp [unspecified_source, hEnt]) hSendable
   have hPullAll : sockets.udp.UdpSockets.pull_all borrowUdpSockMem sSync.udp iface1.stack.last_now =

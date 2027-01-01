@@ -23,7 +23,7 @@ namespace UdpLayerTop
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD} {s s' : Udp X M P R AD}
 
 local notation "UdpTakes" =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
 
 abbrev SizesKept (mem : memory.Memory X M P R AD) : R → R → Prop := EachRow mem (SameMemory mem)
 
@@ -70,14 +70,14 @@ theorem bind_at_sizes {at_ req outcome} (run : Udp.bind_at mem s at_ req = ok (o
   | named _ _ _ _ _ write => exact bind_row_sizes metas payloads rows write
   | _ => exact .refl _
 
-private theorem queue_anywhere_sizes {source remote port entry data queued}
-    (run : Udp.queue_anywhere mem s source remote port entry data = ok (queued, s')) : SizesKept mem s.rows s'.rows := by
+private theorem queue_anywhere_sizes {source remote port entry options data queued}
+    (run : Udp.queue_anywhere mem s source remote port entry options data = ok (queued, s')) : SizesKept mem s.rows s'.rows := by
   unfold Udp.queue_anywhere at run
   obtain ⟨n, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨_, _⟩, loop, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj run
   refine EachRow.of_run SameMemory.trans (n := n) (rows := Prod.snd)
-    (loop := fun table at_ => Udp.queue_anywhere_loop mem table source remote port entry data n at_) (fun {table at_ out} run => ?_) loop
+    (loop := fun table at_ => Udp.queue_anywhere_loop mem table source remote port entry options data n at_) (fun {table at_ out} run => ?_) loop
   rw [Udp.queue_anywhere_loop] at run
   split at run
   · next inside =>
@@ -100,7 +100,7 @@ private theorem queue_anywhere_sizes {source remote port entry data queued}
 
 theorem send_sizes {req answer} (run : Udp.send mem s req = ok (answer, s')) : SizesKept mem s.rows s'.rows := by
   cases (send_effect mem s s' req answer).1 run with
-  | options | too_big | no_source => exact .refl _
+  | options | too_many | too_big | no_source => exact .refl _
   | vanished _ _ row => exact .write (rows_ok rows) .refl row .none
   | bootstrap _ _ row push =>
     exact .write (rows_ok rows) .refl row (.some (.pushed metas payloads push))

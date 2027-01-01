@@ -214,7 +214,7 @@ structure Sent (f : SendFacts) (req : SendRequest) (o : IpSend) (reported : Opti
     (src : Address) : Prop where
   addressed : o.Addressed src req.destination
   protocol : o.protocol = Udp.protocolNumber.toNat
-  options : o.options = req.options
+  options : o.options = optionOctets req
   hop_limit : o.hopLimit = req.ttl.map UInt8.toNat
   tos : o.tos = sendTos req.tos
   df_mode : o.dfMode = req.dfMode

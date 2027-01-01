@@ -39,7 +39,7 @@ structure TcpEntriesCounted (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSoc
 structure TcpTableReady (tcp : sockets.TcpMemory TM TE B G C O) (ts : TcpSocks) : Prop where
   entries : TcpEntriesCounted tcp ts
   resting : ts.count = 0#usize → ts.pending = false →
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
       tcp.fictionet_layer_tcpmemoryMemoryInst ts.host = ok core.num.U64.MAX
 
 /-- The table has as many entries as before, and each is in `R` to the one before it. -/

@@ -42,7 +42,7 @@ theorem udp_prepared_sendable {mem : memory.Memory UM U P Rows Addr}
     ∃ (A : Udp.IpAddrs) (sp : U16),
       SendableOut c q.udp.host (committedReq packet.request packet.taken.source)
         (some (toAddress m.local)) addrR m hd.len hd.requested A sp := by
-  have hLive : ∀ o : Outbound, m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df →
+  have hLive : ∀ o : Outbound, m.entry = .Outbound o.srcPort o.check o.tos o.ttl o.df o.options →
       o.check ≠ .Withdrawn ∧ o.check ≠ .Revoked := by
     intro o hEnt
     rcases hcase with ⟨_, hNoU, hRes⟩ | ⟨_, _, hBootT, _, _⟩
@@ -54,7 +54,7 @@ theorem udp_prepared_sendable {mem : memory.Memory UM U P Rows Addr}
       obtain ⟨o2, hEnt2, _, _, _, _, hKind2⟩ := hSend.outbound
       have hChkEq : o.check = o2.check :=
         congrArg (fun entry => match entry with
-          | .Outbound _ check _ _ _ => check
+          | .Outbound _ check _ _ _ _ => check
           | _ => SourceCheck.Unchecked) (hEnt.symm.trans hEnt2)
       rw [hChkEq]
       rcases hKind2 with hbs | hrv | ⟨hH, _, _, _⟩ | ⟨hW, hNz, hAbs, _⟩

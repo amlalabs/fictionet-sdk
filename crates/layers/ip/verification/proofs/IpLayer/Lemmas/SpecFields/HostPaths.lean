@@ -75,6 +75,7 @@ structure Ipv4BuiltFields (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : I
   payload_eq : d.payload = req.payload
   options : (∃ supplied time, requestOptions4 req.options = some supplied ∧
                   Ipv4OriginatedOptions (addr4 req.source) clockMs time supplied d.header.options)
+  total_length : d.header.totalLength.toNat = 20 + req.options.length + req.payload.length
   encodes : (∃ b, Ipv4Encodes d b)
   may_send : Ipv4HostMaySend (hostAddresses cfg) req.initializing true
                    false d
@@ -85,10 +86,10 @@ theorem Ipv4Built.fields {cfg : HostConfig} {clockMs : Nat} {req : Send} {d : Ip
     (hview : Ipv4Built cfg clockMs req d floorHeld) :
     Ipv4BuiltFields cfg clockMs req d floorHeld := by
   obtain ⟨x_ipv4, x_source_len, x_destination_len, x_src_eq, x_dst_eq, x_protocol_eq, x_tos_eq,
-      x_ttl_eq, x_df_honored, x_mf_clear, x_offset_zero, x_payload_eq, x_options, x_encodes,
+      x_ttl_eq, x_df_honored, x_mf_clear, x_offset_zero, x_payload_eq, x_options, x_total, x_encodes,
       x_may_send⟩ := hview
   exact ⟨x_ipv4, x_source_len, x_destination_len, x_src_eq, x_dst_eq, x_protocol_eq, x_tos_eq,
-      x_ttl_eq, x_df_honored, x_mf_clear, x_offset_zero, x_payload_eq, x_options, x_encodes,
+      x_ttl_eq, x_df_honored, x_mf_clear, x_offset_zero, x_payload_eq, x_options, x_total, x_encodes,
       x_may_send⟩
 
 /-- `Ipv4Built`, from its named facts. -/
@@ -97,10 +98,10 @@ theorem Ipv4BuiltFields.spec {cfg : HostConfig} {clockMs : Nat} {req : Send} {d 
     (hview : Ipv4BuiltFields cfg clockMs req d floorHeld) :
     Ipv4Built cfg clockMs req d floorHeld := by
   obtain ⟨x_ipv4, x_source_len, x_destination_len, x_src_eq, x_dst_eq, x_protocol_eq, x_tos_eq,
-      x_ttl_eq, x_df_honored, x_mf_clear, x_offset_zero, x_payload_eq, x_options, x_encodes,
+      x_ttl_eq, x_df_honored, x_mf_clear, x_offset_zero, x_payload_eq, x_options, x_total, x_encodes,
       x_may_send⟩ := hview
   exact ⟨x_ipv4, x_source_len, x_destination_len, x_src_eq, x_dst_eq, x_protocol_eq, x_tos_eq,
-      x_ttl_eq, x_df_honored, x_mf_clear, x_offset_zero, x_payload_eq, x_options, x_encodes,
+      x_ttl_eq, x_df_honored, x_mf_clear, x_offset_zero, x_payload_eq, x_options, x_total, x_encodes,
       x_may_send⟩
 
 /-- The facts of `Ipv6Built` (RFC 8200 3, RFC 4291 2.5.2), by name. -/

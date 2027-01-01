@@ -27,7 +27,7 @@ local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 local notation "Udp" => udp.fictionet_layer_udpmemoryMemoryInst
 
 /-- The request is for the link: its destination is not the host itself. -/
-def ForLink (s : stackOn! lm im) (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Prop :=
+def ForLink (s : stackOn! lm im) (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Prop :=
   tx.Stack.turns_back lm.mem im.mem s rq.destination = ok false
 
 private theorem scheduled_tcp_retry_of_network_operations

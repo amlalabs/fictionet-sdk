@@ -20,7 +20,7 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
-  {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+  {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
 
 private theorem addr4_of {address : fictionet_core.addresses.Address} {a : Std.Array U8 4#usize} (is : address = .V4 a) :
     addr4 (RfcFormIpReading.ipAddrOf address) = (core.num.U32.from_be_bytes a).bv := by
@@ -105,10 +105,14 @@ theorem RoutedInv.unbuilt4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) {to_ :
   | anyIp _ source _ top named not_ | unowned _ source _ top named not_ => exact own source top named not_
   | v6 there | v6Refused there => cases four.symm.trans there
 
-/-- **The rules have no IPv6 packet** for a send whose arguments IP refuses. -/
+/-- **The rules have no IPv6 packet** for a send without options whose arguments IP refuses. -/
 theorem RoutedInv.unbuilt6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) {to_ : Std.Array U8 16#usize}
-    (six : rq.destination = .V6 to_) (run : Host.header_for mem ip.host rq = ok (.Never .Arguments)) (payload : List UInt8) :
+    (six : rq.destination = .V6 to_) (bare : rq.options.len = 0#u8)
+    (run : Host.header_for mem ip.host rq = ok (.Never .Arguments)) (payload : List UInt8) :
     ¬ ∃ f, Ipv6Built (hostOf c e4 e6 g4 g6) (sendOf rq payload) f := by
+  have none_ : (sendOf rq payload).options = [] := by
+    rw [sendOf_bare (by simp [Whole.optionsLength, bare])]
+    exact sendOf_none rq
   rintro ⟨f, built⟩
   obtain ⟨packet, off, fields⟩ := built.fields
   have dst : packet.header.dst = (core.num.U128.from_be_bytes to_).bv := fields.dst_eq.trans (addr6_of six)
@@ -129,12 +133,12 @@ theorem RoutedInv.unbuilt6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) {to_ :
       cases (route6_for_effect mem _ _ _ _).mp route with
       | v4Source source => simp [source, RfcFormIpReading.ipAddrOf, ipWire_eq_wire] at length
       | extension _ extension =>
-        rcases extension with is | is | is | is | is | is | is | is
+        rcases extension.resolve_left (· bare) with is | is | is | is | is | is | is | is
         · exact tail.ne_hop_by_hop is
         · exact tail.ne_routing is
         · exact tail.ne_fragment is
         · obtain ⟨_, inside, -⟩ := fields.encodes.fields.router_alert off (by rw [← is]; exact fields.tail_upper)
-          rw [(fields.no_options rfl).1] at inside
+          rw [(fields.no_options none_).1] at inside
           cases inside
         · exact tail.ne_esp is
         · exact tail.ne_auth is

@@ -241,7 +241,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- Unblocking TCP keeps a quiet connection quiet, even when other rows were deferred. -/
 theorem QuietUnput.of_unblocked (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)
     (run : (tcpTakes mem).LayerInst.unblocked s = ok next) : QuietUnput mem t nm next := by
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok next at run
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = ok next at run
   rw [TcpEffect.Tcp.layer_unblocked_eq] at run
   split at run
   · exact of_clear_deferred laws quiet run
@@ -251,7 +251,7 @@ theorem QuietUnput.of_unblocked (laws : TcpStorageLaws mem) (quiet : QuietUnput 
 theorem QuietUnput.of_failed_v6 (laws : TcpStorageLaws mem) (quiet : QuietUnput mem t nm s)
     {now : U64} {token : U128}
     (run : (tcpTakes mem).LayerInst.failed_v6 s now token = ok next) : QuietUnput mem t nm next := by
-  have run' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token =
+  have run' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token =
       ok next := run
   have frame := (TcpLayerTop.failed_v6_frame run').1
   obtain ⟨sameCount, reads⟩ := TcpLayerTop.failed_v6_rows laws.rows run'

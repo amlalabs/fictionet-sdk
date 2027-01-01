@@ -18,8 +18,8 @@ set_option autoImplicit false
 namespace UdpEffect
 
 /-- What `header_for` answers. -/
-inductive HeaderForRun (binding : ConnectedUdp) (request : IpSend U32 Unit) :
-    Sending (IpSend U32 Unit) SendRefusal → Prop
+inductive HeaderForRun (binding : ConnectedUdp) (request : IpSend U32 fictionet_interface_datagrams.Leading) :
+    Sending (IpSend U32 fictionet_interface_datagrams.Leading) SendRefusal → Prop
   | admitted {octets : U32} (forwards : Forwards binding request)
       (longer : octets.val = request.payload.val + 8) :
       HeaderForRun binding request
@@ -27,7 +27,7 @@ inductive HeaderForRun (binding : ConnectedUdp) (request : IpSend U32 Unit) :
   | refused {why : SendRefusal} (not_forwarded : ¬ Forwards binding request) :
       HeaderForRun binding request (.Never why)
 
-theorem header_for_effect (binding : ConnectedUdp) (request : IpSend U32 Unit) :
+theorem header_for_effect (binding : ConnectedUdp) (request : IpSend U32 fictionet_interface_datagrams.Leading) :
     ∃ answer, ConnectedUdp.header_for binding request = ok answer ∧
       HeaderForRun binding request answer := by
   obtain ⟨eight, header, value⟩ := header_octets

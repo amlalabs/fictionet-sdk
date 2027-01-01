@@ -13,12 +13,12 @@ private abbrev localIp := addresses.Address.V4 (core.num.U32.to_be_bytes bareIpL
 
 /-- The header request from a prepared loopback datagram, including the UDP header length. -/
 def bareIpLoopbackUdpHeader (len : Usize) (hop : Option U8) (df : fictionet_interface_datagrams.DfMode) :
-    layer.Header (fictionet_interface_datagrams.IpSend U32 Unit) :=
+    layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) :=
   { len
     least := 0#usize
     requested :=
       { source := localIp, destination := localIp, protocol := PROTOCOL, tos := 0#u8
-        hop_limit := hop, df_mode := df, options := (), payload := UScalar.cast .U32 len
+        hop_limit := hop, df_mode := df, options := .NONE, payload := UScalar.cast .U32 len
         receiver_limit := none, initializing := false } }
 
 /-- Native UDP prepare selects the bound sending row and supplies the exact
@@ -28,11 +28,11 @@ theorem bare_ip_loopback_udp_prepare {u : AppVecUdpState} {a : Row} {m : Meta} {
     (src : resolved m.local u.source4 u.source6 = ok localIp)
     (sendable : Udp.sendable mem u m = ok true)
     (port : U16) (hop : Option U8) (df : fictionet_interface_datagrams.DfMode)
-    (entry : m.entry = .Outbound port .Held 0#u8 hop df)
+    (entry : m.entry = .Outbound port .Held 0#u8 hop df .NONE)
     (remote : m.remote = localIp) (lenBound : m.len.val ≤ 1472) :
     ∃ len : Usize,
       len.val = 8 + m.len.val ∧
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem u now =
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem u now =
         ok (some (bareIpLoopbackUdpHeader len hop df), { u with chosen := 0#usize }) := by
   have room : HEADER.val + m.len.val ≤ Usize.max := by
     rw [UdpLayerSend.header_val]

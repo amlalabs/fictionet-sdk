@@ -23,9 +23,10 @@ theorem tcpToAddr_inj {a b : addresses.Address} (same : tcpToAddr a = tcpToAddr 
   · rw [AddressOctets.u128_from_be_bytes_inj _ _ (UScalar.eq_of_val_eq (congrArg BitVec.toNat same))]
 
 /-- The unit is one of TCP between the two addresses of `pair`, with the octets `bytes`. -/
-structure UnitOf (pair : Lookup.Pair AddressesRoutes.Address) (request : IpSend U32 Unit) (octets : List U8)
+structure UnitOf (pair : Lookup.Pair AddressesRoutes.Address) (request : IpSend U32 fictionet_interface_datagrams.Leading) (octets : List U8)
     (bytes : Bytes) : Prop where
   protocol : request.protocol = 6#u8
+  bare : request.options.len = 0#u8
   source : tcpToAddr request.source = pair.localSocket.address
   destination : tcpToAddr request.destination = pair.remoteSocket.address
   octets : tcpOcts octets = bytes
@@ -40,14 +41,16 @@ private theorem port_of_word {octets : List U8} {i : Nat} {b : U16} (same : UInt
   have same := congrArg UInt16.toNat same
   rwa [UInt16.toNat_ofNat_of_lt' (by unfold word; change _ < 2 ^ 16; omega), UInt16.toNat_ofNat_of_lt' b.hBounds] at same
 
-theorem CarriesUnit.shows_syn {medium : fictionet_layer_link.Medium} {request : IpSend U32 Unit} {octets frame : List U8}
+theorem CarriesUnit.shows_syn {medium : fictionet_layer_link.Medium} {request : IpSend U32 fictionet_interface_datagrams.Leading} {octets frame : List U8}
     {flow : Flow} {bytes : Bytes} {net : Network} {seg : Segment} (carried : CarriesUnit medium request octets frame)
     (unit : UnitOf flow.pair request octets bytes) (encodes : Encodes net seg bytes)
     (source : seg.header.srcPort = flow.pair.localSocket.port)
     (destination : seg.header.dstPort = flow.pair.remoteSocket.port) (syn : seg.header.flags.syn = true) :
     CarriesSyn medium frame flow seg.header.seq.toNat := by
-  obtain ⟨typed, packet, n, is, inside, header⟩ := carried
-  obtain ⟨protocol, from_, to_, rfl⟩ := unit
+  obtain ⟨typed, packet, n, is, holds⟩ := carried
+  obtain ⟨protocol, bare, from_, to_, rfl⟩ := unit
+  have inside := holds.segment bare
+  obtain ⟨-, header⟩ := holds
   obtain ⟨sourcePort, destinationPort, number, flags, -⟩ := header_reads octets
   rw [header_of_encodes encodes] at sourcePort destinationPort number flags
   have flag : octet octets 13 / 2 % 2 = 1 := by
@@ -74,15 +77,17 @@ theorem CarriesUnit.shows_syn {medium : fictionet_layer_link.Medium} {request : 
     exact ⟨typed, version, protocol, source, destination⟩
 
 /-- **The first text of a flow, in the frame of its unit over IPv4.** What follows the packet's own length is padding. -/
-theorem CarriesUnit.shows_first {medium : fictionet_layer_link.Medium} {request : IpSend U32 Unit}
+theorem CarriesUnit.shows_first {medium : fictionet_layer_link.Medium} {request : IpSend U32 fictionet_interface_datagrams.Leading}
     {octets frame data : List U8} {flow : Flow} {bytes : Bytes} {net : Network} {seg : Segment}
     (carried : CarriesUnit medium request octets frame) (unit : UnitOf flow.pair request octets bytes)
     (encodes : Encodes net seg bytes) (source : seg.header.srcPort = flow.pair.localSocket.port)
     (destination : seg.header.dstPort = flow.pair.remoteSocket.port) (four : isV6 flow.remote.address = false)
     (ack : seg.header.flags.ack = true) (rst : seg.header.flags.rst = false) (some_ : seg.data ≠ [])
     (first : seg.data <+: tcpOcts data) : CarriesFirst medium frame flow seg.header.seq.toNat data := by
-  obtain ⟨typed, packet, n, is, inside, header⟩ := carried
-  obtain ⟨protocol, from_, to_, rfl⟩ := unit
+  obtain ⟨typed, packet, n, is, holds⟩ := carried
+  obtain ⟨protocol, bare, from_, to_, rfl⟩ := unit
+  have inside := holds.segment bare
+  obtain ⟨-, header⟩ := holds
   obtain ⟨sourcePort, destinationPort, number, flags, -⟩ := header_reads octets
   have text : seg.data = tcpOcts (octets.drop (octet octets 12 / 16 * 4)) := by
     obtain ⟨_, _, _, _, _, _, _, rfl⟩ := (Wire.decode_ok_iff net _ seg).mp encodes.1

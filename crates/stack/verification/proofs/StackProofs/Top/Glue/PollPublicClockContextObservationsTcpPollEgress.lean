@@ -82,7 +82,7 @@ include tcpRows
 /-- TCP had a segment ready, so its table was not at rest. -/
 private theorem offered_polled {set : Socks} {tick : U64} {unit} {host last : fictionet_layer_tcp.Tcp TM B G C O}
     (low : tick.val < fictionet_layer_tcp.seq.FAR.val / 2)
-    (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host tick = ok (some unit, host))
     {ready : Bool} (calls : TcpEgressCalls tcp.fictionet_layer_tcpmemoryMemoryInst tick set.tcp.host false last ready) :
     TcpSocketsPolled tcp tick set.tcp { set.tcp with host := last, touched := true } :=
@@ -92,7 +92,7 @@ private theorem offered_polled {set : Socks} {tick : U64} {unit} {host last : fi
 /-- The segment that TCP had ready stays inside the host, where the sockets hear of it. -/
 private theorem inside_polled {self self' : ifaceOn! lm im} {set set' : Socks} {tick : U64} {unit} {plan : tx.IpPlan}
     {host : fictionet_layer_tcp.Tcp TM B G C O} {went : iface.Went} (low : tick.val < fictionet_layer_tcp.seq.FAR.val / 2)
-    (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    (offered : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       tcp.fictionet_layer_tcpmemoryMemoryInst set.tcp.host tick = ok (some unit, host))
     (back : StackEffect.Iface.TurnBackTcp tcp udp self { set with tcp := { set.tcp with host := host } } plan went self' set')
     (clock : self.stack.last_now = tick) :

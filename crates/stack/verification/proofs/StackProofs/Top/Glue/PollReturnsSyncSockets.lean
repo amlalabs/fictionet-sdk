@@ -47,7 +47,7 @@ MTU the host holds. -/
 theorem tcp_unblocked_at_mtu {log events}
     (rel : TcpLayerTopJoin.OpenResolutionRelWithSettle p.tcp.fictionet_layer_tcpmemoryMemoryInst p.storage.tcpLayer
       m.base.tcpCfg m.base.tcpKey m.base.cookieKey m.base.mtu (tcpAtMtu one.host m.base.mtu) log events) :
-    ∃ next, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    ∃ next, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
       p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host = ok next ∧
       (tcpLayer p.tcp.fictionet_layer_tcpmemoryMemoryInst).unblocked (tcpAtMtu one.host m.base.mtu) =
         ok (tcpAtMtu next m.base.mtu) ∧
@@ -62,7 +62,7 @@ theorem tcp_unblocked_at_mtu {log events}
 
 /-- TCP forgets which rows the layers below made wait. -/
 theorem TcpTableLive.unblocked (live : TcpTableLive p m one) :
-    ∃ next, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    ∃ next, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
       p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host = ok next ∧ TcpTableLive p m { one with host := next } :=
   let ⟨_, _, rel⟩ := live
   let ⟨next, run, _, after⟩ := tcp_unblocked_at_mtu rel

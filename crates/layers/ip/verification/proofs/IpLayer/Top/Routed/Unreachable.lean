@@ -96,7 +96,7 @@ theorem RoutedInv.passed_default {rows4 : List routes.Route4} {rows6 : List rout
 
 /-- The link makes progress: IP may forget what waits for it, and nothing else. -/
 theorem RoutedInv.lower_progress (h : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
-    ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s = ok s' ∧
+    ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem s = ok s' ∧
       s'.host = s.host ∧ RoutedInv mem c e4 e6 r4 r6 g4 g6 s' q := by
   rcases IpEffect.ip_lower_progress_effect mem s with run | run
   · exact ⟨s, run, rfl, h⟩
@@ -120,7 +120,7 @@ theorem RoutedInv.arrive_unreachable {rows4 : List routes.Route4} {rows6 : List 
     (read6 : ∃ rows, mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref s.host.routes6 = ok rows ∧
       rows6 = rows.val.take s.host.routes6_len.val)
     (now : U64) (notice : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
-    ∃ s', Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    ∃ s', Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
         mem s now (.Unreachable notice) = ok (.Done, s') ∧
       HostGaveUp mem rows4 rows6 now notice.next_hop (notice.reason matches .NoAnswer) s.host s'.host ∧
       RoutedInv mem c e4 e6 (triedOrder (·.prefix_len) s'.host.default4.val rows4)

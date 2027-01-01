@@ -161,7 +161,7 @@ theorem DialsMarked.of_host_call (marked : DialsMarked mem s)
 
 /-- The row that `prepare` chose has its number. -/
 theorem prepared_numbered (rel : TcpRel mem laws config key cookieKey deviceMtu s₀ l h)
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (prep : (tcpTakes mem).LayerInst.prepare s₀ now = ok (some hd, s))
     (marked : DialsMarked mem s) {i : Usize} {row : conn.Conn Bf Rn} (chosen : s.prepared = .Row i)
     (slot : SlotSome mem s i row) : ¬ Unnumbered row := fun due => by
@@ -210,7 +210,7 @@ private theorem DialsMarked.of_grow_sent (laws : TcpStorageLaws mem) (marked : D
 /-- The segment that `prepare` chose goes. -/
 private theorem DialsMarked.of_emit (marked : DialsMarked mem s)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s₀ l h)
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (prep : (tcpTakes mem).LayerInst.prepare s₀ now = ok (some hd, s)) {out out' : Slice U8}
     (len : out.length = hd.len.val) (run : (tcpTakes mem).LayerInst.emit s now out = ok (s', out')) :
     DialsMarked mem s' := by
@@ -227,7 +227,7 @@ private theorem DialsMarked.of_emit (marked : DialsMarked mem s)
 /-- The layer below refuses the segment that `prepare` chose. -/
 private theorem DialsMarked.of_unsent (marked : DialsMarked mem s)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s₀ l h)
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (prep : (tcpTakes mem).LayerInst.prepare s₀ now = ok (some hd, s))
     {why : fictionet_interface_datagrams.SendRefusal} (run : (tcpTakes mem).LayerInst.unsent s now why = ok s') :
     DialsMarked mem s' := by
@@ -251,7 +251,7 @@ private theorem DialsMarked.of_unsent (marked : DialsMarked mem s)
 /-- `waiting_for_v6` and then `deferred`: the segment that `prepare` chose waits for a lookup. -/
 theorem DialsMarked.of_waiting (marked : DialsMarked mem s)
     (rel : TcpRel mem laws config key cookieKey deviceMtu s₀ l h)
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (prep : (tcpTakes mem).LayerInst.prepare s₀ now = ok (some hd, s)) {named : Tcp M Bf Rn Rw Ow} {token : U128}
     (waits : (tcpTakes mem).LayerInst.waiting_for_v6 s token = ok named)
     (run : (tcpTakes mem).LayerInst.deferred named now = ok s') : DialsMarked mem s' := by

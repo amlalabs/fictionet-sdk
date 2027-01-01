@@ -115,6 +115,49 @@ theorem datagramRefused_of_ends_now (stands : StandsWith o s n before m g r)
           exact (other (family_of_picked picked)).elim
         · cases no
 
+/-- And so may not a longer one. -/
+theorem DatagramRefused.longer {addressing : iface.Addressing} {clock short long : Nat}
+    (refused : DatagramRefused s r g addressing clock handle short to_ why) (le : short ≤ long) :
+    DatagramRefused s r g addressing clock handle long to_ why := by
+  cases refused with
+  | handle a => exact .handle a
+  | unbound a => exact .unbound a
+  | remote a => exact .remote a
+  | source a named bad => exact .source a named bad
+  | noSource a => exact .noSource a
+  | options a b => exact .options a b
+  | narrow a b => exact .narrow a b
+  | noRoute a chosen none_ => exact .noRoute a chosen none_
+  | large leaves more => exact .large leaves (by omega)
+  | toItself stays more =>
+    exact .toItself stays (more.imp (fun ⟨st, now, more⟩ => ⟨st, now, Nat.lt_of_lt_of_le more (Nat.add_le_add_left le _)⟩) (by omega))
+  | whole asked leaves from_ less =>
+    obtain ⟨st, runs, less⟩ := less
+    exact .whole asked leaves from_ ⟨st, runs, Nat.lt_of_lt_of_le less (Nat.add_le_add_left le _)⟩
+  | full slot port at_ no =>
+    exact .full slot port at_ (no.imp_right (Or.imp (Nat.lt_of_lt_of_le · le) (And.imp_right (by omega))))
+
+/-- And so for each refusal of a SEND that names its remote: the options count with the data. -/
+theorem datagramRefused_of_refused (stands : StandsWith o s n before m g r)
+    (valid : AddressesHeld before.ifaceState.cx) (minted : handle.tag ≠ 0#u64) (log : r'.ipLog = m.ipLog)
+    (selected : UdpSplitEntryAt p.udp before.sockets.udp handle slot entry)
+    (refused : UdpSendRefused p.udp before.sockets.udp before.ifaceState.stack slot entry to_ len why) :
+    DatagramRefused s r' g before.ifaceState.cx.asked before.ifaceState.stack.last_now.val handle
+      ((g.optionsNow handle).length + len.val) to_ why := by
+  cases refused with
+  | ends _ now =>
+    exact (datagramRefused_of_ends_now stands valid minted log selected now).longer
+      (udpWhole_le stands.reached stands.program minted selected _)
+  | options stay =>
+    obtain ⟨_, read, here⟩ := selected.read
+    have front := udpFront_length (stands.reached.udp.rooms.words _ slot entry read here)
+    rw [udpFront_now stands.reached stands.program minted selected] at front
+    unfold UdpOptionsGo at stay
+    push Not at stay
+    obtain ⟨_, six, some_⟩ := stay
+    refine .options (by rw [six]; rfl) fun none_ => some_ (UScalar.eq_of_val_eq ?_)
+    rw [← front, none_]; rfl
+
 /-- It is never for want of room. -/
 theorem ends_now_room {mode : fictionet_interface_datagrams.DfMode}
     (now : UdpEndsNow p.udp before.sockets.udp before.ifaceState.stack slot mode to_ len (.Err why)) :
@@ -127,6 +170,7 @@ theorem ends_now_room {mode : fictionet_interface_datagrams.DfMode}
     cases ends_of_refused refused <;> exact nofun
 
 #print axioms datagramRefused_of_ends_now
+#print axioms datagramRefused_of_refused
 #print axioms ends_now_room
 
 end StackAccept

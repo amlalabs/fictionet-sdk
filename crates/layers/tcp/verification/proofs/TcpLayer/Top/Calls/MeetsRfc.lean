@@ -87,7 +87,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
           let placed ← Tcp.set_device_mtu mem keyed deviceMtu.val
           ok (some placed)) Rel ∧
       ∀ (memoryOf : RowPlaces → Option (memory.RowMemory Bf Rn)) config arenas key cookieKey deviceMtu, MeetsRfc
-        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple
           mem)
         { call := fun s now q =>
             match q with
@@ -103,7 +103,7 @@ theorem tcp_meets_rfc {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
                 ok (.inr (.inl did), s')
             | .inr (.inr ()) => do
                 let (report, s') ←
-                  (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+                  (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple
                     mem).pull s now
                 ok (.inr (.inr report), s')
           admits := fun _ q =>

@@ -33,7 +33,7 @@ inductive Address4 : Option U32 → Option fictionet_core.addresses.Address → 
 
 /-- What `Host.header_any_ip4 mem host send source destination` answers. -/
 inductive HeaderAnyIp4Run (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (source destination : U32) :
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (source destination : U32) :
     fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal → Prop
   /-- A destination in `0/8` or `127/8`: refused. -/
@@ -58,7 +58,7 @@ inductive HeaderAnyIp4Run (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       HeaderAnyIp4Run host send source destination r
 
 theorem header_any_ip4_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {source destination : U32}
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {source destination : U32}
     {r : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal}
     (run : Host.header_any_ip4 mem host send source destination = ok r) :
@@ -98,7 +98,7 @@ theorem header_any_ip4_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       exact .routed destinationTop notZero notLoopback route (.some made) run sourceBroadcast
 
 theorem header_any_ip4_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {source destination : U32}
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {source destination : U32}
     {r : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal}
     (run : HeaderAnyIp4Run mem host send source destination r) :
@@ -127,7 +127,7 @@ theorem header_any_ip4_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       simp only [destinationTop, bind_ok, cond, Bool.false_eq_true, ↓reduceIte, notBroadcast, route, made, header]
 
 theorem header_any_ip4_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (source destination : U32)
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (source destination : U32)
     (r : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal) :
     Host.header_any_ip4 mem host send source destination = ok r ↔ HeaderAnyIp4Run mem host send source destination r :=
@@ -135,7 +135,7 @@ theorem header_any_ip4_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 /-- A refusal from routing or the size check. -/
 theorem header4_refused {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {destination most : U32}
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {destination most : U32}
     {address : Option fictionet_core.addresses.Address}
     {why : fictionet_interface_datagrams.SendRefusal}
     (limit : Host.payload_max4 mem host destination = ok most)
@@ -145,7 +145,7 @@ theorem header4_refused {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   rw [limit, bind_ok, refusal]
 
 theorem header4_now {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {destination most : U32}
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {destination most : U32}
     {address : Option fictionet_core.addresses.Address}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (limit : Host.payload_max4 mem host destination = ok most)
@@ -157,7 +157,7 @@ theorem header4_now {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 /-- A header that answers reads the destination's path limit and is
 `header_to`'s answer at that limit. -/
 theorem header4_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {destination : U32}
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {destination : U32}
     {address : Option fictionet_core.addresses.Address}
     {r : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal}

@@ -1,3 +1,4 @@
+import UdpLayer.Top.OptionsRead
 import UdpLayer.Effect.Take
 import UdpLayer.Lemmas.Sim.TakeAcquiring
 import UdpLayer.Lemmas.Rfc.Options
@@ -125,7 +126,7 @@ theorem take_returns
           obtain ⟨payload, slice, _, _⟩ := ok_of_spec
             (core.slice.index.SliceIndexRangeFromUsizeSlice.index.step_spec
               ({ start := HEADER } : core.ops.range.RangeFrom Usize) packet enough)
-          obtain ⟨opts, readOpts, _⟩ := options_in_spec dg
+          obtain ⟨opts, readOpts, _⟩ := UdpLayerTop.options_in_spec dg
           have header : Udp.parseHeader (octs packet.val) = some (spec decoded.header) := by
             rw [packetBytes]
             simp only [List.slice, Nat.sub_zero, List.drop_zero, List.map_take]
@@ -137,7 +138,7 @@ theorem take_returns
               (UdpBuild.queueMeta dst src srcPort 0#usize 0#usize (.Datagram sp checked (Slice.len opts)))
               opts payload
           exact ⟨_, .matched noAcquisition valid lookup
-            (.queued ⟨UdpEffect.options_in_to_run readOpts, UdpEffect.checksummed_to_run readChecked⟩
+            (.queued ⟨readOpts, UdpEffect.checksummed_to_run readChecked⟩
               mutable (.mk slice (UdpEffect.queue_push_parts_to_run pushed.call)))⟩
 
 end UdpLayerSim

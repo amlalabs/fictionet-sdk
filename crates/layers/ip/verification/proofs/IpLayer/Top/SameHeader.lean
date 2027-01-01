@@ -17,7 +17,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
-local notation "Send" => fictionet_interface_datagrams.IpSend U32 Unit
+local notation "Send" => fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading
 
 /-- `h` with another wakeup. -/
 private abbrev other (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (w : U64) :
@@ -96,9 +96,9 @@ private theorem header_for_other {answer : _} (header : Host.header_for mem h se
 /-- After `Ip::want`, `Ip::header` answers a send as it did before. -/
 theorem want_keeps_header {ip asked : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {wanted send : Send}
     {answer : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32) fictionet_interface_datagrams.SendRefusal}
-    (want : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now wanted = ok asked)
-    (header : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem ip send = ok (answer, ip)) :
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem asked send = ok (answer, asked) := by
+    (want : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want mem ip now wanted = ok asked)
+    (header : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header mem ip send = ok (answer, ip)) :
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header mem asked send = ok (answer, asked) := by
   obtain ⟨w, rfl⟩ := IpEffect.want_only_updates_wake mem want
   have found := ((IpEffect.header_effect mem _ _ _ _).mp header).1
   exact (IpEffect.header_effect mem _ _ _ _).mpr ⟨header_for_other w found, rfl⟩

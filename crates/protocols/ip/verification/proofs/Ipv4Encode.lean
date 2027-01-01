@@ -643,6 +643,18 @@ theorem new_spec (h : ip.Ipv4) (backing : Slice U8) :
       exact ⟨z0, t0, t1, i0, i1, f0, f1, c0, c1, val.val, hv, by simp, hL, fin, hn, h4, hz0v, htot, hiv,
         hflags, hfrag, hmf, hck, clean.1, clean.2, walk⟩
 
+/-- An options span outside its backing is refused. -/
+theorem new_outside {h : ip.Ipv4} {backing : Slice U8} (outside : backing.val.length < h.options.end.val) :
+    ∃ why, ip.PutIpv4.new h backing = ok (.Err why) := by
+  obtain ⟨o, ran, is_some, -⟩ := Library.ok_of_spec (CodecRfc.Span.span_of_rfc h.options backing)
+  obtain rfl : o = none := by
+    cases o with
+    | none => rfl
+    | some _ => exact absurd (is_some.mp rfl).2 (by omega)
+  refine ⟨.Span, ?_⟩
+  simp [ip.PutIpv4.new, ran, core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from]
+
 /-! ## The top theorem -/
 
 /-- RFC 791 3.1 and 3.2, RFC 1122 3.2.1.8 and RFC 2113 2.1, sending a header:

@@ -36,7 +36,7 @@ theorem of_clear_if_needed_kept (laws : TcpStorageLaws mem) (kept : OwedFromPutO
       rw [TcpEffect.Tcp.maybe_clear_deferred_eq] at run
       split at run
       · exact SameRowEnds.of_unblocked laws (by
-          change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok next
+          change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = ok next
           rw [TcpEffect.Tcp.layer_unblocked_eq]; simp only [hMask, ↓reduceIte]; exact run)
       · obtain rfl := Library.ok_inj run; exact .refl s
     · obtain rfl := Library.ok_inj run; exact .refl s
@@ -95,7 +95,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 theorem OwedFromPutOff.of_unblocked (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
     (run : (tcpTakes mem).LayerInst.unblocked s = ok next) : OwedFromPutOff mem t P mid next := by
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok next at run
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = ok next at run
   rw [TcpEffect.Tcp.layer_unblocked_eq] at run
   split at run
   · rename_i hMask
@@ -117,7 +117,7 @@ theorem OwedFromPutOff.of_unblocked (laws : TcpStorageLaws mem) (kept : OwedFrom
             · rfl) counted cleared
       exact ⟨kept.early, kept.clock, counted_of_sameCount kept hRel.count,
         openRows_step kept (fun _ => SameRowEnds.of_unblocked laws (by
-          change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok _
+          change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = ok _
           rw [TcpEffect.Tcp.layer_unblocked_eq]; simp only [hMask, ↓reduceIte]; exact cleared))
           (fun _ hQ => of_clear_deferred laws hQ cleared),
         rowResets_of_rowsRel kept hRel (fun _ _ _ h => .inl h),
@@ -129,7 +129,7 @@ theorem OwedFromPutOff.of_unblocked (laws : TcpStorageLaws mem) (kept : OwedFrom
 theorem OwedFromPutOff.of_failed_v6 (laws : TcpStorageLaws mem) (kept : OwedFromPutOff mem t P mid s)
     {now : U64} {token : U128}
     (run : (tcpTakes mem).LayerInst.failed_v6 s now token = ok next) : OwedFromPutOff mem t P mid next := by
-  have run' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token =
+  have run' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token =
       ok next := run
   have hFrame := (TcpLayerTop.failed_v6_frame run').1
   obtain ⟨sameCount, reads⟩ := TcpLayerTop.failed_v6_rows laws.rows run'

@@ -120,27 +120,23 @@ theorem UdpSizesStay.close {capacity : Usize} (entriesLaw : SliceLawful udp.core
       exact closed.none_ (Library.ok_inj (closed.priorRow.symm.trans none_))
     · exact (closed.others slot is).trans none_
 
+omit storage in
 theorem UdpSizesStay.sendSlice {st : stackOn! lm im} {data : Slice U8}
     {to_ : sockets.udp.UdpTo} {answer : core.result.Result Unit sockets.udp.UdpSendError}
     (call : UdpSendSliceCall udp before st handle data to_ answer after) : UdpSizesStay udp before after := by
   cases call with
   | invalidHandle => exact .same fun _ => rfl
-  | refused _ _ _ frame => exact .same fun _ => by rw [frame]
-  | full _ _ _ _ _ mutRow _ frame => exact .same (by rw [frame]; exact (udpSplitRowsSame_of_back storage.rows mutRow).rows)
-  | queued _ _ _ push rows => exact .written rows (.pushed (metas storage) (payloads storage) push)
+  | refused _ _ _ _ kept | full _ _ _ _ _ _ kept => exact .same kept.rows.rows
+  | queued _ _ _ _ _ sizes rows => exact .written rows { tx := sizes }
 
 omit storage in
 theorem UdpSizesStay.sendRoom {st : stackOn! lm im} {len : Usize} {to_ : sockets.udp.UdpTo}
     {written : Slice U8} {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     (call : UdpSendRoomCall udp before st handle len to_ written answer after) : UdpSizesStay udp before after := by
   cases call with
-  | invalidHandle | noRow => exact .same fun _ => rfl
-  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept => exact .same kept.rows.rows
-  | room _ _ _ _ _ filled rows =>
-    obtain ⟨_, _, was, now, -, is⟩ := filled.bytes
-    refine .written rows { tx := ⟨by rw [filled.queue]; exact .refl _, ⟨fun read => ⟨_, now, ?_⟩⟩⟩ }
-    cases Library.ok_inj (was.symm.trans read)
-    simp [Slice.length, is]
+  | invalidHandle => exact .same fun _ => rfl
+  | refused _ _ kept | full _ _ _ _ kept => exact .same kept.rows.rows
+  | room _ _ _ _ _ _ _ filled rows => exact .written rows { tx := filled.sizes }
 
 omit storage in
 theorem UdpSizesStay.sendWritten (read : UdpQueuesRead udp before) {st : stackOn! lm im}

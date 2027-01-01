@@ -63,7 +63,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- A refusal that puts nothing off keeps `TcpTopInvPlus`, a wait that it ends is told, and the loss was due. -/
 private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (at_ : Usize) (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) (selected : s'.prepared = .Row at_)
     (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) (f : Nr)
@@ -448,7 +448,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
 /-- A refusal of the segment of `Prepared.Row at_` keeps `TcpTopInvPlus`, a wait that it ends is told, and what it loses was
 due. -/
 theorem timer_row_refused_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (at_ : Usize) (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) (selected : s'.prepared = .Row at_)
     (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) (f : Nr) :
@@ -468,7 +468,7 @@ theorem timer_row_refused_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
 /-- `Layer.unsent` on `Prepared.Row at_` keeps `TcpTopInvPlus`, a wait that it ends is told, and what it loses was
 due. -/
 theorem timer_row_unsent_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (at_ : Usize) (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s')) (selected : s'.prepared = .Row at_)
     (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) (f : Nr) :

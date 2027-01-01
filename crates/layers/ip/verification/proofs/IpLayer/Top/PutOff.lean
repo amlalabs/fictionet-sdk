@@ -73,16 +73,16 @@ theorem _root_.IpLayerMoves.DeferralKept.named (kept : DeferralKept ip ip') (nam
 /-! ### What each call may do to a wait -/
 
 theorem arrive_deferral (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
-    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
       mem).arrive ip now below = ok (a, ip')) : DeferralKept ip ip' :=
   (ip_arrive_moves laws run).1.moves.deferral
 
 /-- `prepare` offered the first message and the layer below put it off: IP waits with that message,
 to the time it was told, and with no other. -/
 theorem deferred_for_put_off (laws : MemLaws mem) {unit offered retry}
-    (prepared : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now =
+    (prepared : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now =
       ok (some unit, offered))
-    (put : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem offered now
+    (put : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for mem offered now
       retry = ok ip') :
     ¬ PutOffUnnamed ip' ∧ (PutOff ip' t hop ↔
       addrOf unit.requested.next_hop = hop ∧ ∀ a, retry = .At a → t < a) := by
@@ -100,7 +100,7 @@ private theorem keep_no_wait (kept : DeferralKept ip ip') (waits : NoWait ip) : 
 
 /-- After `unblocked` IP waits with nothing. -/
 theorem unblocked_no_wait
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked mem ip = ok ip') :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked mem ip = ok ip') :
     NoWait ip' := by
   rw [IpEffect.ip_unblocked_effect] at run
   cases Library.ok_inj run
@@ -108,7 +108,7 @@ theorem unblocked_no_wait
 
 /-- After `unblocked` IP waits with nothing. -/
 theorem unblocked_not_put_off
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked mem ip = ok ip') :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked mem ip = ok ip') :
     ¬ PutOff ip' t hop ∧ ¬ PutOffUnnamed ip' :=
   (unblocked_no_wait run).not_put_off
 
@@ -142,14 +142,14 @@ private theorem timed_put_off (kept : DeferralKept ip ip')
 
 /-- After the layer below made progress IP waits only if it did before, and to a time. -/
 theorem lower_progress_put_off
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem ip = ok ip')
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem ip = ok ip')
     (put : PutOff ip' t hop) : PutOff ip t hop ∧ ∃ later, ¬ PutOff ip later hop :=
   timed_put_off (ip_lower_progress_moves (now := t) (learns := False) run).deferral (IpEffect.ip_lower_progress_timed run) put
 
 /-- After a notice of the layer below IP waits only if it did before, and to a time. -/
 theorem notice_put_off (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
     (notice : ∀ packet, below ≠ .Packet packet)
-    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
       mem).arrive ip now below = ok (a, ip'))
     (put : PutOff ip' t hop) : PutOff ip t hop ∧ ∃ later, ¬ PutOff ip later hop := by
   obtain ⟨link, timed⟩ := ip_arrive_moves laws run
@@ -160,7 +160,7 @@ theorem notice_put_off (laws : MemLaws mem) {below : fictionet_interface_packets
 
 /-- After the notice that a hop is unreachable IP does not wait for that hop. -/
 theorem unreachable_put_off {failed : fictionet_interface_packets.AddressUnreachable (Slice U8)} {a}
-    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
       mem).arrive ip now (.Unreachable failed) = ok (a, ip')) : ¬ PutOff ip' t (addrOf failed.next_hop) := by
   intro put
   obtain ⟨_, _, lost, silence, next, -⟩ := IpEffect.arrive_unreachable_ran run
@@ -177,12 +177,12 @@ theorem unreachable_put_off {failed : fictionet_interface_packets.AddressUnreach
 /-! ### Calls that keep `NoWait` -/
 
 theorem arrive_no_wait (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
-    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
       mem).arrive ip now below = ok (a, ip')) (waits : NoWait ip) : NoWait ip' :=
   keep_no_wait (arrive_deferral laws run) waits
 
 theorem lower_progress_no_wait
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem ip = ok ip')
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem ip = ok ip')
     (waits : NoWait ip) : NoWait ip' :=
   keep_no_wait (ip_lower_progress_moves (now := 0#u64) (learns := False) run).deferral waits
 
@@ -191,27 +191,27 @@ theorem set_acquiring4_no_wait {acquiring : Bool}
   keep_no_wait (set_acquiring4_deferral run) waits
 
 theorem emit_no_wait {out out' : Slice U8}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out'))
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem ip now out = ok (ip', out'))
     (waits : NoWait ip) : NoWait ip' :=
   keep_no_wait (emit_deferral run) waits
 
 theorem unsent_no_wait {why : fictionet_interface_datagrams.SendRefusal}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip now why = ok ip')
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem ip now why = ok ip')
     (waits : NoWait ip) : NoWait ip' :=
   keep_no_wait (unsent_deferral run) waits
 
-theorem want_no_wait {request : fictionet_interface_datagrams.IpSend U32 Unit}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now request = ok ip')
+theorem want_no_wait {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want mem ip now request = ok ip')
     (waits : NoWait ip) : NoWait ip' :=
   keep_no_wait (want_deferral run) waits
 
-theorem wrap_no_wait {request : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now request out = ok (ip', out'))
+theorem wrap_no_wait {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {out out' : Slice U8}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap mem ip now request out = ok (ip', out'))
     (waits : NoWait ip) : NoWait ip' :=
   keep_no_wait (wrap_deferral run) waits
 
 theorem prepare_no_wait (laws : MemLaws mem) {next}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (next, ip'))
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now = ok (next, ip'))
     (waits : NoWait ip) : NoWait ip' :=
   keep_no_wait (prepare_deferral laws run).1 waits
 
@@ -224,7 +224,7 @@ theorem path_too_big_no_wait {told : fictionet_interface_datagrams.TooBig}
   keep_no_wait (path_too_big_deferral run) waits
 
 theorem refused_no_wait {why}
-    (run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+    (run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
       mem ip now why = ok ip') (waits : NoWait ip) : NoWait ip' :=
   keep_no_wait (refused_deferral run) waits
 
@@ -234,7 +234,7 @@ theorem release_no_wait {refused : Option (Option Refused)}
   keep_no_wait (release_deferral run) waits
 
 theorem take_failed_v6_no_wait {failure}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6 mem ip = ok (failure, ip'))
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.take_failed_v6 mem ip = ok (failure, ip'))
     (waits : NoWait ip) : NoWait ip' :=
   keep_no_wait (take_failed_v6_deferral run) waits
 

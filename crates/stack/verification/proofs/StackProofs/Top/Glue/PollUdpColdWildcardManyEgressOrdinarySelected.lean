@@ -30,17 +30,18 @@ structure ColdWildcardOrdinarySelected (mem : memory.Memory UM U P Rows Addr) (c
     (entries : List PublicSourceEntry) (k : Nat)
         (packet : Udp.Host.PendingSend) (src : Udp.Host.Address) (addrs : Udp.IpAddrs)
     (out : Udp.Host.IpSend)
-    (header : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) : Prop where
+    (header : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) : Prop where
   split : tagged = earlier ++ (s.chosen, packet) :: later
   source : packet.requestAndSource = (packet.request, some src)
   live : packet.ended = false
   notFailed : packet.resolution.isFailed = false
   allowed : RetainedSendAllowed (udpSendFactsAt c₀ q packet) packet.taken (.sent out (some src))
-  len : header.len.val = 8 + packet.request.data.length
+  len : header.len.val = 8 + ((Udp.Host.optionOctets packet.request).length + packet.request.data.length)
   sameIp : SameIp header.requested.source header.requested.destination addrs
   request : downRel (.request header.requested) (.send out)
-  unit : ∀ raw : List U8, octs raw = Udp.layout (udpDatagramOf packet)
-      (Udp.transmittedChecksum (Udp.computedChecksum addrs (Udp.layout (udpDatagramOf packet) 0))) →
+  unit : ∀ raw : List U8, octs raw = Udp.Host.optionOctets packet.request ++ Udp.layout (udpDatagramOf packet)
+      (Udp.transmittedChecksum (Udp.computedChecksum (Udp.sourceRouted addrs (Udp.Host.optionOctets packet.request))
+        (Udp.layout (udpDatagramOf packet) 0))) →
     downRel (.unit header.requested raw) (.send out)
   /-- As many ordinary packets are queued before it on its row. -/
   before : (pendingAtRow s.chosen earlier).length = publicOrdinaryBefore entries s.chosen k
@@ -51,7 +52,7 @@ structure ColdWildcardOrdinarySelected (mem : memory.Memory UM U P Rows Addr) (c
 theorem ColdWildcardOrdinarySelected.sends {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {s : UdpState}
     {q : RunWithConfig} {tagged earlier later : List (Usize × Udp.Host.PendingSend)} {entries : List PublicSourceEntry}
     {k : Nat} {packet : Udp.Host.PendingSend} {src : Udp.Host.Address} {addrs : Udp.IpAddrs} {out : Udp.Host.IpSend}
-    {header : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {header : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (selected : ColdWildcardOrdinarySelected mem c₀ s q tagged earlier later entries k packet src addrs out header) :
     UdpSendsAt mem s s.chosen k :=
   let ⟨_, _, _, _, _, next, _⟩ := selected.entry; ⟨_, _, _, _, _, next⟩

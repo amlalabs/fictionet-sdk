@@ -25,7 +25,7 @@ theorem deferred_eq_unsent_ceiling {s : Tcp M Bf Rn Rw Ow} {now : U64}
     (hp : s.prepared = .Reset) (ceil : ¬ (effNow s now).val < seq.FAR.val - 1) :
     (tcpTakes mem).LayerInst.deferred s now = (tcpTakes mem).LayerInst.unsent s now f := by
   change Tcp.deferred_chosen mem s now =
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now f
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem s now f
   rw [TcpEffect.Tcp.layer_unsent_not_row mem s now f (fun r h => by rw [hp] at h; cases h)]
   exact TcpLayerTopTimersChosen.deferred_chosen_reset_ceiling mem s now hp (by omega)
 

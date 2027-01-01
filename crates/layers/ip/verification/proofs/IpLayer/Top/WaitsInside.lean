@@ -18,7 +18,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 
 /-- A request that waits for a link would wait inside the host too. -/
 theorem header_inside_later {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} (waits : Host.header_for mem s.host request = ok .Later) {answer}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} (waits : Host.header_for mem s.host request = ok .Later) {answer}
     (run : Ip.header_inside mem s request = ok answer) : answer = .Later := by
   obtain ⟨_, _, run⟩ := (header_inside_effect ..).mp run
   obtain ⟨_, dest, route⟩ := header_later waits

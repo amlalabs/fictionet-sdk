@@ -61,7 +61,7 @@ def asksSend {R F : Type} : Item R F → Bool
 
 /-- `H` hands IP at most one SEND, and a limit that it takes is one that the packet is over. -/
 def OneSend (mtu : Nat) {Bl Ab Rq Ur Rf Q A : Type} (H : List (Calls.Ev Bl Ab Rq Ur
-    (fictionet_interface_datagrams.IpSend U32 Unit) Rf Q A fictionet_interface_datagrams.SendRefusal)) : Prop :=
+    (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) Rf Q A fictionet_interface_datagrams.SendRefusal)) : Prop :=
   (downs H).countP asksSend ≤ 1 ∧ ∀ most, .unsent (.TooLarge most) ∈ H → ∃ rq, .down (.request rq) ∈ H ∧ OverMost mtu rq most
 
 section OneRequest
@@ -88,9 +88,9 @@ end OneRequest
 
 /-- The transports asked IP at most once for a SEND without the octets. -/
 theorem one_request {mtu : Nat} {Bl Ab Rq Ur Ab' Rq' Ur' Rf Q A Q' A' : Type}
-    {ip : List (Calls.Ev Bl Ab (fictionet_interface_datagrams.IpSend U32 Unit) Rf Rq Ur Q A
+    {ip : List (Calls.Ev Bl Ab (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) Rf Rq Ur Q A
         fictionet_interface_datagrams.SendRefusal)}
-    {H : List (Calls.Ev Ab Ab' Rq' Ur' (fictionet_interface_datagrams.IpSend U32 Unit) Rf Q' A'
+    {H : List (Calls.Ev Ab Ab' Rq' Ur' (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) Rf Q' A'
       fictionet_interface_datagrams.SendRefusal)} {ci : Q → Bool} {ai : A → Bool} (one : NoUnitAbove ip ∨ OneSend mtu H)
     (upper : LinkedRecords (unlesson ci ai ip) H) : (StackAccept.requests H).length ≤ 1 := by
   rcases one with none_ | one
@@ -444,7 +444,7 @@ theorem SegmentsPlaced.of_step {Ab Rq Ur Q A : Type} {c : fictionet_layer_ip.Con
     obtain ⟨rq, there, over⟩ := named most (merged.first_sublist.subset (List.mem_map_of_mem among))
     have same := lone crossed one (List.mem_filterMap.mpr ⟨_, there, rfl⟩) rfl
     cases x <;> cases same
-    refine ⟨_, told, over.1.trans_eq read.2.2.2.2.2.2.2, ?_⟩
+    refine ⟨_, told, over.1.trans_eq read.2.2.2.2.2.2.2.2, ?_⟩
     have floor := over.2
     rw [← read.2.1]
     cases to_ : rq.destination <;> rw [to_] at floor <;> exact floor

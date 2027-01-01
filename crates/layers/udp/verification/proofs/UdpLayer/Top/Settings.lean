@@ -1,3 +1,4 @@
+import RfcFormUdpReading
 import UdpLayer.Inv.EveryUnicast
 import UdpLayer.Top.AddressList
 import UdpLayer.Top.HostAddress
@@ -68,6 +69,6 @@ def sendFactsOf (c : Cfg) (_ports : List Udp.Host.ReceivePort) (boots : List Udp
       if c.s6 = 0#u128 then none else some (toAddress (.V6 (core.num.U128.to_be_bytes c.s6)))
   mmsS := Udp.Host.lengthLimit req.destination.isV4 0
   localFragmentation := false
-  maxOptions := some 0
+  maxOptions := Udp.Host.udpMaxOptions req.destination.isV4
 
 end UdpLayerSim

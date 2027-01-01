@@ -31,10 +31,11 @@ def UdpHolderOwns (mem : memory.Memory UM U P Rows Addr) (u : Udp UM U P Rows Ad
 theorem UdpHolderOwns.queued (owns : UdpHolderOwns mem before entries) (table : BootstrapUdpTable mem n before entries)
     {i slot : Usize} {row : Socket U P} {es : List Meta} {met : Slice Meta} {pay : Slice U8} {k : Nat} {m : Meta}
     {port : U16} {tos : U8} {hop : Option U8} {df : fictionet_interface_datagrams.DfMode}
+    {options : fictionet_interface_datagrams.Leading}
     (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row before.rows slot = ok (some row))
     (view : UdpTxView mem row.tx es met pay) (at_ : es[k]? = some m)
-    (is_ : m.entry = .Outbound port .Unspecified tos hop df) (holds : UdpHolds mem before port i) : i = slot := by
-  obtain ⟨t, here, rfl, rfl⟩ := table.complete slot row es met pay k m read view at_ ⟨_, _, _, _, _, is_, .inl rfl⟩
+    (is_ : m.entry = .Outbound port .Unspecified tos hop df options) (holds : UdpHolds mem before port i) : i = slot := by
+  obtain ⟨t, here, rfl, rfl⟩ := table.complete slot row es met pay k m read view at_ ⟨_, _, _, _, _, _, is_, .inl rfl⟩
   obtain ⟨m', found, entry⟩ := table.tracked t here row es met pay read view
   obtain rfl := Option.some.inj (found.symm.trans at_)
   obtain ⟨port_, check, _⟩ := Entry.Outbound.inj (entry.entryEq.symm.trans is_)
@@ -45,9 +46,10 @@ theorem UdpHolderOwns.sent (owns : UdpHolderOwns mem before entries) (table : Bo
     (next : BootstrapUdpTable mem n' after entries') {slot : Usize} {row : Socket U P} {tx : Queue U P}
     {es waited : List Meta} {met met' : Slice Meta} {pay pay' : Slice U8} {x : Meta} {check : SourceCheck} {tos : U8}
     {hop : Option U8} {df : fictionet_interface_datagrams.DfMode}
+    {options : fictionet_interface_datagrams.Leading}
     (wrote : UdpSendRowWritten mem before after slot row { row with tx := tx })
     (pushed : UdpSendPushed mem row.tx tx es waited met met' pay pay' x)
-    (is_ : x.entry = .Outbound row.port check tos hop df) : UdpHolderOwns mem after entries' := by
+    (is_ : x.entry = .Outbound row.port check tos hop df options) : UdpHolderOwns mem after entries' := by
   intro t here kept i holds
   have back : UdpHolds mem before t.occ.srcPort i := by
     obtain ⟨r, read, port, boot⟩ := holds

@@ -2,6 +2,7 @@ import IpLayer.Lemmas.V6.Base.UpperNotIpsec
 import IpLayer.Lemmas.SpecFields.Recv6
 import IpLayer.Lemmas.SpecFields.WireFacts
 import IpLayer.Effect.DatagramTraffic
+import IpLayer.Top.HeaderSizes
 
 /-! # IPv6 ICMPv6 handling and transport refusal (`v6.message_of`, `v6.quoted`, `v6.echo`, `v6.echo_whole`, `v6.icmp`, `v6.refused`)
 
@@ -39,6 +40,7 @@ theorem transport_delivery_class (h : fictionet_proto_ip.ipv6.Packet) (protocol 
   obtain ⟨source, _, rest⟩ := Library.bind_ok_inv rest
   obtain ⟨start, _, rest⟩ := Library.bind_ok_inv rest
   obtain ⟨end_, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨options, _, rest⟩ := Library.bind_ok_inv rest
   simp only [Result.ok.injEq, fictionet_interface_datagrams.Up.Upward.injEq, fictionet_interface_datagrams.Upward.Transport.injEq] at rest
   rcases rest with ⟨_, rfl⟩
   exact ⟨classified, rfl⟩
@@ -64,6 +66,7 @@ theorem transport_source_class (h : fictionet_proto_ip.ipv6.Packet) (protocol : 
   obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
   obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
   obtain ⟨source, classified, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
   obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
   obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
   simp only [Result.ok.injEq, fictionet_interface_datagrams.Up.Upward.injEq, fictionet_interface_datagrams.Upward.Transport.injEq] at rest
@@ -144,7 +147,9 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 :
         directed_broadcast := false
         source_directed_broadcast := false
         from_outside := true
-        source_anycast := false })
+        source_anycast := false
+        options_start := 40#u8
+        options_apart := 0#u16 })
   have hpkt_len : 40 ≤ pkt.length := by
     unfold Slice.length
     rw [hpkt_v]
@@ -184,7 +189,10 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 :
       step as ⟨low, _, _⟩
       step with hdelivery as ⟨delivery⟩
       step with hsource as ⟨source⟩
-      exact ⟨high ||| low, delivery, source, by simp [up]⟩
+      exact ⟨high ||| low, delivery, source, by
+        simp [up]
+        rw [IpLayerTop.v6_header_eq]
+        exact UScalar.eq_of_val_eq (by simp)⟩
   obtain ⟨u, htr_ok, traffic, delivery, source, hu⟩ := ok_of_spec htr
   subst u
   let u := up traffic delivery source
@@ -232,7 +240,7 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 :
       have lim40 : 40 ≤ limit6 (wire p.val) := by unfold limit6; omega
       unfold RfcFormIpReading.ipDatagramWire
       simp only [IpLayerWireFacts.ipWire_eq]
-      refine ⟨⟨?_, ?_, ?_, IpLayer.datagram6_traffic_class_wire h pr at_ link p pr _ htr_ok⟩,
+      refine ⟨⟨?_, ?_, ?_, IpLayer.datagram6_traffic_class_wire h pr at_ link p pr _ htr_ok, trivial, trivial⟩,
         (transport_delivery_class h pr at_ link p pr _ htr_ok).1,
         transport_source_class h pr at_ link p pr _ htr_ok, nofun⟩
       · rw [hpkt_w, IpLayerWireFacts.byteAt_take _ _ _ (by omega)]

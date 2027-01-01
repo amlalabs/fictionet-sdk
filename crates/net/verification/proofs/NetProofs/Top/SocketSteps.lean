@@ -129,10 +129,10 @@ variable {S : Type} {bound : BoundUdp S} {socket : S} {h : sockets.UdpHandle}
   (names : bound.privateUdpInst.handle socket () = ok h) (minted : h.tag ≠ 0#u64)
 include names
 
-theorem udp_set_options {options : sockets.udp.UdpOptions} {answer}
+theorem udp_set_options {options : sockets.udp.UdpOptions} (fromNew : MadeByNew options.ip_options) {answer}
     (ran : nativeSockets.setUdpOptions p bound n socket options = ok (answer, n')) :
     ∃ next below, Leaves (before := stateOf n dev)
-      (one (.setUdpOptions h minted options answer next below)) (stateOf n' dev) := by
+      (one (.setUdpOptions h minted options fromNew answer next below)) (stateOf n' dev) := by
   rw [socket_calls_are_the_stacks.2.1.setUdpOptions p bound n socket h options names] at ran
   obtain ⟨r, run, rest⟩ := Counted.bind_ok_inv ran
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj rest)

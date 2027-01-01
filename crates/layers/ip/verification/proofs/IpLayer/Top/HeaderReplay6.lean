@@ -36,7 +36,7 @@ private theorem allowed6_kept (routed : v.Routed w) (old : IpAdmissionReads mem 
   exact old.config ▸ away
 
 /-- Only an IPv6 request waits in IP: `route6_for` puts it off. -/
-theorem header_later {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem header_later {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     (waits : Host.header_for mem host request = ok .Later) :
     ∃ d, request.destination = .V6 d ∧
       IpEffect.Route6OutRun mem host request (core.num.U128.from_be_bytes d) (.Err .Later) := by
@@ -64,7 +64,7 @@ theorem RoutedInv.reoffer_later
     (old : IpReads mem before v) (new : IpReads mem after w)
     (beforeAt : RoutesAt mem before tick) (afterAt : RoutesAt mem after tick)
     (routed : v.Routed w) (tests : after.host.six = before.host.six)
-    {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     (oldAdmission : IpAdmissionReads mem before.host v.toIpAdmissionView)
     (first : Host.header_for mem before.host request = ok .Later) :
     Host.header_for mem after.host request = ok .Later := by
@@ -105,7 +105,7 @@ private theorem route6_reoffers
     (newInv : RoutedInv mem c' e4' e6' r4' r6' g4' g6' after q')
     (old : IpReads mem before v) (new : IpReads mem after w)
     (oldAt : RoutesAt mem before tick) (newAt : RoutesAt mem after tick) (routed : v.Routed w)
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {d : U128} {a : fictionet_core.addresses.Address}
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {d : U128} {a : fictionet_core.addresses.Address}
     (route : Host.route6_for mem before.host rq d = ok (.Ok (some a)))
     (hop : (w.nextHop6 after.host.now d).isSome = true) :
     ∃ next, Host.route6_for mem after.host rq d = ok (.Ok (some next)) := by
@@ -163,7 +163,7 @@ theorem RoutedInv.reoffer_ready6
     (old : IpReads mem before v) (new : IpReads mem after w)
     (oldAt : RoutesAt mem before tick) (newAt : RoutesAt mem after tick) (routed : v.Routed w)
     (aged : q'.aged = after.host.now.val) (floor : KeepsFloor4 c'.mtu.val q'.pmtu4)
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} (fits : rq.payload.val + 40 ≤ min c'.mtu.val 1280)
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} (fits : rq.payload.val + 40 ≤ min c'.mtu.val 1280)
     {s d : Std.Array U8 16#usize} (source : rq.source = .V6 s) (dest : rq.destination = .V6 d)
     {head answer} (first : Host.header_for mem before.host rq = ok (.Now head))
     (again : Host.header_for mem after.host rq = ok answer) :

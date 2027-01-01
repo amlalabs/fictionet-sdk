@@ -41,7 +41,7 @@ theorem DatagramDelay6.untold {source destination : U128} (delay : DatagramDelay
     ⟨assigned, hop, goes, untold.link.learns.unresolved lacks, asks.imp (.imp_right untold.link.asks6) untold.lookups⟩
 
 variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {next : stackOn! p.link p.ip}
-  {source destination : U128} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+  {source destination : U128} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
 
 /-- IP defers because the named source is still tentative. -/
 theorem DatagramDelay6.of_ip_later (at_ : LowerAt m (unlimitedStack i.stack))

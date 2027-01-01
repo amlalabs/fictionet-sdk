@@ -28,7 +28,7 @@ variable (tcp : fictionet_layer_tcp.memory.Memory T B G C O) (udp : fictionet_la
 report and IP lets the packet go, on both sides. -/
 theorem deliver_ip_held_none_eq (s : stackOn! lm im) (u told : StackDriven.Transports T X B G C O U P D A)
     (turn holder : layer.Turn) (inner : layer.Pending (fictionet_interface_packets.Frame U32))
-    (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 Unit)) (frame : Slice U8) (packet link ip : _)
+    (outer : layer.Pending (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) (frame : Slice U8) (packet link ip : _)
     (linkUp : lm.takes.arrive s.link s.last_now { bytes := frame } = ok (.Up packet, link))
     (ipHeld : (ipTakes im).arrive s.ip s.last_now packet = ok (.Held, ip))
     (held : (ipTakes im).held ip = ok none)
@@ -37,7 +37,7 @@ theorem deliver_ip_held_none_eq (s : stackOn! lm im) (u told : StackDriven.Trans
       StackGlue.joinedDelivery tcp udp s told turn holder inner outer frame := by
   change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
     lm.mem s.link s.last_now { bytes := frame } = _ at linkUp
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
     (StackEffect.Tx.ipMem im) s.ip s.last_now packet = _ at ipHeld
   have lower : (networkTakes lm im).arrive ⟨s.link, s.ip, inner⟩ s.last_now { bytes := frame } =
       ok (.Held, ⟨link, ip, inner⟩) := by
@@ -48,7 +48,7 @@ theorem deliver_ip_held_none_eq (s : stackOn! lm im) (u told : StackDriven.Trans
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
   have lowerHeld : (networkTakes lm im).held ⟨link, ip, inner⟩ = ok none := held
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.held
     (StackEffect.Tx.ipMem im) ip = _ at held
   have lesson (ip : StackDriven.IpState im) := StackGlue.teach_eq tcp udp { s with link, ip }
     ⟨told.tcp, fictionet_layer_tcp.PROTOCOL, told.udp, fictionet_layer_udp.PROTOCOL, turn, holder⟩ inner s.last_now
@@ -190,7 +190,7 @@ theorem publicJoined_deliver (spec : PublicIpSpec p) (linkMtu : m.base.linkCfg.d
             s.stack.last_now { bytes := frame } = ok (.Up record, ⟨link, ip, control.networkPending⟩) := by
           change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
             p.link.mem s.stack.link s.stack.last_now { bytes := frame } = _ at linkRan
-          change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+          change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
             (StackEffect.Tx.ipMem p.ip) s.stack.ip s.stack.last_now packet = _ at ipRan
           unfold networkTakes
           dsimp only [layer.Chain.Insts.Fictionet_coreLayerTakes]

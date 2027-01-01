@@ -80,8 +80,8 @@ theorem full_runs (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
 /-- No wait stands when `prepare` offers a message, so when that message is given up the next one is ready. -/
 theorem unsent_ready {unit : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)} {after}
     {why : fictionet_interface_datagrams.SendRefusal} (clock : done.host.now.val ≤ (callNow now).val)
-    (offered : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (some unit, done))
-    (given : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem done now why = ok after)
+    (offered : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (some unit, done))
+    (given : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem done now why = ok after)
     (quiet : Ip.ready mem after now = ok false) : OwesNone after.host := by
   obtain ⟨front, read, waits⟩ := of_not_ready quiet
   refine (host_front_none read).mp (Option.eq_none_iff_forall_ne_some.mpr fun next is => ?_)
@@ -94,7 +94,7 @@ theorem unsent_ready {unit : fictionet_core.layer.Header (fictionet_interface_pa
 
 /-- When `prepare` offers nothing, no owed message can be sent at that time. -/
 theorem prepare_none_not_ready
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (none, done)) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (none, done)) :
     Ip.ready mem done now = ok false := by
   obtain ⟨_, read, waits⟩ := ip_prepare_none run
   exact (not_ready_iff read).mpr waits
@@ -102,7 +102,7 @@ theorem prepare_none_not_ready
 /-- A message put off to a later time cannot be sent now. -/
 theorem deferred_for_not_ready {retry : fictionet_core.layer.Retry}
     (later : ∀ target, retry = .At target → max (callNow now).val s.host.now.val < target.val)
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem s now retry = ok done) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for mem s now retry = ok done) :
     Ip.ready mem done now = ok false := by
   obtain ⟨_, _, put, read, rfl⟩ := ip_deferred_for_effect run
   obtain ⟨_, ran, -⟩ := ip_deferred_effect mem s now

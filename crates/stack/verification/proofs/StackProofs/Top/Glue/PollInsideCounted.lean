@@ -26,11 +26,11 @@ theorem PublicStepRows.crossed_logged {rows : List (PublicStepRow p)} {m next : 
         e := by
       split
       next crossed =>
-        obtain ⟨some_, call, among, _, _, _, op, unit⟩ := crossed
+        obtain ⟨some_, call, among, _, _, _, _, op, unit⟩ := crossed
         obtain ⟨turn, is⟩ := Option.ne_none_iff_exists'.mp some_
         obtain ⟨_, same, _, _, _, here, went⟩ := stands.inside turn is call among op unit
         obtain rfl := List.append_cancel_left (same.symm.trans between.ipLog)
-        exact List.countP_pos_iff.mpr ⟨_, here, by rcases went with ⟨_, rfl⟩ | rfl <;> simp [StackAccept.SentInside]⟩
+        exact List.countP_pos_iff.mpr ⟨_, here, by rcases went with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> simp [StackAccept.SentInside]⟩
       · exact Nat.zero_le _
     simp only [turnsInside, List.map_cons, List.countP_cons, decide_eq_true_eq, PublicObservation.ipSteps_append,
         List.countP_append] at ih ⊢

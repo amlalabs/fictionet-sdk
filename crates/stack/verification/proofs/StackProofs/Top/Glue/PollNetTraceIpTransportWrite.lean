@@ -1,3 +1,4 @@
+import IpLayer.Top.HostWrap
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollNetTraceIpTransport
 import StackProofs.Top.Glue.PollNetTraceIpFollow
@@ -25,7 +26,7 @@ local notation "openRange" => core.slice.index.Slice.index_mut (core.slice.index
 local notation "openTo" => core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8)
 
 /-- The one call of IP of a write that fits its room. -/
-private theorem wrap_ran {s : stackOn! lm im} {write : UnitWriter} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+private theorem wrap_ran {s : stackOn! lm im} {write : UnitWriter} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {start header total : Usize} {out body wrote packet written : Slice U8} {back put : Slice U8 → Slice U8}
     {after : StackEffect.StackIp im}
     (opened : openRange out { start := header, «end» := total } = ok (body, back)) (writes : write body = ok wrote)
@@ -114,7 +115,7 @@ theorem emit_udp_eth_wrote {udp : sockets.UdpMemory UM UE P Q Rows Addr} {s afte
 
 theorem emit_tcp_ip_wrote {tcp : sockets.TcpMemory TM TE B G C O} {s after : stackOn! lm im}
     {host next : fictionet_layer_tcp.Tcp TM B G C O} {plan : tx.IpPlan} {out written : Slice U8}
-    (run : tx.Stack.emit_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s host plan out = ok (after, next, written)) :
+    (bare : plan.request.options.len = 0#u8) (run : tx.Stack.emit_tcp_ip lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s host plan out = ok (after, next, written)) :
     ∃ room calls, prefixRoom plan.total (some out) = ok room ∧
       bareEmitCalls s (tcpWriter tcp host s.last_now) plan room = ok calls ∧ IpCallsRan calls s.ip after.ip := by
   unfold tx.Stack.emit_tcp_ip at run
@@ -155,7 +156,8 @@ theorem emit_tcp_ip_wrote {tcp : sockets.TcpMemory TM TE B G C O} {s after : sta
         change (Slice.length _) ≤ _; rw [length]; change (Slice.len part).val ≤ _; omega)
       rw [all] at whole
       obtain ⟨_, whole⟩ := open_range_of_to whole
-      obtain ⟨calls, listed, ran⟩ := wrap_ran (s := s) (request := plan.request) opened (tcp_writes writes) whole wraps
+      obtain ⟨calls, listed, ran⟩ := wrap_ran (s := s) (request := plan.request) opened (tcp_writes writes) whole
+        (IpLayerTop.wrap_iff.mpr ⟨_, rfl, (IpLayerTop.host_wrap_bare_iff bare).mpr wraps⟩)
       exact ⟨calls, rfl, listed, ran⟩
     · rename_i header
       have room : ¬ (decide (plan.hdr_len ≤ plan.total) && decide (plan.total ≤ Slice.len part)) = true := by
@@ -174,7 +176,7 @@ theorem emit_tcp_ip_wrote {tcp : sockets.TcpMemory TM TE B G C O} {s after : sta
 
 theorem emit_tcp_eth_wrote {tcp : sockets.TcpMemory TM TE B G C O} {s after : stackOn! lm im}
     {host next : fictionet_layer_tcp.Tcp TM B G C O} {plan : tx.EthPlan} {out written : Slice U8}
-    (run : tx.Stack.emit_tcp_eth lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s host plan out = ok (after, next, written)) :
+    (bare : plan.ip_request.options.len = 0#u8) (run : tx.Stack.emit_tcp_eth lm.mem im.mem tcp.fictionet_layer_tcpmemoryMemoryInst s host plan out = ok (after, next, written)) :
     ∃ room calls, prefixRoom plan.frame_len (some out) = ok room ∧
       etherEmitCalls s (tcpWriter tcp host s.last_now) plan room = ok calls ∧ IpCallsRan calls s.ip after.ip := by
   unfold tx.Stack.emit_tcp_eth at run
@@ -190,7 +192,7 @@ theorem emit_tcp_eth_wrote {tcp : sockets.TcpMemory TM TE B G C O} {s after : st
     obtain ⟨⟨_, _⟩, opened, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨_, _⟩, writes, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨_, _⟩, again, run⟩ := Library.bind_ok_inv run
-    obtain ⟨⟨ip, _⟩, wraps, run⟩ := Library.bind_ok_inv run
+    obtain ⟨⟨host, _⟩, wraps, run⟩ := Library.bind_ok_inv run
     obtain ⟨⟨last, _⟩, linked, run⟩ := Library.bind_ok_inv run
     simp only [uncurry_apply_pair] at run linked
     obtain ⟨enough, value, _⟩ := open_to_read first
@@ -202,7 +204,7 @@ theorem emit_tcp_eth_wrote {tcp : sockets.TcpMemory TM TE B G C O} {s after : st
     unfold etherEmitCalls
     dsimp only
     rw [ite_eq_left (by simp only [a, b, c, size, decide_true, Bool.and_self])]
-    have kept : last.ip = ip := by
+    have kept : last.ip = { s.ip with host := host } := by
       cases hop : plan.link_request.next_hop with
       | V4 =>
         rw [hop] at linked
@@ -231,7 +233,8 @@ theorem emit_tcp_eth_wrote {tcp : sockets.TcpMemory TM TE B G C O} {s after : st
         cases Library.ok_inj run; rfl
       · cases Library.ok_inj run; rfl
     rw [same, kept]
-    obtain ⟨calls, listed, ran⟩ := wrap_ran opened (tcp_writes writes) again wraps
+    obtain ⟨calls, listed, ran⟩ := wrap_ran opened (tcp_writes writes) again
+      (IpLayerTop.wrap_iff.mpr ⟨_, rfl, (IpLayerTop.host_wrap_bare_iff bare).mpr wraps⟩)
     exact ⟨calls, rfl, listed, ran⟩
   · rename_i room
     cases Library.ok_inj run

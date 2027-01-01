@@ -16,9 +16,9 @@ theorem started_header_source {ip next : Ip Unit (Slice Cidr4) (Slice Cidr6) (Sl
       (Slice routes.Route6) (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4)
       (Slice Pmtu6)}
     (start : Ip.build testMem hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 = ok (some ip))
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} (running : send.initializing = false)
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} (running : send.initializing = false)
     {head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
-    (header : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header testMem ip send =
+    (header : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header testMem ip send =
       ok (.Now head, next)) :
     HeldSource hostAddrs4.val ⟨hostAddrs6.val, hostAddrs6.val, []⟩ send.source := by
   obtain ⟨_, _, built⟩ := IpLayerBuild.ip_build_spec testMem testMem_laws hostCfg hostLimits hostArenas
@@ -33,10 +33,10 @@ theorem started_header_source {ip next : Ip Unit (Slice Cidr4) (Slice Cidr6) (Sl
 /-- 192.0.2.1 gets a header. The same send from 192.0.2.9 gets none. -/
 theorem only_own_source_header : ∃ ip,
     (∃ head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32),
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header testMem ip testRq =
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header testMem ip testRq =
         ok (.Now head, ip)) ∧
     ∀ (head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)) next,
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header testMem ip
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header testMem ip
         { testRq with source := .V4 (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 9#u8]) } ≠
           ok (.Now head, next) := by
   obtain ⟨ip, start⟩ := ip_starts_net_default

@@ -21,7 +21,7 @@ private theorem thenOk {α β : Type} {run : Result α} {a : α} {f : α → Res
 
 
 private abbrev udpSockMem := vecUdpSocketsMemory .Off
-local notation "pullTcp" => Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+local notation "pullTcp" => Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
 
 private theorem u64_max_eq : core.num.U64.MAX = 18446744073709551615#u64 :=
   UScalar.eq_of_val_eq rfl

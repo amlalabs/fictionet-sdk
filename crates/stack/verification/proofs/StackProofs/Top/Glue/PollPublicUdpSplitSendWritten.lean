@@ -27,9 +27,10 @@ private theorem outbound_spent {udp : sockets.UdpMemory UM UE U P Rows Addr} {be
     {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
     (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
     (wrote : UdpSplitEntryWritten udp before.entries entries slot entry
-      (udpEntryReserved entry sockets.udp.Pending.NONE)) (check : SourceCheck) :
-    sockets.udp_calls.UdpSockets.outbound udp { before with entries := entries } slot check =
-      ok (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) := by
+      (udpEntryReserved entry sockets.udp.Pending.NONE)) (check : SourceCheck)
+    (options : fictionet_interface_datagrams.Leading) :
+    sockets.udp_calls.UdpSockets.outbound udp { before with entries := entries } slot check options =
+      ok (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode options) := by
   obtain ⟨old, new, _, readNew, at_, isNew⟩ := wrote
   have now : new[slot]? = some (udpEntryReserved entry sockets.udp.Pending.NONE) := by
     show new.val[slot.val]? = _
@@ -145,7 +146,7 @@ theorem udpSockets_send_written_writes (storage : UdpStorageLaws (memOf udp)) (e
       (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
       (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row.tx loc entry.pending.to.remote.address
       entry.pending.to.remote.port
-      (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode)
+      (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode entry.pending.options)
       entry.pending.len = ok (some entry.pending.place, tx)) :
     ∃ entries, sockets.udp_calls.UdpSockets.send_written udp lm.mem im.mem table i handle = ok (.Ok (), { table with
       udp := { table.udp with rows := rowBack (some { row with tx := tx }) }, entries := entries }) := by
@@ -156,7 +157,7 @@ theorem udpSockets_send_written_writes (storage : UdpStorageLaws (memOf udp)) (e
   obtain ⟨o, rowBack', readRow, mutRow'⟩ := storage.rows.1 table.udp.rows slot
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (mutRow.symm.trans mutRow'))
   have wrote := udpSplitEntryWritten_of_back readEs keepEs at_ (udpEntryReserved entry sockets.udp.Pending.NONE)
-  have out := outbound_spent readRow wrote check
+  have out := outbound_spent readRow wrote check entry.pending.options
   obtain ⟨old, new, _, readNew, at0, isNew⟩ := wrote
   have next : new[slot]? = some (udpEntryReserved entry sockets.udp.Pending.NONE) := by
     show new.val[slot.val]? = _
@@ -179,7 +180,7 @@ theorem udpSockets_send_written_of_reserve (storage : UdpStorageLaws (memOf udp)
       (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
       (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst row.tx loc entry.pending.to.remote.address
       entry.pending.to.remote.port
-      (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode)
+      (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode entry.pending.options)
       entry.pending.len = ok (some entry.pending.place, tx)) :
     ∃ after, sockets.udp_calls.UdpSockets.send_written udp lm.mem im.mem table i handle = ok (.Ok (), after) := by
   obtain ⟨o, rowBack, readRow, mutRow⟩ := storage.rows.1 table.udp.rows slot
@@ -278,7 +279,7 @@ private theorem send_written_run {im : IpMemory} {udp : sockets.UdpMemory UM UE 
             cases judge with
             | @taken row' _ read' found held =>
               obtain rfl := Option.some.inj (Library.ok_inj (readRow.symm.trans read'))
-              have out := outbound_spent readRow entries check
+              have out := outbound_spent readRow entries check entry.pending.options
               simp only [udpEntryReserved] at out
               simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, out, mutRow,
                 uncurry_apply_pair] at ran

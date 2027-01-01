@@ -25,7 +25,7 @@ private theorem ip_meets_rfc_with_acquisition_aux
     MeetsRfc (ipCompletionNativeLayer mem) (ipTotalApi mem)
       (ipRfcWithCompletion (Whole.wholeAnyIds4 hosts ipChoices)) ipReadingWithCompletion ipMaxPacketLen ipBack ipBackUp
       (IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct)
-      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true := by
+      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true (fills := some fun rq => rq.options.len.val) := by
   have old := ip_meets_rfc_aux mem hosts c₀ e4 g4 g6 (ct := ct) configured
   refine {
     kept := fun live => live.2
@@ -69,7 +69,7 @@ private theorem ip_meets_rfc_with_acquisition_exceptIds4
     MeetsRfc (ipCompletionNativeLayer mem) (ipTotalApi mem)
       (ipRfcWithCompletion (ipRfcIds4 c₀ hosts)) ipReadingWithCompletion ipMaxPacketLen ipBack ipBackUp
       (IpRelWithCompletion mem hosts c₀ e4 g4 g6 ct)
-      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true :=
+      (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) true (fills := some fun rq => rq.options.len.val) :=
   (ip_meets_rfc_with_acquisition_aux (mem := mem) (ct := ct) configured).withRuns
     (fun live => live.1.restable.allowed) ipRfcIds4_fewer
     (fun {s l h w} live wake never rec quiet => by
@@ -120,7 +120,7 @@ theorem ip_meets_rfc_with_acquisition
     ∃ Rel,
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc
-        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
           mem)
         { call := fun state now request =>
             match request with
@@ -159,7 +159,7 @@ theorem ip_meets_rfc_with_acquisition
         RfcFormIpReading.ipBackUp
         Rel
         (fun rq n => n = rq.payload.val)
-        (fun rd n => n = rd.bytes.val) true := by
+        (fun rd n => n = rd.bytes.val) true (fills := some fun rq => rq.options.len.val) := by
   have hlaws : MemLaws mem :=
     { law4 := hA4, law6 := hA6, lawR4 := hR4, lawR6 := hR6, lawSl := hSl, lawRe := hRe, lawM := hMs,
       lawB := hMb, lawP4 := hP4, lawP6 := hP6 }

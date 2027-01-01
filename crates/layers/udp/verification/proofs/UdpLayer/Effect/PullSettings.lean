@@ -18,7 +18,7 @@ namespace UdpLayerSim
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 local notation "UdpTakes" =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
 
 /-- The settings of a UDP state: sources, addresses and path lesson. -/
 abbrev UdpSettings (s : Udp X M P R AD) :=
@@ -34,7 +34,7 @@ theorem queue_failed_v6_settings {s s' : Udp X M P R AD} (run : Udp.queue_failed
   rfl
 
 theorem failed_v6_settings {s s' : Udp X M P R AD} {now : U64} {hop : U128}
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now hop = ok s') :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now hop = ok s') :
     UdpSettings s' = UdpSettings s := by
   obtain ⟨_, _, _, refill⟩ := failed_v6_run mem run
   exact (queue_failed_v6_settings mem refill : _)

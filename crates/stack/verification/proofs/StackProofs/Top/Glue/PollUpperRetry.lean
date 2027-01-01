@@ -44,8 +44,8 @@ variable {arrivalLower : Bl → Prop} {arrivalUpper : Ab → Prop}
 
 /-- What both layers have on record after it. -/
 theorem UpperRetry.histories
-    (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower)
-    (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper)
+    {fillsLo : Option (Rq → Nat)} (lowerLaws : Lawful lo api₁ b₁ back backMid lowerInv sizedMid sizedDown okT insideLower arrivalLower (fills := fillsLo))
+    {fillsUp : Option (Rq' → Nat)} (upperLaws : Lawful up api₂ b₂ backMid backUp upperInv sizedUp sizedMid okT insideUpper arrivalUpper (fills := fillsUp))
     (res : JoinResolution lo up lowerInv upperInv okT) {s after : layer.Chain L U Rq' Rq N} {tick : U64}
     {below : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {above : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} (timeOk : okT tick)
     (lowerLive : lowerInv s.lower below) (upperLive : upperInv s.upper above)

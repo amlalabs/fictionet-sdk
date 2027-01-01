@@ -12,13 +12,13 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 private theorem udpReportFinish_ne_written {report : UdpLayerSim.Ab}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {bytes : List U8} :
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {bytes : List U8} :
     udpReportFinish report ≠ some (.written request bytes) := by
   unfold udpReportFinish
   split <;> simp
 
 theorem udp_finish_is_unit {item : PublicUdpHistoryItem}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {bytes : List U8}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {bytes : List U8}
     (finish : item.finish = some (.written request bytes)) : item = .down (.unit request bytes) := by
   cases item with
   | down item =>

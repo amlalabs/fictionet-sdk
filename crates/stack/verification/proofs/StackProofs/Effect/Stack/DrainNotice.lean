@@ -54,15 +54,15 @@ theorem KeepsQuiet.trans {a b c : StackIp im} (h1 : KeepsQuiet a b) (h2 : KeepsQ
 
 /-- Telling IP the lower layer moved changes only its retry state. -/
 theorem lower_progress_frame (ip : StackIp im) :
-    ∃ ip', Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
+    ∃ ip', Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress
       (StackEffect.stackMem im) ip = ok ip' ∧ ip'.host = ip.host ∧ ip'.reasm = ip.reasm := by
   rcases ip with ⟨host, reasm, deferred, retry⟩
   rcases retry with _ | ⟨hop, kind⟩
-  · simp [Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress]
+  · simp [Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress]
   · cases kind
-    · simp [Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress]
-    · simp [Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress,
-        Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked]
+    · simp [Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress]
+    · simp [Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress,
+        Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked]
 
 /-- Adding an IPv6 address changes only the address arena and its count. -/
 theorem add6_shape (h : StackHost im) (cidr : Cidr6) :
@@ -260,22 +260,22 @@ theorem unreachable_empty (ip : StackIp im) (hop : fictionet_core.addresses.Addr
 theorem deliver_address_eq (ip : StackIp im) (now : U64) (r : fictionet_interface_packets.AddressReport) :
     deliver_link_up_notice im.mem ip now (.Address r) = (do
       let ip1 ← Ip.address6 (StackEffect.stackMem im) ip (Machines.callNow now) r
-      let ip2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
+      let ip2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress
         (StackEffect.stackMem im) ip1
       ok (true, ip2)) := by
   simp [deliver_link_up_notice,
-    Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+    Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive,
     Machines.call_time_eq, StackEffect.stackMem]
 
 theorem deliver_parameters_eq (ip : StackIp im) (now : U64) (p : fictionet_interface_packets.LinkParameters) :
     deliver_link_up_notice im.mem ip now (.Parameters p) = (do
       let host ← Host.link_parameters (StackEffect.stackMem im) ip.host p
       let ip1 ← Ip.router6 (StackEffect.stackMem im) { ip with host } (Machines.callNow now) p.router
-      let ip2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
+      let ip2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress
         (StackEffect.stackMem im) ip1
       ok (true, ip2)) := by
   simp [deliver_link_up_notice,
-    Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+    Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive,
     Machines.call_time_eq, StackEffect.stackMem]
 
 theorem deliver_unreachable_eq (ip : StackIp im) (now : U64)
@@ -283,12 +283,12 @@ theorem deliver_unreachable_eq (ip : StackIp im) (now : U64)
     deliver_link_up_notice im.mem ip now (.Unreachable u) = (do
       let given ← Ip.unreachable (StackEffect.stackMem im) ip u.next_hop
       let left ← IpEffect.afterSilence (StackEffect.stackMem im) (u.reason matches .NoAnswer) now u.next_hop given
-      let ip1 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
+      let ip1 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress
         (StackEffect.stackMem im) left
       ok (true, ip1)) := by
   cases hr : u.reason <;>
     simp [hr, deliver_link_up_notice, IpEffect.afterSilence,
-      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive,
       Machines.call_time_eq, StackEffect.stackMem]
 
 /-- What IP does besides for a silent router keeps it quiet. -/

@@ -73,13 +73,13 @@ private theorem tcp_stays_returns (reached : PublicReached p before m) (synced :
         (sum : hd.len + unit.len = ok total) (turn : layer.Turn) :
     ∃ r, iface.egress.InterfaceOf.turn_back_tcp p.link.mem p.ip.mem p.tcp p.udp { i with stack := { i.stack with turn } }
       { before.sockets with tcp := { before.sockets.tcp with host := next } } ⟨hd.len, total, unit.requested⟩ = ok r := by
-  obtain ⟨payload, protocol⟩ := tcp_unit_request offered
+  obtain ⟨payload, protocol, bare⟩ := tcp_unit_request offered
   have payload := length_min payload
   have not4 : unit.requested.protocol.val ≠ 1 := by rw [protocol, tcp_protocol_number]; decide
   have not6 : unit.requested.protocol.val ≠ 58 := by rw [protocol, tcp_protocol_number]; decide
   obtain ⟨_, _, run, sends⟩ := reached.tcp_prepares synced i.stack.last_now
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (offered.symm.trans run)
-  obtain ⟨place, stop, room⟩ := inside_room (turn := turn) rfl start.within start.ready header home not4 not6 payload sum
+  obtain ⟨place, stop, room⟩ := inside_room (turn := turn) rfl start.within start.ready header home not4 not6 (fun _ => bare) payload sum
       start.since
   obtain ⟨wrote, after, emit⟩ := emit_local_tcp_returns room (sends _ rfl).emit
   unfold iface.egress.InterfaceOf.turn_back_tcp
@@ -98,7 +98,7 @@ private theorem tcp_stays_returns (reached : PublicReached p before m) (synced :
     obtain ⟨⟨_, _⟩, back⟩ := deliver_local_scratch_returns (public_udp_lawful_since p) start.linked
       (links := fun l h => l = i.stack.link ∧ h = []) (by rintro _ _ ⟨rfl, rfl⟩; rw [List.append_nil]; exact ⟨_, start.link⟩) rfl
           start.within
-      start.ready header home not4 not6 payload sum long stood wraps written gave ⟨rfl, rfl⟩ start.since reach stands
+      start.ready header home not4 not6 (fun _ => bare) payload sum long stood wraps written gave ⟨rfl, rfl⟩ start.since reach stands
     exact ⟨_, by
       rw [emit, bind_ok]
       simp only [uncurry_apply_pair]
@@ -117,9 +117,10 @@ private theorem udp_stays_returns (reached : PublicReached p before m) (synced :
   have protocol := (UdpLayerTop.udp_prepare_receiver_limit_none _ _ _ _ _ offered).2
   have not4 : unit.requested.protocol.val ≠ 1 := by rw [protocol]; decide
   have not6 : unit.requested.protocol.val ≠ 58 := by rw [protocol]; decide
+  have bare (other : unit.requested.protocol.val ≠ 17) : unit.requested.options.len = 0#u8 := absurd (by rw [protocol]; decide) other
   obtain ⟨_, _, run, sends⟩ := reached.udp_prepares i.stack.last_now
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (offered.symm.trans run)
-  obtain ⟨place, stop, room⟩ := inside_room (turn := turn) rfl start.within start.ready header home not4 not6 payload sum
+  obtain ⟨place, stop, room⟩ := inside_room (turn := turn) rfl start.within start.ready header home not4 not6 bare payload sum
       start.since
   obtain ⟨wrote, after, emit⟩ := emit_local_udp_returns room (sends _ rfl).emit
   unfold iface.egress.InterfaceOf.turn_back_udp
@@ -141,7 +142,7 @@ private theorem udp_stays_returns (reached : PublicReached p before m) (synced :
     obtain ⟨⟨_, _⟩, back⟩ := deliver_local_scratch_returns (public_udp_lawful_since p) start.linked
       (links := fun l h => l = i.stack.link ∧ h = []) (by rintro _ _ ⟨rfl, rfl⟩; rw [List.append_nil]; exact ⟨_, start.link⟩) rfl
           start.within
-      start.ready header home not4 not6 payload sum long stood wraps written gave ⟨rfl, rfl⟩ start.since reach stands
+      start.ready header home not4 not6 bare payload sum long stood wraps written gave ⟨rfl, rfl⟩ start.since reach stands
     exact ⟨_, by
       rw [emit, bind_ok]
       simp only [uncurry_apply_pair]

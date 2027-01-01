@@ -28,7 +28,7 @@ variable {im : IpMemory}
 /-- An IP offer supplies the same header before wrapping and requires no
 extra padding on either medium. -/
 theorem ip_ready_header_state {ip next : StackDriven.IpState im}
-    {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
+    {request : IpSend U32 fictionet_interface_datagrams.Leading} {header : layer.Header (Frame U32)}
     (ready : (ipLayer im).header ip request = ok (.Now header, next)) :
     next = ip ∧ header.least = 0#usize := by
   obtain ⟨unchanged, zero⟩ := IpLayerPads.ready_header_state (ipMem im) ip next request header ready
@@ -38,7 +38,7 @@ theorem ip_ready_header_state {ip next : StackDriven.IpState im}
 an IPv6 next hop. A supported IPv6 destination already enables IPv6. -/
 theorem ip_ready_next_hop_enabled
     {s : stackOn! lm im} {ip : StackDriven.IpState im}
-    {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
+    {request : IpSend U32 fictionet_interface_datagrams.Leading} {header : layer.Header (Frame U32)}
     (carried : fictionet_layer_link.Link.supports_family lm.mem s.link request.destination = ok true)
     (ready : (ipLayer im).header s.ip request = ok (.Now header, ip)) :
     ¬ LinkEffect.v6DisabledHop s.link header.requested.next_hop := by
@@ -125,7 +125,7 @@ private theorem ipv6_route_returns_v6 {ip : StackDriven.IpState im} {destination
 /-- A ready IPv6 header keeps the destination's address family at its
 next hop, including a selected static route or a cached gateway. -/
 theorem ip_ready_v6_next_hop
-    {ip next : StackDriven.IpState im} {request : IpSend U32 Unit}
+    {ip next : StackDriven.IpState im} {request : IpSend U32 fictionet_interface_datagrams.Leading}
     {header : layer.Header (Frame U32)} {destination : Std.Array U8 16#usize}
     (family : request.destination = .V6 destination)
     (ready : (ipLayer im).header ip request = ok (.Now header, next)) :
@@ -136,7 +136,7 @@ theorem ip_ready_v6_next_hop
 
 theorem ip_ready_next_hop_disabled
     {s : stackOn! lm im} {ip : StackDriven.IpState im}
-    {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
+    {request : IpSend U32 fictionet_interface_datagrams.Leading} {header : layer.Header (Frame U32)}
     (disabled : LinkEffect.v6DisabledHop s.link request.destination)
     (ready : (ipLayer im).header s.ip request = ok (.Now header, ip)) :
     LinkEffect.v6DisabledHop s.link header.requested.next_hop := by
@@ -153,7 +153,7 @@ def IpPayloadFitsMtu (ip : StackDriven.IpState im) : Prop :=
 theorem bare_ip_offer_fits_link_of_payload_bounds
     {T B G C O X U P Rows Addr : Type}
     {s : StackDriven.State lm im T B G C O X U P Rows Addr}
-    {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
+    {request : IpSend U32 fictionet_interface_datagrams.Leading} {header : layer.Header (Frame U32)}
     (own : StackDriven.Own s) (medium : s.stack.link.medium = .Ip)
     (payload : IpPayloadFitsMtu s.stack.ip)
     (ready : (ipLayer im).header s.stack.ip request = ok (.Now header, s.stack.ip)) :
@@ -174,13 +174,13 @@ theorem bare_ip_offer_fits_link_of_payload_bounds
 the transport's borrowed packet. -/
 theorem ip_live_wrap_length
     {ip prepared next : StackDriven.IpState im} {tick : U64}
-    {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
+    {request : IpSend U32 fictionet_interface_datagrams.Leading} {header : layer.Header (Frame U32)}
     {packet wire : Slice U8}
     {IE IF IU IW IN IQ IA : Type} {api : Machines.Calls.Api (StackDriven.IpState im) IQ IA}
     {rfc : Machines.Rfc IE IF IU IW IN}
-    {reading bound back backUp rel sized sizedDown waits arrival logs history}
+    {reading bound back backUp rel sized sizedDown waits arrival fills logs history}
     (spec : Machines.Calls.MeetsRfc (ipTakes im) api rfc
-      reading bound back backUp rel sized sizedDown waits arrival)
+      reading bound back backUp rel sized sizedDown waits arrival fills)
     (live : rel ip logs history)
     (preparedHeader : (ipLayer im).header ip request = ok (.Now header, prepared))
     (fits : header.len.val ≤ packet.length)

@@ -15,7 +15,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c₀ : Config} {limits : memory.Limits} {h : Hosted} {k : Carried} {s s' prepared : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {st : IpEvolvedState} {request : IpSend U32 Unit} {head : layer.Header (Frame U32)}
+  {st : IpEvolvedState} {request : IpSend U32 fictionet_interface_datagrams.Leading} {head : layer.Header (Frame U32)}
 
 /-- After the event of a datagram written, the learned path MTUs age to the time of the call. -/
 private theorem CallsAt.after_wrap (here : CallsAt mem c₀ limits h k s st) {now : U64} {out out' : Slice U8}
@@ -42,14 +42,14 @@ private theorem CallsAt.after_wrap (here : CallsAt mem c₀ limits h k s st) {no
     here.wait ▸ here.moved after fit (here.reports.kept rfl) (by rw [rest]) time (by rw [time, now_]; exact Nat.le_max_right ..)
       here.redirect, time.trans now_, by rw [rest], by rw [rest], by rw [rest], by rw [rest]⟩
 
-/-- **A transport's datagram is written for the link**, where IP gave it a header: the payload stays where it is, and the packet
+/-- **A transport's datagram is written for the link**, where IP gave it a header: the payload behind its options stays where it is, and the packet
 goes to the next hop that the header names. -/
 theorem CallsAt.wrap (here : CallsAt mem c₀ limits h k s st)
     (header : (ipCompletionNativeLayer mem).LayerInst.header s request = ok (.Now head, prepared)) (now : U64)
     {out : Slice U8} (size : out.length = head.requested.bytes.val) :
     ∃ s' out' at_ ev keep4 keep6 q i', let st' := { st with q }
       (ipCompletionNativeLayer mem).LayerInst.wrap prepared now request out = ok (s', out') ∧
-      out'.length = out.length ∧ out'.val.drop head.len.val = out.val.drop head.len.val ∧
+      out'.length = out.length ∧ out'.val.drop (head.len.val + request.options.len.val) = out.val.drop (head.len.val + request.options.len.val) ∧
       at_.val = st.q.aged ∧ WroteEvent c₀ st k.redirect (st.takenFrom c₀ at_ request) (st.clock now) (sendOf request (wire (out.val.drop head.len.val)))
         ⟨addrOf head.requested.next_hop, wire out'.val, head.requested.tos.val⟩ ev ∧
       RoutedIdsRun c₀ st k.ids [ev, .evolved (.normal (.age (st.clock now) keep4 keep6))] st' i' ∧

@@ -54,7 +54,7 @@ theorem borrowed_udp_told_poll1_egress
     {qTx : Queue (Slice Meta) (Slice U8)} {m : Meta} {met : Slice Meta} {pay data : Slice U8}
     (view : UdpQueue.View bMetaRead bPayRead qTx [m] met pay)
     (hLoc : m.local = .V4 borrowedBareIpLoopbackOctets) (hRem : m.remote = .V4 borrowedBareIpLoopbackOctets)
-    (hPort : m.port = portB) (hLen : m.len = data.len) (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want)
+    (hPort : m.port = portB) (hLen : m.len = data.len) (hEnt : m.entry = .Outbound portA .Held 0#u8 none .Want .NONE)
     (hOct : UdpQueue.octetsOf pay.val m = data.val) (hFit : data.length ≤ 1452) :
     ∃ iface2 s₆ pkt udpOut d, s₆.tcp.host.device_mtu = iface1.cx.device_ip_mtu ∧
       Poll1EgressOut iface1 iface2 (loopbackAddressed iface1 s₄

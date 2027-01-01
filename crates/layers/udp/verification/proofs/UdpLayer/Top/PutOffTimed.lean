@@ -10,7 +10,7 @@ waiting. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp
 open UdpEffect UdpLayerRfc UdpLayerSim UdpQueue
-open Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal (failed_v6)
+open Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal (failed_v6)
 
 set_option autoImplicit false
 

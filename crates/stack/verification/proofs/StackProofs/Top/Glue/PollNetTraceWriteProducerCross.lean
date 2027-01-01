@@ -1,6 +1,4 @@
-import IpLayer.Top.Inside.HeaderSize
 import StackProofs.Top.Glue.PollNetTraceIpTransportCross
-import StackProofs.Top.Glue.PollNetTraceWrapBehind
 import StackProofs.Top.Glue.PollNetTraceWriteProducerWrap
 import StackProofs.Top.Glue.PollPublicPollJoinDeviceOrderStep
 
@@ -19,7 +17,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 variable {im : IpMemory} {T U B G C O P Q Rows Addr : Type}
 
-local notation "Unit'" => layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)
+local notation "Unit'" => layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
 local notation "Head" => layer.Header (fictionet_interface_packets.Frame U32)
 
 /-- The plan of a packet that stays inside the host. -/
@@ -78,16 +76,14 @@ theorem CrossCalls.order {D : Type} {driver : device.Device D} {dev : D} {isIp :
   | crossed => exact .inside
 
 /-- The unit of a packet that crossed is what the transport wrote behind IP's header. -/
-theorem crossed_unit {s : stackOn! lm im} {rq : fictionet_interface_datagrams.IpSend U32 Unit} {head : Head} {total : Usize}
-    {lent body room packet : Slice U8} {wrapped} {now : U64} {after : StackEffect.StackIp im}
+theorem crossed_unit {s : stackOn! lm im} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {head : Head} {total : Usize}
+    {lent body room packet : Slice U8} {now : U64} {after : StackEffect.StackIp im}
     (header : fictionet_layer_ip.Ip.header_inside (ipMem im) s.ip rq = ok (.Now head))
-    (stood : StackEffect.Tx.BodyWritten ⟨head.len, total, rq⟩ lent body room) (same : body.length = lent.length)
-    (wraps : fictionet_layer_ip.Host.wrap_inside (ipMem im) s.ip.host now rq room = ok (wrapped, packet)) :
-    ipCallUnit ⟨.crosses rq packet, now, s.ip, after⟩ = some (rq, body.val) := by
-  have size := (IpLayerTop.header_inside_size header).1
-  rw [ipCallUnit_crosses header, host_wrap_behind (IpLayerTop.wrap_of_inside wraps) size.least size.six, (stood.stands same).2.2]
+    (stood : StackEffect.Tx.BodyWritten ⟨head.len, total, rq⟩ lent body room) (same : body.length = lent.length) :
+    ipCallUnit ⟨.crosses rq room packet, now, s.ip, after⟩ = some (rq, body.val) := by
+  rw [ipCallUnit_crosses header, (stood.stands same).2.2]
 
-/-- **The calls of a turn inside the host.** The transport's octets are behind IP's header in the packet that crossed. -/
+/-- **The calls of a turn inside the host.** The transport's octets are what IP was given behind the header's place. -/
 theorem CrossCalls.produced {D : Type} {isIp : Bool} {now : fictionet_core.Time}
     {s s' : stackOn! lm im} {turn : layer.Turn} {plan : tx.IpPlan} {unit : Unit'} {head : Head} {prepared : Unit' → Prop}
     {Host : Type} {writer : Slice U8 → Result (Host × Slice U8)} {left : Host} {went : iface.Went}
@@ -97,12 +93,12 @@ theorem CrossCalls.produced {D : Type} {isIp : Bool} {now : fictionet_core.Time}
     TurnProduced (D := D) isIp s s' now (ask ++ cross) prepared writer left went [] := by
   cases made with
   | later => exact .unwritten nofun (by rw [List.append_nil, quiet])
-  | @crossed _ _ _ packet _ _ _ wrote stood wraps =>
+  | @crossed _ _ room packet _ _ _ wrote stood _ =>
     obtain ⟨hdr_len, total, request⟩ := plan
     obtain ⟨header, rfl, sum, rfl⟩ := planned
     have long := (stood.stands (keeps wrote)).1
     dsimp only at long sum
-    refine .crossed (packet := packet) asked header (by omega) wrote ?_ (crossed_unit header stood (keeps wrote) wraps)
+    refine .crossed (room := room) (packet := packet) asked header (by omega) wrote ?_ (crossed_unit header stood (keeps wrote))
     rw [ipCallsWriting_append, quiet, List.nil_append]; rfl
 
 end StackGlue.Poll

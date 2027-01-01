@@ -89,7 +89,7 @@ private theorem asked_at (c : CallRan o s n call m next seen entries calls items
   obtain ⟨at_, ran, step⟩ := ipNativeRoutedRuns_snoc_inv ran
   exact ⟨past, _, at_, _, split, ran, step⟩
 
-private theorem request_ipv6 {asked : fictionet_interface_datagrams.IpSend U32 Unit} :
+private theorem request_ipv6 {asked : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} :
     (RfcFormIpReading.ipRequestOf asked).ipv6 = match tcpToAddr asked.destination with | .v4 _ => false | .v6 _ => true := by
   unfold RfcFormIpReading.ipRequestOf
   cases asked.destination <;> rfl

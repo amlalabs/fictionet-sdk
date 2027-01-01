@@ -23,7 +23,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The facts about the chosen row that the `prepare` choosing it fixed. -/
 structure PreparedRowPlan (mem : memory.Memory M Bf Rn Rw Ow) (s' : Tcp M Bf Rn Rw Ow)
-    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (row : conn.Conn Bf Rn) : Prop where
   flags : PlanFlagFacts row s'.built.plan
   held : HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -44,7 +44,7 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 theorem PreparedRowPlan.of_prepare {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
@@ -59,7 +59,7 @@ theorem PreparedRowPlan.of_prepare {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The ECN field of the header's TOS byte is ECT(0) or ECT(1) only with ECN agreed. -/
 theorem PreparedRowPlan.tx_ect {mem : memory.Memory M Bf Rn Rw Ow} {s' : Tcp M Bf Rn Rw Ow}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {row : conn.Conn Bf Rn} (P : PreparedRowPlan mem s' hd row) :
     ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)) = true →
       row.agreed.ecn = .On := by

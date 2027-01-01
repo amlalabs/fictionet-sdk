@@ -106,7 +106,7 @@ structure NativeHeaderReadSite (lm : _root_.Link.Calls.LinkMemory) (im : IpMemor
   kind : NativeHeaderReadKind
   stack : stackOn! lm im
   pollClock : U64
-  request : IpSend U32 Unit
+  request : IpSend U32 fictionet_interface_datagrams.Leading
   answer : layer.Sending (Frame U32) SendRefusal
   clockEq : stack.last_now = pollClock
   ready : IpPollClockReady stack
@@ -120,8 +120,8 @@ structure NativeHeaderReadSite (lm : _root_.Link.Calls.LinkMemory) (im : IpMemor
 /-- `Ip.want` reads `Host.header_for` at the exact incoming `ip.host` and leaves
 the host clock, live IPv6 routes, and IPv6 route-cache fields unchanged. -/
 theorem ip_want_keeps_cache_fields
-    {ip ip' : StackDriven.IpState im} {now : U64} {req : IpSend U32 Unit}
-    (hw : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+    {ip ip' : StackDriven.IpState im} {now : U64} {req : IpSend U32 fictionet_interface_datagrams.Leading}
+    (hw : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want
       (ipMem im) ip now req = ok ip') :
     (∃ ans, Host.header_for (ipMem im) ip.host req = ok ans) ∧
     ip'.host.now = ip.host.now ∧ triedRoutes6 ip' = triedRoutes6 ip ∧
@@ -129,7 +129,7 @@ theorem ip_want_keeps_cache_fields
     ip'.host.last6 = ip.host.last6 ∧ ip'.host.last6_until = ip.host.last6_until ∧
     ip'.host.routes4_len = ip.host.routes4_len := by
   obtain ⟨_, same⟩ := IpEffect.want_only_updates_wake (ipMem im) hw
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at hw
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want at hw
   obtain ⟨_, _, hw⟩ := Library.bind_ok_inv hw
   obtain ⟨ans, hHdr, _⟩ := Library.bind_ok_inv hw
   exact ⟨⟨ans, hHdr⟩, by rw [same]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩

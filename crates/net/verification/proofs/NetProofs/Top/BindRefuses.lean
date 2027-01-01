@@ -24,9 +24,10 @@ variable {p : PublicProfile} {n left : NetOf p} {T : Type} {into : core.convert.
   {buffers : UdpBuffers} {options : UdpOptions} {e : BindError}
 
 /-- The options are refused for a hop limit of 0, and for nothing else. -/
-private theorem _root_.NetCalls.BindUdpCalls.option {named : LocalEnd} {before last : p.State} {m : PublicModel p}
+private theorem _root_.NetCalls.BindUdpCalls.option {named : LocalEnd}
+    {fromNew : MadeByNew options.ip_options} {before last : p.State} {m : PublicModel p}
     {calls : PublicTrace p before last} (reached : PublicReached p before m)
-    (made : BindUdpCalls named buffers options before calls (.Err e)) :
+    (made : BindUdpCalls named buffers options fromNew before calls (.Err e)) :
     (e = .InvalidOption → options.hop_limit = some 0#u8) ∧ (options.hop_limit = some 0#u8 → e = .Full ∨ e = .InvalidOption) := by
   cases made with
   | full => exact ⟨nofun, fun _ => .inl rfl⟩
@@ -42,12 +43,13 @@ private theorem _root_.NetCalls.BindUdpCalls.option {named : LocalEnd} {before l
     cases (udp_set_options_of_run p.storage.udpEntries (udp_view_set_options _ ▸ changed)).1 with
     | set _ _ _ hops => cases why <;> exact ⟨nofun, fun zero => absurd zero hops⟩
 
-theorem bind_udp_refuses (reached : Reached n) (ran : nativeOpens.bindUdp p into n at_ buffers options = ok (.Err e, left)) :
+theorem bind_udp_refuses (reached : Reached n) (fromNew : MadeByNew options.ip_options)
+    (ran : nativeOpens.bindUdp p into n at_ buffers options = ok (.Err e, left)) :
     (e = .InvalidOption → options.hop_limit = some 0#u8 ∨ ¬ StackAccept.UdpBuffersFit buffers) ∧
       (options.hop_limit = some 0#u8 → e = .Full ∨ e = .InvalidOption) ∧
         (¬ StackAccept.UdpBuffersFit buffers → e = .InvalidOption) := by
   obtain ⟨dev, _, first, _⟩ := reached.live
-  obtain ⟨_, _, made⟩ := bind_udp (dev := dev) ran
+  obtain ⟨_, _, made⟩ := bind_udp (dev := dev) fromNew ran
   split at made
   · next misfit =>
     cases made.1
@@ -69,10 +71,11 @@ private theorem kept_of_checked {old new : fictionet_layer_udp.Socket p.U p.P}
     refine ⟨_, now, by simpa using congrArg List.length places, fun k _ => ?_⟩
     simpa only [List.getElem?_map, funext as_sent] using congrArg (·[(old.tx.start.val + k) % _]?) places
 
-theorem bind_udp_leaves (reached : Reached n) (ran : nativeOpens.bindUdp p into n at_ buffers options = ok (.Err e, left)) :
+theorem bind_udp_leaves (reached : Reached n) (fromNew : MadeByNew options.ip_options)
+    (ran : nativeOpens.bindUdp p into n at_ buffers options = ok (.Err e, left)) :
     UdpRowTried n left := by
   obtain ⟨dev, _, first, _⟩ := reached.live
-  obtain ⟨_, _, made⟩ := bind_udp (dev := dev) ran
+  obtain ⟨_, _, made⟩ := bind_udp (dev := dev) fromNew ran
   obtain ⟨iface, onlyUdp, beside⟩ : left.iface = n.iface ∧ left.sockets = { n.sockets with udp := left.sockets.udp } ∧
       ∀ i, UdpSocketAt n.sockets.udp i → UdpSocketStays n.sockets.udp left.sockets.udp i := by
     split at made
@@ -131,14 +134,14 @@ private theorem full_no_room {dev : p.D} {m : PublicModel p} {next : p.Sockets} 
     | kept keeps none_ => exact none_ i sizes ((udp_suits_iff reached sweep keeps).mp suits)
     | full gives | memory gives => exact no_queues gives
 
-theorem bind_udp_gives_back (reached : Reached n)
+theorem bind_udp_gives_back (reached : Reached n) (fromNew : MadeByNew options.ip_options)
     (ran : nativeOpens.bindUdp p into n at_ buffers options = ok (.Err e, left)) :
     (¬ StackAccept.UdpBuffersFit buffers → left = n) ∧
       (StackAccept.UdpBuffersFit buffers → e ≠ .Full → UdpFreed n left) ∧ (e = .Full → ¬ UdpRoom n buffers) := by
   obtain ⟨dev, _, ⟨start⟩, ⟨trace⟩⟩ := reached
   have bare := StackAccept.public_net_free_udp_rows_bare start trace
   obtain ⟨m, reached, -⟩ := public_net_udp_rows_fit start trace
-  obtain ⟨_, _, made⟩ := bind_udp (dev := dev) ran
+  obtain ⟨_, _, made⟩ := bind_udp (dev := dev) fromNew ran
   split at made
   · next misfit =>
     obtain ⟨is, rfl⟩ := made

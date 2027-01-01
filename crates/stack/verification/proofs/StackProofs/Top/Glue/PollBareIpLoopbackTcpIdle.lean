@@ -26,7 +26,7 @@ private theorem idle_closed_rows {tcp : AppVecTcpHost} (idle : OwnedTcpIdle tcp)
 
 /-- A closed owned TCP row with no queued work has the native distant wake time. -/
 theorem OwnedTcpIdle.wake {tcp : AppVecTcpHost} (idle : OwnedTcpIdle tcp) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake vecTcpMemory tcp =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake vecTcpMemory tcp =
       ok seq.FAR :=
   TcpLayerTop.wake_closed_idle vecTcpStorageLaws.rows tcp 1#usize (idle_closed_rows idle) idle.owed idle.deferred
 

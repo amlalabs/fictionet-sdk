@@ -16,7 +16,7 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
   {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- An IPv6 address that the host neither holds nor takes in by its any-IP rule is foreign. -/
@@ -75,7 +75,7 @@ private theorem top_octet6 {address top : U128} (read : address >>> 120#i32 = ok
 /-- **IP refuses a segment to an address of the host for its addresses** only when its source is foreign. -/
 theorem RoutedAt.refused_source (at_ : RoutedAt mem c₀ h s st) (self : st.ToSelf c₀ s.host.now.val (addrOf rq.destination))
     (family : (∃ a, rq.source = .V4 a) ↔ ∃ a, rq.destination = .V4 a) (lives : rq.hop_limit ≠ some 0#u8)
-    (plain : ¬ extensionProtocol6 rq.protocol) (refused : Ip.header_inside mem s rq = ok (.Never .Arguments)) :
+    (plain : ¬ notCarried6 rq) (refused : Ip.header_inside mem s rq = ok (.Never .Arguments)) :
     Host.takes_local mem s.host rq.source = ok false := by
   obtain ⟨own, ran, same⟩ := at_.takes_itself rq.source
   cases own with

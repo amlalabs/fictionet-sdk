@@ -198,12 +198,12 @@ theorem publicNet_take_failed {s : Network p.link p.ip} {H} (related : NetInv ta
     related
 
 include spec in
-theorem publicNet_resolving {s : Network p.link p.ip} {H} (rq : IpSend U32 Unit) (related : NetInv takes s H) :
+theorem publicNet_resolving {s : Network p.link p.ip} {H} (rq : IpSend U32 fictionet_interface_datagrams.Leading) (related : NetInv takes s H) :
     ∃ token next, (networkStill p.link p.ip).LayerInst.resolving_v6 s rq = ok (token, next) ∧
       NetInv takes next (H ++ token.toList.map fun t => Ev.resolving t.val) := by
   obtain ⟨h₁, h₂, r₁, r₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := related
   obtain ⟨so, ehd⟩ := (spec m).header_since rq r₂.1.choose_spec.1.1
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
     (ipMem p.ip) s.upper rq = ok (so, s.upper) at ehd
   cases so with
   | Now inner =>

@@ -20,7 +20,7 @@ section Rows
 
 variable {mem : memory.Memory TM B G C O}
 local notation "rowOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "wake" => Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem
+local notation "wake" => Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem
 
 theorem never_wakes_rest (law : RowsLawful rowOps) {host : Tcp TM B G C O}
     (idle : TcpHostSound mem host ∧ wake host = ok core.num.U64.MAX) : TcpHostRest mem host :=

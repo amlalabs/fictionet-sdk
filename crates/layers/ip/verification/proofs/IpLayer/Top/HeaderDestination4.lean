@@ -15,7 +15,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 
 /-- The IPv4 destination of a packet that IP has a header for is in neither 0/8 nor 127/8. -/
 theorem header_for_destination4 {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)} {to_ : Std.Array U8 4#usize}
     (ready : Host.header_for mem host request = ok (.Now head)) (ipv4 : request.destination = .V4 to_) :
     (core.num.U32.from_be_bytes to_).val / 2 ^ 24 ≠ 0 ∧ (core.num.U32.from_be_bytes to_).val / 2 ^ 24 ≠ 127 := by

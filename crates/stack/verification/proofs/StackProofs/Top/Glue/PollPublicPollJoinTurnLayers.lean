@@ -90,7 +90,8 @@ include spec cap in
 theorem turnIp_lawful : Lawful (ipStill p.ip) (ipApi (ipMem p.ip)) RfcFormIpReading.ipMaxPacketLen
     RfcFormIpReading.ipBack (pairBack TcpProtoSpec.HostCalls.tcpBack) (PublicIpTurn m T)
     (fun rq n => n = rq.payload.val) _root_.Link.Calls.linkSized (fun now => now = T) (fun _ _ => False)
-    (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu))) := by
+    (evidenceOk (some (linkSixNoticeMtuOk m.base.mtu)))
+    (fills := some fun rq => rq.options.len.val) := by
   have laws := lawful_still (out := ipOffTurn m.ipLog) (fun rel => rel.1.kept) (fun _ _ => (spec m).lawful_turn T cap)
     publicIp_wraps publicIp_refuses m.ipLog m.ipEvents
   rwa [ipBackUp_eq_pairBack] at laws
@@ -102,13 +103,14 @@ theorem turnNet_lawful (small : m.base.mtu.val ≤ 65535) :
     (_root_.Link.Calls.linkMaxFrameFor m.base.mtu + RfcFormIpReading.ipMaxPacketLen) (fun _ _ => True)
     (pairBack TcpProtoSpec.HostCalls.tcpBack) NetInv (fun rq n => n = rq.payload.val)
     (_root_.Link.Calls.linkSizedDownFor m.base.mtu) (fun now => now = T)
-    (ChainInside (sending p.link.takes) (ipStill p.ip) (fun _ _ => False) (fun _ _ => False)) (fun _ => False) :=
-  chain_lawful (tells := linkTold) (learns := ipLearns (ipMem p.ip))
+    (ChainInside (sending p.link.takes) (ipStill p.ip) (fun _ _ => False) (fun _ _ => False)) (fun _ => False)
+    (fills := some fun rq => rq.options.len.val) :=
+  chain_lawful (lo := sending p.link.takes) (tells := linkTold) (learns := ipLearns (ipMem p.ip))
     (JoinLessons.of_stutter (lo := sending p.link.takes) (backM := RfcFormIpReading.ipBack)
     (ipLearns_stutter (ipMem p.ip))).toHeldLessons
     turnInner_calls turnInner_lookups
     (sending_lawful publicLink_lawful) sending_answers
-    (turnIp_lawful spec cap) (fun s s' rq hd _ run => IpLayerPads.pads_nothing (ipMem p.ip) s s' rq hd trivial run)
+    (turnIp_lawful spec cap) (fun s s' rq hd _ run => IpLayerPads.pads_nothing (ipMem p.ip) s s' rq hd trivial run) .none
     ((Nat.le_add_right _ _).trans (iface_bounds_le_usize_max m.base.mtu small)) (fun _ _ x live here => (live.2 x here).elim)
 
 theorem turnNet_take_failed {s : Network p.link p.ip} {H} (related : NetInv s H) :
@@ -122,13 +124,13 @@ theorem turnNet_take_failed {s : Network p.link p.ip} {H} (related : NetInv s H)
     related
 
 include spec in
-theorem turnNet_resolving {s : Network p.link p.ip} {H} (rq : IpSend U32 Unit) (related : NetInv s H) :
+theorem turnNet_resolving {s : Network p.link p.ip} {H} (rq : IpSend U32 fictionet_interface_datagrams.Leading) (related : NetInv s H) :
     ∃ token next, (networkSending p.link p.ip).LayerInst.resolving_v6 s rq = ok (token, next) ∧
       NetInv next (H ++ token.toList.map fun t => Ev.resolving t.val) := by
   obtain ⟨h₁, h₂, ⟨r₁, quiet⟩, r₂, lk, eb, ev, ed, eu, ea, eh, dk⟩ := related
   obtain ⟨so, ehd⟩ : ∃ so, (ipStill p.ip).LayerInst.header s.upper rq = ok (so, s.upper) := by
     exact (spec m).header_since rq r₂.1.choose_spec.1.1
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
     (ipMem p.ip) s.upper rq = ok (so, s.upper) at ehd
   cases so with
   | Now inner =>

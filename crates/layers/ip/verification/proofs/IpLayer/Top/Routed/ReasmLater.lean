@@ -44,18 +44,18 @@ theorem ReasmLater.expire (laws : MemLaws mem) (ran : Ip.expire mem ip now = ok 
   later.fewer (ip_expire_fewer laws ran)
 
 theorem ReasmLater.prepare (laws : MemLaws mem) {o}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (o, ip')) :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now = ok (o, ip')) :
     ReasmLater mem ip' clock := later.fewer (prepare_fewer laws ran)
 
 theorem ReasmLater.lower_progress
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem ip = ok ip') :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem ip = ok ip') :
     ReasmLater mem ip' clock := by
   rcases IpEffect.ip_lower_progress_effect mem ip with same | cleared
   · cases Library.ok_inj (ran.symm.trans same); exact later
   · cases Library.ok_inj (ran.symm.trans cleared); exact later
 
 theorem ReasmLater.deferred_for {retry : fictionet_core.layer.Retry}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem ip now retry = ok ip') :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for mem ip now retry = ok ip') :
     ReasmLater mem ip' clock := by
   obtain ⟨_, _, put, -, rfl⟩ := IpEffect.ip_deferred_for_effect ran
   obtain ⟨_, set, -⟩ := IpEffect.ip_deferred_effect mem ip now

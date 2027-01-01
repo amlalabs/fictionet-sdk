@@ -73,7 +73,7 @@ private theorem tcp_step_nothing {a b : p.State}
     (step : iface.egress.InterfaceOf.tcp_step isIp p.link.mem p.ip.mem p.driver p.tcp p.udp a.ifaceState now a.dev a.sockets =
       ok (.Nothing, b.toTuple)) :
     b.ifaceState.stack = a.ifaceState.stack ∧
-      (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
         p.tcp.fictionet_layer_tcpmemoryMemoryInst a.sockets.tcp.host a.ifaceState.stack.last_now) =
           ok (none, b.sockets.tcp.host) := by
   unfold iface.egress.InterfaceOf.tcp_step at step
@@ -272,7 +272,6 @@ private theorem PublicTurnState.udp_step_unasked {s after : p.State} {went : ifa
   refine ⟨⟨udp_step_keeps_clock step, heard.tcp_clock.1, heard.tcp_clock.2, fun idle =>
     hears.tcp_idle p.storage.tcpLayer (by rw [same]; exact idle)⟩, fun {t} by_ rests => ?_⟩
   exact (hears.keeps (Kept := fun host => TcpTop.RestsAt _ host t ∧ TcpTop.ResetsTracked _ host)
-      (fun no => (no turn.ready.settled).elim)
     (fun kept quiet run => kept.1.hears_error p.storage.tcpLayer kept.2 quiet ((Nat.min_le_left ..).trans by_) run)
     (fun kept run => kept.1.learned kept.2 run) (by rw [same]; exact ⟨rests, TcpTop.resets_tracked (at_.tcp_rel turn.synced)⟩)).1
 

@@ -31,7 +31,7 @@ theorem ResolutionCallRel.pull_pending_ip_refusal {X M P R AD : Type}
     (pending : s.send_error = some reason) (now : U64) :
     let report : Ab := .IpResult (some s.send_error_at) (.Refused reason)
     ∃ next es after tagged',
-      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
         mem).pull s now = ok (.Up report, next) ∧
       ResolutionCallRel mem c ledger n next
         (l ++ ResolutionEvent.ordinary (.deliverError (ipSendRefusalOf reason)) :: es)
@@ -69,7 +69,7 @@ theorem ResolutionCallRel.pull_nothing {X M P R AD : Type}
     (payload : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (sendFacts : facts.sendFacts = sendFactsOf c) (now : U64)
-    (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+    (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
       mem).pull s now = ok (.Nothing, next)) :
     ResolutionCallRel mem c ledger n next l h q tagged := by
   obtain ⟨p, after, native⟩ := pull_sim mem metaLaw payload rows related.sim now facts sendFacts
@@ -90,7 +90,7 @@ theorem ResolutionCallRel.pull_unfit {X M P R AD : Type}
     (sendFacts : facts.sendFacts = sendFactsOf c) (now : U64)
     (emptySlot : s.send_error = none)
     (noDebt : ∀ packet ∈ q.pending, packet.resolution.isFailed = false)
-    (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+    (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
       mem).pull s now = ok (.Up x, next)) :
     ∃ events after tagged', ResolutionCallRel mem c ledger n next (l ++ events) (h ++ [.up (.record x)]) after tagged' ∧
       (q.ReportSlotSound → after.ReportSlotSound) := by

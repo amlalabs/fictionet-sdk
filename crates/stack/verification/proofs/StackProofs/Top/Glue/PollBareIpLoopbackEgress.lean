@@ -32,7 +32,7 @@ private abbrev Row := Socket (alloc.vec.Vec Meta) (alloc.vec.Vec U8)
 /-- With both send queues empty UDP asks for no poll. -/
 theorem bare_ip_loopback_empty_udp_wake {u : AppVecUdpState} {a b : Row} (rows : u.rows.slice.val = [a, b])
     (emptyA : a.tx.len = 0#usize) (emptyB : b.tx.len = 0#usize) :
-    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem u = ok core.num.U64.MAX :=
+    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem u = ok core.num.U64.MAX :=
   UdpLayerTop.wake_idle mem (vecUdpStorageLaws .Off).rows (owned_two_rows.2 rows).count
     ((owned_two_rows.2 rows).none_queued emptyA emptyB)
 
@@ -66,7 +66,7 @@ theorem bare_ip_loopback_egress_sends_one {im : IpMemory} (s next : ifaceOn! lm 
       s stamp ⟨[], none⟩ ss = ok (.Sent, next, ⟨[frame], none⟩, sent))
     (empty : iface.egress.InterfaceOf.udp_step true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       next stamp ⟨[frame], none⟩ sent = ok (.Nothing, next, ⟨[frame], none⟩, sent))
-    (rests : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake (vecUdpMemory .Off) sent.udp.udp =
+    (rests : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake (vecUdpMemory .Off) sent.udp.udp =
       ok core.num.U64.MAX) :
     iface.egress.InterfaceOf.egress_with_udp true lm.mem im.mem bareIpLoopbackDevice vecTcpSocketsMemory udpMemory
       s stamp ⟨[], none⟩ ss false = ok (true, next, ⟨[frame], none⟩,

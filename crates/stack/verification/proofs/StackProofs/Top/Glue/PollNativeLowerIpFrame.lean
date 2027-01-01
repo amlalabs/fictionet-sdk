@@ -62,7 +62,7 @@ structure IpLowerKeeper (P : StackEffect.StackIp im → Prop) : Prop where
 /-- `P` is kept when IP is told to wait for Link. A Link of bare IP never makes IP wait. -/
 def DeferralKeeps (medium : fictionet_layer_link.Medium) (P : StackEffect.StackIp im → Prop) : Prop :=
   medium ≠ .Ip → ∀ {s s' : StackEffect.StackIp im} {now : U64} {retry : layer.Retry},
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for
       (ipMem im) s now retry = ok s' → IpKept P s s'
 
 private theorem sync_link_due_preserves_ip {s s' : stackOn! lm im}

@@ -431,7 +431,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The emitted row preserves the round invariant using the native send context. -/
 theorem emit_spec_round {s'' : Tcp M Bf Rn Rw Ow} {row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {out out' : Slice U8} {seg : Segment} {tx : Tx} {end1 : U64}
     (C : TcpLayerTopRowEmitRecords.EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row'
       init inc hd out out' seg tx more end1)

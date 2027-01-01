@@ -161,7 +161,7 @@ theorem bare_ip_loopback_lower_drain_idle
 /-- `tx.Stack.tx_ip_header` succeeds with a 20-byte IPv4 header for any TCP
 request from `192.0.2.1` to `192.0.2.1` of payload at most `1480` bytes. -/
 theorem bare_ip_loopback_tx_ip_header_tcp
-    (s : stackOn! lm im) (req : fictionet_interface_datagrams.IpSend U32 Unit)
+    (s : stackOn! lm im) (req : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (hQuiet : BareIpLoopbackStackQuiet s)
     (hSrc : req.source = .V4 loopbackIpv4Octets)
     (hDst : req.destination = .V4 loopbackIpv4Octets)
@@ -210,7 +210,7 @@ theorem bare_ip_loopback_tx_ip_header_tcp
     · refine .lookup (Or.inr (by unfold IpEffect.cachedHop4; rw [hLast0])) ?_
       unfold Host.next_hop4_for_at; rw [hDirect, Std.bind_ok]; rfl
     · exact .cached (by decide) (by unfold IpEffect.cachedHop4; rw [hLastHit]; simp)
-  have hHeader4 : Host.header4 (ipMem im) s.ip.host ({ req with options := () })
+  have hHeader4 : Host.header4 (ipMem im) s.ip.host req
       bareIpLoopbackCidr.address (some (.V4 loopbackIpv4Octets)) =
       ok (.Now
         { len := 20#usize,
@@ -240,12 +240,12 @@ theorem bare_ip_loopback_tx_ip_header_tcp
       rw [CodecMeaning.u32_to_be_bytes]
       unfold bareIpLoopbackCidr loopbackIpv4Octets; decide
     exact .some hBe
-  have hReqHdr : Host.header_for (ipMem im) s.ip.host ({ req with options := () }) =
+  have hReqHdr : Host.header_for (ipMem im) s.ip.host req =
       ok (.Now
         { len := 20#usize,
           requested := { next_hop := .V4 loopbackIpv4Octets, bytes := tot, tos := req.tos },
           least := 0#usize }) := by
-    refine (IpEffect.header_for_effect (ipMem im) s.ip.host ({ req with options := () }) _).mpr ?_
+    refine (IpEffect.header_for_effect (ipMem im) s.ip.host req _).mpr ?_
     refine .held (d := loopbackIpv4Octets) (s := loopbackIpv4Octets) (top := 192#u32) hDst hSrc
       (by unfold IpEffect.ttl4; rw [hHop, hQuiet.ipHopLimit]; decide) hTop (by decide)
       (by rw [loopback_ipv4_u32]; exact hHolds) ?_
@@ -253,11 +253,11 @@ theorem bare_ip_loopback_tx_ip_header_tcp
     exact .routed hTop (by decide) (by decide) hHop4 hAddr4 hHeader4
   rw [hReqHdr, Std.bind_ok]; rfl
 
-/-- `Ip.wrap` on a quiet bare-IP loopback stack for `192.0.2.1 -> 192.0.2.1` TCP
+/-- `Host::wrap_bare` on a quiet bare-IP loopback stack for `192.0.2.1 -> 192.0.2.1` TCP
 writes a valid 20-byte IPv4 header preserving the TCP payload and preserves
 `BareIpLoopbackStackQuiet`. -/
 theorem bare_ip_loopback_ip_wrap_tcp
-    (s : stackOn! lm im) (req : fictionet_interface_datagrams.IpSend U32 Unit) (out : Slice U8)
+    (s : stackOn! lm im) (req : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (out : Slice U8)
     (hQuiet : BareIpLoopbackStackQuiet s)
     (hSrc : req.source = .V4 loopbackIpv4Octets)
     (hDst : req.destination = .V4 loopbackIpv4Octets)
@@ -265,10 +265,9 @@ theorem bare_ip_loopback_ip_wrap_tcp
     (hHop : req.hop_limit = none)
     (hDf : req.df_mode = .Want)
     (h20 : 20 ≤ out.length) (hMax : out.length ≤ 1500) :
-    ∃ (ip' : StackEffect.StackIp im) (out' : Slice U8) (d : FictionetSpec.Ip.Ipv4Datagram),
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-          (ipMem im) s.ip 0#u64 req out = ok (ip', out') ∧
-      BareIpLoopbackStackQuiet { s with ip := ip', turn := .Second } ∧
+    ∃ (host' : StackHost im) (out' : Slice U8) (d : FictionetSpec.Ip.Ipv4Datagram),
+      Host.wrap_bare (ipMem im) s.ip.host 0#u64 req out = ok (host', out') ∧
+      BareIpLoopbackStackQuiet { s with ip := { s.ip with host := host' }, turn := .Second } ∧
       out'.length = out.length ∧
       (wireBytes out'.val).drop 20 = (wireBytes out.val).drop 20 ∧
       FictionetSpec.Ip.Ipv4Encodes d (wireBytes out'.val) ∧
@@ -320,10 +319,9 @@ theorem bare_ip_loopback_ip_wrap_tcp
     · right
       rw [hLastHit]; simp
   rcases hHostStep with hH | hH
-  · refine ⟨{ s.ip with host := host' }, out', d, ?_, ?_, hOutLen, hDrop, hEnc, hIhl, hTot, hTos,
+  · refine ⟨host', out', d, ?_, ?_, hOutLen, hDrop, hEnc, hIhl, hTot, hTos,
       hId, hDfW, hMf, hOff, hTtl, hPr, hSrcW, hDstW, hOpts, hPay⟩
-    · refine IpLayerTop.wrap_iff.mpr ⟨_, rfl, ?_⟩
-      unfold Host.wrap fictionet_core.layer.call_time
+    · unfold Host.wrap_bare fictionet_core.layer.call_time
       rw [hQuiet.ipHostNow, hHop, hQuiet.ipHopLimit, hSrc, hDst, hProto, hDf, u64_max_eq]
       simp only [show (0#u64 : U64) < 18446744073709551615#u64 by decide,
         show ¬ ((0#u64 : U64) > 0#u64) by decide,
@@ -334,10 +332,9 @@ theorem bare_ip_loopback_ip_wrap_tcp
       refine thenOk hDfSet (thenOk (a := (host', 0#u16)) rfl (thenOk (a := true) rfl ?_))
       exact thenOk hWrite rfl
     · exact { hQuiet with last4Ok := Or.inr rfl }
-  · refine ⟨s.ip, out', d, ?_, ?_, hOutLen, hDrop, hEnc, hIhl, hTot, hTos,
+  · refine ⟨s.ip.host, out', d, ?_, ?_, hOutLen, hDrop, hEnc, hIhl, hTot, hTos,
       hId, hDfW, hMf, hOff, hTtl, hPr, hSrcW, hDstW, hOpts, hPay⟩
-    · refine IpLayerTop.wrap_iff.mpr ⟨_, rfl, ?_⟩
-      unfold Host.wrap fictionet_core.layer.call_time
+    · unfold Host.wrap_bare fictionet_core.layer.call_time
       rw [hQuiet.ipHostNow, hHop, hQuiet.ipHopLimit, hSrc, hDst, hProto, hDf, u64_max_eq]
       simp only [show (0#u64 : U64) < 18446744073709551615#u64 by decide,
         show ¬ ((0#u64 : U64) > 0#u64) by decide,

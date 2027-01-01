@@ -1,3 +1,4 @@
+import IpLayer.Top.HostWrap
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpReceive
 import StackProofs.Top.Glue.PollEgressLowerReadinessLeaves
 import StackProofs.Effect.Iface.Stayed
@@ -79,7 +80,7 @@ theorem tcp_step_ip_property (keep : IpAskKeeper P) (isIp : Bool) (driver : devi
       · pop2 he; pop2 he; pop2 he
         obtain ⟨⟨_, _⟩, hwrap, he⟩ := Library.bind_ok_inv he
         simp only [Std.uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at he
-        obtain ⟨rfl, -⟩ := he; exact keep.wrap hwrap
+        obtain ⟨rfl, -⟩ := he; exact keep.wrap (IpLayerTop.wrap_of_bare hwrap)
       · obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj he); exact IpKept.refl _
     · obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj he); exact IpKept.refl _
   have hEmitEth : ∀ {a b : stackOn! lm im} {t t' : fictionet_layer_tcp.Tcp TM B G C O} {plan buf out'},
@@ -91,10 +92,10 @@ theorem tcp_step_ip_property (keep : IpAskKeeper P) (isIp : Bool) (driver : devi
     · pop2 he; pop2 he; pop2 he; pop2 he
       obtain ⟨⟨ip1, _⟩, hwrap, he⟩ := Library.bind_ok_inv he
       simp only [Std.uncurry_apply_pair] at he
-      have hw := keep.wrap hwrap
+      have hw := keep.wrap (IpLayerTop.wrap_of_bare hwrap)
       obtain ⟨⟨st1, _⟩, haddr, he⟩ := Library.bind_ok_inv he
       simp only [Std.uncurry_apply_pair] at he
-      have hst1Ip : st1.ip = ip1 := by
+      have hst1Ip : st1.ip = { a.ip with host := ip1 } := by
         cases hnh : plan.link_request.next_hop with
         | V4 _ =>
           rw [hnh] at haddr; pop2 haddr; pop haddr; pop haddr; pop2 haddr; pop haddr; pop haddr

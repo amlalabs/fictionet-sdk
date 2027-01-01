@@ -101,7 +101,7 @@ is valid for `facts.ephemeral`. -/
 theorem factsCoherent_of_cfg {c : Cfg} (hcfg : CfgOk c) (facts : Udp.Host.Facts)
     (hset : facts.settings = {})
     (hsockets : ∀ s ∈ facts.sockets, Udp.Host.HoldsLeast s.octets ∧ s.port = none)
-    (hmopt : facts.maxSendOptions = some 0)
+    (hmopt : facts.maxSendOptions = Udp.Host.udpMaxOptions)
     (hhosts : facts.hostAddresses = hostAddressesOf c)
     (htp : facts.sendTunnelPorts = Udp.noTunnelPorts)
     (hfrag : facts.localFragmentation = false)

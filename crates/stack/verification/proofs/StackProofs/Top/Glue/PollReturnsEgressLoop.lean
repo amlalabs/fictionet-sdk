@@ -243,7 +243,7 @@ private theorem InEgress.quiet_returns {s : p.State} (live : InEgress b Holds ti
     split
     · exact ⟨_, rfl⟩
     · split
-      · rw [show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake _ _ = _
+      · rw [show fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake _ _ = _
           from run, Std.bind_ok]
         exact ⟨_, rfl⟩
       · exact ⟨_, rfl⟩

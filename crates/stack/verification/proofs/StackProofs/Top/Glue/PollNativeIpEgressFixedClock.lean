@@ -88,7 +88,7 @@ theorem IpEgressClockReadyAt.of_prepare {tick : U64} {s next : StackDriven.IpSta
   exact ⟨same.symm ▸ ip_prepare_clock_le ran (same ▸ h.ceiling) le_rfl, atTick, fresh⟩
 
 theorem IpEgressClockReadyAt.of_wrap {tick : U64} {s next : StackDriven.IpState im}
-    {rq : IpSend U32 Unit} {out out' : Slice U8}
+    {rq : IpSend U32 fictionet_interface_datagrams.Leading} {out out' : Slice U8}
     (h : IpEgressClockReadyAt tick s) (bounded : tick.val < U64.max)
     (ran : (ipLayer im).wrap s tick rq out = ok (next, out')) :
     IpEgressClockReadyAt tick next := by
@@ -126,7 +126,7 @@ theorem IpEgressClockReadyAt.of_local {tick : U64} {ip : StackDriven.IpState im}
       exact h.fresh nonempty
 
 theorem IpEgressClockReadyAt.of_want {tick : U64} {s next : StackDriven.IpState im}
-    {rq : IpSend U32 Unit} (h : IpEgressClockReadyAt tick s)
+    {rq : IpSend U32 fictionet_interface_datagrams.Leading} (h : IpEgressClockReadyAt tick s)
     (ran : (ipLayer im).want s tick rq = ok next) : IpEgressClockReadyAt tick next := by
   obtain ⟨_, clock, _, _, cached, untilEq, _⟩ := ip_want_keeps_cache_fields ran
   exact h.of_kept ((SameFitted.of (IpLayerTop.want_reads StackDriven.ipMem_laws ran)).settled) (clock ▸ h.ceiling) fun _ => ⟨clock, cached, untilEq⟩
@@ -216,9 +216,9 @@ theorem IpEgressClockReadyAt.of_unblocked {tick : U64} {s next : StackDriven.IpS
 theorem IpEgressClockReadyAt.of_deferred {tick now : U64} {s next : StackDriven.IpState im}
     (h : IpEgressClockReadyAt tick s)
     (ran : (ipLayer im).deferred s now = ok next) : IpEgressClockReadyAt tick next := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred
     (ipMem im) s now = ok next at ran
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred at ran
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred at ran
   obtain ⟨_, _, ran⟩ := Library.bind_ok_inv ran
   split at ran <;> (cases Library.ok_inj ran; exact h.of_same_host rfl)
 
@@ -233,9 +233,9 @@ theorem IpEgressClockReadyAt.of_deferred_for {tick now : U64}
     {s next : StackDriven.IpState im} {retry : layer.Retry}
     (h : IpEgressClockReadyAt tick s)
     (ran : (ipLayer im).deferred_for s now retry = ok next) : IpEgressClockReadyAt tick next := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for
     (ipMem im) s now retry = ok next at ran
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for at ran
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for at ran
   obtain ⟨deferred, ranDefer, ran⟩ := Library.bind_ok_inv ran
   have ready := h.of_deferred ranDefer
   obtain ⟨choice, _, ran⟩ := Library.bind_ok_inv ran
@@ -279,7 +279,7 @@ theorem IpEgressClockReadyAt.of_refused {tick : U64} {s next : StackDriven.IpSta
         next.host.last6_until = s.host.last6_until := by
     have atTick := h.settled (.of_lens routes.routeLens.1 routes.routeLens.2 live)
     dsimp only [ipTakes] at ran
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused at ran
+    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused at ran
     obtain ⟨refusal, _, ran⟩ := Library.bind_ok_inv ran
     cases refusal with
     | none => cases Library.ok_inj ran; exact ⟨rfl, rfl, rfl⟩

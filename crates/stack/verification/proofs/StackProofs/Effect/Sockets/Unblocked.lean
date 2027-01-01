@@ -20,7 +20,7 @@ variable {s s' : sockets.SocketSet TM UM TE B G C O UE U P D A}
 marks of TCP's table, and no other field. -/
 theorem socket_unblocked_ran (run : sockets.SocketSet.Insts.Fictionet_stackUpper.unblocked tcp udp s = ok s') :
     ∃ host us,
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
         tcp.fictionet_layer_tcpmemoryMemoryInst s.tcp.host = ok host ∧
       sockets.udp.UdpSockets.unblock udp s.udp = ok us ∧
       s' = { s with
@@ -36,7 +36,7 @@ theorem socket_unblocked_ran (run : sockets.SocketSet.Insts.Fictionet_stackUpper
 /-- The UDP sockets' `unblock` tells the layer, or leaves the sockets as they are. -/
 theorem udp_unblock_ran {u u' : sockets.udp.UdpSockets UM UE U P D A}
     (run : sockets.udp.UdpSockets.unblock udp u = ok u') : u' = u ∨ ∃ layer,
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
         udp.fictionet_layer_udpmemoryMemoryInst u.udp = ok layer ∧ u' = { u with udp := layer } := by
   unfold sockets.udp.UdpSockets.unblock at run
   split at run

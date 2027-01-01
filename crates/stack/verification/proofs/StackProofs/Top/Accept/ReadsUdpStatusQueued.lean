@@ -22,7 +22,7 @@ theorem udpStatusOf_queued (reached : PublicReached p before m) (records : Recor
     (unowed : before.sockets.udp.udp.send_error = none) (minted : handle.tag ≠ 0#u64)
     (ran : sockets.udp_calls.UdpSockets.status p.udp before.sockets.udp handle = ok (.Ok status))
     (slot : Usize) (port : U16) (bound : g.port handle = some (slot, port)) :
-    status.send_queue.val = ((waiting r slot).map (·.2.data.length)).sum := by
+    status.send_queue.val = ((waiting r slot).map fun x => x.2.options.length + x.2.data.length).sum := by
   have isOpen := udpStatusOf_isOpen reached program names minted ran
   cases UdpStatusObserved.of_run p.storage.udpEntries p.storage.udpLayer reached.udpQueuesRead ran with
   | missing => simp [bound] at isOpen

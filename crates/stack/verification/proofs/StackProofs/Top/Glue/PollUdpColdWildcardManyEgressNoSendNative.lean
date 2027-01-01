@@ -19,7 +19,7 @@ variable {UM U P Rows Addr : Type}
 
 /-- A ready IPv4 header names an IPv4 next hop. -/
 theorem ip_ready_v4_next_hop {ip next : StackDriven.IpState im}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {header : layer.Header (fictionet_interface_packets.Frame U32)} {destination : Std.Array U8 4#usize}
     (family : request.destination = .V4 destination)
     (ready : (StackDriven.Prepare.ipLayer im).header ip request = ok (.Now header, next)) :

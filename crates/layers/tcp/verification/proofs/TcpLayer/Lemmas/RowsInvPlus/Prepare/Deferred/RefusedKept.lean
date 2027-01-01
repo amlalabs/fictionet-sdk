@@ -26,7 +26,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 variable {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
 
 theorem refused_kept (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    {asked : fictionet_interface_datagrams.IpSend U32 Unit} {why : Nr} {nm : Nat} {pair : Pair Address} {tx : Tx}
+    {asked : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {why : Nr} {nm : Nat} {pair : Pair Address} {tx : Tx}
     {more : SendMore} {told : Down} (now_ : tx.t = s.clock.val)
     (reads : tcpReading.down (.request asked) told)
     (tells : (CallsEv.unsentSeg nm pair tx more (tcpRefusalOf why) false : CallsEv Msg).down = [told])

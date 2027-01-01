@@ -515,7 +515,7 @@ theorem prepare_selected_row
       (simp only [TcpLayerTopTimersEmitRow.addresses_of_spec, bind_ok, length]
        exact ⟨_, rfl⟩)
   refine ⟨{ len := len, requested := request, least := 0#usize }, ?_, rfl⟩
-  show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+  show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = _
   refine (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.row choice slot read ?_ send)
   by_cases active : cold = true
   · refine (ite_eq_left active).trans ?_
@@ -573,7 +573,7 @@ theorem prepare_of_row_offers_when_empty
   cases length with
   | none =>
     refine ⟨none, after, ?_, kept⟩
-    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+    show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = _
     exact (TcpEffect.Tcp.prepare_effect mem s now _ _).mpr (.quiet chosen)
   | some len =>
     obtain ⟨header, prepared, size⟩ := prepare_some_of_choose_len mem now len rel chosen

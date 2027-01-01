@@ -51,7 +51,7 @@ theorem nonLoop_fragments : ¬ Ipv4Atomic nonLoopDatagram := by
 theorem nonLoop_built : Ipv4Built gwCfg 0 nonLoopReq nonLoopDatagram := by
   refine ⟨rfl, rfl, rfl, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    ⟨[], none, by decide +kernel, ?_⟩, ⟨nonLoopWire, nonLoopWire_encodes⟩, ?_⟩
+    ⟨[], none, by decide +kernel, ?_⟩, by decide +kernel, ⟨nonLoopWire, nonLoopWire_encodes⟩, ?_⟩
   · rw [nonLoopDatagram_options]
     exact ⟨fun _ h => (nomatch h), rfl, fun _ _ _ h => by simp at h⟩
   · unfold Ipv4HostMaySend hostAddresses v4IsThisNetwork v4IsLimitedBroadcast v4IsMulticast v4IsLoopback

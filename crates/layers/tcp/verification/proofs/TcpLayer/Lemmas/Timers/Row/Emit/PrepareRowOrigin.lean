@@ -35,7 +35,7 @@ in `hd.requested`. -/
 theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : TcpHostConfig} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (at_ : Usize)
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
@@ -71,7 +71,7 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
   subst at0
   have ⟨_, _, _, hslot_row⟩ := hslot
   have hprep := prep
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
     ok (some hd, s') at hprep
   cases (TcpEffect.Tcp.prepare_effect mem s now _ _).mp hprep with
   | reset _ reset => cases reset.symm.trans selected

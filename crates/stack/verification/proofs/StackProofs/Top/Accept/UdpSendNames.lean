@@ -1,7 +1,8 @@
+import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Accept.UdpNamesHeld
+import StackProofs.Top.Accept.UdpOptionsNow
 import StackProofs.Top.Accept.UdpSocketThere
 import StackProofs.Top.Accept.UdpSourceChosen
-import StackProofs.Top.Accept.StandsStep
 import StackProofs.Top.Glue.PollPublicUdpSplitSendSource
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryEnds
 import StackProofs.Top.Glue.UdpStackHolds
@@ -33,12 +34,6 @@ theorem sameFamily_iff {a b : addresses.Address} : udpSameFamily a b ↔ isV6 a 
 /-- The program's rule for the remote is the code's. -/
 theorem remoteGiven_iff {a : addresses.Address} : remoteGiven a ↔ ¬ NoDestination a := by
   cases a <;> simp only [remoteGiven, NoDestination, not_iff_not] <;> scalar_tac
-
-/-- The entry a handle selects is the one it names. -/
-theorem udpNamed_of_selected (minted : handle.tag ≠ 0#u64)
-    (selected : UdpSplitEntryAt p.udp before.sockets.udp handle slot entry) : UdpNamed before.sockets handle entry :=
-  let ⟨_, entries, here⟩ := selected.read
-  ⟨minted, ⟨_, entries, by rw [← selected.row]; exact here⟩, selected.tag⟩
 
 /-- What the program knows of the socket is what its row has. -/
 theorem udp_row_names (stands : StandsWith o s n before m g r) (minted : handle.tag ≠ 0#u64)

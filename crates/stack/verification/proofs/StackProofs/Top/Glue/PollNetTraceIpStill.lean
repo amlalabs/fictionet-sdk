@@ -171,7 +171,7 @@ theorem IpCallAt.Asks.still {tick : U64} {call : IpCallAt im} (asks : call.Asks 
 private theorem asks_none {tick : U64} : ∀ call ∈ ([] : List (IpCallAt im)), call.Asks tick := by simp
 
 theorem wantCalls_asks {now : U64} {ip : StackEffect.StackIp im}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {answer} {calls : List (IpCallAt im)}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {answer} {calls : List (IpCallAt im)}
     (made : wantCalls now ip request answer = ok calls) : ∀ call ∈ calls, call.Asks now := by
   unfold wantCalls at made
   cases answer with
@@ -246,10 +246,10 @@ theorem etherEmitCalls_asks {s : stackOn! lm im} {write : UnitWriter} {plan : tx
     · exact wrapCalls_asks made
     · obtain rfl := Library.ok_inj made; exact asks_none
 
-theorem crossCalls_asks {Host Rest : Type} {ready : stackOn! lm im} {plan : tx.IpPlan}
+theorem crossCalls_asks {Host Rest : Type} {ready : stackOn! lm im} {write : UnitWriter} {plan : tx.IpPlan}
     {emit : Result (Option Usize × stackOn! lm im × Host)}
     {turned : Result (iface.Went × ifaceOn! lm im × Rest)} {calls : List (IpCallAt im)}
-    (made : crossCalls ready plan emit turned = ok calls) : ∀ call ∈ calls, call.Asks ready.last_now := by
+    (made : crossCalls ready write plan emit turned = ok calls) : ∀ call ∈ calls, call.Asks ready.last_now := by
   unfold crossCalls at made
   obtain ⟨⟨went, _, _⟩, _, made⟩ := Library.bind_ok_inv made
   cases went with
@@ -258,9 +258,7 @@ theorem crossCalls_asks {Host Rest : Type} {ready : stackOn! lm im} {plan : tx.I
     cases place with
     | none => obtain rfl := Library.ok_inj made; exact asks_none
     | some =>
-      obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-      obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
-      obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
+      iterate 4 obtain ⟨_, _, made⟩ := Library.bind_ok_inv made
       obtain rfl := Library.ok_inj made
       intro call here; obtain rfl := List.mem_singleton.mp here; exact ⟨rfl, trivial⟩
   | _ => obtain rfl := Library.ok_inj made; exact asks_none

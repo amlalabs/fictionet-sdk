@@ -23,7 +23,7 @@ def NextOwed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ip : Ip M A4
     (P : StackBoundary.Frame → Prop) : Prop :=
   ∀ ⦃head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)⦄ ⦃now : U64⦄ ⦃out out' : Slice U8⦄ ⦃ip'⦄,
     Offered mem ip.host head → out.length = head.len.val →
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out') →
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem ip now out = ok (ip', out') →
     ∃ f, P f ∧ addrOf head.requested.next_hop = f.nextHop ∧ wire out'.val = f.bytes ∧ head.requested.tos.val = f.tos
 
 /-- What holds of the first message owed, and of every report due, holds of the next that is written. -/

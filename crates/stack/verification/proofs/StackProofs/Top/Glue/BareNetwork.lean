@@ -32,27 +32,22 @@ variable {im : IpMemory}
 
 /-- An IP wait or refusal is also the fast path's answer on either medium. -/
 theorem tx_ip_header_nonready_eq (s : stackOn! lm im) (nextTurn : layer.Turn)
-    (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (answer : layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal)
     (header : (ipLayer im).header s.ip request = ok (answer, s.ip))
     (blocked : ∀ hd, answer ≠ .Now hd) :
     tx.Stack.tx_ip_header lm.mem im.mem { s with turn := nextTurn } request = ok answer := by
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
     (ipMem im) s.ip request = _ at header
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
     at header
   obtain ⟨actual, read, returned⟩ := Library.bind_ok_inv header
   have same : actual = answer := by simpa using returned
   subst actual
-  have unitOptions : { request with options := () } = request := by
-    cases request with
-    | mk source destination protocol tos hopLimit dfMode options payload receiverLimit initializing =>
-      cases options
-      rfl
   unfold ipMem at read
   unfold tx.Stack.tx_ip_header
-  simp only [LinkEffect.supports_family_eq, bind_ok, unitOptions, read]
+  simp only [LinkEffect.supports_family_eq, bind_ok, read]
   split <;> cases answer with
   | Now hd => exact (blocked hd rfl).elim
   | Later => simp
@@ -60,18 +55,12 @@ theorem tx_ip_header_nonready_eq (s : stackOn! lm im) (nextTurn : layer.Turn)
 
 /-- A ready fast header witnesses both the family check and the IP offer. -/
 theorem tx_ip_header_now_inv {s : stackOn! lm im}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {header : layer.Header (fictionet_interface_packets.Frame U32)}
     (ran : tx.Stack.tx_ip_header lm.mem im.mem s request = ok (.Now header)) :
     Link.supports_family lm.mem s.link request.destination = ok true ∧
       (ipLayer im).header s.ip request = ok (.Now header, s.ip) := by
-  have unitOptions : { request with options := () } = request := by
-    cases request with
-    | mk source destination protocol tos hopLimit dfMode options payload receiverLimit initializing =>
-      cases options
-      rfl
   unfold tx.Stack.tx_ip_header at ran
-  rw [unitOptions] at ran
   obtain ⟨carried, family, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨answer, offered, ran⟩ := Library.bind_ok_inv ran
   cases carried with
@@ -80,9 +69,9 @@ theorem tx_ip_header_now_inv {s : stackOn! lm im}
     simp only [↓reduceIte, ok.injEq] at ran
     subst answer
     refine ⟨family, ?_⟩
-    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
       (ipMem im) s.ip request = _
-    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
     unfold ipMem
     rw [offered, bind_ok]
 
@@ -90,7 +79,7 @@ theorem tx_ip_header_now_inv {s : stackOn! lm im}
 of a Link refusal give the same transport limit. -/
 theorem ip_prepared_refusal_eq (ip : _)
     (why : fictionet_interface_datagrams.SendRefusal) (len : Usize) (fits : len.val ≤ U32.max) :
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.forward_prepared_refusal
       (ipMem im) ip why len = tx.transport_refusal why len := by
   cases why with
   | Arguments | NoRoute | LocalNetwork | AddressUnreachable6 => rfl
@@ -104,7 +93,7 @@ theorem ip_prepared_refusal_eq (ip : _)
         omega
       rw [lenValue, Nat.min_eq_left (maxValue ▸ fits), UScalar.cast_val_eq,
         Nat.mod_eq_of_lt inRange]
-    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
+    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.forward_prepared_refusal
       tx.transport_refusal
     simp only [lenCall, bind_ok, lift, lenCast]
 
@@ -126,7 +115,7 @@ private theorem zero_add_usize (n : Usize) : 0#usize + n = ok n := by
 link supports the next hop and the packet fits its MTU. -/
 theorem bare_network_header (s : stackOn! lm im)
     (pending : layer.Pending (fictionet_interface_packets.Frame U32))
-    (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (header : layer.Header (fictionet_interface_packets.Frame U32))
     (medium : s.link.medium = .Ip)
     (ipHeader : (ipLayer im).header s.ip request = ok (.Now header, s.ip))
@@ -169,7 +158,7 @@ private theorem whole_slice_from_zero (slice next : Slice U8) (len : next.length
 including the updated IP state and all bytes. -/
 theorem bare_network_wrap (s : stackOn! lm im)
     (pending : layer.Pending (fictionet_interface_packets.Frame U32))
-    (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (header : layer.Header (fictionet_interface_packets.Frame U32))
     (packet wire : Slice U8) (ip : _)
     (medium : s.link.medium = .Ip)
@@ -187,7 +176,7 @@ theorem bare_network_wrap (s : stackOn! lm im)
   rw [ipHeader, bind_ok]
   have bare := bare_link_header s header.requested medium enabled fits
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header lm.mem s.link header.requested = _ at bare
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap
     (ipMem im) s.ip s.last_now request packet = _ at wrapped
   simp only [bare, whole, wrapped, back, LinkEffect.wrap_bare lm.mem medium, bind_ok, uncurry_apply_pair]
 

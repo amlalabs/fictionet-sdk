@@ -96,6 +96,17 @@ def PublicSourceOccurrence.payload : PublicSourceOccurrence → List U8
   | .named occ => occ.payload
   | .bootstrap occ => occ.payload
 
+/-- How many octets of IP options its `payload` begins with. -/
+def PublicSourceOccurrence.options : PublicSourceOccurrence → fictionet_interface_datagrams.Leading
+  | .wildcard occ => occ.options
+  | .named occ => occ.options
+  | .bootstrap occ => occ.options
+
+theorem PublicSourceOccurrence.fit : (occ : PublicSourceOccurrence) → UdpOptionsFit occ.remote occ.options occ.payload.length
+  | .wildcard occ => occ.fit
+  | .named occ => occ.fit
+  | .bootstrap occ => occ.fit
+
 /-- Only a datagram from 0.0.0.0 goes out while the host acquires its address. -/
 def PublicSourceOccurrence.initializing : PublicSourceOccurrence → Bool
   | .wildcard _ | .named _ => false
@@ -172,7 +183,7 @@ theorem PublicSourceEntry.Match.octets {e : PublicSourceEntry} {pay pay' : List 
 
 theorem ExplicitUdpEntry.not_bootstrap {occ : ExplicitUdpOccurrence} {sc : SourceCheck} {pay : List U8} {m : Meta}
     (entry : ExplicitUdpEntry occ sc pay m) (named : NamedCheck sc) : ¬ IsBootstrapMeta m := by
-  rintro ⟨_, _, _, _, _, is_, two⟩
+  rintro ⟨_, _, _, _, _, _, is_, two⟩
   rw [entry.entryEq] at is_
   injection is_ with _ is_
   rcases named with n | n | n <;> rcases two with z | z <;> rw [← is_, n] at z <;> cases z
@@ -185,7 +196,7 @@ theorem PublicSourceEntry.Match.not_bootstrap {e : PublicSourceEntry} {pay : Lis
   | bootstrap t => exact (other t rfl).elim
   | named t => exact ExplicitUdpEntry.not_bootstrap match_.entry (ExplicitUdpTracked.QueuedPhase.named phase)
   | wildcard t =>
-    rintro ⟨_, _, _, _, _, entry, two⟩
+    rintro ⟨_, _, _, _, _, _, entry, two⟩
     have is_ := (show ColdWildcardEntryMatch t.occ t.check pay m from match_.entry).entryEq
     rw [entry] at is_
     injection is_ with _ is_

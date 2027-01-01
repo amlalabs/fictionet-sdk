@@ -33,21 +33,30 @@ theorem queuedAs_of_ends (stands : StandsWith o s n before m g r)
     (found : udpSendEnds p.udp before.sockets.udp before.ifaceState.stack entry.df_mode row to_ len =
       ok (.Ok (loc, check)))
     (goes : udpMayGo before.ifaceState.stack row.bootstrap to_.remote.address (loc, check) = ok true)
-    {octets : List U8} (length : octets.length = len.val) :
-    QueuedAs s r' (datagramOf ⟨slot, to_, row.port, octets, entry.hop_limit, entry.df_mode, loc, check⟩) g
-      before.ifaceState.cx.asked before.ifaceState.stack.last_now.val handle octets to_ := by
+    {octets options data : List U8} {count : fictionet_interface_datagrams.Leading} (length : octets.length = len.val)
+    (fit : UdpOptionsFit to_.remote.address count octets.length) (parts : octets = options ++ data)
+    (front : options.length = count.len.val) :
+    QueuedAs s r' (datagramOf (publicUdpSendOf slot row entry to_ octets count loc check fit)) g
+      before.ifaceState.cx.asked before.ifaceState.stack.last_now.val handle options data to_ := by
   have asked := asked_family found
   have asks := asks_of_ends stands valid minted log selected read found (udpMayGo_held goes)
   have permitted := udp_row_permitted stands minted selected read
   obtain ⟨_, _, _, state⟩ := stands.reached.udp.carrier.rows
+  have options_ : octets.take count.len.val = options := by rw [parts, List.take_left' front]
+  have data_ : octets.drop count.len.val = data := by rw [parts, List.drop_left' front]
   have found := udpSendEnds_taken found
   have ends := udpSendEnds_of_run (state.checks slot row read) state.sources found
-  have options := (stands.program.udp handle entry (udpNamed_of_selected minted selected)).options
+  have asked_ := (stands.program.udp handle entry (udpNamed_of_selected minted selected)).options
   obtain ⟨-, -, family, fits, -⟩ := udpSplitEnds_source found
   refine
     { port := udp_row_port stands minted selected read ends.srcPort
       dest := rfl
-      data := rfl
+      data := data_
+      options := options_
+      options4 := fun six => by
+        cases at_ : to_.remote.address with
+        | V4 => rw [at_] at six; cases six
+        | V6 => exact List.eq_nil_of_length_eq_zero (front.trans (congrArg UScalar.val (fit.v4 _ at_)))
       source := fun a is => asks.elim (fun same => Option.some.inj (same.symm.trans is)) (nomatch ·.1.symm.trans is)
       family := asked
       chosen := fun _ none_ => asks.elim (nomatch ·.symm.trans none_) And.right
@@ -56,8 +65,8 @@ theorem queuedAs_of_ends (stands : StandsWith o s n before m g r)
       way := ?_
       long := ?_
       permitted := ?_
-      hop := by rw [options]; rfl
-      df := by rw [options]; rfl }
+      hop := by rw [asked_]; rfl
+      df := by rw [asked_]; rfl }
   · rcases udpMayGo_held goes with zero | holds
     · exact .inr (.inl (unspecified_check ends zero).2)
     · rcases holdsSource_reads (source_held holds).2 with any_ | has
@@ -70,8 +79,8 @@ theorem queuedAs_of_ends (stands : StandsWith o s n before m g r)
       · exact reaches_everyone (udpMayGo_boots goes zero)
       · exact reaches_of_way stands.reached same holds way
     exact (hop_iff_reaches stands.reached stands.holds log same).imp fun _ is => is.imp_right (·.mpr reaches)
-  · change _ + octets.length ≤ _
-    rw [length]
+  · change _ + (octets.take _).length + (octets.drop _).length ≤ _
+    rw [Nat.add_assoc, ← List.length_append, List.take_append_drop, length]
     exact fits_of_most (by cases is : to_.remote.address <;> rw [is] at fits <;> exact fits)
   · intro zero
     obtain rfl : check = .Unspecified := by cases check <;> first | rfl | cases zero

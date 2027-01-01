@@ -62,7 +62,8 @@ private theorem gave_of_transport {row : PublicStepRow p} (stands : row.Stands) 
   obtain ⟨_, reached⟩ := stands.starts turn (IpStepKind.states_of_turn kind)
   obtain ⟨-, -, -, _, there⟩ := stands.transport turn kind
   rw [← reached.lower.medium] at syn ⊢
-  obtain ⟨protocol, destination, between, number, window⟩ := (frame.framed.carries frame.header frame.holds).syn syn
+  obtain ⟨protocol, destination, between, number, window⟩ := (frame.framed.carries frame.header frame.holds).syn
+    (fun tcp => udp.2.elim And.right fun other => by cases tcp.symm.trans other) syn
   refine ⟨?_, fun a ipv4 => IpLayerTop.header_for_destination4 frame.header (destination.trans ipv4)⟩
   cases is : row.step.kind with
   | tcp =>

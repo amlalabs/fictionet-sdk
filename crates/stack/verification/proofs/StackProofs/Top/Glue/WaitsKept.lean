@@ -1,4 +1,5 @@
 import StackProofs.Effect.Sockets.PullTransports
+import StackProofs.Top.Glue.InsideRouted
 import StackProofs.Top.Glue.PollEndRestLink
 import StackProofs.Top.Glue.PollEndWakeIp
 import StackProofs.Top.Glue.PollKept
@@ -232,22 +233,23 @@ theorem WaitsKept.polls (kept : WaitsKept p Before Waits) (medium : fictionet_la
     refine ⟨held.same (TurnLimit.tcp_step_unlimited _ _ _ ran).2.2 (tcp_step_keeps_config_gen ran), ?_⟩
     by_cases inside : went = .Sent ∧
         StackEffect.Iface.TcpStayed p.tcp p.udp s.ifaceState s.sockets .Sent after.ifaceState after.sockets
-    · obtain ⟨_, _, _, _, _, offered, wrote, hears⟩ := Untold.tcp_stayed inside.2
-      exact kept.heard (kept.tcp_wrote here held.waits offered wrote) hears
+    · obtain ⟨_, _, _, _, _, offered, wrote, hears, untold⟩ := Untold.tcp_stayed inside.2 (here.tcp_routed ran)
+      exact kept.untold (kept.calls (kept.tcp_wrote here held.waits offered wrote) hears) untold
     · exact kept.tcp here rest held.waits ran inside
   udp {s after _ _ went} here rest held ran := by
     refine ⟨held.same (TurnLimit.udp_step_unlimited _ _ _ ran).2.2 (udp_step_keeps_config_gen ran), ?_⟩
     by_cases inside : went = .Sent ∧
         StackEffect.Iface.UdpStayed p.tcp p.udp s.ifaceState s.sockets .Sent after.ifaceState after.sockets
-    · obtain ⟨_, _, _, _, _, offered, wrote, hears⟩ := Untold.udp_stayed inside.2
-      exact kept.heard (kept.udp_wrote here held.waits offered wrote) hears
+    · obtain ⟨_, _, _, _, _, offered, wrote, hears, untold⟩ := Untold.udp_stayed inside.2 (here.udp_routed ran)
+      exact kept.untold (kept.calls (kept.udp_wrote here held.waits offered wrote) hears) untold
     · exact kept.udp here rest held.waits ran inside
   lower _ reached held run :=
     ⟨held.same (lower_step_keeps_config_gen run) rfl, kept.untold held.waits (.lower_step reached run)⟩
-  inside := fun _ held ⟨call⟩ =>
+  inside := fun here held settled =>
+    have ⟨call⟩ := settled
     have settles := StackEffect.Tx.SettlesInside.of_due call
-    have hears := Untold.settles_inside settles
-    ⟨held.same (by rw [settles.beside]) hears.calls.keeps_config_gen, kept.heard held.waits hears⟩
+    ⟨held.same (by rw [settles.beside]) settles.heard.keeps_config_gen,
+      kept.untold (kept.calls held.waits settles.heard) (.settles_inside settles (here.inside_routed ⟨call⟩))⟩
   pulled {s _} held run := ⟨held.same rfl (by obtain ⟨_, _, _, -, -, rfl⟩ := udpPulled_ran run; rfl),
     kept.pulled (s := s) held.waits run⟩
   lookups turned held := by

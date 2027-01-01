@@ -28,7 +28,6 @@ theorem inside_call_marks {now : U64} {a b : StackDriven.IpState im × sockets.S
   cases call with
   | host => exact mark
   | passes run => exact (socket_arrive_marks run).1.marked mark
-  | unblocks run => exact (unblocked_kept run).marked mark
   | tells run => exact (too_big_taken_kept run).marked mark
 
 /-- A call inside the host at the time of IP's clock leaves the clock there. -/
@@ -46,7 +45,7 @@ theorem inside_call_clock {V : Type} {above : Upper V} {now : U64} {a b : StackD
 end Kept
 
 variable {p : PublicProfile} {m : PublicModel p} {host : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C p.O} {T : U64} {heard : Prop}
-  {links : p.link.State → List PollLinkEv → Prop} {errsOnly : Prop} {older : List StackBoundary.Frame → Prop} {frames : Option Nat}
+  {links : p.link.State → List PollLinkEv → Prop} {older : List StackBoundary.Frame → Prop} {frames : Option Nat}
 
 /-- IP takes in the first message that it owes the host itself: what it did up to its answer is on its record, it takes the ICMP
 error back that it may have handed up, and it owes one message less. -/
@@ -57,26 +56,26 @@ theorem publicIp_owed_crosses (within : callNow T = T) {s : stackOn! p.link p.ip
     (written : StackEffect.Tx.WroteScratch s.ip memory) {left taken a}
     (leaves : fictionet_layer_ip.Host.emit_icmp_at (ipMem p.ip) s.ip.host T place out = ok (left, packet))
     (arrives : fictionet_layer_ip.Host.arrive_local (ipMem p.ip) left T packet = ok (a, taken)) {h₀ : List PollIpEv}
-    (since : PublicIpInside m T errsOnly older s.ip h₀) :
+    (since : PublicIpInside m T older s.ip h₀) :
     let after := { s.ip with host := taken, reasm := { s.ip.reasm with memory } }
-    IpLayerTop.BringsError a ∧ IpLayerTop.routing taken = IpLayerTop.routing s.ip.host ∧ (errsOnly → a ≠ .Done) ∧
-      (∀ {n h}, PublicIpLeft m T errsOnly older frames (n + 1) s.ip h → PublicIpLeft m T errsOnly older frames n after
+    IpLayerTop.BringsError a ∧ IpLayerTop.routing taken = IpLayerTop.routing s.ip.host ∧
+      (∀ {n h}, PublicIpLeft m T older frames (n + 1) s.ip h → PublicIpLeft m T older frames n after
           (h ++ answer a)) ∧
       ∀ {x why}, a = .Up x → RfcFormIpReading.ipBackUp why x →
         fictionet_layer_ip.Host.refused_local (ipMem p.ip) taken T why = ok taken ∧
-          ∀ {n h}, PublicIpLeft m T errsOnly older frames (n + 1) s.ip h → PublicIpLeft m T errsOnly older frames n after
+          ∀ {n h}, PublicIpLeft m T older frames (n + 1) s.ip h → PublicIpLeft m T older frames n after
               (h ++ [.up (.record x), .above (.refusal why)]) := by
   intro after
-  have crosses {h} (since : PublicIpInside m T errsOnly older s.ip h) :=
+  have crosses {h} (since : PublicIpInside m T older s.ip h) :=
     publicIp_takes_owed within here first owed read length written leaves arrives since
-  obtain ⟨-, time, fewer, less, kind, routed, more⟩ := crosses since
-  have fewer_ {n h xs} (was : PublicIpLeft m T errsOnly older frames (n + 1) s.ip h) (none_ : NoUnitAbove xs)
-      (now : PublicIpInside m T errsOnly older after (h ++ xs)) :
-      PublicIpLeft m T errsOnly older frames n after (h ++ xs) :=
+  obtain ⟨-, time, fewer, less, kind, routed⟩ := crosses since
+  have fewer_ {n h xs} (was : PublicIpLeft m T older frames (n + 1) s.ip h) (none_ : NoUnitAbove xs)
+      (now : PublicIpInside m T older after (h ++ xs)) :
+      PublicIpLeft m T older frames n after (h ++ xs) :=
     ⟨now, ⟨(congrArg UScalar.val (time.trans here.symm)).trans_le was.2.1.1, was.2.1.2.append none_⟩,
       by have := was.2.2.1; change taken.icmp.len.val ≤ n; omega,
       fun x is => by have := was.2.2.2 x is; dsimp only [after]; omega⟩
-  refine ⟨kind, routed, more,
+  refine ⟨kind, routed,
     fun was => fewer_ was (by cases a <;> simp [answer, NoUnitAbove]) (crosses was.1).1, fun is back => ?_⟩
   cases kind <;> cases is
   obtain ⟨same, kept⟩ := publicIp_error_back (ip := after) within time back
@@ -98,16 +97,16 @@ theorem publicJoined_takes {n : Nat} {ip : StackDriven.IpState p.ip} {before aft
     (written : StackEffect.Tx.WroteScratch ip memory)
     (delivered : tx.deliver_local_packet (socketUpper p.tcp p.udp) p.ip.mem left before T packet = ok (last, after))
     (marks : SocketsMarked after → heard) {control : Control} {H}
-    (at_ : PublicJoinedAs links (PublicIpLeft m T errsOnly older frames (n + 1)) m host T heard
+    (at_ : PublicJoinedAs links (PublicIpLeft m T older frames (n + 1)) m host T heard
       (joinedView { s with stack := { s.stack with ip } } before control) H) :
     last.now = T ∧ IpLayerTop.routing last = IpLayerTop.routing ip.host ∧ ∃ holder more, PublicJoinedAs links
-        (PublicIpLeft m T errsOnly older frames n) m host T heard
+        (PublicIpLeft m T older frames n) m host T heard
         (joinedView { s with stack := { s.stack with ip := { ip with host := last, reasm := { ip.reasm with memory } } } } after
           { control with holder }) (H ++ more) ∧
-      PublicHeard before after more ∧ HearsErrors (socketUpper p.tcp p.udp) T errsOnly before after := by
+      PublicHeard before after more ∧ HearsErrors (socketUpper p.tcp p.udp) T before after := by
   obtain ⟨⟨a, taken⟩, arrives, -⟩ := Library.bind_ok_inv delivered
   obtain ⟨_, _, ⟨_, ⟨_, _, -, ⟨since, -⟩, -⟩, -⟩, -, -⟩ := id at_
-  obtain ⟨brings, routed, more_, went, back⟩ :=
+  obtain ⟨brings, routed, went, back⟩ :=
     publicIp_owed_crosses (s := { s.stack with ip }) within here first owed read length written leaves arrives since
   have left_ := (IpLayerTop.emit_icmp_at_rests leaves).routing.resolve_right id
   refine ⟨(StackEffect.Tx.deliver_local_packet_run (ip := { ip with host := left, reasm := { ip.reasm with memory } })
@@ -119,14 +118,14 @@ theorem publicJoined_takes {n : Nat} {ip : StackDriven.IpState p.ip} {before aft
     exact routed.trans left_.symm
   have settled : a ≠ .Held ∧ ∀ why, a ≠ .Refused why := by rcases brings with - | - <;> exact ⟨nofun, nofun⟩
   obtain ⟨holder, more, joined, heard₁⟩ := publicJoined_packet udpLaws
-    (publicOuter_lessons (ips := PublicIpLeft m T errsOnly older frames n) udpLaws publicIp_left_told).toHeldLessons.toLessons
+    (publicOuter_lessons (ips := PublicIpLeft m T older frames n) udpLaws publicIp_left_told).toHeldLessons.toLessons
     (publicNet_hands publicIp_left_reads linked related) (s := { s with stack := { s.stack with ip } })
     (ip := { ip with host := left, reasm := { ip.reasm with memory } }) now at_ arrives delivered marks settled went
     fun is holds ran since => by
       obtain ⟨same, kept⟩ := back is holds
       cases Library.ok_inj (same.symm.trans ran)
       exact kept since
-  exact ⟨holder, more, joined, heard₁, BringsError.heard brings more_ arrives delivered⟩
+  exact ⟨holder, more, joined, heard₁, BringsError.heard brings arrives delivered⟩
 
 /-- **The messages IP owes the host itself are taken in, one after another**, and none is left. With each the frames owed get fewer.
 The device does not bring every packet back (`apart`). -/
@@ -134,26 +133,26 @@ theorem publicJoined_drained {away : Bool} (medium : Stack.is_ip_medium p.link.m
     (apart : (m.base.ipCfg.loopback && away) = false) (takes : m.Apart) {n left : Nat} {a b : StackDriven.IpState p.ip × p.Sockets}
     (drained : Drained (socketUpper p.tcp p.udp) s.stack n a b) (enough : left ≤ n)
     (here : a.1.host.now = T) (marks : SocketsMarked b.2 → heard) {control : Control} {H}
-    (at_ : PublicJoinedAs links (PublicIpLeft m T errsOnly older frames left) m host T heard
+    (at_ : PublicJoinedAs links (PublicIpLeft m T older frames left) m host T heard
       (joinedView { s with stack := { s.stack with ip := a.1 } } a.2 control) H) :
     IpLayerTop.routing b.1.host = IpLayerTop.routing a.1.host ∧
       (b = a ∨ b.1.host.icmp.len.val < left ∧ ∀ x ∈ frames, IpLayerQueue.framesOwed (ipMem p.ip) b.1.host.icmp < x + left) ∧
       ∃ holder more, PublicJoinedOver links m host T (PublicAtMost p T) heard
         (joinedView { s with stack := { s.stack with ip := b.1 } } b.2 { control with holder }) (H ++ more) ∧
-      PublicHeard a.2 b.2 more ∧ HearsErrors (socketUpper p.tcp p.udp) T errsOnly a.2 b.2 ∧
+      PublicHeard a.2 b.2 more ∧ HearsErrors (socketUpper p.tcp p.udp) T a.2 b.2 ∧
       (T.val < a.1.reasm.earliest.val → InsideSettled { s.stack with ip := b.1 }) ∧ OwesOf older b.1 := by
   have medium_ ip : Stack.is_ip_medium p.link.mem p.ip.mem { s.stack with ip } = ok away := by
     rw [StackEffect.is_ip_medium_eq] at medium ⊢; exact medium
   have ends {n ip} {set : p.Sockets} {control : Control} {H} (here : ip.host.now = T)
       (none_ : ip.host.icmp.len.val ≤ n → ip.host.icmp.len.val = 0 ∨
         tx.Stack.first_owed_inside p.link.mem p.ip.mem { s.stack with ip } = ok ip.host.icmp.len)
-      (at_ : PublicJoinedAs links (PublicIpLeft m T errsOnly older frames n) m host T heard
+      (at_ : PublicJoinedAs links (PublicIpLeft m T older frames n) m host T heard
         (joinedView { s with stack := { s.stack with ip } } set control) H) :
       ∃ holder more, PublicJoinedOver links m host T (PublicAtMost p T) heard
           (joinedView { s with stack := { s.stack with ip } } set { control with holder }) (H ++ more) ∧
-        PublicHeard set set more ∧ HearsErrors (socketUpper p.tcp p.udp) T errsOnly set set ∧
+        PublicHeard set set more ∧ HearsErrors (socketUpper p.tcp p.udp) T set set ∧
         (T.val < ip.reasm.earliest.val → InsideSettled { s.stack with ip }) ∧ OwesOf older ip := by
-    have settled {h} (left : PublicIpLeft m T errsOnly older frames n ip h) :=
+    have settled {h} (left : PublicIpLeft m T older frames n ip h) :=
       publicIp_settled (s := { s.stack with ip }) left.1 here (medium_ ip) apart takes (none_ left.2.2.1)
     obtain ⟨_, _, ⟨_, ⟨_, _, -, left, -⟩, -⟩, -, -⟩ := id at_
     refine ⟨control.holder, [], ?_, .none (.refl _), .same, fun later => ?_, (settled left).2⟩

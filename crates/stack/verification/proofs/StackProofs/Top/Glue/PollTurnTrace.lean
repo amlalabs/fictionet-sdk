@@ -38,7 +38,7 @@ structure FrameOp (D : Type) where
 /-- Network writes on a transport retry before the shared lower prepare. -/
 inductive TransportRetryNetworkWrite (before after : stackOn! lm im) : Prop
   | unchanged (link : after.link = before.link) (ip : after.ip = before.ip)
-  | ipWant (request : IpSend U32 Unit)
+  | ipWant (request : IpSend U32 fictionet_interface_datagrams.Leading)
       (link : after.link = before.link)
       (run : (ipLayer im).want before.ip before.last_now request = ok after.ip)
   | linkWant (request : Frame U32)

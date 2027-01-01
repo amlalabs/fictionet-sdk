@@ -1,3 +1,4 @@
+import IpLayer.Top.HostWrap
 import Batteries.Tactic.OpenPrivate
 import StackProofs.Top.Glue.PollNetTraceWriteProducer
 import StackProofs.Top.Glue.PollNativeLowerFrame
@@ -29,7 +30,7 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory} {T U B G C O P Q Rows Addr : Type}
 
-local notation "Unit'" => layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)
+local notation "Unit'" => layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
 local notation "Head" => layer.Header (fictionet_interface_packets.Frame U32)
 
 /-! ## The plans -/
@@ -107,7 +108,7 @@ theorem udp_eth_plan {mem : fictionet_layer_udp.memory.Memory U P Q Rows Addr} {
 /-! ## The call that `wrapCalls` lists -/
 
 /-- The call is the one that ran: the same room, the same clock, the same answer. -/
-theorem wrap_calls_one {s : stackOn! lm im} {write : UnitWriter} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem wrap_calls_one {s : stackOn! lm im} {write : UnitWriter} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {start header total : Usize} {out lent body room written : Slice U8} {after : StackEffect.StackIp im}
     (first : start.val ≤ header.val) (second : header.val ≤ total.val) (fits : total.val ≤ out.length)
     (used : lent.val = (out.val.take total.val).drop header.val) (wrote : write lent = ok body)
@@ -130,7 +131,7 @@ theorem wrap_calls_one {s : stackOn! lm im} {write : UnitWriter} {request : fict
     refine Slice.ext _ _ (partVal.trans ?_)
     rw [now, roomIs, List.take_left' (by rw [List.length_append, headLen]; omega),
       List.drop_append_of_le_length (by rw [headLen]; exact first)]
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap
     (StackEffect.Tx.ipMem im) s.ip s.last_now request part = _ at ran
   unfold wrapCalls
   simp only [opened, opened', wrote, ran, Std.bind_ok, uncurry_apply_pair]
@@ -171,14 +172,14 @@ theorem emit_udp_ip_written {mem : fictionet_layer_udp.memory.Memory U P Q Rows 
   obtain ⟨rfl, rfl, rfl⟩ := run
   have roomIs : room.val = buf.val.take plan.hdr_len.val ++ body.val := by rw [roomVal, now, List.take_left' headLen]
   have writtenLen : written.length = plan.total.val := by
-    rw [ip_wrap_length wrapped, Slice.length, roomIs]; exact headLen
+    rw [IpLayerTop.wrap_length wrapped, Slice.length, roomIs]; exact headLen
   exact ⟨lent, body, room, written, lentVal, wrote, bodyLen, roomIs, wrapped, writtenLen, by
     rw [filled' written writtenLen, now, List.drop_left' headLen]⟩
 
 /-- The same for TCP, which works in the first `total` octets of the room. -/
 theorem emit_tcp_ip_written {mem : fictionet_layer_tcp.memory.Memory T B G C O} {s s' : stackOn! lm im}
     {host host' : fictionet_layer_tcp.Tcp T B G C O} {plan : tx.IpPlan} {buf bytes : Slice U8}
-    (ordered : plan.hdr_len.val ≤ plan.total.val) (fits : plan.total.val ≤ buf.length)
+    (bare : plan.request.options.len = 0#u8) (ordered : plan.hdr_len.val ≤ plan.total.val) (fits : plan.total.val ≤ buf.length)
     (run : tx.Stack.emit_tcp_ip lm.mem im.mem mem s host plan buf = ok (s', host', bytes)) :
     ∃ lent body room written : Slice U8, lent.val = (buf.val.take plan.total.val).drop plan.hdr_len.val ∧
       (tcpTakes mem).LayerInst.emit host s.last_now lent = ok (host', body) ∧
@@ -214,12 +215,13 @@ theorem emit_tcp_ip_written {mem : fictionet_layer_tcp.memory.Memory T B G C O} 
   obtain ⟨room, put', opened', roomVal, filled'⟩ := open_prefix (put₀ (put body)) (stop := plan.total) (by
     rw [Slice.length, now, List.length_append, headLen]; omega)
   rw [opened', bind_ok, uncurry_apply_pair] at run
-  obtain ⟨⟨ip, written⟩, wrapped, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨_, written⟩, wrote_, run⟩ := Library.bind_ok_inv run
+  have wrapped := IpLayerTop.wrap_iff.mpr ⟨_, rfl, (IpLayerTop.host_wrap_bare_iff bare).mpr wrote_⟩
   simp only [uncurry_apply_pair, ok.injEq, Prod.mk.injEq] at run
   obtain ⟨rfl, rfl, rfl⟩ := run
   have roomIs : room.val = buf.val.take plan.hdr_len.val ++ body.val := by rw [roomVal, now, List.take_left' headLen]
   have writtenLen : written.length = plan.total.val := by
-    rw [ip_wrap_length wrapped, Slice.length, roomIs]; exact headLen
+    rw [IpLayerTop.wrap_length wrapped, Slice.length, roomIs]; exact headLen
   exact ⟨lent, body, room, written, lentIs, wrote, bodyLen, roomIs, wrapped, writtenLen, by
     rw [filled' written writtenLen, now, List.drop_left' headLen]⟩
 
@@ -250,7 +252,7 @@ theorem BarePlan.produced {plan : tx.IpPlan} (planned : BarePlan s plan unit hea
   have total := planned.total
   have headLen : plan.hdr_len.val = head.len.val := congrArg UScalar.val planned.headLen
   rw [planned.request] at one ran
-  refine .wrap asked planned.header ?_ ?_ wrote ((ip_wrap_length ran).symm.trans (long.trans total)) one ran
+  refine .wrap asked planned.header ?_ ?_ wrote ((IpLayerTop.wrap_length ran).symm.trans (long.trans total)) one ran
     (unit_of planned.header roomIs ?_) (frame ▸ .bare) planned.away
   · rw [used, total, headLen]; simp [linkRoom]
   · rw [Slice.length, used, List.length_drop, List.length_take]; omega
@@ -283,7 +285,7 @@ theorem EthernetPlan.produced {plan : tx.EthPlan} {link : lm.State}
   · rw [Slice.length, used, List.length_drop, List.length_take]; omega
   · have long := (congrArg List.length wireIs).symm.trans (wireLen.trans total)
     simp only [List.length_append, headLen, fourteen] at long
-    exact (ip_wrap_length ran).symm.trans (by change written.val.length = _; scalar_tac)
+    exact (IpLayerTop.wrap_length ran).symm.trans (by change written.val.length = _; scalar_tac)
   · rw [List.length_drop, List.length_take]; omega
   · rw [padded, wireIs]; exact .ethernet planned.resolved
 

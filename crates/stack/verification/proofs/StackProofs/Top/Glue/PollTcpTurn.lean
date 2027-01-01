@@ -63,7 +63,7 @@ theorem tcp_step_nothing_eq (IS_IP : Bool)
       set.tcp.host s.stack.last_now = ok (none, nextTcp)) :
     iface.egress.InterfaceOf.tcp_step IS_IP lm.mem im.mem driver tcpMem udpMem s ts dev set =
       ok (.Nothing, s, dev, { set with tcp := { set.tcp with host := nextTcp } }) := by
-  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
     tcpMem.fictionet_layer_tcpmemoryMemoryInst set.tcp.host s.stack.last_now = _ at tcpIdle
   have ip := (StackEffect.Tx.PrepareTcpIp.idle tcpIdle).run
   have eth := (StackEffect.Tx.PrepareTcpEth.idle tcpIdle).run

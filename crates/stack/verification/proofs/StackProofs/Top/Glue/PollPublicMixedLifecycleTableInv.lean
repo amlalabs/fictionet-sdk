@@ -2,7 +2,7 @@ import StackProofs.Top.Glue.PollConfiguredEvolvingUdpSync
 import StackProofs.Top.Glue.PollEgressUdpLive
 import TcpLayer.Effect.Tcp.TakeGeneralLesson
 import TcpLayer.Effect.Tcp.WriteReset
-import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_deferred
 import StackProofs.Top.Glue.PollTcpStepCalls
 import StackProofs.Top.Glue.PollPublicRun
 import StackProofs.Effect.Stack.ConfigGen

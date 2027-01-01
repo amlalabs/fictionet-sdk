@@ -571,7 +571,7 @@ theorem SameRowEnds.of_prepare (laws : TcpStorageLaws mem) {now : U64} {header}
 
 theorem SameRowEnds.of_unblocked (laws : TcpStorageLaws mem)
     (run : (tcpTakes mem).LayerInst.unblocked s = ok next) : SameRowEnds mem nm s next := by
-  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok next at run
+  change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = ok next at run
   rw [TcpEffect.Tcp.layer_unblocked_eq] at run
   split at run
   · exact of_clear_deferred_ends laws run
@@ -579,7 +579,7 @@ theorem SameRowEnds.of_unblocked (laws : TcpStorageLaws mem)
 
 theorem SameRowEnds.of_failed_v6 (laws : TcpStorageLaws mem) {now : U64} {token : U128}
     (run : (tcpTakes mem).LayerInst.failed_v6 s now token = ok next) : SameRowEnds mem nm s next := by
-  have run' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token =
+  have run' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token =
       ok next := run
   obtain ⟨sameCount, reads⟩ := TcpLayerTop.failed_v6_rows laws.rows run'
   intro row₁ ⟨n, counted, inside, read⟩ gen₁ paired₁

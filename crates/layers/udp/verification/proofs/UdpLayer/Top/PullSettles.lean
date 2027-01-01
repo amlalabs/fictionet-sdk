@@ -22,13 +22,13 @@ variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
 /-- Asked for a datagram at `now`, UDP gives one, or it wants no poll at once. -/
 def UdpSettled (mem : memory.Memory X M P R AD) (now : U64) (s : Udp X M P R AD) : Prop :=
-  ∀ next, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (none, next) →
-    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem next ≠ ok 0#u64
+  ∀ next, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (none, next) →
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem next ≠ ok 0#u64
 
 /-- Each datagram a socket sends next was queued to send, and under a permission to send from the unspecified
 address only in a memory whose sockets may hold one. -/
 def FirstsOutbound (mem : memory.Memory X M P R AD) (s : Udp X M P R AD) : Prop :=
-  ∀ at_ m, Udp.first mem s at_ = ok (some m) → (∃ sp sc tos hl df, m.entry = .Outbound sp sc tos hl df) ∧
+  ∀ at_ m, Udp.first mem s at_ = ok (some m) → (∃ sp sc tos hl df opts, m.entry = .Outbound sp sc tos hl df opts) ∧
     (unspecOf m.entry = true → unspecified_source mem m s.bootstrap = ok true)
 
 /-- The choice, made again at the same clock, is the same. -/
@@ -141,7 +141,7 @@ private theorem rechecked_settles (metas : Lawful mem.coreconvertAsRefSelf_MetaS
     refine settled_of_turn (turn := some at_) laws free
       ⟨retry_at_current (retry_at_time turn.retried :), (next_sender_same same_ s).trans turn.next⟩ ?_
     rintro _ m' ⟨⟩ first'
-    obtain ⟨⟨_, _, _, _, _, outbound⟩, mark⟩ := firsts at_ m' first'
+    obtain ⟨⟨_, _, _, _, _, _, outbound⟩, mark⟩ := firsts at_ m' first'
     cases (first_effect mem _ _ _).mp first' with
     | socket row' next' =>
     obtain rfl := Option.some.inj (Library.ok_inj (here.symm.trans row'))
@@ -156,7 +156,7 @@ private theorem rechecked_settles (metas : Lawful mem.coreconvertAsRefSelf_MetaS
     obtain ⟨rest_, entry⟩ := checked
     have source {x : Meta} (alike : x.entry = head.entry) : unspecified_source mem x s.bootstrap = ok false := by
       rw [← plain]; unfold unspecified_source; rw [alike]
-    have done {sp tos hl df} (written : m'.entry = .Outbound sp .Held tos hl df) :
+    have done {sp tos hl df opts} (written : m'.entry = .Outbound sp .Held tos hl df opts) :
         CanGo mem { s with rows := back' (some found) } m' true := by
       refine .sourced (by simp [unspecified_source, written]) ?_
       obtain ⟨b, sendable, iff_⟩ := sendable_spec mem { s with rows := back' (some found) } m'
@@ -165,7 +165,7 @@ private theorem rechecked_settles (metas : Lawful mem.coreconvertAsRefSelf_MetaS
     | Datagram _ _ _ =>
       rw [was] at entry
       cases outbound.symm.trans entry
-    | Outbound sp sc tos hl df =>
+    | Outbound sp sc tos hl df opts =>
       rw [was] at entry
       cases sc with
       | Unspecified | Revoked =>
@@ -194,7 +194,7 @@ theorem udp_pull_settles (metas : SliceLawful mem.coreconvertAsRefSelf_MetaSlice
     (views : ∀ s1 turn sock, NextTurn mem s now (some turn) s1 →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s1.rows turn = ok (some sock) → ∃ es met pay,
       View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay)
-    (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+    (run : (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
       mem).pull s now = ok (.Nothing, s'))
     (firsts : FirstsOutbound mem s') :
     UdpSettled mem now s' := by

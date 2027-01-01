@@ -13,7 +13,7 @@ variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
 /-- After `unblocked` no datagram waits for the layer below. -/
 theorem nothing_deferred {s next : Udp X M P R AD}
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok next) :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = ok next) :
     next.deferred_at = core.num.U64.MAX := by
   by_cases quiet : s.deferred_at = core.num.U64.MAX
   · rw [UdpEffect.unblocked_quiet mem quiet] at run

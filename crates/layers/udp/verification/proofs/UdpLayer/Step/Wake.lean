@@ -34,7 +34,7 @@ the call returns `w`; `w` is `U64.MAX` exactly when no send is queued; and
 `U64.MAX`. -/
 structure WakeOut (s : Udp X M P R AD) (q : Udp.Host.Run) (n : Usize) (w : U64) : Prop where
   /-- The call. -/
-  call : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok w
+  call : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok w
   /-- `U64.MAX` exactly when no send is queued. -/
   idle : q.sending = [] ↔ w = core.num.U64.MAX
   /-- With every queued datagram waiting, short of `U64.MAX`: `WakeDeferred`. -/
@@ -53,12 +53,12 @@ inductive Wakes (s : Udp X M P R AD) (n : Usize) : U64 → Prop
 /-- `Layer.wake` answers. The only proof that unfolds it. -/
 theorem wake_spec (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {s : Udp X M P R AD} {n : Usize}
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n) :
-    ∃ w, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok w ∧ Wakes mem s n w := by
+    ∃ w, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok w ∧ Wakes mem s n w := by
   have reads (i : Usize) : ∃ slot, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok slot :=
     let ⟨slot, _, access⟩ := rows.law.agree s.rows i
     ⟨slot, access.row⟩
   obtain ⟨found, next, seen⟩ := next_sender_spec mem s n count reads
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
   rw [next, bind_ok]
   cases found with
   | some _ => exact ⟨_, rfl, .ready seen⟩
@@ -101,7 +101,7 @@ theorem wake_sim
 /-- A datagram is queued that does not wait: the wake is `0`, at once. -/
 theorem wake_ready (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {s : Udp X M P R AD} {n i : Usize}
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n) (free : QueuedAt mem s.rows n i) :
-    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 := by
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s = ok 0#u64 := by
   obtain ⟨inside, sock, read, more⟩ := free
   obtain ⟨w, call, wakes⟩ := wake_spec mem rows count
   cases wakes with
@@ -111,7 +111,7 @@ theorem wake_ready (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst
 /-- Every queued datagram waits: the wake is not at once. -/
 theorem wake_later (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst) {s : Udp X M P R AD} {n : Usize}
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s.rows = ok n) (all : AllWait mem s.rows n) :
-    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s ≠ ok 0#u64 := by
+    Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s ≠ ok 0#u64 := by
   obtain ⟨w, call, wakes⟩ := wake_spec mem rows count
   intro now
   obtain rfl := Library.ok_inj (call.symm.trans now)

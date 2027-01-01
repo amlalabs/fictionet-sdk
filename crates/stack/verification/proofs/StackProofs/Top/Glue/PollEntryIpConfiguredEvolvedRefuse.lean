@@ -54,7 +54,7 @@ section EvolvedHeldRefuse
 variable {im : IpMemory}
 
 abbrev IpTakesEvolved (im : IpMemory) :=
-  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
     (StackEffect.Tx.ipMem im)
 
 theorem ip_refused_version_ev (pkt : Slice U8) (hne : 0 < pkt.length) :
@@ -100,9 +100,9 @@ theorem ip_refused_step_ev
               else v4.refused (StackEffect.Tx.ipMem im) h_tick eff d.link false d.packet which) = ok h') :
     (IpTakesEvolved im).refused s now why = ok { s with host := h' } := by
   have hspec : (IpTakesEvolved im).refused s now why ⦃ res => res = { s with host := h' } ⦄ := by
-    change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+    change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
       (StackEffect.Tx.ipMem im) s now why ⦃ res => res = { s with host := h' } ⦄
-    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+    unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
     have hr : refusal_of why ⦃ o => o = some (d, which) ⦄ := by rw [href]; simp
     have ht : Host.tick (StackEffect.Tx.ipMem im) s.host now ⦃ p => p = (eff, h_tick) ⦄ := by rw [htick]; simp
     have he : core.slice.Slice.is_empty d.packet ⦃ b => b = false ⦄ := by rw [hempty]; simp

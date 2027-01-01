@@ -54,7 +54,7 @@ theorem bare_ip_loopback_three_tcp_prepare_quiet
     (deferred : host.deferred_mask = 0#u8) (turn : host.turn = 2#usize)
     (prepared : host.prepared = .Nothing) (serverQuiet : LoopbackFinalAckServerQuiet server)
     (spareWake : f.closedRow.incarnation.timers.wake = seq.FAR) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory host 0#u64 = ok (none, host) := by
   have serverCall : Tcp.offer vecTcpMemory host 0#usize 0#u64 = ok (none, host) :=
     loopback_tcp_row_prepare_quiet_at host server 0#usize (by rw [rows]; rfl) (by rw [rows]; rfl)
@@ -98,7 +98,7 @@ theorem bare_ip_loopback_three_tcp_poll4_after_ack
       (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address) bytes
       .Taken 0#u8 0#u64 p3.ss3.tcp.host.device_mtu = ok (.Row 0#usize, ackedHost))
     (noReports : ackedHost.reports_owed = false)
-    (quietPrepare : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    (quietPrepare : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory ackedHost 0#u64 = ok (none, ackedHost)) :
     Nonempty (BareIpLoopbackThreePoll4Outcome p3 ackedHost) := by
   have takeEverySlice (segment : Slice U8) (same : segment.val = p3.ackFrame.val.drop 20) :

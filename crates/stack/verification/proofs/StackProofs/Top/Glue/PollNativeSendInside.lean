@@ -21,7 +21,7 @@ namespace StackGlue.Poll
 variable {im : IpMemory} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
   {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState} {now : U64}
-  {was : StackAccept.Turning} {rq : IpSend U32 Unit} {but : List UInt8 → Prop}
+  {was : StackAccept.Turning} {rq : IpSend U32 fictionet_interface_datagrams.Leading} {but : List UInt8 → Prop}
 
 /-- What IP wrote for the host itself goes on the record, and arrives next. -/
 private theorem IpNativeUnifiedAt.sent_inside
@@ -45,7 +45,7 @@ private theorem IpNativeUnifiedAt.sent_inside
       [.evolved (.normal (.age now.val keep4 keep6)), .inHost now.val ev address] := fun e inside t when => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at inside
     rcases inside with rfl | rfl <;> exact (Option.some.inj when).symm
-  rcases sends with ⟨_, rfl⟩ | rfl
+  rcases sends with ⟨_, rfl⟩ | ⟨bare, rfl⟩
   all_goals
     have record := atSt.goes_on (xs := [.above (.unit rq payload)]) here after steps
       { below := rfl
@@ -70,7 +70,7 @@ private theorem IpNativeUnifiedAt.sent_inside
     have came : CameOn c₀ e4₀ g4 g6 six₀ l₀ l _ now :=
       ⟨quiet.append (by simp [IpEvQuiet, IpNativeRoutedEv.refusedInside]), timed, atSt.onTime record timed, rfl⟩
   · exact ⟨⟨_, _, _, by rw [time]; exact .tail _ (.head _), .inl ⟨_, by rw [time]; rfl⟩⟩, came, record⟩
-  · exact ⟨⟨_, _, _, by rw [time]; exact .tail _ (.head _), .inr (by rw [time]; rfl)⟩, came, record⟩
+  · exact ⟨⟨_, _, _, by rw [time]; exact .tail _ (.head _), .inr ⟨bare, by rw [time]; rfl⟩⟩, came, record⟩
 
 /-- A datagram that arrived and went up is on its way back. -/
 private theorem arrivedBy_up {t : Nat} {ev : Whole.Ev} {f : StackBoundary.Frame} {u : Whole.Up}
@@ -88,25 +88,24 @@ private theorem arrivedBy_up {t : Nat} {ev : Whole.Ev} {f : StackBoundary.Frame}
     | _ => cases below
 
 /-- **A datagram to an address of the host itself is written and taken in**, and both are on the record. When a transport hands it
-back, that call returns too, and is on the record. -/
+back, that call returns too, and is on the record. Only a UDP datagram has options. -/
 theorem IpNativeUnifiedAt.crosses_inside
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st .none but) (quiet : EventTailFrom (IpEvQuiet True) l₀ l)
     (within : callNow now = now) (ready : IpTurnReadyAt now s)
     {hd : layer.Header (Frame U32)} (header : Ip.header_inside (ipMem im) s rq = ok (.Now hd))
     (self : st.ToSelf c₀ s.host.now.val (addrOf rq.destination)) (not4 : rq.protocol.val ≠ 1) (not6 : rq.protocol.val ≠ 58)
-    (aims : ∀ b, st.ToSelf c₀ now.val (aimOf b) → but b) {out : Slice U8} (length : out.length = hd.requested.bytes.val) :
+    (bare : rq.protocol.val ≠ 17 → rq.options.len = 0#u8) (aims : ∀ b, st.ToSelf c₀ now.val (aimOf b) → but b) {out : Slice U8} (length : out.length = hd.requested.bytes.val) :
     ∃ host out', Host.wrap_inside (ipMem im) s.host now rq out = ok (host, out') ∧ out'.length = out.length ∧
-      out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
       CrossesInside c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 st s l₀ l h now rq (out.val.drop hd.len.val) host out' but := by
   have there : callTime now = now.val := (callNow_val now).symm.trans (congrArg _ within)
   obtain ⟨clock, settled⟩ := atSt.settles ready.toIpEgressClockReadyAt within
   have own := atSt.self_at (fun routes => (ready.settled routes).trans there) self
   obtain ⟨_, _, here, counted⟩ := atSt.calls
-  obtain ⟨host, out', _, keep4, keep6, ev, q, _, ran, whole, payload, -, sends, plain, steps, after, aged, table, reasm, owed,
-    back⟩ := here.wraps_inside now (clock ▸ settled) header (clock ▸ own) length
+  obtain ⟨host, out', _, keep4, keep6, ev, q, _, ran, whole, -, -, sends, plain, steps, after, aged, table, reasm, owed,
+    back⟩ := here.wraps_inside now (clock ▸ settled) header (clock ▸ own) bare length
   rw [clock] at sends steps aged back
   obtain ⟨went, came, record⟩ := atSt.sent_inside quiet within clock here counted sends (by
-    rcases plain with ⟨plain, protocol, -⟩ | ⟨plain, -⟩
+    rcases plain with ⟨plain, -, protocol, -⟩ | ⟨plain, -⟩
     · exact ⟨.inl plain, plain.unreachable (protocol.trans_ne not4)⟩
     · exact ⟨.inr ⟨_, plain⟩, plain.unreachable not6⟩) steps after aged reasm owed
   have now_ : host.now = now := UScalar.eq_of_val_eq (record.aged.symm.trans aged)
@@ -117,7 +116,6 @@ theorem IpNativeUnifiedAt.crosses_inside
     (by rw [within]; exact aged) (f := ⟨addrOf rq.destination, wire out'.val, rq.tos.val⟩) rfl plain not4 not6
     (by rw [within]; exact same.mpr own) (by rw [within]; exact same.mpr back)
   rw [within] at arrives ids
-  have still (errs : OnlyErrors c₀ st now.val) := errs.still same owed
   obtain ⟨routed, arrived, handed⟩ := record.arrives_inside .refl within now_ head here' counted' after' ids run arrives
     (fun six => (mtu six).trans_eq (by rw [atSt.cfgBase]))
     (fun is => by
@@ -125,11 +123,9 @@ theorem IpNativeUnifiedAt.crosses_inside
       · cases is.symm.trans no
       · rw [up is]; exact arrivedBy_up arrives.below passed)
     fun b own => aims b (same.mp own)
-  exact ⟨host, out', ran, whole, payload, _, _, _, table, went, came, now_, record, a, taken, run, routed, brings,
-    arrived.imp fun _ => .imp_right fun keep => ⟨fun _ errs => keep.1 (still errs), keep.2.after same owed⟩,
-    fun is holds => (handed is holds).imp fun _ => .imp fun _ => .imp_right (.imp_right fun keep =>
-      ⟨fun udp errs => keep.1 (fun goes => up (is.trans (congrArg _ goes)) ▸ plain.udp udp) (still errs),
-        keep.2.after same owed⟩)⟩
+  exact ⟨host, out', ran, whole, _, _, _, table, went, came, now_, record, a, taken, run, routed, brings,
+    arrived.imp fun _ => .imp_right (·.after same owed),
+    fun is holds => (handed is holds).imp fun _ => .imp fun _ => .imp_right (.imp_right (·.after same owed))⟩
 
 #print axioms IpNativeUnifiedAt.crosses_inside
 

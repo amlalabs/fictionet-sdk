@@ -14,7 +14,7 @@ namespace IpLayerTop
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32}
   {g6 : List U128} {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {view : IpHostView}
-  {rq : fictionet_interface_datagrams.IpSend U32 Unit} {sa da : Std.Array U8 16#usize}
+  {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {sa da : Std.Array U8 16#usize}
 
 /-- An IPv6 send that IP does not refuse for its arguments and does not put off meets the rules for them, and is answered by its
 next hop. -/
@@ -83,7 +83,7 @@ theorem RoutedInv.header_arguments6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip 
 /-- An IPv6 send IP accepts uses the next hop of the reading, including for
 a source IP accepts through its routes. -/
 theorem RoutedInv.header_now_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {source destination : Std.Array U8 16#usize}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {source destination : Std.Array U8 16#usize}
     (six : request.source = .V6 source) (to_ : request.destination = .V6 destination) {header}
     (run : Host.header_for mem ip.host request = ok (.Now header)) :
     AnswersHop6 (view.nextHop6 ip.host.now (core.num.U128.from_be_bytes destination)) (.Now header) ∧
@@ -101,7 +101,7 @@ theorem RoutedInv.header_now_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q)
 
 /-- What IP answers for an IPv6 packet of a transport, by the next hop of its reading. -/
 theorem RoutedInv.header_hop6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {source destination : Std.Array U8 16#usize}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {source destination : Std.Array U8 16#usize}
     (six : request.source = .V6 source) (to_ : request.destination = .V6 destination) {answer}
     (run : Host.header_for mem ip.host request = ok answer)
     (held : view.holds6 (core.num.U128.from_be_bytes source) = true) (takes : answer ≠ .Never .Arguments) :

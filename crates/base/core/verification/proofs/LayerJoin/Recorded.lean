@@ -286,8 +286,8 @@ join never calls) appends no lesson event. -/
 theorem Lawful.unlessoned {api : Api S Q A} {bound : Nat} {back : Rf → Bl → Prop}
     {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop} {okT : U64 → Prop}
     {inside : S → U64 → Prop} {okL : Bl → Prop} {headerEvidence : Option (S → Prop)}
-    (hl : Lawful m api bound back backUp Inv sized sizedDown okT inside okL headerEvidence) :
-    Lawful m api.noCalls bound back backUp (Unlessoned ci ai Inv) sized sizedDown okT inside okL headerEvidence where
+    {fills : Option (Rq → Nat)} (hl : Lawful m api bound back backUp Inv sized sizedDown okT inside okL headerEvidence (fills := fills)) :
+    Lawful m api.noCalls bound back backUp (Unlessoned ci ai Inv) sized sizedDown okT inside okL headerEvidence fills where
   arrive := by
     rintro s h now ht b okb ⟨h', i, rfl⟩
     obtain ⟨a, s', e, hb, k⟩ := hl.arrive now ht b okb i

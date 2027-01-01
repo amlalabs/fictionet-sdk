@@ -47,13 +47,13 @@ private theorem push_nonempty (q : TxQueue)
     (src : Array U8 4#usize) (dest : addresses.Address) (port : U16) (outbound : Entry)
     (data : Slice U8) (fits : data.length ≤ 1452) :
     ∃ q' at' waited meta' pay',
-      Queue.push metaRead metaWrite payloadRead payloadWrite q (.V4 src) dest port outbound data =
+      Queue.push metaRead metaWrite payloadRead payloadWrite q (.V4 src) dest port outbound noOptions data =
         ok (true, q') ∧
       UdpLayerTop.Joined metaRead payloadRead q' [] q.payload.slice (.V4 src) dest port outbound
         (Slice.len data) data.val at' waited meta' pay' := by
   obtain ⟨okPush, q', runRan, run⟩ := UdpLayerTop.push_joins metaRead metaWrite payloadRead payloadWrite
     (vecUdpLayerRfcLawfulMeta .Off) (vecUdpLayerRfcLawfulPayload .Off)
-    v (.V4 src) dest port outbound data
+    v (.V4 src) dest port outbound (options := noOptions) (data := data) (unit := data) rfl
   have success : okPush = true := by
     cases okPush
     · rcases (run.refused rfl).2 (.of_small (by rw [UdpLayerRfc.slice_len_val]; omega)) with impossible | none_ | tooLarge
@@ -90,18 +90,18 @@ private theorem send_slice_first {im : IpMemory} (s : OwnedUdp) (h : sockets.Udp
     (entry : sockets.UdpEntry) (data : Slice U8) (ip src : Array U8 4#usize) (toPort : U16)
     (q' : TxQueue)
     (handle : sockets.udp.UdpSockets.row_of udpMemory s h = ok (.Ok 0#usize))
-    (entryRead : s.entries.slice.val[0]? = some entry)
+    (entryRead : s.entries.slice.val[0]? = some entry) (plain : entry.ip_options.count.len = 0#u8)
     (rowRead : s.udp.rows.slice.val[0]? = some row)
     (i : ifaceOn! lm im) {asked : Option addresses.Address} {check : SourceCheck}
     (ends : UdpEndsNow udpMemory s i.stack 0#usize entry.df_mode ⟨⟨.V4 ip, toPort⟩, asked⟩ data.len
       (.Ok (.V4 src, check)))
     (push : Queue.push metaRead metaWrite payloadRead payloadWrite row.tx (.V4 src)
-      (.V4 ip) toPort (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode) data =
+      (.V4 ip) toPort (.Outbound row.port check 0#u8 entry.hop_limit entry.df_mode .NONE) noOptions data =
       ok (true, q')) :
     sockets.udp_calls.UdpSockets.send_slice udpMemory lm.mem im.mem s i h data ⟨⟨.V4 ip, toPort⟩, asked⟩ =
       ok (.Ok (), afterSend s row entry q') :=
   udpSockets_send_slice_of_push (es := s.entries.slice) (entriesBack := alloc.vec.Vec.mk) handle rfl entryRead
-    ends (mutable_row s row rowRead) push
+    plain ends (mutable_row s row rowRead) push
 
 /-- Call public `send_slice` through the owned socket set's mutable UDP view. -/
 def ownedUdpSend {im : IpMemory} (ss : AppVecSockets) (i : ifaceOn! lm im) (h : sockets.UdpHandle) (data : Slice U8)
@@ -154,18 +154,20 @@ theorem owned_udp_first_send {ss : AppVecSockets} {a : sockets.UdpHandle} {rowA 
       next.udp.udp.rows.slice.val = [{ rowA with tx := q }, rowB] ∧
       UdpQueue.View metaRead payloadRead q [m] met pay ∧
       m.local = .V4 src ∧ m.remote = .V4 ip ∧ m.port = toPort ∧ m.len = data.len ∧
-      m.entry = .Outbound rowA.port check 0#u8 none .Want ∧
+      m.entry = .Outbound rowA.port check 0#u8 none .Want .NONE ∧
       Queue.front_run metaRead metaWrite payloadRead payloadWrite q = ok payloadRun ∧
       payloadRun.val = data.val := by
   let e := { sockets.UdpEntry.EMPTY with tag := a.tag, generation := 1#u32, state := sockets.Use.Named }
   have firstRow : ss.udp.udp.rows.slice.val[0]? = some rowA := by rw [rows]; rfl
   obtain ⟨q, at', waited, meta', pay', push, queued⟩ := push_nonempty rowA.tx
     (owned_udp_empty_queue_view rowA.tx empty first tail metaSize paySize) metaSize
-    paySize src (.V4 ip) toPort (.Outbound rowA.port check 0#u8 e.hop_limit e.df_mode) data fits
+    paySize src (.V4 ip) toPort (.Outbound rowA.port check 0#u8 e.hop_limit e.df_mode .NONE) data fits
   have notDo : e.df_mode ≠ .Do := by
     change sockets.UdpEntry.EMPTY.df_mode ≠ .Do
     unfold sockets.UdpEntry.EMPTY
     nofun
+  have plain : e.ip_options.count.len = 0#u8 := by
+    simp only [e, sockets.UdpEntry.EMPTY, fictionet_layer_ip.options4.SendOptions.NONE, DatagramsEffect.none_len]
   have keptEntries : (afterSend ss.udp rowA e q).entries = ss.udp.entries := by
     apply congrArg alloc.vec.Vec.mk
     apply Slice.ext
@@ -181,7 +183,7 @@ theorem owned_udp_first_send {ss : AppVecSockets} {a : sockets.UdpHandle} {rowA 
     UdpQueue.front_run_view metaRead metaWrite payloadRead payloadWrite queued.view
   refine ⟨{ ss with udp := afterSend ss.udp rowA e q }, q, _, meta', pay', payloadRun,
     fun _ i addresses picked reaches short => send_owned ss a data _ _
-      (send_slice_first ss.udp a rowA e data ip src toPort q lookup named firstRow i
+      (send_slice_first ss.udp a rowA e data ip src toPort q lookup named plain firstRow i
         (.of_chosen4 notDo readRow wild bound nonzero remoteValid short addresses picked given judged reaches) push),
     ?_, ?_, queued.view, rfl, rfl, rfl, rfl, ?_, reads, octets.trans queued.newest⟩
   · exact congrArg (fun entries => { ss with udp := { afterSend ss.udp rowA e q with entries } }) keptEntries

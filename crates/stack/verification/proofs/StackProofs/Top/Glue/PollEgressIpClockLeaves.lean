@@ -8,17 +8,17 @@ import IpLayer.Top.SendKeeps
 import IpLayer.Effect.PathMtuClock
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Lemmas.V6.Reasm.V6TimedOut
-import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
-import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
-import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_prepare
-import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
-import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unsent
-import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_deferred
-import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_lower_progress
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_header
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_want
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_prepare
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_emit
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_unsent
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_deferred
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_lower_progress
 import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
-import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_wrap
 import FictionetLayerIp.Groups.wrap6
-import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_deferred_for
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_deferred_for
 
 /-! Pure native IP-layer clock preservation leaves (`ip.host.now ≤ bound` and
 `ip.host.now = old`) for egress operations (`prepare`, `emit`, `wrap`,
@@ -147,10 +147,10 @@ theorem ip_prepare_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s s' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {bound : Nat}
     {o : Option (layer.Header (fictionet_interface_packets.Frame U32))}
-    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare
       mem s now = ok (o, s'))
     (hs : s.host.now.val ≤ bound) (hn : now.val ≤ bound) : s'.host.now.val ≤ bound := by
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at h
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare at h
   obtain ⟨n1, hct, h⟩ := Library.bind_ok_inv h
   have hn1 : n1.val ≤ bound := (call_time_val_le hct).trans hn
   pop h; pop h
@@ -210,13 +210,13 @@ theorem ip_prepare_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
           split at h
           · obtain ⟨s2, hunb, h⟩ := Library.bind_ok_inv h
             cases (Library.ok_pair_inj h).2
-            unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked at hunb
+            unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked at hunb
             cases Library.ok_inj hunb; exact hs1_le
           · cases (Library.ok_pair_inj h).2; exact hs1_le
         | OnLowerProgress => cases (Library.ok_pair_inj h).2; exact hs1_le
       · obtain ⟨s2, hunb, h⟩ := Library.bind_ok_inv h
         cases (Library.ok_pair_inj h).2
-        unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked at hunb
+        unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked at hunb
         cases Library.ok_inj hunb; exact hs1_le
 
 /-- `Ip.emit` preserves `ip.host.now ≤ bound` whenever `now ≤ bound`. -/
@@ -224,7 +224,7 @@ theorem ip_emit_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s s' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {bound : Nat}
     {out out' : Slice U8}
-    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
+    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit
       mem s now out = ok (s', out'))
     (hs : s.host.now.val ≤ bound) (hn : now.val ≤ bound) : s'.host.now.val ≤ bound := by
   have := (IpLayerTop.emit_keeps h).1
@@ -235,7 +235,7 @@ theorem ip_unsent_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s s' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     {why : fictionet_interface_datagrams.SendRefusal}
-    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
+    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent
       mem s now why = ok s') : s'.host.now = s.host.now := by
   rw [IpLayerTop.unsent_keeps (now := now) (why := why) h]
 
@@ -244,12 +244,12 @@ theorem ip_deferred_for_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s s' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
     {retry : layer.Retry}
-    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
+    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for
       mem s now retry = ok s') : s'.host.now = s.host.now := by
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for at h
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for at h
   obtain ⟨s1, hdef, h⟩ := Library.bind_ok_inv h
   have h1 : s1.host = s.host := by
-    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred at hdef
+    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred at hdef
     pop hdef; split at hdef <;> (cases Library.ok_inj hdef; rfl)
   obtain ⟨o, _, h⟩ := Library.bind_ok_inv h
   cases o <;> (cases Library.ok_inj h; rw [h1])
@@ -258,11 +258,11 @@ theorem ip_deferred_for_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 theorem ip_lower_progress_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s s' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
+    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress
       mem s = ok s') : s'.host.now = s.host.now := by
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress at h
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress at h
   pop2 h; split at h
-  · unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked at h
+  · unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked at h
     cases Library.ok_inj h; rfl
   · cases Library.ok_inj h; rfl
 
@@ -284,22 +284,22 @@ theorem ip_host_path_mtu_clock_le {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 theorem ip_header_keeps_ip {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s s' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {out : layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal}
-    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
       mem s rq = ok (out, s')) : s' = s := by
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at h
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header at h
   pop h; exact (Library.ok_pair_inj h).2.symm
 
 /-- `Ip.want` leaves `ip.host.now` unchanged. -/
 theorem ip_want_keeps_now {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     {mem : fictionet_layer_ip.memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s s' : fictionet_layer_ip.Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit}
-    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
+    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want
       mem s now rq = ok s') : s'.host.now = s.host.now := by
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want at h
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want at h
   pop h; pop h; pop h; pop h
   split at h
   · pop h; pop h

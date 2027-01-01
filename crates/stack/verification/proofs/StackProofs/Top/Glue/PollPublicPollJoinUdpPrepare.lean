@@ -88,7 +88,7 @@ theorem publicUdp_prepare {u : Udp p.UM p.U p.P p.Rows p.Addr} {h : List PublicU
 
 /-- The wait clause of `PublicUdpLawfulSince`. -/
 theorem publicUdp_waiting {u₀ u : Udp p.UM p.U p.P p.Rows p.Addr} {h₀ h : List PublicUdpHistoryItem} {now : U64}
-    {hd : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)} (token : U128) (start : PublicUdpOn m u₀ h₀)
+    {hd : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)} (token : U128) (start : PublicUdpOn m u₀ h₀)
     (prepare : (StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.prepare u₀ now =
       ok (some hd, u)) (v6 : ∃ a, hd.requested.destination = .V6 a) (since : PublicUdpOn m u h) :
     ∃ w d, (StackHeadlineJoin.udpTakes p.udp.fictionet_layer_udpmemoryMemoryInst).LayerInst.waiting_for_v6 u token =

@@ -195,7 +195,7 @@ theorem arrive_makes_room {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} 
     (rel : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) ip l h q)
     {now : U64} {packet : fictionet_interface_packets.IpInput (Slice U8)}
     {input : StackBoundary.IpInput (List UInt8)} (fragment : NoWholeMessage (hostOf c e4 e6 g4 g6) packet input)
-    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
       mem).arrive ip now (.Packet packet) = ok (.Done, ip')) :
     ∃ log before ev q', TakesWithRoom H (hostOf c e4 e6 g4 g6) c.path_mtu_expiry_ms.2
         ((Whole.whole H ipChoices).clock l now) input q log before ev q' ∧

@@ -16,7 +16,7 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {im : IpMemory} {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
-  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {st : IpEvolvedState} {rq : IpSend U32 Unit}
+  {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {st : IpEvolvedState} {rq : IpSend U32 fictionet_interface_datagrams.Leading}
 
 /-- The state of the relation holds the settings, addresses and routes of the configured host. -/
 structure SendView (c₀ c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4)

@@ -2,7 +2,7 @@ import IpWork.ExpiryActual
 import IpWork.QueueFrontCalls
 import IpWork.ClockCapacityFrame
 import IpWork.SettlementCapacityFrame
-import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_prepare
+import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_prepare
 
 /-! # Preparation work from actual queue and slot dimensions -/
 
@@ -13,7 +13,7 @@ set_option autoImplicit false
 namespace fictionet_layer_ip.Counted
 
 /-- `Room` is what is known of the reassembly octets, such as how many they are; ending a slot must keep it. -/
-theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare_actual_work
+theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare_actual_work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -34,7 +34,7 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
       (Ip.end_slot memoryMemoryInst st i t).run = ok (out, cost) → Room out.reasm.memory)
     (starts : Room self.reasm.memory)
     (fits : self.host.icmp.len.val ≤ self.host.icmp.count.val) :
-    Bounded (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare memoryMemoryInst self now)
+    Bounded (Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare memoryMemoryInst self now)
       (1000 + self.host.icmp.len.val * icmp.Icmp.dropRound +
         (1 + fictionet_core.Counted.layer.call_time.cost +
           self.reasm.count.val * (1 + reasm.Reassembly.expired.cost +
@@ -49,7 +49,7 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
         self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val
         self.host.v6_len.val self.host.routes6_len.val + roomForAnswerBound self.host.icmp.count.val))
   change Bounded _ (1000 + Q + E)
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare
   apply Bounded.bind_tick_sub
   · apply Bounded.bind_sub (fictionet_core.Counted.layer.call_time.bounded now)
     · intro time _ _

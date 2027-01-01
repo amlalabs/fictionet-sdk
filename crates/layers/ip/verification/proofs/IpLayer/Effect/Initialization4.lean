@@ -17,12 +17,12 @@ set_option autoImplicit false
 namespace IpEffect
 
 /-- Whether `send`, from `source` to `destination`, is an initializing host's broadcast. -/
-def initializing4 (send : fictionet_interface_datagrams.IpSend U32 Unit) (source destination : U32) :
+def initializing4 (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (source destination : U32) :
     Bool :=
   send.initializing && decide (send.protocol = UDP) && decide (source = 0#u32) &&
     decide (destination = core.num.U32.MAX)
 
-theorem initialization4_eq (send : fictionet_interface_datagrams.IpSend U32 Unit)
+theorem initialization4_eq (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (source destination : U32) :
     initialization4 send source destination = ok (initializing4 send source destination) := by
   unfold initialization4 initializing4

@@ -12,7 +12,7 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 Unit} {view : IpAdmissionView}
+  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {view : IpAdmissionView}
 
 private theorem shifted {x y : U128} {n : I32} (run : x >>> n = ok y) (small : 0 ≤ n.val ∧ n.val < 128) :
     y.val = x.val / 2 ^ n.toNat := by
@@ -50,12 +50,13 @@ theorem arguments6_of_run {Pick : U128 → _ → Prop} {loopback : Bool} {da : S
     ∃ sa, Arguments6 loopback rq sa da ∧ Pick (core.num.U128.from_be_bytes sa) (.Ok hop) := by
   cases run with
   | @checked sa _ _ _ _ source plain low high allowed first sourceAllowed pick =>
+    obtain ⟨bare, plain⟩ := not_or.mp plain
     unfold extensionProtocol6 at plain
     push Not at plain
     obtain ⟨p0, p43, p44, p46, p50, p51, p59, p60⟩ := plain
     have to_ := mt (destinationRefused6_iff low high).mpr allowed
     have from_ := mt (sourceRefused6_iff first).mpr sourceAllowed
-    exact ⟨sa, ⟨source, destination, p0, p43, p44, p46, p50, p51, p59, p60, fun h => to_ (.inl h), fun h => to_ (.inr (.inl h)),
+    exact ⟨sa, ⟨source, destination, not_not.mp bare, p0, p43, p44, p46, p50, p51, p59, p60, fun h => to_ (.inl h), fun h => to_ (.inr (.inl h)),
       fun h => to_ (.inr (.inr h)), fun h => from_ (.inl h), fun h => from_ (.inr h)⟩, pick⟩
 
 /-- **An IPv6 send that gets a route** asks what the host allows. When the last-route cache answers, it names the source. -/

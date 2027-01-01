@@ -17,7 +17,7 @@ variable (tcp : sockets.TcpMemory TM TE B G C O)
 variable (udp : sockets.UdpMemory UM UE U P D A)
 
 private abbrev udpTakes (udp : sockets.UdpMemory UM UE U P D A) :=
-  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+  fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
     udp.fictionet_layer_udpmemoryMemoryInst
 
 private abbrev Above := Up (Datagram (Slice U8)) (Errored (Slice U8))

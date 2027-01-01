@@ -30,7 +30,7 @@ theorem udp_learns_quiet {c : UdpLayerSim.Cfg} {facts : Udp.Host.Facts} {n : Usi
     (good : ∀ s l h q, CallRel mem c facts n s l h q →
       ∀ x, s.too_big = some x → valid x) :
     LearnsQuiet
-      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem)
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple mem)
       (udpLearns mem) (fun s h => ∃ l q, CallRel mem c facts n s l h q) valid
       (fun s => s.too_big) (fun s => { s with too_big := none }) where
   learned := UdpEffect.learned_eq mem
@@ -55,7 +55,7 @@ theorem udp_resolution_learns_quiet {c : UdpLayerSim.Cfg} {facts : Udp.Host.Fact
     (good : ∀ s l h q tagged, StableCallRel mem c facts n s l h q tagged →
       ∀ x, s.too_big = some x → valid x) :
     LearnsQuiet
-      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem)
+      (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple mem)
       (udpLearns mem) (fun s h => ∃ l q tagged, StableCallRel mem c facts n s l h q tagged)
       valid (fun s => s.too_big) (fun s => { s with too_big := none }) where
   learned := UdpEffect.learned_eq mem

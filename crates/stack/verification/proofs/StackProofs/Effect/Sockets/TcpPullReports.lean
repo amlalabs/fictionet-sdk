@@ -3,7 +3,7 @@ import CoreProofs.Lemmas.Loop.Admissible
 import Library
 import FictionetInterfaceStreams.Groups.tcp_TcpName
 import FictionetInterfaceStreams.Groups.tcp_TcpReport
-import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_e7db5decdd5b5ae8
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_762c20a9d01ab500
 import FictionetStack.Groups.sockets_ListenEndpoint
 import FictionetStack.Groups.sockets_layout_TcpBuffers
 import FictionetStack.Groups.sockets_tcp_TcpSockets_keep_report
@@ -85,7 +85,7 @@ theorem tcpSockets_keep_report_iff {socketName : fictionet_interface_streams.tcp
 theorem tcpSockets_pull_one_iff {more : Bool} :
     sockets.tcp.TcpSockets.pull_one tcp s now = ok (more, b) ↔
       ∃ pulled host,
-        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
           tcp.fictionet_layer_tcpmemoryMemoryInst s.host now = ok (pulled, host) ∧
         match pulled with
         | .Nothing => more = false ∧ b = { s with host }

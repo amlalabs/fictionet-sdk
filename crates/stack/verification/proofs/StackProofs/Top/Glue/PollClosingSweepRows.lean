@@ -172,7 +172,7 @@ theorem tcp_settle_pending_frame (law : Machines.Storage.RowsLawful rowOps) {s o
       (out.pending = false →
         sockets.tcp.TcpSockets.any_leaving tcp out = ok false ∧
         (out.count = 0#usize →
-          Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp out.host =
+          Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake Tcp out.host =
             ok core.num.U64.MAX)) := by
   obtain ⟨s1, anyLv, sweep, any, marked⟩ := StackEffect.tcpSockets_settle_pending_iff.mp run
   obtain ⟨_, _, pull, _, walk⟩ := StackEffect.tcpSockets_sweep_leaving_iff.mp sweep

@@ -68,7 +68,7 @@ theorem ip_draws4_with_rfc
     ∃ Rel,
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc
-        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
           mem)
         (IpLayerTop.ipTransportApi mem)
         (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
@@ -86,7 +86,7 @@ theorem ip_draws4_with_rfc
         RfcFormIpReading.ipBackUp
         Rel
         (fun rq n => n = rq.payload.val)
-        (fun rd n => n = rd.bytes.val) true ∧
+        (fun rd n => n = rd.bytes.val) true (fills := some fun rq => rq.options.len.val) ∧
       ∀ {s l h}, Rel s l h →
         ∀ {keeps : Whole.State → Whole.Draws4 → Prop} {p : Whole.State × Whole.Draws4},
           Machines.Rfc.Runs

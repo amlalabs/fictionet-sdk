@@ -563,7 +563,7 @@ private theorem pull_report_loop_ne_taken :
 theorem pull_ne_taken
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     (h : (tcpTakes mem).pull s now = ok (.Taken, s')) : False := by
-  change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem s now = ok (.Taken, s') at h
+  change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull mem s now = ok (.Taken, s') at h
   rw [TcpLayerTopClosePull.takes_pull_spec] at h
   split at h
   · change Tcp.pull_report mem (stepped s now) = _ at h
@@ -578,7 +578,7 @@ theorem pull_ne_taken
 /-- `Tcp`'s `Takes.pull` never decreases `s.clock`. -/
 theorem pull_clock_le {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {p}
     (h : (tcpTakes mem).pull s now = ok (p, s')) : s.clock.val ≤ s'.clock.val := by
-  change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull mem s now = ok (p, s') at h
+  change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull mem s now = ok (p, s') at h
   rw [TcpLayerTopClosePull.takes_pull_spec] at h
   split at h
   · change Tcp.pull_report mem (stepped s now) = _ at h

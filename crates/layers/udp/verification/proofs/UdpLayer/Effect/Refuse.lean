@@ -47,14 +47,4 @@ theorem refuse_effect (s : Udp X M P R AD) (at_ : Usize) (s2 : Udp X M P R AD) :
     | absent write => simp [Udp.refuse, write]
     | dropped write drop => simp [Udp.refuse, Socket.drop_send, write, drop]
 
-/-- Every run of `unsent` refuses the next datagram of the chosen row, notes why, and moves the turn on. -/
-theorem unsent_run {s s' : Udp X M P R AD} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why = ok s') :
-    ∃ s2 turn, Udp.refuse mem { s with chosen := core.num.Usize.MAX } s.chosen = ok s2 ∧
-      s' = { s2 with turn, send_error := some why, send_error_at := s.chosen } := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent at run
-  obtain ⟨s2, refused, run⟩ := Library.bind_ok_inv run
-  obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  exact ⟨s2, _, refused, (Library.ok_inj run).symm⟩
-
 end UdpLayerSim

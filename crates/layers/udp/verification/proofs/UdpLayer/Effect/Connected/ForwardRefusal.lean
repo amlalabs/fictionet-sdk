@@ -1,10 +1,10 @@
-import FictionetLayerUdp.Groups.connected_ConnectedUdp_Insts_Fictionet_coreLayerLayerIpSendU32TupleIpSendU32TupleSendRefusal_forward_refusal
+import FictionetLayerUdp.Groups.connected_ConnectedUdp_Insts_Fictionet_coreLayerLayerIpSendU32LeadingIpSendU32LeadingSendRefusal_forward_refusal
 
 /-! # `ConnectedUdp`'s `forward_refusal`, the one place proofs read it -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_udp fictionet_interface_datagrams
-open connected.ConnectedUdp.Insts.Fictionet_coreLayerLayerIpSendU32TupleIpSendU32TupleSendRefusal
+open connected.ConnectedUdp.Insts.Fictionet_coreLayerLayerIpSendU32LeadingIpSendU32LeadingSendRefusal
   (forward_refusal)
 
 set_option autoImplicit false

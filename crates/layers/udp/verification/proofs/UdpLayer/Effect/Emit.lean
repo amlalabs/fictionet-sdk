@@ -1,4 +1,6 @@
 import CoreProofs.Lemmas.CountedLength
+import UdpLayer.Effect.MetaOptions
+import UdpLayer.Effect.WriteBehind
 import UdpLayer.Lemmas.Rfc.Copy
 
 /-! # Effect of `emit`
@@ -17,11 +19,11 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 /-- The send `emit` finds in `s`: row `row`'s socket `sock` and its write-back
 `back`, the entry `m` it sends next with Source Port `port`, the addresses `source` and
-`A`, the octets `data`, the queue without the entry `rest`, the turn after and
-the datagram's `length`. -/
+`A`, its IP options `front`, the octets `data`, the queue without the entry `rest`,
+the turn after and the `length` of the options and the datagram. -/
 structure EmitReads (s : Udp X M P R AD) (row : Usize) (sock : Socket M P)
     (back : Option (Socket M P) → R) (m : Meta) (port : U16)
-    (source : fictionet_core.addresses.Address) (A : Udp.IpAddrs) (data : Slice U8)
+    (source : fictionet_core.addresses.Address) (A : Udp.IpAddrs) (front data : Slice U8)
     (rest : Queue M P) (turn length : Usize) : Prop where
   /-- `prepare` chose the row. -/
   chosen : s.chosen = row
@@ -31,17 +33,22 @@ structure EmitReads (s : Udp X M P R AD) (row : Usize) (sock : Socket M P)
   next : Queue.at mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
     mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx sock.waiting = ok (some m)
   /-- It is a send. -/
-  entry : ∃ check tos hop_limit df, m.entry = .Outbound port check tos hop_limit df
+  entry : ∃ check tos hop_limit df opts, m.entry = .Outbound port check tos hop_limit df opts
   /-- The source: the entry's own for a bootstrap send, else what it resolves to. -/
   sourced : ∃ boots, Udp.first_boots mem { s with chosen := core.num.Usize.MAX } row = ok boots ∧
     (if boots then ok m.local else resolved m.local s.source4 s.source6) = ok source
   /-- The addresses given to IP. -/
   addresses : SameIp source m.remote A
-  /-- The entry's octets. -/
+  /-- The entry's IP options. -/
+  options : Queue.options mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+    mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx m = ok front
+  /-- They are as many as the entry says. -/
+  counted : front.length = (UdpQueue.optionsOf m).val
+  /-- The octets behind them. -/
   octets : Queue.data mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
     mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx m = ok data
-  /-- They are as many as the entry says. -/
-  sized : data.length = m.len.val
+  /-- The two together are as many as the entry says. -/
+  sized : front.length + data.length = m.len.val
   /-- Header and octets together. -/
   total : HEADER + m.len = ok length
   /-- The length as a number. -/
@@ -54,48 +61,55 @@ structure EmitReads (s : Udp X M P R AD) (row : Usize) (sock : Socket M P)
   /-- The turn after this row. -/
   after : row + 1#usize = ok turn
 
-/-- `emit` writes `rfc/udp`'s layout of the next entry's datagram, checksum
-computed, into a buffer of its length. -/
+/-- `emit` writes the next entry's IP options and `rfc/udp`'s layout of its datagram, checksum
+computed, into a buffer of their length. -/
 theorem emit_spec {s : Udp X M P R AD} {row : Usize} {sock : Socket M P} {back : Option (Socket M P) → R}
     {m : Meta} {port : U16} {source : fictionet_core.addresses.Address} {A : Udp.IpAddrs}
-    {data : Slice U8} {rest : Queue M P} {turn length : Usize}
-    (reads : EmitReads mem s row sock back m port source A data rest turn length)
+    {front data : Slice U8} {rest : Queue M P} {turn length : Usize}
+    (reads : EmitReads mem s row sock back m port source A front data rest turn length)
     (now : U64) {out : Slice U8} (room : out.length = length.val) :
-    ∃ out', Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out =
+    ∃ out', Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem s now out =
         ok ({ s with
           rows := back (some { sock with tx := rest })
           turn := turn, chosen := core.num.Usize.MAX }, out') ∧
-      octs out'.val = Udp.layout ⟨port.val, m.port.val, octs data.val⟩
-        (Udp.transmittedChecksum (Udp.computedChecksum A
-          (Udp.layout ⟨port.val, m.port.val, octs data.val⟩ 0))) ∧
-      Udp.Encodes { addrs := A } ⟨port.val, m.port.val, octs data.val⟩ (octs out'.val) := by
-  obtain ⟨check, tos, hop_limit, df, entry⟩ := reads.entry
+      octs out'.val = octs front.val ++ Udp.layout ⟨port.val, m.port.val, octs data.val⟩
+        (Udp.transmittedChecksum (Udp.computedChecksum (Udp.sourceRouted A (octs front.val))
+          (Udp.layout ⟨port.val, m.port.val, octs data.val⟩ 0))) := by
+  obtain ⟨check, tos, hop_limit, df, opts, entry⟩ := reads.entry
   obtain ⟨boots, firstBoots, sourceRead⟩ := reads.sourced
-  obtain ⟨x, named, same_⟩ := udp_addresses_spec source m.remote A reads.addresses
+  have kept (x : Meta) (is : x = m) : ({ x with entry := .Outbound port check tos hop_limit df opts } : Meta) = m := by
+    rw [is, ← entry]
   have fits := reads.fits
+  have long := reads.length_eq
+  have whole := reads.sized
   simp only [Udp.maxLength] at fits
-  obtain ⟨o, wrote⟩ := begin_copy_seal_rfc x A same_ port m.port length data out
-    (by rw [reads.length_eq, reads.sized]) room fits
-  have begins := wrote.begin_ok
-  have tail := wrote.tail_ok
-  have copies := wrote.copy_ok
-  have seals := wrote.seal_ok
   have sized : Slice.len out = length := UScalar.eq_of_val_eq (by rw [slice_len_val, room])
-  have octets : Queue.data mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx
-      { m with entry := .Outbound port check tos hop_limit df } = ok data := by
-    rw [← entry]
-    exact reads.octets
-  refine ⟨o.out2, ?_, wrote.octets, wrote.encodes⟩
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
-  rw [reads.chosen]
-  cases remote : m.remote <;> cases localAddr : source <;>
-    simp only [remote, localAddr, UdpEffect.udp_addresses_v4, UdpEffect.udp_addresses_v6,
-      UdpEffect.udp_addresses_v4_v6, UdpEffect.udp_addresses_v6_v4, Result.ok.injEq, Option.some.injEq]
-      at named <;> try contradiction
-  all_goals simp only [remote] at octets
-  all_goals simp [lift, firstBoots, sourceRead, reads.slot, reads.next, reads.total, sized, entry, named,
-    begins, octets, tail, copies, seals, reads.dropped, reads.after, remote, localAddr]
+  by_cases none_ : UdpQueue.optionsOf m = 0#usize
+  · obtain ⟨x, named, same_⟩ := udp_addresses_spec source m.remote A reads.addresses
+    have empty : front.length = 0 := by rw [reads.counted, none_]; rfl
+    obtain ⟨o, wrote⟩ := begin_copy_seal_rfc x A same_ port m.port length data out (by omega) room fits
+    have begins := wrote.begin_ok
+    have tail := wrote.tail_ok
+    have copies := wrote.copy_ok
+    have seals := wrote.seal_ok
+    refine ⟨o.out2, ?_, by simp [List.length_eq_zero_iff.1 empty, wrote.octets]⟩
+    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
+    rw [reads.chosen]
+    simp only [firstBoots, reads.slot, reads.next, reads.total, sized, entry, sourceRead, bind_ok, uncurry_apply_pair,
+      bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, kept m rfl, reads.octets, UdpQueue.options_eq, none_]
+    cases remote : m.remote <;> cases localAddr : source <;>
+      simp only [remote, localAddr, UdpEffect.udp_addresses_v4, UdpEffect.udp_addresses_v6,
+        UdpEffect.udp_addresses_v4_v6, UdpEffect.udp_addresses_v6_v4, Result.ok.injEq, Option.some.injEq]
+        at named <;> try contradiction
+    all_goals simp [lift, named, begins, tail, copies, seals, reads.dropped, reads.after]
+  · obtain ⟨out', wrote, octets⟩ := UdpEffect.write_behind_spec reads.addresses port (options := front) (data := data)
+      (out := out) (by omega) (by omega)
+    refine ⟨out', ?_, octets⟩
+    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
+    rw [reads.chosen]
+    simp only [firstBoots, reads.slot, reads.next, reads.total, sized, entry, sourceRead, bind_ok, uncurry_apply_pair,
+      bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, kept m rfl, reads.octets, UdpQueue.options_eq, reads.options,
+      bne_iff_ne.2 none_, wrote, reads.dropped, reads.after]
 
 /-- The rows `emit` leaves of `s`, asked to fill `size` octets. -/
 inductive EmitRows (s : Udp X M P R AD) (size : Usize) : R → Prop
@@ -115,10 +129,10 @@ inductive EmitRows (s : Udp X M P R AD) (size : Usize) : R → Prop
 
 /-- Every run of `emit` writes the chosen row and the turn alone, and fills the buffer it was given. -/
 theorem emit_run {s s' : Udp X M P R AD} {now : U64} {out out' : Slice U8}
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out = ok (s', out')) :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem s now out = ok (s', out')) :
     ∃ rows turn, s' = { s with rows, turn, chosen := core.num.Usize.MAX } ∧
       EmitRows mem s (Slice.len out) rows ∧ out'.length = out.length := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit at run
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨⟨slot, back⟩, row, run⟩ := Library.bind_ok_inv run
   simp only [uncurry_apply_pair] at run
@@ -146,7 +160,15 @@ theorem emit_run {s s' : Udp X M P R AD} {now : U64} {out out' : Slice U8}
         exact bne_iff_ne.1 misfit rfl
       · obtain ⟨⟨_, _⟩, _, run⟩ := Library.bind_ok_inv run
         simp only [uncurry_apply_pair] at run
-        iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        iterate 3 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+        split at run
+        · obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, wrote, run⟩ := Library.bind_ok_inv run
+          obtain ⟨tx, taken, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+          refine ⟨_, _, (Library.ok_pair_inj run).1.symm, .sent row taken, ?_⟩
+          rw [← (Library.ok_pair_inj run).2]
+          exact UdpEffect.write_behind_length wrote
         obtain ⟨addrs, _, run⟩ := Library.bind_ok_inv run
         obtain ⟨_, wrote, run⟩ := Library.bind_ok_inv run
         obtain ⟨tx, taken, run⟩ := Library.bind_ok_inv run

@@ -84,7 +84,7 @@ theorem tcp_no_hangs
     ∃ Rel,
       Rel s₂ [] [] ∧
       MeetsRfc
-        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple
           mem)
         ({ call := fun s now q =>
              match q.1 with
@@ -116,7 +116,7 @@ theorem tcp_no_hangs
         Rel
         (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) ∧
       Machines.Calls.NoHangs
-        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple
           mem)
         (fun s => ∃ l h, Rel s l h) (tcpTicks mem s₂) := by
   let places := tcpHostConfig mem config arenas.rows
@@ -160,7 +160,7 @@ theorem tcp_no_hangs
   -- the head reset at the ceiling, dropped as `unsent` drops it.
   have defMove : ∀ {now : U64} {s s₁' s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       {h : List LayerEv}
-      {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)},
+      {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)},
       now.val < U64.max / 2 → TcpTopInvPlus mem laws places key cookieKey deviceMtu s l h →
       (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁') →
       (tcpTakes mem).LayerInst.deferred s₁' now = ok s' →

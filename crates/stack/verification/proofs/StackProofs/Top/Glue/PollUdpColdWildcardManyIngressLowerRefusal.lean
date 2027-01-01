@@ -62,7 +62,7 @@ private theorem udp_report_not_refused (mem : fictionet_layer_udp.memory.Memory 
 /-- UDP refuses only a transport datagram, and the refusal holds that datagram. -/
 theorem udp_arrive_refusal_holds (mem : fictionet_layer_udp.memory.Memory M U P R A)
     {before after : fictionet_layer_udp.Udp M U P R A} {now : U64} {record : Record} {why}
-    (run : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    (run : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
       mem before now record = ok (.Refused why, after)) :
     ∃ protocol, record = .Upward (.Transport protocol why.datagram) := by
   cases UdpEffect.arrive_to_run run with
@@ -84,13 +84,13 @@ private theorem socket_arrive_udp_ran {before after : Socks} {now : U64} {record
     (routed : Up.Insts.Fictionet_coreLayerRouted.protocol record = ok fictionet_layer_udp.PROTOCOL)
     (run : sockets.SocketSet.Insts.Fictionet_stackUpper.arrive tcp udp before now record =
       ok (refusal, after)) :
-    ∃ answer next, fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    ∃ answer next, fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
       udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp now record = ok (answer, next) := by
   have different : fictionet_layer_udp.PROTOCOL ≠ fictionet_layer_tcp.PROTOCOL := by
     simp only [fictionet_layer_udp.PROTOCOL, fictionet_layer_tcp.PROTOCOL]
     decide
   have cold : ∀ {out}, sockets.upper.SocketSet.arrive_udp_cold tcp udp before now record = ok out →
-      ∃ answer next, fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+      ∃ answer next, fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
         udp.fictionet_layer_udpmemoryMemoryInst before.udp.udp now record = ok (answer, next) := by
     intro out run
     unfold sockets.upper.SocketSet.arrive_udp_cold at run

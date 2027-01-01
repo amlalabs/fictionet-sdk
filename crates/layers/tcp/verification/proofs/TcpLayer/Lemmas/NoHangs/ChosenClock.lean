@@ -79,7 +79,7 @@ private theorem too_large_chosen_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
 
 /-- `deferred` leaves the clock at `max clock now`. -/
 theorem deferred_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
-    (e : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem s now = ok s') :
+    (e : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem s now = ok s') :
     s'.clock.val = max (callTime now) s.clock.val := by
   have e' := (TcpEffect.Tcp.layer_deferred_eq mem s now).symm.trans e
   rw [TcpEffect.Tcp.deferred_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok] at e'
@@ -111,7 +111,7 @@ theorem deferred_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
 /-- `unsent` leaves the clock at `max clock now`, including when it
 reduces the chosen row's segment size. -/
 theorem unsent_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {f : fictionet_interface_datagrams.SendRefusal}
-    (e : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now f = ok s') :
+    (e : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem s now f = ok s') :
     s'.clock.val = max (callTime now) s.clock.val := by
   obtain ⟨refused, run, grow⟩ := TcpEffect.Tcp.layer_unsent_ok.mp e
   rw [TcpEffect.Tcp.grow_sent_rest mem grow]

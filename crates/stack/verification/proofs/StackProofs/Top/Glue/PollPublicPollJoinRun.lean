@@ -316,7 +316,7 @@ structure PublicStepDone (p : PublicProfile) where
   ends : List (Nat × UdpOutcome)
   items : List PublicUdpHistoryItem
   pair : List (Ev PollIpUp (layer.Either TcpLayerTop.Ab Ab) (layer.Either layer.NoUnit layer.NoUnit)
-    (layer.Either TcpLayerTop.Ur Ur) (fictionet_interface_datagrams.IpSend U32 Unit) PollIpRefusal
+    (layer.Either TcpLayerTop.Ur Ur) (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) PollIpRefusal
     (layer.Either TcpLayerTopJoin.TcpSettleCall PublicUdpQuestion)
     (layer.Either TcpLayerTopJoin.TcpSettleAnswer PublicUdpAnswer) fictionet_interface_datagrams.SendRefusal)
 

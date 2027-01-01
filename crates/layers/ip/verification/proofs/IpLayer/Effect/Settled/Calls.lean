@@ -26,7 +26,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 local notation "IpState" => Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 local notation "Mem" => memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 local notation "Takes" =>
-  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
 
 local macro "pop" h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h)
@@ -96,34 +96,34 @@ theorem expire_fit {mem : Mem} {ip next : IpState} {now : U64} (run : Ip.expire 
   exact loop clock ip 0#usize _ looped
 
 theorem unblocked_fit {mem : Mem} {ip next : IpState}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked
       mem ip = ok next) :
     SameFit ip.host next.host := by
   cases Library.ok_inj ((ip_unblocked_effect mem ip).symm.trans run)
   exact .refl _
 
 theorem lower_progress_fit {mem : Mem} {ip next : IpState}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress
       mem ip = ok next) :
     SameFit ip.host next.host := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress at run
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress at run
   pop2 run
   split at run
   · exact unblocked_fit (mem := mem) run
   · cases Library.ok_inj run; exact .refl _
 
 theorem deferred_fit {mem : Mem} {ip next : IpState} {now : U64}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred
       mem ip now = ok next) :
     SameFit ip.host next.host := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred at run
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred at run
   pop run
   split at run <;> (cases Library.ok_inj run; exact .refl _)
 
 theorem deferred_for_fit {mem : Mem} {ip next : IpState} {now : U64} {retry : layer.Retry}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for
       mem ip now retry = ok next) : SameFit ip.host next.host := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for at run
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for at run
   obtain ⟨_, deferred, run⟩ := Library.bind_ok_inv run
   have first := deferred_fit deferred
   obtain ⟨wake, -, run⟩ := Library.bind_ok_inv run
@@ -136,21 +136,21 @@ theorem set_acquiring4_fit {mem : Mem} {ip next : IpState} {enabled : Bool}
 
 /-- The report that goes first is due no longer. -/
 theorem emit_fit {mem : Mem} {ip next : IpState} {now : U64} {out out' : Slice U8}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit
       mem ip now out = ok (next, out')) : SameFit { ip.host with reports := next.host.reports } next.host := by
   obtain ⟨_, _, _, _, _, tick, rfl⟩ := emit_writes run
   cases Library.ok_inj ((IpLayerHost.host_tick_spec mem ip.host now).symm.trans tick)
   rfl
 
 theorem unsent_fit {mem : Mem} {ip next : IpState} {now : U64} {why : fictionet_interface_datagrams.SendRefusal}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent
       mem ip now why = ok next) : SameFit { ip.host with reports := next.host.reports } next.host := by
   obtain ⟨_, _, rfl⟩ := unsent_writes run
   exact .refl _
 
-theorem wrap_fit {mem : Mem} {ip next : IpState} {now : U64} {send : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem wrap_fit {mem : Mem} {ip next : IpState} {now : U64} {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {out out' : Slice U8}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap
       mem ip now send out = ok (next, out')) :
     SameFit ip.host next.host := by
   obtain ⟨_, _, _, _, _, _, _, _, rfl⟩ := wrap_writes run
@@ -178,9 +178,9 @@ theorem path_too_big_fit {mem : Mem} {ip next : IpState} {now : U64} {told : fic
     · cases Library.ok_inj run; exact first
 
 theorem refused_settled {mem : Mem} {ip next : IpState} {now : U64} {why}
-    (run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+    (run : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
       mem ip now why = ok next) : SameSettled ip.host next.host := by
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused at run
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused at run
   obtain ⟨held, -, run⟩ := Library.bind_ok_inv run
   cases held with
   | none => cases Library.ok_inj run; exact .refl _

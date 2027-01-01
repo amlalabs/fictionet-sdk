@@ -20,7 +20,7 @@ namespace StackGlue.Poll
 variable {apart : Prop} {im : IpMemory} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
   {s prepared : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h xs : List IpEv} {st : IpEvolvedState}
-  {rq : IpSend U32 Unit} {ev : IpEvolvedEv}
+  {rq : IpSend U32 fictionet_interface_datagrams.Leading} {ev : IpEvolvedEv}
 
 /-- The event of a request is no setting. -/
 private theorem quiet_of_request {request : Whole.SendRequest} (above : ipEvolvedAbove c₀ ev = [.request request]) :

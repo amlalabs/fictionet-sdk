@@ -22,8 +22,8 @@ namespace fictionet_stack.Counted
 private abbrev ipMem (im : IpMemory) :=
   StackEffect.stackMem im
 
-private abbrev prepare (im : IpMemory) := fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare (ipMem im)
-private abbrev unsent (im : IpMemory) := fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent (ipMem im)
+private abbrev prepare (im : IpMemory) := fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare (ipMem im)
+private abbrev unsent (im : IpMemory) := fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent (ipMem im)
 private abbrev header := fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header lm.mem
 private abbrev wantRetry := fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry lm.mem
 

@@ -49,9 +49,10 @@ private theorem no_udp {h : sockets.UdpHandle} {entries : Slice sockets.UdpEntry
     exact absurd (tag.symm.trans blank) minted
 
 /-- Where the rows keep their queues, an add takes the smallest that was free and large enough. -/
-private theorem _root_.NetCalls.BindUdpCalls.picks {named : LocalEnd} {options : UdpOptions} {last : p.State}
+private theorem _root_.NetCalls.BindUdpCalls.picks {named : LocalEnd} {options : UdpOptions}
+    {fromNew : MadeByNew options.ip_options} {last : p.State}
     {calls : PublicTrace p (stateOf n dev) last} {socket : BoundSocket} (reached : PublicReached p (stateOf n dev) m)
-    (made : BindUdpCalls named buffers options (stateOf n dev) calls (.Ok socket)) :
+    (made : BindUdpCalls named buffers options fromNew (stateOf n dev) calls (.Ok socket)) :
     UdpPicked n buffers socket.h.row.val := by
   intro keeps
   cases made with
@@ -77,9 +78,10 @@ private theorem _root_.NetCalls.BindUdpCalls.picks {named : LocalEnd} {options :
       omega
 
 /-- The socket is open where the program named. -/
-private theorem _root_.NetCalls.BindUdpCalls.bound {named : LocalEnd} {options : UdpOptions} {before last : p.State}
+private theorem _root_.NetCalls.BindUdpCalls.bound {named : LocalEnd} {options : UdpOptions}
+    {fromNew : MadeByNew options.ip_options} {before last : p.State}
     {calls : PublicTrace p before last} {socket : BoundSocket} (reached : PublicReached p before m)
-    (made : BindUdpCalls named buffers options before calls (.Ok socket)) : options.hop_limit ≠ some 0#u8 ∧
+    (made : BindUdpCalls named buffers options fromNew before calls (.Ok socket)) : options.hop_limit ≠ some 0#u8 ∧
       ∃ s, sockets.udp_calls.UdpSockets.status p.udp last.sockets.udp socket.h = ok (.Ok s) ∧ s.is_open = true ∧
         s.endpoint.port ≠ 0#u16 ∧ (∀ port, named.port = .Number port → s.endpoint.port = port) ∧
         s.endpoint.address = named.address := by
@@ -87,7 +89,7 @@ private theorem _root_.NetCalls.BindUdpCalls.bound {named : LocalEnd} {options :
   cases made with
   | taken h minted next added kept changed given asks last asked =>
     obtain ⟨_, _, _, r2⟩ := public_call_steps (.addUdp buffers _ next added) reached
-    obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options _ kept changed) r2
+    obtain ⟨_, _, _, r3⟩ := public_call_steps (.setUdpOptions h minted options fromNew _ kept changed) r2
     obtain ⟨_, _, _, r4⟩ := public_call_steps (.bindUdp h minted _ _ last asked) r3
     obtain ⟨_, _, _, _, bind, rfl⟩ := public_bind_of_run asked
     obtain ⟨status, told, isOpen, nonzero, port, address⟩ := udp_bind_status r4 bind found
@@ -98,7 +100,8 @@ private theorem _root_.NetCalls.BindUdpCalls.bound {named : LocalEnd} {options :
     assumption
 
 theorem bind_udp_binds {T : Type} {into : core.convert.Into T LocalEnd} {at_ : T} {options : UdpOptions}
-    {named : LocalEnd} {socket : BoundSocket} (reached : Reached n) (converted : into.into at_ = ok named)
+    {named : LocalEnd} {socket : BoundSocket} (reached : Reached n)
+    (fromNew : MadeByNew options.ip_options) (converted : into.into at_ = ok named)
     (ran : nativeOpens.bindUdp p into n at_ buffers options = ok (.Ok socket, left)) :
     options.hop_limit ≠ some 0#u8 ∧ StackAccept.UdpBuffersFit buffers ∧ NoUdp n socket.h ∧
       UdpPicked n buffers socket.h.row.val ∧ UdpHas left socket.h.row.val buffers ∧ UdpReads left socket.h options ∧
@@ -107,7 +110,7 @@ theorem bind_udp_binds {T : Type} {into : core.convert.Into T LocalEnd} {at_ : T
         (s.endpoint.address = named.address ∨
           s.endpoint.address = none ∧ ∃ a, named.address = some a ∧ Unspecified a) := by
   obtain ⟨dev, m, first, _⟩ := reached.live
-  obtain ⟨_, again, made⟩ := bind_udp (dev := dev) ran
+  obtain ⟨_, again, made⟩ := bind_udp (dev := dev) fromNew ran
   cases Library.ok_inj (again.symm.trans converted)
   split at made
   · cases made.1

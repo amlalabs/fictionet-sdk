@@ -46,7 +46,7 @@ abbrev PollLinkEv :=
 abbrev PollIpEv :=
   Ev (fictionet_interface_packets.ToIp (Slice U8))
     PollIpUp
-    (fictionet_interface_datagrams.IpSend U32 Unit)
+    (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     PollIpRefusal
     (fictionet_interface_packets.Frame U32)
     fictionet_interface_packets.Taken
@@ -59,7 +59,7 @@ abbrev PollTcpEv (Q₃ A₃ : Type) :=
     (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
       fictionet_interface_streams.tcp.TcpError)
     layer.NoUnit fictionet_interface_streams.tcp.TcpError
-    (fictionet_interface_datagrams.IpSend U32 Unit)
+    (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (fictionet_interface_datagrams.PortUnreachable
       (fictionet_interface_datagrams.Datagram (Slice U8)))
     Q₃ A₃ fictionet_interface_datagrams.SendRefusal
@@ -69,7 +69,7 @@ abbrev PollUdpEv (Q₄ A₄ : Type) :=
     (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
       fictionet_interface_datagrams.IcmpMessage)
     layer.NoUnit fictionet_interface_datagrams_with_ports.RecvError
-    (fictionet_interface_datagrams.IpSend U32 Unit)
+    (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (fictionet_interface_datagrams.PortUnreachable
       (fictionet_interface_datagrams.Datagram (Slice U8)))
     Q₄ A₄ fictionet_interface_datagrams.SendRefusal
@@ -78,7 +78,7 @@ abbrev PollIpReading (B₂ U₂ W₂ D₂ : Type) :=
   Reading B₂ U₂ W₂ D₂
     (Took (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_datagrams.SendRefusal)
     (Told PollIpUp RfcFormIpReading.IpAnswer fictionet_interface_datagrams.SendRefusal)
-    (Asked (fictionet_interface_datagrams.IpSend U32 Unit) PollIpRefusal RfcFormIpReading.IpCall)
+    (Asked (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) PollIpRefusal RfcFormIpReading.IpCall)
     (Item (fictionet_interface_packets.Frame U32) fictionet_interface_packets.Taken)
 
 end StackGlue.Poll

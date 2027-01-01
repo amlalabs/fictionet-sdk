@@ -87,7 +87,7 @@ theorem RoutedAt.arrive_unreachable (at_ : RoutedAt mem c₀ h s st)
     (now : U64) (notice : fictionet_interface_packets.AddressUnreachable (Slice U8)) :
     let lost := Whole.Ev.linkUnreachable (RfcFormIpReading.ipAddrOf notice.next_hop) (notice.reason matches .NoAnswer)
     ∃ s' es q, let st' := IpEvolvedState.after { st with q } lost (hopLost notice.next_hop q)
-      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
         mem s now (.Unreachable notice) = ok (.Done, s') ∧
       ReasonedRun c₀ st (hostIds s.host) (es ++ [.evolved (.normal lost)]) st' (hostIds s'.host) ∧
       RoutedAt mem c₀ { h with routes4 := st'.tried4, routes6 := st'.tried6 } s' st' ∧ q.six = st.q.six ∧ s'.host.v6 = s.host.v6 ∧

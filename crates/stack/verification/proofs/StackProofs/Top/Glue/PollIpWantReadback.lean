@@ -23,14 +23,14 @@ variable {im : IpMemory}
 
 /-- A native IP want changes only the time to ask again. -/
 theorem ip_want_wake_fields {s next : StackDriven.IpState im}
-    {tick : U64} {request : IpSend U32 Unit}
+    {tick : U64} {request : IpSend U32 fictionet_interface_datagrams.Leading}
     (wanted : (ipLayer im).want s tick request = ok next) :
     ∃ wantWake, next = { s with host := { s.host with want_wake := wantWake } } :=
   IpEffect.want_only_updates_wake (ipMem im) wanted
 
 /-- The second header read after IP's native wait is still Later. -/
 theorem ip_want_later_header {s next : StackDriven.IpState im} {tick : U64}
-    {request : IpSend U32 Unit}
+    {request : IpSend U32 fictionet_interface_datagrams.Leading}
     (later : (ipLayer im).header s request = ok (.Later, s))
     (wanted : (ipLayer im).want s tick request = ok next) :
     (ipLayer im).header next request = ok (.Later, next) :=
@@ -40,7 +40,7 @@ theorem ip_want_later_header {s next : StackDriven.IpState im} {tick : U64}
 lower step consumes its shared prepare. -/
 theorem network_ip_wait_has_no_resolution
     {s waiting : StackDriven.IpState im} {link : lm.State} {tick : U64}
-    {request : IpSend U32 Unit} {pending : layer.Pending (Frame U32)}
+    {request : IpSend U32 fictionet_interface_datagrams.Leading} {pending : layer.Pending (Frame U32)}
     (later : (ipLayer im).header s request = ok (.Later, s))
     (wanted : (ipLayer im).want s tick request = ok waiting) :
     (networkTakes lm im).LayerInst.resolving_v6 ⟨link, waiting, pending⟩ request =

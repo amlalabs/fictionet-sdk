@@ -170,8 +170,8 @@ theorem groups_routed (laws : MemLaws mem) {groups4 groups4_len groups6 groups6_
     { ip with host := { ip.host with groups4, groups4_len, groups6, groups6_len, reports } } := keeps_routed laws rfl
 
 /-- Writing the headers of a transport's packet keeps every next hop. -/
-theorem wrap_routed (laws : MemLaws mem) {send : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now send out =
+theorem wrap_routed (laws : MemLaws mem) {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {out out' : Slice U8}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap mem ip now send out =
       ok (next, out')) : Keeps IpHostView.Routed mem ip next :=
   keeps_routed laws (wrap_keeps_routing run).routing
 

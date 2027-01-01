@@ -28,7 +28,7 @@ theorem ip_notice_done {ip ip' : StackDriven.IpState im} {now : U64}
     {x : fictionet_interface_packets.ToIp (Slice U8)} {a} (notice : ∀ packet, x ≠ .Packet packet)
     (run : (ipTakes im).arrive ip now x = ok (a, ip')) : a = .Done := by
   dsimp only [ipTakes] at run
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive at run
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   cases x with
   | Packet packet => exact (notice packet rfl).elim
@@ -78,7 +78,7 @@ private theorem ip_takes_notice {ip : StackDriven.IpState im} {mtu : U32} {now :
   refine ⟨taken, _, _, l', h', ?_, IpEffect.ip_take_failed_v6_effect (StackEffect.Tx.ipMem im) taken, ?_, ?_,
     Nat.le_min.mpr ⟨bound, Nat.le_sub_one_of_lt reached.now_below_max⟩⟩
   · unfold deliver_link_up_notice
-    rw [show fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    rw [show fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
       _ ip now x = ok (.Done, taken) from ran, Std.bind_ok]
     rfl
   · intro hop gives zero

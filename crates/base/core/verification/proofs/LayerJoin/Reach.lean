@@ -70,7 +70,7 @@ theorem Lawful.oneCall {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q 
     {Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
     {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop} {okT : U64 → Prop}
     {inside : S → U64 → Prop}
-    (hm : Lawful m api bound back backUp Inv sized sizedDown okT inside)
+    {fills : Option (Rq → Nat)} (hm : Lawful m api bound back backUp Inv sized sizedDown okT inside (fills := fills))
     (ha : Answers m backUp Inv okT) {now : U64} (hn : okT now) {s s' : S} {k : CallKind}
     (call : OneCall m api backUp sized now s s' k) {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     (i : Inv s h) :
@@ -210,7 +210,7 @@ theorem Lawful.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
     {Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
     {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
     {inside : S → U64 → Prop}
-    (hm : Lawful m api bound back backUp Inv sized sizedDown (fun _ => True) inside)
+    {fills : Option (Rq → Nat)} (hm : Lawful m api bound back backUp Inv sized sizedDown (fun _ => True) inside (fills := fills))
     (ha : Answers m backUp Inv (fun _ => True)) {s₀ s : S} (run : Reach m api backUp s₀ sized s)
     {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} (i : Inv s₀ h) : ∃ h', Inv s h' :=
   run.oneCall (P := fun s => ∃ h', Inv s h') ⟨h, i⟩ fun _ _ ⟨_, j⟩ c =>
@@ -322,7 +322,7 @@ theorem chain_reach_joined {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     (start₁ : Rel₁ s₀.lower [] []) (start₂ : Rel₂ s₀.upper [] []) :
     ∃ l₁ h₁ l₂ h₂, Rel₁ s.lower l₁ h₁ ∧ Rel₂ s.upper l₂ h₂ ∧
       Joined r₁ rd₁ r₂ rd₂ l₁ h₁ l₂ h₂ := by
-  have hc := chain_lawful join.toHeldLessons retries res m₁.lawful m₁.answers m₂.lawful p₂.ofRel hb
+  have hc := chain_lawful join.toHeldLessons retries res m₁.lawful m₁.answers m₂.lawful p₂.ofRel .none hb
     (fun _ _ _ _ _ => trivial)
   have ha := chain_answers join res m₁.lawful m₁.answers m₂.lawful m₂.answers (fun _ _ _ _ _ => trivial)
   obtain ⟨H, h₁, h₂, ⟨l₁, rel₁⟩, ⟨l₂, rel₂⟩, lk, -⟩ :=
@@ -381,7 +381,7 @@ theorem chain_pair_reach_joined
       JoinedPair r rd r₃ rd₃ r₄ rd₄ num s.upper.first_number s.upper.second_number
         l h l₃ h₃ l₄ h₄ H := by
   have hp := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
-  have hc := chain_lawful join.toHeldLessons retries res m.lawful m.answers hp (pair_padsNothing p₃.ofRel p₄.ofRel) hb
+  have hc := chain_lawful join.toHeldLessons retries res m.lawful m.answers hp (pair_padsNothing p₃.ofRel p₄.ofRel) .none hb
     (fun _ _ _ _ _ => ⟨trivial, trivial⟩)
   have ha := chain_answers join res m.lawful m.answers hp
     (pair_answers m₃.lawful m₄.lawful m₃.answers m₄.answers total) (fun _ _ _ _ _ => ⟨trivial, trivial⟩)
@@ -430,9 +430,9 @@ theorem stack_reach_joined_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     {Rel₄ : B₀ → List E₄ → List (Ev Ab' Ab₂ Rq₂ Ur₂ Rq₀ Rf' Q₄ X₄ N) → Prop}
     {sz₃ : Rq₁ → Nat → Prop} {sz₄ : Rq₂ → Nat → Prop} {sz₂ : Rq₀ → Nat → Prop}
     {sz₁ : Rq → Nat → Prop} {sz₀ : Rd → Nat → Prop}
-    {al₁ al₂ al₃ al₄ : Bool}
+    {al₁ al₂ al₃ al₄ : Bool} {fills : Option (Rq₀ → Nat)}
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀ al₁)
-    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂)
+    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ none fills)
     {ev₃ ev₄ : Option (Ab' → Prop)}
     (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ al₃ ev₃)
     (m₄ : MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ al₄ ev₄)
@@ -475,11 +475,11 @@ theorem stack_reach_joined_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
   have hp := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
   have hap := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
   have pp := pair_padsNothing (num := num) p₃.ofRel p₄.ofRel
-  have hi := chain_lawful joini.toHeldLessons insideRetry resi m₂.lawful m₂.answers hp pp (by omega)
+  have hi := chain_lawful joini.toHeldLessons insideRetry resi m₂.lawful.anyUnit m₂.answers hp.anyUnit pp .any (by omega)
     hand₂
   have hai := chain_answers joini resi m₂.lawful m₂.answers hp hap hand₂
   have hc := chain_lawful join.toHeldLessons retries res m₁.lawful m₁.answers hi
-    (chain_padsNothing m₂.lawful hp (by omega) p₂.ofRel pp) hb (fun _ _ _ _ _ => trivial)
+    (chain_padsNothing m₂.lawful hp (by omega) p₂.ofRel pp) .none hb (fun _ _ _ _ _ => trivial)
   have ha := chain_answers join res m₁.lawful m₁.answers hi hai (fun _ _ _ _ _ => trivial)
   obtain ⟨-, h₁, hI, ⟨g₁, rel₁⟩, ⟨h₂, H, ⟨g₂, rel₂⟩, ⟨h₃, h₄, ⟨g₃, rel₃⟩, ⟨g₄, rel₄⟩, mg⟩, lk₂,
       eb, ev, ed, -, -, -⟩, lk₁, -⟩ :=
@@ -594,9 +594,9 @@ theorem iface_reach_joined_chain_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL
     {Rel₄ : B₀ → List E₄ → List (Ev Ab' Ab₂ Rq₂ Ur₂ Rq₀ Rf' Q₄ X₄ N) → Prop}
     {sz₃ : Rq₁ → Nat → Prop} {sz₄ : Rq₂ → Nat → Prop} {sz₂ : Rq₀ → Nat → Prop}
     {sz₁ : Rq → Nat → Prop} {sz₀ : Rd → Nat → Prop}
-    {al₁ al₂ al₃ al₄ : Bool}
+    {al₁ al₂ al₃ al₄ : Bool} {fills : Option (Rq₀ → Nat)}
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀ al₁)
-    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂)
+    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ none fills)
     {ev₃ ev₄ : Option (Ab' → Prop)}
     (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ al₃ ev₃)
     (m₄ : MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ al₄ ev₄)
@@ -637,12 +637,12 @@ theorem iface_reach_joined_chain_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL
       Joined r₁ rd₁ r₂ rd₂ g₁ h₁ g₂ h₂ ∧
       JoinedPair r₂ rd₂ r₃ rd₃ r₄ rd₄ num s.upper.first_number s.upper.second_number
         g₂ h₂ g₃ h₃ g₄ h₄ H := by
-  have hC := chain_lawful joini.toHeldLessons insideRetry resi m₁.lawful m₁.answers m₂.lawful p₂.ofRel (by omega)
+  have hC := chain_lawful joini.toHeldLessons insideRetry resi m₁.lawful m₁.answers m₂.lawful p₂.ofRel .none (by omega)
     (fun _ _ _ _ _ => trivial)
   have haC := chain_answers joini resi m₁.lawful m₁.answers m₂.lawful m₂.answers (fun _ _ _ _ _ => trivial)
   have hP := pair_lawful (num := num) m₃.lawful m₄.lawful fwd₃ fwd₄ total
   have haP := pair_answers (num := num) m₃.lawful m₄.lawful m₃.answers m₄.answers total
-  have hc := chain_lawful join.toHeldLessons retries res hC haC hP (pair_padsNothing p₃.ofRel p₄.ofRel) hb
+  have hc := chain_lawful join.toHeldLessons retries res hC.anyUnit haC hP.anyUnit (pair_padsNothing p₃.ofRel p₄.ofRel) .any hb
     hand
   have ha := chain_answers join res hC haC hP haP hand
   obtain ⟨_, hC', H, ⟨h₁, h₂, ⟨g₁, rel₁⟩, ⟨g₂, rel₂⟩, lk₁, -, -, -, eu, ea, eh₁, -, -⟩,
@@ -697,9 +697,9 @@ theorem iface_reach_joined_ev {l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     {Rel₄ : B₀ → List E₄ → List (Ev Ab' Ab₂ Rq₂ Ur₂ Rq₀ Rf' Q₄ X₄ N) → Prop}
     {sz₃ : Rq₁ → Nat → Prop} {sz₄ : Rq₂ → Nat → Prop} {sz₂ : Rq₀ → Nat → Prop}
     {sz₁ : Rq → Nat → Prop} {sz₀ : Rd → Nat → Prop}
-    {al₁ al₂ al₃ al₄ : Bool}
+    {al₁ al₂ al₃ al₄ : Bool} {fills : Option (Rq₀ → Nat)}
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀ al₁)
-    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂)
+    (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ al₂ none fills)
     {ev₃ ev₄ : Option (Ab' → Prop)}
     (m₃ : MeetsRfc u₁ a₃ r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ al₃ ev₃)
     (m₄ : MeetsRfc u₂ a₄ r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ al₄ ev₄)

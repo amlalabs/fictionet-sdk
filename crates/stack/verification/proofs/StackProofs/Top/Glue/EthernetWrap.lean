@@ -24,7 +24,7 @@ open StackDriven.Prepare (ipLayer ipTakes ipLearns linkTold networkTakes)
 when Link still resolves the request to that MAC without updating its state. -/
 theorem ethernet_network_wrap_eq {im : IpMemory} (s : stackOn! lm im)
     (pending : layer.Pending (fictionet_interface_packets.Frame U32))
-    (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (header : layer.Header (fictionet_interface_packets.Frame U32))
     (mac : Std.Array U8 6#usize) (input packet wire : Slice U8) (ip : _)
     (put : Slice U8 → Slice U8)
@@ -47,7 +47,7 @@ theorem ethernet_network_wrap_eq {im : IpMemory} (s : stackOn! lm im)
   simp only [uncurry_apply_pair]
   change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
     lm.mem s.link header.requested = _ at linkHeader
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap
     (StackEffect.Tx.ipMem im) s.ip s.last_now request packet = _ at ipWrap
   simp only [linkHeader, bind_ok, uncurry_apply_pair, part, ipWrap]
   rw [LinkEffect.wrap_to_destination lm.mem medium chosen]

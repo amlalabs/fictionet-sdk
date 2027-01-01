@@ -1,3 +1,4 @@
+import IpLayer.Top.Inside.WrittenInside
 import IpLayer.Top.Routed.HeadReady
 import StackProofs.Top.Glue.PollAnyIpRedirectEvent
 import StackProofs.Top.Glue.PollEntryIpNativeCacheClock
@@ -70,8 +71,7 @@ theorem IpNativeUnifiedAt.at_clock (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 si
 
 /-- **What the host sent to itself arrives.** The arrival is on the record with its answer. When the layer above hands the datagram
 back, that call returns too, and is on the record: the report of it finds its place (`ready`). `turned`: what goes up is what was
-sent. If the host owed itself only errors about UDP datagrams, that stays so when it is one, and what it owes that is not for
-itself stays (`OwedInside`). -/
+sent. What the host owes that is not for itself stays (`OwedInside`). -/
 theorem IpNativeUnifiedAt.arrives_inside {f : StackBoundary.Frame}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st (.sent now.val f []) but)
         (quiet : EventTailFrom (IpEvQuiet True) l₀ l)
@@ -88,13 +88,12 @@ theorem IpNativeUnifiedAt.arrives_inside {f : StackBoundary.Frame}
     (aims : ∀ b, st.ToSelf c₀ now.val (aimOf b) → but b) :
     IpLayerTop.routing host = IpLayerTop.routing s.host ∧
       (∃ q, OnRecordAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 l₀ l st now { s with host } (h ++ answer a) q .none but ∧
-        (OnlyErrors c₀ st now.val → OnlyErrors c₀ { st with q } now.val) ∧ OwedInside c₀ st { st with q } now.val) ∧
+        OwedInside c₀ st { st with q } now.val) ∧
       ∀ {x why}, a = .Up x → RfcFormIpReading.ipBackUp why x →
         ∃ told q, Host.refused_local (ipMem im) host now why = ok told ∧
           OnRecordAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 l₀ l st now { s with host := told }
             (h ++ [.up (.record x), .above (.refusal why)]) q .none but ∧
-          ((∀ {protocol d}, x = .Upward (.Transport protocol d) → PlainUdp (wire d.packet.val)) →
-            OnlyErrors c₀ st now.val → OnlyErrors c₀ { st with q } now.val) ∧ OwedInside c₀ st { st with q } now.val := by
+          OwedInside c₀ st { st with q } now.val := by
   have kept := (arrive_local_rests run)
   have clock : host.now = now := by
     have low := kept.1.clock
@@ -138,7 +137,7 @@ theorem IpNativeUnifiedAt.arrives_inside {f : StackBoundary.Frame}
       (by rw [← clock]; exact record.inv.nowBelowMax)
     rw [show ({ host with now } : StackDifftest.StackHost im) = host by rw [← clock]] at ended
     have ⟨_, table, _, after, _⟩ := ended
-    exact ⟨q, on ended, (·.still (record.same_self after table) owed), ⟨owedAway_same (record.same_self after table) owed, .inl owed⟩⟩
+    exact ⟨q, on ended, owedAway_same (record.same_self after table) owed, .inl owed⟩
   · obtain ⟨is_, -⟩ | ⟨x', _, is_, -, read⟩ := arrives.up
     · cases is.symm.trans is_
     cases is.symm.trans is_
@@ -148,11 +147,11 @@ theorem IpNativeUnifiedAt.arrives_inside {f : StackBoundary.Frame}
     have paths := arrive_local_paths run (by rw [is]; nofun)
     have room := (ready.kept paths kept.1.clock (congrArg _ clock).le atSt.inv.owed record.inv.owed
       (UScalar.eq_of_val_eq (record.inv.ringFrozen.symm.trans atSt.inv.ringFrozen))).fits record.inv.owed
-    obtain ⟨told, q, ran, handed, errs, home, -⟩ := record.back_inside tail within clock (record := up)
+    obtain ⟨told, q, ran, handed, home, -⟩ := record.back_inside tail within clock (record := up)
       (fun same => ⟨turned (by rw [is, same]), room, _, (arrives.handed (by rw [is, same])).1⟩)
       (fun _ _ _ => arrivedBy_free) aims back
     subst is
-    exact ⟨told, q, ran, on (by simpa [answer] using handed), fun udp => errs fun is => udp (congrArg _ is), home⟩
+    exact ⟨told, q, ran, on (by simpa [answer] using handed), home⟩
 
 /-- IP holds a route when the rules have one. -/
 private theorem IpNativeUnifiedAt.has_routes (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) :
@@ -186,28 +185,27 @@ theorem IpNativeUnifiedAt.settles (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six
 #print axioms IpNativeUnifiedAt.arrives_inside
 
 /-- IP wrote `packet` for the SEND `rq` of `octets` to the host itself, which left `host`, and took it in at once. Both are on the
-record, and so is the call that takes the packet back when a transport hands it back. No neighbor of `st`, the state before,
-changes. If the host owed itself only errors about UDP datagrams, that stays so when this is one, and what it owes that is not for
-itself stays (`OwedInside`). -/
+record, and so is the call that takes the packet back when a transport hands it back. It goes up, unless IP drops it for
+its options (`GoesUp`). No neighbor of `st`, the state before, changes, and what the host owes that is not for itself stays
+(`OwedInside`). -/
 def CrossesInside (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128) (six₀ : StartSix) (ctor : Whole.State → Prop)
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (r4 : List routes.Route4) (r6 : List routes.Route6)
     (st : IpEvolvedState) (s : StackDriven.IpState im) (l₀ l : List IpNativeRoutedEv) (h : List IpEv) (now : U64)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (octets : List U8) (host : StackDifftest.StackHost im) (packet : Slice U8)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (octets : List U8) (host : StackDifftest.StackHost im) (packet : Slice U8)
         (but : List UInt8 → Prop := fun _ => False) :
     Prop :=
   let sent := h ++ [.above (.unit rq octets)]
   ∃ es q was, q.six = st.q.six ∧ WentInside es now rq octets packet.val ∧ CameOn c₀ e4₀ g4 g6 six₀ l₀ l es now ∧ host.now = now ∧
     IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 { s with host } (l ++ es) sent { st with q } was but ∧
     ∃ a taken, Host.arrive_local (ipMem im) host now packet = ok (a, taken) ∧ IpLayerTop.routing taken = IpLayerTop.routing host ∧
-      (∃ d, a = .Up (.Upward (.Transport rq.protocol d))) ∧
+      GoesUp rq (wire packet.val) a ∧
       (∃ q', OnRecordAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 (l ++ es) (l ++ es) { st with q } now { s with host := taken }
         (sent ++ answer a) q' .none but ∧
-        (rq.protocol.val = 17 → OnlyErrors c₀ st now.val → OnlyErrors c₀ { st with q := q' } now.val) ∧ OwedInside c₀ st { st with q := q' } now.val) ∧
+        OwedInside c₀ st { st with q := q' } now.val) ∧
       ∀ {x why}, a = .Up x → RfcFormIpReading.ipBackUp why x →
         ∃ told q', Host.refused_local (ipMem im) taken now why = ok told ∧
           OnRecordAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 (l ++ es) (l ++ es) { st with q } now { s with host := told }
             (sent ++ [.up (.record x), .above (.refusal why)]) q' .none but ∧
-          (rq.protocol.val = 17 → OnlyErrors c₀ st now.val → OnlyErrors c₀ { st with q := q' } now.val) ∧ OwedInside c₀ st
-            { st with q := q' } now.val
+          OwedInside c₀ st { st with q := q' } now.val
 
 end StackGlue.Poll

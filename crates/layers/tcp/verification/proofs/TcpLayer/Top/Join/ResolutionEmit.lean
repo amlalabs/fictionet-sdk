@@ -64,7 +64,7 @@ theorem RowsRel.of_written
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {before prepared after : Tcp M Bf Rn Rw Ow}
     {events : List (CallsEv Msg)} {history : List LayerEv}
-    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {out out' : Slice U8}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu before events history)
     (prep : (tcpTakes mem).LayerInst.prepare before now = ok (some hd, prepared))
@@ -91,7 +91,7 @@ theorem RowsRel.of_emit
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {before prepared after : Tcp M Bf Rn Rw Ow}
     {events : List (CallsEv Msg)} {history : List LayerEv}
-    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {out out' : Slice U8}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu before events history)
     (prep : (tcpTakes mem).LayerInst.prepare before now = ok (some hd, prepared))
@@ -149,7 +149,7 @@ section refused
 
 variable {config : TcpHostConfig} {key : Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {before prepared after : Tcp M Bf Rn Rw Ow} {events suffix : List (CallsEv Msg)} {history : List LayerEv}
-  {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+  {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
   {why : fictionet_interface_datagrams.SendRefusal}
 
 /-- The rows after a refusal that loses the segment that `prepare` chose at the same time. -/

@@ -66,7 +66,7 @@ theorem ip_no_hangs
     ∃ Rel,
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc
-        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
           mem)
         (IpLayerTop.ipTransportApi mem)
         (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
@@ -84,9 +84,9 @@ theorem ip_no_hangs
         RfcFormIpReading.ipBackUp
         Rel
         (fun rq n => n = rq.payload.val)
-        (fun rd n => n = rd.bytes.val) true ∧
+        (fun rd n => n = rd.bytes.val) true (fills := some fun rq => rq.options.len.val) ∧
       Machines.Calls.NoHangs
-        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
           mem)
         (fun s => ∃ l h, Rel s l h) (ipTicks s₀) := by
   have hlaws : MemLaws mem :=

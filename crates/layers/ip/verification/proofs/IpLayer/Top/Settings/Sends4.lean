@@ -17,7 +17,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c₀ : Config} {h : Hosted} {st : IpEvolvedState} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {view : IpHostView}
-  {rq : fictionet_interface_datagrams.IpSend U32 Unit} {da : Std.Array U8 4#usize}
+  {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {da : Std.Array U8 4#usize}
 
 /-- The address that the host only takes in may count as its own for the send. -/
 theorem RoutedAt.taking4 (at_ : RoutedAt mem c₀ h s st) (reads : IpReads mem s view) (source destination : U32) :
@@ -37,7 +37,7 @@ theorem RoutedAt.taking4 (at_ : RoutedAt mem c₀ h s st) (reads : IpReads mem s
 /-- What the rules say of an IPv4 send that IP does not refuse for its arguments: under the router `selected` of the static
 routes, and with `address` counted among the host's own, its first hop is `hop`, and a datagram is built for every payload that
 fits one. -/
-structure Sends4 (c₀ : Config) (st : IpEvolvedState) (clock : U64) (rq : fictionet_interface_datagrams.IpSend U32 Unit)
+structure Sends4 (c₀ : Config) (st : IpEvolvedState) (clock : U64) (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (selected : Option U32) (address : TakenAddress) (hop : Option U32) : Prop where
   taking : st.Taking c₀ clock address none
   longest : LongestPrefixRoute4 (st.routes4.map toSpecRoute4) (addr4 (RfcFormIpReading.ipAddrOf rq.destination)) clock.val

@@ -6,7 +6,7 @@ import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerToldNoLesson_told
 import FictionetLayerIp.Groups.cast6
 import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLearnsNoLesson_learned
 import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_arrive
-import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f4d41eff4a1c01bb
+import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f6412376476e3037
 
 /-! # The Link and IP layers as core's `Chain`, with the stack's memory -/
 
@@ -24,12 +24,12 @@ open StackEffect.Tx (ipMem)
 
 /-- IP as a translated `Takes`. -/
 abbrev ipTakes (im : IpMemory) :=
-  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
     (ipMem im)
 
 /-- IP as a translated `Layer`. -/
 abbrev ipLayer (im : IpMemory) :=
-  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal (ipMem im)
+  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal (ipMem im)
 
 /-- What the link tells the layer above. -/
 abbrev linkTold :=

@@ -91,7 +91,7 @@ theorem emit_ip_returns {s : stackOn! lm im} {plan : tx.IpOnlyPlan} {room : Slic
   have g₃ : plan.frame_len ≤ room.len := enough
   obtain ⟨body, back₁, open₁, size₁, keeps₁⟩ := opens room ordered (fits.trans enough)
   obtain ⟨ip, packet, emitted⟩ := writes body size₁
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit
     (im.mem)
     s.ip s.last_now body = _ at emitted
   obtain ⟨framed, back₂, open₂, size₂, keeps₂⟩ := opens_front (back₁ packet) (stop := plan.total)

@@ -24,7 +24,7 @@ theorem PublicCall.giveUpUdpRoom_steps {p : PublicProfile} {before : p.State} {m
     cases call with
     | refused _ same => rw [same]; exact reached.udp.rooms
     | gone _ written rest =>
-      exact reached.udp.rooms.slot ⟨written, fun _ _ => by rw [rest]⟩ fun stands =>
+      exact reached.udp.rooms.slot ⟨written, fun _ _ => by rw [rest]⟩ rfl fun stands =>
         (stands (by simp [udpEntryReserved, sockets.udp.Pending.NONE])).elim
   exact .udpRan (run := []) (items := []) rfl reached rfl (fun _ here => nomatch here)
     ((call.effect table minted fun _ => False).occupied p.storage.udpLayer.rows id table) rooms

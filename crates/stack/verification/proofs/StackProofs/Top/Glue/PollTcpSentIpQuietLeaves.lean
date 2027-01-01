@@ -1,3 +1,4 @@
+import IpLayer.Top.HostWrap
 import StackProofs.Top.Glue.PollTcpSentOperationLeaves
 import StackProofs.Top.Glue.PollTcpSentIpWrapFields
 
@@ -52,7 +53,7 @@ theorem tcp_step_sent_ip_step
         obtain ⟨⟨input, _⟩, _, emitted⟩ := Library.bind_ok_inv emitted
         obtain ⟨⟨_, written⟩, wraps, emitted⟩ := Library.bind_ok_inv emitted
         cases (Library.ok_pair_inj emitted).1
-        exact ⟨rfl, .inr ⟨_, input, written, wraps⟩⟩
+        exact ⟨rfl, .inr ⟨_, input, written, IpLayerTop.wrap_of_bare wraps⟩⟩
       · cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, .inl rfl⟩
     · cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, .inl rfl⟩
   | false =>
@@ -71,7 +72,7 @@ theorem tcp_step_sent_ip_step
       obtain ⟨⟨ip, written⟩, wraps, emitted⟩ := Library.bind_ok_inv emitted
       obtain ⟨⟨linked, _⟩, link, emitted⟩ := Library.bind_ok_inv emitted
       simp only [uncurry_apply_pair] at emitted link
-      have kept : linked.ip = ip ∧ linked.last_now = s.stack.last_now := by
+      have kept : linked.ip = { s.stack.ip with host := ip } ∧ linked.last_now = s.stack.last_now := by
         cases hop : header.requested.next_hop with
         | V4 _ =>
           simp only [hop] at link
@@ -97,7 +98,7 @@ theorem tcp_step_sent_ip_step
           obtain ⟨_, _, emitted⟩ := Library.bind_ok_inv emitted
           cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, rfl⟩
         · cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, rfl⟩
-      exact ⟨ended.2.trans kept.2, .inr ⟨_, input, written, by rw [ended.1, kept.1]; exact wraps⟩⟩
+      exact ⟨ended.2.trans kept.2, .inr ⟨_, input, written, by rw [ended.1, kept.1]; exact IpLayerTop.wrap_of_bare wraps⟩⟩
     · cases (Library.ok_pair_inj emitted).1; exact ⟨rfl, .inl rfl⟩
 
 end StackGlue.Poll

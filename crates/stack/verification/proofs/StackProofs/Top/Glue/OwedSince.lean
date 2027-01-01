@@ -96,11 +96,11 @@ private theorem tcp_step (start : AllPutOff mid P) {s after : p.State} {isIp : B
   · obtain ⟨_, _, _, asks, out, _⟩ := offered prepare
     exact (((stays_out_iff asks).mp out).no_header asks.protocol found).elim
 
-private theorem heard {now : U64} {errsOnly : Prop} {after : p.Sockets} {t : Nat} {start : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C
+private theorem heard {now : U64} {after : p.Sockets} {t : Nat} {start : fictionet_layer_tcp.Tcp p.TM p.B p.G p.C
     p.O}
-    (hears : HearsErrors (socketUpper p.tcp p.udp) now errsOnly ss after) (by_ : Machines.callTime now ≤ t) :
+    (hears : HearsErrors (socketUpper p.tcp p.udp) now ss after) (by_ : Machines.callTime now ≤ t) :
     TcpTop.OwedFromPutOff Mem t P start ss.tcp.host → TcpTop.OwedFromPutOff Mem t P start after.tcp.host :=
-  hears.keeps (fun _ => fun kept run => kept.of_unblocked p.storage.tcpLayer run)
+  hears.keeps
     (fun kept quiet run => kept.of_error p.storage.tcpLayer by_ quiet run) (fun kept run => kept.of_learned run)
 
 /-- What each part of a phase does. -/

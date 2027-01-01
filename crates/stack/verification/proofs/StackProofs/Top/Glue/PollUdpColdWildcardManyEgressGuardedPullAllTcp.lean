@@ -66,7 +66,7 @@ theorem tcp_pull_not_taken (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
           · obtain ⟨at1, _, run⟩ := Library.bind_ok_inv run
             exact ih (back (some row)) at1 res run
       · cases Library.ok_inj run; intro h; cases h
-  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
     mem host now = ok (p, next) at run
   rw [TcpEffect.Tcp.takes_pull_eq] at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run

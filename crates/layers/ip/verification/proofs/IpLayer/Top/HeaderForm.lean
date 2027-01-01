@@ -10,7 +10,7 @@ import IpLayer.Top.NotOwnAnswer6
 
 /-! # The header that IP makes ready
 
-It is of the family of the destination (`FormOf`): so are its length, its source and its next hop, and with its data it is no longer
+It is of the family of the destination (`FormOf`): so are its length, its source and its next hop (and toward IPv6 there are no options), and with its data it is no longer
 than the most that IP sends in that family. -/
 
 open Aeneas Aeneas.Std Result
@@ -21,16 +21,16 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+  {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
   {head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
 
 /-- `head` is a header of the family of `request`'s destination; `most` is what IP sends behind one, over IPv4 and over IPv6. -/
-def FormOf (request : fictionet_interface_datagrams.IpSend U32 Unit) (most : U32 × U32)
+def FormOf (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (most : U32 × U32)
     (head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)) : Prop :=
   match request.destination with
   | .V4 _ => (∃ source, request.source = .V4 source) ∧ (∃ hop, head.requested.next_hop = .V4 hop) ∧
       head.len.val = 20 ∧ head.requested.bytes.val ≤ 20 + most.1.val
-  | .V6 _ => (∃ source, request.source = .V6 source) ∧ (∃ hop, head.requested.next_hop = .V6 hop) ∧
+  | .V6 _ => ((∃ source, request.source = .V6 source) ∧ request.options.len = 0#u8) ∧ (∃ hop, head.requested.next_hop = .V6 hop) ∧
       head.len.val = 40 ∧ head.requested.bytes.val ≤ 40 + most.2.val
 
 /-- A header goes to the hop it is made for, and its packet is it and the data. -/
@@ -62,7 +62,7 @@ private theorem form4 {destination : U32} {hop : Option U32} {address : Option f
 /-- The IPv6 route of a request has an IPv6 source and an IPv6 hop, and never answers with a header. -/
 private theorem route6 {destination : U128} {answer} (run : Host.route6_for mem host request destination = ok answer) :
     match answer with
-    | .Ok (some hop) => (∃ source, request.source = .V6 source) ∧ ∃ octets, hop = .V6 octets
+    | .Ok (some hop) => ((∃ source, request.source = .V6 source) ∧ request.options.len = 0#u8) ∧ ∃ octets, hop = .V6 octets
     | .Ok none => True
     | .Err answer => ∀ head, answer ≠ .Now head := by
   have table {hop} (run : Host.next_hop6 mem host destination = ok (some hop)) : ∃ octets, hop = .V6 octets :=
@@ -70,18 +70,19 @@ private theorem route6 {destination : U128} {answer} (run : Host.route6_for mem 
     ⟨_, is⟩
   cases (IpEffect.route6_for_effect mem _ _ _ _).mp run with
   | v4Source | extension | badDestination | badSource => exact nofun
-  | checked source _ _ _ _ _ _ pick =>
+  | checked source plain _ _ _ _ _ pick =>
+    have bare : request.options.len = 0#u8 := not_not.mp fun some_ => plain (.inl some_)
     cases pick with
     | unspecifiedRefused => exact nofun
-    | cached _ _ made => exact ⟨⟨_, source⟩, _, (Library.ok_inj ((IpLayerWire.addrOf_v6 _).1.symm.trans made)).symm⟩
+    | cached _ _ made => exact ⟨⟨⟨_, source⟩, bare⟩, _, (Library.ok_inj ((IpLayerWire.addrOf_v6 _).1.symm.trans made)).symm⟩
     | @unspecified hop _ _ asked => cases hop with
       | none => trivial
-      | some => exact ⟨⟨_, source⟩, table asked⟩
+      | some => exact ⟨⟨⟨_, source⟩, bare⟩, table asked⟩
     | lookup _ _ found => cases found with
       | later _ _ turned => rintro _ rfl; exact notOwnAnswer6_ne_now turned
       | @held hop _ asked | @anyIp hop _ _ asked => cases hop with
         | none => trivial
-        | some => exact ⟨⟨_, source⟩, table asked⟩
+        | some => exact ⟨⟨⟨_, source⟩, bare⟩, table asked⟩
 
 /-- **A header that IP makes ready is of the family of the destination.** -/
 theorem header_form (run : Host.header_for mem host request = ok (.Now head)) : FormOf request host.payload_max head := by
@@ -111,6 +112,13 @@ theorem header_six (run : Host.header_for mem host request = ok (.Now head)) {to
   have form := header_form run
   rw [FormOf, six] at form
   exact form.2.2.1
+
+/-- IPv4 options toward an IPv6 address are refused: a request that has a header has none. -/
+theorem header_six_bare (run : Host.header_for mem host request = ok (.Now head)) {to_ : Std.Array U8 16#usize}
+    (six : request.destination = .V6 to_) : request.options.len = 0#u8 := by
+  have form := header_form run
+  rw [FormOf, six] at form
+  exact form.1.2
 
 /-- A header has 20 octets at least. -/
 theorem header_least (run : Host.header_for mem host request = ok (.Now head)) : 20 ≤ head.len.val := by

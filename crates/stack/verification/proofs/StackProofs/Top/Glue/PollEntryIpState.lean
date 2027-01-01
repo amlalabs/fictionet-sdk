@@ -49,7 +49,7 @@ local notation "hostRfc" => Whole.wholeAnyIds4 hosts ipChoices
 local notation "ipMem" => StackEffect.stackMem im
 local notation "takes" => StackDriven.Prepare.ipTakes im
 local notation "arriveFn" =>
-  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
 
 theorem runs_init (live : AtIp ip log calls q) : IpLayerRuns.Runs hosts ipChoices log q :=
   live.runs.runs
@@ -98,7 +98,7 @@ theorem ipv4 (live : AtIp ip log calls q) (tick : U64)
   refine ⟨a, next, ?_, post⟩
   have empty : (ip.host.routes4_len != 0#usize) = false := by rw [live.inv.routes4Empty]; decide
   change arriveFn ipMem ip tick (.Packet (.Ipv4 p link)) = ok (a, next)
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
   simp only [call_time_eq, empty, Bool.false_eq_true, ↓reduceIte, Std.bind_ok]
   exact post.run
 
@@ -116,7 +116,7 @@ theorem ipv6 (live : AtIp ip log calls q) (tick : U64) (mc : Bool) (p : Slice U8
   have cast : cast6 mc = ok link := by unfold cast6; cases mc <;> rfl
   have empty : (ip.host.routes6_len != 0#usize) = false := by rw [live.inv.routes6Empty]; decide
   change arriveFn ipMem ip tick (.Packet (.Ipv6 p mc)) = ok (a, next)
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
   simp only [call_time_eq, empty, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, cast, read]
 
 #print axioms set

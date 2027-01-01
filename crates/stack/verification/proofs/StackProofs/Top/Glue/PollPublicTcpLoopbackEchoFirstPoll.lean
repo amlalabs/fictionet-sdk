@@ -240,7 +240,7 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
     (TcpSegmentRfc.segOf (loopbackEchoDataOutgoingWindow clientPort serverPort pos ack window) [] loopbackEchoPayload.val)
   have emit (out : Slice U8) (outLen : out.length = (26#usize).val) : ∃ out' : Slice U8,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory hostPrep 0#u64 out =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory hostPrep 0#u64 out =
         ok (hostAfter, out') ∧ out'.length = (26#usize).val ∧ TcpSegmentRfc.tb out'.val = segBytes := by
     obtain ⟨out', run, len, body⟩ := nativeEmit out outLen
     let writeback (reached : alloc.vec.Vec LoopbackTcpRow) : AppVecTcpHost := { hostPrep with
@@ -250,11 +250,11 @@ theorem bare_ip_loopback_tcp_echo_send_poll
     have finalWriteback : writeback hostAfter.rows = hostAfter := by
       unfold writeback
       rw [writtenTurn]
-    change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory hostPrep 0#u64 out =
+    change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory hostPrep 0#u64 out =
       ok (writeback (alloc.vec.Vec.mk (hostQ.rows.slice.set_opt 1#usize (some sent))), out') at run
     have result := run.trans (congrArg (fun reached => ok (writeback reached, out')) writtenRows)
     exact ⟨out', result.trans (congrArg (fun reached => ok (reached, out')) finalWriteback), len, body⟩
-  have postQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  have postQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter) := by
     apply loopback_echo_prepare_after_client hostAfter server sent extra rfl owed deferred rfl rfl
     · apply quiet_row hostAfter server 0#usize ?_ clock serverWake serverOwes

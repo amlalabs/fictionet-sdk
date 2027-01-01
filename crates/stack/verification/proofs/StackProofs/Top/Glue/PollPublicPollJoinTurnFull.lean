@@ -63,8 +63,8 @@ theorem native_transport_full_exact
     change { point.joined with upper := { point.joined.upper with turn } } = _
     rw [show point.joined = _ from related]
     rfl
-  have hDenial : ∀ {offset total : Usize} {request : IpSend U32 Unit}
-      {unit : layer.Header (IpSend U32 Unit)} {outerH : layer.Header fictionet_interface_frames.Device}
+  have hDenial : ∀ {offset total : Usize} {request : IpSend U32 fictionet_interface_datagrams.Leading}
+      {unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)} {outerH : layer.Header fictionet_interface_frames.Device}
       {raw : Option (Slice U8)} {back : Option (Slice U8) → D},
       (transportsTakes Tcp Udp).LayerInst.prepare
         (joinedView selected.concrete.ifaceState selected.concrete.sockets selected.control).upper

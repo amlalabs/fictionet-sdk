@@ -102,7 +102,7 @@ theorem configured_on_new_stack : ∃ (s out : stackOn! _root_.Link.Calls.LinkMe
     (next.controlled (covered_without6 next.kept next.crossed rfl))⟩
 
 /-- An IPv4 datagram with an IPv6 source is refused, and the record reads the request and the answer. -/
-theorem never_on_new_stack (now : U64) (rq : IpSend U32 Unit) (d : Std.Array U8 4#usize)
+theorem never_on_new_stack (now : U64) (rq : IpSend U32 fictionet_interface_datagrams.Leading) (d : Std.Array U8 4#usize)
     (a : Std.Array U8 16#usize) (destination : rq.destination = .V4 d) (source : rq.source = .V6 a) :
     ∃ (s : stackOn! _root_.Link.Calls.LinkMemory.owned .owned) (c₀ : Config) (ctor : Whole.State → Prop) (l : List IpNativeRoutedEv),
       Host.header_for (ipMem IpMemory.owned) s.ip.host rq = ok (.Never .Arguments) ∧

@@ -1,5 +1,6 @@
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceHistoryEntry
 import StackProofs.Top.Glue.PollPublicUdpFacadeHistory
+import StackProofs.Top.Glue.UdpOptionsFit
 
 /-! # One chronological log of the public UDP boundary
 
@@ -25,12 +26,23 @@ structure PublicUdpSend where
   slot : Usize
   to_ : sockets.udp.UdpTo
   srcPort : U16
-  data : List U8
+  /-- Its IP options, and its data behind them. -/
+  payload : List U8
+  /-- How many octets of options. -/
+  count : fictionet_interface_datagrams.Leading
   hop : Option U8
   df : fictionet_interface_datagrams.DfMode
   /-- The local address queued. Zero leaves the source to the interface. -/
   source : addresses.Address
   check : SourceCheck
+  fit : UdpOptionsFit to_.remote.address count payload.length
+
+def PublicUdpSend.options (s : PublicUdpSend) : List U8 := s.payload.take s.count.len.val
+
+theorem PublicUdpSend.options_length (s : PublicUdpSend) : s.options.length = s.count.len.val :=
+  (List.length_take ..).trans (Nat.min_eq_left s.fit.inside)
+
+def PublicUdpSend.data (s : PublicUdpSend) : List U8 := s.payload.drop s.count.len.val
 
 /-- The address of the send: the one the application named in the call or at bind, or the
 one the host chose for it at the call when it named none (RFC 1122 4.1.3.5). -/
@@ -40,8 +52,12 @@ def PublicUdpSend.request (s : PublicUdpSend) : Udp.Host.SendRequest where
   destination := toAddress s.to_.remote.address
   dstPort := s.to_.remote.port.val
   data := octs s.data
+  options := octs s.options
   ttl := s.hop.map fun t => ⟨t.bv⟩
   dfMode := Udp.Host.udpDfMode s.df
+
+theorem PublicUdpSend.octets (s : PublicUdpSend) :
+    Udp.Host.optionOctets s.request ++ s.request.data = octs s.payload := s.fit.unit rfl rfl
 
 /-- The packet an ordinary send stands for. -/
 def PublicUdpSend.packet (s : PublicUdpSend) : Udp.Host.PendingSend :=

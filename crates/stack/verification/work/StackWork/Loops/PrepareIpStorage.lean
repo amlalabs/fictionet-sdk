@@ -32,14 +32,14 @@ noncomputable def configured_ip_prepare_bound {im : IpMemory} (self : StackEffec
 
 theorem configured_ip_prepare_work {im : IpMemory} (self : StackEffect.StackIp im) (now : U64)
     (fits : self.host.icmp.len.val ≤ self.host.icmp.count.val) :
-    Bounded (fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+    Bounded (fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare
       (configuredIpMem im) self now) (configured_ip_prepare_bound self) := by
   obtain ⟨held, _, octets, _⟩ := im.reassemblyLaw self.reasm.memory
   have many : (placesOf im.reassemblyRef self.reasm.memory).length = held.length := by
     rw [placesOf, octets]; rfl
   unfold configured_ip_prepare_bound
   rw [many]
-  refine fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare_actual_work
+  refine fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare_actual_work
     (configuredIpMem im) self now held.length
     (fun a => ∃ s, im.reassemblyRef.as_ref a = ok s ∧ s.length = held.length) ?_ ?_ ?_ ⟨held, octets, rfl⟩ fits
   · rintro a ⟨s, read, length⟩ bytes run
@@ -53,10 +53,10 @@ theorem configured_ip_prepare_work {im : IpMemory} (self : StackEffect.StackIp i
 
 theorem configured_ip_unsent_work {im : IpMemory} (self : StackEffect.StackIp im) (now : U64)
     (why : fictionet_interface_datagrams.SendRefusal) :
-    Bounded (fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
+    Bounded (fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent
       (StackEffect.stackMem im) self now why)
       (41 + icmp.Icmp.pop.cost) :=
-  fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.work
+  fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent.work
     (StackEffect.stackMem im) self now why
 
 /-- IP output preparation with the stack's actual storage: the IP prepare

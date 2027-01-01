@@ -18,10 +18,10 @@ private theorem observed_queue_data {M P : Type} {refM : core.convert.AsRef M (S
     {mutP : core.convert.AsMut P (Slice U8)} {q : Queue M P} {pay : Slice U8} {m : Meta}
     {source : Option addresses.Address} {sum : Checksummed} {k : Usize} (payload : refP.as_ref q.payload = ok pay)
     (datagram : DatagramAt m source sum k) (inside : m.offset.val + m.len.val ≤ pay.length) :
-    ∃ data, Queue.data refM mutM refP mutP q m = ok data ∧ data.val = (octetsOf pay.val m).drop (optLen m) ∧
-      data.length + optLen m = m.len.val := by
-  have options : Meta.options m = ok k := by simp [UdpQueue.options_eq, UdpQueue.optionsOf, datagram.entry]
-  have size_ : optLen m = k.val := by simp [optLen, datagram.entry]
+    ∃ data, Queue.data refM mutM refP mutP q m = ok data ∧ data.val = (octetsOf pay.val m).drop (optionsOf m).val ∧
+      data.length + (optionsOf m).val = m.len.val := by
+  have options : Meta.options m = ok k := by rw [options_eq, optionsOf, datagram.entry]
+  have size_ : optionsOf m = k := by simp [optionsOf, datagram.entry]
   have fits := datagram.options_le
   have size : pay.length ≤ Usize.max := pay.property
   obtain ⟨first, firstEq, firstVal⟩ := Library.ok_of_spec (Usize.add_spec (x := m.offset) (y := k) (by scalar_tac))
@@ -40,6 +40,7 @@ private theorem observed_queue_data {M P : Type} {refM : core.convert.AsRef M (S
     congr 1
     omega
   · have : data.length = last.val - first.val := length
+    rw [size_]
     omega
 
 /-- `copy_into`: `src` at the front of `dst`, the rest as it was. -/

@@ -643,7 +643,7 @@ theorem kept_append_emit_burst {receiveBytes : Nat → Usize} {key : Std.Array U
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {nm : Nat} {pair : Lookup.Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
     {aux : List TimerAuxEntry} {cs' : Nat → List (Inc Msg)}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {octets : List U8}
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {octets : List U8}
     (hKept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (haux : ∀ k ∈ aux, (∃ c, k = .congestion c) ∨ k = .cwndReduced)
     (hxt : tx.t = t)

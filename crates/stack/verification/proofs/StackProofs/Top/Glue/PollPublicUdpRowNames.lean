@@ -115,9 +115,9 @@ theorem UdpSendRoomCall.names {im : IpMemory} {st : stackOn! lm im} {len : Usize
     (call : UdpSendRoomCall udp before st handle len to_ written answer after) :
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
   cases call with
-  | invalidHandle | noRow => rfl
-  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept => exact udpNameAt_same kept.rows.rows
-  | room _ _ _ _ _ _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
+  | invalidHandle => rfl
+  | refused _ _ kept | full _ _ _ _ kept => exact udpNameAt_same kept.rows.rows
+  | room _ _ _ _ _ _ _ _ rows => exact udpNameAt_written rows.read rows.wrote rows.other rfl rfl
 
 theorem UdpSendWrittenCall.names {im : IpMemory} {st : stackOn! lm im}
     {answer : core.result.Result Unit sockets.udp.UdpSendError}
@@ -136,7 +136,7 @@ theorem udpSockets_send_slice_names {im : IpMemory} (storage : UdpStorageLaws (u
     udpNameAt (udpMemOf udp) after.udp.rows = udpNameAt (udpMemOf udp) before.udp.rows := by
   cases answer with
   | Ok _ =>
-    obtain ⟨_, _, _, _, _, _, _, _, wrote⟩ := udpSockets_send_slice_pushed storage entriesLaw ran
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, wrote⟩ := udpSockets_send_slice_pushed storage entriesLaw ran
     exact udpNameAt_written wrote.read wrote.written wrote.other wrote.address wrote.port
   | Err _ => exact udpNameAt_same (udp_send_slice_refused_of_run storage entriesLaw ran).2.1.rowEq
 

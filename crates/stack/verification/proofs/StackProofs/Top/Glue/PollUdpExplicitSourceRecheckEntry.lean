@@ -21,13 +21,21 @@ structure ExplicitUdpRequest (occ : ExplicitUdpOccurrence) (ps : Udp.Host.Pendin
   destination : toAddress occ.remote = ps.request.destination
   srcPort : occ.srcPort.val = ps.request.srcPort
   dstPort : occ.dstPort.val = ps.request.dstPort
-  data : octs occ.payload = ps.request.data
+  data : octs (occ.payload.drop occ.options.len.val) = ps.request.data
   tos : Udp.Host.sendTos ps.request.tos = 0
   ttl : occ.hop.map (fun t => (⟨t.bv⟩ : UInt8)) = ps.request.ttl
   df : Udp.Host.udpDfMode occ.df = ps.request.dfMode
-  options : ps.request.options = [] ∧ ps.request.receiverLimit = none
+  options : ps.request.options = octs (occ.payload.take occ.options.len.val)
+  no_limit : ps.request.receiverLimit = none
   reported : ps.reportedSource = some (toAddress occ.source)
   notEnded : ps.ended = false
+
+theorem ExplicitUdpRequest.octets {occ : ExplicitUdpOccurrence} {ps : Udp.Host.PendingSend} (req : ExplicitUdpRequest occ ps) :
+    Udp.Host.optionOctets ps.request ++ ps.request.data = octs occ.payload := occ.fit.unit req.options req.data
+
+/-- An IPv4 header has room for its options. -/
+theorem ExplicitUdpRequest.short {occ : ExplicitUdpOccurrence} {ps : Udp.Host.PendingSend} (req : ExplicitUdpRequest occ ps) :
+    ps.request.options.length ≤ 40 := (occ.fit.optionOctets req.options).2.trans_le occ.fit.short
 
 /-- The source checks an entry with a named nonzero source carries. -/
 def NamedCheck (sc : SourceCheck) : Prop := sc = .Unchecked ∨ sc = .Held ∨ sc = .Withdrawn
@@ -45,7 +53,7 @@ theorem ExplicitUdpEntry.recheck {occ : ExplicitUdpOccurrence} {sc : SourceCheck
   obtain ⟨hRest, hEntry⟩ := h
   have hFamily : same_family m.local m.remote = ok true := by
     rw [e.localEq, e.remoteEq]; exact occ.sameFamily
-  obtain ⟨sc', hNew, hCheck⟩ : ∃ sc', m'.entry = .Outbound occ.srcPort sc' 0#u8 occ.hop occ.df ∧
+  obtain ⟨sc', hNew, hCheck⟩ : ∃ sc', m'.entry = .Outbound occ.srcPort sc' 0#u8 occ.hop occ.df occ.options ∧
       recheckOf occ.source sc (UdpEffect.checkOf c.s4 c.s6 c.addrs occ.source) = sc' := by
     rw [e.entryEq] at hEntry
     rcases hSc with rfl | rfl | rfl <;>
@@ -81,11 +89,14 @@ theorem ExplicitUdpEntry.retainedSendOf {occ : ExplicitUdpOccurrence} {pay : Lis
   obtain ⟨A, facts⟩ := src_facts hAccepts hResolved
   obtain ⟨hNamed, _⟩ := accepted_named_source_check hOk facts
   have hSend : SendOf c pay m ps.taken :=
-    { outbound := ⟨⟨occ.srcPort, .Held, 0#u8, occ.hop, occ.df⟩,
+    { outbound := ⟨⟨occ.srcPort, .Held, 0#u8, occ.hop, occ.df, occ.options⟩,
         { entry := e.entryEq
           src_port := req.srcPort
           tos := req.tos.symm
           ttl := req.ttl
+          options := by
+            obtain ⟨same_, length⟩ := occ.fit.optionOctets req.options
+            exact ((congrArg List.length same_).trans length).symm
           df := req.df
           source := Or.inl
             { specified := by intro h; cases h
@@ -96,8 +107,9 @@ theorem ExplicitUdpEntry.retainedSendOf {occ : ExplicitUdpOccurrence} {pay : Lis
                 exact hAccepts.imp id fun h => ⟨h, rfl⟩ } }⟩
       destination := by rw [e.remoteEq]; exact req.destination
       dst_port := by rw [e.portEq]; exact req.dstPort
-      data := by rw [e.octetsEq]; exact req.data
-      no_options := req.options
+      data := by rw [e.octetsEq]; exact req.octets.symm
+      options_fit := req.short
+      no_limit := req.no_limit
       reported := by rw [e.localEq]; exact req.reported
       source := by
         change Udp.Host.sendSource _ ps.request = _
@@ -114,9 +126,9 @@ theorem ExplicitUdpEntry.retainedSendOf {occ : ExplicitUdpOccurrence} {pay : Lis
   have hAllowed' := hAllowed
   rw [req.reported, ← e.localEq] at hAllowed'
   refine RetainedSendOf.of_sendOf hSend ⟨hReported, ⟨_, _, ?_, hAllowed', ⟨rfl, rfl, rfl, rfl⟩⟩, ?_⟩ waits
-  · exact AcceptedSendWitness.of_sendAllowed hReported hAllowed' req.options (fun _ => req.notEnded)
+  · exact AcceptedSendWitness.of_sendAllowed hReported hAllowed' req.no_limit (fun _ => req.notEnded)
       (fun _ _ => by rw [e.localEq]; exact req.source)
-  · refine Or.inr ⟨⟨occ.srcPort, .Held, 0#u8, occ.hop, occ.df⟩, .Held,
+  · refine Or.inr ⟨⟨occ.srcPort, .Held, 0#u8, occ.hop, occ.df, occ.options⟩, .Held,
       ⟨e.entryEq, by rw [e.localEq]; exact hNamed, Or.inl rfl, ?_⟩, ?_, ?_, req.notEnded⟩
     · rw [e.localEq]; exact ⟨fun _ => hHost, fun _ => rfl⟩
     · rw [e.localEq]; exact occ.nonzero

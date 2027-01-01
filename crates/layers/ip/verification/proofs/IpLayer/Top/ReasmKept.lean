@@ -22,7 +22,7 @@ variable {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {ip ip' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
 
 theorem arrive_slots4 (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
-    (ran : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+    (ran : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
       mem).arrive ip now below = ok (a, ip')) {i : Nat} (here : SlotOf mem ip'.reasm.slots i .V4) :
     SlotOf mem ip.reasm.slots i .V4 ∨ bringsFragment4 below :=
   (ip_arrive_moves laws ran).1.moves.slots.four here
@@ -37,7 +37,7 @@ theorem release_slots4 (laws : MemLaws mem) {why : Option (Option Refused)}
 
 /-- `prepare` uses no slot that was free. -/
 theorem prepare_fewer (laws : MemLaws mem) {out}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok out) :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now = ok out) :
     SlotsFewer mem ip.reasm out.2.reasm := by
   walk ran out
   refine answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ =>
@@ -54,7 +54,7 @@ theorem prepare_fewer (laws : MemLaws mem) {out}
     | (rename_i unblocked; rw [IpEffect.ip_unblocked_effect] at unblocked; cases Library.ok_inj unblocked; exact expires)
 
 theorem prepare_slots4 (laws : MemLaws mem) {offer}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok (offer, ip')) :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now = ok (offer, ip')) :
     ip'.reasm.count = ip.reasm.count ∧ ∀ i, SlotOf mem ip'.reasm.slots i .V4 → SlotOf mem ip.reasm.slots i .V4 :=
   have fewer := prepare_fewer laws ran
   ⟨fewer.count, fun _ => fewer.four⟩
@@ -68,20 +68,20 @@ theorem expire_slots4 (laws : MemLaws mem) (ran : Ip.expire mem ip now = ok ip')
 theorem expire_clock (laws : MemLaws mem) (ran : Ip.expire mem ip now = ok ip') : ip.host.now.val ≤ ip'.host.now.val :=
   (ip_expire_moves laws ran).host.clock
 
-theorem refused_reasm {why} (ran : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+theorem refused_reasm {why} (ran : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
       mem ip now why = ok ip') : ip'.reasm = ip.reasm := by
   walk ran ip'
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
   answer_steps <;> rfl
 
-theorem want_reasm {request} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now request = ok ip') :
+theorem want_reasm {request} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want mem ip now request = ok ip') :
     ip'.reasm = ip.reasm := by
   walk ran ip'
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want
   answer_steps <;> rfl
 
 theorem deferred_for_reasm {retry}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem ip now retry = ok ip') :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for mem ip now retry = ok ip') :
     ip'.reasm = ip.reasm := by
   obtain ⟨_, _, deferred, -, rfl⟩ := IpEffect.ip_deferred_for_effect ran
   obtain ⟨_, same, -⟩ := IpEffect.ip_deferred_effect mem ip now
@@ -89,17 +89,17 @@ theorem deferred_for_reasm {retry}
   rfl
 
 theorem wrap_reasm {send out out'}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now send out = ok (ip', out')) :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap mem ip now send out = ok (ip', out')) :
     ip'.reasm = ip.reasm := by
   obtain ⟨_, _, _, _, _, _, -, -, rfl⟩ := IpEffect.wrap_writes ran
   rfl
 
-theorem emit_reasm {out out'} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
+theorem emit_reasm {out out'} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
     ip'.reasm = ip.reasm := by
   obtain ⟨_, _, _, _, _, -, rfl⟩ := IpEffect.emit_writes ran
   rfl
 
-theorem unsent_reasm {why} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip now why = ok ip') :
+theorem unsent_reasm {why} (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem ip now why = ok ip') :
     ip'.reasm = ip.reasm := by
   obtain ⟨_, _, rfl⟩ := IpEffect.unsent_writes ran
   rfl

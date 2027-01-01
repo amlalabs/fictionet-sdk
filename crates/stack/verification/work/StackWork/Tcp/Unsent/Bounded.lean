@@ -1,4 +1,4 @@
-import TcpWork.Calls.TcpInstsFictionetCoreLayerLayerNoUnitIpSendU32TupleSendRefusalUnsent
+import TcpWork.Calls.TcpInstsFictionetCoreLayerLayerNoUnitIpSendU32LeadingSendRefusalUnsent
 import StackWork.Tcp.Facts.Owed
 import StackWork.Tcp.Facts.RowReads
 import StackWork.Tcp.Bounds
@@ -27,9 +27,9 @@ theorem tcp_unsent_bounded {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) {F R : Nat}
     (hF : ∀ i row, SlotSome mem s i row → flightPlaces (runsLaw laws) row.flight ≤ F)
     (hR : ∀ i row, SlotSome mem s i row → ((runsLaw laws).view row.sacked.rows).length ≤ R) (now : U64) (why : fictionet_interface_datagrams.SendRefusal) :
-    Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why)
+    Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem s now why)
       (unsentBound ((owedLaw laws).view s.owed).length F R) := by
-  refine (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.work mem laws s (read_flight_le inv hn hF) (read_sacked_le inv hn hR)
+  refine (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent.work mem laws s (read_flight_le inv hn hF) (read_sacked_le inv hn hR)
     (owed_places_mut laws s.owed) now why).mono ?_
   unfold unsentBound
   bound_le

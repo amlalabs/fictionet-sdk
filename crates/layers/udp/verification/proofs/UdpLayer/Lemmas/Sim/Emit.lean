@@ -42,8 +42,8 @@ structure SendableOut (c : Cfg) (st : Udp.Host.State) (req : Udp.Host.SendReques
   same_ip : SameIp addrR m.remote A
   /-- The Source Port. -/
   src_port : sp.val = req.srcPort
-  /-- The datagram's length. -/
-  len : hdLen.val = 8 + req.data.length
+  /-- The length of the datagram and its IP options. -/
+  len : hdLen.val = 8 + ((Udp.Host.optionOctets req).length + req.data.length)
   /-- It fits UDP's Length field. -/
   fits_length : hdLen.val ≤ Udp.maxLength
   /-- `rfc/udp` finds that the send fits. -/
@@ -51,12 +51,12 @@ structure SendableOut (c : Cfg) (st : Udp.Host.State) (req : Udp.Host.SendReques
   /-- The datagram's IP send. -/
   sends : ∀ outBytes : Udp.Bytes,
     outBytes = Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩
-      (Udp.transmittedChecksum (Udp.computedChecksum A
+      (Udp.transmittedChecksum (Udp.computedChecksum (Udp.sourceRouted A (Udp.Host.optionOctets req))
         (Udp.layout ⟨req.srcPort, req.dstPort, req.data⟩ 0))) →
     ∃ o : Udp.Host.IpSend,
       Udp.Host.SendAllowed (sendFactsOf c st.ports st.bootstrap req) req (.sent o rep) ∧
       downRel (.request rq) (.send o) ∧
-      (∀ raw : List U8, octs raw = outBytes → downRel (.unit rq raw) (.send o))
+      (∀ raw : List U8, octs raw = Udp.Host.optionOctets req ++ outBytes → downRel (.unit rq raw) (.send o))
 
 /-- The send goes from the address its entry resolves to: not an
 initialization send, and not under the bootstrap permission. -/
@@ -106,7 +106,8 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {pay : List U8} {m : Met
   have hdest := hsend.destination
   have hdp := hsend.dst_port
   have hdata := hsend.data
-  obtain ⟨hopt, hrl⟩ := hsend.no_options
+  have hopt := fun _ : req.destination.isV4 = true => hsend.options_fit
+  have counted := hob.options
   have hssrc := hsend.source
   obtain ⟨haddr_eq, hsrcOk, hinit_val⟩ : addrR = m.local ∧
       Udp.Host.SourceOk effF (toAddress m.local) req.destination ∧
@@ -132,8 +133,8 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {pay : List U8} {m : Met
       · have hbf := hr.not_permitted
         rw [hbt] at hbf; cases hbf
   subst haddr_eq
-  have hdatalen : req.data.length = m.len.val := by
-    rw [← hdata, octs_length, octetsOf, List.length_take, List.length_drop]; omega
+  have hdatalen : (Udp.Host.optionOctets req).length + req.data.length = m.len.val := by
+    rw [← List.length_append, ← hdata, octs_length, octetsOf, List.length_take, List.length_drop]; omega
   have hsmall := hsend.fits.small
   have hHv : HEADER.val = 8 := UdpLayerSend.header_val
   have hdLen_val : hdLen.val = 8 + m.len.val := by
@@ -161,14 +162,11 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {pay : List U8} {m : Met
       hopLimit := req.ttl.map UInt8.toNat
       dfMode := req.dfMode
       initializing := Udp.Host.InitializationSend effF (toAddress m.local) req.destination
-      options := []
+      options := Udp.Host.optionOctets req
       payload := outBytes } with hodef
-  have hout_len : outBytes.length = hdLen.val := by
+  have hout_len : (Udp.Host.optionOctets req).length + outBytes.length = hdLen.val := by
     rw [hout, Udp.layout_eq, List.length_append, Udp.length_headerBytes]
     simp only [Udp.headerLen]; omega
-  have hchkAddrs : (Udp.Host.sendCtx effF req A).checksumAddrs = A := by
-    rw [heffF]
-    cases A <;> rfl
   have hproto : Udp.protocolNumber.toNat = PROTOCOL.val := UdpLayerSend.protocol_val.symm
   have hipv6 : (!req.destination.isV4) = (match m.remote with | .V4 _ => false | .V6 _ => true) := by
     rw [hfam_dst]; cases m.remote <;> rfl
@@ -181,14 +179,17 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {pay : List U8} {m : Met
       ipv6 := hipv6, source := toAddress_octets' m.local,
       destination := (by simp only [o]; rw [← hdest, toAddress_octets']), protocol := hproto,
       tos := htos.symm, hop_limit := hhl_map, df_mode := hmode, initializing := hinit_val,
-      receiver_limit := rfl, options := rfl, length := (by show l.val = outBytes.length; omega) }
+      receiver_limit := rfl, options := counted.symm,
+      length := (by show l.val = (Udp.Host.optionOctets req).length + outBytes.length; omega) }
   · intro raw hraw
     exact {
       ipv6 := hipv6, source := toAddress_octets' m.local,
       destination := (by simp only [o]; rw [← hdest, toAddress_octets']), protocol := hproto,
       tos := htos.symm, hop_limit := hhl_map, df_mode := hmode, initializing := hinit_val,
-      receiver_limit := rfl, options := rfl, payload := hraw.symm,
-      length := (by show l.val = raw.length; rw [← octs_length, hraw]; omega) }
+      receiver_limit := rfl
+      options := by rw [List.map_take, hraw]; exact (List.take_left' counted.symm).symm
+      payload := by rw [List.map_drop, hraw]; exact (List.drop_left' counted.symm).symm
+      length := (by show l.val = raw.length; rw [← octs_length, hraw, List.length_append]; omega) }
 
 /-- Every entry satisfying `SendOf` is allowed by `rfc/udp` an IP
 send, or, from 0.0.0.0 once its port's binding no longer holds the bootstrap

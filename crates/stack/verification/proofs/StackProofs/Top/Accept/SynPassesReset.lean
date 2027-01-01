@@ -31,10 +31,10 @@ namespace StackAccept
 open StackGlue.Poll StackAcceptJoin
 
 variable {p : PublicProfile} {s : Settings} {m : PublicModel p} {start : stackOn! p.link p.ip} {unit : PublicTransportUnit}
-  {es : List IpNativeRoutedEv} {reset : IpSend U32 Unit}
+  {es : List IpNativeRoutedEv} {reset : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
 
 /-- The two addresses of a packet that IP takes are of one family. -/
-theorem one_family {host} {rq : IpSend U32 Unit} {head}
+theorem one_family {host} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {head}
     (goes : fictionet_layer_ip.Host.header_for (ipMem p.ip) host rq = ok (.Now head)) :
     (∃ a b, rq.source = .V4 a ∧ rq.destination = .V4 b) ∨ ∃ a b, rq.source = .V6 a ∧ rq.destination = .V6 b := by
   cases (IpEffect.header_for_effect _ _ _ _).mp goes with
@@ -59,7 +59,7 @@ theorem hops_apart (sends : PublicIpSends m start unit es)
     (quiet : ∀ e ∈ m.ipLog, e.leavesRoute = false)
     (told : ∀ e ∈ m.ipLog, ∀ f, .input (.failure f) ∉ ipNativeRoutedBelow s.ip e)
     (source : reset.source = unit.1.source) (destination : reset.destination = unit.1.destination)
-    (protocol : reset.protocol = unit.1.protocol)
+    (protocol : reset.protocol = unit.1.protocol) (bare : reset.options.len = 0#u8)
     (specified : ∀ a, unit.1.source = .V6 a → core.num.U128.from_be_bytes a ≠ 0#u128) :
     ∃ e age frame, es = [e, age] ∧ (ipRules s).down e = [.frame frame] ∧
       (ipRules s).above e = [.send (sendOf unit.1 (wire unit.2))] ∧ (ipRules s).above age = [] ∧ (ipRules s).down age = [] ∧
@@ -84,7 +84,7 @@ theorem hops_apart (sends : PublicIpSends m start unit es)
   have v4 : ∃ a b, unit.1.source = .V4 a ∧ unit.1.destination = .V4 b := by
     obtain ⟨_, _, from_, to_⟩ | ⟨a, b, from_, to_⟩ := one_family goes
     · exact ⟨_, _, from_, to_⟩
-    · have ⟨now_, same⟩ := same_hop6 to_ (destination.trans to_) from_ (source.trans from_) (specified a from_) protocol goes
+    · have ⟨now_, same⟩ := same_hop6 to_ (destination.trans to_) from_ (source.trans from_) (specified a from_) protocol bare goes
       obtain later | ⟨_, goes', lacks⟩ := waits
       · exact absurd later now_
       · exact absurd (same _ goes').symm (apart lacks)
@@ -92,7 +92,7 @@ theorem hops_apart (sends : PublicIpSends m start unit es)
   obtain later | ⟨header, goes', lacks⟩ := waits
   · exact absurd later (not_later4 (destination.trans to_))
   refine ⟨e, _, _, rfl, by cases event <;> rfl, by cases event <;> rfl, rfl, rfl, ⟨st, own_⟩, fun other run => ?_⟩
-  have key {rq : IpSend U32 Unit} {octets} (from_ : rq.source = .V4 a) (to_ : rq.destination = .V4 b) :
+  have key {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {octets} (from_ : rq.source = .V4 a) (to_ : rq.destination = .V4 b) :
       sendKey (sendOf rq octets) = ⟨false, ipWire a.val, ipWire b.val, rq.tos.val⟩ := by
     simp [sendKey, RfcFormIpReading.ipSendOf, from_, to_, RfcFormIpReading.ipAddrOf]
   have to4 : (sendOf unit.1 (wire unit.2)).ipv6 = false := by simp [RfcFormIpReading.ipSendOf, to_]

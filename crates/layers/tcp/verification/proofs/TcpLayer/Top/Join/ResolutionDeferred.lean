@@ -31,7 +31,7 @@ theorem RowsRel.of_prepared_deferred
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {before prepared after : Tcp M Bf Rn Rw Ow}
     {events : List (CallsEv Msg)} {history : List LayerEv}
-    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu before events history)
     (prep : (tcpTakes mem).LayerInst.prepare before now = ok (some hd, prepared))
     (run : (tcpTakes mem).LayerInst.deferred prepared now = ok after) :

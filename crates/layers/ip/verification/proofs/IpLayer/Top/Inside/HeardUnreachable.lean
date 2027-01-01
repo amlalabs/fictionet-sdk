@@ -17,8 +17,9 @@ theorem heard_unreachable4 {link : LinkCast} {stamps : Bool} (plain : Simple4 p)
     stamps)
     (type : byteAt e.control.bytes 0 = 3) : Unreachable4 protocol p := by
   obtain ⟨⟨-, icmp, -⟩, -, q, quote, names, _, -, rfl⟩ := got
+  have first := plain.first (by rw [icmp]; decide)
   have data : payload4 p = p.drop 20 := by
-    rw [payload4, v4Ihl, plain.first, plain.size]; exact List.take_of_length_le (by simp)
+    rw [payload4, v4Ihl, first, plain.size]; exact List.take_of_length_le (by simp)
   change byteAt (payload4 p) 0 = 3 at type
   simp only [icmp4Message, type, errorQuote4, Option.some.injEq] at quote
   subst quote
@@ -30,7 +31,7 @@ theorem heard_unreachable4 {link : LinkCast} {stamps : Bool} (plain : Simple4 p)
     have long := shape.1
     rw [List.length_drop] at long
     rw [data, byteAt, List.getElem?_drop] at type
-    exact { header := plain.first, first := plain.whole.2, icmp, long := by rw [plain.size]; omega, type
+    exact { header := first, first := plain.whole.2, icmp, long := by rw [plain.size]; omega, type
             names := by rw [← Option.some.inj names, v4Protocol, byteAt, byteAt, List.getElem?_drop] }
   · cases names
 

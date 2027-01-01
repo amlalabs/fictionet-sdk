@@ -3,6 +3,7 @@ import UdpLayer.Effect.Deferred
 import UdpLayer.Effect.Emit
 import UdpLayer.Effect.Prepare
 import UdpLayer.Effect.Unblocked
+import UdpLayer.Effect.Unsent
 import UdpLayer.Lemmas.Sim.Deferred
 import UdpLayer.Lemmas.Sim.Lookup
 import UdpLayer.Top.QueueFailedV6
@@ -17,7 +18,7 @@ they read back. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp Machines.Storage
 open UdpEffect UdpLayerSim UdpQueue
-open Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
+open Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal
   (prepare emit unsent deferred unblocked waiting_for_v6 failed_v6)
 
 set_option autoImplicit false
@@ -27,7 +28,7 @@ namespace UdpLayerTop
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD} {s s' : Udp X M P R AD} {now : U64}
 
 local notation "UdpTakes" =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
 
 /-- The socket a report of `pull` is about. -/
 def reportAt : Ab → Option Usize
@@ -88,7 +89,7 @@ theorem prepare_aged {header} (run : prepare mem s now = ok (header, s')) :
   | ready _ turn first => exact ⟨(turn_aged rows turn).trans (.same rfl), fun _ => first_waits first⟩
 
 theorem deferred_aged (run : deferred mem s now = ok s') : UdpAged mem s s' := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred at run
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred at run
   rcases deferred_chosen_run mem run with ⟨_, _, _, -, row, one, rfl⟩ | rfl
   · refine .of_rows (.write rows row ?_)
     cases one with
@@ -113,13 +114,13 @@ theorem emit_aged {out out'} (run : emit mem s now out = ok (s', out')) : UdpAge
   | sent row taken => exact .of_rows (.write rows row (.some (.of_tx (.removed taken))))
 
 theorem unsent_rows_aged {why} (run : unsent mem s now why = ok s') : UdpRowsAged mem s.rows s'.rows := by
-  obtain ⟨_, _, refused, rfl⟩ := unsent_run mem run
+  obtain ⟨_, _, _, _, refused, _, rfl⟩ := (unsent_effect ..).1 run
   exact (refuse_aged (s := { s with chosen := core.num.Usize.MAX }) rows refused).rows
 
 /-- The datagram refused was queued on the row chosen. -/
 theorem unsent_aged {why} (waits : UdpRowWaits mem s s.chosen) (run : unsent mem s now why = ok s') : UdpAged mem s s' := by
   have aged := unsent_rows_aged rows run
-  obtain ⟨_, _, _, rfl⟩ := unsent_run mem run
+  obtain ⟨_, _, _, _, _, _, rfl⟩ := (unsent_effect ..).1 run
   exact .owes aged waits
 
 /-- The report slot is filled with the refusal of a datagram whose lookup failed. -/

@@ -16,7 +16,7 @@ namespace StackGlue.Poll
 /-- The sources `header_for` sends an IPv4 datagram from at the clock `clock`: none, in address
 initialization; an address the host holds; one it only takes in. -/
 def SendSource4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4) (clock : U64)
-    (rq : IpSend U32 Unit) (src dst : U32) : Prop :=
+    (rq : IpSend U32 fictionet_interface_datagrams.Leading) (src dst : U32) : Prop :=
   (src.val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧ rq.protocol.val = 17 ∧
       src.val = 0 ∧ dst.val = 4294967295) ∨
     (src.val / 2 ^ 24 ≠ 0 ∧

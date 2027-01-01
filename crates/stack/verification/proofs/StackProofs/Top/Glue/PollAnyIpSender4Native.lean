@@ -19,7 +19,7 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory} {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
   {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-  {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 Unit} {sa da : Std.Array U8 4#usize}
+  {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 fictionet_interface_datagrams.Leading} {sa da : Std.Array U8 4#usize}
 
 /-- The next hop of a send with the longest live static route for its destination. -/
 def SenderHop4 (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)

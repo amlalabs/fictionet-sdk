@@ -1,4 +1,4 @@
-import TcpWork.Calls.TcpInstsFictionetCoreLayerLayerNoUnitIpSendU32TupleSendRefusalEmit
+import TcpWork.Calls.TcpInstsFictionetCoreLayerLayerNoUnitIpSendU32LeadingSendRefusalEmit
 import StackWork.Tcp.Facts.Owed
 import StackWork.Tcp.Facts.RowReads
 import StackWork.Tcp.Bounds
@@ -30,9 +30,9 @@ theorem tcp_emit_bounded {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h 
     (hR : ∀ i row, SlotSome mem s i row → ((runsLaw laws).view row.sacked.rows).length ≤ R) {E : Nat}
     (hE : ∀ i row, SlotSome mem s i row → ((runsLaw laws).view row.early.rows).length ≤ E)
     (now : U64) (out : Slice U8) :
-    Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out)
+    Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem s now out)
       (emitBound ((owedLaw laws).view s.owed).length F R E out.length) := by
-  refine (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.work mem laws s (read_flight_le inv hn hF) (read_sacked_le inv hn hR)
+  refine (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit.work mem laws s (read_flight_le inv hn hF) (read_sacked_le inv hn hR)
     (read_early_le inv hn hE) (owed_places_mut laws s.owed) now out).mono ?_
   unfold emitBound
   bound_le

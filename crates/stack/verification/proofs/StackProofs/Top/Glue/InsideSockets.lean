@@ -35,7 +35,6 @@ private theorem inside_call_heard {first : V} {a b : StackEffect.StackIp im × V
     ReceiveUpperRun above now first b.2 := by
   cases call with
   | passes run => exact heard.trans (.arrive run)
-  | unblocks run => exact heard.trans (.unblock run)
   | tells run => exact heard.trans (.learn run)
   | _ => exact heard
 

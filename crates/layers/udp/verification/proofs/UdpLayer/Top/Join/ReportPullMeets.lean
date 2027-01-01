@@ -102,7 +102,7 @@ private theorem udpPull_onTime {facts : Udp.Host.Facts} {log events : List UdpPu
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 
 local notation "UdpTakes" =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple mem
 
 variable {api : Api (Udp X M P R AD) Qy An} {facts : Udp.Host.Facts}
 variable {Rel : Udp X M P R AD → UdpBaseLog → List UdpBaseHistoryItem → Prop}

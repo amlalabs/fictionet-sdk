@@ -24,8 +24,8 @@ theorem finishes {send : PublicUdpSend} {outcome : UdpOutcome} {finish : UdpFini
   unfold PublicUdpHistoryItem.finish at is_
   split at is_
   · cases is_
-    obtain ⟨asked, ends, octets⟩ := shown
-    exact .sent asked.asksIp ends octets
+    obtain ⟨asked, ends, front, octets⟩ := shown
+    exact .sent asked.asksIp ends ((List.take_append_drop ..).symm.trans (congrArg (· ++ _) front)) octets
   · unfold udpReportFinish at is_
     split at is_ <;> cases is_ <;> cases shown
     · exact .reported _ rfl _ (.inl rfl)

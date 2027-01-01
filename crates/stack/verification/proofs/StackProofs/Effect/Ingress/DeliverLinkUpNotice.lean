@@ -25,17 +25,17 @@ private def afterLowerProgress (ip : StackIp im) : StackIp im :=
   | _ => ip
 
 private theorem lower_progress_eq (ip : StackIp im) :
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress
       (StackEffect.stackMem im) ip = ok (afterLowerProgress ip) := by
   rcases ip with ⟨host, reasm, deferred, retry⟩
   rcases retry with _ | ⟨hop, kind⟩
-  · simp [fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress,
+  · simp [fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress,
       afterLowerProgress]
   · cases kind
-    · simp [fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress,
+    · simp [fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress,
         afterLowerProgress]
-    · simp [fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress,
-        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked, afterLowerProgress]
+    · simp [fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress,
+        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked, afterLowerProgress]
 
 theorem deliver_link_up_notice_address
     (ip : StackIp im) (now : U64) (r : fictionet_interface_packets.AddressReport) :
@@ -44,7 +44,7 @@ theorem deliver_link_up_notice_address
         (Machines.callNow now) r
       ok (true, afterLowerProgress next)) := by
   simp [deliver_link_up_notice,
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive,
     Machines.call_time_eq, lower_progress_eq, StackEffect.stackMem]
 
 /-- The parameter notice updates both the link MTU and the selected IPv6
@@ -57,7 +57,7 @@ theorem deliver_link_up_notice_parameters_eq
         { ip with host } (Machines.callNow now) p.router
       ok (true, afterLowerProgress next)) := by
   simp [deliver_link_up_notice,
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive,
     Machines.call_time_eq, lower_progress_eq, StackEffect.stackMem]
 
 private theorem payload_limits_exists (mtu : Usize) :

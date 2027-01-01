@@ -35,8 +35,8 @@ open UdpLayerSim
 structure LayerFactsOf (c : Cfg) (facts : Udp.Host.Facts) : Prop where
   /-- No setting of its own: the buffers are the sockets'. -/
   settings : facts.settings = {}
-  /-- No IP options on a send. -/
-  max_send_options : facts.maxSendOptions = some 0
+  /-- IP options on a send over IPv4 alone. -/
+  max_send_options : facts.maxSendOptions = Udp.Host.udpMaxOptions
   /-- The host's addresses are the configuration's. -/
   host_addresses : facts.hostAddresses = hostAddressesOf c
   /-- No zero-checksum tunnel port. -/

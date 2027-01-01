@@ -18,7 +18,7 @@ namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   {c₀ : Config} {h : Hosted} {st : IpEvolvedState} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {rq : IpSend U32 Unit} {head : layer.Header (Frame U32)}
+  {rq : IpSend U32 fictionet_interface_datagrams.Leading} {head : layer.Header (Frame U32)}
 
 /-- **The rules send the packet `out'`** to the first hop on those routes. -/
 private theorem Sends6.step {c : Config} {loopback : Bool} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -79,7 +79,7 @@ theorem RoutedAt.wraps6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = s.h
   have most := at_.inv.pmax.mtu6_le.trans at_.inv.cfgOk.mtu_le
   obtain ⟨_, out', wrote, built⟩ := args.written from_ h.addresses4 h.groups4 h.groups6 next out (by omega) (by omega)
   rw [addresses] at built
-  obtain ⟨host, run, inv, redirect, ident4⟩ := at_.inv.wraps6 args.source to_ wrote.write_eq now
+  obtain ⟨host, run, inv, redirect, ident4⟩ := at_.inv.wraps6 args.source to_ args.bare wrote.write_eq now
   have key : sendKey (sendOf rq (wire (out.val.drop 40))) = ⟨true, natBytes 16 (core.num.U128.from_be_bytes sa).val,
       natBytes 16 (core.num.U128.from_be_bytes da).val, rq.tos.val⟩ := by
     simp [sendKey, sendOf, RfcFormIpReading.ipSendOf, args.source, to_, RfcFormIpReading.ipAddrOf,
@@ -93,7 +93,7 @@ theorem RoutedAt.wraps6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = s.h
   exact ⟨{ s with host }, out', _, _, {
     run := wrap_iff.mpr ⟨host, rfl, run⟩
     length := wrote.length_eq
-    payload := by rw [forty]; exact wrote.drop_eq
+    payload := by rw [forty, args.bare]; exact wrote.drop_eq
     event := by
       rw [forty, hop, traffic]
       exact .v6 _ (((wire_length _).trans wrote.length_eq).trans_le path)

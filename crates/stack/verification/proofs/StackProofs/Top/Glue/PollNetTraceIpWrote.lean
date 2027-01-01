@@ -1,6 +1,6 @@
+import IpLayer.Top.HeaderReady
 import LayerJoin.Effect.ChainWrap
 import StackProofs.Top.Glue.PollNativeUnifiedIpWrap
-import StackProofs.Top.Glue.PollNetTraceWrapBehind
 import StackProofs.Top.Glue.PollPublicPollJoinTurnLayers
 
 /-! # What IP's record gets when a transport's unit leaves in a frame
@@ -36,7 +36,7 @@ theorem network_unwritten {network : Network p.link p.ip} {h}
   exact ⟨_, ⟨_, _, link, ⟨⟨es, kept, stamped, trivial⟩, clock⟩, joined⟩, rfl⟩
 
 /-- The two lower layers wrap a unit of a transport: IP's record goes on by the events of the send. -/
-theorem network_wrote {start : stackOn! p.link p.ip} {pending} {ready after : Network p.link p.ip} {rq : IpSend U32 Unit}
+theorem network_wrote {start : stackOn! p.link p.ip} {pending} {ready after : Network p.link p.ip} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {hd : layer.Header fictionet_interface_frames.Device} {input wire : Slice U8} (cap : T.val < U64.max)
     (link : PublicLinkTurn m T (unlimitedStack start).link []) (ip : PublicIpRel m start.ip m.ipLog m.ipEvents)
     (clock : IpEgressClockReadyAt T start.ip)
@@ -55,7 +55,7 @@ theorem network_wrote {start : stackOn! p.link p.ip} {pending} {ready after : Ne
   obtain ⟨packet, framed, ipRan, puts, linkRan⟩ :=
     chain_wrap_now (lo := p.link.takes) (s := ready) (by rw [same]; exact ipHeader) again (by omega) wrap
   rw [same] at ipRan
-  have answer := ip_header_ready ipHeader
+  have answer := (IpLayerTop.header_ready.mp ipHeader).1
   obtain ⟨-, none_, bytes⟩ := IpLayerPads.header_shape _ _ _ _ answer
   have cut : (input.drop first.len).length = inner.requested.bytes.val := by
     simp only [Slice.length, Slice.getElem!_val_drop, List.length_drop] at room ⊢; omega

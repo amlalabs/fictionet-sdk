@@ -16,7 +16,7 @@ variable {X M P R AD : Type} {mem : memory.Memory X M P R AD} {t : Nat} {Q : Add
   {s s' : Udp X M P R AD} {now : U64}
 
 local notation "UdpTakes" =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
 
 private theorem unsendable_time {at_ answer} (run : UnsendableRun mem s at_ answer s') : s'.deferred_at = s.deferred_at := by
   cases run with

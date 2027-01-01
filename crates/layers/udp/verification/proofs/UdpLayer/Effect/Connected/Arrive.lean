@@ -1,11 +1,11 @@
-import FictionetLayerUdp.Groups.connected_ConnectedUdp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASli_c47659dea50ef20c
+import FictionetLayerUdp.Groups.connected_ConnectedUdp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASli_4c4f31d12d3316f8
 import Library
 
 /-! # `ConnectedUdp`'s `arrive`, the one place proofs read it -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_udp fictionet_core.layer fictionet_interface_datagrams
-open connected.ConnectedUdp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8PairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleIpSendU32TupleSendRefusalTuple
+open connected.ConnectedUdp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8PairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingIpSendU32LeadingSendRefusalTuple
   (arrive)
 
 set_option autoImplicit false
@@ -35,11 +35,11 @@ theorem arrive_error_udp {binding after : connected.ConnectedUdp} {now : U64}
 
 /-- A datagram goes up when `receive` hands it up. The binding stays as it is. -/
 theorem arrive_datagram_udp {binding : connected.ConnectedUdp} {now : U64}
-    {incoming : Datagram (Slice U8)} {up : Option (Datagram (Slice U8) × Slice U8)}
+    {incoming : Datagram (Slice U8)} {up : Option (Datagram (Slice U8))}
     (ran : connected.ConnectedUdp.receive binding incoming = ok up) :
     arrive binding now (.Upward (.Transport 17#u8 incoming)) = ok (match up with
       | none => .Done
-      | some (up, _) => .Up (.Upward (.Transport binding.protocol up)), binding) := by
+      | some up => .Up (.Upward (.Transport binding.protocol up)), binding) := by
   unfold arrive
   simp only [ran, bind_ok]
   cases up <;> rfl

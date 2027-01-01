@@ -32,11 +32,11 @@ inductive PrepareUdpEth (mem : fictionet_layer_udp.memory.Memory M Meta Payload 
     (host : fictionet_layer_udp.Udp M Meta Payload Rows Addresses) :
     tx.UdpEthStep → stackOn! lm im → fictionet_layer_udp.Udp M Meta Payload Rows Addresses → Prop
   | idle {host' : fictionet_layer_udp.Udp M Meta Payload Rows Addresses}
-      (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (none, host')) :
+      (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (none, host')) :
       PrepareUdpEth mem s host .None s host'
   | emit {host' : fictionet_layer_udp.Udp M Meta Payload Rows Addresses} {unit header ip mac link} {ahead total : Usize}
-      (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
-      (now : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header (im.mem)
+      (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
+      (now : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header (im.mem)
         s.ip unit.requested = ok (.Now header, ip))
       (hop : fictionet_layer_link.Link.send_to lm.mem
         s.link header.requested = ok (.Now mac, link))
@@ -48,8 +48,8 @@ inductive PrepareUdpEth (mem : fictionet_layer_udp.memory.Memory M Meta Payload 
           mac, unit.requested, header.requested⟩)
         { s with link := link, ip := ip, turn := .Second } host'
   | unresolved {host' kept : fictionet_layer_udp.Udp M Meta Payload Rows Addresses} {unit header ip link s'}
-      (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
-      (now : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header (im.mem)
+      (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
+      (now : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header (im.mem)
         s.ip unit.requested = ok (.Now header, ip))
       (hop : fictionet_layer_link.Link.send_to lm.mem
         s.link header.requested = ok (.Later, link))
@@ -57,39 +57,39 @@ inductive PrepareUdpEth (mem : fictionet_layer_udp.memory.Memory M Meta Payload 
       (away : tx.Stack.turns_back lm.mem im.mem s unit.requested.destination = ok false) :
       PrepareUdpEth mem s host .Retry s' kept
   | refused {host' told : fictionet_layer_udp.Udp M Meta Payload Rows Addresses} {unit header ip link why said}
-      (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
-      (now : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header (im.mem)
+      (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
+      (now : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header (im.mem)
         s.ip unit.requested = ok (.Now header, ip))
       (hop : fictionet_layer_link.Link.send_to lm.mem
         s.link header.requested = ok (.Never why, link))
       (converted : tx.transport_refusal why header.len = ok said)
-      (unsent : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem host' s.last_now
+      (unsent : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem host' s.last_now
           said = ok told)
       (away : tx.Stack.turns_back lm.mem im.mem s unit.requested.destination = ok false) :
       PrepareUdpEth mem s host .Retry { s with link := link, ip := ip, turn := .First } told
   | inside {host' : fictionet_layer_udp.Udp M Meta Payload Rows Addresses} {unit header} {total : Usize}
-      (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
+      (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
       (found : HeaderFound s unit.requested
         (fictionet_layer_ip.Host.header_for (im.mem)
         s.ip.host unit.requested) true (.Now header))
       (size : header.len + unit.len = ok total) :
       PrepareUdpEth mem s host (.Local ⟨header.len, total, unit.requested⟩) { s with turn := .Second } host'
   | later {host' kept : fictionet_layer_udp.Udp M Meta Payload Rows Addresses} {unit ip' home}
-      (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now =
+      (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now =
           ok (some unit, host'))
       (wait : HeaderFound s unit.requested
         (fictionet_layer_ip.Host.header_for im.mem
         s.ip.host unit.requested) home .Later)
-      (asked : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want (im.mem)
+      (asked : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want (im.mem)
         s.ip s.last_now unit.requested = ok ip')
-      (deferred : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem host' s.last_now = ok kept) :
+      (deferred : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem host' s.last_now = ok kept) :
       PrepareUdpEth mem s host .Retry { s with ip := ip', turn := .First } kept
   | never {host' told : fictionet_layer_udp.Udp M Meta Payload Rows Addresses} {unit why home}
-      (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
+      (offered : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem host s.last_now = ok (some unit, host'))
       (denied : HeaderFound s unit.requested
         (fictionet_layer_ip.Host.header_for (im.mem)
         s.ip.host unit.requested) home (.Never why))
-      (unsent : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem host' s.last_now why = ok told) :
+      (unsent : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem host' s.last_now why = ok told) :
       PrepareUdpEth mem s host .Retry { s with turn := .First } told
 
 variable {mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses} {s s' : stackOn! lm im}
@@ -98,7 +98,7 @@ variable {mem : fictionet_layer_udp.memory.Memory M Meta Payload Rows Addresses}
 theorem prepare_udp_eth_iff :
     tx.Stack.prepare_udp_eth lm.mem im.mem mem s host = ok (step, s', host') ↔ PrepareUdpEth mem s host step s' host' := by
   unfold tx.Stack.prepare_udp_eth tx.Stack.prepare_udp_eth_unit
-  simp only [IpLayerTop.header_run, turns_back_turn, request_options, uncurry_apply_pair,
+  simp only [IpLayerTop.header_run, turns_back_turn, uncurry_apply_pair,
     Std.bind_assoc, bind_ok]
   constructor
   · intro run
@@ -201,7 +201,7 @@ theorem prepare_udp_eth_link (change : _ → _) (gen) (medium : (change s.link).
   have turned := turns_back_reads (s := s)
     (t := { s with link := change s.link, config_gen := gen, turn := .Second }) rfl medium
   unfold tx.Stack.prepare_udp_eth tx.Stack.prepare_udp_eth_unit
-  simp only [IpLayerTop.header_run, turns_back_turn, request_options, bind_tc_eq, uncurry_apply_pair,
+  simp only [IpLayerTop.header_run, turns_back_turn, bind_tc_eq, uncurry_apply_pair,
     Std.bind_assoc, bind_ok]
   simp only [turned]
   refine congrArg (Std.bind _) (funext fun ⟨offer, next⟩ => ?_)

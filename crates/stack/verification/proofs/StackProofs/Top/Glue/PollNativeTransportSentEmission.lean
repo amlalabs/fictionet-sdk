@@ -35,7 +35,7 @@ local notation "TransportOps" => StackDriven.Prepare.transportsTakes
 at the selected transport's poll tick. -/
 abbrev NativeTransportEmission (before after : Layers) (tick : U64) (frame : Slice U8) : Prop :=
   ∃ (upper : TransportPair TM UM B G C O U P Rows Addr) (lower : Network lm im)
-    (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (outer : layer.Header fictionet_interface_frames.Device) (total : Usize) (input : Slice U8),
     (TransportOps).LayerInst.prepare before.upper tick =
       ok (some unit, upper) ∧

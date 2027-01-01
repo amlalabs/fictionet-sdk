@@ -40,7 +40,7 @@ private theorem written {reply : Owed} {left : Tcp M Bf Rn Rw Ow}
   · exact kept
 
 /-- `emit` writes the chosen reply. -/
-theorem emit_reset_plus (now : U64) {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem emit_reset_plus (now : U64) {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {out : Slice U8} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (selected : s.prepared = .Reset) {reply : Owed}
     (chosen : ChosenReply (owedLaw laws) s reply)

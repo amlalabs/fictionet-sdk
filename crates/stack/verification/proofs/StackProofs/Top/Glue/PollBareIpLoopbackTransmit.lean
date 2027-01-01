@@ -64,7 +64,7 @@ theorem bare_ip_loopback_udp_step_sent
         { s.stack with turn := .Second }, { ss.udp.udp with chosen := 0#usize }))
     (rows : ss.udp.udp.rows.slice.val = [a, b]) (lone : UdpLayerTop.OnlySend mem ss.udp.udp 2#usize 0#usize a m met pay)
     (src : resolved m.local ss.udp.udp.source4 ss.udp.udp.source6 = ok localIp)
-    (srcPort : U16) (entry : m.entry = .Outbound srcPort .Held 0#u8 none .Want)
+    (srcPort : U16) (entry : m.entry = .Outbound srcPort .Held 0#u8 none .Want .NONE)
     (remote : m.remote = localIp)
     (length : len.val = 8 + m.len.val) (fits : len.val ≤ 1480) (frameSize : total.val = 20 + len.val) :
     ∃ (next : ifaceOn! lm im) (out : AppVecSockets) (a' : Row) (frame : Slice U8) (packet : Ipv4Datagram),
@@ -91,7 +91,7 @@ theorem bare_ip_loopback_udp_step_sent
         ⟨srcPort.val, m.port.val, octs (UdpQueue.octetsOf pay.val m)⟩ packet.payload ∧
       ∃ scratch udpWire : Slice U8,
         scratch.length = 8 + m.len.val ∧
-        Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
+        Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem
           { ss.udp.udp with chosen := 0#usize } s.stack.last_now scratch =
           ok (out.udp.udp, udpWire) ∧
         udpWire.val = frame.val.drop 20 := by

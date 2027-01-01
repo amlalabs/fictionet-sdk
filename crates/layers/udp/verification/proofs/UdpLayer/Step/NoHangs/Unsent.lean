@@ -28,9 +28,9 @@ theorem unsent_lowers
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c)
     (hs : Sim mem c s q ups n) {now : U64}
     {hd : fictionet_core.layer.Header Rd} {f : Nr}
-    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
+    (hprep : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now =
       ok (some hd, s1))
-    (hunsent : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s1 now f =
+    (hunsent : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem s1 now f =
       ok s2) :
     2 * burst mem n s2 + errs s2 < 2 * burst mem n s + errs s ∧ errs s2 = 1 := by
   obtain ⟨o, s1', hres⟩ := prepare_sim mem hM hP hRows hs now
@@ -43,7 +43,7 @@ theorem unsent_lowers
   rw [Result.ok.injEq] at he
   subst he
   obtain ⟨_, q2, hev⟩ := hres2.after
-  have h1 : errs s2 = 1 := by unfold errs; rw [hev.error]
+  have h1 : errs s2 = 1 := by unfold errs; obtain ⟨_, error⟩ := hev.error; rw [error]
   refine ⟨?_, h1⟩
   rw [burst_eq mem hRows hev.sim, burst_eq mem hRows hs, h1]
   have := hev.shrinks

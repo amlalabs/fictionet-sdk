@@ -221,7 +221,7 @@ theorem queue_failed_step
 theorem waiting_step
     (metas : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (table : TableReads mem n s) (queued : QueuedAt mem s.rows n s.chosen) (token : U128) :
-    ∃ rows, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token = ok { s with rows } ∧
+    ∃ rows, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem s token = ok { s with rows } ∧
       Drains mem n s { s with rows } ∧ QueuedAt mem rows n s.chosen := by
   obtain ⟨inside, sock, read, more⟩ := queued
   obtain ⟨_, put, access⟩ := laws.law.agree s.rows s.chosen

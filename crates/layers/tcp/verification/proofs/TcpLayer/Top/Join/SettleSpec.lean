@@ -339,15 +339,15 @@ private theorem forall₂_append {α β : Type} {R : α → β → Prop}
   induction h₁ with | nil => exact h₂ | cons hr _ ih => exact List.Forall₂.cons hr ih
 
 theorem tcpReadingWithSettle_down_len
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (octets : List U8)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (octets : List U8)
     (o : TcpProtoSpec.HostForm.Down)
     (h : tcpReadingWithSettle.down (.unit rq octets) o) :
     octets.length = rq.payload.val := by
   cases o with
-  | reply _ _ _ => exact h.2.2.2.2.1.symm
+  | reply _ _ _ => exact h.2.2.2.2.2.1.symm
   | conn _ _ seg =>
     cases seg with
-    | segment _ _ _ _ => exact h.2.2.2.2.2.2.2.1.symm
+    | segment _ _ _ _ => exact h.2.2.2.2.2.2.2.2.1.symm
     | negativeAdvice => exact h.elim
 
 @[simp] theorem liftEv_pulled (p : fictionet_core.layer.Pulled Ab) :

@@ -12,10 +12,12 @@ import IpLayer.Lemmas.SpecFields.HostStep
 import IpLayer.Effect.Constants
 import Ipv6Walk.Constants
 import IpLayer.Top.SameWay
+import IpLayer.Top.SendOf
+import IpLayer.Lemmas.Options4.Written
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
-This file: `sendOf`, `ipWire_eq_wire`, `payload_max6_spec`, `recOn`, `ipv4_built_of_write`, and more. The invariant is in `Inv/IpInv.lean`. -/
+This file: `ipWire_eq_wire`, `payload_max6_spec`, `recOn`, `ipv4_built_of_write`, and more. The invariant is in `Inv/IpInv.lean`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
@@ -27,10 +29,6 @@ namespace IpLayerSend
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-! ## Request reading -/
-
-/-- A translated `IpSend` with its payload octets, read as `rfc/ip`'s `Send`.
-Definitionally equal to `RfcFormIpReading.ipSendOf`. -/
-abbrev sendOf := RfcFormIpReading.ipSendOf
 
 theorem ipWire_eq_wire (l : List U8) : RfcFormIpReading.ipWire l = wire l := rfl
 
@@ -621,13 +619,13 @@ private theorem allRouters6_natBytes (x : Nat) (hx : x < 2 ^ 128) :
   · intro h; rw [h]
 
 /-- `Initialization6Send` reads no payload. -/
-theorem init6_payload (rq : fictionet_interface_datagrams.IpSend U32 Unit) (p p' : List UInt8) :
+theorem init6_payload (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (p p' : List UInt8) :
     Initialization6Send (sendOf rq p) = Initialization6Send (sendOf rq p') := rfl
 
 /-- The native IPv6 initialization test (`initialization6`) answers the spec's
 `Initialization6Send` for the same request: an initializing ICMPv6 datagram with Hop Limit
 255 to a solicited-node group or to all-routers. -/
-theorem initialization6_eq (rq r : fictionet_interface_datagrams.IpSend U32 Unit)
+theorem initialization6_eq (rq r : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (da : Std.Array U8 16#usize) (pay : List UInt8)
     (hdst : rq.destination = .V6 da) (hinit : r.initializing = rq.initializing)
     (hproto : r.protocol = rq.protocol) (hhop : r.hop_limit = rq.hop_limit) :
@@ -674,21 +672,20 @@ theorem initialization6_eq (rq r : fictionet_interface_datagrams.IpSend U32 Unit
       simp only [bind_ok, Bool.and_false, Bool.false_and]
       simp [hb]
 
-/-- `ipv4.write` of the request's header into `out` gives `out'`, whose first 20 octets encode the
-IPv4 datagram `dg` the spec builds from the request and the payload after them. -/
+/-- IP writes the request's header into `out`, takes its options in at `now`, and has `out'`, the encoding of the
+IPv4 datagram `dg` that the spec builds from the request and the unit behind the 20 octets of the plain header. -/
 structure Ipv4BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (s d : Std.Array U8 4#usize)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (s d : Std.Array U8 4#usize)
     (out : Slice U8) (clockMs : Nat) (out' : Slice U8) (dg : Ipv4Datagram)
-    (floorHeld : Bool := false) (identification : U16 := 0#u16) : Prop where
-  write_eq : fictionet_proto_ip.ipv4.write out
+    (floorHeld : Bool := false) (identification : U16 := 0#u16) (now : U64 := 0#u64) : Prop where
+  write_eq : IpLayerTop.Ipv4Written rq.options now
       { tos := rq.tos, identification,
         dont_fragment := (sendOf rq (wire (out.val.drop 20))).df4 floorHeld,
         ttl := rq.hop_limit.getD c.hop_limit, protocol := rq.protocol,
-        source := core.num.U32.from_be_bytes s, destination := core.num.U32.from_be_bytes d } =
-      ok (true, out')
+        source := core.num.U32.from_be_bytes s, destination := core.num.U32.from_be_bytes d } out out'
   length_eq : out'.length = out.length
-  drop_eq : out'.val.drop 20 = out.val.drop 20
+  drop_eq : out'.val.drop (20 + rq.options.len.val) = out.val.drop (20 + rq.options.len.val)
   encodes : Ipv4Encodes dg (wire out'.val)
   total_length : dg.header.totalLength.toNat = out.length
   tos_eq : dg.header.tos.toNat = rq.tos.val
@@ -700,11 +697,11 @@ structure Ipv4BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
   built : Ipv4Built (hostOf c e4 e6 g4 g6) clockMs (sendOf rq (wire (out.val.drop 20))) dg
     (floorHeld := floorHeld)
 
-/-- Writing the selected DF bit and identification into `out` builds an IPv4 datagram. -/
-theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
+/-- The packet without options. -/
+private theorem bare_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (he4_ok : ∀ e ∈ e4, Addr4Ok e4 e)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (s d : Std.Array U8 4#usize)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (s d : Std.Array U8 4#usize)
     (out : Slice U8) (clockMs : Nat)
     (hsrc_eq : rq.source = .V4 s) (hdst_eq : rq.destination = .V4 d)
     (h20 : 20 ≤ out.length) (hmax : out.length ≤ 65535)
@@ -716,8 +713,9 @@ theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
         e4.any (fun e => e.address == core.num.U32.from_be_bytes s) = true))
     (hdst_nz : (core.num.U32.from_be_bytes d).val / 2 ^ 24 ≠ 0)
     (hdst_nlb : (core.num.U32.from_be_bytes d).val / 2 ^ 24 ≠ 127)
-    (floorHeld : Bool := false) (identification : U16 := 0#u16) :
-    ∃ out' dg, Ipv4BuiltOfWrite c e4 e6 g4 g6 rq s d out clockMs out' dg floorHeld identification := by
+    (floorHeld : Bool := false) (identification : U16 := 0#u16) (now : U64 := 0#u64)
+    (bare : Whole.optionsLength rq.options.len.val (wire (out.val.drop 20)) = 0) :
+    ∃ out' dg, Ipv4BuiltOfWrite c e4 e6 g4 g6 rq s d out clockMs out' dg floorHeld identification now := by
   let o : fictionet_proto_ip.ipv4.Outgoing :=
     { tos := rq.tos, identification,
         dont_fragment := (sendOf rq (wire (out.val.drop 20))).df4 floorHeld,
@@ -802,6 +800,7 @@ theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
       (floorHeld := floorHeld) := by
     have hs_len : (wire s.val).length = 4 := by rw [wire_length]; exact s.property
     have hd_len : (wire d.val).length = 4 := by rw [wire_length]; exact d.property
+    rw [sendOf_bare bare]
     refine Ipv4BuiltFields.spec
         { ipv4 := (by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]),
           source_len := (by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf]; exact hs_len),
@@ -813,14 +812,104 @@ theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
           ttl_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, httl', httl_eq]),
           df_honored := hdf, mf_clear := hmf, offset_zero := hfo,
           payload_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, hpay, wire_eq]),
-          options := ⟨[], time, requestOptions4_nil,
+          total_length := by
+            have size := sendOf_length rq (wire (out.val.drop 20))
+            have unit : (wire (out.val.drop 20)).length = out.length - 20 := by simp
+            rw [sendOf_bare bare] at size
+            omega
+          options := ⟨[], time, by simpa [sendOf, RfcFormIpReading.ipSendOf, Whole.optionsTaken] using requestOptions4_nil,
         by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, hopts]; exact horig⟩,
           encodes := ⟨wire out'.val, henc⟩,
           may_send := (by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]; exact hmay) }
   exact ⟨out', dg,
-    { write_eq := hw, length_eq := hlen', drop_eq := hdrop_u8, encodes := henc, total_length := htot,
+    { write_eq := ⟨out', hw, IpLayerOptions.withOptions_left now hw h20 hmax bare⟩, length_eq := hlen',
+      drop_eq := by simpa only [List.drop_drop] using congrArg (List.drop rq.options.len.val) hdrop_u8, encodes := henc, total_length := htot,
       tos_eq := htos, identification_eq := hid,
       key_eq := by simp only [Ipv4IdKey, hsrc_n, hdst_n, hproto, src32, dst32],
       df_eq := hdf, atomic := fun h => ⟨hdf.trans h, hmf, hfo⟩, built := hbuilt }⟩
+
+/-- Writing the selected DF bit and identification into `out`, and taking the options in, builds an IPv4 datagram. -/
+theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
+    (g4 : List U32) (g6 : List U128)
+    (he4_ok : ∀ e ∈ e4, Addr4Ok e4 e)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (s d : Std.Array U8 4#usize)
+    (out : Slice U8) (clockMs : Nat)
+    (hsrc_eq : rq.source = .V4 s) (hdst_eq : rq.destination = .V4 d)
+    (h20 : 20 ≤ out.length) (hmax : out.length ≤ 65535)
+    (httl : (rq.hop_limit.getD c.hop_limit).val ≠ 0)
+    (hsrc_ok : ((core.num.U32.from_be_bytes s).val / 2 ^ 24 = 0 ∧ rq.initializing = true ∧
+        rq.protocol.val = 17 ∧ (core.num.U32.from_be_bytes s).val = 0 ∧
+        (core.num.U32.from_be_bytes d).val = 4294967295) ∨
+      ((core.num.U32.from_be_bytes s).val / 2 ^ 24 ≠ 0 ∧
+        e4.any (fun e => e.address == core.num.U32.from_be_bytes s) = true))
+    (hdst_nz : (core.num.U32.from_be_bytes d).val / 2 ^ 24 ≠ 0)
+    (hdst_nlb : (core.num.U32.from_be_bytes d).val / 2 ^ 24 ≠ 127)
+    (floorHeld : Bool := false) (identification : U16 := 0#u16) (now : U64 := 0#u64) :
+    ∃ out' dg, Ipv4BuiltOfWrite c e4 e6 g4 g6 rq s d out clockMs out' dg floorHeld identification now := by
+  by_cases bare : Whole.optionsLength rq.options.len.val (wire (out.val.drop 20)) = 0
+  · exact bare_of_write c e4 e6 g4 g6 he4_ok rq s d out clockMs hsrc_eq hdst_eq h20 hmax httl hsrc_ok hdst_nz hdst_nlb
+      floorHeld identification now bare
+  obtain ⟨words, short, inside⟩ := IpLayerOptions.optionsLength_held bare
+  rw [wire_length] at inside
+  have takes : Whole.optionsLength rq.options.len.val (wire (out.val.drop 20)) = rq.options.len.val :=
+    ite_eq_left ⟨words, short, by simpa using inside⟩
+  have size : out.val.length = out.length := rfl
+  -- The datagram that carries only what stands behind the options.
+  let alone : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading := { rq with options := { len := 0#u8 } }
+  let rest := mkBuf 20 (wire ((out.val.drop 20).drop rq.options.len.val)) (by simp; scalar_tac)
+  have behind : wire (rest.val.drop 20) = wire ((out.val.drop 20).drop rq.options.len.val) := by
+    rw [wire_drop]; exact mkBuf_drop 20 _ _
+  obtain ⟨_, d₀, plain₀⟩ := bare_of_write c e4 e6 g4 g6 he4_ok alone s d rest clockMs hsrc_eq hdst_eq
+    (by rw [mkBuf_length]; omega) (by rw [mkBuf_length]; simp; omega) httl hsrc_ok hdst_nz hdst_nlb floorHeld
+    identification now (by simp [alone, Whole.optionsLength])
+  have built₀ : Ipv4Built (hostOf c e4 e6 g4 g6) clockMs
+      { sendOf rq [] with payload := wire ((out.val.drop 20).drop rq.options.len.val) } d₀ floorHeld := by
+    have := plain₀.built
+    rwa [behind, sendOf_bare (by simp [alone, Whole.optionsLength]), show sendOf alone [] = sendOf rq [] by
+      simp [alone, sendOf, RfcFormIpReading.ipSendOf]] at this
+  have fields₀ := built₀.fields
+  have address (a : Std.Array U8 4#usize) : addr4 (wire a.val) = (core.num.U32.from_be_bytes a).bv := by
+    rw [← u32_from_be_bytes_wire, addr4_natBytes]
+  obtain ⟨⟨flag, plain⟩, write, wrote⟩ := ok_of_spec (Ipv4Write.ipv4_header_write out
+    { tos := rq.tos, identification, dont_fragment := (sendOf rq (wire (out.val.drop 20))).df4 floorHeld,
+      ttl := rq.hop_limit.getD c.hop_limit, protocol := rq.protocol, source := core.num.U32.from_be_bytes s,
+      destination := core.num.U32.from_be_bytes d })
+  obtain rfl : flag = true := by
+    cases flag with
+    | true => rfl
+    | false => exact absurd ⟨h20, hmax⟩ wrote.2
+  obtain ⟨h, is, fields⟩ := IpLayerOptions.written_header write h20 hmax
+  have length : plain.val.length = out.val.length := by simp [is]; omega
+  have ttl : (rq.hop_limit.getD c.hop_limit).val = (rq.hop_limit.map (·.val)).getD c.hop_limit.val := by
+    cases rq.hop_limit <;> rfl
+  have count : (UScalar.cast .Usize rq.options.len : Usize).val = rq.options.len.val := by simp
+  obtain ⟨out', took, same, kept, dg, encodes, ⟨_, of₀, of_⟩, built⟩ := ok_of_spec (IpEffect.take_in_spec
+    (count := UScalar.cast .Usize rq.options.len) now is (by omega)
+    (fun payload stop size => fields plain₀.tos_eq plain₀.identification_eq plain₀.df_eq fields₀.mf_clear
+      fields₀.offset_zero (fields₀.ttl_eq.trans ttl.symm) fields₀.protocol_eq
+      (fields₀.src_eq.trans (by simp [RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire, address]))
+      (fields₀.dst_eq.trans (by simp [RfcFormIpReading.ipSendOf, hdst_eq, RfcFormIpReading.ipAddrOf, ipWire_eq_wire, address]))
+      payload stop (by rw [size, count, fields₀.payload_eq]; exact ((wire_length _).trans List.length_drop).symm))
+    ⟨fields₀.mf_clear, fields₀.offset_zero⟩ (by rwa [count]) (by rwa [count]) (by rwa [count]) (by rw [count, fields₀.payload_eq]))
+  replace built := built built₀
+  rw [count] at kept built
+  replace built : Ipv4Built (hostOf c e4 e6 g4 g6) clockMs (sendOf rq (wire (out.val.drop 20))) dg floorHeld := by
+    convert built using 1
+    simp [sendOf, RfcFormIpReading.ipSendOf, takes, hdst_eq, -wire_drop, ← wire_take, -List.drop_drop]
+    exact (wire_drop _ _).symm
+  have fields := built.fields
+  have length_eq : out'.length = out.length := same.trans length
+  exact ⟨out', dg,
+    { write_eq := ⟨plain, write, (ite_eq_right fun none => bare (by simp [none, Whole.optionsLength])).trans took⟩
+      length_eq, drop_eq := by rw [kept, List.drop_drop]
+      encodes, total_length := by rw [(Witness.size_of_encodes encodes).1, wire_length]; exact length_eq
+      tos_eq := fields.tos_eq, identification_eq := of_.identification.symm.trans (of₀.identification.trans plain₀.identification_eq)
+      key_eq := by
+        rw [← plain₀.key_eq]
+        simp only [Ipv4IdKey, fields.src_eq, fields.dst_eq, fields.protocol_eq, fields₀.src_eq, fields₀.dst_eq,
+          fields₀.protocol_eq]
+        rfl
+      df_eq := fields.df_honored, atomic := fun df => ⟨fields.df_honored.trans df, fields.mf_clear, fields.offset_zero⟩
+      built }⟩
 
 end IpLayerSend

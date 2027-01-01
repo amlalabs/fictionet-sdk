@@ -31,7 +31,7 @@ variable {im : IpMemory}
 ready header, both the destination and IP's chosen next hop are IPv6 addresses
 on a link with IPv6 disabled (`v6DisabledHop`). -/
 theorem ip_ready_v6_next_hop_disabled
-    {s : stackOn! lm im} {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
+    {s : stackOn! lm im} {request : IpSend U32 fictionet_interface_datagrams.Leading} {header : layer.Header (Frame U32)}
     (notCarried : Link.supports_family lm.mem s.link request.destination = ok false)
     (ipReady : (ipLayer im).header s.ip request = ok (.Now header, s.ip)) :
     LinkEffect.v6DisabledHop s.link request.destination ∧
@@ -54,7 +54,7 @@ theorem ip_ready_v6_next_hop_disabled
 returns `none` without modifying state. -/
 theorem ip_want_keeps_resolving_v6_none
     {link : lm.State} {ip waitingIp : StackDriven.IpState im}
-    {pending : layer.Pending (Frame U32)} {tick : U64} {req : IpSend U32 Unit}
+    {pending : layer.Pending (Frame U32)} {tick : U64} {req : IpSend U32 fictionet_interface_datagrams.Leading}
     (waiting : (ipLayer im).header ip req = ok (.Later, ip))
     (want : (ipLayer im).want ip tick req = ok waitingIp) :
     (networkTakes lm im).LayerInst.resolving_v6 ⟨link, waitingIp, pending⟩ req =
@@ -69,17 +69,13 @@ theorem ip_want_keeps_resolving_v6_none
   simp only [layer.Layer.resolving_v6.default, bind_ok, uncurry_apply_pair]
 
 theorem ip_header_of_host_header_for
-    {ip : StackDriven.IpState im} {req : IpSend U32 Unit}
+    {ip : StackDriven.IpState im} {req : IpSend U32 fictionet_interface_datagrams.Leading}
     {ans : layer.Sending (Frame U32) SendRefusal}
-    (h : fictionet_layer_ip.Host.header_for (ipMem im) ip.host { req with options := () } = ok ans) :
+    (h : fictionet_layer_ip.Host.header_for (ipMem im) ip.host req = ok ans) :
     (ipLayer im).header ip req = ok (ans, ip) := by
-  have hOpt : { req with options := () } = req := by
-    cases req with
-    | mk _ _ _ _ _ _ opts _ _ _ => cases opts; rfl
-  rw [hOpt] at h
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
     (ipMem im) ip req = ok (ans, ip)
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
   rw [h, bind_ok]
 
 end StackGlue.Poll

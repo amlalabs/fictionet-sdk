@@ -18,28 +18,28 @@ local notation:max "wireBytes" l:max => List.map (fun (x : U8) => UInt8.ofBitVec
 
 /-- Concrete IPv4 send request metadata for a 26-byte TCP data segment
 (`192.0.2.1 -> 192.0.2.1`, protocol `6`, `DF = Want`). -/
-def loopbackData26IpSend : fictionet_interface_datagrams.IpSend U32 Unit :=
+def loopbackData26IpSend : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading :=
   { source := .V4 loopbackIpv4Octets
     destination := .V4 loopbackIpv4Octets
     protocol := 6#u8
     tos := 0#u8
     hop_limit := none
     df_mode := .Want
-    options := ()
+    options := .NONE
     payload := 26#u32
     receiver_limit := none
     initializing := false }
 
 /-- Concrete IPv4 send request metadata for a 20-byte header-only TCP segment
 (pure ACK or FIN+ACK, `192.0.2.1 -> 192.0.2.1`, protocol `6`, `DF = Want`). -/
-def loopbackHdr20IpSend : fictionet_interface_datagrams.IpSend U32 Unit :=
+def loopbackHdr20IpSend : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading :=
   { source := .V4 loopbackIpv4Octets
     destination := .V4 loopbackIpv4Octets
     protocol := 6#u8
     tos := 0#u8
     hop_limit := none
     df_mode := .Want
-    options := ()
+    options := .NONE
     payload := 20#u32
     receiver_limit := none
     initializing := false }

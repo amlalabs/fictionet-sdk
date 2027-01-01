@@ -39,9 +39,9 @@ private theorem neighbour_due (h : sockets.UdpHandle) (status : sockets.udp.UdpS
 /-- `NeighbourMeetsItsUse.segment` for the call that runs. -/
 private theorem neighbour_segment (now : fictionet_core.Time) (reached : Reached n)
     (ran : nativeNetwork.learnNeighbor p n address link = ok next)
-    (waits : ∃ heard unit left, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    (waits : ∃ heard unit left, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
         p.tcp.fictionet_layer_tcpmemoryMemoryInst n.sockets.tcp.host = ok heard ∧
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
         p.tcp.fictionet_layer_tcpmemoryMemoryInst heard n.iface.core.stack.last_now = ok (some unit, left))
     (after : next.iface.core.now.micros.val ≤ now.micros.val) :
     ∃ due, nativeNetwork.pollAt p next now = ok (some due) ∧ due.micros.val ≤ now.micros.val := by
@@ -52,7 +52,7 @@ private theorem neighbour_segment (now : fictionet_core.Time) (reached : Reached
   obtain ⟨_, _, _, -, -, heard, rfl⟩ := StackEffect.learn_neighbour4_ran taught
   obtain ⟨_, _, tcp, -, sockets⟩ := StackEffect.socket_unblocked_ran heard
   obtain rfl := Library.ok_inj (tcp.symm.trans told)
-  have ready : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  have ready : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       p.tcp.fictionet_layer_tcpmemoryMemoryInst next.sockets.tcp.host next.iface.core.stack.last_now = ok (some unit, left) := by
     rw [sockets, core]; exact ready
   refine due_by_now stood live (fun wake selected _ => ?_) after

@@ -89,10 +89,10 @@ theorem no_row (keeps : later.LATER = ok false) {buffers : UdpBuffers} {dev : D}
       exact nomatch Library.ok_inj (((owned_udp_at_open acquire later).trans keeps).symm.trans gives)
 
 theorem bind_udp_grows : BindGrows nativeOpens := by
-  intro A G D T acquire driver later grows into n left at_ buffers options reached ran
-  have room := (bind_udp_gives_back reached ran).2.2 rfl
+  intro A G D T acquire driver later grows into n left at_ buffers options reached fromNew ran
+  have room := (bind_udp_gives_back reached fromNew ran).2.2 rfl
   obtain ⟨dev, _, first, _⟩ := reached.live
-  obtain ⟨_, _, made⟩ := bind_udp (dev := dev) ran
+  obtain ⟨_, _, made⟩ := bind_udp (dev := dev) fromNew ran
   split at made
   · cases made.1
   next fit =>

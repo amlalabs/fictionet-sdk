@@ -150,9 +150,9 @@ takes or offers a record from below. -/
 theorem Lawful.fromBelow {api : Api S Q A} {bound : Nat} {back : Rf → Bl → Prop}
     {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop} {okT : U64 → Prop}
     {inside : S → U64 → Prop} {okL : Bl → Prop}
-    (hl : Lawful m api bound back backUp Inv sized sizedDown okT inside okL) :
+    {fills : Option (Rq → Nat)} (hl : Lawful m api bound back backUp Inv sized sizedDown okT inside okL (fills := fills)) :
     Lawful m api bound back backUp (fun s h => Inv s h ∧ FromBelow P h) sized sizedDown okT inside
-      (fun b => okL b ∧ P b) where
+      (fun b => okL b ∧ P b) (fills := fills) where
   arrive := by
     rintro s h now ht b ⟨okb, pb⟩ ⟨i, fb⟩
     obtain ⟨a, s', e, hb, k⟩ := hl.arrive now ht b okb i

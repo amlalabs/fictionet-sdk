@@ -31,11 +31,11 @@ theorem send_of_with_eq
           tos,
           hop_limit,
           df_mode := .Want,
-          options := (),
+          options := fictionet_interface_datagrams.Leading.NONE,
           payload := i,
           receiver_limit := none,
           initializing := false
         }
-      ) : Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)) := rfl
+      ) : Result (fictionet_interface_datagrams.IpSend Std.U32 fictionet_interface_datagrams.Leading)) := rfl
 
 end TcpEffect

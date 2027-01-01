@@ -1,4 +1,4 @@
-import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
+import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_emit
 import FictionetLayerIpCounted.icmp_Icmp_pop_into
 import IpWork.FixedWrites
 import IpWork.Loops.GroupReports
@@ -40,14 +40,14 @@ theorem icmp.Icmp.pop_into.work (self : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P
   unfold icmp.Icmp.pop_into
   bound_done_split
 
-theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit.work
+theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit.work
     (self : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (out : Slice U8) {N : Nat}
     (hBytes : ∀ a view, mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref a = ok view → view.length ≤ N) :
-    Bounded (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem self now out)
+    Bounded (Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem self now out)
       (12000 + 20 * N + out.length + 2 * self.host.v6_len.val) := by
   have hPop := fun q => icmp.Icmp.pop_into.work mem q out hBytes
   have sizes := fun t h c => @Host.tick_capacity_sizes _ _ _ _ _ _ _ _ _ _ _ mem self.host now t h c
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit
   bound_done_split
 
 end fictionet_layer_ip.Counted

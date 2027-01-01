@@ -18,7 +18,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   {before after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- If the same request can go by the same next hop, IP supplies the same header to Link. -/
-theorem ready_header_eq {request : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem ready_header_eq {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {old new : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     (first : Host.header_for mem before.host request = ok (.Now old))
     (again : Host.header_for mem after.host request = ok (.Now new))
@@ -51,7 +51,7 @@ section Routed
 variable {c c' : Config} {e4 e4' : List Cidr4} {e6 e6' : Addresses6}
   {r4 r4' : List routes.Route4} {r6 r6' : List routes.Route6} {g4 g4' : List U32} {g6 g6' : List U128}
   {q q' : Whole.State} {v w : IpHostView} {t : U64}
-  {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+  {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
 
 /-- A short IPv4 request from a held address gets the same header when its routing reading is kept. -/
 theorem RoutedInv.reoffer_held4

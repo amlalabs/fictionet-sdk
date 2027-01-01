@@ -16,12 +16,12 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-variable {c₀ : Config} {st : IpEvolvedState} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+variable {c₀ : Config} {st : IpEvolvedState} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
   {below : List Whole.Below} {asked : List Whole.Down} {why : StackBoundary.SendRefusal} {ev : IpEvolvedEv}
 
 /-- The rules let `ev` happen, which changes nothing: a transport asks to send `request` and is refused for `why`. The layer
 below was asked `asked` and said `below`. -/
-structure RefusedRequest (c₀ : Config) (st : IpEvolvedState) (request : fictionet_interface_datagrams.IpSend U32 Unit)
+structure RefusedRequest (c₀ : Config) (st : IpEvolvedState) (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (below : List Whole.Below) (asked : List Whole.Down) (why : StackBoundary.SendRefusal) (ev : IpEvolvedEv) : Prop where
   step : IpEvolvedStep c₀ st ev st
   ids : ∀ ids, RoutedIds c₀ st ids (.evolved ev) st ids
@@ -65,7 +65,7 @@ theorem IpEvolvedState.Taking.refuses {clock : U64} {address : TakenAddress} {se
   untimed := shows.2.2.2.2
 
 /-- The longest packet that the path of `request` is counted to carry. -/
-def pathCarries (c₀ : Config) (st : IpEvolvedState) (request : fictionet_interface_datagrams.IpSend U32 Unit) : Nat :=
+noncomputable def pathCarries (c₀ : Config) (st : IpEvolvedState) (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Nat :=
   let host := st.q.cfg6 (st.hostConfig c₀)
   let path := sendKey (RfcFormIpReading.ipSendOf request [])
   if path.ipv6 then min host.mtu6 (st.q.paths.sendLimit host path)

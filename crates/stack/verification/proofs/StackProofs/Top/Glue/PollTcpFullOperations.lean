@@ -62,7 +62,7 @@ theorem tcp_ip_step_full_operations (driver : device.Device D)
     (step : iface.egress.InterfaceOf.tcp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
     StackEffect.Iface.TcpStayed tcp udp s set .Full s' set' ∧ dev' = dev ∨
-    ∃ (unit : layer.Header (IpSend U32 Unit))
+    ∃ (unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading))
       (header : layer.Header (Frame U32))
       (total : Usize) (prepared : fictionet_layer_tcp.Tcp TM B G C O)
       (lentBack : Option (Slice U8) → D)
@@ -139,7 +139,7 @@ theorem tcp_eth_step_full_operations (driver : device.Device D)
     (step : iface.egress.InterfaceOf.tcp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
     StackEffect.Iface.TcpStayed tcp udp s set .Full s' set' ∧ dev' = dev ∨
-    ∃ (unit : layer.Header (IpSend U32 Unit))
+    ∃ (unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading))
       (header : layer.Header (Frame U32))
       (mac : Std.Array U8 6#usize) (linkNext : lm.State)
       (linkLen linkLeast hdrLen total : Usize)
@@ -233,7 +233,7 @@ inductive TcpFullOps (isIp : Bool) (driver : device.Device D)
       TcpFullOps isIp driver tcp udp s s' ts dev dev' set set'
   | bareIp
       (hIsIp : isIp = true)
-      (unit : layer.Header (IpSend U32 Unit))
+      (unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading))
       (header : layer.Header (Frame U32))
       (total : Usize)
       (prepared : fictionet_layer_tcp.Tcp TM B G C O)
@@ -266,7 +266,7 @@ inductive TcpFullOps (isIp : Bool) (driver : device.Device D)
       TcpFullOps isIp driver tcp udp s s' ts dev dev' set set'
   | ethernet
       (hIsIp : isIp = false)
-      (unit : layer.Header (IpSend U32 Unit))
+      (unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading))
       (header : layer.Header (Frame U32))
       (mac : Std.Array U8 6#usize)
       (linkNext : lm.State)
@@ -354,7 +354,7 @@ pending lower state `netPending`, using only the bare-IP Link medium and MTU
 fit premises. -/
 theorem tcp_ip_step_full_network_header
     {stack : stackOn! lm im} (netPending : layer.Pending (Frame U32))
-    {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
+    {request : IpSend U32 fictionet_interface_datagrams.Leading} {header : layer.Header (Frame U32)}
     (hMed : stack.link.medium = .Ip)
     (hIpHeader : (ipLayer im).header stack.ip request = ok (.Now header, stack.ip))
     (hIpLeast : header.least = 0#usize)
@@ -372,7 +372,7 @@ pending lower state `netPending`, recovering `HEADER` and `MIN_FRAME` under
 theorem tcp_eth_step_full_network_header
     {stack : stackOn! lm im} {linkNext : lm.State}
     (netPending : layer.Pending (Frame U32))
-    {request : IpSend U32 Unit} {header : layer.Header (Frame U32)}
+    {request : IpSend U32 fictionet_interface_datagrams.Leading} {header : layer.Header (Frame U32)}
     {mac : Std.Array U8 6#usize} {linkLen linkLeast hdrLen : Usize}
     (hMed : stack.link.medium = .Ethernet)
     (hIpHeader : (ipLayer im).header stack.ip request = ok (.Now header, stack.ip))

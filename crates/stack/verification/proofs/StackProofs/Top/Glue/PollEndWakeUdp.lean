@@ -141,9 +141,9 @@ theorem udp_since_carries (us : sockets.udp.UdpSockets p.UM p.UE p.U p.P p.Rows 
 private theorem reused_not_now {us us' : sockets.udp.UdpSockets p.UM p.UE p.U p.P p.Rows p.Addr} {n n' : Usize}
     (reused : StackEffect.UdpTableReused p.udp us us') (table : UdpSocketOccupiedTable p.udp us n)
     (count : p.udp.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count us'.udp.rows = ok n')
-    (later : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+    (later : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
       p.udp.fictionet_layer_udpmemoryMemoryInst us.udp ≠ ok 0#u64) :
-    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
       p.udp.fictionet_layer_udpmemoryMemoryInst us'.udp ≠ ok 0#u64 := fun now_ => by
   have rows := p.storage.udpLayer.rows
   obtain ⟨i, next, busy, free⟩ := UdpLayerTop.wake_now _ rows count now_

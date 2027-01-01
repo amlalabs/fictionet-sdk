@@ -1,6 +1,6 @@
 import TcpWork.Calls.TcpEarliest
 import TcpWork.Calls.OutputConnPlan
-import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
+import FictionetLayerTcpCounted.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_wake
 import StackWork.Tcp.Facts.Tables
 import StackWork.Tcp.Bounds
 
@@ -68,10 +68,10 @@ theorem tcp_wake_bounded {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h 
     (hF : ∀ i row, SlotSome mem s i row → flightPlaces (runsLaw laws) row.flight ≤ F)
     (hS : ∀ i row, SlotSome mem s i row →
       ((bufLaw laws).view row.send_buffer.storage).length ≤ S) :
-    Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s) (wakeBound n.val R F S) := by
+    Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake mem s) (wakeBound n.val R F S) := by
   have earliest := fictionet_layer_tcp.Counted.Tcp.earliest.work mem s n (planBound R F S) hn
     (plan_work_of_inv inv hn hR hF hS)
-  unfold fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+  unfold fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
   exact (Bounded.bind_tick earliest).mono (by unfold wakeBound; omega)
 
 end StackWork.Tcp

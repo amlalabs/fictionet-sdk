@@ -17,8 +17,8 @@ namespace StackGlue.Poll
 
 /-- The unit `unit` that the transport `u` prepared at `now` can go each of its ways. -/
 structure UnitSends {U Rq : Type}
-    (L : layer.Layer U Rq (fictionet_interface_datagrams.IpSend U32 Unit) fictionet_interface_datagrams.SendRefusal)
-    (u : U) (now : U64) (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) : Prop where
+    (L : layer.Layer U Rq (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) fictionet_interface_datagrams.SendRefusal)
+    (u : U) (now : U64) (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) : Prop where
   size : unit.len.val = unit.requested.payload.val
   emit : ∀ out : Slice U8, out.length = unit.len.val →
     ∃ u' out', L.emit u now out = ok (u', out') ∧ out'.length = out.length

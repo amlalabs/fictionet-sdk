@@ -49,7 +49,7 @@ theorem Tcp.layer_unsent_not_row
     {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (now : U64) (why : fictionet_interface_datagrams.SendRefusal)
     (notRow : ∀ r, s.prepared ≠ .Row r) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem s now why =
       Tcp.unsent_chosen mem s now := by
   simp only [Tcp.layer_unsent_eq, Tcp.refused_not_row mem s now why notRow, Tcp.grow_sent_none mem _ notRow]
   exact Std.bind_pure _

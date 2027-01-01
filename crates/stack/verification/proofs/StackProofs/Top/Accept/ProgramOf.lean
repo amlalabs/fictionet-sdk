@@ -113,15 +113,16 @@ structure TcpSocketOf (set : p.Sockets) (g : Program) (h : sockets.TcpHandle) (e
 /-- The entry `e` of the handle `h` holds what the program knows of its UDP socket. -/
 structure UdpSocketOf (g : Program) (h : sockets.UdpHandle) (e : sockets.UdpEntry) : Prop where
   named : e.state = .Named
-  options : g.udpOptions h = ⟨e.hop_limit, e.df_mode⟩
+  options : g.udpOptions h = ⟨e.hop_limit, e.df_mode, e.ip_options⟩
   error : g.udpError h = e.error
   /-- A bound handle is bound in its own row. -/
   slot : ∀ slot port, g.port h = some (slot, port) → slot.val = h.row.val
   /-- A datagram is placed exactly when the entry holds one (`Pending::NONE` has the length
   `usize::MAX`). -/
   placed : (g.draft h).isSome ↔ e.pending.len ≠ core.num.Usize.MAX
-  /-- The placed datagram has the length the entry keeps, and goes where the entry says. -/
-  draft : ∀ data to_, g.draft h = some (data, to_) → e.pending.len.val = data.length ∧ e.pending.to = to_
+  /-- The placed datagram has the length the entry keeps, with as many octets of options, and goes where the entry says. -/
+  draft : ∀ options data to_, g.draft h = some (options, data, to_) → e.pending.len.val = options.length + data.length ∧
+    e.pending.options.len.val = options.length ∧ e.pending.to = to_
 
 /-- What the slot is bound to by the calls on record: the last bind since its last close. -/
 def boundAt (slot : Usize) (calls : List UdpCall) : Option (Option addresses.Address × U16) :=

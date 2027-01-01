@@ -53,7 +53,7 @@ theorem Udp.call.work {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Ty
     (hT : ∀ j s, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok
         (some s) → s.tx.tail.val ≤ T) :
     Bounded (Udp.call memoryMemoryInst self _now q out) (64512 * (8 * n.val + 3) + 7 * n.val + 3 *
-        A + 400 + E * (A + 12) + n.val * (T * 4 + E * 8 + 24 + toUdpLen q) + T * 4 + E * 8 + toUdpLen q + 2 * out.length +
+        A + 500 + E * (A + 12) + n.val * (T * 4 + E * 8 + 68 + toUdpLen q) + T * 4 + E * 8 + toUdpLen q + 2 * out.length +
         n.val * (E * 8 + 8)) := by
   have h0 : (0#usize : Usize).val = 0 := by simp
   cases q with

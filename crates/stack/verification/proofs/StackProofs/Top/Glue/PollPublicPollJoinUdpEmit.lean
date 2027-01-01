@@ -1,8 +1,9 @@
+import StackProofs.Top.Glue.PollNetTraceBootstrapPermission
 import StackProofs.Top.Glue.PollPublicPollJoinUdpHead
 import StackProofs.Top.Glue.PollPublicPollJoinUdpShown
-import StackProofs.Top.Glue.PollNetTraceBootstrapPermission
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressEmit
 import StackProofs.Top.Glue.PollUdpPublicResolvingSourceEgressHistory
+import UdpLayer.Top.SameIpUnique
 
 /-! # `emit` after a `prepare` that answered, in the form the composition takes
 
@@ -23,7 +24,7 @@ variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 variable {mem : memory.Memory UM U P Rows Addr} {c₀ : Cfg} {facts₀ : Udp.Host.Facts} {n : Usize}
 variable {next : PublicSourceHistory} {accepted : List PublicUdpOrdinalEntry} {ended : List (Nat × UdpOutcome)}
-variable {owing : Option Nat} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+variable {owing : Option Nat} {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
 
 theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
     (carried : UdpCarried mem c₀ facts₀ n u next accepted ended owing) (ready : RetainedReady mem u n unit)
@@ -37,13 +38,18 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
   · obtain ⟨u', wire, run, ⟨addrs, sameIp, emitted⟩, state⟩ :=
       at_.state.emit_entry (now := now) storage queued sends chosen ready asked size
     have length : wire.length = unit.len.val := by
-      rw [emitted.length, asked.len]; exact congrArg (8 + ·) (octs_length _)
+      have inside := e.occ.fit.inside
+      rw [emitted.length, asked.len, PublicSourceEntry.optionOctets, PublicSourceEntry.datagram, octs_length, octs_length,
+        List.length_take, List.length_drop]
+      change _ ≤ e.payload.length at inside
+      change min e.occ.options.len.val _ + (8 + (_ - e.occ.options.len.val)) = _
+      omega
     let after := next.entrySent e (e.sendSource u) wire.val
     obtain ⟨id, entry, next', place, left, aligned⟩ := at_.aligned.source_leaves (after := after) at_.ordered queued rfl
       at_.noRefusal.symm (by simp [after, PublicSourceHistory.entrySent, PublicSourceHistory.next]; rfl)
     have sent : e.occ.Sends entry.accepted := carried.ledger.holds entry (List.mem_of_getElem? left.at_) _ place
-    have encodes := emitted.encodes
-    rw [sent.datagram_eq] at encodes
+    rw [sent.datagram_eq, sent.optionOctets_eq.1] at emitted
+    obtain ⟨front, encodes⟩ := emitted_shown emitted
     have clear : u'.send_error = none := by rw [emitted.frame]; exact at_.free
     have crosses {old l crossed} (crossing : PublicUdpCrossing old l crossed) := by
       have whole := (crossing.inside (event := .source (e.selectEvent (e.sendSource u)))
@@ -53,7 +59,7 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
     refine ⟨u', wire, id, run, length, ⟨after, [], _, next', none,
       by simp [after, PublicSourceHistory.entrySent, PublicSourceHistory.next], rfl, rfl,
       fun _ => crosses,
-      .cons ⟨_, left.left, .sent (e.asked_send sent asked ready) sameIp encodes⟩ .nil,
+      .cons ⟨_, left.left, .sent (e.asked_send sent asked ready) sameIp front encodes⟩ .nil,
       ⟨left.ended carried.ledger ⟨addrs, encodes⟩, ⟨by rw [clear]; rfl, fun _ no => nomatch no⟩,
         carried.told.free at_.free crosses (by simp) (at_.aligned.numbers aligned (by
           simp [after, PublicSourceHistory.entrySent, PublicSourceHistory.next]; rfl)) rfl (by rw [clear]; rfl), ?_, q, tagged, ?_,
@@ -79,14 +85,16 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
       (by simp [after, PublicSourceHistory.next, publicLayerLog_sends])
     have held := carried.ledger.holds entry (List.mem_of_getElem? left.at_) _ place
     have request := held.2.1
-    have encodes := emitted.encodes
-    unfold udpDatagramOf at encodes
-    rw [request] at encodes
+    have length : wire.length = unit.len.val := by
+      rw [emitted.length, selected.len]; exact Nat.add_left_comm ..
+    unfold udpDatagramOf at emitted
+    rw [request, (entry.accepted.fit.optionOctets (request := entry.accepted.request) rfl).1] at emitted
+    obtain ⟨front, encodes⟩ := emitted_shown emitted
     have clear : u'.send_error = none := by rw [emitted.frame]; exact at_.free
-    have shown := ordinary_shown ready selected held emitted.encodes
+    have shown := ordinary_shown ready selected held front encodes
     have crosses {old l crossed} (crossing : PublicUdpCrossing old l crossed) :=
       crossing.layer items (by simp [items, PublicUdpHistoryItem.layerEvent])
-    refine ⟨u', wire, id, run, emitted.length.trans selected.len.symm,
+    refine ⟨u', wire, id, run, length,
       ⟨after, _, publicLayerLog items, next', none, rfl, rfl, publicLayerLog_sends _,
       fun _ => crosses,
       .cons ⟨_, left.left, shown⟩ .nil,
@@ -103,8 +111,30 @@ theorem UdpCarried.emit {u : UdpState} (storage : UdpStorageLaws mem) (sendFacts
         List.map_cons, List.map_nil] using state
     · cases shown with | sent asked => cases held.2.2.2.1.symm.trans (asked.permitted.mp acquires)
 
+/-- What it writes does not depend on what stood in the room before. -/
+theorem UdpCarried.emit_alike {u u₁ u₂ : UdpState} (storage : UdpStorageLaws mem) (sendFacts : facts₀.sendFacts = sendFactsOf c₀)
+    (carried : UdpCarried mem c₀ facts₀ n u next accepted ended owing) (ready : RetainedReady mem u n unit) {now : U64}
+    {out₁ out₂ wire₁ wire₂ : Slice U8} (size₁ : out₁.length = unit.len.val) (size₂ : out₂.length = unit.len.val)
+    (one : udpEmit mem u now out₁ = ok (u₁, wire₁)) (two : udpEmit mem u now out₂ = ok (u₂, wire₂)) : wire₁.val = wire₂.val := by
+  obtain ⟨rfl, _, _, at_⟩ := carried.head ready
+  obtain ⟨_, queued, sends, chosen, asked⟩ | ⟨_, _, _, _, _, _, _, selected, _⟩ := at_.head
+  · obtain ⟨_, _, run₁, ⟨_, same₁, emitted₁⟩, _⟩ :=
+      at_.state.emit_entry (now := now) storage queued sends chosen ready asked size₁
+    obtain ⟨_, _, run₂, ⟨_, same₂, emitted₂⟩, _⟩ :=
+      at_.state.emit_entry (now := now) storage queued sends chosen ready asked size₂
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run₁.symm.trans one)
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run₂.symm.trans two)
+    obtain rfl := same_ip_unique same₁ same₂
+    exact octs_inj (emitted₁.layout.trans emitted₂.layout.symm)
+  · obtain ⟨_, _, run₁, emitted₁, -⟩ := at_.state.emit_ordinary (now := now) storage sendFacts ready selected size₁
+    obtain ⟨_, _, run₂, emitted₂, -⟩ := at_.state.emit_ordinary (now := now) storage sendFacts ready selected size₂
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run₁.symm.trans one)
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (run₂.symm.trans two)
+    exact octs_inj (emitted₁.layout.trans emitted₂.layout.symm)
+
 end Step
 
 #print axioms UdpCarried.emit
+#print axioms UdpCarried.emit_alike
 
 end StackGlue.Poll

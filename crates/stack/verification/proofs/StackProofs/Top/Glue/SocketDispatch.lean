@@ -58,14 +58,14 @@ to the layer would write back. -/
 theorem socket_udp_unblock_eq (s : sockets.udp.UdpSockets UM UE U P D A) :
     sockets.udp.UdpSockets.unblock udp s =
       (do
-        let next ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+        let next ← fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
           udp.fictionet_layer_udpmemoryMemoryInst s.udp
         ok { s with udp := next }) := by
   unfold sockets.udp.UdpSockets.unblock
   split
   · rfl
   · rename_i idle
-    unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
     simp only [idle, Bool.false_eq_true, ite_false, Std.bind_ok]
 
 /-- Unblocking the typed set retains the pair's complete TCP and UDP states.

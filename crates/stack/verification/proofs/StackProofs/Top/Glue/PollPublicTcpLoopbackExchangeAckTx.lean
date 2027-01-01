@@ -66,7 +66,7 @@ def loopbackAckSpec (serverPort clientPort : U16) (cliAck32 srvAck32 : U32) :
   TcpSegmentRfc.segOf (loopbackAckOutgoing serverPort clientPort cliAck32 srvAck32) [] []
 
 /-- Loopback IPv4 send descriptor for a 20-byte bare TCP ACK segment. -/
-def loopbackAckIpSend : fictionet_interface_datagrams.IpSend U32 Unit :=
+def loopbackAckIpSend : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading :=
   { loopbackSynIpSend with payload := 20#u32 }
 
 /-- Field summary of client `row 1` after emitting the 20-byte bare ACK during

@@ -44,7 +44,7 @@ private theorem answers_fst {α β δ : Type} {x : Result (α × δ)} {k : α �
 
 /-- An arrival changes no setting. -/
 theorem arrive_given4 (laws : MemLaws mem) {below : fictionet_interface_packets.ToIp (Slice U8)} {a}
-    (ran : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+    (ran : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
       mem).arrive ip now below = ok (a, ip')) : given4 ip'.host = given4 ip.host :=
   (settings_given4 (ip_arrive_moves laws ran).1.moves.host.settings :)
 
@@ -66,10 +66,10 @@ theorem path_mtu_clock_held4 (ran : Host.path_mtu_clock mem h now = ok h') : hel
   · cases Library.ok_inj ran; rfl
 
 theorem refused_held4 {why}
-    (ran : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+    (ran : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
       mem ip now why = ok ip') : held4 ip'.host = held4 ip.host := by
   walk ran ip'
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused
   answer_steps
   · rfl
   · exact (owed_only ‹_› (v6_refused_owed _ _ _ _ _ _ (IpLayerMoves.host_tick_reached (by assumption)))).trans (ticked ‹_›)
@@ -93,7 +93,7 @@ theorem expire_held4 (laws : MemLaws mem) (ran : Ip.expire mem ip now = ok ip') 
   moved_held4 (ip_expire_moves laws ran).host
 
 theorem prepare_held4 (laws : MemLaws mem) {out}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem ip now = ok out) :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem ip now = ok out) :
     held4 out.2.host = held4 ip.host := by
   walk ran out
   refine answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun _ _ => answers_bind fun clocked clock => ?_
@@ -133,20 +133,20 @@ private theorem wrap6_held4 {tos protocol hops : U8} {source destination : Array
   rfl
 
 theorem want_held4 {request}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem ip now request = ok ip') :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want mem ip now request = ok ip') :
     held4 ip'.host = held4 ip.host := by
   walk ran ip'
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want
   answer_steps <;> rfl
 
 theorem emit_held4 {out out'}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem ip now out = ok (ip', out')) :
     held4 ip'.host = held4 ip.host := by
   obtain ⟨_, _, _, _, _, tick, rfl⟩ := IpEffect.emit_writes ran
   exact (ticked tick :)
 
 theorem unsent_held4 {why}
-    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem ip now why = ok ip') :
+    (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent mem ip now why = ok ip') :
     held4 ip'.host = held4 ip.host := by
   obtain ⟨_, _, rfl⟩ := IpEffect.unsent_writes ran
   rfl

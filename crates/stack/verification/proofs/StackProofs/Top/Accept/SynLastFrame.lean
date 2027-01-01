@@ -48,7 +48,7 @@ theorem last_recorded_syn (stood : Stood codeOffsets s n state m g r) (dialled :
     ⟨clock, _, _, packet, ⟨_, ev, _, among, is⟩, unit, carries, at_, late⟩ | held
   · exact ⟨_, most _ (mem_synTimes_of_frame wrote (carries.shows_syn unit encodes source destination syn)), clock.symm⟩
   · obtain ⟨_, bytes, down⟩ : ∃ f : StackBoundary.Frame, f.bytes = RfcFormIpReading.ipWire packet ∧
-        ipEvolvedDown s.ip (.normal ev) = [.frame f] := by rcases is with ⟨_, rfl⟩ | rfl <;> exact ⟨_, rfl, rfl⟩
+        ipEvolvedDown s.ip (.normal ev) = [.frame f] := by rcases is with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact ⟨_, rfl, rfl⟩
     refine ⟨_, most _ (mem_synTimes_of_inside among rfl ⟨_, _, _, _, packet, rfl, at_ ▸ late, down, bytes, _,
       carries.shows_syn unit encodes source destination syn⟩), ?_⟩
     rw [at_]; unfold msOf Machines.callTime; omega

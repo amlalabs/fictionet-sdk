@@ -1,3 +1,4 @@
+import IpLayer.Top.OptionsAt4
 import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 import IpLayer.Lemmas.V4.Base.V4IcmpWriteOk
 import IpLayer.Lemmas.WireMut
@@ -392,12 +393,14 @@ theorem datagram_acquiring_native
         directed_broadcast := false
         source_directed_broadcast := false
         from_outside := true
-        source_anycast := false } := by
+        source_anycast := false
+        options_start := 20#u8
+        options_apart := 0#u16 } := by
   obtain ⟨_, hshift, hclass⟩ := datagram_source4_shift h.source
   obtain ⟨_, htop, _⟩ := ok_of_spec
     (UScalar.ShiftRight_IScalar_spec (x := h.source) (y := 28#i32) (by decide) (by decide))
   unfold v4.datagram v4.may_report4
-  cases link <;> simp [hshift, htop, hclass, lift, datagramDelivery4]
+  cases link <;> simp [hshift, htop, hclass, lift, datagramDelivery4, options_at4]
 
 /-- What the datagram `datagram4 w` and the header `h` read of `w`, as the datagram handed
 up records them. -/
@@ -491,7 +494,8 @@ theorem datagram_acquiring_readback
     classified := fun nonacquiring => False.elim (nonacquiring rfl)
     wire := by
       subst unicast
-      refine ⟨IpLayerWireFacts.datagram4_header_wire w hw pkt hpkt h hsrc hdst htos,
+      have ⟨four, from_, to_, tos⟩ := IpLayerWireFacts.datagram4_header_wire w hw pkt hpkt h hsrc hdst htos
+      refine ⟨⟨four, from_, to_, tos, rfl, rfl⟩,
         ?_, ?_, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
       · rw [IpLayerWireFacts.delivery4_unicast_below h.source h.destination dstBelow]
         rfl

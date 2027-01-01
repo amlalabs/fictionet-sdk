@@ -1,4 +1,4 @@
-import FictionetLayerUdpCounted.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
+import FictionetLayerUdpCounted.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_prepare
 import UdpWork.Rows
 
 /-! # The work of `prepare`
@@ -33,20 +33,20 @@ theorem Udp.retry_at_rows {M : Type _} {Me Pa Ro Ad : Type _}
     · exact .inl (Counted.run_pure_value_ok h).1
   · exact .inl (Counted.run_pure_value_ok h).1
 
-theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare.work
+theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare.work
     {M : Type _} {Me Pa Ro Ad : Type _}
     (mem : memory.Memory M Me Pa Ro Ad) (self : Udp M Me Pa Ro Ad) (now : U64) {n : Usize}
     (hc : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows = ok n)
     (hcd : ∀ s1 c, (Udp.clear_deferred mem self).run = ok (s1, c) →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s1.rows = ok n) :
-    Bounded (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem self now) (8 * n.val + 60) := by
+    Bounded (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem self now) (8 * n.val + 60) := by
   have hres : ∀ s2 c, (Udp.retry_at mem self now).run = ok (s2, c) →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.count s2.rows = ok n := by
     intro s2 c h
     rcases Udp.retry_at_rows mem self now h with rfl | ⟨c', h'⟩
     · exact hc
     · exact hcd _ _ h'
-  unfold fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  unfold fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
   bound_done_split
 
 end fictionet_layer_udp.Counted

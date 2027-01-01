@@ -59,7 +59,7 @@ theorem ip_meets_rfc
     ∃ Rel,
       Rel s₀ [] [] ∧
       Machines.Calls.MeetsRfc
-        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
           mem)
         (IpLayerTop.ipTransportApi mem)
         (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
@@ -77,7 +77,7 @@ theorem ip_meets_rfc
         RfcFormIpReading.ipBackUp
         Rel
         (fun rq n => n = rq.payload.val)
-        (fun rd n => n = rd.bytes.val) true := by
+        (fun rd n => n = rd.bytes.val) true (fills := some fun rq => rq.options.len.val) := by
   have hlaws : MemLaws mem :=
     { law4 := hA4, law6 := hA6, lawR4 := hR4, lawR6 := hR6, lawSl := hSl, lawRe := hRe, lawM := hMs,
       lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
@@ -143,7 +143,7 @@ theorem ip_meets_rfc_with_changes
     ∃ Rel,
       Rel { s₀ with host := { s₀.host with six := { s₀.host.six with changes } } } [] [] ∧
       Machines.Calls.MeetsRfc
-        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
           mem)
         (IpLayerTop.ipTransportApi mem)
         (FictionetSpec.Ip.Host.Whole.wholeExceptIds4 FictionetSpec.Ip.Ipv4IdentificationUniqueEach
@@ -161,7 +161,7 @@ theorem ip_meets_rfc_with_changes
         RfcFormIpReading.ipBackUp
         Rel
         (fun rq n => n = rq.payload.val)
-        (fun rd n => n = rd.bytes.val) true ∧
+        (fun rd n => n = rd.bytes.val) true (fills := some fun rq => rq.options.len.val) ∧
       ∃ g4 g6, Rel = IpRelHosts mem
         (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
           config.reassembly_timeout_ms config.loopback
@@ -281,7 +281,7 @@ theorem reasm4_delivers_rfc
       host.upper4 (v4Protocol full) = true) :
     ∃ s' pr dg d,
       v4.reassembled mem s now atIdx = ok (.Held, s') ∧
-      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held mem s' =
+      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.held mem s' =
         ok (some (.Upward (.Transport pr dg))) ∧
       ipv4Meaning (RfcFormIpReading.ipWire dg.packet.val) = some d ∧
       Ipv4Reassembly fs d := by
@@ -421,7 +421,7 @@ theorem reasm6_delivers_rfc
         pr ≠ 58 ∧ pr ≠ 50 ∧ pr ≠ 51 ∧ host.upper6 pr = true) :
     ∃ s' pr dg,
       v6.reassembled mem s now atIdx = ok ((.Held, none), s') ∧
-      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held mem s' =
+      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.held mem s' =
         ok (some (.Upward (.Transport pr dg))) ∧
       Ipv6Reassembly false fs (RfcFormIpReading.ipWire dg.packet.val) := by
   have hlaws : MemLaws mem :=

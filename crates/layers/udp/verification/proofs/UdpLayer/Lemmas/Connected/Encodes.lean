@@ -1,5 +1,7 @@
 import UdpLayer.Effect.Connected.WriteHeader
-import UdpLayer.Lemmas.Rfc.Prepare
+import UdpLayer.Effect.ArrivesAt
+import UdpLayer.Lemmas.Rfc.HeaderWritten
+import UdpLayer.Record.Clause.Proto
 
 /-! # The datagram `ConnectedUdp` writes around a payload -/
 
@@ -11,36 +13,23 @@ set_option autoImplicit false
 
 namespace UdpLayerRfc
 
-/-- The header `ConnectedUdp` writes and the payload behind it encode the
-datagram from its local port to its remote port (RFC 768). -/
-theorem connected_encodes {binding : ConnectedUdp} {request : IpSend U32 Unit}
-    {header payload : Slice U8} {addresses : datagram.Addresses} (A : Udp.IpAddrs)
-    (forwards : Forwards binding request)
-    (room : header.length = 8) (whole : payload.length = request.payload.val)
-    (pair : udp_addresses binding.local.address binding.remote.address = ok (some addresses))
-    (named : same addresses A) :
-    ∃ written, ConnectedUdp.write_header binding request header payload = ok (true, written) ∧
-      Udp.Encodes { addrs := A }
-        ⟨binding.local.port.val, binding.remote.port.val, octs payload.val⟩
-        (octs (written.val ++ payload.val)) := by
+/-- The header `ConnectedUdp` writes and the payload behind it encode the datagram from its local port to its remote
+port (RFC 768), sent with the IP options `options`. -/
+theorem connected_encodes {binding : ConnectedUdp} {request : IpSend U32 Leading} {options header payload : Slice U8}
+    {A : Udp.IpAddrs} (own : SameIp binding.local.address binding.remote.address A) (forwards : Forwards binding request)
+    (room : header.length = 8) (counted : options.length = request.options.len.val)
+    (whole : options.length + payload.length = request.payload.val) :
+    ∃ written, ConnectedUdp.write_header binding request options header payload = ok (true, written) ∧
+      written.length = 8 ∧
+      Udp.Encodes { addrs := A, options := octs options.val }
+        ⟨binding.local.port.val, binding.remote.port.val, octs payload.val⟩ (octs (written.val ++ payload.val)) := by
   have fits := forwards.fits
-  obtain ⟨packet, parts⟩ : ∃ packet : Slice U8, packet.val = header.val ++ payload.val :=
-    ⟨.from _ (by rw [List.length_append]; scalar_tac), Slice.from_val ..⟩
-  have data : packet.val.drop Udp.headerLen = payload.val := parts ▸ List.drop_left' room
-  obtain ⟨out⟩ := UdpDatagram.write_out addresses { addrs := A }
-    (by rw [checksumAddrs_eq]; exact named) binding.local.port binding.remote.port .Computed
-    (by simp) packet
-  obtain ⟨written, writes, -, joined⟩ :=
-    ProtoUdpEffect.write_header_of_write room parts out.call
-  have wrote : out.wrote = true := out.iff.mpr (by
-    have size := congrArg List.length parts
-    rw [List.length_append] at size
-    rw [data]
-    simp only [Udp.Datagram.Fits, Udp.headerLen, Udp.maxLength, List.length_map]
-    refine ⟨?_, ?_, ?_, ?_⟩ <;> scalar_tac)
-  have encodes := out.encodes wrote
-  rw [data, joined] at encodes
-  refine ⟨written, ?_, encodes⟩
-  rw [UdpEffect.write_header_eq forwards room whole pair, writes, wrote]
+  obtain ⟨last, arrives, routed⟩ := UdpEffect.arrives_at_spec (options := options) (by scalar_tac) own
+  obtain ⟨addresses, pair, named⟩ := udp_addresses_spec _ _ _ routed
+  obtain ⟨written, writes, size, layout⟩ := header_written named binding.local.port binding.remote.port
+    (header := header) (payload := payload) room (by omega)
+  refine ⟨written, (UdpEffect.write_header_eq forwards room counted whole arrives pair).trans writes, size, ?_⟩
+  rw [layout]
+  exact UdpClause.encodes_layout (by scalar_tac) (by scalar_tac) (by simp only [List.length_map]; scalar_tac)
 
 end UdpLayerRfc

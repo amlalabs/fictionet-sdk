@@ -18,9 +18,9 @@ variable {p : PublicProfile} {now : fictionet_core.Time}
 
 /-- A unit of the steps is that of a call with a frame, or of one whose packet stayed inside the host. -/
 theorem unit_given {im : IpMemory} {T : Type} {steps : List (IpStepMade im T)}
-    {unit : fictionet_interface_datagrams.IpSend U32 Unit × List U8} (here : unit ∈ ipCallsUnits (ipCallsOf steps)) :
+    {unit : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading × List U8} (here : unit ∈ ipCallsUnits (ipCallsOf steps)) :
     ∃ step ∈ steps, ∃ call ∈ step.calls, ipCallUnit call = some unit ∧
-      ((step.kind, call) ∈ stepsWriting steps ∨ ∃ written, call.op = .crosses unit.1 written) := by
+      ((step.kind, call) ∈ stepsWriting steps ∨ ∃ room written, call.op = .crosses unit.1 room written) := by
   obtain ⟨call, made, gave⟩ := List.mem_filterMap.mp here
   obtain ⟨step, listed, among⟩ := List.mem_flatMap.mp made
   refine ⟨step, listed, call, among, gave, ?_⟩
@@ -33,7 +33,7 @@ theorem unit_given {im : IpMemory} {T : Type} {steps : List (IpStepMade im T)}
 theorem StepsProduced.crossing {steps : List (IpStepMade p.ip p.TransportTurn)} {dev out : p.D}
     {entries : List (PublicDeviceEntry p.D)} {device : List (PublicDeviceCall p.D)}
     (walk : StepsProduced p now steps dev entries device out) {step : IpStepMade p.ip p.TransportTurn} (listed : step ∈ steps)
-    {call : IpCallAt p.ip} (among : call ∈ step.calls) {request written} (op : call.op = .crosses request written) :
+    {call : IpCallAt p.ip} (among : call ∈ step.calls) {request room written} (op : call.op = .crosses request room written) :
     ∃ turn, step.kind.turn = some turn := by
   induction walk with
   | done => cases listed
@@ -52,7 +52,7 @@ theorem StepsProduced.crossing {steps : List (IpStepMade p.ip p.TransportTurn)} 
 
 /-- A unit comes from a transport's own step. -/
 theorem WroteBy.transport {by_ : IpStepKind p.TransportTurn × IpCallAt p.ip} {write : DeviceTransmitFrame p.D}
-    {unit : fictionet_interface_datagrams.IpSend U32 Unit × List U8} (wrote : WroteBy p now by_ write)
+    {unit : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading × List U8} (wrote : WroteBy p now by_ write)
     (gave : ipCallUnit by_.2 = some unit) : ∃ turn, by_.1.turn = some turn := by
   obtain ⟨kind, call⟩ := by_
   obtain ⟨writes_, _, _, _, made⟩ := wrote

@@ -20,7 +20,7 @@ variable {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory}
 
 /-- IP's ready packet is bounded by the outgoing family's cached payload limit
 plus the IP header. Path-specific reductions can only lower that bound. -/
-theorem ip_ready_bytes_le (s : stackOn! lm im) (request : IpSend U32 Unit) (header : layer.Header (Frame U32))
+theorem ip_ready_bytes_le (s : stackOn! lm im) (request : IpSend U32 fictionet_interface_datagrams.Leading) (header : layer.Header (Frame U32))
     (ready : (ipLayer im).header s.ip request = ok (.Now header, s.ip)) :
     header.requested.bytes.val ≤ match request.destination with
       | .V4 _ => 20 + s.ip.host.payload_max.1.val

@@ -1,4 +1,5 @@
 import IpLayer.Effect.Host.CacheHop4
+import IpLayer.Effect.Host.Wrap
 import IpLayer.Top.HostWrap
 import IpLayer.Top.SetNow
 
@@ -31,16 +32,19 @@ private theorem wrap6_writes {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- What a wrap leaves of the host. The clock is the later of the clock before and the call's time. A wrap
 from an IPv4 source leaves the IPv6 cache. -/
-theorem host_wrap_writes {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
-    (run : Host.wrap mem host now send out = ok (after, out')) :
-    ∃ clock last4 until4 last6 until6 ident4,
-      clock.val = max host.now.val (Machines.callNow now).val ∧
-      (∀ source, send.source = .V4 source → last6 = host.last6 ∧ until6 = host.last6_until) ∧
-      after = { host with
-        now := clock, last4 := last4, last4_until := until4, last6 := last6, last6_until := until6,
-        ident4 := ident4 } := by
-  unfold Host.wrap at run
+def WrapLeaves (host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Prop :=
+  ∃ clock last4 until4 last6 until6 ident4,
+    clock.val = max host.now.val (Machines.callNow now).val ∧
+    (∀ source, send.source = .V4 source → last6 = host.last6 ∧ until6 = host.last6_until) ∧
+    after = { host with
+      now := clock, last4 := last4, last4_until := until4, last6 := last6, last6_until := until6,
+      ident4 := ident4 }
+
+theorem host_wrap_bare_writes {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {out out' : Slice U8}
+    (run : Host.wrap_bare mem host now send out = ok (after, out')) : WrapLeaves host after now send := by
+  unfold Host.wrap_bare at run
   obtain ⟨called, time, run⟩ := Library.bind_ok_inv run
   rw [Machines.call_time_eq] at time
   cases Library.ok_inj time
@@ -90,10 +94,16 @@ theorem host_wrap_writes {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {no
       · cases Library.ok_inj moved
         exact ⟨_, _, _, _, _, host.ident4, later, fun source from4 => (not4 source from4).elim, rfl⟩
 
+theorem host_wrap_writes {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {out out' : Slice U8}
+    (run : Host.wrap mem host now send out = ok (after, out')) : WrapLeaves host after now send :=
+  let ⟨_, wrote, _⟩ := host_wrap_effect.mp run
+  host_wrap_bare_writes wrote
+
 /-- What a wrap leaves of IP: a wrap writes the host alone (`host_wrap_writes`). -/
 theorem wrap_writes {ip after : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap mem ip now send out =
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {out out' : Slice U8}
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap mem ip now send out =
       ok (after, out')) :
     ∃ clock last4 until4 last6 until6 ident4,
       clock.val = max ip.host.now.val (Machines.callNow now).val ∧

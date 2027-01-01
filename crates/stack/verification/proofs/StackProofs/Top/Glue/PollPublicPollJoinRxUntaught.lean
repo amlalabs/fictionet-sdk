@@ -28,8 +28,8 @@ def handedOn : layer.Arrival Ab' Ur → layer.Arrival Ab' Rf
   | .Up y => .Up y
   | _ => .Done
 
-theorem chain_arrive_untaught (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo)
-    (ha : Answers lo backM I₁ okT okL) (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
+theorem chain_arrive_untaught {fillsLo : Option (Rq → Nat)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo (fills := fillsLo))
+    (ha : Answers lo backM I₁ okT okL) {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp (fills := fillsUp))
     {x : Ab} (hand : ∀ {l h}, I₁ l h → Ev.up (.record x) ∈ h → okU x)
     {s : layer.Chain L U Rq' Rq N} {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now) (b : Bl)
     (okb : okL b) (inv : ChainInv lo up I₁ I₂ s H) {s₁ : L}

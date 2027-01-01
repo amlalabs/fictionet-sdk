@@ -24,18 +24,18 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory} {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {clock : U64}
-  {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 Unit}
+  {s : StackDriven.IpState im} {q : Whole.State} {rq : IpSend U32 fictionet_interface_datagrams.Leading}
 
 /-- The sources `header_for` sends an IPv6 packet from at the clock `clock`: none, in address
 initialization; an address the host holds; one it only takes in. -/
 def SendSource6 (c : Config) (e6 : Addresses6) (r6 : List routes.Route6) (clock : U64)
-    (rq : IpSend U32 Unit) (src : U128) : Prop :=
+    (rq : IpSend U32 fictionet_interface_datagrams.Leading) (src : U128) : Prop :=
   (src.val = 0 ∧ Initialization6Send (sendOf rq []) = true) ∨
     (src.val ≠ 0 ∧
       (e6.held.any (fun e => e.address == src) = true ∨ takenSender6 c e6 r6 clock src = true))
 
 /-- What `ipv6.write` wrote for a send from `s` to `d`, and that `host` may send it. -/
-structure SenderWrote6 (host : HostConfig) (c : Config) (rq : IpSend U32 Unit) (s d : Std.Array U8 16#usize)
+structure SenderWrote6 (host : HostConfig) (c : Config) (rq : IpSend U32 fictionet_interface_datagrams.Leading) (s d : Std.Array U8 16#usize)
     (nh : U128) (out out' : Slice U8) : Prop where
   write_eq : fictionet_proto_ip.ipv6.write out
       { traffic_class := rq.tos, flow_label := 0#u32, next_header := rq.protocol,
@@ -54,8 +54,8 @@ structure SenderWrote6 (host : HostConfig) (c : Config) (rq : IpSend U32 Unit) (
 send it. -/
 theorem sender6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6) (g4 : List U32) (g6 : List U128)
     (r4 : List routes.Route4) (r6 : List routes.Route6) (clock : U64)
-    (rq : IpSend U32 Unit) (s d : Std.Array U8 16#usize) (nh : U128) (out : Slice U8)
-    (hsrc_eq : rq.source = .V6 s) (hdst_eq : rq.destination = .V6 d)
+    (rq : IpSend U32 fictionet_interface_datagrams.Leading) (s d : Std.Array U8 16#usize) (nh : U128) (out : Slice U8)
+    (hsrc_eq : rq.source = .V6 s) (hdst_eq : rq.destination = .V6 d) (bare : rq.options.len = 0#u8)
     (h40 : 40 ≤ out.length) (hmax : out.length - 40 ≤ 65535)
     (hp0 : rq.protocol.val ≠ 0) (hp43 : rq.protocol.val ≠ 43) (hp44 : rq.protocol.val ≠ 44)
     (hp46 : rq.protocol.val ≠ 46) (hp50 : rq.protocol.val ≠ 50) (hp51 : rq.protocol.val ≠ 51)
@@ -74,7 +74,7 @@ theorem sender6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6) 
   set src := core.num.U128.from_be_bytes s with srcIs
   cases is : takenSender6 c e6 r6 clock src with
   | false =>
-    obtain ⟨out', written⟩ := ipv6_built_of_write c e4 e6 g4 g6 rq s d nh out hsrc_eq hdst_eq h40 hmax
+    obtain ⟨out', written⟩ := ipv6_built_of_write c e4 e6 g4 g6 rq s d nh out hsrc_eq hdst_eq bare h40 hmax
       hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc
       (hs_ok.imp id fun ok => ⟨ok.1, ok.2.resolve_right (by rw [is]; simp)⟩)
     refine ⟨out', written.write_eq, written.length_eq, written.drop_eq, written.source_eq, written.destination_eq,
@@ -87,7 +87,7 @@ theorem sender6_built_of_write (c : Config) (e4 : List Cidr4) (e6 : Addresses6) 
       rw [none_] at is
       simp [takenSender6, unicastSource6] at is
     obtain ⟨out', written⟩ := ipv6_built_of_write c e4 { e6 with held := [⟨src, 128#u8⟩] } g4 g6 rq s d nh out
-      hsrc_eq hdst_eq h40 hmax hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc
+      hsrc_eq hdst_eq bare h40 hmax hp0 hp43 hp44 hp46 hp50 hp51 hp59 hp60 hd0 hd1 hdmc hs1 hsmc
       (.inr ⟨set', by simp [← srcIs]⟩)
     refine ⟨out', written.write_eq, written.length_eq, written.drop_eq, written.source_eq, written.destination_eq,
       written.traffic_class_eq, written.next_header_eq, ?_⟩

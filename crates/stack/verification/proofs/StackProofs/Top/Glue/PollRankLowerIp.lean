@@ -54,7 +54,7 @@ theorem link_frames (n : Nat) : LinkDrains (lm := lm) fun now link => LinkCalled
 
 theorem ip_deferred_for_burst_eq {im : IpMemory}
     {ip ip' : StackDriven.IpState im} {now : U64} {retry : layer.Retry}
-    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
+    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for
       (StackEffect.Tx.ipMem im) ip now retry = ok ip') :
     IpLayerExpire.ipBurst (StackEffect.Tx.ipMem im) ip' =
       IpLayerExpire.ipBurst (StackEffect.Tx.ipMem im) ip := by
@@ -63,7 +63,7 @@ theorem ip_deferred_for_burst_eq {im : IpMemory}
 
 theorem ip_lower_progress_burst_eq {im : IpMemory}
     {ip ip' : StackDriven.IpState im}
-    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
+    (h : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress
       (StackEffect.Tx.ipMem im) ip = ok ip') :
     IpLayerExpire.ipBurst (StackEffect.Tx.ipMem im) ip' =
       IpLayerExpire.ipBurst (StackEffect.Tx.ipMem im) ip := by
@@ -84,7 +84,7 @@ inductive LowerPrepared {im : IpMemory} (s mid : stackOn! lm im) : tx.LowerStep 
       LowerPrepared s mid (.Link plan)
   | ip {plan : tx.IpOnlyPlan} {header : layer.Header (fictionet_interface_packets.Frame U32)}
       (clock : mid.last_now = s.last_now)
-      (prepared : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+      (prepared : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare
         (StackEffect.Tx.ipMem im) s.ip s.last_now = ok (some header, mid.ip))
       (total : plan.link_len.val + header.len.val = plan.total.val)
       (fits : plan.link_len ≤ plan.total ∧ plan.total ≤ plan.frame_len) :

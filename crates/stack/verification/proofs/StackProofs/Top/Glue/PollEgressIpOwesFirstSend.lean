@@ -92,7 +92,7 @@ theorem IpOwesFirst.with_host {host : StackDifftest.StackHost im} (first : IpOwe
   ⟨(congrArg _ frame.reports).trans first.quiet, by dsimp only; rw [frame.ring]; exact first.owes, first.gathers, first.waits,
     frame.clock first.clock, by dsimp only; rw [frame.payload]; exact first.payload, first.carries.kept frame.sizes⟩
 
-theorem IpOwesFirst.wrap {now : U64} {request : fictionet_interface_datagrams.IpSend U32 Unit} {room written : Slice U8}
+theorem IpOwesFirst.wrap {now : U64} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {room written : Slice U8}
     (first : IpOwesFirst rest before) (ran : (ipTakes im).LayerInst.wrap before now request room = ok (after, written)) :
     IpOwesFirst rest after := by
   have kept := ip_wrap_fields_preserved ran
@@ -104,7 +104,7 @@ theorem IpOwesFirst.wrap {now : U64} {request : fictionet_interface_datagrams.Ip
     rw [kept.now_eq, core.cmp.impls.OrdU64.max_val, Machines.callNow_val]; omega
   · simp only [sizes6, kept.payload_max, kept.has_pmtu6, kept.pmtu6, kept.path_mtu_entries, kept.config]
 
-theorem IpOwesFirst.want {now : U64} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem IpOwesFirst.want {now : U64} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     (first : IpOwesFirst rest before) (ran : (ipTakes im).LayerInst.want before now request = ok after) :
     IpOwesFirst rest after := by
   obtain ⟨_, _, rfl⟩ := ip_want_wake_fields ran

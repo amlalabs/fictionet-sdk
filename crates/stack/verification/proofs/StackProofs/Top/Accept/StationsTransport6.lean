@@ -49,7 +49,7 @@ private theorem NextHop6.single {held : List (Nat × Nat)} {routes : List given.
     · exact fun group => routers r (split ▸ by simp) (by rw [NotForRouters, leads.2.1]; exact .inr group)
     · exact single
 
-variable {p : PublicProfile} {turn : p.TransportTurn} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+variable {p : PublicProfile} {turn : p.TransportTurn} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
   {head : layer.Header (fictionet_interface_packets.Frame U32)} {room packet : Slice U8} {frame : List U8}
 
 /-- **The IPv6 frame of a transport's packet goes to the right station.** `silent` and `listed`: what Link's record says is what the

@@ -195,7 +195,8 @@ theorem borrowed_udp_recv_observed_and_drained (ss : AppBorrowSockets) (h : sock
       BorrowedUdpReceiveObserved ss h out ⟨⟨m.remote, m.port⟩, some m.local⟩ (UdpQueue.octetsOf pay.val m) ∧
       borrowedUdpRecv next h out = ok (.Err .WouldBlock, next, out) := by
   obtain ⟨src, check, entry⟩ := optionless
-  have noOptions : Meta.options m = ok 0#usize := by unfold Meta.options; rw [entry]
+  have noOptions : Meta.options m = ok 0#usize := by
+    rw [UdpQueue.options_eq, UdpQueue.optionsOf, entry]
   have front := UdpQueue.front_view bMetaRead bMetaWrite bPayRead bPayWrite view
   obtain ⟨payload, data, exactData⟩ := borrow_receive_payload row.rx m [] met pay view noOptions
   have fitsPayload : payload.length ≤ out.length := by simpa only [Slice.length, exactData] using fits

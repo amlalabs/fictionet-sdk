@@ -85,7 +85,7 @@ private theorem conn_write_length {Bf E : Type} {iR : core.convert.AsRef Bf (Sli
 
 /-- `emit` gives back as many octets as it was given. -/
 theorem emit_length {mem : memory.Memory T B G C O} {host next : Tcp T B G C O} {now : U64} {body wire : Slice U8}
-    (emitted : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem host now body =
+    (emitted : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem host now body =
       ok (next, wire)) :
     wire.length = body.length := by
   obtain ⟨_, emitted, _⟩ := TcpEffect.Tcp.layer_emit_ok.mp emitted

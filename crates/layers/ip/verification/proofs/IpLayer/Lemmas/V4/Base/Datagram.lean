@@ -541,7 +541,8 @@ theorem datagram_spec
       start := UScalar.cast .U32 h.header_len, «end» := UScalar.cast .U32 h.total_len,
       specific := sp, link := link, reply_allowed := mr,
       directed_broadcast := (isBc && (h.destination != core.num.U32.MAX)),
-      source_directed_broadcast := false, from_outside := true, source_anycast := false }
+      source_directed_broadcast := false, from_outside := true, source_anycast := false,
+      options_start := 20#u8, options_apart := 0#u16 }
   have classified : dg.endpoints.delivery dg.link dg.directed_broadcast = ok dg.delivery := by
     cases link with
     | Broadcast => rfl
@@ -595,7 +596,7 @@ theorem datagram_spec
     | Acquiring => exact absurd rfl hcast_acq
     | Ours | Broadcast | Multicast =>
       cases link <;>
-        simp [lift, hsp, hmr, dg, isBc, hshift, hclass, datagramDelivery4]
+        simp [lift, hsp, hmr, dg, isBc, hshift, hclass, datagramDelivery4, options_at4]
   · apply ReadDatagram4Fields.spec
     exact {
       source_eq := by unfold received4; simp only [dg]; rw [hpkt, hsrc_w]
@@ -627,7 +628,8 @@ theorem datagram_spec
           rw [show (2 : Nat) ^ 28 = 268435456 by norm_num]
           exact notGroup
         have notAcquiring := IpLayerWireFacts.specific4_not_acquiring mem host _ sp hsp
-        refine ⟨IpLayerWireFacts.datagram4_header_wire w hw pkt hpkt h hsrc hdst htos, classified,
+        have ⟨four, from_, to_, tos⟩ := IpLayerWireFacts.datagram4_header_wire w hw pkt hpkt h hsrc hdst htos
+        refine ⟨⟨four, from_, to_, tos, rfl, rfl⟩, classified,
           ?_, fun acquiring => absurd acquiring notAcquiring⟩
         rw [IpLayerWireFacts.source_class4_unicast h.source h.destination notLimited notMulticast]
         rfl }

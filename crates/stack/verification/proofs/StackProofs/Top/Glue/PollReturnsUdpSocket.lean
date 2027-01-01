@@ -70,8 +70,8 @@ theorem PublicAsk.giveUpUdpRoom_returns (handle : sockets.UdpHandle) (minted : h
     cases entries[slot]? <;> exact ⟨_, _, rfl⟩
 
 theorem PublicAsk.setUdpOptions_returns (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
-    (options : sockets.udp.UdpOptions) :
-    (PublicAsk.setUdpOptions handle minted options : PublicAsk p).Returns before := by
+    (options : sockets.udp.UdpOptions) (made : MadeByNew options.ip_options) :
+    (PublicAsk.setUdpOptions handle minted options made : PublicAsk p).Returns before := by
   simp only [PublicAsk.Returns, StackEffect.udp_view_set_options]
   suffices returns : ∃ r, sockets.udp_calls.UdpSockets.set_options p.udp before.sockets.udp handle options = ok r by
     obtain ⟨⟨answer, next⟩, run⟩ := returns

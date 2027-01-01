@@ -72,7 +72,7 @@ structure BareIpLoopbackSynAckTxOutcome
   cliAckWire : seq.wire cliNext64 = ok cliAck32
   cliAckVal : cliAck32.val = (synTx.iss32.val + 1) % 2 ^ 32
   prepareSynAck :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory
       { synTx.hostAfter with rows := loopbackTwoTcpRows serverSynRcvd synTx.rowAfter }
       0#u64 =
@@ -84,7 +84,7 @@ structure BareIpLoopbackSynAckTxOutcome
       built := synAckBuilt }
   emitSynAck : ∀ (out : Slice U8), out.length = 32 →
     ∃ out' : Slice U8,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
         vecTcpMemory hostPrep 0#u64 out = ok (hostAfter, out') ∧
       out'.length = 32 ∧
       TcpSegmentRfc.tb out'.val =
@@ -114,7 +114,7 @@ structure BareIpLoopbackSynAckTxOutcome
   afterReportsPending : serverAfter.reports.pending = false
   afterReports : serverAfter.reports = serverSynRcvd.reports
   prepareQuiet :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)
 
 /-- Native SYN-ACK result for either physical table size. -/
@@ -135,7 +135,7 @@ structure BareIpLoopbackNativeSynAckTxOutcome
   cliAckWire : seq.wire cliNext64 = ok cliAck32
   cliAckVal : cliAck32.val = (clientIss.val + 1) % 2 ^ 32
   prepareSynAck :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory
       { host with rows := loopbackSynTable serverSynRcvd clientRow extra }
       0#u64 =
@@ -147,7 +147,7 @@ structure BareIpLoopbackNativeSynAckTxOutcome
       built := synAckBuilt }
   emitSynAck : ∀ (out : Slice U8), out.length = 32 →
     ∃ out' : Slice U8,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
         vecTcpMemory hostPrep 0#u64 out = ok (hostAfter, out') ∧
       out'.length = 32 ∧
       TcpSegmentRfc.tb out'.val =
@@ -177,7 +177,7 @@ structure BareIpLoopbackNativeSynAckTxOutcome
   afterReportsPending : serverAfter.reports.pending = false
   afterReports : serverAfter.reports = serverSynRcvd.reports
   prepareQuiet :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter)
 /-- Native SYN-ACK prepare and emission from the received server row.
 With three physical rows the initial scan starts at the original closed slot. -/
@@ -302,7 +302,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
     have hSet0 : alloc.vec.Vec.mk ((loopbackSynTable serverSynRcvd clientRow extra).slice.set_opt
         0#usize (some serverSynRcvd)) = loopbackSynTable serverSynRcvd clientRow extra := by cases extra <;> rfl
     rw [hSet0]; congr 1; simp [hostPrep, host0]; exact ⟨hostKey.symm, hostClock.symm⟩
-  have hPrep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  have hPrep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory host0 0#u64 =
       ok (some { len := 32#usize, requested := loopbackSynIpSend, least := 0#usize }, hostPrep) := by
     rw [TcpEffect.Tcp.layer_prepare_eq]
@@ -523,7 +523,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
       built := synAckBuilt }
   have hEmit : ∀ (out : Slice U8), out.length = 32 →
       ∃ out' : Slice U8,
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
           vecTcpMemory hostPrep 0#u64 out = ok (hostAfter, out') ∧
         out'.length = 32 ∧
         TcpSegmentRfc.tb out'.val =
@@ -662,7 +662,7 @@ theorem bare_ip_loopback_native_syn_ack_tx
   have hAfterTwEq : serverAfter.incarnation.tw_at_far = false := by
     unfold serverAfter TcpEffect.sentFinalRow
     split <;> (change serverSynRcvd.incarnation.tw_at_far = false; exact hR.twAtFar)
-  have hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  have hPrepQuiet : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory hostAfter 0#u64 = ok (none, hostAfter) := by
     have hQ0 : Tcp.offer vecTcpMemory hostAfter 0#usize 0#u64 = ok (none, hostAfter) :=
       loopback_tcp_row_prepare_quiet_at hostAfter serverAfter 0#usize

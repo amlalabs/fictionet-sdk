@@ -53,7 +53,7 @@ theorem meetsRfc_strengthen_sizedDown_noUnit
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
-      Ab Rf Ur layer.NoUnit (fictionet_interface_datagrams.IpSend U32 Unit) N K}
+      Ab Rf Ur layer.NoUnit (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) N K}
     {api : Api S Q A} {r : Rfc E B U W D}
     {rd : Reading B U W D
       (Took (fictionet_interface_datagrams.Up
@@ -61,7 +61,7 @@ theorem meetsRfc_strengthen_sizedDown_noUnit
         (fictionet_interface_datagrams.Errored (Slice U8))) N)
       (Told Ab A N)
       (Asked layer.NoUnit Ur Q)
-      (Item (fictionet_interface_datagrams.IpSend U32 Unit) Rf)}
+      (Item (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) Rf)}
     {bound : Nat}
     {back : Rf → fictionet_interface_datagrams.Up
       (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -71,12 +71,12 @@ theorem meetsRfc_strengthen_sizedDown_noUnit
       (fictionet_interface_datagrams.Up
         (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)))
-      Ab layer.NoUnit Ur (fictionet_interface_datagrams.IpSend U32 Unit) Rf Q A N) → Prop}
+      Ab layer.NoUnit Ur (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) Rf Q A N) → Prop}
     {al : Bool} {ev : Option (fictionet_interface_datagrams.Up
       (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8)) → Prop)}
     (hm : MeetsRfc m api r rd bound back backUp Rel (fun _ _ => True) (fun _ _ => True) al ev)
-    (hdown : ∀ (rq : fictionet_interface_datagrams.IpSend U32 Unit) (octets : List U8) (o : D),
+    (hdown : ∀ (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (octets : List U8) (o : D),
       rd.down (.unit rq octets) o → octets.length = rq.payload.val) :
     MeetsRfc m api r rd bound back backUp Rel
       (fun _ _ => True) (fun rq n => n = rq.payload.val) al ev where

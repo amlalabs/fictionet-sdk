@@ -239,7 +239,7 @@ theorem bare_ip_loopback_tcp_fifth_close_poll_and_reuse
     (pull : iface.InterfaceOf.pull_phase lm.mem im.mem vecTcpSocketsMemory udpSockMem ifc received =
       ok (true, ifc, postPull))
     (due : postPull.tcp.due_at = 0#u64) (input : postPull.tcp.input = true)
-    (prepare : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    (prepare : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       vecTcpMemory postPull.tcp.host 0#u64 = ok (none, postPull.tcp.host))
     (quiet : BareIpLoopbackStackQuiet ifc.stack)
     (now : ifc.now = loopbackZeroInstant) (changed : ifc.changed = false)

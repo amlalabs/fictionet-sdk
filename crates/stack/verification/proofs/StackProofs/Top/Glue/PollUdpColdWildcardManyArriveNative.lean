@@ -18,7 +18,7 @@ section ManyArriveNative
 variable {UM U P Rows Addr : Type}
 local notation "UdpState" => Udp UM U P Rows Addr
 local notation "UdpTakes" mem =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple mem
 
 private theorem queue_arrival_with_send_error {mem : memory.Memory UM U P Rows Addr} {s next : UdpState}
     {slot : Usize} {d : fictionet_interface_datagrams.Datagram (Slice U8)} {octets : Slice U8}

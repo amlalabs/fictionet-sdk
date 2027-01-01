@@ -174,7 +174,7 @@ theorem TellsOne.samePermits {step : Step} (tells : TellsOne o s r more g told s
 
 /-- What the call placed no datagram for had it before. -/
 theorem TellsOne.draft_was {one : Step} (tells : TellsOne o s r more g told one) {h : sockets.UdpHandle}
-    {placed : List U8 × sockets.udp.UdpTo} (some_ : told.draft h = some placed)
+    {placed : List U8 × List U8 × sockets.udp.UdpTo} (some_ : told.draft h = some placed)
     (no : ∀ len to_ octets, one.call ≠ .udpRoom h len to_ (.Ok octets)) :
     g.draft h = some placed ∧ told.drafted h = g.drafted h := by
   have other {k : sockets.UdpHandle} (some_ : put g.draft k none h = some placed) : g.draft h = some placed := by

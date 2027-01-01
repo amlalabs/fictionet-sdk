@@ -23,7 +23,7 @@ variable {im : IpMemory} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Address
 
 /-- **A packet with a header inside the host is of one family, fits its length field, and finds room.** -/
 theorem IpNativeUnifiedAt.place (at_ : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {head : layer.Header (fictionet_interface_packets.Frame U32)}
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {head : layer.Header (fictionet_interface_packets.Frame U32)}
     (run : fictionet_layer_ip.Ip.header_inside (ipMem im) s rq = ok (.Now head)) {len total : Usize}
     (payload : rq.payload.val = min len.val 4294967295) (sum : head.len + len = ok total) :
     fictionet_stack.tx.can_wrap_local_len rq total = ok true ∧

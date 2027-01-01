@@ -14,7 +14,7 @@ variable {M Buf Runs Rows Owed : Type} {mem : memory.Memory M Buf Runs Rows Owed
 
 /-- After `unblocked` no segment waits for the layer below. -/
 theorem nothing_deferred {t next : Tcp M Buf Runs Rows Owed}
-    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem t = ok next) :
+    (run : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem t = ok next) :
     next.deferred_mask = 0#u8 := by
   rw [TcpEffect.Tcp.layer_unblocked_eq] at run
   split at run

@@ -54,7 +54,7 @@ theorem ip_meets_rfc_aux
     (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
     {ct : Whole.State → Prop} (hH : HostsOf H c₀ e4 g4 g6) :
     Machines.Calls.MeetsRfc
-      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
+      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused mem)
       (IpLayerTop.ipTransportApi mem)
       (Whole.wholeAnyIds4 H ipChoices)
       RfcFormIpReading.ipReading
@@ -63,9 +63,9 @@ theorem ip_meets_rfc_aux
       RfcFormIpReading.ipBackUp
       (IpRelHosts mem H c₀ e4 g4 g6 ct)
       (fun rq n => n = rq.payload.val)
-      (fun rd n => n = rd.bytes.val) true := by
+      (fun rd n => n = rd.bytes.val) true (fills := some fun rq => rq.options.len.val) := by
   set r := Whole.wholeAnyIds4 H ipChoices
-  set m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
+  set m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused mem
   constructor
   · -- `kept`
     intro s l h ⟨_, _, _, _, hrq⟩
@@ -140,7 +140,7 @@ theorem ip_meets_rfc_aux
     have hlater_case := hhs.later
     have hnever_case := hhs.never
     have header : m.LayerInst.header s rq = ok (o, s) := by
-      simp only [m, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header,
+      simp only [m, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header,
         ho_ok, bind_ok]
     refine ⟨o, s, header, ⟨c, e6, hc, q, hrq⟩, header, ?_, ?_, ?_⟩
     · intro hd ho_eq

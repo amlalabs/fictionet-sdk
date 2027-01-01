@@ -458,7 +458,7 @@ theorem ipNative_wrap4_breaks_last6Fresh_on_clock_advance
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState im} {q : Whole.State}
-    {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {now : U64} {out out' : Slice U8}
+    {rq : IpSend U32 fictionet_interface_datagrams.Leading} {sa da : Array U8 4#usize} {now : U64} {out out' : Slice U8}
     {src6 dst6 nh6 : U128}
     (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
     (nonempty6 : r6 ≠ [])
@@ -482,11 +482,11 @@ theorem ipNative_wrap4_breaks_last6Fresh_on_clock_advance
         lifetime.val = max 120000 (max 1 c.reassembly_timeout_ms.val) ∧
         id4.Identifications.take s.host.ident4 tuple eff lifetime (s.host.icmp.len > 0#usize) = ok (id, after) ∧
         IpLayerId4.Issue s.host.ident4 after tuple eff lifetime (s.host.icmp.len > 0#usize) id)
-    (hw : fictionet_proto_ip.ipv4.write out
+    (hw : IpLayerTop.Ipv4Written rq.options (if callNow now > s.host.now then callNow now else s.host.now)
         { tos := rq.tos, identification := id,
           dont_fragment := (sendOf rq []).df4 floorHeld, ttl := rq.hop_limit.getD c.hop_limit,
           protocol := rq.protocol, source := core.num.U32.from_be_bytes sa,
-          destination := core.num.U32.from_be_bytes da } = ok (true, out')) :
+          destination := core.num.U32.from_be_bytes da } out out') :
     Last6Fresh r6 s ∧
       ∃ s', (ipLayer im).wrap s now rq out = ok (s', out') ∧ ¬ Last6Fresh r6 s' := by
   have hBefore : Last6Fresh r6 s := fun _ _ => freshBefore

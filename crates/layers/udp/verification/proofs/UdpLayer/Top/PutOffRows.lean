@@ -4,11 +4,12 @@ import UdpLayer.Lemmas.QueueRemove
 import UdpLayer.Lemmas.QueueRevoke
 import UdpLayer.Lemmas.QueueSend
 import UdpLayer.Top.PutOffOnly
+import UdpLayer.Top.SendQueue
 
 /-! # What the steps on one socket keep of its send queue
 
 A datagram taken out of the send queue (`removed_kept`), its sources checked again (`checked_kept`) or withdrawn
-(`revoked_kept`), a lookup written to a datagram (`marked_kept`), and one more datagram queued (`push_kept`,
+(`revoked_kept`), a lookup written to a datagram (`marked_kept`), and one more datagram queued (`sent_kept`,
 `reserve_kept`) keep the size of the queue and put off nothing (`RowSendsKept`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core.addresses fictionet_layer_udp
@@ -93,6 +94,23 @@ theorem marked_kept {tx : Queue M P} {before : Usize} {wait : WaitV6}
   dsimp only
   split <;> exact ⟨rfl, rfl, rfl⟩
 
+omit metas in
+/-- One more datagram is queued, however it came there. -/
+theorem sent_kept {tx : Queue M P} {source destination port entry len data}
+    (sends : ∀ {es : List Meta} {met : Slice Meta} {pay : Slice U8}, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay → SendOut mem.coreconvertAsRefSelf_MetaSliceMetaInst
+        mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es pay source destination port entry len data true tx) :
+    RowSendsKept mem sock { sock with tx } := .entries rfl fun view => by
+  have out := sends view
+  obtain ⟨_, _, _, _, joined⟩ := out.joined rfl
+  obtain ⟨_, read, places⟩ := out.places _ view.hmeta
+  obtain rfl := Library.ok_inj (read.symm.trans joined.view.hmeta)
+  refine ⟨_, _, _, joined.view, ⟨places, joined.pay_len⟩, fun k m here => ?_⟩
+  have older := congrArg (·[k]?) joined.older
+  simp only [List.getElem?_map, here, Option.map_some] at older
+  obtain ⟨m', there, same_⟩ := Option.map_eq_some_iff.1 older
+  exact ⟨m', by rw [List.getElem?_append_left (List.getElem?_eq_some_iff.1 there).1]; exact there, same_way same_⟩
+
 include payloads
 
 /-- What `remove` leaves of a queue that reads back: the queue as it was when there is no such datagram, else the rest. -/
@@ -164,11 +182,15 @@ private theorem joined_kept {tx : Queue M P}
     rw [List.getElem?_append_left (by simpa using (List.getElem?_eq_some_iff.1 here).1), List.getElem?_map, here]
     rfl
 
-theorem push_kept {source destination port entry data taken tx}
-    (run : Queue.push mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
-      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx source destination port entry data = ok (taken, tx)) :
-    RowSendsKept mem sock { sock with tx } := joined_kept fun view => by
-  obtain ⟨taken, _, out⟩ := push_tx_view _ _ _ _ metas payloads view source destination port entry data
+omit metas payloads in
+/-- A send offered to a socket's queue, by whichever call. -/
+private theorem offered_kept {source destination port entry data taken tx} {ran : Result (Bool × Queue M P)}
+    (offers : ∀ {es : List Meta} {met : Slice Meta} {pay : Slice U8}, View mem.coreconvertAsRefSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay → ∃ taken tx,
+        PushTxOut mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst ran sock.tx es
+          pay source destination port entry data taken tx)
+    (run : ran = ok (taken, tx)) : RowSendsKept mem sock { sock with tx } := joined_kept fun view => by
+  obtain ⟨taken, _, out⟩ := offers view
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (out.call.symm.trans run)
   cases taken with
   | false => exact .inl (out.full rfl).1
@@ -177,6 +199,13 @@ theorem push_kept {source destination port entry data taken tx}
     obtain ⟨_, read, places⟩ := out.places _ view.hmeta
     obtain rfl := Library.ok_inj (read.symm.trans queued.view.hmeta)
     exact .inr ⟨gap, _, _, _, queued.view, places, queued.pay_len⟩
+
+theorem push_kept {source destination port entry} {options data unit : Slice U8} {taken tx}
+    (whole : unit.val = options.val ++ data.val)
+    (run : Queue.push mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
+      mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx source destination port entry options data = ok (taken, tx)) :
+    RowSendsKept mem sock { sock with tx } :=
+  offered_kept (mem := mem) (fun view => push_tx_view _ _ _ _ metas payloads view source destination port entry whole) run
 
 theorem reserve_kept {source destination port entry len place tx}
     (run : Queue.reserve mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst

@@ -31,7 +31,7 @@ theorem RetainedSendOf.with_ports_boots {c : Cfg}
     (h : RetainedSendOf c ports₁ boots₁ pay m ps) :
     RetainedSendOf c ports₂ boots₂ pay m ps := by
   obtain ⟨fAcc, out, hw, hAl, hWire⟩ := h.accepted.accepted
-  exact ⟨h.outbound, h.destination, h.dst_port, h.data, h.no_options, h.reported,
+  exact ⟨h.outbound, h.destination, h.dst_port, h.data, h.counted, h.options_fit, h.no_limit, h.reported,
     h.fits, h.ended, h.sameFamily,
     ⟨h.accepted.reported,
      ⟨fAcc, out, hw, hAl, hWire.trans (sameWireSendFacts_of_sendFactsOf c c ports₁ boots₁ ports₂ boots₂ ps.request)⟩,

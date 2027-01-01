@@ -33,12 +33,12 @@ abbrev toldTable (ts : sockets.tcp.TcpSockets TM TE B G C O) (mtu : U32) : socke
 
 /-- A sync writes TCP's table by TCP's own `unblocked`, and what it writes elsewhere does not hang on that table. -/
 theorem sync_writes (sync : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s ss = ok told) :
-    ∃ host, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    ∃ host, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
         tcp.fictionet_layer_tcpmemoryMemoryInst { ss.tcp.host with device_mtu := s.cx.device_ip_mtu } = ok host ∧
       told.tcp = { ss.tcp with host, due_at := 0#u64, input := true, touched := true } ∧
       (∃ layer, told.udp = { ss.udp with udp := layer }) ∧
       ∀ {ts : sockets.tcp.TcpSockets TM TE B G C O} {host},
-        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
           tcp.fictionet_layer_tcpmemoryMemoryInst { ts.host with device_mtu := s.cx.device_ip_mtu } = ok host →
         iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tcp udp s { ss with tcp := ts } =
           ok { told with tcp := { ts with host, due_at := 0#u64, input := true, touched := true } } := by
@@ -52,9 +52,9 @@ theorem sync_writes (sync : iface.InterfaceOf.sync_sockets_slow lm.mem im.mem tc
 
 /-- TCP with nothing deferred is unblocked as it is. -/
 theorem tcp_unblocked_idle {host : fictionet_layer_tcp.Tcp TM B G C O} (cold : host.deferred_mask = 0#u8) :
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
       tcp.fictionet_layer_tcpmemoryMemoryInst host = ok host := by
-  unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+  unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
   simp [cold]
 
 /-- The same sync, with another table of TCP's that has nothing deferred. -/

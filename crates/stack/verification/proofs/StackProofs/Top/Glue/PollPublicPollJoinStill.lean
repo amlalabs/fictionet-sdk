@@ -89,7 +89,7 @@ theorem IpWith.owedSent {s s' : StackDriven.IpState im} {l₀ l : List IpNativeR
   refine IpWith.silent here st rel since clock ((IpLogShows.of_kept (kept here.1) (kept rel)).on_turn none_)
 
 variable {bound : Nat} {back : fictionet_interface_packets.Taken → fictionet_interface_packets.ToIp (Slice U8) → Prop}
-  {backUp : PollIpRefusal → PollIpUp → Prop} {sized : fictionet_interface_datagrams.IpSend U32 Unit → Nat → Prop}
+  {backUp : PollIpRefusal → PollIpUp → Prop} {sized : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading → Nat → Prop}
   {sizedDown : fictionet_interface_packets.Frame U32 → Nat → Prop} {okT : U64 → Prop}
 
 local notation "ipT" => StackDriven.Prepare.ipTakes im
@@ -97,7 +97,7 @@ local notation "ipT" => StackDriven.Prepare.ipTakes im
 /-- A datagram that IP wraps for the link puts nothing on the record that crosses inside the host. -/
 def WrapsOutside (r : Rfc IpNativeRoutedEv Whole.Below Whole.Up Whole.FromTransport Whole.Down) (T : U64)
     (Rel : StackDriven.IpState im → List IpNativeRoutedEv → List PollIpEv → Prop) (C : StackDriven.IpState im → Prop)
-    (sized : fictionet_interface_datagrams.IpSend U32 Unit → Nat → Prop) (okT : U64 → Prop) : Prop :=
+    (sized : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading → Nat → Prop) (okT : U64 → Prop) : Prop :=
   ∀ {s prepared s' l h rq hd now out out'}, Rel s l h → C s → okT now → (ipT).LayerInst.header s rq = ok (.Now hd, prepared) →
     hd.len.val ≤ Slice.length out → sized rq (out.length - hd.len.val) → (ipT).LayerInst.wrap prepared now rq out = ok (s', out') →
     ∃ es, Rel s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)), .down
@@ -149,11 +149,11 @@ private theorem answer_down {x : layer.Arrival PollIpUp fictionet_interface_pack
 include kept in
 /-- **IP's laws since any point of its history are the laws of the IP with no packet of its
 own**, and the owed messages the log sends stay the same. -/
-theorem lawful_still (laws : ∀ l₀ h₀, Lawful ipT (StackIpLessons.ipApi (StackEffect.Tx.ipMem im)) bound back backUp (IpWith IpRules T Rel C l₀ h₀) sized sizedDown okT (fun _ _ => False)
-      arrivalOk ready) (outside : WrapsOutside IpRules T Rel C sized okT)
+theorem lawful_still {fills} (laws : ∀ l₀ h₀, Lawful ipT (StackIpLessons.ipApi (StackEffect.Tx.ipMem im)) bound back backUp (IpWith IpRules T Rel C l₀ h₀) sized sizedDown okT (fun _ _ => False)
+      arrivalOk ready fills) (outside : WrapsOutside IpRules T Rel C sized okT)
       (refuses : RefusesOutside IpRules T Rel okT) (l₀ : List IpNativeRoutedEv) (h₀ : List PollIpEv) :
     Lawful (ipStill im) (StackIpLessons.ipApi (StackEffect.Tx.ipMem im)) bound back backUp (IpWith IpRules T (IpOwedSent Rel out) C l₀ h₀) sized sizedDown okT
-      (fun _ _ => False) arrivalOk ready := by
+      (fun _ _ => False) arrivalOk ready fills := by
   have start {s : StackDriven.IpState im} {l h} (rel : Rel s (l₀ ++ l) (h₀ ++ h)) (clock : C s) :
       IpWith IpRules T Rel C (l₀ ++ l) (h₀ ++ h) s [] := ⟨.start rel, clock⟩
   have silent {s s' : StackDriven.IpState im} {l h} (here : IpOwedSent Rel out s (l₀ ++ l) (h₀ ++ h))

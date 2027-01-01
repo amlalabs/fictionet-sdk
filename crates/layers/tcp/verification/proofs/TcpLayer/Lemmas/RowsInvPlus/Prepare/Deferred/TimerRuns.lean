@@ -52,7 +52,7 @@ theorem deferred_slot (laws : TcpStorageLaws mem) (selected : s.prepared = .Row 
 /-- Put off, a row whose chosen segment occupies sequence space has octets in flight, is marked, or waits for the next
 probe of the closed window. -/
 theorem armed_waits {cs : Nat → List (Inc Msg)} {inc : Inc Msg}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (chosen : ChosenRow mem s at_ hd row) (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (last : (cs (slotRecordId at_ row)).getLast? = some inc) (occupies : planOccupies s.built.plan = true)
     (arm : output.Conn.arm_deferred_first mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -103,7 +103,7 @@ theorem armed_waits {cs : Nat → List (Inc Msg)} {inc : Inc Msg}
   exact occupied.imp (fun text => bne_iff_ne.mpr fun none_ => text.ne' (congrArg UScalar.val none_)) bne_iff_ne.mpr
 
 /-- The log names the row's connection and the timer runs, once a segment that occupies sequence space is put off. -/
-theorem timerRuns_put_off {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+theorem timerRuns_put_off {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (chosen : ChosenRow mem s at_ hd row)
     (run : (tcpTakes mem).LayerInst.deferred s now = ok next) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog after) cs

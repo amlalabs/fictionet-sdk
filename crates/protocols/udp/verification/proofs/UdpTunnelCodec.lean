@@ -129,7 +129,7 @@ theorem tunnel_recommendations_keepalive_rfc (T : Type) (inst : datagram.SendTun
   have homit_ok : Udp.MayOmitChecksum ctx src.val dst.val := ⟨hnreq, hv6_ok⟩
   obtain ⟨r0⟩ := UdpContext.write_recommended_out T inst t sctx route segLeft
     (datagram.SendRequest.mk src dst .Omitted) o ctx id
-    ha hroute hseg hv4 hreq_eq hsend hrecv hinj
+    ha hroute hseg (Udp.checksumAddrs_v6 hv6) hv4 hreq_eq hsend hrecv hinj
   have hw0_true : r0.wrote = true := r0.iff.mpr ⟨hroom, hfits, hnz, fun _ => homit_ok⟩
   have hc0 : datagram.write_recommended inst sctx route segLeft t
       (datagram.SendRequest.mk src dst .Omitted) o = ok (true, r0.out) := by
@@ -146,7 +146,9 @@ satisfies `Udp.TunnelRecommendations` with control feedback and checksum
 fallback, `m.assessment` provides calculated-checksum keepalives,
 `datagram::may_omit_checksum` returns `false` under `Required`, and
 `datagram::write_recommended` succeeds with `Udp.EncodesRecommended` on the
-calculated-checksum keepalive (`Checksum::Computed`, `Required`). -/
+calculated-checksum keepalive (`Checksum::Computed`, `Required`). As in
+`UdpContext.write_recommended_rfc`, no IP option holds a source route still
+to go (`direct`). -/
 theorem tunnel_recommendations_fallback_rfc (T : Type) (inst : datagram.SendTunnels T) (t : T)
     (sctx : datagram.SendContext) (route : Slice (Std.Array U8 16#usize))
     (segLeft : Usize) (src dst : Std.U16) (o : Slice U8)
@@ -154,6 +156,7 @@ theorem tunnel_recommendations_fallback_rfc (T : Type) (inst : datagram.SendTunn
     (ha : same sctx.addresses ctx.addrs)
     (hroute : route.val.map (fun a => octs a.val) = ctx.route.map Subtype.val)
     (hseg : segLeft.val = ctx.routeSegmentsLeft)
+    (direct : ctx.checksumAddrs = Udp.routingAddrs ctx.addrs ctx.route ctx.routeSegmentsLeft)
     (hv4 : (match sctx.ipv4_checksum with | .On => false | .Off => true) = ctx.checksumOff)
     (hrec : Udp.TunnelRecommendations m.assessment)
     (hcf : m.assessment.controlFeedback = true)
@@ -185,7 +188,7 @@ theorem tunnel_recommendations_fallback_rfc (T : Type) (inst : datagram.SendTunn
   obtain ⟨r1⟩ := UdpContext.write_recommended_out T inst t
     { sctx with require_checksum := .Required } route segLeft
     (datagram.SendRequest.mk src dst .Computed) o { ctx with requireChecksum := true } id
-    ha hroute hseg hv4 rfl hsend hrecv hinj
+    ha hroute hseg direct hv4 rfl hsend hrecv hinj
   have hw1_true : r1.wrote = true := r1.iff.mpr ⟨hroom, hfits, hnz, fun h => by cases h⟩
   have hc1 : datagram.write_recommended inst { sctx with require_checksum := .Required }
       route segLeft t (datagram.SendRequest.mk src dst .Computed) o = ok (true, r1.out) := by

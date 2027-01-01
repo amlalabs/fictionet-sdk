@@ -25,7 +25,7 @@ theorem grow_answers (laws : TcpStorageLaws mem) {chosen : Prepared}
 theorem emit_fixed_of_grow (fixed : ∀ rows runs, mem.more_sent rows runs = ok (none, rows))
     {now : U64} {out frame : Slice U8} (write : Tcp.write_chosen mem s now out = ok (written, frame))
     (grows : written.built.plan.text = 0#u64 ∨ ∃ after, Tcp.grow_sent mem written s.prepared = ok after) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem s now out =
       ok (written, frame) := by
   refine TcpEffect.Tcp.layer_emit_ok.mpr ⟨written, write, ?_⟩
   rcases grows with none_ | ⟨after, run⟩
@@ -39,7 +39,7 @@ theorem emit_fixed (laws : TcpStorageLaws mem) (fixed : ∀ rows runs, mem.more_
     (table : written.built.plan.text = 0#u64 ∨ ∀ i row, s.prepared = .Row i →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row written.rows i = ok (some row) →
         FlightCapWf (runsLaw laws) row.flight) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem s now out =
       ok (written, frame) :=
   emit_fixed_of_grow fixed write (table.imp_right (grow_answers laws))
 

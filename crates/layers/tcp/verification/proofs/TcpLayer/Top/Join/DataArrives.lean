@@ -76,7 +76,7 @@ theorem tcp_data_arrives (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {i 
     (short : ∃ m, fictionet_proto_tcp.segment.max_segment_len net = ok m ∧ bytes.length ≤ m.val)
     (segment : DataSegment b net sp dp bytes window text) :
     ∃ h' a,
-      (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
+      (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple mem).arrive
         h now (.Upward (.Transport protocol d)) = ok (.Done, h') ∧
       QuietHost (mem := mem) h' ∧ h'.clock = clockAfter h now ∧
       Holds (mem := mem) h' i a ∧ Elsewhere (mem := mem) h h' i ∧

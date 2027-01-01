@@ -81,7 +81,7 @@ theorem PublicSourceState.recorded_report {why : fictionet_interface_datagrams.S
 /-- Native `failed_v6` for `token`: every datagram that waited for it is marked, and one may leave. -/
 theorem PublicSourceState.failed_v6 (storage : UdpStorageLaws mem) {now : U64} {token : U128}
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal)
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem u now token = ok u') :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem u now token = ok u') :
     ∃ marked lost q' tagged',
       PublicSourceScan { u with rows := marked } u' (entries.map (·.failLookup token))
         (tagged.map (pendingAfterFailedV6 token)) lost tagged' ∧

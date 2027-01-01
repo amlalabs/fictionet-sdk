@@ -76,7 +76,7 @@ theorem PublicReached.udp_effect (reached : PublicReached p before m) (call : Pu
   | closeUdp handle minted answer _ ran =>
     exact effect (.table (.close handle answer (StackEffect.udp_view_close p.udp ▸ ran)) rfl) fun _ => named minted
   | bindUdp _ minted _ _ _ ran => exact .steady (public_bind_steady minted ran) fun _ none_ => none_.elim
-  | setUdpOptions handle minted options answer _ ran =>
+  | setUdpOptions handle minted options _ answer _ ran =>
     rw [StackEffect.udp_view_set_options] at ran
     exact effect (.table (.setOptions handle options answer ran) rfl) fun _ => named minted
   | takeUdpError handle minted answer _ ran =>

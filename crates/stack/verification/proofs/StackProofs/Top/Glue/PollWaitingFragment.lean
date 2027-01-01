@@ -67,7 +67,7 @@ theorem looped_fragment_deliver {im : IpMemory} {U : Type} (upper : Upper U) (s 
   have ingress : deliver_ip_packet upper im.mem s.ip u s.last_now
       (.Packet (.Ipv4 IpLayerTop.loopedFragment .Unicast)) = ok (none, ip, u') := by
     simp [deliver_ip_packet, IpLayerTop.route_ends_none _ routes4 routes6,
-      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive,
       Machines.call_time_eq, routes4, kept, freed]
   have still : Stack.sync_link_due lm.mem im.mem { s with ip } = ok { s with ip } := by
     rw [StackEffect.sync_link_due_eq] at due ⊢

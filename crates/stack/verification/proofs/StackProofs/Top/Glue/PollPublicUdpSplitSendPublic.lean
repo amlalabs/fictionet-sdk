@@ -152,12 +152,12 @@ theorem UdpSendRoomCall.table {udp : sockets.UdpMemory UM UE U P Rows Addr} (ent
     {answer : core.result.Result (Slice U8) sockets.udp.UdpSendError}
     {st : stackOn! lm im} (call : UdpSendRoomCall udp before st handle len to_ written answer after) : UdpSplitTableKept udp before after := by
   cases call with
-  | invalidHandle | noRow => exact .of_same_rows rfl ⟨rfl, fun _ => rfl⟩ (udpEntries_same entriesLaw _)
-  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept =>
+  | invalidHandle => exact .of_same_rows rfl ⟨rfl, fun _ => rfl⟩ (udpEntries_same entriesLaw _)
+  | refused _ _ kept | full _ _ _ _ kept =>
     have same_ : after.entries = before.entries := by rw [kept.frame]
     exact .of_same_rows (by rw [same_]; exact kept.frame) kept.rows
       (by rw [same_]; exact udpEntries_same entriesLaw _)
-  | room _ _ _ _ _ _ rows entries frame _ =>
+  | room _ _ _ _ _ _ _ _ rows entries frame _ =>
     exact ⟨frame, rows.count, rows.sends.1, rows.sends.2, entries.reserves⟩
 
 theorem UdpSendWrittenCall.table {udp : sockets.UdpMemory UM UE U P Rows Addr} (entriesLaw : EntriesLaw udp)

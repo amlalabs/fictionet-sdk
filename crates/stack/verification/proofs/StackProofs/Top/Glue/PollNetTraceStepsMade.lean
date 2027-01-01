@@ -60,13 +60,13 @@ structure PublicStepRow (p : PublicProfile) where
 /-- Between `m` and `next`, at the time `clock`, each unit of `calls` that stayed inside the host is that very packet in IP's
 history. -/
 def CrossedInside {p : PublicProfile} (clock : U64) (calls : List (IpCallAt p.ip)) (m next : PublicModel p) : Prop :=
-  ∀ call ∈ calls, ∀ {request written octets}, call.op = .crosses request written → ipCallUnit call = some (request, octets) →
+  ∀ call ∈ calls, ∀ {request room written octets}, call.op = .crosses request room written → ipCallUnit call = some (request, octets) →
     ∃ events, next.ipLog = m.ipLog ++ events ∧ WentInside events clock request octets written.val
 
 /-- Calls whose packets all left in frames. -/
 theorem CrossedInside.of_frames {p : PublicProfile} {clock : U64} {calls : List (IpCallAt p.ip)} {m next : PublicModel p}
     (frames : ∀ call ∈ ipCallsWriting calls, call.op.frames = true) : CrossedInside clock calls m next := by
-  intro call among _ _ _ op
+  intro call among _ _ _ _ op
   have framed := frames call (List.mem_filter.mpr ⟨among, by rw [op]; rfl⟩)
   rw [op] at framed; cases framed
 
@@ -83,7 +83,7 @@ def PublicIpSent {p : PublicProfile} (start : stackOn! p.link p.ip) (m next : Pu
   ∃ es, next.ipLog = m.ipLog ++ es ∧ PublicIpSends m start unit es
 
 /-- The request is for the host itself from `s`, and IP has a header for it. -/
-def SentHome {p : PublicProfile} (s : stackOn! p.link p.ip) (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Prop :=
+def SentHome {p : PublicProfile} (s : stackOn! p.link p.ip) (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Prop :=
   tx.Stack.turns_back p.link.mem p.ip.mem s rq.destination = ok true ∧
     ∃ head, fictionet_layer_ip.Ip.header_inside (StackEffect.Tx.ipMem p.ip) s.ip rq = ok (.Now head)
 
@@ -160,7 +160,7 @@ history that finished as the `k`-th, and the next unit in IP's. If the datagram 
 permission to send from 0.0.0.0, it could go from the table the step started with. -/
 def PublicStepSent (p : PublicProfile) (row : PublicStepRow p) (k id : Nat) (wire : List U8) : Prop :=
   ∃ (turn : p.TransportTurn) (calls : List (IpCallAt p.ip)) (send : PublicUdpSend)
-    (request : fictionet_interface_datagrams.IpSend U32 Unit),
+    (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading),
     row.step = ⟨.udp turn, calls⟩ ∧ k = row.before.ended.length ∧ row.after.ended = row.before.ended ++ [(id, .sent wire)] ∧
       ipCallsUnits calls = [(request, wire)] ∧
       row.after.transportUnits = row.before.transportUnits ++ [(request, wire)] ∧

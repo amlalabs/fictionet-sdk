@@ -176,7 +176,7 @@ private theorem octets_of_entry {kept : List Held} {sock : Socket M P} {es : Lis
   have run : (octetsOf pay.val m).length = m.len.val := by
     simp only [octetsOf, List.length_take, List.length_drop]; omega
   have options := entry.options_le
-  simp only [octetsHeld, heldOfEntry, optLen, entry.entry, octs_length, List.length_take, List.length_drop, run]
+  simp only [octetsHeld, heldOfEntry, optionsOf, entry.entry, octs_length, List.length_take, List.length_drop, run]
   omega
 
 /-- **A receive queue holds what waits on its socket's port**: as many datagrams, and as many octets. An unbound socket

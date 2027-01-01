@@ -65,7 +65,7 @@ theorem GoesFrom.boots {s : Udp X M P R AD} {n at_ : Usize} {m : Meta} {boot : B
     exact ⟨true, first_boots_of mem first run, rfl⟩
 
 /-- **What `emit` reads of the datagram `prepare` chose**: the entry `m` the chosen socket sends next, which goes from
-`source`, its octets and the queue `rest` without it. -/
+`source`, its IP options and data and the queue `rest` without it. -/
 theorem emit_reads {s : Udp X M P R AD} {turn length : Usize} {sock : Socket M P}
     {back : Option (Socket M P) → R} {es : List Meta} {met : Slice Meta} {pay : Slice U8} {m : Meta} {port : U16}
     {source : fictionet_core.addresses.Address} {A : Udp.IpAddrs} {rest : Queue M P}
@@ -75,35 +75,37 @@ theorem emit_reads {s : Udp X M P R AD} {turn length : Usize} {sock : Socket M P
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (slot : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut s.rows s.chosen = ok (some sock, back))
     (queue : View mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst sock.tx es met pay)
-    (place : es[sock.waiting.val]? = some m) (entry : ∃ check tos hop_limit df, m.entry = .Outbound port check tos hop_limit df)
+    (place : es[sock.waiting.val]? = some m) (entry : ∃ check tos hop_limit df opts, m.entry = .Outbound port check tos hop_limit df opts)
+    (few : (optionsOf m).val ≤ m.len.val)
     (addresses : SameIp source m.remote A) (total : HEADER + m.len = ok length) (fits : length.val ≤ Udp.maxLength)
     (dropped : Queue.remove mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx sock.waiting = ok rest)
     (after : s.chosen + 1#usize = ok turn) :
-    ∃ data, EmitReads mem s s.chosen sock back m port source A data rest turn length ∧ data.val = octetsOf pay.val m := by
+    ∃ front data, EmitReads mem s s.chosen sock back m port source A front data rest turn length ∧
+      front.val = (octetsOf pay.val m).take (optionsOf m).val ∧ data.val = (octetsOf pay.val m).drop (optionsOf m).val := by
   obtain ⟨_, _, access⟩ := rows.law.agree s.rows s.chosen
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (access.row_mut.symm.trans slot)
   have next : Queue.at mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock.tx sock.waiting =
         ok (some m) := by
     rw [at_view _ _ _ _ queue, place]
-  have outbound := entry
-  obtain ⟨_, _, _, _, is_⟩ := outbound
-  obtain ⟨data, octets, value⟩ := data_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
+  have queued := List.mem_of_getElem? place
+  obtain ⟨front, data, options, octets, isFront, isData⟩ := data_view mem.coreconvertAsRefSelf_MetaSliceMetaInst
     mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst
-    mem.coreconvertAsMutSelf_PayloadSliceU8Inst queue (List.mem_of_getElem? place)
-    (by simp [UdpQueue.options_eq, UdpQueue.optionsOf, is_])
-  have sized : data.length = m.len.val :=
-    (congrArg List.length value).trans (octetsOf_length _ _ queue (List.mem_of_getElem? place))
+    mem.coreconvertAsMutSelf_PayloadSliceU8Inst queue queued few
+  have whole := octetsOf_length _ _ queue queued
+  have counted : front.length = (optionsOf m).val := by rw [Slice.length, isFront, List.length_take]; omega
+  have sized : front.length + data.length = m.len.val := by
+    rw [counted, Slice.length, isData, List.length_drop]; omega
   have headed := (first_effect mem s s.chosen (some m)).2 (.socket access.row next)
   have length_eq : length.val = 8 + m.len.val := by
     have sum := UScalar.add_equiv HEADER m.len
     rw [total] at sum
     rw [sum.2.1, UdpLayerSend.header_val]
-  exact ⟨data,
-    { chosen := rfl, slot, next, entry, sourced := sourced headed, addresses, octets, sized, total, length_eq, fits, dropped
-      after },
-    value⟩
+  exact ⟨front, data,
+    { chosen := rfl, slot, next, entry, sourced := sourced headed, addresses, options, counted, octets, sized, total
+      length_eq, fits, dropped, after },
+    isFront, isData⟩
 
 /-- `Layer.emit` writes the prepared datagram, takes its entry off the queue,
 logs one `rfc/udp` `.send` event (adding one to `host.sent`), and preserves
@@ -118,7 +120,7 @@ theorem emit_sim_from_rows
     (rowView : RowsWithSends mem c s1 q ups n g)
     (now : U64) (out : Slice U8) (hout : out.length = hd.len.val)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c) :
-    ∃ s2 out', Returns (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out) (s2, out')
+    ∃ s2 out', Returns (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem s1 now out) (s2, out')
       (∃ request source slot packet at_ old new q2,
         EmitStep mem facts q hd out' c s2 ups n
           (.send (sendFactsOf c q.host.ports q.host.bootstrap request) request source packet) q2 ∧
@@ -133,26 +135,35 @@ theorem emit_sim_from_rows
   obtain ⟨earlier, later, split, rfl⟩ := consumed.split
   obtain ⟨o, outbound⟩ := next.send.outbound
   obtain rfl : o.srcPort = port := UScalar.eq_of_val_eq (outbound.src_port.trans sends.src_port.symm)
-  obtain ⟨data, reads, value⟩ := emit_reads mem
+  have carried := next.send.data
+  have count : (optionsOf m).val = (Udp.Host.optionOctets req).length := by
+    simp only [optionsOf, outbound.entry, U8.cast_Usize_val_eq]; exact outbound.options
+  have whole : m.len.val = (Udp.Host.optionOctets req).length + req.data.length := by
+    rw [← List.length_append, ← octetsOf_length _ _ next.queue.view (List.mem_of_getElem? next.place), ← octs_length]
+    exact congrArg List.length carried
+  have few : (optionsOf m).val ≤ m.len.val := by omega
+  obtain ⟨front, data, reads, isFront, isData⟩ := emit_reads mem
     (goes.boots mem hRows hs.count hs.boot.mode hs.bootstrapMode) hRows write next.queue.view
-    next.place ⟨_, _, _, _, outbound.entry⟩ sends.same_ip total sends.fits_length drop after
-  have given : octs data.val = req.data := by rw [value]; exact next.send.data
-  obtain ⟨out', emitted, written, _⟩ := emit_spec mem reads now hout
+    next.place ⟨_, _, _, _, _, outbound.entry⟩ few sends.same_ip total sends.fits_length drop after
+  have given : octs data.val = req.data := by rw [isData, List.map_drop, carried]; exact List.drop_left' count.symm
+  have options : octs front.val = Udp.Host.optionOctets req := by
+    rw [isFront, List.map_take, carried]; exact List.take_left' count.symm
+  obtain ⟨out', emitted, written⟩ := emit_spec mem reads now hout
   have datagram : (⟨o.srcPort.val, m.port.val, octs data.val⟩ : Udp.Datagram) = ⟨req.srcPort, req.dstPort, req.data⟩ := by
     rw [outbound.src_port, next.send.dst_port, given]
-  rw [datagram] at written
-  obtain ⟨packet, allowed, _, down⟩ := sends.sends _ written
+  rw [datagram, options] at written
+  obtain ⟨packet, allowed, _, down⟩ := sends.sends _ rfl
   exact ⟨_, out', emitted, req, rep, slot, packet, s1.chosen, sock, _,
     { q with host := { q.host with sent := q.host.sent + 1 }, sending := earlier ++ later }, {
     length := by
       show out'.val.length = _
-      rw [← octs_length, written, Udp.layout_eq, List.length_append, Udp.length_headerBytes, sends.len]
-      rfl
+      rw [← octs_length, written, List.length_append, Udp.layout_eq, List.length_append, Udp.length_headerBytes, sends.len]
+      exact Nat.add_left_comm ..
     factual := by show _ = facts.sendFacts _ _ _; rw [hsendFacts]
     step := Udp.Host.runStep_send_iff.mpr
       { held := ⟨earlier, slot, later, split, rfl⟩, step := ⟨allowed, rfl⟩, errors := rfl, ephemeral_binds := rfl
         sockets := rfl }
-    below := rfl, above := rfl, up := rfl, down := .cons (down _ rfl) .nil, sim, shrinks := by simp [split] }, consumed⟩
+    below := rfl, above := rfl, up := rfl, down := .cons (down _ written) .nil, sim, shrinks := by simp [split] }, consumed⟩
 
 /-- `Layer.emit` returns, and does what `EmitStep` says. -/
 theorem emit_sim
@@ -163,7 +174,7 @@ theorem emit_sim
     (hs : Sim mem c s1 q ups n) (hready : Ready mem s1 n hd)
     (now : U64) (out : Slice U8) (hout : out.length = hd.len.val)
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c) :
-    ∃ s2 out', Returns (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s1 now out) (s2, out')
+    ∃ s2 out', Returns (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem s1 now out) (s2, out')
       (∃ ev q2, EmitStep mem facts q hd out' c s2 ups n ev q2) := by
   obtain ⟨g, view⟩ := hs.rows
   obtain ⟨next, encoded, result⟩ :=

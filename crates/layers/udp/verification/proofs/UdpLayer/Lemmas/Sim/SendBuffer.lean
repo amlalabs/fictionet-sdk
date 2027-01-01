@@ -1,14 +1,16 @@
 import UdpLayer.Inv.Sim.Ports
+import UdpLayer.Lemmas.Sim.SendOptions
 import UdpLayer.Lemmas.Sim.SendSource
 import UdpLayer.Lemmas.Sim.Sockets
 
 /-! # A send that no queue takes
 
-`rfc/udp` may refuse a send for want of room when a datagram still waits, when no socket has memory, or when the data is
-longer than the longest queue it may go to. An ordinary send may go to each socket (`Sim.none_takes`), and one under the
+`rfc/udp` may refuse a send for want of room when a datagram still waits, when no socket has memory, or when its options and data
+are longer than the longest queue it may go to. An ordinary send may go to each socket (`Sim.none_takes`), and one under the
 bootstrap permission goes to the socket that has it (`Sim.holder_full`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc
+open fictionet_interface_datagrams (Leading)
 
 set_option autoImplicit false
 
@@ -36,7 +38,7 @@ abbrev refusalFacts (c : Cfg) (q : Udp.Host.Run) (req : fictionet_interface_data
     sendQueueBusy := !q.sending.isEmpty || q.sockets.places == 0
     sendBuffer := q.sockets.sendBuffer q.host.bootstrap (sendOf req) }
 
-/-- A queue that is full holds a datagram, or it is none or shorter than the data. -/
+/-- A queue that is full holds a datagram, or it is none or shorter than the octets `data`. -/
 theorem Sim.queue_full (sim : Sim mem c s q ups n) (view : RowsWithSends mem c s q ups n g) {i : Usize}
     {sock : Socket M P} (inside : i.val < n.val)
     (read : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock)) {data : Slice U8}
@@ -102,21 +104,23 @@ theorem Sim.holder_buffer (sim : Sim mem c s q ups n) (laws : RowsOk mem.fiction
 theorem Sim.holder_full (sim : Sim mem c s q ups n) (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (view : RowsWithSends mem c s q ups n g) {j : Usize} {a : fictionet_core.addresses.Address} {sock : Socket M P}
     (holder : AcquiringSender mem c s.rows n req.source req.src_port req.destination j a sock)
-    {es : List Meta} {met : Slice Meta} {pay : Slice U8} (full : TxFull mem sock.tx req.data es met pay) :
+    {count : Leading} {front unit : Slice U8} (is_ : SendUnit req count front unit) {es : List Meta}
+    {met : Slice Meta} {pay : Slice U8} (full : TxFull mem sock.tx unit es met pay) :
     Udp.Host.RefusalAllowed (refusalFacts c q req) (sendOf req) .bufferFull := by
   rcases sim.queue_full view holder.lt holder.row full with some_ | ⟨memory, at_, is, none_ | short⟩
   · exact .inl (by simpa using .inl some_)
   · exact absurd none_ (is.bound (holder.port_eq ▸ holder.port_ne))
-  · exact .inr ⟨_, sim.holder_buffer laws holder at_ is, by simpa [sendOf, octs_length] using short⟩
+  · exact .inr ⟨_, sim.holder_buffer laws holder at_ is, is_.length ▸ short⟩
 
 /-- **Each queue is full**, so `rfc/udp` may refuse an ordinary send. -/
 theorem Sim.none_takes (sim : Sim mem c s q ups n) (laws : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (view : RowsWithSends mem c s q ups n g)
     (ordinary : ∀ a, req.source = some a → bootSendOf .Acquiring a req.destination = true →
       q.host.bootstrap.any (fun p => p.port == req.src_port.val) = false)
+    {count : Leading} {front unit : Slice U8} (is_ : SendUnit req count front unit)
     (full : ∀ (i : Usize) sock, i.val < n.val →
       mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows i = ok (some sock) →
-      ∃ es met pay, TxFull mem sock.tx req.data es met pay) :
+      ∃ es met pay, TxFull mem sock.tx unit es met pay) :
     Udp.Host.RefusalAllowed (refusalFacts c q req) (sendOf req) .bufferFull := by
   by_cases waits : q.sending = []
   swap
@@ -124,13 +128,13 @@ theorem Sim.none_takes (sim : Sim mem c s q ups n) (laws : RowsOk mem.fictionet_
   by_cases places : q.sockets.places = 0
   · exact .inl (by simp [places])
   have short {memory : Udp.Host.SocketMemory} (mem_ : memory ∈ q.sockets) :
-      memory.octets = 0 ∨ memory.octets < (sendOf req).data.length := by
+      memory.octets = 0 ∨ memory.octets < unit.length := by
     obtain ⟨slot, at_⟩ := List.mem_iff_getElem?.mp mem_
     obtain ⟨i, sock, rfl, inside, read, _⟩ := sim.sockets.row laws sim.count at_
     obtain ⟨es, met, pay, full⟩ := full i sock inside read
     obtain ⟨_, there, _, small⟩ := (sim.queue_full view inside read full).resolve_left (absurd waits)
     cases at_.symm.trans there
-    simpa [sendOf, octs_length] using small
+    exact small
   obtain ⟨some_, held, memory⟩ : ∃ s ∈ q.sockets, s.octets ≠ 0 := by
     simpa [Udp.Host.Sockets.places, List.countP_eq_zero] using places
   have passes : ∀ s : Udp.Host.SocketMemory, ((((sendOf req).source.any fun a => a.isV4 && a.zero) &&
@@ -151,6 +155,6 @@ theorem Sim.none_takes (sim : Sim mem c s q ups n) (laws : RowsOk mem.fictionet_
   · obtain ⟨holds, most⟩ := List.max?_eq_some_iff.mp is
     obtain ⟨socket, mem_, rfl⟩ := List.mem_map.mp holds
     have := most _ (List.mem_map_of_mem held)
-    exact (short mem_).resolve_left (by omega)
+    exact is_.length ▸ (short mem_).resolve_left (by omega)
 
 end UdpLayerSim

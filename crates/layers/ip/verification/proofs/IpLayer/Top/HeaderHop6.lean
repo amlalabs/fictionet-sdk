@@ -36,9 +36,9 @@ private theorem top_octet {address top : U128} (read : address >>> 120#i32 = ok 
 
 /-- IP refuses no arguments of a TCP segment from an address the host holds, unless it is to ::, ::1 or a group. -/
 theorem RoutedInv.takes6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {source destination : Std.Array U8 16#usize}
-    (six : request.source = .V6 source) (to_ : request.destination = .V6 destination) (tcp : request.protocol = 6#u8) {answer}
-    (run : Host.header_for mem ip.host request = ok answer)
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {source destination : Std.Array U8 16#usize}
+    (six : request.source = .V6 source) (to_ : request.destination = .V6 destination) (tcp : request.protocol = 6#u8)
+    (bare : request.options.len = 0#u8) {answer} (run : Host.header_for mem ip.host request = ok answer)
     (held : view.holds6 (core.num.U128.from_be_bytes source) = true)
     (away : (core.num.U128.from_be_bytes destination).val ≠ 0 ∧ (core.num.U128.from_be_bytes destination).val ≠ 1 ∧
       (core.num.U128.from_be_bytes destination).val / 2 ^ 120 ≠ 255) : answer ≠ .Never .Arguments := by
@@ -60,7 +60,7 @@ theorem RoutedInv.takes6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads :
     | refused route =>
       cases (IpEffect.route6_for_effect mem _ _ _ _).mp route with
       | v4Source here => cases six.symm.trans here
-      | extension _ extension => simp [IpEffect.extensionProtocol6, tcp] at extension
+      | extension _ extension => simp [IpEffect.notCarried6, IpEffect.extensionProtocol6, bare, tcp] at extension
       | badDestination _ _ _ top refused =>
         have top := top_octet top
         simp only [IpEffect.destinationRefused6, Bool.or_eq_true, Bool.and_eq_true, decide_eq_true_eq] at refused
@@ -86,7 +86,7 @@ theorem RoutedInv.takes6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads :
 /-- IP puts an IPv6 request off while its named source is configured and
 has not been assigned. -/
 theorem RoutedInv.header_later_source6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (reads : IpReads mem ip view)
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {source destination : Std.Array U8 16#usize}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {source destination : Std.Array U8 16#usize}
     (six : request.source = .V6 source) (to_ : request.destination = .V6 destination)
     (run : Host.header_for mem ip.host request = ok .Later) :
     view.holds6 (core.num.U128.from_be_bytes source) = false ∧

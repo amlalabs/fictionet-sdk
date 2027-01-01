@@ -20,7 +20,7 @@ is the one call of that step with a packet: it was given the request and the oct
 the one at `unit` among all units IP was given in these steps, so many were given by the steps before. -/
 structure PublicDatagramGiven (p : PublicProfile) (rows : List (PublicStepRow p)) (initial final : PublicModel p)
     (index unit k id : Nat) (wire : List U8) (turn : p.TransportTurn) (call : IpCallAt p.ip)
-    (request : fictionet_interface_datagrams.IpSend U32 Unit) : Prop where
+    (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Prop where
   sentAt : PublicSentAt p rows initial final index k id wire
   before : unit = (ipCallsUnits (ipCallsOf ((rows.take index).map (·.step)))).length
   step : ∃ (row : PublicStepRow p) (calls : List (IpCallAt p.ip)), rows[index]? = some row ∧
@@ -30,24 +30,25 @@ structure PublicDatagramGiven (p : PublicProfile) (rows : List (PublicStepRow p)
   gave : ipCallUnit call = some (request, wire)
 
 /-- The frame at `frame` among those written holds that datagram. So many calls wrote a frame in the steps before, and
-`call` wrote this one, where the octets stand behind the headers of Link and IP with zeros after them. -/
+`call` wrote this one, where the octets behind the datagram's IP options stand after the headers of Link and IP, and zeros after
+them. The options are in IP's header, where IP may have recorded a time (RFC 791 3.1). -/
 def PublicDatagramWritten (p : PublicProfile) (rows : List (PublicStepRow p)) (device : List (PublicDeviceCall p.D))
     (initial final : PublicModel p) (index unit frame k id : Nat) (wire : List U8) : Prop :=
   frame = (stepsWriting ((rows.take index).map (·.step))).length ∧
-    ∃ (turn : p.TransportTurn) (call : IpCallAt p.ip) (request : fictionet_interface_datagrams.IpSend U32 Unit)
+    ∃ (turn : p.TransportTurn) (call : IpCallAt p.ip) (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
       (now : fictionet_core.Time) (write : DeviceTransmitFrame p.D) (front : List U8) (padding : Nat),
       PublicDatagramGiven p rows initial final index unit k id wire turn call request ∧
         (stepsWriting (rows.map (·.step)))[frame]? = some (.udp turn, call) ∧
         (deviceWrites device)[frame]? = some (now, write) ∧ WroteBy p now (.udp turn, call) write ∧
-        write.operation.emitted.val = front ++ wire ++ List.replicate padding 0#u8
+        write.operation.emitted.val = front ++ wire.drop request.options.len.val ++ List.replicate padding 0#u8
 
-/-- That datagram is in no frame: IP made the packet `written` of it, which ends in these octets, and sent that very packet to
-the host itself. -/
+/-- That datagram is in no frame: IP made the packet `written` of it, its options in the header, and sent that very packet to the
+host itself. -/
 def PublicDatagramCrossed (p : PublicProfile) (rows : List (PublicStepRow p)) (initial final : PublicModel p)
     (index unit k id : Nat) (wire : List U8) : Prop :=
-  ∃ (turn : p.TransportTurn) (call : IpCallAt p.ip) (request : fictionet_interface_datagrams.IpSend U32 Unit)
-    (written : Slice U8), PublicDatagramGiven p rows initial final index unit k id wire turn call request ∧
-      call.op = .crosses request written ∧ ∃ events, final.ipLog = initial.ipLog ++ events ∧
+  ∃ (turn : p.TransportTurn) (call : IpCallAt p.ip) (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
+    (room written : Slice U8), PublicDatagramGiven p rows initial final index unit k id wire turn call request ∧
+      call.op = .crosses request room written ∧ ∃ events, final.ipLog = initial.ipLog ++ events ∧
         WentInside events turn.iface.stack.last_now request wire written.val
 
 /-- Each accepted datagram that ended as sent has one frame on the device or went inside the host, and each frame that a
@@ -166,12 +167,12 @@ theorem SentDatagramsWritten.of_ordered {Holds : p.State → PublicModel p → L
     cases frames : call.op.frames with
     | true => exact .inl (written here there (ipCallsFraming_one one frames))
     | false =>
-      obtain ⟨written, op⟩ := ipCallUnit_unframed frames gives.gave
+      obtain ⟨room, written, op⟩ := ipCallUnit_unframed frames gives.gave
       obtain ⟨_, _, _, split, first, during, -, stands⟩ := made.models.row_at (List.mem_of_getElem? there)
       have among := (List.mem_filter.mp (one ▸ List.mem_singleton_self call : call ∈ ipCallsWriting row.step.calls)).1
       obtain ⟨events, grown, went⟩ := stands.inside turn (by rw [kind]; rfl) call among op gives.gave
       obtain rfl := List.append_cancel_left (grown.symm.trans during.ipLog)
-      refine .inr ⟨turn, call, request, written, gives, op, _, made.models.follows.ipLog, went.mono fun _ at_ => ?_⟩
+      refine .inr ⟨turn, call, request, room, written, gives, op, _, made.models.follows.ipLog, went.mono fun _ at_ => ?_⟩
       rw [split, PublicObservation.ipSteps, List.filterMap_append, List.filterMap_append]
       exact List.mem_append_right _ (List.mem_append_left _ at_)
   · obtain ⟨_, _, _, _, there, _, _, unit, _⟩ := given here

@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollEntryMedium
 import StackProofs.Top.Glue.PollCachedGuardsCore
 import StackProofs.Top.Glue.PollEntryRoutesSpec
 import FictionetStack
-import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_failed_v6_loop
+import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_failed_v6_loop
 import Library
 
 /-! # Steps of the machine at clocks that `okT` admits

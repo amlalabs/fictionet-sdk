@@ -43,19 +43,19 @@ inductive TcpEgressCalls (mem : fictionet_layer_tcp.memory.Memory TM B G C O)
     fictionet_layer_tcp.Tcp TM B G C O → Bool → Prop
   | nil : TcpEgressCalls mem now first initiallyPrepared first initiallyPrepared
   | prepared {host last header ready} (before : TcpEgressCalls mem now first initiallyPrepared host ready)
-      (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem
+      (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem
         host now = ok (header, last)) : TcpEgressCalls mem now first initiallyPrepared last true
   | deferred {host last} (before : TcpEgressCalls mem now first initiallyPrepared host true)
-      (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem
+      (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem
         host now = ok last) : TcpEgressCalls mem now first initiallyPrepared last false
   | unsent {host last why} (before : TcpEgressCalls mem now first initiallyPrepared host true)
-      (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem
+      (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem
         host now why = ok last) : TcpEgressCalls mem now first initiallyPrepared last false
   | waiting {host last hop} (before : TcpEgressCalls mem now first initiallyPrepared host true)
-      (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+      (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6
         mem host hop = ok last) : TcpEgressCalls mem now first initiallyPrepared last true
   | emitted {host last out out'} (before : TcpEgressCalls mem now first initiallyPrepared host true)
-      (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
+      (run : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem
         host now out = ok (last, out')) : TcpEgressCalls mem now first initiallyPrepared last false
 
 variable {mem : fictionet_layer_tcp.memory.Memory TM B G C O}
@@ -107,7 +107,7 @@ theorem emit_tcp_ip_host_at
     {st st' : stackOn! lm im} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.IpPlan} {buf out' : Slice U8}
     (h : tx.Stack.emit_tcp_ip lm.mem im.mem mem st t plan buf = ok (st', t', out')) :
-    t' = t ∨ ∃ out written, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
+    t' = t ∨ ∃ out written, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem
       t st.last_now out = ok (t', written) := by
   unfold tx.Stack.emit_tcp_ip at h; dsimp only at h; split at h
   · pop2 h; split at h
@@ -122,7 +122,7 @@ theorem emit_tcp_ip_host
     {st st' : stackOn! lm im} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.IpPlan} {buf out' : Slice U8}
     (h : tx.Stack.emit_tcp_ip lm.mem im.mem mem st t plan buf = ok (st', t', out')) :
-    t' = t ∨ ∃ now out written, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
+    t' = t ∨ ∃ now out written, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem
       t now out = ok (t', written) :=
   (emit_tcp_ip_host_at h).imp_right fun ⟨out, written, run⟩ => ⟨_, out, written, run⟩
 
@@ -140,7 +140,7 @@ theorem emit_tcp_eth_host_at
     {st st' : stackOn! lm im} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.EthPlan} {buf out' : Slice U8}
     (h : tx.Stack.emit_tcp_eth lm.mem im.mem mem st t plan buf = ok (st', t', out')) :
-    t' = t ∨ ∃ out written, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
+    t' = t ∨ ∃ out written, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem
       t st.last_now out = ok (t', written) := by
   unfold tx.Stack.emit_tcp_eth at h; dsimp only at h; split at h
   · pop2 h; pop2 h; obtain ⟨⟨t1, _⟩, hemit, h⟩ := Library.bind_ok_inv h
@@ -155,7 +155,7 @@ theorem emit_tcp_eth_host
     {st st' : stackOn! lm im} {t t' : fictionet_layer_tcp.Tcp TM B G C O}
     {plan : tx.EthPlan} {buf out' : Slice U8}
     (h : tx.Stack.emit_tcp_eth lm.mem im.mem mem st t plan buf = ok (st', t', out')) :
-    t' = t ∨ ∃ now out written, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem
+    t' = t ∨ ∃ now out written, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem
       t now out = ok (t', written) :=
   (emit_tcp_eth_host_at h).imp_right fun ⟨out, written, run⟩ => ⟨_, out, written, run⟩
 

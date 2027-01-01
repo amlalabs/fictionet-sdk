@@ -82,7 +82,7 @@ theorem udp_ip_step_full_operations
     (step : iface.egress.InterfaceOf.udp_step true lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
     StackEffect.Iface.UdpStayed tcp udp s set .Full s' set' ∧ dev' = dev ∨
-    ∃ (unit : layer.Header (IpSend U32 Unit))
+    ∃ (unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading))
       (header : layer.Header (Frame U32))
       (total : Usize)
       (prepared : fictionet_layer_udp.Udp UM U P Rows Addr)
@@ -160,7 +160,7 @@ theorem udp_eth_step_full_operations
     (step : iface.egress.InterfaceOf.udp_step false lm.mem im.mem driver tcp udp s ts dev set =
       ok (.Full, s', dev', set')) :
     StackEffect.Iface.UdpStayed tcp udp s set .Full s' set' ∧ dev' = dev ∨
-    ∃ (unit : layer.Header (IpSend U32 Unit))
+    ∃ (unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading))
       (header : layer.Header (Frame U32))
       (mac : Std.Array U8 6#usize)
       (linkNext : lm.State)
@@ -249,7 +249,7 @@ inductive UdpFullOps
       UdpFullOps driver tcp udp isIp s s' ts dev dev' set set'
   | bareIp
       (hIsIp : isIp = true)
-      (unit : layer.Header (IpSend U32 Unit))
+      (unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading))
       (header : layer.Header (Frame U32))
       (total : Usize)
       (prepared : fictionet_layer_udp.Udp UM U P Rows Addr)
@@ -281,7 +281,7 @@ inductive UdpFullOps
       UdpFullOps driver tcp udp isIp s s' ts dev dev' set set'
   | ethernet
       (hIsIp : isIp = false)
-      (unit : layer.Header (IpSend U32 Unit))
+      (unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading))
       (header : layer.Header (Frame U32))
       (mac : Std.Array U8 6#usize)
       (linkNext : lm.State)
@@ -365,7 +365,7 @@ theorem udp_step_full_operations
 (preserving any retained IP work with zero lower-prepare or quiet premise). -/
 theorem udp_ip_step_full_network_header
     {s : ifaceOn! lm im}
-    {unit : layer.Header (IpSend U32 Unit)}
+    {unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)}
     {header : layer.Header (Frame U32)}
     (netPending : layer.Pending (Frame U32))
     (medium : s.stack.link.medium = .Ip)
@@ -385,7 +385,7 @@ and the joined `networkTakes` header for arbitrary `netPending` (preserving any
 retained IP work with zero lower-prepare or quiet premise). -/
 theorem udp_eth_step_full_network_header
     {s : ifaceOn! lm im}
-    {unit : layer.Header (IpSend U32 Unit)}
+    {unit : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)}
     {header : layer.Header (Frame U32)}
     {mac : Std.Array U8 6#usize}
     {linkNext : lm.State}

@@ -20,8 +20,8 @@ variable {M P AD : Type}
 /-- `m'` is `m` but for its source check. -/
 inductive OnlyCheck (m : Meta) : Meta → Prop
   | kept : OnlyCheck m m
-  | sent {port sc sc' tos ttl df} (is : m.entry = .Outbound port sc tos ttl df) :
-      OnlyCheck m { m with entry := .Outbound port sc' tos ttl df }
+  | sent {port sc sc' tos ttl df opts} (is : m.entry = .Outbound port sc tos ttl df opts) :
+      OnlyCheck m { m with entry := .Outbound port sc' tos ttl df opts }
 
 theorem OnlyCheck.trans {a b c : Meta} (first : OnlyCheck a b) (second : OnlyCheck b c) : OnlyCheck a c := by
   cases first with

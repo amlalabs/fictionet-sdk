@@ -1,5 +1,5 @@
 import TcpLayer.Effect.Tcp.PreparedIsRow
-import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
+import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_unsent
 
 /-! # `Tcp::unsent`, the one place proofs read it
 
@@ -7,7 +7,7 @@ import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU3
 address at any time, so a row's segment refused for want of one is put off, as
 one the layer below answers "later" for. The chosen row's table of sent packets
 grows after, as in `emit`. It is the only proof that unfolds
-`fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent`.
+`fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent`.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -49,14 +49,14 @@ def Tcp.refusedChosen (s : Tcp M Bf Rn Rw Ow) (now : U64) (why : fictionet_inter
 
 /-- `Tcp::unsent`: the step by the refusal, then the growth. -/
 theorem Tcp.layer_unsent_eq (s : Tcp M Bf Rn Rw Ow) (now : U64) (why : fictionet_interface_datagrams.SendRefusal) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now why =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem s now why =
       (do
         let refused ← Tcp.refusedChosen mem s now why
         Tcp.grow_sent mem refused s.prepared) := by
   cases why with
   | Arguments | NoRoute =>
     obtain ⟨isRow, read, iff⟩ := Tcp.prepared_is_row_spec mem s
-    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent Tcp.refusedChosen
+    unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent Tcp.refusedChosen
     simp only [read, bind_ok]
     cases chosen : s.prepared <;> simp_all
   | _ => rfl

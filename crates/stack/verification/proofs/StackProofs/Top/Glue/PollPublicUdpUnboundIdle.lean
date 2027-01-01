@@ -104,11 +104,11 @@ theorem UdpUnboundIdle.sendSlice {im : IpMemory} (idle : UdpUnboundIdle udp befo
     (bound : answer = .Ok () → UdpHandleBound udp before handle) : UdpUnboundIdle udp after := by
   cases udpSockets_send_slice_gives_up storage entriesLaw ran with
   | invalidHandle _ same => rw [same]; exact idle
-  | named selected entries rows =>
+  | named selected _ entries rows =>
     cases answer with
     | Err _ => exact idle.entry entries rfl (udp_send_slice_refused_of_run storage entriesLaw ran).2.1.rowEq
     | Ok _ =>
-      obtain ⟨_, _, _, _, _, _, input, _, wrote⟩ := udpSockets_send_slice_pushed storage entriesLaw ran
+      obtain ⟨_, _, _, _, _, _, input, _, _, _, _, wrote⟩ := udpSockets_send_slice_pushed storage entriesLaw ran
       cases Library.ok_inj (selected.selected.symm.trans input.rowOf)
       exact idle.bound ⟨entries, rows⟩ wrote.written fun free => bound rfl _ _ input.rowOf input.rowAt free
 
@@ -118,11 +118,11 @@ theorem UdpUnboundIdle.sendRoom (idle : UdpUnboundIdle udp before) {im : IpMemor
     (call : UdpSendRoomCall udp before st handle len to_ written answer after)
     (bound : ∀ given, answer = .Ok given → UdpHandleBound udp before handle) : UdpUnboundIdle udp after := by
   cases call with
-  | invalidHandle | noRow => exact idle
-  | ends _ _ _ kept | source _ _ _ _ kept | full _ _ _ _ kept =>
+  | invalidHandle => exact idle
+  | refused _ _ kept | full _ _ _ _ kept =>
     intro entries read slot entry row here rowAt
     exact idle entries (by rw [← read, kept.frame]) slot entry row here ((kept.rows.rows slot).symm.trans rowAt)
-  | room selected _ _ _ _ _ rows entries =>
+  | room selected _ _ _ _ _ _ _ rows entries =>
     exact idle.bound ⟨entries, rows.other⟩ rows.wrote fun free => bound _ rfl _ _ selected.selected rows.read free
 
 theorem UdpUnboundIdle.sendWritten (idle : UdpUnboundIdle udp before) {im : IpMemory}

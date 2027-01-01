@@ -25,7 +25,7 @@ variable {p : PublicProfile}
 
 /-- The frame that a transport's step wrote for `request`. IP had `head` for it at the start of the step, made `packet`
 from `room`, where the transport's octets stood behind the header, and Link framed it for the next hop. -/
-structure TransportFrame (turn : p.TransportTurn) (request : IpSend U32 Unit)
+structure TransportFrame (turn : p.TransportTurn) (request : IpSend U32 fictionet_interface_datagrams.Leading)
     (head : layer.Header (fictionet_interface_packets.Frame U32)) (room packet : Slice U8) (frame : List U8) : Prop where
   header : fictionet_layer_ip.Host.header_for (ipMem p.ip) turn.iface.stack.ip.host request = ok (.Now head)
   size : room.length = head.requested.bytes.val
@@ -37,12 +37,12 @@ structure TransportFrame (turn : p.TransportTurn) (request : IpSend U32 Unit)
   away : tx.Stack.turns_back p.link.mem p.ip.mem turn.iface.stack request.destination = ok false
 
 private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} {dev : p.D} {now : fictionet_core.Time}
-    {call : IpCallAt p.ip} {prepared : layer.Header (IpSend U32 Unit) → Prop} {Host : Type}
+    {call : IpCallAt p.ip} {prepared : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading) → Prop} {Host : Type}
     {writer : Slice U8 → Result (Host × Slice U8)} {left : Host} {went : iface.Went} {write : DeviceTransmitFrame p.D}
     (made : TurnProduced (isIpMediumBool turn.iface.stack.link.medium) turn.iface.stack turn.nextIface.stack now [call]
       prepared writer left went [.wrote now write]) (writes : call.op.frames = true)
     (reached : PublicReached p ⟨turn.iface, dev, turn.sockets⟩ m)
-    {Asked : IpSend U32 Unit → Prop}
+    {Asked : IpSend U32 fictionet_interface_datagrams.Leading → Prop}
     (gives : ∀ unit, prepared unit → unit.len.val = unit.requested.payload.val ∧ Asked unit.requested) :
     ∃ request head room packet, ipCallUnit call = some (request, room.val.drop head.len.val) ∧ Asked request ∧
       TransportFrame turn request head room packet write.operation.emitted.val := by
@@ -60,15 +60,20 @@ private theorem TurnProduced.frame {turn : p.TransportTurn} {m : PublicModel p} 
       live.wraps ready _ size
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (wrapped.symm.trans ran)
     cases Library.ok_inj (same.symm.trans ready)
+    have bare : isV6 unit.requested.destination = true → unit.requested.options.len = 0#u8 := by
+      cases to_ : unit.requested.destination with
+      | V4 => nofun
+      | V6 => exact fun _ => IpLayerTop.header_six_bare ready to_
     exact ⟨_, head, room, packet, ipCallUnit_wrap header, (gives unit asked).2, ready, size, ran,
-      by rw [publicWriteOf_operation]; exact frame, event.packetOf step, away⟩
+      by rw [publicWriteOf_operation]; exact frame, event.packetOf bare step, away⟩
 
-/-- **What a transport's step wrote is the frame of the unit it gave IP**, which has the protocol number of TCP or of UDP. -/
+/-- **What a transport's step wrote is the frame of the unit it gave IP**, which has the protocol number of TCP
+and no IP options, or that of UDP. -/
 theorem _root_.StackGlue.Poll.PublicStepRow.Stands.frame {row : PublicStepRow p} (stands : row.Stands)
     {turn : p.TransportTurn} (kind : row.step.kind.turn = some turn) {now : fictionet_core.Time} {call : IpCallAt p.ip}
     {write : DeviceTransmitFrame p.D} (wrote : WroteBy p now (row.step.kind, call) write) :
     ∃ request head room packet, ipCallUnit call = some (request, room.val.drop head.len.val) ∧
-      ((∀ turn, row.step.kind = .udp turn → request.protocol = 17#u8) ∧ (request.protocol = 6#u8 ∨ request.protocol = 17#u8)) ∧
+      ((∀ turn, row.step.kind = .udp turn → request.protocol = 17#u8) ∧ (request.protocol = 6#u8 ∧ request.options.len = 0#u8 ∨ request.protocol = 17#u8)) ∧
       TransportFrame turn request head room packet write.operation.emitted.val := by
   obtain ⟨_, reached⟩ := stands.starts turn (IpStepKind.states_of_turn kind)
   obtain ⟨synced, -⟩ := stands.transport turn kind

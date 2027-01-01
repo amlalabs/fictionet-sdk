@@ -10,7 +10,7 @@ set_option autoImplicit false
 
 namespace IpLayerTop
 
-theorem header_to_size {request : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem header_to_size {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {head : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)} {len : Usize} {most : U32}
     {hop : Option fictionet_core.addresses.Address} (bounded : len.val ≤ 40)
     (run : header_to request len most hop = ok (.Now head)) :

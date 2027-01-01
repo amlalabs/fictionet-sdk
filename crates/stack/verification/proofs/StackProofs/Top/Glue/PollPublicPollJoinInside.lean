@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinInsideOwed
 import StackProofs.Top.Glue.PollPublicPollJoinInsideSendIp
 import StackProofs.Top.Glue.PollPublicPollJoinRun
 import StackProofs.Top.Glue.PollPublicPollJoinSent
-import StackProofs.Top.Glue.PollPublicPollJoinSocketsRooms
+import StackProofs.Top.Glue.PollNetTraceUdpSendRoomsKept
 import StackProofs.Top.Glue.PollPublicPollJoinSteps
 import StackProofs.Top.Glue.PollPublicPollJoinUdpLawful
 import StackProofs.Top.Glue.PollPublicRouteLifecyclePollRoutes
@@ -93,7 +93,7 @@ private theorem publicJoined_settles (udpLaws : PublicUdpLawfulSince p) (linked 
     IpLayerTop.routing next.ip.host = IpLayerTop.routing s.stack.ip.host ∧ InsideTakesWork s.stack next before after ∧
       ∃ holder H, PublicJoinedOver links m host s.stack.last_now (PublicAtMost p s.stack.last_now) (SocketsMarked after)
         (joinedView { s with stack := next } after { initControl with holder }) H ∧
-      PublicHeard before after H ∧ HearsErrors (socketUpper p.tcp p.udp) s.stack.last_now False before after ∧
+      PublicHeard before after H ∧ HearsErrors (socketUpper p.tcp p.udp) s.stack.last_now before after ∧
           InsideSettled next ∧
       SettleLeaves s.stack next.ip := by
   cases settles with
@@ -206,7 +206,7 @@ private theorem PublicPollAt.settles_facts {before : p.State} {m : PublicModel p
     changed := rfl
     context := rfl
     table := table.steady.occupied at_.udp.carrier.table p.storage.udpLayer.rows
-    rooms := table.rooms p.storage.udpEntries at_.udp.rooms
+    rooms := at_.udp.rooms.aged p.storage.udpEntries table
     synced }
 
 /-- **What IP owes the host itself, settled at the head of a phase, is a step of the model.** -/

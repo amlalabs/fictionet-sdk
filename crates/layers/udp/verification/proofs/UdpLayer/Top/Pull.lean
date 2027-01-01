@@ -16,7 +16,7 @@ namespace UdpLayerTop
 variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 
 local notation "UdpTakes" =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple
 
 /-- UDP's `pull`. -/
 abbrev udpPull := (UdpTakes mem).pull
@@ -41,7 +41,7 @@ theorem udp_pull_keeps_host {s s' : Udp X M P R AD} {now : U64} {p}
 
 /-- So does the news that a neighbor lookup failed. -/
 theorem udp_failed_v6_keeps_host {s s' : Udp X M P R AD} {now : U64} {hop : U128}
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now hop = ok s') :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now hop = ok s') :
     HostKept s s' :=
   .of_settings (failed_v6_settings mem run)
 

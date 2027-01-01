@@ -1,6 +1,8 @@
 import IpLayer.Top.Form.InsideMove
 import IpLayer.Top.Form.NamesProtocol
+import IpLayer.Lemmas.V4.Arrive.Untaken
 import IpLayer.Top.LocalCall
+import IpLayer.Top.LocalPaths
 import IpLayer.Top.Inside.Event
 import IpLayer.Top.Inside.Native4
 import IpLayer.Top.Inside.Native6
@@ -85,30 +87,6 @@ structure CameInsideAt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c�
     extends CameInside mem c₀ h s st now came a host ev taken where
   left : RoutedAt mem c₀ h { s with host } st
   ids : RoutedIds c₀ st (IpLayerId4.hostIds s.host) (.inHost now.val ev taken) st (IpLayerId4.hostIds host)
-
-/-- The call reads the version, and has the time of the call when it has routes of that version. -/
-private theorem arrive_local_reads (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (some_ : 0 < p.length) :
-    Host.arrive_local mem host now p =
-      if byteAt (wire p.val) 0 / 16 = 4 then (do
-        let host ← if host.routes4_len != 0#usize then Host.set_now mem host (callNow now) else ok host
-        v4.arrive_local mem host (callNow now) p)
-      else if byteAt (wire p.val) 0 / 16 = 6 then (do
-        let host ← if host.routes6_len != 0#usize then Host.set_now mem host (callNow now) else ok host
-        v6.arrive_local mem host (callNow now) p)
-      else ok (.Done, host) := by
-  obtain ⟨first, read, value⟩ := ok_of_spec (Slice.index_usize_spec p 0#usize some_)
-  obtain ⟨version, shift, is⟩ := ok_of_spec (show first >>> 4#i32 ⦃ v => v.val = first.val >>> 4 ⦄ by
-    step as ⟨v, same⟩; exact same)
-  have value : version.val = byteAt (wire p.val) 0 / 16 := by
-    rw [is, Nat.shiftRight_eq_div_pow, value, byteAt_wire _ _ some_]; rfl
-  have four : version = 4#u8 ↔ byteAt (wire p.val) 0 / 16 = 4 := by
-    rw [← value]; exact ⟨fun e => by rw [e]; rfl, fun e => UScalar.eq_of_val_eq (show _ = (4#u8).val from e)⟩
-  have six : version = 6#u8 ↔ byteAt (wire p.val) 0 / 16 = 6 := by
-    rw [← value]; exact ⟨fun e => by rw [e]; rfl, fun e => UScalar.eq_of_val_eq (show _ = (6#u8).val from e)⟩
-  have full : core.slice.Slice.is_empty p = ok false := by
-    simp [core.slice.Slice.is_empty, Nat.pos_iff_ne_zero.mp some_]
-  unfold Host.arrive_local
-  simp only [call_time_eq, full, read, shift, bind_ok, four, six, Bool.false_eq_true, ↓reduceIte]
 
 private theorem not_silent4 {u : RfcFormIpReading.IpLayerUp} (read : ReadUp4 u (.upward .none)) : False := by
   unfold ReadUp4 at read; split at read <;> first | exact read | (rename_i same; cases same)
@@ -218,6 +196,35 @@ theorem RoutedAt.arrive_inside4 (at_ : RoutedAt mem c₀ h s st) {now : U64} (fo
     exacts [.recv4 named, .icmp4 named]
   · have idle := IpLayerId4.hostIds_idle (ident.trans ident1) (later.trans on)
     rcases is with ⟨rfl, -⟩ | ⟨-, act, rfl⟩ <;> exact .silent rfl idle
+
+/-- **An IPv4 datagram to an address of the host that the host does not read is dropped inside**, as one with a source route is. -/
+theorem RoutedAt.drop_inside4 (at_ : RoutedAt mem c₀ h s st) {now : U64} (forward : s.host.now.val ≤ (callNow now).val)
+    (untaken : v4.taken_ingress p = ok none) (formed : WellFormed4 (wire p.val)) (whole : Whole4 (wire p.val))
+    (other : v4Protocol (wire p.val) ≠ 1) (self : st.ToSelf c₀ (callNow now).val (destination4 (wire p.val))) :
+    ∃ host address, Host.arrive_local mem s.host now p = ok (.Done, host) ∧
+      CameInsideAt mem c₀ h s st (callNow now) (.input (.ipv4 (wire p.val) .unicast)) .Done host
+        (.recv4 (wire p.val) .unicast .none) address := by
+  have to_ : destination4 (wire p.val) = natBytes 4 (wireDestination4 (wire p.val)).val :=
+    slice4_word (by have := formed.1; omega) (wireDestination4_val _)
+  obtain ⟨host1, sets, at1, ident1, later, clock, reached⟩ := at_.clocked forward (s.host.routes4_len != 0#usize)
+  have clock : h.routes4 = [] ∨ host1.now = callNow now := clock.imp_left fun none_ => by
+    obtain ⟨_, _, _, rows⟩ := at_.inv.routes4Take
+    rw [← rows, show s.host.routes4_len = 0#usize by simpa using none_]; exact triedOrder_nil
+  obtain ⟨own, takes, named⟩ := at1.own_inside4 clock (to_ ▸ self)
+  have plain : Plain4 [.input (.ipv4 (wire p.val) .unicast)] := by
+    rintro _ _ came ⟨icmp, -⟩
+    cases List.mem_singleton.mp came
+    exact other icmp
+  have arrived : Host.arrive_local mem s.host now p = ok (.Done, host1) := by
+    have some_ : 0 < p.val.length := by have := formed.1; rw [wire_length] at this; omega
+    rw [arrive_local_reads _ _ some_, ite_eq_left formed.2.1, sets, bind_ok, v4.arrive_local, untaken, bind_ok]
+  exact ⟨host1, takenInside4 h.addresses4 (wireDestination4 (wire p.val)), arrived, {
+    left := at1
+    routing := (arrive_local_rests arrived).1.routing.resolve_right fun ⟨_, _, brings⟩ => plain _ _ (.head _) (brings.isRedirect whole)
+    step := inHost_step (at1.inv.agedLe.trans reached) nofun takes self rfl (.inl (to_ ▸ named)) (recv4_untaken untaken)
+    ids := .silent rfl (IpLayerId4.hostIds_idle ident1 later)
+    below := rfl, whole := rfl, up := .inl ⟨rfl, rfl⟩, handed := nofun, reason := .inl trivial, plain
+    event := .recv4 (by rw [← at_.host, to_]; exact named) }⟩
 
 /-- **A whole IPv6 packet to an address of the host arrives inside**, when it has an upper layer and is neither an Echo Request nor a Packet Too Big.
 A datagram for a transport comes from an address of the host. -/

@@ -29,7 +29,7 @@ theorem ip_arrives (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Wh
     (b : fictionet_interface_packets.ToIp (Slice U8)) (hrel : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) :
     IpArrives mem H c₀ e4 g4 g6 ct s l h now b := by
   set r := Whole.wholeAnyIds4 H ipChoices
-  set m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
+  set m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused mem
   have howes_of_fits := @ip_owes_of_fits M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 mem e4 g4 g6
   obtain ⟨c, e6, hc, q, hrq⟩ := hrel
   have hHq := hrq.host

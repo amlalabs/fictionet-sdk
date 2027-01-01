@@ -68,7 +68,7 @@ theorem sendOf_revoke {c : Cfg} {pay : List U8} {m : Meta} {t : Udp.Host.Taken}
   · have hU := hbs.unspecified
     by_cases hsp : o.srcPort = port
     · have hrev : revokeMeta port m =
-          { m with entry := .Outbound o.srcPort .Revoked o.tos o.ttl o.df } := by
+          { m with entry := .Outbound o.srcPort .Revoked o.tos o.ttl o.df o.options } := by
         unfold revokeMeta
         rw [hent, hU]
         simp [hsp]

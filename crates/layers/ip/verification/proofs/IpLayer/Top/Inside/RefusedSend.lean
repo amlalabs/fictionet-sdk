@@ -27,7 +27,7 @@ def RefusedInside4 (cfg : HostConfig) (most : Nat) (why : StackBoundary.SendRefu
   let Built (send : Send) dg := Ipv4Built cfg 0 send dg
   why = .arguments ∧ (¬ ∃ dg, Built send dg) ∨
   why = .tooLarge ∧ (¬ ∃ dg, Built send dg ∧ dg.header.totalLength.toNat ≤ most) ∧
-    ((∃ dg, Built send dg) ∨ 20 + send.payload.length > 65535 ∧ ∃ dg, Built { send with payload := [] } dg)
+    ((∃ dg, Built send dg) ∨ 20 + send.options.length + send.payload.length > 65535 ∧ ∃ dg, Built { send with payload := [] } dg)
 
 /-- The same for the IPv6 packet `send`. -/
 def RefusedInside6 (cfg : HostConfig) (most : Nat) (why : StackBoundary.SendRefusal) (send : Send) : Prop :=
@@ -58,11 +58,11 @@ theorem inHost_refused4 (aged : st.q.aged ≤ now.val) (takes : st.Taking c₀ n
 /-- **An IPv6 packet to an address of the host itself that the rules refuse is refused inside.** -/
 theorem inHost_refused6 (aged : st.q.aged ≤ now.val) (takes : st.Taking c₀ now taken none)
     (self : st.ToSelf c₀ now.val req.destination)
-    (six : req.ipv6 = true) (refused : ∀ payload, payload.length = req.length →
+    (six : req.ipv6 = true) (refused : req.optionLength ≠ 0 ∧ why = .arguments ∨ ∀ payload, payload.length = req.length →
       RefusedInside6 (hostConfigTaking (st.hostConfig c₀) taken) (receives6 (st.hostConfig c₀) st.q) why (req.send payload)) :
     IpNativeRoutedStep c₀ st (.inHost now.val (.send6Refused req why) taken) st := by
   refine ⟨aged, nofun, ⟨now, rfl, takes⟩, ⟨req.destination, self, .inl rfl⟩, _, _, [], ⟨rfl, rfl⟩,
-    .of_taken (StepSend6RefusedFacts.step (ch := ipChoices) ⟨fun payload length => ?_, rfl⟩), fun _ => rfl, by rw [List.append_nil]; rfl⟩
+    .of_taken (StepSend6RefusedFacts.step (ch := ipChoices) ⟨refused.imp (.intro six) fun refused payload length => ?_, rfl⟩), fun _ => rfl, by rw [List.append_nil]; rfl⟩
   rcases refused payload length with ⟨rfl, unbuilt⟩ | ⟨rfl, built⟩
   · exact ⟨six, nofun, .inr ⟨rfl, .inl ⟨rfl, unbuilt⟩⟩, fun _ _ => .inr (.inl ⟨rfl, rfl⟩), fun _ _ _ no => by cases no⟩
   · refine ⟨six, nofun, .inr ⟨rfl, .inr (.inr (.inl ⟨rfl, built.imp_left (.imp_right fun long f made => ?_), _, .onLink ?_⟩))⟩,
@@ -74,7 +74,7 @@ theorem inHost_refused6 (aged : st.q.aged ≤ now.val) (takes : st.Taking c₀ n
 section Unbuilt
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {h : Hosted}
-  {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 Unit} {t : Nat}
+  {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {t : Nat}
 
 /-- An IPv4 datagram of the host to itself has an address of the host as its source. -/
 theorem RoutedAt.unbuilt_inside4 (at_ : RoutedAt mem c₀ h s st) {da : Std.Array U8 4#usize} (destination : rq.destination = .V4 da)

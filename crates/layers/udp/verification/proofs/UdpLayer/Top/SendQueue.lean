@@ -11,7 +11,6 @@ A layer above that puts a datagram into a queue reads these statements.
 * `reserve_joins`: the same of `Queue::reserve`, whose datagram has the octets
   that lay in the place it answers.
 * `reserve_place`: the place `Queue::reserve` answers is the one `Queue::place` finds.
-* `push_of_reserve`: reserving a place that holds the octets is pushing them.
 * `push_refused`: a refused push changes nothing, whatever the queue holds.
 
 An entry says where in the queue's octets its datagram lies. A send may change
@@ -63,14 +62,15 @@ private theorem older_of_keeps {es : List Meta} {pay pay' : List U8} {gap : Nat}
   refine List.map_congr_left fun e he => ?_
   exact waitingOf_placedAt (keeps e he)
 
-/-- **A push adds its datagram behind those that wait**, or is refused and
-changes nothing. -/
+/-- **A push adds its datagram, the options and the data behind them, behind those that
+wait**, or is refused and changes nothing. -/
 theorem push_joins (hM : Lawful refM mutM) (hP : Lawful refP mutP) {q : Queue M P} {es : List Meta}
     {met : Slice Meta} {pay : Slice U8} (v : View refM refP q es met pay)
-    (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) (data : Slice U8) :
-    ∃ taken q', Queue.push refM mutM refP mutP q loc rem port entry data = ok (taken, q') ∧
-      SendOut refM refP q es pay loc rem port entry (Slice.len data) data.val taken q' := by
-  obtain ⟨taken, q', out⟩ := push_tx_view refM mutM refP mutP hM hP v loc rem port entry data
+    (loc rem : fictionet_core.addresses.Address) (port : U16) (entry : Entry) {options data unit : Slice U8}
+    (whole : unit.val = options.val ++ data.val) :
+    ∃ taken q', Queue.push refM mutM refP mutP q loc rem port entry options data = ok (taken, q') ∧
+      SendOut refM refP q es pay loc rem port entry (Slice.len unit) unit.val taken q' := by
+  obtain ⟨taken, q', out⟩ := push_tx_view refM mutM refP mutP hM hP v loc rem port entry whole
   refine ⟨taken, q', out.call, fun no => ?_, out.places, fun yes => ?_⟩
   · rw [slice_len_val]; exact out.full no
   · obtain ⟨at', gap, met', pay', queued⟩ := out.queued yes
@@ -101,61 +101,20 @@ theorem reserve_place {q q' : Queue M P} {loc rem : fictionet_core.addresses.Add
   | too_long over => exact absurd allowed over
   | full _ found' | placed _ found' => exact Library.ok_inj (found'.symm.trans found)
 
-/-- Where the octets of `data` already lie in the run `reserve` finds, `push`
-leaves the queue `reserve` leaves, its octets written back as they were. -/
-theorem push_of_reserve (hM : Lawful refM mutM) (hP : Lawful refP mutP) {q q' : Queue M P} {es : List Meta}
-    {met : Slice Meta} {pay data : Slice U8} {loc rem : fictionet_core.addresses.Address} {port : U16}
-    {entry : Entry} {at' : Usize} (v : View refM refP q es met pay)
-    (ran : Queue.reserve refM mutM refP mutP q loc rem port entry (Slice.len data) = ok (some at', q'))
-    (there : (pay.val.drop at'.val).take data.length = data.val) :
-    ∃ pay' back, mutP.as_mut q'.payload = ok (pay', back) ∧
-      Queue.push refM mutM refP mutP q loc rem port entry data = ok (true, { q' with payload := back pay' }) := by
-  have dataVal := slice_len_val data
-  obtain ⟨place, q₁, out⟩ := reserve_view refM mutM refP mutP hM hP v loc rem port entry (Slice.len data)
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (out.call.symm.trans ran))
-  obtain ⟨gap, met', pay', r⟩ := out.queued at' rfl
-  have fits := r.fits
-  have size := r.pay_len
-  have twice := r.view.fitsP
-  have here : (pay'.val.drop at'.val).take data.val.length = data.val := by
-    have := r.untouched
-    rw [dataVal, there] at this
-    exact this
-  obtain ⟨back, hmut, _⟩ := lawful_of hP r.view.hpay
-  obtain ⟨last, hlast, lastVal⟩ := ok_of_spec (Usize.add_spec (x := at') (y := Slice.len data) (by omega))
-  obtain ⟨window, put_, hwindow, shape⟩ := range_mut_spec
-    ({ start := at', «end» := last } : core.ops.range.Range Usize) pay'
-    (by show at'.val ≤ last.val; omega) (by show last.val ≤ pay'.length; omega)
-  obtain ⟨copied, hcopied, isData⟩ := ok_of_spec (core.slice.Slice.copy_from_slice.step_spec
-    core.marker.CopyU8 window data (by rw [shape.length]; show last.val - at'.val = _; omega))
-  have unchanged : put_ data = pay' := by
-    apply Slice.ext
-    rw [shape.write, Slice.setSlice!_val]
-    show pay'.val.setSlice! at'.val data.val = pay'.val
-    rw [setSlice_eq _ _ _ (by simp only [Slice.length] at dataVal size fits ⊢; omega)]
-    conv_rhs => rw [← List.take_append_drop at'.val pay'.val,
-      ← List.take_append_drop data.val.length (pay'.val.drop at'.val), here, List.drop_drop]
-    rw [List.append_assoc]
-  refine ⟨pay', back, hmut, ?_⟩
-  unfold Queue.push
-  simp only [ran, Std.bind_ok, uncurry_apply_pair, hmut, hlast, Slice.index_mut_SliceIndexRangeUsizeSliceInst,
-    hwindow, hcopied, isData, unchanged]
-
 /-- A push that found no room leaves the queue as it was, whatever the queue holds. -/
 theorem push_refused {q q' : Queue M P} {loc rem : fictionet_core.addresses.Address} {port : U16} {entry : Entry}
-    {data : Slice U8} (push : Queue.push refM mutM refP mutP q loc rem port entry data = ok (false, q')) :
+    {options data : Slice U8} (push : Queue.push refM mutM refP mutP q loc rem port entry options data = ok (false, q')) :
     q' = q := by
   unfold Queue.push at push
-  obtain ⟨⟨place, q₁⟩, reserve, push⟩ := Library.bind_ok_inv push
+  obtain ⟨_, _, push⟩ := Library.bind_ok_inv push
+  obtain ⟨⟨place, _⟩, reserve, push⟩ := Library.bind_ok_inv push
   cases place with
   | none =>
     obtain ⟨_, rfl⟩ := Prod.mk.inj (Library.ok_inj push)
     cases UdpEffect.queue_reserve_effect.1 reserve <;> rfl
   | some _ =>
     obtain ⟨⟨_, _⟩, _, push⟩ := Library.bind_ok_inv push
-    obtain ⟨_, _, push⟩ := Library.bind_ok_inv push
     obtain ⟨⟨_, _⟩, _, push⟩ := Library.bind_ok_inv push
-    obtain ⟨_, _, push⟩ := Library.bind_ok_inv push
     cases (Prod.mk.inj (Library.ok_inj push)).1
 
 end UdpLayerTop

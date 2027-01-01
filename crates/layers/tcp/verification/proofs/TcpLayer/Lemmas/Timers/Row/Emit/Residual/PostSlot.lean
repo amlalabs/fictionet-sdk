@@ -87,7 +87,7 @@ theorem post_slot_after_emit
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize}
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {tx : Tx} {more : SendMore} {end1 : U64}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (hNB : NotBeforeInv deviceMtu mem laws s' cs l)

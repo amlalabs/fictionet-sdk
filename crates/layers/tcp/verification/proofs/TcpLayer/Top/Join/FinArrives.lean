@@ -70,7 +70,7 @@ theorem tcp_fin_arrives_fin_wait_two (laws : TcpStorageLaws mem) {h : Tcp M Bf R
     (carried : Carries d net bytes) (size : bytes.length = 20)
     (segment : FinSegment b net sp dp bytes window) :
     ∃ h' a,
-      (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
+      (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple mem).arrive
         h now (.Upward (.Transport protocol d)) = ok (.Done, h') ∧
       QuietHost (mem := mem) h' ∧ h'.clock = clockAfter h now ∧
       Holds (mem := mem) h' i a ∧ Elsewhere (mem := mem) h h' i ∧

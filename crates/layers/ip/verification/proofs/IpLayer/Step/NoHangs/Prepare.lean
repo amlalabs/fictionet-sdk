@@ -90,7 +90,7 @@ private theorem retryAt_after
 
 theorem _root_.IpLayerExpire.PreparePost.wake_gt (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es)
     (hnone : o = none) {w : U64}
-    (hw : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w)
+    (hw : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s' = ok w)
     (early : now.val < U64.max / 2) : now.val < w.val := by
   have hbelow := P.inv.nowBelowMax
   obtain ⟨hb1, hb2⟩ := P.now_between
@@ -140,7 +140,7 @@ theorem _root_.IpLayerExpire.PreparePost.wake_gt (P : PreparePost mem c e4 e6 g4
 /-- **A due IP whose `prepare` answers nothing lowers `ipRank`.** -/
 theorem _root_.IpLayerExpire.PreparePost.rank_lt_of_due (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es)
     (noRoutes : NoRoutes s.host) (hnone : o = none) {w : U64}
-    (hw : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w)
+    (hw : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w)
     (hdue : w.val ≤ now.val) (early : now.val < U64.max / 2) :
     ipRank mem s' < ipRank mem s := by
   have hmax64 : core.num.U64.MAX.val = U64.max := by

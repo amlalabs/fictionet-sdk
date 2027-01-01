@@ -17,25 +17,26 @@ namespace StackGlue.Poll
 /-- `request` is the SEND UDP makes of `occ` from `source`: every field of it. So there
 is only one. -/
 structure PublicSourceOccurrence.Asks (occ : PublicSourceOccurrence) (source : addresses.Address)
-    (request : fictionet_interface_datagrams.IpSend U32 Unit) : Prop where
+    (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Prop where
   source : request.source = source
   destination : request.destination = occ.remote
   protocol : request.protocol = fictionet_layer_udp.PROTOCOL
   tos : request.tos = 0#u8
   hop : request.hop_limit = occ.hop
   df : request.df_mode = occ.df
+  options : request.options = occ.options
   payload : request.payload.val = 8 + occ.payload.length
   receiver : request.receiver_limit = none
   initializing : request.initializing = occ.initializing
 
 theorem PublicSourceOccurrence.Asks.unique {occ : PublicSourceOccurrence} {source : addresses.Address}
-    {a b : fictionet_interface_datagrams.IpSend U32 Unit} (left : occ.Asks source a) (right : occ.Asks source b) :
+    {a b : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} (left : occ.Asks source a) (right : occ.Asks source b) :
     a = b := by
-  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9⟩ := left
-  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9⟩ := right
+  obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10⟩ := left
+  obtain ⟨b1, b2, b3, b4, b5, b6, b7, b8, b9, b10⟩ := right
   cases a; cases b
   simp_all only [fictionet_interface_datagrams.IpSend.mk.injEq, true_and, and_true]
-  exact UScalar.eq_of_val_eq (a7.trans b7.symm)
+  exact UScalar.eq_of_val_eq (a8.trans b8.symm)
 
 /-- `prepare` gave the SEND of the entry to IP, from this source. -/
 def PublicSourceEvent.selects : PublicSourceEvent → Option (PublicSourceOccurrence × addresses.Address)
@@ -71,7 +72,7 @@ def PublicSourceEvent.passedUp : PublicSourceEvent → Option Ab
 
 /-- `request` is the SEND IP is asked for the accepted datagram `send`: every field of it. A source left to
 the interface is one of the host's, never the unspecified address. -/
-structure PublicUdpSend.Asked (send : PublicUdpSend) (request : fictionet_interface_datagrams.IpSend U32 Unit) :
+structure PublicUdpSend.Asked (send : PublicUdpSend) (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) :
     Prop where
   destination : request.destination = send.to_.remote.address
   source : (toAddress send.source).zero = false → request.source = send.source
@@ -83,13 +84,14 @@ structure PublicUdpSend.Asked (send : PublicUdpSend) (request : fictionet_interf
   tos : request.tos = 0#u8
   hop : request.hop_limit = send.hop
   df : request.df_mode = send.df
-  payload : request.payload.val = 8 + send.data.length
+  options : request.options = send.count
+  payload : request.payload.val = 8 + send.payload.length
   receiver : request.receiver_limit = none
 
 /-- What UDP passed when it was done with a datagram. -/
 inductive UdpFinish where
   /-- The SEND it made of IP, and the octets. -/
-  | written (request : fictionet_interface_datagrams.IpSend U32 Unit) (wire : List U8)
+  | written (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (wire : List U8)
   /-- IP's refusal, or a lookup that failed, handed up for the row `row`. -/
   | result (row : Usize) (why : fictionet_interface_datagrams.SendRefusal)
   /-- UDP's own refusal, handed up for the row `row`: the datagram was for `destination`. -/
@@ -139,14 +141,14 @@ inductive PublicUdpCrossing (old : List PublicUdpSend) : PublicUdpLog → List P
       PublicUdpCrossing old (log ++ [.model item]) (crossed ++ [item])
   | wrote {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} {event : PublicSourceEvent}
       {occ : PublicSourceOccurrence} {source : addresses.Address} {wire : List U8}
-      {request : fictionet_interface_datagrams.IpSend U32 Unit}
+      {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
       (reads : event.wrote = some (occ, source, wire)) (asks : occ.Asks source request)
       (length : wire.length = request.payload.val) (before : PublicUdpCrossing old log crossed) :
       PublicUdpCrossing old (log ++ [.source event]) (crossed ++ [.down (.unit request wire)])
   /-- IP or Link refused the SEND this call selected. -/
   | refused {log : PublicUdpLog} {crossed : List PublicUdpHistoryItem} {selected event : PublicSourceEvent}
       {occ : PublicSourceOccurrence} {source : addresses.Address} {why : fictionet_interface_datagrams.SendRefusal}
-      {request : fictionet_interface_datagrams.IpSend U32 Unit}
+      {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
       (selects : selected.selects = some (occ, source)) (reads : event.refusedBelow = some (occ, why))
       (asks : occ.Asks source request) (sent : ∃ send ∈ old ++ log.sends, send.Asked request)
       (before : PublicUdpCrossing old log crossed) :

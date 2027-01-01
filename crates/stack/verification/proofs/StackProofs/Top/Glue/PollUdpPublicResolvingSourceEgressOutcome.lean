@@ -47,7 +47,7 @@ def PublicSourceHistory.entryRetried (history : PublicSourceHistory) (now : U64)
           [.source (.deferred e.occ source (callTime now))]
       | .never why => [.source (e.unsentEvent why)])
     (publicSourceRetried history.entries e.slot e.pos answer)
-    (match answer with | .later _ => none | .never why => some (e.occ, why))
+    (match answer with | .later _ => none | .never why => some (e.occ, e.owes why))
 
 /-- The run's events after `answer` for `packet`, whose SEND the model calls `sent`. -/
 def udpRetriedEvents (c₀ : Cfg) (q : RunWithConfig) (packet : Udp.Host.PendingSend) (src : Udp.Host.Address)
@@ -56,7 +56,7 @@ def udpRetriedEvents (c₀ : Cfg) (q : RunWithConfig) (packet : Udp.Host.Pending
   | .never why => udpRefusedEvents c₀ q packet src sent why
 
 /-- What the layer boundary saw of that answer to the SEND `unit`. -/
-def udpRetriedItems (now : U64) (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) :
+def udpRetriedItems (now : U64) (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) :
     TransportRetryAnswer → List UdpPullHistoryItem
   | .later token => token.toList.map (fun hop => .waiting hop.val) ++ [.deferred (callTime now)]
   | .never why => [.down (.request unit.requested), .unsent why]
@@ -64,7 +64,7 @@ def udpRetriedItems (now : U64) (unit : layer.Header (fictionet_interface_datagr
 /-- The history after `answer` for the ordinary `packet` at index `k` of row `i`. -/
 def PublicSourceHistory.ordinaryRetried (history : PublicSourceHistory) (c₀ : Cfg) (q : RunWithConfig) (now : U64)
     (i : Usize) (k : Nat) (packet : Udp.Host.PendingSend) (src : Udp.Host.Address) (sent : Udp.Host.IpSend)
-    (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) (answer : TransportRetryAnswer) :
+    (unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)) (answer : TransportRetryAnswer) :
     PublicSourceHistory :=
   history.next (udpRetriedEvents c₀ q packet src sent answer) (publicLayerLog (udpRetriedItems now unit answer))
     (publicSourceRetried history.entries i k answer) none

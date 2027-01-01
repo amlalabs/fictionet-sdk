@@ -24,7 +24,7 @@ theorem LowerAt.reoffer_short_reply
     (before : LowerAt m a) (after : LowerAt n b)
     (oldTime : IpRoutesNow a) (newTime : IpRoutesNow b) (clock : b.last_now = a.last_now)
     (hops : HopsKept a.ip b.ip) (tests : b.ip.host.six = a.ip.host.six)
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} (short : rq.payload.val ≤ 32)
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} (short : rq.payload.val ≤ 32)
     (plain : rq.initializing = false)
     {answer} (first : (ipTakes p.ip).LayerInst.header a.ip rq = ok (answer, a.ip))
     (usable : ∀ why, answer ≠ .Never why) :

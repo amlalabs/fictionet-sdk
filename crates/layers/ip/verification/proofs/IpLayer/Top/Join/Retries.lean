@@ -30,7 +30,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- Deferring IP changes only the deferral time and the retry. -/
 theorem deferred_shape {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred mem s now =
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred mem s now =
       ok next) :
     next = { s with deferred_at := next.deferred_at, retry := next.retry } := by
   obtain ⟨_, put, -⟩ := IpEffect.ip_deferred_effect mem s now
@@ -40,9 +40,9 @@ theorem deferred_shape {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 /-- `deferred_for` leaves the state `deferred` leaves, but for the retry. -/
 theorem deferred_for_state {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {u done : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {retry : fictionet_core.layer.Retry}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem u now
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for mem u now
       retry = ok done) :
-    ∃ u' held, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred mem u now = ok u' ∧
+    ∃ u' held, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred mem u now = ok u' ∧
       done = { u' with retry := held } := by
   obtain ⟨u', _, put, -, held⟩ := IpEffect.ip_deferred_for_effect run
   exact ⟨u', _, put, held⟩
@@ -50,7 +50,7 @@ theorem deferred_for_state {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 /-- Deferring IP for a retry changes only the deferral time and the retry. -/
 theorem deferred_for_shape {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {retry : fictionet_core.layer.Retry}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem s now
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for mem s now
       retry = ok next) :
     next = { s with deferred_at := next.deferred_at, retry := next.retry } := by
   obtain ⟨u, held, put, same⟩ := deferred_for_state run
@@ -62,7 +62,7 @@ theorem deferred_for_shape {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 /-- Unblocking IP changes only the deferral time and the retry. -/
 theorem unblocked_shape {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked mem s =
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked mem s =
       ok next) :
     next = { s with deferred_at := next.deferred_at, retry := next.retry } := by
   cases Library.ok_inj (run.symm.trans (IpEffect.ip_unblocked_effect mem s))
@@ -71,7 +71,7 @@ theorem unblocked_shape {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 /-- Unblocking IP always returns a state. -/
 theorem unblocked_returns (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
-    ∃ next, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked mem s =
+    ∃ next, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked mem s =
       ok next :=
   ⟨_, IpEffect.ip_unblocked_effect mem s⟩
 
@@ -82,9 +82,9 @@ theorem ipRelHosts_deferred_for
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
     {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {u u' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {now : U64}
-    (d : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred mem u now = ok u')
+    (d : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred mem u now = ok u')
     (r : IpRelHosts mem H c₀ e4 g4 g6 ct u' l h) (retry : fictionet_core.layer.Retry) :
-    ∃ v, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem u now
+    ∃ v, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for mem u now
         retry = ok v ∧ IpRelHosts mem H c₀ e4 g4 g6 ct v l h := by
   obtain ⟨c, e6, hc, q, rq⟩ := r
   obtain ⟨held, ran, -⟩ := deferred_for_returns d rq.inv.owed retry
@@ -93,7 +93,7 @@ theorem ipRelHosts_deferred_for
 /-- Notifying IP of lower-layer progress always returns a state. -/
 theorem lower_progress_returns (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
-    ∃ next, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s = ok next := by
+    ∃ next, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem s = ok next := by
   rcases IpEffect.ip_lower_progress_effect mem s with ran | ran <;> exact ⟨_, ran⟩
 
 /-- **`lower_progress` keeps IP's relation**, to the same log and history. -/
@@ -102,7 +102,7 @@ theorem ipRelHosts_lower_progress
     {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {u : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
     (r : IpRelHosts mem H c₀ e4 g4 g6 ct u l h) :
-    ∃ v, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem u =
+    ∃ v, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem u =
         ok v ∧ IpRelHosts mem H c₀ e4 g4 g6 ct v l h := by
   rcases IpEffect.ip_lower_progress_effect mem u with kept | cleared
   · exact ⟨u, kept, r⟩
@@ -119,7 +119,7 @@ theorem ip_joinCalls {L Rd : Type}
     (want : ∀ {l l' : L} {now : U64} {q : fictionet_interface_packets.Frame U32} {w : U64},
       lower.want l now q = ok l' → lower.wake l' = ok w → ∃ r, lower.want_retry l now q = ok (r, l')) :
     Machines.Calls.JoinCalls lower
-      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+      (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
         mem).LayerInst
       (fun u h => ∃ l, IpRelHosts mem H c₀ e4 g4 g6 ct u l h) where
   want := want

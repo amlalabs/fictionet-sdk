@@ -506,7 +506,7 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
     (c c_hl c_tos : conn.Conn B E) (accepted : Bool)
     (hop_limit : Option U8) (tos : U8)
     (network : fictionet_proto_tcp.segment.Network) (len : Usize)
-    (ip : fictionet_interface_datagrams.IpSend U32 Unit)
+    (ip : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (h_hl : conn.Conn.set_hop_limit iR iM eR eM c hop_limit = ok (accepted, c_hl))
     (h_tos : conn.Conn.set_tos iR iM eR eM c tos = ok c_tos)
     (h_send : send_of_with network len tos hop_limit = ok ip) :

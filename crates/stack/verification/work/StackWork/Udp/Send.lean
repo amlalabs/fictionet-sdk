@@ -1,5 +1,6 @@
 import UdpWork.Emit
 import UdpLayer.Step.Prepare
+import UdpLayer.Top.OptionsFew
 import StackWork.Udp.Bounds
 import StackWork.Udp.SendQueues
 
@@ -34,11 +35,11 @@ theorem udp_prepare_work
     (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     {c : Cfg} {s : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
     (hs : Sim mem c s q ups n) (now : U64) :
-    ∃ out w, (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now).run = ok (out, w) ∧ w ≤ prepareBound n.val := by
+    ∃ out w, (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now).run = ok (out, w) ∧ w ≤ prepareBound n.val := by
   obtain ⟨o, s1, hout⟩ := prepare_sim mem hM hP hRows hs now
-  obtain ⟨w, hw⟩ := (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare.erase mem s now (o, s1)).mp hout.prepare
+  obtain ⟨w, hw⟩ := (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare.erase mem s now (o, s1)).mp hout.prepare
   refine ⟨(o, s1), w, hw, ?_⟩
-  exact (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare.work mem s now hs.count (clear_deferred_count mem hRows hs)).run_le hw
+  exact (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare.work mem s now hs.count (clear_deferred_count mem hRows hs)).run_le hw
 
 theorem udp_emit_work
     (hP : Lawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
@@ -49,8 +50,11 @@ theorem udp_emit_work
       sk.tx.len.val ≤ E)
     (hT : ∀ j sk p, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s.rows j = ok (some sk) →
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref sk.tx.payload = ok p → p.length ≤ T) :
-    Bounded (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out) (emitBound n.val out.length E T) := by
-  exact fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.work mem s now out
-    (send_queues mem hP hRows (queues_within mem hRows hs hT) hE) hs.count
+    Bounded (fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem s now out) (emitBound n.val out.length E T) := by
+  exact fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit.work mem s now out
+    (send_queues mem hP hRows (queues_within mem hRows hs hT) hE) hs.count fun sock _ _ row waits => by
+      obtain ⟨_, _, access⟩ := hRows.law.agree s.rows s.chosen
+      obtain ⟨rfl, -⟩ := Library.ok_pair_inj (access.row_mut.symm.trans row)
+      exact UdpLayerTop.options_few hRows hs access.row waits
 
 end StackWork.Udp

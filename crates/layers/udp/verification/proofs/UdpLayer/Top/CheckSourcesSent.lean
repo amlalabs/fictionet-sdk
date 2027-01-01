@@ -18,7 +18,8 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 /-- What a send queue has on a datagram, but for whether the host has its source. -/
 def uncheckedSource (datagram : Meta) : Meta :=
   match datagram.entry with
-  | .Outbound port _ tos hop_limit df_mode => { datagram with entry := .Outbound port .Unchecked tos hop_limit df_mode }
+  | .Outbound port _ tos hop_limit df_mode options =>
+    { datagram with entry := .Outbound port .Unchecked tos hop_limit df_mode options }
   | .Datagram .. => datagram
 
 /-- `new` is `old` with its sources checked again: every place of its send queue has what it had, but for that check. -/

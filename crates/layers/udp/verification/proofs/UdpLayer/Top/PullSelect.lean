@@ -17,7 +17,7 @@ namespace UdpLayerTop
 
 variable {X M P R AD : Type}
 local notation "UdpTakes" mem =>
-  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple mem
+  Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple mem
 
 /-- Row `i` is as it was, except for how many of its datagrams wait for the layer below. -/
 def UdpRowKept (mem : memory.Memory X M P R AD) (rows rows' : R) (i : Usize) : Prop :=
@@ -135,9 +135,9 @@ theorem UdpRowKept.of_row {mem : memory.Memory X M P R AD} {s s' : Udp X M P R A
 
 /-- `prepare` changes how many datagrams wait and the sender selection. -/
 theorem udp_prepare_kept {mem : memory.Memory X M P R AD} {n : Usize} (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    {u u' : Udp X M P R AD} {now : U64} {answer : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
+    {u u' : Udp X M P R AD} {now : U64} {answer : Option (fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))}
     (count : mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u.rows = ok n)
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem u now = ok (answer, u')) :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem u now = ok (answer, u')) :
     UdpPullFrame u u' ∧ mem.fictionet_corelayerRowsSelf_RowsSocketInst.count u'.rows = ok n ∧
       ∀ i, i.val < n.val → UdpRowKept mem u.rows u'.rows i := by
   have of_turn {r : Option Usize} {s1 : Udp X M P R AD} {chosen : Usize} (turn : NextTurn mem u now r s1) :

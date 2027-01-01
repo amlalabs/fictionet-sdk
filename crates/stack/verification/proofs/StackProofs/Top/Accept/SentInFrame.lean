@@ -48,7 +48,7 @@ theorem Withheld.mono {nm : Nat} {pair : Lookup.Pair HostForm.Address} {tx : Tx}
 /-- Where the unit of `request` with these octets went: into one of `frames`, or into a packet that IP sent the host itself,
 among `events`. -/
 inductive UnitWent (medium : fictionet_layer_link.Medium) (frames : List (List U8))
-    (events : List IpLayerTop.IpNativeRoutedEv) (request : IpSend U32 Unit) (octets : List U8) : Prop
+    (events : List IpLayerTop.IpNativeRoutedEv) (request : IpSend U32 fictionet_interface_datagrams.Leading) (octets : List U8) : Prop
   | framed {frame : List U8} (wrote : frame ∈ frames) (carries : CarriesUnit medium request octets frame)
   | inside {clock : U64} {packet : List U8} (went : StackGlue.Poll.WentInside events clock request octets packet)
       (carries : CarriesUnit .Ip request octets packet)
@@ -57,7 +57,7 @@ inductive UnitWent (medium : fictionet_layer_link.Medium) (frames : List (List U
 its unit went, or it was withheld. -/
 inductive SegmentWent (medium : fictionet_layer_link.Medium) (nm : Nat) (pair : Lookup.Pair HostForm.Address) (tx : Tx)
     (frames : List (List U8)) (events : List IpLayerTop.IpNativeRoutedEv) (log : List TcpSettleEv) : Prop
-  | went {request : IpSend U32 Unit} {octets : List U8} (unit : UnitOf pair request octets tx.bytes)
+  | went {request : IpSend U32 fictionet_interface_datagrams.Leading} {octets : List U8} (unit : UnitOf pair request octets tx.bytes)
       (where_ : UnitWent medium frames events request octets)
   | withheld (why : Withheld nm pair tx log)
 
@@ -99,7 +99,7 @@ variable {p : PublicProfile} {before after : p.State} {call : PublicCall p befor
 /-- **A unit that TCP hands down in a call is in a frame that the device was given in it, or in a packet that IP sent the
 host itself in it.** -/
 theorem unit_went (reached : PublicReached p before m) (there : PublicReached p after next)
-    (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step) {request : IpSend U32 Unit}
+    (ordered : call.Ordered m next seen entries calls) (ran : RunStepOf call step) {request : IpSend U32 fictionet_interface_datagrams.Leading}
     {octets : List U8} (gave : .unit request octets ∈ downs (PublicObservation.tcps seen)) :
     UnitWent m.base.medium step.wrote (PublicObservation.ipSteps seen) request octets := by
   obtain ⟨rows, listed, steps⟩ := ordered.valid.ipSteps
@@ -108,7 +108,7 @@ theorem unit_went (reached : PublicReached p before m) (there : PublicReached p 
     rw [ordered.valid.follows.tcpEvents, writtenUnitsDown_append, steps.ends.units, List.filter_append,
       tcp_units reached.crossed] at is
     exact List.mem_of_mem_filter (List.append_cancel_left is ▸ mem_writtenUnits.mpr gave)
-  obtain ⟨⟨kind_, _⟩, among, made, at_, gives, writing | ⟨written, op⟩⟩ := unit_given new
+  obtain ⟨⟨kind_, _⟩, among, made, at_, gives, writing | ⟨_, _, op⟩⟩ := unit_given new
   case inr =>
     obtain ⟨row, inside, is⟩ := List.mem_map.mp among
     obtain rfl : row.step.kind = kind_ := congrArg (·.kind) is
@@ -155,9 +155,9 @@ theorem went_of_sent_event (reached : PublicReached p before m) (there : PublicR
     cases up : call.handsUp with
     | false => exact nomatch saw.onlyAborts up _ here
     | true =>
-      obtain ⟨request, octets, crossed, source, destination, protocol, -, -, -, -, -, octets⟩ :=
+      obtain ⟨request, octets, crossed, source, destination, protocol, bare, -, -, -, -, -, octets⟩ :=
         (saw.handed_up up).1.placed.gave _ here _ (List.mem_singleton_self _)
-      exact .inl ⟨event, rfl, request, _, ⟨protocol, source, destination, octets⟩, unit_went reached there ordered ran crossed⟩
+      exact .inl ⟨event, rfl, request, _, ⟨protocol, bare, source, destination, octets⟩, unit_went reached there ordered ran crossed⟩
   · exact .inr back
 
 /-- **What came of a segment that a call put on the record of a connection.** -/

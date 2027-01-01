@@ -23,7 +23,7 @@ theorem PublicCall.takeUdpError_steps {p : PublicProfile} {before : p.State} {mo
   refine .quiet rfl (reached.udpFacade (by rw [fields]) kept ?_)
   cases taken with
   | stale _ same => rw [same]; exact reached.udp.rooms
-  | taken _ _ _ _ written => exact reached.udp.rooms.entryWritten fields written rfl
+  | taken _ _ _ _ written => exact reached.udp.rooms.entryWritten fields written rfl id
 
 #print axioms PublicCall.takeUdpError_steps
 

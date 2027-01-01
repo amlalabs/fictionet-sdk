@@ -27,14 +27,14 @@ theorem emit_report {report : reports.GroupReport} {left : reports.GroupReports}
     (fits6 : ip.host.v6_len.val ≤ table6.val.length) (now : U64) {out : Slice U8}
     (size : out.length = (IpEffect.reportLen report).val) :
     ∃ clock out', clock.val = max ip.host.now.val (min now.val (U64.max - 1)) ∧
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit mem ip now out =
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit mem ip now out =
         ok ({ ip with host := { ip.host with now := clock, reports := left } }, out') ∧
       wire out'.val = (callOf report).octetsFrom (table4.val.take ip.host.v4_len.val) (table6.val.take ip.host.v6_len.val) := by
   obtain ⟨clock, _, tick⟩ := host_tick_val mem ip.host now
   obtain ⟨out', wrote, packet⟩ :=
     write_report_spec (h := { ip.host with now := clock }) read4 fits4 read6 fits6 reportable size.ge
   refine ⟨clock, out', tick.eff_val, ?_, ?_⟩
-  · unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
+  · unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit
     rw [tick.run, tick.host_eq]
     simp only [Std.uncurry_apply_pair, bind_ok, first, wrote, drop]
   · have whole := packet.front

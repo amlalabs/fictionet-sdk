@@ -73,6 +73,7 @@ def datagramOf (sent : PublicUdpSend) : Datagram where
   slot := sent.slot
   to_ := sent.to_
   srcPort := sent.srcPort
+  options := sent.options
   data := sent.data
   hop := sent.hop
   df := sent.df
@@ -91,13 +92,13 @@ inductive UdpItemsOf : PublicUdpLog → List UdpItem → Prop where
       UdpItemsOf (log ++ [.model item]) (items ++ [.ordinary item])
   | wrote {log : PublicUdpLog} {items : List UdpItem} {event : PublicSourceEvent}
       {occ : PublicSourceOccurrence} {source : addresses.Address} {wire : List U8}
-      {request : fictionet_interface_datagrams.IpSend U32 Unit}
+      {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
       (reads : event.wrote = some (occ, source, wire)) (asks : occ.Asks source request)
       (length : wire.length = request.payload.val) (before : UdpItemsOf log items) :
       UdpItemsOf (log ++ [.source event]) (items ++ [.apart (.down (.unit request wire))])
   | refused {log : PublicUdpLog} {items : List UdpItem} {selected event : PublicSourceEvent}
       {occ : PublicSourceOccurrence} {source : addresses.Address} {why : fictionet_interface_datagrams.SendRefusal}
-      {request : fictionet_interface_datagrams.IpSend U32 Unit}
+      {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
       (selects : selected.selects = some (occ, source)) (reads : event.refusedBelow = some (occ, why))
       (asks : occ.Asks source request) (before : UdpItemsOf log items) :
       UdpItemsOf (log ++ [.source selected, .source event])

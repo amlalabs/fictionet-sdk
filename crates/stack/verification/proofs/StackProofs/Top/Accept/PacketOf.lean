@@ -22,10 +22,11 @@ set_option autoImplicit false
 
 namespace StackAccept
 
-/-- The packet carries `octets` for `request`: behind its header, with the request's protocol and addresses. -/
-def PacketOf (request : IpSend U32 Unit) (octets packet : List U8) : Prop :=
+/-- The packet carries `octets` for `request`: behind its header, with the request's protocol and addresses. The IP options that stand
+in front of them are in the header. -/
+def PacketOf (request : IpSend U32 fictionet_interface_datagrams.Leading) (octets packet : List U8) : Prop :=
   let v6 := isV6 request.destination
-  segmentIn v6 packet = octets ∧
+  segmentIn v6 packet = octets.drop (Whole.optionsLength request.options.len.val (ipWire octets)) ∧
   if v6 then
     octet packet 0 / 16 = 6 ∧ octet packet 6 = request.protocol.val ∧
       (packet.drop 8).take 16 = octetsOf request.source ∧ (packet.drop 24).take 16 = octetsOf request.destination
@@ -33,13 +34,19 @@ def PacketOf (request : IpSend U32 Unit) (octets packet : List U8) : Prop :=
     octet packet 0 / 16 = 4 ∧ word packet 2 = packet.length ∧ octet packet 9 = request.protocol.val ∧ word packet 6 % 2 ^ 13 = 0 ∧
       (packet.drop 12).take 4 = octetsOf request.source ∧ (packet.drop 16).take 4 = octetsOf request.destination
 
+/-- Without IP options the segment is the octets. -/
+theorem PacketOf.segment {request : IpSend U32 fictionet_interface_datagrams.Leading} {octets packet : List U8}
+    (holds : PacketOf request octets packet) (bare : request.options.len = 0#u8) :
+    segmentIn (isV6 request.destination) packet = octets :=
+  holds.1.trans (by simp [bare, Whole.optionsLength])
+
 private theorem addr4_inj {a b : List UInt8} (la : a.length = 4) (lb : b.length = 4) (same : addr4 a = addr4 b) : a = b := by
   rw [← natBytes_addr4 a la, same, natBytes_addr4 b lb]
 
 private theorem addr6_inj {a b : List UInt8} (la : a.length = 16) (lb : b.length = 16) (same : addr6 a = addr6 b) : a = b := by
   rw [← natBytes_addr6 a la, same, natBytes_addr6 b lb]
 
-private theorem sendOf_ipv6 (request : IpSend U32 Unit) (octets : List U8) :
+private theorem sendOf_ipv6 (request : IpSend U32 fictionet_interface_datagrams.Leading) (octets : List U8) :
     (sendOf request (wire octets)).ipv6 = isV6 request.destination := by
   cases is : request.destination <;> simp [RfcFormIpReading.ipSendOf, isV6, is]
 
@@ -63,14 +70,14 @@ private theorem field6 {packet : List U8} {at_ : Nat} {address : addresses.Addre
   exact ipWire_inj (read.trans (by cases address <;> rfl))
 
 /-- The octets of a datagram for the request. -/
-private theorem packetOf_encodes4 {request : IpSend U32 Unit} {octets packet : List U8} {d : Ipv4Datagram}
+private theorem packetOf_encodes4 {request : IpSend U32 fictionet_interface_datagrams.Leading} {octets packet : List U8} {d : Ipv4Datagram}
     (v4 : isV6 request.destination = false) (encodes : Ipv4Encodes d (ipWire packet))
     (sourceLen : (RfcFormIpReading.ipAddrOf request.source).length = 4)
     (destinationLen : (RfcFormIpReading.ipAddrOf request.destination).length = 4)
     (source : d.header.src = addr4 (RfcFormIpReading.ipAddrOf request.source))
     (destination : d.header.dst = addr4 (RfcFormIpReading.ipAddrOf request.destination))
     (protocol : d.header.protocol.toNat = request.protocol.val) (whole : d.header.fragmentOffset.toNat = 0)
-        (payload : d.payload = ipWire octets) :
+        (payload : d.payload = (sendOf request (wire octets)).payload) :
     PacketOf request octets packet := by
   obtain ⟨valid, length, -, -, meaning⟩ := encodes
   obtain ⟨least, -, -, -, -, _, -, rfl⟩ := Witness.meaning_parts meaning
@@ -81,7 +88,7 @@ private theorem packetOf_encodes4 {request : IpSend U32 Unit} {octets packet : L
   unfold PacketOf
   simp only [v4, Bool.false_eq_true, ↓reduceIte]
   refine ⟨ipWire_inj ?_, ?_, ?_, ?_, ?_, field4 (by omega) sourceLen source, field4 (by omega) destinationLen destination⟩
-  · rw [← payload]
+  · refine .trans ?_ (payload.trans (ipWire_drop ..).symm)
     simp only [segmentIn, Bool.false_eq_true, ↓reduceIte, ipWire_drop, slice, v4HeaderLen, v4Ihl, byteAt_ipWire]
     exact (List.take_of_length_le (by simp [length])).symm
   · rwa [v4Version, byteAt_ipWire] at version
@@ -89,13 +96,13 @@ private theorem packetOf_encodes4 {request : IpSend U32 Unit} {octets packet : L
   · rwa [BitVec.toNat_ofNat, v4Protocol, byteAt_ipWire, Nat.mod_eq_of_lt (octet_lt ..)] at protocol
   · rwa [BitVec.toNat_ofNat, v4FragmentOffset, be16_ipWire, Nat.mod_mod] at whole
 
-private theorem packetOf_encodes6 {request : IpSend U32 Unit} {octets packet : List U8} {cfg : Ipv6Config} {q : Ipv6Packet}
+private theorem packetOf_encodes6 {request : IpSend U32 fictionet_interface_datagrams.Leading} {octets packet : List U8} {cfg : Ipv6Config} {q : Ipv6Packet}
     (v6 : isV6 request.destination = true) (encodes : Ipv6Encodes cfg q (ipWire packet))
     (sourceLen : (RfcFormIpReading.ipAddrOf request.source).length = 16)
     (destinationLen : (RfcFormIpReading.ipAddrOf request.destination).length = 16)
     (tail : q.tail = .upper request.protocol.val 40) (plain : q.exts = [])
     (source : q.header.src = addr6 (RfcFormIpReading.ipAddrOf request.source))
-    (destination : q.header.dst = addr6 (RfcFormIpReading.ipAddrOf request.destination)) (body : q.body = ipWire octets) :
+    (destination : q.header.dst = addr6 (RfcFormIpReading.ipAddrOf request.destination)) (body : q.body = (sendOf request (wire octets)).payload) :
     PacketOf request octets packet := by
   have next := IpLayerWireFacts.encodes6_next encodes plain tail
   obtain ⟨-, length, meaning, -⟩ := encodes
@@ -112,7 +119,7 @@ private theorem packetOf_encodes6 {request : IpSend U32 Unit} {octets packet : L
       unfold PacketOf
       simp only [v6, ↓reduceIte]
       refine ⟨ipWire_inj ?_, ?_, ?_, field6 (by omega) sourceLen source, field6 (by omega) destinationLen destination⟩
-      · rw [← body]
+      · refine .trans ?_ (body.trans (ipWire_drop ..).symm)
         simp only [segmentIn, ↓reduceIte, ipWire_drop, slice, Ipv6Tail.offset]
         exact (List.take_of_length_le (by simp [length])).symm
       · rwa [v6Version, byteAt_ipWire] at version
@@ -143,7 +150,7 @@ private theorem datagram_send4 {cfg : HostConfig} {ch : Whole.Choices} {q q' : W
 
 /-- The one datagram of a send that IP's rules take holds what the transport asked for. -/
 private theorem packetOf_send4 {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {now clock tos : Nat}
-    {request : IpSend U32 Unit} {octets packet : List U8} {hop : List UInt8} {dg : Ipv4Datagram}
+    {request : IpSend U32 fictionet_interface_datagrams.Leading} {octets packet : List U8} {hop : List UInt8} {dg : Ipv4Datagram}
     (step : Whole.Step cfg ch q (.send4 now clock (sendOf request (wire octets)) (.sent hop [dg]) [⟨hop, wire packet, tos⟩]
       .sent) q') : PacketOf request octets packet := by
   obtain ⟨v4, encodes, sourceLen, destinationLen, source, destination, protocol, -, start, payload⟩ := datagram_send4 step
@@ -151,15 +158,18 @@ private theorem packetOf_send4 {cfg : HostConfig} {ch : Whole.Choices} {q q' : W
     start payload
 
 private theorem packetOf_send6 {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {now tos : Nat}
-    {request : IpSend U32 Unit} {octets packet : List U8} {hop : List UInt8}
+    {request : IpSend U32 fictionet_interface_datagrams.Leading} {octets packet : List U8} {hop : List UInt8}
+    (bare : isV6 request.destination = true → request.options.len = 0#u8)
     (step : Whole.Step cfg ch q (.send6 now (sendOf request (wire octets)) [⟨hop, wire packet, tos⟩] .sent) q') :
     PacketOf request octets packet := by
   obtain ⟨v6, -, -, -, -, _, _, ⟨no, -⟩ | ⟨_, same, built, -⟩ | ⟨-, -, _, _, _, _, _, -, -, many, count, -⟩, -⟩ := step
   · cases no
   · cases same
     obtain ⟨-, sourceLen, destinationLen, -, _, _, encodes, -, tail, -, plain, source, destination, -, -, body, -⟩ := built
-    obtain ⟨none_, rfl⟩ := plain rfl
-    exact packetOf_encodes6 ((sendOf_ipv6 request octets).symm.trans v6) encodes sourceLen destinationLen tail none_ source
+    have six := (sendOf_ipv6 request octets).symm.trans v6
+    have few : Whole.optionsLength request.options.len.val (wire octets) = 0 := by simp [bare six, Whole.optionsLength]
+    obtain ⟨none_, rfl⟩ := plain ((congrArg (·.options) (IpLayerSend.sendOf_bare few)).trans (IpLayerSend.sendOf_none request))
+    exact packetOf_encodes6 six encodes sourceLen destinationLen tail none_ source
       destination body
   · obtain ⟨_, two, pieces, -⟩ := many
     rw [pieces, ← count] at two
@@ -196,9 +206,10 @@ theorem _root_.IpLayerTop.WroteEvent.path4 {c₀ : fictionet_layer_ip.Config}
 
 /-- **The packet of a send that IP's rules take holds what the transport asked for.** -/
 theorem _root_.IpLayerTop.WroteEvent.packetOf {c₀ : fictionet_layer_ip.Config} {before after : IpEvolvedState}
-    {event : IpNativeRoutedEv} {now : Nat} {redirect : Option (U32 × U32 × U8 × U32)} {request : IpSend U32 Unit}
+    {event : IpNativeRoutedEv} {now : Nat} {redirect : Option (U32 × U32 × U8 × U32)} {request : IpSend U32 fictionet_interface_datagrams.Leading}
     {octets packet : List U8} {hop : List UInt8} {tos : Nat} {address : TakenAddress}
     (is : WroteEvent c₀ before redirect address now (sendOf request (wire octets)) ⟨hop, wire packet, tos⟩ event)
+    (bare : isV6 request.destination = true → request.options.len = 0#u8)
     (step : IpNativeRoutedStep c₀ before event after) : PacketOf request octets packet := by
   cases is with
   | v4 =>
@@ -206,12 +217,12 @@ theorem _root_.IpLayerTop.WroteEvent.packetOf {c₀ : fictionet_layer_ip.Config}
     exact packetOf_send4 sends
   | v6 =>
     obtain ⟨_, _, _, _, -, -, -, -, ⟨_, sends, rfl⟩, rfl⟩ := step.1
-    exact packetOf_send6 sends
+    exact packetOf_send6 bare sends
 
 /-- **So does the packet of a unit that stayed inside the host.** -/
 theorem _root_.StackGlue.Poll.WentInside.packetOf {c₀ : fictionet_layer_ip.Config} {e4₀ g4 g6 six₀}
     {log : List IpNativeRoutedEv} {last : IpEvolvedState} (runs : IpNativeRoutedRuns c₀ e4₀ g4 g6 six₀ log last) {clock : U64}
-    {request : IpSend U32 Unit} {octets packet : List U8} (went : StackGlue.Poll.WentInside log clock request octets packet) :
+    {request : IpSend U32 fictionet_interface_datagrams.Leading} {octets packet : List U8} (went : StackGlue.Poll.WentInside log clock request octets packet) :
     PacketOf request octets packet := by
   obtain ⟨_, _, _, among, is⟩ := went
   obtain ⟨_, _, rfl⟩ := List.append_of_mem among
@@ -219,8 +230,8 @@ theorem _root_.StackGlue.Poll.WentInside.packetOf {c₀ : fictionet_layer_ip.Con
   obtain ⟨_, runs⟩ := runs_prefix runs
   obtain ⟨_, -, step⟩ := ipNativeRoutedRuns_snoc_inv runs
   obtain ⟨_, _, move, -⟩ := step.inside
-  rcases is with ⟨_, rfl⟩ | rfl
+  rcases is with ⟨_, rfl⟩ | ⟨bare, rfl⟩
   · exact packetOf_send4 (ch := ipChoices) move.step
-  · exact packetOf_send6 (ch := ipChoices) move.step
+  · exact packetOf_send6 (ch := ipChoices) (fun _ => bare) move.step
 
 end StackAccept

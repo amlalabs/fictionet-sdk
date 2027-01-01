@@ -31,8 +31,8 @@ inductive UdpSendSliceGivesUp (udp : sockets.UdpMemory UM UE U P Rows Addr) (bef
     (handle : sockets.UdpHandle) (after : UdpSocks) : Prop
   | invalidHandle (refused : sockets.udp.UdpSockets.row_of udp before handle = ok (.Err ())) (same_ : after = before)
   | named {slot : Usize} {entry : sockets.UdpEntry} (selected : UdpSplitEntryAt udp before handle slot entry)
-      (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry
-        (udpEntryReserved entry { entry.pending with len := core.num.Usize.MAX }))
+      {pending : sockets.udp.Pending} (none_ : pending.len = core.num.Usize.MAX)
+      (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry (udpEntryReserved entry pending))
       (rows : ∀ j, j ≠ slot → (rowsOf udp).row after.udp.rows j = (rowsOf udp).row before.udp.rows j)
 
 theorem udpSockets_send_slice_gives_up {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -42,12 +42,10 @@ theorem udpSockets_send_slice_gives_up {im : IpMemory} {udp : sockets.UdpMemory 
     {i : ifaceOn! lm im}
     (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ = ok (answer, after)) :
     UdpSendSliceGivesUp udp before handle after := by
-  cases udpSockets_send_slice_call storage.rows entriesLaw ran with
+  cases udpSockets_send_slice_call storage entriesLaw ran with
   | invalidHandle refused => exact .invalidHandle refused rfl
-  | refused selected _ entries frame => exact .named selected entries fun _ _ => by rw [frame]
-  | full selected _ _ _ _ mutRow entries frame =>
-    exact .named selected entries fun j _ => by
-      rw [frame]; exact (udpSplitRowsSame_of_back storage.rows mutRow).rows j
-  | queued selected _ _ _ rows entries => exact .named selected entries rows.other
+  | refused selected _ none_ entries kept | full selected _ _ _ none_ entries kept =>
+    exact .named selected none_ entries fun j _ => kept.rows.rows j
+  | queued selected _ _ _ _ _ rows none_ entries => exact .named selected none_ entries rows.other
 
 end StackGlue.Poll

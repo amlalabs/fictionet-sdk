@@ -22,7 +22,7 @@ private theorem stable_resolution_failed {c : Cfg} {facts : Facts} {n : Usize}
     (now : U64) (token : U128)
     (related : StableCallRel mem c facts n s l h q tagged) :
     ∃ next after tagged' es,
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token = ok next ∧
       StableCallRel mem c facts n next (l ++ .notice (.failed token.val) :: es)
         (h ++ [.failed token.val]) after tagged' := by
   obtain ⟨next, after, tagged', es, run, advanced, _, noDebt⟩ := related.1.failed metaLaw payload rows now token
@@ -41,7 +41,7 @@ theorem udp_resolution_failed {c : Cfg} {facts : Facts} {n : Usize}
     (now : U64) (token : U128)
     (related : ∃ l q tagged, StableCallRel mem c facts n s l h q tagged) :
     ∃ next,
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token = ok next ∧
       ∃ l q tagged, StableCallRel mem c facts n next l (h ++ [.failed token.val]) q tagged := by
   obtain ⟨_, _, _, related⟩ := related
   obtain ⟨next, after, tagged', _, run, kept⟩ := stable_resolution_failed metaLaw payload rows now token related
@@ -59,7 +59,7 @@ theorem udp_resolution_failed_within {c : Cfg} {facts : Facts} {n : Usize}
     (related : Within (fun s l h => ∃ q tagged, StableCallRel mem c facts n s l h q tagged)
       (formWithResolution Msg facts) g T s h) :
     ∃ next,
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s T token = ok next ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s T token = ok next ∧
       Within (fun s l h => ∃ q tagged, StableCallRel mem c facts n s l h q tagged)
         (formWithResolution Msg facts) g T next (h ++ [.failed token.val]) := by
   obtain ⟨_, ⟨_, _, related⟩, stamped⟩ := related
@@ -74,14 +74,14 @@ theorem udp_resolution_waiting {c : Cfg} {facts : Facts} {n : Usize}
     {s₀ s : Udp X M P R AD} {h₀ h} {now : U64} {hd : fictionet_core.layer.Header Rd}
     (token : U128)
     (before : ∃ l q tagged, StableCallRel mem c facts n s₀ l h₀ q tagged)
-    (prepare : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    (prepare : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       mem s₀ now = ok (some hd, s))
     (ipv6 : ∃ address, hd.requested.destination = .V6 address)
     (related : ∃ l q tagged, StableCallRel mem c facts n s l h q tagged) :
     ∃ marked deferred,
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem s token =
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem s token =
         ok marked ∧
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem marked now =
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem marked now =
         ok deferred ∧
       ∃ l q tagged, StableCallRel mem c facts n deferred l
         (h ++ [.waiting token.val, .deferred (callTime now)]) q tagged := by

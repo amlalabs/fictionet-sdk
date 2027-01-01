@@ -19,7 +19,7 @@ namespace IpLayerTop
 
 /-- No packet meets the protocol from a source that is neither `::` nor held. -/
 theorem not_built6_of_not_held {c : Config} {e4 : List Cidr4} {e6 : Addresses6} {g4 : List U32} {g6 : List U128}
-    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {sa : Std.Array U8 16#usize} (source : rq.source = .V6 sa)
+    {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {sa : Std.Array U8 16#usize} (source : rq.source = .V6 sa)
     (set : core.num.U128.from_be_bytes sa ≠ 0#u128)
     (notHeld : e6.held.any (fun e => e.address == core.num.U128.from_be_bytes sa) = false) (pay : List UInt8) :
     ¬ ∃ fr, Ipv6Built (hostOf c e4 e6 g4 g6) (sendOf rq pay) fr := by

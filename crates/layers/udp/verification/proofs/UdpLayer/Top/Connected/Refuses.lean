@@ -5,7 +5,7 @@ import UdpLayer.Effect.Connected.InnerCapacity
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_udp.connected fictionet_interface_datagrams
-open fictionet_layer_udp.connected.ConnectedUdp.Insts.Fictionet_coreLayerLayerIpSendU32TupleIpSendU32TupleSendRefusal
+open fictionet_layer_udp.connected.ConnectedUdp.Insts.Fictionet_coreLayerLayerIpSendU32LeadingIpSendU32LeadingSendRefusal
   (forward_refusal)
 
 set_option autoImplicit false

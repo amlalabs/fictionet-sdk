@@ -258,7 +258,7 @@ theorem ip_refused_clock_le {im : IpMemory}
     (hcur : ip.host.now.val ≤ bound.val) (hnow : now.val ≤ bound.val) :
     ip'.host.now.val ≤ bound.val := by
   dsimp only [StackDriven.Prepare.ipTakes] at hr
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused at hr
+  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused at hr
   obtain ⟨o, -, hr⟩ := Library.bind_ok_inv hr
   cases o with
   | none => cases Library.ok_inj hr; exact hcur

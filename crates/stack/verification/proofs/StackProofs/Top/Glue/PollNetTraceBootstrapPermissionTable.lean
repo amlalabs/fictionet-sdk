@@ -16,20 +16,21 @@ variable {UM U P Rows Addr : Type} {mem : memory.Memory UM U P Rows Addr}
 
 /-- What an entry of the history says of its native one: the family of both ends is one, and it was queued to send. -/
 private theorem match_ends {e : PublicSourceEntry} {pay : List U8} {m : Meta} (is_ : e.Match pay m) :
-    same_family m.local m.remote = ok true ∧ ∃ port check tos hop df, m.entry = .Outbound port check tos hop df := by
+    same_family m.local m.remote = ok true ∧
+      ∃ port check tos hop df opts, m.entry = .Outbound port check tos hop df opts := by
   cases e with
   | wildcard t =>
     have is_ : ColdWildcardEntryMatch t.occ t.check pay m := is_.entry
-    refine ⟨?_, _, _, _, _, _, is_.entryEq⟩
+    refine ⟨?_, _, _, _, _, _, _, is_.entryEq⟩
     have ok_ := t.occ.remoteOk
     rw [is_.localEq, is_.remoteEq]
     cases family : t.occ.family <;> rw [family] at ok_ <;> obtain ⟨_, remote, _⟩ := ok_ <;> rw [remote] <;> rfl
   | named t =>
     have is_ : ExplicitUdpEntry t.occ t.check pay m := is_.entry
-    exact ⟨by rw [is_.localEq, is_.remoteEq]; exact t.occ.sameFamily, _, _, _, _, _, is_.entryEq⟩
+    exact ⟨by rw [is_.localEq, is_.remoteEq]; exact t.occ.sameFamily, _, _, _, _, _, _, is_.entryEq⟩
   | bootstrap t =>
     have is_ : BootstrapUdpEntry t.occ t.check pay m := is_.entry
-    exact ⟨by rw [is_.localEq, is_.remoteEq]; rfl, _, _, _, _, _, is_.entryEq⟩
+    exact ⟨by rw [is_.localEq, is_.remoteEq]; rfl, _, _, _, _, _, _, is_.entryEq⟩
 
 section Table
 
@@ -58,12 +59,13 @@ private theorem PublicSourceState.stands (st : PublicSourceState mem c₀ facts�
 theorem PublicSourceState.outbound (storage : UdpStorageLaws mem)
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal) {i : Usize} {row : Socket U P}
     {es : List Meta} {met : Slice Meta} {pay : Slice U8} {k : Nat} {m : Meta}
-    (at_ : UdpQueuedAt mem u i k row es met pay m) : ∃ port check tos hop df, m.entry = .Outbound port check tos hop df := by
+    (at_ : UdpQueuedAt mem u i k row es met pay m) :
+    ∃ port check tos hop df opts, m.entry = .Outbound port check tos hop df opts := by
   rcases st.stands ((udpRowsOkOfLawful storage.rows).inside st.body.count at_.read) at_ with
     ⟨e, _, _, _, is_⟩ | ⟨_, _, is_⟩
   · exact (match_ends is_).2
   · obtain ⟨_, entry, _⟩ := is_.outbound
-    exact ⟨_, _, _, _, _, entry⟩
+    exact ⟨_, _, _, _, _, _, entry⟩
 
 theorem PublicSourceState.bootstrap_table (storage : UdpStorageLaws mem)
     (st : PublicSourceState mem c₀ facts₀ n u l h q tagged entries refusal) :

@@ -70,7 +70,7 @@ structure UdpHeadPopped (udp : sockets.UdpMemory UM UE U P Rows Addr) (row : Soc
 
 /-- What the application gets of `m`: its octets after the IP options, and the
 two addresses with the remote port. -/
-def udpReadOctets (pay : List U8) (m : Meta) : List U8 := (octetsOf pay m).drop (optLen m)
+def udpReadOctets (pay : List U8) (m : Meta) : List U8 := (octetsOf pay m).drop (optionsOf m).val
 
 def udpReadPeer (m : Meta) : sockets.udp.UdpTo := ⟨⟨m.remote, m.port⟩, some m.local⟩
 
@@ -99,7 +99,7 @@ private theorem read_data {q : Queue M P} {pay : Slice U8} {m : Meta} {sp : Opti
     simp only [options, Std.bind_ok, none_, ↓reduceIte, payload, firstEq, lastEq]
     exact read
   · rw [value, List.slice, firstVal, lastVal]
-    simp only [udpReadOctets, octetsOf, optLen, datagram.entry, List.drop_take, List.drop_drop]
+    simp only [udpReadOctets, octetsOf, optionsOf, datagram.entry, List.drop_take, List.drop_drop]
     congr 1
     omega
 

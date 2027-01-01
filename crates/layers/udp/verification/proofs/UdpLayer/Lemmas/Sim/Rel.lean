@@ -61,10 +61,10 @@ structure UnitSend (rq : Rd) (octets : List U8) (o : Udp.Host.IpSend) : Prop whe
   initializing : o.initializing = rq.initializing
   /-- No receiver limit. -/
   receiver_limit : o.receiverLimit = none
-  /-- No IP options. -/
-  options : o.options = []
-  /-- The payload is the octets. -/
-  payload : o.payload = octs octets
+  /-- The IP options are the octets in front. -/
+  options : o.options = octs (octets.take rq.options.len.val)
+  /-- The payload is the octets behind them. -/
+  payload : o.payload = octs (octets.drop rq.options.len.val)
   /-- The length asked for is theirs. -/
   length : rq.payload.val = octets.length
 
@@ -89,10 +89,10 @@ structure RequestSend (rq : Rd) (o : Udp.Host.IpSend) : Prop where
   initializing : o.initializing = rq.initializing
   /-- No receiver limit. -/
   receiver_limit : o.receiverLimit = none
-  /-- No IP options. -/
-  options : o.options = []
-  /-- The length asked for is the payload's. -/
-  length : rq.payload.val = o.payload.length
+  /-- The count of IP options asked for is theirs. -/
+  options : o.options.length = rq.options.len.val
+  /-- The length asked for is theirs and the payload's. -/
+  length : rq.payload.val = o.options.length + o.payload.length
 
 /-- What UDP hands down stands for this `rfc/udp` `ToIp`. -/
 def downRel : Item Rd Rf → Udp.Host.ToIp → Prop

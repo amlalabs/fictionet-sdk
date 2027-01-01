@@ -63,13 +63,7 @@ theorem deliver_local_packet_returns (udpLaws : PublicUdpLawfulSince p)
   unfold tx.deliver_local_packet
   rw [arrives, bind_ok]
   cases a with
-  | Held | Refused => exact ⟨_, _, rfl⟩
-  | Done =>
-    obtain ⟨_, run, -⟩ := (publicTransports_lawful udpLaws).unblocked transport
-    obtain ⟨_, told, -⟩ := sockets.unblocked
-      ((StackGlue.transport_unblocked_eq PTcp PUdp (socketTransports before) s.stack.turn control.holder).trans
-        ((congrArg (Std.bind · _) run).trans (Std.bind_ok _ _)))
-    exact ⟨_, _, (congrArg (Std.bind · _) told).trans (Std.bind_ok _ _)⟩
+  | Held | Refused | Done => exact ⟨_, _, rfl⟩
   | Up x =>
     have handed := net_crossed (more := [.inl (.record x)]) rfl went net
     obtain ⟨reply, pair, run, holds, took⟩ := (publicTransports_lawful udpLaws).arrive _ rfl x

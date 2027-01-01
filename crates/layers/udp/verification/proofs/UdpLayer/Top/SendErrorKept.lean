@@ -21,8 +21,8 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD) {u u₁ : Udp X M 
 local macro "pop " h:ident : tactic =>
   `(tactic| obtain ⟨_, _, $h⟩ := Library.bind_ok_inv $h:ident)
 
-theorem prepare_keeps_send_error {offer : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))}
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem u now = ok (offer, u₁)) :
+theorem prepare_keeps_send_error {offer : Option (layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))}
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem u now = ok (offer, u₁)) :
     u₁.send_error = u.send_error := by
   have retried {turn : Option Usize} {s1 : Udp X M P R AD} (next : UdpLayerSim.NextTurn mem u now turn s1) :
       s1.send_error = u.send_error := by
@@ -33,21 +33,21 @@ theorem prepare_keeps_send_error {offer : Option (layer.Header (fictionet_interf
   | idle _ turn | empty _ turn | unfit _ turn | ready _ turn => exact (retried turn :)
 
 theorem emit_keeps_send_error {buf out : Slice U8}
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem u now buf = ok (u₁, out)) :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem u now buf = ok (u₁, out)) :
     u₁.send_error = u.send_error := by
   obtain ⟨_, _, rfl, _, _⟩ := UdpLayerSim.emit_run mem run
   rfl
 
 theorem deferred_keeps_send_error
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem u now = ok u₁) :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem u now = ok u₁) :
     u₁.send_error = u.send_error := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred at run
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred at run
   exact (UdpLayerSim.deferred_settings mem run).2
 
 theorem waiting_for_v6_keeps_send_error {hop : U128}
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem u hop = ok u₁) :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem u hop = ok u₁) :
     u₁.send_error = u.send_error := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 at run
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 at run
   obtain ⟨⟨row, _⟩, _, run⟩ := Library.bind_ok_inv run; simp only [Std.uncurry_apply_pair] at run
   cases row with
   | none => dsimp only at run; cases Library.ok_inj run; rfl
@@ -55,16 +55,16 @@ theorem waiting_for_v6_keeps_send_error {hop : U128}
 
 /-- Unblocking UDP changes only its rows and deferral time. -/
 theorem unblocked_shape
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem u = ok u₁) :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem u = ok u₁) :
     u₁ = { u with rows := u₁.rows, deferred_at := u₁.deferred_at } := by
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked at run
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked at run
   split at run
   · obtain ⟨_, rfl⟩ := UdpLayerSim.clear_deferred_writes run
     rfl
   · cases Library.ok_inj run; rfl
 
 theorem unblocked_keeps_send_error
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem u = ok u₁) :
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem u = ok u₁) :
     u₁.send_error = u.send_error := by
   rw [unblocked_shape mem run]
 
@@ -86,7 +86,7 @@ theorem take_keeps_send_error {d : fictionet_interface_datagrams.Datagram (Slice
 
 /-- Whatever IP hands up. -/
 theorem arrive_keeps_send_error {below} {answer : UdpEffect.TakeArrival}
-    (run : Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    (run : Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
       mem u now below = ok (answer, u₁)) : u₁.send_error = u.send_error := by
   cases UdpEffect.arrive_to_run run with
   | transport taken => exact take_keeps_send_error mem taken

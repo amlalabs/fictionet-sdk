@@ -41,7 +41,7 @@ private theorem first6 (address : U128) :
   let ⟨one, shift1, _⟩ := ok_of_spec (show address >>> 120#i32 ⦃ _ => True ⦄ by step as ⟨_⟩)
   ⟨⟨two, shift2⟩, one, shift1⟩
 
-private theorem header_to_answers (send : fictionet_interface_datagrams.IpSend U32 Unit) {len : Usize} {most : U32}
+private theorem header_to_answers (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) {len : Usize} {most : U32}
     (hop : Option fictionet_core.addresses.Address) (short : len.val ≤ 40) (small : most.val ≤ 65535) :
     ∃ answer, header_to send len most hop = ok answer := by
   unfold header_to
@@ -55,7 +55,7 @@ private theorem header_to_answers (send : fictionet_interface_datagrams.IpSend U
       obtain ⟨total, sum, _⟩ := ok_of_spec (U32.add_spec (x := .cast .U32 len) (y := send.payload) (by scalar_tac))
       simp [width, sum]
 
-private theorem inside4_answers {most : U32} (small : most.val ≤ 65535) (send : fictionet_interface_datagrams.IpSend U32 Unit)
+private theorem inside4_answers {most : U32} (small : most.val ≤ 65535) (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     (destination : U32) : ∃ answer, Inside4 send most destination answer := by
   obtain ⟨top, shift⟩ := first4 destination
   by_cases refused : top = 0#u32 ∨ top = 127#u32
@@ -75,7 +75,7 @@ private theorem routed4_answers (reads : IpAdmissionReads mem host view) (source
   · exact ⟨_, _, route, .some (address4_eq _)⟩
 
 private theorem header4_answers {table : Slice PathMtu4} (learned : Pmtu4View mem host table)
-    (small : host.payload_max.1.val ≤ 65535) (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U32)
+    (small : host.payload_max.1.val ≤ 65535) (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (destination : U32)
     (address : Option fictionet_core.addresses.Address) :
     ∃ answer, Host.header4 mem host send destination address = ok answer := by
   obtain ⟨most, limit, value⟩ := payload_max4_native mem host table learned destination
@@ -85,7 +85,7 @@ private theorem header4_answers {table : Slice PathMtu4} (learned : Pmtu4View me
 
 private theorem route4_answers (reads : IpAdmissionReads mem host view) {table : Slice PathMtu4}
     (learned : Pmtu4View mem host table) (small : host.payload_max.1.val ≤ 65535)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (top source destination : U32) :
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (top source destination : U32) :
     ∃ answer, Route4 mem host send top source destination answer := by
   obtain ⟨first, shift⟩ := first4 destination
   by_cases refused : first = 0#u32 ∨ first = 127#u32
@@ -103,7 +103,7 @@ private theorem route4_answers (reads : IpAdmissionReads mem host view) {table :
 
 private theorem any_ip4_answers (reads : IpAdmissionReads mem host view) {table : Slice PathMtu4}
     (learned : Pmtu4View mem host table) (small : host.payload_max.1.val ≤ 65535)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (source destination : U32) :
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (source destination : U32) :
     ∃ answer, Host.header_any_ip4 mem host send source destination = ok answer := by
   simp only [header_any_ip4_effect]
   obtain ⟨first, shift⟩ := first4 destination
@@ -119,7 +119,7 @@ private theorem any_ip4_answers (reads : IpAdmissionReads mem host view) {table 
     exact ⟨answer, .routed shift zero loop route made header (is ▸ own)⟩
 
 /-- A header is answered when each of its parts is. -/
-private theorem header_run_answers (send : fictionet_interface_datagrams.IpSend U32 Unit)
+private theorem header_run_answers (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
     {Held Ours : Std.Array U8 4#usize → Result Bool} {Route : U32 → U32 → U32 → Answer → Prop}
     {Hop6 : U128 → core.result.Result (Option fictionet_core.addresses.Address) Answer → Prop} {most6 : U32}
     (held : ∀ s, send.source = .V4 s → ∃ is, Held s = ok is) (ours : ∀ s, ∃ is, Ours s = ok is)
@@ -156,12 +156,12 @@ private theorem header_run_answers (send : fictionet_interface_datagrams.IpSend 
 /-- An IPv6 send is answered when one is whose addresses may be sent from and to. -/
 private theorem run6_answers {Pick : U128 → core.result.Result (Option fictionet_core.addresses.Address) Answer → Prop}
     (pick : ∀ source, ∃ answer, Pick source answer) (loopback : Bool)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128) :
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (destination : U128) :
     ∃ answer, Route6ForRun Pick loopback send destination answer := by
   cases source : send.source with
   | V4 s => exact ⟨_, .v4Source source⟩
   | V6 s =>
-    by_cases extension : extensionProtocol6 send.protocol
+    by_cases extension : notCarried6 send
     · exact ⟨_, .extension source extension⟩
     obtain ⟨⟨high16, scope⟩, high8, top⟩ := first6 destination
     by_cases badDestination : destinationRefused6 loopback destination high16 high8
@@ -171,12 +171,12 @@ private theorem run6_answers {Pick : U128 → core.result.Result (Option fiction
     · exact ⟨_, .badSource source extension scope top badDestination sourceTop badSource⟩
     exact (pick _).imp fun _ => .checked source extension scope top badDestination sourceTop badSource
 
-private theorem initialization6_answers {send : fictionet_interface_datagrams.IpSend U32 Unit} {d : Std.Array U8 16#usize}
+private theorem initialization6_answers {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {d : Std.Array U8 16#usize}
     (aim : send.destination = .V6 d) : ∃ is, initialization6 send (core.num.U128.from_be_bytes d) = ok is :=
   ⟨_, initialization6_eq send send d [] aim rfl rfl rfl⟩
 
 private theorem hop6_answers (reads : IpAdmissionReads mem host view) {table : Slice Pmtu6}
-    (learned : Pmtu6View mem host table) {send : fictionet_interface_datagrams.IpSend U32 Unit} {d : Std.Array U8 16#usize}
+    (learned : Pmtu6View mem host table) {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {d : Std.Array U8 16#usize}
     (aim : send.destination = .V6 d) : ∃ found, Host.hop6_for mem host send (core.num.U128.from_be_bytes d) = ok found := by
   have route := reads.six.next_hop6_run (core.num.U128.from_be_bytes d) host.now
   obtain ⟨answer, found⟩ := run6_answers (Pick := (Pick6 mem host send · (core.num.U128.from_be_bytes d)))
@@ -205,14 +205,14 @@ private theorem hop6_answers (reads : IpAdmissionReads mem host view) {table : S
 theorem header_out_answers (reads : IpAdmissionReads mem host view) {table4 : Slice PathMtu4} {table6 : Slice Pmtu6}
     (learned4 : Pmtu4View mem host table4) (learned6 : Pmtu6View mem host table6)
     (small4 : host.payload_max.1.val ≤ 65535) (small6 : host.payload_max.2.val ≤ 65535)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) : ∃ answer, Host.header_for mem host send = ok answer := by
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : ∃ answer, Host.header_for mem host send = ok answer := by
   simp only [header_for_effect]
   exact header_run_answers send (fun _ _ => ⟨_, reads.holds4_run _⟩) (fun _ => ⟨_, reads.takes4_run _⟩)
     (route4_answers reads learned4 small4 send) (fun _ _ _ => any_ip4_answers reads learned4 small4 send _ _)
     (fun _ => hop6_answers reads learned6) small6
 
 private theorem header_local_answers (reads : IpAdmissionReads mem host view) {most : U32} (small : most.val ≤ 65535)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) : ∃ answer, HeaderLocalRun mem host send most answer := by
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : ∃ answer, HeaderLocalRun mem host send most answer := by
   refine header_run_answers send (fun _ _ => ⟨_, reads.takes_local_run _⟩) (fun _ => ⟨_, rfl⟩)
     (fun _ _ => inside4_answers small send) (fun _ _ ours => by simp at ours) (fun d aim => ?_) small
   obtain ⟨checked, check⟩ := run6_answers (Pick := Check6 mem host send false (core.num.U128.from_be_bytes d))
@@ -240,7 +240,7 @@ private theorem header_local_answers (reads : IpAdmissionReads mem host view) {m
 /-- `Ip::header_inside` answers on a host that can be read. -/
 theorem header_inside_answers {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (reads : IpAdmissionReads mem s.host view)
     {table4 : Slice PathMtu4} {table6 : Slice Pmtu6} (learned4 : Pmtu4View mem s.host table4)
-    (learned6 : Pmtu6View mem s.host table6) (send : fictionet_interface_datagrams.IpSend U32 Unit) :
+    (learned6 : Pmtu6View mem s.host table6) (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) :
     ∃ answer, Ip.header_inside mem s send = ok answer := by
   simp only [header_inside_effect]
   suffices ∃ most, InsideMost mem s send.tos send.destination most ∧ most.val ≤ 65535 by

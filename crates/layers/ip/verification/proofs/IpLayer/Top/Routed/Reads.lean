@@ -73,14 +73,14 @@ theorem RoutedInv.view_eq (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) {view : 
 
 /-- IP answers every request for a header to the link. -/
 theorem RoutedInv.header_answers (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) : ∃ o, Host.header_for mem s.host rq = ok o := by
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : ∃ o, Host.header_for mem s.host rq = ok o := by
   obtain ⟨_, learned4, _⟩ := inv.pmtu4
   obtain ⟨_, learned6, _⟩ := inv.pmtu
   have most := inv.cfgOk.mtu_le
   exact header_out_answers inv.reads learned4 learned6 (by rw [inv.pmax.payload4]; omega) (by rw [inv.pmax.payload6]; omega) rq
 
 theorem RoutedInv.inside_answers (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) :
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) :
     (∃ b, Host.takes_local mem s.host rq.destination = ok b) ∧ ∃ o, Ip.header_inside mem s rq = ok o := by
   obtain ⟨_, learned4, _⟩ := inv.pmtu4
   obtain ⟨_, learned6, _⟩ := inv.pmtu

@@ -31,13 +31,13 @@ local notation "TcpRows" => tcp.fictionet_layer_tcpmemoryMemoryInst.fictionet_co
 
 /-- An actual UDP offer selects the UDP turn before any lower-layer action. -/
 theorem udp_step_with_preferred_turn (isIp : Bool) {ready : State}
-    {offer : layer.Header (IpSend U32 Unit)} {next : fictionet_layer_udp.Udp UM U P Rows Addr}
+    {offer : layer.Header (IpSend U32 fictionet_interface_datagrams.Leading)} {next : fictionet_layer_udp.Udp UM U P Rows Addr}
     (prepared : (udpLayer Udp).prepare ready.sockets.udp.udp ready.ifaceState.stack.last_now =
       ok (some offer, next)) :
     iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp
       (ready.chooseTransport .Second).ifaceState now ready.dev ready.sockets =
     iface.egress.InterfaceOf.udp_step isIp lm.mem im.mem driver tcp udp ready.ifaceState now ready.dev ready.sockets := by
-  have read : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  have read : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       Udp ready.sockets.udp.udp ready.ifaceState.stack.last_now = ok (some offer, next) := prepared
   have ip : tx.Stack.prepare_udp_ip lm.mem im.mem Udp { ready.ifaceState.stack with turn := .Second } ready.sockets.udp.udp =
       tx.Stack.prepare_udp_ip lm.mem im.mem Udp ready.ifaceState.stack ready.sockets.udp.udp := by

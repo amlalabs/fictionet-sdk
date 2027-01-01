@@ -31,14 +31,14 @@ local notation "Tcp" => tcp.fictionet_layer_tcpmemoryMemoryInst
 theorem tcp_step_with_preferred_turn (isIp : Bool) (driver : device.Device D)
     (s : ifaceOn! lm im) (now : fictionet_core.Time) (dev : D)
     (set : sockets.SocketSet TM UM TE B G C O UE U P Rows Addr)
-    {offer : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {offer : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {next : fictionet_layer_tcp.Tcp TM B G C O}
     (ready : (StackGlue.tcpLayer Tcp).prepare set.tcp.host s.stack.last_now =
       ok (some offer, next)) :
     iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp
       { s with stack := { s.stack with turn := .First } } now dev set =
     iface.egress.InterfaceOf.tcp_step isIp lm.mem im.mem driver tcp udp s now dev set := by
-  have read : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+  have read : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       Tcp set.tcp.host s.stack.last_now = ok (some offer, next) := ready
   have ip : tx.Stack.prepare_tcp_ip lm.mem im.mem Tcp { s.stack with turn := .First } set.tcp.host =
       tx.Stack.prepare_tcp_ip lm.mem im.mem Tcp s.stack set.tcp.host :=

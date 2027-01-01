@@ -1,7 +1,9 @@
+import UdpLayer.Top.OptionsRead
 import IpLayer.Top.RouteEnds
 import StackProofs.Top.Glue.PollBareIpLoopbackClass4
 import StackProofs.Top.Glue.PollBareIpLoopbackFirstPoll
 import IpLayer.Lemmas.V4.Base.Taken
+import IpLayer.Top.OptionsAt4
 import Ip.Facts.EncodeUnique
 import Millis
 
@@ -136,7 +138,7 @@ theorem bare_ip_loopback_ipv4_transport_arrive {im : IpMemory} (ip : StackEffect
       v4.arrive (ipMem im) ip now .Unicast frame = ok (.Up (.Upward (.Transport proto d)), ip) ∧
       d.packet = frame ∧ d.start = 20#u32 ∧ d.end = UScalar.cast .U32 frame.len ∧
       d.endpoints = .V4 addr addr ∧ d.delivery = .Unicast ∧ d.source_class = .Unicast ∧
-      d.specific = .Destination ∧ d.link = .Unicast ∧ d.reply_allowed = true := by
+      d.specific = .Destination ∧ d.link = .Unicast ∧ d.reply_allowed = true ∧ Udp.Host.udpOptionsOf d = [] := by
   obtain ⟨h, parse, _, header, size, more, offs, protocolField, src, dst⟩ :=
     bare_ip_loopback_decode_ipv4 frame packet encoded ihl
   have hs : h.source = addr := UScalar.eq_of_val_eq (src.trans source)
@@ -150,13 +152,15 @@ theorem bare_ip_loopback_ipv4_transport_arrive {im : IpMemory} (ip : StackEffect
     { packet := frame, endpoints := .V4 addr addr, traffic_class := h.tos
       delivery := .Unicast, source_class := .Unicast, start := 20#u32, «end» := UScalar.cast .U32 frame.len
       specific := .Destination, link := .Unicast, reply_allowed := true, directed_broadcast := false
-      source_directed_broadcast := false, from_outside := true, source_anycast := false }
+      source_directed_broadcast := false, from_outside := true, source_anycast := false
+      options_start := 20#u8, options_apart := 0#u16 }
   have startCast : UScalar.cast .U32 (20#usize : Usize) = 20#u32 :=
     UScalar.eq_of_val_eq (by rw [UScalar.cast_val_eq]; decide)
   have datagram : v4.datagram (ipMem im) ip.host h .Ours .Unicast frame = ok d := by
     simp [v4.datagram, hs, hd, header, size, v4.specific, v4.may_report4,
-      bare_ip_loopback_addr4_first_byte, bare_ip_loopback_addr4_top_nibble, lift, d, startCast]
-  refine ⟨d, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      bare_ip_loopback_addr4_first_byte, bare_ip_loopback_addr4_top_nibble, lift, d, startCast,
+      show UScalar.cast .U8 v4.HEADER = 20#u8 from IpLayerV4.options_at4]
+  refine ⟨d, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, UdpLayerTop.options_none le_rfl⟩
   simp [v4.arrive, parse, hs, hd, classified, whole, v4.deliver, pr,
     transport, size, packet_prefix_all, datagram]
 
@@ -173,7 +177,7 @@ theorem bare_ip_loopback_ipv4_arrive {im : IpMemory} (ip : StackEffect.StackIp i
       v4.arrive (ipMem im) ip now .Unicast frame = ok (.Up (.Upward (.Transport 17#u8 d)), ip) ∧
       d.packet = frame ∧ d.start = 20#u32 ∧ d.end = UScalar.cast .U32 frame.len ∧
       d.endpoints = .V4 addr addr ∧ d.delivery = .Unicast ∧ d.source_class = .Unicast ∧
-      d.specific = .Destination ∧ d.link = .Unicast ∧ d.reply_allowed = true :=
+      d.specific = .Destination ∧ d.link = .Unicast ∧ d.reply_allowed = true ∧ Udp.Host.udpOptionsOf d = [] :=
   bare_ip_loopback_ipv4_transport_arrive ip now frame packet count head loopback encoded ihl mf offset
     17#u8 protocol (by unfold v4.ICMP; decide) source destination
 
@@ -230,7 +234,7 @@ theorem bare_ip_loopback_deliver_transport {im : IpMemory} {U : Type} (upper : U
   have ingress : deliver_ip_packet upper im.mem s.ip u s.last_now
       (.Packet (.Ipv4 frame .Unicast)) = ok (none, s.ip, u') := by
     simp [deliver_ip_packet, IpLayerTop.route_ends_none _ routes4 routes6,
-      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive,
+      Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive,
       Machines.call_time_eq, routes4, ip, accepted, is_error, answer_ip_refusal]
   simp only [Stack.deliver_frame_ip, nonempty, limit, fits, first, version, ingress, due,
     Std.bind_ok, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]

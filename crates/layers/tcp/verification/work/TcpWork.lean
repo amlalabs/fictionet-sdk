@@ -187,8 +187,8 @@ import TcpWork.Calls.TcpWriteChosen
 import TcpWork.Calls.TcpUnsentChosen
 import TcpWork.Calls.IcmpConnPathMtu
 import TcpWork.Calls.TcpTooLargeChosen
-import TcpWork.Calls.TcpInstsFictionetCoreLayerLayerNoUnitIpSendU32TupleSendRefusalEmit
-import TcpWork.Calls.TcpInstsFictionetCoreLayerLayerNoUnitIpSendU32TupleSendRefusalUnsent
+import TcpWork.Calls.TcpInstsFictionetCoreLayerLayerNoUnitIpSendU32LeadingSendRefusalEmit
+import TcpWork.Calls.TcpInstsFictionetCoreLayerLayerNoUnitIpSendU32LeadingSendRefusalUnsent
 import TcpWork.Explore.KeepWalk
 import TcpWork.Explore.ShrinkWalk
 import TcpWork.Explore.Shrinks

@@ -2,6 +2,7 @@ import StackProofs.Top.Glue.PollConfiguredNativeAdmissionCore
 import StackProofs.Top.Glue.PollUdpRetainedBundleEntry
 import StackProofs.Top.Glue.PollUdpSyncSettings
 import UdpLayer.Top.SendQueue
+import StackProofs.Top.Glue.UdpOptionsFit
 
 /-! # A queued UDP datagram that leaves its source to the interface
 
@@ -101,10 +102,13 @@ structure ColdWildcardOccurrence where
   remote : addresses.Address
   hop : Option U8
   df : fictionet_interface_datagrams.DfMode
+  /-- `options` octets of IP options, and its data behind them. -/
   payload : List U8
+  options : fictionet_interface_datagrams.Leading
   remoteOk : coldWildcardFamilyMatches family remote
   srcPortNz : srcPort ≠ 0#u16
   dstPortNz : dstPort ≠ 0#u16
+  fit : UdpOptionsFit remote options payload.length
 
 /-- Separate event log recording the native lifecycle transitions of the single
 tracked cold wildcard occurrence. -/
@@ -125,7 +129,7 @@ structure ColdWildcardEntryMatch (occ : ColdWildcardOccurrence) (sc : SourceChec
   localEq : m.local = coldWildcardZeroAddr occ.family
   remoteEq : m.remote = occ.remote
   portEq : m.port = occ.dstPort
-  entryEq : m.entry = .Outbound occ.srcPort sc 0#u8 occ.hop occ.df
+  entryEq : m.entry = .Outbound occ.srcPort sc 0#u8 occ.hop occ.df occ.options
   octetsEq : UdpQueue.octetsOf pay m = occ.payload
   lenEq : m.len.val = occ.payload.length
   /-- It is no longer than the Length fields can say. -/
@@ -189,7 +193,7 @@ theorem ColdWildcardEntryMatch.recheck {occ : ColdWildcardOccurrence} {sc : Sour
   rw [hMatch.entryEq] at hEntRaw
   have hEnt' : m'.entry =
       .Outbound occ.srcPort (if coldWildcardFallbackOk occ.family s4 s6 then .Held else .Unchecked)
-        0#u8 occ.hop occ.df := by
+        0#u8 occ.hop occ.df occ.options := by
     rcases hSc with rfl | rfl
     · obtain ⟨sc', hM', hSc'⟩ := hEntRaw
       have hEq := hSc' hFam

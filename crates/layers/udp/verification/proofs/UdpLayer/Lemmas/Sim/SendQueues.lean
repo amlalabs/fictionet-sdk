@@ -23,8 +23,10 @@ theorem TxQueue.stands {c : Cfg} {tx : Queue M P} {g : List Udp.Host.Taken} {es 
   subst here
   have send := (List.forall₂_iff_get.mp queue.sends).2 k below (queue.sends.length_eq ▸ below)
   have ⟨_, out⟩ := send.outbound
+  have whole := congrArg List.length send.data
+  rw [octs_length, List.length_append, ← out.options, octetsOf, List.length_take] at whole
   exact ⟨UdpRing.layout_bounds queue.view.layout _ (List.mem_map_of_mem (List.getElem_mem below)), send.fits,
-    _, _, _, _, _, out.entry⟩
+    _, _, _, _, _, _, out.entry, ((Nat.le_add_right ..).trans_eq whole.symm).trans (Nat.min_le_left ..)⟩
 
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD}
 

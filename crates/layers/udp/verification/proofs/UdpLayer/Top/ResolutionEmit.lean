@@ -76,7 +76,7 @@ theorem ResolutionCallRel.unsent {c : Cfg} {facts : Facts} {ledger : Ledger fact
     (noDebt : ∀ packet ∈ q.pending, packet.resolution.isFailed = false)
     (now : U64) (reason : Nr) (sendFacts : facts.sendFacts = sendFactsOf c) :
     ∃ next after events tagged',
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now reason = ok next ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem s now reason = ok next ∧
       ResolutionCallRel mem c ledger n next (l ++ events)
         (h ++ [.down (.request hd.requested), .unsent reason]) after tagged' ∧
       (q.ReportSlotSound → after.ReportSlotSound) := by
@@ -139,7 +139,7 @@ theorem ResolutionCallRel.emit {c : Cfg} {facts : Facts} {ledger : Ledger facts}
     (now : U64) (out : Slice U8) (length : out.length = hd.len.val)
     (sendFacts : facts.sendFacts = sendFactsOf c) :
     ∃ next encoded after events tagged',
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem s now out =
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem s now out =
         ok (next, encoded) ∧ encoded.length = hd.len.val ∧
       ResolutionCallRel mem c ledger n next (l ++ events)
         (h ++ [.down (.unit hd.requested encoded.val)]) after tagged' ∧

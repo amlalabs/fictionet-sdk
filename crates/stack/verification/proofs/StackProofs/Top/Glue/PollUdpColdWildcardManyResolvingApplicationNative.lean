@@ -71,15 +71,14 @@ theorem udp_send_slice_refused_of_run {im : IpMemory} {udp : sockets.UdpMemory U
     (ran : sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem us i handle data to_ = ok (.Err why, us')) :
     UdpSendSliceCall udp us i.stack handle data to_ (.Err why) us' ∧ UdpRowsExtEq (udpMemOf udp) us.udp us'.udp ∧
       us' = { us with udp := us'.udp, entries := us'.entries } := by
-  have call := udpSockets_send_slice_call storage.rows entriesLaw ran
+  have call := udpSockets_send_slice_call storage entriesLaw ran
   refine ⟨call, ?_⟩
   cases call with
   | invalidHandle => exact ⟨.refl _ _, rfl⟩
-  | refused _ _ _ frame => exact ⟨by rw [frame]; exact .refl _ _, by rw [frame]⟩
-  | full _ read _ _ _ mutRow _ frame =>
-    exact ⟨by rw [frame]; exact UdpRowsExtEq.of_row_write_same storage.rows read mutRow, by rw [frame]⟩
+  | refused _ _ _ _ kept | full _ _ _ _ _ _ kept =>
+    exact ⟨⟨by rw [kept.frame], kept.rows.count, kept.rows.rows⟩, by rw [kept.frame]⟩
 
-/-- `set_options` writes the two options of the socket's entry, and no UDP state. -/
+/-- `set_options` writes the options of the socket's entry, and no UDP state. -/
 inductive UdpOptionsSet (udp : sockets.UdpMemory UM UE U P Rows Addr) (us us' : UdpSocks)
     (handle : sockets.UdpHandle) (options : sockets.udp.UdpOptions) :
     core.result.Result Unit sockets.udp.UdpOptionsError → Prop where
@@ -92,7 +91,8 @@ inductive UdpOptionsSet (udp : sockets.UdpMemory UM UE U P Rows Addr) (us us' : 
       (rowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot))
       (nonzero : options.hop_limit ≠ some 0#u8) (fields : us' = { us with entries := us'.entries })
       (entries : UdpEntryWritten udp us.entries us'.entries slot entry
-        { entry with hop_limit := options.hop_limit, df_mode := options.df_mode }) :
+        { entry with
+          hop_limit := options.hop_limit, df_mode := options.df_mode, ip_options := options.ip_options }) :
       UdpOptionsSet udp us us' handle options (.Ok ())
 
 theorem udp_set_options_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
@@ -183,7 +183,7 @@ theorem udp_take_error_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr}
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
     exact ⟨.taken slot entry rowOf rfl (udp_entry_written entries view entryAt _), rfl⟩
 
-/-- `options` answers the two options of the socket's entry. -/
+/-- `options` answers the options of the socket's entry. -/
 inductive UdpOptionsRead (udp : sockets.UdpMemory UM UE U P Rows Addr) (us : UdpSocks)
     (handle : sockets.UdpHandle) :
     core.result.Result sockets.udp.UdpOptions sockets.InvalidHandle → Prop where
@@ -193,7 +193,7 @@ inductive UdpOptionsRead (udp : sockets.UdpMemory UM UE U P Rows Addr) (us : Udp
       (rowOf : sockets.udp.UdpSockets.row_of udp us handle = ok (.Ok slot))
       (entries : udp.coreconvertAsRefSelf_EntriesSliceUdpEntryInst.as_ref us.entries = ok es)
       (entryAt : es.val[slot.val]? = some entry) :
-      UdpOptionsRead udp us handle (.Ok ⟨entry.hop_limit, entry.df_mode⟩)
+      UdpOptionsRead udp us handle (.Ok ⟨entry.hop_limit, entry.df_mode, entry.ip_options⟩)
 
 theorem udp_options_of_run {udp : sockets.UdpMemory UM UE U P Rows Addr} {us : UdpSocks}
     {handle : sockets.UdpHandle} {answer : core.result.Result sockets.udp.UdpOptions sockets.InvalidHandle}

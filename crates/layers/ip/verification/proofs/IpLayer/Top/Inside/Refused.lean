@@ -1,5 +1,4 @@
 import IpLayer.Top.Inside.Arrive
-import IpLayer.Top.Inside.OnlyErrors
 import IpLayer.Top.Inside.Hop6
 import IpLayer.Top.Inside.Refused4
 import IpLayer.Top.Routed.Refused6
@@ -91,8 +90,7 @@ theorem RoutedAt.refused_inside4 (at_ : RoutedAt mem c₀ h s st) (forward : s.h
         (.handBack4 (callNow now).val (wire d.packet.val) .unicast (handBackOf which) owe) taken host left drops
         { st with q := { st.q with owed := left ++ owe } } ∧ (∀ f ∈ owe, taken.OnlySelf4 f.bytes) ∧
       RefusedMessage4 (insideHost (hostConfigTaking h.host taken)) h.routes4 h.routes6 { st.q with owed := left } (callNow now).val
-        (wire d.packet.val) .unicast true s.host.limit4 host.limit4 owe ∧
-      (PlainUdp (wire d.packet.val) → ∀ f ∈ owe, SelfError c₀ st (callNow now).val f) := by
+        (wire d.packet.val) .unicast true s.host.limit4 host.limit4 owe := by
   cases handed with
   | four alone packet handed self _ =>
   obtain ⟨long', four, -⟩ := handed.well_formed
@@ -119,7 +117,7 @@ theorem RoutedAt.refused_inside4 (at_ : RoutedAt mem c₀ h s st) (forward : s.h
     step := inHost_step at1.inv.agedLe (fun _ same => (Option.some.inj same).symm) ⟨takes.v4, takes.v6, takes.source⟩ self rfl
         (.inl (to_ ▸ named)) ?_
     ids := (refused.ids.of_key at_.idKey).after (hostIds_idle rfl forward) },
-    fun f inside => ?_, message, fun whole f inside => ?_⟩
+    fun f inside => ?_, message⟩
   · rw [refused_local_run names (by omega) tick.run, ite_eq_right (by omega), alone]
     exact refused.run
   · rw [show ({ st with q := { st.q with owed := left } } : IpEvolvedState).hostConfig c₀ = h.host from at_.host]
@@ -127,17 +125,6 @@ theorem RoutedAt.refused_inside4 (at_ : RoutedAt mem c₀ h s st) (forward : s.h
   · unfold takenInside4 TakenAddress.OnlySelf4 TakenAddress.names4
     rw [(message.from_ f inside).1, to_]
     split <;> simp
-  · obtain ⟨formed, version, -⟩ := id handed.well_formed
-    obtain ⟨plain, udp⟩ | plain := whole
-    swap
-    · have := plain.formed.2.1; omega
-    refine ⟨?_, ?_⟩
-    · rw [frameKey4 (message.routed f inside).1]
-      show st.ToSelf c₀ _ (source4 f.bytes)
-      exact (message.from_ f inside).1 ▸ self
-    · obtain ⟨_, out, quoted, carries⟩ := refused.carries (by simp [v4HeaderLen, v4Ihl, plain.first]) f inside
-      have same := datagram4_header_eq _ handed.well_formed
-      exact udp ▸ same.protocol ▸ carries.about quoted same.well_formed (by rw [same.protocol, udp]; decide)
 
 /-- **An IPv6 datagram that the host sent to itself is handed back.** -/
 theorem RoutedAt.refused_inside6 (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.val ≤ (callNow now).val)
@@ -153,8 +140,7 @@ theorem RoutedAt.refused_inside6 (at_ : RoutedAt mem c₀ h s st) (forward : s.h
         (callNow now).val (key6 f.bytes) f.nextHop) ∧
       (owe = none → QuietError6 (insideHost h.host) h.routes4 h.routes6 { st.q with owed := left } (callNow now).val
         (wire d.packet.val) false) ∧
-      host.limit4 = s.host.limit4 ∧
-      (PlainUdp (wire d.packet.val) → ∀ f ∈ owe.toList, SelfError c₀ st (callNow now).val f) := by
+      host.limit4 = s.host.limit4 := by
   cases handed with
   | six alone _ accepted other self from_ =>
   obtain ⟨long, version, -⟩ := id accepted.1
@@ -190,7 +176,7 @@ theorem RoutedAt.refused_inside6 (at_ : RoutedAt mem c₀ h s st) (forward : s.h
       (hostIds_idle back.core.ident4 (congrArg _ back.core.now_eq).ge) fun f inside =>
         have ⟨_, _, _, goes⟩ := back.sent f (by simpa using inside)
         ite_eq_left (decide_eq_true ⟨goes.length_ge, goes.version⟩)).after (hostIds_idle rfl forward) },
-    fun f inside => ?_, fun none_ => ?_, back.core.limit4, fun whole f inside => ?_⟩
+    fun f inside => ?_, fun none_ => ?_, back.core.limit4⟩
   · rw [refused_local_run names (by rw [wire_length] at long; exact Nat.lt_of_lt_of_le (by decide) long) tick.run,
       ite_eq_left version]
     exact back.run
@@ -208,24 +194,5 @@ theorem RoutedAt.refused_inside6 (at_ : RoutedAt mem c₀ h s st) (forward : s.h
     exact quiet.imp (.imp id (.imp id (.imp
       (fun no => (no (by rw [show source6 (wire d.packet.val) = _ from isFrom] at from_ ⊢; exact at1.hop_to_self6 from_ _)).elim)
       id))) id
-  · obtain rfl : owe = some f := by simpa using inside
-    obtain ⟨plain, -⟩ | plain := whole
-    · have := plain.formed.2.1; omega
-    refine ⟨?_, back.answer.about plain (by decide) (back.next f rfl)⟩
-    obtain ⟨-, -, _, goes⟩ := back.sent f rfl
-    rw [frameKey6 goes.length_ge goes.version]
-    show st.ToSelf c₀ _ (source6 f.bytes)
-    obtain same | held := back.answer.source
-    · exact same ▸ self
-    · simp only [hostConfigTaking, Bool.or_eq_true] at held
-      refine held.elim (fun held => .inr (.inl (at_.host ▸ held))) fun named => ?_
-      have same : source6 f.bytes = destination6 (wire d.packet.val) := by
-        unfold IpEvolvedState.takenFor6 at named
-        dsimp only at named
-        split at named
-        · rw [eq_of_beq (show (source6 f.bytes == natBytes 16 (addr6 (destination6 (wire d.packet.val))).toNat) = true from named),
-            show destination6 (wire d.packet.val) = _ from isTo, addr6, beNat_natBytes, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (b := 256 ^ 16) (u128_lt to_), Nat.mod_eq_of_lt (u128_lt to_)]
-        · cases named
-      exact same ▸ self
 
 end IpLayerTop

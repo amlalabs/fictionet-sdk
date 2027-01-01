@@ -34,7 +34,7 @@ theorem tx_tos_path_mss {B E : Type} (iR : core.convert.AsRef B (Slice U8))
 
 /-- The chosen row with its path MSS written is the chosen row of the host that holds it. -/
 theorem ChosenRow.path_mss {mem : memory.Memory M Bf Rn Rw Ow} {s' sm : Tcp M Bf Rn Rw Ow}
-    {at_ : Usize} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {at_ : Usize} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {row : conn.Conn Bf Rn} (C : ChosenRow mem s' at_ hd row) (p : U64)
     (selected : sm.prepared = .Row at_) (slot : SlotSome mem sm at_ (setPath p row))
     (built : sm.built = s'.built) (clock : sm.clock = s'.clock) :
@@ -68,7 +68,7 @@ theorem ChosenRow.path_mss {mem : memory.Memory M Bf Rn Rw Ow} {s' sm : Tcp M Bf
 `unsent`. The chosen header, send plan, and clock are still its own. -/
 theorem ChosenRow.resolution_failed {mem : memory.Memory M Bf Rn Rw Ow}
     {s marked : Tcp M Bf Rn Rw Ow} {at_ : Usize}
-    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {row : conn.Conn Bf Rn} (chosen : ChosenRow mem s at_ hd row)
     (selected : marked.prepared = .Row at_)
     (slot : SlotSome mem marked at_ (TcpEffect.failedResolutionRow row))

@@ -27,9 +27,9 @@ structure UdpSendMeta (s : PublicUdpSend) (pay : List U8) (m : Meta) : Prop wher
   source : m.local = s.source
   remote : m.remote = s.to_.remote.address
   port : m.port = s.to_.remote.port
-  entry : m.entry = .Outbound s.srcPort s.check 0#u8 s.hop s.df
-  octets : octetsOf pay m = s.data
-  len : m.len.val = s.data.length
+  entry : m.entry = .Outbound s.srcPort s.check 0#u8 s.hop s.df s.count
+  octets : octetsOf pay m = s.payload
+  len : m.len.val = s.payload.length
   wait : m.wait_v6 = .None
   /-- It is no longer than the Length fields can say. -/
   allowed : LengthAllowed m.remote m.len
@@ -154,8 +154,9 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
       · exact ⟨r, remote, nonzero⟩
       · rw [isV4] at isV6; cases isV6
     let occ : BootstrapUdpOccurrence :=
-      ⟨s.slot, r, s.srcPort, s.to_.remote.port, s.hop, s.df, s.data, nonzero, shape.srcPort, shape.dstPort⟩
-    have sends : occ.Sends s := ⟨rfl, source.symm, remote.symm, rfl, rfl, rfl, rfl, rfl, check⟩
+      ⟨s.slot, r, s.srcPort, s.to_.remote.port, s.hop, s.df, s.payload, s.count, nonzero, shape.srcPort, shape.dstPort,
+        remote ▸ s.fit⟩
+    have sends : occ.Sends s := ⟨rfl, source.symm, remote.symm, rfl, rfl, rfl, rfl, rfl, rfl, check⟩
     have entry : BootstrapUdpEntry occ .Unspecified pay'.val m :=
       ⟨.inl rfl, is_.source.trans source, is_.remote.trans remote, is_.port, is_.octets, by rw [is_.entry, check], is_.allowed⟩
     exact outside (.bootstrap ⟨occ, es.length, .Unspecified⟩) (.bootstrap (.enqueue occ es.length))
@@ -175,9 +176,9 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
       · exact ⟨_, eq, m⟩
     let occ : ColdWildcardOccurrence :=
       { slot := s.slot, family := family, srcPort := s.srcPort, dstPort := s.to_.remote.port
-        remote := s.to_.remote.address, hop := s.hop, df := s.df, payload := s.data
-        remoteOk := matches_, srcPortNz := shape.srcPort, dstPortNz := shape.dstPort }
-    have sends : occ.Sends s := ⟨rfl, source.symm, rfl, rfl, rfl, rfl, rfl, rfl, unpermitted⟩
+        remote := s.to_.remote.address, hop := s.hop, df := s.df, payload := s.payload, options := s.count
+        remoteOk := matches_, srcPortNz := shape.srcPort, dstPortNz := shape.dstPort, fit := s.fit }
+    have sends : occ.Sends s := ⟨rfl, source.symm, rfl, rfl, rfl, rfl, rfl, rfl, rfl, unpermitted⟩
     have entry : ColdWildcardEntryMatch occ s.check pay'.val m :=
       ⟨is_.source.trans source, is_.remote, is_.port, is_.entry, is_.octets, is_.len, is_.allowed⟩
     rcases current with check | ⟨check, held⟩
@@ -192,9 +193,9 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
         (fun b => b.inside ⟨rfl, rfl, rfl⟩) sends rfl rfl fallback (check ▸ entry) rfl
   | false =>
     let occ : ExplicitUdpOccurrence :=
-      ⟨s.slot, s.source, s.to_.remote.address, s.srcPort, s.to_.remote.port, s.hop, s.df, s.data, zero, shape.family,
-        shape.srcPort, shape.dstPort⟩
-    have sends : occ.Sends s := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, unpermitted⟩
+      ⟨s.slot, s.source, s.to_.remote.address, s.srcPort, s.to_.remote.port, s.hop, s.df, s.payload, s.count, zero,
+        shape.family, shape.srcPort, shape.dstPort, s.fit⟩
+    have sends : occ.Sends s := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, unpermitted⟩
     have entry : ExplicitUdpEntry occ s.check pay'.val m :=
       ⟨is_.source, is_.remote, is_.port, is_.entry, is_.octets, is_.len, is_.allowed⟩
     rcases current with check | ⟨check, held⟩
@@ -204,7 +205,7 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     have host := (checkOf_held_iff_mem_hostAddressesOf cfg.cfg_ok zero).mp held
     have source : s.request.source = some (toAddress s.source) := by simp [PublicUdpSend.request, zero]
     have req : ExplicitUdpRequest occ s.packet :=
-      ⟨source, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl⟩, rfl, rfl⟩
+      ⟨source, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     rw [check] at entry
     have sent := entry.retainedSendOf q.res.udp.host.ports q.res.udp.host.bootstrap cfg.cfg_ok host req
       (by rw [is_.wait]; exact .ready)
@@ -214,8 +215,8 @@ theorem PublicSourceState.pushed {mem : memory.Memory UM U P Rows Addr} {c₀ : 
     have step := nativeReadyTake_step st.body.agrees (packet := s.packet) rfl rfl allowed <| by
       obtain ⟨_, there, many, some_⟩ := st.body.sockets.at_sends w.read w.size p.after (by simp)
       refine ⟨_, there, some_, ?_⟩
-      change (octs s.data).length ≤ _
-      rw [many, ← is_.octets, List.length_map, UdpQueue.octetsOf, List.length_take, List.length_drop]
+      change Udp.Host.paddedOptionLen s.request.destination.isV4 s.request.options.length + s.request.data.length ≤ _
+      rw [← Udp.Host.length_optionOctets, ← List.length_append, s.octets, many, ← is_.octets, List.length_map, UdpQueue.octetsOf, List.length_take, List.length_drop]
       exact (Nat.min_le_right _ _).trans (Nat.sub_le _ _)
     have ports : publicUdpPortHistory (history.log.model ++ publicUdpReadySendItems s.slot s.packet) =
         publicUdpPortHistory history.log.model := by

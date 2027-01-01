@@ -81,6 +81,7 @@ inductive PublicAsk (p : PublicProfile) : Type where
   | closeUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
   | bindUdp (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (endpoint : sockets.ListenEndpoint)
   | setUdpOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (options : sockets.udp.UdpOptions)
+    (made : MadeByNew options.ip_options)
   | takeUdpError (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
   | permitBootstrap (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
   | endBootstrap (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64)
@@ -271,7 +272,7 @@ def PublicAsk.Returns {p : PublicProfile} (before : p.State) : PublicAsk p → P
   | .bindUdp handle _ endpoint =>
     ∃ (answer : core.result.Result Unit sockets.udp.BindError) (next : p.Sockets),
       iface.InterfaceOf.bind_udp p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)
-  | .setUdpOptions handle _ options =>
+  | .setUdpOptions handle _ options _ =>
     ∃ (answer : core.result.Result Unit sockets.udp.UdpOptionsError) (next : p.UdpTable),
       sockets.calls.UdpCallsMutAUdpSockets.set_options p.udp before.sockets.udp handle options = ok (answer, next)
   | .takeUdpError handle _ =>

@@ -1,5 +1,6 @@
 import UdpLayer.Effect.Emit
 import UdpLayer.Effect.Prepare
+import UdpLayer.Effect.Unsent
 import UdpLayer.Top.PullWork
 
 /-! # The work of a prepared datagram
@@ -16,11 +17,11 @@ set_option autoImplicit false
 namespace UdpLayerTop
 
 variable {X M P R AD : Type} {mem : memory.Memory X M P R AD} {n : Usize} {now : U64} {s v next : Udp X M P R AD}
-  {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+  {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
 
 /-- `prepare` keeps a readable table and never raises `pullWork`. -/
 theorem udp_prepare_work_le (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst) {o : Prepared}
-    (table : TableReads mem n s) (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (o, v)) :
+    (table : TableReads mem n s) (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (o, v)) :
     TableReads mem n v ∧ pullWork mem n now v ≤ pullWork mem n now s := by
   have after {s1 : Udp X M P R AD} {turn : Option Usize} (next : NextTurn mem s now turn s1) (chosen : Usize) :
       TableReads mem n { s1 with chosen } ∧ pullWork mem n now { s1 with chosen } ≤ pullWork mem n now s :=
@@ -42,7 +43,7 @@ private structure Offered (mem : memory.Memory X M P R AD) (n : Usize) (now : U6
   sized : ∃ m, Udp.first mem v v.chosen = ok (some m) ∧ HEADER + m.len = ok len
 
 private theorem offered (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst) (table : TableReads mem n s)
-    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some hd, v)) : Offered mem n now s v hd.len := by
+    (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (some hd, v)) : Offered mem n now s v hd.len := by
   cases prepares_of_prepare mem run with
   | @ready at_ _ m s1 _ _ _ free_ turn first _ _ _ total _ =>
     have turned := table.turned (rows_ok rows) turn
@@ -65,12 +66,12 @@ private theorem before_end (early : now.val < U64.max) : now < core.num.U64.MAX 
 
 /-- Deferring a prepared datagram before the end of time keeps the table readable and lowers `pullWork`. -/
 theorem udp_deferred_work_lt (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst)
-    (table : TableReads mem n s) (early : now.val < U64.max) (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some hd, v))
-    (defer : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem v now = ok next) :
+    (table : TableReads mem n s) (early : now.val < U64.max) (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (some hd, v))
+    (defer : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem v now = ok next) :
     TableReads mem n next ∧ pullWork mem n now next < pullWork mem n now s := by
   have offer := offered rows table run
   obtain ⟨_, ran, drains, owed, less⟩ := deferred_step (rows_ok rows) offer.table offer.queued (before_end early)
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred at defer
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred at defer
   obtain rfl := Library.ok_inj (ran.symm.trans defer)
   exact ⟨drains.reads offer.table, offer.lowered drains.burst_le owed less⟩
 
@@ -79,14 +80,14 @@ time keeps the table readable and lowers `pullWork`. -/
 theorem udp_waiting_v6_deferred_work_lt
     (metas : SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst) {marked : Udp X M P R AD} {hop : U128}
-    (table : TableReads mem n s) (early : now.val < U64.max) (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some hd, v))
-    (waits : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem v hop = ok marked) (defer : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred mem marked now = ok next) :
+    (table : TableReads mem n s) (early : now.val < U64.max) (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (some hd, v))
+    (waits : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem v hop = ok marked) (defer : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred mem marked now = ok next) :
     TableReads mem n next ∧ pullWork mem n now next < pullWork mem n now s := by
   have offer := offered rows table run
   obtain ⟨_, ran, drains, queued⟩ := waiting_step (rows_ok rows) (.of_chain metas) offer.table offer.queued hop
   obtain rfl := Library.ok_inj (ran.symm.trans waits)
   obtain ⟨_, ran, later, owed, less⟩ := deferred_step (rows_ok rows) (drains.reads offer.table) queued (before_end early)
-  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred at defer
+  unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred at defer
   obtain rfl := Library.ok_inj (ran.symm.trans defer)
   exact ⟨later.reads (drains.reads offer.table), offer.lowered (later.burst_le.trans drains.burst_le) owed
     (less.trans_le (drains.free_le (.inl rfl)))⟩
@@ -96,11 +97,11 @@ theorem udp_unsent_work_lt
     (metas : SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (payload : SliceLawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst) {why : fictionet_interface_datagrams.SendRefusal}
-    (table : TableReads mem n s) (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some hd, v))
-    (refuse : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem v now why = ok next) :
+    (table : TableReads mem n s) (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (some hd, v))
+    (refuse : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent mem v now why = ok next) :
     TableReads mem n next ∧ pullWork mem n now next < pullWork mem n now s := by
   have offer := offered rows table run
-  obtain ⟨_, _, refused, rfl⟩ := unsent_run mem refuse
+  obtain ⟨_, _, _, _, refused, _, rfl⟩ := (unsent_effect ..).1 refuse
   obtain ⟨_, ran, drains, fewer⟩ := refuse_step (rows_ok rows) (.of_chain metas) (.of_chain payload)
     (offer.table.chosen core.num.Usize.MAX) offer.queued
   obtain rfl := Library.ok_inj (ran.symm.trans refused)
@@ -113,8 +114,8 @@ theorem udp_emit_work_lt
     (metas : SliceLawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
     (payload : SliceLawful mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst)
     (rows : RowsLawful mem.fictionet_corelayerRowsSelf_RowsSocketInst) {out out' : Slice U8}
-    (table : TableReads mem n s) (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some hd, v)) (size : out.length = hd.len.val)
-    (emit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit mem v now out = ok (next, out')) :
+    (table : TableReads mem n s) (run : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now = ok (some hd, v)) (size : out.length = hd.len.val)
+    (emit : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit mem v now out = ok (next, out')) :
     TableReads mem n next ∧ pullWork mem n now next < pullWork mem n now s := by
   have offer := offered rows table run
   have laws := rows_ok rows

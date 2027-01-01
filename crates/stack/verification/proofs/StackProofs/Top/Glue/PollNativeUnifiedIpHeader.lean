@@ -28,7 +28,7 @@ def IpNativeUnifiedHeaderClauseOn
     (six₀ : StartSix)
     (Rel : StackDriven.IpState im → List IpNativeRoutedEv → List IpEv → Prop)
     (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
-    (rq : IpSend U32 Unit) : Prop :=
+    (rq : IpSend U32 fictionet_interface_datagrams.Leading) : Prop :=
   let m := ipTakes im
   let r := ipOwnClockRfc c₀ e4₀ g4 g6 six₀
   ∃ o, Host.header_for (ipMem im) s.host rq = ok o ∧
@@ -36,7 +36,7 @@ def IpNativeUnifiedHeaderClauseOn
       (∀ (now : U64), s.host.now.val ≤ callTime now →
         ∀ (out : Slice U8), hd.len.val ≤ out.length → out.length - hd.len.val = rq.payload.val →
         ∃ s'' out' es, m.LayerInst.wrap s now rq out = ok (s'', out') ∧
-          out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
+          out'.val.drop (hd.len.val + rq.options.len.val) = out.val.drop (hd.len.val + rq.options.len.val) ∧
           Rel s'' (l ++ es)
             (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
                    .down (.unit hd.requested out'.val)]) ∧
@@ -59,7 +59,7 @@ abbrev IpNativeUnifiedHeaderClause
     (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
     (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
-    (rq : IpSend U32 Unit) : Prop :=
+    (rq : IpSend U32 fictionet_interface_datagrams.Leading) : Prop :=
   IpNativeUnifiedHeaderClauseOn c₀ e4₀ g4 g6 six₀
     (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) s l h rq
 
@@ -69,14 +69,14 @@ abbrev IpNativeUnifiedHeaderClauseQuiet (apart : Prop)
     (six₀ : StartSix) (ctor : Whole.State → Prop)
     (l₀ : List IpNativeRoutedEv)
     (s : StackDriven.IpState im) (l : List IpNativeRoutedEv) (h : List IpEv)
-    (rq : IpSend U32 Unit) : Prop :=
+    (rq : IpSend U32 fictionet_interface_datagrams.Leading) : Prop :=
   IpNativeUnifiedHeaderClauseOn c₀ e4₀ g4 g6 six₀
     (IpQuietFrom apart (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀) s l h rq
 
 theorem IpNativeUnifiedHeaderClauseOn.imp
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
     {Rel₁ Rel₂ : StackDriven.IpState im → List IpNativeRoutedEv → List IpEv → Prop}
-    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {rq : IpSend U32 Unit}
+    {s : StackDriven.IpState im} {l : List IpNativeRoutedEv} {h : List IpEv} {rq : IpSend U32 fictionet_interface_datagrams.Leading}
     (hclause : IpNativeUnifiedHeaderClauseOn c₀ e4₀ g4 g6 six₀ Rel₁ s l h rq)
     (himp : ∀ {s' l' h'}, Rel₁ s' l' h' → Rel₂ s' l' h') :
     IpNativeUnifiedHeaderClauseOn c₀ e4₀ g4 g6 six₀ Rel₂ s l h rq := by
@@ -92,7 +92,7 @@ theorem IpNativeUnifiedHeaderClauseOn.imp
     exact ⟨es, himp hr, hAt, hOn⟩
 
 /-- The reached route tables give the header clause, keeping the quiet-event tail from `l₀`. -/
-theorem IpNativeUnifiedRel.header_quiet {c₀ e4₀ g4 g6 six₀ ctor s l₀ l h} (rq : IpSend U32 Unit)
+theorem IpNativeUnifiedRel.header_quiet {c₀ e4₀ g4 g6 six₀ ctor s l₀ l h} (rq : IpSend U32 fictionet_interface_datagrams.Leading)
     (rel : IpQuietFrom apart (IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor) l₀ s l h) :
     IpNativeUnifiedHeaderClauseQuiet apart c₀ e4₀ g4 g6 six₀ ctor l₀ s l h rq := by
   obtain ⟨o, header⟩ := ipNativeUnifiedRel_header_totality rq rel.1
@@ -111,7 +111,7 @@ theorem IpNativeUnifiedRel.header_quiet {c₀ e4₀ g4 g6 six₀ ctor s l₀ l h
     exact IpNativeUnifiedRel.header_never rel (header_ready.mpr ⟨header, rfl⟩) now
 
 /-- The reached route tables give the header clause. -/
-theorem IpNativeUnifiedRel.header {c₀ e4₀ g4 g6 six₀ ctor s l h} (rq : IpSend U32 Unit)
+theorem IpNativeUnifiedRel.header {c₀ e4₀ g4 g6 six₀ ctor s l h} (rq : IpSend U32 fictionet_interface_datagrams.Leading)
     (rel : IpNativeUnifiedRel (im := im) c₀ e4₀ g4 g6 six₀ ctor s l h) :
     IpNativeUnifiedHeaderClause c₀ e4₀ g4 g6 six₀ ctor s l h rq :=
   (IpNativeUnifiedRel.header_quiet (apart := True) rq ⟨rel, .refl⟩).imp (fun h => h.1)

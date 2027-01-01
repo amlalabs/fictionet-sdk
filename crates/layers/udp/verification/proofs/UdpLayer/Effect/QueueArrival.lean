@@ -27,7 +27,7 @@ the socket row. -/
 structure QueueArrivalPrep (d : fictionet_interface_datagrams.Datagram (Slice U8))
     (octets options : Slice U8) (c : Checksummed) : Prop where
   /-- Options read from the IP header. -/
-  options_run : OptionsInRun d options
+  options_run : options_in d = ok options
   /-- Checksum status read from the UDP header. -/
   checksum_run : ChecksummedRun octets c
 
@@ -93,7 +93,7 @@ theorem queue_arrival_to_run {X M P R AD : Type} {mem : memory.Memory X M P R AD
     obtain ⟨c, hchk, h2⟩ := Library.bind_ok_inv h1
     obtain ⟨⟨o, row_mut_back⟩, hrm, h3⟩ := Library.bind_ok_inv h2
     simp only [uncurry_apply_pair] at h3
-    have hprep := QueueArrivalPrep.mk (options_in_to_run hopts) (checksummed_to_run hchk)
+    have hprep := QueueArrivalPrep.mk hopts (checksummed_to_run hchk)
     cases o with
     | none =>
       cases Library.ok_inj h3
@@ -118,14 +118,14 @@ theorem queue_arrival_of_run {X M P R AD : Type} {mem : memory.Memory X M P R AD
     simp only [uncurry_apply_pair]
     match run with
     | .empty (prep := hp) (row := hrm) =>
-      have hopts := options_in_of_run hp.options_run
+      have hopts := hp.options_run
       unfold options_in at hopts
       rw [hopts, bind_ok, checksummed_of_run hp.checksum_run, bind_ok, hrm, bind_ok]
       simp only [uncurry_apply_pair]
     | .queued (prep := hp) (row := hrm) (push := hpu) =>
       match hpu with
       | .mk (slice := hsl) (push := hpush) =>
-        have hopts := options_in_of_run hp.options_run
+        have hopts := hp.options_run
         unfold options_in at hopts
         rw [hopts, bind_ok, checksummed_of_run hp.checksum_run, bind_ok, hrm, bind_ok]
         simp only [uncurry_apply_pair]

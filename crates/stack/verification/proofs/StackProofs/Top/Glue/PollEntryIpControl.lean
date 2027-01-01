@@ -27,7 +27,7 @@ abbrev IpControlEv := StackDriven.IpEv IpControlCall IpAnswer
 
 /-- An acquisition command comes from the interface. All other inputs
 and outputs retain the IP layer's reading. -/
-def ipControlReading :
+noncomputable def ipControlReading :
     Machines.Reading Whole.Below Whole.Up Whole.FromTransport Whole.Down
       (Took ToIp Refusal) (Told IpUp IpAnswer Refusal)
       (Asked IpReq (fictionet_core.layer.PairRefusal IpUp Unreachable) IpControlCall)

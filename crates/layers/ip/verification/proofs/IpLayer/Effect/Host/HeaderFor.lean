@@ -33,7 +33,7 @@ local notation "Answer" => fictionet_core.layer.Sending (fictionet_interface_pac
   fictionet_interface_datagrams.SendRefusal
 
 /-- The TTL an IPv4 send gets: its own hop limit, or the host's default. -/
-def ttl4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (send : fictionet_interface_datagrams.IpSend U32 Unit) :
+def ttl4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) :
     U8 :=
   send.hop_limit.getD host.config.hop_limit
 
@@ -57,7 +57,7 @@ inductive Hop4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (top source destina
 
 /-- The IPv4 tail of `header_for` for an allowed source. -/
 inductive Route4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (top source destination : U32) :
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (top source destination : U32) :
     Answer → Prop
   /-- A destination in `0/8` or `127/8`: refused. -/
   | badDestination {first : U32} (destinationTop : destination >>> 24#i32 = ok first)
@@ -74,7 +74,7 @@ inductive Route4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       Route4 host send top source destination r
 
 /-- The IPv4 tail of `header_local` for an allowed source: the next hop is the destination, and the payload at most `most`. -/
-inductive Inside4 (send : fictionet_interface_datagrams.IpSend U32 Unit) (most destination : U32) : Answer → Prop
+inductive Inside4 (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (most destination : U32) : Answer → Prop
   /-- A destination in `0/8` or `127/8`: refused. -/
   | badDestination {first : U32} (destinationTop : destination >>> 24#i32 = ok first)
       (refused : first = 0#u32 ∨ first = 127#u32) : Inside4 send most destination (.Never .Arguments)
@@ -85,7 +85,7 @@ inductive Inside4 (send : fictionet_interface_datagrams.IpSend U32 Unit) (most d
 
 /-- The IPv6 next hop `header_local` finds, the destination, or the refusal of the send. -/
 inductive InsideHop6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (destination : U128) :
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (destination : U128) :
     core.result.Result (Option fictionet_core.addresses.Address) Answer → Prop
   | refused {answer : Answer} (check : Host.check_send6 mem host send destination false = ok (.Err answer)) :
       InsideHop6 host send destination (.Err answer)
@@ -103,7 +103,7 @@ inductive InsideHop6 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 holds, `Ours` whether another is accepted under the any-IP rule, `Route` answers for one that is allowed, given its first
 octet, `Hop6` finds the IPv6 next hop, and an IPv6 payload is at most `most6`. -/
 inductive HeaderForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (Held Ours : Std.Array U8 4#usize → Result Bool)
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (Held Ours : Std.Array U8 4#usize → Result Bool)
     (Route : U32 → U32 → U32 → Answer → Prop)
     (Hop6 : U128 → core.result.Result (Option fictionet_core.addresses.Address) Answer → Prop) (most6 : U32) : Answer → Prop
   /-- An IPv4 destination and an IPv6 source: refused. -/
@@ -168,14 +168,14 @@ inductive HeaderForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 /-- What `Host.header_for mem host send` answers. -/
 abbrev HeaderOutRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) : Answer → Prop :=
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Answer → Prop :=
   HeaderForRun mem host send (fun source => Host.holds4 mem host (core.num.U32.from_be_bytes source))
     (fun source => v4.Host.any_ip_ours4 mem host (core.num.U32.from_be_bytes source)) (Route4 mem host send)
     (fun destination found => Host.hop6_for mem host send destination = ok found) host.payload_max.2
 
 /-- What `Host.header_local mem host send most` answers. -/
 abbrev HeaderLocalRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (most : U32) : Answer → Prop :=
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (most : U32) : Answer → Prop :=
   HeaderForRun mem host send (fun _ => Host.takes_local mem host send.source) (fun _ => ok false)
     (fun _ _ => Inside4 send most) (InsideHop6 mem host send) most
 
@@ -200,7 +200,7 @@ private theorem address4_iff {hop : Option U32} {address : Option fictionet_core
 
 /-- What `Host.header4_out` answers for a source whose first octet is `top`. -/
 private theorem header4_out_effect {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {top source destination : U32} {r : Answer} :
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {top source destination : U32} {r : Answer} :
     Host.header4_out mem host send source destination (top = 0#u32) = ok r ↔
       ∃ hop address, Hop4 mem host top source destination send.tos hop ∧ Address4 hop address ∧
         Host.header4 mem host send destination address = ok r := by
@@ -250,7 +250,7 @@ private theorem header4_out_effect {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- The IPv4 tail of `decide_header`, which the translation writes three times. -/
 private def tail4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (inside : Option U32) (top source destination : U32) :
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (inside : Option U32) (top source destination : U32) :
     Result Answer := do
   let first ← destination >>> 24#i32
   if (first = 0#u32) || (first = 127#u32) then ok (.Never .Arguments)
@@ -260,7 +260,7 @@ private def tail4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     | some most => header_to send v4.HEADER most (some send.destination)
 
 private theorem tail4_outside {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {top source destination : U32} {r : Answer} :
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {top source destination : U32} {r : Answer} :
     tail4 mem host send none top source destination = ok r ↔ Route4 mem host send top source destination r := by
   unfold tail4
   constructor
@@ -280,7 +280,7 @@ private theorem tail4_outside {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
         ((header4_out_effect mem).mpr ⟨_, _, found, made, header⟩)⟩
 
 private theorem tail4_inside {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {most top source destination : U32} {r : Answer} :
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {most top source destination : U32} {r : Answer} :
     tail4 mem host send (some most) top source destination = ok r ↔ Inside4 send most destination r := by
   unfold tail4
   constructor
@@ -319,7 +319,7 @@ private theorem sender4_eq {inside : Bool} {own holds ours : Result Bool} {route
 
 /-- The run of `decide_header` for one of its two callers, given what each part of it answers for that caller. -/
 private theorem decide_header_effect {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {send : fictionet_interface_datagrams.IpSend U32 Unit} {inside : Option U32} {most6 : U32} {r : Answer}
+    {send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {inside : Option U32} {most6 : U32} {r : Answer}
     {Route : U32 → U32 → U32 → Answer → Prop}
     {Hop6 : U128 → core.result.Result (Option fictionet_core.addresses.Address) Answer → Prop}
     (route : ∀ {top source destination r}, tail4 mem host send inside top source destination = ok r ↔
@@ -438,7 +438,7 @@ private theorem decide_header_effect {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P
       exact Library.bind_eq_ok.mpr ⟨_, holds, Library.bind_eq_ok.mpr ⟨_, ours, rfl⟩⟩
 
 theorem header_for_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (r : Answer) :
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (r : Answer) :
     Host.header_for mem host send = ok r ↔ HeaderOutRun mem host send r :=
   decide_header_effect mem (tail4_outside mem) ⟨fun run => by
     obtain ⟨_, found, run⟩ := Library.bind_ok_inv run
@@ -446,7 +446,7 @@ theorem header_for_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     exact ⟨rfl, found⟩, fun ⟨is, found⟩ => is ▸ Library.bind_eq_ok.mpr ⟨_, found, rfl⟩⟩
 
 theorem header_local_effect (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (send : fictionet_interface_datagrams.IpSend U32 Unit) (most : U32) (r : Answer) :
+    (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (most : U32) (r : Answer) :
     Host.header_local mem host send most = ok r ↔ HeaderLocalRun mem host send most r := by
   refine decide_header_effect mem (tail4_inside mem) ⟨fun run => ?_, fun run => ?_⟩
   · obtain ⟨checked, check, run⟩ := Library.bind_ok_inv run

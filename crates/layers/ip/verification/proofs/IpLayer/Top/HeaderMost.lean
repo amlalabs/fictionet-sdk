@@ -28,7 +28,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 
 /-- The packet for `request` is longer than `most`, and with the header `most` is no less than the floor of a path from a
 device of `mtu`. -/
-def OverMost (mtu : Nat) (request : fictionet_interface_datagrams.IpSend U32 Unit) (most : U32) : Prop :=
+def OverMost (mtu : Nat) (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (most : U32) : Prop :=
   most.val < request.payload.val ∧ match request.destination with
     | .V4 _ => min mtu 552 ≤ most.val + 20
     | .V6 _ => min mtu 1280 ≤ most.val + 40
@@ -56,7 +56,7 @@ theorem RoutedInv.payload_limit4 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) 
 
 /-- What IP answers for an IPv4 packet whose arguments it takes comes from the IPv4 header. -/
 private theorem header4_of {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {to_ : Std.Array U8 4#usize} (four : request.destination = .V4 to_)
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {to_ : Std.Array U8 4#usize} (four : request.destination = .V4 to_)
         {answer}
     (run : Host.header_for mem host request = ok answer) (takes : answer ≠ .Never .Arguments) :
     ∃ hop, Host.header4 mem host request (core.num.U32.from_be_bytes to_) hop = ok answer := by
@@ -87,7 +87,7 @@ private theorem RoutedInv.limit_floor6 (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
 /-- What IP answers for an IPv6 packet: the IPv6 header, for one that its path takes, or that it is too large for its path, or it
 takes no such packet now. -/
 private theorem header6_of {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {to_ : Std.Array U8 16#usize}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {to_ : Std.Array U8 16#usize}
     (six : request.destination = .V6 to_) {answer} (run : Host.header_for mem host request = ok answer) :
     (∃ hop, header_to request v6.HEADER host.payload_max.2 hop = ok answer) ∧ answer ≠ .Never .NoRoute ∧ (∃ most,
         Host.payload_max6 mem host (core.num.U128.from_be_bytes to_) = ok most ∧ ¬ request.payload > most) ∨
@@ -116,7 +116,7 @@ private theorem header6_of {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 /-- **The size that IP names** is less than the packet has, and with the header it is what the path takes. -/
 theorem RoutedInv.header_limit (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (aged : q.aged = ip.host.now.val)
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {most : U32}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {most : U32}
     (run : Host.header_for mem ip.host request = ok (.Never (.TooLarge most))) :
     most.val < request.payload.val ∧ match request.destination with
       | .V4 to_ => most.val + 20 = q.pmtu4.limit c.mtu.val (core.num.U32.from_be_bytes to_).bv
@@ -151,7 +151,7 @@ theorem RoutedInv.header_limit (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (a
 
 /-- **The packet that IP asks the link for** is its family's header and the payload, no longer than its path takes. -/
 theorem RoutedInv.header_now (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (aged : q.aged = ip.host.now.val)
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {head} (run : Host.header_for mem ip.host request = ok (.Now head)) :
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {head} (run : Host.header_for mem ip.host request = ok (.Now head)) :
     head.requested.tos = request.tos ∧ head.requested.bytes.val = head.len.val + request.payload.val ∧
       match request.destination with
       | .V4 to_ => head.len.val = 20 ∧ request.payload.val + 20 ≤ q.pmtu4.limit c.mtu.val (core.num.U32.from_be_bytes to_).bv
@@ -178,7 +178,7 @@ theorem RoutedInv.header_now (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (age
     omega
 
 theorem RoutedInv.header_most (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (aged : q.aged = ip.host.now.val)
-    (floor : KeepsFloor4 c.mtu.val q.pmtu4) {request : fictionet_interface_datagrams.IpSend U32 Unit} {most : U32}
+    (floor : KeepsFloor4 c.mtu.val q.pmtu4) {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {most : U32}
     (run : Host.header_for mem ip.host request = ok (.Never (.TooLarge most))) : OverMost c.mtu.val request most := by
   obtain ⟨over, limit⟩ := inv.header_limit aged run
   refine ⟨over, ?_⟩
@@ -187,7 +187,7 @@ theorem RoutedInv.header_most (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 ip q) (ag
   · exact limit [] 0 ▸ inv.limit_floor6 _
 
 /-- An IPv6 header has 40 octets. -/
-theorem header_len6 {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem header_len6 {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     {to_ : Std.Array U8 16#usize} (six : request.destination = .V6 to_) {head}
     (run : Host.header_for mem host request = ok (.Now head)) : head.len.val = 40 := by
   rcases header6_of six run with ⟨⟨_, header⟩, -⟩ | no | ⟨_, _, _, no⟩ | no | no <;> try cases no
@@ -195,7 +195,7 @@ theorem header_len6 {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fic
   | now => rw [v6_header_eq]; rfl
 
 /-- An IPv4 header has 20 octets. -/
-theorem header_len4 {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+theorem header_len4 {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
     (four : ∃ to_, request.destination = .V4 to_) {head}
     (run : Host.header_for mem host request = ok (.Now head)) : head.len.val = 20 := by
   obtain ⟨_, four⟩ := four

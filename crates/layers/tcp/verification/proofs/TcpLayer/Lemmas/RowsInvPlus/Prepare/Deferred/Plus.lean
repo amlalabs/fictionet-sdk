@@ -225,7 +225,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
 (`H'`) supplies the facts on the plan; the log and the history that grow may be others (`ready`). -/
 theorem timerRowDeferred_plus {priorConfig : TcpHostConfig}
     {s s' : Tcp M Bf Rn Rw Ow} {l es after : List (CallsEv Msg)} {h crossed : List LayerEv}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (at_ : Usize)
     (H : TcpTopInvPlus mem laws priorConfig key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))

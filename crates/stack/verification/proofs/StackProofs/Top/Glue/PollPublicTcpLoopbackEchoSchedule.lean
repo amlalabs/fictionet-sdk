@@ -128,7 +128,7 @@ theorem loopback_echo_prepare_after_client (host : AppVecTcpHost) (server client
     (serverQuiet : Tcp.offer vecTcpMemory host 0#usize 0#u64 = ok (none, host))
     (spareQuiet : extra.isSome = true → Tcp.offer vecTcpMemory host 2#usize 0#u64 = ok (none, host))
     (clientQuiet : Tcp.offer vecTcpMemory host 1#usize 0#u64 = ok (none, host)) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
       ok (none, host) := by
   have choose : Tcp.choose_len vecTcpMemory host 0#u64 = ok (none, { host with prepared := .Nothing }) := by
     rw [choose_start host server client extra rows owed deferred turn]
@@ -199,7 +199,7 @@ theorem loopback_echo_prepare_after_ack (host : AppVecTcpHost) (server client : 
     (serverQuiet : Tcp.offer vecTcpMemory host 0#usize 0#u64 = ok (none, host))
     (spareQuiet : extra.isSome = true → Tcp.offer vecTcpMemory host 2#usize 0#u64 = ok (none, host))
     (clientQuiet : Tcp.offer vecTcpMemory host 1#usize 0#u64 = ok (none, host)) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
       ok (none, host) := by
   cases clientAck with
   | true =>
@@ -295,8 +295,8 @@ theorem loopback_prepare_with_client_skip (host quietHost : AppVecTcpHost)
     (turn : host.turn = 1#usize) (quietTurn : quietHost.turn = 1#usize)
     (skip : Tcp.offer vecTcpMemory host 1#usize 0#u64 = ok (none, quietHost))
     (quiet : Tcp.offer vecTcpMemory quietHost 1#usize 0#u64 = ok (none, quietHost)) :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory quietHost 0#u64 := by
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory quietHost 0#u64 := by
   have inside : 1#usize < scanCount extra := by
     cases extra
     · decide

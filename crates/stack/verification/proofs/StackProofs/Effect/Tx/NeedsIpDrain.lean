@@ -43,7 +43,7 @@ variable {im : IpMemory}
     and leaves no IP deadline. -/
 theorem needs_ip_drain_complete_rfc {m : LinkMemory} (s : stackOn! m im) :
     (∀ w,
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake
         (im.mem)
         s.ip = ok w →
       w.val ≤ s.last_now.val →
@@ -59,7 +59,7 @@ theorem needs_ip_drain_complete_rfc {m : LinkMemory} (s : stackOn! m im) :
         s'.ip.host.want_wake = core.num.U64.MAX ∧
         FictionetSpec.Ip.ipv6MinMtu ≤ s'.ip.host.config.mtu.val ∧
         ∃ deadline,
-          fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+          fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake
             (im.mem)
             s'.ip = ok deadline ∧
           deadline = core.num.U64.MAX) := by

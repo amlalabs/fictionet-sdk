@@ -64,7 +64,7 @@ theorem CallRan.stationsRight6 (c : CallRan codeOffsets s n call m next seen ent
     (fun some_ => (clock.1 some_).trans (callTime_eq_val_of_lt_max early))
     (by rw [c.ran.shown.addressing_eq, show turn.iface.cx = after.ifaceState.cx from congrArg (·.1) starts.apart])
     (c.routes_kept (c.is_poll (by simp [wrote])) starts).symm c.stood.with_.settings.given.routers
-    (fun _ there => c.stood.stations.named.came_inside c.ordered c.ran c.stood.with_.settings.limit first follows there) number
+    (fun _ there => c.stood.stations.named.came_inside c.ordered c.ran c.stood.with_.settings.limit first follows there) (number.imp_left And.left)
     (fun _ silent => c.failed6 ethernet first follows silent _)
     (fun six _ last => by
       simp only [configuredLinkLogRelForMedium, six, ↓reduceIte] at link

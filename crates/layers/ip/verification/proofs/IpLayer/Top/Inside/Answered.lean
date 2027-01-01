@@ -4,13 +4,11 @@ import IpLayer.Lemmas.V6.Icmp.V6Meaning
 import IpLayer.Lemmas.V6.Icmp.V6Told
 import IpLayer.Top.Admission.Named4
 import IpLayer.Top.Inside.Accept6
-import IpLayer.Top.Inside.ErrorAbout
 import IpLayer.Top.Inside.Turn
 
 /-! # What a message of the host to itself brings the transports
 
-A datagram that the host wrote to itself goes to its transport, and an ICMP error about one to the transport it names: neither is
-dropped. -/
+A datagram that the host wrote to itself goes to its transport, unless the host takes its IPv4 options from no one. -/
 
 open Aeneas Aeneas.Std
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerV4 IpLayerV6 IpLayerOwedSource IpLayerSend
@@ -47,7 +45,7 @@ theorem RoutedAt.self_host6 (at_ : RoutedAt mem c₀ h s st) {d : U128} (self : 
 
 /-- **The host accepts a whole datagram that it wrote to itself.** -/
 theorem CameInsideAt.accepted4 (inside : CameInsideAt mem c₀ h s st now (.input (.ipv4 b .unicast)) a host ev taken)
-    (plain : Simple4 b) (self : st.ToSelf c₀ now.val (destination4 b)) (back : st.ToSelf c₀ now.val (source4 b)) :
+    (plain : Simple4 b) (clean : Clean4 b) (self : st.ToSelf c₀ now.val (destination4 b)) (back : st.ToSelf c₀ now.val (source4 b)) :
     Accepted4 (insideHost (hostConfigTaking (st.hostConfig c₀) taken)) b .unicast := by
   have own : (hostConfigTaking h.host taken).local4 (destination4 b) = true := by cases inside.event <;> assumption
   have at_ := inside.left
@@ -59,7 +57,7 @@ theorem CameInsideAt.accepted4 (inside : CameInsideAt mem c₀ h s st now (.inpu
   have there := at_.self_host4 self
   have here := at_.self_host4 back
   rw [at_.host]
-  refine ⟨plain.formed, plain.whole, ⟨?_, ?_, nofun⟩, clean4_of_first plain.first⟩
+  refine ⟨plain.formed, plain.whole, ⟨?_, ?_, nofun⟩, clean⟩
   · have notLoop : loopback4 (destination4 b) = false := by
       rw [to_, Bool.eq_false_iff, ne_eq, loopback4_natBytes]; exact there.notLoop
     simp only [destined4, insideHost, own, notLoop, Bool.not_false, Bool.true_or, Bool.and_self]
@@ -123,25 +121,6 @@ private theorem CameInsideAt.answers_transport (inside : CameInsideAt mem c₀ h
     · rename_i same; cases same
     · exact read.elim
 
-private theorem CameInsideAt.answers_error (inside : CameInsideAt mem c₀ h s st now came a host ev taken) {r}
-    (some_ : ipEvolvedUp c₀ (.normal ev) = [.upward (.error n r)]) :
-    ∃ protocol e, a = .Up (.Upward (.Error protocol e)) ∧ protocol.val = n := by
-  obtain ⟨u, rfl, read | read⟩ := inside.answers some_
-  · unfold ReadUp4 at read
-    split at read
-    · rename_i same; cases same
-    · rename_i same; cases same; exact ⟨_, _, rfl, read.1⟩
-    · exact read.elim
-  · unfold ReadUp6 at read
-    split at read
-    · rename_i same; cases same
-    · rename_i same; cases same; exact ⟨_, _, rfl, read.1⟩
-    · exact read.elim
-
-private theorem Simple4.no_source_route (plain : Simple4 b) : SourceRouteAllowed4 ipChoices b := by
-  show (options4 b).any sourceRoute = false
-  simp [options4, header4, v4Ihl, plain.first, optionList]
-
 /-- Its length fits 16 bits. -/
 private theorem Simple6.short (plain : Simple6 b n) : limit6 b < 2 ^ 32 := by
   have upper := plain.upper
@@ -151,27 +130,38 @@ private theorem Simple6.short (plain : Simple6 b n) : limit6 b < 2 ^ 32 := by
     ↓reduceIte, Option.filter_none, Option.map_none, Option.getD_none, v6PayloadLength]
   split <;> omega
 
-/-- **An IPv4 datagram that the host wrote to itself goes to its transport.** -/
+/-- **An IPv4 datagram that the host wrote to itself goes to its transport**, unless one of its options is malformed or a source
+route. -/
 theorem CameInsideAt.brings_transport4 (inside : CameInsideAt mem c₀ h s st now (.input (.ipv4 b .unicast)) a host ev taken)
     (plain : Simple4 b) (self : st.ToSelf c₀ now.val (destination4 b)) (back : st.ToSelf c₀ now.val (source4 b))
     (other : v4Protocol b ≠ 1) :
-    ∃ protocol d, a = .Up (.Upward (.Transport protocol d)) ∧ protocol.val = v4Protocol b := by
-  have accepted := inside.accepted4 plain self back
+    ¬ (Clean4 b ∧ SourceRouteAllowed4 ipChoices b) ∧ a = .Done ∨
+      ∃ protocol d, a = .Up (.Upward (.Transport protocol d)) ∧ protocol.val = v4Protocol b := by
   obtain ⟨_, _, move, -⟩ := inside.step.inside
   have step := move.step
   have at_ := inside.left.host
   cases inside.event with
   | icmp4 => exact absurd step.1 other
   | @recv4 _ out =>
-  obtain ⟨-, receives, -, -⟩ | ⟨no, -⟩ := (step_recv4_facts step).receive
-  swap
-  · exact absurd plain.no_source_route no
+  have received := (step_recv4_facts step).receive
   cases out with
-  | none => exact absurd ⟨accepted, other, by rw [at_]; exact decide_eq_true other⟩ receives.1
-  | error => exact receives.elim
+  | none =>
+    refine .inl ⟨fun ⟨clean, allowed⟩ => ?_, ?_⟩
+    · obtain ⟨-, receives, -⟩ | ⟨no, -⟩ := received
+      · exact receives.1 ⟨inside.accepted4 plain clean self back, other, by rw [at_]; exact decide_eq_true other⟩
+      · exact no allowed
+    · obtain ⟨done, -⟩ | ⟨_, _, -, up, -⟩ := inside.up
+      · exact done
+      · cases up
+  | error =>
+    obtain ⟨-, receives, -⟩ | ⟨-, no⟩ := received
+    exacts [receives.elim, nomatch no]
   | transport protocol r =>
+    obtain ⟨-, receives, -⟩ | ⟨-, no⟩ := received
+    swap
+    · cases no
     obtain rfl := receives.protocol
-    exact inside.answers_transport rfl
+    exact .inr (inside.answers_transport rfl)
 
 /-- **An IPv6 packet that the host wrote to itself goes to its transport.** -/
 theorem CameInsideAt.brings_transport6 (inside : CameInsideAt mem c₀ h s st now (.input (.ipv6 b false)) a host ev taken)
@@ -200,74 +190,5 @@ theorem CameInsideAt.brings_transport6 (inside : CameInsideAt mem c₀ h s st no
     obtain ⟨_, taken_, -⟩ := receives
     cases accepted.2.2.symm.trans taken_.2.2
     exact inside.answers_transport rfl
-
-/-- **An ICMP error about a datagram of the host arrives, and goes to the transport it names.** -/
-theorem CameInsideAt.brings_error_about (inside : CameInsideAt mem c₀ h s st now (cameBack f) a host ev taken)
-    (about : ErrorAbout n f.bytes) (known : n ∉ [1, 50, 51, 58]) (self : st.ToSelf c₀ now.val (frameKey f).destination)
-    (back : st.ToSelf c₀ now.val (frameKey f).source) :
-    ∃ protocol e, a = .Up (.Upward (.Error protocol e)) ∧ protocol.val = n := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at known
-  obtain ⟨_, _, move, -⟩ := inside.step.inside
-  have step := move.step
-  have at_ := inside.left.host
-  cases about with
-  | four plain icmp valid error names =>
-    have key : frameKey f = Whole.key4 f.bytes := by
-      have := plain.formed.2.1
-      unfold frameKey; rw [decide_eq_false (by omega)]; rfl
-    rw [key] at self back
-    rw [cameBack, key] at inside
-    have accepted := inside.accepted4 plain self back
-    cases inside.event with
-    | recv4 =>
-      obtain ⟨-, -, no, -⟩ | ⟨no, -⟩ := (step_recv4_facts step).receive
-      exacts [absurd ⟨icmp, accepted⟩ no, absurd plain.no_source_route no]
-    | @icmp4 _ out =>
-      have receives := step.2.2.1
-      cases out with
-      | none => exact absurd ⟨⟨accepted, icmp, valid⟩, _, n, error, names, by rw [at_]; exact decide_eq_true known.1⟩ receives
-      | transport => exact receives.elim
-      | error =>
-        obtain ⟨-, -, _, again, same, -⟩ := receives
-        cases error.symm.trans again
-        cases names.symm.trans same
-        exact inside.answers_error rfl
-  | @six quote _ x _ _ plain valid means error long version names eligible =>
-    have key : frameKey f = Whole.key6 f.bytes := by
-      have := plain.formed
-      unfold frameKey; rw [decide_eq_true ⟨this.1, this.2.1⟩]; rfl
-    rw [key] at self back
-    rw [cameBack, key] at inside
-    have accepted := inside.accepted6 plain self back
-    have quotes : errorQuote6 x = some quote := by rcases error with rfl | rfl <;> rfl
-    have message := icmp6Message_eq_of_meaning _ _ means
-    cases inside.event with
-    | recv6 =>
-      obtain ⟨-, no, -⟩ | ⟨-, -, long⟩ := (step_recv6_facts step).recv
-      exacts [absurd ⟨_, accepted⟩ no, absurd plain.short (by omega)]
-    | @icmp6 _ out act =>
-      obtain ⟨position, _, _, facts⟩ := step_icmp6_facts (group := false) step
-      cases accepted.2.2.symm.trans facts.accepted.2.2
-      obtain ⟨_, _, again, -, allowed, -⟩ := facts.answer.1 valid
-      cases means.symm.trans again
-      rw [ite_eq_right (by rcases error with rfl | rfl <;> simp)] at allowed
-      obtain rfl := goes_up_of_allowed error (by rw [deliveredQuotedProtocol6_of_upper long version names, ite_eq_left eligible])
-        allowed
-      have receives : RecvIcmp6 _ f.bytes out := facts.upward
-      cases out with
-      | none =>
-        have whole : 8 ≤ (slice f.bytes 40 (limit6 f.bytes - 40)).length := by
-          rw [quote_eq_drop means quotes, List.length_drop] at long; omega
-        have sum := not_not.mp fun wrong => valid .badChecksum ⟨by omega, wrong⟩
-        exact absurd ⟨40, _, n, _, accepted, valid_error plain.formed.1 sum means quotes whole,
-          by rw [at_]; exact decide_eq_true ⟨known.2.2.2, known.2.1, known.2.2.1⟩, message ▸ quotes, long, version, names, eligible⟩ receives
-      | transport => exact receives.elim
-      | error =>
-        obtain ⟨_, taken_, -, -, _, _, same, -, -, chain, -⟩ := receives
-        cases accepted.2.2.symm.trans taken_.2.2
-        rw [message, quotes] at same
-        cases same
-        cases names.symm.trans chain
-        exact inside.answers_error rfl
 
 end IpLayerTop

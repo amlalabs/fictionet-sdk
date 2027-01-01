@@ -30,7 +30,7 @@ theorem tcp_settle_pending_idle_wake
     {ts ts' : sockets.tcp.TcpSockets TM TE B G C O} {told : Bool}
     (settled : sockets.tcp.TcpSockets.settle_pending tcp ts = ok (told, ts')) :
     ts'.count = 0#usize → ts'.pending = false →
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
       tcp.fictionet_layer_tcpmemoryMemoryInst ts'.host = ok core.num.U64.MAX := by
   intro hCount hPending
   obtain ⟨_, _, _, _, ⟨_, rfl⟩ | ⟨_, _, w, hWake, rfl⟩ | ⟨_, hSome, rfl⟩⟩ :=
@@ -51,10 +51,10 @@ theorem tcp_finish_egress_poll_idle_wake
     (finished : sockets.upper.SocketSet.finish_egress_poll tcp udp ss = ok (swept, ss'))
     (preIdle : (ss.tcp.touched = false ∨ ss.tcp.pending = false) →
       ss.tcp.count = 0#usize → ss.tcp.pending = false →
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
         tcp.fictionet_layer_tcpmemoryMemoryInst ss.tcp.host = ok core.num.U64.MAX) :
     ss'.tcp.count = 0#usize → ss'.tcp.pending = false →
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
       tcp.fictionet_layer_tcpmemoryMemoryInst ss'.tcp.host = ok core.num.U64.MAX := by
   replace finished := StackEffect.socketSet_finish_egress_poll_ran finished
   obtain ⟨_, _, finished, -, -, rfl⟩ := finished
@@ -90,7 +90,7 @@ theorem udp_idle_wake_of_no_named_empty
       us.udp.rows = ok count)
     (noNamedEmpty : UdpNoNamedEmpty udp us) :
     us.count = 0#usize →
-    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
       udp.fictionet_layer_udpmemoryMemoryInst us.udp = ok core.num.U64.MAX :=
   fun hZero => UdpLayerTop.wake_idle _ rowsLaw countRead (noNamedEmpty count countRead hZero)
 

@@ -100,7 +100,7 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
     | invalidHandle | missingRow | occupiedRow => exact still
     | checked _ _ _ _ _ _ _ bound =>
       exact Eq.trans (by rw [(UdpLayerSim.bind_at_frame (udpRowsOkOfLawful layer.rows) bound).fields]) still
-  | setUdpOptions _ _ _ _ next ran =>
+  | setUdpOptions _ _ _ _ _ next ran =>
     rw [StackEffect.udp_view_set_options] at ran
     exact kept (next := next) (by rw [(udp_set_options_of_run entries ran).2])
   | takeUdpError _ _ _ next ran =>
@@ -121,7 +121,7 @@ theorem PublicReached.udpUnowed (reached : PublicReached p before m) (unowed : b
     cases answer with
     | Err _ => exact kept (next := next) (by rw [(udp_send_slice_refused_of_run layer entries ran).2.1.sameFields])
     | Ok _ =>
-      obtain ⟨_, _, _, _, _, _, _, _, wrote⟩ := udpSockets_send_slice_pushed layer entries ran
+      obtain ⟨_, _, _, _, _, _, _, _, _, _, _, wrote⟩ := udpSockets_send_slice_pushed layer entries ran
       exact kept (next := next) (by rw [wrote.fields])
   | udpSendRoom _ _ _ _ answer back written ran length =>
     rw [StackEffect.udp_view_send_room] at ran

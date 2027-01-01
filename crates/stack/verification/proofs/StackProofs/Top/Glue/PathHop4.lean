@@ -40,7 +40,7 @@ theorem HasHop4.untold {im : IpMemory} {a b : stackOn! lm im} {t : U64} {source 
   has.routed untold.ip
 
 variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {source destination : U32} {tos : U8}
-  {request : fictionet_interface_datagrams.IpSend U32 Unit}
+  {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
 
 /-- IP does not carry a datagram without time to live. -/
 theorem asks_live4 (at_ : LowerAt m (unlimitedStack i.stack)) {octets} (to_ : request.destination = .V4 octets) {answer ip}

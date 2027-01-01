@@ -34,7 +34,7 @@ local notation "TcpSocks" => sockets.tcp.TcpSockets TM TE B G C O
 
 local notation "tcpLearned" => fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLearnsTooBig.learned
 local notation "tcpFailedV6" =>
-  fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+  fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
 
 /-- `I` is kept by every write to the TCP table before egress. The writes that change what the host owes
 also mark the table due. -/

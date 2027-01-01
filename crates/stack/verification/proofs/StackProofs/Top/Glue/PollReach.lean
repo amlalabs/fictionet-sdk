@@ -44,7 +44,7 @@ theorem scheduled_upper_send_of_iface_emit
     {before : Layers} {tick : U64} {total : Usize}
     {upperPrepared upperWritten : TransportPair TM UM B G C O U P Rows Addr}
     {lowerPrepared lowerWritten : Network lm im}
-    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    {unit : layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
     {outer : layer.Header fictionet_interface_frames.Device}
     {input frame : Slice U8}
     (prepared : (transportsTakes Tcp Udp).LayerInst.prepare before.upper tick =

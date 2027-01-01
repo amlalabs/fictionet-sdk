@@ -73,7 +73,7 @@ private theorem step_apart {n : Nat} {state : p.State} {m : PublicModel p} {row 
   obtain rfl := now since past
   obtain ⟨-, waits⟩ := waits rfl
   obtain ⟨request, asks, lacks⟩ := waits.lacks ⟨link, started.ipRel.1, started.ipRel.2⟩ routes
-  obtain ⟨from_, to_, protocol, tos⟩ := asks.fields
+  obtain ⟨from_, to_, protocol, bare, tos⟩ := asks.fields
   -- It is a unit that TCP gave IP in the step.
   obtain ⟨unit, given, reads⟩ : ∃ unit ∈ ipCallsUnits row.step.calls, tcpReadingWithSettle.down (.unit unit.1 unit.2) d := by
     obtain ⟨rq, octets, there, reads⟩ := wrote.unit started ended saw (at_ ▸ List.mem_append_right _ List.mem_cons_self) handed_
@@ -101,7 +101,7 @@ private theorem step_apart {n : Nat} {state : p.State} {m : PublicModel p} {row 
   obtain ⟨sent, age, frame, rfl, frames, above, quiet, -, run, parts⟩ :=
     hops_apart sends lacks holds started.covered (fun _ => started.leaves_no_route)
       (fun _ logged => no_failure_told lower (by rw [records.ipLog, then_.ipLog, ipGrown]; simp [logged]))
-      source destination (protocol.trans six.symm) fun a is => source_specified (by
+      source destination (protocol.trans six.symm) bare fun a is => source_specified (by
         rw [← is, its, show wireOf reply.way.1 = (endsOf reply).1 by cases reply <;> rfl]
         exact owed_source reached opens commits records.tcpLog cut owes (List.mem_append_left _ member))
   refine ⟨row.before.ipLog, sent, age :: PublicObservation.ipSteps rest, frame, ?_, ?_, ?_, frames, run, fun st go => ?_⟩

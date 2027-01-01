@@ -91,7 +91,7 @@ theorem UdpRowHeld.set_options {p : PublicProfile} {before table kept : p.UdpTab
     {entries final old new options answer} (held : UdpRowHeld before table h entries final old new)
     (ran : sockets.udp_calls.UdpSockets.set_options p.udp table h options = ok (answer, kept)) :
     ∃ last now, UdpRowHeld before kept h entries last old now ∧
-      (answer = .Ok () → options = ⟨now.hop_limit, now.df_mode⟩) := by
+      (answer = .Ok () → options = ⟨now.hop_limit, now.df_mode, now.ip_options⟩) := by
   cases (udp_set_options_of_run p.storage.udpEntries ran).1 with
   | stale _ same => cases same; exact ⟨_, _, held, nofun⟩
   | zeroHop _ _ _ same => cases same; exact ⟨_, _, held, nofun⟩
@@ -101,7 +101,7 @@ theorem UdpRowHeld.set_options {p : PublicProfile} {before table kept : p.UdpTab
     cases Library.ok_inj (read.symm.trans held.turned.left)
     cases ((slice_getElem?_eq_val _ _).trans here).symm.trans held.turned.now
     have bound := (List.getElem?_eq_some_iff.mp here).1
-    refine ⟨last, { new with hop_limit := options.hop_limit, df_mode := options.df_mode },
+    refine ⟨last, { new with hop_limit := options.hop_limit, df_mode := options.df_mode, ip_options := options.ip_options },
       { turned :=
           { held.turned with
             left

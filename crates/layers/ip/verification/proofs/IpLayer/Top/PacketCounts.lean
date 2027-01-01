@@ -22,7 +22,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 local notation "IpState" => Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 local notation "Mem" => memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6
 local notation "Takes" =>
-  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
 
 /-- IP holds a completed IPv6 reassembly awaiting `Holds::release`. -/
 def HeldIpv6 (mem : Mem) (ip : IpState) : Prop :=
@@ -39,7 +39,7 @@ theorem arrive_ipv4_whole_answer {mem : Mem} (laws : MemLaws mem) {ip next : IpS
     rintro (more | later)
     · exact Bool.false_ne_true (whole.1.symm.trans more)
     · exact later whole.2
-  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
     mem ip now (.Packet (.Ipv4 p cast)) = ok (answer, next) at ran
   have ans : IpLayerMoves.WholeAnswer p.val answer :=
     (arrive_answers laws ran).resolve_right notFrag
@@ -58,7 +58,7 @@ theorem arrive_ipv6_up_prefix {mem : Mem} (laws : MemLaws mem) {ip next : IpStat
     (ran : (Takes mem).arrive ip now (.Packet (.Ipv6 p group)) = ok (answer, next)) :
     ∀ protocol d, answer = .Up (.Upward (.Transport protocol d)) → d.packet.val <+: p.val := by
   intro protocol d up
-  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
     mem ip now (.Packet (.Ipv6 p group)) = ok (answer, next) at ran
   rcases arrive_answers laws ran with whole | frag
   · rw [up] at whole
@@ -73,7 +73,7 @@ theorem arrive_ipv6_held {mem : Mem} (laws : MemLaws mem) {ip next : IpState} {n
     {p : Slice U8} {group : Bool}
     (ran : (Takes mem).arrive ip now (.Packet (.Ipv6 p group)) = ok (.Held, next)) :
     HeldIpv6 mem next := by
-  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
     mem ip now (.Packet (.Ipv6 p group)) = ok (.Held, next) at ran
   rcases arrive_answers laws ran with whole | frag
   · cases whole

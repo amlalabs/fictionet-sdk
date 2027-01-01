@@ -21,7 +21,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
   {host after : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 
 local notation "Takes" =>
-  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
 
 /-- An arrival that IP does not answer itself keeps every next hop: IP takes a Redirect and a report of the link for
 itself. -/
@@ -56,8 +56,8 @@ private theorem paths_keep {run : Result (Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)}
 theorem refused_routing {why} (run : (Takes mem).refused ip now why = ok next) :
     routing next.host = routing ip.host := by
   refine (?_ : KeepsRouting _ _).routing
-  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused mem ip now why = ok next at run
-  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused at run
+  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused mem ip now why = ok next at run
+  unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.refused at run
   obtain ⟨held, -, run⟩ := Library.bind_ok_inv run
   cases held with
   | none => cases Library.ok_inj run; exact .refl _
@@ -123,13 +123,13 @@ theorem set_acquiring4_routing {enabled : Bool} (run : Ip.set_acquiring4 mem ip 
 
 /-- The start of a wait for the link keeps every next hop. -/
 theorem deferred_for_routing {retry : fictionet_core.layer.Retry}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for mem ip now retry = ok next) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.deferred_for mem ip now retry = ok next) :
     routing next.host = routing ip.host :=
   congrArg routing (deferred_for_host run)
 
 /-- Taking the hop of a lookup that failed leaves the host's routing. -/
 theorem take_failed_v6_routing {failure : Option U128}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6 mem ip = ok (failure, next)) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.take_failed_v6 mem ip = ok (failure, next)) :
     routing next.host = routing ip.host := by
   rw [IpEffect.ip_take_failed_v6_effect] at run
   rw [← (Library.ok_pair_inj run).2]

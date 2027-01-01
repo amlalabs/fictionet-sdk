@@ -19,7 +19,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 
 /-- **A transport wants to send and may have to wait for it**: by the rules nothing happens. -/
 theorem CallsAt.want (here : CallsAt mem c₀ limits h k s st) (now : U64)
-    (request : fictionet_interface_datagrams.IpSend U32 Unit) :
+    (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) :
     ∃ s', (ipCompletionNativeLayer mem).LayerInst.want s now request = ok s' ∧
       CallsAt mem c₀ limits h { k with offered := none } s' st := by
   obtain ⟨wake, run⟩ := IpLayerSend.want_of_header mem now (here.at_.inv.header_answers request)

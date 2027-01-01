@@ -135,9 +135,9 @@ def FailedV6ReportReplay
     StackEffect.linkPull l0 now = ok (.Up rec, l1) →
     deliver_link_up_notice im.mem i0 now rec = ok (true, i1) →
     StackEffect.takeResolutionFailure i1 = ok (some hop, i2) →
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
       (tcpMem tcp) u0.tcp.host now hop = ok tFail →
-    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
       (udpMem udp) u0.udp.udp now hop = ok uFail →
     uFail.send_error = some why →
     (socketUpper tcp udp).failed_v6 u0 now hop = ok u1 →

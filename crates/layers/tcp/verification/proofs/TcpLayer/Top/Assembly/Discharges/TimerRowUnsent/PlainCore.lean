@@ -194,7 +194,7 @@ structure PlainOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws me
 /-- The plain step of `Layer.unsent` on a chosen row, but the calls kept. -/
 theorem plain_unsent_core
     {s' : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
-    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (at_ : Usize)
     (H' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' L h)
     (f : Nr) (reason : IpRefusal) (row : conn.Conn Bf Rn) (C : ChosenRow mem s' at_ hd row)

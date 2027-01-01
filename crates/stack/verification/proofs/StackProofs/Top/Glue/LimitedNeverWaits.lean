@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {request : fictionet_interface_datagrams.IpSend U32 Unit}
+variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
 
 /-- What IP takes, and what then waits for IP or for Link, does not go to 255.255.255.255. -/
 theorem waits_not_limited (at_ : LowerAt m (unlimitedStack i.stack)) {answer ip}

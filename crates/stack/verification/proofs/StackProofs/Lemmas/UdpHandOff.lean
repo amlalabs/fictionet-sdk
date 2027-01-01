@@ -23,7 +23,7 @@ abbrev IpUp := fictionet_interface_datagrams.Up (Datagram (Slice U8)) (Errored (
 
 /-- One event of IP's history of calls, as IP's `MeetsRfc` records it. -/
 abbrev IpHistEv :=
-  Machines.Calls.Ev (fictionet_interface_packets.ToIp (Slice U8)) IpUp (IpSend U32 Unit)
+  Machines.Calls.Ev (fictionet_interface_packets.ToIp (Slice U8)) IpUp (IpSend U32 fictionet_interface_datagrams.Leading)
     (fictionet_core.layer.PairRefusal IpUp (PortUnreachable (Datagram (Slice U8))))
     (fictionet_interface_packets.Frame U32) fictionet_interface_packets.Taken
     RfcFormIpReading.IpCall RfcFormIpReading.IpAnswer SendRefusal

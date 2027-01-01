@@ -22,7 +22,7 @@ namespace TcpTop
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : TcpHostConfig} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
   {s₀ s s' : Tcp M Bf Rn Rw Ow} {l l' es : List TcpSettleEv} {h h₁ h' : List LayerEvSettle} {now : U64} {nm since : Nat}
-  {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+  {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)}
 
 private theorem resting_then_grown {middle : Tcp M Bf Rn Rw Ow} {chosen : Prepared}
     (first : RowsRel mem (fun _ => Resting) s middle) (laws : TcpStorageLaws mem)

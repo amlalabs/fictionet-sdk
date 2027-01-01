@@ -25,7 +25,7 @@ theorem wake_le_reassembly {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) :
-    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧
+    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake mem s = ok w ∧
       ∀ k r, (k, r) ∈ q.reasm → w.val ≠ U64.max ∧ w.val ≤ r.deadline := by
   obtain ⟨rows4, read4, _⟩ := inv.routes4Take
   obtain ⟨rows6, read6, _⟩ := inv.routes6Take

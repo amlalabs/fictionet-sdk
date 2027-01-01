@@ -107,7 +107,7 @@ theorem loopback_echo_data_host_readback
       prepared := .Row slot
       built := { plan := plan, header := 20#usize, window := window } }
     ∃ endSeq sent pos ack,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
         ok (some { len := 26#usize, requested := loopbackData26IpSend, least := 0#usize }, chosen) ∧
       seq.wire sendSeq = ok pos ∧ seq.wire recvNext = ok ack ∧
       endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
@@ -123,7 +123,7 @@ theorem loopback_echo_data_host_readback
       ∀ (out : Slice U8), out.length = 26 → ∃ out' : Slice U8,
         let rows := alloc.vec.Vec.mk (host.rows.slice.set_opt slot (some sent))
         let turn := if next < rows.slice.len then next else 0#usize
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
           ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') ∧
         out'.length = 26 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))
@@ -201,7 +201,7 @@ theorem loopback_echo_initial_data_host_readback
       prepared := .Row slot
       built := { plan := plan, header := 20#usize, window := window } }
     ∃ endSeq sent pos ack,
-      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare vecTcpMemory host 0#u64 =
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare vecTcpMemory host 0#u64 =
         ok (some { len := 26#usize, requested := loopbackData26IpSend, least := 0#usize }, chosen) ∧
       seq.wire sendSeq = ok pos ∧ seq.wire recvNext = ok ack ∧
       endSeq.val = sendSeq.val + 6 ∧ sent.incarnation.send.next = endSeq ∧
@@ -217,7 +217,7 @@ theorem loopback_echo_initial_data_host_readback
       ∀ (out : Slice U8), out.length = 26 → ∃ out' : Slice U8,
         let rows := alloc.vec.Vec.mk (host.rows.slice.set_opt slot (some sent))
         let turn := if next < rows.slice.len then next else 0#usize
-        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit vecTcpMemory chosen 0#u64 out =
+        Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit vecTcpMemory chosen 0#u64 out =
           ok ({ chosen with rows := rows, turn := turn, prepared := .Nothing }, out') ∧
         out'.length = 26 ∧ TcpSegmentRfc.tb out'.val = TcpProtoSpec.WireRoundTrip.encode
           (TcpSegmentRfc.netOf (.V4 bareIpLoopbackCidr.address bareIpLoopbackCidr.address))

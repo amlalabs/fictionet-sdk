@@ -22,7 +22,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 /-- The type of service octet of a datagram to send. -/
 def tosOf (m : Meta) : U8 :=
   match m.entry with
-  | .Outbound _ _ tos _ _ => tos
+  | .Outbound _ _ tos _ _ _ => tos
   | .Datagram _ _ _ => 0#u8
 
 /-- The two datagrams go between the same addresses, with the same type of service octet. -/

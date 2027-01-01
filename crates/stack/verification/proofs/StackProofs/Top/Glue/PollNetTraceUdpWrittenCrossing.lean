@@ -10,7 +10,7 @@ namespace StackGlue.Poll
 theorem UdpEndsRead.sent_at_written_item {accepted : List PublicUdpOrdinalEntry}
     {ended : List (Nat × UdpOutcome)} {crossed : List PublicUdpHistoryItem}
     (reads : UdpEndsRead accepted ended crossed) {index : Nat}
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {wire : List U8}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {wire : List U8}
     (found : crossed[index]? = some (.down (.unit request wire))) :
     ∃ id entry,
       ended[((crossed.take index).filterMap PublicUdpHistoryItem.finish).length]? =
@@ -30,8 +30,8 @@ theorem UdpEndsRead.sent_at_written_item {accepted : List PublicUdpOrdinalEntry}
     have sameFinish : finish = .written request wire := Option.some.inj (readFinish.symm.trans finishAt)
     subst finish
     cases shown with
-    | sent asked ends encodes =>
-      exact ⟨id, entry, outcomeAt, acceptedAt, .sent asked ends encodes⟩
+    | sent asked ends front encodes =>
+      exact ⟨id, entry, outcomeAt, acceptedAt, .sent asked ends front encodes⟩
 
 
 /-- Read the accepted ordinal of a unit in an appended turn at its index in
@@ -39,7 +39,7 @@ the full crossing, keeping the rank of earlier finishing items. -/
 theorem UdpEndsRead.sent_of_appended_unit {accepted : List PublicUdpOrdinalEntry}
     {ended : List (Nat × UdpOutcome)} {earlier items : List PublicUdpHistoryItem}
     (reads : UdpEndsRead accepted ended (earlier ++ items))
-    {request : fictionet_interface_datagrams.IpSend U32 Unit} {wire : List U8}
+    {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {wire : List U8}
     (wrote : (request, wire) ∈ Machines.Calls.writtenUnitsDown items) :
     ∃ localIndex id entry,
       items[localIndex]? = some (.down (.unit request wire)) ∧

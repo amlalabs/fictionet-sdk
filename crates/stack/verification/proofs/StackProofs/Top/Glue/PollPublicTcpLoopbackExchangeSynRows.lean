@@ -61,14 +61,14 @@ def loopbackSynSpec (serverPort clientPort : U16) (iss32 : U32) : TcpProtoSpec.S
   TcpSegmentRfc.segOf (loopbackSynOutgoing serverPort clientPort iss32) [] []
 
 /-- IPv4 send request emitted by `Tcp.prepare` for the 32-byte loopback SYN. -/
-def loopbackSynIpSend : fictionet_interface_datagrams.IpSend U32 Unit :=
+def loopbackSynIpSend : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading :=
   { source := .V4 loopbackIpv4Octets
     destination := .V4 loopbackIpv4Octets
     protocol := PROTOCOL
     tos := 0#u8
     hop_limit := none
     df_mode := .Want
-    options := ()
+    options := .NONE
     payload := 32#u32
     receiver_limit := none
     initializing := false }

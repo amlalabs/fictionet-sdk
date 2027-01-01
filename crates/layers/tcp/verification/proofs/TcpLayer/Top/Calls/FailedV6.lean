@@ -16,7 +16,7 @@ namespace TcpLayerTop
 variable {M B E R O : Type} {mem : memory.Memory M B E R O}
 
 local notation "rowOps" => mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
-local notation "failedV6" => Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem
+local notation "failedV6" => Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem
 
 /-- The call changes only the rows and the report flag of the host, and nothing else
 of the host decides them: a host that shares those two gets the same ones back. -/

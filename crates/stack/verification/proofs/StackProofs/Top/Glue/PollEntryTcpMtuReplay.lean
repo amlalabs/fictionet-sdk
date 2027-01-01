@@ -113,7 +113,7 @@ theorem tcp_unblocked_keeps_device_mtu
         row1.reports = row0.reports ∧ row1.reset = row0.reset ∧
         row1.incarnation.state = row0.incarnation.state ∧
         row1.incarnation.ends = row0.incarnation.ends := by
-  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+  change fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
     mem t = ok t' at run
   rw [TcpEffect.Tcp.layer_unblocked_eq] at run
   by_cases hdef : (t.deferred_mask != 0#u8) = true

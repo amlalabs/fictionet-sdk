@@ -29,7 +29,7 @@ structure NoticeDone (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : 
     (ct : Whole.State → Prop) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev)
     (h : List IpEv) (now : U64) (b : fictionet_interface_packets.ToIp (Slice U8)) (ev : Whole.Ev)
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
-  arrive : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem).arrive s now b = ok (.Done, s')
+  arrive : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused mem).arrive s now b = ok (.Done, s')
   at_ : (Whole.wholeAnyIds4 H ipChoices).At ((Whole.wholeAnyIds4 H ipChoices).clock l now) [ev]
   onTime : Machines.Calls.OnTime (Whole.wholeAnyIds4 H ipChoices) l [ev]
     ((Whole.wholeAnyIds4 H ipChoices).clock l now) ((Whole.wholeAnyIds4 H ipChoices).clock l now)
@@ -61,7 +61,7 @@ theorem NoticeDone.arrives {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 /-- `Ip::lower_progress` changes at most the deferral and its retry. -/
 theorem lower_progress_shape (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s = ok s') :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress mem s = ok s') :
     s' = { s with deferred_at := s'.deferred_at, retry := s'.retry } := by
   rcases IpEffect.ip_lower_progress_effect mem s with kept | cleared
   · rw [kept, ok.injEq] at run

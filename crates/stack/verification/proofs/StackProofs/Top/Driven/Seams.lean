@@ -32,7 +32,7 @@ abbrev LinkReq := fictionet_interface_packets.Frame U32
 abbrev IpUp := fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
   (fictionet_interface_datagrams.Errored (Slice U8))
 /-- What a transport asks IP to send. -/
-abbrev IpReq := fictionet_interface_datagrams.IpSend U32 Unit
+abbrev IpReq := fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading
 /-- A transport's refusal of a record IP handed it. -/
 abbrev Unreachable :=
   fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -61,7 +61,7 @@ abbrev UdpEv (Q X : Type) :=
 
 /-- IP as a layer of calls (the translated `Takes`). -/
 abbrev ipTakes (im : IpMemory) :=
-  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+  fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
     (StackEffect.stackMem im)
 
 /-- UDP's own API: `Udp::call`, with the buffer it writes. -/

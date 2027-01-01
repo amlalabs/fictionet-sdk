@@ -31,7 +31,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 private theorem header4_oversize
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (dst probe : U32)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (dst probe : U32)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (hop : Option fictionet_core.addresses.Address)
     (route : Host.header4 mem h { rq with payload := probe } dst hop = ok (.Now hd))
@@ -53,7 +53,7 @@ refuses a payload over the destination's path limit. -/
 theorem header_any_ip4_oversize
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (src dst probe : U32)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (src dst probe : U32)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (route : Host.header_any_ip4 mem h { rq with payload := probe } src dst = ok (.Now hd))
     (most4 : U32) (cap : Host.payload_max4 mem h dst = ok most4)
@@ -70,7 +70,7 @@ payload over the destination's path limit. -/
 private theorem route4_oversize
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (top src dst probe : U32)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (top src dst probe : U32)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (route : IpEffect.Route4 mem h { rq with payload := probe } top src dst (.Now hd))
     (most4 : U32) (cap : Host.payload_max4 mem h dst = ok most4)
@@ -92,7 +92,7 @@ over the learned path limit is refused before packet construction. -/
 theorem header_ipv4_path_oversize
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (sa da : Std.Array U8 4#usize)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (sa da : Std.Array U8 4#usize)
     (hsrc : rq.source = .V4 sa) (hdst : rq.destination = .V4 da)
     (probe : U32) (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (route : Host.header_for mem s.host { rq with payload := probe } = ok (.Now hd))
@@ -125,7 +125,7 @@ theorem header_ipv4_path_oversize
 theorem allocation4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (src dst : U32) (eff : U64) (df : Bool)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (src dst : U32) (eff : U64) (df : Bool)
     {life : U64} (duration : Host.identification_lifetime mem h = ok life)
     (bounded : life.val = max 120000 (max 1 h.config.reassembly_timeout_ms.val)) :
     ∃ (id : U16) (after : id4.Identifications),
@@ -148,7 +148,7 @@ theorem header_spec_v4
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (rq : fictionet_interface_datagrams.IpSend U32 Unit) (da : Std.Array U8 4#usize)
+    (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (da : Std.Array U8 4#usize)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (aged : q.aged = s.host.now.val)
     (hdst_eq : rq.destination = .V4 da) :
     HeaderSpecProp mem c e4 e6 g4 g6 s q rq := by
@@ -333,32 +333,12 @@ theorem header_spec_v4
                     (sendOf rq pay) := by
                 rintro ⟨_, dg', _, ⟨hbd', _⟩, hfit⟩
                 rw [currentLimit] at hfit
-                obtain ⟨b, henc'⟩ := hbd'.fields.encodes
-                have hpay' := hbd'.fields.payload_eq
-                have hlen_ge : 20 + dg'.payload.length ≤ dg'.header.totalLength.toNat := by
-                  have hmd := henc'.fields.meaning
-                  unfold ipv4Meaning at hmd
-                  dsimp only at hmd
-                  split at hmd
-                  · rename_i hcond
-                    split at hmd
-                    · cases hmd
-                      have hbl : v4TotalLength b < 65536 := by
-                        unfold v4TotalLength be16
-                        have := IpLayerWire.beNat_lt b 2 2; omega
-                      have hpl : (slice b (v4HeaderLen b) (v4TotalLength b - v4HeaderLen b)).length ≤
-                          v4TotalLength b - v4HeaderLen b := by simp [slice]
-                      have hhl : 20 ≤ v4HeaderLen b := by unfold v4HeaderLen; omega
-                      simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hbl]
-                      omega
-                    · cases hmd
-                  · cases hmd
-                have hpay_len : dg'.payload.length = rq.payload.val := by
-                  dsimp only [sendOf, RfcFormIpReading.ipSendOf] at hpay'; rw [hpay', hpay]
+                have size := sendOf_length rq pay
+                rw [hbd'.fields.total_length] at hfit
                 omega
               have hbuilt_disj (pay : List UInt8) (hpay : pay.length = rq.payload.val) :
                   (∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0 (sendOf rq pay) dg (floorHeld := refusalFloor)) ∨
-                  (20 + (sendOf rq pay).payload.length > 65535 ∧
+                  (20 + (sendOf rq pay).options.length + (sendOf rq pay).payload.length > 65535 ∧
                     ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0
                       { sendOf rq pay with payload := [] } dg (floorHeld := refusalFloor)) := by
                 by_cases h65 : rq.payload.val ≤ 65515
@@ -380,24 +360,22 @@ theorem header_spec_v4
                   rw [hdrop_buf] at hbuilt_buf
                   exact ⟨dg, hbuilt_buf⟩
                 · right
-                  have hgt65 : 20 + (sendOf rq pay).payload.length > 65535 := by
-                    change 20 + pay.length > 65535
-                    rw [hpay]; omega
-                  refine ⟨hgt65, ?_⟩
-                  have hbuf_max : 20 + ([] : List UInt8).length ≤ Usize.max := by
-                    have h20u : (20#usize : Usize).val ≤ Usize.max := by scalar_tac
-                    change 20 ≤ Usize.max at h20u
-                    simpa using h20u
-                  let buf := mkBuf 20 [] hbuf_max
+                  have size := sendOf_length rq pay
+                  refine ⟨by omega, ?_⟩
+                  let front := pay.take (Whole.optionsLength rq.options.len.val pay)
+                  have few : front.length ≤ 40 := by
+                    simp only [front, Whole.optionsLength]; split <;> simp; omega
+                  have hbuf_max : 20 + front.length ≤ Usize.max := by scalar_tac
+                  let buf := mkBuf 20 front hbuf_max
                   obtain ⟨_, dg, hwb⟩ :=
                     ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk.addrs4_ok rq sa da buf 0 hsrc_eq hdst_eq
-                      (by rw [mkBuf_length]; simp)
-                      (by rw [mkBuf_length]; simp)
+                      (by rw [mkBuf_length]; omega)
+                      (by rw [mkBuf_length]; omega)
                       httl_nz hsrc_ok hdst0 hdst_nlb refusalFloor
                   have hbuilt_buf := hwb.built
-                  have hdrop_buf : wire (buf.val.drop 20) = [] := by
-                    rw [wire_drop]; exact mkBuf_drop 20 [] hbuf_max
-                  rw [hdrop_buf] at hbuilt_buf
+                  have hdrop_buf : wire (buf.val.drop 20) = front := by
+                    rw [wire_drop]; exact mkBuf_drop 20 _ _
+                  rw [hdrop_buf, sendOf_front] at hbuilt_buf
                   exact ⟨dg, hbuilt_buf⟩
               refine ⟨.send4Refused t 0 (RfcFormIpReading.ipRequestOf rq) .tooLarge,
                 .of_empty_same ⟨fun pay hpay => ⟨⟨rfl, hno_fit pay hpay⟩,
@@ -446,7 +424,7 @@ theorem header_spec_v4
                 rw [show s.host.config.reassembly_timeout_ms = c.reassembly_timeout_ms by rw [hcfg]] at allocation
                 obtain ⟨out', dg, hwb⟩ :=
                   ipv4_built_of_write c e4 e6 g4 g6 hinv.cfgOk.addrs4_ok rq sa da out 0
-                    hsrc_eq hdst_eq h20 (by omega) httl_nz hsrc_ok hdst0 hdst_nlb floorHeld identification
+                    hsrc_eq hdst_eq h20 (by omega) httl_nz hsrc_ok hdst0 hdst_nlb floorHeld identification eff
                 obtain ⟨host_new, hw4⟩ :=
                   wrap4_no_routes mem c e4 e6 g4 g6 s q rq sa da now out out' hinv
                     entries pmtuView floorHeld rfl hsrc_eq hdst_eq hsrc_ok identification after

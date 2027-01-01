@@ -165,7 +165,7 @@ theorem tcp_waiting_plus {priorConfig : TcpHostConfig}
   obtain ⟨beforeLog, initial⟩ := before
   cases selected : offered.prepared with
   | Nothing =>
-    change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem start now = _ at prepared
+    change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem start now = _ at prepared
     cases (TcpEffect.Tcp.prepare_effect mem start now _ _).mp prepared with
     | reset _ marked => cases marked.symm.trans selected
     | row _ marked => cases marked.symm.trans selected
@@ -173,8 +173,8 @@ theorem tcp_waiting_plus {priorConfig : TcpHostConfig}
     obtain ⟨_, _, _, deferred, calls, kept, atTime, onTime⟩ :=
       TcpLayerTopRowsInvPlusPrepare.resetAfterPrepare_plus now header initial prepared selected ready
     refine ⟨offered, deferred, ?_, calls, _, recordDeferred now kept, atTime, onTime, ?_⟩
-    · change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6 mem offered token = _
-      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+    · change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6 mem offered token = _
+      unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6
       rw [selected]
     · exact (TcpLayerTopTimersChosen.deferred_chosen_reset_frame mem offered now selected calls).1
   | Row index =>

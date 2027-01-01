@@ -23,7 +23,7 @@ theorem ResolutionCallRel.mark_failure {X M P R AD : Type}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (now : U64) (token : U128) :
     ∃ marked after tagged',
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token =
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token =
         Udp.queue_failed_v6 mem marked ∧
       ResolutionCallRel mem c ledger n marked (l ++ [.notice (.failed token.val)])
         (h ++ [.failed token.val]) after tagged' := by
@@ -107,7 +107,7 @@ theorem ResolutionCallRel.failed {X M P R AD : Type}
     (rows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
     (now : U64) (token : U128) :
     ∃ next after tagged' es,
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6 mem s now token = ok next ∧
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6 mem s now token = ok next ∧
       ResolutionCallRel mem c ledger n next
         (l ++ ResolutionEvent.notice (.failed token.val) :: es) (h ++ [.failed token.val]) after tagged' ∧
       (es = [] ∨ es = [.refill]) ∧

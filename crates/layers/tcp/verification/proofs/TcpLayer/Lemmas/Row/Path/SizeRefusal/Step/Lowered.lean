@@ -62,7 +62,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `TcpTopInvPlus`, with events at the call. The row waits for what it waited for. -/
 theorem size_refusal_send_lowered_step
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading))
     (at_ : Usize)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
@@ -490,12 +490,12 @@ theorem size_refusal_send_lowered_step
         rw [UScalar.cast_val_eq]; exact Nat.mod_le _ _
       have hlen_le4 : hd.len.val ≤ 4294967295 := by
         have := ready0.len_eq; have := hbh.1; have := hbh.2.2.1; omega
-      obtain ⟨hrq_src, hrq_dst, hrq_proto, hrq_tos, hrq_hop, hrq_df, hrq_pay⟩ :=
+      obtain ⟨hrq_src, hrq_dst, hrq_proto, hrq_bare, hrq_tos, hrq_hop, hrq_df, hrq_pay⟩ :=
         TcpLayerTopTimersReset.send_of_owed_fields
           ⟨row.ends, 0#u32, 0#u32, 0#u8, 0#u16, tos, row.settings.hop_limit, false, 0#u32, 0#u32⟩
           hd.len hlen_le4 hd.requested hsend
       simp only [tcpReading]
-      refine ⟨?_, ?_, hrq_proto, ?_, ?_, ?_, rfl, ?_⟩
+      refine ⟨?_, ?_, hrq_proto, hrq_bare, ?_, ?_, ?_, rfl, ?_⟩
       · rw [hrq_src, ← hpair_eq]; dsimp only [endsToPair]; cases row.ends.network <;> rfl
       · rw [hrq_dst, ← hpair_eq]; dsimp only [endsToPair]; cases row.ends.network <;> rfl
       · exact hrq_df

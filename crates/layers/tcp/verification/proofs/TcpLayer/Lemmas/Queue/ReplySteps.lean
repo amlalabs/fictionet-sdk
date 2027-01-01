@@ -45,21 +45,21 @@ theorem owedStep_replyUnsent (t : Nat) (why : IpRefusal) (entry : QueuedReply) (
     owedStep ost (replyUnsent t why entry) = owedStep ost (replySent t entry) := by
   cases entry <;> rfl
 
-variable {o : Owed} {entry : QueuedReply} {rq : fictionet_interface_datagrams.IpSend U32 Unit}
+variable {o : Owed} {entry : QueuedReply} {rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
 
 /-- The datagram asked for is the queued reply's. -/
 theorem OwedItemMatches.request_reads (matched : OwedItemMatches o entry)
     (request : send_of_owed o (TcpEffect.wireLen o) = ok rq) :
     tcpReading.down (.request rq) (replyDown entry) := by
-  obtain ⟨source, destination, protocol, tos, hop, whole, size⟩ :=
+  obtain ⟨source, destination, protocol, bare, tos, hop, whole, size⟩ :=
     TcpLayerTopTimersReset.send_of_owed_fields o _ ((wireLen_le o).trans (by decide)) rq request
   cases entry with
   | reply a diffserv seg bs =>
-    exact ⟨source.trans matched.destination.symm, destination.trans matched.source.symm, protocol, tos ▸ matched.tos,
-      size.trans matched.reply_bytes_length.symm⟩
+    exact ⟨source.trans matched.destination.symm, destination.trans matched.source.symm, protocol, bare,
+      tos ▸ matched.tos, size.trans matched.reply_bytes_length.symm⟩
   | conn src dst tx more =>
     refine ⟨source.trans matched.source.symm, destination.trans matched.destination.symm, protocol,
-      ?_, ?_, fun v set_ => matched.ttl v (hop ▸ set_), ?_, size.trans matched.conn_bytes_length.symm⟩
+      bare, ?_, ?_, fun v set_ => matched.ttl v (hop ▸ set_), ?_, size.trans matched.conn_bytes_length.symm⟩
     · rw [matched.dont_fragment, whole]; rfl
     · rw [tos, matched.tos, Nat.mul_div_cancel_left _ (by decide)]
     · rw [tos]; exact matched.ect.symm
@@ -75,10 +75,10 @@ theorem OwedItemMatches.unit_reads (matched : OwedItemMatches o entry)
     | reply => exact size.trans matched.reply_bytes_length.symm
     | conn => exact size.trans matched.conn_bytes_length.symm
   cases entry with
-  | reply => exact ⟨reads.1, reads.2.1, reads.2.2.1, reads.2.2.2.1, reads.2.2.2.2.trans long.symm, same⟩
+  | reply => exact ⟨reads.1, reads.2.1, reads.2.2.1, reads.2.2.2.1, reads.2.2.2.2.1, reads.2.2.2.2.2.trans long.symm, same⟩
   | conn =>
-    obtain ⟨source, destination, protocol, whole, diffserv, ttl, ect, length_⟩ := reads
-    exact ⟨source, destination, protocol, whole, diffserv, ttl, ect, length_.trans long.symm, same⟩
+    obtain ⟨source, destination, protocol, bare, whole, diffserv, ttl, ect, length_⟩ := reads
+    exact ⟨source, destination, protocol, bare, whole, diffserv, ttl, ect, length_.trans long.symm, same⟩
 
 /-- A segment with the reply's fields has the reply's octets. -/
 theorem OwedItemMatches.octets_eq (matched : OwedItemMatches o entry) {r : Segment}

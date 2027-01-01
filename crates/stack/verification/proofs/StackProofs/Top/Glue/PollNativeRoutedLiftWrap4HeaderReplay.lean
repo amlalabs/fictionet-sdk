@@ -30,7 +30,7 @@ variable {im : IpMemory}
 /-- The route row and next hop behind a native IPv4 header answer: the earliest
 longest-prefix row at the header clock, and the hop the answer names. -/
 def NativeWrap4Selected (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
-    (router : U32) (redir : Option (U32 × U32 × U8 × U32)) (rq : IpSend U32 Unit)
+    (router : U32) (redir : Option (U32 × U32 × U8 × U32)) (rq : IpSend U32 fictionet_interface_datagrams.Leading)
     (hd : layer.Header (Frame U32)) (clock : U64) (selected : Option U32) : Prop :=
   ∃ (sa da : Array U8 4#usize) (hop : U32),
     rq.source = .V4 sa ∧ rq.destination = .V4 da ∧
@@ -40,7 +40,7 @@ def NativeWrap4Selected (c : Config) (e4 : List Cidr4) (r4 : List routes.Route4)
     hd.requested.next_hop = .V4 (core.num.U32.to_be_bytes hop)
 
 theorem header4_now_readback
-    {s : StackDriven.IpState im} {rq : IpSend U32 Unit} {dst : U32}
+    {s : StackDriven.IpState im} {rq : IpSend U32 fictionet_interface_datagrams.Leading} {dst : U32}
     {address : Option addresses.Address} {hd : layer.Header (Frame U32)}
     (header : Host.header4 (ipMem im) s.host rq dst address = ok (.Now hd)) :
     (∃ most, Host.payload_max4 (ipMem im) s.host dst = ok most ∧ rq.payload.val ≤ most.val) ∧
@@ -71,7 +71,7 @@ theorem IpNativeEvolvedInv.header4_source
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState im} {q : Whole.State}
-    {rq : IpSend U32 Unit} {da : Array U8 4#usize} {answer}
+    {rq : IpSend U32 fictionet_interface_datagrams.Leading} {da : Array U8 4#usize} {answer}
     (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (destination : rq.destination = .V4 da)
     (run : Host.header_for (ipMem im) s.host rq = ok answer)
     (legal : answer ≠ .Never .Arguments := by nofun) :
@@ -115,7 +115,7 @@ theorem ipNativeRouted_header4_now
     {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
     {s : StackDriven.IpState im} {q : Whole.State}
-    {rq : IpSend U32 Unit} {sa da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
+    {rq : IpSend U32 fictionet_interface_datagrams.Leading} {sa da : Array U8 4#usize} {hd : layer.Header (Frame U32)}
     (inv : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s q)
     (source : rq.source = .V4 sa) (destination : rq.destination = .V4 da)
     (header : Host.header_for (ipMem im) s.host rq = ok (.Now hd)) :

@@ -142,4 +142,13 @@ theorem encodes_iff {ctx : Udp.SendCtx} {d : Udp.Datagram} {out : Udp.Bytes} :
   unfold Udp.Encodes
   simp only [encoding_fields, exists_and_left]
 
+/-- The layout with its checksum computed encodes the datagram, over the address that a source route among the options
+ends at. -/
+theorem encodes_layout {addrs : Udp.IpAddrs} {options : Udp.Bytes} {d : Udp.Datagram} (src : d.srcPort < 65536)
+    (dst : d.dstPort < 65536) (length : 8 + d.data.length ≤ 65535) :
+    Udp.Encodes { addrs, options } d (Udp.layout d (Udp.transmittedChecksum
+      (Udp.computedChecksum (Udp.sourceRouted addrs options) (Udp.layout d 0)))) :=
+  encodes_iff.mpr ⟨_, { src_port := src, dst_port := dst, length, octets := rfl
+                        checksum := .inl (by cases addrs <;> rfl) }⟩
+
 end UdpClause

@@ -49,7 +49,7 @@ structure PreparePost
     (o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)))
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State)
     (ag : List Whole.Ev) (ds : List StackBoundary.Frame) (es : List Whole.Ev) : Prop where
-  prepare_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s')
+  prepare_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (o, s')
   inv : IpInv mem c e4 e6 g4 g6 s' q'
   before : IpInv mem c e4 e6 g4 g6 s q
   v6_inv : ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm
@@ -247,7 +247,7 @@ theorem ip_prepare_out
     (IpLayerFrontFitting.LeftOwed.same (by rw [hc_eq]) hc_max).mpr left
   have hc_reasm : qa.reasm = q.reasm := by rw [hqa_shape]
   have hprep_body :
-      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now =
       (do
         let h1 ← if h0c.icmp.len != 0#usize then Host.settle_owed mem h0c (callNow now) else ok h0c
         let self1 ←
@@ -277,17 +277,17 @@ theorem ip_prepare_out
                 if eff >= «at»
                 then
                   let self2 ←
-                    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+                    Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked
                       mem self1
                   ok (o, self2)
                 else ok (none, self1)
               | fictionet_core.layer.Retry.OnLowerProgress => ok (none, self1)
             else
               let self2 ←
-                Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+                Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked
                   mem self1
               ok (o, self2)) := by
-    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare
     rw [call_time_eq, bind_ok, hww_step, bind_ok]
     simp only [lift, hr46z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
     rw [show { s.host with want_wake := ww1 } = h0 from rfl]
@@ -349,7 +349,7 @@ theorem ip_prepare_out
   let Answer
       (front o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)))
       (s3 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now =
       ok (o, s3) ∧
     (s3 = s2 ∨ (s3 = cleared ∧ s2.retry ≠ none ∧ o ≠ none)) ∧
     (¬ DeferredNow s3 now → o = front) ∧
@@ -379,13 +379,13 @@ theorem ip_prepare_out
         obtain ⟨hop, retry⟩ := held
         have blocked : DeferredNow s2 now := Or.inl (by simp [hretry])
         have offered (h :
-            Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
+            Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now =
               ok (some hd, cleared)) :
             ∃ o s3, Answer (some hd) o s3 :=
           ⟨some hd, cleared, h, Or.inr ⟨rfl, by simp [hretry], by simp⟩, fun _ => rfl, fun h => (hcleared h).elim,
             (fun h => by cases h), fun _ _ _ _ retained => by cases retained⟩
         have waiting (h :
-            Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
+            Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now =
               ok (none, s2))
             (same : addrOf hop = addrOf hd.requested.next_hop)
             (pending : RetryPending s2 now retry) :
@@ -397,7 +397,7 @@ theorem ip_prepare_out
           obtain rfl := Option.some.inj unitEq
           exact ⟨same, pending⟩
         simp only [lift, bind_ok, hretry, IpLayerDropTo.same_hop_spec, decide_eq_true_eq,
-          Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked]
+          Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked]
           at hprep_eq
         cases retry with
         | At target =>
@@ -582,9 +582,9 @@ theorem ip_prepare_out
 state, with no invariant asked. -/
 theorem ip_prepare_none {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (none, s')) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (none, s')) :
     ∃ front, Host.front mem s'.host = ok front ∧ ∀ unit, front = some unit → FrontWaits s' now unit := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare at run
   rw [call_time_eq, bind_ok] at run
   iterate 5 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨aged, _, run⟩ := Library.bind_ok_inv run
@@ -625,9 +625,9 @@ theorem ip_prepare_none {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
 /-- After `prepare` offers a message no wait stands. -/
 theorem ip_prepare_some {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {unit}
-    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (some unit, s')) :
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (some unit, s')) :
     s'.retry = none ∧ (s'.host.now.val ≤ (callNow now).val → s'.deferred_at.val ≠ max (callNow now).val s'.host.now.val) := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare at run
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare at run
   rw [call_time_eq, bind_ok] at run
   iterate 5 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   obtain ⟨aged, _, run⟩ := Library.bind_ok_inv run
@@ -663,7 +663,7 @@ theorem ip_prepare_spec_at
     (hunfq : ∀ e ∈ q.reasm, ¬ ∃ n z, Finished e.2 n z)
     {o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
     {s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s')) :
+    (hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare mem s now = ok (o, s')) :
     ∃ q' ag ds es, PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es := by
   obtain ⟨P⟩ := ip_prepare_out mem c e4 e6 g4 g6 s q now hinv hinv6 hunfq
   have hP := P.post.prepare_eq

@@ -407,7 +407,7 @@ theorem chain_heldOn {s : layer.Chain L U Rq' Rq N}
 and every record the upper layer handed up from that unit let go (`lost`). `hand` is asked of that unit
 alone. -/
 theorem chain_held {headerUp : Option (U → Prop)} (lessons : HeldLessons up tells learns I₁ I₂ backU okT valid)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
+    {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp (fills := fillsUp))
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} {h₁ : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
     {h₂ : List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N)} {s₁ : L} (now : U64) (hok : okT now) (b : Bl)
@@ -479,8 +479,8 @@ theorem chain_held {headerUp : Option (U → Prop)} (lessons : HeldLessons up te
 /-- An arrival at a chain. `hand` is asked of the records this arrival hands to the upper layer, and what the
 chain hands up or lets go is the upper layer's answer to such a record. -/
 theorem chain_arrive_handed {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (lessons : HeldLessons up tells learns I₁ I₂ backU okT valid)
-    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo) (ha : Answers lo backM I₁ okT okL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
+    {fillsLo : Option (Rq → Nat)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo (fills := fillsLo)) (ha : Answers lo backM I₁ okT okL)
+    {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp (fills := fillsUp))
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now) (b : Bl) (okb : okL b)
     (hand : ∀ {x l h}, HandedIn lo s.lower now b x → I₁ l h → Ev.up (.record x) ∈ h → okU x)
@@ -563,8 +563,8 @@ theorem chain_arrive_handed {headerLo : Option (L → Prop)} {headerUp : Option 
     all_goals simp [dk.lower, dk.upper, dk.resolving, dk.failed, lk.up, lk.down, lk.failed, lk.waiting, eb, ev, ed, eu, ea, eh]
 
 theorem chain_arrive {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (lessons : HeldLessons up tells learns I₁ I₂ backU okT valid)
-    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo) (ha : Answers lo backM I₁ okT okL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp) (hand : HandsOff I₁ okU)
+    {fillsLo : Option (Rq → Nat)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo (fills := fillsLo)) (ha : Answers lo backM I₁ okT okL)
+    {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp (fills := fillsUp)) (hand : HandsOff I₁ okU)
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now) (b : Bl) (okb : okL b)
     (inv : ChainInv lo up I₁ I₂ s H) :
@@ -585,8 +585,8 @@ holds it (and lets it go) or hands up its own record; when the lower layer
 owes none, the upper layer's own. `hand` is asked of the record the lower layer's own pull hands up. -/
 theorem chain_pull_handed {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (lessons : Lessons tells learns I₁ I₂ okT valid)
     (res : JoinResolution lo up I₁ I₂ okT)
-    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo) (ha : Answers lo backM I₁ okT okL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
+    {fillsLo : Option (Rq → Nat)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo (fills := fillsLo)) (ha : Answers lo backM I₁ okT okL)
+    {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp (fills := fillsUp))
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now)
     (hand : ∀ {x l h}, (∃ l', lo.pull s.lower now = ok (.Up x, l')) → I₁ l h → Ev.up (.record x) ∈ h → okU x)
@@ -659,15 +659,15 @@ theorem chain_pull_handed {headerLo : Option (L → Prop)} {headerUp : Option (U
 
 theorem chain_pull {headerLo : Option (L → Prop)} {headerUp : Option (U → Prop)} (lessons : Lessons tells learns I₁ I₂ okT valid)
     (res : JoinResolution lo up I₁ I₂ okT)
-    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo) (ha : Answers lo backM I₁ okT okL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp) (hand : HandsOff I₁ okU)
+    {fillsLo : Option (Rq → Nat)} (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL headerLo (fills := fillsLo)) (ha : Answers lo backM I₁ okT okL)
+    {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp (fills := fillsUp)) (hand : HandsOff I₁ okU)
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now)
     (inv : ChainInv lo up I₁ I₂ s H) :
     ∃ p s', (chainT up lo tells learns).pull s now = ok (p, s') ∧ ChainInv lo up I₁ I₂ s' (H ++ pulled p) :=
   chain_pull_handed lessons res hl ha hu now hok (fun _ rel here => hand _ _ _ rel here) inv
 
-theorem chain_call {headerUp : Option (U → Prop)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp)
+theorem chain_call {headerUp : Option (U → Prop)} {fillsUp : Option (Rq' → Nat)} (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU headerUp (fills := fillsUp))
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now) (q : Q')
     (ha : api₂.admits s.upper q) (inv : ChainInv lo up I₁ I₂ s H) :
@@ -686,7 +686,7 @@ abbrev ChainHeader (tells : layer.Told L Lesson) (learns : layer.Learns U Lesson
     (up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU) (b₁ b₂ : Nat)
     (I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
     (I₂ : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop)
-    (szU : Rq' → Nat → Prop) (szD : Rd → Nat → Prop) (okT : U64 → Prop)
+    (szU : Rq' → Nat → Prop) (szD : Rd → Nat → Prop) (okT : U64 → Prop) (fills : Option (Rq' → Nat))
     (s : layer.Chain L U Rq' Rq N)
     (H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)) (rq : Rq') (o : layer.Sending Rd N) : Prop :=
   (∀ hd, o = .Now hd → hd.len.val ≤ b₁ + b₂ ∧ hd.least.val ≤ b₁ + b₂ ∧
@@ -694,7 +694,7 @@ abbrev ChainHeader (tells : layer.Told L Lesson) (learns : layer.Learns U Lesson
       szU rq (out.length - hd.len.val) →
       ∃ s' out', (chainT up lo tells learns).LayerInst.wrap s now rq out = ok (s', out') ∧
         out'.length = out.length ∧
-        out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
+        out'.val.drop (hd.len.val + fills.elim 0 (· rq)) = out.val.drop (hd.len.val + fills.elim 0 (· rq)) ∧
         szD hd.requested (pad hd.least.val out'.val).length ∧
         ChainInv lo up I₁ I₂ s' (H ++ [.above (.unit rq (out.val.drop hd.len.val)),
           .down (.unit hd.requested (pad hd.least.val out'.val))])) ∧

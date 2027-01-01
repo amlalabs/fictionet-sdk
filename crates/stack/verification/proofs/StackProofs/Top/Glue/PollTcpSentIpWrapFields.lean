@@ -5,7 +5,7 @@ import StackProofs.Top.Glue.PollCachedGuardsCore
 import IpLayer.Top.LaterClock
 import IpLayer.Effect.Host.CacheHop4
 import FictionetStack
-import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_failed_v6_loop
+import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_failed_v6_loop
 import Library
 
 /-! Unconditional same-tick IP quiet-prepare transfer across `Ip.wrap` and
@@ -161,14 +161,15 @@ private theorem cache_hop4_fields {h h' : IpWrapStackHost im} {src dst : U32} {t
 
 /-- Exact field preservation and cache-expiry bounds for `(ipLayer im).wrap`. -/
 theorem ip_wrap_fields_preserved {ip ip' : StackDriven.IpState im} {tick : U64}
-    {req : fictionet_interface_datagrams.IpSend U32 Unit} {out out' : Slice U8}
+    {req : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading} {out out' : Slice U8}
     (h : (ipLayer im).wrap ip tick req out = ok (ip', out')) :
     IpWrapFieldsPreserved ip ip' tick := by
-  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+  change Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap
     (ipMem im) ip tick req out = ok (ip', out') at h
   replace h := IpLayerTop.wrap_iff.mp h
   obtain ⟨host1, rfl, h⟩ := h
-  unfold fictionet_layer_ip.Host.wrap at h
+  obtain ⟨_, h⟩ := IpLayerTop.host_wrap_plain h
+  unfold fictionet_layer_ip.Host.wrap_bare at h
   rw [Machines.call_time_eq, bind_ok] at h
   obtain ⟨i, hi, h⟩ := Library.bind_ok_inv h
   have hiEq : i = core.cmp.impls.OrdU64.max (Machines.callNow tick) ip.host.now := by

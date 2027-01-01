@@ -46,14 +46,14 @@ theorem PathWaits4.untold {im : IpMemory} {a b : stackOn! lm im} {t : U64} {sour
     untold.lookups
 
 /-- `request` asks IP to carry a datagram from `source` to `destination`, with the octet `tos`. -/
-structure AsksPath4 (source destination : U32) (tos : U8) (request : fictionet_interface_datagrams.IpSend U32 Unit) : Prop where
+structure AsksPath4 (source destination : U32) (tos : U8) (request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Prop where
   source : request.source = .V4 (core.num.U32.to_be_bytes source)
   destination : request.destination = .V4 (core.num.U32.to_be_bytes destination)
   tos : request.tos = tos
   lives : request.hop_limit ≠ some 0#u8
 
 variable {p : PublicProfile} {m : PublicModel p} {i : p.Iface} {synced : stackOn! p.link p.ip} {source destination : U32} {tos : U8}
-  {request : fictionet_interface_datagrams.IpSend U32 Unit}
+  {request : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading}
 
 /-- IP's answer to a transport is the hop of the path. -/
 private theorem answers (at_ : LowerAt m (unlimitedStack i.stack)) (routes : IpRoutesNow i.stack)
