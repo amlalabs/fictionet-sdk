@@ -116,15 +116,18 @@ typedef struct {
 
 typedef struct fnet_net fnet_net_t;
 
-/* Secret entropy sources, each drawn separately from the platform's
- * secure randomness, and the hardware address. */
+/* Secret entropy sources and the hardware address. Draw each source
+ * separately from the platform's secure randomness, and new ones for every
+ * network and every start. Never store them: a network that starts again with
+ * the same ones uses the same numbers again, so others can predict them, and
+ * fragments of two different packets can be put together into a wrong one. */
 typedef struct {
     uint8_t tcp_sequence_numbers[32];      /* TCP initial sequence numbers (RFC 6528) */
     uint8_t tcp_ports[32];                 /* TCP ephemeral ports (RFC 6056) */
     uint8_t udp_ports[32];                 /* UDP ephemeral ports (RFC 6056) */
     uint8_t neighbor_times[32];            /* neighbor discovery (RFC 4861) */
     uint8_t duplicate_address_nonces[32];  /* duplicate address detection (RFC 7527) */
-    uint8_t ipv4_identifications[32];      /* IPv4 Identifications (RFC 6864) */
+    uint8_t ipv4_identifications[32];      /* IPv4 and IPv6 Identifications (RFC 6864, RFC 7739) */
     uint8_t cookie_key[32];                /* SYN cookies, read when has_cookie_key */
     uint8_t mac[6];                        /* read when the device's medium is Ethernet */
     uint8_t has_cookie_key;                /* 1: SYN cookies on */

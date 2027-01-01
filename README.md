@@ -35,7 +35,7 @@ use fictionet::{Address, Cidr, Endpoint};
 
 fn main() -> Result<(), Error> {
     let mut device = Loopback::new(Medium::Ip);
-    // Fixed here. A real program draws each from a secure random source.
+    // Fixed here. A real program draws new ones from a secure random source at every start.
     let secrets = Secrets {
         tcp_sequence_numbers: [1; 32],
         tcp_ports: [2; 32],

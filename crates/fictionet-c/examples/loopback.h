@@ -76,7 +76,7 @@ static fnet_device_t wire_device(struct wire *w) {
 }
 
 /* Settings with fixed sources so the example repeats. A real program
- * draws each from the platform's secure randomness. */
+ * draws new ones from the platform's secure randomness at every start. */
 static fnet_config_t example_config(uint8_t seed) {
     fnet_config_t c = {0};
     for (int i = 0; i < 32; i++) {

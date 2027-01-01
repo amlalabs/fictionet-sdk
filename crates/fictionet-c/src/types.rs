@@ -50,7 +50,7 @@ pub struct Cidr {
 
 /// `fnet_config_t`: a network's secret entropy sources and its
 /// hardware address. Draw each source from the platform's secure
-/// randomness, separately.
+/// randomness, separately, and new ones for every network and every start.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Config {
@@ -64,7 +64,7 @@ pub struct Config {
     pub neighbor_times: [u8; 32],
     /// Duplicate address detection's source (RFC 7527).
     pub duplicate_address_nonces: [u8; 32],
-    /// The key of IPv4's Identifications (RFC 6864).
+    /// The key of the Identifications of IPv4 and IPv6 (RFC 6864, RFC 7739).
     pub ipv4_identifications: [u8; 32],
     /// The SYN cookie key, read when `has_cookie_key`.
     pub cookie_key: [u8; 32],

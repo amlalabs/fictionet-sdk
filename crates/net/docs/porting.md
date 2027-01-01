@@ -52,7 +52,8 @@ ports one program from each.
   an allocator; `.build_in(..)` takes an array of `limits.memory_bytes()`
   octets, and `Limits` says how many sockets of each size are in it.
 - **Randomness is yours.** `Secrets` holds one secret for
-  each use, such as TCP sequence numbers and UDP ports. smoltcp takes
+  each use, such as TCP sequence numbers and UDP ports. Draw new ones at
+  every start and never store them. smoltcp takes
   one `random_seed`; lwIP calls `LWIP_RAND()`.
 - **An error type for each kind of call.** `connect` gives a
   `ConnectError`, a TCP `recv` a `RecvError`, with only the cases that call
@@ -168,7 +169,7 @@ use fictionet_net::{Error, Net, Secrets};
 
 fn main() -> Result<(), Error> {
     let mut device = Loopback::new(Medium::Ip);
-    // Draw each source from your platform's secure randomness.
+    // Fixed here. A real program draws new ones from a secure random source at every start.
     let secrets = Secrets {
         tcp_sequence_numbers: [1; 32],
         tcp_ports: [2; 32],
@@ -307,6 +308,7 @@ use fictionet_net::{Error, Net, Secrets, TcpStream};
 
 fn main() -> Result<(), Error> {
     let mut device = Loopback::new(Medium::Ip);
+    // Fixed here. A real program draws new ones from a secure random source at every start.
     let secrets = Secrets {
         tcp_sequence_numbers: [1; 32],
         tcp_ports: [2; 32],

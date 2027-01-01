@@ -300,9 +300,11 @@ source!(
 );
 
 source!(
-    /// The secret key of IPv4's Identifications (Linux `ip_id_key`): which
-    /// counter a datagram draws from and where a counter starts. Read by
-    /// the IP layer alone.
+    /// The secret key of IPv4's Identifications (Linux `ip_id_key`).
+    ///
+    /// It says which counter a datagram draws from and where a counter starts.
+    /// IPv6's Identifications start at an offset of the same key (RFC 7739
+    /// section 5.3). Read by the IP layer alone.
     Ipv4IdKey
 );
 

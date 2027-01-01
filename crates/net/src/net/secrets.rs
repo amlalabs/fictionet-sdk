@@ -34,9 +34,10 @@ use core::fmt;
 /// # New ones for every network and every start
 ///
 /// Never store them, and never give two networks the same. A network that starts
-/// again with the same secrets and the same clock uses the same numbers again.
-/// Whoever saw them can predict the new ones, and pieces of two different packets
-/// can be put together into one wrong packet.
+/// again with the same secrets uses the same numbers again: some at once, the
+/// others when its clock shows the same time. Whoever saw them can predict the new
+/// ones, and pieces of two different packets can be put together into one wrong
+/// packet.
 ///
 /// Fixed values such as `[1; 32]` are for tests, which then run the same way each
 /// time.
@@ -50,8 +51,8 @@ pub struct Secrets {
     /// Picks the port when you bind a UDP socket to
     /// [`LocalPort::Any`](crate::socket::LocalPort::Any) (RFC 6056).
     pub udp_ports: [u8; 32],
-    /// Hides the numbers by which the pieces of an IPv4 packet that was cut are
-    /// put together (RFC 6864).
+    /// Hides the numbers by which the pieces of a packet that was cut are put
+    /// together, for IPv4 and for IPv6 (RFC 6864, RFC 7739).
     pub ipv4_identifications: [u8; 32],
     /// Picks the random waiting times with which IPv6 looks for other machines on
     /// the cable (RFC 4861).

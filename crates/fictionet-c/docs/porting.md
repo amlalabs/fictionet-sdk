@@ -61,7 +61,7 @@ a block of memory or an allocator.
   after each `fnet_accept`.
 - **Randomness is the program's.** `fnet_config_t` takes one secret
   source per use (TCP sequence numbers, TCP ports, UDP ports, neighbor
-  discovery). lwIP calls `LWIP_RAND()`.
+  discovery). Draw new ones at every start. lwIP calls `LWIP_RAND()`.
 - **One error code.** Every call returns `fnet_err_t`; results come back
   through pointers. On success, `fnet_tcp_recv`, `fnet_tcp_peek_slice`,
   `fnet_udp_recv_from` and `fnet_bootstrap_recv_from` zero the part of the
