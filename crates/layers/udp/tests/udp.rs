@@ -1911,29 +1911,6 @@ fn admits_true_refusals_options_buffer_full_ephemeral_and_advise() {
         })
     ));
 
-    // Outbound IP options are refused cleanly rather than silently dropped.
-    assert!(matches!(
-        u.call(
-            0,
-            ToUdp::Send(SendRequest {
-                src_port: p1.port,
-                source: None,
-                destination: Address::v4(YOU),
-                dst_port: 53,
-                data: b"x",
-                options: &[148, 4, 0, 0],
-                ttl: None,
-                tos: None,
-                dont_fragment: false,
-                checksum_off: false,
-            }),
-            &mut out
-        ),
-        Some(FromUdp::Sent(SendOutcome::Refused(
-            UdpSendRefusal::OptionsUnsupported
-        )))
-    ));
-
     // Filling all 8 tx entries (2 sockets * 4 entries) causes the 9th send to return BufferFull.
     for _ in 0..8 {
         assert!(matches!(
@@ -2758,4 +2735,39 @@ fn a_headerless_datagram_returns_the_same_storage_on_port_refusal() {
         panic!("port is closed")
     };
     assert!(core::ptr::eq(refused.datagram.datagram(), &bytes[..]));
+}
+
+/// "UDP MUST pass these options to the IP layer" (RFC 1122 4.1.3.2): they stand in front of the
+/// datagram that UDP gives to IP.
+#[test]
+fn a_send_passes_its_ip_options_to_ip() {
+    let mut u = layer();
+    u.source4 = ME;
+    let mut out = [0u8; 64];
+    let alert = [148, 4, 0, 0];
+    let answer = u.call(
+        0,
+        ToUdp::Send(SendRequest {
+            src_port: 5000,
+            source: None,
+            destination: Address::v4(YOU),
+            dst_port: 53,
+            data: b"x",
+            options: &alert,
+            ttl: None,
+            tos: None,
+            dont_fragment: false,
+            checksum_off: false,
+        }),
+        &mut out,
+    );
+    assert!(matches!(
+        answer,
+        Some(FromUdp::Sent(SendOutcome::Sent { .. }))
+    ));
+    let unit = u.prepare(0).expect("the datagram is queued");
+    let mut written = vec![0; unit.len];
+    u.emit(0, &mut written);
+    assert_eq!(written[..4], alert);
+    assert_eq!(written[12..], *b"x");
 }
