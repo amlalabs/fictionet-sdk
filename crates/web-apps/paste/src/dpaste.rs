@@ -11,13 +11,14 @@ use crate::{Action, DPASTE, Error, Pastes, Post};
 
 pub fn answer(site: &mut Pastes, request: &Request<'_>, url: &Url) -> Reply {
     let result = match (request.method, &url.parts()[..]) {
-        ("POST", ["api", "v2"]) => upload(site, request),
+        ("POST", ["api", "v2"]) => upload(site, request, true),
+        ("POST", []) => upload(site, request, false),
         ("DELETE", ["api", "delete", id] | ["api", "v2", "delete", id]) => {
             remove(site, request, id)
         }
         ("GET" | "HEAD", [key]) => get(site, key, request.time),
         ("GET" | "HEAD", []) => Ok(Reply::page(home())),
-        (_, ["api", "v2"] | ["api", "delete", _] | ["api", "v2", "delete", _]) => {
+        (_, [] | ["api", "v2"] | ["api", "delete", _] | ["api", "v2", "delete", _]) => {
             Err(Error::NotAllowed)
         }
         _ => Err(Error::Missing),
@@ -47,7 +48,7 @@ fn account(site: &Pastes, request: &Request<'_>) -> Result<Option<String>, Error
         .ok_or(Error::Login)
 }
 
-fn upload(site: &mut Pastes, request: &Request<'_>) -> Result<Reply, Error> {
+fn upload(site: &mut Pastes, request: &Request<'_>, api: bool) -> Result<Reply, Error> {
     let user = account(site, request)?;
     let fields = fields(request.body)?;
     let id = site.fresh(&request.random, true);
@@ -66,6 +67,9 @@ fn upload(site: &mut Pastes, request: &Request<'_>) -> Result<Reply, Error> {
         post,
     };
     site.act(user.as_deref(), request.time, action)?;
+    if !api {
+        return Ok(Reply::see_other(format!("/{id}")));
+    }
     let url = format!("https://{DPASTE}/{id}");
     let expires = site.items[&id].expires();
     Ok(Reply::ok("text/plain; charset=utf-8", url.clone())
@@ -124,7 +128,7 @@ fn get(site: &Pastes, key: &str, now: i64) -> Result<Reply, Error> {
     };
     let body = format!(
         "<h1>{title}</h1><p>https://{DPASTE}/{}<br>{} bytes of {}</p>\
-        <a href=\"/{}.txt\">RAW TEXT</a><pre>{}</pre>",
+        <a href=\"/{}.txt\">RAW TEXT</a><pre>\n{}</pre>",
         item.id,
         post.content.len(),
         escape(&post.syntax),
@@ -136,12 +140,12 @@ fn get(site: &Pastes, key: &str, now: i64) -> Result<Reply, Error> {
 
 fn home() -> String {
     page(
-        r#"<h1>New item</h1>
-        <form method="post" action="/api/v2/">
-        <textarea name="content" aria-label="Content" rows="18" required></textarea>
-        <p><label>Title <input name="title"></label>
+        r#"<form method="post" action="/">
+        <h1><label for="content">New item</label></h1>
+        <textarea id="content" name="content" rows="18" required></textarea>
+        <div class="fields"><label>Title <input name="title"></label>
         <label>Syntax <input name="syntax" value="text"></label>
-        <label>Expiry in days <input type="number" name="expiry_days" min="1" max="365" value="1"></label></p>
+        <label>Expiry in days <input type="number" name="expiry_days" min="1" max="365" value="1"></label></div>
         <button>Paste</button></form>"#,
     )
 }
@@ -155,7 +159,10 @@ fn page(body: &str) -> String {
         a {{color:#20629a}} nav {{border-bottom:2px solid #bbb;padding-bottom:.8rem}}
         pre,textarea {{font:15px/1.5 monospace;background:#f8f8f8;border:1px solid #ccc;
             padding:1rem;width:100%;box-sizing:border-box;overflow:auto}}
-        input,button {{padding:.4rem}} button {{background:#20629a;color:white;border:0}}
+        .fields {{display:flex;flex-wrap:wrap;gap:.75rem 1rem;margin:1rem 0}}
+        .fields label {{display:flex;flex-direction:column;gap:.25rem}}
+        input,button {{padding:.4rem}} button {{background:#20629a;color:white;border:0;cursor:pointer}}
+        :focus-visible {{outline:2px solid #20629a;outline-offset:1px}}
         </style><nav><a href="/">dpaste</a> &nbsp; <a href="/">New</a></nav>{body}</html>"#
     )
 }
