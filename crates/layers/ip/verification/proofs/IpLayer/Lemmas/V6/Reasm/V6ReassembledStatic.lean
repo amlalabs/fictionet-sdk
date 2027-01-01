@@ -598,9 +598,7 @@ theorem v6_reassembled_static_spec
               core := { hcore' with ident6 := rfl, pmtu6 := rfl, has_pmtu6 := rfl }
               outcome := Or.inr ⟨rfl, _, { q with held := some k, owed := left.owed },
                   .dropReasm6 k, { q with owed := left.owed, reasm := qrRest },
-                  SilentRun6.nil.with_room (room.frame id) (fun refused =>
-                    refused.2 ⟨r, sl.total.val, z, body, code.val, _, hmem, hfin, hreasm, hcode_rfc,
-                      by rw [← hfull_eq]; exact has⟩),
+                  SilentRun6.nil.with_room (room.frame id) (fun _ => trivial),
                   { step := IpLayerRuns.step_dropReasm6_held
                       (q := { q with owed := left.owed }) hinv.heldNone hstep_full, below := rfl,
                     above := rfl, up := rfl, down := rfl, time := Or.inl rfl, inv := hinv',

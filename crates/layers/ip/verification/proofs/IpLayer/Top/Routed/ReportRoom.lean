@@ -65,6 +65,21 @@ theorem RoutedInv.report_room_at_clock (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 
     rfl
 
 
+/-- A report that saw what the room check leaves made room as an Echo Reply does. When the check found none, the first
+message that stays fits its path. -/
+theorem _root_.IpLayerFrontFitting.ReportPrefix.room_left
+    {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {left : Whole.State} {drops : List StackBoundary.Frame}
+    {room : Bool} (prefix_ : ReportPrefix mem (hostOf c e4 e6 g4 g6) s.host q now now.val ring left drops)
+    (inv : RoutedInv mem c e4 e6 r4 r6 g4 g6 s q) (clock : now = s.host.now)
+    (run : Host.room_for_answer mem s.host now = ok (room, { s.host with icmp := ring })) :
+    RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops left.owed (room = false) := by
+  obtain ⟨_, _, _, ran, kept, fit⟩ := inv.echo_room clock
+  obtain ⟨answer, same⟩ := Library.ok_pair_inj (ran.symm.trans run)
+  cases congrArg (·.icmp) same
+  obtain rfl := kept.owed.unique (prefix_.routed_inv inv).owed
+  obtain rfl := fit.went.same_goes prefix_.went
+  exact fit.frame fun none_ => Nat.le_of_not_lt (of_decide_eq_false (answer.trans none_))
+
 /-- The retained frames are those of the same room check used by Echo Reply. -/
 theorem _root_.IpLayerFrontFitting.ReportPrefix.room_made
     {ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {left : Whole.State}
@@ -74,13 +89,6 @@ theorem _root_.IpLayerFrontFitting.ReportPrefix.room_made
     RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops left.owed False := by
   cases prefix_ with
   | unneeded => exact RoomMade.nil
-  | @checked ring left drops room read =>
-    obtain ⟨ring', gone, rest, ran, kept, fit⟩ := inv.echo_room clock
-    have same := congrArg (fun r => r.icmp) (Library.ok_pair_inj (ran.symm.trans read.run)).2
-    change ring' = ring at same
-    have suffix := kept.owed.unique (same.symm ▸ read.owes)
-    change rest = left.owed at suffix
-    obtain rfl := (suffix ▸ fit.went).same_goes read.went
-    simpa only [suffix] using fit.frame False.elim
+  | checked read => exact ((ReportPrefix.checked read).room_left inv clock read.run).frame False.elim
 
 end IpLayerTop

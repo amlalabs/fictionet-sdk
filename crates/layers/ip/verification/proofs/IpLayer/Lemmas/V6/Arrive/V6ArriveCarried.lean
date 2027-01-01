@@ -110,7 +110,7 @@ theorem v6_arrive_report_spec
         rfl, rfl, rfl, rfl, by show some eff.val = some t; rw [heff_val], hnow', hinv', hq_fields.1, hq_fields.2,
         hcore'.ident4⟩
     · exfalso
-      have same := retained room shape
+      have same := retained (room.frame False.elim) shape
       have length := hinv'.messages
       have count := hinv'.ringFrozen
       rw [same, hinvx.messages] at length

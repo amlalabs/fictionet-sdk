@@ -66,14 +66,16 @@ def ErrorFrame6 (cfg : HostConfig) (error : fictionet_proto_ip.icmp.Message) (qu
     Icmp6Encodes (BitVec.ofNat 128 (v6Src f.bytes)) (BitVec.ofNat 128 (v6Dst f.bytes)) x pk.body
 
 /-- What `reportFrom6` tells the host `source` about a packet to `destination`, or why it tells nothing. -/
-def Told6From (cfg : HostConfig) (e6 : Addresses6) (gw : U128) (errors : List Nat) (now : U64) (rep : v6.Report6)
+def Told6From (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (e6 : Addresses6) (gw : U128) (errors : List Nat) (now : U64) (rep : v6.Report6)
     (quoted : Bytes) (source destination : U128) (host h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Option StackBoundary.Frame → Prop
   | none =>
       (e6.held = [] ∧ h' = host) ∨
       (hop6Of gw e6 source = none ∧ h' = host ∧ ∃ from_, (∃ e ∈ e6.held, e.address = from_) ∧
         ((nodeAddresses cfg).unicastDst destination.bv → from_ = destination)) ∨
-      (rep.timeout = false ∧ ring.most.val ≤ ring.len.val ∧ h' = { host with icmp := ring }) ∨
+      (rep.timeout = false ∧ ring.most.val ≤ ring.len.val ∧ h' = { host with icmp := ring } ∧
+        Host.room_for_answer mem host now = ok (false, h')) ∨
       ¬ Icmp6RateLimited 9 1 ((errors ++ [now.val]).map (· / 100))
   | some f =>
       Icmp6RateLimited 9 1 ((errors ++ [now.val]).map (· / 100)) ∧
@@ -82,7 +84,8 @@ def Told6From (cfg : HostConfig) (e6 : Addresses6) (gw : U128) (errors : List Na
       ErrorFrame6 cfg rep.error quoted f
 
 /-- What `v6.report` tells the host `source` about the packet `quoted` to `destination`, or why it tells nothing. -/
-def Reported6 (cfg : HostConfig) (e6 : Addresses6) (gw : U128) (errors : List Nat) (now : U64)
+def Reported6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cfg : HostConfig)
+    (e6 : Addresses6) (gw : U128) (errors : List Nat) (now : U64)
     (cast : fictionet_interface_packets.LinkCast) (rep : v6.Report6)
     (quoted : Bytes) (source destination : Nat) (host h' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ring : icmp.Icmp M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Option StackBoundary.Frame → Prop
@@ -95,7 +98,8 @@ def Reported6 (cfg : HostConfig) (e6 : Addresses6) (gw : U128) (errors : List Na
         ((v6IsMulticast destination = false ∧ cast = .Unicast) ∨ rep.group = true) ∧
         ∃ from_, (∃ e ∈ e6.held, e.address = from_) ∧
           ((nodeAddresses cfg).unicastDst (BitVec.ofNat 128 destination) → from_.val = destination)) ∨
-      (rep.timeout = false ∧ ring.most.val ≤ ring.len.val ∧ h' = { host with icmp := ring }) ∨
+      (rep.timeout = false ∧ ring.most.val ≤ ring.len.val ∧ h' = { host with icmp := ring } ∧
+        Host.room_for_answer mem host now = ok (false, h')) ∨
       ¬ Icmp6RateLimited 9 1 ((errors ++ [now.val]).map (· / 100))
   | some f =>
       source ≠ 0 ∧ source ≠ 1 ∧ v6IsMulticast source = false ∧
@@ -156,7 +160,8 @@ structure PlacedReport6 (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c
   count : ring.count = host.icmp.count
   most : ring.most = host.icmp.most
   size : ring.size = host.icmp.size
-  full : placed = false → timeout = false ∧ ring.most.val ≤ ring.len.val
+  full : placed = false → timeout = false ∧ ring.most.val ≤ ring.len.val ∧
+    Host.room_for_answer mem host now = ok (false, { host with icmp := ring })
   room : placed = true → timeout = false → ring.len.val < ring.most.val
   free : host.icmp.most.val ≤ host.icmp.count.val → placed = true → ring.len.val < ring.count.val
 
@@ -182,7 +187,7 @@ theorem report_room6 (checks : ReportRoomAtClock mem cfg host q now t) (owes : O
       prefix_ := .checked checked, whole := nofun
       run := fun send => by rw [ite_eq_right Bool.false_ne_true, checked.run, bind_ok]; rfl
       owes := checked.owes, count := checked.count, most := checked.most, size := checked.size
-      full := fun none_ => ⟨rfl, Nat.le_of_not_lt (of_decide_eq_false (placedIs.trans none_))⟩
+      full := fun none_ => ⟨rfl, Nat.le_of_not_lt (of_decide_eq_false (placedIs.trans none_)), none_ ▸ checked.run⟩
       room := fun some_ _ => of_decide_eq_true (placedIs.trans some_)
       free := fun most some_ => by
         have := show ring.len.val < ring.most.val from of_decide_eq_true (placedIs.trans some_)

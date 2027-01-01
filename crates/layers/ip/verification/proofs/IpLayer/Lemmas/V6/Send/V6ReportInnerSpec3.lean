@@ -50,7 +50,7 @@ private theorem report_chosen6
           reportFrom6 mem host now inv0 inv1 inv2 rep source first.address
         else ok host) = ok h' ∧
       ReportLeft6 mem (hostOf c e4 e6 g4 g6) host q now t rep.timeout h' owe ring left drops ∧
-      Told6From (hostOf c e4 e6 g4 g6) e6 gw q.errors6 now rep (wire (inv0.val ++ inv1.val ++ inv2.val)) source
+      Told6From mem (hostOf c e4 e6 g4 g6) e6 gw q.errors6 now rep (wire (inv0.val ++ inv1.val ++ inv2.val)) source
         destination host h' ring owe := by
   obtain ⟨s6, hs6, hs6le, hs6eq⟩ := haddr6
   obtain ⟨b_own, hown_ok, hown_val⟩ := ok_of_spec (own6_spec mem host s6 hs6 hs6le destination)
@@ -125,7 +125,7 @@ theorem v6_report_spec_3
       (∃ code : U8, ∃ ptr : U32, code.val ≤ 3 ∧ rep.error = .V6ParameterProblem code ptr)) :
     ∃ h' owe ring left drops, v6.report mem host now cast (Array.make 3#usize [inv0, inv1, inv2]) rep = ok h' ∧
       ReportLeft6 mem (hostOf c e4 e6 g4 g6) host q now t rep.timeout h' owe ring left drops ∧
-      Reported6 (hostOf c e4 e6 g4 g6) e6 gw q.errors6 now cast rep (wire (inv0.val ++ inv1.val ++ inv2.val))
+      Reported6 mem (hostOf c e4 e6 g4 g6) e6 gw q.errors6 now cast rep (wire (inv0.val ++ inv1.val ++ inv2.val))
         (v6Src (wire inv0.val)) (v6Dst (wire inv0.val)) host h' ring owe := by
   let invoking : Std.Array (Slice U8) 3#usize := Array.make 3#usize [inv0, inv1, inv2]
   have hi0 : Array.index_usize invoking 0#usize = ok inv0 := rfl
@@ -193,7 +193,7 @@ theorem v6_report_spec_3
             else ok host) = v6.report mem host now cast invoking rep →
           ∃ h' owe ring left drops, v6.report mem host now cast invoking rep = ok h' ∧
             ReportLeft6 mem (hostOf c e4 e6 g4 g6) host q now t rep.timeout h' owe ring left drops ∧
-            Reported6 (hostOf c e4 e6 g4 g6) e6 gw q.errors6 now cast rep (wire (inv0.val ++ inv1.val ++ inv2.val))
+            Reported6 mem (hostOf c e4 e6 g4 g6) e6 gw q.errors6 now cast rep (wire (inv0.val ++ inv1.val ++ inv2.val))
               (v6Src (wire inv0.val)) (v6Dst (wire inv0.val)) host h' ring owe := by
         intro isUni hisUni hrep_eq
         by_cases hgrp : ((bm_d || !isUni) && !rep.group) = true
@@ -272,7 +272,7 @@ theorem v6_report_spec
     ∃ h' owe ring left drops, v6.report mem host now cast
         (Array.make 3#usize [inv0, Array.to_slice (Std.Array.empty U8), Array.to_slice (Std.Array.empty U8)]) rep = ok h' ∧
       ReportLeft6 mem (hostOf c e4 e6 g4 g6) host q now t rep.timeout h' owe ring left drops ∧
-      Reported6 (hostOf c e4 e6 g4 g6) e6 gw q.errors6 now cast rep (wire inv0.val)
+      Reported6 mem (hostOf c e4 e6 g4 g6) e6 gw q.errors6 now cast rep (wire inv0.val)
         (v6Src (wire inv0.val)) (v6Dst (wire inv0.val)) host h' ring owe := by
   have hemp_v : (Array.to_slice (Std.Array.empty U8)).val = [] := rfl
   simpa only [hemp_v, List.append_nil] using

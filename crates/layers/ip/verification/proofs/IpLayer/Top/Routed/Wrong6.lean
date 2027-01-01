@@ -240,7 +240,7 @@ theorem arrive_wrong6 (at_ : RoutedAt mem c₀ h s st)
     exact ⟨prefix_.state.trans (by rw [← order]), empty⟩
   rcases v6_parameter_routed mem _ _ _ _ _ _ _ _ q (callNow now) (if group then .Multicast else .Unicast) p problem err
       at2.inv (congrArg _ time.symm) (by simpa [wire_length] using long) version addressed has code report
-      groups with ⟨host', owe, left, drops, made⟩ | ⟨ring, left, drops, _, prefix_, full⟩
+      groups with ⟨host', owe, left, drops, made⟩ | ⟨ring, left, drops, _, prefix_, full, -⟩
   swap
   · have inv := prefix_.routed_inv at2.inv
     rw [(retained prefix_).1] at inv

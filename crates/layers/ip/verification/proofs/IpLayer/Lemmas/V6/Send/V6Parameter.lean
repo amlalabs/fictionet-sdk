@@ -60,7 +60,8 @@ theorem v6_parameter_routed
       (∃ ring left drops,
         v6.parameter mem s.host now cast p problem = ok { s.host with icmp := ring } ∧
         ReportPrefix mem (hostOf c e4 e6 g4 g6) s.host q now now.val ring left drops ∧
-        ring.most.val ≤ ring.len.val) := by
+        ring.most.val ≤ ring.len.val ∧
+        Host.room_for_answer mem s.host now = ok (false, { s.host with icmp := ring })) := by
   let a : Ipv6Arrival := ⟨wire p.val, cast != .Unicast, false, false⟩
   have long : 40 ≤ (wire p.val).length := by rwa [wire_length]
   have hlast_le : s.host.limit.last.val ≤ now.val := hnow_eq ▸ hinv.limitLeNow
@@ -192,7 +193,7 @@ theorem v6_parameter_routed
     have quiet := QuietError6.of_report retained now long source_val (by rw [errors]; exact hpost)
     rcases hpost with zero | one | group | ⟨group, plain⟩ | ⟨none_, _⟩ |
       ⟨src_, hsrc_v, noHop, _, hs_nz, hs_nl, hs_nm, hallow, from_, ⟨ef, hef_m, hef_e⟩, hfrom_uni⟩ |
-      ⟨-, full, same⟩ | rate
+      ⟨-, full, same, refused⟩ | rate
     · have no : ∀ g, Icmp6ErrorForbidden a g := fun _ => .inr (.inr (.inr (.inl zero)))
       exact .inl (silent (.inl (no _)) quiet)
     · have no : ∀ g, Icmp6ErrorForbidden a g := fun _ => .inr (.inr (.inr (.inr (.inr (.inr ⟨rfl, one⟩)))))
@@ -254,7 +255,7 @@ theorem v6_parameter_routed
       show ¬ ∃ hop, FirstHop _ _ (Whole.key6 out_w) hop
       rw [key]
       exact first
-    · exact .inr ⟨ring, left, drops, hrep_ok.trans (congrArg ok same), prefix_, full⟩
+    · exact .inr ⟨ring, left, drops, hrep_ok.trans (congrArg ok same), prefix_, full, same ▸ refused⟩
     · exact .inl (silent (.inr (.inl rate)) quiet)
   | some f =>
     obtain ⟨hs_nz, hs_nl, hs_nm, hallow, rate, hflen, hfits, ⟨src_, hsrc_v, goes⟩, hsrc_a,
@@ -295,16 +296,18 @@ theorem v6_parameter_spec
           Whole.Step (hostOf c e4 e6 g4 g6) ipChoices left (.reject6 now.val (wire p.val) (cast != .Unicast) err owe) q' ∧
           IpInv mem c e4 e6 g4 g6 { s with host := h' } q') ∨
         (∃ ring left drops, h' = { s.host with icmp := ring } ∧
-          RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops left.owed False ∧
+          RoomMade (hostOf c e4 e6 g4 g6) now.val c.path_mtu_expiry_ms.2 q drops left.owed True ∧
           left = { q with owed := left.owed } ∧ ring.most.val ≤ ring.len.val ∧
           IpInv mem c e4 e6 g4 g6 { s with host := h' } left)) := by
   have clock : now = s.host.now := UScalar.eq_of_val_eq hnow_eq
   rcases v6_parameter_routed mem c e4 e6 [] [] g4 g6 s q now cast p problem err (.of_ipInv hinv)
-      hnow_eq h40 hv6 haddr herr hcode_le hrep_eq hgrp_iff with ⟨h', owe, left, drops, made⟩ | ⟨ring, left, drops, run, prefix_, full⟩
+      hnow_eq h40 hv6 haddr herr hcode_le hrep_eq hgrp_iff with
+    ⟨h', owe, left, drops, made⟩ | ⟨ring, left, drops, run, prefix_, full, refused⟩
   · obtain ⟨ring, prefix_⟩ := made.prefix_
     exact ⟨h', made.run, made.core, .inl ⟨owe, left, _, drops, prefix_.room_made (.of_ipInv hinv) clock,
       prefix_.state, takenStep_self.mp made.step, (made.toOwing6.settled prefix_).ipInv (prefix_.ip_inv hinv) hnow_eq⟩⟩
   · exact ⟨_, run, hostSameCore_with_icmp s.host ring prefix_.count prefix_.most, .inr
-      ⟨ring, left, drops, rfl, prefix_.room_made (.of_ipInv hinv) clock, prefix_.state, full, prefix_.ip_inv hinv⟩⟩
+      ⟨ring, left, drops, rfl, (prefix_.room_left (.of_ipInv hinv) clock refused).frame fun _ => rfl, prefix_.state, full,
+        prefix_.ip_inv hinv⟩⟩
 
 end IpLayerV6

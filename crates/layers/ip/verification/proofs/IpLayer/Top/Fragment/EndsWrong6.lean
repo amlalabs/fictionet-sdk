@@ -55,7 +55,7 @@ theorem HeldAt.wrong (held : HeldAt k entry stx sty) (at_ : RoutedAt mem c₀ h 
     named has report
   rcases v6_parameter_routed mem _ _ _ _ _ _ _ _ sty.q now cast made problem err at_.inv
       (congrArg _ clock.symm) long version addressed has code report groups with
-    ⟨host, owe, left, drops, told⟩ | ⟨ring, left, drops, run, prefix_, full⟩
+    ⟨host, owe, left, drops, told⟩ | ⟨ring, left, drops, run, prefix_, full, -⟩
   swap
   · have quiet := reportQuiet at_ clock prefix_
     have at_now : left.aged = now.val := by rw [prefix_.state]; exact aged

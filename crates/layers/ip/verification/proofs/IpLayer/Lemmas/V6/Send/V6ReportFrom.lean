@@ -42,7 +42,7 @@ theorem report_from6
     (hfrom_uni : (nodeAddresses (hostOf c e4 e6 g4 g6)).unicastDst destination.bv → from_ = destination) :
     ∃ h' owe ring left drops, reportFrom6 mem host now inv0 inv1 inv2 rep source from_ = ok h' ∧
       ReportLeft6 mem (hostOf c e4 e6 g4 g6) host q now t rep.timeout h' owe ring left drops ∧
-      Told6From (hostOf c e4 e6 g4 g6) e6 gw q.errors6 now rep (wire (inv0.val ++ inv1.val ++ inv2.val)) source
+      Told6From mem (hostOf c e4 e6 g4 g6) e6 gw q.errors6 now rep (wire (inv0.val ++ inv1.val ++ inv2.val)) source
         destination host h' ring owe := by
   obtain ⟨ef, hef_mem, hef_eq⟩ := held
   have he6_ne : e6.held ≠ [] := fun hnil => by rw [hnil] at hef_mem; cases hef_mem
@@ -67,11 +67,11 @@ theorem report_from6
       reportPlaced6 mem now inv0 inv1 inv2 rep.error source from_ host) : reportFrom6 mem host now inv0 inv1 inv2 rep source from_ = _)
     cases placed with
     | false =>
-      obtain ⟨plain, full⟩ := room.full rfl
+      obtain ⟨plain, full, refused⟩ := room.full rfl
       exact ⟨settled, none, ring, left, drops, ran, { room.toReportRoom6 with
         core, last := le_max_left _ _, owes := by simpa using owes, size
         room := fun _ => .inl rfl, limit := by simpa using hlim },
-        .inr (.inr (.inl ⟨plain, full, rfl⟩))⟩
+        .inr (.inr (.inl ⟨plain, full, rfl, refused⟩))⟩
     | true =>
       have hasRoom : ring.len.val < ring.count.val := room.free most rfl
       obtain ⟨b_lim, lim', htakePost⟩ := limit_take_spec host.limit q.errors6 now hlim hmono
