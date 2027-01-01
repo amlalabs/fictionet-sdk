@@ -2,7 +2,6 @@ import TcpLayer.Top.DeviceMtu.Write
 import TcpLayer.Top.Join.ResolutionSettleMeets
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.HostOpenActive
-import TcpLayer.Effect.Tcp.HostOpenPassive
 import TcpLayer.Effect.Tcp.ArriveReady
 import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 import TcpLayer.Effect.Tcp.Listen
@@ -149,13 +148,6 @@ private theorem result_bind_congr {α β : Type} {x : Result α} {f g : α → R
   | vis i _ => cases i; simp; congr 1; funext e; cases e
   | div => simp
 
-private theorem result_bind_assoc {α β γ : Type} (x : Result α) (f : α → Result β) (g : β → Result γ) :
-    Aeneas.Std.bind (Aeneas.Std.bind x f) g = Aeneas.Std.bind x (fun a => Aeneas.Std.bind (f a) g) := by
-  cases x with
-  | ret a => simp
-  | vis i _ => cases i; simp
-  | div => simp
-
 /-- On every non-`Listen` row, `arrive_row_with_mtu` is independent of `mtu`: post-OPEN
 row arrival reads only the row's negotiated MSS, never `self.device_mtu`. -/
 theorem tcp_arrive_open_ignores_device_mtu {B E : Type}
@@ -190,98 +182,6 @@ theorem tcp_arrive_open_ignores_device_mtu {B E : Type}
     apply result_bind_congr; intro row1 ht
     have hnl := notListen row1 (by rw [hi, bind_ok, hb, bind_ok]; simpa using ht)
     cases hst : row1.incarnation.state <;> simp [hst] at hnl ⊢
-
-private theorem queue_owed_with_device_mtu {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (newMtu : U32) (o : Owed) :
-    Tcp.queue_owed mem { s with device_mtu := newMtu } o =
-      ((do let (b, s2) ← Tcp.queue_owed mem s o; ok (b, { s2 with device_mtu := newMtu })) :
-        Result (Bool × Tcp M Bf Rn Rw Ow)) := by
-  unfold Tcp.queue_owed
-  rw [result_bind_assoc]; apply result_bind_congr; intro p _
-  rcases p with ⟨places, back⟩; simp only [uncurry_apply_pair]
-  by_cases h : s.owed_len ≥ places.len
-  · simp only [h, ↓reduceIte, bind_ok, uncurry_apply_pair]
-  · simp only [h, ↓reduceIte, result_bind_assoc]
-    apply result_bind_congr; intro at0 _
-    apply result_bind_congr; intro at1 _
-    apply result_bind_congr; intro pl1 _
-    apply result_bind_congr; intro i _; simp
-
-private theorem flush_row_reset_with_device_mtu {M Bf Rn Rw Ow : Type}
-    (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (newMtu : U32) (rowIdx : Usize) :
-    Tcp.flush_row_reset mem { s with device_mtu := newMtu } rowIdx =
-      ((do let s2 ← Tcp.flush_row_reset mem s rowIdx; ok { s2 with device_mtu := newMtu }) :
-        Result (Tcp M Bf Rn Rw Ow)) := by
-  unfold Tcp.flush_row_reset
-  rw [result_bind_assoc]; apply result_bind_congr; intro p _
-  rcases p with ⟨o0, back0⟩; simp only [uncurry_apply_pair]
-  cases o0 with
-  | none => simp
-  | some c0 =>
-    cases hres : c0.reset with
-    | None => simp only [hres, bind_ok]
-    | Owed ends sq tos hl tp tv te =>
-      simp only [hres, result_bind_assoc]
-      apply result_bind_congr; intro sb _
-      rcases sb with ⟨st, b⟩; simp only [uncurry_apply_pair, result_bind_assoc]
-      apply result_bind_congr; intro b1 _
-      unfold Tcp.owe_with_ts
-      simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
-      rw [queue_owed_with_device_mtu mem { s with rows := _ } newMtu]
-      simp only [result_bind_assoc]
-      apply result_bind_congr; intro q _; rcases q with ⟨_, s2⟩; simp
-
-/-- `Tcp.host_call` with `OpenPassive` ignores `device_mtu` until a peer SYN arrives. -/
-theorem tcp_open_passive_ignores_device_mtu {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {s s' : Tcp M Bf Rn Rw Ow} {newMtu : U32} {now : U64} {rowIdx : Usize} {localPort : U16}
-    {bound : fictionet_interface_streams.tcp.TcpBound} (run : Tcp.set_device_mtu mem s newMtu = ok s') :
-    Tcp.host_call mem s' now (.OpenPassive rowIdx localPort bound) =
-      ((do let (ans, t) ← Tcp.host_call mem s now (.OpenPassive rowIdx localPort bound)
-           ok (ans, { t with device_mtu := newMtu })) :
-        Result (fictionet_interface_streams.tcp.TcpHostAnswer × Tcp M Bf Rn Rw Ow)) := by
-  rw [tcp_set_device_mtu_eq] at run; subst run
-  rw [TcpEffect.Tcp.host_call_eq, TcpEffect.Tcp.host_call_eq,
-    TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.step_clock_eq]
-  simp only [bind_ok, uncurry_apply_pair]
-  have hStep : TcpLayerStepClock.stepped ({ s with device_mtu := newMtu } : Tcp M Bf Rn Rw Ow) now =
-      { TcpLayerStepClock.stepped s now with device_mtu := newMtu } := by
-    unfold TcpLayerStepClock.stepped; split <;> rfl
-  rw [hStep]; generalize TcpLayerStepClock.stepped s now = s1
-  rw [TcpEffect.Tcp.host_open_passive_eq, TcpEffect.Tcp.host_open_passive_eq]
-  rw [result_bind_assoc]; apply result_bind_congr; intro b _
-  change Aeneas.Std.bind (Tcp.has_memory mem s1 rowIdx) _ =
-    Aeneas.Std.bind (Aeneas.Std.bind (Tcp.has_memory mem s1 rowIdx) _) _
-  rw [result_bind_assoc]; apply result_bind_congr; intro filled memory
-  cases filled with
-  | false => simp
-  | true =>
-    simp only [↓reduceIte]
-    rw [result_bind_assoc]; apply result_bind_congr; intro o slot
-    obtain ⟨c, rfl⟩ := TcpEffect.Tcp.row_of_has_memory memory slot
-    rw [result_bind_assoc]; apply result_bind_congr; intro o1 _
-    cases o1 with
-    | some e => rw [result_bind_assoc]; apply result_bind_congr; intro te _; simp
-    | none =>
-      change Aeneas.Std.bind (Tcp.row_reusable mem s1 rowIdx) _ =
-        Aeneas.Std.bind (Aeneas.Std.bind (Tcp.row_reusable mem s1 rowIdx) _) _
-      rw [result_bind_assoc]; apply result_bind_congr; intro b2 _
-      cases b2 with
-      | false => simp
-      | true =>
-        simp only [↓reduceIte, flush_row_reset_with_device_mtu, result_bind_assoc]
-        apply result_bind_congr; intro s2 _
-        simp only [bind_ok]
-        apply result_bind_congr; intro gen _
-        apply result_bind_congr; intro p _
-        rcases p with ⟨o2, back⟩; simp only [uncurry_apply_pair]
-        cases o2 with
-        | none => simp
-        | some c1 =>
-          rw [result_bind_assoc]; apply result_bind_congr; intro res _
-          rcases res with ⟨r, c2⟩; simp only [uncurry_apply_pair]
-          cases r with
-          | Ok _ => simp
-          | Err e => rw [result_bind_assoc]; apply result_bind_congr; intro te _; simp
 
 /-- After `Tcp.set_device_mtu mem s newMtu = ok s'`, active OPEN reads `newMtu` and
 `open_active_with_mtu` sets `receive_mss`, `send_mss`, and `congestion.mss` from `newMtu`. -/
@@ -559,7 +459,6 @@ end DynamicMtuInv
 #print axioms tcp_set_device_mtu_keeps_rowsPlanningFlightWf
 #print axioms fixed_mtu_receive_mss_mismatch
 #print axioms tcp_arrive_open_ignores_device_mtu
-#print axioms tcp_open_passive_ignores_device_mtu
 #print axioms tcp_open_active_reads_new_device_mtu
 #print axioms tcp_passive_syn_accept_reads_new_device_mtu
 #print axioms tcpHostForm_latest_mtu_indep

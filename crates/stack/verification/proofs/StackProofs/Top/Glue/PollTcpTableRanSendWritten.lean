@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollNetTraceTcpSendMtu
 import StackProofs.Top.Glue.PollTcpTableRan
 import StackProofs.Top.Glue.PollPublicTcpSplitSendWritten
 import StackProofs.Top.Glue.PollPublicTcpSplitSendReplay
@@ -115,12 +114,12 @@ theorem public_tcp_send_written_calls {laws : TcpLayerTopInv.TcpStorageLaws TcpM
   refine ⟨calls, made, ?_⟩
   cases case_ with
   | unknown _ same | zero _ _ same | short _ _ _ same | noConnection _ _ _ _ same => exact .of_host same clock
-  | called _ _ _ _ named read called =>
-    obtain ⟨mtu_, called'⟩ := tcp_host_call_send_ignores_device_mtu called mtu
+  | @called _ _ connection _ _ _ _ _ _ named read called =>
+    have called' := (tcp_host_call_ignores_mtu ts.now (.SendWritten connection count false) nofun).at called mtu
     obtain ⟨rows, _, _, replay, agree, _⟩ := tcp_send_written_replay laws buffers (host := tcpAtMtu ts.host mtu)
       (.refl _ _) (fun conn at_ => rings _ conn at_) (named.row ▸ read) called'
-    refine ⟨.call (memoryOf := fun _ => none) (next := { tcpAtMtu ts'.host mtu with rows }) trivial nofun ?_ (.rows agree (.nil _)), .inl mtu_,
-      clock⟩
+    refine ⟨.call (memoryOf := fun _ => none) (next := { tcpAtMtu ts'.host mtu with rows }) trivial nofun ?_ (.rows agree (.nil _)),
+      .inl (tcp_host_call_keeps_mtu called), clock⟩
     dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn]
     rw [replay]
     simp only [Std.bind_ok, uncurry_apply_pair]
