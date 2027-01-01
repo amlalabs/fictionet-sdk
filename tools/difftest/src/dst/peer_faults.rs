@@ -265,7 +265,7 @@ fn window_below_its_sequence(seen: &[Seen], closed: i64) -> Option<String> {
 /// segments that each owed an ACK reached it over more than 500 ms, and
 /// the stack under test ended it (its user timeout, or its keep-alives).
 /// Text at RCV.NXT inside the window is acknowledged within 0.5 s (RFC 9293
-/// 3.8.6.3, MUST-58), and a segment below the window, a keep-alive or a
+/// 3.8.6.3, MUST-40), and a segment below the window, a keep-alive or a
 /// resending, is answered: "If an incoming segment is not acceptable, an
 /// acknowledgment should be sent in reply" (3.10.7.4, first check; 3.8.4).
 /// FreeRTOS-Plus-TCP 4.4.2 did neither once its own FIN was acknowledged
@@ -796,6 +796,17 @@ pub(super) fn took_a_wrong_syn_ack(s: &Scenario, out: &Outcome, i: usize) -> boo
     wrong_syn_ack(&seen) || wrong_ack_of_its_syn(&seen)
 }
 
+/// Whether `ack` takes a SYN that reached the stack under test before `seen`
+/// ends and that the peer never sent, so the run forged it. An ACK of any
+/// other number is the stack under test's own fault.
+fn takes_a_forged_syn(seen: &[Seen], ack: u32) -> bool {
+    let syn = |x: &&Seen| {
+        x.way == Direction::In && x.tcp.has(flag::SYN) && x.tcp.seq.wrapping_add(x.tcp.len()) == ack
+    };
+    let (sent, came): (Vec<_>, Vec<_>) = seen.iter().filter(syn).partition(|x| x.sent);
+    sent.is_empty() && !came.is_empty()
+}
+
 /// Whether the peer, in SYN-RECEIVED with only its SYN sent, went on from
 /// an ACK under its RCV.NXT of what it never sent. RFC 9293 3.10.7.4, fifth
 /// step: "If the segment acknowledgment is not acceptable, form a reset
@@ -817,6 +828,7 @@ fn wrong_ack_of_its_syn(seen: &[Seen]) -> bool {
                     continue;
                 }
                 return t.ack != iss.wrapping_add(1)
+                    && takes_a_forged_syn(&seen[..k], t.ack)
                     && seen[k..]
                         .iter()
                         .find(|y| y.way == Direction::In && y.sent)
@@ -842,7 +854,8 @@ fn wrong_syn_ack(seen: &[Seen]) -> bool {
     });
     wrong.is_some_and(|at| {
         let answer = seen[at..].iter().find(|x| x.way == Direction::In && x.sent);
-        answer.is_some_and(|x| !x.tcp.has(flag::RST) && x.tcp.has(flag::ACK))
+        takes_a_forged_syn(&seen[..at], seen[at].tcp.ack)
+            && answer.is_some_and(|x| !x.tcp.has(flag::RST) && x.tcp.has(flag::ACK))
             && !seen[..at]
                 .iter()
                 .any(|x| x.way == Direction::In && x.sent && x.tcp.has(flag::ACK))
@@ -1649,13 +1662,17 @@ fn timed_out_unanswered(seen: &[Seen], timeout: i64, closed: i64) -> Option<Stri
 /// Three segments or more of ours, below the peer's RCV.NXT or text at it,
 /// reached it, and it sent nothing within 0.5 s of most of them: a keep-alive
 /// of its own may follow one by chance (300230110900). Each is owed an ACK,
-/// a probe of a closed window too, and text it takes within 0.5 s (MUST-58):
+/// a probe of a closed window too, and text it takes within 0.5 s (MUST-40).
+/// A peer may limit its ACKs of segments it drops (RFC 5961 7; Linux one in
+/// 500 ms), so none counts as unanswered in the 500 ms after the peer sent
+/// anything or after another that counts.
 /// gVisor left 128 octets at RCV.NXT, the window it offered, without one
 /// (300202061320). 300210330184 (ours>freertos): `FreeRTOS` opened its
 /// window only on segments on its FIN's own number, which are below RCV.NXT
 /// once the FIN came, so their window is not read; and it answered no probe.
 fn probes_unanswered(seen: &[Seen]) -> Option<String> {
     let mut nxt: Option<u32> = None;
+    let mut heard: Option<i64> = None;
     let mut answers = 0;
     let mut asked: Vec<i64> = Vec::new();
     for (k, x) in seen.iter().enumerate() {
@@ -1667,6 +1684,7 @@ fn probes_unanswered(seen: &[Seen]) -> Option<String> {
             if t.has(flag::ACK) && nxt.is_none_or(|n| lt(n, t.ack)) {
                 nxt = Some(t.ack);
             }
+            heard = Some(x.at);
         } else if x.way == Direction::Out
             && !x.sent
             && !t.has(flag::SYN)
@@ -1682,7 +1700,10 @@ fn probes_unanswered(seen: &[Seen]) -> Option<String> {
                 .any(|a| a.way == Direction::In && a.sent);
             if answered {
                 answers += 1;
-            } else {
+            } else if heard
+                .max(asked.last().copied())
+                .is_none_or(|at| x.at - at >= 500_000)
+            {
                 asked.push(x.at);
             }
         }
@@ -1924,7 +1945,7 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
         ),
         (
             "segments-unanswered",
-            "RFC 9293 3.8.6.3 (MUST-58: an ACK within 0.5 s), 3.10.7.4 first check (a segment not acceptable is answered with an ACK), 3.8.4",
+            "RFC 9293 3.8.6.3 (MUST-40: an ACK within 0.5 s), 3.10.7.4 first check (a segment not acceptable is answered with an ACK), 3.8.4",
             (class == Class::Broken)
                 .then(|| segments_unanswered(&seen))
                 .flatten(),
@@ -2013,7 +2034,7 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
         ),
         (
             "probes-unanswered",
-            "RFC 9293 3.10.7.4 first check (a segment not acceptable is answered with an ACK), 3.8.6.3 (MUST-58: an ACK within 0.5 s), 3.8.6.1 (\"When the receiving TCP peer has a zero window and a segment arrives, it must still send an acknowledgment showing its next expected sequence number and current window\")",
+            "RFC 9293 3.10.7.4 first check (a segment not acceptable is answered with an ACK), 3.8.6.3 (MUST-40: an ACK within 0.5 s), 3.8.6.1 (\"When the receiving TCP peer has a zero window and a segment arrives, it must still send an acknowledgment showing its next expected sequence number and current window\")",
             matches!(class, Class::Stuck | Class::Broken)
                 .then(|| probes_unanswered(&seen))
                 .flatten(),
@@ -2297,9 +2318,11 @@ mod tests {
 
     #[test]
     fn an_ack_of_another_syn_taken_in_syn_received_is_the_peers_fault() {
-        // 300230015300 (ours>freertos).
-        let run = |ack: u32, seq: u32, answer: u8| {
+        // 300230015300 (ours>freertos). `run` with no forged SYN is a stack
+        // under test that acknowledges a wrong number by itself.
+        let with = |forged: u32, ack: u32, seq: u32, answer: u8| {
             vec![
+                seen(1, In, false, (forged, 0, flag::SYN, 0)),
                 seen(1, Out, true, (241, 0, flag::SYN, 0)),
                 seen(1, Out, false, (241, 0, flag::SYN, 0)),
                 seen(1, In, true, (886, 242, flag::SYN | flag::ACK, 0)),
@@ -2307,7 +2330,12 @@ mod tests {
                 seen(3, In, true, (887, 242, answer, 1460)),
             ]
         };
+        let run = |ack: u32, seq: u32, answer: u8| with(3_655, ack, seq, answer);
         assert!(wrong_ack_of_its_syn(&run(3_656, 242, flag::ACK)));
+        assert!(
+            !wrong_ack_of_its_syn(&with(5_000, 3_656, 242, flag::ACK)),
+            "control: no forged SYN has that number"
+        );
         assert!(
             !wrong_ack_of_its_syn(&run(887, 242, flag::ACK)),
             "control: its SYN"
@@ -2994,6 +3022,11 @@ mod tests {
         by_chance.extend([2_000, 5_000, 9_000, 17_000].map(probe));
         by_chance.push(seen(17_410, In, true, (100, 500, flag::ACK, 0)));
         assert!(probes_unanswered(&by_chance).is_some());
+        // A stack under test that sends below RCV.NXT 120 times in 1.2 s: a
+        // peer that limits its ACKs owes two or three of them.
+        let mut storm = vec![seen(1, In, true, (100, 500, flag::ACK, 0))];
+        storm.extend((600..1_800).step_by(10).map(probe));
+        assert!(probes_unanswered(&storm).is_none());
     }
 
     #[test]
@@ -3170,15 +3203,21 @@ mod tests {
     fn a_syn_ack_of_another_syn_must_be_reset() {
         // 401440 (ours>freertos): a forged SYN two octets on opens our
         // listener; FreeRTOS-Plus-TCP goes on from the SYN,ACK of it.
-        let run = |ack: u32, answer: u8| {
+        let with = |forged: u32, ack: u32, answer: u8| {
             vec![
                 seen(1, In, true, (100, 0, flag::SYN, 0)),
+                seen(1, In, false, (forged, 0, flag::SYN, 0)),
                 seen(2, Out, true, (500, ack, flag::SYN | flag::ACK, 0)),
                 seen(3, Out, false, (500, ack, flag::SYN | flag::ACK, 0)),
                 seen(4, In, true, (101, 501, answer, 0)),
             ]
         };
+        let run = |ack: u32, answer: u8| with(102, ack, answer);
         assert!(wrong_syn_ack(&run(103, flag::ACK)));
+        assert!(
+            !wrong_syn_ack(&with(100, 103, flag::ACK)),
+            "control: no forged SYN has that number"
+        );
         assert!(!wrong_syn_ack(&run(103, flag::RST)));
         assert!(!wrong_syn_ack(&run(101, flag::ACK)));
     }
