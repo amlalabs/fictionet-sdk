@@ -264,13 +264,13 @@ private def anyIp6SkipHolds {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
         decide
       rw [hbt]
     rw [hres, Result.ok.injEq] at hb; subst hb
-    obtain ⟨_, _, gw, hgw_lpm, hgw_own⟩ := hacc.1 rfl
+    obtain ⟨_, _, _, gw, hgw_lpm, hgw_own⟩ := hacc.1 rfl
     obtain ⟨r, hr_mem, _, hgw_eq, _⟩ := hgw_lpm
     simp [hFor, mkTestHost, IpEffect.hostNewState, testHostTables, r6ForeignEx, slOf, Slice.from_val] at hr_mem
     subst hr_mem
     rw [← hgw_eq] at hgw_own
     simp [c6Ex, hFor, mkTestHost, slOf, Slice.from_val] at hgw_own)
-  (pin := 17491537731142423986)
+  (pin := 11821961789922638843)
 
 -- Behavioral mutant 5: validates IPv6 candidates and checks RFC 6724 Rule 1
 -- (same address), but skips Rule 2 (scope matching) and picks the first valid

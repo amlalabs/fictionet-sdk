@@ -14,8 +14,8 @@ spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4.netPrefix 1076401661138041942
 spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute4.prefixLen 2346291265815731227
 
 theorem IpLayerRoutes.any_ip_ours6_rfc
-statement 1366142027
-spec Ip.Spec.Routing FictionetSpec.Ip.AnyIpAccepts6 2150380768394305555
+statement 3768649694
+spec Ip.Spec.Routing FictionetSpec.Ip.AnyIpAccepts6 2580401003420304023
 spec Ip.Spec.Routing FictionetSpec.Ip.LongestPrefixRoute6 1638572242036084312
 spec Ip.Spec.Routing FictionetSpec.Ip.StaticRoute6 16066304368656548788
 spec Ip.Spec.Routing FictionetSpec.Ip.cidrMask6 566759873666655707
