@@ -130,12 +130,18 @@ fn open_given_up(
 
 /// The peer acknowledged what the stack under test sent only on segments
 /// wholly below the window, empty or with text it sent before, which the
-/// first check drops, their ACK unread.
+/// first check drops, their ACK unread. One past all that was sent is not
+/// taken (300210332046, ours>freertos: a forged one, 100000 octets on).
 pub fn acks_below_its_sequence(seen: &[Seen]) -> Option<String> {
     let mut rcv_nxt: Option<u32> = None;
+    let mut snd_max: Option<u32> = None;
     let (mut taken, mut dropped): (Option<u32>, Option<(u32, u32, i64)>) = (None, None);
     for x in seen {
         let t = &x.tcp;
+        let end = t.seq.wrapping_add(t.len());
+        if x.way == Direction::Out && x.sent && !t.has(flag::RST) {
+            snd_max = Some(snd_max.map_or(end, |m| if lt(m, end) { end } else { m }));
+        }
         if x.way == Direction::Out && x.sent && t.has(flag::ACK) && !t.has(flag::RST) {
             if rcv_nxt.is_none_or(|r| lt(r, t.ack)) {
                 rcv_nxt = Some(t.ack);
@@ -152,7 +158,7 @@ pub fn acks_below_its_sequence(seen: &[Seen]) -> Option<String> {
                 if dropped.is_none_or(|(_, a, _)| lt(a, t.ack)) {
                     dropped = Some((t.seq, t.ack, x.at));
                 }
-            } else if taken.is_none_or(|a| lt(a, t.ack)) {
+            } else if taken.is_none_or(|a| lt(a, t.ack)) && snd_max.is_none_or(|m| !lt(m, t.ack)) {
                 taken = Some(t.ack);
             }
         }
@@ -340,7 +346,7 @@ fn highest_ack_heard(seen: &[Seen]) -> Option<&Seen> {
         .reduce(|high, x| if lt(x.tcp.ack, high.tcp.ack) { high } else { x })
 }
 
-/// The octet the peer is owed an ACK for went once and never again, though
+/// The octet (or FIN) the peer is owed an ACK for went once and never again, though
 /// the window was open and the run went on for `wait` and more after it: many
 /// times the first retransmission timeout (RFC 6298 2: 1 s, or what its
 /// round trips made of it). A peer that sent anything twice before may be in
@@ -358,9 +364,9 @@ fn never_sent_again(seen: &[Seen], end: i64, wait: i64) -> Option<String> {
         let t = &x.tcp;
         x.way == Direction::In
             && x.sent
-            && !t.payload.is_empty()
+            && (!t.payload.is_empty() || t.has(flag::FIN))
             && !lt(una, t.seq)
-            && lt(una, t.seq.wrapping_add(t.payload.len() as u32))
+            && lt(una, t.seq.wrapping_add(t.len()))
     });
     let only = sendings.next()?;
     // The text of a SYN waits for the handshake: a client that got no SYN,ACK
@@ -660,9 +666,12 @@ fn fin_wait_2_given_up(seen: &[Seen]) -> Option<String> {
     if both_finished(seen) {
         return None;
     }
-    let ours = seen[heard..]
-        .iter()
-        .position(|x| x.way == Direction::Out && !x.sent && !x.tcp.is_empty())?;
+    let ours = seen[heard..].iter().position(|x| {
+        // An old SYN,ACK the link delivers late is not our going on
+        // (300210330680, ours>freertos).
+        let t = &x.tcp;
+        x.way == Direction::Out && !x.sent && !t.is_empty() && !t.has(flag::SYN)
+    })?;
     // A reset of ours that reached it first ended the connection (RFC 9293
     // 3.10.7.4; 1400000151017: our user timeout's ABORT, then a SYN).
     if seen[heard..heard + ours]
@@ -1419,9 +1428,11 @@ fn syn_received_fin_reset(seen: &[Seen]) -> Option<String> {
     })?;
     let syn_ack = &seen[k].tcp;
     let rest = &seen[k + 1..];
+    // The SYN it answered may come again (300210001728: the link sent two).
+    let again = |t: &Tcp| t.has(flag::SYN) && t.seq.wrapping_add(1) == syn_ack.ack;
     let n = rest
         .iter()
-        .position(|x| x.way == Direction::Out && !x.sent)?;
+        .position(|x| x.way == Direction::Out && !x.sent && !again(&x.tcp))?;
     let t = &rest[n].tcp;
     let fin = t.has(flag::FIN) && t.has(flag::ACK) && !t.has(flag::SYN) && !t.has(flag::RST);
     // A SYN,ACK's window is never scaled (RFC 7323 2.2).
@@ -1436,6 +1447,94 @@ fn syn_received_fin_reset(seen: &[Seen]) -> Option<String> {
         format!(
             "in SYN-RECEIVED, it answered the FIN at {} us, which acknowledged its SYN, with a reset at {} us",
             rest[n].at, answer.at
+        )
+    })
+}
+
+/// The peer, in SYN-RECEIVED, heard nothing, sent its SYN,ACK no more for
+/// longer than any retransmission timeout, and then knew the connection no
+/// more, before "at least 3 minutes" of sending it again (RFC 9293 3.8.3,
+/// MUST-23). 300210112146 (ours>freertos): the handshake's ACK lost, two
+/// SYN,ACKs, one for each SYN, and 224 s later a reset for our FIN.
+fn syn_ack_given_up(seen: &[Seen]) -> Option<String> {
+    let syn_ack = |x: &&Seen| {
+        x.way == Direction::In && x.sent && x.tcp.has(flag::SYN) && x.tcp.has(flag::ACK)
+    };
+    let first = seen.iter().find(syn_ack)?;
+    let heard = seen
+        .iter()
+        .position(|x| x.way == Direction::Out && !x.sent && !x.tcp.has(flag::SYN))?;
+    let last = seen[..heard].iter().rfind(syn_ack)?;
+    let answer = seen[heard..]
+        .iter()
+        .find(|x| x.way == Direction::In && x.sent)?;
+    let early = last.at - first.at + SILENCE_US < SYN_R2_US;
+    (early && seen[heard].at - last.at > SILENCE_US && answer.tcp.has(flag::RST)).then(|| {
+        format!(
+            "the peer's SYN,ACK was never acknowledged; it sent it from {} to {} us and no more, and answered our segment at {} us with a reset",
+            first.at, last.at, seen[heard].at
+        )
+    })
+}
+
+/// Three segments or more of ours below the peer's RCV.NXT reached it, and it
+/// sent nothing within 0.5 s of any of them. Each is owed an ACK, a probe of
+/// a closed window too. 300210330184 (ours>freertos): `FreeRTOS` opened its
+/// window only on segments on its FIN's own number, which are below RCV.NXT
+/// once the FIN came, so their window is not read; and it answered no probe.
+fn probes_unanswered(seen: &[Seen]) -> Option<String> {
+    let mut nxt: Option<u32> = None;
+    let mut asked: Vec<i64> = Vec::new();
+    for (k, x) in seen.iter().enumerate() {
+        let t = &x.tcp;
+        if x.way == Direction::In && x.sent {
+            if t.has(flag::RST) {
+                break;
+            }
+            if t.has(flag::ACK) && nxt.is_none_or(|n| lt(n, t.ack)) {
+                nxt = Some(t.ack);
+            }
+        } else if x.way == Direction::Out
+            && !x.sent
+            && !t.has(flag::SYN)
+            && !t.has(flag::RST)
+            && nxt.is_some_and(|n| lt(t.seq, n) && !lt(n, t.seq.wrapping_add(t.len())))
+        {
+            let answered = seen[k + 1..]
+                .iter()
+                .take_while(|a| a.at - x.at <= 500_000)
+                .any(|a| a.way == Direction::In && a.sent);
+            if answered {
+                return None;
+            }
+            asked.push(x.at);
+        }
+    }
+    let (first, last) = (asked.first()?, asked.last()?);
+    (asked.len() >= 3 && last - first > 1_000_000).then(|| {
+        format!(
+            "{} segments below its RCV.NXT reached the peer from {first} to {last} us, and it answered none within 0.5 s",
+            asked.len()
+        )
+    })
+}
+
+/// The peer's application was told of the end, and closed, before the peer
+/// had taken all the text and the FIN after it: it read `read` of `sent`
+/// octets, and no ACK of the peer's covers our FIN. 300210220816
+/// (ours>freertos): of a FIN with 749 octets, `FreeRTOS` took 62, told its
+/// application of the end, and reset the connection when the rest came.
+fn end_told_early(read: u64, sent: u64, seen: &[Seen]) -> Option<String> {
+    let end = fin_end(Direction::Out, seen)?;
+    let acknowledged = seen
+        .iter()
+        .any(|x| x.way == Direction::In && x.sent && x.tcp.has(flag::ACK) && !lt(x.tcp.ack, end));
+    let came = seen
+        .iter()
+        .any(|x| x.way == Direction::Out && !x.sent && x.tcp.has(flag::FIN));
+    (read < sent && came && !acknowledged).then(|| {
+        format!(
+            "the peer's application read {read} of {sent} octets and the end, and the peer never acknowledged our FIN"
         )
     })
 }
@@ -1684,6 +1783,30 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
                 .flatten(),
         ),
         (
+            "syn-ack-given-up",
+            "RFC 9293 3.8.3 MUST-23 (R2 for a SYN: at least 3 minutes), RFC 6298 5 (the SYN,ACK is sent again)",
+            (class == Class::Broken)
+                .then(|| syn_ack_given_up(&seen))
+                .flatten(),
+        ),
+        (
+            "probes-unanswered",
+            "RFC 9293 3.10.7.4 first check (a segment not acceptable is answered with an ACK), 3.8.6.1 (\"When the receiving TCP peer has a zero window and a segment arrives, it must still send an acknowledgment showing its next expected sequence number and current window\")",
+            matches!(class, Class::Stuck | Class::Broken)
+                .then(|| probes_unanswered(&seen))
+                .flatten(),
+        ),
+        (
+            "end-told-early",
+            "RFC 9293 3.10.7.4 eighth step (the FIN is processed after the text before it)",
+            (class == Class::Broken && quiet && reads_to_the_end(peer.mode))
+                .then(|| {
+                    let r = out.peer[i].as_ref().filter(|r| r.err == "none")?;
+                    end_told_early(r.rx, out.subject[i].tx, &seen)
+                })
+                .flatten(),
+        ),
+        (
             "fin-given-up",
             "RFC 9293 3.8.1 (retransmission), 3.10.5 (an ABORT sends a RST), RFC 6298 2.5 (RTO at most 60 s)",
             (class == Class::Broken)
@@ -1827,12 +1950,13 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
 #[cfg(test)]
 mod tests {
     use super::{
-        Seen, acknowledged_not_read, acks_below_its_sequence, both_finished, fin_before_text,
-        fin_given_up, fin_resent_at_once, fin_reset_early, fin_wait_2_given_up, held_back,
-        irs_from_another_syn, keep_alive_answered_below, last_copy_unanswered, misplaced_fin,
-        never_closed, never_sent_again, reads_after_its_fin, resent_unanswered, reset_for_nothing,
-        shutdown_refused, syn_received_fin_reset, taken, text_never_acknowledged,
-        window_never_probed, window_shut_for_good, wrong_syn_ack,
+        Seen, acknowledged_not_read, acks_below_its_sequence, both_finished, end_told_early,
+        fin_before_text, fin_given_up, fin_resent_at_once, fin_reset_early, fin_wait_2_given_up,
+        held_back, irs_from_another_syn, keep_alive_answered_below, last_copy_unanswered,
+        misplaced_fin, never_closed, never_sent_again, probes_unanswered, reads_after_its_fin,
+        resent_unanswered, reset_for_nothing, shutdown_refused, syn_ack_given_up,
+        syn_received_fin_reset, taken, text_never_acknowledged, window_never_probed,
+        window_shut_for_good, wrong_syn_ack,
     };
     use crate::link::Direction::{self, In, Out};
     use crate::wire::{Tcp, TcpOptions, flag};
@@ -1870,6 +1994,10 @@ mod tests {
         };
         assert!(acks_below_its_sequence(&run(100)).is_some());
         assert!(acks_below_its_sequence(&run(101)).is_none());
+        // 300210332046: a forged ACK past all that was sent is not taken.
+        let mut forged = run(100);
+        forged.insert(1, seen(1, In, false, (101, 100_529, flag::ACK, 0)));
+        assert!(acks_below_its_sequence(&forged).is_some());
         // A keep-alive below the window, the octets acknowledged before it.
         let mut kept = run(101);
         kept.push(seen(3, In, false, (100, 529, flag::ACK, 0)));
@@ -2087,6 +2215,8 @@ mod tests {
             ));
             run.push(seen(4, In, true, (501, 101, flag::RST | flag::ACK, 0)));
             run[1].tcp.window = 2000;
+            // 300210001728: the SYN came twice.
+            run.insert(2, seen(1, Out, false, (100, 0, flag::SYN, 0)));
             syn_received_fin_reset(&run)
         };
         let run = |acked_first, fin_ack| fin_at(101, acked_first, fin_ack);
@@ -2508,6 +2638,58 @@ mod tests {
     }
 
     #[test]
+    fn a_syn_ack_given_up_before_r2_is_the_peers_fault() {
+        // 300210112146 (ours>freertos).
+        let run = |sent: &[i64], ours: i64| {
+            let mut run: Vec<Seen> = sent
+                .iter()
+                .map(|&at| seen(at, In, true, (500, 101, flag::SYN | flag::ACK, 0)))
+                .collect();
+            let fin = (101, 501, flag::FIN | flag::ACK, 0);
+            run.push(seen(ours, Out, false, fin));
+            run.push(seen(ours, In, true, (501, 101, flag::RST | flag::ACK, 0)));
+            syn_ack_given_up(&run).is_some()
+        };
+        assert!(run(&[1_012, 2_012], 226_746));
+        assert!(!run(&[1_012, 2_012], 30_000), "control: no silence");
+        let to_r2 = [0, 1_000, 3_000, 7_000, 15_000, 31_000, 63_000, 123_000];
+        assert!(!run(&to_r2, 226_746), "control: sent for three minutes");
+    }
+
+    #[test]
+    fn probes_a_peer_answers_with_nothing_are_its_fault() {
+        // 300210330184 (ours>freertos): our probes, one below RCV.NXT, and
+        // FreeRTOS's own keep-alives between them.
+        let run = |after: i64| {
+            let mut run = vec![seen(1, In, true, (100, 500, flag::ACK, 0))];
+            for at in [1_000, 3_000, 7_000, 15_000] {
+                run.push(seen(at, Out, false, (499, 101, flag::ACK, 0)));
+                run.push(seen(at + after, In, true, (100, 500, flag::ACK, 0)));
+            }
+            probes_unanswered(&run).is_some()
+        };
+        assert!(run(900));
+        assert!(!run(10), "control: each answered");
+    }
+
+    #[test]
+    fn an_end_told_before_the_text_is_taken_is_the_peers_fault() {
+        // 300210220816 (ours>freertos): 62 of 749 octets taken.
+        let run = |ack: u32, read: u64| {
+            let fin = flag::FIN | flag::ACK;
+            let run = vec![
+                seen(1, Out, true, (500, 100, fin, 749)),
+                seen(2, Out, false, (500, 100, fin, 749)),
+                seen(3, In, true, (100, ack, flag::ACK, 0)),
+            ];
+            end_told_early(read, 749, &run).is_some()
+        };
+        assert!(run(562, 62));
+        assert!(!run(1250, 62), "control: the FIN is acknowledged");
+        assert!(!run(562, 749), "control: all was read");
+    }
+
+    #[test]
     fn a_fin_sent_twice_and_never_again_is_the_peers_fault() {
         // 300053 (ours>freertos): both ACKs of its FIN are lost; it sends
         // the FIN again once, and 96 s later answers ours with a reset.
@@ -2589,6 +2771,10 @@ mod tests {
         };
         assert!(fin_wait_2_given_up(&run(flag::RST)).is_some());
         assert!(fin_wait_2_given_up(&run(flag::ACK)).is_none());
+        // 300210330680: a second SYN,ACK comes first.
+        let mut late = run(flag::RST);
+        late.insert(3, seen(4, Out, false, (499, 100, flag::SYN | flag::ACK, 0)));
+        assert!(fin_wait_2_given_up(&late).is_some());
         // 1400000151017 (smol>ours): our reset reached it first (a user
         // timeout's ABORT); then a SYN, which it resets.
         let mut ours_first = run(flag::RST);
@@ -2716,6 +2902,15 @@ mod tests {
         };
         let end = 26_000_000;
         assert!(never_sent_again(&run(false), end, 10_000_000).is_some());
+        // 300210001976 (ours>freertos): the FIN lost, and never sent again.
+        let fin = |times: i64| {
+            let mut run = vec![seen(0, Out, false, (500, 101, flag::ACK, 0))];
+            let fin = (101, 500, flag::FIN | flag::ACK, 0);
+            run.extend((0..times).map(|k| seen(1 + 1_000 * k, In, true, fin)));
+            never_sent_again(&run, end, 10_000_000).is_some()
+        };
+        assert!(fin(1));
+        assert!(!fin(2), "control: sent again");
         assert!(never_sent_again(&run(true), end, 10_000_000).is_none());
         assert!(never_sent_again(&run(false), 5_000_000, 10_000_000).is_none());
         // 700142 (smol>ours): each segment lost the first time, so ours is in
