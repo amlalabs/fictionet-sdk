@@ -703,12 +703,12 @@ list:
   log of it, which RFC 8200 8.1 recommends.
 - The theorem asks for a Port Unreachable where RFC 1122 4.1.3.1 only recommends one.
 
-| Layer | RFC text in Lean | RFCs |
+| Layer | RFC text in Lean | Main RFCs |
 |---|---|---|
-| TCP | `rfc/tcp` | 9293, 7323, 5681, 9438, 5961, 3168, 6298, 2018, 6675, 6582, 1122, 6528 |
+| TCP | `rfc/tcp` | 9293, 7323, 5681, 9438, 5961, 3168, 6298, 2018, 6675, 6582, 1122, 6528, 6191, 1191, 4987 |
 | UDP | `rfc/udp` | 768, 1122, 6056, 6936, 8085 |
-| IP | `rfc/ip` | 791, 792, 8200, 4443, 1122, 1191, 8201, 4291, 2675, 4884 |
-| Link | `rfc/link` | 826, 894, 2464, 4861, 4862 |
+| IP | `rfc/ip` | 791, 792, 8200, 4443, 1122, 1191, 8201, 4291, 2675, 4884, 6864, 1812, 3810, 2236 |
+| Link | `rfc/link` | 826, 894, 2464, 4861, 4862, 1122 |
 
 ## From Rust to Lean
 
