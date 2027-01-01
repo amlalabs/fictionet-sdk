@@ -88,6 +88,14 @@ struct Rates {
     queue: i64,
 }
 
+/// The links of a path without slow ones. They space a burst alike for every
+/// sender, the one whose segments all leave at one instant too.
+const LINK: Rates = Rates {
+    data: 100_000_000,
+    acks: 100_000_000,
+    queue: 1 << 30,
+};
+
 /// What a sender did on a path, as the harness saw it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Measured {
@@ -164,7 +172,7 @@ enum What {
 /// The path, the receiver behind it, and what was seen.
 struct Path<'a> {
     faults: &'a [Fault],
-    rates: Option<Rates>,
+    rates: Rates,
     /// When the data link and the ACK link are free.
     free: [i64; 2],
     way: Vec<(i64, u64, What)>,
@@ -199,10 +207,10 @@ struct Path<'a> {
 }
 
 impl<'a> Path<'a> {
-    const fn new(faults: &'a [Fault], rates: Option<Rates>, r: &Remote<'_>) -> Self {
+    fn new(faults: &'a [Fault], rates: Option<Rates>, r: &Remote<'_>) -> Self {
         Self {
             faults,
-            rates,
+            rates: rates.unwrap_or(LINK),
             free: [0; 2],
             way: Vec::new(),
             order: 0,
@@ -346,21 +354,19 @@ impl<'a> Path<'a> {
         let len = t.payload.len() as u64;
         self.full = self.full.max(len);
         let number = self.count(start, start + len);
-        let (mut late, mut lost) = self
-            .fate(now, number, start)
-            .map_or((0, true), |l| (l, false));
-        if let Some(message) = self.refuses(t, number) {
-            lost = true;
-            self.put(now + ROUND_US / 2, What::Frame(message, 0));
+        // A lost segment takes its time on the link too, unless the queue is full.
+        let bits = |octets: i64| octets * 8 * 1_000_000 / self.rates.data;
+        let wait = (self.free[0] - now).max(0);
+        let full = wait > bits(self.rates.queue);
+        let leaves = now + wait + bits(54 + len as i64);
+        if !full {
+            self.free[0] = leaves;
         }
-        if let Some(rates) = self.rates {
-            let bits = |octets: i64| octets * 8 * 1_000_000 / rates.data;
-            let wait = (self.free[0] - now).max(0);
-            lost |= wait > bits(rates.queue);
-            if !lost {
-                self.free[0] = now + wait + bits(54 + len as i64);
-                late += self.free[0] - now;
-            }
+        let late = self.fate(leaves, number, start);
+        let refusal = self.refuses(t, number);
+        let lost = full || late.is_none() || refusal.is_some();
+        if let Some(message) = refusal {
+            self.put(leaves + ROUND_US / 2, What::Frame(message, 0));
         }
         self.sent.push(Sent {
             at: now,
@@ -371,7 +377,7 @@ impl<'a> Path<'a> {
         if !lost {
             self.flying += len;
             self.put(
-                now + DELAY_US + late,
+                leaves + DELAY_US + late.unwrap_or(0),
                 What::Segment(t.clone(), self.marks(number)),
             );
         }
@@ -446,10 +452,8 @@ impl<'a> Path<'a> {
             self.put(now + DELAY_US, What::Lost(frame));
             return;
         }
-        let goes = self.rates.map_or(now, |rates| {
-            self.free[1] = self.free[1].max(now) + frame.len() as i64 * 8_000_000 / rates.acks;
-            self.free[1]
-        });
+        let goes = self.free[1].max(now) + frame.len() as i64 * 8_000_000 / self.rates.acks;
+        self.free[1] = goes;
         let learns = std::mem::take(&mut self.unreported);
         for copy in 0..copies {
             let learns = if copy == 0 { learns } else { 0 };
@@ -566,8 +570,8 @@ fn over(r: &mut Remote<'_>, faults: &[Fault], rates: Option<Rates>) -> Result<()
     let measured = path.measured(r.now());
     r.notes.push(("measured", measured.to_string()));
     // The last ACKs arrive, then the harness closes.
-    while !path.way.is_empty() {
-        r.wait_raw(1000);
+    while let Some(due) = path.way.iter().map(|(due, ..)| *due).min() {
+        r.wait_raw((due - r.now()).clamp(1, 1000));
         let now = r.now();
         path.arrive_due(r, now);
     }
@@ -916,6 +920,7 @@ pub(super) fn cases(case: impl Fn(&'static str, Script) -> Case) -> Vec<Case> {
 mod tests {
     use super::super::{SimWire, Wire, all, run_case};
     use super::{ROUND_US, cuts, flag};
+    use crate::link::Direction;
     use crate::suite::{Kind, Turns};
     use crate::wire;
 
@@ -939,6 +944,30 @@ mod tests {
             event.expect("a segment with these flags").time_us
         };
         assert!(went(flag::SYN | flag::ACK) - went(flag::SYN) >= ROUND_US);
+    }
+
+    /// The link spaces what a sender sends at one instant, so its ACKs do not
+    /// come at one instant either.
+    #[test]
+    fn a_burst_crosses_the_link_one_segment_after_the_other() {
+        let all = all();
+        let case = all.iter().find(|c| c.name == "recovery-one-lost-reno");
+        let case = case.expect("the case");
+        let ports = (27_000, 47_000);
+        let mut w = SimWire::new(Kind::Ours, 1, ports, case, &Turns::default());
+        let _ = run_case(&mut w, case, ports, 1);
+        let mut acks: Vec<i64> = (w.events().iter())
+            .filter(|e| e.sent && matches!(e.direction, Direction::In))
+            .map(|e| e.time_us)
+            .collect();
+        // The harness's FIN goes with the last ACK.
+        acks.pop();
+        assert!(acks.len() > 100);
+        let near: Vec<_> = acks
+            .windows(2)
+            .filter(|pair| pair[1] - pair[0] < 100)
+            .collect();
+        assert!(near.is_empty(), "{near:?}");
     }
 
     #[test]
