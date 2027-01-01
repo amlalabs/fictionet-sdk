@@ -749,7 +749,7 @@ theorem d0_built (clockMs : Nat) : Ipv4Built cfg0 clockMs (req 48) d0 := by
     by unfold d0 sentAs; decide +kernel, by unfold d0 sentAs; decide +kernel,
     by unfold d0 sentAs; decide +kernel, by unfold d0 sentAs; decide +kernel,
     by unfold d0 sentAs; decide +kernel, by unfold d0 sentAs; decide +kernel,
-    by unfold d0 sentAs; decide +kernel, ⟨[], none, by decide +kernel, ?_⟩,
+    by unfold d0 sentAs; decide +kernel, ⟨[], none, by decide +kernel, ?_⟩, by unfold d0 sentAs; decide +kernel,
     ⟨wire 48 1, sentAs_encodes (by decide +kernel) (by decide +kernel) (by decide +kernel)
       (by decide +kernel) opts⟩, ?_⟩
   · rw [opts]
@@ -772,7 +772,7 @@ theorem d1_built (clockMs : Nat) : Ipv4Built cfg0 clockMs (req 40) d1 := by
     by unfold d1 sentAs; decide +kernel, by unfold d1 sentAs; decide +kernel,
     by unfold d1 sentAs; decide +kernel, by unfold d1 sentAs; decide +kernel,
     by unfold d1 sentAs; decide +kernel, by unfold d1 sentAs; decide +kernel,
-    by unfold d1 sentAs; decide +kernel, ⟨[], none, by decide +kernel, ?_⟩,
+    by unfold d1 sentAs; decide +kernel, ⟨[], none, by decide +kernel, ?_⟩, by unfold d1 sentAs; decide +kernel,
     ⟨wire 40 2, sentAs_encodes (by decide +kernel) (by decide +kernel) (by decide +kernel)
       (by decide +kernel) opts⟩, ?_⟩
   · rw [opts]

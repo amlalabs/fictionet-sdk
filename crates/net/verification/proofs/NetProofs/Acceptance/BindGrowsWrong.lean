@@ -40,7 +40,7 @@ theorem neverAsks_refuted (right : NewNetworkMeets native.{1}) : ¬ BindGrows ne
     cases Library.ok_inj ((table_as_ref n.sockets.udp.entries).symm.trans read)
     exact Nat.not_lt_zero _ ((List.getElem?_eq_some_iff.mp held).1.trans_eq none_)
   rcases (grows (into := ⟨ok⟩) (at_ := { address := none, port := .Number 7#u16 }) (buffers := defaultUdp)
-    (options := StackAccept.newUdpOptions) new.reached (ite_eq_right noRoom)).gives rfl
+    (options := StackAccept.newUdpOptions) new.reached (.inl rfl) (ite_eq_right noRoom)).gives rfl
     counted_counts with more | many | many
   · exact lt_irrefl _ more
   all_goals scalar_tac
@@ -48,7 +48,7 @@ theorem neverAsks_refuted (right : NewNetworkMeets native.{1}) : ¬ BindGrows ne
 theorem bindsOnHeaps_refuted (right : NewNetworkMeets native.{1}) : ¬ BindGrows bindsOnHeaps := fun grows =>
   have ⟨_, new⟩ := one_row right (shut_grows counted_grows) (0, 0)
   ((grows (into := ⟨ok⟩) (at_ := { address := none, port := .Number 7#u16 }) (buffers := noUdpBytes)
-    (options := StackAccept.newUdpOptions) new.reached (ite_eq_right fun on =>
+    (options := StackAccept.newUdpOptions) new.reached (.inl rfl) (ite_eq_right fun on =>
       nomatch Library.ok_inj ((owned_udp_at_open false (shut counted)).symm.trans on : ok false = ok true))).fixed rfl).1 (new.room rfl).2
 
 /-- A network on a heap has free rows, of which `QueuesGoBack` speaks. -/

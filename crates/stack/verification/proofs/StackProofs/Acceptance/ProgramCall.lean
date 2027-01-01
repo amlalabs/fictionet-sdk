@@ -210,7 +210,7 @@ def shownBy {p : PublicProfile} {before after : p.State} : PublicCall p before a
   | .bindUdp handle _ at_ answer _ _ => .udpBind handle at_ answer
   | .closeUdp handle _ answer _ _ => .udpClose handle answer
   | .removeUdp handle _ answer _ _ => .udpClose handle answer
-  | .setUdpOptions handle _ options answer _ _ => .udpOptions handle options answer
+  | .setUdpOptions handle _ options _ answer _ _ => .udpOptions handle options answer
   | .udpSendSlice handle _ data to_ answer _ _ => .udpSend handle data.val to_ answer
   | .udpSendRoom handle _ len to_ answer _ written _ _ => .udpRoom handle len to_ (octetsLent (loanReturned answer written))
   | .udpSendWritten handle _ answer _ _ => .udpWritten handle answer

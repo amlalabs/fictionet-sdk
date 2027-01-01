@@ -110,7 +110,10 @@ most `bound`. A chain's arrival may also log records its join let go
 of its parts' outputs inside (`inside s now`: the layer below the upper part
 answered `Later` and the join called that part's `deferred`); it then logs
 that part's deferral at `now`, and only then (`GrownOnly`). A single layer
-defers nothing inside (`inside` is `False`) and logs none. -/
+defers nothing inside (`inside` is `False`) and logs none.
+`wrap` leaves the unit as it is, but for the first `fills` octets, which the
+layer completes (`MeetsRfc`'s `fills`); a layer that names none changes no
+octet of any unit (`Lawful.keeps_unit`). -/
 structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (bound : Nat)
     (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
     (Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
@@ -118,7 +121,7 @@ structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (bo
     (sizedDown : Rd → Nat → Prop := fun _ _ => True)
     (okT : U64 → Prop := fun _ => True) (inside : S → U64 → Prop := fun _ _ => False)
     (arrivalOk : Bl → Prop := fun _ => True)
-    (headerEvidence : Option (S → Prop) := none) : Prop where
+    (headerEvidence : Option (S → Prop) := none) (fills : Option (Rq → Nat) := none) : Prop where
   arrive : ∀ {s h} (now : U64), okT now → ∀ (b : Bl), arrivalOk b → Inv s h →
     ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands back b a ∧
       ((∃ ls : List (Told Ab A N),
@@ -136,7 +139,7 @@ structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (bo
       (∀ (now : U64), okT now → ∀ (out : Slice U8), hd.len.val ≤ out.length →
         sized rq (out.length - hd.len.val) →
         ∃ s' out', m.LayerInst.wrap prepared now rq out = ok (s', out') ∧ out'.length = out.length ∧
-          out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
+          out'.val.drop (hd.len.val + fills.elim 0 (· rq)) = out.val.drop (hd.len.val + fills.elim 0 (· rq)) ∧
           sizedDown hd.requested (pad hd.least.val out'.val).length ∧
           Inv s' (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
             .down (.unit hd.requested (pad hd.least.val out'.val))])) ∧
@@ -158,6 +161,59 @@ structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (bo
       (∃ s'', m.LayerInst.deferred s' now = ok s'' ∧ Inv s'' (h' ++ [.deferred (callTime now)]))
   unblocked : ∀ {s h}, Inv s h → ∃ s', m.LayerInst.unblocked s = ok s' ∧ Inv s' h
   wake : ∀ {s h}, Inv s h → ∃ w, m.LayerInst.wake s = ok w
+
+/-- What the layer below fills of a unit lies in the header that `up` put in front of it, or in what `up` fills of its
+own unit. -/
+def FillsHeader (up : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (P : S → Prop) (below : Option (Rd → Nat))
+    (fills : Option (Rq → Nat)) : Prop :=
+  ∀ s s' rq hd, P s → up.LayerInst.header s rq = ok (.Now hd, s') →
+    below.elim 0 (· hd.requested) ≤ hd.len.val + fills.elim 0 (· rq)
+
+/-- A layer that fills nothing meets it under every layer. -/
+theorem FillsHeader.none {up : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {P : S → Prop} {fills : Option (Rq → Nat)} :
+    FillsHeader up P .none fills := fun _ _ _ _ _ _ => Nat.zero_le _
+
+/-- Where nothing is said of the unit's octets, nothing is asked (`Lawful.anyUnit`). -/
+theorem FillsHeader.any {up : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {P : S → Prop} :
+    FillsHeader up P (some fun _ => Usize.max) (some fun _ => Usize.max) := fun _ _ _ _ _ _ => Nat.le_add_left ..
+
+section Fills
+
+variable {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A} {bound : Nat} {back : Rf → Bl → Prop}
+  {backUp : Ur → Ab → Prop} {Inv : S → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop} {sized : Rq → Nat → Prop}
+  {sizedDown : Rd → Nat → Prop} {okT : U64 → Prop} {inside : S → U64 → Prop} {arrivalOk : Bl → Prop}
+  {headerEvidence : Option (S → Prop)} {fills : Option (Rq → Nat)}
+
+/-- The laws that say nothing of a unit's octets: no buffer has more than `Usize.max`. -/
+theorem Lawful.anyUnit (laws : Lawful m api bound back backUp Inv sized sizedDown okT inside arrivalOk headerEvidence fills) :
+    Lawful m api bound back backUp Inv sized sizedDown okT inside arrivalOk headerEvidence (some fun _ => Usize.max) :=
+  { laws with
+    header := fun rq inv => withArrivalEvidence_map (fun ⟨o, prepared, ran, kept, again, now_, never⟩ =>
+      ⟨o, prepared, ran, kept, again, fun hd is =>
+        let ⟨len, least, wraps, refuses⟩ := now_ hd is
+        ⟨len, least, fun now time out fits size =>
+          let ⟨s', out', wrote, length, _, rest⟩ := wraps now time out fits size
+          have most : out.val.length ≤ Usize.max := out.property
+          have same : out'.val.length = out.val.length := length
+          ⟨s', out', wrote, length, by
+            rw [List.drop_eq_nil_of_le (by simp only [Option.elim]; omega),
+              List.drop_eq_nil_of_le (by simp only [Option.elim]; omega)], rest⟩, refuses⟩, never⟩) (laws.header rq inv) }
+
+/-- **A unit of which nothing is to be filled goes on octet for octet**: every unit of a layer without `fills`, and a
+unit without options of the IP layer. -/
+theorem Lawful.keeps_unit (laws : Lawful m api bound back backUp Inv sized sizedDown okT inside arrivalOk (fills := fills))
+    {s prepared s' : S} {h} {rq : Rq} {hd : layer.Header Rd} {now : U64} {out out' : Slice U8} (inv : Inv s h)
+    (whole : fills.elim 0 (· rq) = 0) (header : m.LayerInst.header s rq = ok (.Now hd, prepared)) (time : okT now)
+    (fits : hd.len.val ≤ out.length) (size : sized rq (out.length - hd.len.val))
+    (wrote : m.LayerInst.wrap prepared now rq out = ok (s', out')) :
+    out'.val.drop hd.len.val = out.val.drop hd.len.val := by
+  obtain ⟨_, _, ran, _, _, now_, _⟩ := laws.header rq inv
+  cases Result.ok_injective (ran.symm.trans header)
+  obtain ⟨_, _, ran, _, kept, _⟩ := (now_ hd rfl).2.2.1 now time out fits size
+  cases Result.ok_injective (ran.symm.trans wrote)
+  rwa [whole] at kept
+
+end Fills
 
 /-- Right after an arrival `m` handed up, a refusal from above that holds
 the record handed up (`backUp`) returns and is taken as an input from
@@ -198,10 +254,10 @@ theorem HeldThen.on {s : S} {l : List E} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)}
 
 /-- A layer that meets its RFC spec is lawful on the states related to
 some log. -/
-theorem MeetsRfc.lawful {al : Bool} {ev : Option (Bl → Prop)}
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev) :
+theorem MeetsRfc.lawful {al : Bool} {ev : Option (Bl → Prop)} {fills : Option (Rq → Nat)}
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev fills) :
     Lawful m api bound back backUp (fun s h => ∃ l, Rel s l h) sized sizedDown
-      (fun _ => True) (fun _ _ => False) (evidenceOk ev) where
+      (fun _ => True) (fun _ _ => False) (evidenceOk ev) (fills := fills) where
   arrive := by
     rintro s h now - b okb ⟨l, rel⟩
     obtain ⟨a, s', e, hb, k⟩ := withArrivalEvidence_apply okb (hm.arrive now b rel)
@@ -260,8 +316,8 @@ theorem MeetsRfc.lawful {al : Bool} {ev : Option (Bl → Prop)}
     exact ⟨w, e⟩
 
 /-- A layer that meets its RFC spec takes a refusal of what it handed up. -/
-theorem MeetsRfc.answers {al : Bool} {ev : Option (Bl → Prop)}
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev) :
+theorem MeetsRfc.answers {al : Bool} {ev : Option (Bl → Prop)} {fills : Option (Rq → Nat)}
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown al ev fills) :
     Answers m backUp (fun s h => ∃ l, Rel s l h) (fun _ => True) (evidenceOk ev) where
   refused := by
     rintro s h s' now - b x why okb ⟨l, rel⟩ ea hb

@@ -58,6 +58,9 @@ def exRecv : Udp.RecvCtx := { addrs := exAddrs, sourceInvalid := false }
 /-- The sender of the worked datagram, checksums on (the default). -/
 def exSend : Udp.SendCtx := { addrs := exAddrs }
 
+/-- It has no options, so the checksum is over these addresses. -/
+theorem exSend_checksumAddrs : exSend.checksumAddrs = exAddrs := Udp.sourceRouted_nil _
+
 #rfc_acceptance UdpRfc.parse_rfc
   (witness := ⟨sl [], trivial⟩)
   (mutant udp.Header.parse := fun _ => ok (.Err .Short))
@@ -205,11 +208,11 @@ def exSend : Udp.SendCtx := { addrs := exAddrs }
   (pin := 15788281199150395092)
 
 #rfc_acceptance UdpDatagram.write_rfc
-  (witness := ⟨exNet, exSend, ⟨by decide +kernel, by decide +kernel⟩, 1234#u16, 53#u16,
+  (witness := ⟨exNet, exSend, (by rw [exSend_checksumAddrs]; exact ⟨by decide +kernel, by decide +kernel⟩), 1234#u16, 53#u16,
     .Computed, (fun h => by cases h), sl exBlank, trivial⟩)
   (mutant datagram.write := fun _ _ _ _ o => ok (true, o))
   (refutes := fun claim => by
-    obtain ⟨w, o', hw, -, henc, -⟩ := claim exNet exSend ⟨by decide +kernel, by decide +kernel⟩
+    obtain ⟨w, o', hw, -, henc, -⟩ := claim exNet exSend (by rw [exSend_checksumAddrs]; exact ⟨by decide +kernel, by decide +kernel⟩)
       1234#u16 53#u16 .Computed (fun h => by cases h) (sl exBlank)
     rw [Result.ok.injEq, Prod.mk.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
@@ -379,13 +382,13 @@ example (destination : Std.Array U8 16#usize) :
 #rfc_acceptance UdpContext.write_recommended_rfc
   (witness := ⟨Unit, noSendTunnels, (), exSendCtx4, slOf [], 0#usize,
     ⟨1234#u16, 53#u16, .Computed⟩, sl exBlank, exSend, fun _ => 0#u32,
-    ⟨by decide +kernel, by decide +kernel⟩, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl,
+    ⟨by decide +kernel, by decide +kernel⟩, rfl, rfl, Udp.sourceRouted_nil _, rfl, rfl, fun _ => rfl, fun _ => rfl,
     (fun _ _ h _ => by rcases h with h | h <;> cases h), trivial⟩)
   (mutant datagram.write_recommended := fun _ _ _ _ _ _ o => ok (false, o))
   (refutes := fun claim => by
     obtain ⟨w, o', hw, hiff, -⟩ := claim Unit noSendTunnels () exSendCtx4 (slOf []) 0#usize
       ⟨1234#u16, 53#u16, .Computed⟩ (sl exBlank) exSend (fun _ => 0#u32)
-      ⟨by decide +kernel, by decide +kernel⟩ rfl rfl rfl rfl (fun _ => rfl) (fun _ => rfl)
+      ⟨by decide +kernel, by decide +kernel⟩ rfl rfl (Udp.sourceRouted_nil _) rfl rfl (fun _ => rfl) (fun _ => rfl)
       (fun _ _ h _ => by rcases h with h | h <;> cases h)
     rw [Result.ok.injEq, Prod.mk.injEq] at hw
     obtain ⟨rfl, rfl⟩ := hw
@@ -592,7 +595,7 @@ theorem exTunnelPorts6080_inj (m₁ m₂ : Udp.TunnelMode)
 #rfc_acceptance UdpTunnelCodec.tunnel_recommendations_fallback_rfc
   (witness := ⟨Unit, exSendTunnels6080, (), exSendCtx6, slOf [], 0#usize, 1234#u16, 6080#u16,
     sl exBlank, exTunnelSend6, exTunnelMode, fun _ => 1#u32,
-    ⟨by decide +kernel, by decide +kernel⟩, rfl, rfl, rfl,
+    ⟨by decide +kernel, by decide +kernel⟩, rfl, rfl, Udp.sourceRouted_nil _, rfl,
     ⟨rfl, fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩⟩,
     rfl, rfl, by decide +kernel, ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩,
     by decide +kernel, fun p => congrArg ok (exSendTunnels6080_mode p),
@@ -601,7 +604,7 @@ theorem exTunnelPorts6080_inj (m₁ m₂ : Udp.TunnelMode)
   (refutes := fun claim => by
     obtain ⟨-, -, o1, hw1, -⟩ := claim Unit exSendTunnels6080 () exSendCtx6 (slOf [])
       0#usize 1234#u16 6080#u16 (sl exBlank) exTunnelSend6 exTunnelMode (fun _ => 1#u32)
-      ⟨by decide +kernel, by decide +kernel⟩ rfl rfl rfl
+      ⟨by decide +kernel, by decide +kernel⟩ rfl rfl (Udp.sourceRouted_nil _) rfl
       ⟨rfl, fun _ => rfl, fun _ _ => ⟨rfl, rfl⟩⟩
       rfl rfl (by decide +kernel) ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
       (by decide +kernel) (fun p => congrArg ok (exSendTunnels6080_mode p))

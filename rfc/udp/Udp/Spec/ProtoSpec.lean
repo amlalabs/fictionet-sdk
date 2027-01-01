@@ -1,3 +1,4 @@
+import Ip.Spec.WireSpec
 import Udp.Spec.TunnelExt
 import WirePrelude
 
@@ -553,6 +554,22 @@ structure Datagram where
   dstPort : Nat
   data : Bytes
 
+open FictionetSpec.Ip (Ipv4Option decodeIpv4Option frameIpv4Options natBytes) in
+/-- The addresses that the checksum of a datagram sent with the IPv4 options `options` covers. While a source
+route is not used up, the IP header names the next hop, and the final destination is the last address of the route
+("the next address in the source route replaces the address in the destination address field", RFC 791 3.1). -/
+def sourceRouted (addrs : IpAddrs) (options : Bytes) : IpAddrs :=
+  match addrs, (frameIpv4Options 20 options).items.findSome? (routeEnd <| decodeIpv4Option ·.2) with
+  | .v4 s _ hs _, some final => .v4 s (natBytes 4 final.toNat) hs (by simp [natBytes])
+  | _, _ => addrs
+where
+  /-- The last address of a source route that is not used up. -/
+  routeEnd (option : Ipv4Option) : Option (BitVec 32) :=
+    match option with
+    | .looseSourceRoute _ route | .strictSourceRoute _ route =>
+      if option.incompleteRoute then route.getLast? else none
+    | _ => none
+
 /-- IP-interface and application facts (RFC 768, IP Interface;
 RFC 1122 4.1.3.4; RFC 6936 section 4). -/
 structure SendCtx where
@@ -583,11 +600,14 @@ structure SendCtx where
   /-- The application can require a calculated checksum on this
   individual datagram, even in tunnel mode (RFC 6936 section 4, item 4). -/
   requireChecksum : Bool := false
+  /-- The IP options that go with it (RFC 1122 4.1.3.2). -/
+  options : Bytes := []
 
 /-- Derive the pseudo-header addresses from the sending IPv6 header
-and its Routing header (RFC 8200 4.4, 8.1, first bullet). -/
+and its Routing header (RFC 8200 4.4, 8.1, first bullet), or from the
+IPv4 header and its source route (`sourceRouted`). -/
 def SendCtx.checksumAddrs (ctx : SendCtx) : IpAddrs :=
-  routingAddrs ctx.addrs ctx.route ctx.routeSegmentsLeft
+  sourceRouted (routingAddrs ctx.addrs ctx.route ctx.routeSegmentsLeft) ctx.options
 
 /-- Omission is permitted for IPv4 when requested (RFC 768; RFC 1122 4.1.3.4),
 or for IPv6 when enabled for a specific tunnel protocol at both the sending

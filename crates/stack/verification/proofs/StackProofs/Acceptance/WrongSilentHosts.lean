@@ -315,7 +315,7 @@ theorem asksEight_refuted (sources : fictionet_layer_link.Sources) (ports : entr
   obtain ⟨g₈, r₈, m₉, _, _, replay₈, _, _, _, shown₉, tells₉, _⟩ := Replay.last replay
   obtain ⟨has, sent, port, accepted, at_, source, dest, long⟩ := waits₈ g₈ r₈ replay₈
   have first : waiting r₈ sent.slot = [(0, sent)] := by
-    have queued : 3 = ((waiting (r₈.and m₉) sent.slot).map (·.2.data.length)).sum := by
+    have queued : 3 = ((waiting (r₈.and m₉) sent.slot).map fun x => x.2.options.length + x.2.data.length).sum := by
       cases status with
       | Ok status => exact (shown₉.reads _ c₉).2.queued _ _ at_
       | Err => exact absurd has (shown₉.reads _ c₉)

@@ -76,7 +76,8 @@ structure Facts where
   hostAddresses : List Address
   sendTunnelPorts : TunnelPorts := noTunnelPorts
   localFragmentation : Bool := false
-  maxSendOptions : Option Nat := none
+  /-- By the IP version of the destination, `true` for IPv4. -/
+  maxSendOptions : Bool → Option Nat := fun _ => none
   sendFacts : List ReceivePort → List ReceivePort → SendRequest → SendFacts
   host : HostView
   ephemeral : Ephemeral.Facts
@@ -150,7 +151,7 @@ def Facts.Coherent (facts : Facts) : Prop :=
     f.tunnelPorts = facts.sendTunnelPorts ∧
     f.localFragmentation = facts.localFragmentation ∧
     f.sendBuffer = none ∧
-    f.maxOptions = facts.maxSendOptions ∧
+    f.maxOptions = facts.maxSendOptions req.destination.isV4 ∧
     ((req.srcPort = 0 ∨ ∃ p ∈ ports, p.port = req.srcPort) → f.ownsSourcePort = true) ∧
     f.bootstrap = boots.any (fun p => p.port == req.srcPort) ∧
     (req.options = [] → f.route = [] ∨ f.routeSegmentsLeft = 0) ∧
@@ -163,7 +164,7 @@ def Facts.Coherent (facts : Facts) : Prop :=
   send refusals or sends, synchronous send-error pass-ups);
 * `bound`: a BIND that creates the receive port `p` at the socket `slot`;
 * `take`: an application's send validated against `SendAllowed` and queued at
-  the socket `slot`, whose queue is long enough, reporting `reportedSource`;
+  the socket `slot`, whose queue is long enough for its options and data, reporting `reportedSource`;
 * `send`: a queued send handed to IP under `rfc/udp`'s send rule;
 * `failSend`: a queued send that can no longer be sent (its source is no
   longer the host's, RFC 1122 4.1.3.6), popped and refused up to the
@@ -321,7 +322,8 @@ def RunStep {Message : Type} (q : Run) : Ev Message → Run → Prop
         nextEphemeralBinds (Message := Message) q.ephemeralBinds (.bind h f d req mp) (.bind (.bound p)) ∧
       q'.sockets = q.sockets.bind slot p
   | .take f req rep slot, q' =>
-      (∃ o, SendAllowed f req (.sent o rep)) ∧ q.sockets.Holds slot req.data.length ∧
+      (∃ o, SendAllowed f req (.sent o rep)) ∧
+      q.sockets.Holds slot (paddedOptionLen req.destination.isV4 req.options.length + req.data.length) ∧
       q'.host = q.host ∧ q'.sending = q.sending ++ [⟨req, rep, slot, false⟩] ∧ q'.errors = q.errors ∧
       q'.ephemeralBinds = q.ephemeralBinds ∧ q'.sockets = q.sockets
   | .send f req rep o, q' =>
@@ -416,7 +418,7 @@ structure RunAtTake (q : Run) (f : SendFacts) (req : SendRequest) (rep : Option 
   /-- The send is allowed now. -/
   allowed : ∃ o, SendAllowed f req (.sent o rep)
   /-- The queue of the socket is long enough. -/
-  holds : q.sockets.Holds slot req.data.length
+  holds : q.sockets.Holds slot (paddedOptionLen req.destination.isV4 req.options.length + req.data.length)
   /-- The host's state stays. -/
   host : q'.host = q.host
   /-- The send is taken, after the others. -/

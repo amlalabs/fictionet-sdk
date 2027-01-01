@@ -180,7 +180,7 @@ def sendVia (f : SendFacts) (req : SendRequest) (a : Address) : SendOutcome :=
       { ipv6 := !req.destination.isV4, source := a.octets,
         destination := req.destination.octets, protocol := protocolNumber.toNat,
         tos := sendTos req.tos, hopLimit := req.ttl.map UInt8.toNat,
-        dfMode := req.dfMode, options := req.options,
+        dfMode := req.dfMode, options := optionOctets req,
         payload := layout req.datagram (transmittedChecksum
           (computedChecksum (sendCtx f req addrs).checksumAddrs (layout req.datagram 0))),
         initializing := InitializationSend f a req.destination,

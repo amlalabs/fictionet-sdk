@@ -124,13 +124,13 @@ private theorem a_status_says_so (start : PublicNetStart Lo (OwnedLoopbackExchan
   obtain ⟨_, reached, _⟩ := (e.setUp (.nil _)).tablesKept first (start.tablesKept first)
   obtain ⟨_, after, _⟩ := (e.setUp (one (sending e))).tablesKept first (start.tablesKept first)
   have storage := Lo.storage.udpLayer
-  obtain ⟨slot, row, entry, loc, sc, tx', input, push, wrote⟩ :=
+  obtain ⟨slot, row, entry, loc, sc, tx', input, _, _, whole, push, wrote⟩ :=
     udpSockets_send_slice_pushed storage Lo.storage.udpEntries e.send
   have inside : slot.val < _ := Nat.lt_of_not_le fun past =>
     nomatch Library.ok_inj (input.rowAt.symm.trans (storage.rows.2.2.1 _ _ _ reached.udp.carrier.table.rowCount past))
   obtain ⟨_, _, _, held⟩ := reached.udp.carrier.rows
   obtain ⟨es, met, pay, queue⟩ := (held.body.fifo slot row inside input.rowAt).tx
-  obtain ⟨_, _, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue.view push
+  obtain ⟨_, _, _, _, pushed, _⟩ := udpSendOut_pushed queue.view (push queue.view)
   have named := still_named e input.rowOf
   obtain ⟨answer, ran, seen⟩ := udpSockets_status_returns Lo.storage.udpEntries storage
     (udpQueuesRead_of_source_history storage after.udp.carrier.rows) e.handleA
@@ -148,6 +148,9 @@ private theorem a_status_says_so (start : PublicNetStart Lo (OwnedLoopbackExchan
     refine ⟨_, ran, ?_⟩
     show 0 < sendQueue.val
     rw [sendCount, List.map_append, List.sum_append]
+    refine Nat.lt_of_lt_of_le ?_ (Nat.le_add_left _ _)
+    change 0 < (udpWhole entry _).val + 0
+    rw [Nat.add_zero, ← whole, List.length_append]
     exact Nat.lt_of_lt_of_le (by decide) (Nat.le_add_left 1 _)
 
 /-- With a datagram waiting, neither read of the next poll says never. -/

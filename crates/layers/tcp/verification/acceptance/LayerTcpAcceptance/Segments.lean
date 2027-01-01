@@ -627,7 +627,7 @@ def plainDatagram : fictionet_interface_datagrams.Datagram (Slice U8) :=
     traffic_class := 0#u8, delivery := .Unicast, source_class := .Unicast,
     start := 20#u32, «end» := 20#u32, specific := .Destination, link := .Unicast,
     reply_allowed := true, directed_broadcast := false, source_directed_broadcast := false,
-    from_outside := true, source_anycast := false }
+    from_outside := true, source_anycast := false, options_start := 20#u8, options_apart := 0#u16 }
 
 
 /-- A SYN with no options, ports 1 and 2. -/

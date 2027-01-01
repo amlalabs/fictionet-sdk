@@ -281,16 +281,10 @@ def ipReportOf (t : fictionet_interface_datagrams.TooBig) : Whole.PathReport whe
   total := t.quoted.1.val
   header := t.quoted.2.val
 
-/-- The option octets of a translated `IpSend U32 Unit`: its options are `()`,
-which carries none (`crates/layers/ip`'s `Send` is `IpSend<u32, ()>`). -/
-def ipOptionsOf : Unit → List UInt8
-  | () => []
-
-/-- `()` carries no option octets. -/
-@[simp] theorem ipOptionsOf_eq (u : Unit) : ipOptionsOf u = [] := rfl
-
-/-- A translated `IpSend` with payload octets, read as `rfc/ip`'s `Send`. -/
-def ipSendOf (rq : fictionet_interface_datagrams.IpSend U32 Unit) (pay : List UInt8) : Send where
+/-- A translated `IpSend` with the octets of its unit, read as `rfc/ip`'s `Send`: the first
+`rq.options` of them are the IP options, and the transport's datagram is behind them. -/
+noncomputable def ipSendOf (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
+    (unit : List UInt8) : Send where
   ipv6 := match rq.destination with | .V6 _ => true | .V4 _ => false
   source := ipAddrOf rq.source
   destination := ipAddrOf rq.destination
@@ -301,14 +295,15 @@ def ipSendOf (rq : fictionet_interface_datagrams.IpSend U32 Unit) (pay : List UI
     | .Dont => .Dont
     | .Want => .Want
     | .Do => .Do
-  options := ipOptionsOf rq.options
-  payload := pay
+  options := optionsTaken (match rq.destination with | .V6 _ => true | .V4 _ => false)
+    (unit.take (optionsLength rq.options.len.val unit))
+  payload := unit.drop (optionsLength rq.options.len.val unit)
   initializing := rq.initializing
   receiverLimit := rq.receiver_limit.map (·.val)
 
 /-- A translated `IpSend` whose payload is its length, read as `rfc/ip`'s
 `SendRequest`: a SEND whose octets the transport has not written. -/
-def ipRequestOf (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Whole.SendRequest where
+def ipRequestOf (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Whole.SendRequest where
   ipv6 := match rq.destination with | .V6 _ => true | .V4 _ => false
   source := ipAddrOf rq.source
   destination := ipAddrOf rq.destination
@@ -319,14 +314,14 @@ def ipRequestOf (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Whole.Sen
     | .Dont => .Dont
     | .Want => .Want
     | .Do => .Do
-  options := ipOptionsOf rq.options
+  optionLength := rq.options.len.val
   length := rq.payload.val
   initializing := rq.initializing
   receiverLimit := rq.receiver_limit.map (·.val)
 
-/-- The request with octets `pay` is the SEND `ipSendOf` reads. -/
-theorem ipRequestOf_send (rq : fictionet_interface_datagrams.IpSend U32 Unit) (pay : List UInt8) :
-    (ipRequestOf rq).send pay = ipSendOf rq pay := rfl
+/-- The request with the octets `unit` is the SEND `ipSendOf` reads. -/
+theorem ipRequestOf_send (rq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
+    (unit : List UInt8) : (ipRequestOf rq).send unit = ipSendOf rq unit := rfl
 
 /-- Specific destination read off a translated `Specific`. -/
 def ipSpecOf (dst : List UInt8) : fictionet_interface_datagrams.Specific → Option (List UInt8)
@@ -348,7 +343,8 @@ def ipAcquiringWire (d : fictionet_interface_datagrams.Datagram (Slice U8)) : Pr
 octets `w` (RFC 1122 3.4: RECV's src, dst and TOS; RFC 8200 3, 7): the
 version of its header names the endpoints' family, the endpoints are the
 header's source and destination, the traffic class is the IPv4 TOS octet or
-the IPv6 Traffic Class, and the delivery and source classes are those the
+the IPv6 Traffic Class, the options or extension headers begin behind the
+fixed header and end where the unit begins, and the delivery and source classes are those the
 carrier's classifiers give for those endpoints, the link's cast and IP's
 broadcast and anycast verdicts. A datagram taken while acquiring an address
 is the separately stated case `ipAcquiringWire`. -/
@@ -357,11 +353,12 @@ def ipDatagramWire (d : fictionet_interface_datagrams.Datagram (Slice U8)) : Pro
   (match d.endpoints with
    | .V4 source destination =>
        byteAt w 0 / 16 = 4 ∧ natBytes 4 source.val = source4 w ∧
-         natBytes 4 destination.val = destination4 w ∧ d.traffic_class.val = v4Tos w
+         natBytes 4 destination.val = destination4 w ∧ d.traffic_class.val = v4Tos w ∧
+         d.options_start = 20#u8 ∧ d.options_apart = 0#u16
    | .V6 source destination =>
        byteAt w 0 / 16 = 6 ∧ natBytes 16 source.val = source6 w ∧
          natBytes 16 destination.val = destination6 w ∧
-         d.traffic_class.val = trafficClass6 w) ∧
+         d.traffic_class.val = trafficClass6 w ∧ d.options_start = 40#u8 ∧ d.options_apart = 0#u16) ∧
   d.endpoints.delivery d.link d.directed_broadcast = Aeneas.Std.Result.ok d.delivery ∧
   d.endpoints.source_class d.source_directed_broadcast d.source_anycast =
     Aeneas.Std.Result.ok d.source_class ∧
@@ -572,7 +569,7 @@ theorem ipErrorOf_of_read (e : fictionet_interface_datagrams.Errored (Slice U8))
 
 /-- Shared `Machines.Reading` relating `crates/layers/ip`'s translated boundary items
 (including RFC 1122 3.4 `GET_MAXSIZES` calls) to `Whole.whole`. -/
-def ipReading :
+noncomputable def ipReading :
     Machines.Reading
       Whole.Below Whole.Up Whole.FromTransport Whole.Down
       (Machines.Calls.Took (fictionet_interface_packets.ToIp (Slice U8))
@@ -583,7 +580,7 @@ def ipReading :
           (fictionet_interface_datagrams.Errored (Slice U8)))
         IpAnswer fictionet_interface_datagrams.SendRefusal)
       (Machines.Calls.Asked
-        (fictionet_interface_datagrams.IpSend U32 Unit)
+        (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
         (fictionet_core.layer.PairRefusal
           (fictionet_interface_datagrams.Up
             (fictionet_interface_datagrams.Datagram (Slice U8))

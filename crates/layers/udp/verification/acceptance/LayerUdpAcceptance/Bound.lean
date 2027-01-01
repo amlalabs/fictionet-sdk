@@ -115,7 +115,7 @@ theorem init_bind53 :
 answers `none` (it owes no output). -/
 theorem bound53_not_owes :
     ¬ ∃ hd s',
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memOne bound53Layer 0#u64 =
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare memOne bound53Layer 0#u64 =
         ok (some hd, s') := by
   have hq : ∀ i s, i.val < (1#usize).val → oneRow.row bound53Layer.rows i = ok (some s) →
       s.waiting = 0#usize ∧ txInv (refS Meta) (refS U8) s.tx := by
@@ -138,10 +138,10 @@ theorem bound53_not_owes :
         simp only [bound53Layer, Option.some.injEq] at hs
         subst hs; rfl)
   rintro ⟨hd, s', hp⟩
-  change Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memOne bound53Layer 0#u64 = _ at hprep
+  change Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare memOne bound53Layer 0#u64 = _ at hprep
   rw [hprep, Result.ok.injEq, Prod.mk.injEq] at hp
   obtain ⟨rfl, rfl⟩ := hp
-  obtain ⟨-, i, s, -, -, -, -, -, -, -, -, hi, hrow, hne, -⟩ := hm
+  obtain ⟨-, i, s, -, -, -, -, -, -, -, -, -, hi, hrow, hne, -⟩ := hm
   rw [hrows1] at hrow
   obtain ⟨-, hs⟩ := oneRow_some hi hrow
   simp only [bound53Layer, Option.some.injEq] at hs
@@ -151,12 +151,12 @@ theorem bound53_not_owes :
 /-- `bound53Layer` holds nothing the layer below deferred: clearing it
 (`unblocked`) leaves the layer as it is, and it still owes no output. -/
 theorem bound53_not_heldBack :
-    ¬ ∃ s₁, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked memOne
+    ¬ ∃ s₁, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked memOne
         bound53Layer = ok s₁ ∧ ∃ hd s',
-      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memOne s₁ 0#u64 =
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare memOne s₁ 0#u64 =
         ok (some hd, s') := by
   rintro ⟨s₁, hu, hd, s', hp⟩
-  have hsame : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked memOne
+  have hsame : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked memOne
       bound53Layer = ok bound53Layer :=
     UdpEffect.unblocked_quiet memOne rfl
   rw [hsame, Result.ok.injEq] at hu

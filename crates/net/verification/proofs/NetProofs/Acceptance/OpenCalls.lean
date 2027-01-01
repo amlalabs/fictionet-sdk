@@ -366,7 +366,8 @@ structure OpensMeet (calls : OpenCalls) : Prop where
   /-- A bind to 0.0.0.0 or `::`, if it is taken, may be shown as one to every address: whether it must be
   taken is open. -/
   binds : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
-    {buffers : UdpBuffers} {options : UdpOptions} {named : LocalEnd} {socket : BoundSocket}, Reached n → into.into at_ = ok named →
+    {buffers : UdpBuffers} {options : UdpOptions} {named : LocalEnd} {socket : BoundSocket}, Reached n →
+    MadeByNew options.ip_options → into.into at_ = ok named →
     calls.bindUdp p into n at_ buffers options = ok (.Ok socket, left) →
       options.hop_limit ≠ some 0#u8 ∧ UdpBuffersFit buffers ∧ NoUdp n socket.h ∧
       UdpPicked n buffers socket.h.row.val ∧ UdpHas left socket.h.row.val buffers ∧ UdpReads left socket.h options ∧
@@ -376,13 +377,15 @@ structure OpensMeet (calls : OpenCalls) : Prop where
           s.endpoint.address = none ∧ ∃ a, named.address = some a ∧ Unspecified a)
   /-- The same of `bind_udp`. -/
   bindRefuses : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
-    {buffers : UdpBuffers} {options : UdpOptions} {e : BindError}, Reached n → calls.bindUdp p into n at_ buffers options = ok (.Err e, left) →
+    {buffers : UdpBuffers} {options : UdpOptions} {e : BindError}, Reached n → MadeByNew options.ip_options →
+    calls.bindUdp p into n at_ buffers options = ok (.Err e, left) →
       (e = .InvalidOption → options.hop_limit = some 0#u8 ∨ ¬ UdpBuffersFit buffers) ∧
         (options.hop_limit = some 0#u8 → e = .Full ∨ e = .InvalidOption) ∧ (¬ UdpBuffersFit buffers → e = .InvalidOption)
   /-- A refused `bind_udp` leaves the network as it was but for the row it tried. -/
   bindLeaves : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
     {buffers : UdpBuffers} {options : UdpOptions} {e : BindError},
-    Reached n → calls.bindUdp p into n at_ buffers options = ok (.Err e, left) → UdpRowTried n left
+    Reached n → MadeByNew options.ip_options → calls.bindUdp p into n at_ buffers options = ok (.Err e, left) →
+      UdpRowTried n left
   /-- A port given as 0 is refused, as `listenRefuses` says of a listener. `connectRefuses` and `bindRefuses` say when it
   is `InvalidOption`, and `RefusalsMeet` when `Full`. -/
   connectNoPort : ∀ {p : PublicProfile} {T S : Type} {toRemote : core.convert.Into T RemoteEnd}
@@ -392,7 +395,8 @@ structure OpensMeet (calls : OpenCalls) : Prop where
     ∃ e left, calls.connect p toRemote toLocal n to_ from_ buffers options = ok (.Err e, left) ∧
       (e = .Full ∨ e = .InvalidOption ∨ e = .Unaddressable)
   bindNoPort : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n : NetOf p} {at_ : T}
-    {buffers : UdpBuffers} {options : UdpOptions} {named : LocalEnd}, Reached n → into.into at_ = ok named → named.port = .Number 0#u16 →
+    {buffers : UdpBuffers} {options : UdpOptions} {named : LocalEnd}, Reached n →
+    MadeByNew options.ip_options → into.into at_ = ok named → named.port = .Number 0#u16 →
     ∃ e left, calls.bindUdp p into n at_ buffers options = ok (.Err e, left) ∧
       (e = .Full ∨ e = .InvalidOption ∨ e = .Unaddressable)
   /-- The calls return. `AddressesSet` is of memory that a program gives the sockets itself: its own
@@ -413,7 +417,8 @@ structure OpensMeet (calls : OpenCalls) : Prop where
     ReachedInConnects n (2 ^ 68) → toRemote.into to_ = ok remote → toLocal.into from_ = ok named →
     ∃ answer, calls.connect p toRemote toLocal n to_ from_ buffers options = ok answer
   bindReturns : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n : NetOf p} {at_ : T}
-    {buffers : UdpBuffers} {options : UdpOptions} {named : LocalEnd}, AddressesSet p → Reached n → into.into at_ = ok named →
+    {buffers : UdpBuffers} {options : UdpOptions} {named : LocalEnd}, AddressesSet p → Reached n →
+    MadeByNew options.ip_options → into.into at_ = ok named →
     ∃ answer, calls.bindUdp p into n at_ buffers options = ok answer
 
 /-! ## What a refusal leaves -/
@@ -480,7 +485,7 @@ structure RefusalsMeet (calls : OpenCalls) : Prop where
         (e = .Full → ¬ TcpRoom n buffers 1)
   bindUdp : ∀ {p : PublicProfile} {T : Type} {into : core.convert.Into T LocalEnd} {n left : NetOf p} {at_ : T}
     {buffers : UdpBuffers} {options : UdpOptions} {e : BindError},
-    Reached n → calls.bindUdp p into n at_ buffers options = ok (.Err e, left) →
+    Reached n → MadeByNew options.ip_options → calls.bindUdp p into n at_ buffers options = ok (.Err e, left) →
       (¬ UdpBuffersFit buffers → left = n) ∧ (UdpBuffersFit buffers → e ≠ .Full → UdpFreed n left) ∧
         (e = .Full → ¬ UdpRoom n buffers)
 

@@ -31,7 +31,7 @@ abbrev IpHeld (im : IpMemory) :=
 
 /-- The layer's trait instance, and its `Layer` part. -/
 abbrev ipTakes (im : IpMemory) :=
-  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+  Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
     (ipMem im)
 
 abbrev Upward := fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -40,7 +40,7 @@ abbrev Upward := fictionet_interface_datagrams.Up (fictionet_interface_datagrams
 abbrev IpTakes (im : IpMemory) := layer.Takes (IpState im) (fictionet_interface_packets.ToIp (Slice U8)) Upward
   fictionet_interface_packets.Taken
   (layer.PairRefusal Upward (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8))))
-  (fictionet_interface_datagrams.IpSend U32 Unit) (fictionet_interface_packets.Frame U32)
+  (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) (fictionet_interface_packets.Frame U32)
   fictionet_interface_datagrams.SendRefusal (Option Refused)
 
 /-- The IPv4 addresses `from`, the first `n`, given one by one to the host. -/
@@ -119,7 +119,7 @@ structure Calls (im : IpMemory) where
   sizes6 : IpState im → U128 → Result (U32 × U32)
   pathTooBig : IpState im → U64 → fictionet_interface_datagrams.TooBig → Result (IpState im)
   /-- The way out beside the layer's own calls. -/
-  headerFor : IpState im → fictionet_interface_datagrams.IpSend U32 Unit →
+  headerFor : IpState im → fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading →
     Result (layer.Sending (fictionet_interface_packets.Frame U32) fictionet_interface_datagrams.SendRefusal)
   pathClock : IpState im → U64 → Result (IpState im)
   /-- What the stack reads. -/

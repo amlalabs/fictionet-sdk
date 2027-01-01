@@ -21,9 +21,10 @@ def newTcpOptions : sockets.tcp.TcpOptions where
   congestion_control := .Reno
   timestamps := false
 
-/-- The hop limit of the interface, and Don't Fragment set where the path allows it. -/
+/-- The hop limit of the interface, Don't Fragment set where the path allows it, and no IP options. -/
 def newUdpOptions : sockets.udp.UdpOptions where
   hop_limit := none
   df_mode := .Want
+  ip_options := fictionet_layer_ip.options4.SendOptions.NONE
 
 end StackAccept

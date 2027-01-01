@@ -27,7 +27,8 @@ structure SendCoherent (facts : Facts) (ports boots : List ReceivePort) (req : S
   /-- The buffers are the sockets' (`Run.sockets`), not theirs. -/
   send_buffer : (facts.sendFacts ports boots req).sendBuffer = none
   /-- They use the configured IP options limit. -/
-  max_options : (facts.sendFacts ports boots req).maxOptions = facts.maxSendOptions
+  max_options : (facts.sendFacts ports boots req).maxOptions =
+    facts.maxSendOptions req.destination.isV4
   /-- A send from port 0 or a bound port owns its source port. -/
   owns_source_port : (req.srcPort = 0 ∨ ∃ p ∈ ports, p.port = req.srcPort) →
     (facts.sendFacts ports boots req).ownsSourcePort = true

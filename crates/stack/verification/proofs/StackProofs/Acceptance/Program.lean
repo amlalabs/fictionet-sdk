@@ -83,8 +83,8 @@ structure Program where
   port : sockets.UdpHandle → Option (Usize × U16) := fun _ => none
   /-- The address it is bound to, if it named one. -/
   bound : sockets.UdpHandle → Option addresses.Address := fun _ => none
-  /-- The datagram it wrote where it was told to. -/
-  draft : sockets.UdpHandle → Option (List U8 × sockets.udp.UdpTo) := fun _ => none
+  /-- The datagram it wrote where it was told to: the IP options that the socket had then, the data, and where it goes. -/
+  draft : sockets.UdpHandle → Option (List U8 × List U8 × sockets.udp.UdpTo) := fun _ => none
   /-- How many datagrams had ended by then. -/
   drafted : sockets.UdpHandle → Nat := fun _ => 0
   /-- What it was shown of the next datagram and has not taken. -/

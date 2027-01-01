@@ -17,11 +17,11 @@ namespace StackAccept
 def zero4 : addresses.Address := .V4 (Array.make 4#usize [0#u8, 0#u8, 0#u8, 0#u8])
 def near2 : addresses.Address := .V4 (Array.make 4#usize [192#u8, 168#u8, 1#u8, 2#u8])
 
-variable {s : Settings} {r : Records} {g : Program} {addressing : iface.Addressing} {h : sockets.UdpHandle} {data : List U8}
+variable {s : Settings} {r : Records} {g : Program} {addressing : iface.Addressing} {h : sockets.UdpHandle} {options data : List U8}
   {to_ : sockets.udp.UdpTo} {sent : Datagram} {now : Nat}
 
 theorem source_near (held : heldBy addressing false = [(0x0A000001, 24), (0xC0A80101, 24)]) (names : to_.«local» = some zero4)
-    (no : g.permitted h = false) (remote : to_.remote.address = near2) (q : QueuedAs s r sent g addressing now h data to_) :
+    (no : g.permitted h = false) (remote : to_.remote.address = near2) (q : QueuedAs s r sent g addressing now h options data to_) :
     valueOf sent.source = 0xC0A80101 := by
   have left : g.asksSource h to_ = none := by
     simp [Program.asksSource, names, no, show valueOf zero4 = 0 by decide, show isV6 zero4 = false from rfl]
@@ -36,12 +36,12 @@ theorem source_near (held : heldBy addressing false = [(0x0A000001, 24), (0xC0A8
 
 theorem far_source_refuted (held : heldBy addressing false = [(0x0A000001, 24), (0xC0A80101, 24)])
     (names : to_.«local» = some zero4) (no : g.permitted h = false) (remote : to_.remote.address = near2)
-    (from_ : sent.source = ten1) : ¬ QueuedAs s r sent g addressing now h data to_ := fun q =>
+    (from_ : sent.source = ten1) : ¬ QueuedAs s r sent g addressing now h options data to_ := fun q =>
   absurd (source_near held names no remote q) (by rw [from_]; decide)
 
 theorem zero_source_refuted (held : heldBy addressing false = [(0x0A000001, 24), (0xC0A80101, 24)])
     (names : to_.«local» = some zero4) (no : g.permitted h = false) (remote : to_.remote.address = near2)
-    (from_ : sent.source = zero4) : ¬ QueuedAs s r sent g addressing now h data to_ := fun q =>
+    (from_ : sent.source = zero4) : ¬ QueuedAs s r sent g addressing now h options data to_ := fun q =>
   absurd (source_near held names no remote q) (by rw [from_]; decide)
 
 end StackAccept

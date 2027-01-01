@@ -10,6 +10,12 @@ variable {Message : Type}
 end Icmp
 /-! ## Facts about the rules -/
 
+/-- The options that go with a send, padding included, are as many octets as `paddedOptionLen` counts. -/
+theorem length_optionOctets (req : SendRequest) :
+    (optionOctets req).length = paddedOptionLen req.destination.isV4 req.options.length := by
+  simp only [optionOctets, List.length_append, List.length_replicate, paddedOptionLen]
+  split <;> omega
+
 /-- A datagram whose checksum is nonzero and wrong is silently discarded: no
 outcome delivers it or asks for an ICMP message
 (RFC 1122 4.1.3.4). -/
@@ -82,7 +88,8 @@ theorem refusal_needs_reason (f : SendFacts) (req : SendRequest) (a : Address)
     (fits : SendFits f req) (named : req.source = some a) (ok : SourceOk f a req.destination)
     (family : a.sameFamily req.destination = true)
     (owns : f.ownsSourcePort = true)
-    (hbuf : f.sendQueueBusy = false ∧ ∀ cap, f.sendBuffer = some cap → req.data.length ≤ cap)
+    (hbuf : f.sendQueueBusy = false ∧ ∀ cap, f.sendBuffer = some cap →
+      paddedOptionLen req.destination.isV4 req.options.length + req.data.length ≤ cap)
     (hopt : ∀ m, f.maxOptions = some m → req.options.length ≤ m)
     (r : SendRefusal) : ¬ RefusalAllowed f req r := by
   cases r with
@@ -254,9 +261,10 @@ theorem dhcp_pre_address_send_pos :
       options := [], payload := layout dg ck, initializing := true, receiverLimit := none }
   refine ⟨o, ⟨dhcpUnspec, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     (fun _ h => (Option.some.inj h).symm), Or.inr rfl, rfl, ?_, addrs, rfl,
-    by decide, by decide, by decide, ck, rfl, Or.inl rfl⟩, rfl, rfl, rfl⟩
-  simp [SendFits, Datagram.Fits, lengthLimit, effectiveOptionLen, paddedOptionLen,
-    routingHeaderLen, dhcpSendFacts, dhcpDiscoverReq, dhcpBcast, Address.isV4, headerLen, maxLength]
+    by decide, by decide, by decide, ck, rfl, Or.inl ?_⟩, rfl, rfl, rfl⟩
+  · simp [SendFits, Datagram.Fits, lengthLimit, effectiveOptionLen, paddedOptionLen,
+      routingHeaderLen, dhcpSendFacts, dhcpDiscoverReq, dhcpBcast, Address.isV4, headerLen, maxLength]
+  · exact congrArg (fun a => transmittedChecksum (computedChecksum a (layout dg 0))) (sourceRouted_nil addrs).symm
 
 /-- Negative witness (RFC 1122 3.2.1.3 (a)): port numbers alone give no
 permission. A binding without it (an ordinary wildcard binding on port 68)
@@ -465,6 +473,12 @@ theorem receiveTooSmall_neg :
     simp [mkV4ZeroCksumDelivered] at hneed
     omega
   · intro hs; cases hs
+
+/-- For a datagram without IP options, the data alone are held against the send buffer. -/
+theorem bufferFull_iff_of_no_options {f : SendFacts} {req : SendRequest} (none_ : req.options = []) :
+    RefusalAllowed f req .bufferFull ↔
+      f.sendQueueBusy = true ∨ ∃ cap, f.sendBuffer = some cap ∧ cap < req.data.length := by
+  simp [RefusalAllowed, paddedOptionLen, none_]
 
 /-- Positive and negative witnesses for `SendRefusal.bufferFull` (RFC 8085 5)
 and `SendRefusal.optionsUnsupported`. -/

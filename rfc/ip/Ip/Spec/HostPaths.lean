@@ -418,19 +418,20 @@ def sendKey (req : Send) : PathKey := ⟨req.ipv6, req.source, req.destination, 
 
 /-- The IPv4 options a transport supplies, as octets of an options area, read
 with the protocol spec's framing and sender rules; `none` when they do not
-frame or break a sender rule. -/
+frame or break a sender rule, or when the octets behind End of Option List
+are not zero (RFC 791 3.1: "The padding is zero"). -/
 def requestOptions4 (o : List UInt8) : Option (List Ipv4Option) :=
   let f := frameIpv4Options 20 o
   match f.error, interpretAll f.items true with
-  | none, .ok opts => some (opts.map Prod.snd)
+  | none, .ok opts => if ∀ o ∈ f.padding, o = 0 then some (opts.map Prod.snd) else none
   | _, _ => none
 
 /-- The IPv4 datagram a host builds for SEND request `req`, before any
 fragmentation: the source, destination and protocol asked for, the TOS octet
 the transport set (RFC 1122 3.2.1.6), its TTL or else the configured default
 (3.2.1.7), its DF bit (RFC 1191 6.1), its options with the originating host's
-timestamp step (3.2.1.8; `Ipv4OriginatedOptions`) and its data, whole (offset
-zero, no More Fragments). The datagram encodes (`Ipv4Encodes`) and obeys the
+timestamp step (3.2.1.8; `Ipv4OriginatedOptions`), in as many octets as the
+transport supplied, and its data, whole (offset zero, no More Fragments). The datagram encodes (`Ipv4Encodes`) and obeys the
 host send rules (`Ipv4HostMaySend`: TTL not zero, an allowed source, no loopback
 address leaving the host). Whether the link sends it to its broadcast address
 is a matter of its first hop, so RFC 1122 3.3.6 is `FirstHop`'s rule
@@ -447,6 +448,7 @@ def Ipv4Built (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram)
     d.payload = req.payload ∧
     (∃ supplied time, requestOptions4 req.options = some supplied ∧
       Ipv4OriginatedOptions (addr4 req.source) clockMs time supplied d.header.options) ∧
+    d.header.totalLength.toNat = 20 + req.options.length + req.payload.length ∧
     (∃ b, Ipv4Encodes d b) ∧
     Ipv4HostMaySend (hostAddresses cfg) req.initializing true false d
 
@@ -536,7 +538,7 @@ def SendResultUp4 (cfg : HostConfig) (st : HostPaths) (clockMs : Nat) (req : Sen
     (u = .refused .noRoute ∧ ¬ ∃ hop, FirstHop cfg st (sendKey req) hop) ∨
     (u = .refused .tooLarge ∧
       ((∃ d, Ipv4Built cfg clockMs req d (floorHeld := st.floorHeld (sendKey req))) ∨
-        (20 + req.payload.length > 65535 ∧ ∃ d, Ipv4Built cfg clockMs { req with payload := [] } d
+        (20 + req.options.length + req.payload.length > 65535 ∧ ∃ d, Ipv4Built cfg clockMs { req with payload := [] } d
           (floorHeld := st.floorHeld (sendKey req)))) ∧
       ∃ hop, FirstHop cfg st (sendKey req) hop)
   | .localError, u => u = .refused .localNetwork

@@ -47,7 +47,8 @@ private theorem of_made {A E D B : Type} {R : A → D → Prop} {mark : A → B}
 
 /-- A unit of TCP is a segment on its log. -/
 private theorem Crossed.segment_of_unit (crossed : Crossed o s r) {rq octets} (down : .down (.unit rq octets) ∈ r.tcpEvents) :
-    TcpLayerTopJoin.GoesTo (project r.tcpLog) (tcpToAddr rq.destination) (ipWire octets) := by
+    TcpLayerTopJoin.GoesTo (project r.tcpLog) (tcpToAddr rq.destination)
+      (RfcFormIpReading.ipSendOf rq (ipWire octets)).payload := by
   obtain ⟨e, logged, d, made, reads, sent⟩ := of_made (mark := isRequest) crossed.tcp.down crossed.segments
     (List.mem_filterMap.mpr ⟨_, down, rfl⟩)
   cases e with
@@ -59,10 +60,10 @@ private theorem Crossed.segment_of_unit (crossed : Crossed o s r) {rq octets} (d
       | pathLimited => cases sent
       | _ => exact refused
     · rcases d with ⟨_, _, _ | _⟩ | ⟨_, _, _⟩ <;> try exact reads.elim
-      · obtain ⟨-, to_, -, -, -, -, -, -, bytes⟩ := reads
-        exact ⟨_, List.mem_filterMap.mpr ⟨_, made, by rw [to_, ← tcpOcts_eq, bytes]⟩⟩
-      · obtain ⟨-, to_, -, -, -, bytes⟩ := reads
-        exact ⟨_, List.mem_filterMap.mpr ⟨_, made, by rw [to_, ← tcpOcts_eq, bytes]⟩⟩
+      · obtain ⟨-, to_, -, bare, -, -, -, -, -, bytes⟩ := reads
+        exact ⟨_, List.mem_filterMap.mpr ⟨_, made, by rw [IpLayerTop.ipSendOf_payload bare, to_, ← tcpOcts_eq, bytes]⟩⟩
+      · obtain ⟨-, to_, -, bare, -, -, bytes⟩ := reads
+        exact ⟨_, List.mem_filterMap.mpr ⟨_, made, by rw [IpLayerTop.ipSendOf_payload bare, to_, ← tcpOcts_eq, bytes]⟩⟩
   | _ => cases made
 
 /-- **A SEND that IP took is a segment on TCP's log or a datagram that UDP took from the program.** -/

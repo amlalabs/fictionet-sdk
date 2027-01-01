@@ -22,7 +22,7 @@ local notation "Ab" => fictionet_interface_streams.Notice
 local notation "Rf" => fictionet_interface_datagrams.PortUnreachable
   (fictionet_interface_datagrams.Datagram (Slice U8))
 local notation "Ur" => fictionet_interface_streams.tcp.TcpError
-local notation "Rd" => fictionet_interface_datagrams.IpSend U32 Unit
+local notation "Rd" => fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading
 local notation "Nr" => fictionet_interface_datagrams.SendRefusal
 
 /-- An ordinary TCP host call, the settlement of a place, or an addressed report pull. A settlement that names a size

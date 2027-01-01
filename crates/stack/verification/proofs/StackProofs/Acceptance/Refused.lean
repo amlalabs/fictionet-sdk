@@ -1,4 +1,5 @@
 import StackProofs.Acceptance.ControlOwed
+import StackProofs.Acceptance.IpOptions
 import StackProofs.Acceptance.Program
 import StackProofs.Acceptance.Takes
 import StackProofs.Acceptance.TcpMisfit
@@ -370,7 +371,10 @@ def PathTakesLess (from_ to_ : addresses.Address) (len : Nat) : Prop :=
   ∃ st, Machines.Rfc.Runs (ipStart s) (IpNativeRoutedStep s.ip) r.ipLog st ∧
     pathTakes s.ip st ⟨isV6 to_, RfcFormIpReading.ipAddrOf from_, RfcFormIpReading.ipAddrOf to_, 0⟩ < headers (isV6 to_) + len
 
-/-- `now`: the time of the call, in milliseconds. -/
+/-- The IP options that the socket gives a datagram now. -/
+def Program.optionsNow (g : Program) (h : sockets.UdpHandle) : List U8 := ipOptionOctets (g.udpOptions h).ip_options
+
+/-- `now`: the time of the call, in milliseconds. `len`: the octets of the datagram's IP options and its data. -/
 inductive DatagramRefused (now : Nat) (h : sockets.UdpHandle) (len : Nat) (to_ : sockets.udp.UdpTo) :
     sockets.udp.UdpSendError → Prop where
   | handle (unknown : h ∉ g.udps) : DatagramRefused now h len to_ .InvalidHandle
@@ -383,6 +387,8 @@ inductive DatagramRefused (now : Nat) (h : sockets.UdpHandle) (len : Nat) (to_ :
   address is not considered "assigned to an interface"" (RFC 4862 5.4). -/
   | noSource (none_ : ∀ c ∈ heldBy addressing (isV6 to_.remote.address), isV6 to_.remote.address = true ∧
       NotHeld s r (FictionetSpec.Ip.natBytes 16 c.1)) : DatagramRefused now h len to_ .Unaddressable
+  /-- The socket's IP options are those of IPv4 (RFC 791 3.1), and no datagram goes without them unasked. -/
+  | options (v6 : isV6 to_.remote.address = true) (set : g.optionsNow h ≠ []) : DatagramRefused now h len to_ .Unaddressable
   /-- IPv6 does not run on the link: "IPv6 requires that every link in the Internet have an MTU of
   1280 octets or greater" (RFC 8200 5). -/
   | narrow (v6 : isV6 to_.remote.address = true) (small : s.mtu.val < 1280) : DatagramRefused now h len to_ .Unaddressable
@@ -410,7 +416,8 @@ inductive DatagramRefused (now : Nat) (h : sockets.UdpHandle) (len : Nat) (to_ :
   | full (slot : Usize) (port : U16) (at_ : g.port h = some (slot, port))
       (no : (g.udpQueues h).entries.val ≤ (waiting r slot).length ∨ (g.udpQueues h).payload_bytes.val < len ∨
         (waiting r slot ≠ [] ∧
-          (g.udpQueues h).payload_bytes.val < ((waiting r slot).map (·.2.data.length)).sum + 2 * len)) :
+          (g.udpQueues h).payload_bytes.val <
+            ((waiting r slot).map fun x => x.2.options.length + x.2.data.length).sum + 2 * len)) :
       DatagramRefused now h len to_ .WouldBlock
 
 /-- Which reason `send_written` may have at `now`. -/
@@ -421,8 +428,9 @@ inductive WrittenRefused (now : Nat) (h : sockets.UdpHandle) : sockets.udp.UdpSe
   /-- The host, the path or the socket's options changed since the datagram was placed, and it is refused now for a reason a send at this
   moment may have, but want of room: "When a host sends a UDP datagram, the source address MUST be (one of) the IP address(es) of the
   host" (RFC 1122 4.1.3.6). -/
-  | judged (data : List U8) (to_ : sockets.udp.UdpTo) (placed : g.draft h = some (data, to_)) {e : sockets.udp.UdpSendError}
-      (why : DatagramRefused s r g addressing now h data.length to_ e) (room : e ≠ .WouldBlock) : WrittenRefused now h e
+  | judged (options data : List U8) (to_ : sockets.udp.UdpTo) (placed : g.draft h = some (options, data, to_))
+      {e : sockets.udp.UdpSendError} (why : DatagramRefused s r g addressing now h (options.length + data.length) to_ e)
+      (room : e ≠ .WouldBlock) : WrittenRefused now h e
 
 inductive ReadRefused (h : sockets.UdpHandle) (most : Nat) : sockets.udp.UdpRecvError → Prop where
   | handle (unknown : h ∉ g.udps) : ReadRefused h most .InvalidHandle

@@ -208,7 +208,7 @@ theorem rfc6864_pos_built_atomic_when_want_unheld :
     by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
     ⟨[], none, by unfold Host.requestOptions4; decide +kernel,
       ⟨(fun _ h => by cases h), by unfold atomicZeroId mkV4Dg; decide +kernel, (fun _ _ _ h _ => by cases h)⟩⟩,
-    ⟨_, henc⟩, ?_⟩
+    by decide +kernel, ⟨_, henc⟩, ?_⟩
   refine ⟨by decide +kernel, Or.inl ⟨by unfold Host.hostAddresses rfc6864Cfg atomicZeroId; decide +kernel,
       by unfold v4IsThisNetwork atomicZeroId; decide +kernel,
       by unfold v4IsLimitedBroadcast Host.hostAddresses rfc6864Cfg v4IsMulticast atomicZeroId; decide +kernel⟩,

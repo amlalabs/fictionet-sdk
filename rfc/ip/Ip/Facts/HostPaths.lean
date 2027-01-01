@@ -10,7 +10,7 @@ theorem Ipv4Built.may_send {cfg : HostConfig} {clockMs : Nat}
     (built : Ipv4Built cfg clockMs req d held) :
     Ipv4HostMaySend (hostAddresses cfg) req.initializing true false d := by
   unfold Ipv4Built at built
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, maySend⟩ := built
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, maySend⟩ := built
   exact maySend
 
 theorem Ipv4Built.destination_not_loopback {cfg : HostConfig} {clockMs : Nat}

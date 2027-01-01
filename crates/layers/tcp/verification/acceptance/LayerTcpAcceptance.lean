@@ -419,7 +419,7 @@ namespace TcpLayerAcceptance
     by simp [ackSegR, emptyAck], by simp [ackSegR], by decide, ack_reset_for,
     ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
      by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩, trivial⟩)
-  (mutant Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit :=
+  (mutant Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit :=
     fun _ s _ out => ok (s, out))
   (refutes := fun claim => by
     obtain ⟨-, hdr, s1, -, -, -, -, s2, out', r, hemit, -, henc, -⟩ :=

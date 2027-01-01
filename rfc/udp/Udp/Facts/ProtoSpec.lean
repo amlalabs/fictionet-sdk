@@ -6,6 +6,20 @@ section
 namespace Udp
 /-! ## Facts about the spec itself -/
 
+/-- Without options no source route changes the addresses. -/
+@[simp] theorem sourceRouted_nil (addrs : IpAddrs) : sourceRouted addrs [] = addrs := by
+  unfold sourceRouted
+  rw [FictionetSpec.Ip.frameIpv4Options]
+  cases addrs <;> rfl
+
+/-- IPv6 has no source route in IP options. -/
+theorem checksumAddrs_v6 {ctx : SendCtx} (v6 : ctx.addrs.isV6 = true) :
+    ctx.checksumAddrs = routingAddrs ctx.addrs ctx.route ctx.routeSegmentsLeft := by
+  unfold SendCtx.checksumAddrs routingAddrs
+  cases is : ctx.addrs with
+  | v4 => rw [is] at v6; cases v6
+  | v6 => split <;> [split <;> rfl; rfl]
+
 /-- Logging is a recommendation, not a requirement for discard
 (RFC 8200 8.1). This helper does not assert recommended reception. -/
 theorem rejectWithoutLogs {ctx : RecvCtx} {b : Bytes} {e : RecvError}

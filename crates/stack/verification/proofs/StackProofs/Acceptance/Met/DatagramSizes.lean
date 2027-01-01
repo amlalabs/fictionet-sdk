@@ -26,11 +26,11 @@ private def asked : SendRequest where
   tos := 0
   hopLimit := none
   dfMode := .Do
-  options := []
+  optionLength := 0
   length := 1481
 
 private def frame (octets : Nat) : StackBoundary.Frame := ⟨asked.destination, List.replicate octets 0, 0⟩
-private def sent (frames : List StackBoundary.Frame) : IpNativeRoutedEv :=
+private noncomputable def sent (frames : List StackBoundary.Frame) : IpNativeRoutedEv :=
   .evolved (.normal (.send4 0 0 (asked.send []) .refused frames .sent))
 private def refused : IpNativeRoutedEv := .evolved (.normal (.send4Refused 0 0 asked .tooLarge))
 

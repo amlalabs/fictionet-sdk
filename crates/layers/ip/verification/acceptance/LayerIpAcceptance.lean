@@ -69,11 +69,11 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
      testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
      hostCfg, hostLimits, hostArenas, hostAddrs4, hostAddrs6, emptyG4, emptyG6,
      s₀, hs₀, trivial⟩)
-  (mutant Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused :=
+  (mutant Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused :=
     fun {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} mem =>
-      { Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem with
+      { Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused mem with
         LayerInst :=
-          { Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal mem with
+          { Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal mem with
             wrap := fun s _ _ out => ok (s, out) } })
   (refutes := fun claim => by
     obtain ⟨s₀, hs₀⟩ := ip_starts_net_default

@@ -93,7 +93,7 @@ def exState : Udp.Host.State := { ports := [port53] }
 theorem ex_bytes : exArrival.bytes = octs (sl exBytes).val := by decide
 
 /-- No IP options: the datagram starts right after the twenty-octet header. -/
-theorem ex_opt : exArrival.options = (optionsOf exDg) := by
+theorem ex_opt : exArrival.options = Udp.Host.udpOptionsOf exDg := by
   rfl
 
 theorem ex_addr : (fromIp src4 dst4 exArrival) := ⟨rfl, rfl⟩
@@ -151,7 +151,7 @@ local macro "ex_queue_simp" : tactic =>
 
 theorem ex_queues : ∀ i s, i.val < (1#usize).val → oneRow.row exLayer.rows i = ok (some s) →
     ∀ met pay, (refS Meta).as_ref s.rx.meta = ok met → (refS U8).as_ref s.rx.payload = ok pay →
-    0 < met.length ∧ (optionsOf exDg).length + (Udp.maxLength - Udp.headerLen) ≤ pay.length ∧
+    0 < met.length ∧ (Udp.Host.udpOptionsOf exDg).length + (Udp.maxLength - Udp.headerLen) ≤ pay.length ∧
     pay.length + pay.length ≤ Usize.max ∧ met.length + met.length ≤ Usize.max ∧
     s.rx.len.val ≤ met.length ∧ s.rx.tail.val ≤ pay.length ∧
     (s.rx.len.val = 0 → s.rx.tail.val = 0) ∧

@@ -33,16 +33,16 @@ theorem ownBind_refuted : ¬ OpensMeet ownBind := by
   obtain ⟨_, _, named, _⟩ := a_row_may_go start e
   obtain ⟨entry, place⟩ := udpSplitEntryAt_of_row_of (entries := e.queued.entries.slice) rfl named
   obtain ⟨entries, as_ref, here⟩ := place.read
-  let asked : UdpOptions := ⟨entry.hop_limit.elim (some 1#u8) fun _ => none, entry.df_mode⟩
+  let asked : UdpOptions := ⟨entry.hop_limit.elim (some 1#u8) fun _ => none, entry.df_mode, .NONE⟩
   have other : ∃ found : BoundSocket × NetOf Lo, UdpReadsOther asked found := by
-    refine ⟨({ h := e.handleA }, queuedNet e), ⟨entry.hop_limit, entry.df_mode⟩, ?_, fun same => ?_⟩
+    refine ⟨({ h := e.handleA }, queuedNet e), ⟨entry.hop_limit, entry.df_mode, entry.ip_options⟩, ?_, fun same => ?_⟩
     · show sockets.udp_calls.UdpSockets.options Lo.udp e.queued e.handleA = _
       simp only [sockets.udp_calls.UdpSockets.options, named, core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, as_ref,
         core.slice.Slice.get, core.slice.index.Usize.get, slice_getElem?_eq_val, here]
     · have := congrArg sockets.udp.UdpOptions.hop_limit same
       cases hop : entry.hop_limit <;> simp [asked, hop] at this
   obtain ⟨_, _, _, _, _, reads, _⟩ := meets.binds (into := ⟨ok⟩) (at_ := { address := none, port := .Number 53#u16 })
-    (buffers := ⟨4#usize, 1500#usize⟩) (options := asked) ⟨_, _, ⟨start⟩, ⟨e.setUp (one (sending e))⟩⟩ rfl (dite_eq_left other)
+    (buffers := ⟨4#usize, 1500#usize⟩) (options := asked) ⟨_, _, ⟨start⟩, ⟨e.setUp (one (sending e))⟩⟩ (.inl rfl) rfl (dite_eq_left other)
   obtain ⟨_, reads', differ⟩ := other.choose_spec
   cases Library.ok_inj (reads.symm.trans reads')
   exact differ rfl
@@ -80,8 +80,8 @@ theorem misdirects_refuted : ∃ i, ¬ OpensMeet (misdirects i) := by
   refine ⟨i, fun meets => ?_⟩
   have reached : Reached (queuedNet e) := ⟨_, _, ⟨start⟩, ⟨e.setUp (one (sending e))⟩⟩
   obtain ⟨_, _, ran, _⟩ := meets.bindNoPort (into := ⟨ok⟩) (at_ := { address := none, port := .Number 0#u16 })
-    (buffers := ⟨4#usize, 1500#usize⟩) (options := ⟨none, .Want⟩) reached rfl rfl
-  have tried := meets.bindLeaves reached ran
+    (buffers := ⟨4#usize, 1500#usize⟩) (options := ⟨none, .Want, .NONE⟩) reached (.inl rfl) rfl rfl
+  have tried := meets.bindLeaves reached (.inl rfl) ran
   obtain ⟨_, is, ran⟩ := Library.bind_ok_inv ran
   cases Library.ok_inj is
   obtain ⟨_, sent, ran⟩ := Library.bind_ok_inv ran

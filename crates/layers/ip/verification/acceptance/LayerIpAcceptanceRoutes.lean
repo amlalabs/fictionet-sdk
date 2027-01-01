@@ -387,7 +387,7 @@ private theorem fixturePath
       testMem, s, testRq, 0#u64, fixtureSource, fixtureDestination, sizes,
       rfl, rfl, minLink, maxLink, payload, query, 8#u32, fixtureHeader,
       testRq_header s start, trivial⟩)
-  (mutant Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap :=
+  (mutant Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap :=
     fun _ self _ _ out => ok (self, out))
   (refutes := by
     intro claim
@@ -411,7 +411,7 @@ private theorem fixturePath
     exact ⟨Unit, Slice Cidr4, Slice Cidr6, Slice routes.Route4, Slice routes.Route6,
       Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8, Slice PathMtu4, Slice Pmtu6,
       testMem, s, 1280#u32, 40#usize, trivial⟩)
-  (mutant Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal :=
+  (mutant Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.forward_prepared_refusal :=
     fun _ _ reason _ => ok reason)
   (refutes := by
     intro claim

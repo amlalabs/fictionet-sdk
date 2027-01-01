@@ -301,10 +301,33 @@ structure PathReport where
   total : Nat
   header : Nat
 
+/-- IP may build a datagram that carries these options. -/
+def OptionsSendable (options : List UInt8) : Prop :=
+  ∃ cfg clockMs req d, req.options = options ∧ Ipv4Built cfg clockMs req d
+
+/-- A Timestamp option in which nothing is recorded yet takes the time of no host: "there is some room but not enough
+room for a full timestamp to be inserted, or the overflow count itself overflows" (RFC 791 3.1). -/
+def TimeWithoutRoom (options : List UInt8) : Prop :=
+  ∃ supplied overflow flag area, requestOptions4 options = some supplied ∧ .timestamp 5 overflow flag area ∈ supplied ∧
+    ∀ me time pointer overflow' area', ¬ TimestampStep 5 overflow flag area me time pointer overflow' area'
+
+/-- How many octets of options IP takes from `octets` when a request says `count`: as many, if a header holds them
+(at most 40, in 32-bit words, RFC 791 3.1) and they are there. Else there are none, and `octets` go as they are. -/
+def optionsLength (count : Nat) (octets : List UInt8) : Nat :=
+  if count % 4 = 0 ∧ count ≤ 40 ∧ count ≤ octets.length then count else 0
+
+open Classical in
+/-- The options that IP takes from `front`, the first octets of a transport's unit. IP asks for IPv4 options that a
+datagram may carry; in place of others it writes zeros, the End of Option List (RFC 791 3.1), so the header is whole.
+Toward IPv6 `front` stands as it is (`Step`, `send6Refused`). -/
+noncomputable def optionsTaken (ipv6 : Bool) (front : List UInt8) : List UInt8 :=
+  if ipv6 = true ∨ OptionsSendable front then front else List.replicate front.length 0
+
 /-- A transport's SEND whose datagram IP was not handed: every parameter of
 RFC 1122 3.4's `SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt)`
 but the octets at `BufPTR`, which the transport writes only once IP takes
-the SEND; `length` is `len`. -/
+the SEND; `length` is `len`. The octets of `opt` are the first
+`optionLength` of these, and count in `length`. -/
 structure SendRequest where
   ipv6 : Bool
   source : List UInt8
@@ -313,13 +336,13 @@ structure SendRequest where
   tos : Nat
   hopLimit : Option Nat
   dfMode : StackBoundary.DfMode
-  options : List UInt8
+  optionLength : Nat
   length : Nat
   receiverLimit : Option Nat := none
   initializing : Bool := false
 
-/-- The SEND `req` asks for, with the octets `payload` at its buffer. -/
-def SendRequest.send (req : SendRequest) (payload : List UInt8) : Send where
+/-- The SEND `req` asks for, with `octets` at its buffer. -/
+noncomputable def SendRequest.send (req : SendRequest) (octets : List UInt8) : Send where
   ipv6 := req.ipv6
   source := req.source
   destination := req.destination
@@ -327,8 +350,8 @@ def SendRequest.send (req : SendRequest) (payload : List UInt8) : Send where
   tos := req.tos
   hopLimit := req.hopLimit
   dfMode := req.dfMode
-  options := req.options
-  payload := payload
+  options := optionsTaken req.ipv6 (octets.take (optionsLength req.optionLength octets))
+  payload := octets.drop (optionsLength req.optionLength octets)
   receiverLimit := req.receiverLimit
   initializing := req.initializing
 

@@ -39,7 +39,7 @@ theorem c_ip_1_pos_nonloopback_routed_via_gateway :
     refine ⟨rfl, rfl, rfl, by decide +kernel, by decide +kernel, by decide +kernel,
       by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
       by decide +kernel, by decide +kernel, ⟨[], none, by decide +kernel, ?_⟩,
-      ⟨nonLoopWire, nonLoopWire_encodes⟩, hmay⟩
+      by decide +kernel, ⟨nonLoopWire, nonLoopWire_encodes⟩, hmay⟩
     rw [nonLoopDatagram_options]
     unfold Ipv4OriginatedOptions StandardTime
     refine ⟨?_, rfl, ?_⟩

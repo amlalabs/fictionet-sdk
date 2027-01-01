@@ -33,25 +33,30 @@ private theorem built_length {cfg : HostConfig} {req : Send} {f : StackBoundary.
   · cases meaning
 
 theorem link_sized_refuted {c₀ : Config} {st st' : IpEvolvedState} {now : Nat} {req : SendRequest} {taken : TakenAddress}
-    (bare : req.options = []) (fits : 40 + req.length ≤ receives6 (st.hostConfig c₀) st.q) :
+    (bare : req.optionLength = 0) (fits : 40 + req.length ≤ receives6 (st.hostConfig c₀) st.q) :
     ¬ st.InsideStep c₀ now (.send6Refused req .tooLarge) taken st' := by
   rintro ⟨-, -, -, -, q, q', _, ⟨rfl, -⟩, ⟨_, step, -⟩, -⟩
   obtain ⟨refused, -⟩ := step
   let payload : List UInt8 := List.replicate req.length 0
   have long : payload.length = req.length := List.length_replicate
-  obtain ⟨six, -, ⟨none_, -⟩ | ⟨-, ⟨no, -⟩ | ⟨no, -⟩ | ⟨-, ⟨⟨f, built⟩, longer⟩ | ⟨big, -⟩, -⟩ | no⟩, -⟩ := refused payload long
+  have none_ : optionsLength req.optionLength payload = 0 := by rw [bare]; exact ite_self 0
+  have sends : (req.send payload).options = [] ∧ (req.send payload).payload = payload := by
+    simp only [SendRequest.send, none_]
+    exact ⟨ite_self [], rfl⟩
+  obtain ⟨six, -, ⟨none_, -⟩ | ⟨-, ⟨no, -⟩ | ⟨no, -⟩ | ⟨-, ⟨⟨f, built⟩, longer⟩ | ⟨big, -⟩, -⟩ | no⟩, -⟩ :=
+    refused.resolve_left (fun barred => barred.2.1 bare) payload long
   · exact none_ rfl
   · cases no
   · cases no
   · have longer := longer f built
-    rw [built_length built bare, show (req.send payload).payload = payload from rfl, long] at longer
+    rw [built_length built sends.1, sends.2, long] at longer
     have finds : (st.hostConfig c₀).discover6 = true := rfl
     simp [State.withoutSizes, State.cfg6, HostConfig.withLinkMtu6, sizesInside, receives6, insideHost, hostConfigTaking,
         HostPaths.sendLimit, discovers,
       HostPaths.estimate, HostPaths.pmtuOf, HostPaths.pathOf, firstHopMtu, sentTo, sendKey, six, finds] at longer
     simp only [receives6] at fits
     omega
-  · have := long ▸ big
+  · rw [sends.2, long] at big
     simp only [receives6] at fits
     omega
   · cases no

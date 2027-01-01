@@ -48,6 +48,12 @@ structure ListenerMinted (listener : sockets.listener.Listening) : Prop where
   hop : listener.options.hop_limit ≠ some 0#u8
   buffers : ¬ StackAccept.TcpMisfit listener.buffers
 
+/-- `Ipv4Options::new` made these options, or they are the `NONE` that new settings have. The fields of the type are
+private, so a program has no others. -/
+def MadeByNew (options : fictionet_layer_ip.options4.SendOptions) : Prop :=
+  options = fictionet_layer_ip.options4.SendOptions.NONE ∨
+    ∃ octets, fictionet_layer_ip.options4.SendOptions.new octets = ok (.Ok options)
+
 inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type where
   -- Polls and the wake reads.
   | poll (timestamp : fictionet_core.Time) (answer : iface.PollResult) (next : p.State)
@@ -285,7 +291,7 @@ inductive PublicCall (p : PublicProfile) (before : p.State) : p.State → Type w
       (ran : iface.InterfaceOf.bind_udp p.link.mem p.ip.mem p.tcp p.udp before.ifaceState before.sockets handle endpoint = ok (answer, next)) :
       PublicCall p before (before.withSockets next)
   | setUdpOptions (handle : sockets.UdpHandle) (minted : handle.tag ≠ 0#u64) (options : sockets.udp.UdpOptions)
-    (answer : core.result.Result Unit sockets.udp.UdpOptionsError) (next : p.UdpTable)
+    (made : MadeByNew options.ip_options) (answer : core.result.Result Unit sockets.udp.UdpOptionsError) (next : p.UdpTable)
       (ran : sockets.calls.UdpCallsMutAUdpSockets.set_options p.udp before.sockets.udp handle options = ok
       (answer, next)) :
       PublicCall p before (before.withUdp next)

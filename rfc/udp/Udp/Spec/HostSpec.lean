@@ -1,5 +1,6 @@
 import StackBoundary
 import Udp.Spec.EphemeralSpec
+import Udp.Spec.OptionLength
 import Udp.Spec.ProtoSpec
 
 section
@@ -921,7 +922,7 @@ structure SendFacts where
   mmsS : Nat
   localFragmentation : Bool := false
   /-- Optional per-socket outbound send buffer capacity in octets of UDP data
-  (`none` for unbounded). -/
+  and of the IP options with it (`none` for unbounded). -/
   sendBuffer : Option Nat := none
   /-- Whether outbound send queues already hold un-drained datagrams waiting
   for the network interface (RFC 8085 section 5). -/
@@ -1012,27 +1013,10 @@ def SourceAnswerOk {A : Type} (sameFamily : A → A → Bool) (hostAddresses : L
     (remote answer : A) : Prop :=
   answer ∈ hostAddresses ∧ sameFamily answer remote = true
 
-/-- The largest UDP Length IP can carry with `optionOctets` octets of IP
-options or IPv6 extension headers. RFC 791 3.1: "Total Length is the length
-of the datagram, measured in octets, including internet header and data.
-This field allows the length of a datagram to be up to 65,535 octets"; the
-header is 20 octets plus options. RFC 8200 3: "Payload Length 16-bit unsigned
-integer. Length of the IPv6 payload, i.e., the rest of the packet following
-this IPv6 header, in octets. (Note that any extension headers ... present
-are considered part of the payload, i.e., included in the length count.)" -/
-def lengthLimit (v4 : Bool) (optionOctets : Nat) : Nat :=
-  (if v4 then 65535 - 20 else 65535) - optionOctets
-
-/-- Option octet length rounded up to a 32-bit boundary for IPv4 (RFC 791 3.1),
-or raw extension-header octet length for IPv6.
-
-RFC 791 3.1:
-"Internet Header Length is the length of the internet header in 32 bit words,
-and thus points to the beginning of the data."
-"The internet header padding is used to ensure that the internet header ends
-on a 32 bit boundary.  The padding is zero." -/
-def paddedOptionLen (v4 : Bool) (optionOctets : Nat) : Nat :=
-  if v4 then ((optionOctets + 3) / 4) * 4 else optionOctets
+/-- The IP options that go with a send: the application's, and behind them the padding of an IPv4 header
+(`paddedOptionLen`). -/
+def optionOctets (req : SendRequest) : Bytes :=
+  req.options ++ List.replicate (paddedOptionLen req.destination.isV4 req.options.length - req.options.length) 0
 
 /-- Octet length of an IPv6 Routing header added by IP for `route` (8-octet
 fixed header plus 16 octets per 128-bit address), or 0 for IPv4 or an empty
@@ -1115,7 +1099,8 @@ optionally be able to control whether a UDP checksum will be generated").
   Fields: it "indicates the port of the sending process").
 * `bufferFull`: the sending host's outbound send queue is full because
   earlier datagrams await the outbound interface or the datagram exceeds the
-  configured send buffer capacity.
+  configured send buffer capacity, in which its IP options, padded to 32-bit
+  words, count with its data.
   RFC 8085 5: "This loss can also occur within the sending host, when an
   application sends data faster than the line rate of the outbound network
   interface."
@@ -1141,7 +1126,7 @@ def sendSource (f : SendFacts) (req : SendRequest) : Option Address :=
 def sendCtx (f : SendFacts) (req : SendRequest) (addrs : IpAddrs) : SendCtx :=
   { addrs, checksumOff := req.checksumOff, route := f.route,
     routeSegmentsLeft := f.routeSegmentsLeft, tunnelPorts := f.tunnelPorts,
-    receiverTunnelPorts := f.receiverTunnelPorts, requireChecksum := req.requireChecksum }
+    receiverTunnelPorts := f.receiverTunnelPorts, requireChecksum := req.requireChecksum, options := optionOctets req }
 
 /-- What UDP does with a send: give IP `o`, reporting `reportedSource` to the
 application, or refuse it. -/
@@ -1157,7 +1142,8 @@ def RefusalAllowed (f : SendFacts) (req : SendRequest) : SendRefusal → Prop
   | .familyMismatch => ∃ a, sendSource f req = some a ∧ a.sameFamily req.destination = false
   | .portNotSenders => f.ownsSourcePort = false
   | .bufferFull =>
-      f.sendQueueBusy = true ∨ ∃ cap, f.sendBuffer = some cap ∧ cap < req.data.length
+      f.sendQueueBusy = true ∨ ∃ cap, f.sendBuffer = some cap ∧
+        cap < paddedOptionLen req.destination.isV4 req.options.length + req.data.length
   | .optionsUnsupported => ∃ m, f.maxOptions = some m ∧ m < req.options.length
 
 /-- Every outcome the RFCs allow for a send.
@@ -1166,7 +1152,8 @@ A sent datagram:
 * goes to the destination the application named, as protocol 17 (RFC 768
   Protocol Number: "This is protocol 17 (21 octal) when used in the Internet
   Protocol");
-* carries the application's options, TTL, TOS, and DF flag unchanged, and the
+* carries the application's options (with the padding of an IPv4 header behind
+  them, `optionOctets`), TTL, TOS, and DF flag unchanged, and the
   initialization flag of the send (`InitializationSend`):
   "UDP MUST pass these options to the IP layer." (RFC 1122 4.1.3.2).
   "The application interface to UDP MUST provide the full services of the
@@ -1205,7 +1192,7 @@ A refused send has a reason the RFCs give (`RefusalAllowed`). -/
 def SendAllowed (f : SendFacts) (req : SendRequest) : SendOutcome → Prop
   | .sent o reported =>
       ∃ src, o.Addressed src req.destination ∧
-        o.protocol = protocolNumber.toNat ∧ o.options = req.options ∧
+        o.protocol = protocolNumber.toNat ∧ o.options = optionOctets req ∧
         o.hopLimit = req.ttl.map UInt8.toNat ∧ o.tos = sendTos req.tos ∧
         o.dfMode = req.dfMode ∧
         o.initializing = InitializationSend f src req.destination ∧

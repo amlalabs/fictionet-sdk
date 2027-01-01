@@ -10,7 +10,7 @@ refused for want of a route, or as too large for the path, and a refusal of UDP'
 `TakenInOrder` and `Joins` are not all of `Crossed`: that `rfc/tcp` allows these logs is not shown. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack Machines Machines.Calls
-open fictionet_interface_datagrams (IpSend)
+open fictionet_interface_datagrams (IpSend Leading)
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpLayerTopJoin
 
 set_option autoImplicit false
@@ -32,10 +32,10 @@ def unitOf (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore) : HostForm.D
   .conn pair.localSocket.address pair.remoteSocket.address (.segment tx.bytes tx.ect tx.dontFragment more)
 
 variable {o : Offsets} {s : Settings} {nm t limit : Nat} {near far : Lookup.Pair Address} {syn other : Tx} {more : SendMore}
-  {toNear toFar : IpSend U32 Unit} {octets : List U8} {size : U32}
+  {toNear toFar : IpSend U32 Leading} {octets : List U8} {size : U32}
 
 /-- IP refused the SYN to `far` and sent `octets` to `near`. TCP's log has the SYN as sent, and `said` of the other. -/
-def swapped (nm : Nat) (far : Lookup.Pair Address) (syn : Tx) (more : SendMore) (toNear toFar : IpSend U32 Unit)
+def swapped (nm : Nat) (far : Lookup.Pair Address) (syn : Tx) (more : SendMore) (toNear toFar : IpSend U32 Leading)
     (octets : List U8) (why : fictionet_interface_datagrams.SendRefusal)
     (said : CallsEv fictionet_interface_datagrams.IcmpMessage) : Records where
   tcpLog := [.base (.host (.conn nm ⟨some far, none, .entry (.sent syn more)⟩)), .base said]
@@ -47,7 +47,7 @@ theorem swapped_joins {why : fictionet_interface_datagrams.SendRefusal} {said} :
   ⟨_, ⟨rfl, rfl⟩, .first _ .nil (by simp)⟩
 
 /-- The segment that went is on the record as refused for want of a route. -/
-def swappedRoute (nm : Nat) (near far : Lookup.Pair Address) (syn other : Tx) (more : SendMore) (toNear toFar : IpSend U32 Unit)
+def swappedRoute (nm : Nat) (near far : Lookup.Pair Address) (syn other : Tx) (more : SendMore) (toNear toFar : IpSend U32 Leading)
     (octets : List U8) : Records :=
   swapped nm far syn more toNear toFar octets .NoRoute (.unsentSeg nm near other more (.refused .noRoute) false)
 
@@ -62,7 +62,7 @@ theorem swappedRoute_refuted : ¬ Crossed o s (swappedRoute nm near far syn othe
 
 /-- The segment that went is on the record as too large for the path. -/
 def swappedPath (nm t : Nat) (size : U32) (near far : Lookup.Pair Address) (syn other : Tx) (more : SendMore)
-    (toNear toFar : IpSend U32 Unit) (octets : List U8) : Records :=
+    (toNear toFar : IpSend U32 Leading) (octets : List U8) : Records :=
   swapped nm far syn more toNear toFar octets (.TooLarge size) (.pathLimited nm near t size.val other more false)
 
 theorem swappedPath_taken (first : tcpReading.down (.request toFar) (unitOf far syn more))
@@ -75,7 +75,7 @@ theorem swappedPath_refuted : ¬ Crossed o s (swappedPath nm t size near far syn
   absurd (show [true, false] = [false, true] from crossed.segments) (by decide)
 
 /-- IP refused UDP's datagram and sent TCP's segment. TCP took the refusal, and UDP heard nothing. -/
-def swappedUdp (nm : Nat) (near : Lookup.Pair Address) (other : Tx) (more : SendMore) (toNear toFar : IpSend U32 Unit)
+def swappedUdp (nm : Nat) (near : Lookup.Pair Address) (other : Tx) (more : SendMore) (toNear toFar : IpSend U32 Leading)
     (octets : List U8) : Records where
   tcpLog := [.base (.unsentSeg nm near other more (.refused .noRoute) false)]
   tcpEvents := [.down (.unit toNear octets), .unsent .NoRoute]
@@ -94,7 +94,7 @@ theorem swappedUdp_refuted : ¬ Crossed o s (swappedUdp nm near other more toNea
   crossed.answered.1
 
 /-- The right record of the same poll: the SYN to `far` is the one refused, and the segment that went is on the log as sent. -/
-def rightRoute (nm : Nat) (near far : Lookup.Pair Address) (syn other : Tx) (more : SendMore) (toNear toFar : IpSend U32 Unit)
+def rightRoute (nm : Nat) (near far : Lookup.Pair Address) (syn other : Tx) (more : SendMore) (toNear toFar : IpSend U32 Leading)
     (octets : List U8) : Records :=
   { swappedRoute nm near far syn other more toNear toFar octets with
     tcpLog := [.base (.unsentSeg nm far syn more (.refused .noRoute) true),

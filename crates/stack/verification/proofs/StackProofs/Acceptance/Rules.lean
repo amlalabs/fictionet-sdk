@@ -224,7 +224,7 @@ structure UdpFactsOf (o : Offsets) (c : UdpLayerSim.Cfg) (sockets : Udp.Host.Soc
     Prop where
   sockets : facts.sockets = sockets
   settings : facts.settings = {}
-  noOptions : facts.maxSendOptions = some 0
+  options : facts.maxSendOptions = Udp.Host.udpMaxOptions
   addresses : facts.hostAddresses = hostAddressesOf c
   noTunnels : facts.sendTunnelPorts = Udp.noTunnelPorts
   noFragments : facts.localFragmentation = false

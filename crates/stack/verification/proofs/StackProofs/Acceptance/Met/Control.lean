@@ -41,7 +41,7 @@ private def inside : SendRequest where
   tos := 0
   hopLimit := none
   dfMode := .Do
-  options := []
+  optionLength := 0
   length := 1000
 
 example {now taken} : ¬ start.InsideStep settings now (.send6Refused inside .tooLarge) taken st :=

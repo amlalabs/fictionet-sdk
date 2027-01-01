@@ -439,6 +439,17 @@ theorem meaning_parts {b : Bytes} {d : Ipv4Datagram} (h : ipv4Meaning b true = s
     · cases h
   · cases h
 
+/-- Total Length is "the length of the datagram, measured in octets", its header in 32-bit words and its data. -/
+theorem size_of_encodes {b : Bytes} {d : Ipv4Datagram} (encodes : Ipv4Encodes d b) :
+    d.header.totalLength.toNat = b.length ∧ ∃ words ≤ 10, b.length = 20 + words * 4 + d.payload.length := by
+  obtain ⟨-, whole, -, -, meaning⟩ := encodes
+  obtain ⟨-, ihl, fits, -, -, _, -, rfl⟩ := meaning_parts meaning
+  have ihl' : v4Ihl b < 16 := Nat.mod_lt _ (by decide)
+  refine ⟨by rw [whole]; exact Nat.mod_eq_of_lt (be16_lt _ _), v4Ihl b - 5, by omega, ?_⟩
+  simp only [v4HeaderLen] at fits ⊢
+  simp only [slice, List.length_take, List.length_drop, whole]
+  omega
+
 theorem padding_zero {b : Bytes} (valid : Ipv4Valid b true) :
     ∀ k, k < (frameIpv4Options 20 (slice b 20 (v4HeaderLen b - 20))).padding.length →
       byteAt (frameIpv4Options 20 (slice b 20 (v4HeaderLen b - 20))).padding k = 0 := by

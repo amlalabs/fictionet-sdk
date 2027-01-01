@@ -421,7 +421,7 @@ private theorem dropping_entrance_refuted (frame : Slice U8) (nonempty : 0 < fra
   rw [arrive, Std.bind_ok] at same
   by_cases due : stackOverLimit.link.due < stackOverLimit.link.arp_due <;>
     simp only [Stack.link_took, quietUpper, StackEffect.sync_link_due_eq (lm := .owned), LinkEffect.advancedLink, due, ↓reduceIte,
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked,
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked,
       Std.bind_ok, uncurry_apply_pair, Result.ok.injEq, Prod.mk.injEq] at same <;>
     · have h := congrArg (fun s : StdStack => s.link.now.val) same.1
       simp only [start, clock] at h
@@ -455,7 +455,7 @@ def stackWithWantWake : StdStack :=
 private theorem quiet_ip_wake_at (s : StdStack) (noRoutes : s.ip.host.routes4_len = 0#usize ∧ s.ip.host.routes6_len = 0#usize)
     (quiet : s.ip.host.reports.len = 0#usize ∧ s.ip.host.icmp.len = 0#usize)
     (deadline : min s.ip.host.want_wake.val s.ip.reasm.earliest.val = 1000) :
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake
       IpMem
       s.ip = ok 1000#u64 := by
   obtain ⟨time, run, effect⟩ := IpEffect.ip_wake_quiet _ s.ip noRoutes quiet
@@ -463,7 +463,7 @@ private theorem quiet_ip_wake_at (s : StdStack) (noRoutes : s.ip.host.routes4_le
   exact UScalar.eq_of_val_eq (effect.trans deadline)
 
 private theorem want_wake_ip_wake :
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wake
       IpMem
       stackWithWantWake.ip = ok 1000#u64 := by
   apply quiet_ip_wake_at stackWithWantWake ⟨rfl, rfl⟩ baseIp_quiet

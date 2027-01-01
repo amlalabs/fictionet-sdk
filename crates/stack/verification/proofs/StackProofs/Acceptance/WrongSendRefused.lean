@@ -26,7 +26,7 @@ theorem large_refusal_refuted (s : Settings) (r : Records) (g : Program) (addres
     (len : Nat) (to_ : sockets.udp.UdpTo) (v4 : isV6 to_.remote.address = false) (nothing : r.ipLog = [])
     (now : Nat) (takes : 28 + len ≤ min s.mtu.val s.ip.mtu.val) (size : 28 + len ≤ 65535) :
     ¬ DatagramRefused s r g addressing now h len to_ .TooLarge := by
-  rintro (_ | _ | _ | _ | _ | _ | _ | ⟨-, more⟩ | ⟨-, more⟩ | ⟨-, -, _, st, run, less⟩)
+  rintro (_ | _ | _ | _ | _ | _ | _ | _ | ⟨-, more⟩ | ⟨-, more⟩ | ⟨-, -, _, st, run, less⟩)
   · simp [v4, headers] at more
     omega
   · obtain ⟨_, -, less⟩ | more := more
@@ -52,7 +52,7 @@ theorem inside_refusal_refuted (s : Settings) (r : Records) (g : Program) (addre
     (received : ¬ IpNow s r (MoreThanReceived s (isV6 to_.remote.address) len))
         (size : headers (isV6 to_.remote.address) + len ≤ 65535) :
     ¬ DatagramRefused s r g addressing now h len to_ .TooLarge := by
-  rintro (_ | _ | _ | _ | _ | _ | _ | ⟨leaves, -⟩ | ⟨-, more⟩ | ⟨-, leaves, -⟩)
+  rintro (_ | _ | _ | _ | _ | _ | _ | _ | ⟨leaves, -⟩ | ⟨-, more⟩ | ⟨-, leaves, -⟩)
   · exact leaves stays
   · exact more.elim received (by omega)
   · exact leaves stays

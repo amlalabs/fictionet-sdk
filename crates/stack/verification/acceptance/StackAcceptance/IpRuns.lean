@@ -101,10 +101,10 @@ def readAnswer : Answers → IpLayerAcceptance.Runs.IpAnswer → Prop
   | _, _ => False
 
 /-- What crosses IP, read as the rules': packets, SENDs and refusals as `ipReading` has them. -/
-def reading : Reading Whole.Below IpLayerAcceptance.Runs.IpAnswer IpLayerAcceptance.Runs.IpCall Whole.Down
+noncomputable def reading : Reading Whole.Below IpLayerAcceptance.Runs.IpAnswer IpLayerAcceptance.Runs.IpCall Whole.Down
     (Took (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_datagrams.SendRefusal)
     (Told Upward Answers fictionet_interface_datagrams.SendRefusal)
-    (Asked (fictionet_interface_datagrams.IpSend U32 Unit)
+    (Asked (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
       (layer.PairRefusal Upward (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8)))) Asks)
     (Item (fictionet_interface_packets.Frame U32) fictionet_interface_packets.Taken) where
   below := RfcFormIpReading.ipReading.below
@@ -138,13 +138,13 @@ structure Reads {im : IpMemory} (calls : Calls im) (c₀ : Config) (ip : IpState
 
 /-- The SEND `send` may be told to wait: an IPv6 packet from an address the host does not hold yet (RFC 4862 5.4). No IPv4
 datagram waits. -/
-def MayBeToldLater (st : IpHost) (send : fictionet_interface_datagrams.IpSend U32 Unit) : Prop :=
+def MayBeToldLater (st : IpHost) (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Prop :=
   ∃ d, send.destination = .V6 d ∧ RfcFormIpReading.ipAddrOf send.source ∉ st.q.six.held.map Prod.fst
 
 /-- What IP does beside the shared form, in every state `Rel` has. -/
 structure Beside {im : IpMemory} (calls : Calls im) (asked : Clauses) (c₀ : Config) (room : Room) (pick : RoutePick)
     (Rel : IpState im → List Event → List (Ev (fictionet_interface_packets.ToIp (Slice U8)) Upward
-      (fictionet_interface_datagrams.IpSend U32 Unit)
+      (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
       (layer.PairRefusal Upward (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8))))
       (fictionet_interface_packets.Frame U32) fictionet_interface_packets.Taken Asks Answers
       fictionet_interface_datagrams.SendRefusal) → Prop) : Prop where
@@ -204,7 +204,7 @@ def MeetsRules (asked : Clauses) {im : IpMemory} (calls : Calls im) : Prop :=
       Enough data mtu ∧ ∃ Rel, Rel ip [] [] ∧ Beside calls asked c₀ room pick Rel ∧
         MeetsRfc calls.takes calls.api (rules asked c₀ room pick) reading RfcFormIpReading.ipMaxPacketLen
           RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp Rel (fun send n => n = send.payload.val)
-          _root_.Link.Calls.linkSized true (some (SixOnly mtu))
+          _root_.Link.Calls.linkSized true (some (SixOnly mtu)) (some fun rq => rq.options.len.val)
 
 /-- **What IP must do in the running stack**, with the clauses `asked`, whatever memory the user gives it. -/
 def Meets (asked : Clauses) (calls : ∀ im, Calls im) : Prop :=

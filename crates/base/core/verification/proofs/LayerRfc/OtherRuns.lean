@@ -67,9 +67,9 @@ theorem MeetsRfc.withRuns {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S
     {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
     {bound : Nat} {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
     {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
-    {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop} {allowLowerWait : Bool}
+    {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop} {fills : Option (Rq → Nat)} {allowLowerWait : Bool}
     {arrivalEvidence : Option (Bl → Prop)}
-    (M : MeetsRfc m api r rd bound back backUp Rel sized sizedDown allowLowerWait arrivalEvidence)
+    (M : MeetsRfc m api r rd bound back backUp Rel sized sizedDown allowLowerWait arrivalEvidence fills)
     {allowed finished : List E → Prop} {control : List E → B → Prop}
     (allows : ∀ {s l h}, Rel s l h → allowed l)
     (fewer : ∀ l, finished l → r.Finished l)
@@ -84,7 +84,7 @@ theorem MeetsRfc.withRuns {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S
         OnTime (Calls.withRuns r allowed finished control) l es (r.clock l now) (r.clock l now) ∧
         HeldThen m r backUp Rel s' (l ++ es) (h ++ [.below b]) now) :
     MeetsRfc m api (Calls.withRuns r allowed finished control) rd bound back backUp Rel sized sizedDown
-      allowLowerWait arrivalEvidence := by
+      allowLowerWait arrivalEvidence fills := by
   have onTime : ∀ {s l h es t t'}, Rel s (l ++ es) h → OnTime r l es t t' →
       OnTime (Calls.withRuns r allowed finished control) l es t t' :=
     fun rel h => h.withRuns fewer (finish rel)

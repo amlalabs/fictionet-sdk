@@ -175,7 +175,8 @@ theorem r3_c1_pos_bind_then_send_no_deadlock : BindThenSend := by
         owns_port := by decide, fits := hfits,
         encoded := ⟨addrs, rfl, UdpClause.encodes_iff.2 ⟨ck,
           { src_port := by decide, dst_port := by decide, length := by decide, octets := rfl,
-            checksum := Or.inl rfl }⟩⟩ }⟩
+            checksum := Or.inl (congrArg (fun to_ => transmittedChecksum (computedChecksum to_ (layout dg 0)))
+              (sourceRouted_nil addrs).symm) }⟩⟩ }⟩
   exact
     { coherent := dynamicOwnFacts_coherent
       refused :=

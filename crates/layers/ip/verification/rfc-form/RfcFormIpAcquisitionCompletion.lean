@@ -46,11 +46,11 @@ theorem ipRfcWithCompletion_latest
       show (ipRfcWithCompletion base).time event = base.time event from rfl,
       ih]
 
-def ipReadingWithCompletion :
+noncomputable def ipReadingWithCompletion :
     Reading Whole.Below (Sum Whole.Up Unit) Whole.FromTransport Whole.Down
       (Took (fictionet_interface_packets.ToIp (Slice U8)) fictionet_interface_datagrams.SendRefusal)
       (Told IpLayerUp IpAnswerWithCompletion fictionet_interface_datagrams.SendRefusal)
-      (Asked (fictionet_interface_datagrams.IpSend U32 Unit)
+      (Asked (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
         (fictionet_core.layer.PairRefusal IpLayerUp
           (fictionet_interface_datagrams.PortUnreachable
             (fictionet_interface_datagrams.Datagram (Slice U8))))

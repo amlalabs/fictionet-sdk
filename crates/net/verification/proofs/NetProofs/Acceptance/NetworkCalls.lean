@@ -228,12 +228,14 @@ def bindTo (n : NetOf p) (address : addresses.Address) (port : fictionet_net.soc
 bind to it is refused as one to another's address. -/
 structure Usable (n : NetOf p) (address : addresses.Address) : Prop where
   sends : Stack.holds_source p.link.mem p.ip.mem n.iface.core.stack address = ok true
-  binds : ∀ port buffers options left, bindTo n address port buffers options ≠ ok (.Err .NotLocal, left)
+  binds : ∀ port buffers options left, MadeByNew options.ip_options →
+    bindTo n address port buffers options ≠ ok (.Err .NotLocal, left)
 
 /-- It cannot: a send that names it is refused, and no bind to it is taken. -/
 structure Unusable (n : NetOf p) (address : addresses.Address) : Prop where
   sends : Stack.holds_source p.link.mem p.ip.mem n.iface.core.stack address = ok false
-  binds : ∀ port buffers options left socket, bindTo n address port buffers options ≠ ok (.Ok socket, left)
+  binds : ∀ port buffers options left socket, MadeByNew options.ip_options →
+    bindTo n address port buffers options ≠ ok (.Ok socket, left)
 
 /-- The link tests an IPv6 address before the host uses it (RFC 4862 5.4): Ethernet, with one probe or more. -/
 def Tests (n : NetOf p) : Prop :=
@@ -356,9 +358,9 @@ structure NeighbourMeetsItsUse (calls : NetworkCalls) : Prop where
   due at once. -/
   segment : ∀ (p : PublicProfile) (n next : NetOf p) (address : fictionet_net.core.net.ip_addr.Ipv4Addr)
     (link : fictionet_net.address.EthernetAddress) (now : Instant), Reached n → calls.learnNeighbor p n address link = ok next →
-      (∃ heard unit left, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+      (∃ heard unit left, fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
           p.tcp.fictionet_layer_tcpmemoryMemoryInst n.sockets.tcp.host = ok heard ∧
-        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
           p.tcp.fictionet_layer_tcpmemoryMemoryInst heard n.iface.core.stack.last_now = ok (some unit, left)) →
       next.iface.core.now.micros.val ≤ now.micros.val →
       ∃ due, calls.pollAt p next now = ok (some due) ∧ due.micros.val ≤ now.micros.val

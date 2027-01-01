@@ -26,7 +26,7 @@ variable {S Bl Ab Rq Rd Rf Ur N K E B U W D Q A : Type}
   {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
   {bound : Nat} {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
   {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
-  {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
+  {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop} {fills : Option (Rq → Nat)}
 
 /-- Every call of `m` and of `api` from a state `R` holds of keeps `P`
 (`release` from any state: it follows a held arrival, whose state `R` need
@@ -182,10 +182,10 @@ theorem withArrivalEvidence_mono {ev : Option (Bl → Prop)} {b : Bl} {P Q : Pro
 /-- **`MeetsRfc` on a relation with a kept fact of the state, its log and what crossed.** -/
 theorem MeetsRfc.restrict_log {P : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
     {ev : Option (Bl → Prop)}
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown (arrivalEvidence := ev))
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown (arrivalEvidence := ev) (fills := fills))
     (kp : KeepsLog m api r rd Rel P) :
     MeetsRfc m api r rd bound back backUp (fun s l h => Rel s l h ∧ P s l h) sized sizedDown
-      (arrivalEvidence := ev) where
+      (arrivalEvidence := ev) (fills := fills) where
   kept := fun rel => hm.kept rel.1
   arrive := by
     intro s l h now b ⟨rel, p⟩
@@ -266,10 +266,10 @@ theorem MeetsRfc.restrict_log {P : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q
 
 /-- **`MeetsRfc` on a relation with a kept fact.** -/
 theorem MeetsRfc.restrict {P : S → Prop} {ev : Option (Bl → Prop)}
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown (arrivalEvidence := ev))
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown (arrivalEvidence := ev) (fills := fills))
     (kp : Keeps m api (fun s => ∃ l h, Rel s l h) P) :
     MeetsRfc m api r rd bound back backUp (fun s l h => Rel s l h ∧ P s) sized sizedDown
-      (arrivalEvidence := ev) :=
+      (arrivalEvidence := ev) (fills := fills) :=
   hm.restrict_log kp.log
 
 end Restrict

@@ -138,10 +138,10 @@ theorem queuesNothing_refuted : ¬ DataCallsMeet queuesNothing := by
   obtain ⟨_, _, reached⟩ := public_net_constructed_reached start
   obtain ⟨model, reached, _⟩ := calls.tablesKept reached (start.tablesKept reached)
   have storage := Lo.storage.udpLayer
-  obtain ⟨slot, row, entry, loc, sc, tx', input, push, wrote⟩ :=
+  obtain ⟨slot, row, entry, loc, sc, tx', input, _, _, _, push, wrote⟩ :=
     udpSockets_send_slice_pushed storage Lo.storage.udpEntries e.send
   obtain ⟨_, _, _, queue⟩ := (reached.udpQueuesRead slot row input.rowAt).2
-  obtain ⟨_, _, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue push
+  obtain ⟨_, _, _, _, pushed, _⟩ := udpSendOut_pushed queue (push queue)
   have now := wrote.written
   rw [← kept, input.rowAt] at now
   have same_ : row.tx = tx' := congrArg (·.tx) (Option.some.inj (Result.ok_injective now))

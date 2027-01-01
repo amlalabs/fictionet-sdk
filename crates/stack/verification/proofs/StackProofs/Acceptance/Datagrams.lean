@@ -1,4 +1,4 @@
-import FictionetStack
+import StackProofs.Acceptance.IpOptions
 import UdpLayer.Top.Form.Retained
 import UdpLayer.Top.Form.Pull
 
@@ -10,14 +10,15 @@ source it names; and it may go from 0.0.0.0 while the host acquires an address (
 3.2.1.3 (a)). `UdpItem` is UDP's record with these beside the ordinary ones.
 
 `DatagramsRead` ties every datagram that left, was refused or was reported to one the program
-sent: the same ports and data (RFC 768), the destination and the options asked for, and the source
+sent: the same ports and data (RFC 768), the destination and the options asked for ("An application MUST be able to specify
+IP options to be sent in its UDP datagrams", RFC 1122 4.1.3.2), and the source
 it named. RFC 1122 4.1.3.5: "An application program MUST be able to specify the IP source address
 to be used for sending a UDP datagram or to leave it unspecified (in which case the networking
 software will choose an appropriate source address)." -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open UdpLayerSim UdpLayerTop UdpLayerRfc Machines Machines.Calls
-open fictionet_interface_datagrams (IpSend DfMode)
+open fictionet_interface_datagrams (IpSend Leading DfMode)
 
 set_option autoImplicit false
 
@@ -69,6 +70,8 @@ structure Datagram where
   slot : Usize
   to_ : sockets.udp.UdpTo
   srcPort : U16
+  /-- The IP options that go with it. -/
+  options : List U8
   data : List U8
   hop : Option U8
   df : DfMode
@@ -110,11 +113,9 @@ inductive Outcome where
   | reported (why : fictionet_interface_datagrams.SendRefusal)
   | refused
 
-def bytes (octets : List U8) : List UInt8 := octets.map fun b => ⟨b.bv⟩
-
 /-- `request` asks IP to send `d`: from the source it names, or from one the interface chose, or, by
 the permission, from 0.0.0.0. -/
-structure AsksIp (d : Datagram) (request : IpSend U32 Unit) : Prop where
+structure AsksIp (d : Datagram) (request : IpSend U32 Leading) : Prop where
   destination : request.destination = d.to_.remote.address
   source : (toAddress d.source).zero = false → request.source = d.source
   permitted : request.initializing = d.permitted
@@ -123,14 +124,18 @@ structure AsksIp (d : Datagram) (request : IpSend U32 Unit) : Prop where
   tos : request.tos = 0#u8
   hop : request.hop_limit = d.hop
   df : request.df_mode = d.df
-  long : request.payload.val = 8 + d.data.length
+  /-- The options stand in front of the datagram, and the request says how many octets they are. -/
+  count : request.options.len.val = d.options.length
+  long : request.payload.val = d.options.length + 8 + d.data.length
   noLimit : request.receiver_limit = none
 
 /-- The end `outcome` of `d` is what this item shows. -/
 inductive Finishes (d : Datagram) : Outcome → UdpEv → Prop where
-  | sent {request : IpSend U32 Unit} {wire : List U8} {addrs : Udp.IpAddrs} (asks : AsksIp d request)
-      (ends : SameIp request.source request.destination addrs)
-      (octets : Udp.Encodes { addrs } ⟨d.srcPort.val, d.to_.remote.port.val, bytes d.data⟩ (bytes wire)) :
+  | sent {request : IpSend U32 Leading} {wire datagram : List U8} {addrs : Udp.IpAddrs}
+      (asks : AsksIp d request) (ends : SameIp request.source request.destination addrs)
+      (front : wire = d.options ++ datagram)
+      (octets : Udp.Encodes { addrs, options := bytes d.options }
+        ⟨d.srcPort.val, d.to_.remote.port.val, bytes d.data⟩ (bytes datagram)) :
       Finishes d (.sent wire) (.down (.unit request wire))
   | reported (why : fictionet_interface_datagrams.SendRefusal) {report : Ab}
       (is : report = .IpResult (some d.slot) (.Refused why)) (item : UdpEv)

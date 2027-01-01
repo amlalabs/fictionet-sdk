@@ -17,7 +17,7 @@ local notation "Ab" => fictionet_interface_streams.Notice
 local notation "Rf" => fictionet_interface_datagrams.PortUnreachable
   (fictionet_interface_datagrams.Datagram (Slice U8))
 local notation "Ur" => fictionet_interface_streams.tcp.TcpError
-local notation "Rd" => fictionet_interface_datagrams.IpSend U32 Unit
+local notation "Rd" => fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading
 local notation "Nr" => fictionet_interface_datagrams.SendRefusal
 
 /-- The form `calls l`, which may read the settlements of the log `l`, over logs with settlements and addressed report

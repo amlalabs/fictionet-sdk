@@ -38,7 +38,7 @@ theorem GivesOf.waitsBelow (given : GivesOf mem laws c s l h) :
   obtain ⟨⟨-, _, base, -⟩, -⟩ := given
   obtain ⟨s₁, run, -⟩ := TcpLayerTopTimersDeferred.unblocked_step base.toRel
   refine ⟨_, s₁, TcpEffect.Tcp.waits_below_eq mem s, run, fun none_ => ?_, ?_⟩
-  · change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = _ at run
+  · change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked mem s = _ at run
     rw [TcpEffect.Tcp.layer_unblocked_eq, none_] at run
     exact (Library.ok_inj run).symm
   · rw [TcpEffect.Tcp.waits_below_eq, TcpEffect.Tcp.layer_unblocked_free run]

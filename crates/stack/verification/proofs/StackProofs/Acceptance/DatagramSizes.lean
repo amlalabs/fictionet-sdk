@@ -64,12 +64,12 @@ def toldTooLarge (ended : List (Nat × Outcome)) : List (Nat × U32) :=
     | (n, .reported (.TooLarge most)) => some (n, most)
     | _ => none
 
-/-- The datagram `told.1` is the one that IP refused in `refused`, and `told.2` is what would have gone there then: the octets
-of UDP, its header included. -/
+/-- The datagram `told.1` is the one that IP refused in `refused`, and `told.2` is what would have gone there then beside its IP
+options: the octets of UDP, its header included. -/
 def ToldOf (refused : Nat × IpNativeRoutedEv × SendRequest) (told : Nat × U32) : Prop :=
   let (i, e, req) := refused
   (∃ d request, (acceptedIn r.udpLog)[told.1]? = some d ∧ AsksIp d request ∧ req = RfcFormIpReading.ipRequestOf request) ∧
-    IpBefore s r i fun st => told.2.val = takes s st e (sendKey (req.send [])) - if req.ipv6 then 40 else 20
+    IpBefore s r i fun st => told.2.val = takes s st e (sendKey (req.send [])) - (if req.ipv6 then 40 else 20) - req.optionLength
 
 /-- Of each datagram that IP refused as too long its socket was told, in order, and of no other. -/
 def EachTold : Prop := List.Forall₂ (ToldOf s r) (tooLong r.ipLog) (toldTooLarge r.ended)

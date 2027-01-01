@@ -73,9 +73,10 @@ theorem five_thousand_octets (a : Arrival) (d : Delivered) (long : a.options.len
   simp only [ReceiveSettings.ExceedsBuffer, lost_by_own.1, lost_by_own.2, long, minReceiveBuffer]
   constructor <;> split <;> simp
 
-/-- A send of 5,000 octets that names no socket is not refused for its length, and one made while the small socket
-acquires its address is. -/
-theorem five_thousand_sent (f : SendFacts) (req : SendRequest) (long : req.data.length = 5000) :
+/-- A send of 5,000 octets, IP options included, that names no socket is not refused for its length, and one made while the small
+socket acquires its address is. -/
+theorem five_thousand_sent (f : SendFacts) (req : SendRequest)
+    (long : paddedOptionLen req.destination.isV4 req.options.length + req.data.length = 5000) :
     ¬ RefusalAllowed { f with sendQueueBusy := false, sendBuffer := some 9000 } req .bufferFull ∧
       RefusalAllowed { f with sendQueueBusy := false, sendBuffer := some 1500 } req .bufferFull := by
   simp [RefusalAllowed, long]

@@ -19,7 +19,7 @@ def deferredBound : Nat := 4
 
 /-- `unsent`: the chosen datagram taken out of its send queue, whose octets and
 entries move up. -/
-def unsentBound (E T : Nat) : Nat := 4 * T + 5 * E + 14
+def unsentBound (E T : Nat) : Nat := 4 * T + 5 * E + 24
 
 /-- The calls that do nothing but answer: `refused`, `held`, `held_refused`,
 `header`, `want`, `wrap`, `release`. -/
@@ -37,9 +37,9 @@ sender found, whether its datagram bootstraps). -/
 def prepareBound (n : Nat) : Nat := 8 * n + 60
 
 /-- `emit`: the chosen datagram copied (and summed) into `out`, `L` octets,
-its header sealed; one scan of the rows (whether it bootstraps); the datagram
-taken out of its send queue, whose octets and entries move up. -/
-def emitBound (n L E T : Nat) : Nat := 2 * n + 2 * L + 4 * T + 5 * E + 420
+its header sealed, at most 40 octets of IP options copied and read in front of it; one scan of the rows
+(whether it bootstraps); the datagram taken out of its send queue, whose octets and entries move up. -/
+def emitBound (n L E T : Nat) : Nat := 2 * n + 2 * L + 4 * T + 5 * E + 680
 
 /-- `check_sources`: the host's source looked up again, then each row's sources
 checked: its own address and each of its send queue's `E` entries looked up
@@ -67,11 +67,11 @@ def pullBound (n A E T : Nat) : Nat := n * (4 * E + 15) + 4 * T + 3 * A + 220 + 
 
 /-- `call`, one request of the socket API: a bind (with an ephemeral port, up to
 64512 tries, each a scan of the rows), a send (a try at each row, each
-copying the `L` octets of data and moving the row's waiting runs, `T` octets
-and `E` entries, at most once), a receive (one copy into the caller's
+copying the `L` octets of data and at most 40 of IP options, and moving the
+row's waiting runs, `T` octets and `E` entries, at most once), a receive (one copy into the caller's
 buffer of `O` octets), a close, a query or a bootstrap request. -/
 def callBound (n A T E L O : Nat) : Nat :=
-  64512 * (8 * n + 3) + 7 * n + 3 * A + 400 + E * (A + 12) + n * (T * 4 + E * 8 + 24 + L) + T * 4 + E * 8 + L + 2 * O +
+  64512 * (8 * n + 3) + 7 * n + 3 * A + 500 + E * (A + 12) + n * (T * 4 + E * 8 + 68 + L) + T * 4 + E * 8 + L + 2 * O +
     n * (E * 8 + 8)
 
 end StackWork.Udp

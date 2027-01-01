@@ -83,10 +83,10 @@ theorem takes_at_start {st : IpEvolvedState} {path : PathKey} (run : ControlRun 
   simp [v4, HostPaths.sendLimit, discovers, Pmtu4Cache.limit, Pmtu4Cache.empty, State.cfg6, HostConfig.withLinkMtu6,
     IpEvolvedState.hostConfig, IpEvolvedState.hosts, hostsOfConfig, Hosts.now, RfcFormIpReading.ipHostAt]
 
-/-- The first datagram, to an IPv4 address on the link: what goes is the MTU without IP's header. -/
+/-- The first datagram, to an IPv4 address on the link: what goes is the MTU without IP's header and options. -/
 theorem other_length_refuted {req : SendRequest} {n : Nat} {most : U32} (first : r.ipLog = [e]) (refused : udpTooLong e = some req)
     (v4 : req.ipv6 = false) (leaves : insideOnly e = false) (told : toldTooLarge r.ended = [(n, most)])
-    (other : most.val ≠ s.ip.mtu.val - 20) : ¬ RecordsHold o s r := by
+    (other : most.val ≠ s.ip.mtu.val - 20 - req.optionLength) : ¬ RecordsHold o s r := by
   intro holds
   have each := holds.udpSizes.2
   rw [EachTold, told, first, show tooLong [e] = [(0, e, req)] by simp [tooLong, refused], List.forall₂_cons] at each

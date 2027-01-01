@@ -237,7 +237,7 @@ def tcpReading :
         fictionet_interface_streams.tcp.TcpError
         (fictionet_interface_streams.tcp.TcpHostCall × Slice U8))
       (Item
-        (fictionet_interface_datagrams.IpSend U32 Unit)
+        (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
         (fictionet_interface_datagrams.PortUnreachable
           (fictionet_interface_datagrams.Datagram (Slice U8)))) where
   below := fun _ b =>
@@ -319,6 +319,7 @@ def tcpReading :
         tcpToAddr rq.source = src ∧
         tcpToAddr rq.destination = dst ∧
         rq.protocol = 6#u8 ∧
+        rq.options.len = 0#u8 ∧
         rq.tos.val = 4 * diffserv ∧
         rq.payload.val = octets.length ∧
         tcpOcts octets = bs
@@ -326,6 +327,7 @@ def tcpReading :
         tcpToAddr rq.source = src ∧
         tcpToAddr rq.destination = dst ∧
         rq.protocol = 6#u8 ∧
+        rq.options.len = 0#u8 ∧
         rq.df_mode = (if df then .Want else .Dont) ∧
         rq.tos.val / 4 = more.diffserv ∧
         (∀ v, rq.hop_limit = some v → v.val = more.ttl) ∧
@@ -336,12 +338,14 @@ def tcpReading :
         tcpToAddr rq.source = src ∧
         tcpToAddr rq.destination = dst ∧
         rq.protocol = 6#u8 ∧
+        rq.options.len = 0#u8 ∧
         rq.tos.val = 4 * diffserv ∧
         rq.payload.val = bs.length
     | .request rq, .conn src dst (.segment bs ect df more) =>
         tcpToAddr rq.source = src ∧
         tcpToAddr rq.destination = dst ∧
         rq.protocol = 6#u8 ∧
+        rq.options.len = 0#u8 ∧
         rq.df_mode = (if df then .Want else .Dont) ∧
         rq.tos.val / 4 = more.diffserv ∧
         (∀ v, rq.hop_limit = some v → v.val = more.ttl) ∧
@@ -563,7 +567,7 @@ theorem tookAbove_activeOpen_local
       (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
         fictionet_interface_streams.tcp.TcpError)
       fictionet_core.layer.NoUnit fictionet_interface_streams.tcp.TcpError
-      (fictionet_interface_datagrams.IpSend U32 Unit)
+      (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
       (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8)))
       (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
       (fictionet_interface_streams.tcp.TcpHostAnswer × List U8) fictionet_interface_datagrams.SendRefusal)}

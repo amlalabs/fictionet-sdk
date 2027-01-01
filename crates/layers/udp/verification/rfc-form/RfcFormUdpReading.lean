@@ -91,11 +91,9 @@ def udpArrivalEvidence (b : fictionet_interface_datagrams.Up
 
 /-- The IP options / extension headers slice of an arriving datagram packet. -/
 def udpOptionsOf (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Udp.Bytes :=
-  let fixed := if udpEndpointIsV6 dg.endpoints then 40 else 20
-  let s := dg.start.val
-  let e := dg.«end».val
-  if fixed ≤ s ∧ s ≤ e ∧ e ≤ dg.packet.length ∧ e - fixed ≤ 65535 then
-    udpOcts (dg.packet.val.slice fixed s)
+  let e := dg.start.val - dg.options_apart.val
+  if dg.options_start.val ≤ e ∧ e ≤ dg.packet.length then
+    udpOcts (dg.packet.val.slice dg.options_start.val e)
   else []
 
 def udpEndpointOctets : fictionet_interface_datagrams.DatagramEndpoints → Udp.Bytes × Udp.Bytes
@@ -267,7 +265,7 @@ def udpReading :
         fictionet_interface_datagrams.SendRefusal)
       (Asked fictionet_core.layer.NoUnit fictionet_interface_datagrams_with_ports.RecvError
         (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8))
-      (Item (fictionet_interface_datagrams.IpSend U32 Unit)
+      (Item (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
         (fictionet_interface_datagrams.PortUnreachable
           (fictionet_interface_datagrams.Datagram (Slice U8)))) where
   below := fun _ b =>
@@ -359,8 +357,8 @@ def udpReading :
         s.dfMode = udpDfMode rq.df_mode ∧
         s.initializing = rq.initializing ∧
         s.receiverLimit = none ∧
-        s.options = [] ∧
-        s.payload = udpOcts octets ∧
+        s.options = udpOcts (octets.take rq.options.len.val) ∧
+        s.payload = udpOcts (octets.drop rq.options.len.val) ∧
         rq.payload.val = octets.length
     | .request rq, .send s =>
         s.ipv6 = (match rq.destination with | .V4 _ => false | .V6 _ => true) ∧
@@ -372,8 +370,8 @@ def udpReading :
         s.dfMode = udpDfMode rq.df_mode ∧
         s.initializing = rq.initializing ∧
         s.receiverLimit = none ∧
-        s.options = [] ∧
-        rq.payload.val = s.payload.length
+        s.options.length = rq.options.len.val ∧
+        rq.payload.val = s.options.length + s.payload.length
     | .refusal pu, .portUnreachable a => a = udpArrivalOf pu.datagram
     | _, _ => False
 
@@ -427,6 +425,12 @@ def udpHostAddresses (source4 : U32) (source6 : U128) (other4 : List U32) (other
   (other4.filter (· != 0#u32)).map (fun x => udpToAddress (.V4 (core.num.U32.to_be_bytes x))) ++
   (other6.filter (· != 0#u128)).map (fun x => udpToAddress (.V6 (core.num.U128.to_be_bytes x)))
 
+/-- How many octets of IP options UDP gives IP at most: over IPv4 as many as a header holds, which `SendFits`
+says, and over IPv6 none. -/
+def udpMaxOptions : Bool → Option Nat
+  | true => none
+  | false => some 0
+
 /-- `Udp.Host.Facts` determined purely from the UDP layer's constructor
 configuration (never from `s₀`). UDP keeps no size of a path, and nothing
 asks it for one: both sizes are the most that the Length field can say
@@ -440,7 +444,7 @@ noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
   hostAddresses := udpHostAddresses source4 source6 other4 other6
   sendTunnelPorts := Udp.noTunnelPorts
   localFragmentation := false
-  maxSendOptions := some 0
+  maxSendOptions := udpMaxOptions
   sendFacts := fun _ boots req =>
     { hostAddresses := udpHostAddresses source4 source6 other4 other6
       bootstrap := boots.any (fun p => p.port == req.srcPort)
@@ -454,7 +458,7 @@ noncomputable def udpLayerFacts (source4 : U32) (source6 : U128)
           else some (udpToAddress (.V6 (core.num.U128.to_be_bytes source6)))
       mmsS := lengthLimit req.destination.isV4 0
       localFragmentation := false
-      maxOptions := some 0 }
+      maxOptions := udpMaxOptions req.destination.isV4 }
   host :=
     { addresses := udpHostAddresses source4 source6 other4 other6
       services :=

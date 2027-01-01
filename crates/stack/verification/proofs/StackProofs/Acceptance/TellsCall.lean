@@ -156,9 +156,9 @@ def TellsTcp (o : Offsets) (s : Settings) (r : Records) (step : Step) (calls : L
 name something, no longer than UDP's length can say (RFC 768), and from an address of the host (RFC
 1122 4.1.3.6), from one that is left to the interface, or from 0.0.0.0 by the permission, to the
 limited broadcast address alone. An IPv6 address under test is no source yet (RFC 4862 5.4). `now` is the
-time of the call, in milliseconds. -/
+time of the call, in milliseconds, and `options` are the IP options that the datagram goes with. -/
 structure QueuedAs (s : Settings) (r : Records) (sent : Datagram) (g : Program) (addressing : iface.Addressing) (now : Nat)
-    (h : sockets.UdpHandle) (data : List U8) (to_ : sockets.udp.UdpTo) : Prop where
+    (h : sockets.UdpHandle) (options data : List U8) (to_ : sockets.udp.UdpTo) : Prop where
   port : g.port h = some (sent.slot, sent.srcPort)
   dest : sent.to_ = to_
   data : sent.data = data
@@ -172,11 +172,14 @@ structure QueuedAs (s : Settings) (r : Records) (sent : Datagram) (g : Program) 
   remote : ¬ NoDestination to_.remote.address ∧ to_.remote.port ≠ 0#u16 ∧ isV6 sent.source = isV6 to_.remote.address
   /-- It has a first hop at the time of the call: the remote itself or a router. Without one it is refused (`noRoute`). -/
   way : IpNow s r (HasWay s now sent.source to_.remote.address)
-  long : (if isV6 to_.remote.address then 8 else 28) + sent.data.length ≤ 65535
+  long : (if isV6 to_.remote.address then 8 else 28) + sent.options.length + sent.data.length ≤ 65535
   permitted : sent.permitted = true → g.permitted h = true ∧ isV6 to_.remote.address = false ∧
     valueOf to_.remote.address = 2 ^ 32 - 1
   hop : sent.hop = (g.udpOptions h).hop_limit
   df : sent.df = (g.udpOptions h).df_mode
+  /-- The options are those of IPv4 (RFC 791 3.1). -/
+  options4 : isV6 to_.remote.address = true → options = []
+  options : sent.options = options
 
 /-- What a UDP call told its caller at `now`, in milliseconds. `sends` are the datagrams accepted in it, and `denied` is what the
 storage refused. -/
@@ -199,15 +202,16 @@ def TellsUdp (s : Settings) (r : Records) (addressing : iface.Addressing) (now :
   | .udpOptions h asked (.Err e) => sends = [] ∧ calls = [] ∧ g' = g ∧
       (match e with | .InvalidHandle => h ∉ g.udps | .InvalidOption => asked.hop_limit = some 0#u8)
   | .udpSend h data to_ (.Ok ()) => calls = [] ∧ g' = { g with draft := put g.draft h none } ∧
-      ∃ sent, sends = [sent] ∧ QueuedAs s r sent g addressing now h data to_
+      ∃ sent, sends = [sent] ∧ QueuedAs s r sent g addressing now h (g.optionsNow h) data to_
   | .udpSend h data to_ (.Err e) => sends = [] ∧ calls = [] ∧ (g' = g ∨ g' = { g with draft := put g.draft h none }) ∧
-      DatagramRefused s r g addressing now h data.length to_ e
+      DatagramRefused s r g addressing now h ((g.optionsNow h).length + data.length) to_ e
   | .udpRoom h len to_ (.Ok written) => sends = [] ∧ calls = [] ∧ written.length = len.val ∧ (g.port h).isSome ∧
-      g' = { g with draft := put g.draft h (some (written, to_)), drafted := put g.drafted h r.ended.length }
+      g' = { g with draft := put g.draft h (some (g.optionsNow h, written, to_)), drafted := put g.drafted h r.ended.length }
   | .udpRoom h len to_ (.Err e) => sends = [] ∧ calls = [] ∧ (g' = g ∨ g' = { g with draft := put g.draft h none }) ∧
-      DatagramRefused s r g addressing now h len.val to_ e
+      DatagramRefused s r g addressing now h ((g.optionsNow h).length + len.val) to_ e
   | .udpWritten h (.Ok ()) => calls = [] ∧ g' = { g with draft := put g.draft h none } ∧
-      ∃ data to_ sent, g.draft h = some (data, to_) ∧ sends = [sent] ∧ QueuedAs s r sent g addressing now h data to_
+      ∃ options data to_ sent, g.draft h = some (options, data, to_) ∧ sends = [sent] ∧
+        QueuedAs s r sent g addressing now h options data to_
   | .udpWritten h (.Err e) => sends = [] ∧ calls = [] ∧ g' = { g with draft := put g.draft h none } ∧
       WrittenRefused s r g addressing now h e
   | .udpRoomGivenUp h (.Ok ()) => sends = [] ∧ calls = [] ∧ h ∈ g.udps ∧ g' = { g with draft := put g.draft h none }

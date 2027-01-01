@@ -22,14 +22,14 @@ def fixtureHeader : fictionet_core.layer.Header (fictionet_interface_packets.Fra
   ⟨20#usize, ⟨.V4 (core.num.U32.to_be_bytes 3221225986#u32), 28#u32, 0#u8⟩, 0#usize⟩
 
 /-- Concrete IPv4 UDP send request: `192.0.2.1 -> 192.0.2.2`, 8-byte payload. -/
-def testRq : fictionet_interface_datagrams.IpSend U32 Unit :=
+def testRq : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading :=
   { source := .V4 fixtureSource
     destination := .V4 fixtureDestination
     protocol := 17#u8
     tos := 0#u8
     hop_limit := none
     df_mode := .Dont
-    options := ()
+    options := .NONE
     payload := 8#u32
     receiver_limit := none
     initializing := false }
@@ -43,7 +43,7 @@ theorem testRq_header
       (Slice reasm.Slot) (Slice U8) (Slice icmp.Message) (Slice U8) (Slice PathMtu4) (Slice Pmtu6))
     (start : Ip.build testMem hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 =
       ok (some s₀)) :
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header testMem s₀ testRq =
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header testMem s₀ testRq =
       ok (.Now fixtureHeader, s₀) := by
   obtain ⟨_, _, built⟩ := IpLayerBuild.ip_build_spec testMem testMem_laws hostCfg hostLimits
     hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ start
@@ -154,7 +154,7 @@ theorem testRq_header
       (core.num.U32.from_be_bytes fixtureDestination) (.Now fixtureHeader) :=
     .routed (by rw [hdst]; exact hd24) h192 h192_127 hop (.some (IpLayerWire.addrOf_v4 _).1)
       (IpEffect.header4_now testMem cap' header)
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.header
   rw [(IpEffect.header_for_effect testMem _ _ _).mpr
     (.held (d := fixtureDestination) (s := fixtureSource) rfl rfl httl (by rw [hsrc]; exact hs24) h192
       (by rw [hsrc]; exact hholds) route), bind_ok]

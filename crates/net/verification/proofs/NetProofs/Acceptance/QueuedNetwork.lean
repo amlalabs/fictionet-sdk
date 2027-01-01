@@ -52,7 +52,7 @@ theorem still_named (e : Exchange iface0 ss) {slot : Usize}
     sockets.udp.UdpSockets.row_of Lo.udp e.queued e.handleA = ok (.Ok slot) := by
   cases udpSockets_send_slice_gives_up Lo.storage.udpLayer Lo.storage.udpEntries e.send with
   | invalidHandle refused => cases Library.ok_inj (refused.symm.trans at_)
-  | named selected entries _ =>
+  | named selected _ entries _ =>
     obtain rfl := core.result.Result.Ok.inj (Library.ok_inj (selected.selected.symm.trans at_))
     exact (entries.selects selected rfl).selected
 
@@ -64,12 +64,12 @@ theorem a_row_may_go (start : PublicNetStart Lo (OwnedLoopbackExchange.initial i
   obtain ⟨_, _, first⟩ := public_net_constructed_reached start
   obtain ⟨m, reached, _⟩ := (e.setUp (.nil _)).tablesKept first (start.tablesKept first)
   have storage := Lo.storage.udpLayer
-  obtain ⟨slot, row, entry, loc, sc, tx', input, push, wrote⟩ :=
+  obtain ⟨slot, row, entry, loc, sc, tx', input, _, _, _, push, wrote⟩ :=
     udpSockets_send_slice_pushed storage Lo.storage.udpEntries e.send
   have inside := udp_row_inside storage.rows reached.udp.carrier.table.rowCount input.rowAt
   obtain ⟨_, _, _, held⟩ := reached.udp.carrier.rows
   obtain ⟨es, met, pay, queue⟩ := (held.body.fifo slot row inside input.rowAt).tx
-  obtain ⟨_, _, _, _, pushed, _⟩ := udpQueue_push_pushed storage queue.view push
+  obtain ⟨_, _, _, _, pushed, _⟩ := udpSendOut_pushed queue.view (push queue.view)
   have waits := (StackAccept.DatagramsWait.trace (e.setUp (.nil _)) first (StackAccept.DatagramsWait.start start)).waits 0#u64
   exact ⟨slot, _, still_named e input.rowOf, wrote.written, (waits.within input.rowAt).trans_lt pushed.longer⟩
 

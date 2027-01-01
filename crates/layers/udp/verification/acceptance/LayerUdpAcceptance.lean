@@ -58,7 +58,7 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 #rfc_acceptance send_rfc
   (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, Ads, memOne,
     .Off, sendLayer, rfl, 0#u64, 1#usize, lawfulS Meta, lawfulS U8, oneRow_law, rfl, rfl, rfl, send_queues, send_addrs, trivial⟩)
-  (mutant Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit :=
+  (mutant Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit :=
     fun {X M P R AD} _ self _ out => ok (self, out))
   (refutes := fun claim => by
     obtain ⟨o, self1, -, hrows1, hm⟩ := claim memOne
@@ -82,8 +82,8 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
           exact Bool.noConfusion (Result.ok_injective hs)
         · cases hboot
         · cases hboot
-    · obtain ⟨-, i, s, met, pay, m, sp, sc, tos, hl, df, hi, hrow, -, hmet, -, hmm, hent, -, -, -, -, -,
-        -, -, A, -, hall⟩ := hm
+    · obtain ⟨-, i, s, met, pay, m, sp, sc, tos, hl, df, opts, hi, hrow, -, hmet, -, hmm, hent, -, -, -, -, -,
+        -, -, -, A, -, hall⟩ := hm
       rw [hrows1] at hrow
       obtain ⟨-, hs⟩ := oneRow_some hi hrow
       simp only [sendLayer, Option.some.injEq] at hs
@@ -95,13 +95,14 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
         simpa [sl] using this
       subst hm1
       simp only [exMeta, Entry.Outbound.injEq] at hent
-      have hsp := hent.1
+      obtain ⟨hsp, -, -, -, -, rfl⟩ := hent
+      have bare : (fictionet_interface_datagrams.Leading.NONE.len).val = 0 := by rw [DatagramsEffect.none_len]; rfl
       obtain ⟨self2, out', hem, hlay, -⟩ := hall
         (Slice.from (List.replicate h.len.val 0#u8) (by rw [List.length_replicate]; scalar_tac))
         (by simp [Slice.length])
       rw [Result.ok.injEq, Prod.mk.injEq] at hem
       obtain ⟨-, rfl⟩ := hem
-      rw [Slice.from_val] at hlay
+      rw [Slice.from_val, bare, List.take_zero, List.map_nil, List.nil_append] at hlay
       exact no_zeros _ _ _ hlay (by rw [← hsp]; rfl))
   (pin := 14000122484176709922)
 
@@ -121,9 +122,9 @@ theorem net_default_8192_meets_rfc :
 #rfc_acceptance UdpLayerTop.udp_meets_rfc
   (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, Ads, memOne, lawfulS Meta, lawfulS U8,
     oneRow_lawful, defaultConfig, defaultHost, defaultArenas, initLayer, udp_new_net_default, trivial⟩)
-  (mutant Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple :=
+  (mutant Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple :=
     fun {X M P R AD} inst =>
-      { Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple inst with
+      { Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32LeadingSendRefusalTuple inst with
         arrive := fun self _ _ => ok (.Done, self) })
   (refutes := fun claim => by
     obtain ⟨Rel, hRel0, hMeets⟩ := claim memOne (lawfulS Meta) (lawfulS U8) oneRow_lawful

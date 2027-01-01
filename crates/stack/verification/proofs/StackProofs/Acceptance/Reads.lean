@@ -111,10 +111,11 @@ structure UdpStatusOf (h : sockets.UdpHandle) (status : sockets.udp.UdpStatus) :
   readable : ∀ slot port octets options from_, g.port h = some (slot, port) →
     ReceivableDatagram s r slot octets options from_ →
     octets.length ≤ status.recv_queue.val
-  /-- "The send queue has room for another datagram's entry", and the "octets queued to send". -/
+  /-- "The send queue has room for another datagram's entry", and the "octets queued to send", with
+  the IP options they go with. -/
   canSend : status.can_send = true ↔ ∀ slot port, g.port h = some (slot, port) → (waiting r slot).length < (g.udpQueues h).entries.val
   queued : ∀ slot port, g.port h = some (slot, port) →
-    status.send_queue.val = ((waiting r slot).map (·.2.data.length)).sum
+    status.send_queue.val = ((waiting r slot).map fun x => x.2.options.length + x.2.data.length).sum
   capacity : status.packet_recv_capacity = (g.udpQueues h).entries ∧
     status.packet_send_capacity = (g.udpQueues h).entries ∧
     status.payload_recv_capacity = (g.udpQueues h).payload_bytes ∧

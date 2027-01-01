@@ -16,11 +16,11 @@ namespace StackAccept
 def far1 : addresses.Address := .V4 (Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8])
 
 variable {s : Settings} {r : Records} {g : Program} {addressing : iface.Addressing} {now : Nat} {h : sockets.UdpHandle}
-  {data : List U8} {to_ : sockets.udp.UdpTo} {sent : Datagram}
+  {options data : List U8} {to_ : sockets.udp.UdpTo} {sent : Datagram}
 
 theorem without_way_refuted (host : ∀ st, ControlRun s.ip (ipStart s) r.ipLog st → OneAddress st)
     (from_ : sent.source = ten1) (remote : to_.remote.address = far1) :
-    ¬ QueuedAs s r sent g addressing now h data to_ := by
+    ¬ QueuedAs s r sent g addressing now h options data to_ := by
   intro queued
   obtain ⟨st, run, clock, -, hop, first⟩ := queued.way
   rw [from_, remote] at first

@@ -95,7 +95,7 @@ def ackDg : fictionet_interface_datagrams.Datagram (Slice U8) :=
 
 
 theorem topHost_prepare_none :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare topMem topHost 0#u64 =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare topMem topHost 0#u64 =
       ok (none, topHost) := by
   refine (TcpEffect.Tcp.prepare_effect topMem topHost 0#u64 _ _).mpr (.quiet ?_)
   simp only [TcpEffect.Tcp.choose_len_eq]
@@ -104,14 +104,14 @@ theorem topHost_prepare_none :
 
 /-- The test host has nothing deferred: `unblocked` leaves it as it is. -/
 theorem topHost_unblocked :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked topMem topHost =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked topMem topHost =
       ok topHost := by
-  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
   simp [topHost, testHost]
 
 
 theorem topHost_wake_far :
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake topMem topHost =
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake topMem topHost =
       ok seq.FAR := by
   simp only [TcpEffect.Tcp.layer_wake_eq]
   simp only [TcpEffect.Tcp.earliest_eq]
@@ -126,7 +126,7 @@ theorem topHost_wake_far :
 
 
 theorem topHost_pull_nothing :
-    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.pull
       topMem topHost 0#u64 = ok (.Nothing, topHost) := by
   simp only [TcpEffect.Tcp.takes_pull_eq]
   simp [topHost, testHost]

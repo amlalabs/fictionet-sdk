@@ -132,8 +132,8 @@ variable {o : Offsets} {s : Settings} {r now : Records} {step : Step} {calls : L
 /-- The frames that went and came, and the routes. -/
 private abbrev Program.wire (g : Program) := (g.sent, g.got, g.routes)
 
-/-- These, and the datagrams that the program placed. -/
-private abbrev Program.passing (g : Program) := (g.wire, g.draft)
+/-- These, and what the program placed and set at UDP. -/
+private abbrev Program.passing (g : Program) := (g.wire, g.draft, g.udpOptions)
 
 /-! What a call on TCP tells changes nothing of it, and no call changes the frames or the routes. -/
 
@@ -192,23 +192,57 @@ private theorem OpensListener.passing {at_ : sockets.ListenEndpoint} {backlog : 
     | obtain ⟨-, -, _, _, _, _, -, fills, -, -, gives⟩ := opens
       exact gives.passing.trans fills.passing
 
-private theorem TellsSockets.wire {more : Records} (tells : TellsSockets o s r more g g' step) : g'.wire = g.wire := by
-  obtain ⟨tcp, udp, own⟩ := tells
-  generalize step.call = call at tcp udp own
-  cases call
-  case listenerOpen => exact (Prod.mk.inj (OpensListener.passing tcp)).1
-  case tcpAccept => exact (Prod.mk.inj (Accepts.passing tcp)).1
-  case listenerClose => exact (Prod.mk.inj (GivesUp.passing tcp)).1
-  case listenerOptions => exact (Prod.mk.inj (SetsAll.passing tcp.1)).1
-  case udpAdd _ a | udpBind _ _ a | udpClose _ a | udpOptions _ _ a | udpSend _ _ _ a | udpRoom _ _ _ a | udpWritten _ a |
-      udpRoomGivenUp _ a | udpShown _ _ a | udpOptionsShown _ a | udpTaken _ _ a | udpError _ a |
-      udpPermission _ _ a =>
-    clear tcp own
-    rcases a with a | a <;> try cases a
-    all_goals simp only [TellsUdp] at udp; grind [Program.withoutUdp]
+/-- A call on a UDP socket, or one that opens it. -/
+private def onUdp : ProgramCall → Bool
+  | .udpAdd .. | .udpBind .. | .udpClose .. | .udpOptions .. | .udpSend .. | .udpRoom .. | .udpWritten .. | .udpRoomGivenUp ..
+  | .udpShown .. | .udpOptionsShown .. | .udpTaken .. | .udpError .. | .udpPermission .. => true
+  | _ => false
+
+private theorem TellsSockets.passing {more : Records} (tells : TellsSockets o s r more g g' step) (other : onUdp step.call = false) :
+    g'.passing = g.passing := by
+  obtain ⟨tcp, -, own⟩ := tells
+  generalize step.call = call at tcp own other
+  cases call <;> cases other
+  case listenerOpen => exact OpensListener.passing tcp
+  case tcpAccept => exact Accepts.passing tcp
+  case listenerClose => exact GivesUp.passing tcp
+  case listenerOptions => exact SetsAll.passing tcp.1
   all_goals first
-    | exact congrArg Program.wire (own rfl)
-    | exact (Prod.mk.inj (TellsTcp.passing tcp rfl)).1
+    | exact congrArg Program.passing (own rfl)
+    | exact TellsTcp.passing tcp rfl
+
+private theorem TellsSockets.wire {more : Records} (tells : TellsSockets o s r more g g' step) : g'.wire = g.wire := by
+  cases on : onUdp step.call with
+  | false => exact congrArg (·.1) (tells.passing on)
+  | true =>
+    have udp := tells.2.1
+    generalize step.call = call at udp on
+    cases call <;> cases on
+    all_goals
+      rename_i a
+      rcases a with a | a <;> try cases a
+      all_goals simp only [TellsUdp] at udp; grind [Program.withoutUdp]
+
+/-- What holds of the settings of a new UDP socket and of those that a call gives one, `kept`, holds of every socket's. -/
+theorem TellsSockets.udpOptions {more : Records} {kept : sockets.udp.UdpOptions → Prop} (tells : TellsSockets o s r more g g' step)
+    (new : kept newUdpOptions) (sets : ∀ h options answer, step.call = .udpOptions h options answer → kept options)
+    (before : ∀ h, kept (g.udpOptions h)) (h : sockets.UdpHandle) : kept (g'.udpOptions h) := by
+  have changed : g'.udpOptions = g.udpOptions ∨ ∃ at_ options, kept options ∧ g'.udpOptions = put g.udpOptions at_ options := by
+    cases on : onUdp step.call with
+    | false => exact .inl (congrArg (·.2.2) (tells.passing on))
+    | true =>
+      have udp := tells.2.1
+      generalize step.call = call at udp on sets
+      cases call <;> cases on
+      all_goals
+        rename_i a
+        rcases a with a | a <;> try cases a
+        all_goals simp only [TellsUdp] at udp; grind [Program.withoutUdp]
+  obtain same | ⟨at_, options, good, is⟩ := changed
+  · rw [same]; exact before h
+  · rw [is, put]; split
+    · exact good
+    · exact before h
 
 theorem TellsSockets.sent {more : Records} (tells : TellsSockets o s r more g g' step) : g'.sent = g.sent :=
   congrArg (·.1) tells.wire
@@ -226,14 +260,8 @@ theorem TellsOne.sent {more : Records} (tells : TellsOne o s r more g g' step) :
 
 /-- A call on a listener changes no datagram that the program placed. -/
 theorem TellsSockets.draft_on_listener {more : Records} (tells : TellsSockets o s r more g g' step)
-    (listener : onListener step.call = true) : g'.draft = g.draft := by
-  have tcp := tells.1
-  generalize step.call = call at tcp listener
-  cases call <;> cases listener
-  case listenerOpen => exact (Prod.mk.inj (OpensListener.passing tcp)).2
-  case tcpAccept => exact (Prod.mk.inj (Accepts.passing tcp)).2
-  case listenerClose => exact (Prod.mk.inj (GivesUp.passing tcp)).2
-  case listenerOptions => exact (Prod.mk.inj (SetsAll.passing tcp.1)).2
+    (listener : onListener step.call = true) : g'.draft = g.draft :=
+  congrArg (·.2.1) (tells.passing (by generalize step.call = call at listener; cases call <;> first | rfl | cases listener))
 
 end Sent
 

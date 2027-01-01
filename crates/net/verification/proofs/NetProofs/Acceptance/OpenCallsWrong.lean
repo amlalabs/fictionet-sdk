@@ -444,7 +444,7 @@ theorem noBind_refuted : ¬ OpenCallsMeet noBind := by
   intro meets
   obtain ⟨n, _, _, reached, _⟩ := some_net
   obtain ⟨_, _, unknown, _, _, _, _, known, _⟩ := meets.2.1.binds (into := asIs) (at_ := from_ 53#u16)
-    (buffers := udpBuffers) (options := newUdpOptions) (left := n) reached rfl (next rfl)
+    (buffers := udpBuffers) (options := newUdpOptions) (left := n) reached (.inl rfl) rfl (next rfl)
   cases Library.ok_inj (unknown.symm.trans known)
 
 theorem misnamedBind_refuted : ¬ OpenCallsMeet misnamedBind := by
@@ -452,13 +452,13 @@ theorem misnamedBind_refuted : ¬ OpenCallsMeet misnamedBind := by
   obtain ⟨n, _, _, reached, _⟩ := some_net
   have wrong : misnamedBind.bindUdp Lo asIs n (from_ 53#u16) udpBuffers { newUdpOptions with hop_limit := some 0#u8 } =
     ok (.Err .Unaddressable, n) := rfl
-  rcases (meets.2.1.bindRefuses reached wrong).2.1 rfl with same | same <;> cases same
+  rcases (meets.2.1.bindRefuses reached (.inl rfl) wrong).2.1 rfl with same | same <;> cases same
 
 theorem zeroPortBind_refuted : ¬ OpenCallsMeet zeroPortBind := by
   intro meets
   obtain ⟨n, _, _, reached, _⟩ := some_net
   obtain ⟨_, _, run, _⟩ := meets.2.1.bindNoPort (into := asIs) (at_ := from_ 0#u16) (buffers := udpBuffers)
-    (options := newUdpOptions) reached rfl rfl
+    (options := newUdpOptions) reached (.inl rfl) rfl rfl
   simp [zeroPortBind, asIs, from_, forStack] at run
 
 /-- A real use: a network the constructors make, with a free row and a program that names port 80. Its stack

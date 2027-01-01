@@ -394,11 +394,13 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           (∃ f, Ipv6Built cfg req f ∧ bytes = f.bytes.length ∧ tos = req.tos)) ∧
         bytes ≤ (q.cfg6 cfg).mtu6 ∧ q' = q
   | .send6Refused req why, q' =>
-      (∀ payload : List UInt8, payload.length = req.length →
-        let req := req.send payload
-        req.ipv6 = true ∧ why ≠ .localNetwork ∧
-          SendResultUp6 (q.cfg6 cfg) q.paths req [] (.refused why) ∧
-          Ipv6DontFragmentHonored req [] (.refused why) ∧ Ipv6NdNoFragment req []) ∧
+      -- The options of a request are those of RFC 791, and no IPv6 packet has them.
+      ((req.ipv6 = true ∧ req.optionLength ≠ 0 ∧ why = .arguments) ∨
+        ∀ payload : List UInt8, payload.length = req.length →
+          let req := req.send payload
+          req.ipv6 = true ∧ why ≠ .localNetwork ∧
+            SendResultUp6 (q.cfg6 cfg) q.paths req [] (.refused why) ∧
+            Ipv6DontFragmentHonored req [] (.refused why) ∧ Ipv6NdNoFragment req []) ∧
         q' = q
   | .errorBack _ _, q' => q' = q
   | .out now f, q' =>

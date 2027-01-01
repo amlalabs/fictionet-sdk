@@ -99,7 +99,7 @@ end TcpLayerAcceptance
     Slice Owed, TcpLayerAcceptance.borrowMem, TcpLayerAcceptance.borrow_buf_lawful,
     TcpLayerAcceptance.borrow_runs_lawful, TcpLayerAcceptance.borrow_rows_lawful,
     TcpLayerAcceptance.borrow_owed_lawful, TcpLayerAcceptance.borrow_more, TcpLayerAcceptance.borrow_counts, trivial⟩)
-  (mutant Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple :=
+  (mutant Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple :=
     fun mem => TcpLayerAcceptance.dropsArrivals mem)
   (refutes := fun claim => TcpLayerAcceptance.dropped_arrival_refused fun mem laws counts => by
     simpa only [TcpLayerAcceptance.settlesBy_runs] using

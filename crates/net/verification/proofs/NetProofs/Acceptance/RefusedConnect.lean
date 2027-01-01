@@ -51,7 +51,7 @@ structure RowsTried (before after : NetOf p) : Prop where
 its length, and what the send asked for. -/
 def asSent (datagram : fictionet_layer_udp.Meta) : fictionet_layer_udp.Meta :=
   match datagram.entry with
-  | .Outbound port _ tos hop_limit df_mode => { datagram with entry := .Outbound port .Unchecked tos hop_limit df_mode }
+  | .Outbound port _ tos hop_limit df_mode opts => { datagram with entry := .Outbound port .Unchecked tos hop_limit df_mode opts }
   | .Datagram .. => datagram
 
 /-- A UDP socket has its port, its addresses, its queues and all that waits in them. An open tells UDP the addresses of the

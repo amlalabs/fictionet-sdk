@@ -397,7 +397,7 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
     (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
     (sized : Rq → Nat → Prop := fun _ _ => True)
     (sizedDown : Rd → Nat → Prop := fun _ _ => True) (allowLowerWait : Bool := false)
-    (arrivalEvidence : Option (Bl → Prop) := none) : Prop where
+    (arrivalEvidence : Option (Bl → Prop) := none) (fills : Option (Rq → Nat) := none) : Prop where
   /-- Allowed and given, in every related state. -/
   kept : ∀ {s l h}, Rel s l h → Kept r rd l h
   /-- An arrival is taken by events at the call; a refusal holds the record
@@ -444,7 +444,9 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)
   /-- `header` keeps the same RFC log and history and repeats its answer
   on the resulting state. With `Now hd`, `wrap` writes the header in
-  front of the unit, leaves the unit as it is, and its events take the unit
+  front of the unit, leaves the unit as it is, behind the first `fills` octets,
+  which the layer completes (the IPv4 options that a transport
+  hands IP, in which the host records a time), and its events take the unit
   from above and make the buffer, padded to `hd.least`, an output down; and
   if the layer below can never send what this layer asks of it, the error it
   answers is this SEND's (its events take the SEND, hand down the request,
@@ -460,7 +462,7 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
         sized rq (out.length - hd.len.val) →
         ∃ s' out' es, m.LayerInst.wrap prepared now rq out = ok (s', out') ∧
           out'.length = out.length ∧
-          out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
+          out'.val.drop (hd.len.val + fills.elim 0 (· rq)) = out.val.drop (hd.len.val + fills.elim 0 (· rq)) ∧
           sizedDown hd.requested (pad hd.least.val out'.val).length ∧
           Rel s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
             .down (.unit hd.requested (pad hd.least.val out'.val))]) ∧

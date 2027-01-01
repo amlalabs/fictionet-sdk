@@ -38,7 +38,7 @@ noncomputable def settings : Settings where
   udpQueues _ := ⟨8#usize, 2048#usize⟩
   udpStart := udpStart
   udpFacts := {
-    sockets := [], settings := {}, maxSendOptions := some 0
+    sockets := [], settings := {}, maxSendOptions := Udp.Host.udpMaxOptions
     hostAddresses := hostAddressesOf udpStart, sendFacts := sendFactsOf udpStart, host := hostViewOf udpStart
     ephemeral := { range := Udp.Ephemeral.Range.whole, algorithm := .simple }, ephemeralDraw := fun _ _ _ => {} }
   receiveLimit := 1500#usize

@@ -39,6 +39,7 @@ def BindGrows (calls : OpenCalls) : Prop :=
     {later : fictionet_net.iface.heap.Heap G A} {grows : Grows later}
     {into : core.convert.Into T LocalEnd} {n left : NetOf (heapOf acquire driver grows)} {at_ : T}
     {buffers : UdpBuffers} {options : UdpOptions}, Reached n →
+    MadeByNew options.ip_options →
     calls.bindUdp (heapOf acquire driver grows) into n at_ buffers options = ok (.Err .Full, left) →
       NoQueuesOnHeap n left buffers
 

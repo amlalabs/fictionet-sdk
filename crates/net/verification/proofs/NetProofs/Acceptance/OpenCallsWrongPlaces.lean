@@ -113,7 +113,7 @@ theorem anyUdpRow_refuted : ¬ OpensMeet anyUdpRow := by
     have := least 0 _ first (by decide)
     simp at this
   obtain ⟨-, -, -, picked, -⟩ := meets.binds (into := ⟨ok⟩) (at_ := { address := none, port := .Number 53#u16 })
-    (options := StackAccept.newUdpOptions) reached rfl (dite_eq_left other)
+    (options := StackAccept.newUdpOptions) reached (.inl rfl) rfl (dite_eq_left other)
   exact other.choose_spec.2 picked
 
 end NetAccept

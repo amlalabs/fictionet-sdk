@@ -1,16 +1,22 @@
 import FictionetNet
+import StackProofs.Acceptance.IpOptions
 import StackProofs.Acceptance.NewOptions
+import StackProofs.Acceptance.PublicCall
 
 /-! # The settings a socket is opened with
 
 `OptionsMeet` says of `TcpOptions` and `UdpOptions`: a new value has the default the documentation of each
 setting names, the same as a socket the stack has just added (`newTcpOptions`, `newUdpOptions`, which the
 whole-stack statement names too), each setter sets its own setting and no other, and each getter reads its own.
+IPv4 options are the one setting that is checked: `Ipv4Options::new` takes what a datagram may carry and says why
+it takes nothing else (`NewIpOptions`), and `bytes` gives the octets with their padding.
 What a setting does to a socket is not said here: `OpenCalls.lean` and `SocketCalls.lean` say which call of the
 stack takes the value. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
-open StackAccept (newTcpOptions newUdpOptions)
+open StackAccept (newTcpOptions newUdpOptions NewIpOptions ipOptionOctets)
+open StackGlue.Poll (MadeByNew)
+open fictionet_layer_ip.options4 (SendOptions OptionsError)
 
 set_option autoImplicit false
 
@@ -42,8 +48,13 @@ structure OptionCalls where
   udp : Result UdpOptions
   udpHopLimit : UdpOptions → Option U8 → Result UdpOptions
   dfMode : UdpOptions → fictionet_interface_datagrams.DfMode → Result UdpOptions
+  ipOptions : UdpOptions → SendOptions → Result UdpOptions
   getUdpHopLimit : UdpOptions → Result (Option U8)
   getDfMode : UdpOptions → Result fictionet_interface_datagrams.DfMode
+  getIpOptions : UdpOptions → Result SendOptions
+  /-- `Ipv4Options::new`, and `bytes` of what it made. -/
+  newIpOptions : Slice U8 → Result (core.result.Result SendOptions OptionsError)
+  ipOptionBytes : SendOptions → Result (Slice U8)
 
 /-- The ones that run. -/
 def nativeOptions : OptionCalls where
@@ -67,8 +78,12 @@ def nativeOptions : OptionCalls where
   udp := sockets.udp.UdpOptions.new
   udpHopLimit := sockets.udp.UdpOptions.impl.hop_limit
   dfMode := sockets.udp.UdpOptions.impl.df_mode
+  ipOptions := sockets.udp.UdpOptions.impl.ip_options
   getUdpHopLimit := sockets.udp.UdpOptions.get_hop_limit
   getDfMode := sockets.udp.UdpOptions.get_df_mode
+  getIpOptions := sockets.udp.UdpOptions.get_ip_options
+  newIpOptions := SendOptions.new
+  ipOptionBytes := SendOptions.bytes
 
 /-- Each call does what its name says, and answers. -/
 structure OptionsMeet (calls : OptionCalls) : Prop where
@@ -92,8 +107,13 @@ structure OptionsMeet (calls : OptionCalls) : Prop where
   udp : calls.udp = ok newUdpOptions
   udpHopLimit : ∀ o hops, calls.udpHopLimit o hops = ok { o with hop_limit := hops }
   dfMode : ∀ o mode, calls.dfMode o mode = ok { o with df_mode := mode }
+  ipOptions : ∀ o options, calls.ipOptions o options = ok { o with ip_options := options }
   getUdpHopLimit : ∀ o, calls.getUdpHopLimit o = ok o.hop_limit
   getDfMode : ∀ o, calls.getDfMode o = ok o.df_mode
+  getIpOptions : ∀ o, calls.getIpOptions o = ok o.ip_options
+  newIpOptions : ∀ octets, ∃ answer, calls.newIpOptions octets = ok answer ∧ NewIpOptions octets.val answer
+  ipOptionBytes : ∀ options, MadeByNew options →
+    ∃ octets, calls.ipOptionBytes options = ok octets ∧ octets.val = ipOptionOctets options
 
 /-- The calls that run. -/
 def OptionsAreAsNamed : Prop := OptionsMeet nativeOptions
