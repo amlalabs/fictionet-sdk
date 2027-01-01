@@ -213,7 +213,7 @@ fn glue_reads(s: &HostStack, up: &Up, raw: u64) -> Reads {
         tcp: Vec::new(),
         tcp_readable: Vec::new(),
         udp_rx: 0,
-        udp_tx: 0,
+        udp_tx: Vec::new(),
         udp_send_error: String::new(),
         udp_chosen: 0,
         udp_deferred_at: 0,
@@ -286,7 +286,7 @@ fn join_reads(j: &Join, now: u64) -> Reads {
         tcp: Vec::new(),
         tcp_readable: Vec::new(),
         udp_rx: 0,
-        udp_tx: 0,
+        udp_tx: Vec::new(),
         udp_send_error: String::new(),
         udp_chosen: 0,
         udp_deferred_at: 0,
@@ -860,10 +860,38 @@ fn case_udp_resolution_failure() {
     assert_eq!(w.a.glue_up.udp.udp.rows[0].tx.len, 0);
 }
 
+/// Two IPv6 neighbors don't answer, and both lookups end in one pull. The
+/// datagram that stays lies at the same place in the send queue of both
+/// copies, so that the same sends fit after it.
+fn case_udp_two_resolution_failures() {
+    let mut w = quiet(LinkMedium::Ethernet, 1500, true);
+    w.now = 2000;
+    w.settle(5);
+    // The first one goes, and the one behind it waits past the middle of the
+    // ring, so that the third wraps.
+    udp_send(&mut w, Address::v4(v4(2)), 946);
+    udp_send(&mut w, Address::v6(v6(8)), 6);
+    w.settle(5);
+    for (destination, len) in [(Address::v6(v6(9)), 500), (Address::v6(v6(8)), 409)] {
+        udp_send(&mut w, destination, len);
+    }
+    w.settle(5);
+    w.now += 1000;
+    w.settle(5);
+    udp_send(&mut w, Address::v4(v4(9)), 404);
+    assert_eq!(w.a.glue_up.udp.udp.rows[0].tx.len, 4);
+    while w.a.glue_up.udp.udp.rows[0].tx.len == 4 {
+        w.now += 100;
+        w.settle(5);
+    }
+    assert_eq!(w.a.glue_up.udp.udp.rows[0].tx.len, 1);
+    udp_send(&mut w, Address::v4(v4(9)), 900);
+}
+
 /// Each case alone; each must find the glue and the join the same.
 #[test]
 fn glue_against_the_join_single_cases() {
-    let cases: [(&str, fn()); 8] = [
+    let cases: [(&str, fn()); 9] = [
         ("icmp_too_big_for_udp", case_icmp_too_big_for_udp),
         ("pair_turn", case_pair_turn),
         ("unblocked_on_ip_done", case_unblocked_on_ip_done),
@@ -872,6 +900,10 @@ fn glue_against_the_join_single_cases() {
         ("ipv6_address_sync", case_ipv6_address_sync),
         ("udp_refusal_pulls", case_udp_refusal_pulls),
         ("udp_resolution_failure", case_udp_resolution_failure),
+        (
+            "udp_two_resolution_failures",
+            case_udp_two_resolution_failures,
+        ),
     ];
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));

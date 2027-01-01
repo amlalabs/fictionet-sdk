@@ -137,7 +137,8 @@ pub struct Reads {
     pub tcp: Vec<String>,
     pub tcp_readable: Vec<usize>,
     pub udp_rx: usize,
-    pub udp_tx: usize,
+    /// Where the octets of each datagram to send lie, and how many they are.
+    pub udp_tx: Vec<(usize, usize)>,
     pub udp_send_error: String,
     pub udp_chosen: usize,
     pub udp_deferred_at: u64,
@@ -167,7 +168,11 @@ pub fn transport_reads(tcp: &Tcp<Streams>, udp: &Udp<Datagrams>, r: &mut Reads) 
         }
     }
     r.udp_rx = udp.rows[0].rx.len;
-    r.udp_tx = udp.rows[0].tx.len;
+    let tx = &udp.rows[0].tx;
+    r.udp_tx = (0..tx.len)
+        .filter_map(|i| tx.at(i))
+        .map(|m| (m.offset, m.len))
+        .collect();
     r.udp_send_error = format!("{:?}", udp.send_error);
     r.udp_chosen = udp.chosen;
     r.udp_deferred_at = udp.deferred_at;
