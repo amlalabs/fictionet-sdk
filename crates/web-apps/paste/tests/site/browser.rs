@@ -293,3 +293,16 @@ fn logging_out_with_a_displaced_session_clears_the_cookie_and_redirects() {
     assert_eq!(reply.header("Location"), Some("/"));
     assert!(reply.header("Set-Cookie").unwrap().contains("Max-Age=0"));
 }
+
+#[test]
+fn an_empty_folder_name_preserves_the_draft_with_a_plain_error() {
+    let mut site = site();
+    let draft = "PostForm[text]=keep+me&PostForm[name]=Draft&name=+++";
+    let reply = send(&mut site, NOW, Some("Ann"), "POST", "/folder", draft);
+    assert_eq!(reply.status, 400);
+    let page = body(reply);
+    assert!(page.contains("keep me"));
+    assert!(page.contains(r#"value="Draft""#));
+    assert!(page.contains(r#"role="alert""#));
+    assert!(!page.contains("api_folder_key"));
+}
