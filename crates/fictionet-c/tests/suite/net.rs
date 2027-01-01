@@ -92,9 +92,15 @@ fn layout_grows_with_limits_and_refuses_bad_ones() {
     }
 }
 
-/// 0 is the default of either: 16 messages, and packets of up to 1500.
+/// 0 is the default of either: as many messages as `fictionet-net` keeps by
+/// default, and packets of up to 1500.
 #[test]
 fn layout_follows_the_packets_and_the_messages() {
+    let rust = fictionet_net::Limits::new();
+    let messages = [4, 16]
+        .into_iter()
+        .find(|&count| rust == rust.icmp_messages(count))
+        .unwrap();
     let of = |packet_bytes, icmp_messages| {
         let limits = Limits {
             packet_bytes,
@@ -103,9 +109,9 @@ fn layout_follows_the_packets_and_the_messages() {
         };
         size_of(&limits).unwrap()
     };
-    assert_eq!(of(0, 0), of(1500, 16));
+    assert_eq!(of(0, 0), of(1500, messages));
     assert_eq!(of(0, 32) - of(0, 16), 2 * (of(0, 16) - of(0, 8)));
-    assert!(of(0, 4) < of(0, 0) && of(0, 0) < of(9000, 0));
+    assert!(of(0, 4) < of(0, 16) && of(0, 0) < of(9000, 0));
 }
 
 #[test]

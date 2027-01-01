@@ -206,12 +206,12 @@ typedef struct {
  * takes as much, without the link header. The default is 1500, the least 68.
  * Set it for a device with jumbo frames, or for a smaller network.
  * icmp_messages is how many ICMP messages, such as answers to pings, the
- * network keeps until they can be sent. The default is 16, the least 4. Each
- * takes 1,576 octets with packets of up to 1500, so a small device sets a lower
- * number to save memory. While all places are taken, a ping gets no answer. The
- * network keeps four more places than that, of 1,336 octets at most, to tell the
- * senders of the packets it could not put back together: that can be four at
- * once.
+ * network keeps until they can be sent. The default is 16, or 4 in a build with
+ * the feature `small` of fictionet-net; the least is 4. Each takes 1,576 octets
+ * with packets of up to 1500, so a small device sets a lower number to save
+ * memory. While all places are taken, a ping gets no answer. The network keeps
+ * four more places than that, of 1,336 octets at most, to tell the senders of
+ * the packets it could not put back together: that can be four at once.
  *
  * The arrays are read in the call only. */
 typedef struct {

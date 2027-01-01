@@ -84,7 +84,7 @@ Run one with `cargo run -p fictionet-net --example tcp_echo`.
 | `std` | yes | Turns on `alloc`. |
 | `alloc` | yes | Uses the global allocator when you give no allocator, and adds `clone` for a network and `phy::Loopback`. |
 | `socket-tcp-cubic` | yes | Adds CUBIC beside Reno. The proofs are about the build with it. |
-| `small` | no | Makes the code smaller. |
+| `small` | no | Makes the code smaller, and keeps 4 ICMP messages by default instead of 16. |
 
 With `default-features = false` it needs no standard library and no heap, and
 builds for targets such as `thumbv7em-none-eabihf`. It has no `unsafe` code.
@@ -105,14 +105,15 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 | Flash, `opt-level = 3` | 422,913 | 353,161 | 81,636 | 60,178 |
 | Flash, Cortex-M33 | 249,371 | 211,135 | 51,647 | 38,352 |
 | Code and constants, x86-64, `opt-level = 3` | 522,586 | 378,938 | 90,078 | 76,848 |
-| RAM the stack keeps | 66,840 | 66,840 | 18,312 | 13,764 |
+| RAM the stack keeps | 66,840 | 48,120 | 18,312 | 13,764 |
 | Call stack of a poll | 3,876 | 3,092 | 4,724 | 532 |
 | Call stack of a poll, `opt-level = 3` | 3,720 | 2,728 | 2,452 | 588 |
 | Call stack of a poll, x86-64, `opt-level = 3` | 4,580 | 2,892 | 2,840 | 764 |
 | Call stack to make the network, once | 29,896 | 29,896 | 13,012 | 284 |
 
 Fictionet takes about four to seven times the flash of the other two, four to five
-times the RAM, and far more call stack to make the network. The call stack is the
+times the RAM, and far more call stack to make the network. The RAM is less with
+`small` because 4 ICMP messages can wait then, not 16. The call stack is the
 deepest seen in one test run, not a bound. Only Fictionet has CUBIC in this program
 (`small` without it takes 203,989 bytes of flash) and SYN cookies. smoltcp and lwIP
 send selective acknowledgments, but their senders do not use the ones they get.

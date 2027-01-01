@@ -29,6 +29,13 @@ const FEWEST_PACKET_BYTES: usize = 68;
 /// each datagram that can be in reassembly.
 const FEWEST_MESSAGES: usize = SLOTS;
 
+/// How many ICMP messages a network keeps, unless [`Limits::icmp_messages`]
+/// says otherwise.
+#[cfg(not(feature = "small"))]
+const MESSAGES: usize = fictionet_layer_ip::QUEUE;
+#[cfg(feature = "small")]
+const MESSAGES: usize = FEWEST_MESSAGES;
+
 /// How many sockets of each size a network without a heap has, how many
 /// neighbors it knows, and its IP packets. It sets the memory the network takes:
 /// [`Builder::build_in`](crate::Builder::build_in).
@@ -102,7 +109,7 @@ impl<'a> Limits<'a> {
             resets: fictionet_layer_tcp::RESETS,
             neighbors: Neighbors::ForSockets,
             packet_bytes: 1500,
-            icmp_messages: fictionet_layer_ip::QUEUE,
+            icmp_messages: MESSAGES,
         }
     }
 
@@ -173,7 +180,8 @@ impl<'a> Limits<'a> {
     }
 
     /// How many ICMP messages, such as answers to pings, the network keeps until
-    /// they can be sent. The default is 16, and it must be at least 4.
+    /// they can be sent. The default is 16, or 4 with the feature `small`, and it must be
+    /// at least 4.
     ///
     /// Each takes 1576 bytes of memory with packets of up to 1500 bytes. On a small device,
     /// set a lower number to save memory. The network keeps four more places than that, of

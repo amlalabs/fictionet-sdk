@@ -331,7 +331,8 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, Capacity<A>> {
     }
 
     /// How many ICMP messages, such as answers to pings, the network keeps until they can
-    /// be sent. The default is 16, and it must be at least 4. The number does not grow.
+    /// be sent. The default is 16, or 4 with the feature `small`, and it must be at least 4.
+    /// The number does not grow.
     ///
     /// The network takes about 8,500 bytes for them at first, and more from the allocator
     /// when they do not fit, up to what [`Limits::icmp_messages`] tells. It keeps that

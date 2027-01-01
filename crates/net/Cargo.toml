@@ -22,7 +22,8 @@ all-features = true
 workspace = true
 
 [features]
-# Inline hints stop forcing inlining, for the smallest code.
+# Inline hints stop forcing inlining, and a network keeps 4 ICMP messages by default
+# instead of 16: for the smallest code and memory.
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-byte-stream/small", "fictionet-interface-datagrams-with-ports/small", "fictionet-interface-datagrams/small", "fictionet-interface-streams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-layer-ip/small", "fictionet-layer-link/small", "fictionet-layer-tcp/small", "fictionet-layer-udp/small", "fictionet-proto-tcp/small", "fictionet-proto-udp/small", "fictionet-stack/small"]
 default = ["std", "socket-tcp-cubic"]
 std = ["alloc"]

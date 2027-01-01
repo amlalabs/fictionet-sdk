@@ -189,6 +189,13 @@ stack keeps them is not proved.
 `socket-tcp-cubic`, which is on by default. Without it some lines of TCP are left
 out of the program, and no proof is about that build.
 
+**A build with `small`.** The code is translated without the feature `small`. With
+it the same lines are compiled with other hints on inlining, and a new network keeps
+4 ICMP messages by default, not 16. What is proved of a network holds for every
+number from 4 on. The one claim that is about the build without `small` alone is that
+`Limits::new` and `Net::builder` start from 16
+([`SettingsKept`](../crates/net/verification/proofs/NetProofs/Acceptance/NewNetwork.lean)).
+
 **The calls of `fictionet::net`.** The theorem is about the calls of the `stack`
 crate, which these pass on. For `poll`, and the calls on addresses, routes and
 groups, what they must do is

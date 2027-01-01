@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import BlockModels.DefaultAllocator
 public import FictionetNet.Groups.net_limits_Neighbors
-public import FictionetNet.Groups.net_limits_Limits
+public import FictionetNet.Groups.net_limits_Limits_new
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

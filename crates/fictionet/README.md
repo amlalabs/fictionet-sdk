@@ -63,7 +63,7 @@ connection and lets each copy go its own way.
 | `std` | yes | Uses the standard library. Turns on `alloc`. |
 | `alloc` | yes | Uses the global allocator for a network's memory when you give no other, and adds `net::phy::Loopback`, `router::OwnedRouter`, `crypto`, the HTTP and SSH engines, the simulated websites in `web_apps`, and the modules for HTTP/1, HPACK, QPACK and JOSE messages. |
 | `socket-tcp-cubic` | yes | Adds CUBIC, a second way for TCP to choose its speed. The proofs are about the build with it. |
-| `small` | no | Makes the code of the network smaller. |
+| `small` | no | Makes the code of the network smaller, and keeps 4 ICMP messages by default instead of 16. |
 | `rustls` | no | Adds `tls_rustls`. |
 
 With `default-features = false` the crate needs no standard library and no heap.

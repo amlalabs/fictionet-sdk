@@ -149,6 +149,8 @@ public import FictionetNet.Groups.net_secrets_Secrets
 public import FictionetNet.Groups.net_limits_Neighbors
 public import FictionetNet.Groups.net_builder_Capacity_Insts_CoreCloneClone_clone
 public import FictionetNet.Groups.net_limits_Limits
+public import FictionetNet.Groups.net_limits_MESSAGES
+public import FictionetNet.Groups.net_limits_Limits_new
 public import FictionetNet.Groups.net_builder_CapacityGlobal_NEW
 public import FictionetNet.Groups.net_builder_BuilderMFalse_new
 public import FictionetNet.Groups.net_builder_Builder_syn_cookies

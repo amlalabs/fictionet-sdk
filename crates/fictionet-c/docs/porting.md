@@ -44,7 +44,7 @@ a block of memory or an allocator.
   `fnet_limits_t` is the largest IP packet the network sends, 1500 by default,
   like lwIP's `netif->mtu`. `icmp_messages` is how many ICMP messages, such as
   answers to pings, it keeps until they can be sent, 16 by default and 4 at
-  least.
+  least. A build with `--features fictionet-net/small` keeps 4 by default.
 - **Making a network takes stack.** `fnet_new` and `fnet_create` need
   up to 70,000 octets of stack in a release build, depending on the
   compiler's flags. Call them on a thread that has as much.

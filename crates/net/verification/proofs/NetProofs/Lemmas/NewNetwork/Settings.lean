@@ -16,7 +16,7 @@ private theorem limits_new : fictionet_net.net.limits.Limits.new = ok {
     tcp := .from [] (by simp), udp := .from [] (by simp), resets := 4#usize
     neighbors := .ForSockets, packet_bytes := 1500#usize, icmp_messages := 16#usize } := by
   unfold fictionet_net.net.limits.Limits.new
-  simp only [fictionet_layer_tcp.RESETS, fictionet_layer_ip.icmp.QUEUE]
+  simp only [fictionet_layer_tcp.RESETS, fictionet_net.net.limits.MESSAGES, fictionet_layer_ip.icmp.QUEUE]
   exact thenOk rfl (thenOk rfl rfl)
 
 theorem settings_kept : SettingsKept native where

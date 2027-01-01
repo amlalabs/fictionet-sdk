@@ -100,13 +100,14 @@
 //! The ICMP messages are answers to `ping`, for example, that wait to be sent. While all
 //! places are taken, the next `ping` gets no answer. The network keeps four places more than
 //! `icmp_messages`, for the packets it could not put back together: it tells their
-//! senders with an ICMP message too. A small device may want fewer than 16:
+//! senders with an ICMP message too. A small device may want fewer than 16. With the feature
+//! `small` the default is 4, and the eight places take about 11,600 bytes:
 //!
 //! ```
 //! use fictionet_net::Limits;
 //!
 //! const SMALL: Limits = Limits::new().icmp_messages(4);
-//! assert!(SMALL.memory_bytes() + 18_000 < Limits::new().memory_bytes());
+//! assert!(SMALL.memory_bytes() + 18_000 < Limits::new().icmp_messages(16).memory_bytes());
 //! ```
 //!
 //! Making the network needs more stack for a moment, because the value is copied on its way

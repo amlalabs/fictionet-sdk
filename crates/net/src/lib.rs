@@ -133,7 +133,7 @@
 //! | `std` | yes | Turns on `alloc`. |
 //! | `alloc` | yes | Uses the global allocator when you give no [`allocator`](Builder::allocator), and adds `clone` for a network and [`Loopback`](phy::Loopback). |
 //! | `socket-tcp-cubic` | yes | Adds [`Algorithm::Cubic`](socket::tcp::Algorithm::Cubic). The proofs are about the build with it. |
-//! | `small` | no | Makes the code smaller. |
+//! | `small` | no | Makes the code smaller, and keeps 4 [`icmp_messages`](Limits::icmp_messages) by default instead of 16. |
 //!
 //! With `default-features = false` the crate needs neither the standard library
 //! nor a heap: see [Without a heap](guide::no_heap).

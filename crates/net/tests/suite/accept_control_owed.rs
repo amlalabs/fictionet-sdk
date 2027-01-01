@@ -90,6 +90,7 @@ fn network(medium: Medium) -> (Link, OwnedNet) {
     let mut net = Net::builder(hardware, super::secrets_of(7, 7))
         .tcp_capacity(1)
         .udp_capacity(1)
+        .icmp_messages(RING)
         .build(&mut link, Time::from_millis(0))
         .unwrap();
     net.set_ip_addrs(&[
