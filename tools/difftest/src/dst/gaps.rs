@@ -1689,9 +1689,12 @@ fn pmtu6_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<
 /// Before the peer's SYN it reads none (RFC 9293 3.10.7.3), nor that of an
 /// ACK of "something not yet sent", which it drops (3.10.7.4, fifth step;
 /// 300040022579: a forged one, 131072 octets beside the peer's own 512).
+/// Nor that of an ACK below SND.UNA: "If SND.UNA =< SEG.ACK =< SND.NXT, the
+/// send window should be updated" (300202067140).
 fn windows_read(segs: &[Seg], a: Agreed) -> Vec<(i64, u32)> {
     let syn = segs.iter().position(|g| !g.out && g.t.has(flag::SYN));
     let mut nxt: Option<u32> = None;
+    let mut una: Option<u32> = None;
     let mut read = Vec::new();
     for (k, g) in segs.iter().enumerate() {
         let t = &g.t;
@@ -1703,7 +1706,11 @@ fn windows_read(segs: &[Seg], a: Agreed) -> Vec<(i64, u32)> {
         } else if syn.is_some_and(|syn| k >= syn)
             && !t.has(flag::RST)
             && !(t.has(flag::ACK) && nxt.is_some_and(|n| lt(n, t.ack)))
+            && !(t.has(flag::ACK) && una.is_some_and(|u| lt(t.ack, u)))
         {
+            if t.has(flag::ACK) {
+                una = Some(t.ack);
+            }
             let shift = if t.has(flag::SYN) { None } else { a.peer_shift };
             read.push((g.at, scaled(t.window, shift)));
         }
@@ -3786,6 +3793,39 @@ mod tests {
         assert!(!after(7301).contains(&"no-fast-retransmit"));
         // Control: past recover, the duplicates call for a fast retransmit.
         assert!(after(8761).contains(&"no-fast-retransmit"));
+    }
+
+    #[test]
+    fn a_window_on_an_ack_below_snd_una_is_not_read() {
+        // 300202067140 (ours>gvisor): windows of 384 octets, and a forged ACK
+        // 2^30 below SND.UNA with a window of 131072.
+        let run = |ack: u32| {
+            let mut s = plain();
+            s.conns[0].v6 = true;
+            let mut ev = vec![
+                seg(&s, 0, true, 0, 0, S, 64_000, 0, Some(1440)),
+                seg(&s, 100, false, 1000, 1, S | A, 1000, 0, Some(1440)),
+                seg(&s, 100, true, 1, 1001, A, 64_000, 500, None),
+                seg(&s, 200, false, 1001, 501, A, 1000, 0, None),
+                seg(&s, 300, false, 1001, ack, A, 60_000, 0, None),
+            ];
+            for k in 0..8 {
+                ev.push(seg(
+                    &s,
+                    400,
+                    true,
+                    501 + k * 500,
+                    1001,
+                    A,
+                    64_000,
+                    500,
+                    None,
+                ));
+            }
+            found(&s, ev).contains(&"ipv6-initial-pmtu")
+        };
+        assert!(!run(501_u32.wrapping_sub(1 << 30)));
+        assert!(run(501), "control: an ACK at SND.UNA is read");
     }
 
     #[test]

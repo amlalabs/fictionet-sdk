@@ -110,14 +110,14 @@ Linux and smoltcp 0.14 are always there. The others are features of
 |---|---|---|---|
 | | Linux, seven kernels from 5.10 to 7.3 | `--kernel` | 1.7 million |
 | `smoltcp-main` | smoltcp's main branch, commit `7de37764f7`, in place of 0.14 | | 15.9 million, with 0.14 |
-| `lwip` | lwIP, commit `a33328d0ee` | `LWIP_SRC` | 4,400 |
-| `freertos` | FreeRTOS-Plus-TCP 4.4.2 on kernel 11.1.0 | `FREERTOS_TCP_SRC`, `FREERTOS_KERNEL_SRC` | 18,900 |
-| `gvisor` | gVisor's network stack of 2026-11-29, needs Go 1.27.3 or later | | 9,800 |
-| `rattle` | [rattle-network](https://github.com/roflcopterpanda/rattle-network) 0.3.0, built by you | `RATTLE_NETWORK_DIR` | 24,900 |
+| `lwip` | lwIP, commit `a33328d0ee` | `LWIP_SRC` | 125,000 |
+| `freertos` | FreeRTOS-Plus-TCP 4.4.2 on kernel 11.1.0 | `FREERTOS_TCP_SRC`, `FREERTOS_KERNEL_SRC` | 144,000 |
+| `gvisor` | gVisor's network stack of 2026-11-29, needs Go 1.27.3 or later | | 107,000 |
+| `rattle` | [rattle-network](https://github.com/roflcopterpanda/rattle-network) 0.3.0, built by you | `RATTLE_NETWORK_DIR` | 141,000 |
 | `formal-tcpip` | [Formal-TCPIP](https://github.com/briliant-ben/Formal-TCPIP), commit `c712455af280` | `FORMAL_TCPIP_SRC` | 170,500 |
 
 A random run is one seed with one pair of stacks, counted for both when they
-differ. The numbers are at least so many, from the results kept up to 2026-12-29.
+differ. The numbers are at least so many, from the results kept up to 2027-01-01.
 Every stack is held to the same rules in the parts `tcp`, `probes`, `send`, `net`
 and `dst`. Linux also takes part in `configs` and `router`.
 
@@ -145,8 +145,8 @@ FORMAL_TCPIP_SRC=/path/to/Formal-TCPIP cargo run --release -p fictionet-difftest
 It adds the columns `formal>ours`, `formal>smol`, `ours>formal` and
 `smol>formal`, and `formal>linux`, which stays empty with `--sim-only`. It takes
 part in `dst`, where a seed may draw it as the simulated peer. `DST_PEER=formal`
-makes it that peer for every seed; `ours`, `smol`, `lwip`, `gvisor` and `rattle`
-name the others.
+makes it that peer for every seed; `ours`, `smol`, `lwip`, `gvisor`, `rattle`
+and `freertos` name the others.
 
 ## A second judge
 

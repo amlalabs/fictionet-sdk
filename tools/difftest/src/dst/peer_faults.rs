@@ -1600,6 +1600,46 @@ fn syn_ack_given_up(seen: &[Seen]) -> Option<String> {
     })
 }
 
+/// The user timeout of the stack under test, `timeout` us, ended the
+/// connection at `closed`, and its last segment below the peer's RCV.NXT, a
+/// keep-alive or a resending, had reached the peer at least 500 ms before
+/// and got no answer. The peer had sent nothing in the 500 ms before that
+/// segment either, so no limit on its ACKs (Linux's is one in 500 ms) held
+/// the answer back. 300230378697 (ours>freertos).
+fn timed_out_unanswered(seen: &[Seen], timeout: i64, closed: i64) -> Option<String> {
+    let mut nxt: Option<u32> = None;
+    let mut heard: Option<i64> = None;
+    let mut asked: Option<(i64, u32, i64)> = None;
+    for x in seen.iter().take_while(|x| x.at <= closed) {
+        let t = &x.tcp;
+        if x.way == Direction::In && x.sent {
+            if t.has(flag::RST) {
+                return None;
+            }
+            if t.has(flag::ACK) && nxt.is_none_or(|n| lt(n, t.ack)) {
+                nxt = Some(t.ack);
+            }
+            heard = Some(x.at);
+            asked = None;
+        } else if x.way == Direction::Out
+            && !x.sent
+            && !t.has(flag::SYN)
+            && !t.has(flag::RST)
+            && nxt.is_some_and(|n| lt(t.seq, n))
+            && let Some(heard) = heard
+            && x.at - heard >= 500_000
+        {
+            asked = Some((x.at, t.seq, heard));
+        }
+    }
+    let (at, seq, heard) = asked?;
+    (closed - at >= 500_000 && closed - heard >= timeout).then(|| {
+        format!(
+            "the peer, silent since {heard} us, did not answer SEQ {seq} below its RCV.NXT, which reached it at {at} us; the user timeout of {timeout} us ended the connection at {closed} us"
+        )
+    })
+}
+
 /// Three segments or more of ours below the peer's RCV.NXT reached it, and it
 /// sent nothing within 0.5 s of most of them: a keep-alive of its own may
 /// follow one by chance (300230110900). Each is owed an ACK, a probe of
@@ -1856,6 +1896,18 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
                     let last = out.subject[i].states.last();
                     let closed = last.filter(|(_, state)| *state == TcpState::Closed);
                     window_below_its_sequence(&seen, closed.map_or(i64::MAX, |(at, _)| *at))
+                })
+                .flatten(),
+        ),
+        (
+            "timed-out-unanswered",
+            "RFC 9293 3.10.7.4 first check (a segment not acceptable is answered with an ACK), 3.8.4",
+            (class == Class::Broken)
+                .then(|| {
+                    let timeout = i64::try_from(s.conns[i].tcp.timeout_ms?).ok()? * 1000;
+                    let last = out.subject[i].states.last();
+                    let (closed, _) = last.filter(|(_, state)| *state == TcpState::Closed)?;
+                    timed_out_unanswered(&seen, timeout, *closed)
                 })
                 .flatten(),
         ),
@@ -3293,6 +3345,33 @@ mod tests {
         let mut on_syn = run(501, flag::ACK);
         on_syn.insert(0, seen(0, Out, true, (500, 101, flag::SYN | flag::ACK, 0)));
         assert!(never_closed(0, &[], &on_syn, end).is_none());
+    }
+
+    #[test]
+    fn a_keep_alive_unanswered_until_the_user_timeout_is_the_peers_fault() {
+        // 300230378697 (ours>freertos): a user timeout of 990 ms, FreeRTOS in
+        // FIN-WAIT-2, a keep-alive at 1160 ms, and the end at 2161 ms.
+        let run = |before: i64, answer: Option<i64>, closed: i64, came: bool| {
+            let mut all = vec![
+                seen(12, In, true, (100, 501, flag::FIN | flag::ACK, 0)),
+                seen(13, Out, false, (501, 101, flag::ACK, 0)),
+                seen(before, In, true, (100, 501, flag::ACK, 0)),
+                seen(1_160, Out, !came, (500, 101, flag::ACK, 0)),
+            ];
+            all.extend(answer.map(|at| seen(at, In, true, (101, 501, flag::ACK, 0))));
+            super::timed_out_unanswered(&all, 990_000, closed * 1000).is_some()
+        };
+        assert!(run(499, None, 2_161, true));
+        assert!(!run(499, Some(1_170), 2_161, true), "control: answered");
+        assert!(!run(499, None, 2_161, false), "control: it never came");
+        assert!(
+            !run(700, None, 2_161, true),
+            "control: an ACK 460 ms before may hold the next one back"
+        );
+        assert!(
+            !run(499, None, 1_400, true),
+            "control: ended before the user timeout"
+        );
     }
 
     #[test]
