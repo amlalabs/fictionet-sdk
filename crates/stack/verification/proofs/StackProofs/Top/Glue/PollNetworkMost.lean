@@ -1,4 +1,3 @@
-import LinkLayer.Top.Constants
 import IpLayer.Top.HeaderMost
 import IpLayer.Top.Pads
 import IpLayer.Top.Rfc.PreparedRefusal
@@ -13,7 +12,7 @@ import StackProofs.Top.Glue.PollPublicPollJoinStill
 IP names what the path carries (`RoutedInv.header_most`), and Link its MTU for the next hop, of which IP takes its header off.
 So either way the packet is longer, and the size is no less than the floor of a path (`network_most`). -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
+open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_link fictionet_stack
 open StackEffect.Tx (ipMem)
 
 set_option autoImplicit false
@@ -23,31 +22,25 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {state : p.State} {m : PublicModel p}
 
 /-- What Link takes for a hop is no less than the device takes, or than every IPv6 link must take. -/
-private theorem PublicReached.send_mtu (reached : PublicReached p state m) {hop : fictionet_core.addresses.Address}
-    (on : ¬ LinkEffect.v6DisabledHop state.ifaceState.stack.link hop) :
-    min m.base.mtu.val 1280 ≤ (LinkEffect.sendMtu state.ifaceState.stack.link hop).val := by
-  have mtu := reached.link_device_mtu
-  cases hop with
-  | V4 => exact (Nat.min_le_left ..).trans_eq (congrArg UScalar.val mtu).symm
-  | V6 a =>
-    have six : 1280 ≤ m.base.mtu.val := by
-      by_contra small
-      exact on ⟨⟨a, rfl⟩, by rw [mtu, UScalar.lt_equiv, LinkConstants.min_link_mtu_val]; omega⟩
-    refine (Nat.min_le_right ..).trans ?_
-    obtain ⟨_, -, held⟩ := reached.link_log_held
-    cases medium : m.base.medium with
-    | Ip =>
-      simp only [medium, configuredLinkLogRelForMedium] at held
-      have same := (LinkLayerForm.BareIpLogRel.outgoing_mtus held.1).2.2.2.1
-      exact (mtu ▸ six).trans_eq (congrArg UScalar.val same).symm
-    | Ethernet =>
-      simp only [medium, configuredLinkLogRelForMedium, six, ↓reduceIte] at held
-      exact (LinkLayerTop.mtu6_least held.1 :)
+private theorem PublicReached.mtu_least (reached : PublicReached p state m) {hop : fictionet_core.addresses.Address}
+    {most : U32} (carries : Link.supports_family p.link.mem state.ifaceState.stack.link hop = ok true)
+    (mtu : Link.mtu_for p.link.mem state.ifaceState.stack.link hop = ok most) :
+    min m.base.mtu.val 1280 ≤ most.val := by
+  rw [← m.base.linkMtu]
+  obtain ⟨_, -, held⟩ := reached.link_log_held
+  generalize m.base.medium = medium at held
+  cases medium with
+  | Ip => exact held.1.mtu_least carries mtu
+  | Ethernet =>
+    rw [configuredLinkLogRelForMedium] at held
+    split at held
+    · exact held.1.mtu_least carries mtu
+    · exact held.1.mtu_least carries mtu
 
 theorem PublicReached.network_most (reached : PublicReached p state m) {lower next : Network p.link p.ip}
     (ip : lower.upper = state.ifaceState.stack.ip)
-    (link : lower.lower.device_mtu = state.ifaceState.stack.link.device_mtu)
-    (six : lower.lower.nd.link_mtu = state.ifaceState.stack.link.nd.link_mtu)
+    (family : Link.supports_family p.link.mem lower.lower = Link.supports_family p.link.mem state.ifaceState.stack.link)
+    (mtu : Link.mtu_for p.link.mem lower.lower = Link.mtu_for p.link.mem state.ifaceState.stack.link)
     {request : fictionet_interface_datagrams.IpSend U32 Unit} {most : U32}
     (run : (networkStill p.link p.ip).LayerInst.header lower request = ok (.Never (.TooLarge most), next)) :
     IpLayerTop.OverMost m.base.ipCfg.mtu.val request most := by
@@ -95,14 +88,11 @@ theorem PublicReached.network_most (reached : PublicReached p state m) {lower ne
       | TooLarge limit =>
         obtain ⟨_, again, less⟩ := IpLayerTop.prepared_size_refusal_rfc (ipMem p.ip) lower.upper limit head.len
         cases Library.ok_inj (again.symm.trans forward)
-        obtain ⟨on, rfl, over⟩ := LinkLayerTop.header_most linked
-        have same : LinkEffect.sendMtu lower.lower = LinkEffect.sendMtu state.ifaceState.stack.link := by
-          funext hop; cases hop <;> assumption
-        have least := reached.send_mtu (hop := head.requested.next_hop) (by rwa [LinkEffect.v6DisabledHop, ← link])
-        rw [same] at less over
+        obtain ⟨carries, limited, over⟩ := LinkLayerTop.header_most linked
+        have least := reached.mtu_least (family ▸ carries) (mtu ▸ limited)
         have bytes := (IpLayerPads.header_shape _ state.ifaceState.stack.ip request head ready).2.2
         have ip := m.base.ipMtu
-        have mtu := (congrArg UScalar.val at_.mtu_eq_base).trans ip
+        have size := (congrArg UScalar.val at_.mtu_eq_base).trans ip
         have floor := (nativeConfigOk_mtu4_ge_68 at_.inv.cfgOk).1
         unfold FictionetSpec.Ip.Host.RefusedPayloadLimit at less
         unfold IpLayerTop.OverMost
