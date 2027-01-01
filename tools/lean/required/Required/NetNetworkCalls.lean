@@ -2,6 +2,7 @@ import RestsOnFoundations
 import NetProofs.Acceptance.NetworkCallsWrong
 import NetProofs.Acceptance.NetworkCallsWrongEthernet
 import NetProofs.Acceptance.NetworkCallsWrongUse
+import NetProofs.Acceptance.RoutesPutWrong
 import NetProofs.Top.NetworkCalls
 import NetProofs.Top.RoutesPut
 
@@ -52,3 +53,5 @@ run, `NetAccept.NetworkCallsAreTheStacks`, with its six parts. Each theorem here
   NetAccept.NetworkWrong.deafTcp_refuted
   NetAccept.NetworkWrong.untested_refuted
   NetAccept.NetworkWrong.knowsNothing_refuted
+  NetAccept.RoutesPutWrong.lost_segment_refused
+  NetAccept.RoutesPutWrong.lost_keep_alive_refused

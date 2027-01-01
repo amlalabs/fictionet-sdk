@@ -38,7 +38,7 @@ CoreProofs.Lemmas.StorageGrows 1662482506356090936
 IpLayer.Top.Form.Groups 9901156842022879865
 NetProofs.Acceptance.NetworkCalls 2396174000326146377
 NetProofs.Acceptance.OpenCalls 9532791145606177493
-NetProofs.Acceptance.RoutesPut 8547163400735154549
+NetProofs.Acceptance.RoutesPut 5487182155884944754
 NetProofs.Lemmas.Calls.Base 16127381281721533915
 NetProofs.Lemmas.Calls.GivenList 432743387474777779
 NetProofs.Lemmas.Calls.ShownList 351136619080036372
@@ -217,7 +217,7 @@ NetProofs.Acceptance.NetworkCalls 10376707311978741945
 NetProofs.Acceptance.OpenCalls 11814888799466325541
 NetProofs.Acceptance.Options 14517248975934500180
 NetProofs.Acceptance.Reached 5652348984086318025
-NetProofs.Acceptance.RoutesPut 8547163400735154549
+NetProofs.Acceptance.RoutesPut 5487182155884944754
 NetProofs.Acceptance.SocketMemory 15597432131843594671
 NetProofs.Lemmas.Calls.Base 16127381281721533915
 NetProofs.Lemmas.Calls.GivenList 432743387474777779

@@ -187,7 +187,7 @@ CoreProofs.Lemmas.RowsGrown 14043726350616982231
 CoreProofs.Lemmas.StorageGrows 1662482506356090936
 NetProofs.Acceptance.NetworkCalls 10314075171335103857
 NetProofs.Acceptance.OpenCalls 9532791145606177493
-NetProofs.Acceptance.RoutesPut 8547163400735154549
+NetProofs.Acceptance.RoutesPut 5487182155884944754
 NetProofs.Lemmas.Calls.Base 16127381281721533915
 NetProofs.Lemmas.Calls.GivenList 432743387474777779
 NetProofs.Top.RoutesPut 7137392367828924763
