@@ -1,27 +1,25 @@
-import TcpLayer.Effect.Tcp.HostOpenActive
+import FictionetLayerTcp.Groups.Tcp_settle
+import FictionetLayerTcp.Groups.stream_Tcp_abort_at
+import FictionetLayerTcp.Groups.stream_Tcp_close_at
 import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Effect.Tcp.HostOpenActive
+import TcpLayer.Effect.Tcp.LayerUnblocked
 import TcpLayer.Effect.Tcp.PullReport
 import TcpLayer.Effect.Tcp.PullReportAt
 import TcpLayer.Effect.Tcp.ResetsFirst
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakesPull
-import FictionetLayerTcp.Groups.Tcp_settle
-import TcpLayer.Top.Calls.RefitAnyMtu
-import TcpLayer.Top.Join.SettleWith
-import FictionetLayerTcp.Groups.stream_Tcp_close_at
-import FictionetLayerTcp.Groups.stream_Tcp_abort_at
-import FictionetLayerTcp.Groups.stream_Tcp_write_send_at
 
 /-! # What the TCP host does without reading its device MTU
 
-A host call other than an active open gives the same answer at any device MTU, and
-leaves that MTU as it was. So does settling a row. -/
+A host call other than an active open gives the same answer at any device MTU, and leaves that MTU as it was. So do
+settling a row, CLOSE and ABORT by place, and a pull. -/
 
-open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_tcp
+open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
 set_option autoImplicit false
 
-namespace StackGlue.Poll
+namespace TcpLayerMtu
 
 variable {TM B G C O : Type} {mem : memory.Memory TM B G C O}
 
@@ -38,11 +36,6 @@ theorem IgnoresMtu.keeps {α : Type} {run : Tcp TM B G C O → Result (α × Tcp
     uncurry_apply_pair] at again
   have same := (Library.ok_pair_inj again).2
   rw [same]
-
-theorem IgnoresMtu.at {α : Type} {run : Tcp TM B G C O → Result (α × Tcp TM B G C O)} (ignores : IgnoresMtu run)
-    {host next : Tcp TM B G C O} {a : α} (ran : run host = ok (a, next)) (mtu : U32) :
-    run { host with device_mtu := mtu } = ok (a, { next with device_mtu := mtu }) := by
-  rw [ignores host mtu, ran, Std.bind_ok, uncurry_apply_pair]
 
 private theorem bind_after {α β γ : Type} {x : Result α} {k : α → Result β} {after : β → Result γ} {k' : α → Result γ}
     (each : ∀ a, k' a = (do let b ← k a; after b)) : (do let a ← x; k' a) = (do let b ← (do let a ← x; k a); after b) := by
@@ -169,7 +162,7 @@ private theorem step_clock_ignores (now : U64) : IgnoresMtu fun host => Tcp.step
   unfold Tcp.step_clock
   same_text
 
-theorem tcp_settle_ignores_mtu (at_ : Usize) : IgnoresMtu fun host => Tcp.settle mem host at_ := by
+theorem settle_ignores_mtu (at_ : Usize) : IgnoresMtu fun host => Tcp.settle mem host at_ := by
   intro host mtu
   unfold Tcp.settle
   dsimp only
@@ -186,21 +179,8 @@ theorem IgnoresMtu.andThen {α β : Type} {first : Tcp TM B G C O → Result (α
   simp only [Std.bind_ok, Std.uncurry_apply_pair]
   exact two a next mtu
 
-theorem tcp_settleWith_ignores_mtu {memoryOf : TcpProtoSpec.HostCalls.RowPlaces → Option (memory.RowMemory B G)}
-    (at_ : Usize) (sizes : Option TcpProtoSpec.HostCalls.RowPlaces) :
-    IgnoresMtu fun host => TcpLayerTopJoin.settleWith mem memoryOf host at_ sizes := by
-  cases sizes with
-  | none => exact tcp_settle_ignores_mtu at_
-  | some sizes =>
-    cases brought : memoryOf sizes with
-    | none => simpa only [TcpLayerTopJoin.settleWith, brought] using tcp_settle_ignores_mtu at_
-    | some replacement =>
-      simp only [TcpLayerTopJoin.settleWith, brought]
-      intro host mtu
-      exact TcpTop.refit_any_mtu (tcp_settle_ignores_mtu at_ · mtu)
-
 /-- Every host call but an active open. -/
-theorem tcp_host_call_ignores_mtu (now : U64) (call : fictionet_interface_streams.tcp.TcpHostCall)
+theorem host_call_ignores_mtu (now : U64) (call : fictionet_interface_streams.tcp.TcpHostCall)
     (passive : ∀ row here port there remote, call ≠ .OpenActive row here port there remote) :
     IgnoresMtu fun host => Tcp.host_call mem host now call := by
   intro host mtu
@@ -268,11 +248,11 @@ private theorem host_open_active_keeps_mtu {host : Tcp TM B G C O} (now : U64) (
     | split
 
 /-- An active open reads the device MTU and leaves it as it was. -/
-theorem tcp_host_call_keeps_mtu {host next : Tcp TM B G C O} {now : U64}
+theorem host_call_keeps_mtu {host next : Tcp TM B G C O} {now : U64}
     {call : fictionet_interface_streams.tcp.TcpHostCall} {answer : fictionet_interface_streams.tcp.TcpHostAnswer}
     (ran : Tcp.host_call mem host now call = ok (answer, next)) : next.device_mtu = host.device_mtu := by
   by_cases passive : ∀ row here port there remote, call ≠ .OpenActive row here port there remote
-  · exact (tcp_host_call_ignores_mtu now call passive).keeps ran
+  · exact (host_call_ignores_mtu now call passive).keeps ran
   · push Not at passive
     obtain ⟨row, here, port, there, remote, rfl⟩ := passive
     rw [TcpEffect.Tcp.host_call_eq] at ran
@@ -281,19 +261,26 @@ theorem tcp_host_call_keeps_mtu {host next : Tcp TM B G C O} {now : U64}
     exact (host_open_active_keeps_mtu (mem := mem) (host := middle) clock row (here, port) (there, remote)
       host.device_mtu ran).trans ((step_clock_ignores now).keeps stepped)
 
-theorem tcp_close_at_ignores_mtu (now : U64) (at_ : Usize) : IgnoresMtu fun host => stream.Tcp.close_at mem host now at_ := by
+theorem close_at_ignores_mtu (now : U64) (at_ : Usize) : IgnoresMtu fun host => stream.Tcp.close_at mem host now at_ := by
   intro host mtu
   unfold stream.Tcp.close_at
   refine (step_clock_ignores now).andThen (fun now host mtu => ?_) host mtu
   same_text
 
-theorem tcp_abort_at_ignores_mtu (now : U64) (at_ : Usize) : IgnoresMtu fun host => stream.Tcp.abort_at mem host now at_ := by
+theorem abort_at_ignores_mtu (now : U64) (at_ : Usize) : IgnoresMtu fun host => stream.Tcp.abort_at mem host now at_ := by
   intro host mtu
   unfold stream.Tcp.abort_at
   refine (step_clock_ignores now).andThen (fun now host mtu => ?_) host mtu
   same_text
 
-theorem tcp_pull_ignores_mtu (now : U64) : IgnoresMtu fun host =>
+theorem unblocked_at (host : Tcp TM B G C O) (mtu : U32) :
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem { host with device_mtu := mtu } =
+      (do let next ← Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem host
+          ok { next with device_mtu := mtu }) := by
+  simp only [TcpEffect.Tcp.layer_unblocked_eq, TcpEffect.Tcp.clear_deferred_eq, lift]
+  same_text
+
+theorem pull_ignores_mtu (now : U64) : IgnoresMtu fun host =>
     Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
       mem host now := by
   have report : IgnoresMtu fun host => Tcp.pull_report mem host := by
@@ -326,7 +313,4 @@ theorem tcp_pull_ignores_mtu (now : U64) : IgnoresMtu fun host =>
   · rw [ite_eq_right put, ite_eq_right put, Std.bind_ok, Std.bind_ok]
     exact after host mtu
 
-#print axioms tcp_host_call_ignores_mtu
-#print axioms tcp_pull_ignores_mtu
-
-end StackGlue.Poll
+end TcpLayerMtu

@@ -115,7 +115,7 @@ theorem public_tcp_send_written_calls {laws : TcpLayerTopInv.TcpStorageLaws TcpM
   cases case_ with
   | unknown _ same | zero _ _ same | short _ _ _ same | noConnection _ _ _ _ same => exact .of_host same clock
   | @called _ _ connection _ _ _ _ _ _ named read called =>
-    have called' := (tcp_host_call_ignores_mtu ts.now (.SendWritten connection count false) nofun).at called mtu
+    have called' := any_mtu_ran (TcpTop.host_call_any_mtu ts.now (.SendWritten connection count false) nofun) called mtu
     obtain ⟨rows, _, _, replay, agree, _⟩ := tcp_send_written_replay laws buffers (host := tcpAtMtu ts.host mtu)
       (.refl _ _) (fun conn at_ => rings _ conn at_) (named.row ▸ read) called'
     refine ⟨.call (memoryOf := fun _ => none) (next := { tcpAtMtu ts'.host mtu with rows }) trivial nofun ?_ (.rows agree (.nil _)),

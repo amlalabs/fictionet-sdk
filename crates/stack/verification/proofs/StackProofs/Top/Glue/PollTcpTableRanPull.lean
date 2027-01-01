@@ -38,7 +38,7 @@ theorem tcp_reports_taken_calls {now : U64} {ts ts' : TcpSocks} (taken : StackEf
     ∃ calls, tcpPullCalls tcp now ts = ok calls ∧
       TcpHostRan TcpMem laws mtu opens now (tcpAtMtu ts.host mtu) calls (tcpAtMtu ts'.host mtu) ∧
       ts'.host.device_mtu = ts.host.device_mtu := by
-  have ignores := tcp_pull_ignores_mtu (mem := TcpMem) now
+  have ignores := TcpTop.pull_any_mtu (mem := TcpMem) now
   induction taken with
   | @last s b none_ =>
     obtain ⟨pulled, host, pull, shape⟩ := StackEffect.tcpSockets_pull_one_iff.mp none_
@@ -49,11 +49,11 @@ theorem tcp_reports_taken_calls {now : U64} {ts ts' : TcpSocks} (taken : StackEf
       obtain ⟨_, rfl⟩ := shape
       refine ⟨[(.inr (.inr ()), .inr (.inr .Nothing))], ?_,
         .call (memoryOf := fun _ => none) (question := .inr (.inr ())) (answer := .inr (.inr .Nothing)) trivial trivial ?_ (.nil _),
-        ignores.keeps pull⟩
+        any_mtu_keeps ignores pull⟩
       · unfold tcpPullCalls
         simp only [pull, none_, Std.bind_ok, Bool.false_eq_true, ↓reduceIte]
       · dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn]
-        rw [ignores.at pull mtu, Std.bind_ok, Std.uncurry_apply_pair]
+        rw [any_mtu_ran ignores pull mtu, Std.bind_ok, Std.uncurry_apply_pair]
   | @more s mid b one rest ih =>
     obtain ⟨pulled, host, pull, shape⟩ := StackEffect.tcpSockets_pull_one_iff.mp one
     have left : mid.host = host := by
@@ -72,11 +72,11 @@ theorem tcp_reports_taken_calls {now : U64} {ts ts' : TcpSocks} (taken : StackEf
     rw [left] at ran kept
     refine ⟨(.inr (.inr ()), .inr (.inr pulled)) :: calls, ?_,
       .call (memoryOf := fun _ => none) (question := .inr (.inr ())) (answer := .inr (.inr pulled)) trivial trivial ?_ ran,
-      kept.trans (ignores.keeps pull)⟩
+      kept.trans (any_mtu_keeps ignores pull)⟩
     · unfold tcpPullCalls
       simp only [pull, one, Std.bind_ok, ↓reduceIte, named]
     · dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn]
-      rw [ignores.at pull mtu, Std.bind_ok, Std.uncurry_apply_pair]
+      rw [any_mtu_ran ignores pull mtu, Std.bind_ok, Std.uncurry_apply_pair]
 
 /-- `pull_reports` makes the host calls `tcpPullCalls` names. -/
 theorem tcp_pull_reports_calls {ts ts' : TcpSocks} {pulled : Bool}
@@ -254,7 +254,7 @@ private theorem TcpPullSteps.keeps_mtu {now : U64} {host last : Tcp TM B G C O} 
     (steps : TcpPullSteps TcpMem now host reports last) : last.device_mtu = host.device_mtu := by
   induction steps with
   | nil _ => rfl
-  | cons pull _ ih => exact ih.trans ((tcp_pull_ignores_mtu (mem := TcpMem) now).keeps pull)
+  | cons pull _ ih => exact ih.trans (any_mtu_keeps (TcpTop.pull_any_mtu (mem := TcpMem) now) pull)
 
 theorem tcp_pull_reports_keeps_mtu (law : RowsLawful TcpRows)
     {ts ts' : TcpSocks} {now : U64} {pulled : Bool}

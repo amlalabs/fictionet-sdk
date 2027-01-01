@@ -45,7 +45,8 @@ private theorem remove_listening (live : TcpTableLive p m one) {row : fictionet_
   have after := live.ran (two := { one with host }) (opens := fun _ => False) (.of_abort_at laws.rows abort)
   obtain ⟨_, _, rel⟩ := live
   obtain ⟨⟨_, there, over⟩, owed, number⟩ :=
-    TcpTop.abort_at_listen rel held listens owned ((tcp_abort_at_ignores_mtu (mem := Mem) one.now slot).at abort m.base.mtu)
+    TcpTop.abort_at_listen rel held listens owned
+      (any_mtu_ran (TcpTop.abort_at_any_mtu (mem := Mem) one.now slot) abort m.base.mtu)
   have taken := StackEffect.tcpSockets_pull_reports_taken pulled
   have kept : TcpTop.OpenKeeps Mem host mid.host := (StackEffect.reports_taken_keep
     (fun kept run => kept.trans (.of_pull laws ⟨_, kept.rows.count.trans there.choose_spec.1⟩ run)) taken (.refl host)).1

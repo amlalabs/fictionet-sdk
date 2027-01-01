@@ -55,7 +55,7 @@ theorem StandsWith.close_asked (stands : StandsWith codeOffsets s n before m g r
   have rel := tcpRel_of_reached stands.reached stands.records stands.holds
   have onRecord := TcpTop.row_named (nm := ⟨_, row.generation⟩) rel read rfl numbered
   obtain ⟨_, there, same, shut, outcome⟩ := TcpTop.close_open_row rel read ⟨rfl, owned⟩ closed
-    ((tcp_host_call_ignores_mtu before.sockets.tcp.now (.Close _) nofun).at call s.mtu)
+    (any_mtu_ran (TcpTop.host_call_any_mtu before.sockets.tcp.now (.Close _) nofun) call s.mtu)
   obtain rfl : answer = .Ok () := answered.resolve_right (by rcases outcome with rfl | ⟨rfl, -⟩ <;> nofun)
   have closing {how : Ending} (over : g.over handle = some how) : how = .closing := by
     obtain ⟨_, _, _, -, reads, now, -, over | is⟩ := stands.program.over handle _ over has

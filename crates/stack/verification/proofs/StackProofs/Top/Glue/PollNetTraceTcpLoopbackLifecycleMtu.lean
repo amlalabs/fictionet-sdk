@@ -3,7 +3,7 @@ import StackProofs.Effect.Sockets.MemoryMatches
 import StackProofs.Effect.Sockets.TcpListen
 import StackProofs.Effect.Sockets.TcpOpen
 import StackProofs.Effect.Sockets.TcpRows
-import StackProofs.Top.Glue.PollTcpHostIgnoresMtu
+import StackProofs.Top.Glue.PollTcpAtMtu
 import StackProofs.Top.Glue.PollToldSockets
 import FictionetStack.Groups.sockets_tag_of
 import FictionetStack.Groups.sockets_tcp_calls_TcpSockets_abort_before_open
@@ -87,7 +87,7 @@ private theorem pull_one_at {ts next : TcpSocks} {now : U64} {more : Bool}
     sockets.tcp.TcpSockets.pull_one tcp (toldTable ts mtu) now = ok (more, toldTable next mtu) := by
   unfold sockets.tcp.TcpSockets.pull_one at run ⊢
   obtain ⟨⟨pulled, host⟩, one, run⟩ := Library.bind_ok_inv run
-  rw [(tcp_pull_ignores_mtu now).at one mtu, Std.bind_ok]
+  rw [any_mtu_ran (TcpTop.pull_any_mtu now) one mtu, Std.bind_ok]
   simp only [Std.uncurry_apply_pair] at run ⊢
   cases pulled with
   | Nothing | Taken => obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run; rfl
@@ -139,8 +139,7 @@ private theorem give_same (named setting) : Same fun ts : TcpSocks => sockets.tc
   unfold sockets.tcp.TcpSockets.give sockets.tcp.TcpSockets.mark_input
   dsimp only
   simp only [Std.bind_ok]
-  have again := tcp_host_call_ignores_mtu (mem := TcpMem) ts.now (.Set named setting) nofun ts.host mtu
-  dsimp only at again
+  have again := any_mtu_same (TcpTop.host_call_any_mtu (mem := TcpMem) ts.now (.Set named setting) nofun) ts.host mtu
   rw [again, Std.bind_assoc, Std.bind_assoc]
   refine congrArg _ (funext fun (_, _) => ?_)
   simp only [Std.bind_ok, Std.uncurry_apply_pair]
@@ -226,7 +225,8 @@ private theorem open_refused_at {ts next : TcpSocks} {at_ : Usize} {port : U16} 
     | true =>
       simp only [↓reduceIte] at run ⊢
       obtain ⟨⟨host_, host⟩, called, run⟩ := Library.bind_ok_inv run
-      rw [(tcp_host_call_ignores_mtu (mem := TcpMem) one.now (.OpenPassive at_ port bound) nofun).at called mtu, Std.bind_ok]
+      rw [any_mtu_ran (TcpTop.host_call_any_mtu (mem := TcpMem) one.now (.OpenPassive at_ port bound) nofun) called mtu,
+        Std.bind_ok]
       simp only [Std.uncurry_apply_pair] at run ⊢
       cases host_ <;> (obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run; rfl)
 
@@ -235,7 +235,7 @@ private theorem open_passive_at {ts next : TcpSocks} {at_ : Usize} {port : U16} 
     sockets.tcp_calls.TcpSockets.open_passive tcp (toldTable ts mtu) at_ port bound = ok (answer, toldTable next mtu) := by
   unfold sockets.tcp_calls.TcpSockets.open_passive at run ⊢
   obtain ⟨⟨host_, host⟩, called, run⟩ := Library.bind_ok_inv run
-  rw [(tcp_host_call_ignores_mtu (mem := TcpMem) ts.now (.OpenPassive at_ port bound) nofun).at called mtu, Std.bind_ok]
+  rw [any_mtu_ran (TcpTop.host_call_any_mtu (mem := TcpMem) ts.now (.OpenPassive at_ port bound) nofun) called mtu, Std.bind_ok]
   simp only [Std.uncurry_apply_pair] at run ⊢
   cases host_ with
   | Refused _ => exact open_refused_at run mtu
@@ -246,8 +246,7 @@ private theorem abort_before_open_same (at_) :
   intro ts mtu
   unfold sockets.tcp_calls.TcpSockets.abort_before_open sockets.tcp.TcpSockets.mark_input
   dsimp only
-  have again := tcp_abort_at_ignores_mtu (mem := TcpMem) ts.now at_ ts.host mtu
-  dsimp only at again
+  have again := any_mtu_same (TcpTop.abort_at_any_mtu (mem := TcpMem) ts.now at_) ts.host mtu
   rw [again, Std.bind_assoc, Std.bind_assoc]
   refine congrArg _ (funext fun (aborted, host) => ?_)
   simp only [Std.bind_ok, Std.uncurry_apply_pair]
@@ -336,7 +335,7 @@ private theorem abort_before_open_at_mtu {ts next : TcpSocks} {at_ : Usize}
     sockets.tcp_calls.TcpSockets.abort_before_open tcp (tableAtMtu ts mtu) at_ = ok (tableAtMtu next mtu) := by
   obtain ⟨aborted, host, abort, rfl⟩ := StackEffect.tcpSockets_abort_before_open_ran run
   unfold sockets.tcp_calls.TcpSockets.abort_before_open sockets.tcp.TcpSockets.mark_input
-  rw [(tcp_abort_at_ignores_mtu (mem := TcpMem) ts.now at_).at abort mtu, Std.bind_ok]
+  rw [any_mtu_ran (TcpTop.abort_at_any_mtu (mem := TcpMem) ts.now at_) abort mtu, Std.bind_ok]
   rcases aborted with _ | _ | _ <;> simp [tableAtMtu]
 
 /-- `connect` writes the interface's device MTU over what it finds, so a connect that opens a

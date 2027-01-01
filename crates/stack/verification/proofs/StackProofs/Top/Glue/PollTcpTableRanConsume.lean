@@ -24,14 +24,14 @@ theorem TcpTableRanCalls.of_receive {one two : TcpSocks} {nm : fictionet_interfa
     (clock : two.now = one.now := by rfl) :
     TcpTableRanCalls tcp laws mtu opens one
       [(.inl (.ReceiveRead nm count, tcpNoOctets), .inl (answer, first.val ++ second.val))] two := by
-  have ignores := tcp_host_call_ignores_mtu (mem := TcpMem) one.now (.ReceiveRead nm count)
+  have ignores := TcpTop.host_call_any_mtu (mem := TcpMem) one.now (.ReceiveRead nm count)
     (fun _ _ _ _ _ h => nomatch h)
   refine .of_call (memoryOf := fun _ => none) (question := .inl (.ReceiveRead nm count, tcpNoOctets))
-    (answer := .inl (answer, first.val ++ second.val)) trivial nofun ?_ (.inl (ignores.keeps called)) clock
+    (answer := .inl (answer, first.val ++ second.val)) trivial nofun ?_ (.inl (any_mtu_keeps ignores called)) clock
   dsimp only [TcpLayerTopJoin.tcpHostApiWithSettleOn, TcpProtoSpec.HostCalls.inPlaceCall]
   rw [show stream.Tcp.readable TcpMem (tcpAtMtu one.host mtu) nm = ok (first, second) from readable, Std.bind_ok,
     Std.uncurry_apply_pair, show Tcp.host_call TcpMem (tcpAtMtu one.host mtu) one.now (.ReceiveRead nm count) =
-      ok (answer, tcpAtMtu two.host mtu) from ignores.at called mtu]
+      ok (answer, tcpAtMtu two.host mtu) from any_mtu_ran ignores called mtu]
   simp only [Std.bind_ok, Std.uncurry_apply_pair]
 
 open Classical in

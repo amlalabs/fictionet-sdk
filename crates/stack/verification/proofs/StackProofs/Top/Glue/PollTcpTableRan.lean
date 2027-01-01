@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollTcpHostRan
-import StackProofs.Top.Glue.PollTcpHostIgnoresMtu
+import StackProofs.Top.Glue.PollTcpAtMtu
 import StackProofs.Top.Glue.PollPublicTcpLifecycleStreamRows
 import StackProofs.Top.Glue.PollClosingSweepRows
 import StackProofs.Effect.Sockets.TcpTableKept
@@ -146,9 +146,9 @@ theorem TcpTableRanCalls.of_host_call {call : fictionet_interface_streams.tcp.Tc
     (ran : Tcp.host_call TcpMem one.host one.now call = ok (answer, two.host))
     (clock : two.now = one.now := by rfl) :
     TcpTableRanCalls tcp laws mtu opens one [(.inl (call, tcpNoOctets), .inl (answer, []))] two := by
-  have ignores := tcp_host_call_ignores_mtu (mem := TcpMem) one.now call passive
+  have ignores := TcpTop.host_call_any_mtu (mem := TcpMem) one.now call passive
   refine TcpTableRanCalls.of_call (memoryOf := fun _ => none) (question := .inl (call, tcpNoOctets)) ?_ within
-    (inPlace_plain plain (ignores.at ran mtu) _) (.inl (ignores.keeps ran)) clock
+    (inPlace_plain plain (any_mtu_ran ignores ran mtu) _) (.inl (any_mtu_keeps ignores ran)) clock
   cases call with
   | OpenActive row here port there remote => exact absurd rfl (passive row here port there remote)
   | _ => trivial
@@ -194,10 +194,10 @@ theorem TcpTableRanCalls.of_settleWith {at_ : Usize} {sizes : Option TcpProtoSpe
     (ran : TcpLayerTopJoin.settleWith TcpMem memoryOf one.host at_ sizes = ok (settled, two.host))
     (clock : two.now = one.now := by rfl) :
     TcpTableRanCalls tcp laws mtu opens one [(.inr (.inl (at_, sizes)), .inr (.inl settled))] two := by
-  have ignores := tcp_settleWith_ignores_mtu (mem := TcpMem) (memoryOf := memoryOf) at_ sizes
-  refine .of_call (memoryOf := memoryOf) sized asked ?_ (.inl (ignores.keeps ran)) clock
+  have ignores := TcpTop.settleWith_any_mtu (mem := TcpMem) (memoryOf := memoryOf) at_ sizes
+  refine .of_call (memoryOf := memoryOf) sized asked ?_ (.inl (any_mtu_keeps ignores ran)) clock
   dsimp only [tcpHostApiWithSettleOn]
-  rw [ignores.at ran mtu, Std.bind_ok, Std.uncurry_apply_pair]
+  rw [any_mtu_ran ignores ran mtu, Std.bind_ok, Std.uncurry_apply_pair]
 
 /-- A settlement the table ran, with its place, the size it brought and its answer. -/
 theorem TcpTableRanCalls.of_settle (memory : TcpMemoryLaws tcp) {at_ : Usize} {settled : Bool} (asked : opens at_)
@@ -244,14 +244,14 @@ theorem TcpTableRanCalls.of_close_at (law : RowsLawful TcpRows) {at_ : Usize} {r
     (clock : two.now = one.now := by rfl) :
     ∃ call, tcpCloseAtCall tcp one.host one.now at_ = ok call ∧ TcpTableRanCalls tcp laws mtu opens one
       [call] two := by
-  have ignores := tcp_close_at_ignores_mtu (mem := TcpMem) one.now at_
+  have ignores := TcpTop.close_at_any_mtu (mem := TcpMem) one.now at_
   obtain ⟨val, put, answer, rows, read, call, agree, _⟩ :=
     tcp_close_at_to_host_call_named law (Machines.Storage.RowsAgree.refl _ _) ran
   have native : Tcp.host_call TcpMem one.host one.now (.Close (tcpPlaceName at_ val)) =
       ok (answer, { two.host with rows }) := call
-  have atMtu := (tcp_host_call_ignores_mtu (mem := TcpMem) one.now (.Close (tcpPlaceName at_ val)) nofun).at native mtu
+  have atMtu := any_mtu_ran (TcpTop.host_call_any_mtu (mem := TcpMem) one.now (.Close (tcpPlaceName at_ val)) nofun) native mtu
   refine ⟨_, ?_, ran_of_replay (call := .Close (tcpPlaceName at_ val)) ⟨nofun, nofun⟩ trivial nofun atMtu agree
-    (ignores.keeps ran) clock⟩
+    (any_mtu_keeps ignores ran) clock⟩
   simp only [tcpCloseAtCall, read, Std.bind_ok, native]
 
 theorem TcpTableRanCalls.of_abort_at (law : RowsLawful TcpRows) {at_ : Usize} {result}
@@ -259,14 +259,14 @@ theorem TcpTableRanCalls.of_abort_at (law : RowsLawful TcpRows) {at_ : Usize} {r
     (clock : two.now = one.now := by rfl) :
     ∃ call, tcpAbortAtCall tcp one.host one.now at_ = ok call ∧ TcpTableRanCalls tcp laws mtu opens one
       [call] two := by
-  have ignores := tcp_abort_at_ignores_mtu (mem := TcpMem) one.now at_
+  have ignores := TcpTop.abort_at_any_mtu (mem := TcpMem) one.now at_
   obtain ⟨val, put, answer, rows, read, call, agree, _⟩ :=
     tcp_abort_at_to_host_call_named law (Machines.Storage.RowsAgree.refl _ _) ran
   have native : Tcp.host_call TcpMem one.host one.now (.Abort (tcpPlaceName at_ val)) =
       ok (answer, { two.host with rows }) := call
-  have atMtu := (tcp_host_call_ignores_mtu (mem := TcpMem) one.now (.Abort (tcpPlaceName at_ val)) nofun).at native mtu
+  have atMtu := any_mtu_ran (TcpTop.host_call_any_mtu (mem := TcpMem) one.now (.Abort (tcpPlaceName at_ val)) nofun) native mtu
   refine ⟨_, ?_, ran_of_replay (call := .Abort (tcpPlaceName at_ val)) ⟨nofun, nofun⟩ trivial nofun atMtu agree
-    (ignores.keeps ran) clock⟩
+    (any_mtu_keeps ignores ran) clock⟩
   simp only [tcpAbortAtCall, read, Std.bind_ok, native]
 
 theorem TcpTableRan.of_close_at (law : RowsLawful TcpRows) {at_ : Usize} {result}

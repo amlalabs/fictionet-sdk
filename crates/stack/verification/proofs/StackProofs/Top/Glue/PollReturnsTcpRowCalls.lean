@@ -1,5 +1,5 @@
 import StackProofs.Top.Glue.PollReturnsTcpHost
-import StackProofs.Top.Glue.PollTcpHostIgnoresMtu
+import StackProofs.Top.Glue.PollTcpAtMtu
 import StackProofs.Top.Glue.PollPublicTcpLifecycleStreamRows
 import TcpLayer.Top.Calls.PlaceCloses
 
@@ -21,7 +21,7 @@ theorem TcpTableLive.close_at (live : TcpTableLive p m one) (at_ : Usize) :
       TcpTableLive p m { one with host := next } := by
   obtain ⟨_, _, rel⟩ := id live
   obtain ⟨_, _, ran⟩ := TcpTop.close_at_returns rel one.now at_
-  obtain ⟨answer, next, ran⟩ := returns_at_own_mtu (tcp_close_at_ignores_mtu one.now at_) ⟨_, ran⟩
+  obtain ⟨answer, next, ran⟩ := returns_at_own_mtu (TcpTop.close_at_any_mtu one.now at_) ⟨_, ran⟩
   exact ⟨answer, next, ran, live.ran (opens := fun _ => True) (.of_close_at p.storage.tcpLayer.rows ran)⟩
 
 theorem TcpTableLive.abort_at (live : TcpTableLive p m one) (at_ : Usize) :
@@ -29,7 +29,7 @@ theorem TcpTableLive.abort_at (live : TcpTableLive p m one) (at_ : Usize) :
       TcpTableLive p m { one with host := next } := by
   obtain ⟨_, _, rel⟩ := id live
   obtain ⟨_, _, ran⟩ := TcpTop.abort_at_returns rel one.now at_
-  obtain ⟨answer, next, ran⟩ := returns_at_own_mtu (tcp_abort_at_ignores_mtu one.now at_) ⟨_, ran⟩
+  obtain ⟨answer, next, ran⟩ := returns_at_own_mtu (TcpTop.abort_at_any_mtu one.now at_) ⟨_, ran⟩
   exact ⟨answer, next, ran, live.ran (opens := fun _ => True) (.of_abort_at p.storage.tcpLayer.rows ran)⟩
 
 end StackGlue.Poll

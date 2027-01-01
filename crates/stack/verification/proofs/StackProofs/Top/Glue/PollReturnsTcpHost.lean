@@ -50,10 +50,10 @@ theorem TcpTableLive.of_host (live : TcpTableLive p m one) (same : two.host = on
 
 /-- What returns at the interface's device MTU returns at the host's own, where the run does not read it. -/
 theorem returns_at_own_mtu {TM B G C O α : Type} {run : Tcp TM B G C O → Result (α × Tcp TM B G C O)}
-    (ignores : IgnoresMtu run) {host : Tcp TM B G C O} {mtu : U32}
+    {mem : memory.Memory TM B G C O} (any : TcpTop.AnyMtu mem run) {host : Tcp TM B G C O} {mtu : U32}
     (returns : ∃ r, run (tcpAtMtu host mtu) = ok r) : ∃ answer next, run host = ok (answer, next) := by
   obtain ⟨_, ran⟩ := returns
-  rw [show tcpAtMtu host mtu = { host with device_mtu := mtu } from rfl, ignores host mtu] at ran
+  rw [any_mtu_same any] at ran
   obtain ⟨⟨answer, next⟩, own, _⟩ := Library.bind_ok_inv ran
   exact ⟨answer, next, own⟩
 
@@ -90,7 +90,7 @@ theorem TcpTableLive.host_call (live : TcpTableLive p m one) (now : U64)
     (call : fictionet_interface_streams.tcp.TcpHostCall) (written : ∀ nm n u, call ≠ .SendWritten nm n u)
     (passive : ∀ row here port there remote, call ≠ .OpenActive row here port there remote) :
     ∃ answer next, Tcp.host_call p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host now call = ok (answer, next) := by
-  refine returns_at_own_mtu (tcp_host_call_ignores_mtu now call passive) (host_of_api written
+  refine returns_at_own_mtu (TcpTop.host_call_any_mtu now call passive) (host_of_api written
     (api_returns _ live now (.inl (call, tcpNoOctets)) ?_))
   cases call with
   | OpenActive row here port there remote => exact absurd rfl (passive row here port there remote)
@@ -116,7 +116,7 @@ theorem TcpTableLive.settle (live : TcpTableLive p m one) (at_ : Usize) :
     ∃ settled next, StackEffect.TcpSettled p.tcp one.host at_ settled next := by
   obtain ⟨_, memoryOf, _, sized, is⟩ := StackEffect.tcpSettled_iff p.storage.tcpMemory one.host
   simp only [is]
-  refine returns_at_own_mtu (mtu := m.base.mtu) (tcp_settleWith_ignores_mtu at_ _) ?_
+  refine returns_at_own_mtu (mtu := m.base.mtu) (TcpTop.settleWith_any_mtu at_ _) ?_
   obtain ⟨_, ran⟩ := api_returns memoryOf live 0#u64 (.inr (.inl (at_, _))) sized
   obtain ⟨_, own, _⟩ := Library.bind_ok_inv ran
   exact ⟨_, own⟩
@@ -128,7 +128,7 @@ theorem TcpTableLive.refit (live : TcpTableLive p m one) (at_ : Usize) {given : 
       given.scoreboard places) :
     ∃ did next, Tcp.refit p.tcp.fictionet_layer_tcpmemoryMemoryInst one.host at_ given = ok (did, next) := by
   refine returns_at_own_mtu (mtu := m.base.mtu)
-    (tcp_settleWith_ignores_mtu (memoryOf := fun _ => some given) at_ (some places)) ?_
+    (TcpTop.settleWith_any_mtu (memoryOf := fun _ => some given) at_ (some places)) ?_
   obtain ⟨_, ran⟩ := api_returns (fun _ => some given) live 0#u64 (.inr (.inl (at_, some places))) ⟨given, rfl, has⟩
   obtain ⟨_, own, _⟩ := Library.bind_ok_inv ran
   exact ⟨_, own⟩
@@ -149,12 +149,12 @@ theorem TcpTableLive.pull_reports (live : TcpTableLive p m one) (now : U64) :
     induction ends with
     | last read =>
       rintro table rfl
-      obtain ⟨⟨_, _⟩, own, same⟩ := Library.bind_ok_inv ((tcp_pull_ignores_mtu now _ _).symm.trans read)
+      obtain ⟨⟨_, _⟩, own, same⟩ := Library.bind_ok_inv ((any_mtu_same (TcpTop.pull_any_mtu now) _ _).symm.trans read)
       cases Library.ok_inj same
       exact ⟨_, .last (StackEffect.tcpSockets_pull_one_iff.mpr ⟨_, _, own, rfl, rfl⟩)⟩
     | @more _ _ notice read _ ih =>
       rintro table rfl
-      obtain ⟨⟨_, next⟩, own, same⟩ := Library.bind_ok_inv ((tcp_pull_ignores_mtu now _ _).symm.trans read)
+      obtain ⟨⟨_, next⟩, own, same⟩ := Library.bind_ok_inv ((any_mtu_same (TcpTop.pull_any_mtu now) _ _).symm.trans read)
       cases Library.ok_inj same
       obtain ⟨taken, one_, host⟩ : ∃ taken, sockets.tcp.TcpSockets.pull_one p.tcp table now = ok (true, taken) ∧
           taken.host = next := by

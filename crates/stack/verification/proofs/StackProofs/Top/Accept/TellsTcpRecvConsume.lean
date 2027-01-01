@@ -142,9 +142,9 @@ private theorem tellsTcp_consume_took (stands : StandsWith codeOffsets s n befor
   have has : g.nm handle = some nm := recv_name_says stands.program minted row ofRow
   have owns := TcpTop.readable_nonempty_owns rel runs
     (List.ne_nil_of_length_pos (by rw [List.length_append]; exact some_.trans_le fits))
-  have ignores := tcp_host_call_ignores_mtu (mem := TcpMem) before.sockets.tcp.now (.ReceiveRead nm count)
+  have ignores := TcpTop.host_call_any_mtu (mem := TcpMem) before.sockets.tcp.now (.ReceiveRead nm count)
     (fun _ _ _ _ _ is => nomatch is)
-  obtain rfl := TcpTop.host_receive_answer_of_readable rel runs some_ fits (ignores.at called s.mtu)
+  obtain rfl := TcpTop.host_receive_answer_of_readable rel runs some_ fits (any_mtu_ran ignores called s.mtu)
   have size : ((first.val ++ second.val).take count.val).length = count.val := by
     rw [List.length_take, List.length_append]; omega
   exact ⟨_, nm, _, has, size,

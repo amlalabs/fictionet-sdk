@@ -86,7 +86,7 @@ theorem open_asked_refused {call : TcpHostCall} (opens : TcpLayerTopJoin.opensCa
     obtain ⟨up, _, pull, told⟩ := StackEffect.tcpSockets_pull_one_iff.mp one
     rcases up with (_ | _ | _) | _ | _ <;> obtain ⟨more, is⟩ := told <;> cases more
     subst is
-    have pull : TcpTop.pull TcpMem (tcpAtMtu host mtu) _ = _ := (tcp_pull_ignores_mtu _).at pull mtu
+    have pull : TcpTop.pull TcpMem (tcpAtMtu host mtu) _ = _ := any_mtu_ran (TcpTop.pull_any_mtu _) pull mtu
     rw [clock] at pull
     exact .of_pull rel pull
   · obtain ⟨_, rel'⟩ := both.1.related rel
@@ -98,7 +98,7 @@ theorem open_asked_refused {call : TcpHostCall} (opens : TcpLayerTopJoin.opensCa
 
 private theorem passive_runs (one : sockets.tcp.TcpSockets TM TE B G C O) :
     OpenRuns laws mtu (.OpenPassive nm.row port bound) one := fun called =>
-  ⟨(tcp_host_call_ignores_mtu (mem := TcpMem) _ (.OpenPassive nm.row port bound) nofun).at called mtu,
+  ⟨any_mtu_ran (TcpTop.host_call_any_mtu (mem := TcpMem) _ (.OpenPassive nm.row port bound) nofun) called mtu,
     .of_host_call ⟨nofun, nofun⟩ nofun (fun _ _ => trivial) called⟩
 
 theorem tcp_open_passive_keeps
