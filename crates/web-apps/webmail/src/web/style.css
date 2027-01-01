@@ -1,7 +1,10 @@
 body { background:#f4f5f0; color:#18332c; margin:0; font:1rem/1.55 system-ui,sans-serif }
 main { max-width:58rem; margin:auto; padding:1.5rem }
 header,nav,[role=search] { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; margin-bottom:1.5rem }
-header span,[role=search] input { flex:1 }
+header span,[role=search] label { flex:1; margin:0 }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+.move { display:flex; align-items:center; flex-wrap:wrap; gap:.6rem; margin-top:.8rem }
+label.inline { display:flex; align-items:center; gap:.5rem; margin:0 }
 strong { font:700 1.8rem Georgia,serif; letter-spacing:-.05em }
 a { color:#125844; text-underline-offset:.24em }
 nav a:first-child,button { color:white; background:#155345; padding:.6rem 1rem; border:0; border-radius:.45rem; text-decoration:none; cursor:pointer }

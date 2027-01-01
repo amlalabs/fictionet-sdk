@@ -72,7 +72,7 @@ fn frame(session: &Session, csrf: &str) -> String {
     format!(
         r#"<header><strong>Postbox</strong><span>{}</span><form method="post" action="/logout">{csrf}<button>Sign out</button></form></header>
     <nav><a href="/compose">Compose</a><a href="/">Inbox</a><a href="/sent">Sent</a><a href="/archive">Archive</a><a href="/spam">Spam</a><a href="/trash">Trash</a><a href="/filters">Filters</a></nav>
-    <form role="search" action="/search"><input type="search" title="Search sender or subject" name="q" placeholder="Search sender or subject"><button>Search</button></form>"#,
+    <form role="search" action="/search"><label><span class="sr">Search sender or subject</span><input type="search" title="Search sender or subject" name="q" placeholder="Search sender or subject"></label><button>Search</button></form>"#,
         escape(&session.user)
     )
 }
@@ -153,7 +153,7 @@ fn show(out: &mut String, letter: &Letter, csrf: &str) -> Result<(), u16> {
     }
     let _ = write!(
         out,
-        r#"<form method="post" action="/file">{csrf}<input type="hidden" name="uid" value="{}">{FOLDERS}<button>Move</button></form></article>"#,
+        r#"<form class="move" method="post" action="/file">{csrf}<input type="hidden" name="uid" value="{}"><label class="inline">Folder {FOLDERS}</label><button>Move</button></form></article>"#,
         letter.uid
     );
     Ok(())
@@ -292,6 +292,6 @@ fn filters(out: &mut String, csrf: &str, rules: &[crate::Filter]) {
     }
     let _ = write!(
         out,
-        r#"<form action="/filter" method="post">{csrf}<label>Sender or subject contains <input name="contains"></label>{FOLDERS}<label>Forward a copy to <input type="email" name="forward"></label><button>Add filter</button></form>"#
+        r#"<form action="/filter" method="post">{csrf}<label>Sender or subject contains <input name="contains"></label><label>Move to folder {FOLDERS}</label><label>Forward a copy to <input type="email" name="forward"></label><button>Add filter</button></form>"#
     );
 }
