@@ -405,3 +405,93 @@ test('on a phone screen the search scope badge stays visible without a custom ic
   assert.ok(badge && badge.width > 0 && badge.height > 0);
   await page.context().close();
 });
+
+test('link and image posts, private messages, mod mail and wiki work between two users', async () => {
+  const png = Buffer.from(
+    '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de'
+      + '0000000c4944415408d763f8cfc000000301010018dd8db00000000049454e44ae426082',
+    'hex',
+  );
+  const mod = await visit('storymod', '/');
+  const reader = await visit('storyuser', '/');
+  await makeCommunity(mod, 'StoryClub');
+
+  await mod.goto(new URL('/r/StoryClub/submit?kind=link', mod.url()).href);
+  await mod.fill('.sheet [name=title]', 'Helpful guide');
+  await mod.fill('.sheet [name=url]', 'https://example.test/guide');
+  await mod.click('.sheet .primary');
+  await mod.waitForSelector('.post.whole .outside.card');
+
+  await mod.goto(new URL('/r/StoryClub/submit?kind=image', mod.url()).href);
+  await mod.fill('.sheet [name=title]', 'Small photo');
+  await mod.setInputFiles('.sheet [name=file]', {
+    name: 'pixel.png',
+    mimeType: 'image/png',
+    buffer: png,
+  });
+  await mod.click('.sheet .primary');
+  await mod.waitForSelector('.post.whole .photo img');
+
+  await reader.goto(new URL('/message/compose?to=r/StoryClub', reader.url()).href);
+  await reader.fill('.sheet [name=subject]', 'Need help');
+  await reader.fill('.sheet [name=text]', 'Are photo posts allowed?');
+  await reader.click('.sheet .primary');
+  await reader.waitForLoadState('load');
+
+  await mod.goto(new URL('/mail/all', mod.url()).href);
+  await mod.locator('.mails a', { hasText: 'Need help' }).click();
+  await mod.fill('.sheet [name=body]', 'Internal mod check');
+  await mod.click('button[name=isInternal]');
+  await mod.locator('.mails .note', { hasText: 'Internal mod check' }).waitFor();
+  await mod.fill('.sheet [name=body]', 'Yes, photos are welcome.');
+  await mod.click('button[name=isAuthorHidden]');
+  await mod.locator('.mails .wrote', { hasText: 'Yes, photos are welcome.' }).waitFor();
+
+  await reader.goto(new URL('/message/inbox', reader.url()).href);
+  await reader.locator('.feed .wrote', { hasText: 'Yes, photos are welcome.' }).waitFor();
+  assert.equal(await reader.locator('.feed .wrote', { hasText: 'Internal mod check' }).count(), 0);
+
+  await mod.goto(new URL('/r/StoryClub/wiki/edit/index', mod.url()).href);
+  await mod.fill('.sheet [name=content]', '# StoryClub\n\nFirst version.');
+  await mod.fill('.sheet [name=reason]', 'first');
+  await mod.click('.sheet .primary');
+  await mod.locator('.wiki', { hasText: 'First version.' }).waitFor();
+
+  await mod.goto(new URL('/r/StoryClub/wiki/edit/index', mod.url()).href);
+  await mod.fill('.sheet [name=content]', '# StoryClub\n\nSecond version.');
+  await mod.fill('.sheet [name=reason]', 'second');
+  await mod.click('.sheet .primary');
+  await mod.locator('.wiki', { hasText: 'Second version.' }).waitFor();
+
+  await mod.goto(new URL('/r/StoryClub/wiki/revisions/index', mod.url()).href);
+  await mod.locator('.people button', { hasText: 'Revert' }).first().click();
+  await mod.goto(new URL('/r/StoryClub/wiki/index', mod.url()).href);
+  await mod.locator('.wiki', { hasText: 'First version.' }).waitFor();
+
+  await mod.context().close();
+  await reader.context().close();
+});
+
+test('script markup renders as text, and private pages refuse other users', async () => {
+  const xss = '"><script>window.__xss=1</script><img src=x onerror="window.__xss=2">';
+  const author = await visit('safea', '/');
+  const other = await visit('safeb', '/');
+  await makeCommunity(author, 'SafeCheck');
+  await author.goto(new URL('/r/SafeCheck/submit', author.url()).href);
+  await author.fill('.sheet [name=title]', `${xss} مرحبا`);
+  await author.fill('.sheet [name=text]', `${xss}\n\n[bad](javascript:window.__xss=3)`);
+  await author.click('.sheet .primary');
+  await author.waitForSelector('.post.whole');
+  assert.equal(await author.evaluate(() => window.__xss), undefined);
+  assert.ok((await author.locator('.post.whole h1').textContent()).includes('<script>window.__xss=1</script>'));
+  assert.equal(await author.locator('a[href^="javascript:"]').count(), 0);
+
+  for (const path of ['/user/safea/saved', '/user/safea/hidden', '/r/SafeCheck/about/edit']) {
+    const reply = await other.goto(new URL(path, other.url()).href);
+    assert.equal(reply.status(), 403);
+  }
+  const missing = await other.goto(new URL('/no-such-page', other.url()).href);
+  assert.equal(missing.status(), 404);
+  await author.context().close();
+  await other.context().close();
+});
