@@ -18,6 +18,7 @@ import StackProofs.Acceptance.Met.Resets
 import StackProofs.Acceptance.Met.Router6
 import StackProofs.Acceptance.Met.Sends
 import StackProofs.Acceptance.Met.Tcp
+import StackProofs.Acceptance.Met.UdpClose
 import StackProofs.Acceptance.Met.Unsent
 import StackProofs.Acceptance.OnePairRight
 import StackProofs.Acceptance.OnePairWrong
@@ -61,6 +62,7 @@ import StackProofs.Acceptance.WrongSocket
 import StackProofs.Acceptance.WrongTaught
 import StackProofs.Acceptance.WrongUnit
 import StackProofs.Acceptance.WrongUnreachable
+import StackProofs.Acceptance.WrongUdpClose
 import StackProofs.Acceptance.WrongUdpSizes
 import StackProofs.Acceptance.WrongUnsent
 import StackProofs.Acceptance.WrongUntold
@@ -132,6 +134,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.small_refuses
   StackAccept.taken_away_refuted
   StackAccept.refuses_every_opening_refuted
+  StackAccept.closes_another_refuted
   StackAccept.sent_more_refuted
   StackAccept.took_second_refuted
   StackAccept.gives_up_after_taught_refuted

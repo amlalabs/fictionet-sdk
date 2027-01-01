@@ -141,7 +141,7 @@ StackProofs.Acceptance.Takes 4971674821315698779
 StackProofs.Acceptance.TcpMisfit 15227128149673792498
 StackProofs.Acceptance.TcpTableMemory 2220178012710262498
 StackProofs.Acceptance.Tells 17360583560940619894
-StackProofs.Acceptance.TellsCall 172131526241762618
+StackProofs.Acceptance.TellsCall 8110637669297023684
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
 StackProofs.Acceptance.WholeStack 4919202907065670428
 StackProofs.Acceptance.Wire 4670576634485283001
@@ -375,7 +375,7 @@ StackProofs.Acceptance.Takes 4971674821315698779
 StackProofs.Acceptance.TcpMisfit 15227128149673792498
 StackProofs.Acceptance.TcpTableMemory 2220178012710262498
 StackProofs.Acceptance.Tells 17360583560940619894
-StackProofs.Acceptance.TellsCall 172131526241762618
+StackProofs.Acceptance.TellsCall 8110637669297023684
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
 StackProofs.Acceptance.WholeStack 4919202907065670428
 StackProofs.Acceptance.Wire 4670576634485283001
@@ -607,7 +607,7 @@ StackProofs.Acceptance.Takes 4971674821315698779
 StackProofs.Acceptance.TcpMisfit 15227128149673792498
 StackProofs.Acceptance.TcpTableMemory 2220178012710262498
 StackProofs.Acceptance.Tells 17360583560940619894
-StackProofs.Acceptance.TellsCall 172131526241762618
+StackProofs.Acceptance.TellsCall 8110637669297023684
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
 StackProofs.Acceptance.WholeStack 4919202907065670428
 StackProofs.Acceptance.Wire 4670576634485283001
@@ -843,7 +843,7 @@ StackProofs.Acceptance.Takes 4971674821315698779
 StackProofs.Acceptance.TcpMisfit 15227128149673792498
 StackProofs.Acceptance.TcpTableMemory 2220178012710262498
 StackProofs.Acceptance.Tells 17360583560940619894
-StackProofs.Acceptance.TellsCall 172131526241762618
+StackProofs.Acceptance.TellsCall 8110637669297023684
 StackProofs.Acceptance.UdpTableMemory 4130913823298796071
 StackProofs.Acceptance.WholeStack 4919202907065670428
 StackProofs.Acceptance.Wire 4670576634485283001
