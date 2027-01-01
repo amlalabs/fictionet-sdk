@@ -90,7 +90,7 @@ builds for targets such as `thumbv7em-none-eabihf`. It has no `unsafe` code.
 
 Measured beside smoltcp 0.14.0 and lwIP 2.1.3, with Rust 1.101.0: the goodput
 on 2026-12-30 with the network code of commit `108e9676ad7`, Fictionet's sizes
-and instructions on 2027-01-01 with that of commit `602a0663591`.
+and instructions on 2027-01-01 with that of commit `418cca7181f`.
 
 **Size.** One small program: a TCP echo and a UDP echo on Ethernet, IPv4 and
 IPv6, 2 KiB TCP buffers, no heap, and tables of about the same size. Bytes on a
@@ -98,11 +98,11 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 
 | | Fictionet | with `small` | smoltcp | lwIP |
 |---|---|---|---|---|
-| Flash | 242,609 | 207,217 | 51,625 | 38,230 |
-| Flash, `opt-level = 3` | 412,741 | 345,917 | 81,636 | 60,178 |
-| Flash, Cortex-M33 | 242,607 | 207,135 | 51,647 | 38,352 |
-| Code and constants, x86-64, `opt-level = 3` | 507,002 | 368,890 | 90,078 | 76,848 |
-| RAM the stack keeps | 67,600 | 67,600 | 18,312 | 13,764 |
+| Flash | 242,865 | 207,485 | 51,625 | 38,230 |
+| Flash, `opt-level = 3` | 412,949 | 346,037 | 81,636 | 60,178 |
+| Flash, Cortex-M33 | 242,863 | 207,391 | 51,647 | 38,352 |
+| Code and constants, x86-64, `opt-level = 3` | 507,258 | 369,162 | 90,078 | 76,848 |
+| RAM the stack keeps | 67,664 | 67,664 | 18,312 | 13,764 |
 | Call stack of a poll | 3,876 | 3,092 | 4,724 | 532 |
 | Call stack of a poll, `opt-level = 3` | 3,720 | 2,728 | 2,452 | 588 |
 | Call stack of a poll, x86-64, `opt-level = 3` | 4,580 | 2,876 | 2,840 | 764 |
@@ -111,7 +111,7 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 Fictionet takes about four to seven times the flash of the other two, four to five
 times the RAM, and far more call stack to make the network. The call stack is the
 deepest seen in one test run, not a bound. Only Fictionet has CUBIC in this program
-(`small` without it takes 199,985 bytes of flash) and SYN cookies. smoltcp and lwIP
+(`small` without it takes 200,261 bytes of flash) and SYN cookies. smoltcp and lwIP
 send selective acknowledgments, but their senders do not use the ones they get.
 smoltcp does no path MTU discovery, lwIP only for IPv6. How much of the difference
 each of these takes was not measured.
@@ -125,7 +125,7 @@ the machine does not change it: the median of 1,001 transfers with different see
 |---|---|---|---|
 | Instructions, 64 bytes over TCP | 4,674 | 5,284 | 4,196 |
 | Instructions, 64 bytes over TCP on Ethernet | 4,960 | 5,630 | 4,638 |
-| Instructions, 1,460 bytes over TCP | 6,159 | 7,137 | 6,123 |
+| Instructions, 1,460 bytes over TCP | 6,160 | 7,137 | 6,123 |
 | Instructions, 64 bytes over UDP | 2,183 | 2,230 | 1,770 |
 | Mbit/s, link of 1,000 Mbit/s and 1 ms | 833.6 | 114.6 | 70.5 |
 | Mbit/s, 100 Mbit/s and 50 ms | 67.0 | 63.5 | 72.9 |
