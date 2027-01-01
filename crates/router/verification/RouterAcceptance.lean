@@ -24,7 +24,8 @@ the premises.
 
 `Contained` (nothing goes out but what came in and its routes and its rule send there, and messages of the router's
 own about it) is defined in `RouterAcceptance.Contained` and checked against planted wrong routers in
-`RouterAcceptance.Planted.*`; it is not yet proved of the translated router. -/
+`RouterAcceptance.Planted.*`. It is proved of the translated router, for the same containers, in
+`RouterProofs.Contained.Top.router_contained`. -/
 
 open Aeneas.Std fictionet_router fictionet_router.interface
 
