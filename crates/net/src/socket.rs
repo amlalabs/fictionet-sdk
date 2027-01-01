@@ -132,6 +132,6 @@ pub mod tcp {
 
 /// Settings, buffers, states and errors of UDP sockets.
 pub mod udp {
-    pub use fictionet_interface_datagrams::{DfMode, SendRefusal};
+    pub use fictionet_interface_datagrams::{DfMode, IcmpMessage, SendRefusal};
     pub use fictionet_stack::sockets::{UdpBuffers, UdpError, UdpOptions, UdpStatus};
 }

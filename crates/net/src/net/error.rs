@@ -125,48 +125,43 @@ pub enum Error {
 impl core::fmt::Display for Error {
     #[cold]
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(match *self {
-            Self::InvalidHandle => return InvalidHandle.fmt(f),
-            Self::InvalidState => return RecvError::InvalidState.fmt(f),
-            Self::WouldBlock => return RecvError::WouldBlock.fmt(f),
-            Self::Finished => return RecvError::Finished.fmt(f),
-            Self::Reset => return RecvError::Reset.fmt(f),
-            Self::Refused => return RecvError::Refused.fmt(f),
-            Self::TimedOut => return RecvError::TimedOut.fmt(f),
-            Self::InvalidCount => return RecvError::InvalidCount.fmt(f),
-            Self::Truncated => return UdpRecvError::Truncated.fmt(f),
-            Self::Unaddressable => return UdpSendError::Unaddressable.fmt(f),
-            Self::TooLarge => return UdpSendError::TooLarge.fmt(f),
-            Self::InvalidOption => return OptionsError::InvalidOption.fmt(f),
-            Self::PortShared => {
-                return BootstrapError::Refused(BootstrapRefusal::PortShared).fmt(f);
-            }
-            Self::NotBound => return BootstrapError::Refused(BootstrapRefusal::NotBound).fmt(f),
-            Self::NotAnyIpv4 => {
-                return BootstrapError::Refused(BootstrapRefusal::NotAnyIpv4).fmt(f);
-            }
-            Self::NotAcquiring => {
-                return BootstrapError::Refused(BootstrapRefusal::NotAcquiring).fmt(f);
-            }
-            Self::Layout(e) => return e.fmt(f),
-            Self::PrefixTooLong => return PrefixTooLong.fmt(f),
-            Self::Full => {
+        match *self {
+            Self::InvalidHandle => InvalidHandle.fmt(f),
+            Self::InvalidState => RecvError::InvalidState.fmt(f),
+            Self::WouldBlock => RecvError::WouldBlock.fmt(f),
+            Self::Finished => RecvError::Finished.fmt(f),
+            Self::Reset => RecvError::Reset.fmt(f),
+            Self::Refused => RecvError::Refused.fmt(f),
+            Self::TimedOut => RecvError::TimedOut.fmt(f),
+            Self::InvalidCount => RecvError::InvalidCount.fmt(f),
+            Self::Truncated => UdpRecvError::Truncated.fmt(f),
+            Self::Unaddressable => UdpSendError::Unaddressable.fmt(f),
+            Self::TooLarge => UdpSendError::TooLarge.fmt(f),
+            Self::InvalidOption => OptionsError::InvalidOption.fmt(f),
+            Self::PortShared => BootstrapError::Refused(BootstrapRefusal::PortShared).fmt(f),
+            Self::NotBound => BootstrapError::Refused(BootstrapRefusal::NotBound).fmt(f),
+            Self::NotAnyIpv4 => BootstrapError::Refused(BootstrapRefusal::NotAnyIpv4).fmt(f),
+            Self::NotAcquiring => BootstrapError::Refused(BootstrapRefusal::NotAcquiring).fmt(f),
+            Self::Layout(e) => e.fmt(f),
+            Self::PrefixTooLong => PrefixTooLong.fmt(f),
+            Self::TooSmall { needed } => write!(f, "need {needed} bytes for these limits"),
+            Self::Full => f.write_str(
                 "there is no memory for the socket: the allocator refused it, or \
-                 Limits::tcp or Limits::udp has no free one as large"
-            },
-            Self::InUse => "the port is in use",
-            Self::NotLocal => "the interface does not hold the address",
-            Self::TooSmall { .. } => "the memory given is smaller than the limits need",
-            Self::Allocation => "the allocator refused a request for memory",
-            Self::ArenasRefused => "the stack refused the memory given",
-            Self::Device => "the stack refused the device",
-            Self::HardwareAddress => "hardware address refused",
-            Self::Address => {
-                "an address a host may not hold, IPv6 on a link under 1280 octets, or more than four addresses of one family"
-            }
-            Self::RouteTableFull => "the route table is full",
-            Self::Group => "the interface is not in the multicast group",
-        })
+                 Limits::tcp or Limits::udp has no free one as large",
+            ),
+            Self::InUse => f.write_str("the port is in use"),
+            Self::NotLocal => f.write_str("the interface does not hold the address"),
+            Self::Allocation => f.write_str("the allocator refused a request for memory"),
+            Self::ArenasRefused => f.write_str("the stack refused the memory given"),
+            Self::Device => f.write_str("the stack refused the device"),
+            Self::HardwareAddress => f.write_str("hardware address refused"),
+            Self::Address => f.write_str(
+                "an address a host may not hold, IPv6 on a link under 1280 octets, or more than \
+                 four addresses of one family",
+            ),
+            Self::RouteTableFull => f.write_str("the route table is full"),
+            Self::Group => f.write_str("the interface is not in the multicast group"),
+        }
     }
 }
 

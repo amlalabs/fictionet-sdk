@@ -2,6 +2,7 @@
 
 /// At most `N` items, taken out in the order they were put in. Nothing
 /// grows: a push onto a full queue is refused and hands the item back.
+#[derive(Debug)]
 pub struct Queue<T, const N: usize> {
     slots: [Option<T>; N],
     /// The slot of the oldest item.
@@ -235,6 +236,7 @@ impl<T, const N: usize> Queue<T, N> {
 /// the order they were put in. Nothing grows: a push onto a full ring is refused and hands the item
 /// back. Its size is in no type, so one machine's code serves any size of
 /// memory the caller gives it.
+#[derive(Debug)]
 pub struct Ring<T, S> {
     slots: S,
     /// The slot of the oldest item.

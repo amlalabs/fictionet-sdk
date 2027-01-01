@@ -5,8 +5,9 @@ use core::fmt;
 use fictionet_layer_udp::BootstrapRefusal;
 
 use super::{
-    AcceptError, BootstrapError, CloseError, InvalidHandle, LayoutError, OptionsError, RecvError,
-    SendError, UdpError, UdpOptionsError, UdpRecvError, UdpSendError,
+    AcceptError, BindError, BootstrapError, CloseError, ConnectError, Full, InvalidHandle,
+    LayoutError, ListenError, NewError, OpenError, OptionsError, RecvError, SendError, UdpError,
+    UdpOptionsError, UdpRecvError, UdpSendError,
 };
 
 const HANDLE: &str = "the handle names no live socket of this network";
@@ -43,6 +44,37 @@ macro_rules! sentences {
 
 sentences! {
     InvalidHandle { Self => HANDLE }
+    Full { Self => "no row is free for one more socket" }
+    NewError {
+        Self::TcpEntries => "the TCP entries are not one for each TCP row",
+        Self::UdpEntries => "the UDP entries are not one for each UDP row",
+        Self::TooManyRows => "more rows than a handle names",
+        Self::TcpInUse => "the TCP layer is in use",
+        Self::UdpInUse => "the UDP layer is in use",
+        Self::RowMemory => "a row has memory it should not have yet, or lacks memory of its own",
+    }
+    OpenError {
+        Self::Full => "no row is free for one more socket",
+        Self::Unaddressable => PLACE,
+        Self::InvalidOption => OPTION,
+    }
+    ListenError {
+        Self::InvalidHandle => HANDLE,
+        Self::InvalidState => STATE,
+        Self::Unaddressable => PLACE,
+    }
+    ConnectError {
+        Self::InvalidHandle => HANDLE,
+        Self::InvalidState => STATE,
+        Self::Unaddressable => PLACE,
+    }
+    BindError {
+        Self::InvalidHandle => HANDLE,
+        Self::InvalidState => STATE,
+        Self::Unaddressable => "no ephemeral port is free",
+        Self::InUse => "the port is in use",
+        Self::NotLocal => "the interface does not hold the address",
+    }
     AcceptError {
         Self::InvalidHandle => HANDLE,
         Self::InvalidState => STATE,

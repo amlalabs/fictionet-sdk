@@ -72,6 +72,7 @@ const WORD_BITS: usize = 64;
 /// gap, in order. Taking frees slots at the far end, so the right edge never
 /// moves left. `WORDS` is the number of words in the held bitmap: `N` must be
 /// `64 * WORDS`.
+#[derive(Debug)]
 pub struct ReceiveBuffer<const N: usize, const WORDS: usize> {
     bytes: [u8; N],
     /// Bit `p % 64` of word `p / 64` is set when slot `p` holds a byte.

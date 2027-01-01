@@ -1046,6 +1046,10 @@ fn refusals_are_errors_that_print() {
         Error::InvalidHandle.to_string(),
         "the handle names no live socket of this network"
     );
+    assert_eq!(
+        BuildError::TooSmall { needed: 4096 }.to_string(),
+        "need 4096 bytes for these limits"
+    );
     fn boxed() -> Result<(), Box<dyn std::error::Error>> {
         Err(Error::Full)?
     }

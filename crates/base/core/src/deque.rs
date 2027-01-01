@@ -7,6 +7,7 @@
 
 /// At most `N` items. Item `k` from the front sits in the slot `k` places
 /// after `head`, wrapping at the end of the slots.
+#[derive(Debug)]
 pub struct Deque<T, const N: usize> {
     slots: [Option<T>; N],
     /// The slot of the front item.

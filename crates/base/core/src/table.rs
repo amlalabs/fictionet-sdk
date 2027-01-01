@@ -20,6 +20,7 @@ pub trait Fold<K, V, A> {
 /// named by their position, which stays the same until the row is removed.
 /// The table does not look at keys on insert, so two rows can hold the same
 /// key; a caller that wants one row per key finds before it inserts.
+#[derive(Debug)]
 pub struct Table<K, V, const N: usize> {
     rows: [Option<(K, V)>; N],
 }

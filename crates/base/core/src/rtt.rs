@@ -37,13 +37,13 @@ const fn plus(a: u128, b: u128) -> u128 {
     a.wrapping_add(b)
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Interval {
     lower: u128,
     upper: u128,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 struct Estimate {
     smoothed: Interval,
     variation: Interval,
@@ -132,7 +132,7 @@ fn next_wide(estimate: &mut Estimate, sample: u64) {
 }
 
 /// Checked RFC 6298 timer settings, in milliseconds.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct TcpConfig {
     granularity: u64,
     initial_rto: u64,
@@ -249,6 +249,7 @@ fn timeout_wide(cfg: &TcpConfig, estimate: &Estimate) -> u128 {
 }
 
 /// An actual transmission and acknowledgment, including Karn disambiguation.
+#[derive(Debug)]
 pub struct TcpSample {
     /// When the segment was sent, in milliseconds.
     pub sent_at: u64,
@@ -301,7 +302,7 @@ const fn deadline(time: u128, idle_deadline: u64) -> TimerOutcome {
 }
 
 /// RFC 6298 timer start, restart and stop events.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum TcpTimerEvent {
     /// A segment with data was sent; a running timer keeps its time
     /// (RFC 6298 5.1).
@@ -319,7 +320,7 @@ pub enum TcpTimerEvent {
 }
 
 /// Fixed TCP estimator state. Endpoint uncertainty cannot grow with history.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Tcp {
     estimate: Option<Estimate>,
     rto: u128,

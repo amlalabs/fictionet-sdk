@@ -120,6 +120,7 @@ impl PartialEq for Binding {
 impl Eq for Binding {}
 
 /// A test for the endpoint table: the exact endpoint.
+#[derive(Debug)]
 pub struct Exact(pub Binding);
 
 impl Matches<Binding> for Exact {
@@ -129,6 +130,7 @@ impl Matches<Binding> for Exact {
 }
 
 /// A test for the endpoint table: an endpoint that overlaps this one.
+#[derive(Debug)]
 pub struct Overlapping(pub Binding);
 
 impl Matches<Binding> for Overlapping {
@@ -202,6 +204,7 @@ pub fn select_port<K, S: Suitable<K>>(
 
 /// `N` endpoint rows, each holding a binding and a value of the transport's
 /// own (UDP: what the binding's unread datagrams take; TCP: a listener).
+#[derive(Debug)]
 pub struct Endpoints<V, const N: usize> {
     table: Table<Binding, V, N>,
 }
