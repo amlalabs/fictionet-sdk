@@ -96,9 +96,9 @@ structure NewMemory {A G : Type} (heap : fictionet_net.iface.heap.Heap G A) (lim
 
 /-! ## The places for neighbours -/
 
-/-- The most datagrams that one queue of a group has places for. -/
+/-- The most datagrams that one socket's queue has places for. A group of no sockets has no queue. -/
 def mostDatagrams (groups : Slice (Usize × UdpSizes)) : Nat :=
-  groups.val.foldr (fun group most => max group.2.datagrams.val most) 0
+  (eachOf groups).foldr (fun sizes most => max sizes.datagrams.val most) 0
 
 /-- The places for neighbours of each family: as many as were asked for; and when none were, one for each
 socket or for each datagram in one socket's queue, whichever is more, and 64 at least. -/
