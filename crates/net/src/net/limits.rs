@@ -324,9 +324,9 @@ impl<'a> Limits<'a> {
 const fn most_datagrams(groups: &[(usize, UdpBuffers)]) -> usize {
     let (mut most, mut at) = (0, 0);
     while at < groups.len() {
-        let (_, buffers) = groups[at];
+        let (count, buffers) = groups[at];
         let datagrams = queue_sizes(&buffers).entries;
-        if most < datagrams {
+        if count > 0 && most < datagrams {
             most = datagrams;
         }
         at += 1;

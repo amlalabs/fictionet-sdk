@@ -32,11 +32,15 @@ def net.limits.most_datagrams_loop
   if «at» < i
   then
     let p ← Slice.index_usize groups «at»
+    let (count, _) := p
     let (_, buffers) := p
     let qs ← fictionet_stack.sockets.layout.queue_sizes buffers
-    let most1 ← if most < qs.entries
-                  then ok qs.entries
-                  else ok most
+    let most1 ←
+      if count > 0#usize
+      then if most < qs.entries
+           then ok qs.entries
+           else ok most
+      else ok most
     let at1 ← «at» + 1#usize
     net.limits.most_datagrams_loop groups most1 at1
   else ok most

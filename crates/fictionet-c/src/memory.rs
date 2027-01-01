@@ -119,17 +119,20 @@ impl Wanted<'_> {
         let datagrams = self.udp.iter().map(|group| group.buffers.datagrams);
         let bytes = self.udp.iter().map(|group| group.buffers.bytes).min();
         let shortest = UdpBuffers::new().bytes(bytes.unwrap_or(65_536));
-        // The link knows as many neighbors as the longest queue has datagrams.
-        let longest = shortest.datagrams(datagrams.clone().max().unwrap_or(1));
         let shortest = shortest.datagrams(datagrams.min().unwrap_or(1));
+        // The link knows as many neighbors as the longest queue of a socket has
+        // datagrams. So one socket with such a queue is in each count.
+        let sockets = self.udp.iter().filter(|group| group.count > 0);
+        let most = sockets.map(|group| group.buffers.datagrams).max();
+        let one = usize::from(most.is_some());
+        let longest = shortest.datagrams(most.unwrap_or(1));
         let octets = |tcp, udp| {
-            let limits = [udp, (0, longest)];
+            let limits = [udp, (one, longest)];
             self.with(&[tcp], &limits).try_memory_bytes().ok()
         };
-        let mut sum = octets(
-            (self.tcp_sockets()?, least),
-            (self.udp_sockets()?, shortest),
-        )?;
+        let tcp = (self.tcp_sockets()?, least);
+        let mut sum = octets(tcp, (self.udp_sockets()? - one, shortest))?;
+        sum -= octets((0, least), (one, longest))? - octets((0, least), (one, shortest))?;
         for group in self.tcp {
             let own = octets((group.count, group.buffers.rust()), (0, shortest))?;
             sum = sum.checked_add(own - octets((group.count, least), (0, shortest))?)?;

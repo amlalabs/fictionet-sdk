@@ -97,11 +97,20 @@ private theorem too_few_neighbours_answers (limits : NetLimits) :
     simp only [decide_eq_false_iff_not]
     scalar_tac
 
+/-- One of the sizes counts as all `count` that are alike. -/
+private theorem most_of_group (count : Nat) (sizes : sockets.layout.UdpBuffers) (rest : Nat) :
+    (List.replicate count sizes).foldr (fun sizes most => max sizes.datagrams.val most) rest =
+      if 0 < count then max sizes.datagrams.val rest else rest := by
+  induction count with
+  | zero => rfl
+  | succ count ih => rw [List.replicate_succ, List.foldr_cons, ih]; grind
+
 /-- The loop of `most_datagrams`, with the groups `left` to read. -/
 private theorem most_datagrams_answers {groups : Slice (Usize × sockets.layout.UdpBuffers)}
     {left : List (Usize × sockets.layout.UdpBuffers)} : ∀ {most i : Usize}, groups.val.drop i.val = left →
     ∃ answer, fictionet_net.net.limits.most_datagrams_loop groups most i = ok answer ∧
-      answer.val = max most.val (left.foldr (fun group most => max group.2.datagrams.val most) 0) := by
+      answer.val = max most.val ((left.flatMap fun group => List.replicate group.1.val group.2).foldr
+        (fun sizes most => max sizes.datagrams.val most) 0) := by
   induction left with
   | nil =>
     intro most i left
@@ -109,11 +118,12 @@ private theorem most_datagrams_answers {groups : Slice (Usize × sockets.layout.
   | cons group rest ih =>
     intro most i left
     obtain ⟨more, read, next, step, left⟩ := at_next left
-    obtain ⟨answer, run, is⟩ := ih (most := if most < group.2.datagrams then group.2.datagrams else most) left
-    refine ⟨answer, ?_, by rw [is, List.foldr_cons]; split <;> scalar_tac⟩
+    obtain ⟨answer, run, is⟩ := ih (most := if group.1 > 0#usize then
+      if most < group.2.datagrams then group.2.datagrams else most else most) left
+    refine ⟨answer, ?_, by rw [is, List.flatMap_cons, List.foldr_append, most_of_group]; split <;> split <;> scalar_tac⟩
     rw [fictionet_net.net.limits.most_datagrams_loop, ite_eq_left more, read, bind_ok]
     exact thenOk (a := ⟨group.2.datagrams, group.2.bytes⟩) (by rw [sockets.layout.queue_sizes])
-      (thenOk (by split <;> rfl) (thenOk step run))
+      (thenOk (by split <;> [split; skip] <;> rfl) (thenOk step run))
 
 /-- The places for neighbours, or `none` past `usize`. -/
 private theorem neighbour_places_answers (limits : NetLimits) {laid : sockets.layout.SocketLayout}
@@ -126,7 +136,7 @@ private theorem neighbour_places_answers (limits : NetLimits) {laid : sockets.la
   | ForSockets =>
     obtain ⟨sum, run, value⟩ := add_spec laid.tcp laid.udp
     obtain ⟨most, mostRun, mostIs⟩ := most_datagrams_answers (groups := limits.udp) (most := 0#usize) (i := 0#usize) rfl
-    replace mostIs : most.val = mostDatagrams limits.udp := by simpa [mostDatagrams] using mostIs
+    replace mostIs : most.val = mostDatagrams limits.udp := by simpa [mostDatagrams, eachOf] using mostIs
     simp only [run, bind_ok, fictionet_net.net.limits.NEIGHBORS, fictionet_net.net.limits.most_datagrams, mostRun]
     rw [tcp, udp] at value
     cases sum <;> simp only [SumIs] at value ⊢
