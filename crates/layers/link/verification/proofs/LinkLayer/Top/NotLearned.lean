@@ -6,8 +6,8 @@ import LinkLayer.Lemmas.ReadingPlaces
 /-! # Why the link did not take a pair it was taught
 
 `Link::learn` can leave the link as it was. `NotTaken` gives the reason in the state of the rules: the
-address belongs to no one station, its pair changed less than a second ago, or every row of the table
-is occupied. `Occupied` says what each row is occupied by. A lookup whose request is not written yet gives
+address belongs to no one station, the table has this same pair, confirmed and taken at this very time, or
+every row of it is occupied. `Occupied` says what each row is occupied by. A lookup whose request is not written yet gives
 way, except within a second of a request for its address. Nothing of such a lookup is in the rules' state, so
 the pairs and the questions on record can be fewer than the rows. -/
 
@@ -41,10 +41,9 @@ inductive NotTaken (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) 
     (address : U32) (mac : Std.Array U8 6#usize) : Prop
   /-- Multicast, or a broadcast address of the interface. -/
   | group (group : c.station.ipv4ArpGroup (bytes4 address) = true)
-  /-- Its pair changed less than a second ago, with another hardware address or at this very time. -/
-  | recent {link : _root_.Link.Bytes} {at_ : _root_.Link.Arp.Times}
-      (held : (⟨0x0800, bytes4 address, link⟩, at_) ∈ q.arp.table)
-      (second : t.val < at_.changed + 1000) (other : link ≠ mac.val.map _root_.Link.ofWire ∨ at_.changed = t.val)
+  /-- The table has this pair already, confirmed and taken at this very time. -/
+  | again {at_ : _root_.Link.Arp.Times} (held : (_root_.Link.Calls.entryOf address mac, at_) ∈ q.arp.table)
+      (confirmed : at_.confirmed = true) (now : at_.merged = t.val)
   /-- It has no row, and each row is occupied. -/
   | full (new : ∀ n ∈ LinkLearn.rows s, n.kept ≠ .Empty → n.address ≠ address)
       (occupied : ∀ n ∈ LinkLearn.rows s, Occupied q t n)
@@ -151,17 +150,13 @@ private theorem notTaken_of_table (inv : StateInv c x q) (clock : x.now = t) (ea
       unfold LinkLearn.Group; rw [directed, count]; exact group)
     rw [arp_group4_matches_station x c.station inv.station_broadcasts] at native
     exact .group (Result.ok_injective native)
-  | locked _ at_ named live other recent =>
+  | merged _ at_ named live =>
     obtain ⟨time, held⟩ := inv.nb_resolved_in_table _ (inside at_) live.1 (by rw [clock]; exact live.2)
-    have updated := held.changed_eq
-    refine .recent (named ▸ held.mem) (by omega) (.inl fun eq => other ?_)
-    exact Std.Array.ext _ _ (List.map_injective_iff.mpr (fun _ _ h => LinkNdHostRfc.ofWire_inj h) eq)
-  | merged _ at_ named live _ =>
-    obtain ⟨time, held⟩ := inv.nb_resolved_in_table _ (inside at_) live.1 (by rw [clock]; exact live.2)
-    have now := congrArg Neighbour.changed (row at_ rfl unchanged)
-    have updated := held.changed_eq
-    rw [← now] at updated
-    exact .recent (named ▸ held.mem) (by simp only at updated; omega) (.inr updated.symm)
+    have same := row at_ rfl unchanged
+    have pair := held.mem
+    rw [named, ← congrArg Neighbour.link same] at pair
+    exact .again pair ((congrArg (·.confirmed) held.times_eq).symm.trans (congrArg (·.confirmed) same).symm)
+      ((congrArg (·.merged) held.times_eq).symm.trans (congrArg (·.updated.val) same).symm)
   | renewed _ at_ _ _ stale =>
     have eq := row at_ (List.length_map _) unchanged
     refine absurd ⟨by rw [← eq]; rfl, ?_⟩ stale
@@ -185,10 +180,10 @@ theorem LinkClockRel.not_taken (rel : LinkClockRel c₀ s t l h) (early : t.val 
     (ran : Link.learn lm.mem s address mac t .Yes .Told = ok (held, s)) :
     ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
       NotTaken (effectiveConfig c₀ cs) cs.state s t address mac := by
-  obtain ⟨_, out, native, _, learned, _⟩ := rel.learn_step early address mac
-  rw [ran, ok.injEq, Prod.mk.injEq] at native
-  obtain ⟨_, rfl⟩ := native
   obtain ⟨cs, body⟩ := rel
+  obtain ⟨_, _, native, learned⟩ :=
+    LinkLearn.learned_of_table (body.at_target.inv.arp_ready (s := s) rfl rfl rfl) t address mac
+  cases Library.ok_inj (((LinkEffect.learn_early early).trans native).symm.trans ran)
   exact ⟨cs, body.at_target.runs, notTaken_of_table (s := s) body.at_target.inv rfl early rfl rfl rfl rfl learned.table rfl⟩
 
 /-- Ethernet without IPv6. -/
@@ -196,15 +191,14 @@ theorem DisabledV6EthClockRel.not_taken (rel : DisabledV6EthClockRel c₀ s t l 
     (ran : Link.learn lm.mem s address mac t .Yes .Told = ok (held, s)) :
     ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
       NotTaken (effectiveConfig c₀ cs) cs.state s t address mac := by
-  obtain ⟨_, out, native, _, learned, _⟩ := rel.learn_step address mac
-  rw [ran, ok.injEq, Prod.mk.injEq] at native
-  obtain ⟨_, rfl⟩ := native
   obtain ⟨_, cs, body⟩ := rel
   have early : t.val < U64.max := body.inv.now_lt_max
+  obtain ⟨_, _, native, learned⟩ := LinkLearn.learned_of_table (body.inv.shadow.arp_ready (s := s) rfl rfl rfl) t address mac
+  cases Library.ok_inj (((LinkEffect.learn_early early).trans native).symm.trans ran)
   refine ⟨cs, body.runs, ?_⟩
   cases notTaken_of_table (s := s) body.inv.shadow rfl early rfl rfl rfl rfl learned.table rfl with
   | group group => exact .group group
-  | recent held second other => exact .recent held second other
+  | again held confirmed now => exact .again held confirmed now
   | full new occupied =>
     refine .full new fun n member => ?_
     cases occupied n member with
@@ -262,16 +256,18 @@ theorem occupied_before_teaching {c₀ : _root_.Link.Calls.Config}
   · exact .inr (.inr ⟨time, oldAsked ▸ recent, clock.trans_lt bound⟩)
 
 /-- The earlier record itself explains why the native teaching could not install a pair in a table of `places`. -/
-def PriorArpRefusal (places : Nat) (c₀ : _root_.Link.Calls.Config) (before : LinkConfigState) (address : U32) : Prop :=
+def PriorArpRefusal (places : Nat) (c₀ : _root_.Link.Calls.Config) (before : LinkConfigState) (address : U32)
+    (mac : Std.Array U8 6#usize) : Prop :=
     (effectiveConfig c₀ before).station.ipv4ArpGroup (bytes4 address) = true ∨
-      (∃ entry ∈ before.state.arp.table, entry.1.spa = bytes4 address ∧ before.state.arp.clock < entry.2.changed + 1000) ∨
+      (∃ entry ∈ before.state.arp.table, entry.1 = _root_.Link.Calls.entryOf address mac ∧
+        entry.2.confirmed = true ∧ before.state.arp.clock ≤ entry.2.merged) ∨
       ((∀ entry ∈ before.state.arp.table, entry.1.spa ≠ bytes4 address) ∧
         places ≤ before.state.arp.table.length + before.state.arp.unanswered.length +
           (before.state.arp.asked.filter fun x => decide (before.state.arp.clock < x.2 + 1000 ∧
             x.1 ∉ before.state.arp.unanswered.map Prod.fst ∧
             x.1 ∉ before.state.arp.table.map (·.1.spa))).length)
 
-/-- A native refusal caused by a recent pair or a full table reads its evidence
+/-- A native refusal caused by the same pair or a full table is read
 from the prior record, before the call's tick and expiry prefix. -/
 theorem NotTaken.prior_arp_record {c₀ : _root_.Link.Calls.Config} {s : lm.State}
     {beforeClock time : U64} {before after : LinkConfigState}
@@ -285,15 +281,15 @@ theorem NotTaken.prior_arp_record {c₀ : _root_.Link.Calls.Config} {s : lm.Stat
     (requests : LinkArpRequestsRecorded c₀ s log)
     (distinct : LinkLayerArp.Distinct s)
     (sent : LinkLayerArp.UnresolvedRequestsSent s) :
-    PriorArpRefusal s.neighbours.val.length c₀ before address := by
+    PriorArpRefusal s.neighbours.val.length c₀ before address mac := by
   cases reason with
   | group group => exact .inl (by rw [linkConfigRuns_normal_settings prior arrived]; exact group)
-  | recent found bound _ =>
+  | again found confirmed now =>
     obtain ⟨old, followed, table⟩ := linkConfigRuns_onlyTime_table just arrived
     have same := (linkConfigRuns_agree followed prior).2.arp_eq
     have member := table.subset found
     rw [same] at member
-    exact .inr (.inl ⟨_, member, rfl, clock.trans_lt bound⟩)
+    exact .inr (.inl ⟨_, member, rfl, confirmed, clock.trans_eq now.symm⟩)
   | full new occupied =>
     have none_ : ∀ entry ∈ before.state.arp.table, entry.1.spa ≠ bytes4 address :=
       no_pair_of_no_row (s := { s with now := beforeClock }) new (pairs.read prior)
@@ -307,7 +303,7 @@ theorem LinkClockRel.prior_arp_refusal {target : U64}
     (requests : LinkArpRequestsRecorded c₀ s l) (sent : LinkLayerArp.UnresolvedRequestsSent s)
     (ran : Link.learn lm.mem s address mac t .Yes .Told = ok (held, s)) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
-      PriorArpRefusal (LinkLayerTop.reading s).places.neighbours c₀ cs address := by
+      PriorArpRefusal (LinkLayerTop.reading s).places.neighbours c₀ cs address mac := by
   rw [LinkLayerTop.reading_neighbours]
   obtain ⟨ticks, just, after⟩ := rel.later time
   obtain ⟨_, arrived, why⟩ := after.not_taken limit ran
@@ -323,7 +319,7 @@ theorem DisabledV6EthClockRel.prior_arp_refusal {target : U64}
     (requests : LinkArpRequestsRecorded c₀ s l) (sent : LinkLayerArp.UnresolvedRequestsSent s)
     (ran : Link.learn lm.mem s address mac t .Yes .Told = ok (held, s)) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
-      PriorArpRefusal (LinkLayerTop.reading s).places.neighbours c₀ cs address := by
+      PriorArpRefusal (LinkLayerTop.reading s).places.neighbours c₀ cs address mac := by
   rw [LinkLayerTop.reading_neighbours]
   obtain ⟨ticks, just, after⟩ := rel.later time limit
   obtain ⟨_, arrived, why⟩ := after.not_taken ran

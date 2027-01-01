@@ -50,9 +50,8 @@ private theorem brought (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c
       exact before (ih ea there)
     | directLearn4 address mac clock =>
       rw [step.2] at there
-      rcases List.mem_append.mp there with old | new
-      · exact before (ih ea (List.mem_of_mem_filter old))
-      · exact .inl ⟨address, mac, clock, List.mem_concat_self, by rw [List.mem_singleton.mp new]⟩
+      exact (mem_learned there).elim (before ∘ ih ea) fun new =>
+        .inl ⟨address, mac, clock, List.mem_concat_self, new.1⟩
 
 /-- An ARP packet taken from a frame is the claim of the frame. -/
 private theorem claim_of_taken {frame : List U8} {f : _root_.Link.Eth.Frame} {packet : _root_.Link.Arp.Packet}

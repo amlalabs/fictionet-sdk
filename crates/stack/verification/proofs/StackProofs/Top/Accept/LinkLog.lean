@@ -65,7 +65,7 @@ theorem step_of {e : LinkConfigEv} (setters : ∀ own, e = .normal own → own.a
   | directLearn4 a mac clock =>
     obtain ⟨now, same⟩ := step
     cases same
-    simp only [LinkEvent.of, LinkStep, LinkHost.of, withNeighbour, taughtState, taughtTable, now]
+    simp only [LinkEvent.of, LinkStep, LinkHost.of, withNeighbour, taughtState, now]
     rfl
 
 theorem runs_of (setters : BySetters l) (runs : Runs (fun x => x = linkConfigInit c) (LinkConfigStep c) l cs) :
@@ -91,7 +91,7 @@ theorem step_back {e : LinkConfigEv} {q : LinkHost} (step : LinkStep c (.of cs) 
   | directLearn4 address mac clock =>
     cases step
     refine ⟨_, ?_, now _ _ _ rfl, rfl⟩
-    simp only [LinkHost.of, withNeighbour, taughtState, taughtTable, now _ _ _ rfl]
+    simp only [LinkHost.of, withNeighbour, taughtState, now _ _ _ rfl]
     rfl
 
 /-- What `linkForm` reaches by a log of the link, the link's own form reaches by it. -/

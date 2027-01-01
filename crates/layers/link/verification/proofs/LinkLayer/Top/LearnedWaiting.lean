@@ -31,7 +31,7 @@ theorem Learned.waiting {s s' : lm.State} {t : U64} {address : U32} {mac : Std.A
     rintro rfl
     exact why (Option.some.inj (at_.symm.trans read))
   cases table with
-  | group | locked => exact ⟨_, read, .inl rfl⟩
+  | group => exact ⟨_, read, .inl rfl⟩
   | full => exact ⟨_, forgotten, mine⟩
   | merged _ at_ named =>
     exact ⟨_, (List.getElem?_set_ne (apart at_ fun same => other (same ▸ named))).trans read, .inl rfl⟩

@@ -22,7 +22,8 @@ variable {p : PublicProfile} {s : Settings} {n : Nat} {before after : p.State} {
 theorem CallRan.learns (c : CallRan codeOffsets s n call m next seen entries calls items g r step) :
     ∀ a m, step.call = .learn4 a m →
       let address := FictionetSpec.Ip.natBytes 4 a.val
-      .neighbour address (m.val.map _root_.Link.ofWire) ∈ (recordsSeen seen items).linkLog ∨ NotLearned s r address := by
+      let mac := m.val.map _root_.Link.ofWire
+      .neighbour address mac ∈ (recordsSeen seen items).linkLog ∨ NotLearned s r address mac := by
   intro address mac teaches
   have said := c.ran.shown.said.symm.trans teaches
   have reached := c.stood.with_.reached

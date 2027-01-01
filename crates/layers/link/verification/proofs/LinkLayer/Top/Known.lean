@@ -45,7 +45,6 @@ theorem LinkCalled.now_known {config : memory.Config} {defers : Prop} {s s' : lm
   generalize rows : LinkLearn.rows s' = after at table
   cases table with
   | group group => exact absurd group one
-  | locked _ at_ named live => exact absurd live (dead _ (List.mem_of_getElem? at_) named)
   | merged _ at_ named live => exact absurd live (dead _ (List.mem_of_getElem? at_) named)
   | renewed _ at_ => exact shown (by simpa using (List.getElem?_eq_some_iff.mp at_).1) rows
   | added _ _ at_ => exact shown (by simpa using (List.getElem?_eq_some_iff.mp at_).1) rows

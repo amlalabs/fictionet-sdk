@@ -30,7 +30,6 @@ theorem lock_ms_val : LOCK_MS.val = 1000 := by
 
 /-- What `heard` says of the packet `p` to the station `st` is what the spec reads in it. -/
 structure Hears (st : _root_.Link.Arp.Station) (p : _root_.Link.Arp.Packet) (heard : Heard) : Prop where
-  packet : heard ≠ .Told
   claims : LinkEffect.claimsAddress heard = _root_.Link.Arp.claims st p
   confirms : LinkEffect.confirms heard = _root_.Link.Arp.confirms st p
 
@@ -52,8 +51,6 @@ theorem hears_arpHeard {st : _root_.Link.Arp.Station} {p : _root_.Link.Arp.Packe
   have request : (p.op == _root_.Link.Arp.opRequest) = decide (op = 1#u16) := code 1#u16
   have reply : (p.op == _root_.Link.Arp.opReply) = decide (op = 2#u16) := code 2#u16
   constructor
-  · unfold LinkEffect.arpHeard
-    split_ifs <;> nofun
   all_goals
     simp only [_root_.Link.Arp.claims, _root_.Link.Arp.confirms, _root_.Link.Arp.isGratuitous, bne, links, addresses, request,
       reply, own, LinkEffect.arpHeard]
@@ -71,14 +68,22 @@ theorem hears_arpHeard {st : _root_.Link.Arp.Station} {p : _root_.Link.Arp.Packe
 def rowEntry (n : Neighbour) : _root_.Link.Arp.Entry × _root_.Link.Arp.Times :=
   (⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, _root_.Link.Calls.timesOf n)
 
-/-- The held row `n` once `link` is merged into it at `now`: as it was while the lock holds. -/
-def mergedInto (n : Neighbour) (link : Std.Array U8 6#usize) (expiry now : U64) (heard : Heard) : Neighbour :=
-  if LinkEffect.mergeLocks heard n link now then n else LinkEffect.heldRow n link expiry now heard
-
 private theorem links_ne (n : Neighbour) (link : Std.Array U8 6#usize) :
     (n.link.val.map _root_.Link.ofWire != link.val.map _root_.Link.ofWire) = (n.link.val != link.val) := by
   rw [Bool.eq_iff_iff, bne_iff_ne, bne_iff_ne]
   exact (List.map_injective_iff.mpr fun _ _ h => LinkNdHostRfc.ofWire_inj h).ne_iff
+
+/-- What `merge` writes over the row `n` is what the rule makes of its entry. -/
+theorem heldRow_entry (n : Neighbour) (link : Std.Array U8 6#usize) (expiry now : U64) (heard : Heard) :
+    rowEntry (LinkEffect.heldRow n link expiry now heard) =
+      ({ (rowEntry n).1 with sha := link.val.map _root_.Link.ofWire },
+        (rowEntry n).2.merge now.val ((rowEntry n).1.sha != link.val.map _root_.Link.ofWire) (LinkEffect.confirms heard)) := by
+  simp only [rowEntry, LinkEffect.heldRow, LinkEffect.startsLock, _root_.Link.Calls.timesOf, _root_.Link.Arp.Times.merge, links_ne]
+  split <;> simp only [*, ↓reduceIte, Bool.false_eq_true]
+
+/-- The held row `n` once `link` is merged into it at `now`: as it was while the lock holds. -/
+def mergedInto (n : Neighbour) (link : Std.Array U8 6#usize) (expiry now : U64) (heard : Heard) : Neighbour :=
+  if LinkEffect.mergeLocks heard n link now then n else LinkEffect.heldRow n link expiry now heard
 
 /-- The spec's merge overrides the entry of a row in date exactly when the lock of `merge` does not hold. -/
 private theorem overrides_eq {st : _root_.Link.Arp.Station} {p : _root_.Link.Arp.Packet} {heard : Heard} {n : Neighbour}
@@ -111,16 +116,7 @@ theorem merged_entry {st : _root_.Link.Arp.Station} {p : _root_.Link.Arp.Packet}
     show (rowEntry n).1.sha = n.link.val.map _root_.Link.ofWire from rfl, overrides_eq hears sha live, mergedInto]
   cases LinkEffect.mergeLocks heard n link now with
   | true => rfl
-  | false =>
-    have starts : LinkEffect.startsLock n link heard =
-        ((n.link.val != link.val) || (LinkEffect.confirms heard && !n.confirmed)) := by
-      cases heard with
-      | Told => exact absurd rfl hears.packet
-      | _ => simp [LinkEffect.startsLock, LinkEffect.confirms]
-    rw [sha, links_ne, ← hears.confirms]
-    simp only [Bool.not_false, ↓reduceIte, Bool.false_eq_true, rowEntry, _root_.Link.Calls.timesOf, _root_.Link.Arp.Times.merge,
-      LinkEffect.heldRow, starts]
-    split <;> rename_i restarts <;> simp only [restarts, ↓reduceIte, Bool.false_eq_true]
+  | false => rw [sha, ← hears.confirms]; exact (heldRow_entry n link expiry now heard).symm
 
 /-- A packet RFC 826's `receive` ignores on every table changes no timed table
 under the lock-time profile clause either. -/

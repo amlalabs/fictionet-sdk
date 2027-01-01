@@ -31,36 +31,20 @@ private theorem peer_givesWay {n : Neighbour} (gives : GivesWay n t) :
 
 private theorem unasked_iff {n : Neighbour} : MayForget n t ↔ Unasked n t := and_congr_right fun _ => spaced_iff
 
-/-- The lock of `Link::merge`: another address, and less than a second since the last change. -/
-private theorem locks_iff {n : Neighbour} : mergeLocks .Told n mac t = true ↔
-    n.link ≠ mac ∧ t.val < min (n.changed.val + 1000) U64.max := by
-  have second : LOCK_MS.val = 1000 := by simp [LOCK_MS]
-  have until_ : (core.num.U64.saturating_add n.changed LOCK_MS).val =
-      min (n.changed.val + 1000) U64.max := by
-    rw [core.num.U64.saturating_add_val_eq, second, Nat.min_comm]
-    simp [U64.max, U64.numBits, UScalarTy.numBits]
-  have same : n.link.val = mac.val ↔ n.link = mac :=
-    ⟨fun eq => Std.Array.ext _ _ eq, fun eq => by rw [eq]⟩
-  unfold mergeLocks
-  simp only [claimsAddress, Bool.not_false, Bool.true_and, Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq,
-    UScalar.lt_equiv, until_, same]
+private theorem merged_row (n : Neighbour) : heldRow n mac (mergeUntil t s.keep_ms) t .Told = merged s n mac t := by
+  have same : n.link.val = mac.val ↔ n.link = mac := ⟨fun eq => Std.Array.ext _ _ eq, fun eq => by rw [eq]⟩
+  unfold heldRow merged mergeUntil
+  by_cases link : n.link = mac <;> cases held : n.confirmed <;> simp [startsLock, confirms, same, link, held]
 
 /-- Every outcome of `Link::merge` is one `Table` names. -/
 private theorem table_of_learned (learned : NeighbourLearned s t address mac out) :
     Table s t address mac (rows out) := by
   cases learned with
   | group group => exact .group (group_iff.mp group)
-  | locked ordinary at_ resolved named live locks =>
-    obtain ⟨other, recent⟩ := locks_iff.mp locks
-    exact .locked (not_group ordinary) at_ named ⟨resolved, live⟩ other recent
-  | merged ordinary at_ resolved named live unlocked written =>
+  | merged ordinary at_ resolved named live written =>
     change Table _ _ _ _ out.neighbours.val
-    rw [written.rows]
-    refine .merged (not_group ordinary) at_ named ⟨resolved, live⟩ ?_
-    by_contra both
-    obtain ⟨other, recent⟩ := not_or.mp both
-    rw [locks_iff.mpr ⟨other, Nat.not_le.mp recent⟩] at unlocked
-    cases unlocked
+    rw [written.rows, merged_row]
+    exact .merged (not_group ordinary) at_ named ⟨resolved, live⟩
   | renewed ordinary forgotten at_ kept named stale written =>
     rw [forgotten.read] at at_
     obtain ⟨n, there, rfl⟩ := Option.map_eq_some_iff.mp at_

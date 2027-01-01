@@ -60,7 +60,7 @@ theorem capacity_learned {link out : lm.State} {now : U64} {address : U32} {mac 
     have inside {i : Nat} {old : Neighbour} (at_ : (LinkLearn.rows link)[i]? = some old) :
         i < (LinkLearn.rows link).length := (List.getElem?_eq_some_iff.mp at_).1
     cases table with
-    | group | locked => exact Nat.le_refl _
+    | group => exact Nat.le_refl _
     | full => exact kept.le
     | merged _ at_ _ live => exact one (inside at_) live.1
     | renewed _ at_ | added _ _ at_ =>
@@ -91,11 +91,9 @@ private theorem taught_fresh {timeout : Nat} {q : _root_.Link.Calls.State} {addr
     (same : timeout = s.keep_ms.val) (fresh : ∀ entry ∈ q.arp.table, q.arp.clock < entry.2.merged + timeout) :
     ∀ entry ∈ (taughtState q address mac t).arp.table, q.arp.clock < entry.2.merged + timeout := by
   intro entry found
-  rcases List.mem_append.mp found with old | new
-  · exact fresh entry (List.mem_filter.mp old).1
-  · cases List.mem_singleton.mp new
-    have positive : 0 < s.keep_ms.val := by rw [keep, KEEP_MS]; decide
-    show q.arp.clock < t.val + timeout
+  rcases mem_learned found with old | ⟨-, now⟩
+  · exact fresh entry old
+  · have positive : 0 < s.keep_ms.val := by rw [keep, KEEP_MS]; decide
     omega
 
 /-- What the call gives on Ethernet: it returns, leaves the clock, does what `LinkLearn.Learned` says, and
@@ -113,19 +111,17 @@ private theorem unchanged_of_rows {out : lm.State} {address : U32} {mac : Std.Ar
   rw [learned.rest, rows, used, hint, due]
 
 /-- Ethernet with IPv6. -/
-theorem LinkClockRel.learn_step (rel : LinkClockRel c₀ s t l h) (early : t.val < U64.max) (address : U32)
-    (mac : Std.Array U8 6#usize) : LearnStep (LinkClockRel c₀) s t l h address mac := by
+theorem LinkClockRel.learn_step (rel : LinkClockRel c₀ s t l h) (early : t.val < U64.max)
+    (pairs : LinkArpTableHeld c₀ { s with now := t } l) (address : U32) (mac : Std.Array U8 6#usize) :
+    LearnStep (LinkClockRel c₀) s t l h address mac := by
   obtain ⟨cs, body⟩ := rel
   have facts := body.at_target
-  have rows := LinkCoherent.of_stateInv facts.inv
-  have table : LinkCoherent s ∧ Distinct s :=
-    ⟨⟨rows.used_le, rows.tail_empty, rows.hint_valid⟩, facts.inv.nb_nodup⟩
-  obtain ⟨held, out, ran, outcome⟩ := LinkLearn.learned_of_table table t address mac
+  obtain ⟨held, out, ran, outcome⟩ := LinkLearn.learned_of_table (facts.inv.arp_ready (s := s) rfl rfl rfl) t address mac
   have same := outcome.rest
   have clock : out.now = s.now := by rw [same]
   refine ⟨held, out, (learn_early early).trans ran, clock, outcome, ?_⟩
-  rcases (stateInv_learn_neighbour4 facts.inv facts.cap_fresh.2 (merge_at_clock t ran)).2 with
-    unchanged | inv
+  rcases (stateInv_learn_neighbour4 facts.inv facts.cap_fresh.2 (fun entry member _ => pairs.read facts.runs entry member)
+    (merge_at_clock t ran)).2 with unchanged | inv
   · have rows := congrArg (fun x : lm.State => (x.neighbours, x.neighbours_used, x.neighbour_hint, x.arp_due)) unchanged
     simp only [Prod.mk.injEq] at rows
     exact .inr (unchanged_of_rows outcome rows.1 rows.2.1 rows.2.2.1 rows.2.2.2)
@@ -146,19 +142,18 @@ theorem LinkClockRel.learn_step (rel : LinkClockRel c₀ s t l h) (early : t.val
       quiet_next := facts.quiet_next }⟩
 
 /-- Ethernet without IPv6: its invariant is that of a link with a larger MTU, and `learn` reads no MTU. -/
-theorem DisabledV6EthClockRel.learn_step (rel : DisabledV6EthClockRel c₀ s t l h) (address : U32)
-    (mac : Std.Array U8 6#usize) : LearnStep (DisabledV6EthClockRel c₀) s t l h address mac := by
+theorem DisabledV6EthClockRel.learn_step (rel : DisabledV6EthClockRel c₀ s t l h)
+    (pairs : LinkArpTableHeld c₀ { s with now := t } l) (address : U32) (mac : Std.Array U8 6#usize) :
+    LearnStep (DisabledV6EthClockRel c₀) s t l h address mac := by
   obtain ⟨early, cs, body⟩ := rel
   have inv := body.inv
-  have rows := LinkCoherent.of_stateInv inv.shadow
-  have table : LinkCoherent s ∧ Distinct s :=
-    ⟨⟨rows.used_le, rows.tail_empty, rows.hint_valid⟩, inv.shadow.nb_nodup⟩
-  obtain ⟨held, out, ran, outcome⟩ := LinkLearn.learned_of_table table t address mac
+  obtain ⟨held, out, ran, outcome⟩ := LinkLearn.learned_of_table (inv.shadow.arp_ready (s := s) rfl rfl rfl) t address mac
   have same := outcome.rest
   have clock : out.now = s.now := by rw [same]
   refine ⟨held, out, (learn_early inv.now_lt_max).trans ran, clock, outcome, ?_⟩
   have shadowed := (merge_withMtu 1500#u32 _ _ _ _ _ _ _ _ (merge_at_clock t ran)).1
-  rcases (stateInv_learn_neighbour4 inv.shadow inv.fresh shadowed).2 with unchanged | shadow
+  rcases (stateInv_learn_neighbour4 inv.shadow inv.fresh (fun entry member _ => pairs.read body.runs entry member)
+    shadowed).2 with unchanged | shadow
   · have rows := congrArg (fun x : lm.State => (x.neighbours, x.neighbours_used, x.neighbour_hint, x.arp_due)) unchanged
     simp only [shadowLink, withMtu, Prod.mk.injEq] at rows
     exact .inr (unchanged_of_rows outcome rows.1 rows.2.1 rows.2.2.1 rows.2.2.2)
@@ -195,8 +190,7 @@ def LearnStepWithForget (Ahead : lm.State → U64 → List LinkConfigEv → Link
         events = .directLearn4 address mac t :: forgot.map .normal ∧
         (∀ e ∈ forgot, ∃ entry, ¬ ArpEntryHasRow { out with now := t } entry ∧
           e = .station (.forget entry.1 entry.2)) ∧ Ahead out t (l ++ events) h) ∧
-    (LinkArpTableHeld c₀ { s with now := t } l →
-      LinkArpTableHeld c₀ { out with now := t } (l ++ events)) ∧
+    LinkArpTableHeld c₀ { out with now := t } (l ++ events) ∧
     (LinkArpRequestsRecorded c₀ { s with now := t } l →
       LinkArpRequestsRecorded c₀ { out with now := t } (l ++ events))
 
@@ -214,21 +208,22 @@ private theorem taught_requests_recorded {out : lm.State} {cs : LinkConfigState}
   rw [same]
   exact kept row member at_ asked
 
-private theorem LinkConfigRelBody.forget_displaced {after : lm.State} {cs : LinkConfigState}
-    (body : LinkConfigRelBody c₀ after l h cs) :
-    ∃ forgot : List _root_.Link.Calls.Ev, LinkConfigRel c₀ after (l ++ forgot.map .normal) h ∧
-      (∀ e ∈ forgot, ∃ entry, ¬ ArpEntryHasRow after entry ∧ e = .station (.forget entry.1 entry.2)) ∧
-      LinkArpTableHeld c₀ after (l ++ forgot.map .normal) ∧
-      (LinkArpRequestsRecorded c₀ after l →
-        LinkArpRequestsRecorded c₀ after (l ++ forgot.map .normal)) := by
+/-- The pairs the link has given up by `t` leave the rule's table. -/
+theorem LinkClockRel.forget_displaced (rel : LinkClockRel c₀ s t l h) :
+    ∃ forgot : List _root_.Link.Calls.Ev, LinkClockRel c₀ s t (l ++ forgot.map .normal) h ∧
+      (∀ e ∈ forgot, ∃ entry, ¬ ArpEntryHasRow { s with now := t } entry ∧ e = .station (.forget entry.1 entry.2)) ∧
+      LinkArpTableHeld c₀ { s with now := t } (l ++ forgot.map .normal) ∧
+      (LinkArpRequestsRecorded c₀ { s with now := t } l →
+        LinkArpRequestsRecorded c₀ { s with now := t } (l ++ forgot.map .normal)) := by
+  obtain ⟨cs, ordered, body⟩ := rel
   let c := effectiveConfig c₀ cs
   obtain ⟨events, record, ran, quiet, kept, frame, sub, remaining, _, forgot, _⟩ :=
-    body.inv.forget_entries (fun entry => ¬ ArpEntryHasRow after entry) (fun _ _ missing => missing)
+    body.inv.forget_entries (fun entry => ¬ ArpEntryHasRow { s with now := t } entry) (fun _ _ missing => missing)
   have clock : record.arp.clock = cs.state.arp.clock := by rw [frame]
   have sameNd : record.nd = cs.state.nd := by rw [frame]
   have fresh : ∀ ea ∈ record.arp.table, record.arp.clock < ea.2.merged + c.station.timeout :=
     fun ea there => clock.symm ▸ body.cap_fresh.2 ea (sub.subset there)
-  refine ⟨events, ⟨{ cs with state := record }, ?_⟩, ?_, ?_, ?_⟩
+  refine ⟨events, ⟨{ cs with state := record }, ordered, ?_⟩, ?_, ?_, ?_⟩
   · refine {
       runs := linkConfigRuns_append_normal body.runs ran
       kept := ?_
@@ -267,53 +262,40 @@ private theorem LinkConfigRelBody.forget_displaced {after : lm.State} {cs : Link
 
 /-- An Ethernet teaching records the pairs displaced by the native write. -/
 theorem LinkClockRel.learn_step_with_forget (rel : LinkClockRel c₀ s t l h) (early : t.val < U64.max)
-    (address : U32) (mac : Std.Array U8 6#usize) :
+    (pairs : LinkArpTableHeld c₀ { s with now := t } l) (address : U32) (mac : Std.Array U8 6#usize) :
     LearnStepWithForget (c₀ := c₀) (LinkClockRel c₀) s t l h address mac := by
-  have prior := rel.choose_spec.at_target.inv
-  obtain ⟨held, out, ran, clock, native, taught | same⟩ := rel.learn_step early address mac
-  · by_cases equal : out = s
-    · exact ⟨held, out, [], ran, clock, native, .inl ⟨equal, rfl⟩, fun recorded => by
-        simpa [equal] using recorded, fun requests => by simpa [equal] using requests⟩
-    · obtain ⟨_, typed⟩ := taught
-      obtain ⟨forgot, updated, lost, tableHeld, keepRequests⟩ := typed.at_target.forget_displaced
-      have exactLog : l ++ .directLearn4 address mac t :: forgot.map .normal =
-          (l ++ [.directLearn4 address mac t]) ++ forgot.map .normal := by
-        rw [List.append_assoc]; rfl
-      refine ⟨held, out, .directLearn4 address mac t :: forgot.map .normal,
-        ran, clock, native, .inr ⟨equal, forgot, rfl, lost, ?_⟩, ?_, ?_⟩
-      · rw [exactLog]
-        exact ⟨_, typed.clock_le, updated.choose_spec⟩
-      · intro _
-        rw [exactLog]
-        exact tableHeld
-      · intro requests
-        rw [exactLog]
-        have rows := LinkCoherent.of_stateInv prior
-        have table : LinkCoherent s ∧ Distinct s :=
-          ⟨⟨rows.used_le, rows.tail_empty, rows.hint_valid⟩, prior.nb_nodup⟩
-        exact keepRequests (taught_requests_recorded typed.at_target.runs
-          (neighbourLearned_of_run table ((learn_early early).symm.trans ran)) requests)
-  · exact ⟨held, out, [], ran, clock, native, .inl ⟨same, rfl⟩, fun recorded => by
-      simpa [same] using recorded, fun requests => by simpa [same] using requests⟩
+  obtain ⟨held, out, ran, clock, native, taught⟩ := rel.learn_step early pairs address mac
+  by_cases equal : out = s
+  · exact ⟨held, out, [], ran, clock, native, .inl ⟨equal, rfl⟩, by simpa [equal] using pairs,
+      fun requests => by simpa [equal] using requests⟩
+  have taught := taught.resolve_right equal
+  obtain ⟨forgot, updated, lost, tableHeld, keepRequests⟩ := taught.forget_displaced
+  refine ⟨held, out, .directLearn4 address mac t :: forgot.map .normal, ran, clock, native,
+    .inr ⟨equal, forgot, rfl, lost, ?_⟩, ?_, fun requests => ?_⟩ <;> rw [List.append_cons]
+  · exact updated
+  · exact tableHeld
+  · exact keepRequests (taught_requests_recorded taught.choose_spec.at_target.runs
+      (neighbourLearned_of_run (rel.choose_spec.at_target.inv.arp_ready (s := s) rfl rfl rfl)
+        ((learn_early early).symm.trans ran)) requests)
 
-
-private theorem DisabledV6EthConfigRelBody.forget_displaced {after : lm.State} {cs : LinkConfigState}
-    (body : DisabledV6EthConfigRelBody c₀ after l h cs) :
-    ∃ forgot : List _root_.Link.Calls.Ev, DisabledV6EthConfigRel c₀ after (l ++ forgot.map .normal) h ∧
-      (∀ e ∈ forgot, ∃ entry, ¬ ArpEntryHasRow after entry ∧ e = .station (.forget entry.1 entry.2)) ∧
-      LinkArpTableHeld c₀ after (l ++ forgot.map .normal) ∧
-      (LinkArpRequestsRecorded c₀ after l →
-        LinkArpRequestsRecorded c₀ after (l ++ forgot.map .normal)) := by
+/-- The same without IPv6. -/
+theorem DisabledV6EthClockRel.forget_displaced (rel : DisabledV6EthClockRel c₀ s t l h) :
+    ∃ forgot : List _root_.Link.Calls.Ev, DisabledV6EthClockRel c₀ s t (l ++ forgot.map .normal) h ∧
+      (∀ e ∈ forgot, ∃ entry, ¬ ArpEntryHasRow { s with now := t } entry ∧ e = .station (.forget entry.1 entry.2)) ∧
+      LinkArpTableHeld c₀ { s with now := t } (l ++ forgot.map .normal) ∧
+      (LinkArpRequestsRecorded c₀ { s with now := t } l →
+        LinkArpRequestsRecorded c₀ { s with now := t } (l ++ forgot.map .normal)) := by
+  obtain ⟨ordered, cs, body⟩ := rel
   let c := effectiveConfig c₀ cs
   have inv := body.inv
   obtain ⟨forgot, recordSh, forgetRun, _, recordInv, _, sub, remaining, _, lost, _⟩ :=
-    inv.shadow.forget_entries (fun entry => ¬ ArpEntryHasRow after entry) (fun _ _ missing => missing)
+    inv.shadow.forget_entries (fun entry => ¬ ArpEntryHasRow { s with now := t } entry) (fun _ _ missing => missing)
   obtain ⟨table, tableSh, ran⟩ := project_forget_runs (c := c) inv.shadow.bareIp_false forgetRun
     (fun e member => by
       obtain ⟨entry, _, _, rfl⟩ := lost e member
       exact ⟨entry.1, entry.2, rfl⟩)
   let record : _root_.Link.Calls.State := { cs.state with arp := { cs.state.arp with table } }
-  have updated : DisabledV6EthInv c after record := by
+  have updated : DisabledV6EthInv c { s with now := t } record := by
     have shadow : shadowState record = recordSh := tableSh.symm
     refine { inv with nd_empty := { inv.nd_empty with }, shadow := ?_, fresh := ?_ }
     · rw [shadow]
@@ -323,7 +305,7 @@ private theorem DisabledV6EthConfigRelBody.forget_displaced {after : lm.State} {
       apply sub.subset
       rw [tableSh]
       exact member
-  refine ⟨forgot, ⟨{ cs with state := record }, ?_⟩, ?_, ?_, ?_⟩
+  refine ⟨forgot, ⟨ordered, { cs with state := record }, ?_⟩, ?_, ?_, ?_⟩
   · have quiet : ∀ e ∈ forgot, LinkSilentUntimed c e := by
       intro e member
       obtain ⟨entry, _, _, rfl⟩ := lost e member
@@ -347,34 +329,21 @@ private theorem DisabledV6EthConfigRelBody.forget_displaced {after : lm.State} {
 
 /-- Ethernet without IPv6 records the same displacement at its actual teaching clock. -/
 theorem DisabledV6EthClockRel.learn_step_with_forget (rel : DisabledV6EthClockRel c₀ s t l h)
-    (address : U32) (mac : Std.Array U8 6#usize) :
+    (pairs : LinkArpTableHeld c₀ { s with now := t } l) (address : U32) (mac : Std.Array U8 6#usize) :
     LearnStepWithForget (c₀ := c₀) (DisabledV6EthClockRel c₀) s t l h address mac := by
-  have prior := rel.at_target.choose_spec.inv.shadow
-  obtain ⟨held, out, ran, clock, native, taught | same⟩ := rel.learn_step address mac
-  · by_cases equal : out = s
-    · exact ⟨held, out, [], ran, clock, native, .inl ⟨equal, rfl⟩, fun recorded => by
-        simpa [equal] using recorded, fun requests => by simpa [equal] using requests⟩
-    · obtain ⟨early, _, typed⟩ := taught
-      obtain ⟨forgot, updated, lost, tableHeld, keepRequests⟩ := typed.forget_displaced
-      have exactLog : l ++ .directLearn4 address mac t :: forgot.map .normal =
-          (l ++ [.directLearn4 address mac t]) ++ forgot.map .normal := by
-        rw [List.append_assoc]; rfl
-      refine ⟨held, out, .directLearn4 address mac t :: forgot.map .normal,
-        ran, clock, native, .inr ⟨equal, forgot, rfl, lost, ?_⟩, ?_, ?_⟩
-      · rw [exactLog]
-        exact ⟨early, updated⟩
-      · intro _
-        rw [exactLog]
-        exact tableHeld
-      · intro requests
-        rw [exactLog]
-        have rows := LinkCoherent.of_stateInv prior
-        have table : LinkCoherent s ∧ Distinct s :=
-          ⟨⟨rows.used_le, rows.tail_empty, rows.hint_valid⟩, prior.nb_nodup⟩
-        exact keepRequests (taught_requests_recorded typed.runs
-          (neighbourLearned_of_run table ((learn_early rel.at_target.choose_spec.inv.now_lt_max).symm.trans ran)) requests)
-  · exact ⟨held, out, [], ran, clock, native, .inl ⟨same, rfl⟩, fun recorded => by
-      simpa [same] using recorded, fun requests => by simpa [same] using requests⟩
+  obtain ⟨held, out, ran, clock, native, taught⟩ := rel.learn_step pairs address mac
+  by_cases equal : out = s
+  · exact ⟨held, out, [], ran, clock, native, .inl ⟨equal, rfl⟩, by simpa [equal] using pairs,
+      fun requests => by simpa [equal] using requests⟩
+  have taught := taught.resolve_right equal
+  obtain ⟨forgot, updated, lost, tableHeld, keepRequests⟩ := taught.forget_displaced
+  refine ⟨held, out, .directLearn4 address mac t :: forgot.map .normal, ran, clock, native,
+    .inr ⟨equal, forgot, rfl, lost, ?_⟩, ?_, fun requests => ?_⟩ <;> rw [List.append_cons]
+  · exact updated
+  · exact tableHeld
+  · exact keepRequests (taught_requests_recorded taught.at_target.choose_spec.runs
+      (neighbourLearned_of_run (rel.at_target.choose_spec.inv.shadow.arp_ready (s := s) rfl rfl rfl)
+        ((learn_early rel.at_target.choose_spec.inv.now_lt_max).symm.trans ran)) requests)
 
 /-- A broadcast update keeps its actual setting event and adds the silent losses at that call. -/
 def SetIpv4BroadcastsWithForget (Ahead : lm.State → U64 → List LinkConfigEv → LinkCrossed → Prop)
@@ -395,9 +364,10 @@ def SetIpv4BroadcastsWithForget (Ahead : lm.State → U64 → List LinkConfigEv 
 /-- The Ethernet broadcast-setting step also records the live pairs it removes. -/
 theorem LinkClockRel.set_ipv4_broadcasts_with_forget (rel : LinkClockRel c₀ s t l h) (addresses : Slice U32) :
     SetIpv4BroadcastsWithForget (c₀ := c₀) (LinkClockRel c₀) s t l h addresses := by
-  obtain ⟨out, native, clock, _, returned⟩ := rel.set_ipv4_broadcasts_step addresses
-  obtain ⟨forgot, updated, loss, tableHeld, keepRequests⟩ := returned.at_target.forget_displaced
-  refine ⟨out, forgot, native, clock, ⟨_, returned.clock_le, updated.choose_spec⟩, loss, tableHeld, fun prior => ?_⟩
+  obtain ⟨out, native, clock, after⟩ := rel.set_ipv4_broadcasts_step addresses
+  obtain ⟨forgot, updated, loss, tableHeld, keepRequests⟩ := after.forget_displaced
+  obtain ⟨_, returned⟩ := after
+  refine ⟨out, forgot, native, clock, updated, loss, tableHeld, fun prior => ?_⟩
   obtain ⟨_, earlier, asked⟩ := linkConfigRuns_broadcasts_requests returned.at_target.runs
   have requests := set_ipv4_broadcasts_keeps_requests native (prior.read earlier)
   apply keepRequests
@@ -409,9 +379,9 @@ theorem LinkClockRel.set_ipv4_broadcasts_with_forget (rel : LinkClockRel c₀ s 
 theorem DisabledV6EthClockRel.set_ipv4_broadcasts_with_forget (rel : DisabledV6EthClockRel c₀ s t l h) (addresses : Slice U32) :
     SetIpv4BroadcastsWithForget (c₀ := c₀) (DisabledV6EthClockRel c₀) s t l h addresses := by
   obtain ⟨out, native, returned, clock⟩ := rel.set_ipv4_broadcasts_step addresses
-  obtain ⟨early, _, body⟩ := returned
-  obtain ⟨forgot, updated, loss, tableHeld, keepRequests⟩ := body.forget_displaced
-  refine ⟨out, forgot, native, clock, ⟨early, updated⟩, loss, tableHeld, fun prior => ?_⟩
+  obtain ⟨forgot, updated, loss, tableHeld, keepRequests⟩ := returned.forget_displaced
+  obtain ⟨_, _, body⟩ := returned
+  refine ⟨out, forgot, native, clock, updated, loss, tableHeld, fun prior => ?_⟩
   obtain ⟨_, earlier, asked⟩ := linkConfigRuns_broadcasts_requests body.runs
   have requests := set_ipv4_broadcasts_keeps_requests native (prior.read earlier)
   apply keepRequests

@@ -43,16 +43,15 @@ theorem stack_learn_neighbour4_with_forget {c₀ : _root_.Link.Calls.Config} {Ah
           events = [.directLearn4 address mac before.last_now] ++ forgot.map .normal ∧
           (∀ e ∈ forgot, ArpForgetShown { after.link with now := before.last_now } e)) ∧
       Ahead after.link before.last_now (l ++ events) h ∧
-      (LinkArpTableHeld c₀ { before.link with now := before.last_now } l →
-        LinkArpTableHeld c₀ { after.link with now := before.last_now } (l ++ events)) ∧
+      LinkArpTableHeld c₀ { after.link with now := before.last_now } (l ++ events) ∧
       (LinkArpRequestsRecorded c₀ { before.link with now := before.last_now } l →
         LinkArpRequestsRecorded c₀ { after.link with now := before.last_now } (l ++ events)) := by
-  obtain ⟨held, link, events, learned, _, _, outcome, keepTable, keepRequests⟩ := step
+  obtain ⟨held, link, events, learned, _, _, outcome, pairs, keepRequests⟩ := step
   obtain ⟨_, _, _, again, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   cases Library.ok_inj (learned.symm.trans again)
   rcases outcome with ⟨same, rfl⟩ | ⟨different, forgot, rfl, lost, updated⟩
-  · exact ⟨[], .inl ⟨same, rfl⟩, by rw [List.append_nil, same]; exact rel, keepTable, keepRequests⟩
-  · exact ⟨_, .inr ⟨different, forgot, rfl, lost⟩, updated, keepTable, keepRequests⟩
+  · exact ⟨[], .inl ⟨same, rfl⟩, by rw [List.append_nil, same]; exact rel, pairs, keepRequests⟩
+  · exact ⟨_, .inr ⟨different, forgot, rfl, lost⟩, updated, pairs, keepRequests⟩
 
 /-- Bare IP: whatever the call wrote, the same history. -/
 theorem stack_learn_neighbour4_bareIp {ahead : Prop} (rel : BareIpLogRel ahead c₀ before.link l h)

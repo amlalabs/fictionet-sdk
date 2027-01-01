@@ -74,16 +74,16 @@ private theorem group_or_broadcast {cfg : _root_.Link.Calls.Config} {cs : LinkCo
 
 /-- The native refusal about the earlier ARP record gives the original public disjunction. -/
 theorem notLearned_of_prior_arp_refusal {state : p.State} {m : PublicModel p} {s : Settings} {r : Records}
-    {address : U32} {cs : LinkConfigState} (reached : PublicReached p state m) (holds : HoldsSettings s m)
+    {address : U32} {mac : Std.Array U8 6#usize} {cs : LinkConfigState} (reached : PublicReached p state m) (holds : HoldsSettings s m)
     (starts : StartsWithTicks n clock m) (records : RecordsOf n m r)
     (runs : Machines.Rfc.Runs (· = linkConfigInit m.base.linkCfg) (LinkConfigStep m.base.linkCfg) m.linkLog cs)
-    (refused : PriorArpRefusal s.neighbours m.base.linkCfg cs address) :
-    NotLearned s r (FictionetSpec.Ip.natBytes 4 address.val) := by
+    (refused : PriorArpRefusal s.neighbours m.base.linkCfg cs address mac) :
+    NotLearned s r (FictionetSpec.Ip.natBytes 4 address.val) (mac.val.map _root_.Link.ofWire) := by
   rw [four_octets]
   obtain ⟨recorded, ⟨_, now, rfl⟩, callTick, behind, rfl⟩ := linkNow_of_run reached holds starts records runs
-  rcases refused with group | ⟨entry, stored, named, recent⟩ | ⟨noPair, full⟩
+  rcases refused with group | ⟨entry, stored, same, confirmed, merged⟩ | ⟨noPair, full⟩
   · exact .inr ((group_or_broadcast group).imp_right fun directed => ⟨_, now, .inl directed⟩)
-  · exact .inr (.inr ⟨_, now, .inr (.inl ⟨entry, stored, named, behind.trans_lt recent⟩)⟩)
+  · exact .inr (.inr ⟨_, now, .inr (.inl ⟨entry, stored, same, confirmed, behind.trans merged⟩)⟩)
   · refine .inr (.inr ⟨_, now, .inr (.inr ⟨noPair, ?_⟩)⟩)
     apply Nat.le_trans full
     apply Nat.add_le_add_left
@@ -119,7 +119,7 @@ theorem notLearned_of_ethernet_readback {state : p.State} {m : PublicModel p} {s
     (ran : fictionet_layer_link.Link.learn p.link.mem (unlimitedStack state.ifaceState.stack).link
       address mac state.ifaceState.stack.last_now .Yes .Told =
         ok (result, (unlimitedStack state.ifaceState.stack).link)) :
-    NotLearned s r (FictionetSpec.Ip.natBytes 4 address.val) := by
+    NotLearned s r (FictionetSpec.Ip.natBytes 4 address.val) (mac.val.map _root_.Link.ofWire) := by
   have earlyEnough := (callNow_eq_of_le_max_instant_ms reached.lower.maxTime).1
   have sent := reached.lower.called.unresolved_requests_sent
   rw [m.base.linkClock_stage, ethernet] at stage
@@ -163,7 +163,7 @@ theorem learned_or_refused_of_arp_record {state : p.State} {m : PublicModel p} {
     {events : List LinkConfigEv}
     (shown : LearnShownWithForget state.ifaceState.stack.link.medium state.ifaceState.stack out address mac events) :
     .neighbour (FictionetSpec.Ip.natBytes 4 address.val) (mac.val.map _root_.Link.ofWire) ∈ events.map linkEventOf ∨
-      NotLearned s r (FictionetSpec.Ip.natBytes 4 address.val) := by
+      NotLearned s r (FictionetSpec.Ip.natBytes 4 address.val) (mac.val.map _root_.Link.ofWire) := by
   rw [reached.lower.medium] at shown
   cases medium : m.base.medium with
   | Ip => exact .inr (.inl (holds.medium.trans medium))

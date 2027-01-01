@@ -65,8 +65,6 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
       call.Saw model nextModel seen ∧ call.Valid p model nextModel seen ∧
       PublicReached p ((before.withIface next).withSockets told) nextModel ∧
       (model.base.medium = .Ethernet →
-        LinkArpTableHeld model.base.linkCfg { (unlimitedStack before.ifaceState.stack).link with now := target }
-          model.linkLog →
         LinkArpTableHeld model.base.linkCfg
           { (unlimitedStack next.stack).link with now := nextModel.linkTarget } nextModel.linkLog) ∧
       (model.base.medium = .Ethernet →
@@ -91,9 +89,10 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
     · exact ⟨_, by rw [whole.2] at early; exact early, stage, ip, clock⟩
     · exact ⟨_, ready.linkClock, model.base.linkClock.of_rel rel, ip, clock⟩
   have inputStage := stage
+  have arp (eth : model.base.medium = .Ethernet) := reached.lower.arp eth target (model.base.ethernet_stage_latest eth stage)
   rw [model.base.linkClock_stage] at stage
-  obtain ⟨events, shown, after, keepsTable, keepsRequests⟩ :=
-    stack_learn_neighbour4_stage_with_forget stage reached.lower.medium early whole.1 wide
+  obtain ⟨events, shown, after, pairs, keepsRequests⟩ :=
+    stack_learn_neighbour4_stage_with_forget stage reached.lower.medium early whole.1 (fun eth => (arp eth).1) wide
   rw [← model.base.linkClock_stage] at after
   -- IP: the same history, and one call of IP.
   obtain ⟨ipOut, toldIp', ipNext⟩ := ip.unblocked
@@ -120,7 +119,7 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
       linkTarget := linkCallClock before.ifaceState.stack
       linkLog := model.linkLog ++ events
       owed := ⟨next.ip⟩ }, events.map .linkStep, inputStage,
-    .setting _ _ _ _ ⟨events, shown, rfl, rfl⟩, ?_, ?_, keepsTable, keepsRequests⟩
+    .setting _ _ _ _ ⟨events, shown, rfl, rfl⟩, ?_, ?_, pairs, keepsRequests⟩
   · have none_ : ∀ {β : Type} (f : PublicObservation p → Option β), (∀ e, f (.linkStep e) = none) →
         (events.map (PublicObservation.linkStep (p := p))).filterMap f = [] := fun f no => only_steps f no events
     constructor
@@ -172,11 +171,10 @@ theorem PublicCall.learnNeighbour4_steps_with_arp_table {before : p.State} {mode
         held := reached.lower.held.of_same
         arp := by
           intro eth tick latest
-          have initial := reached.lower.arp eth target (model.base.ethernet_stage_latest eth inputStage)
           have returned := model.base.ethernet_stage_latest eth after
           have exactTick : tick = linkCallClock before.ifaceState.stack := UScalar.eq_of_val_eq (latest.symm.trans returned)
           cases exactTick
-          exact ⟨keepsTable eth initial.1, keepsRequests eth initial.2⟩ }
+          exact ⟨pairs eth, keepsRequests eth (arp eth).2⟩ }
       tcp := ⟨tcpNext, reached.tcp.2.1, reached.tcp.2.2.1, reached.tcp.2.2.2.of_unblocked reached.tcp.1 told⟩
       udp := ⟨PublicSourceHistory.OnRows.carrier ⟨udpNext.lookups, q, tagged, udpNext.state⟩ table
           udpNext.aligned.source_positions,

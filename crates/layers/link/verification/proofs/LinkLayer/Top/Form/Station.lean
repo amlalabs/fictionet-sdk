@@ -1,5 +1,6 @@
 import LinkLayer.Lemmas.Octets
 import RfcFormLinkCalls.Step
+import RfcFormLinkCalls.Taught
 
 /-! # What the Link rule knows of the station's address, and what a setter changes
 
@@ -50,20 +51,31 @@ def readdressOwed (hw : _root_.Link.Bytes) (owed : _root_.Link.Station.Owed) : _
 def readdressed (hw : _root_.Link.Bytes) (q : _root_.Link.Calls.State) : _root_.Link.Calls.State :=
   { q with arp := { q.arp with owed := q.arp.owed.map (readdressOwed hw) } }
 
-/-- The rule's ARP table once the caller has taught it `address` at `mac`: that pair, updated at
-`clock`, and no other pair of the address. -/
-def taughtTable (table : List (_root_.Link.Arp.Entry × _root_.Link.Arp.Times)) (address : U32) (mac : Std.Array U8 6#usize)
-    (clock : U64) : List (_root_.Link.Arp.Entry × _root_.Link.Arp.Times) :=
-  table.filter (fun entry => decide (entry.1.spa ≠ LinkLayerState.bytes4 address)) ++
-    [(⟨0x0800, LinkLayerState.bytes4 address, mac.val.map _root_.Link.ofWire⟩, ⟨clock.val, clock.val, true⟩)]
+theorem merge_merged (times : _root_.Link.Arp.Times) (now : Nat) (other confirmed : Bool) :
+    (times.merge now other confirmed).merged = now := by
+  unfold _root_.Link.Arp.Times.merge
+  split <;> rfl
 
-/-- The rule's state with that table. The pair ends the count of the requests for `address` and the hold after a failed
-lookup of it, as the pair of a packet does. No frame is received, so nothing else moves. -/
+/-- A table that learned a pair has the entries it had, and the pair merged now. -/
+theorem mem_learned {now : Nat} {table : _root_.Link.Arp.TimedTable} {pair : _root_.Link.Arp.Entry}
+    {entry : _root_.Link.Arp.Entry × _root_.Link.Arp.Times} (found : entry ∈ _root_.Link.Arp.learned now table pair) :
+    entry ∈ table ∨ entry.1 = pair ∧ entry.2.merged = now := by
+  unfold _root_.Link.Arp.learned at found
+  split at found
+  · obtain ⟨old, member, rfl⟩ := List.mem_map.mp found
+    split
+    · exact .inr ⟨rfl, merge_merged ..⟩
+    · exact .inl member
+  · exact (List.mem_append.mp found).imp_right fun new => by rw [List.mem_singleton.mp new]; exact ⟨rfl, rfl⟩
+
+/-- The rule's state once the caller has taught it `address` at `mac` at `clock` (`Arp.learned`). The pair ends the count
+of the requests for `address` and the hold after a failed lookup of it, as the pair of a packet does. No frame is
+received, so nothing else moves. -/
 def taughtState (q : _root_.Link.Calls.State) (address : U32) (mac : Std.Array U8 6#usize) (clock : U64) :
     _root_.Link.Calls.State :=
   { q with
     arp := { q.arp with
-      table := taughtTable q.arp.table address mac clock
+      table := _root_.Link.Arp.learned clock.val q.arp.table (_root_.Link.Calls.entryOf address mac)
       unanswered := q.arp.unanswered.filter fun request => decide (request.1 ≠ LinkLayerState.bytes4 address) }
     failed4 := q.failed4.filter fun row => decide (row.1 ≠ LinkLayerState.bytes4 address) }
 

@@ -148,10 +148,11 @@ theorem stack_learn_neighbour4_stage_with_forget {cfg : _root_.Link.Calls.Config
     {target : U64} {l : List LinkConfigEv} {h : LinkCrossed} {ahead : Prop}
     (stage : (configuredLinkStagedClockLaws lm im cfg mtu medium ahead).Stage before.link target l h)
     (on : before.link.medium = medium) (early : target.val ≤ before.last_now.val) (cap : before.last_now.val < U64.max)
+    (pairs : medium = .Ethernet → LinkArpTableHeld cfg { before.link with now := target } l)
     (ran : Stack.learn_neighbour4 lm.mem im.mem above before u address mac = ok (after, u')) :
     ∃ events, LearnShownWithForget medium before after address mac events ∧
       (configuredLinkStagedClockLaws lm im cfg mtu medium ahead).Stage after.link (linkCallClock before) (l ++ events) h ∧
-      (medium = .Ethernet → LinkArpTableHeld cfg { before.link with now := target } l →
+      (medium = .Ethernet →
         LinkArpTableHeld cfg { after.link with now := linkCallClock before } (l ++ events)) ∧
       (medium = .Ethernet → LinkArpRequestsRecorded cfg { before.link with now := target } l →
         LinkArpRequestsRecorded cfg { after.link with now := linkCallClock before } (l ++ events)) := by
@@ -171,27 +172,27 @@ theorem stack_learn_neighbour4_stage_with_forget {cfg : _root_.Link.Calls.Config
     by_cases six : 1280 ≤ mtu.val
     · rw [configuredLinkStage_ethernet six] at stage ⊢
       obtain ⟨_, time, now_, clockTable⟩ := stage.1.later_with_arp_table early cap
-      obtain ⟨events, shown, rel, taughtTable, taughtRequests⟩ := stack_learn_neighbour4_with_forget now_
-        (now_.learn_step_with_forget cap address mac) ran
+      obtain ⟨events, shown, rel, held, taughtRequests⟩ := stack_learn_neighbour4_with_forget now_
+        (now_.learn_step_with_forget cap (clockTable (pairs rfl)) address mac) ran
       refine ⟨_, .of_taught time shown, ⟨?_, limit.trans stage.2⟩, ?_, ?_⟩
       · rw [← List.append_assoc]
         exact rel
-      · intro _ held
+      · intro _
         rw [← List.append_assoc]
-        exact taughtTable (clockTable held)
+        exact held
       · intro _ requests
         rw [← List.append_assoc]
         exact taughtRequests (requests.after_time rfl time.1 now_.choose_spec.at_target.runs)
     · rw [configuredLinkStage_disabledV6 six] at stage ⊢
       obtain ⟨_, time, now_, clockTable⟩ := stage.1.later_with_arp_table early cap
-      obtain ⟨events, shown, rel, taughtTable, taughtRequests⟩ := stack_learn_neighbour4_with_forget now_
-        (now_.learn_step_with_forget address mac) ran
+      obtain ⟨events, shown, rel, held, taughtRequests⟩ := stack_learn_neighbour4_with_forget now_
+        (now_.learn_step_with_forget (clockTable (pairs rfl)) address mac) ran
       refine ⟨_, .of_taught time shown, ⟨?_, limit.trans stage.2⟩, ?_, ?_⟩
       · rw [← List.append_assoc]
         exact rel
-      · intro _ held
+      · intro _
         rw [← List.append_assoc]
-        exact taughtTable (clockTable held)
+        exact held
       · intro _ requests
         rw [← List.append_assoc]
         exact taughtRequests (requests.after_time rfl time.1 now_.at_target.choose_spec.runs)

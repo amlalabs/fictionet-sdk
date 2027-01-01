@@ -42,19 +42,16 @@ def confirms (heard : Heard) : Bool :=
   | .Told | .Answer => true
   | _ => false
 
-/-- Whether what was heard claims the address: it waits out no lock. -/
+/-- Whether what was heard claims the address, as the program's word does: it waits out no lock. -/
 def claimsAddress (heard : Heard) : Bool :=
   match heard with
-  | .Claim => true
+  | .Told | .Claim => true
   | _ => false
 
-/-- Whether the merge starts the lock time of the held row `n`: the program gives the pair, `link` is another link
-address, or a reply confirms the pair for the first time. -/
+/-- Whether the merge starts the lock time of the held row `n`: `link` is another link address, or what was heard confirms
+the pair for the first time. -/
 def startsLock (n : Neighbour) (link : Std.Array U8 6#usize) (heard : Heard) : Bool :=
-  match heard with
-  | .Told => true
-  | .Answer => n.link.val != link.val || !n.confirmed
-  | _ => n.link.val != link.val
+  n.link.val != link.val || (confirms heard && !n.confirmed)
 
 /-- The row `merge` writes over the held row `n`. -/
 def heldRow (n : Neighbour) (link : Std.Array U8 6#usize) (expiry now : U64) (heard : Heard) : Neighbour :=
@@ -82,6 +79,9 @@ def mergeLocks (heard : Heard) (n : Neighbour) (link : Std.Array U8 6#usize) (no
     Bool :=
   (!claimsAddress heard && (n.link.val != link.val)) &&
     decide (now < core.num.U64.saturating_add n.changed LOCK_MS)
+
+/-- No lock holds against a pair the program gives. -/
+theorem told_unlocked (n : Neighbour) (link : Std.Array U8 6#usize) (now : U64) : mergeLocks .Told n link now = false := rfl
 
 /-- What a new triplet keeps of the address's own place: its spacing and who
 made it; for an address with no place, none and a peer. -/
@@ -248,31 +248,19 @@ private theorem grown_eq (cur used1 : Usize) :
   unfold grownUsed
   split <;> rfl
 
-/-- Whether what was heard starts the lock time each time. -/
-private def restarts (heard : Heard) : Bool :=
-  match heard with
-  | .Told => true
-  | _ => false
-
 theorem confirms_eq (heard : Heard) : heard.confirms = ok (confirms heard) := by
   cases heard <;> rfl
 
 private theorem claims_eq (heard : Heard) : heard.claims = ok (claimsAddress heard) := by
   cases heard <;> rfl
 
-private theorem restarts_eq (heard : Heard) : heard.restarts = ok (restarts heard) := by
-  cases heard <;> rfl
-
 private theorem starts_eq (n : Neighbour) (link : Std.Array U8 6#usize) (now : U64) (heard : Heard) :
-    (if (restarts heard || (n.link.val != link.val)) || (confirms heard && ¬ n.confirmed) then ok (now, confirms heard)
+    (if n.link.val != link.val || (confirms heard && ¬ n.confirmed) then ok (now, confirms heard)
       else ok (n.changed, n.confirmed) : Result (U64 × Bool)) =
       ok (if startsLock n link heard then now else n.changed,
         if startsLock n link heard then confirms heard else n.confirmed) := by
-  have starts : ((restarts heard || (n.link.val != link.val)) || (confirms heard && ¬ n.confirmed)) =
-      startsLock n link heard := by
-    cases heard <;> simp [restarts, confirms, startsLock]
-  rw [starts]
-  split <;> rfl
+  simp only [startsLock, Bool.not_eq_true, Bool.decide_eq_false]
+  split <;> simp only [*, ↓reduceIte, Bool.false_eq_true]
 
 private theorem merge_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     (link : Std.Array U8 6#usize) (now : U64) (insert : Insert) (heard : Heard)
@@ -305,7 +293,7 @@ private theorem merge_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
               neighbours := back (put (heldRow n link (mergeUntil now s.keep_ms) now heard)) }
             at_
           ok (true, self1)) = ok (merged, s') := by
-      simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value, claims_eq, restarts_eq, starts_eq] at h
+      simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value, claims_eq, starts_eq] at h
       exact h
     cases lock : mergeLocks heard row link now with
     | true =>
@@ -371,7 +359,7 @@ private theorem merge_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
           ok (true, self1)) = ok (true, s') := by
       rw [unlocked, ite_eq_right Bool.false_ne_true]
       exact Library.bind_eq_ok.mpr ⟨_, asMut, Library.bind_eq_ok.mpr ⟨_, write, Library.bind_eq_ok.mpr ⟨_, rem, rfl⟩⟩⟩
-    simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value, claims_eq, restarts_eq, starts_eq]
+    simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value, claims_eq, starts_eq]
     exact tail
   | @locked _ at_ _ row group len place held asRef look lock =>
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
@@ -387,7 +375,7 @@ private theorem merge_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
             at_
           ok (true, self1)) = ok (true, s) := by
       rw [lock, ite_eq_left rfl]
-    simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value, claims_eq, restarts_eq, starts_eq]
+    simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value, claims_eq, starts_eq]
     exact tail
   | refused group len place held refuse =>
     subst refuse

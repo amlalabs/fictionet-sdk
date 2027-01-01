@@ -104,8 +104,9 @@ theorem ethernet_kind {c₀ : _root_.Link.Calls.Config} {mtu : U32} (same : c₀
   station mac individual _ rel := rel.set_address_step mac individual
   learn := by
     intro s s' t l h address mac merged rel early ran
-    obtain ⟨_, other, again, _, _, after⟩ := rel.learn_step early address mac
+    obtain ⟨forgot, rel, lost, pairs, _⟩ := rel.forget_displaced
+    obtain ⟨_, other, again, _, _, after⟩ := rel.learn_step early pairs address mac
     obtain rfl := (Library.ok_pair_inj (again.symm.trans ran)).2
-    exact after.symm
+    exact after.symm.imp_right fun after => ⟨forgot, lost, after⟩
 
 end LinkInUse

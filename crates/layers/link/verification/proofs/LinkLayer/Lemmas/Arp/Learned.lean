@@ -33,17 +33,11 @@ inductive NeighbourLearned (l : lm.State) (now : U64) (address : U32)
     (mac : Std.Array U8 6#usize) : lm.State → Prop
   /-- A multicast or broadcast address is ignored. -/
   | group (isGroup : Link.arp_group4 lm.mem l address = ok true) : NeighbourLearned l now address mac l
-  /-- Another address updated less than a second ago stays. -/
-  | locked {i : Usize} {row : Neighbour} (ordinary : Link.arp_group4 lm.mem l address = ok false)
-      (at_ : l.neighbours.val[i.val]? = some row) (resolved : row.kept = .Resolved)
-      (named : row.address = address) (live : now.val < row.until.val)
-      (locks : mergeLocks .Told row mac now = true) : NeighbourLearned l now address mac l
   /-- A live row takes the new address and a new expiry. -/
   | merged {i : Usize} {row : Neighbour} {out : lm.State}
       (ordinary : Link.arp_group4 lm.mem l address = ok false)
       (at_ : l.neighbours.val[i.val]? = some row) (resolved : row.kept = .Resolved)
       (named : row.address = address) (live : now.val < row.until.val)
-      (unlocked : mergeLocks .Told row mac now = false)
       (written : NeighbourWritten l i
         (heldRow row mac (mergeUntil now l.keep_ms) now .Told) out) :
       NeighbourLearned l now address mac out
@@ -76,9 +70,9 @@ theorem NeighbourLearned.requests_recorded {l out : lm.State} {now : U64} {addre
     (learned : NeighbourLearned l now address mac out) (prior : ArpRequestsRecorded l q) :
     ArpRequestsRecorded out q := by
   cases learned with
-  | group _ | locked _ _ _ _ _ _ => exact prior
+  | group _ => exact prior
   | full _ _ forgotten _ => exact forgotten.requests_recorded prior
-  | merged _ at_ _ _ _ _ written =>
+  | merged _ at_ _ _ _ written =>
     exact prior.write written.rows (fun time asked => prior _ (List.mem_of_getElem? at_) time asked)
   | renewed _ forgotten at_ _ named _ written =>
     have recorded := forgotten.requests_recorded prior
@@ -149,14 +143,8 @@ theorem neighbourLearned_of_run {l out : lm.State} {now : U64} {address : U32}
   cases (merge_effect lm.mem l address mac now .Yes .Told merged out).mp ran with
   | group isGroup => exact .group isGroup
   | refused _ _ _ _ refuse => cases refuse
-  | @locked _ i _ row ordinary len place held asRef look lock =>
-    obtain ⟨-, isLive, -⟩ := live place held
-    obtain ⟨m, at_, resolved, named, until_⟩ := isLive rfl
-    rw [mem_nb_ref, ok.injEq] at asRef
-    subst asRef
-    obtain rfl := Option.some.inj (at_.symm.trans (nb_index_bounds l.neighbours i row look).2)
-    exact .locked ordinary at_ resolved named until_ lock
-  | @merged _ i _ _ _ row n put _ ordinary len place held asRef look unlocked asMut write remember =>
+  | locked _ _ _ _ _ _ lock => rw [told_unlocked] at lock; cases lock
+  | @merged _ i _ _ _ row n put _ ordinary len place held asRef look _ asMut write remember =>
     obtain ⟨-, isLive, -⟩ := live place held
     obtain ⟨m, at_, resolved, named, until_⟩ := isLive rfl
     rw [mem_nb_ref, ok.injEq] at asRef
@@ -171,7 +159,7 @@ theorem neighbourLearned_of_run {l out : lm.State} {now : U64} {address : U32}
       by_contra past
       have empty := (tail i.val (by omega) inside m at_).1
       rw [resolved] at empty; cases empty
-    exact .merged ordinary at_ resolved named until_ unlocked
+    exact .merged ordinary at_ resolved named until_
       (written_of_remember remember inside (written _) (by dsimp only; omega) rfl)
   | @full count i before l₁ ordinary len place held _ forget _ noPlace =>
     cases Result.ok_injective (len.symm.trans (neighbours_len_eq l))
@@ -267,19 +255,14 @@ theorem neighbour_learn_returns {l : lm.State} (ready : LinkCoherent l ∧ Disti
     | true =>
       obtain ⟨row, look, _⟩ := LinkStationSend.ok_of_spec
         (Slice.index_usize_spec l.neighbours.to_slice found (by rw [length]; exact low))
-      cases lock : mergeLocks .Told row mac now with
-      | true =>
-        exact ⟨_, _, (merge_effect lm.mem l address mac now .Yes .Told _ _).mpr
-          (.locked group len foundAt.run held (mem_nb_ref l.neighbours) look lock)⟩
-      | false =>
-        obtain ⟨⟨n, put⟩, index, _⟩ := LinkStationSend.ok_of_spec
-          (Slice.index_mut_usize_spec l.neighbours.to_slice found (by rw [length]; exact low))
-        obtain ⟨out, remember⟩ := remember_returns
-          { l with neighbours := l.neighbours.back (put
-            (heldRow n mac (mergeUntil now l.keep_ms) now .Told)) } found
-          (by rw [(nb_index_mut_bounds _ _ _ _ index).2.2, List.length_set]; exact low)
-        exact ⟨_, out, (merge_effect lm.mem l address mac now .Yes .Told _ _).mpr
-          (.merged group len foundAt.run held (mem_nb_ref l.neighbours) look lock (mem_nb_mut l.neighbours) index remember)⟩
+      obtain ⟨⟨n, put⟩, index, _⟩ := LinkStationSend.ok_of_spec
+        (Slice.index_mut_usize_spec l.neighbours.to_slice found (by rw [length]; exact low))
+      obtain ⟨out, remember⟩ := remember_returns
+        { l with neighbours := l.neighbours.back (put
+          (heldRow n mac (mergeUntil now l.keep_ms) now .Told)) } found
+        (by rw [(nb_index_mut_bounds _ _ _ _ index).2.2, List.length_set]; exact low)
+      exact ⟨_, out, (merge_effect lm.mem l address mac now .Yes .Told _ _).mpr
+        (.merged group len foundAt.run held (mem_nb_ref l.neighbours) look (told_unlocked ..) (mem_nb_mut l.neighbours) index remember)⟩
   · obtain rfl : found = l.neighbours.to_slice.len := UScalar.eq_of_val_eq (by
       have := foundAt.idx_le
       rw [nb_slice_len]
@@ -309,8 +292,8 @@ theorem NeighbourLearned.frame {l out : lm.State} {now : U64} {address : U32}
       neighbour_hint := out.neighbour_hint
       arp_due := out.arp_due } := by
   cases learned with
-  | group | locked => rfl
-  | merged _ _ _ _ _ _ written => rw [written.kept]
+  | group => rfl
+  | merged _ _ _ _ _ written => rw [written.kept]
   | full _ _ forgotten _ => rw [forgotten.rest]
   | renewed _ forgotten _ _ _ _ written | added _ _ forgotten _ _ written => rw [written.kept, forgotten.rest]
 
@@ -319,8 +302,8 @@ theorem NeighbourLearned.sooner {l out : lm.State} {now : U64} {address : U32}
     {mac : Std.Array U8 6#usize} (learned : NeighbourLearned l now address mac out) :
     out.arp_due.val ≤ l.arp_due.val := by
   cases learned with
-  | group | locked => exact le_refl _
-  | merged _ _ _ _ _ _ written => rw [written.kept]
+  | group => exact le_refl _
+  | merged _ _ _ _ _ written => rw [written.kept]
   | full _ _ forgotten _ => exact forgotten.sooner
   | renewed _ forgotten _ _ _ _ written | added _ _ forgotten _ _ written =>
     rw [written.kept]

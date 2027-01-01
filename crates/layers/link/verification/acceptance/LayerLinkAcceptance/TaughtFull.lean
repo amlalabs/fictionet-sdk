@@ -94,7 +94,7 @@ theorem Filled.teach {s : LinkMemory.owned.State} {used : List Neighbour} {free 
     generalize LinkLearn.rows s' = after at table ⊢
     cases table with
     | group group => exact absurd group one
-    | locked _ at_ named live | merged _ at_ named live => exact (new at_ named (by rw [live.1]; nofun)).elim
+    | merged _ at_ named live => exact (new at_ named (by rw [live.1]; nofun)).elim
     | renewed _ at_ named used_ => exact (new at_ named used_).elim
     | full _ _ none_ => exact absurd (.inl free_) (none_ _ blank).1
     | @added i n _ _ at_ first =>
@@ -251,7 +251,7 @@ theorem resolved : ∃ s, Filled s [held neighbour 0#u64 .Ours] 7 := by
     generalize LinkLearn.rows s' = after at table ⊢
     cases table with
     | group group => exact absurd group (one s (by decide))
-    | locked _ at_ _ live | merged _ at_ _ live =>
+    | merged _ at_ _ live =>
       have := is at_ (by rw [live.1]; nofun)
       rw [this] at live
       cases live.1

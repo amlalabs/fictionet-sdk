@@ -106,7 +106,8 @@ theorem Kind.settings (kind : Kind medium mtu c₀ Base Behind) (config : memory
     cases medium with
     | Ip => exact ⟨after, keeps.trans rel.2.1, settled, rel.2.2.2⟩
     | Ethernet =>
-      refine after.imp (fun same => ?_) fun after => ⟨after, keeps.trans rel.2.1, settled, rel.2.2.2⟩
+      refine after.imp (fun same => ?_) fun ⟨forgot, lost, after⟩ =>
+        ⟨forgot, lost, after, keeps.trans rel.2.1, settled, rel.2.2.2⟩
       exact (seen_without_limit limit).same (keeps.trans rel.2.1) rel.2.1 same
 
 end LinkInUse

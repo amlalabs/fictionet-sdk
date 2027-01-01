@@ -54,7 +54,7 @@ theorem deaf_refused : ¬ LearnRule deaf := by
   generalize after : rows s₀ = found at table
   cases table with
   | group group => exact one group
-  | locked _ at_ _ live | merged _ at_ _ live =>
+  | merged _ at_ _ live =>
     have := empty _ (List.mem_of_getElem? at_)
     subst this
     exact absurd live.1 (by rw [unused]; simp)

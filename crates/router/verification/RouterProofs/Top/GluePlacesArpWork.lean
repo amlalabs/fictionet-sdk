@@ -452,7 +452,7 @@ private theorem places_merge_work (self : PLink) (addr : U32) (mac : Array U8 6#
     Bounded (fictionet_layer_link.Counted.Link.merge Effect.Places.placesMem self addr mac now ins ann) 300 := by
   have hmisc : fictionet_layer_link.Counted.Link.neighbours_len.cost +
       fictionet_layer_link.Counted.Link.held.cost + fictionet_layer_link.Counted.Heard.confirms.cost +
-      fictionet_layer_link.Counted.Heard.claims.cost + fictionet_layer_link.Counted.Heard.restarts.cost ≤ 15 := by
+      fictionet_layer_link.Counted.Heard.claims.cost ≤ 15 := by
     cost_norm; omega
   unfold fictionet_layer_link.Counted.Link.merge
   refine Bounded.bind_tick_sub ?_ (by omega)
@@ -477,7 +477,6 @@ private theorem places_merge_work (self : PLink) (addr : U32) (mac : Array U8 6#
     · refine Bounded.bind_storage_sub (fun p _ => ?_) (by omega)
       rcases p with ⟨_, _⟩; dsimp only
       apply Bounded.bind_lift; rintro ⟨_, _⟩ _; dsimp only
-      refine Bounded.bind_sub (fictionet_layer_link.Counted.Heard.restarts.bounded ann) (fun _ _ _ => ?_) (by omega)
       apply Bounded.bind_lift; intro _ _
       refine Bounded.bind_sub (K₁ := 0) (Bounded.ite_same (fun _ => Bounded.pure_le _ 0)
         (fun _ => Bounded.pure_le _ 0)) (fun p _ _ => ?_) (by omega)
