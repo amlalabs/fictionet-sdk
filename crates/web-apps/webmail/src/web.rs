@@ -136,6 +136,9 @@ impl Webmail {
         self.sessions.retain(|_, s| s.until > v.unix_seconds);
         let post = r.method == "POST";
         let url = Url::read(r.path_and_query);
+        if !post && url.path == ["favicon.ico"] {
+            return Ok(Reply::empty(204));
+        }
         if url.path == ["login"] {
             if !post {
                 return Ok(pages::login(None));
