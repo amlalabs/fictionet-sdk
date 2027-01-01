@@ -30,7 +30,8 @@ def Host.header_any_ip4
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (source : Std.U32)
   (destination : Std.U32) :
   C (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
@@ -58,8 +59,7 @@ def Host.header_any_ip4
           counted_do
           let a ← fictionet_core.Counted.addresses.Address.v4 nh
           _root_.Counted.C.pure (some a)
-      Host.header4 memoryMemoryInst self { send with options := () }
-        destination hop
+      Host.header4 memoryMemoryInst self send destination hop
 
 theorem Host.header_any_ip4.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -73,7 +73,8 @@ theorem Host.header_any_ip4.up
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (source : Std.U32)
   (destination : Std.U32)  :
     Up (fictionet_layer_ip.Host.header_any_ip4 memoryMemoryInst self send source destination) (Host.header_any_ip4 memoryMemoryInst self send source destination) := by
   have := @fictionet_layer_ip.Counted.v4.broadcast4.up
@@ -95,7 +96,8 @@ theorem Host.header_any_ip4.down
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (source : Std.U32)
   (destination : Std.U32)  :
     Down (fictionet_layer_ip.Host.header_any_ip4 memoryMemoryInst self send source destination) (Host.header_any_ip4 memoryMemoryInst self send source destination) := by
   have := @fictionet_layer_ip.Counted.v4.broadcast4.down
@@ -117,7 +119,8 @@ theorem Host.header_any_ip4.erase
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (source : Std.U32)
   (destination : Std.U32)  :
     Erases (fictionet_layer_ip.Host.header_any_ip4 memoryMemoryInst self send source destination) (Host.header_any_ip4 memoryMemoryInst self send source destination) :=
   Erases.of (Host.header_any_ip4.up memoryMemoryInst self send source destination) (Host.header_any_ip4.down memoryMemoryInst self send source destination)

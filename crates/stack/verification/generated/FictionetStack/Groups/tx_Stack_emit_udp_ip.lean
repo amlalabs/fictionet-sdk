@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Turn
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_wrap
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_emit
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.tx_IpPlan
@@ -72,7 +72,7 @@ def tx.Stack.emit_udp_ip
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
         { start := plan.hdr_len, «end» := plan.total }
     let (udp1, s1) ←
-      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+      fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
         fictionet_layer_udpmemoryMemoryInst udp self.last_now s
     let out1 := index_mut_back s1
     let (s2, index_mut_back1) ←
@@ -80,7 +80,7 @@ def tx.Stack.emit_udp_ip
         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out1
         { «end» := plan.total }
     let (i1, s3) ←
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.wrap
         fictionet_layer_ipmemoryMemoryInst self.ip self.last_now plan.request
         s2
     let out2 := index_mut_back1 s3

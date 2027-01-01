@@ -3,12 +3,15 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
+public import FictionetInterfaceDatagrams.Groups.Leading_octets
 public import FictionetProtoUdp.Groups.datagram_Checksum
 public import FictionetProtoUdp.Groups.datagram_write_header
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp
 public import FictionetLayerUdp.Groups.udp_addresses
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp_header_for
+public import FictionetLayerUdp.Groups.arrives_at
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,7 +34,8 @@ namespace fictionet_layer_udp
     Visibility: public -/
 def connected.ConnectedUdp.write_header
   (self : connected.ConnectedUdp)
-  (request : fictionet_interface_datagrams.IpSend Std.U32 Unit)
+  (request : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (options : Slice Std.U8)
   (out : Slice Std.U8) (payload : Slice Std.U8) :
   Result (Bool × (Slice Std.U8))
   := do
@@ -47,18 +51,26 @@ def connected.ConnectedUdp.write_header
     if i != HEADER
     then ok (false, out)
     else
-      let i1 := Slice.len payload
-      let i2 ← lift (UScalar.cast .Usize request.payload)
+      let i1 := Slice.len options
+      let i2 ← fictionet_interface_datagrams.Leading.octets request.options
       if i1 != i2
       then ok (false, out)
       else
-        let o ← udp_addresses self.local.address self.remote.address
-        match o with
-        | none => ok (false, out)
-        | some addresses =>
-          fictionet_proto_udp.datagram.write_header addresses self.local.port
-            self.remote.port fictionet_proto_udp.datagram.Checksum.Computed out
-            payload
+        let i3 := Slice.len options
+        let i4 := Slice.len payload
+        let i5 ← lift (core.num.Usize.saturating_add i3 i4)
+        let i6 ← lift (UScalar.cast .Usize request.payload)
+        if i5 != i6
+        then ok (false, out)
+        else
+          let a ← arrives_at self.remote.address options
+          let o ← udp_addresses self.local.address a
+          match o with
+          | none => ok (false, out)
+          | some addresses =>
+            fictionet_proto_udp.datagram.write_header addresses self.local.port
+              self.remote.port fictionet_proto_udp.datagram.Checksum.Computed
+              out payload
   else ok (false, out)
 
 end fictionet_layer_udp

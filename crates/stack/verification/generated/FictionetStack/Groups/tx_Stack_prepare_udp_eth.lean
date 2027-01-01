@@ -5,7 +5,7 @@ public import FictionetCore.Groups.layer_Turn
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_prepare
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_prepare
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.tx_UdpEthStep
@@ -64,7 +64,7 @@ def tx.Stack.prepare_udp_eth
     Clause2_Addresses))
   := do
   let (o, udp1) ←
-    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
+    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare
       fictionet_layer_udpmemoryMemoryInst udp self.last_now
   match o with
   | none => ok (tx.UdpEthStep.None, self, udp1)

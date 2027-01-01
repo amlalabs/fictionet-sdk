@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,8 +24,8 @@ namespace fictionet_stack
 /-- [fictionet_stack::tx::can_wrap_local_len]:
     Source: 'crates/stack/src/tx.rs' -/
 def tx.can_wrap_local_len
-  (request : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (total : Std.Usize) :
+  (request : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (total : Std.Usize) :
   Result Bool
   := do
   match request.source with

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetStack.Groups.tx_IpPlan
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,7 +26,7 @@ namespace fictionet_stack
     Source: 'crates/stack/src/tx.rs' -/
 def tx.plan_ip
   (unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend
-  Std.U32 Unit)) (hdr_len : Std.Usize) :
+  Std.U32 fictionet_interface_datagrams.Leading)) (hdr_len : Std.Usize) :
   Result tx.IpPlan
   := do
   let i ← hdr_len + unit.len

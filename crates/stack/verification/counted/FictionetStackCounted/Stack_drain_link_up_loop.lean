@@ -2,7 +2,7 @@
 module
 public import FictionetStack.Groups.Stack_drain_link_up_loop
 import all FictionetStack.Groups.Stack_drain_link_up_loop
-public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_take_failed_v6
+public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_take_failed_v6
 public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_pull
 public import FictionetStackCounted.Stack_sync_link_due
 public import FictionetStackCounted.deliver_link_up_notice
@@ -61,7 +61,7 @@ def Stack.drain_link_up_loop
         deliver_link_up_notice fictionet_layer_ipmemoryMemoryInst i now record
       massert taken
       let (o, i2) ←
-        fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6
+        fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.take_failed_v6
           fictionet_layer_ipmemoryMemoryInst i1
       let upper1 ←
         match o with
@@ -142,7 +142,7 @@ theorem Stack.drain_link_up_loop.up
     Up (fictionet_stack.Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst l i upper now done1) (Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst l i upper now done1) := by
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull.up
   have := @fictionet_stack.Counted.deliver_link_up_notice.up
-  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6.up
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.take_failed_v6.up
   apply (up_iff_okThen _ _).mpr
   revert l i upper done1
   apply fictionet_stack.Stack.drain_link_up_loop.fixpoint_induct (motive := fun countedF => ∀ l i upper done1,
@@ -183,7 +183,7 @@ theorem Stack.drain_link_up_loop.down
     Down (fictionet_stack.Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst l i upper now done1) (Stack.drain_link_up_loop fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst UpperInst l i upper now done1) := by
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull.down
   have := @fictionet_stack.Counted.deliver_link_up_notice.down
-  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6.down
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.take_failed_v6.down
   apply (down_iff_okThen _ _).mpr
   revert l i upper done1
   apply Stack.drain_link_up_loop.fixpoint_induct (motive := fun countedG => ∀ l i upper done1,

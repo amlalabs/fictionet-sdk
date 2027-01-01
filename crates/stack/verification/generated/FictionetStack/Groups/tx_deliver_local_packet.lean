@@ -50,9 +50,7 @@ def tx.deliver_local_packet
     fictionet_layer_ip.Host.arrive_local fictionet_layer_ipmemoryMemoryInst
       host now packet
   match a with
-  | fictionet_core.layer.Arrival.Done =>
-    let upper1 ← UpperInst.unblocked upper
-    ok (host1, upper1)
+  | fictionet_core.layer.Arrival.Done => ok (host1, upper)
   | fictionet_core.layer.Arrival.Up handed =>
     let error ← is_error handed
     let (o, upper1) ← UpperInst.arrive upper now handed

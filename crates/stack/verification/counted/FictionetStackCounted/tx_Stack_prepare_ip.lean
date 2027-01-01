@@ -2,8 +2,8 @@
 module
 public import FictionetStack.Groups.tx_Stack_prepare_ip
 import all FictionetStack.Groups.tx_Stack_prepare_ip
-public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_prepare
-public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unsent
+public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_prepare
+public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_unsent
 public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_header
 public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want_retry
 public import FictionetStackCounted.Lookups
@@ -49,7 +49,7 @@ def tx.Stack.prepare_ip
   := counted_do
   _root_.Counted.tick.{0}
   let (o, i) ←
-    fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+    fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare
       fictionet_layer_ipmemoryMemoryInst self.ip self.last_now
   match o with
   | none => _root_.Counted.C.pure (none, { self with ip := i })
@@ -93,7 +93,7 @@ def tx.Stack.prepare_ip
       | fictionet_core.layer.Sending.Never why =>
         counted_do
         let i1 ←
-          fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
+          fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent
             fictionet_layer_ipmemoryMemoryInst i self.last_now why
         _root_.Counted.C.pure ({ self with link := l, ip := i1 }, tx.IpStep.DrainLink none)
     let self2 ←
@@ -122,11 +122,11 @@ theorem tx.Stack.prepare_ip.up
   Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
   Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)  :
     Up (fictionet_stack.tx.Stack.prepare_ip fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst self) (tx.Stack.prepare_ip fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst self) := by
-  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare.up
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare.up
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header.up
   have := @fictionet_stack.Counted.tx.Stack.puts_off.up
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry.up
-  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.up
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent.up
   have := @fictionet_stack.Counted.Stack.sync_link_due.up
   unfold fictionet_stack.tx.Stack.prepare_ip tx.Stack.prepare_ip
   count_walk
@@ -152,11 +152,11 @@ theorem tx.Stack.prepare_ip.down
   Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
   Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)  :
     Down (fictionet_stack.tx.Stack.prepare_ip fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst self) (tx.Stack.prepare_ip fictionet_layer_linkmemoryMemoryInst fictionet_layer_ipmemoryMemoryInst self) := by
-  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare.down
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.prepare.down
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header.down
   have := @fictionet_stack.Counted.tx.Stack.puts_off.down
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry.down
-  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.down
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unsent.down
   have := @fictionet_stack.Counted.Stack.sync_link_due.down
   unfold fictionet_stack.tx.Stack.prepare_ip tx.Stack.prepare_ip
   count_walk

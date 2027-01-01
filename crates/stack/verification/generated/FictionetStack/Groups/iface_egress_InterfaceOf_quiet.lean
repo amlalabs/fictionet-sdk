@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Ip_ready
 public import FictionetLayerLink.Groups.Kept
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_wake
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_layout_TcpPlaces
@@ -96,7 +96,7 @@ def iface.egress.InterfaceOf.quiet
           then
             do
             let i1 ←
-              fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
+              fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.wake
                 socketsUdpMemoryInst.fictionet_layer_udpmemoryMemoryInst
                 socket_set.udp.udp
             ok (socket_set, i1 = 0#u64)

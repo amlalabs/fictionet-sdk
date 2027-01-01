@@ -132,7 +132,7 @@ def sockets.udp_calls.UdpSockets.send_written
               let («local», source) := val
               let entry ←
                 sockets.udp_calls.UdpSockets.outbound UdpMemoryInst
-                  { self with entries := t } «at» source
+                  { self with entries := t } «at» source pending.options
               let (o3, row_mut_back) ←
                 UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
                   self.udp.rows «at»

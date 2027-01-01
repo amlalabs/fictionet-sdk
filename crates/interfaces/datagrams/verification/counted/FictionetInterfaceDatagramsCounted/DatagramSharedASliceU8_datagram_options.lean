@@ -2,7 +2,7 @@
 module
 public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_datagram_options
 import all FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_datagram_options
-public import FictionetInterfaceDatagramsCounted.DatagramSharedASliceU8_has_ipv6_header
+public import FictionetInterfaceDatagramsCounted.within
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -20,40 +20,23 @@ def DatagramSharedASliceU8.datagram_options
   C (Slice Std.U8)
   := counted_do
   _root_.Counted.tick.{0}
-  let b ← DatagramSharedASliceU8.has_ipv6_header self
-  let fixed ← if b
-                then _root_.Counted.C.pure 40#usize
-                else _root_.Counted.C.pure 20#usize
-  let start ← _root_.Counted.lift (lift (UScalar.cast .Usize self.start))
-  let «end» ← _root_.Counted.lift (lift (UScalar.cast .Usize self.end))
-  let i := Slice.len self.packet
-  if ((fixed > start) || (start > «end»)) || («end» > i)
-  then
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
-      Std.U8) self.packet { «end» := 0#usize }
-  else
-    let i1 ← _root_.Counted.lift («end» - fixed)
-    let i2 ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U16.MAX))
-    if i1 > i2
-    then
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) self.packet
-        { «end» := 0#usize }
-    else
-      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) self.packet { start := fixed, «end» := start }
+  let i ← _root_.Counted.lift (lift (UScalar.cast .Usize self.start))
+  let i1 ← _root_.Counted.lift (lift (UScalar.cast .Usize self.options_apart))
+  let «end» ← _root_.Counted.lift (lift (core.num.Usize.saturating_sub i i1))
+  let i2 ← _root_.Counted.lift (lift (UScalar.cast .Usize self.options_start))
+  within self.packet i2 «end»
 
 theorem DatagramSharedASliceU8.datagram_options.up
   (self : Datagram (Slice Std.U8))  :
     Up (fictionet_interface_datagrams.DatagramSharedASliceU8.datagram_options self) (DatagramSharedASliceU8.datagram_options self) := by
-  have := @fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.has_ipv6_header.up
+  have := @fictionet_interface_datagrams.Counted.within.up
   unfold fictionet_interface_datagrams.DatagramSharedASliceU8.datagram_options DatagramSharedASliceU8.datagram_options
   count_walk
 
 theorem DatagramSharedASliceU8.datagram_options.down
   (self : Datagram (Slice Std.U8))  :
     Down (fictionet_interface_datagrams.DatagramSharedASliceU8.datagram_options self) (DatagramSharedASliceU8.datagram_options self) := by
-  have := @fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.has_ipv6_header.down
+  have := @fictionet_interface_datagrams.Counted.within.down
   unfold fictionet_interface_datagrams.DatagramSharedASliceU8.datagram_options DatagramSharedASliceU8.datagram_options
   count_walk
 

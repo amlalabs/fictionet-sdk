@@ -11,6 +11,7 @@ public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfaceDatagrams.Groups.Upward
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoIp.Groups.ipv6_Packet
+public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.v6_multicast
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -63,6 +64,7 @@ def v6.transport
       h.destination) false false
   let i6 ← lift (UScalar.cast .U32 «at»)
   let i7 ← lift (UScalar.cast .U32 h.end)
+  let i8 ← lift (UScalar.cast .U8 v6.HEADER)
   ok (fictionet_interface_datagrams.Up.Upward
     (fictionet_interface_datagrams.Upward.Transport protocol
     {
@@ -82,7 +84,9 @@ def v6.transport
       directed_broadcast := false,
       source_directed_broadcast := false,
       from_outside := true,
-      source_anycast := false
+      source_anycast := false,
+      options_start := i8,
+      options_apart := 0#u16
     }))
 
 end fictionet_layer_ip

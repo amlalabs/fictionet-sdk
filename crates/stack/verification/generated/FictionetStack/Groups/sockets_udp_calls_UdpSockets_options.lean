@@ -51,7 +51,11 @@ def sockets.udp_calls.UdpSockets.options
     | none => ok (core.result.Result.Err ())
     | some e =>
       ok (core.result.Result.Ok
-        { hop_limit := e.hop_limit, df_mode := e.df_mode })
+        {
+          hop_limit := e.hop_limit,
+          df_mode := e.df_mode,
+          ip_options := e.ip_options
+        })
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       sockets.udp.UdpOptions (core.convert.FromSame sockets.InvalidHandle)

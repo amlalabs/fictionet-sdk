@@ -3,12 +3,13 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Turn
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
+public import FictionetLayerIp.Groups.Host_wrap_bare
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_emit
 public import FictionetStack.Groups.Lookups
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,7 +34,8 @@ namespace fictionet_stack
 structure tx.IpPlan where
   hdr_len : Std.Usize
   total : Std.Usize
-  request : fictionet_interface_datagrams.IpSend Std.U32 Unit
+  request : fictionet_interface_datagrams.IpSend Std.U32
+    fictionet_interface_datagrams.Leading
 
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::emit_tcp_ip]:
     Source: 'crates/stack/src/tx.rs'
@@ -87,7 +89,7 @@ def tx.Stack.emit_tcp_ip
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) packet
           { start := plan.hdr_len, «end» := plan.total }
       let (tcp1, s1) ←
-        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+        fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
           fictionet_layer_tcpmemoryMemoryInst tcp self.last_now s
       let packet1 := index_mut_back1 s1
       let out1 := index_mut_back packet1
@@ -95,13 +97,17 @@ def tx.Stack.emit_tcp_ip
         core.slice.index.Slice.index_mut
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) out1
           { «end» := plan.total }
-      let (i2, s3) ←
-        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-          fictionet_layer_ipmemoryMemoryInst self.ip self.last_now plan.request
-          s2
+      let (h, s3) ←
+        fictionet_layer_ip.Host.wrap_bare fictionet_layer_ipmemoryMemoryInst
+          self.ip.host self.last_now plan.request s2
       let out2 := index_mut_back2 s3
-      ok ({ self with ip := i2, turn := fictionet_core.layer.Turn.Second },
-        tcp1, out2)
+      ok
+        ({
+           self
+             with
+             ip := { self.ip with host := h },
+             turn := fictionet_core.layer.Turn.Second
+         }, tcp1, out2)
     else
       let out1 := index_mut_back packet
       ok ({ self with turn := fictionet_core.layer.Turn.Second }, tcp, out1)

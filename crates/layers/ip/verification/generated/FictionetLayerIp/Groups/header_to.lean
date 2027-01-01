@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetInterfacePackets.Groups.Frame
@@ -27,8 +28,9 @@ namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::header_to]:
     Source: 'crates/layers/ip/src/lib.rs' -/
 def header_to
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (len : Std.Usize)
-  (most : Std.U32) (hop : Option fictionet_core.addresses.Address) :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (len : Std.Usize) (most : Std.U32)
+  (hop : Option fictionet_core.addresses.Address) :
   Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
   := do

@@ -2,6 +2,7 @@
 module
 public import FictionetLayerUdp.Groups.Queue_push
 import all FictionetLayerUdp.Groups.Queue_push
+public import FictionetLayerUdpCounted.Queue_put
 public import FictionetLayerUdpCounted.Queue_reserve
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -23,29 +24,29 @@ def Queue.push
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P)
   («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8) :
+  (options : Slice Std.U8) (data : Slice Std.U8) :
   C (Bool × (Queue M P))
   := counted_do
   _root_.Counted.tick.{0}
-  let i := Slice.len data
+  let i := Slice.len options
+  let i1 := Slice.len data
+  let len ← _root_.Counted.lift (i + i1)
   let (o, self1) ←
     Queue.reserve coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
       coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local»
-      remote port entry i
+      remote port entry len
   match o with
   | none => _root_.Counted.C.pure (false, self1)
   | some «at» =>
-    let (s, as_mut_back) ← _root_.Counted.storage (coreconvertAsMutPSliceU8Inst.as_mut self1.payload)
-    let i1 := Slice.len data
-    let i2 ← _root_.Counted.lift («at» + i1)
-    let (s1, index_mut_back) ←
-      _root_.Counted.lift (core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
-        { start := «at», «end» := i2 })
-    let s2 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s1 data
-    let s3 := index_mut_back s2
-    let t := as_mut_back s3
-    _root_.Counted.C.pure (true, { self1 with payload := t })
+    let (at1, self2) ←
+      Queue.put coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
+        coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self1 «at»
+        options
+    let (_, self3) ←
+      Queue.put coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
+        coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self2 at1
+        data
+    _root_.Counted.C.pure (true, self3)
 
 theorem Queue.push.up
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
@@ -55,9 +56,10 @@ theorem Queue.push.up
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P)
   («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8)  :
-    Up (fictionet_layer_udp.Queue.push coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry data) (Queue.push coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry data) := by
+  (options : Slice Std.U8) (data : Slice Std.U8)  :
+    Up (fictionet_layer_udp.Queue.push coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry options data) (Queue.push coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry options data) := by
   have := @fictionet_layer_udp.Counted.Queue.reserve.up
+  have := @fictionet_layer_udp.Counted.Queue.put.up
   unfold fictionet_layer_udp.Queue.push Queue.push
   count_walk
 
@@ -69,9 +71,10 @@ theorem Queue.push.down
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P)
   («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8)  :
-    Down (fictionet_layer_udp.Queue.push coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry data) (Queue.push coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry data) := by
+  (options : Slice Std.U8) (data : Slice Std.U8)  :
+    Down (fictionet_layer_udp.Queue.push coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry options data) (Queue.push coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry options data) := by
   have := @fictionet_layer_udp.Counted.Queue.reserve.down
+  have := @fictionet_layer_udp.Counted.Queue.put.down
   unfold fictionet_layer_udp.Queue.push Queue.push
   count_walk
 
@@ -83,8 +86,8 @@ theorem Queue.push.erase
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P)
   («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8)  :
-    Erases (fictionet_layer_udp.Queue.push coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry data) (Queue.push coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry data) :=
-  Erases.of (Queue.push.up coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry data) (Queue.push.down coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry data)
+  (options : Slice Std.U8) (data : Slice Std.U8)  :
+    Erases (fictionet_layer_udp.Queue.push coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry options data) (Queue.push coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry options data) :=
+  Erases.of (Queue.push.up coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry options data) (Queue.push.down coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local» remote port entry options data)
 
 end fictionet_layer_udp.Counted

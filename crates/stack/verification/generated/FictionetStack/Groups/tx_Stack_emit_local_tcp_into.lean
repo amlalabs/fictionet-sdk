@@ -8,7 +8,7 @@ public import FictionetLayerIp.Groups.reasm_Reassembly_local_scratch
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_emit
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.tx_IpPlan
 public import FictionetStack.Groups.tx_can_wrap_local_len
@@ -90,7 +90,7 @@ def tx.Stack.emit_local_tcp_into
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
             { start := plan.hdr_len, «end» := plan.total }
         let (tcp1, s2) ←
-          fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+          fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
             fictionet_layer_tcpmemoryMemoryInst tcp self.last_now s1
         let out1 := index_mut_back1 s2
         let (h, out2) ←

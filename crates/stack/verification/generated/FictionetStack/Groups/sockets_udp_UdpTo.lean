@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.addresses_Endpoint
+public import FictionetInterfaceDatagrams.Groups.Leading
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,5 +35,6 @@ structure sockets.udp.Pending where
   «to» : sockets.udp.UdpTo
   place : Std.Usize
   len : Std.Usize
+  options : fictionet_interface_datagrams.Leading
 
 end fictionet_stack

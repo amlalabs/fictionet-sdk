@@ -25,7 +25,7 @@ def unspecified_source
   _root_.Counted.tick.{0}
   let b ←
     match m.entry with
-    | Entry.Outbound _ sc _ _ _ =>
+    | Entry.Outbound _ sc _ _ _ _ =>
       match sc with
       | SourceCheck.Unchecked => _root_.Counted.C.pure false
       | SourceCheck.Held => _root_.Counted.C.pure false

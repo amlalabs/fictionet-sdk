@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetLayerIp.Groups.options4_SendOptions
 public import FictionetLayerUdp.Groups.memory_Addresses
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.memory_QueueSizes
@@ -43,6 +44,7 @@ structure sockets.UdpEntry where
   error : Option sockets.udp.UdpError
   hop_limit : Option Std.U8
   df_mode : fictionet_interface_datagrams.DfMode
+  ip_options : fictionet_layer_ip.options4.SendOptions
   pending : sockets.udp.Pending
 
 /-- Trait declaration: [fictionet_stack::sockets::UdpMemory]

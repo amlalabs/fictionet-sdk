@@ -2,7 +2,7 @@
 module
 public import FictionetStack.Groups.deliver_link_up_notice
 import all FictionetStack.Groups.deliver_link_up_notice
-public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f4d41eff4a1c01bb
+public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f6412376476e3037
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,7 +35,7 @@ def deliver_link_up_notice
   := counted_do
   _root_.Counted.tick.{0}
   let (a, ip1) ←
-    fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
       fictionet_layer_ipmemoryMemoryInst ip now record
   match a with
   | fictionet_core.layer.Arrival.Done => _root_.Counted.C.pure (true, ip1)
@@ -57,7 +57,7 @@ theorem deliver_link_up_notice.up
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (now : Std.U64) (record : fictionet_interface_packets.ToIp (Slice Std.U8))  :
     Up (fictionet_stack.deliver_link_up_notice fictionet_layer_ipmemoryMemoryInst ip now record) (deliver_link_up_notice fictionet_layer_ipmemoryMemoryInst ip now record) := by
-  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive.up
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive.up
   unfold fictionet_stack.deliver_link_up_notice deliver_link_up_notice
   count_walk
 
@@ -75,7 +75,7 @@ theorem deliver_link_up_notice.down
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (now : Std.U64) (record : fictionet_interface_packets.ToIp (Slice Std.U8))  :
     Down (fictionet_stack.deliver_link_up_notice fictionet_layer_ipmemoryMemoryInst ip now record) (deliver_link_up_notice fictionet_layer_ipmemoryMemoryInst ip now record) := by
-  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive.down
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive.down
   unfold fictionet_stack.deliver_link_up_notice deliver_link_up_notice
   count_walk
 

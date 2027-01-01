@@ -5,7 +5,7 @@ public import FictionetCore.Groups.layer_Arrival
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetInterfacePackets.Groups.ToIp
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f4d41eff4a1c01bb
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8Err_f6412376476e3037
 public import FictionetLayerIp.Groups.Ip_route_ends
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetStack.Groups.Upper
@@ -58,7 +58,7 @@ def deliver_ip_packet
                  then UpperInst.unblocked upper
                  else ok upper
   let (a, ip1) ←
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused.arrive
       fictionet_layer_ipmemoryMemoryInst ip now packet
   match a with
   | fictionet_core.layer.Arrival.Done =>

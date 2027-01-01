@@ -35,7 +35,7 @@ def Udp.sendable
   := do
   let checked ←
     match m.entry with
-    | Entry.Outbound _ sc _ _ _ =>
+    | Entry.Outbound _ sc _ _ _ _ =>
       match sc with
       | SourceCheck.Unchecked => ok false
       | SourceCheck.Held => ok true

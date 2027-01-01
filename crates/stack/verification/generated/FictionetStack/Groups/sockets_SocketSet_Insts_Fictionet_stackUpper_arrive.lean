@@ -9,7 +9,7 @@ public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.Up
 public import FictionetInterfaceDatagrams.Groups.Up_Insts_Fictionet_coreLayerRouted_protocol
 public import FictionetLayerTcp.Groups.PROTOCOL
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_574c2b8d3bf1093c
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_51e90b0fb6958ec4
 public import FictionetLayerUdp.Groups.PROTOCOL
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
@@ -78,7 +78,7 @@ def sockets.SocketSet.Insts.Fictionet_stackUpper.arrive
               then ok true
               else ok ts.pending
     let (a, t) ←
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32LeadingSendRefusalTuple.arrive
         TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst ts.host now above
     match a with
     | fictionet_core.layer.Arrival.Done =>

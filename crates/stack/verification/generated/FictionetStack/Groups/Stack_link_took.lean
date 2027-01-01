@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_unblocked
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.Upper
@@ -53,7 +53,7 @@ def Stack.link_took
     Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) × U)
   := do
   let i ←
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked
       fictionet_layer_ipmemoryMemoryInst self.ip
   let upper1 ← UpperInst.unblocked upper
   ok ({ self with ip := i }, upper1)

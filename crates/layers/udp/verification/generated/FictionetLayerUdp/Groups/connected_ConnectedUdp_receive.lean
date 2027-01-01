@@ -6,12 +6,12 @@ public import FictionetCore.Groups.addresses_Address_Insts_CoreCmpPartialEqAddre
 public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.DatagramEndpoints_addresses
 public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_datagram
-public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_datagram_options
 public import FictionetInterfaceDatagrams.Groups.DatagramSource
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetPz.Groups.byteorder_U16_get
+public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.connected_endpoints
 public import FictionetLayerUdp.Groups.connected_ConnectedUdp
 public import FictionetLayerUdp.Groups.source_invalid
@@ -39,8 +39,7 @@ namespace fictionet_layer_udp
 def connected.ConnectedUdp.receive
   (self : connected.ConnectedUdp)
   (incoming : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
-  Result (Option ((fictionet_interface_datagrams.Datagram (Slice Std.U8)) ×
-    (Slice Std.U8)))
+  Result (Option (fictionet_interface_datagrams.Datagram (Slice Std.U8)))
   := do
   let (source, destination) ←
     fictionet_interface_datagrams.DatagramEndpoints.addresses
@@ -114,37 +113,45 @@ def connected.ConnectedUdp.receive
                     match o with
                     | none => ok none
                     | some endpoints =>
-                      let options ←
+                      let (packet, start, options_start, options_apart) ←
                         match source with
                         | fictionet_core.addresses.Address.V4 _ =>
-                          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram_options
-                            { incoming with delivery := dd, source_class := ds
-                            }
+                          do
+                          let i2 ← connected.HEADER_OCTETS
+                          let i3 ← incoming.start + i2
+                          let i4 ← lift (UScalar.cast .U16 HEADER)
+                          let i5 ←
+                            lift (core.num.U16.saturating_add
+                              incoming.options_apart i4)
+                          ok (incoming.packet, i3, incoming.options_start, i5)
                         | fictionet_core.addresses.Address.V6 _ =>
-                          ok (Array.to_slice (Std.Array.empty Std.U8))
+                          ok (d.data, 0#u32, 0#u8, 0#u16)
                       let i2 := Slice.len d.data
                       let i3 ← lift (UScalar.cast .U32 i2)
+                      let i4 ← start + i3
                       ok (some
-                        ({
-                           incoming
-                             with
-                             packet := d.data,
-                             endpoints,
-                             delivery :=
-                               fictionet_interface_datagrams.DatagramDelivery.Unicast,
-                             source_class :=
-                               fictionet_interface_datagrams.DatagramSource.Unicast,
-                             start := 0#u32,
-                             «end» := i3,
-                             specific :=
-                               fictionet_interface_datagrams.Specific.Destination,
-                             link :=
-                               fictionet_interface_packets.LinkCast.Unicast,
-                             reply_allowed := false,
-                             directed_broadcast := false,
-                             source_directed_broadcast := false,
-                             source_anycast := false
-                         }, options))
+                        {
+                          incoming
+                            with
+                            packet,
+                            endpoints,
+                            delivery :=
+                              fictionet_interface_datagrams.DatagramDelivery.Unicast,
+                            source_class :=
+                              fictionet_interface_datagrams.DatagramSource.Unicast,
+                            start,
+                            «end» := i4,
+                            specific :=
+                              fictionet_interface_datagrams.Specific.Destination,
+                            link :=
+                              fictionet_interface_packets.LinkCast.Unicast,
+                            reply_allowed := false,
+                            directed_broadcast := false,
+                            source_directed_broadcast := false,
+                            source_anycast := false,
+                            options_start,
+                            options_apart
+                        })
                   else ok none
             | core.result.Result.Err _ => ok none
         else ok none

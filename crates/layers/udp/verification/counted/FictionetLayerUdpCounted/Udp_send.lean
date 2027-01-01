@@ -3,10 +3,13 @@ module
 public import FictionetLayerUdp.Groups.Udp_send
 import all FictionetLayerUdp.Groups.Udp_send
 public import FictionetCoreCounted.addresses_Address_v4
-public import FictionetLayerUdpCounted.Queue_push
+public import FictionetInterfaceDatagramsCounted.Leading_octets
+public import FictionetInterfaceDatagramsCounted.Options4_bytes
+public import FictionetInterfaceDatagramsCounted.Options4_padded_loop
 public import FictionetLayerUdpCounted.Udp_acquiring_of
 public import FictionetLayerUdpCounted.Udp_choose_source
 public import FictionetLayerUdpCounted.Udp_queue_anywhere_loop
+public import FictionetLayerUdpCounted.Udp_queue_at
 public import FictionetLayerUdpCounted.check
 public import FictionetLayerUdpCounted.fits
 public import CoreProofs.Lemmas.CountedBound
@@ -32,120 +35,123 @@ def Udp.send
     Clause0_Payload Clause0_Rows Clause0_Addresses))
   := counted_do
   _root_.Counted.tick.{0}
-  let b ← _root_.Counted.lift (core.slice.Slice.is_empty req.options)
-  if b
+  let (a, unsupported) ←
+    match req.destination with
+    | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure (req.destination, false)
+    | fictionet_core.addresses.Address.V6 _ =>
+      counted_do
+      let b ← _root_.Counted.lift (core.slice.Slice.is_empty req.options)
+      _root_.Counted.C.pure (req.destination, ¬ b)
+  if unsupported
   then
-    let i := Slice.len req.data
-    let b1 ← fits req.destination i
-    if b1
-    then
-      let acquiring1 ←
-        Udp.acquiring_of memoryMemoryInst self req.source req.src_port
-          req.destination
-      match acquiring1 with
-      | none =>
-        let r ←
-          Udp.choose_source memoryMemoryInst self req.source req.destination
-        match r with
-        | core.result.Result.Ok a =>
-          let tos ← match req.tos with
-                      | none => _root_.Counted.C.pure 0#u8
-                      | some t => _root_.Counted.C.pure t
+    _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Sent
+      (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
+      fictionet_interface_datagrams_with_ports.SendRefusal.OptionsUnsupported),
+      self)
+  else
+    let o ← fictionet_interface_datagrams.Counted.Options4.padded req.options
+    match o with
+    | none =>
+      _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Sent
+        (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
+        fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit), self)
+    | some p =>
+      let (options, count) := p
+      let i ← fictionet_interface_datagrams.Counted.Leading.octets count
+      let i1 := Slice.len req.data
+      let octets ← _root_.Counted.lift (lift (core.num.Usize.saturating_add i i1))
+      let b ← fits a octets
+      if b
+      then
+        let acquiring1 ←
+          Udp.acquiring_of memoryMemoryInst self req.source req.src_port a
+        match acquiring1 with
+        | none =>
+          let r ← Udp.choose_source memoryMemoryInst self req.source a
+          match r with
+          | core.result.Result.Ok a1 =>
+            let tos ← match req.tos with
+                        | none => _root_.Counted.C.pure 0#u8
+                        | some t => _root_.Counted.C.pure t
+            let df_mode ←
+              if req.dont_fragment
+              then _root_.Counted.C.pure fictionet_interface_datagrams.DfMode.Do
+              else _root_.Counted.C.pure fictionet_interface_datagrams.DfMode.Dont
+            let sc ←
+              check memoryMemoryInst.AddressListInst self.source4 self.source6
+                self.addresses a1
+            let front ← fictionet_interface_datagrams.Counted.Options4.bytes options
+            let (queued, self1) ←
+              Udp.queue_anywhere memoryMemoryInst self a1 a req.dst_port
+                (Entry.Outbound req.src_port sc tos req.ttl df_mode count)
+                front req.data
+            if queued
+            then
+              _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Sent
+                (fictionet_interface_datagrams_with_ports.SendOutcome.Sent
+                {
+                  source := a1,
+                  destination := a,
+                  protocol := PROTOCOL,
+                  tos,
+                  hop_limit := req.ttl,
+                  df_mode,
+                  options,
+                  payload := (),
+                  receiver_limit := none,
+                  initializing := false
+                } (some a1)), self1)
+            else
+              _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Sent
+                (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
+                fictionet_interface_datagrams_with_ports.SendRefusal.BufferFull),
+                self1)
+          | core.result.Result.Err why =>
+            _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Sent
+              (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
+              why), self)
+        | some «at» =>
+          let «local» ← fictionet_core.Counted.addresses.Address.v4 0#u32
+          let (o1, tos) ←
+            match req.tos with
+            | none => _root_.Counted.C.pure (none, 0#u8)
+            | some t => _root_.Counted.C.pure (req.tos, t)
           let df_mode ←
             if req.dont_fragment
             then _root_.Counted.C.pure fictionet_interface_datagrams.DfMode.Do
             else _root_.Counted.C.pure fictionet_interface_datagrams.DfMode.Dont
-          let sc ←
-            check memoryMemoryInst.AddressListInst self.source4 self.source6
-              self.addresses a
+          let front ← fictionet_interface_datagrams.Counted.Options4.bytes options
           let (queued, self1) ←
-            Udp.queue_anywhere memoryMemoryInst self a req.destination
-              req.dst_port (Entry.Outbound req.src_port sc tos req.ttl df_mode)
-              req.data
+            Udp.queue_at memoryMemoryInst self «at» «local»
+              { req with destination := a, tos := o1 } (Entry.Outbound
+              req.src_port SourceCheck.Unspecified tos req.ttl df_mode count)
+              front
           if queued
           then
             _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Sent
               (fictionet_interface_datagrams_with_ports.SendOutcome.Sent
               {
-                source := a,
-                destination := req.destination,
+                source := «local»,
+                destination := a,
                 protocol := PROTOCOL,
                 tos,
                 hop_limit := req.ttl,
                 df_mode,
-                options := (),
+                options,
                 payload := (),
                 receiver_limit := none,
-                initializing := false
-              } (some a)), self1)
+                initializing := true
+              } (some «local»)), self1)
           else
             _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Sent
               (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
               fictionet_interface_datagrams_with_ports.SendRefusal.BufferFull),
               self1)
-        | core.result.Result.Err why =>
-          _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-            (fictionet_interface_datagrams_with_ports.SendOutcome.Refused why),
-            self)
-      | some «at» =>
-        let «local» ← fictionet_core.Counted.addresses.Address.v4 0#u32
-        let tos ← match req.tos with
-                    | none => _root_.Counted.C.pure 0#u8
-                    | some t => _root_.Counted.C.pure t
-        let df_mode ←
-          if req.dont_fragment
-          then _root_.Counted.C.pure fictionet_interface_datagrams.DfMode.Do
-          else _root_.Counted.C.pure fictionet_interface_datagrams.DfMode.Dont
-        let (o, row_mut_back) ←
-          _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
-            self.rows «at»)
-        let (t, queued) ←
-          match o with
-          | none => let t1 := row_mut_back none
-                    _root_.Counted.C.pure (t1, false)
-          | some s =>
-            counted_do
-            let (queued1, q) ←
-              Queue.push
-                memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
-                memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
-                memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
-                memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
-                s.tx «local» req.destination req.dst_port (Entry.Outbound
-                req.src_port SourceCheck.Unspecified tos req.ttl df_mode)
-                req.data
-            let t1 := row_mut_back (some { s with tx := q })
-            _root_.Counted.C.pure (t1, queued1)
-        if queued
-        then
-          _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-            (fictionet_interface_datagrams_with_ports.SendOutcome.Sent
-            {
-              source := «local»,
-              destination := req.destination,
-              protocol := PROTOCOL,
-              tos,
-              hop_limit := req.ttl,
-              df_mode,
-              options := (),
-              payload := (),
-              receiver_limit := none,
-              initializing := true
-            } (some «local»)), { self with rows := t })
-        else
-          _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-            (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
-            fictionet_interface_datagrams_with_ports.SendRefusal.BufferFull),
-            { self with rows := t })
-    else
-      _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-        (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
-        fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit), self)
-  else
-    _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Sent
-      (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
-      fictionet_interface_datagrams_with_ports.SendRefusal.OptionsUnsupported),
-      self)
+      else
+        _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Sent
+          (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
+          fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit),
+          self)
 
 theorem Udp.send.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -154,13 +160,16 @@ theorem Udp.send.up
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice Std.U8))  :
     Up (fictionet_layer_udp.Udp.send memoryMemoryInst self req) (Udp.send memoryMemoryInst self req) := by
+  have := @fictionet_interface_datagrams.Counted.Options4.padded.up
+  have := @fictionet_interface_datagrams.Counted.Leading.octets.up
   have := @fictionet_layer_udp.Counted.fits.up
   have := @fictionet_layer_udp.Counted.Udp.acquiring_of.up
   have := @fictionet_layer_udp.Counted.Udp.choose_source.up
   have := @fictionet_layer_udp.Counted.check.up
+  have := @fictionet_interface_datagrams.Counted.Options4.bytes.up
   have := @fictionet_layer_udp.Counted.Udp.queue_anywhere.up
   have := @fictionet_core.Counted.addresses.Address.v4.up
-  have := @fictionet_layer_udp.Counted.Queue.push.up
+  have := @fictionet_layer_udp.Counted.Udp.queue_at.up
   unfold fictionet_layer_udp.Udp.send Udp.send
   count_walk
 
@@ -171,13 +180,16 @@ theorem Udp.send.down
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (req : fictionet_interface_datagrams_with_ports.SendRequest (Slice Std.U8))  :
     Down (fictionet_layer_udp.Udp.send memoryMemoryInst self req) (Udp.send memoryMemoryInst self req) := by
+  have := @fictionet_interface_datagrams.Counted.Options4.padded.down
+  have := @fictionet_interface_datagrams.Counted.Leading.octets.down
   have := @fictionet_layer_udp.Counted.fits.down
   have := @fictionet_layer_udp.Counted.Udp.acquiring_of.down
   have := @fictionet_layer_udp.Counted.Udp.choose_source.down
   have := @fictionet_layer_udp.Counted.check.down
+  have := @fictionet_interface_datagrams.Counted.Options4.bytes.down
   have := @fictionet_layer_udp.Counted.Udp.queue_anywhere.down
   have := @fictionet_core.Counted.addresses.Address.v4.down
-  have := @fictionet_layer_udp.Counted.Queue.push.down
+  have := @fictionet_layer_udp.Counted.Udp.queue_at.down
   unfold fictionet_layer_udp.Udp.send Udp.send
   count_walk
 

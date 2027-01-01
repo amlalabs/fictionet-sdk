@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagrams.Groups.TooBig
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_failed_v6_loop
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_failed_v6_loop
 public import FictionetLayerUdp.Groups.BootstrapMode
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_failed_v6_loop
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_failed_v6_loop
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_layout_TcpPlaces
@@ -83,10 +83,10 @@ def sockets.upper.SocketSet.report_failed_v6
     Clause1_Clause0_Rows Clause1_Clause0_Addresses)
   := do
   let t ←
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
       TcpMemoryInst.fictionet_layer_tcpmemoryMemoryInst self.tcp.host now hop
   let u ←
-    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+    fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.failed_v6
       UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst self.udp.udp now hop
   let (i, t1, i1, i2, i3, i4, t2, o, i5, a, i6, i7, bm, o1, t3, i8, i9, b) ←
     sockets.upper.SocketSet.report_failed_v6_loop UdpMemoryInst

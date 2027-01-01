@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetInterfaceDatagrams.Groups.Leading_NONE
 public import FictionetStack.Groups.sockets_udp_UdpTo
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -33,7 +34,8 @@ def sockets.udp.Pending.NONE : sockets.udp.Pending :=
         «local» := none
       },
     place := 0#usize,
-    len := core.num.Usize.MAX
+    len := core.num.Usize.MAX,
+    options := fictionet_interface_datagrams.Leading.NONE
   }
 
 end fictionet_stack

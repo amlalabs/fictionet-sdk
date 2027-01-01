@@ -34,7 +34,7 @@ def unspecified_source
   := do
   let b ←
     match m.entry with
-    | Entry.Outbound _ sc _ _ _ =>
+    | Entry.Outbound _ sc _ _ _ _ =>
       match sc with
       | SourceCheck.Unchecked => ok false
       | SourceCheck.Held => ok false

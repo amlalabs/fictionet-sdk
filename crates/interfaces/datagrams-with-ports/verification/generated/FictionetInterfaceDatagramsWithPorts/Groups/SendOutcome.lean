@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Options4
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,7 +28,8 @@ namespace fictionet_interface_datagrams_with_ports
 @[discriminant isize]
 inductive SendOutcome (B : Type _) where
 | Sent :
-  fictionet_interface_datagrams.IpSend B B →
+  fictionet_interface_datagrams.IpSend B fictionet_interface_datagrams.Options4
+    →
   Option fictionet_core.addresses.Address →
   SendOutcome B
 | Refused : SendRefusal → SendOutcome B

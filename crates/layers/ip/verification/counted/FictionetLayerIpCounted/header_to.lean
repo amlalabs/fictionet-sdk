@@ -16,8 +16,9 @@ set_option linter.unreachableTactic false
 namespace fictionet_layer_ip.Counted
 
 def header_to
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (len : Std.Usize)
-  (most : Std.U32) (hop : Option fictionet_core.addresses.Address) :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (len : Std.Usize) (most : Std.U32)
+  (hop : Option fictionet_core.addresses.Address) :
   C (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
   := counted_do
@@ -42,24 +43,27 @@ def header_to
         })
 
 theorem header_to.up
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (len : Std.Usize)
-  (most : Std.U32) (hop : Option fictionet_core.addresses.Address)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (len : Std.Usize) (most : Std.U32)
+  (hop : Option fictionet_core.addresses.Address)  :
     Up (fictionet_layer_ip.header_to send len most hop) (header_to send len most hop) := by
   have := @fictionet_interface_datagrams.Counted.length.up
   unfold fictionet_layer_ip.header_to header_to
   count_walk
 
 theorem header_to.down
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (len : Std.Usize)
-  (most : Std.U32) (hop : Option fictionet_core.addresses.Address)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (len : Std.Usize) (most : Std.U32)
+  (hop : Option fictionet_core.addresses.Address)  :
     Down (fictionet_layer_ip.header_to send len most hop) (header_to send len most hop) := by
   have := @fictionet_interface_datagrams.Counted.length.down
   unfold fictionet_layer_ip.header_to header_to
   count_walk
 
 theorem header_to.erase
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (len : Std.Usize)
-  (most : Std.U32) (hop : Option fictionet_core.addresses.Address)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (len : Std.Usize) (most : Std.U32)
+  (hop : Option fictionet_core.addresses.Address)  :
     Erases (fictionet_layer_ip.header_to send len most hop) (header_to send len most hop) :=
   Erases.of (header_to.up send len most hop) (header_to.down send len most hop)
 

@@ -6,8 +6,8 @@ public import FictionetLayerUdp.Groups.Queue
 public import FictionetLayerUdp.Groups.Queue_place
 public import FictionetLayerUdp.Groups.wrap_slot
 public import FictionetLayerUdp.Groups.Queue_wrap_runs
-public import FictionetLayerUdp.Groups.total
 public import FictionetLayerUdp.Groups.Queue_put
+public import FictionetLayerUdp.Groups.total
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

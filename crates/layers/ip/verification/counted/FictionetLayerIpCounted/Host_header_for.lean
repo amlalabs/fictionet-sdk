@@ -27,7 +27,8 @@ def Host.header_for
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) :
   C (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
   := counted_do
@@ -46,7 +47,8 @@ theorem Host.header_for.up
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading)  :
     Up (fictionet_layer_ip.Host.header_for memoryMemoryInst self send) (Host.header_for memoryMemoryInst self send) := by
   have := @fictionet_layer_ip.Counted.Host.decide_header.up
   unfold fictionet_layer_ip.Host.header_for Host.header_for
@@ -64,7 +66,8 @@ theorem Host.header_for.down
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading)  :
     Down (fictionet_layer_ip.Host.header_for memoryMemoryInst self send) (Host.header_for memoryMemoryInst self send) := by
   have := @fictionet_layer_ip.Counted.Host.decide_header.down
   unfold fictionet_layer_ip.Host.header_for Host.header_for
@@ -82,7 +85,8 @@ theorem Host.header_for.erase
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading)  :
     Erases (fictionet_layer_ip.Host.header_for memoryMemoryInst self send) (Host.header_for memoryMemoryInst self send) :=
   Erases.of (Host.header_for.up memoryMemoryInst self send) (Host.header_for.down memoryMemoryInst self send)
 

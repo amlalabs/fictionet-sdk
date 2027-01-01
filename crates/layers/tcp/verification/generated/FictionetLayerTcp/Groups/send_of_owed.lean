@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.PROTOCOL
 public section
@@ -25,7 +26,8 @@ namespace fictionet_layer_tcp
     Source: 'crates/layers/tcp/src/lib.rs' -/
 def send_of_owed
   (item : Owed) (len : Std.Usize) :
-  Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+  Result (fictionet_interface_datagrams.IpSend Std.U32
+    fictionet_interface_datagrams.Leading)
   := do
   send_of_with item.ends.network len item.tos item.hop_limit
 

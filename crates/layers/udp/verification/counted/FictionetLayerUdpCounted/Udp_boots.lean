@@ -30,7 +30,7 @@ def Udp.boots
   if b
   then
     match m.entry with
-    | Entry.Outbound port sc _ _ _ =>
+    | Entry.Outbound port sc _ _ _ _ =>
       match sc with
       | SourceCheck.Unchecked => _root_.Counted.C.pure false
       | SourceCheck.Held => _root_.Counted.C.pure false

@@ -50,6 +50,7 @@ def v6.transport
       h.destination) false false
   let i6 ← _root_.Counted.lift (lift (UScalar.cast .U32 «at»))
   let i7 ← _root_.Counted.lift (lift (UScalar.cast .U32 h.end))
+  let i8 ← _root_.Counted.lift (lift (UScalar.cast .U8 v6.HEADER))
   _root_.Counted.C.pure (fictionet_interface_datagrams.Up.Upward
     (fictionet_interface_datagrams.Upward.Transport protocol
     {
@@ -69,7 +70,9 @@ def v6.transport
       directed_broadcast := false,
       source_directed_broadcast := false,
       from_outside := true,
-      source_anycast := false
+      source_anycast := false,
+      options_start := i8,
+      options_apart := 0#u16
     }))
 
 theorem v6.transport.up

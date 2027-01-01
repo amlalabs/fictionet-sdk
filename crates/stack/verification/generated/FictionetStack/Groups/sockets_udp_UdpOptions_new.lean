@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetLayerIp.Groups.options4_SendOptions_NONE
 public import FictionetStack.Groups.sockets_udp_UdpOptions
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -25,6 +26,10 @@ namespace fictionet_stack
     Visibility: public -/
 def sockets.udp.UdpOptions.new : Result sockets.udp.UdpOptions := do
   ok
-    { hop_limit := none, df_mode := fictionet_interface_datagrams.DfMode.Want }
+    {
+      hop_limit := none,
+      df_mode := fictionet_interface_datagrams.DfMode.Want,
+      ip_options := fictionet_layer_ip.options4.SendOptions.NONE
+    }
 
 end fictionet_stack

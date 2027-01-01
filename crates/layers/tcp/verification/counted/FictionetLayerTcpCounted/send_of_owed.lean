@@ -17,7 +17,8 @@ namespace fictionet_layer_tcp.Counted
 
 def send_of_owed
   (item : Owed) (len : Std.Usize) :
-  C (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+  C (fictionet_interface_datagrams.IpSend Std.U32
+    fictionet_interface_datagrams.Leading)
   := counted_do
   _root_.Counted.tick.{0}
   send_of_with item.ends.network len item.tos item.hop_limit

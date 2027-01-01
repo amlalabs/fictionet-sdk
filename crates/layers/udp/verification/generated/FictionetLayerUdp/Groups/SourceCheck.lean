@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetLayerUdp.Groups.Checksummed
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,6 +44,7 @@ inductive Entry where
   Std.U8 →
   Option Std.U8 →
   fictionet_interface_datagrams.DfMode →
+  fictionet_interface_datagrams.Leading →
   Entry
 | Datagram :
   Option fictionet_core.addresses.Address →

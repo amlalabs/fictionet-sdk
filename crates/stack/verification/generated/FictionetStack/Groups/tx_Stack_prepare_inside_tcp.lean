@@ -4,14 +4,15 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Turn
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_want
 public import FictionetLayerIp.Groups.Ip_header_inside
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_deferred
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_unsent
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.tx_IpPlan
 public import FictionetStack.Groups.tx_plan_ip
@@ -61,7 +62,7 @@ def tx.Stack.prepare_inside_tcp
   (tcp : fictionet_layer_tcp.Tcp M Clause2_Buffer Clause2_Runs Clause2_Rows
   Clause2_Owed) (now : Std.U64)
   (unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend
-  Std.U32 Unit)) :
+  Std.U32 fictionet_interface_datagrams.Leading)) :
   Result ((Option tx.IpPlan) × (Stack LM IM Clause0_Addresses
     Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
     Clause0_Destinations6 Clause0_Owed Clause0_OwedUp Clause1_Addresses4
@@ -79,16 +80,16 @@ def tx.Stack.prepare_inside_tcp
     ok (some ip, self, tcp)
   | fictionet_core.layer.Sending.Later =>
     let i ←
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.want
         fictionet_layer_ipmemoryMemoryInst self.ip now unit.requested
     let tcp1 ←
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
         fictionet_layer_tcpmemoryMemoryInst tcp now
     ok (none, { self with ip := i, turn := fictionet_core.layer.Turn.Second },
       tcp1)
   | fictionet_core.layer.Sending.Never why =>
     let tcp1 ←
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
+      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unsent
         fictionet_layer_tcpmemoryMemoryInst tcp now why
     ok (none, { self with turn := fictionet_core.layer.Turn.Second }, tcp1)
 

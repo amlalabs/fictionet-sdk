@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetProtoIp.Groups.ipv6_ICMPV6
 public import FictionetLayerIp.Groups.SOLICITED_NODE_PREFIX
 public import FictionetLayerIp.Groups.ALL_ROUTERS6
@@ -25,8 +26,8 @@ namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::initialization6]:
     Source: 'crates/layers/ip/src/lib.rs' -/
 def initialization6
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (destination : Std.U128) :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (destination : Std.U128) :
   Result Bool
   := do
   let i ← destination >>> 24#i32

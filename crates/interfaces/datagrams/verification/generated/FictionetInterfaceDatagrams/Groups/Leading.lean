@@ -24,31 +24,14 @@ namespace fictionet_interface_datagrams
 structure Leading where
   len : Std.U8
 
-/-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Leading}::clone]:
+/-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Leading}::new]:
     Source: 'crates/interfaces/datagrams/src/lib.rs'
     Visibility: public -/
-def Leading.Insts.CoreCloneClone.clone (self : Leading) : Result Leading := do
-  ok self
-
-/-- Trait implementation: [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Leading}]
-    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
-@[expose, reducible]
-def Leading.Insts.CoreCloneClone : core.clone.Clone Leading := {
-  clone := Leading.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::Copy for fictionet_interface_datagrams::Leading}]
-    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
-@[expose, reducible]
-def Leading.Insts.CoreMarkerCopy : core.marker.Copy Leading := {
-  cloneInst := Leading.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_interface_datagrams::{impl core::marker::StructuralPartialEq for fictionet_interface_datagrams::Leading}]
-    Source: 'crates/interfaces/datagrams/src/lib.rs' -/
-@[expose, reducible]
-def Leading.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq Leading := {
-}
+def Leading.new (octets : Std.Usize) : Result (Option Leading) := do
+  let i ← octets % 4#usize
+  if (octets > 40#usize) || (i != 0#usize)
+  then ok none
+  else let i1 ← lift (UScalar.cast .U8 octets)
+       ok (some { len := i1 })
 
 end fictionet_interface_datagrams

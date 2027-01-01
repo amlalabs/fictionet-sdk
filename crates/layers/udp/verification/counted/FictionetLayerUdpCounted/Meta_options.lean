@@ -2,6 +2,7 @@
 module
 public import FictionetLayerUdp.Groups.Meta_options
 import all FictionetLayerUdp.Groups.Meta_options
+public import FictionetLayerUdpCounted.Entry_options
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -18,17 +19,17 @@ def Meta.options (self : Meta) :
   C Std.Usize
   := counted_do
   _root_.Counted.tick.{0}
-  match self.entry with
-  | Entry.Outbound _ _ _ _ _ => _root_.Counted.C.pure 0#usize
-  | Entry.Datagram _ _ options => _root_.Counted.C.pure options
+  Entry.options self.entry
 
 theorem Meta.options.up (self : Meta)  :
     Up (fictionet_layer_udp.Meta.options self) (Meta.options self) := by
+  have := @fictionet_layer_udp.Counted.Entry.options.up
   unfold fictionet_layer_udp.Meta.options Meta.options
   count_walk
 
 theorem Meta.options.down (self : Meta)  :
     Down (fictionet_layer_udp.Meta.options self) (Meta.options self) := by
+  have := @fictionet_layer_udp.Counted.Entry.options.down
   unfold fictionet_layer_udp.Meta.options Meta.options
   count_walk
 

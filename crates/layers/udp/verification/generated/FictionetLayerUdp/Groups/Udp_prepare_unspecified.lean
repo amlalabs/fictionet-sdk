@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.memory_Memory
@@ -35,8 +36,9 @@ def Udp.prepare_unspecified
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («at» : Std.Usize) (m : Meta) :
   Result ((Option (fictionet_core.layer.Header
-    (fictionet_interface_datagrams.IpSend Std.U32 Unit))) × (Udp M
-    Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
+    (fictionet_interface_datagrams.IpSend Std.U32
+    fictionet_interface_datagrams.Leading))) × (Udp M Clause0_Meta
+    Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
   let b ← Udp.boots memoryMemoryInst self m
   if b

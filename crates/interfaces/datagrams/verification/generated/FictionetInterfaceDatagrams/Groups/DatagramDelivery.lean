@@ -49,6 +49,8 @@ structure Datagram (P : Type _) where
   source_directed_broadcast : Bool
   from_outside : Bool
   source_anycast : Bool
+  options_start : Std.U8
+  options_apart : Std.U16
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::Datagram<P>}::clone]:
     Source: 'crates/interfaces/datagrams/src/lib.rs'

@@ -29,7 +29,8 @@ def Host.header4_out
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (source : Std.U32)
   (destination : Std.U32) (init_src : Bool) :
   C (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
@@ -42,7 +43,7 @@ def Host.header4_out
       let hop1 ←
         Host.next_hop4_for_at memoryMemoryInst self source destination 
           send.tos self.now
-      _root_.Counted.C.pure (self.last4, { send with options := () }, hop1)
+      _root_.Counted.C.pure (self.last4, send, hop1)
     else
       counted_do
       let (i, o) := self.last4
@@ -53,7 +54,7 @@ def Host.header4_out
           let hop1 ←
             Host.next_hop4_for_at memoryMemoryInst self source destination
               send.tos self.now
-          _root_.Counted.C.pure ({ send with options := () }, hop1)
+          _root_.Counted.C.pure (send, hop1)
         | some _ =>
           if i = destination
           then _root_.Counted.C.pure (send, o)
@@ -62,7 +63,7 @@ def Host.header4_out
             let hop1 ←
               Host.next_hop4_for_at memoryMemoryInst self source destination
                 send.tos self.now
-            _root_.Counted.C.pure ({ send with options := () }, hop1)
+            _root_.Counted.C.pure (send, hop1)
       _root_.Counted.C.pure (self.last4, is, o1)
   let hop1 ←
     match hop with
@@ -85,7 +86,8 @@ theorem Host.header4_out.up
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (source : Std.U32)
   (destination : Std.U32) (init_src : Bool)  :
     Up (fictionet_layer_ip.Host.header4_out memoryMemoryInst self send source destination init_src) (Host.header4_out memoryMemoryInst self send source destination init_src) := by
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.up
@@ -106,7 +108,8 @@ theorem Host.header4_out.down
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (source : Std.U32)
   (destination : Std.U32) (init_src : Bool)  :
     Down (fictionet_layer_ip.Host.header4_out memoryMemoryInst self send source destination init_src) (Host.header4_out memoryMemoryInst self send source destination init_src) := by
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.down
@@ -127,7 +130,8 @@ theorem Host.header4_out.erase
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (source : Std.U32)
   (destination : Std.U32) (init_src : Bool)  :
     Erases (fictionet_layer_ip.Host.header4_out memoryMemoryInst self send source destination init_src) (Host.header4_out memoryMemoryInst self send source destination init_src) :=
   Erases.of (Host.header4_out.up memoryMemoryInst self send source destination init_src) (Host.header4_out.down memoryMemoryInst self send source destination init_src)

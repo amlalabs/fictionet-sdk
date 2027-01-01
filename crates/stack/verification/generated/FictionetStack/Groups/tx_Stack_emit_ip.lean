@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_emit
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wrap
 public import FictionetStack.Groups.Lookups
@@ -63,7 +63,7 @@ def tx.Stack.emit_ip
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
         { start := plan.link_len, «end» := plan.total }
     let (i1, s1) ←
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
+      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.emit
         fictionet_layer_ipmemoryMemoryInst self.ip self.last_now s
     let out1 := index_mut_back s1
     let (s2, index_mut_back1) ←

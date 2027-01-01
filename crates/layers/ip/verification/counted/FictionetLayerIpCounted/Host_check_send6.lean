@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.Host_check_send6
 import all FictionetLayerIp.Groups.Host_check_send6
 public import FictionetCoreCounted.addresses_Address_v6
+public import FictionetInterfaceDatagramsCounted.Leading_octets
 public import FictionetLayerIpCounted.Host_holds6_loop
 public import FictionetLayerIpCounted.Host_testing6_loop
 public import FictionetLayerIpCounted.initialization6
@@ -31,8 +32,9 @@ def Host.check_send6
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (destination : Std.U128) (use_cache : Bool) :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (destination : Std.U128)
+  (use_cache : Bool) :
   C (core.result.Result (Option fictionet_core.addresses.Address)
     (fictionet_core.layer.Sending (fictionet_interface_packets.Frame Std.U32)
     fictionet_interface_datagrams.SendRefusal))
@@ -43,77 +45,60 @@ def Host.check_send6
     _root_.Counted.C.pure (core.result.Result.Err (fictionet_core.layer.Sending.Never
       fictionet_interface_datagrams.SendRefusal.Arguments))
   | fictionet_core.addresses.Address.V6 s =>
-    let b ←
-      match send.protocol with
-      | 0#uscalar => _root_.Counted.C.pure true
-      | 43#uscalar => _root_.Counted.C.pure true
-      | 44#uscalar => _root_.Counted.C.pure true
-      | 46#uscalar => _root_.Counted.C.pure true
-      | 50#uscalar => _root_.Counted.C.pure true
-      | 51#uscalar => _root_.Counted.C.pure true
-      | 59#uscalar => _root_.Counted.C.pure true
-      | 60#uscalar => _root_.Counted.C.pure true
-      | _ => _root_.Counted.C.pure false
-    if b
+    let i ← fictionet_interface_datagrams.Counted.Leading.octets send.options
+    if i != 0#usize
     then
       _root_.Counted.C.pure (core.result.Result.Err (fictionet_core.layer.Sending.Never
         fictionet_interface_datagrams.SendRefusal.Arguments))
     else
-      let i ← _root_.Counted.lift (destination >>> 112#i32)
-      let i1 ← _root_.Counted.lift (lift (UScalar.cast .U8 i))
-      let scope ← _root_.Counted.lift (lift (i1 &&& 15#u8))
-      let i2 ← _root_.Counted.lift (destination >>> 120#i32)
-      if ((destination = 0#u128) || (destination = 1#u128)) || ((i2 = 255#u128)
-        && ((scope = 0#u8) || ((scope = 1#u8) && (¬ self.config.loopback))))
+      let b ←
+        match send.protocol with
+        | 0#uscalar => _root_.Counted.C.pure true
+        | 43#uscalar => _root_.Counted.C.pure true
+        | 44#uscalar => _root_.Counted.C.pure true
+        | 46#uscalar => _root_.Counted.C.pure true
+        | 50#uscalar => _root_.Counted.C.pure true
+        | 51#uscalar => _root_.Counted.C.pure true
+        | 59#uscalar => _root_.Counted.C.pure true
+        | 60#uscalar => _root_.Counted.C.pure true
+        | _ => _root_.Counted.C.pure false
+      if b
       then
         _root_.Counted.C.pure (core.result.Result.Err (fictionet_core.layer.Sending.Never
           fictionet_interface_datagrams.SendRefusal.Arguments))
       else
-        let source ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes s))
-        let i3 ← _root_.Counted.lift (source >>> 120#i32)
-        if (source = 1#u128) || (i3 = 255#u128)
+        let i1 ← _root_.Counted.lift (destination >>> 112#i32)
+        let i2 ← _root_.Counted.lift (lift (UScalar.cast .U8 i1))
+        let scope ← _root_.Counted.lift (lift (i2 &&& 15#u8))
+        let i3 ← _root_.Counted.lift (destination >>> 120#i32)
+        if ((destination = 0#u128) || (destination = 1#u128)) || ((i3 =
+          255#u128) && ((scope = 0#u8) || ((scope = 1#u8) && (¬
+          self.config.loopback))))
         then
           _root_.Counted.C.pure (core.result.Result.Err (fictionet_core.layer.Sending.Never
             fictionet_interface_datagrams.SendRefusal.Arguments))
         else
-          if source = 0#u128
+          let source ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes s))
+          let i4 ← _root_.Counted.lift (source >>> 120#i32)
+          if (source = 1#u128) || (i4 = 255#u128)
           then
-            let b1 ← initialization6 { send with options := () } destination
-            if b1
-            then _root_.Counted.C.pure (core.result.Result.Ok none)
-            else
-              _root_.Counted.C.pure (core.result.Result.Err (fictionet_core.layer.Sending.Never
-                fictionet_interface_datagrams.SendRefusal.Arguments))
+            _root_.Counted.C.pure (core.result.Result.Err (fictionet_core.layer.Sending.Never
+              fictionet_interface_datagrams.SendRefusal.Arguments))
           else
-            if use_cache
+            if source = 0#u128
             then
-              let (i4, i5, o) := self.last6
-              match o with
-              | none =>
-                let b1 ← Host.holds6 memoryMemoryInst self source
-                if b1
-                then _root_.Counted.C.pure (core.result.Result.Ok none)
-                else
-                  let b2 ← v6.Host.any_ip_ours6 memoryMemoryInst self source
-                  if b2
-                  then _root_.Counted.C.pure (core.result.Result.Ok none)
-                  else
-                    let b3 ← Host.testing6 memoryMemoryInst self source
-                    if b3
-                    then
-                      _root_.Counted.C.pure (core.result.Result.Err
-                        fictionet_core.layer.Sending.Later)
-                    else
-                      _root_.Counted.C.pure (core.result.Result.Err
-                        (fictionet_core.layer.Sending.Never
-                        fictionet_interface_datagrams.SendRefusal.Arguments))
-              | some hop =>
-                if ((i4 = source) && (i5 = destination)) && (self.now <
-                  self.last6_until)
-                then
-                  let a ← fictionet_core.Counted.addresses.Address.v6 hop
-                  _root_.Counted.C.pure (core.result.Result.Ok (some a))
-                else
+              let b1 ← initialization6 send destination
+              if b1
+              then _root_.Counted.C.pure (core.result.Result.Ok none)
+              else
+                _root_.Counted.C.pure (core.result.Result.Err (fictionet_core.layer.Sending.Never
+                  fictionet_interface_datagrams.SendRefusal.Arguments))
+            else
+              if use_cache
+              then
+                let (i5, i6, o) := self.last6
+                match o with
+                | none =>
                   let b1 ← Host.holds6 memoryMemoryInst self source
                   if b1
                   then _root_.Counted.C.pure (core.result.Result.Ok none)
@@ -132,24 +117,49 @@ def Host.check_send6
                         _root_.Counted.C.pure (core.result.Result.Err
                           (fictionet_core.layer.Sending.Never
                           fictionet_interface_datagrams.SendRefusal.Arguments))
-            else
-              let b1 ← Host.holds6 memoryMemoryInst self source
-              if b1
-              then _root_.Counted.C.pure (core.result.Result.Ok none)
+                | some hop =>
+                  if ((i5 = source) && (i6 = destination)) && (self.now <
+                    self.last6_until)
+                  then
+                    let a ← fictionet_core.Counted.addresses.Address.v6 hop
+                    _root_.Counted.C.pure (core.result.Result.Ok (some a))
+                  else
+                    let b1 ← Host.holds6 memoryMemoryInst self source
+                    if b1
+                    then _root_.Counted.C.pure (core.result.Result.Ok none)
+                    else
+                      let b2 ←
+                        v6.Host.any_ip_ours6 memoryMemoryInst self source
+                      if b2
+                      then _root_.Counted.C.pure (core.result.Result.Ok none)
+                      else
+                        let b3 ← Host.testing6 memoryMemoryInst self source
+                        if b3
+                        then
+                          _root_.Counted.C.pure (core.result.Result.Err
+                            fictionet_core.layer.Sending.Later)
+                        else
+                          _root_.Counted.C.pure (core.result.Result.Err
+                            (fictionet_core.layer.Sending.Never
+                            fictionet_interface_datagrams.SendRefusal.Arguments))
               else
-                let b2 ← v6.Host.any_ip_ours6 memoryMemoryInst self source
-                if b2
+                let b1 ← Host.holds6 memoryMemoryInst self source
+                if b1
                 then _root_.Counted.C.pure (core.result.Result.Ok none)
                 else
-                  let b3 ← Host.testing6 memoryMemoryInst self source
-                  if b3
-                  then
-                    _root_.Counted.C.pure (core.result.Result.Err
-                      fictionet_core.layer.Sending.Later)
+                  let b2 ← v6.Host.any_ip_ours6 memoryMemoryInst self source
+                  if b2
+                  then _root_.Counted.C.pure (core.result.Result.Ok none)
                   else
-                    _root_.Counted.C.pure (core.result.Result.Err
-                      (fictionet_core.layer.Sending.Never
-                      fictionet_interface_datagrams.SendRefusal.Arguments))
+                    let b3 ← Host.testing6 memoryMemoryInst self source
+                    if b3
+                    then
+                      _root_.Counted.C.pure (core.result.Result.Err
+                        fictionet_core.layer.Sending.Later)
+                    else
+                      _root_.Counted.C.pure (core.result.Result.Err
+                        (fictionet_core.layer.Sending.Never
+                        fictionet_interface_datagrams.SendRefusal.Arguments))
 
 theorem Host.check_send6.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -163,9 +173,11 @@ theorem Host.check_send6.up
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (destination : Std.U128) (use_cache : Bool)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (destination : Std.U128)
+  (use_cache : Bool)  :
     Up (fictionet_layer_ip.Host.check_send6 memoryMemoryInst self send destination use_cache) (Host.check_send6 memoryMemoryInst self send destination use_cache) := by
+  have := @fictionet_interface_datagrams.Counted.Leading.octets.up
   have := @fictionet_layer_ip.Counted.initialization6.up
   have := @fictionet_layer_ip.Counted.Host.holds6.up
   have := @fictionet_layer_ip.Counted.v6.Host.any_ip_ours6.up
@@ -186,9 +198,11 @@ theorem Host.check_send6.down
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (destination : Std.U128) (use_cache : Bool)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (destination : Std.U128)
+  (use_cache : Bool)  :
     Down (fictionet_layer_ip.Host.check_send6 memoryMemoryInst self send destination use_cache) (Host.check_send6 memoryMemoryInst self send destination use_cache) := by
+  have := @fictionet_interface_datagrams.Counted.Leading.octets.down
   have := @fictionet_layer_ip.Counted.initialization6.down
   have := @fictionet_layer_ip.Counted.Host.holds6.down
   have := @fictionet_layer_ip.Counted.v6.Host.any_ip_ours6.down
@@ -209,8 +223,9 @@ theorem Host.check_send6.erase
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (destination : Std.U128) (use_cache : Bool)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (destination : Std.U128)
+  (use_cache : Bool)  :
     Erases (fictionet_layer_ip.Host.check_send6 memoryMemoryInst self send destination use_cache) (Host.check_send6 memoryMemoryInst self send destination use_cache) :=
   Erases.of (Host.check_send6.up memoryMemoryInst self send destination use_cache) (Host.check_send6.down memoryMemoryInst self send destination use_cache)
 

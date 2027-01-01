@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Df
@@ -43,7 +44,8 @@ def Ip.header_inside
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) :
   Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
   := do
@@ -60,7 +62,7 @@ def Ip.header_inside
       let i ← lift (core.num.U128.from_be_bytes d)
       let p ← Ip.max_sizes6 memoryMemoryInst self i
       ok (self, send.destination, p)
-  Host.header_local memoryMemoryInst self1.host
-    { send with destination := a, options := () } most
+  Host.header_local memoryMemoryInst self1.host { send with destination := a }
+    most
 
 end fictionet_layer_ip

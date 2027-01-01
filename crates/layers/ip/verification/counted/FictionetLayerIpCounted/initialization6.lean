@@ -15,8 +15,8 @@ set_option linter.unreachableTactic false
 namespace fictionet_layer_ip.Counted
 
 def initialization6
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (destination : Std.U128) :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (destination : Std.U128) :
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
@@ -31,22 +31,22 @@ def initialization6
     && b) && ((i = SOLICITED_NODE_PREFIX) || (destination = ALL_ROUTERS6)))
 
 theorem initialization6.up
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (destination : Std.U128)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (destination : Std.U128)  :
     Up (fictionet_layer_ip.initialization6 send destination) (initialization6 send destination) := by
   unfold fictionet_layer_ip.initialization6 initialization6
   count_walk
 
 theorem initialization6.down
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (destination : Std.U128)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (destination : Std.U128)  :
     Down (fictionet_layer_ip.initialization6 send destination) (initialization6 send destination) := by
   unfold fictionet_layer_ip.initialization6 initialization6
   count_walk
 
 theorem initialization6.erase
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (destination : Std.U128)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (destination : Std.U128)  :
     Erases (fictionet_layer_ip.initialization6 send destination) (initialization6 send destination) :=
   Erases.of (initialization6.up send destination) (initialization6.down send destination)
 

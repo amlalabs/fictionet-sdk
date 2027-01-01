@@ -7,6 +7,7 @@ public import FictionetProtoUdpCounted.datagram_quads16_be
 public import FictionetProtoUdpCounted.datagram_seal
 public import FictionetProtoUdpCounted.datagram_transmitted
 public import FictionetProtoUdpCounted.datagram_verify
+public import FictionetProtoUdpCounted.datagram_write_header
 public import FictionetProtoUdpCounted.udp_Error
 public import FictionetProtoUdpCounted.udp_HEADER_LEN
 public import FictionetProtoUdpCounted.udp_Header_parse

@@ -5,6 +5,7 @@ public import FictionetCore.Groups.addresses_Address
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.Queue
+public import FictionetLayerUdp.Groups.Queue_put
 public import FictionetLayerUdp.Groups.Queue_reserve
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,27 +35,27 @@ def Queue.push
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P)
   («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8) :
+  (options : Slice Std.U8) (data : Slice Std.U8) :
   Result (Bool × (Queue M P))
   := do
-  let i := Slice.len data
+  let i := Slice.len options
+  let i1 := Slice.len data
+  let len ← i + i1
   let (o, self1) ←
     Queue.reserve coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
       coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local»
-      remote port entry i
+      remote port entry len
   match o with
   | none => ok (false, self1)
   | some «at» =>
-    let (s, as_mut_back) ← coreconvertAsMutPSliceU8Inst.as_mut self1.payload
-    let i1 := Slice.len data
-    let i2 ← «at» + i1
-    let (s1, index_mut_back) ←
-      core.slice.index.Slice.index_mut
-        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
-        { start := «at», «end» := i2 }
-    let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 data
-    let s3 := index_mut_back s2
-    let t := as_mut_back s3
-    ok (true, { self1 with payload := t })
+    let (at1, self2) ←
+      Queue.put coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
+        coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self1 «at»
+        options
+    let (_, self3) ←
+      Queue.put coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
+        coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self2 at1
+        data
+    ok (true, self3)
 
 end fictionet_layer_udp

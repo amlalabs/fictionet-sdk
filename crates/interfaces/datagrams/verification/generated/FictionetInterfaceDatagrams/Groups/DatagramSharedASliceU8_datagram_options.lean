@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
-public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_has_ipv6_header
+public import FictionetInterfaceDatagrams.Groups.within
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,27 +25,10 @@ namespace fictionet_interface_datagrams
     Visibility: public -/
 def DatagramSharedASliceU8.datagram_options
   (self : Datagram (Slice Std.U8)) : Result (Slice Std.U8) := do
-  let b ← DatagramSharedASliceU8.has_ipv6_header self
-  let fixed ← if b
-                then ok 40#usize
-                else ok 20#usize
-  let start ← lift (UScalar.cast .Usize self.start)
-  let «end» ← lift (UScalar.cast .Usize self.end)
-  let i := Slice.len self.packet
-  if ((fixed > start) || (start > «end»)) || («end» > i)
-  then
-    core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
-      Std.U8) self.packet { «end» := 0#usize }
-  else
-    let i1 ← «end» - fixed
-    let i2 ← lift (UScalar.cast .Usize core.num.U16.MAX)
-    if i1 > i2
-    then
-      core.slice.index.Slice.index
-        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) self.packet
-        { «end» := 0#usize }
-    else
-      core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-        Std.U8) self.packet { start := fixed, «end» := start }
+  let i ← lift (UScalar.cast .Usize self.start)
+  let i1 ← lift (UScalar.cast .Usize self.options_apart)
+  let «end» ← lift (core.num.Usize.saturating_sub i i1)
+  let i2 ← lift (UScalar.cast .Usize self.options_start)
+  within self.packet i2 «end»
 
 end fictionet_interface_datagrams

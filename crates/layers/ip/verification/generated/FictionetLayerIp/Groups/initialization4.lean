@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetLayerIp.Groups.UDP
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -23,7 +24,8 @@ namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::initialization4]:
     Source: 'crates/layers/ip/src/lib.rs' -/
 def initialization4
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (source : Std.U32)
   (destination : Std.U32) :
   Result Bool
   := do

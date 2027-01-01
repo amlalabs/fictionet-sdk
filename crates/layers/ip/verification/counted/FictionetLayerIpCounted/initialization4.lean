@@ -15,7 +15,8 @@ set_option linter.unreachableTactic false
 namespace fictionet_layer_ip.Counted
 
 def initialization4
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (source : Std.U32)
   (destination : Std.U32) :
   C Bool
   := counted_do
@@ -24,21 +25,24 @@ def initialization4
     (destination = core.num.U32.MAX))
 
 theorem initialization4.up
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (source : Std.U32)
   (destination : Std.U32)  :
     Up (fictionet_layer_ip.initialization4 send source destination) (initialization4 send source destination) := by
   unfold fictionet_layer_ip.initialization4 initialization4
   count_walk
 
 theorem initialization4.down
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (source : Std.U32)
   (destination : Std.U32)  :
     Down (fictionet_layer_ip.initialization4 send source destination) (initialization4 send source destination) := by
   unfold fictionet_layer_ip.initialization4 initialization4
   count_walk
 
 theorem initialization4.erase
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (source : Std.U32)
   (destination : Std.U32)  :
     Erases (fictionet_layer_ip.initialization4 send source destination) (initialization4 send source destination) :=
   Erases.of (initialization4.up send source destination) (initialization4.down send source destination)

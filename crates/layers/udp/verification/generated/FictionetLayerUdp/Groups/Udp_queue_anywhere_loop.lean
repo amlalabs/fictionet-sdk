@@ -32,7 +32,8 @@ def Udp.queue_anywhere_loop
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (t : Clause0_Rows) («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8) (count : Std.Usize) («at» : Std.Usize) :
+  (options : Slice Std.U8) (data : Slice Std.U8) (count : Std.Usize)
+  («at» : Std.Usize) :
   Result (Bool × Clause0_Rows)
   := do
   if «at» < count
@@ -45,14 +46,14 @@ def Udp.queue_anywhere_loop
       let at1 ← «at» + 1#usize
       let t1 := row_mut_back none
       Udp.queue_anywhere_loop memoryMemoryInst t1 «local» remote port entry
-        data count at1
+        options data count at1
     | some s =>
       let (b, q) ←
         Queue.push memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
           memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
           memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx
-          «local» remote port entry data
+          «local» remote port entry options data
       if b
       then let t1 := row_mut_back (some { s with tx := q })
            ok (true, t1)
@@ -60,7 +61,7 @@ def Udp.queue_anywhere_loop
         let at1 ← «at» + 1#usize
         let t1 := row_mut_back (some { s with tx := q })
         Udp.queue_anywhere_loop memoryMemoryInst t1 «local» remote port entry
-          data count at1
+          options data count at1
   else ok (false, t)
 partial_fixpoint
 
@@ -73,7 +74,7 @@ def Udp.queue_anywhere
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8) :
+  (options : Slice Std.U8) (data : Slice Std.U8) :
   Result (Bool × (Udp M Clause0_Meta Clause0_Payload Clause0_Rows
     Clause0_Addresses))
   := do
@@ -81,7 +82,7 @@ def Udp.queue_anywhere
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows
   let (b, t) ←
     Udp.queue_anywhere_loop memoryMemoryInst self.rows «local» remote port
-      entry data count 0#usize
+      entry options data count 0#usize
   ok (b, { self with rows := t })
 
 end fictionet_layer_udp

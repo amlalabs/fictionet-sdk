@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetLayerIp.Groups.options4_SendOptions_NONE
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_udp_Pending_NONE
 public section
@@ -33,6 +34,7 @@ def sockets.UdpEntry.EMPTY : sockets.UdpEntry :=
     error := none,
     hop_limit := none,
     df_mode := fictionet_interface_datagrams.DfMode.Want,
+    ip_options := fictionet_layer_ip.options4.SendOptions.NONE,
     pending := sockets.udp.Pending.NONE
   }
 

@@ -6,7 +6,7 @@ public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_step_clock
 public import FictionetLayerTcp.Groups.tick_if_not_deferred
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unblocked
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_unblocked
 public import FictionetLayerTcp.Groups.Tcp_put_off_firsts_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -85,11 +85,11 @@ def Tcp.run_timers
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
   let self1 ←
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
       memoryMemoryInst self
   let self2 ← Tcp.put_off_firsts memoryMemoryInst self1 now
   let self3 ←
-    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.unblocked
       memoryMemoryInst self2
   let (now1, self4) ← Tcp.step_clock memoryMemoryInst self3 now
   let count ←

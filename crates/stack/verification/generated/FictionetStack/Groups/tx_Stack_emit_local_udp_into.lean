@@ -7,7 +7,7 @@ public import FictionetLayerIp.Groups.Host_wrap_inside
 public import FictionetLayerIp.Groups.reasm_Reassembly_local_scratch
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerUdp.Groups.Udp
-public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
+public import FictionetLayerUdp.Groups.Udp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_emit
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.tx_IpPlan
@@ -90,7 +90,7 @@ def tx.Stack.emit_local_udp_into
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out
             { start := plan.hdr_len, «end» := plan.total }
         let (udp1, s2) ←
-          fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+          fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
             fictionet_layer_udpmemoryMemoryInst udp self.last_now s1
         let out1 := index_mut_back1 s2
         let (h, out2) ←

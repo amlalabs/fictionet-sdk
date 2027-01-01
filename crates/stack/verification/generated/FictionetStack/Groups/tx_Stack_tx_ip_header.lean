@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Df
@@ -49,7 +50,8 @@ def tx.Stack.tx_ip_header
   Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
   Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
   Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6)
-  (request : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
+  (request : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) :
   Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
   := do
@@ -58,7 +60,7 @@ def tx.Stack.tx_ip_header
       fictionet_layer_linkmemoryMemoryInst self.link request.destination
   let answer ←
     fictionet_layer_ip.Host.header_for fictionet_layer_ipmemoryMemoryInst
-      self.ip.host { request with options := () }
+      self.ip.host request
   if carried
   then ok answer
   else

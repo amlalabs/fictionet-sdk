@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
@@ -32,7 +33,8 @@ def sockets.udp_calls.UdpSockets.outbound
   Clause0_Clause0_Rows Clause0_Clause0_Addresses)
   (self : sockets.udp.UdpSockets UM Clause0_Entries Clause0_Clause0_Meta
   Clause0_Clause0_Payload Clause0_Clause0_Rows Clause0_Clause0_Addresses)
-  («at» : Std.Usize) (source : fictionet_layer_udp.SourceCheck) :
+  («at» : Std.Usize) (source : fictionet_layer_udp.SourceCheck)
+  (options : fictionet_interface_datagrams.Leading) :
   Result fictionet_layer_udp.Entry
   := do
   let o ←
@@ -47,14 +49,14 @@ def sockets.udp_calls.UdpSockets.outbound
   match o with
   | none =>
     ok (fictionet_layer_udp.Entry.Outbound 0#u16 source 0#u8 none
-      fictionet_interface_datagrams.DfMode.Want)
+      fictionet_interface_datagrams.DfMode.Want options)
   | some row =>
     match o1 with
     | none =>
       ok (fictionet_layer_udp.Entry.Outbound 0#u16 source 0#u8 none
-        fictionet_interface_datagrams.DfMode.Want)
+        fictionet_interface_datagrams.DfMode.Want options)
     | some e =>
       ok (fictionet_layer_udp.Entry.Outbound row.port source 0#u8 e.hop_limit
-        e.df_mode)
+        e.df_mode options)
 
 end fictionet_stack

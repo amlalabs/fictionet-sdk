@@ -19,7 +19,8 @@ namespace fictionet_layer_tcp.Counted
 def send_of_with
   (network : fictionet_proto_tcp.segment.Network) (len : Std.Usize)
   (tos : Std.U8) (hop_limit : Option Std.U8) :
-  C (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+  C (fictionet_interface_datagrams.IpSend Std.U32
+    fictionet_interface_datagrams.Leading)
   := counted_do
   _root_.Counted.tick.{0}
   let (source, destination) ← addresses_of network
@@ -32,7 +33,7 @@ def send_of_with
       tos,
       hop_limit,
       df_mode := fictionet_interface_datagrams.DfMode.Want,
-      options := (),
+      options := fictionet_interface_datagrams.Leading.NONE,
       payload := i,
       receiver_limit := none,
       initializing := false

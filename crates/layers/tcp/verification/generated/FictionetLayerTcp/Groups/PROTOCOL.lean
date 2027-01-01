@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
+public import FictionetInterfaceDatagrams.Groups.Leading_NONE
 public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.addresses_of
@@ -33,7 +35,8 @@ namespace fictionet_layer_tcp
 def send_of_with
   (network : fictionet_proto_tcp.segment.Network) (len : Std.Usize)
   (tos : Std.U8) (hop_limit : Option Std.U8) :
-  Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+  Result (fictionet_interface_datagrams.IpSend Std.U32
+    fictionet_interface_datagrams.Leading)
   := do
   let (source, destination) ← addresses_of network
   let i ← fictionet_interface_datagrams.length len
@@ -45,7 +48,7 @@ def send_of_with
       tos,
       hop_limit,
       df_mode := fictionet_interface_datagrams.DfMode.Want,
-      options := (),
+      options := fictionet_interface_datagrams.Leading.NONE,
       payload := i,
       receiver_limit := none,
       initializing := false

@@ -9,8 +9,8 @@ public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrame
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_waiting_for_v6
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_deferred
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_waiting_for_v6
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.Stack_sync_link_due
 public section
@@ -86,13 +86,13 @@ def tx.Stack.defer_tcp_eth
     match o with
     | none => ok tcp
     | some hop =>
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.waiting_for_v6
         fictionet_layer_tcpmemoryMemoryInst tcp hop
   let self3 ←
     Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst
       fictionet_layer_ipmemoryMemoryInst { self2 with link := l }
   let tcp2 ←
-    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+    fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.deferred
       fictionet_layer_tcpmemoryMemoryInst tcp1 now
   ok ({ self3 with turn := fictionet_core.layer.Turn.Second }, tcp2)
 

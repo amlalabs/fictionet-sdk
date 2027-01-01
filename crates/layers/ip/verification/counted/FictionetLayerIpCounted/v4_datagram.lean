@@ -87,6 +87,7 @@ def v4.datagram
     then _root_.Counted.C.pure fictionet_interface_datagrams.Specific.Acquiring
     else v4.specific memoryMemoryInst host ours
   let b2 ← v4.may_report4 h.source cast1 link
+  let i3 ← _root_.Counted.lift (lift (UScalar.cast .U8 v4.HEADER))
   _root_.Counted.C.pure
     {
       packet,
@@ -105,7 +106,9 @@ def v4.datagram
       directed_broadcast := (b && (h.destination != core.num.U32.MAX)),
       source_directed_broadcast := false,
       from_outside := true,
-      source_anycast := false
+      source_anycast := false,
+      options_start := i3,
+      options_apart := 0#u16
     }
 
 theorem v4.datagram.up

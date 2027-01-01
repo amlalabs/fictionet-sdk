@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Df
@@ -40,8 +41,9 @@ def Host.finish_hop6
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (destination : Std.U128) (hop : Option fictionet_core.addresses.Address) :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (destination : Std.U128)
+  (hop : Option fictionet_core.addresses.Address) :
   Result (core.result.Result (Option fictionet_core.addresses.Address)
     (fictionet_core.layer.Sending (fictionet_interface_packets.Frame Std.U32)
     fictionet_interface_datagrams.SendRefusal))

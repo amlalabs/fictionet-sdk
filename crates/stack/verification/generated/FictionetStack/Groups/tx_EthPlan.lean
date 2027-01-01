@@ -4,15 +4,16 @@ public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Turn
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wrap
+public import FictionetLayerIp.Groups.Host_wrap_bare
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Link_wrap_resolved
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal_emit
 public import FictionetStack.Groups.Lookups
 public import FictionetStack.Groups.Stack_sync_link_due
 public section
@@ -40,7 +41,8 @@ structure tx.EthPlan where
   total : Std.Usize
   frame_len : Std.Usize
   mac : Array Std.U8 6#usize
-  ip_request : fictionet_interface_datagrams.IpSend Std.U32 Unit
+  ip_request : fictionet_interface_datagrams.IpSend Std.U32
+    fictionet_interface_datagrams.Leading
   link_request : fictionet_interface_packets.Frame Std.U32
 
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<LM, IM, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp, Clause1_Addresses4, Clause1_Addresses6, Clause1_Routes4, Clause1_Routes6, Clause1_Slots, Clause1_Reassembly, Clause1_Messages, Clause1_MessageBytes, Clause1_PathMtu4, Clause1_PathMtu6>}::emit_tcp_eth]:
@@ -93,17 +95,16 @@ def tx.Stack.emit_tcp_eth
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out1
         { start := plan.hdr_len, «end» := plan.total }
     let (tcp1, s1) ←
-      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
+      fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit
         fictionet_layer_tcpmemoryMemoryInst tcp self.last_now s
     let out2 := index_mut_back1 s1
     let (s2, index_mut_back2) ←
       core.slice.index.Slice.index_mut
         (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) out2
         { start := fictionet_layer_link.HEADER, «end» := plan.total }
-    let (i1, s3) ←
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-        fictionet_layer_ipmemoryMemoryInst self.ip self.last_now
-        plan.ip_request s2
+    let (h, s3) ←
+      fictionet_layer_ip.Host.wrap_bare fictionet_layer_ipmemoryMemoryInst
+        self.ip.host self.last_now plan.ip_request s2
     let (self1, out3) ←
       match plan.link_request.next_hop with
       | fictionet_core.addresses.Address.V4 _ =>
@@ -130,7 +131,7 @@ def tx.Stack.emit_tcp_eth
         let s11 ← lift (Array.to_slice (Array.make 2#usize [ 8#u8, 0#u8 ]))
         let s12 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s10 s11
         let out7 := index_mut_back5 s12
-        ok ({ self with ip := i1 }, out7)
+        ok ({ self with ip := { self.ip with host := h } }, out7)
       | fictionet_core.addresses.Address.V6 _ =>
         do
         let out4 := index_mut_back2 s3
@@ -145,11 +146,11 @@ def tx.Stack.emit_tcp_eth
         let self2 ←
           Stack.sync_link_due fictionet_layer_linkmemoryMemoryInst
             fictionet_layer_ipmemoryMemoryInst
-            { self with link := l, ip := i1 }
+            { self with link := l, ip := { self.ip with host := h } }
         let out5 := index_mut_back3 s5
         ok (self2, out5)
-    let i2 := Slice.len out3
-    if plan.total < i2
+    let i1 := Slice.len out3
+    if plan.total < i1
     then
       let (s4, index_mut_back3) ←
         core.slice.index.Slice.index_mut

@@ -28,8 +28,8 @@ def Host.route6_for
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (destination : Std.U128) :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (destination : Std.U128) :
   C (core.result.Result (Option fictionet_core.addresses.Address)
     (fictionet_core.layer.Sending (fictionet_interface_packets.Frame Std.U32)
     fictionet_interface_datagrams.SendRefusal))
@@ -57,8 +57,8 @@ theorem Host.route6_for.up
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (destination : Std.U128)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (destination : Std.U128)  :
     Up (fictionet_layer_ip.Host.route6_for memoryMemoryInst self send destination) (Host.route6_for memoryMemoryInst self send destination) := by
   have := @fictionet_layer_ip.Counted.Host.check_send6.up
   have := @fictionet_layer_ip.Counted.Host.next_hop6.up
@@ -77,8 +77,8 @@ theorem Host.route6_for.down
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (destination : Std.U128)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (destination : Std.U128)  :
     Down (fictionet_layer_ip.Host.route6_for memoryMemoryInst self send destination) (Host.route6_for memoryMemoryInst self send destination) := by
   have := @fictionet_layer_ip.Counted.Host.check_send6.down
   have := @fictionet_layer_ip.Counted.Host.next_hop6.down
@@ -97,8 +97,8 @@ theorem Host.route6_for.erase
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (destination : Std.U128)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (destination : Std.U128)  :
     Erases (fictionet_layer_ip.Host.route6_for memoryMemoryInst self send destination) (Host.route6_for memoryMemoryInst self send destination) :=
   Erases.of (Host.route6_for.up memoryMemoryInst self send destination) (Host.route6_for.down memoryMemoryInst self send destination)
 

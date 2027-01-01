@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_wrap
@@ -38,8 +39,8 @@ def Host.wrap_inside
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
-  (request : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (out : Slice Std.U8) :
+  (request : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (out : Slice Std.U8) :
   Result ((Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) × (Slice Std.U8))
@@ -52,7 +53,6 @@ def Host.wrap_inside
       ok fictionet_interface_datagrams.DfMode.Do
     | fictionet_interface_datagrams.DfMode.Do =>
       ok fictionet_interface_datagrams.DfMode.Do
-  Host.wrap memoryMemoryInst self now { request with df_mode, options := () }
-    out
+  Host.wrap memoryMemoryInst self now { request with df_mode } out
 
 end fictionet_layer_ip

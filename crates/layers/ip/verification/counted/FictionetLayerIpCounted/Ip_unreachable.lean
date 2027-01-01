@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.Ip_unreachable
 import all FictionetLayerIp.Groups.Ip_unreachable
-public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
+public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal_unblocked
 public import FictionetLayerIpCounted.icmp_Icmp_drop_to_loop
 public import FictionetLayerIpCounted.icmp_same_hop
 public import CoreProofs.Lemmas.CountedBound
@@ -45,7 +45,7 @@ def Ip.unreachable
       let b ← icmp.same_hop waited hop
       if b
       then
-        Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+        Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked
           memoryMemoryInst { self with host := { self.host with icmp := i } }
       else _root_.Counted.C.pure { self with host := { self.host with icmp := i } }
   match hop with
@@ -74,7 +74,7 @@ theorem Ip.unreachable.up
     Up (fictionet_layer_ip.Ip.unreachable memoryMemoryInst self hop) (Ip.unreachable memoryMemoryInst self hop) := by
   have := @fictionet_layer_ip.Counted.icmp.Icmp.drop_to.up
   have := @fictionet_layer_ip.Counted.icmp.same_hop.up
-  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked.up
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked.up
   unfold fictionet_layer_ip.Ip.unreachable Ip.unreachable
   count_walk
 
@@ -94,7 +94,7 @@ theorem Ip.unreachable.down
     Down (fictionet_layer_ip.Ip.unreachable memoryMemoryInst self hop) (Ip.unreachable memoryMemoryInst self hop) := by
   have := @fictionet_layer_ip.Counted.icmp.Icmp.drop_to.down
   have := @fictionet_layer_ip.Counted.icmp.same_hop.down
-  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked.down
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.unblocked.down
   unfold fictionet_layer_ip.Ip.unreachable Ip.unreachable
   count_walk
 

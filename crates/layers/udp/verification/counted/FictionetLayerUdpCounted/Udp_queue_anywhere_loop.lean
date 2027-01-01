@@ -21,7 +21,8 @@ def Udp.queue_anywhere_loop
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (t : Clause0_Rows) («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8) (count : Std.Usize) («at» : Std.Usize) :
+  (options : Slice Std.U8) (data : Slice Std.U8) (count : Std.Usize)
+  («at» : Std.Usize) :
   C (Bool × Clause0_Rows)
   := counted_do
   if «at» < count
@@ -35,14 +36,14 @@ def Udp.queue_anywhere_loop
       let at1 ← _root_.Counted.lift («at» + 1#usize)
       let t1 := row_mut_back none
       Udp.queue_anywhere_loop memoryMemoryInst t1 «local» remote port entry
-        data count at1
+        options data count at1
     | some s =>
       let (b, q) ←
         Queue.push memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
           memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
           memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx
-          «local» remote port entry data
+          «local» remote port entry options data
       if b
       then let t1 := row_mut_back (some { s with tx := q })
            _root_.Counted.C.pure (true, t1)
@@ -50,7 +51,7 @@ def Udp.queue_anywhere_loop
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         let t1 := row_mut_back (some { s with tx := q })
         Udp.queue_anywhere_loop memoryMemoryInst t1 «local» remote port entry
-          data count at1
+          options data count at1
   else _root_.Counted.C.pure (false, t)
 partial_fixpoint
 
@@ -61,7 +62,7 @@ def Udp.queue_anywhere
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8) :
+  (options : Slice Std.U8) (data : Slice Std.U8) :
   C (Bool × (Udp M Clause0_Meta Clause0_Payload Clause0_Rows
     Clause0_Addresses))
   := counted_do
@@ -70,7 +71,7 @@ def Udp.queue_anywhere
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows)
   let (b, t) ←
     Udp.queue_anywhere_loop memoryMemoryInst self.rows «local» remote port
-      entry data count 0#usize
+      entry options data count 0#usize
   _root_.Counted.C.pure (b, { self with rows := t })
 
 theorem Udp.queue_anywhere_loop.up
@@ -79,13 +80,14 @@ theorem Udp.queue_anywhere_loop.up
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (t : Clause0_Rows) («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8) (count : Std.Usize) («at» : Std.Usize)  :
-    Up (fictionet_layer_udp.Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry data count «at») (Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry data count «at») := by
+  (options : Slice Std.U8) (data : Slice Std.U8) (count : Std.Usize)
+  («at» : Std.Usize)  :
+    Up (fictionet_layer_udp.Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry options data count «at») (Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry options data count «at») := by
   have := @fictionet_layer_udp.Counted.Queue.push.up
   apply (up_iff_okThen _ _).mpr
   revert t «at»
   apply fictionet_layer_udp.Udp.queue_anywhere_loop.fixpoint_induct (motive := fun countedF => ∀ t «at»,
-    OkThen (countedF t «at») (fun countedR => ∃ countedC, (Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry data count «at»).run = ok (countedR, countedC)))
+    OkThen (countedF t «at») (fun countedR => ∃ countedC, (Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry options data count «at»).run = ok (countedR, countedC)))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -102,13 +104,14 @@ theorem Udp.queue_anywhere_loop.down
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (t : Clause0_Rows) («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8) (count : Std.Usize) («at» : Std.Usize)  :
-    Down (fictionet_layer_udp.Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry data count «at») (Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry data count «at») := by
+  (options : Slice Std.U8) (data : Slice Std.U8) (count : Std.Usize)
+  («at» : Std.Usize)  :
+    Down (fictionet_layer_udp.Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry options data count «at») (Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry options data count «at») := by
   have := @fictionet_layer_udp.Counted.Queue.push.down
   apply (down_iff_okThen _ _).mpr
   revert t «at»
   apply Udp.queue_anywhere_loop.fixpoint_induct (motive := fun countedG => ∀ t «at»,
-    OkThen (countedG t «at»).run (fun countedP => fictionet_layer_udp.Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry data count «at» = ok countedP.1))
+    OkThen (countedG t «at»).run (fun countedP => fictionet_layer_udp.Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry options data count «at» = ok countedP.1))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -125,9 +128,10 @@ theorem Udp.queue_anywhere_loop.erase
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (t : Clause0_Rows) («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8) (count : Std.Usize) («at» : Std.Usize)  :
-    Erases (fictionet_layer_udp.Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry data count «at») (Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry data count «at») :=
-  Erases.of (Udp.queue_anywhere_loop.up memoryMemoryInst t «local» remote port entry data count «at») (Udp.queue_anywhere_loop.down memoryMemoryInst t «local» remote port entry data count «at»)
+  (options : Slice Std.U8) (data : Slice Std.U8) (count : Std.Usize)
+  («at» : Std.Usize)  :
+    Erases (fictionet_layer_udp.Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry options data count «at») (Udp.queue_anywhere_loop memoryMemoryInst t «local» remote port entry options data count «at») :=
+  Erases.of (Udp.queue_anywhere_loop.up memoryMemoryInst t «local» remote port entry options data count «at») (Udp.queue_anywhere_loop.down memoryMemoryInst t «local» remote port entry options data count «at»)
 
 theorem Udp.queue_anywhere.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -136,8 +140,8 @@ theorem Udp.queue_anywhere.up
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8)  :
-    Up (fictionet_layer_udp.Udp.queue_anywhere memoryMemoryInst self «local» remote port entry data) (Udp.queue_anywhere memoryMemoryInst self «local» remote port entry data) := by
+  (options : Slice Std.U8) (data : Slice Std.U8)  :
+    Up (fictionet_layer_udp.Udp.queue_anywhere memoryMemoryInst self «local» remote port entry options data) (Udp.queue_anywhere memoryMemoryInst self «local» remote port entry options data) := by
   have := @fictionet_layer_udp.Counted.Udp.queue_anywhere_loop.up
   unfold fictionet_layer_udp.Udp.queue_anywhere Udp.queue_anywhere
   count_walk
@@ -149,8 +153,8 @@ theorem Udp.queue_anywhere.down
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8)  :
-    Down (fictionet_layer_udp.Udp.queue_anywhere memoryMemoryInst self «local» remote port entry data) (Udp.queue_anywhere memoryMemoryInst self «local» remote port entry data) := by
+  (options : Slice Std.U8) (data : Slice Std.U8)  :
+    Down (fictionet_layer_udp.Udp.queue_anywhere memoryMemoryInst self «local» remote port entry options data) (Udp.queue_anywhere memoryMemoryInst self «local» remote port entry options data) := by
   have := @fictionet_layer_udp.Counted.Udp.queue_anywhere_loop.down
   unfold fictionet_layer_udp.Udp.queue_anywhere Udp.queue_anywhere
   count_walk
@@ -162,8 +166,8 @@ theorem Udp.queue_anywhere.erase
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
-  (data : Slice Std.U8)  :
-    Erases (fictionet_layer_udp.Udp.queue_anywhere memoryMemoryInst self «local» remote port entry data) (Udp.queue_anywhere memoryMemoryInst self «local» remote port entry data) :=
-  Erases.of (Udp.queue_anywhere.up memoryMemoryInst self «local» remote port entry data) (Udp.queue_anywhere.down memoryMemoryInst self «local» remote port entry data)
+  (options : Slice Std.U8) (data : Slice Std.U8)  :
+    Erases (fictionet_layer_udp.Udp.queue_anywhere memoryMemoryInst self «local» remote port entry options data) (Udp.queue_anywhere memoryMemoryInst self «local» remote port entry options data) :=
+  Erases.of (Udp.queue_anywhere.up memoryMemoryInst self «local» remote port entry options data) (Udp.queue_anywhere.down memoryMemoryInst self «local» remote port entry options data)
 
 end fictionet_layer_udp.Counted

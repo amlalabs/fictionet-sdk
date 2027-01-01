@@ -30,7 +30,7 @@ def Queue.revoke_unspecified_loop
     let s ← _root_.Counted.storage (coreconvertAsRefMSliceMetaInst.as_ref t)
     let m ← _root_.Counted.lift (Slice.index_usize s slot)
     match m.entry with
-    | Entry.Outbound source_port sc tos hop_limit df_mode =>
+    | Entry.Outbound source_port sc tos hop_limit df_mode options =>
       match sc with
       | SourceCheck.Unchecked =>
         let seen1 ← _root_.Counted.lift (seen + 1#usize)
@@ -57,7 +57,8 @@ def Queue.revoke_unspecified_loop
                       SourceCheck.Revoked
                       tos
                       hop_limit
-                      df_mode)
+                      df_mode
+                      options)
               }
           let t1 := as_mut_back s2
           Queue.revoke_unspecified_loop coreconvertAsRefMSliceMetaInst

@@ -23,8 +23,9 @@ def Udp.prepare_unspecified
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («at» : Std.Usize) (m : Meta) :
   C ((Option (fictionet_core.layer.Header
-    (fictionet_interface_datagrams.IpSend Std.U32 Unit))) × (Udp M
-    Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
+    (fictionet_interface_datagrams.IpSend Std.U32
+    fictionet_interface_datagrams.Leading))) × (Udp M Clause0_Meta
+    Clause0_Payload Clause0_Rows Clause0_Addresses))
   := counted_do
   _root_.Counted.tick.{0}
   let b ← Udp.boots memoryMemoryInst self m

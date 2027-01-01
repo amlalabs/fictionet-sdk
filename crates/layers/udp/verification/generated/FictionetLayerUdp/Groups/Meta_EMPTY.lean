@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetInterfaceDatagrams.Groups.Leading_NONE
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.WaitV6
 public section
@@ -41,7 +42,8 @@ def Meta.EMPTY : Meta :=
         SourceCheck.Unchecked
         0#u8
         none
-        fictionet_interface_datagrams.DfMode.Want),
+        fictionet_interface_datagrams.DfMode.Want
+        fictionet_interface_datagrams.Leading.NONE),
     wait_v6 := WaitV6.None
   }
 

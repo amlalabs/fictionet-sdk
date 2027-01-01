@@ -35,8 +35,8 @@ def Host.decide_header
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (inside : Option Std.U32) :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (inside : Option Std.U32) :
   C (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
   := counted_do
@@ -60,8 +60,7 @@ def Host.decide_header
         if i = 0#u32
         then
           let b ←
-            initialization4 { send with hop_limit := o, options := () } source
-              destination
+            initialization4 { send with hop_limit := o } source destination
           if b
           then
             let i1 ← _root_.Counted.lift (destination >>> 24#i32)
@@ -73,11 +72,10 @@ def Host.decide_header
               match inside with
               | none =>
                 Host.header4_out memoryMemoryInst self1
-                  { send with hop_limit := o, options := () } source
-                  destination (i = 0#u32)
+                  { send with hop_limit := o } source destination (i = 0#u32)
               | some most =>
-                header_to { send with hop_limit := o, options := () } 
-                  v4.HEADER most (some send.destination)
+                header_to { send with hop_limit := o } v4.HEADER most (some
+                  send.destination)
           else
             _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
               fictionet_interface_datagrams.SendRefusal.Arguments)
@@ -97,11 +95,10 @@ def Host.decide_header
                 match inside with
                 | none =>
                   Host.header4_out memoryMemoryInst self1
-                    { send with hop_limit := o, options := () } source
-                    destination (i = 0#u32)
+                    { send with hop_limit := o } source destination (i = 0#u32)
                 | some most =>
-                  header_to { send with hop_limit := o, options := () }
-                    v4.HEADER most (some send.destination)
+                  header_to { send with hop_limit := o } v4.HEADER most (some
+                    send.destination)
             else
               _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
                 fictionet_interface_datagrams.SendRefusal.Arguments)
@@ -118,18 +115,16 @@ def Host.decide_header
                 match inside with
                 | none =>
                   Host.header4_out memoryMemoryInst self1
-                    { send with hop_limit := o, options := () } source
-                    destination (i = 0#u32)
+                    { send with hop_limit := o } source destination (i = 0#u32)
                 | some most =>
-                  header_to { send with hop_limit := o, options := () }
-                    v4.HEADER most (some send.destination)
+                  header_to { send with hop_limit := o } v4.HEADER most (some
+                    send.destination)
             else
               let b2 ← v4.Host.any_ip_ours4 memoryMemoryInst self1 source
               if b2
               then
                 Host.header_any_ip4 memoryMemoryInst self1
-                  { send with hop_limit := o, options := () } source
-                  destination
+                  { send with hop_limit := o } source destination
               else
                 _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
                   fictionet_interface_datagrams.SendRefusal.Arguments)
@@ -143,15 +138,11 @@ def Host.decide_header
       | none =>
         counted_do
         let (_, i) := self.payload_max
-        let r ←
-          Host.hop6_for memoryMemoryInst self { send with options := () }
-            destination
+        let r ← Host.hop6_for memoryMemoryInst self send destination
         _root_.Counted.C.pure (i, r)
       | some most1 =>
         counted_do
-        let r ←
-          Host.check_send6 memoryMemoryInst self { send with options := () }
-            destination false
+        let r ← Host.check_send6 memoryMemoryInst self send destination false
         match r with
         | core.result.Result.Ok _ =>
           let b ← Host.takes_local memoryMemoryInst self send.source
@@ -164,8 +155,7 @@ def Host.decide_header
           _root_.Counted.C.pure (most1, r1)
         | core.result.Result.Err _ => _root_.Counted.C.pure (most1, r)
     match found with
-    | core.result.Result.Ok hop =>
-      header_to { send with options := () } v6.HEADER most hop
+    | core.result.Result.Ok hop => header_to send v6.HEADER most hop
     | core.result.Result.Err answer => _root_.Counted.C.pure answer
 
 theorem Host.decide_header.up
@@ -180,8 +170,8 @@ theorem Host.decide_header.up
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (inside : Option Std.U32)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (inside : Option Std.U32)  :
     Up (fictionet_layer_ip.Host.decide_header memoryMemoryInst self send inside) (Host.decide_header memoryMemoryInst self send inside) := by
   have := @fictionet_layer_ip.Counted.initialization4.up
   have := @fictionet_layer_ip.Counted.Host.header4_out.up
@@ -207,8 +197,8 @@ theorem Host.decide_header.down
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (inside : Option Std.U32)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (inside : Option Std.U32)  :
     Down (fictionet_layer_ip.Host.decide_header memoryMemoryInst self send inside) (Host.decide_header memoryMemoryInst self send inside) := by
   have := @fictionet_layer_ip.Counted.initialization4.down
   have := @fictionet_layer_ip.Counted.Host.header4_out.down
@@ -234,8 +224,8 @@ theorem Host.decide_header.erase
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  (inside : Option Std.U32)  :
+  (send : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) (inside : Option Std.U32)  :
     Erases (fictionet_layer_ip.Host.decide_header memoryMemoryInst self send inside) (Host.decide_header memoryMemoryInst self send inside) :=
   Erases.of (Host.decide_header.up memoryMemoryInst self send inside) (Host.decide_header.down memoryMemoryInst self send inside)
 

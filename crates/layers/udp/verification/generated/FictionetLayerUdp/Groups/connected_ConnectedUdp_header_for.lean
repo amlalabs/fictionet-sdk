@@ -5,6 +5,7 @@ public import FictionetCore.Groups.addresses_Address_Insts_CoreCmpPartialEqAddre
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.Leading
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerUdp.Groups.connected_UDP
 public import FictionetLayerUdp.Groups.HEADER
@@ -32,9 +33,11 @@ namespace fictionet_layer_udp
     Visibility: public -/
 def connected.ConnectedUdp.header_for
   (self : connected.ConnectedUdp)
-  (request : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
+  (request : fictionet_interface_datagrams.IpSend Std.U32
+  fictionet_interface_datagrams.Leading) :
   Result (fictionet_core.layer.Sending (fictionet_interface_datagrams.IpSend
-    Std.U32 Unit) fictionet_interface_datagrams.SendRefusal)
+    Std.U32 fictionet_interface_datagrams.Leading)
+    fictionet_interface_datagrams.SendRefusal)
   := do
   if request.protocol != self.protocol
   then
@@ -127,7 +130,6 @@ def connected.ConnectedUdp.header_for
                                 hop_limit := o,
                                 df_mode :=
                                   fictionet_interface_datagrams.DfMode.Do,
-                                options := (),
                                 payload := i2,
                                 receiver_limit := none
                             },

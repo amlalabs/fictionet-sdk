@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.DfMode
+public import FictionetLayerIp.Groups.options4_SendOptions
 public import FictionetStack.Groups.sockets_udp_UdpSockets
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_UdpHandle
@@ -29,6 +30,7 @@ namespace fictionet_stack
 structure sockets.udp.UdpOptions where
   hop_limit : Option Std.U8
   df_mode : fictionet_interface_datagrams.DfMode
+  ip_options : fictionet_layer_ip.options4.SendOptions
 
 /-- [fictionet_stack::sockets::udp_calls::{fictionet_stack::sockets::udp::UdpSockets<UM, Clause0_Entries, Clause0_Clause0_Meta, Clause0_Clause0_Payload, Clause0_Clause0_Rows, Clause0_Clause0_Addresses>}::set_options]:
     Source: 'crates/stack/src/sockets/udp_calls.rs' -/
@@ -76,7 +78,13 @@ def sockets.udp_calls.UdpSockets.set_options
       | some e =>
         let s1 :=
           get_mut_back (some
-            { e with hop_limit := o, df_mode := options.df_mode })
+            {
+              e
+                with
+                hop_limit := o,
+                df_mode := options.df_mode,
+                ip_options := options.ip_options
+            })
         let t := as_mut_back s1
         ok (core.result.Result.Ok (), { self with entries := t })
   | core.result.Result.Err _ =>
