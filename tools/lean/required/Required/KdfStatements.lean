@@ -1,5 +1,6 @@
 import StatementPin
 import KdfProofs.Top.Sha256
+import KdfProofs.Top.HmacSha256
 import KdfProofs.Top.Sha512
 
 /-! The statement pins of the SHA-2 proofs in `kdf`: for each statement,
@@ -26,6 +27,16 @@ WirePrelude 10196765078988441535
 -/
 #guard_msgs in
 #statement_pin CryptoProofs.sha256_rfc6234
+
+/--
+info: CryptoSpec.Bytes 16891557488447686628
+CryptoSpec.Hash 8728306378231678820
+CryptoSpec.Hmac 13464851157837935261
+KdfProofs.Top.HmacSha256 6359428227168899955
+WirePrelude 6090704387209411808
+-/
+#guard_msgs in
+#statement_pin CryptoProofs.hmac_sha256
 
 /--
 info: CryptoSpec.Bytes 9163697218078494724
