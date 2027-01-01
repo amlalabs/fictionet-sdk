@@ -382,7 +382,7 @@ typedef struct {
     size_t recv_capacity;
     size_t send_capacity;
     size_t recv_queue;    /* octets ready to read */
-    size_t send_queue;    /* octets not yet acknowledged or not yet sent: tcp_sent */
+    size_t send_queue;    /* octets not yet acknowledged or not yet sent; 0 in CLOSED, also after a failure */
     fnet_endpoint_t local;
     fnet_endpoint_t remote;
     fnet_endpoint_t listen;

@@ -109,6 +109,41 @@ impl World {
     }
 }
 
+/// What the peer has acknowledged, counted as the porting guide says.
+#[derive(Default)]
+struct Count {
+    acknowledged: usize,
+    /// What was accepted, and not acknowledged when we looked last.
+    queued: usize,
+}
+
+impl Count {
+    /// Sends all of `data`.
+    fn send(&mut self, w: &World, stream: TcpStream, data: &[u8]) {
+        let mut sent = 0;
+        let r =
+            unsafe { fnet_tcp_send(w.ours.net, stream, data.as_ptr(), data.len(), &raw mut sent) };
+        assert_eq!((r, sent), (OK, data.len()));
+        self.queued += sent;
+    }
+
+    /// Looks after a poll. Says whether the count goes on.
+    fn look(&mut self, w: &World, stream: TcpStream) -> bool {
+        let mut st = TcpStatus::default();
+        assert_eq!(
+            unsafe { fnet_tcp_status(w.ours.net, stream, &raw mut st) },
+            OK
+        );
+        // CLOSED
+        if st.state == 0 {
+            return false;
+        }
+        self.acknowledged += self.queued - st.send_queue;
+        self.queued = st.send_queue;
+        true
+    }
+}
+
 fn connect(h: &Host, to: Endpoint, stream: &mut TcpStream) -> i32 {
     unsafe {
         fnet_connect(
@@ -135,6 +170,41 @@ fn a_reset_connection_gives_its_octets_then_reset() {
     w.run(10);
     w.reads(stream, DATA, Code::Reset);
     says(Code::Reset, c"the peer reset the connection");
+}
+
+/// A timeout empties the send queue, and acknowledges nothing.
+#[test]
+fn the_acknowledged_octets_can_be_counted_until_the_connection_ends() {
+    let mut w = World::new();
+    let (stream, _) = w.with_unread();
+    let mut options = TcpOptions::default();
+    unsafe {
+        assert_eq!(fnet_tcp_options(w.ours.net, stream, &raw mut options), OK);
+        options.timeout_us = 2_000_000;
+        assert_eq!(
+            fnet_tcp_set_options(w.ours.net, stream, &raw const options),
+            OK
+        );
+    }
+    let mut count = Count::default();
+    count.send(&w, stream, b"first");
+    assert!(count.look(&w, stream));
+    assert_eq!(count.acknowledged, 0);
+    // More is sent between two looks.
+    count.send(&w, stream, b" second");
+    w.run(300);
+    assert!(count.look(&w, stream));
+    assert_eq!((count.acknowledged, count.queued), (12, 0));
+    // The peer is gone.
+    count.send(&w, stream, b"lost");
+    while count.look(&w, stream) {
+        assert_eq!((count.acknowledged, count.queued), (12, 4));
+        w.now += 1;
+        assert_eq!(w.ours.poll(w.now), OK);
+        assert!(w.now < 10_000);
+    }
+    assert_eq!((count.acknowledged, count.queued), (12, 4));
+    w.reads(stream, DATA, Code::TimedOut);
 }
 
 #[test]

@@ -96,7 +96,7 @@ a block of memory or an allocator.
 | `connected` callback | after a poll, `fnet_tcp_status`: `may_send` is 1 |
 | `tcp_write` + `tcp_output` | `fnet_tcp_send` (queues what fits; the next poll sends), or `fnet_tcp_reserve` and `fnet_tcp_commit` to write in place |
 | `tcp_sndbuf` | `fnet_tcp_status`: `send_capacity - send_queue` |
-| `tcp_sent` callback | after a poll, `fnet_tcp_status`: `send_queue` (octets not yet acknowledged or not yet sent) |
+| `tcp_sent` callback | after a poll, `fnet_tcp_status`: `send_queue` and `state` (see [the count](#what-lwip-has-that-this-does-not)) |
 | `tcp_recv` callback + `tcp_recved` | after a poll, `fnet_tcp_recv` (copies and takes), or `fnet_tcp_peek_slice` then `fnet_tcp_consume`, or `fnet_tcp_peek` then `fnet_tcp_consume` to read in place |
 | `tcp_recv` with `p == NULL` (the peer closed) | `FNET_ERR_FINISHED` from `fnet_tcp_recv` once every octet was read |
 | `tcp_err` callback | after a poll, `fnet_tcp_status`: `state` is `FNET_CLOSED`; once every octet was read, `fnet_tcp_recv` gives `FNET_ERR_RESET` (`ERR_RST`), `FNET_ERR_REFUSED` or `FNET_ERR_TIMED_OUT` (`ERR_ABRT`) |
@@ -203,8 +203,13 @@ crate's tests build both with the system's C compiler and run them.
   `tcp_err`, `tcp_poll`, `udp_recv`): by design. The program asks after
   each poll. `tcp_poll`'s periodic call is the program's own loop.
 - **The count acknowledged since the last call** (`tcp_sent`'s `len`):
-  the status gives `send_queue`, the octets still unacknowledged, and the
-  program takes the difference.
+  the status gives `send_queue`, the octets not yet acknowledged. After a
+  poll, the octets acknowledged since the last look are the old `send_queue`,
+  plus what the sends since then accepted, less the new `send_queue`. Look at
+  `state` in the same status first. In `FNET_CLOSED` the queue is empty however
+  the connection ended, a timeout included, so the count stops at the last look
+  before it. Acknowledged means that the other machine has the octets, not
+  that the program there has read them.
 - **Why packets of a connection were lost** (the Rust API's `take_error`): no
   C call yet. How a connection ended comes from `fnet_tcp_recv`. For
   datagrams there is `fnet_udp_take_error`.
