@@ -61,13 +61,13 @@ theorem OneAddress.away {st : IpEvolvedState} (one : OneAddress st) (run : Contr
     obtain ⟨_, there, rfl⟩ := List.mem_map.mp inside
     rw [one.addrs] at there
     obtain rfl := List.mem_singleton.mp there
-    exact absurd (beq_iff_eq.mp is) (by decide)
+    exact other (beq_iff_eq.mp is)
   · obtain ⟨_, inside, is⟩ := List.any_eq_true.mp own
     have long := held_sixteen (runs_any_start run.runs) ⟨rfl, rfl⟩ _ inside
-    rw [← beq_iff_eq.mp is] at long
+    rw [← beq_iff_eq.mp is, four] at long
     cases long
   · cases (one.takes_none _ _).symm.trans takes
-  · exact absurd ((congrArg List.length is).trans (IpLayerWire.length_natBytes 16 _)) (by decide)
+  · exact absurd (four.symm.trans ((congrArg List.length is).trans (IpLayerWire.length_natBytes 16 _))) (by decide)
 
 /-- 10.0.0.1 is the one source the host may choose. -/
 theorem goes_from_ten1 (left : LeftToHost d) (held : heldBy addressing false = [(0x0A000001, 24)]) (from_ : addresses.Address) :
@@ -125,6 +125,6 @@ theorem waits_for_hop {st : IpEvolvedState} (run : ControlRun s.ip (ipStart s) r
     ∃ from_, GoesFrom s r addressing d from_ ∧ WaitsForHop s r (msOf clock)
       (pathOf (RfcFormIpReading.ipAddrOf from_) (RfcFormIpReading.ipAddrOf d.to_.remote.address) 0) :=
   ⟨ten1, (goes_from_ten1 left held ten1).mpr rfl, [10, 0, 0, 9], by
-    rw [left.remote]; exact ⟨st, run, one.away run, .onLink (straight one)⟩, .inl asks⟩
+    rw [left.remote]; exact ⟨st, run, one.away run rfl (by decide), .onLink (straight one)⟩, .inl asks⟩
 
 end StackAccept
