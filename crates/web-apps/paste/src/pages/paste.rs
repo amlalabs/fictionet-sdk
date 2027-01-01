@@ -121,7 +121,7 @@ fn highlight(text: &str, syntax: &str) -> String {
     let mut rest = text;
     while let Some(first) = rest.chars().next() {
         let (end, class) = if rest.starts_with("//") || (hash && first == '#') {
-            (rest.find('\n').unwrap_or(rest.len()), "comment")
+            (rest.find(['\r', '\n']).unwrap_or(rest.len()), "comment")
         } else if first == '"' || first == '\'' {
             (quoted(rest, first), "str")
         } else if first.is_ascii_alphanumeric() || first == '_' {
@@ -160,7 +160,7 @@ fn highlight(text: &str, syntax: &str) -> String {
 fn quoted(text: &str, quote: char) -> usize {
     let mut escaped = false;
     for (i, ch) in text.char_indices().skip(1) {
-        if ch == '\n' {
+        if ch == '\r' || ch == '\n' {
             return i;
         }
         if !escaped && ch == quote {
