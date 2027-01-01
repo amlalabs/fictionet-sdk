@@ -1,4 +1,4 @@
-import LinkLayer.Lemmas.PlacesAttr
+import LinkLayer.Top.PlacesAttr
 import RfcFormLinkCalls.Memory
 
 /-! # The places of a host's memory, read and written

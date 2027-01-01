@@ -9,7 +9,7 @@ import LinkLayer.Lemmas.Octets
 import LinkLayer.Effect.Constants
 import LinkLayer.Effect.QueueUp
 import LinkLayer.Effect.Lengths
-import LinkLayer.Lemmas.Places
+import LinkLayer.Top.Places
 
 /-! # Link layer verification: state invariant, readings, and low-level helpers
 

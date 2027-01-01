@@ -3,7 +3,7 @@ import FictionetStack.Groups.Stack_configure_loop0
 import IpLayer.Top.SetNow
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Lemmas.StackMemory
-import LinkLayer.Lemmas.Places
+import LinkLayer.Top.Places
 import Library
 
 open Aeneas Aeneas.Std Result
