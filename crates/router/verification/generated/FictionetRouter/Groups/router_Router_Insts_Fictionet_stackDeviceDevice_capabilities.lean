@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.iface_types_Route
+public import FictionetStack.Groups.device_Device
 public import FictionetStack.Groups.device_DeviceCapabilities
 public import FictionetStack.Groups.device_Medium
-public import FictionetStack.Groups.time_Instant
 public import FictionetRouter.Groups.rules_Hop
 public import FictionetRouter.Groups.queue_Queue
 public import FictionetRouter.Groups.room_sealed_Sealed

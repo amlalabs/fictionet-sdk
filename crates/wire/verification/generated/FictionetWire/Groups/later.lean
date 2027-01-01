@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_as_micros
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,7 +23,8 @@ namespace fictionet_wire
 /-- [fictionet_wire::later]:
     Source: 'crates/wire/src/lib.rs' -/
 def later (due : Std.U128) (now : fictionet_core.Time) : Result Std.U128 := do
-  let now1 ← lift (UScalar.cast .U128 now)
+  let i ← fictionet_core.Time.as_micros now
+  let now1 ← lift (UScalar.cast .U128 i)
   if due < now1
   then ok now1
   else ok due

@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.Time_earliest
+public import FictionetCore.Groups.Time_from_millis
 public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
-public import FictionetEngineDhcp.Groups.moment
+public import FictionetEngineDhcp.Groups.earlier
 public import FictionetEngineDhcp.Groups.Client_idle_wake
 public import FictionetEngineDhcp.Groups.Client_lease_wake
 public section
@@ -49,17 +49,13 @@ def Client.wake
       let o ←
         Client.idle_wake coreconvertAsRefBSliceU8Inst corecloneCloneInst
           MemoryInst self
-      fictionet_core.Time.earliest w o
-    | some l => do
-                let o ← moment l.expires
-                fictionet_core.Time.earliest w o
+      earlier w o
+    | some l => earlier w l.expires
   match «at» with
   | none => ok none
   | some t =>
-    let i := self.config.opened
-    let o ← lift (U64.checked_add i t)
-    match o with
-    | none => ok none
-    | some when => ok (some when)
+    let i ← lift (core.num.U64.saturating_add self.config.opened_ms t)
+    let t1 ← fictionet_core.Time.from_millis i
+    ok (some t1)
 
 end fictionet_engine_dhcp

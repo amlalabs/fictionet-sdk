@@ -28,8 +28,8 @@ def timers.TimerTable.fires_before
   := do
   let t ← Array.index_usize self.deadlines a
   let t1 ← Array.index_usize self.deadlines b
-  if t != t1
-  then ok (t < t1)
+  if t.micros != t1.micros
+  then ok (t.micros < t1.micros)
   else ok (a < b)
 
 end fictionet_core

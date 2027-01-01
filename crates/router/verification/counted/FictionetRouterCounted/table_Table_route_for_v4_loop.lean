@@ -20,9 +20,9 @@ def table.Table.route_for_v4_loop
   room.Room Ports (interface.Port D)) (roomRoomRoutesPairUsizeRouteInst :
   room.Room Routes (Std.Usize × fictionet_net.iface.types.Route)) (t : Ports)
   (t1 : Routes) («end» : Std.Usize) (i : Std.U64) (i1 : Std.U64)
-  (i2 : Std.U64) (b : Bool) (i3 : fictionet_stack.time.Instant) (i4 : Std.I64)
-  (b1 : Bool) (i5 : Std.Usize) (l : fictionet_layer_ip.icmp.Limit)
-  (i6 : Std.U16)
+  (i2 : Std.U64) (b : Bool) (t2 : fictionet_core.Time) (i3 : Std.U64)
+  (b1 : Bool) (i4 : Std.Usize) (l : fictionet_layer_ip.icmp.Limit)
+  (i5 : Std.U16)
   (routes : Slice (Std.Usize × fictionet_net.iface.types.Route))
   («to» : fictionet_core.addresses.Address) (addr : Std.U32)
   (end1 : Std.Usize) (lens : Std.U64) :
@@ -32,11 +32,11 @@ def table.Table.route_for_v4_loop
   then
     _root_.Counted.tick.{0}
     let zeros ← _root_.Counted.lift (lift (core.num.U64.leading_zeros lens))
-    let i7 ← 63#u32 - zeros
-    let len ← _root_.Counted.lift (lift (UScalar.cast .U8 i7))
-    let i8 ← 1#u64 <<< len
-    let i9 ← _root_.Counted.lift (lift (~~~ i8))
-    let lens1 ← _root_.Counted.lift (lift (lens &&& i9))
+    let i6 ← 63#u32 - zeros
+    let len ← _root_.Counted.lift (lift (UScalar.cast .U8 i6))
+    let i7 ← 1#u64 <<< len
+    let i8 ← _root_.Counted.lift (lift (~~~ i7))
+    let lens1 ← _root_.Counted.lift (lift (lens &&& i8))
     let o ←
       table.Table.find_v4_at roomRoomPortsPortInst
         roomRoomRoutesPairUsizeRouteInst
@@ -51,18 +51,18 @@ def table.Table.route_for_v4_loop
               v6_lens_hi := i2,
               v6_len_128 := b
             },
-          now := i3,
-          expiry := i4,
+          now := t2,
+          expiry := i3,
           has_net := b1,
-          waiting := i5,
+          waiting := i4,
           limit := l,
-          identification := i6
+          identification := i5
         } routes end1 «to» addr len
     match o with
     | none =>
       table.Table.route_for_v4_loop roomRoomPortsPortInst
-        roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b i3 i4 b1 i5 l
-        i6 routes «to» addr end1 lens1
+        roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b t2 i3 b1 i4 l
+        i5 routes «to» addr end1 lens1
     | some _ => _root_.Counted.C.pure o
   else _root_.Counted.C.pure none
 partial_fixpoint
@@ -94,18 +94,18 @@ theorem table.Table.route_for_v4_loop.up
   room.Room Ports (interface.Port D)) (roomRoomRoutesPairUsizeRouteInst :
   room.Room Routes (Std.Usize × fictionet_net.iface.types.Route)) (t : Ports)
   (t1 : Routes) («end» : Std.Usize) (i : Std.U64) (i1 : Std.U64)
-  (i2 : Std.U64) (b : Bool) (i3 : fictionet_stack.time.Instant) (i4 : Std.I64)
-  (b1 : Bool) (i5 : Std.Usize) (l : fictionet_layer_ip.icmp.Limit)
-  (i6 : Std.U16)
+  (i2 : Std.U64) (b : Bool) (t2 : fictionet_core.Time) (i3 : Std.U64)
+  (b1 : Bool) (i4 : Std.Usize) (l : fictionet_layer_ip.icmp.Limit)
+  (i5 : Std.U16)
   (routes : Slice (Std.Usize × fictionet_net.iface.types.Route))
   («to» : fictionet_core.addresses.Address) (addr : Std.U32)
   (end1 : Std.Usize) (lens : Std.U64)  :
-    Up (fictionet_router.table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b i3 i4 b1 i5 l i6 routes «to» addr end1 lens) (table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b i3 i4 b1 i5 l i6 routes «to» addr end1 lens) := by
+    Up (fictionet_router.table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b t2 i3 b1 i4 l i5 routes «to» addr end1 lens) (table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b t2 i3 b1 i4 l i5 routes «to» addr end1 lens) := by
   have := @fictionet_router.Counted.table.Table.find_v4_at.up
   apply (up_iff_okThen _ _).mpr
   revert lens
   apply fictionet_router.table.Table.route_for_v4_loop.fixpoint_induct (motive := fun countedF => ∀ lens,
-    OkThen (countedF lens) (fun countedR => ∃ countedC, (table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b i3 i4 b1 i5 l i6 routes «to» addr end1 lens).run = ok (countedR, countedC)))
+    OkThen (countedF lens) (fun countedR => ∃ countedC, (table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b t2 i3 b1 i4 l i5 routes «to» addr end1 lens).run = ok (countedR, countedC)))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -121,18 +121,18 @@ theorem table.Table.route_for_v4_loop.down
   room.Room Ports (interface.Port D)) (roomRoomRoutesPairUsizeRouteInst :
   room.Room Routes (Std.Usize × fictionet_net.iface.types.Route)) (t : Ports)
   (t1 : Routes) («end» : Std.Usize) (i : Std.U64) (i1 : Std.U64)
-  (i2 : Std.U64) (b : Bool) (i3 : fictionet_stack.time.Instant) (i4 : Std.I64)
-  (b1 : Bool) (i5 : Std.Usize) (l : fictionet_layer_ip.icmp.Limit)
-  (i6 : Std.U16)
+  (i2 : Std.U64) (b : Bool) (t2 : fictionet_core.Time) (i3 : Std.U64)
+  (b1 : Bool) (i4 : Std.Usize) (l : fictionet_layer_ip.icmp.Limit)
+  (i5 : Std.U16)
   (routes : Slice (Std.Usize × fictionet_net.iface.types.Route))
   («to» : fictionet_core.addresses.Address) (addr : Std.U32)
   (end1 : Std.Usize) (lens : Std.U64)  :
-    Down (fictionet_router.table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b i3 i4 b1 i5 l i6 routes «to» addr end1 lens) (table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b i3 i4 b1 i5 l i6 routes «to» addr end1 lens) := by
+    Down (fictionet_router.table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b t2 i3 b1 i4 l i5 routes «to» addr end1 lens) (table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b t2 i3 b1 i4 l i5 routes «to» addr end1 lens) := by
   have := @fictionet_router.Counted.table.Table.find_v4_at.down
   apply (down_iff_okThen _ _).mpr
   revert lens
   apply table.Table.route_for_v4_loop.fixpoint_induct (motive := fun countedG => ∀ lens,
-    OkThen (countedG lens).run (fun countedP => fictionet_router.table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b i3 i4 b1 i5 l i6 routes «to» addr end1 lens = ok countedP.1))
+    OkThen (countedG lens).run (fun countedP => fictionet_router.table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b t2 i3 b1 i4 l i5 routes «to» addr end1 lens = ok countedP.1))
   · repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -148,14 +148,14 @@ theorem table.Table.route_for_v4_loop.erase
   room.Room Ports (interface.Port D)) (roomRoomRoutesPairUsizeRouteInst :
   room.Room Routes (Std.Usize × fictionet_net.iface.types.Route)) (t : Ports)
   (t1 : Routes) («end» : Std.Usize) (i : Std.U64) (i1 : Std.U64)
-  (i2 : Std.U64) (b : Bool) (i3 : fictionet_stack.time.Instant) (i4 : Std.I64)
-  (b1 : Bool) (i5 : Std.Usize) (l : fictionet_layer_ip.icmp.Limit)
-  (i6 : Std.U16)
+  (i2 : Std.U64) (b : Bool) (t2 : fictionet_core.Time) (i3 : Std.U64)
+  (b1 : Bool) (i4 : Std.Usize) (l : fictionet_layer_ip.icmp.Limit)
+  (i5 : Std.U16)
   (routes : Slice (Std.Usize × fictionet_net.iface.types.Route))
   («to» : fictionet_core.addresses.Address) (addr : Std.U32)
   (end1 : Std.Usize) (lens : Std.U64)  :
-    Erases (fictionet_router.table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b i3 i4 b1 i5 l i6 routes «to» addr end1 lens) (table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b i3 i4 b1 i5 l i6 routes «to» addr end1 lens) :=
-  Erases.of (table.Table.route_for_v4_loop.up roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b i3 i4 b1 i5 l i6 routes «to» addr end1 lens) (table.Table.route_for_v4_loop.down roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b i3 i4 b1 i5 l i6 routes «to» addr end1 lens)
+    Erases (fictionet_router.table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b t2 i3 b1 i4 l i5 routes «to» addr end1 lens) (table.Table.route_for_v4_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b t2 i3 b1 i4 l i5 routes «to» addr end1 lens) :=
+  Erases.of (table.Table.route_for_v4_loop.up roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b t2 i3 b1 i4 l i5 routes «to» addr end1 lens) (table.Table.route_for_v4_loop.down roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst t t1 «end» i i1 i2 b t2 i3 b1 i4 l i5 routes «to» addr end1 lens)
 
 theorem table.Table.route_for_v4.up
   {Ports : Type _} {Routes : Type _} {D : Type _} (roomRoomPortsPortInst :

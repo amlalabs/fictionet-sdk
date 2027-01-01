@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_as_millis
 public import FictionetCore.Groups.addresses_Address
 public import FictionetEngineDns.Groups.resolver_Settings
 public import FictionetEngineDns.Groups.Draw
@@ -81,6 +82,7 @@ def resolver.Resolver.new
   let (s8, as_mut_back4) ←
     MemoryInst.coreconvertAsMutSelf_PortsSliceU16Inst.as_mut arenas.ports
   let s9 ← core.slice.Slice.copy_from_slice core.marker.CopyU16 s8 ports
+  let i ← fictionet_core.Time.as_millis now
   let t := as_mut_back s1
   let t1 := as_mut_back1 s3
   let t2 := as_mut_back2 s5
@@ -88,7 +90,7 @@ def resolver.Resolver.new
   let t4 := as_mut_back4 s9
   ok
     {
-      opened := now,
+      opened := i,
       now := 0#u64,
       draw := none,
       oldest := 0#usize,

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_ZERO
 public import FictionetCore.Groups.Time_earliest
 public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.ring_Ordered
@@ -57,21 +58,24 @@ def step.Server.wake
         ok (core.option.Option.is_some o)
       else ok false
     if adjusts
-    then ok (some 0#u64)
+    then let t ← fictionet_core.Time.ZERO
+         ok (some t)
     else
       let o ←
         step.Server.next_process worldBytesInst worldWorldInst
           worldAccountsInst self
       let b1 := core.option.Option.is_some o
       if b1
-      then ok (some 0#u64)
+      then let t ← fictionet_core.Time.ZERO
+           ok (some t)
       else
         let o1 ←
           step.Server.flush_plan worldBytesInst worldWorldInst
             worldAccountsInst self
         let b2 := core.option.Option.is_some o1
         if b2
-        then ok (some 0#u64)
+        then let t ← fictionet_core.Time.ZERO
+             ok (some t)
         else
           let o2 ←
             engine.Server.auth_deadline worldBytesInst worldWorldInst

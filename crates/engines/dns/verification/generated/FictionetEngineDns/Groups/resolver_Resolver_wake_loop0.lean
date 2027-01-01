@@ -2,11 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.Time_earliest
+public import FictionetCore.Groups.Time_from_millis
 public import FictionetEngineDns.Groups.Draw
 public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.EdnsMode
 public import FictionetEngineDns.Groups.connections_Link
+public import FictionetEngineDns.Groups.resolver_earlier
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,9 +30,9 @@ namespace fictionet_engine_dns
     Visibility: public -/
 @[rust_loop]
 def resolver.Resolver.wake_loop0
-  (i : Std.U64) (o : Option Draw) (wake : Option fictionet_core.Time)
+  (i : Std.U64) (o : Option Draw) (wake : Option Std.U64)
   (rows : Slice lookup.LookupRow) («at» : Std.Usize) :
-  Result (Option fictionet_core.Time)
+  Result (Option Std.U64)
   := do
   let i1 := Slice.len rows
   if «at» < i1
@@ -46,13 +47,13 @@ def resolver.Resolver.wake_loop0
       if b
       then
         do
-        let wake2 ← fictionet_core.Time.earliest wake (some lr.deadline)
+        let wake2 ← resolver.earlier wake lr.deadline
         if lr.next > i
-        then fictionet_core.Time.earliest wake2 (some lr.next)
+        then resolver.earlier wake2 lr.next
         else
           let b1 := core.option.Option.is_none o
           if b1
-          then fictionet_core.Time.earliest wake2 (some i)
+          then resolver.earlier wake2 i
           else ok wake2
       else ok wake
     let at1 ← «at» + 1#usize
@@ -65,9 +66,9 @@ partial_fixpoint
     Visibility: public -/
 @[rust_loop]
 def resolver.Resolver.wake_loop1
-  (wake : Option fictionet_core.Time) (links : Slice connections.ConnectionRow)
+  (wake : Option Std.U64) (links : Slice connections.ConnectionRow)
   («at» : Std.Usize) :
-  Result (Option fictionet_core.Time)
+  Result (Option Std.U64)
   := do
   let i := Slice.len links
   if «at» < i
@@ -76,8 +77,7 @@ def resolver.Resolver.wake_loop1
     let wake1 ←
       match cr.link with
       | connections.Link.Free => ok wake
-      | connections.Link.Opening deadline =>
-        fictionet_core.Time.earliest wake (some deadline)
+      | connections.Link.Opening deadline => resolver.earlier wake deadline
       | connections.Link.Open _ => ok wake
       | connections.Link.Closing _ => ok wake
     let at1 ← «at» + 1#usize
@@ -110,10 +110,9 @@ def resolver.Resolver.wake
   let wake1 ← resolver.Resolver.wake_loop1 wake links 0#usize
   match wake1 with
   | none => ok none
-  | some t =>
-    let o ← lift (U64.checked_add self.opened t)
-    match o with
-    | none => ok none
-    | some «at» => ok (some «at»)
+  | some «at» =>
+    let i ← lift (core.num.U64.saturating_add self.opened «at»)
+    let t ← fictionet_core.Time.from_millis i
+    ok (some t)
 
 end fictionet_engine_dns

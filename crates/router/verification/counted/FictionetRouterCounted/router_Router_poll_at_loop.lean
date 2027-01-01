@@ -2,11 +2,10 @@
 module
 public import FictionetRouter.Groups.router_Router_poll_at_loop
 import all FictionetRouter.Groups.router_Router_poll_at_loop
-public import FictionetCoreCounted.clock_micros_to_ms
+public import FictionetCoreCounted.Time_Insts_CoreCmpPartialEqTime_eq
+public import FictionetCoreCounted.Time_as_millis
+public import FictionetCoreCounted.Time_from_millis
 public import FictionetRouterCounted.interface_Used_next_poll
-public import FictionetRouterCounted.router_LAST_MS
-public import FictionetStackCounted.time_Instant_from_millis
-public import FictionetStackCounted.time_Instant_total_micros
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -48,25 +47,23 @@ def router.Router.poll_at
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (now : fictionet_stack.time.Instant) :
-  C (Option fictionet_stack.time.Instant)
+  (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time) :
+  C (Option fictionet_core.Time)
   := counted_do
   _root_.Counted.tick.{0}
   let ports ← _root_.Counted.storage (roomRoomPortsPortInst.all self.table.ports)
   let earliest ← router.Router.poll_at_loop ports core.num.U64.MAX 0#usize
-  let i ← router.LAST_MS
-  if earliest > i
-  then _root_.Counted.C.pure none
+  let i ← fictionet_core.Counted.Time.as_millis now
+  if earliest <= i
+  then _root_.Counted.C.pure (some now)
   else
-    let i1 ← fictionet_stack.Counted.time.Instant.total_micros now
-    let i2 ← fictionet_core.Counted.clock.micros_to_ms i1
-    if earliest <= i2
-    then _root_.Counted.C.pure (some now)
-    else
-      let i3 ← _root_.Counted.lift (lift (UScalar.hcast .I64 earliest))
-      let i4 ← fictionet_stack.Counted.time.Instant.from_millis i3
-      _root_.Counted.C.pure (some i4)
+    let b ←
+      fictionet_core.Counted.Time.Insts.CoreCmpPartialEqTime.eq now
+        fictionet_core.Time.LAST
+    if (earliest = core.num.U64.MAX) || b
+    then _root_.Counted.C.pure none
+    else let t ← fictionet_core.Counted.Time.from_millis earliest
+         _root_.Counted.C.pure (some t)
 
 theorem router.Router.poll_at_loop.up
   {D : Type _} (ports : Slice (interface.Port D)) (earliest : Std.U64)
@@ -119,14 +116,12 @@ theorem router.Router.poll_at.up
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (now : fictionet_stack.time.Instant)  :
+  (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)  :
     Up (fictionet_router.router.Router.poll_at roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) (router.Router.poll_at roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) := by
   have := @fictionet_router.Counted.router.Router.poll_at_loop.up
-  have := @fictionet_router.Counted.router.LAST_MS.up
-  have := @fictionet_stack.Counted.time.Instant.total_micros.up
-  have := @fictionet_core.Counted.clock.micros_to_ms.up
-  have := @fictionet_stack.Counted.time.Instant.from_millis.up
+  have := @fictionet_core.Counted.Time.as_millis.up
+  have := @fictionet_core.Counted.Time.Insts.CoreCmpPartialEqTime.eq.up
+  have := @fictionet_core.Counted.Time.from_millis.up
   unfold fictionet_router.router.Router.poll_at router.Router.poll_at
   count_walk
 
@@ -137,14 +132,12 @@ theorem router.Router.poll_at.down
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (now : fictionet_stack.time.Instant)  :
+  (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)  :
     Down (fictionet_router.router.Router.poll_at roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) (router.Router.poll_at roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) := by
   have := @fictionet_router.Counted.router.Router.poll_at_loop.down
-  have := @fictionet_router.Counted.router.LAST_MS.down
-  have := @fictionet_stack.Counted.time.Instant.total_micros.down
-  have := @fictionet_core.Counted.clock.micros_to_ms.down
-  have := @fictionet_stack.Counted.time.Instant.from_millis.down
+  have := @fictionet_core.Counted.Time.as_millis.down
+  have := @fictionet_core.Counted.Time.Insts.CoreCmpPartialEqTime.eq.down
+  have := @fictionet_core.Counted.Time.from_millis.down
   unfold fictionet_router.router.Router.poll_at router.Router.poll_at
   count_walk
 
@@ -155,8 +148,7 @@ theorem router.Router.poll_at.erase
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (now : fictionet_stack.time.Instant)  :
+  (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)  :
     Erases (fictionet_router.router.Router.poll_at roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) (router.Router.poll_at roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) :=
   Erases.of (router.Router.poll_at.up roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) (router.Router.poll_at.down roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now)
 

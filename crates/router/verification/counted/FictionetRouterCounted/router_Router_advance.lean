@@ -24,8 +24,7 @@ def router.Router.advance
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (now : fictionet_stack.time.Instant) :
+  (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time) :
   C (router.Router Ports Routes Slots R)
   := counted_do
   _root_.Counted.tick.{0}
@@ -49,8 +48,7 @@ theorem router.Router.advance.up
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (now : fictionet_stack.time.Instant)  :
+  (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)  :
     Up (fictionet_router.router.Router.advance roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) (router.Router.advance roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) := by
   have := @fictionet_router.Counted.table.Table.advance.up
   have := @fictionet_router.Counted.table.Table.find_expiry.up
@@ -65,8 +63,7 @@ theorem router.Router.advance.down
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (now : fictionet_stack.time.Instant)  :
+  (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)  :
     Down (fictionet_router.router.Router.advance roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) (router.Router.advance roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) := by
   have := @fictionet_router.Counted.table.Table.advance.down
   have := @fictionet_router.Counted.table.Table.find_expiry.down
@@ -81,8 +78,7 @@ theorem router.Router.advance.erase
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (now : fictionet_stack.time.Instant)  :
+  (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)  :
     Erases (fictionet_router.router.Router.advance roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) (router.Router.advance roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) :=
   Erases.of (router.Router.advance.up roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) (router.Router.advance.down roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now)
 

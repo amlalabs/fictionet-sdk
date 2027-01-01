@@ -1094,7 +1094,7 @@ const TRANSLATED_AS_CORE: [&str; 6] = [
 /// The items a translation takes from a model written by hand, since Aeneas
 /// does not take their code: the crate, the item, and the Lean module with
 /// the model, in the crate's `verification` folder.
-const MODELED: [(&str, &str, &str); 31] = [
+const MODELED: [(&str, &str, &str); 44] = [
     ("block", "room.Room", "BlockModels.Room"),
     ("block", "room.Room.new", "BlockModels.Room"),
     ("block", "room.Room.places", "BlockModels.Room"),
@@ -1124,6 +1124,13 @@ const MODELED: [(&str, &str, &str); 31] = [
         "BlockModels.DefaultAllocator",
     ),
     ("engine-dns", "core.str.Str.as_bytes", "DnsModels.AsBytes"),
+    ("core", "core.time.Duration", "CoreModels.Duration"),
+    ("core", "core.time.Duration.as_secs", "CoreModels.Duration"),
+    (
+        "core",
+        "core.time.Duration.subsec_nanos",
+        "CoreModels.Duration",
+    ),
     ("engine-dns", "core.time.Duration", "CoreModels.Duration"),
     (
         "engine-dns",
@@ -1169,6 +1176,40 @@ const MODELED: [(&str, &str, &str); 31] = [
     ),
     (
         "engine-ssh",
+        "core.time.Duration.subsec_nanos",
+        "CoreModels.Duration",
+    ),
+    ("net", "core.time.Duration", "CoreModels.Duration"),
+    ("net", "core.time.Duration.as_secs", "CoreModels.Duration"),
+    (
+        "net",
+        "core.time.Duration.from_micros",
+        "CoreModels.Duration",
+    ),
+    (
+        "net",
+        "core.time.Duration.from_millis",
+        "CoreModels.Duration",
+    ),
+    (
+        "net",
+        "core.time.Duration.subsec_nanos",
+        "CoreModels.Duration",
+    ),
+    ("stack", "core.time.Duration", "CoreModels.Duration"),
+    ("stack", "core.time.Duration.as_secs", "CoreModels.Duration"),
+    (
+        "stack",
+        "core.time.Duration.from_micros",
+        "CoreModels.Duration",
+    ),
+    (
+        "stack",
+        "core.time.Duration.from_millis",
+        "CoreModels.Duration",
+    ),
+    (
+        "stack",
         "core.time.Duration.subsec_nanos",
         "CoreModels.Duration",
     ),

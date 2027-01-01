@@ -21,8 +21,8 @@ namespace fictionet_core
 /-- [fictionet_core::Time]
     Source: 'crates/base/core/src/lib.rs'
     Visibility: public -/
-@[expose, reducible]
-def Time := Std.U64
+structure Time where
+  micros : Std.U64
 
 /-- [fictionet_core::{impl core::clone::Clone for fictionet_core::Time}::clone]:
     Source: 'crates/base/core/src/lib.rs'

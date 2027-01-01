@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_from_millis
 public import FictionetEngineDns.Groups.Draw
 public import FictionetEngineDns.Groups.connections_Link
 public section
@@ -36,6 +37,6 @@ def resolver.Resolver.impl.now
   Result fictionet_core.Time
   := do
   let i ← self.opened + self.now
-  ok i
+  fictionet_core.Time.from_millis i
 
 end fictionet_engine_dns

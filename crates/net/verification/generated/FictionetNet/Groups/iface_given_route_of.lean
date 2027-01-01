@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.given_GivenRoute
 public import FictionetNet.Groups.iface_types_Route
-public import FictionetNet.Groups.iface_micros_of
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,7 +26,11 @@ def iface.given_route_of
   (route : iface.types.Route) :
   Result fictionet_layer_ip.given.GivenRoute
   := do
-  let o ← iface.micros_of route.expires_at
-  ok { cidr := route.cidr, via_router := route.via_router, expires_at := o }
+  ok
+    {
+      cidr := route.cidr,
+      via_router := route.via_router,
+      expires_at := route.expires_at
+    }
 
 end fictionet_net

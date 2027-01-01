@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_as_micros
+public import FictionetCore.Groups.Time_from_micros
 public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.world_Bytes
@@ -40,7 +42,8 @@ def builder.Builder.build
     builder.BuildError)
   := do
   let i ← core.num.U64.MAX - 1#u64
-  let most ← lift (core.num.U64.saturating_sub i now)
+  let i1 ← fictionet_core.Time.as_micros now
+  let most ← lift (core.num.U64.saturating_sub i i1)
   if (self.login_us = 0#u64) || (self.login_us > most)
   then
     ok (core.result.Result.Err (builder.BuildError.LoginTime self.login_us
@@ -50,10 +53,11 @@ def builder.Builder.build
     let cf ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue _ =>
-      let i1 ← now + self.login_us
+      let i2 ← i1 + self.login_us
+      let login_ends ← fictionet_core.Time.from_micros i2
       let s ←
         engine.Server.new worldBytesInst worldWorldInst worldAccountsInst now
-          i1 self.settings self.services self.accounts
+          login_ends self.settings self.services self.accounts
       ok (core.result.Result.Ok s)
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual

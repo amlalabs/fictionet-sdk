@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetBlock.Groups.block_Block
 public import FictionetBlock.Groups.boxed_Boxed
 public import FictionetBlock.Groups.table_Table
+public import FictionetCore.Groups.Time
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
@@ -27,11 +28,11 @@ public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerUdp.Groups.Socket
 public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.memory_Addresses
+public import FictionetStack.Groups.device_Device
 public import FictionetStack.Groups.sockets_ListenEndpoint
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_layout_TcpBuffers_new
 public import FictionetStack.Groups.sockets_layout_UdpBuffers_new
-public import FictionetStack.Groups.time_Instant
 public import FictionetNet.Groups.error_BuildError
 public import FictionetNet.Groups.iface_heap_Heap
 public import FictionetNet.Groups.iface_heap_OnHeap
@@ -66,7 +67,7 @@ def net.builder.BuilderCapacityACQUIRE.build_from
   (ifaceheapHeapInst : iface.heap.Heap H B) (ifaceheapHeapInst1 :
   iface.heap.Heap G B)
   (self : net.builder.Builder (net.builder.Capacity A) ACQUIRE) (heap : H)
-  (later : (G × G)) (device : D) (now : fictionet_stack.time.Instant) :
+  (later : (G × G)) (device : D) (now : fictionet_core.Time) :
   Result ((core.result.Result (net.Net (iface.owned.OwnedTcp B G)
     (iface.owned.OwnedUdp B G ACQUIRE) (fictionet_layer_link.memory.OwnedLink
     B) (fictionet_layer_ip.memory.OwnedIp B) (fictionet_block.table.Table

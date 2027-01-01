@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_as_micros
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
@@ -37,8 +38,9 @@ def rules.Http1.time
   (now : fictionet_core.Time) :
   Result (Http1 B H K C HEAD LINES PENDING USER WIRE)
   := do
-  if now > self.now
-  then ok { self with now }
+  let i ← fictionet_core.Time.as_micros now
+  if i > self.now
+  then ok { self with now := i }
   else ok self
 
 end fictionet_engine_http1

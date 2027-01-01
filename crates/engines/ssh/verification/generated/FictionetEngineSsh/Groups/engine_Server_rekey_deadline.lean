@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_ZERO
 public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.world_Bytes
@@ -47,16 +48,19 @@ def engine.Server.rekey_deadline
     then ok none
     else
       if self.transmitted >= engine.REKEY_BYTES
-      then ok (some 0#u64)
+      then let t ← fictionet_core.Time.ZERO
+           ok (some t)
       else
         if self.sent_under_keys >= engine.REKEY_PACKETS
-        then ok (some 0#u64)
+        then let t ← fictionet_core.Time.ZERO
+             ok (some t)
         else
           let i ←
             lift (core.num.U32.wrapping_sub self.receive_sequence
               self.receive_keys_at)
           if i > engine.REKEY_RECEIVED
-          then ok (some 0#u64)
+          then let t ← fictionet_core.Time.ZERO
+               ok (some t)
           else engine.deadline self.key_since engine.REKEY_MICROSECONDS
 
 end fictionet_engine_ssh

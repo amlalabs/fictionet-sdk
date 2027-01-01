@@ -2,7 +2,7 @@
 module
 public import FictionetRouter.Groups.router_Router_send_from_loop
 import all FictionetRouter.Groups.router_Router_send_from_loop
-public import FictionetCoreCounted.clock_micros_to_ms
+public import FictionetCoreCounted.Time_as_millis
 public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_deferred
 public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_header
 public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
@@ -19,7 +19,6 @@ public import FictionetRouterCounted.queue_Queue_is_asked
 public import FictionetRouterCounted.queue_Queue_slot
 public import FictionetRouterCounted.table_Table_now_ms
 public import FictionetRouterCounted.table_Table_port_mut
-public import FictionetStackCounted.time_Instant_total_micros
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,7 +39,7 @@ def router.Router.send_from_loop
   (memory.Slot MTU)) (fictionet_stackdeviceDeviceInst :
   fictionet_stack.device.Device D) (t : table.Table Ports Routes)
   (q : queue.Queue Slots) («at» : Std.Usize) (b : Bool) (allow_fresh : Bool)
-  (now : fictionet_stack.time.Instant) (ms : Std.U64) (port : Std.Usize)
+  (now : fictionet_core.Time) (ms : Std.U64) (port : Std.Usize)
   (next_hop : fictionet_core.addresses.Address) (sent : Std.Usize) :
   C (router.Sent × (table.Table Ports Routes) × (queue.Queue Slots))
   := counted_do
@@ -227,10 +226,9 @@ def router.Router.send_from_loop
         let t1 := port_mut_back (some { used with link := l1 })
         _root_.Counted.C.pure (router.Sent.Ended table.End.NoAnswer, t1, q)
       else
-        let i3 ← fictionet_stack.Counted.time.Instant.total_micros slot.time
-        let i4 ← fictionet_core.Counted.clock.micros_to_ms i3
-        let i5 ← _root_.Counted.lift (lift (core.num.U64.saturating_add i4 1000#u64))
-        if ms < i5
+        let i3 ← fictionet_core.Counted.Time.as_millis slot.time
+        let i4 ← _root_.Counted.lift (lift (core.num.U64.saturating_add i3 1000#u64))
+        if ms < i4
         then
           let b1 ←
             fictionet_layer_link.Counted.Link.resolution_failed
@@ -238,8 +236,8 @@ def router.Router.send_from_loop
               l1 next_hop
           if b1
           then
-            let i6 ← _root_.Counted.lift (lift (core.num.U64.saturating_add ms 1#u64))
-            let t1 := port_mut_back (some { used with link := l1, wake := i6 })
+            let i5 ← _root_.Counted.lift (lift (core.num.U64.saturating_add ms 1#u64))
+            let t1 := port_mut_back (some { used with link := l1, wake := i5 })
             _root_.Counted.C.pure (router.Sent.Waits, t1, q)
           else
             let t1 := port_mut_back (some { used with link := l1 })
@@ -282,7 +280,7 @@ theorem router.Router.send_from_loop.up
   (memory.Slot MTU)) (fictionet_stackdeviceDeviceInst :
   fictionet_stack.device.Device D) (t : table.Table Ports Routes)
   (q : queue.Queue Slots) («at» : Std.Usize) (b : Bool) (allow_fresh : Bool)
-  (now : fictionet_stack.time.Instant) (ms : Std.U64) (port : Std.Usize)
+  (now : fictionet_core.Time) (ms : Std.U64) (port : Std.Usize)
   (next_hop : fictionet_core.addresses.Address) (sent : Std.Usize)  :
     Up (fictionet_router.router.Router.send_from_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst fictionet_stackdeviceDeviceInst t q «at» b allow_fresh now ms port next_hop sent) (router.Router.send_from_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst fictionet_stackdeviceDeviceInst t q «at» b allow_fresh now ms port next_hop sent) := by
   have := @fictionet_router.Counted.queue.Queue.slot.up
@@ -299,8 +297,7 @@ theorem router.Router.send_from_loop.up
   have := @fictionet_layer_link.Counted.Link.resolving.up
   have := @fictionet_router.Counted.queue.Queue.is_asked.up
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want.up
-  have := @fictionet_stack.Counted.time.Instant.total_micros.up
-  have := @fictionet_core.Counted.clock.micros_to_ms.up
+  have := @fictionet_core.Counted.Time.as_millis.up
   have := @fictionet_layer_link.Counted.Link.resolution_failed.up
   apply (up_iff_okThen _ _).mpr
   revert t q sent
@@ -324,7 +321,7 @@ theorem router.Router.send_from_loop.down
   (memory.Slot MTU)) (fictionet_stackdeviceDeviceInst :
   fictionet_stack.device.Device D) (t : table.Table Ports Routes)
   (q : queue.Queue Slots) («at» : Std.Usize) (b : Bool) (allow_fresh : Bool)
-  (now : fictionet_stack.time.Instant) (ms : Std.U64) (port : Std.Usize)
+  (now : fictionet_core.Time) (ms : Std.U64) (port : Std.Usize)
   (next_hop : fictionet_core.addresses.Address) (sent : Std.Usize)  :
     Down (fictionet_router.router.Router.send_from_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst fictionet_stackdeviceDeviceInst t q «at» b allow_fresh now ms port next_hop sent) (router.Router.send_from_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst fictionet_stackdeviceDeviceInst t q «at» b allow_fresh now ms port next_hop sent) := by
   have := @fictionet_router.Counted.queue.Queue.slot.down
@@ -341,8 +338,7 @@ theorem router.Router.send_from_loop.down
   have := @fictionet_layer_link.Counted.Link.resolving.down
   have := @fictionet_router.Counted.queue.Queue.is_asked.down
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want.down
-  have := @fictionet_stack.Counted.time.Instant.total_micros.down
-  have := @fictionet_core.Counted.clock.micros_to_ms.down
+  have := @fictionet_core.Counted.Time.as_millis.down
   have := @fictionet_layer_link.Counted.Link.resolution_failed.down
   apply (down_iff_okThen _ _).mpr
   revert t q sent
@@ -366,7 +362,7 @@ theorem router.Router.send_from_loop.erase
   (memory.Slot MTU)) (fictionet_stackdeviceDeviceInst :
   fictionet_stack.device.Device D) (t : table.Table Ports Routes)
   (q : queue.Queue Slots) («at» : Std.Usize) (b : Bool) (allow_fresh : Bool)
-  (now : fictionet_stack.time.Instant) (ms : Std.U64) (port : Std.Usize)
+  (now : fictionet_core.Time) (ms : Std.U64) (port : Std.Usize)
   (next_hop : fictionet_core.addresses.Address) (sent : Std.Usize)  :
     Erases (fictionet_router.router.Router.send_from_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst fictionet_stackdeviceDeviceInst t q «at» b allow_fresh now ms port next_hop sent) (router.Router.send_from_loop roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst fictionet_stackdeviceDeviceInst t q «at» b allow_fresh now ms port next_hop sent) :=
   Erases.of (router.Router.send_from_loop.up roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst fictionet_stackdeviceDeviceInst t q «at» b allow_fresh now ms port next_hop sent) (router.Router.send_from_loop.down roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst fictionet_stackdeviceDeviceInst t q «at» b allow_fresh now ms port next_hop sent)

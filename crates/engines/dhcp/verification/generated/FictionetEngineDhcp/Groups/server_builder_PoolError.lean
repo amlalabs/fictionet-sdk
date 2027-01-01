@@ -48,7 +48,6 @@ inductive server.builder.PoolError where
 @[discriminant isize]
 inductive server.builder.BuildError where
 | TooLarge : server.builder.BuildError
-| Now : Std.U64 → Std.U64 → server.builder.BuildError
 | Pool : Std.Usize → server.builder.PoolError → server.builder.BuildError
 | DefaultLease : Std.U64 → Std.U32 → Std.U32 → server.builder.BuildError
 | MaximumLease : Std.U64 → Std.U32 → Std.U32 → server.builder.BuildError

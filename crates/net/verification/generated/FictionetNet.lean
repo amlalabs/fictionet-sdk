@@ -112,8 +112,6 @@ public import FictionetNet.Groups.iface_AddressRefused
 public import FictionetNet.Groups.iface_AddressRefused_Insts_CoreCmpPartialEqAddressRefused_eq
 public import FictionetNet.Groups.iface_AddressRefused_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetNet.Groups.iface_InterfaceOf
-public import FictionetNet.Groups.iface_micros_of
-public import FictionetNet.Groups.iface_instant_of
 public import FictionetNet.Groups.iface_given_route_of
 public import FictionetNet.Groups.iface_route_of
 public import FictionetNet.Groups.iface_station

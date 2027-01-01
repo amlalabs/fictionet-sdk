@@ -4,9 +4,8 @@ public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Ip_reassembly_timeout_ms
 public import FictionetLayerLink.Groups.Kept
+public import CoreModels.Duration
 public import FictionetStack.Groups.Lookups
-public import FictionetStack.Groups.time_Duration
-public import FictionetStack.Groups.time_Duration_from_millis
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,11 +46,11 @@ def Stack.reassembly_timeout
   Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6 Clause1_Routes4
   Clause1_Routes6 Clause1_Slots Clause1_Reassembly Clause1_Messages
   Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) :
-  Result time.Duration
+  Result core.time.Duration
   := do
   let i ←
     fictionet_layer_ip.Ip.reassembly_timeout_ms
       fictionet_layer_ipmemoryMemoryInst self.ip
-  time.Duration.from_millis i
+  core.time.Duration.from_millis i
 
 end fictionet_stack

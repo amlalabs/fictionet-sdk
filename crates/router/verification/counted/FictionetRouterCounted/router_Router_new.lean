@@ -2,13 +2,13 @@
 module
 public import FictionetRouter.Groups.router_Router_new
 import all FictionetRouter.Groups.router_Router_new
+public import FictionetCoreCounted.Time_from_micros
 public import FictionetLayerIpCounted.icmp_Limit_new
 public import FictionetRouterCounted.queue_Queue_new_loop
 public import FictionetRouterCounted.router_all_fit_loop
 public import FictionetRouterCounted.table_Table_find_expiry_loop
 public import FictionetRouterCounted.table_Table_prepare_routes
 public import FictionetRouterCounted.table_are_sound_loop
-public import FictionetStackCounted.time_Instant_from_micros
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,7 +47,7 @@ def router.Router.new
       let b ← router.all_fit s1 MTU
       if b
       then
-        let i2 ← fictionet_stack.Counted.time.Instant.from_micros 0#i64
+        let t ← fictionet_core.Counted.Time.from_micros 0#u64
         let l ← fictionet_layer_ip.Counted.icmp.Limit.new
         let built ←
           table.Table.prepare_routes roomRoomPortsPortInst
@@ -56,8 +56,8 @@ def router.Router.new
               ports,
               routes,
               index := order.RouteIndex.EMPTY,
-              now := i2,
-              expiry := core.num.I64.MAX,
+              now := t,
+              expiry := core.num.U64.MAX,
               has_net := false,
               waiting := 0#usize,
               limit := l,
@@ -92,7 +92,7 @@ theorem router.Router.new.up
     Up (fictionet_router.router.Router.new roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ports routes rule slots) (router.Router.new roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ports routes rule slots) := by
   have := @fictionet_router.Counted.table.are_sound.up
   have := @fictionet_router.Counted.router.all_fit.up
-  have := @fictionet_stack.Counted.time.Instant.from_micros.up
+  have := @fictionet_core.Counted.Time.from_micros.up
   have := @fictionet_layer_ip.Counted.icmp.Limit.new.up
   have := @fictionet_router.Counted.table.Table.prepare_routes.up
   have := @fictionet_router.Counted.table.Table.find_expiry.up
@@ -111,7 +111,7 @@ theorem router.Router.new.down
     Down (fictionet_router.router.Router.new roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ports routes rule slots) (router.Router.new roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst ports routes rule slots) := by
   have := @fictionet_router.Counted.table.are_sound.down
   have := @fictionet_router.Counted.router.all_fit.down
-  have := @fictionet_stack.Counted.time.Instant.from_micros.down
+  have := @fictionet_core.Counted.Time.from_micros.down
   have := @fictionet_layer_ip.Counted.icmp.Limit.new.down
   have := @fictionet_router.Counted.table.Table.prepare_routes.down
   have := @fictionet_router.Counted.table.Table.find_expiry.down

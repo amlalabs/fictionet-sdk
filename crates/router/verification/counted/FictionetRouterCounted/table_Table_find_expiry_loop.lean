@@ -2,8 +2,8 @@
 module
 public import FictionetRouter.Groups.table_Table_find_expiry_loop
 import all FictionetRouter.Groups.table_Table_find_expiry_loop
+public import FictionetCoreCounted.Time_as_micros
 public import FictionetRouterCounted.table_is_live
-public import FictionetStackCounted.time_Instant_total_micros
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -17,13 +17,13 @@ set_option linter.unreachableTactic false
 namespace fictionet_router.Counted
 
 def table.Table.find_expiry_loop
-  (i : fictionet_stack.time.Instant)
+  (t : fictionet_core.Time)
   (routes : Slice (Std.Usize × fictionet_net.iface.types.Route))
-  (first : Std.I64) («at» : Std.Usize) :
-  C Std.I64
+  (first : Std.U64) («at» : Std.Usize) :
+  C Std.U64
   := counted_do
-  let i1 := Slice.len routes
-  if «at» < i1
+  let i := Slice.len routes
+  if «at» < i
   then
     _root_.Counted.tick.{0}
     let (_, route) ← _root_.Counted.lift (Slice.index_usize routes «at»)
@@ -32,16 +32,16 @@ def table.Table.find_expiry_loop
       | none => _root_.Counted.C.pure first
       | some «end» =>
         counted_do
-        let b ← table.is_live route i
+        let b ← table.is_live route t
         if b
         then
-          let i2 ← fictionet_stack.Counted.time.Instant.total_micros «end»
-          if i2 < first
-          then _root_.Counted.C.pure i2
+          let i1 ← fictionet_core.Counted.Time.as_micros «end»
+          if i1 < first
+          then _root_.Counted.C.pure i1
           else _root_.Counted.C.pure first
         else _root_.Counted.C.pure first
     let at1 ← _root_.Counted.lift («at» + 1#usize)
-    table.Table.find_expiry_loop i routes first1 at1
+    table.Table.find_expiry_loop t routes first1 at1
   else _root_.Counted.C.pure first
 partial_fixpoint
 
@@ -55,20 +55,20 @@ def table.Table.find_expiry
   _root_.Counted.tick.{0}
   let routes ← _root_.Counted.storage (roomRoomRoutesPairUsizeRouteInst.all self.routes)
   let first ←
-    table.Table.find_expiry_loop self.now routes core.num.I64.MAX 0#usize
+    table.Table.find_expiry_loop self.now routes core.num.U64.MAX 0#usize
   _root_.Counted.C.pure { self with expiry := first }
 
 theorem table.Table.find_expiry_loop.up
-  (i : fictionet_stack.time.Instant)
+  (t : fictionet_core.Time)
   (routes : Slice (Std.Usize × fictionet_net.iface.types.Route))
-  (first : Std.I64) («at» : Std.Usize)  :
-    Up (fictionet_router.table.Table.find_expiry_loop i routes first «at») (table.Table.find_expiry_loop i routes first «at») := by
+  (first : Std.U64) («at» : Std.Usize)  :
+    Up (fictionet_router.table.Table.find_expiry_loop t routes first «at») (table.Table.find_expiry_loop t routes first «at») := by
   have := @fictionet_router.Counted.table.is_live.up
-  have := @fictionet_stack.Counted.time.Instant.total_micros.up
+  have := @fictionet_core.Counted.Time.as_micros.up
   apply (up_iff_okThen _ _).mpr
   revert first «at»
   apply fictionet_router.table.Table.find_expiry_loop.fixpoint_induct (motive := fun countedF => ∀ first «at»,
-    OkThen (countedF first «at») (fun countedR => ∃ countedC, (table.Table.find_expiry_loop i routes first «at»).run = ok (countedR, countedC)))
+    OkThen (countedF first «at») (fun countedR => ∃ countedC, (table.Table.find_expiry_loop t routes first «at»).run = ok (countedR, countedC)))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -80,16 +80,16 @@ theorem table.Table.find_expiry_loop.up
     count_walk
 
 theorem table.Table.find_expiry_loop.down
-  (i : fictionet_stack.time.Instant)
+  (t : fictionet_core.Time)
   (routes : Slice (Std.Usize × fictionet_net.iface.types.Route))
-  (first : Std.I64) («at» : Std.Usize)  :
-    Down (fictionet_router.table.Table.find_expiry_loop i routes first «at») (table.Table.find_expiry_loop i routes first «at») := by
+  (first : Std.U64) («at» : Std.Usize)  :
+    Down (fictionet_router.table.Table.find_expiry_loop t routes first «at») (table.Table.find_expiry_loop t routes first «at») := by
   have := @fictionet_router.Counted.table.is_live.down
-  have := @fictionet_stack.Counted.time.Instant.total_micros.down
+  have := @fictionet_core.Counted.Time.as_micros.down
   apply (down_iff_okThen _ _).mpr
   revert first «at»
   apply table.Table.find_expiry_loop.fixpoint_induct (motive := fun countedG => ∀ first «at»,
-    OkThen (countedG first «at»).run (fun countedP => fictionet_router.table.Table.find_expiry_loop i routes first «at» = ok countedP.1))
+    OkThen (countedG first «at»).run (fun countedP => fictionet_router.table.Table.find_expiry_loop t routes first «at» = ok countedP.1))
   · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -101,11 +101,11 @@ theorem table.Table.find_expiry_loop.down
     count_walk
 
 theorem table.Table.find_expiry_loop.erase
-  (i : fictionet_stack.time.Instant)
+  (t : fictionet_core.Time)
   (routes : Slice (Std.Usize × fictionet_net.iface.types.Route))
-  (first : Std.I64) («at» : Std.Usize)  :
-    Erases (fictionet_router.table.Table.find_expiry_loop i routes first «at») (table.Table.find_expiry_loop i routes first «at») :=
-  Erases.of (table.Table.find_expiry_loop.up i routes first «at») (table.Table.find_expiry_loop.down i routes first «at»)
+  (first : Std.U64) («at» : Std.Usize)  :
+    Erases (fictionet_router.table.Table.find_expiry_loop t routes first «at») (table.Table.find_expiry_loop t routes first «at») :=
+  Erases.of (table.Table.find_expiry_loop.up t routes first «at») (table.Table.find_expiry_loop.down t routes first «at»)
 
 theorem table.Table.find_expiry.up
   {Ports : Type _} {Routes : Type _} {D : Type _} (roomRoomPortsPortInst :

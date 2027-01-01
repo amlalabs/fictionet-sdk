@@ -23,8 +23,7 @@ def router.Router.send_own_loop
   {Ports : Type _} {Routes : Type _} {D : Type _}
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (port_mut_back : Option (interface.Used D) → table.Table Ports Routes)
-  (ms : Std.U64) (now : fictionet_stack.time.Instant) (used : interface.Used D)
-  :
+  (ms : Std.U64) (now : fictionet_core.Time) (used : interface.Used D) :
   C (table.Table Ports Routes)
   := counted_do
   let (o, l) ←
@@ -101,8 +100,7 @@ theorem router.Router.send_own_loop.up
   {Ports : Type _} {Routes : Type _} {D : Type _}
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (port_mut_back : Option (interface.Used D) → table.Table Ports Routes)
-  (ms : Std.U64) (now : fictionet_stack.time.Instant) (used : interface.Used D)
-   :
+  (ms : Std.U64) (now : fictionet_core.Time) (used : interface.Used D)  :
     Up (fictionet_router.router.Router.send_own_loop fictionet_stackdeviceDeviceInst port_mut_back ms now used) (router.Router.send_own_loop fictionet_stackdeviceDeviceInst port_mut_back ms now used) := by
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare.up
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred.up
@@ -125,8 +123,7 @@ theorem router.Router.send_own_loop.down
   {Ports : Type _} {Routes : Type _} {D : Type _}
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (port_mut_back : Option (interface.Used D) → table.Table Ports Routes)
-  (ms : Std.U64) (now : fictionet_stack.time.Instant) (used : interface.Used D)
-   :
+  (ms : Std.U64) (now : fictionet_core.Time) (used : interface.Used D)  :
     Down (fictionet_router.router.Router.send_own_loop fictionet_stackdeviceDeviceInst port_mut_back ms now used) (router.Router.send_own_loop fictionet_stackdeviceDeviceInst port_mut_back ms now used) := by
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare.down
   have := @fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred.down
@@ -149,8 +146,7 @@ theorem router.Router.send_own_loop.erase
   {Ports : Type _} {Routes : Type _} {D : Type _}
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
   (port_mut_back : Option (interface.Used D) → table.Table Ports Routes)
-  (ms : Std.U64) (now : fictionet_stack.time.Instant) (used : interface.Used D)
-   :
+  (ms : Std.U64) (now : fictionet_core.Time) (used : interface.Used D)  :
     Erases (fictionet_router.router.Router.send_own_loop fictionet_stackdeviceDeviceInst port_mut_back ms now used) (router.Router.send_own_loop fictionet_stackdeviceDeviceInst port_mut_back ms now used) :=
   Erases.of (router.Router.send_own_loop.up fictionet_stackdeviceDeviceInst port_mut_back ms now used) (router.Router.send_own_loop.down fictionet_stackdeviceDeviceInst port_mut_back ms now used)
 

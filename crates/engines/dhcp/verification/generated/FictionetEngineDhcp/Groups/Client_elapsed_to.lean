@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_as_millis
 public import FictionetEngineDhcp.Groups.Offer
 public import FictionetEngineDhcp.Groups.Lease
 public section
@@ -34,14 +35,14 @@ def Client.elapsed_to
   Clause2_Vendors Clause2_Scratch) (now : fictionet_core.Time) :
   Result (Option Std.U64)
   := do
-  let i := self.config.opened
-  if now < i
+  let now_ms ← fictionet_core.Time.as_millis now
+  if now_ms < self.config.opened_ms
   then ok none
   else
-    let «at» ← now - i
+    let «at» ← now_ms - self.config.opened_ms
     if «at» < self.now
     then ok none
-    else let i1 ← «at» - self.now
-         ok (some i1)
+    else let i ← «at» - self.now
+         ok (some i)
 
 end fictionet_engine_dhcp

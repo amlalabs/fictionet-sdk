@@ -2,8 +2,7 @@
 module
 public import FictionetRouter.Groups.table_Table_now_ms
 import all FictionetRouter.Groups.table_Table_now_ms
-public import FictionetCoreCounted.clock_micros_to_ms
-public import FictionetStackCounted.time_Instant_total_micros
+public import FictionetCoreCounted.Time_as_millis
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,8 +23,7 @@ def table.Table.now_ms
   C Std.U64
   := counted_do
   _root_.Counted.tick.{0}
-  let i ← fictionet_stack.Counted.time.Instant.total_micros self.now
-  fictionet_core.Counted.clock.micros_to_ms i
+  fictionet_core.Counted.Time.as_millis self.now
 
 theorem table.Table.now_ms.up
   {Ports : Type _} {Routes : Type _} {D : Type _} (roomRoomPortsPortInst :
@@ -33,8 +31,7 @@ theorem table.Table.now_ms.up
   room.Room Routes (Std.Usize × fictionet_net.iface.types.Route))
   (self : table.Table Ports Routes)  :
     Up (fictionet_router.table.Table.now_ms roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self) (table.Table.now_ms roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self) := by
-  have := @fictionet_stack.Counted.time.Instant.total_micros.up
-  have := @fictionet_core.Counted.clock.micros_to_ms.up
+  have := @fictionet_core.Counted.Time.as_millis.up
   unfold fictionet_router.table.Table.now_ms table.Table.now_ms
   count_walk
 
@@ -44,8 +41,7 @@ theorem table.Table.now_ms.down
   room.Room Routes (Std.Usize × fictionet_net.iface.types.Route))
   (self : table.Table Ports Routes)  :
     Down (fictionet_router.table.Table.now_ms roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self) (table.Table.now_ms roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self) := by
-  have := @fictionet_stack.Counted.time.Instant.total_micros.down
-  have := @fictionet_core.Counted.clock.micros_to_ms.down
+  have := @fictionet_core.Counted.Time.as_millis.down
   unfold fictionet_router.table.Table.now_ms table.Table.now_ms
   count_walk
 

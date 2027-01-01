@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Cidr_ANY_V4
 public import FictionetNet.Groups.iface_types_Route
-public import FictionetStack.Groups.time_Instant
+public import FictionetStack.Groups.device_Device
 public import FictionetRouter.Groups.host_List
 public import FictionetRouter.Groups.Error
 public import FictionetRouter.Groups.host_List_add_all_loop

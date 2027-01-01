@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_as_micros
+public import FictionetCore.Groups.Time_from_micros
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,9 +27,11 @@ def engine.deadline
   (start : fictionet_core.Time) (micros : Std.U64) :
   Result (Option fictionet_core.Time)
   := do
-  let o ← lift (U64.checked_add start micros)
+  let i ← fictionet_core.Time.as_micros start
+  let o ← lift (U64.checked_add i micros)
   match o with
   | none => ok none
-  | some «at» => ok (some «at»)
+  | some due => let t ← fictionet_core.Time.from_micros due
+                ok (some t)
 
 end fictionet_engine_ssh

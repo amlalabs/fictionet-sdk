@@ -237,6 +237,7 @@ public import FictionetEngineDns.Groups.resolver_local_for_loop
 public import FictionetEngineDns.Groups.resolver_servers_sound_loop0_loop0
 public import FictionetEngineDns.Groups.resolver_Settings_lookup_most_ms
 public import FictionetEngineDns.Groups.resolver_Resolver_impl_now
+public import FictionetEngineDns.Groups.resolver_earlier
 public import FictionetEngineDns.Groups.resolver_Resolver_wake_loop0
 public import FictionetEngineDns.Groups.resolver_Resolver_step_loop0
 public import FictionetEngineDns.Groups.round_trips_place_loop

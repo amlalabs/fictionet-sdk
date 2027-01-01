@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_ZERO
+public import FictionetCore.Groups.Time_from_micros
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
@@ -48,7 +50,8 @@ def rules.Http1.wake
       coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
       fictionet_proto_http1http1sendKnowledgeInst ClockInst self
   if b
-  then ok (some 0#u64)
+  then let t ← fictionet_core.Time.ZERO
+       ok (some t)
   else
     if self.connection.live
     then
@@ -73,15 +76,21 @@ def rules.Http1.wake
           fictionet_proto_http1http1sendKnowledgeInst ClockInst
           { self with write := w }
       match waiting with
-      | none => match idle with
-                | none => ok none
-                | some b1 => ok (some b1)
+      | none =>
+        match idle with
+        | none => ok none
+        | some b1 => let t ← fictionet_core.Time.from_micros b1
+                     ok (some t)
       | some a =>
         match idle with
-        | none => ok (some a)
-        | some b1 => if a <= b1
-                     then ok (some a)
-                     else ok (some b1)
+        | none => let t ← fictionet_core.Time.from_micros a
+                  ok (some t)
+        | some b1 =>
+          let a1 ← if a <= b1
+                     then ok a
+                     else ok b1
+          let t ← fictionet_core.Time.from_micros a1
+          ok (some t)
     else ok none
 
 end fictionet_engine_http1

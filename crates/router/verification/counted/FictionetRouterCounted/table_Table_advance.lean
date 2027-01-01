@@ -2,7 +2,7 @@
 module
 public import FictionetRouter.Groups.table_Table_advance
 import all FictionetRouter.Groups.table_Table_advance
-public import FictionetStackCounted.time_Instant_total_micros
+public import FictionetCoreCounted.Time_as_micros
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -19,25 +19,25 @@ def table.Table.advance
   {Ports : Type _} {Routes : Type _} {D : Type _} (roomRoomPortsPortInst :
   room.Room Ports (interface.Port D)) (roomRoomRoutesPairUsizeRouteInst :
   room.Room Routes (Std.Usize × fictionet_net.iface.types.Route))
-  (self : table.Table Ports Routes) (now : fictionet_stack.time.Instant) :
+  (self : table.Table Ports Routes) (now : fictionet_core.Time) :
   C (Bool × (table.Table Ports Routes))
   := counted_do
   _root_.Counted.tick.{0}
-  let i ← fictionet_stack.Counted.time.Instant.total_micros now
-  let i1 ← fictionet_stack.Counted.time.Instant.total_micros self.now
-  let i2 ← if i > i1
-             then _root_.Counted.C.pure now
-             else _root_.Counted.C.pure self.now
-  let i3 ← fictionet_stack.Counted.time.Instant.total_micros i2
-  _root_.Counted.C.pure (self.expiry < i3, { self with now := i2 })
+  let i ← fictionet_core.Counted.Time.as_micros now
+  let i1 ← fictionet_core.Counted.Time.as_micros self.now
+  let t ← if i > i1
+            then _root_.Counted.C.pure now
+            else _root_.Counted.C.pure self.now
+  let i2 ← fictionet_core.Counted.Time.as_micros t
+  _root_.Counted.C.pure (self.expiry < i2, { self with now := t })
 
 theorem table.Table.advance.up
   {Ports : Type _} {Routes : Type _} {D : Type _} (roomRoomPortsPortInst :
   room.Room Ports (interface.Port D)) (roomRoomRoutesPairUsizeRouteInst :
   room.Room Routes (Std.Usize × fictionet_net.iface.types.Route))
-  (self : table.Table Ports Routes) (now : fictionet_stack.time.Instant)  :
+  (self : table.Table Ports Routes) (now : fictionet_core.Time)  :
     Up (fictionet_router.table.Table.advance roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self now) (table.Table.advance roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self now) := by
-  have := @fictionet_stack.Counted.time.Instant.total_micros.up
+  have := @fictionet_core.Counted.Time.as_micros.up
   unfold fictionet_router.table.Table.advance table.Table.advance
   count_walk
 
@@ -45,9 +45,9 @@ theorem table.Table.advance.down
   {Ports : Type _} {Routes : Type _} {D : Type _} (roomRoomPortsPortInst :
   room.Room Ports (interface.Port D)) (roomRoomRoutesPairUsizeRouteInst :
   room.Room Routes (Std.Usize × fictionet_net.iface.types.Route))
-  (self : table.Table Ports Routes) (now : fictionet_stack.time.Instant)  :
+  (self : table.Table Ports Routes) (now : fictionet_core.Time)  :
     Down (fictionet_router.table.Table.advance roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self now) (table.Table.advance roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self now) := by
-  have := @fictionet_stack.Counted.time.Instant.total_micros.down
+  have := @fictionet_core.Counted.Time.as_micros.down
   unfold fictionet_router.table.Table.advance table.Table.advance
   count_walk
 
@@ -55,7 +55,7 @@ theorem table.Table.advance.erase
   {Ports : Type _} {Routes : Type _} {D : Type _} (roomRoomPortsPortInst :
   room.Room Ports (interface.Port D)) (roomRoomRoutesPairUsizeRouteInst :
   room.Room Routes (Std.Usize × fictionet_net.iface.types.Route))
-  (self : table.Table Ports Routes) (now : fictionet_stack.time.Instant)  :
+  (self : table.Table Ports Routes) (now : fictionet_core.Time)  :
     Erases (fictionet_router.table.Table.advance roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self now) (table.Table.advance roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self now) :=
   Erases.of (table.Table.advance.up roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self now) (table.Table.advance.down roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst self now)
 

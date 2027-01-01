@@ -27,8 +27,8 @@ def router.Router.Insts.Fictionet_stackDeviceDevice.transmit
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (timestamp : fictionet_stack.time.Instant) (len : Std.Usize) :
+  (self : router.Router Ports Routes Slots R) (timestamp : fictionet_core.Time)
+  (len : Std.Usize) :
   C ((Option (Slice Std.U8)) × (Option (Slice Std.U8) → router.Router
     Ports Routes Slots R))
   := counted_do
@@ -75,8 +75,8 @@ theorem router.Router.Insts.Fictionet_stackDeviceDevice.transmit.up
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (timestamp : fictionet_stack.time.Instant) (len : Std.Usize)  :
+  (self : router.Router Ports Routes Slots R) (timestamp : fictionet_core.Time)
+  (len : Std.Usize)  :
     Up (fictionet_router.router.Router.Insts.Fictionet_stackDeviceDevice.transmit roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self timestamp len) (router.Router.Insts.Fictionet_stackDeviceDevice.transmit roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self timestamp len) := by
   have := @fictionet_router.Counted.router.Router.advance.up
   have := @fictionet_router.Counted.queue.Queue.has_free.up
@@ -94,8 +94,8 @@ theorem router.Router.Insts.Fictionet_stackDeviceDevice.transmit.down
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (timestamp : fictionet_stack.time.Instant) (len : Std.Usize)  :
+  (self : router.Router Ports Routes Slots R) (timestamp : fictionet_core.Time)
+  (len : Std.Usize)  :
     Down (fictionet_router.router.Router.Insts.Fictionet_stackDeviceDevice.transmit roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self timestamp len) (router.Router.Insts.Fictionet_stackDeviceDevice.transmit roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self timestamp len) := by
   have := @fictionet_router.Counted.router.Router.advance.down
   have := @fictionet_router.Counted.queue.Queue.has_free.down
@@ -113,8 +113,8 @@ theorem router.Router.Insts.Fictionet_stackDeviceDevice.transmit.erase
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (timestamp : fictionet_stack.time.Instant) (len : Std.Usize)  :
+  (self : router.Router Ports Routes Slots R) (timestamp : fictionet_core.Time)
+  (len : Std.Usize)  :
     Erases (fictionet_router.router.Router.Insts.Fictionet_stackDeviceDevice.transmit roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self timestamp len) (router.Router.Insts.Fictionet_stackDeviceDevice.transmit roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self timestamp len) :=
   Erases.of (router.Router.Insts.Fictionet_stackDeviceDevice.transmit.up roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self timestamp len) (router.Router.Insts.Fictionet_stackDeviceDevice.transmit.down roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self timestamp len)
 

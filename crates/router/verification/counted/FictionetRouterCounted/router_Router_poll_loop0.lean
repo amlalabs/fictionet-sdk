@@ -101,8 +101,7 @@ def router.Router.poll
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (now : fictionet_stack.time.Instant) :
+  (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time) :
   C (router.Router Ports Routes Slots R)
   := counted_do
   _root_.Counted.tick.{0}
@@ -321,8 +320,7 @@ theorem router.Router.poll.up
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (now : fictionet_stack.time.Instant)  :
+  (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)  :
     Up (fictionet_router.router.Router.poll roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) (router.Router.poll roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) := by
   have := @fictionet_router.Counted.router.Router.free_read.up
   have := @fictionet_router.Counted.router.Router.advance.up
@@ -339,8 +337,7 @@ theorem router.Router.poll.down
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (now : fictionet_stack.time.Instant)  :
+  (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)  :
     Down (fictionet_router.router.Router.poll roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) (router.Router.poll roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) := by
   have := @fictionet_router.Counted.router.Router.free_read.down
   have := @fictionet_router.Counted.router.Router.advance.down
@@ -357,8 +354,7 @@ theorem router.Router.poll.erase
   fictionet_net.iface.types.Route)) (roomRoomSlotsSlotInst : room.Room Slots
   (memory.Slot MTU)) (rulesRuleInst : rules.Rule R)
   (fictionet_stackdeviceDeviceInst : fictionet_stack.device.Device D)
-  (self : router.Router Ports Routes Slots R)
-  (now : fictionet_stack.time.Instant)  :
+  (self : router.Router Ports Routes Slots R) (now : fictionet_core.Time)  :
     Erases (fictionet_router.router.Router.poll roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) (router.Router.poll roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) :=
   Erases.of (router.Router.poll.up roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now) (router.Router.poll.down roomRoomPortsPortInst roomRoomRoutesPairUsizeRouteInst roomRoomSlotsSlotInst rulesRuleInst fictionet_stackdeviceDeviceInst self now)
 

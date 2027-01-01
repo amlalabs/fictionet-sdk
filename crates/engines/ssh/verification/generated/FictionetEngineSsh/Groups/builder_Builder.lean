@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineSsh.Groups.core_marker_PhantomData
+public import FictionetEngineSsh.Groups.world_Accounts
+public import FictionetEngineSsh.Groups.ring_Ordered
+public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,5 +32,40 @@ structure builder.Builder (B : Type _) (W : Type _) (A : Type _) where
   login_us : Std.U64
   settings : engine.Settings
   buffer : core.marker.PhantomData B
+
+/-- [fictionet_engine_ssh::builder::{fictionet_engine_ssh::engine::Server<B, W, A, Clause1_Num, Clause1_Material>}::builder]:
+    Source: 'crates/engines/ssh/src/builder.rs'
+    Visibility: public -/
+def builder.Server.builder
+  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
+  {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
+  : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
+  world.Accounts A B) (services : W) (accounts : A) :
+  Result (builder.Builder B W A)
+  := do
+  ok
+    {
+      services,
+      accounts,
+      login_us := 600000000#u64,
+      settings :=
+        {
+          failed_logins := 20#u32,
+          window_bytes := 2097152#u32,
+          data_bytes := 32755#u32,
+          channels := 10#usize,
+          channel_requests := 16#usize,
+          global_requests := 16#usize,
+          received_packets := 1024#usize,
+          received_whole := 64#usize,
+          received_login_bytes := 1048576#u32,
+          notices := 1024#usize,
+          replies := 4096#usize,
+          messages := 64#usize,
+          transport_messages := 64#usize,
+          outputs := 64#usize
+        },
+      buffer := ()
+    }
 
 end fictionet_engine_ssh

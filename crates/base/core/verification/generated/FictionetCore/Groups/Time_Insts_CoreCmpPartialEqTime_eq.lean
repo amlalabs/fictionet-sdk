@@ -24,7 +24,7 @@ namespace fictionet_core
     Visibility: public -/
 def Time.Insts.CoreCmpPartialEqTime.eq
   (self : Time) (other : Time) : Result Bool := do
-  ok (self = other)
+  ok (self.micros = other.micros)
 
 /-- Trait implementation: [fictionet_core::{impl core::cmp::PartialEq<fictionet_core::Time> for fictionet_core::Time}]
     Source: 'crates/base/core/src/lib.rs' -/

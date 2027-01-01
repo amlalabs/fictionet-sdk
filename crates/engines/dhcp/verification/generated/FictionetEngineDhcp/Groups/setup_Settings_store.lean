@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_as_millis
 public import FictionetEngineDhcp.Groups.LeaseTime
 public import FictionetEngineDhcp.Groups.server_config_Span
 public import FictionetEngineDhcp.Groups.Identifier
@@ -56,9 +57,10 @@ def setup.Settings.store
     setup.write_each (core.convert.AsRefShared
       (Slice.Insts.CoreConvertAsRefSlice Std.U8)) self.recognized_vendors
       vendors values6 at5
+  let i ← fictionet_core.Time.as_millis opened
   ok
     ({
-       opened,
+       opened_ms := i,
        htype,
        hlen,
        chaddr,

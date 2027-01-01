@@ -39,36 +39,9 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
   then
     match self with
     | server.builder.BuildError.TooLarge => ok true
-    | server.builder.BuildError.Now __self_0 __self_1 =>
-      match other with
-      | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now __arg1_0 __arg1_1 =>
-        let b ← lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
-        if b
-        then lift (core.cmp.impls.PartialEqU64.eq __self_1 __arg1_1)
-        else ok false
-      | server.builder.BuildError.Pool _ _ => ok true
-      | server.builder.BuildError.DefaultLease _ _ _ => ok true
-      | server.builder.BuildError.MaximumLease _ _ _ => ok true
-      | server.builder.BuildError.DefaultPastMaximum => ok true
-      | server.builder.BuildError.OfferHold _ _ => ok true
-      | server.builder.BuildError.DeclineProbation _ _ => ok true
-      | server.builder.BuildError.ClientIdBytes _ _ => ok true
-      | server.builder.BuildError.KeepaliveInterval _ _ => ok true
-      | server.builder.BuildError.ServerName _ => ok true
-      | server.builder.BuildError.BootFile _ => ok true
-      | server.builder.BuildError.Parameter _ _ _ => ok true
-      | server.builder.BuildError.ReplyTooLong _ _ => ok true
-      | server.builder.BuildError.Broadcast _ => ok true
-      | server.builder.BuildError.Binding _ _ => ok true
-      | server.builder.BuildError.Declined _ _ => ok true
-      | server.builder.BuildError.Restored _ _ _ => ok true
-      | server.builder.BuildError.Allocation => ok true
-      | server.builder.BuildError.TableLength _ _ _ => ok true
     | server.builder.BuildError.Pool __self_0 __self_1 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool __arg1_0 __arg1_1 =>
         let b ← lift (core.cmp.impls.PartialEqUsize.eq __self_0 __arg1_0)
         if b
@@ -96,7 +69,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.DefaultLease __self_0 __self_1 __self_2 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease __arg1_0 __arg1_1 __arg1_2 =>
         let b ← lift (core.cmp.impls.PartialEqU64.eq __self_0 __arg1_0)
@@ -126,7 +98,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.MaximumLease __self_0 __self_1 __self_2 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease _ _ _ => ok true
       | server.builder.BuildError.MaximumLease __arg1_0 __arg1_1 __arg1_2 =>
@@ -157,7 +128,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.OfferHold __self_0 __self_1 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease _ _ _ => ok true
       | server.builder.BuildError.MaximumLease _ _ _ => ok true
@@ -183,7 +153,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.DeclineProbation __self_0 __self_1 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease _ _ _ => ok true
       | server.builder.BuildError.MaximumLease _ _ _ => ok true
@@ -209,7 +178,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.ClientIdBytes __self_0 __self_1 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease _ _ _ => ok true
       | server.builder.BuildError.MaximumLease _ _ _ => ok true
@@ -235,7 +203,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.KeepaliveInterval __self_0 __self_1 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease _ _ _ => ok true
       | server.builder.BuildError.MaximumLease _ _ _ => ok true
@@ -261,7 +228,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.ServerName __self_0 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease _ _ _ => ok true
       | server.builder.BuildError.MaximumLease _ _ _ => ok true
@@ -285,7 +251,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.BootFile __self_0 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease _ _ _ => ok true
       | server.builder.BuildError.MaximumLease _ _ _ => ok true
@@ -309,7 +274,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.Parameter __self_0 __self_1 __self_2 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease _ _ _ => ok true
       | server.builder.BuildError.MaximumLease _ _ _ => ok true
@@ -343,7 +307,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.ReplyTooLong __self_0 __self_1 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease _ _ _ => ok true
       | server.builder.BuildError.MaximumLease _ _ _ => ok true
@@ -369,7 +332,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.Broadcast __self_0 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease _ _ _ => ok true
       | server.builder.BuildError.MaximumLease _ _ _ => ok true
@@ -392,7 +354,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.Binding __self_0 __self_1 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease _ _ _ => ok true
       | server.builder.BuildError.MaximumLease _ _ _ => ok true
@@ -420,7 +381,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.Declined __self_0 __self_1 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease _ _ _ => ok true
       | server.builder.BuildError.MaximumLease _ _ _ => ok true
@@ -448,7 +408,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.Restored __self_0 __self_1 __self_2 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease _ _ _ => ok true
       | server.builder.BuildError.MaximumLease _ _ _ => ok true
@@ -480,7 +439,6 @@ def server.builder.BuildError.Insts.CoreCmpPartialEqBuildError.eq
     | server.builder.BuildError.TableLength __self_0 __self_1 __self_2 =>
       match other with
       | server.builder.BuildError.TooLarge => ok true
-      | server.builder.BuildError.Now _ _ => ok true
       | server.builder.BuildError.Pool _ _ => ok true
       | server.builder.BuildError.DefaultLease _ _ _ => ok true
       | server.builder.BuildError.MaximumLease _ _ _ => ok true

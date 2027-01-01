@@ -29,7 +29,7 @@ def Time.earliest
   | some x =>
     match b with
     | none => ok a
-    | some y => if x <= y
+    | some y => if x.micros <= y.micros
                 then ok a
                 else ok b
 

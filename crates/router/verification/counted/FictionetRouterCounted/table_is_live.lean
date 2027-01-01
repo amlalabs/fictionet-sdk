@@ -2,7 +2,7 @@
 module
 public import FictionetRouter.Groups.table_is_live
 import all FictionetRouter.Groups.table_is_live
-public import FictionetStackCounted.time_Instant_total_micros
+public import FictionetCoreCounted.Time_as_micros
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -16,37 +16,33 @@ set_option linter.unreachableTactic false
 namespace fictionet_router.Counted
 
 def table.is_live
-  (route : fictionet_net.iface.types.Route)
-  (now : fictionet_stack.time.Instant) :
+  (route : fictionet_net.iface.types.Route) (now : fictionet_core.Time) :
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
   match route.expires_at with
   | none => _root_.Counted.C.pure true
   | some «end» =>
-    let i ← fictionet_stack.Counted.time.Instant.total_micros now
-    let i1 ← fictionet_stack.Counted.time.Instant.total_micros «end»
+    let i ← fictionet_core.Counted.Time.as_micros now
+    let i1 ← fictionet_core.Counted.Time.as_micros «end»
     _root_.Counted.C.pure (decide (i <= i1))
 
 theorem table.is_live.up
-  (route : fictionet_net.iface.types.Route)
-  (now : fictionet_stack.time.Instant)  :
+  (route : fictionet_net.iface.types.Route) (now : fictionet_core.Time)  :
     Up (fictionet_router.table.is_live route now) (table.is_live route now) := by
-  have := @fictionet_stack.Counted.time.Instant.total_micros.up
+  have := @fictionet_core.Counted.Time.as_micros.up
   unfold fictionet_router.table.is_live table.is_live
   count_walk
 
 theorem table.is_live.down
-  (route : fictionet_net.iface.types.Route)
-  (now : fictionet_stack.time.Instant)  :
+  (route : fictionet_net.iface.types.Route) (now : fictionet_core.Time)  :
     Down (fictionet_router.table.is_live route now) (table.is_live route now) := by
-  have := @fictionet_stack.Counted.time.Instant.total_micros.down
+  have := @fictionet_core.Counted.Time.as_micros.down
   unfold fictionet_router.table.is_live table.is_live
   count_walk
 
 theorem table.is_live.erase
-  (route : fictionet_net.iface.types.Route)
-  (now : fictionet_stack.time.Instant)  :
+  (route : fictionet_net.iface.types.Route) (now : fictionet_core.Time)  :
     Erases (fictionet_router.table.is_live route now) (table.is_live route now) :=
   Erases.of (table.is_live.up route now) (table.is_live.down route now)
 

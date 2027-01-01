@@ -6,6 +6,7 @@ public import FictionetCore.Groups.core_net_ip_addr_Ipv6Addr
 public import FictionetCore.Groups.core_net_ip_addr_Ipv4Addr
 public import FictionetCore.Groups.core_net_ip_addr_Ipv6Addr_impl_octets
 public import FictionetCore.Groups.core_num_U64_wrapping_neg
+public import FictionetCore.Groups.core_ops_arith_Add
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.addresses_Address_Insts_CoreCmpPartialEqAddress_eq
 public import FictionetCore.Groups.addresses_Address_Insts_CoreCmpEq_assert_fields_are_eq
@@ -133,7 +134,6 @@ public import FictionetCore.Groups.byte_stream_Credit_shift
 public import FictionetCore.Groups.byte_stream_Credit_awaits_positive
 public import FictionetCore.Groups.byte_stream_Credit_may_send
 public import FictionetCore.Groups.byte_stream_Credit_exceeded_by
-public import FictionetCore.Groups.clock_micros_to_ms
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.clone_option
 public import FictionetCore.Groups.deque_CloneDeque_clone_closure
@@ -388,8 +388,16 @@ public import FictionetCore.Groups.Time_Insts_CoreCmpPartialEqTime_eq
 public import FictionetCore.Groups.Time_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetCore.Groups.Time_Insts_CoreCmpOrd_cmp
 public import FictionetCore.Groups.Time_Insts_CoreCmpPartialOrdTime_partial_cmp
+public import FictionetCore.Groups.Time_from_micros
+public import FictionetCore.Groups.Time_ZERO
+public import FictionetCore.Groups.Time_LAST
+public import FictionetCore.Groups.Time_from_millis
+public import FictionetCore.Groups.Time_as_micros
+public import FictionetCore.Groups.Time_as_millis
+public import FictionetCore.Groups.Time_micros_of
 public import FictionetCore.Groups.Time_earliest
 public import FictionetCore.Groups.Time_due
+public import FictionetCore.Groups.Time_Insts_CoreOpsArithAddDurationTime_add
 public import FictionetCore.Groups.piece_Piece_Insts_CoreCloneClone
 public import FictionetCore.Groups.piece_Piece_is_empty
 public import FictionetCore.Groups.piece_Piece_impl_start

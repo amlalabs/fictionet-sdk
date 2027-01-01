@@ -296,7 +296,6 @@ public import FictionetRouter.Groups.router_Router_new
 public import FictionetRouter.Groups.router_builder_Builder_build
 public import FictionetRouter.Groups.table_Table_Insts_CoreCloneClone_clone
 public import FictionetRouter.Groups.router_Router_Insts_CoreCloneClone_clone
-public import FictionetRouter.Groups.router_LAST_MS
 public import FictionetRouter.Groups.router_Came
 public import FictionetRouter.Groups.router_Router_send_own_loop
 public import FictionetRouter.Groups.router_Router_serve

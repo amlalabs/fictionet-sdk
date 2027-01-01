@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_as_micros
 public import FictionetWire.Groups.Due
 public import FictionetWire.Groups.Dropped
 public import FictionetWire.Groups.lookup_Routing
@@ -43,19 +44,20 @@ def Network.step
   Result ((Bool × (Option Std.U128)) × (Network M Clause0_Packet Clause0_Rows
     Clause0_Links Clause0_Routes Clause0_V4Nodes Clause0_V6Nodes) × I × F)
   := do
-  let i := self.now
-  let i1 ← if i < now
-             then ok now
-             else ok i
-  let s ← Network.impl.links MemoryInst { self with now := i1 }
+  let i ← fictionet_core.Time.as_micros self.now
+  let i1 ← fictionet_core.Time.as_micros now
+  let t ← if i < i1
+            then ok now
+            else ok self.now
+  let s ← Network.impl.links MemoryInst { self with now := t }
   let i2 := Slice.len s
   let (self1, inputs1, notes1) ←
     if self.at < i2
     then
       Network.take MemoryInst coreitertraitsiteratorIteratorInst
-        coreopsfunctionFnMutFTupleDroppedTupleInst { self with now := i1 }
+        coreopsfunctionFnMutFTupleDroppedTupleInst { self with now := t }
         inputs notes
-    else ok ({ self with now := i1 }, inputs, notes)
+    else ok ({ self with now := t }, inputs, notes)
   let o ← Network.wake MemoryInst self1
   ok ((self.at < i2, o), self1, inputs1, notes1)
 

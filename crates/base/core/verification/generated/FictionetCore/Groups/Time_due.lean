@@ -25,6 +25,6 @@ namespace fictionet_core
 def Time.due (wake : Option Time) (now : Time) : Result Bool := do
   match wake with
   | none => ok false
-  | some «at» => ok («at» <= now)
+  | some «at» => ok («at».micros <= now.micros)
 
 end fictionet_core

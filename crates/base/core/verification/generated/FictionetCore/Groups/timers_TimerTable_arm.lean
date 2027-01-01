@@ -40,7 +40,7 @@ def timers.TimerTable.arm
     then
       let t ← Array.index_usize self.deadlines row
       let (_, index_mut_back) ← Array.index_mut_usize self.deadlines row
-      if deadline < t
+      if deadline.micros < t.micros
       then
         let a := index_mut_back deadline
         let self1 ←

@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
+public import CoreModels.Duration
 public import FictionetStack.Groups.iface_InterfaceOf
-public import FictionetStack.Groups.time_Duration
 public import FictionetStack.Groups.Stack_reassembly_timeout
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -46,7 +46,7 @@ def iface.settings.InterfaceOf.reassembly_timeout
   Clause0_Owed Clause0_OwedUp Clause1_Addresses4 Clause1_Addresses6
   Clause1_Routes4 Clause1_Routes6 Clause1_Slots Clause1_Reassembly
   Clause1_Messages Clause1_MessageBytes Clause1_PathMtu4 Clause1_PathMtu6) :
-  Result time.Duration
+  Result core.time.Duration
   := do
   Stack.reassembly_timeout fictionet_layer_linkmemoryMemoryInst
     fictionet_layer_ipmemoryMemoryInst self.stack

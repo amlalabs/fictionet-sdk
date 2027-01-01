@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_as_millis
 public import FictionetEngineDns.Groups.Draw
 public import FictionetEngineDns.Groups.Failure
 public import FictionetEngineDns.Groups.EdnsMode
 public import FictionetEngineDns.Groups.connections_Link
-public import FictionetEngineDns.Groups.LIMIT
 public import FictionetEngineDns.Groups.lookup_over
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -103,12 +103,12 @@ def resolver.Resolver.step
     Clause0_Attempts Clause0_Connections Clause0_RoundTrips Clause0_Addresses
     Clause0_Ports))
   := do
-  if now < self.opened
+  let now_ms ← fictionet_core.Time.as_millis now
+  if now_ms < self.opened
   then ok (false, self)
   else
-    let «at» ← now - self.opened
-    let i ← LIMIT
-    if («at» < self.now) || («at» > i)
+    let «at» ← now_ms - self.opened
+    if «at» < self.now
     then ok (false, self)
     else
       let (rows, as_mut_back) ←

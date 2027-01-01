@@ -34,7 +34,7 @@ def timers.TimerTable.pop_due
   else
     let row ← Array.index_usize self.heap 0#usize
     let deadline ← Array.index_usize self.deadlines row
-    if deadline > now
+    if deadline.micros > now.micros
     then ok (none, self)
     else
       let self1 ← timers.TimerTable.remove self 0#usize

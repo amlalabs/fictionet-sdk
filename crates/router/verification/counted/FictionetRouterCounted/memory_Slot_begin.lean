@@ -16,7 +16,7 @@ namespace fictionet_router.Counted
 
 def memory.Slot.begin
   {MTU : Std.Usize} (self : memory.Slot MTU) (origin : rules.Origin)
-  (now : fictionet_stack.time.Instant) :
+  (now : fictionet_core.Time) :
   C (memory.Slot MTU)
   := counted_do
   _root_.Counted.tick.{0}
@@ -24,21 +24,21 @@ def memory.Slot.begin
 
 theorem memory.Slot.begin.up
   {MTU : Std.Usize} (self : memory.Slot MTU) (origin : rules.Origin)
-  (now : fictionet_stack.time.Instant)  :
+  (now : fictionet_core.Time)  :
     Up (fictionet_router.memory.Slot.begin self origin now) (memory.Slot.begin self origin now) := by
   unfold fictionet_router.memory.Slot.begin memory.Slot.begin
   count_walk
 
 theorem memory.Slot.begin.down
   {MTU : Std.Usize} (self : memory.Slot MTU) (origin : rules.Origin)
-  (now : fictionet_stack.time.Instant)  :
+  (now : fictionet_core.Time)  :
     Down (fictionet_router.memory.Slot.begin self origin now) (memory.Slot.begin self origin now) := by
   unfold fictionet_router.memory.Slot.begin memory.Slot.begin
   count_walk
 
 theorem memory.Slot.begin.erase
   {MTU : Std.Usize} (self : memory.Slot MTU) (origin : rules.Origin)
-  (now : fictionet_stack.time.Instant)  :
+  (now : fictionet_core.Time)  :
     Erases (fictionet_router.memory.Slot.begin self origin now) (memory.Slot.begin self origin now) :=
   Erases.of (memory.Slot.begin.up self origin now) (memory.Slot.begin.down self origin now)
 

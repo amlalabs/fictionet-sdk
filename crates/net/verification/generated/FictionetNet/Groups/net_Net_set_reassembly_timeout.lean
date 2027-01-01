@@ -5,7 +5,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerLink.Groups.Kept
 public import FictionetStack.Groups.sockets_Use
 public import FictionetStack.Groups.sockets_layout_TcpPlaces
-public import FictionetStack.Groups.time_Duration
+public import CoreModels.Duration
 public import FictionetNet.Groups.iface_InterfaceOf_set_reassembly_timeout
 public import FictionetNet.Groups.net_Net
 public section
@@ -63,7 +63,7 @@ def net.Net.set_reassembly_timeout
   Clause2_Destinations6 Clause2_Owed Clause2_OwedUp Clause3_Addresses4
   Clause3_Addresses6 Clause3_Routes4 Clause3_Routes6 Clause3_Slots
   Clause3_Reassembly Clause3_Messages Clause3_MessageBytes Clause3_PathMtu4
-  Clause3_PathMtu6) (timeout : fictionet_stack.time.Duration) :
+  Clause3_PathMtu6) (timeout : core.time.Duration) :
   Result (net.Net TM UM LM IM Clause0_Entries Clause0_Clause0_Buffer
     Clause0_Clause0_Runs Clause0_Clause0_Rows Clause0_Clause0_Owed
     Clause1_Entries Clause1_Clause0_Meta Clause1_Clause0_Payload

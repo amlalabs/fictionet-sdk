@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetNet.Groups.iface_types_Route
-public import FictionetStack.Groups.time_Instant
+public import FictionetStack.Groups.device_Device
 public import FictionetRouter.Groups.header_read
 public import FictionetRouter.Groups.rules_Hop
 public import FictionetRouter.Groups.queue_Queue

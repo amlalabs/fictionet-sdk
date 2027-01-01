@@ -24,6 +24,6 @@ namespace fictionet_core
     Visibility: public -/
 def Time.Insts.CoreCmpOrd.cmp
   (self : Time) (other : Time) : Result Ordering := do
-  ok (core.cmp.impls.OrdU64.cmp self other)
+  ok (core.cmp.impls.OrdU64.cmp self.micros other.micros)
 
 end fictionet_core

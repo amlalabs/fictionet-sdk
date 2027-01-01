@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_as_micros
 public import FictionetCore.Groups.queue_Queue_new
 public import FictionetCore.Groups.table_Table_new
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_client
@@ -75,6 +76,7 @@ def Http1.new
           config.decoder.limits
       let r ← connection.Rules.new PENDING config.failed_pipeline
       let t ← fictionet_core.table.Table.new Std.U64 (Exchange H) PENDING
+      let i ← fictionet_core.Time.as_micros now
       let q ← fictionet_core.queue.Queue.new (Wire B) WIRE
       let q1 ← fictionet_core.queue.Queue.new (Event B) USER
       ok (some
@@ -91,8 +93,8 @@ def Http1.new
           oldest := 0#usize,
           handed := false,
           pending_handoff := none,
-          now,
-          last_activity := now,
+          now := i,
+          last_activity := i,
           wire := q,
           front := none,
           wire_octets := 0#usize,
