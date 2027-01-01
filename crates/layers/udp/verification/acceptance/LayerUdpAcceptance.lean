@@ -7,6 +7,7 @@ import LayerUdpAcceptance.Take
 import LayerUdpAcceptance.Send
 import LayerUdpAcceptance.Bound
 import LayerUdpAcceptance.Resolution
+import LayerUdpAcceptance.WrongOctets
 import UdpLayer.Record.Clause.Host
 import UdpLayer.Record.Clause.Proto
 import UdpLayer.Record.Build.BindRequest
@@ -26,7 +27,8 @@ wrong answer on it that the spec rules out. See `core/verification/README.md`,
 The examples and the facts each theorem asks of them are in
 `LayerUdpAcceptance/`: the storage (`Base`), the worked arrival (`Take`), the
 datagram to send (`Send`), `net`'s default configuration (`Net`), binding
-port 53 (`Bound`), and short runs of `rfc/udp` (`Runs`). -/
+port 53 (`Bound`), a table with other sizes than it says (`WrongOctets`), and
+short runs of `rfc/udp` (`Runs`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_udp UdpLayerRfc
 
