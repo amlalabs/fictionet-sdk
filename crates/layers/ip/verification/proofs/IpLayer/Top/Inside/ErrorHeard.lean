@@ -5,7 +5,7 @@ import IpLayer.Top.HostMessage
 
 /-! # The ICMP error that a message of the host itself brings
 
-`CameInside.tells_no_mtu`: a host sends no Redirect and no message about the size of a path, so an error that a transport hears
+`CameInsideAt.brings_error`: a host sends no Redirect and no message about the size of a path, so an error that a transport hears
 of a packet inside the host tells it no MTU. -/
 
 open Aeneas Aeneas.Std
@@ -100,8 +100,8 @@ inductive BringsError : ArrivalAnswer → Prop
 
 /-- **What the host sent itself brings an ICMP error at most**, when it is no datagram for a transport and does not tell the
 size of a path. -/
-theorem CameInside.brings_error {came : Whole.Below} {a : ArrivalAnswer} {host ev taken}
-    (inside : CameInside mem c₀ h s st now came a host ev taken) (other : ∀ n d, a ≠ .Up (.Upward (.Transport n d)))
+theorem CameInsideAt.brings_error {came : Whole.Below} {a : ArrivalAnswer} {host ev taken}
+    (inside : CameInsideAt mem c₀ h s st now came a host ev taken) (other : ∀ n d, a ≠ .Up (.Upward (.Transport n d)))
     (four : ∀ p link, came = .input (.ipv4 p link) → OwnMessage4 (payload4 p))
     (six : ∀ p group, came = .input (.ipv6 p group) → v6NextHeader p = nhIcmpv6 ∧ byteAt p 40 ≠ 2) : BringsError a := by
   obtain ⟨start, q, move, -⟩ := inside.step.inside

@@ -75,6 +75,12 @@ structure CallsAt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : 
 /-- The clock of the rules after a call at `now`: it does not go back. -/
 def IpEvolvedState.clock (st : IpEvolvedState) (now : U64) : Nat := max (Machines.callNow now).val st.q.aged
 
+/-- The time of a call, which no call takes back. -/
+theorem CallsAt.clock {k : Carried} {limits : memory.Limits} (here : CallsAt mem c₀ limits h k s st) (now : U64) :
+    ∃ call : U64, call.val = max (Machines.callNow now).val s.host.now.val ∧ st.clock now = call.val :=
+  ⟨core.cmp.impls.OrdU64.max (Machines.callNow now) s.host.now, core.cmp.impls.OrdU64.max_val .., by
+    rw [IpEvolvedState.clock, here.aged, core.cmp.impls.OrdU64.max_val]⟩
+
 /-- The host of the rules is the one the settings, addresses and groups of `h` make. -/
 theorem RoutedInv.hostConfig
     (inv : RoutedInv mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6 s st.q)

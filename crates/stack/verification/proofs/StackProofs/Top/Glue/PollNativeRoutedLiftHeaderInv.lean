@@ -1,7 +1,7 @@
 import IpLayer.Top.Rfc.PreparedRefusal
 import IpLayer.Top.HeaderReady
 import IpLayer.Lemmas.Queue.Front
-import StackProofs.Top.Glue.PollNativeRoutedLiftWrap4
+import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedSpec
 import IpLayer.Lemmas.SpecFields.StepSend
 import StackProofs.Top.Glue.PollAnyIpSend6Event
@@ -14,11 +14,7 @@ import StackProofs.Top.Glue.PollStaticRouteSendReplay
 import IpLayer.Top.Routed.PathsHop
 import StackProofs.Top.Glue.PollNativeLowerQuietCache
 
-/-! State-level IPv4 and IPv6 `header` specification on `IpNativeRoutedInv`
-across the full `68..65535` device MTU range and arbitrary live static routes
-`r4`/`r6` (including `c.gateway4 = 0#u32` and broadcast defaults):
-1. `IpNativeRoutedInv.toEvolvedV6Only` and `IpNativeRoutedHeaderPost`;
-2. `ipNativeRoutedInv_header_v4`. -/
+/-! The IPv6 half of `IpNativeRoutedInv`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open _root_.Ip.Calls (IpMemory)

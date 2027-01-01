@@ -2,6 +2,8 @@ import IpLayer.Top.Routed.HeadReady
 import StackProofs.Top.Glue.PollAnyIpRedirectEvent
 import StackProofs.Top.Glue.PollEntryIpNativeCacheClock
 import StackProofs.Top.Glue.PollInsideRecord
+import StackProofs.Top.Glue.PollIpCallsLog
+import StackProofs.Top.Glue.PollNativeIpEgressFixedClock
 import StackProofs.Top.Glue.PollWentInside
 
 /-! # What the host sent to itself arrives on IP's record
@@ -24,7 +26,7 @@ namespace StackGlue.Poll
 variable {im : IpMemory} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Addresses6} {r4 : List routes.Route4}
   {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} {ctor : Whole.State → Prop}
   {s : StackDriven.IpState im} {l₀ l : List IpNativeRoutedEv} {h : List IpEv} {st : IpEvolvedState} {now : U64}
-  {was : StackAccept.Turning} {q : Whole.State} {but : List UInt8 → Prop}
+  {was : StackAccept.Turning} {q : Whole.State} {but : List UInt8 → Prop} {limits : fictionet_layer_ip.memory.Limits} {k : Carried}
 
 /-- What a second call at the same time puts on the record is there with what the first one put. -/
 theorem OnRecordAt.on (first : OnRecordAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 l₀ l st now s h q was but) :
@@ -74,7 +76,11 @@ theorem IpNativeUnifiedAt.arrives_inside {f : StackBoundary.Frame}
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st (.sent now.val f []) but)
         (quiet : EventTailFrom (IpEvQuiet True) l₀ l)
     (within : callNow now = now) (here : s.host.now = now) (ready : HeadReady (ipMem im) now.val s.host)
-    {packet : Slice U8} {a host ev address}
+    (calls : CallsAt (ipMem im) c₀ limits ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ k s st) (counted : k.errors4 = errorTimes4 l)
+    {packet : Slice U8} {a host ev address i}
+    (after : CallsAt (ipMem im) c₀ limits ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ { k with ids := i, offered := none }
+      { s with host } st)
+    (ids : RoutedIds c₀ st k.ids (.inHost now.val ev address) st i)
     (run : Host.arrive_local (ipMem im) s.host now packet = ok (a, host))
     (arrives : CameInside (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s st now (arrivalOf f) a host ev address)
     (mtu : (frameKey f).ipv6 = true → 1280 ≤ c₀.mtu.val)
@@ -100,29 +106,30 @@ theorem IpNativeUnifiedAt.arrives_inside {f : StackBoundary.Frame}
   have timed : (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀).At now.val [.inHost now.val ev address] := fun e member t when => by
     rw [List.mem_singleton.mp member] at when
     exact (Option.some.inj when).symm
-  obtain ⟨record, tail, onTime⟩ := atSt.on_record (s' := { s with host }) (es := [.inHost now.val ev address]) (q' := st.q)
-    (xs := answer a) quiet
-    (atSt.control.crossed.next (.arrives arrives.below) (fun _ took => mtu (by
-      by_contra four
-      obtain ⟨_, _, took⟩ := took
-      have came := arrives.below.symm.trans took
-      simp [arrivalOf, four] at came)) (fun _ => show Plain4 (ipEvolvedBelow c₀ (.normal ev)) from arrives.below ▸ arrives.plain)
-      arrives.whole (sendsPlain_of_below arrives.below)) atSt.control.own.still
-    (.one arrives.step arrives.ids) (.snoc (log := []) (.nil rfl) arrives.judged)
+  have record := atSt.goes_on (es := [.inHost now.val ev address]) (xs := answer a) calls after (.one arrives.step ids)
     { below := by rcases arrives.up with ⟨rfl, -⟩ | ⟨_, _, rfl, -⟩ <;> rfl
       above := by
         rcases arrives.up with ⟨rfl, -⟩ | ⟨_, _, rfl, -⟩ <;> simp [ipNativeRoutedAbove, untold, tookAbove, answer]
       up := by rw [List.flatMap_singleton]; exact came_up arrives
-      down := by rcases arrives.up with ⟨rfl, -⟩ | ⟨_, _, rfl, -⟩ <;> exact .nil
-      quiet := List.forall_mem_singleton.mpr (ipEvQuiet_of_preservesSix trivial arrives.accepted fun _ => trivial)
-      quiet4 := rfl
-      crosses := crosses_answer arrives.named }
-    arrives.left rfl ⟨.of (local_reads StackDriven.ipMem_laws (.arrives run)), local_groups (.arrives run)⟩ kept.2 (redirOf_of_routing arrives.routing) rfl
-    (by rw [IpLayerTop.latest_append, ← atSt.now_eq, here, clock, latest_singleton_some _ _ _ (ipMovesTo_outside arrives.accepted), Nat.max_self])
-    (by rw [clock, ← here]; exact atSt.aged) timed
-    fun plain _ => by
-      have old := atSt.defaultHops fun ev inside => plain ev (List.mem_append_left _ inside)
-      exact ⟨old.stored, ⟨old.routes.gateway, old.routes.learned⟩, old.hops.left .of_q fun _ inside _ => inside⟩
+      down := by rcases arrives.up with ⟨rfl, -⟩ | ⟨_, _, rfl, -⟩ <;> exact .nil }
+    (by rw [IpLayerTop.latest_append, ← atSt.now_eq, latest_singleton_some _ _ _ (ipMovesTo_outside arrives.accepted), here,
+      Nat.max_self, atSt.aged, here])
+    (by rw [errorTimes4_append]; exact counted.trans (List.append_nil _).symm)
+    (atSt.redirects_on calls fun _ => id)
+    (fun plain => (atSt.defaultHops fun ev inside => plain ev (List.mem_append_left _ inside)).hops.left .of_q
+      fun _ inside _ => inside)
+    (atSt.control.covered
+      (atSt.control.crossed.next (.arrives arrives.below) (fun _ took => mtu (by
+        by_contra four
+        obtain ⟨_, _, took⟩ := took
+        have came := arrives.below.symm.trans took
+        simp [arrivalOf, four] at came)) (fun _ => show Plain4 (ipEvolvedBelow c₀ (.normal ev)) from arrives.below ▸ arrives.plain)
+        arrives.whole (sendsPlain_of_below arrives.below)) atSt.control.own.still
+      (.snoc (log := []) (.nil rfl) arrives.judged))
+    (atSt.passed.append (crosses_answer arrives.named))
+  have tail := quiet.append (List.forall_mem_singleton.mpr
+    (ipEvQuiet_of_preservesSix (apart := True) (e := .inHost now.val ev address) trivial arrives.accepted fun _ => trivial))
+  have onTime := atSt.onTime record timed
   have here' : OnRecordAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 l₀ l st now { s with host } (h ++ answer a) st.q
     (arrivedBy now.val ev) but := ⟨clock, rfl, _, record, tail, timed, onTime, rfl⟩
   obtain ⟨_, record, tail, on⟩ := here'.on
@@ -147,27 +154,34 @@ theorem IpNativeUnifiedAt.arrives_inside {f : StackBoundary.Frame}
     subst is
     exact ⟨told, q, ran, on (by simpa [answer] using handed), fun udp => errs fun is => udp (congrArg _ is), home⟩
 
+/-- IP holds a route when the rules have one. -/
+private theorem IpNativeUnifiedAt.has_routes (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) :
+    st.tried4 ≠ [] ∨ st.tried6 ≠ [] → HasRoutes s := by
+  rw [atSt.routes4Eq, atSt.routes6Eq, ← atSt.inv.routes4Take, ← atSt.inv.routes6Take]
+  exact Or.rec .of_routes4 .of_routes6
+
 /-- What is for the host itself is so at any time while the host holds no route. -/
 theorem IpNativeUnifiedAt.self_at (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) {t t' : Nat}
     (settled : HasRoutes s → t = t') {address : List UInt8} (self : st.ToSelf c₀ t address) : st.ToSelf c₀ t' address := by
   unfold IpEvolvedState.ToSelf at self ⊢
-  refine self.imp id (.imp id fun ⟨at_, clock, which⟩ => ⟨at_, clock.trans (settled ?_), which⟩)
+  refine self.imp id (.imp id fun ⟨at_, clock, which⟩ => ⟨at_, clock.trans (settled (atSt.has_routes ?_)), which⟩)
   rcases which with ⟨own, -, takes, -⟩ | ⟨own, -, takes, -⟩
-  · refine .of_routes4 fun none_ => ?_
-    rw [st.takes4_no_routes (atSt.routes4Eq.trans (atSt.inv.routes4Take.symm.trans none_))] at takes
+  · refine .inl fun none_ => ?_
+    rw [st.takes4_no_routes none_] at takes
     cases takes
-  · refine .of_routes6 fun none_ => ?_
+  · refine .inr fun none_ => ?_
     unfold IpEvolvedState.takes6 at takes
-    rw [atSt.routes6Eq.trans (atSt.inv.routes6Take.symm.trans none_), selectRoute6_nil] at takes
+    rw [none_, selectRoute6_nil] at takes
     simp at takes
 
-/-- What is for the host itself stays so when IP's clock goes on, since IP's clock is already there when it holds a route. -/
-theorem IpNativeUnifiedAt.toSelf_at {s' : StackDriven.IpState im} {l' h' is but'}
-    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
-    (after : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s' l' h' { st with q } is but') (table : q.six = st.q.six)
-    (settled : HasRoutes s → s.host.now = now) {address : List UInt8} (self : st.ToSelf c₀ s.host.now.val address) :
-    ({ st with q } : IpEvolvedState).ToSelf c₀ now.val address :=
-  (atSt.same_self after table).mpr (atSt.self_at (fun routes => congrArg _ (settled routes)) self)
+/-- When IP is ready for a turn at `now`, a call at `now` is at that time, and the rules are there already when they have a
+route. -/
+theorem IpNativeUnifiedAt.settles (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but)
+    (ready : IpEgressClockReadyAt now s) (within : callNow now = now) :
+    st.clock now = now.val ∧ (st.tried4 ≠ [] ∨ st.tried6 ≠ [] → st.q.aged = now.val) := by
+  have there : callTime now = now.val := (callNow_val now).symm.trans (congrArg _ within)
+  exact ⟨by rw [IpEvolvedState.clock, within, atSt.aged]; exact Nat.max_eq_left (ready.ceiling.trans_eq there),
+    fun routes => atSt.aged.trans ((ready.settled (atSt.has_routes routes)).trans there)⟩
 
 #print axioms IpNativeUnifiedAt.arrives_inside
 

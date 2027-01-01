@@ -78,12 +78,6 @@ private theorem CallsAt.passes (here : CallsAt mem c₀ limits h k s st) (ready 
       here.moved at_ same (here.reports.kept read) (by rw [shape]; exact congrArg (·.q.six) ready.rest) aged
         (aged ▸ forward) inForce, by rw [shape], by rw [shape]⟩
 
-/-- The time of a call, which no call takes back. -/
-private theorem CallsAt.clock (here : CallsAt mem c₀ limits h k s st) (now : U64) :
-    ∃ call : U64, call.val = max (Machines.callNow now).val s.host.now.val ∧ st.clock now = call.val :=
-  ⟨core.cmp.impls.OrdU64.max (Machines.callNow now) s.host.now, core.cmp.impls.OrdU64.max_val .., by
-    rw [IpEvolvedState.clock, here.aged, core.cmp.impls.OrdU64.max_val]⟩
-
 /-- The clock of IP's host moves alone, as in each of its calls. -/
 theorem CallsAt.ticks (here : CallsAt mem c₀ limits h k s st) {now : U64} {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     (run : Host.set_now mem s.host now = ok host) :

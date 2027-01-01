@@ -3,13 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
 import IpLayer.Lemmas.PrepareMoves
 import IpLayer.Top.SetNow
 
-/-! Shared native `68..65535` header and send helpers on `IpNativeEvolvedInv`:
-1. `ipv4_built_of_write_ge_68`: IPv4 datagram construction over `RoutedConfigOk`
-   across the full `68..65535` link MTU range;
-2. Live route-table lookup, `payload_max6` readback, `Last6Fresh` cache coherence,
-   and monotonic `Host.set_now` preservation on `IpNativeEvolvedInv`;
-3. Exact `Sending.Later` clause over the full `68..65535` range and arbitrary
-   live static routes `r4`/`r6`. -/
+/-! The live IPv4 route table and the longest IPv6 payload, read from `IpNativeEvolvedInv`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open _root_.Ip.Calls (IpMemory)

@@ -52,7 +52,7 @@ theorem RoutedAt.arrive_simple6 (at_ : RoutedAt mem c₀ h s st) (forward : s.ho
     (self : st.ToSelf c₀ (callNow now).val (destination6 (wire p.val)))
     (back : st.ToSelf c₀ (callNow now).val (source6 (wire p.val))) :
     ∃ a host ev address, Host.arrive_local mem s.host now p = ok (a, host) ∧
-      CameInside mem c₀ h s st (callNow now) (.input (.ipv6 (wire p.val) false)) a host ev address ∧
+      CameInsideAt mem c₀ h s st (callNow now) (.input (.ipv6 (wire p.val) false)) a host ev address ∧
       ∀ {n d}, a = .Up (.Upward (.Transport n d)) → wire d.packet.val = wire p.val := by
   obtain ⟨header, offset, decode, upper, -, short⟩ := decode6_upper plain.formed plain.next plain.upper
   obtain ⟨a, host, ev, address, run, came, -⟩ := at_.arrive_inside6 forward decode upper short self

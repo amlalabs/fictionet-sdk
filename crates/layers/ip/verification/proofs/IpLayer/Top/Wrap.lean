@@ -24,17 +24,15 @@ theorem host_wrap_keeps {send : fictionet_interface_datagrams.IpSend U32 Unit} {
   obtain ⟨_, _, _, _, _, _, later, -, rfl⟩ := IpEffect.host_wrap_writes run
   exact ⟨⟨by constructor <;> rfl, rfl, rfl⟩, rfl, rfl, rfl, later⟩
 
-/-- A wrap at a later time is the wrap of a host whose clock is already there. -/
-theorem host_wrap_at_clock (behind : host.now.val ≤ (callNow now).val) (send : fictionet_interface_datagrams.IpSend U32 Unit)
-    (out : Slice U8) :
-    Host.wrap mem { host with now := callNow now } now send out = Host.wrap mem host now send out := by
-  have there {clock : U64} (le : clock.val ≤ (callNow now).val) :
-      (if callNow now > clock then (ok (callNow now) : Result U64) else ok clock) = ok (callNow now) := by
-    split
-    · rfl
-    · rename_i no
-      exact congrArg ok (UScalar.eq_of_val_eq (Nat.le_antisymm le (Nat.le_of_not_lt no)))
+/-- A wrap is that of a host whose clock is already at the time `call` that the wrap brings it to. -/
+theorem host_wrap_at_clock {call : U64} (is : call.val = max (callNow now).val host.now.val)
+    (send : fictionet_interface_datagrams.IpSend U32 Unit) (out : Slice U8) :
+    Host.wrap mem { host with now := call } now send out = Host.wrap mem host now send out := by
+  have there {clock : U64} (to_ : call.val = max (callNow now).val clock.val) :
+      (if callNow now > clock then (ok (callNow now) : Result U64) else ok clock) = ok call := by
+    split <;> rename_i later <;> refine congrArg ok (UScalar.eq_of_val_eq (.trans ?_ to_.symm))
+    exacts [(Nat.max_eq_left (Nat.le_of_lt later)).symm, (Nat.max_eq_right (Nat.le_of_not_lt later)).symm]
   unfold Host.wrap
-  simp only [Machines.call_time_eq, bind_ok, there behind, there le_rfl]
+  simp only [Machines.call_time_eq, bind_ok, there is, there (is ▸ (Nat.max_eq_right (Nat.le_max_left ..)).symm)]
 
 end IpLayerTop

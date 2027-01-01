@@ -1,6 +1,5 @@
 import StackProofs.Top.Glue.PollNativeArriveInside
 import IpLayer.Top.Inside.RefusesInside
-import StackProofs.Top.Glue.PollNativeIpEgressFixedClock
 
 /-! # A datagram to the host itself that IP refuses goes on IP's record
 
@@ -28,7 +27,7 @@ variable {im : IpMemory} {c₀ c : Config} {e4₀ e4 : List Cidr4} {e6 : Address
 /-- **A datagram to the host itself that IP refuses** is one event of the record, at the time of the call. A size that the refusal
 names is less than the datagram has, and no less than the floor of a path. -/
 theorem IpNativeUnifiedAt.refuses_inside
-    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) (free : ∀ now f rest, was ≠ .sent now f rest)
+    (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st .none but)
     (within : callNow now = now) (ready : IpEgressClockReadyAt now s)
     (header : Ip.header_inside (ipMem im) s rq = ok (.Never why)) (self : st.ToSelf c₀ s.host.now.val (addrOf rq.destination)) :
     (∃ ev taken, IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s (l ++ [.inHost now.val ev taken])
@@ -36,10 +35,11 @@ theorem IpNativeUnifiedAt.refuses_inside
       OnTime (ipNativeRoutedRfc c₀ e4₀ g4 g6 six₀) l [.inHost now.val ev taken] now.val now.val) ∧
       ∀ most, why = .TooLarge most → OverMost c₀.mtu.val rq most := by
   have there : callTime now = now.val := (callNow_val now).symm.trans (congrArg _ within)
-  have behind := ready.ceiling.trans there.le
-  have settled := fun routes => UScalar.eq_of_val_eq ((ready.settled routes).trans there)
-  obtain ⟨⟨taken, step⟩, names⟩ := atSt.routedAt.refuses_inside (atSt.aged.le.trans behind) behind
-    (by rw [← within, callNow_val]; scalar_tac) settled header (atSt.toSelf_at atSt rfl settled self)
+  obtain ⟨clock, settled⟩ := atSt.settles ready within
+  obtain ⟨_, _, here, counted⟩ := atSt.calls
+  obtain ⟨⟨taken, step⟩, names⟩ := here.refuses_inside now (clock ▸ settled) header
+    (clock ▸ atSt.self_at (fun routes => (ready.settled routes).trans there) self)
+  rw [clock] at step
   refine ⟨?_, fun most is => by have := (names most is).1; rwa [show c₀.mtu = c.mtu by rw [atSt.cfgBase]]⟩
   obtain ⟨ev, is, step⟩ : ∃ ev, (ev = .send6Refused (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf why) ∨
       ev = .send4Refused now.val 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf why)) ∧
@@ -59,19 +59,17 @@ theorem IpNativeUnifiedAt.refuses_inside
     unfold StackAccept.hostTakes
     rw [atSt.hostConfig_eq]
   have record : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s (l ++ [.inHost now.val ev taken])
-      (h ++ [.above (.request rq), .up (.never why)]) { st with q := st.q } .none but := by
+      (h ++ [.above (.request rq), .up (.never why)]) st .none but := by
     rcases is with rfl | rfl
     all_goals
-      exact atSt.of_routed_suffix
-        (atSt.control.crossed.next (.refused free rfl rfl) (by rintro - ⟨_, _, no⟩; cases no)) atSt.control.own.still
-        (.one step (.still rfl)) hops atSt.inv (.refl _) rfl rfl rfl atSt.v6_entries
-        (by rw [IpLayerTop.latest_append, latest_singleton_none _ _ rfl, Nat.max_zero]; exact atSt.now_eq) atSt.aged rfl rfl
-        (.cons (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq]) .nil) .nil rfl
-        (.inr (.snoc (log := []) (.nil rfl) (judgedStep_plain step (by rintro _ ⟨⟩; rfl))))
-        (·.refuse atSt.kept.up rfl (by simp) nofun fun _ is => named is)
-  exact ⟨ev, taken, record, ipOwnClock_onTime.1 (ipNativeRouted_onTime_of_runs atSt.floor atSt.runsInit
-    (fun k r member _ => atSt.inv.sound k r member) record.runs atSt.inv.heldNone (atSt.inv.owedFits atSt.mtu_eq_base)
-      atSt.reportsGo at_inHost)⟩
+      exact atSt.goes_on here here (.one step (.still rfl))
+        { below := rfl, above := rfl, up := .cons (by simp [RfcFormIpReading.ipReading, ipSendRefusalOf_eq]) .nil, down := .nil }
+        (atSt.untimed (latest_singleton_none _ _ rfl))
+        (by rw [errorTimes4_append]; exact counted.trans (List.append_nil _).symm) (atSt.redirects_on here fun _ => id) hops
+        (atSt.control.covered (atSt.control.crossed.next (.refused nofun rfl rfl) (by rintro - ⟨_, _, no⟩; cases no))
+          atSt.control.own.still (.snoc (log := []) (.nil rfl) (judgedStep_plain step (by rintro _ ⟨⟩; rfl))))
+        (atSt.passed.refuse atSt.kept.up rfl (by simp) nofun fun _ is => named is)
+  exact ⟨ev, taken, record, ipOwnClock_onTime.1 (atSt.onTime record at_inHost)⟩
 
 #print axioms IpNativeUnifiedAt.refuses_inside
 

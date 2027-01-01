@@ -65,11 +65,9 @@ an ICMPv4 message makes none. -/
 structure CameInside (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config) (h : Hosted)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (st : IpEvolvedState) (now : U64) (came : Whole.Below) (a : ArrivalAnswer)
     (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ev : Whole.Ev) (taken : TakenAddress) : Prop where
-  left : RoutedAt mem c₀ h { s with host } st
   /-- The host chooses its next hops from what it chose them from before: it sends itself no Redirect. -/
   routing : routing host = routing s.host
   step : IpNativeRoutedStep c₀ st (.inHost now.val ev taken) st
-  ids : RoutedIds c₀ st (IpLayerId4.hostIds s.host) (.inHost now.val ev taken) st (IpLayerId4.hostIds host)
   below : ipEvolvedBelow c₀ (.normal ev) = [came]
   whole : (IpNativeRoutedEv.inHost now.val ev taken).partInside = false
   up : a = .Done ∧ ipEvolvedUp c₀ (.normal ev) = [] ∨
@@ -79,6 +77,14 @@ structure CameInside (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀
   reason : Reasoned6 c₀ st (.inHost now.val ev taken) ∨ ∃ t p link out act, ev = .icmp4 t p link out act []
   plain : Plain4 [came]
   event : ArrivalEvent (hostConfigTaking h.host taken) now.val came ev
+
+/-- The same, and IP and the rules agree afterwards. -/
+structure CameInsideAt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c₀ : Config) (h : Hosted)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (st : IpEvolvedState) (now : U64) (came : Whole.Below) (a : ArrivalAnswer)
+    (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ev : Whole.Ev) (taken : TakenAddress) : Prop
+    extends CameInside mem c₀ h s st now came a host ev taken where
+  left : RoutedAt mem c₀ h { s with host } st
+  ids : RoutedIds c₀ st (IpLayerId4.hostIds s.host) (.inHost now.val ev taken) st (IpLayerId4.hostIds host)
 
 /-- The call reads the version, and has the time of the call when it has routes of that version. -/
 private theorem arrive_local_reads (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) (some_ : 0 < p.length) :
@@ -143,7 +149,7 @@ theorem RoutedAt.arrive_inside4 (at_ : RoutedAt mem c₀ h s st) {now : U64} (fo
     (quiet : header.protocol = 1#u8 → 0 < (payload4 (wire p.val)).length ∧ byteAt (payload4 (wire p.val)) 0 ≠ 5 ∧
       byteAt (payload4 (wire p.val)) 0 ≠ 8) :
     ∃ a host ev address, Host.arrive_local mem s.host now p = ok (a, host) ∧
-      CameInside mem c₀ h s st (callNow now) (.input (.ipv4 (wire p.val) .unicast)) a host ev address := by
+      CameInsideAt mem c₀ h s st (callNow now) (.input (.ipv4 (wire p.val) .unicast)) a host ev address := by
   have info := taken_ingress_spec p
   rw [taken, WP.spec_ok] at info
   have formed := info.1.well_formed
@@ -175,14 +181,13 @@ theorem RoutedAt.arrive_inside4 (at_ : RoutedAt mem c₀ h s st) {now : U64} (fo
   have arrived : Host.arrive_local mem s.host now p = ok (a, host) := by
     have some_ : 0 < p.val.length := by have := formed.1; rw [wire_length] at this; omega
     rw [arrive_local_reads _ _ some_, ite_eq_left formed.2.1, sets, bind_ok, run]
-  refine ⟨a, host, ev, takenInside4 h.addresses4 header.destination, arrived, at1.with_host left redirect,
+  refine ⟨a, host, ev, takenInside4 h.addresses4 header.destination, arrived, ⟨
     (arrive_local_rests arrived).1.routing.resolve_right fun ⟨_, _, brings⟩ => plain _ _ (.head _) (brings.isRedirect whole),
-    ?_, ?_, ?_, ?_, ?_, ?_, is.imp (fun ⟨is, _⟩ => is ▸ trivial) fun ⟨_, act, is⟩ => ⟨_, _, _, _, _, is⟩, plain, ?_⟩
+    ?_, ?_, ?_, ?_, ?_, is.imp (fun ⟨is, _⟩ => is ▸ trivial) fun ⟨_, act, is⟩ => ⟨_, _, _, _, _, is⟩, plain, ?_⟩,
+    at1.with_host left redirect, ?_⟩
   · rcases is with ⟨rfl, -⟩ | ⟨-, act, rfl⟩
     · exact moves rfl nofun step
     · exact moves rfl (fun _ at_ => (Option.some.inj at_).symm) step
-  · have idle := IpLayerId4.hostIds_idle (ident.trans ident1) (later.trans on)
-    rcases is with ⟨rfl, -⟩ | ⟨-, act, rfl⟩ <;> exact .silent rfl idle
   · rcases is with ⟨rfl, -⟩ | ⟨-, act, rfl⟩ <;> rfl
   · rcases is with ⟨rfl, -⟩ | ⟨-, act, rfl⟩ <;> rfl
   · rcases told with ⟨rfl, rfl⟩ | ⟨u, rfl, read, -⟩
@@ -211,6 +216,8 @@ theorem RoutedAt.arrive_inside4 (at_ : RoutedAt mem c₀ h s st) {now : U64} (fo
   · rw [at_.host, ← to_] at named
     rcases is with ⟨rfl, -⟩ | ⟨-, act, rfl⟩
     exacts [.recv4 named, .icmp4 named]
+  · have idle := IpLayerId4.hostIds_idle (ident.trans ident1) (later.trans on)
+    rcases is with ⟨rfl, -⟩ | ⟨-, act, rfl⟩ <;> exact .silent rfl idle
 
 /-- **A whole IPv6 packet to an address of the host arrives inside**, when it has an upper layer and is neither an Echo Request nor a Packet Too Big.
 A datagram for a transport comes from an address of the host. -/
@@ -222,7 +229,7 @@ theorem RoutedAt.arrive_inside6 (at_ : RoutedAt mem c₀ h s st) {now : U64} (fo
     (quiet : protocol = 58#u8 → byteAt (wire p.val) offset.val ≠ 128 ∧ byteAt (wire p.val) offset.val ≠ 2)
     (back : protocol ≠ 58#u8 → st.ToSelf c₀ (callNow now).val (source6 (wire p.val))) :
     ∃ a host ev address, Host.arrive_local mem s.host now p = ok (a, host) ∧
-      CameInside mem c₀ h s st (callNow now) (.input (.ipv6 (wire p.val) false)) a host ev address ∧
+      CameInsideAt mem c₀ h s st (callNow now) (.input (.ipv6 (wire p.val) false)) a host ev address ∧
       (protocol = 58#u8 → ∀ n d, a ≠ .Up (.Upward (.Transport n d))) := by
   obtain ⟨whole, -, -, -, to_, -, -⟩ := decode6_readback p header decode
   have to_ : destination6 (wire p.val) = natBytes 16 header.destination.val := by rw [destination6_eq _ whole.1, to_]
@@ -249,14 +256,13 @@ theorem RoutedAt.arrive_inside6 (at_ : RoutedAt mem c₀ h s st) {now : U64} (fo
   have arrived : Host.arrive_local mem s.host now p = ok (a, host) := by
     have some_ : 0 < p.val.length := by have := whole.1; rw [wire_length] at this; omega
     rw [arrive_local_reads _ _ some_, ite_eq_right (by rw [version]; decide), ite_eq_left version, sets, bind_ok, run]
-  refine ⟨a, host, ev, st.takenFor6 c₀ (callNow now) (wire p.val), arrived, ⟨at1.with_host left redirect,
+  refine ⟨a, host, ev, st.takenFor6 c₀ (callNow now) (wire p.val), arrived, ⟨⟨
     (arrive_local_rests arrived).1.routing.resolve_right fun ⟨_, four, _⟩ => absurd (version.symm.trans four) (by decide),
-    ?_, ?_, ?_, ?_, ?_, ?_, .inl ?_, (fun _ _ came => by cases List.mem_singleton.mp came), ?_⟩, fun icmp n d up => ?_⟩
+    ?_, ?_, ?_, ?_, ?_, .inl ?_, (fun _ _ came => by cases List.mem_singleton.mp came), ?_⟩,
+    at1.with_host left redirect, ?_⟩, fun icmp n d up => ?_⟩
   · rcases is with ⟨rfl, -⟩ | ⟨-, act, rfl⟩
     · exact moves rfl nofun step
     · exact moves rfl (fun _ at_ => (Option.some.inj at_).symm) step
-  · have idle := IpLayerId4.hostIds_idle (ident.trans ident1) (later.trans on)
-    rcases is with ⟨rfl, -⟩ | ⟨-, act, rfl⟩ <;> exact .silent rfl idle
   · rcases is with ⟨rfl, -⟩ | ⟨-, act, rfl⟩ <;> rfl
   · rcases is with ⟨rfl, -⟩ | ⟨-, act, rfl⟩ <;> rfl
   · rcases told with ⟨rfl, rfl⟩ | ⟨u, rfl, read, -⟩
@@ -285,6 +291,8 @@ theorem RoutedAt.arrive_inside6 (at_ : RoutedAt mem c₀ h s st) {now : U64} (fo
   · rw [at_.host] at own
     rcases is with ⟨rfl, -⟩ | ⟨-, act, rfl⟩
     exacts [.recv6 own, .icmp6 own]
+  · have idle := IpLayerId4.hostIds_idle (ident.trans ident1) (later.trans on)
+    rcases is with ⟨rfl, -⟩ | ⟨-, act, rfl⟩ <;> exact .silent rfl idle
   · rcases told with ⟨rfl, -⟩ | ⟨u, rfl, -, packet⟩
     · cases up
     · cases up; exact (packet rfl).2.1 icmp

@@ -163,7 +163,7 @@ theorem IpNativeUnifiedAt.owed_inside
     { below := by rcases arrives.up with ⟨rfl, -⟩ | ⟨_, _, rfl, -⟩ <;> rfl
       above := by
         rcases arrives.up with ⟨rfl, -⟩ | ⟨_, _, rfl, -⟩ <;> simp [ipNativeRoutedAbove, untold, tookAbove, answer] <;> rfl
-      up := by rw [List.flatMap_append, List.flatMap_singleton, List.flatMap_singleton]; exact came_up arrives
+      up := by rw [List.flatMap_append, List.flatMap_singleton, List.flatMap_singleton]; exact came_up arrives.toCameInside
       down := by rcases arrives.up with ⟨rfl, -⟩ | ⟨_, _, rfl, -⟩ <;> exact .nil
       quiet := by simpa [IpEvQuiet] using moves
       quiet4 := rfl

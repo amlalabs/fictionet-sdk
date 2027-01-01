@@ -46,8 +46,8 @@ theorem RoutedAt.self_host6 (at_ : RoutedAt mem c₀ h s st) {d : U128} (self : 
     exact takes.1.1.2
 
 /-- **The host accepts a whole datagram that it wrote to itself.** -/
-theorem CameInside.accepted4 (inside : CameInside mem c₀ h s st now (.input (.ipv4 b .unicast)) a host ev taken) (plain : Simple4 b)
-    (self : st.ToSelf c₀ now.val (destination4 b)) (back : st.ToSelf c₀ now.val (source4 b)) :
+theorem CameInsideAt.accepted4 (inside : CameInsideAt mem c₀ h s st now (.input (.ipv4 b .unicast)) a host ev taken)
+    (plain : Simple4 b) (self : st.ToSelf c₀ now.val (destination4 b)) (back : st.ToSelf c₀ now.val (source4 b)) :
     Accepted4 (insideHost (hostConfigTaking (st.hostConfig c₀) taken)) b .unicast := by
   have own : (hostConfigTaking h.host taken).local4 (destination4 b) = true := by cases inside.event <;> assumption
   have at_ := inside.left
@@ -75,8 +75,8 @@ theorem CameInside.accepted4 (inside : CameInside mem c₀ h s st now (.input (.
     · exact here.narrow (.inr (.inr directed))
 
 /-- **The host accepts a whole packet that it wrote to itself.** -/
-theorem CameInside.accepted6 (inside : CameInside mem c₀ h s st now (.input (.ipv6 b false)) a host ev taken) (plain : Simple6 b n)
-    (self : st.ToSelf c₀ now.val (destination6 b)) (back : st.ToSelf c₀ now.val (source6 b)) :
+theorem CameInsideAt.accepted6 (inside : CameInsideAt mem c₀ h s st now (.input (.ipv6 b false)) a host ev taken)
+    (plain : Simple6 b n) (self : st.ToSelf c₀ now.val (destination6 b)) (back : st.ToSelf c₀ now.val (source6 b)) :
     Accepted6 (insideHost (hostConfigTaking (st.hostConfig c₀) taken)) b n 40 := by
   have own : (hostConfigTaking h.host taken).own6 (destination6 b) = true := by cases inside.event <;> assumption
   have at_ := inside.left
@@ -101,14 +101,14 @@ theorem CameInside.accepted6 (inside : CameInside mem c₀ h s st now (.input (.
     simp [upper, known]
 
 /-- What the event hands up is what the call answers. -/
-private theorem CameInside.answers (inside : CameInside mem c₀ h s st now came a host ev taken) {up : Whole.Up}
+private theorem CameInsideAt.answers (inside : CameInsideAt mem c₀ h s st now came a host ev taken) {up : Whole.Up}
     (some_ : ipEvolvedUp c₀ (.normal ev) = [up]) : ∃ u, a = .Up u ∧ (ReadUp4 u up ∨ ReadUp6 u up) := by
   obtain ⟨-, none_⟩ | ⟨u, _, answer, one, read⟩ := inside.up
   · cases none_.symm.trans some_
   · cases one.symm.trans some_
     exact ⟨u, answer, read⟩
 
-private theorem CameInside.answers_transport (inside : CameInside mem c₀ h s st now came a host ev taken) {r}
+private theorem CameInsideAt.answers_transport (inside : CameInsideAt mem c₀ h s st now came a host ev taken) {r}
     (some_ : ipEvolvedUp c₀ (.normal ev) = [.upward (.transport n r)]) :
     ∃ protocol d, a = .Up (.Upward (.Transport protocol d)) ∧ protocol.val = n := by
   obtain ⟨u, rfl, read | read⟩ := inside.answers some_
@@ -123,7 +123,7 @@ private theorem CameInside.answers_transport (inside : CameInside mem c₀ h s s
     · rename_i same; cases same
     · exact read.elim
 
-private theorem CameInside.answers_error (inside : CameInside mem c₀ h s st now came a host ev taken) {r}
+private theorem CameInsideAt.answers_error (inside : CameInsideAt mem c₀ h s st now came a host ev taken) {r}
     (some_ : ipEvolvedUp c₀ (.normal ev) = [.upward (.error n r)]) :
     ∃ protocol e, a = .Up (.Upward (.Error protocol e)) ∧ protocol.val = n := by
   obtain ⟨u, rfl, read | read⟩ := inside.answers some_
@@ -152,7 +152,7 @@ private theorem Simple6.short (plain : Simple6 b n) : limit6 b < 2 ^ 32 := by
   split <;> omega
 
 /-- **An IPv4 datagram that the host wrote to itself goes to its transport.** -/
-theorem CameInside.brings_transport4 (inside : CameInside mem c₀ h s st now (.input (.ipv4 b .unicast)) a host ev taken)
+theorem CameInsideAt.brings_transport4 (inside : CameInsideAt mem c₀ h s st now (.input (.ipv4 b .unicast)) a host ev taken)
     (plain : Simple4 b) (self : st.ToSelf c₀ now.val (destination4 b)) (back : st.ToSelf c₀ now.val (source4 b))
     (other : v4Protocol b ≠ 1) :
     ∃ protocol d, a = .Up (.Upward (.Transport protocol d)) ∧ protocol.val = v4Protocol b := by
@@ -174,7 +174,7 @@ theorem CameInside.brings_transport4 (inside : CameInside mem c₀ h s st now (.
     exact inside.answers_transport rfl
 
 /-- **An IPv6 packet that the host wrote to itself goes to its transport.** -/
-theorem CameInside.brings_transport6 (inside : CameInside mem c₀ h s st now (.input (.ipv6 b false)) a host ev taken)
+theorem CameInsideAt.brings_transport6 (inside : CameInsideAt mem c₀ h s st now (.input (.ipv6 b false)) a host ev taken)
     (plain : Simple6 b n) (self : st.ToSelf c₀ now.val (destination6 b)) (back : st.ToSelf c₀ now.val (source6 b))
     (other : n ≠ 58) : ∃ protocol d, a = .Up (.Upward (.Transport protocol d)) ∧ protocol.val = n := by
   have accepted := inside.accepted6 plain self back
@@ -202,7 +202,7 @@ theorem CameInside.brings_transport6 (inside : CameInside mem c₀ h s st now (.
     exact inside.answers_transport rfl
 
 /-- **An ICMP error about a datagram of the host arrives, and goes to the transport it names.** -/
-theorem CameInside.brings_error_about (inside : CameInside mem c₀ h s st now (cameBack f) a host ev taken)
+theorem CameInsideAt.brings_error_about (inside : CameInsideAt mem c₀ h s st now (cameBack f) a host ev taken)
     (about : ErrorAbout n f.bytes) (known : n ∉ [1, 50, 51, 58]) (self : st.ToSelf c₀ now.val (frameKey f).destination)
     (back : st.ToSelf c₀ now.val (frameKey f).source) :
     ∃ protocol e, a = .Up (.Upward (.Error protocol e)) ∧ protocol.val = n := by

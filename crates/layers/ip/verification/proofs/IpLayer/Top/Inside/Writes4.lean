@@ -25,19 +25,18 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 
 /-- **IP writes an IPv4 datagram to the host itself.** -/
 theorem RoutedAt.writes_inside4 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = s.host.now.val)
-    (within : Machines.callNow s.host.now = s.host.now) {sa da : Std.Array U8 4#usize}
+    (there : st.clock now = s.host.now.val) {sa da : Std.Array U8 4#usize}
     (args : Arguments4 h.config.hop_limit rq sa da) {view : IpHostView} (reads : IpReads mem s view)
     (from_ : SendsFrom4 view.toIpAdmissionView rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da))
     (self : st.ToSelf c₀ s.host.now.val (addrOf rq.destination)) {out : Slice U8} (size : out.length = 20 + rq.payload.val)
     (fits : out.length ≤ receives4 h.host st.q) :
-    ∃ host out' ev address q, WrittenInside mem c₀ h st s rq 20 out host out' ev address q := by
+    ∃ host out' ev q, WrittenInside mem c₀ h st s rq now 20 out host out' ev q := by
   have most := at_.inv.receives4_le
   change receives4 h.host st.q ≤ _ at most
-  have now_ : st.clock s.host.now = s.host.now.val := by rw [IpEvolvedState.clock, within, aged, Nat.max_self]
   obtain ⟨host, out', dg, _, _, _, _, run, clock, wrote, built, -, ids, redirect, inv⟩ := at_.writes4
     (rq := wholeInside rq) aged reads
-    ⟨args.source, args.destination, args.lives, args.defined, args.outside⟩ from_ (out := out) (by omega) (by omega) s.host.now
-  rw [now_] at clock ids inv
+    ⟨args.source, args.destination, args.lives, args.defined, args.outside⟩ from_ (out := out) (by omega) (by omega) now
+  rw [there] at clock ids inv
   replace built := built_inside built
   have fields := built.fields
   obtain ⟨plain, protocol, source, destination⟩ := simple4_of_encodes wrote.encodes (by
@@ -53,7 +52,8 @@ theorem RoutedAt.writes_inside4 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.ag
       obtain rfl := List.mem_singleton.mp inside
       exact ⟨rfl, wrote.encodes, by rw [at_.host]; exact ((wire_length _).trans wrote.length_eq).trans_le fits, wrote.tos_eq.symm⟩⟩
     (by rw [at_.host]; exact hostOf_mdl_pos h.config h.addresses4 h.addresses6 h.groups4 h.groups6)
-  exact ⟨host, out', _, _, _, {
+  rw [← at_.takenFrom4 reads args.source args.destination] at step
+  exact ⟨host, out', _, _, {
     run := by
       obtain ⟨_, is, ran⟩ := wrap_iff.mp run
       cases is

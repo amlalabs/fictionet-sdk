@@ -38,14 +38,10 @@ theorem IpAdmissionView.takes6_at_clock {view : IpAdmissionView} (settled : view
 theorem RoutedInv.settled {view : IpHostView} {q : Whole.State}
     (inv : RoutedInv mem h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6 s q)
     (reads : IpReads mem s view)
-    (settled : s.host.routes4_len ≠ 0#usize ∨ s.host.routes6_len ≠ 0#usize → s.host.now = now) :
+    (settled : h.routes4 ≠ [] ∨ h.routes6 ≠ [] → s.host.now = now) :
     (view.tried4 ≠ [] → view.stored = now) ∧ (view.tried6 ≠ [] → view.stored = now) := by
-  refine ⟨fun some_ => reads.stored.trans (settled (.inl fun none_ => some_ ?_)),
-    fun some_ => reads.stored.trans (settled (.inr fun none_ => some_ ?_))⟩
-  · obtain ⟨_, _, _, take⟩ := inv.routes4Take
-    rw [(inv.reads4 reads).2.2, ← take]; simp [none_, triedOrder, roundFrom]
-  · obtain ⟨_, _, _, take⟩ := inv.routes6Take
-    rw [(inv.reads6 reads).2.2, ← take]; simp [none_, triedOrder, roundFrom]
+  rw [(inv.reads4 reads).2.2, (inv.reads6 reads).2.2]
+  exact ⟨fun some_ => reads.stored.trans (settled (.inl some_)), fun some_ => reads.stored.trans (settled (.inr some_))⟩
 
 /-- IP may go on to the time `now` of a call before it does anything else. -/
 theorem RoutedAt.with_now (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now.val ≤ now.val) (below : now.val < U64.max) :
@@ -54,7 +50,7 @@ theorem RoutedAt.with_now (at_ : RoutedAt mem c₀ h s st) (forward : s.host.now
 
 variable (at_ : RoutedAt mem c₀ h s st) {st' : IpEvolvedState}
   (after : RoutedAt mem c₀ h { s with host := { s.host with now } } st')
-  (settled : s.host.routes4_len ≠ 0#usize ∨ s.host.routes6_len ≠ 0#usize → s.host.now = now)
+  (settled : st.tried4 ≠ [] ∨ st.tried6 ≠ [] → s.host.now = now)
 include at_ after settled
 
 /-- What IP takes for its own address when it gives the header is one at the time of the call. -/
@@ -65,7 +61,7 @@ theorem RoutedAt.own_at_call (address : fictionet_core.addresses.Address) :
   obtain ⟨own, ran, is⟩ := after.takes_itself address
   refine ⟨own, Eq.trans ?_ ran, is⟩
   rw [(after.inv.admission_reads reads').takes_local_run, (at_.inv.admission_reads reads).takes_local_run]
-  obtain ⟨settled4, settled6⟩ := at_.inv.settled reads settled
+  obtain ⟨settled4, settled6⟩ := at_.inv.settled reads (at_.routes4 ▸ at_.routes6 ▸ settled)
   cases address <;>
     simp only [IpAdmissionView.takesLocal, IpAdmissionView.takes4_at_clock settled4,
       IpAdmissionView.takes6_at_clock settled6] <;> rfl
@@ -85,7 +81,9 @@ theorem RoutedAt.inside_arguments4 {da : Std.Array U8 4#usize} (to_ : rq.destina
     ⟨source, to_, at_.inv.cfgEq ▸ lives, defined, outside⟩,
     from_.imp_right (.imp_right ?_), own,
     (at_.inv.receives4 (to_ ▸ inside)).trans (at_.inv.receives_same after.inv rfl h.host).1.symm, sized⟩
-  simp only [IpAdmissionView.sends4, IpAdmissionView.takes4_at_clock (at_.inv.settled reads settled).1]; exact id
+  simp only [IpAdmissionView.sends4, IpAdmissionView.takes4_at_clock
+    (at_.inv.settled reads (at_.routes4 ▸ at_.routes6 ▸ settled)).1]
+  exact id
 
 /-- The same for IPv6. -/
 theorem RoutedAt.inside_arguments6 {da : Std.Array U8 16#usize} (to_ : rq.destination = .V6 da) {answer}
@@ -99,6 +97,8 @@ theorem RoutedAt.inside_arguments6 {da : Std.Array U8 16#usize} (to_ : rq.destin
   refine ⟨{ view with stored := now }, sa, most, { reads with stored := rfl }, at_.inv.cfgEq ▸ args,
     from_.imp_right (.imp_right ?_), own,
     (at_.inv.receives6 (to_ ▸ inside)).trans (at_.inv.receives_same after.inv rfl h.host).2.symm, sized⟩
-  simp only [IpAdmissionView.sends6_eq, IpAdmissionView.takes6_at_clock (at_.inv.settled reads settled).2]; exact id
+  simp only [IpAdmissionView.sends6_eq, IpAdmissionView.takes6_at_clock
+    (at_.inv.settled reads (at_.routes4 ▸ at_.routes6 ▸ settled)).2]
+  exact id
 
 end IpLayerTop

@@ -5,10 +5,8 @@ import IpLayer.Lemmas.Host.StaticRouteLifetime
 import IpLayer.Effect.Ip.Deferred
 import IpLayer.Top.SetNow
 
-/-! Evolved configured IP send invariant (`IpConfiguredSendInv`) with live static
-route selection (`ConfiguredHop4`/`ConfiguredHop6` over `LongestPrefixRoute4`/`6`
-and `hop4Routed`/`hop6Of`), route-cache refresh/lifetime tracking
-(`last4`/`last6`/`last6_until`), bare-IP offer fit without frozen `IpInv`, and PMTU6 lifts. -/
+/-! The configured IP send invariant (`IpConfiguredSendInv`): the route that live static routes select
+(`ConfiguredHop6` over `LongestPrefixRoute6`), the route cache and its lifetime, and how long an offer may be. -/
 
 open Aeneas Aeneas.Std Result
 open _root_.Ip.Calls (IpMemory)

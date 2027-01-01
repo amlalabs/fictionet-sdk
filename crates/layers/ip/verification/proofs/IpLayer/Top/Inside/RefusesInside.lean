@@ -4,6 +4,7 @@ import IpLayer.Top.Inside.AtCall
 import IpLayer.Top.Inside.Refused
 import IpLayer.Top.Inside.RefusedSend
 import IpLayer.Top.Routed.InsideRefused
+import IpLayer.Top.Settings.CallsAt
 import IpLayer.Top.Settings.Sends4
 import IpLayer.Top.Settings.Sends6
 import IpLayer.Top.Unbuilt
@@ -20,14 +21,14 @@ set_option autoImplicit false
 namespace IpLayerTop
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-  {c₀ : Config} {h : Hosted} {st : IpEvolvedState} {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : IpSend U32 Unit} {now : U64}
+  {c₀ : Config} {limits : memory.Limits} {h : Hosted} {k : Carried} {st : IpEvolvedState}
+  {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {rq : IpSend U32 Unit} {now : U64}
+  {why : fictionet_interface_datagrams.SendRefusal}
 
-/-- **IP refuses a datagram for the host itself**: for its arguments, when the rules have none for it, or for its length, when it
-names the most that the host receives, which is no less than the floor of a path. -/
-theorem RoutedAt.refuses_inside (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged ≤ now.val)
+/-- `CallsAt.refuses_inside` at a time `now` to which IP's clock may go. -/
+private theorem RoutedAt.refuses_inside (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged ≤ now.val)
     (forward : s.host.now.val ≤ now.val) (below : now.val < U64.max)
-    (settled : s.host.routes4_len ≠ 0#usize ∨ s.host.routes6_len ≠ 0#usize → s.host.now = now)
-    {why : fictionet_interface_datagrams.SendRefusal}
+    (settled : st.tried4 ≠ [] ∨ st.tried6 ≠ [] → s.host.now = now)
     (header : Ip.header_inside mem s rq = ok (.Never why)) (self : st.ToSelf c₀ now.val (addrOf rq.destination)) :
     (∃ address, IpNativeRoutedStep c₀ st
       (.inHost now.val (if (RfcFormIpReading.ipRequestOf rq).ipv6
@@ -107,5 +108,25 @@ theorem RoutedAt.refuses_inside (at_ : RoutedAt mem c₀ h s st) (aged : st.q.ag
         obtain ⟨rfl, over⟩ := sized.over
         refine ⟨⟨over, ?_⟩, most⟩
         rw [to_]; exact after.inv.receives_floor.2.trans_eq most.symm
+
+/-- **IP refuses a datagram for the host itself**: for its arguments, when the rules have none for it, or for its length, when it
+names the most that the host receives, which is no less than the floor of a path. It is one event at the time of the call, and
+nothing changes. `settled`: IP's clock is already there when it has a route. -/
+theorem CallsAt.refuses_inside (here : CallsAt mem c₀ limits h k s st) (now : U64)
+    (settled : st.tried4 ≠ [] ∨ st.tried6 ≠ [] → st.q.aged = st.clock now)
+    (header : Ip.header_inside mem s rq = ok (.Never why)) (self : st.ToSelf c₀ (st.clock now) (addrOf rq.destination)) :
+    (∃ address, IpNativeRoutedStep c₀ st
+      (.inHost (st.clock now) (if (RfcFormIpReading.ipRequestOf rq).ipv6
+        then .send6Refused (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf why)
+        else .send4Refused (st.clock now) 0 (RfcFormIpReading.ipRequestOf rq) (sendRefusalOf why)) address) st) ∧
+      ∀ most, why = .TooLarge most → OverMost h.config.mtu.val rq most ∧
+        most.val + (if (RfcFormIpReading.ipRequestOf rq).ipv6 then 40 else 20) =
+          if (RfcFormIpReading.ipRequestOf rq).ipv6 then receives6 h.host st.q else receives4 h.host st.q := by
+  obtain ⟨call, is, clock⟩ := here.clock now
+  rw [clock] at settled self ⊢
+  have below := here.at_.inv.nowBelowMax
+  have forward : s.host.now.val ≤ call.val := is ▸ Nat.le_max_right ..
+  exact here.at_.refuses_inside (here.aged.trans_le forward) forward (by rw [Machines.callNow_val] at is; omega)
+    (fun routes => UScalar.eq_of_val_eq (here.aged.symm.trans (settled routes))) header self
 
 end IpLayerTop

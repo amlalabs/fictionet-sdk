@@ -4,6 +4,7 @@ import IpLayer.Top.Inside.Send6
 import IpLayer.Top.Inside.Wrap
 import IpLayer.Top.Inside.Written6
 import IpLayer.Top.Inside.WrittenInside
+import IpLayer.Top.Settings.CallsAt
 import IpLayer.Top.Routed.Wrap6
 import IpLayer.Top.Settings.Sends6
 import IpLayer.Top.Wrap
@@ -24,21 +25,21 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type} {mem : memory.Memory M A4 A6 R
 
 /-- **IP writes an IPv6 packet to the host itself.** -/
 theorem RoutedAt.writes_inside6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.aged = s.host.now.val)
-    (within : Machines.callNow s.host.now = s.host.now) {sa da : Std.Array U8 16#usize}
+    (there : st.clock now = s.host.now.val) {sa da : Std.Array U8 16#usize}
     (args : Arguments6 h.config.loopback rq sa da) {view : IpHostView} (reads : IpReads mem s view)
     (from_ : SendsFrom6 view.toIpAdmissionView rq (core.num.U128.from_be_bytes sa) (core.num.U128.from_be_bytes da))
     (self : st.ToSelf c₀ s.host.now.val (addrOf rq.destination)) {out : Slice U8} (size : out.length = 40 + rq.payload.val)
     (fits : out.length ≤ receives6 h.host st.q) :
-    ∃ host out' ev address q, WrittenInside mem c₀ h st s rq 40 out host out' ev address q := by
+    ∃ host out' ev q, WrittenInside mem c₀ h st s rq now 40 out host out' ev q := by
   obtain ⟨config, addresses, -⟩ := at_.inv.reads6 reads
   obtain ⟨_, out', wrote, built⟩ := args.written from_ h.addresses4 h.groups4 h.groups6 (core.num.U128.from_be_bytes da) out
     (by omega) (by unfold receives6 at fits; omega)
   rw [addresses] at built
-  obtain ⟨host, run, inv, redirect, ident4⟩ := at_.inv.wraps6 args.source args.destination wrote.write_eq s.host.now
+  obtain ⟨host, run, inv, redirect, ident4⟩ := at_.inv.wraps6 args.source args.destination wrote.write_eq now
   have clock : host.now = s.host.now := by
     obtain ⟨_, _, _, _, _, _, later, -, same⟩ := IpEffect.wrap_writes (wrap_iff.mpr ⟨host, rfl, run⟩)
     have same := congrArg (·.host.now) same
-    exact UScalar.eq_of_val_eq ((congrArg _ same).trans (later.trans (by rw [within, Nat.max_self])))
+    exact UScalar.eq_of_val_eq ((congrArg _ same).trans (later.trans (by rw [Nat.max_comm, ← aged]; exact there.trans aged.symm)))
   have whole : chainHasFragment (v6NextHeader (wire out'.val)) (v6Payload (wire out'.val)) = false := by
     rw [wrote.next_header_eq]
     exact chainHasFragment_nonext _ _ args.p0 args.p43 args.p44 args.p51 args.p60
@@ -54,7 +55,8 @@ theorem RoutedAt.writes_inside6 (at_ : RoutedAt mem c₀ h s st) (aged : st.q.ag
     (fun _ _ => .inl ⟨rfl, by simp, fun _ inside => by cases List.mem_singleton.mp inside; exact whole⟩)
     (fun _ _ _ inside => by cases List.mem_singleton.mp inside; exact whole) key
     (by rw [at_.host, wire_length]; exact wrote.length_eq.trans_le fits) wrote.traffic_class_eq.symm
-  exact ⟨host, out', _, _, _, {
+  rw [← at_.takenFrom6 reads args.source args.destination] at step
+  exact ⟨host, out', _, _, {
     run := (wrap_inside_six args.source args.destination).trans run
     length := wrote.length_eq
     payload := wrote.drop_eq

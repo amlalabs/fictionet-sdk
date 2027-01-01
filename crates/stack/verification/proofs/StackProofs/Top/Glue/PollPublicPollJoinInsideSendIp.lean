@@ -136,7 +136,7 @@ theorem publicIp_crosses_inside (within : callNow T = T) {s : stackOn! p.link p.
       ∃ host packet, Host.wrap_inside (ipMem p.ip) s.ip.host T rq room = ok (host, packet) ∧ packet.length = room.length ∧
         packet.val.drop hd.len.val = room.val.drop hd.len.val ∧
           CrossesInside (but := fun b => st.ToSelf m.base.ipCfg T.val (aimOf b)) .. := by
-    exact atSt.crosses_inside (quiet.mono (·.mono fun _ => trivial)) nofun within ready header (ipAddrOf_eq _ ▸ self) not4 not6
+    exact atSt.crosses_inside (quiet.mono (·.mono fun _ => trivial)) within ready header (ipAddrOf_eq _ ▸ self) not4 not6
       (fun _ => id) length
   have clock : m.ipClockRules.clock (m.ipLog ++ l) T = T.val := by
     rw [Rfc.clock, time, ← atSt.now_eq]; exact Nat.max_eq_left (ready.ceiling.trans_eq time)

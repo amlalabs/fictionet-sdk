@@ -32,7 +32,7 @@ private theorem PublicPollAt.lower_refused (at_ : PublicPollAt p before m) (read
         (publicView before control).lower [.above (.request rq), .up (.never why)] ∧
       ∀ most, why = .TooLarge most → OverMost m.base.ipCfg.mtu.val rq most := by
   obtain ⟨_, _, _, _, _, st, atSt⟩ := ready.lower.ip
-  obtain ⟨⟨ev, taken, record, onTime⟩, most⟩ := atSt.refuses_inside nofun
+  obtain ⟨⟨ev, taken, record, onTime⟩, most⟩ := atSt.refuses_inside
     (callNow_eq_of_le_max_instant_ms at_.lower.maxTime).2 clock headed (ipAddrOf_eq _ ▸ turns_back_self atSt.routedAt home)
   have time := (callTime_eq_val_of_le_max_instant at_.lower.maxTime).2.2
   have timed : PublicIpAt m before.ifaceState.stack.last_now

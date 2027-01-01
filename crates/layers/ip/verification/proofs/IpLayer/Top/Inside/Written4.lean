@@ -70,7 +70,7 @@ theorem RoutedAt.arrive_simple4 (at_ : RoutedAt mem c₀ h s st) (forward : s.ho
     (self : st.ToSelf c₀ (callNow now).val (destination4 (wire p.val)))
     (back : st.ToSelf c₀ (callNow now).val (source4 (wire p.val))) :
     ∃ a host ev address, Host.arrive_local mem s.host now p = ok (a, host) ∧
-      CameInside mem c₀ h s st (callNow now) (.input (.ipv4 (wire p.val) .unicast)) a host ev address ∧
+      CameInsideAt mem c₀ h s st (callNow now) (.input (.ipv4 (wire p.val) .unicast)) a host ev address ∧
       ∀ {n d}, a = .Up (.Upward (.Transport n d)) → wire d.packet.val = wire p.val := by
   have none_ : options4 (wire p.val) = [] := by simp [options4, header4, v4Ihl, plain.first, optionList]
   obtain ⟨taken, run, read⟩ := ok_of_spec (taken_ingress_spec p)
