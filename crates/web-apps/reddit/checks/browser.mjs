@@ -297,3 +297,111 @@ test('everything works without the script, with a page for each click', async ()
   assert.equal(await page.getByText('by a form').count(), 1);
   await page.context().close();
 });
+
+/** Makes a community as `page`'s reader, ending on its page. */
+async function makeCommunity(page, name) {
+  await page.goto(new URL('/subreddits/create', page.url()).href);
+  await page.fill('.sheet [name=name]', name);
+  await page.fill('.sheet [name=title]', name);
+  await page.click('.sheet .primary');
+  await page.waitForURL(`**/r/${name}/`);
+  page.loads = 0;
+}
+
+test('reported posts in the mod queue can be removed and approved, and feed spoilers open', async () => {
+  const mod = await visit('modlead', '/');
+  await makeCommunity(mod, 'QueueCheck');
+  await mod.goto(new URL('/r/QueueCheck/submit', mod.url()).href);
+  await mod.fill('.sheet [name=title]', 'Check queue actions');
+  await mod.fill('.sheet [name=text]', 'Look at >!secret spoiler!< here.');
+  await mod.click('.sheet .primary');
+  await mod.waitForSelector('.post.whole');
+  const postPath = new URL(mod.url()).pathname;
+
+  const reporter = await visit('reporter', postPath);
+  await reporter.locator('.post.whole').getByLabel('Open options').click();
+  await reporter.locator('.post.whole').getByRole('link', { name: 'Report' }).click();
+  await reporter.locator('.sheet input[type=radio]').first().check();
+  await reporter.click('.sheet .primary');
+  await reporter.waitForSelector('.post.whole');
+  await reporter.context().close();
+
+  await mod.goto(new URL('/r/QueueCheck/about/modqueue', mod.url()).href);
+  mod.loads = 0;
+  await mod.locator('.feed .post .judgement').getByRole('button', { name: 'Remove' }).click();
+  await toast(mod, 'Removed');
+  assert.equal(await mod.locator('.feed .post').count(), 0);
+  assert.equal(mod.loads, 0);
+
+  await mod.goto(new URL('/r/QueueCheck/about/spam', mod.url()).href);
+  mod.loads = 0;
+  await mod.locator('.feed .post .judgement').getByRole('button', { name: 'Approve' }).click();
+  await toast(mod, 'Approved');
+  assert.equal(await mod.locator('.feed .post').count(), 0);
+
+  await mod.goto(new URL('/r/QueueCheck/', mod.url()).href);
+  mod.loads = 0;
+  await mod.locator('.feed .post .spoiler-text').click();
+  assert.equal(new URL(mod.url()).pathname, '/r/QueueCheck/');
+  await done(mod);
+});
+
+test('pinning a post from a community feed moves it into highlights', async () => {
+  const page = await visit('pinner', '/');
+  await makeCommunity(page, 'PinCheck');
+  for (const title of ['First post', 'Second post']) {
+    await page.goto(new URL('/r/PinCheck/submit', page.url()).href);
+    await page.fill('.sheet [name=title]', title);
+    await page.fill('.sheet [name=text]', 'body');
+    await page.click('.sheet .primary');
+    await page.waitForSelector('.post.whole');
+  }
+  await page.goto(new URL('/r/PinCheck/', page.url()).href);
+  page.loads = 0;
+  const target = page.locator('.feed .post', { hasText: 'First post' });
+  const id = await target.getAttribute('id');
+  await target.getByLabel('Open options').click();
+  await target.getByRole('button', { name: 'Add to highlights' }).click();
+  await page.locator(`.highlights #${id}`).waitFor();
+  assert.equal(await page.locator(`.feed #${id}`).count(), 0);
+  await done(page);
+});
+
+test('accepting a moderator invitation updates the moderators page', async () => {
+  const lead = await visit('inviter', '/');
+  await makeCommunity(lead, 'InviteCheck');
+  const guest = await visit('invitee', '/');
+  await lead.goto(new URL('/r/InviteCheck/about/moderators', lead.url()).href);
+  await lead.fill('.sheet [name=name]', 'invitee');
+  await lead.click('.sheet .primary');
+  await lead.locator('h2', { hasText: 'Invited' }).waitFor();
+
+  await guest.goto(new URL('/r/InviteCheck/about/moderators', guest.url()).href);
+  await guest.locator('.judgement').getByRole('button', { name: 'Accept' }).click();
+  await guest.locator('.people li', { hasText: 'invitee' }).waitFor();
+  assert.equal(await guest.locator('.judgement', { hasText: 'You are invited' }).count(), 0);
+  await lead.context().close();
+  await guest.context().close();
+});
+
+test('on a phone screen comment options stay inside the viewport', async () => {
+  const page = await visit('mobile', '/r/BreadFails/', {
+    viewport: { width: 390, height: 844 },
+  });
+  await page.locator('.feed .post h2 a').first().click();
+  await page.waitForSelector('#comments .comment');
+  const comment = page.locator('#comments .comment').first();
+  await comment.locator('> .below > .actions').getByLabel('Open options').click();
+  const menu = await comment.locator('> .below > .actions details.options nav').boundingBox();
+  assert.ok(menu && menu.x >= 0 && menu.x + menu.width <= 390);
+  await page.context().close();
+});
+
+test('on a phone screen the search scope badge stays visible without a custom icon', async () => {
+  const page = await visit('mobile', '/r/ClaySoilGardening/', {
+    viewport: { width: 390, height: 844 },
+  });
+  const badge = await page.locator('.scope .badge').boundingBox();
+  assert.ok(badge && badge.width > 0 && badge.height > 0);
+  await page.context().close();
+});
