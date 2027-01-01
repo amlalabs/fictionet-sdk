@@ -20,8 +20,8 @@ public import FictionetLayerLink.Groups.Link_arp_group4
 public import FictionetLayerLink.Groups.Link_place_of_loop0
 public import FictionetLayerLink.Groups.Link_held
 public import FictionetLayerLink.Groups.Link_place_for
-public import FictionetLayerLink.Groups.Link_fail_due_arp_loop
 public import FictionetLayerLink.Groups.Link_failed4_loop
+public import FictionetLayerLink.Groups.Link_fail_due_arp_loop
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

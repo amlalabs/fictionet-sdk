@@ -7,6 +7,7 @@ public import FictionetLayerLinkCounted.Heard_confirms
 public import FictionetLayerLinkCounted.Link_arp_group4
 public import FictionetLayerLinkCounted.Link_forget_failure_loop
 public import FictionetLayerLinkCounted.Link_held
+public import FictionetLayerLinkCounted.Link_just_failed
 public import FictionetLayerLinkCounted.Link_neighbours_len
 public import FictionetLayerLinkCounted.Link_place_of_loop0
 public import FictionetLayerLinkCounted.Link_place_to_add
@@ -91,6 +92,15 @@ def Link.merge
       if b2
       then _root_.Counted.C.pure (false, self)
       else
+        let b3 ←
+          match insert with
+          | Insert.No => _root_.Counted.C.pure false
+          | Insert.Peer => _root_.Counted.C.pure true
+          | Insert.Yes => _root_.Counted.C.pure false
+        let answers ←
+          if b3
+          then Link.just_failed memoryMemoryInst self now address
+          else _root_.Counted.C.pure false
         let self1 ← Link.forget_failure memoryMemoryInst self address
         let (self2, asked, origin) ←
           if «at» < count
@@ -101,7 +111,12 @@ def Link.merge
                 self1.neighbours)
             let before ← _root_.Counted.lift (Slice.index_usize s «at»)
             _root_.Counted.C.pure (self1, before.asked, before.origin)
-          else _root_.Counted.C.pure (self1, When.Never, Origin.Peer)
+          else
+            counted_do
+            let o ← if answers
+                      then _root_.Counted.C.pure Origin.Ours
+                      else _root_.Counted.C.pure Origin.Peer
+            _root_.Counted.C.pure (self1, When.Never, o)
         let at1 ←
           if «at» = count
           then
@@ -165,6 +180,7 @@ theorem Link.merge.up
   have := @fictionet_layer_link.Counted.Link.held.up
   have := @fictionet_layer_link.Counted.Heard.claims.up
   have := @fictionet_layer_link.Counted.Link.remember_neighbour.up
+  have := @fictionet_layer_link.Counted.Link.just_failed.up
   have := @fictionet_layer_link.Counted.Link.forget_failure.up
   have := @fictionet_layer_link.Counted.Link.place_to_add.up
   have := @fictionet_layer_link.Counted.Link.place_to_teach.up
@@ -190,6 +206,7 @@ theorem Link.merge.down
   have := @fictionet_layer_link.Counted.Link.held.down
   have := @fictionet_layer_link.Counted.Heard.claims.down
   have := @fictionet_layer_link.Counted.Link.remember_neighbour.down
+  have := @fictionet_layer_link.Counted.Link.just_failed.down
   have := @fictionet_layer_link.Counted.Link.forget_failure.down
   have := @fictionet_layer_link.Counted.Link.place_to_add.down
   have := @fictionet_layer_link.Counted.Link.place_to_teach.down

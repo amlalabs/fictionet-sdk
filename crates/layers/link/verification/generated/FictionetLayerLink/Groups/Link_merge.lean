@@ -19,6 +19,7 @@ public import FictionetLayerLink.Groups.Insert
 public import FictionetLayerLink.Groups.Heard_claims
 public import FictionetLayerLink.Groups.Heard_confirms
 public import FictionetLayerLink.Groups.Link_forget_failure_loop
+public import FictionetLayerLink.Groups.Link_just_failed
 public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -104,6 +105,15 @@ def Link.merge
       if b2
       then ok (false, self)
       else
+        let b3 ←
+          match insert with
+          | Insert.No => ok false
+          | Insert.Peer => ok true
+          | Insert.Yes => ok false
+        let answers ←
+          if b3
+          then Link.just_failed memoryMemoryInst self now address
+          else ok false
         let self1 ← Link.forget_failure memoryMemoryInst self address
         let (self2, asked, origin) ←
           if «at» < count
@@ -114,7 +124,12 @@ def Link.merge
                 self1.neighbours
             let before ← Slice.index_usize s «at»
             ok (self1, before.asked, before.origin)
-          else ok (self1, When.Never, Origin.Peer)
+          else
+            do
+            let o ← if answers
+                      then ok Origin.Ours
+                      else ok Origin.Peer
+            ok (self1, When.Never, o)
         let at1 ←
           if «at» = count
           then

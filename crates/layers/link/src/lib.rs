@@ -1306,10 +1306,13 @@ impl<M: Memory> Link<M> {
         if matches!(insert, Insert::No) {
             return false;
         }
+        let answers = matches!(insert, Insert::Peer) && self.just_failed(now, address);
         self.forget_failure(address);
         let (asked, origin) = if at < count {
             let before = self.neighbours.as_ref()[at];
             (before.asked, before.origin)
+        } else if answers {
+            (When::Never, Origin::Ours)
         } else {
             (When::Never, Origin::Peer)
         };
@@ -1342,6 +1345,14 @@ impl<M: Memory> Link<M> {
         };
         self.remember_neighbour(at);
         false
+    }
+
+    /// Whether a lookup of `address` failed at `now` itself. A packet with its
+    /// pair that is read then counts as the answer: it may have waited since
+    /// before the failure.
+    fn just_failed(&self, now: u64, address: u32) -> bool {
+        let until = now.saturating_add(self.unreachable_ms);
+        self.failed4(until.saturating_sub(1), address)
     }
 
     /// Ends the hold after a failed lookup of `address`, in whichever place

@@ -345,12 +345,13 @@ public import FictionetLayerLink.Groups.Insert
 public import FictionetLayerLink.Groups.Heard_claims
 public import FictionetLayerLink.Groups.Heard_confirms
 public import FictionetLayerLink.Groups.Link_forget_failure_loop
+public import FictionetLayerLink.Groups.Link_failed4_loop
+public import FictionetLayerLink.Groups.Link_just_failed
 public import FictionetLayerLink.Groups.Link_merge
 public import FictionetLayerLink.Groups.Link_learn
 public import FictionetLayerLink.Groups.arp_heard
 public import FictionetLayerLink.Groups.Link_arp
 public import FictionetLayerLink.Groups.Link_fail_due_arp_loop
-public import FictionetLayerLink.Groups.Link_failed4_loop
 public import FictionetLayerLink.Groups.Link_resolve4
 public import FictionetLayerLink.Groups.Link_wanted_loop
 public import FictionetLayerLink.Groups.Link_resolution_failed_closure

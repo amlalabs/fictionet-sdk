@@ -53,11 +53,13 @@ is, why, and whether it is meant to go away. Kinds are as in
   allows and a place is free for it. But for the case below, a lookup of this
   host's keeps its place until it has an answer, or until a second after its
   third request; then the failure is told to IP and the place is free at once. A
-  place remembers one failure, for as long as its hold lasts ("Hold after a
-  failed IPv4 lookup"), so with a hold of more than three seconds the next
-  failure there is told only when that hold ends. A place also keeps the time of
-  the last request for its target for a second. While every place is kept so,
-  the request for one more target waits.
+  poll ends a lookup before it reads the frames that wait, so a packet with the
+  target's pair that is read at the very time of the failure counts as the
+  answer, and its place is this host's. A place remembers one failure, for as
+  long as its hold lasts ("Hold after a failed IPv4 lookup"), so with a hold of
+  more than three seconds the next failure there is told only when that hold
+  ends. A place also keeps the time of the last request for its target for a
+  second. While every place is kept so, the request for one more target waits.
 
   A pair the program names (`learn_neighbour4`) replaces a held one at once
   ("Taught ARP pairs" below); one for a group or broadcast address is not
