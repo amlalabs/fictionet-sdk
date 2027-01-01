@@ -45,6 +45,10 @@ name = "ipv6"
 required-features = ["alloc"]
 
 [[example]]
+name = "ipv6_ethernet"
+required-features = ["alloc"]
+
+[[example]]
 name = "many_connections"
 required-features = ["alloc"]
 

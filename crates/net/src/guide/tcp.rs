@@ -44,10 +44,10 @@
 //! `send` takes what the socket's buffer has room for and says how many bytes
 //! that was. Keep the rest and send it after a later poll.
 //!
-//! **Do not close a connection before it is open.** Until then,
-//! [`shutdown`](crate::Tcp::shutdown) and [`close`](crate::Net::close) give the
-//! connection up and drop the data that waits. The connection is open when
-//! `net.tcp(&stream).status()?.may_send` is true.
+//! **Do not close a connection before it is open.** While the other side has not
+//! answered, [`shutdown`](crate::Tcp::shutdown) and [`close`](crate::Net::close) give
+//! the connection up and drop the data that waits, and no call tells you of it. The
+//! connection is open when `net.tcp(&stream).status()?.may_send` is true.
 //!
 //! # A server for many clients
 //!

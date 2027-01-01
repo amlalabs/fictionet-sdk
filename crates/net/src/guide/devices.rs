@@ -59,7 +59,10 @@
 //!
 //! IPv6 works with the same calls. On Ethernet, the network first asks for
 //! about a second whether another machine has the address. Until that is done
-//! you can't send from it.
+//! you can't send from it: `connect` answers `Unaddressable`, and
+//! [`source_address`](crate::Net::source_address) is `None`. The example
+//! [`ipv6_ethernet`](https://github.com/amlalabs/fictionet-sdk/blob/main/crates/net/examples/ipv6_ethernet.rs)
+//! waits for that.
 //!
 //! # Large packets
 //!

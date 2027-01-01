@@ -81,6 +81,8 @@ on_each_memory!(
     a_refused_open_takes_no_more,
     an_open_reset_in_syn_received_takes_no_more,
     after_our_close_nothing_more_is_taken,
+    a_shutdown_in_syn_sent_drops_the_octets,
+    a_shutdown_in_syn_received_sends_the_octets_first,
 );
 
 mod rules {
@@ -278,5 +280,44 @@ mod rules {
         assert_eq!(queue(&mut w.net, &ours, b"last"), Ok(()));
         w.net.tcp_mut(&ours).shutdown().unwrap();
         refused(&mut w.net, &ours, SendError::InvalidState);
+    }
+
+    /// "Delete the TCB" (RFC 9293 section 3.10.4, SYN-SENT).
+    pub fn a_shutdown_in_syn_sent_drops_the_octets<
+        TM: TcpMemory,
+        UM: UdpMemory,
+        LM: LinkMemory,
+        IM: IpMemory,
+    >(
+        mut w: World<TM, UM, LM, IM>,
+    ) {
+        let mut listener = w.peer.listen(80, 1, TCP, TcpOptions::new()).unwrap();
+        let to = Endpoint::new(THERE, 80);
+        let ours = w.net.connect(to, 701, TCP, TcpOptions::new()).unwrap();
+        w.net.poll(Instant::from_millis(w.now), &mut w.port);
+        assert_eq!(queue(&mut w.net, &ours, b"lost"), Ok(()));
+        w.net.tcp_mut(&ours).shutdown().unwrap();
+        assert_eq!(state(&w.net, &ours), State::Closed);
+        w.run(5000);
+        assert!(w.peer.accept(&mut listener).unwrap().is_none());
+    }
+
+    /// "otherwise, queue for processing after entering ESTABLISHED state" (the same section,
+    /// SYN-RECEIVED).
+    pub fn a_shutdown_in_syn_received_sends_the_octets_first<
+        TM: TcpMemory,
+        UM: UdpMemory,
+        LM: LinkMemory,
+        IM: IpMemory,
+    >(
+        mut w: World<TM, UM, LM, IM>,
+    ) {
+        let (ours, theirs) = crossed(&mut w);
+        assert_eq!(queue(&mut w.net, &ours, b"last"), Ok(()));
+        w.net.tcp_mut(&ours).shutdown().unwrap();
+        w.settle();
+        assert_eq!(take(&mut w.peer, &theirs), b"last");
+        let end = w.peer.tcp_mut(&theirs).recv(&mut [0; 8]);
+        assert_eq!(end, Err(RecvError::Finished));
     }
 }

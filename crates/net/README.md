@@ -69,6 +69,7 @@ Run one with `cargo run -p fictionet-net --example tcp_echo`.
 | `tcp_echo` | A server and its client |
 | `udp_request_reply` | UDP both ways |
 | `ipv6` | A connection over IPv6 |
+| `ipv6_ethernet` | IPv6 between two hosts on Ethernet, and when a new address can be used |
 | `many_connections` | Several connections on one port |
 | `declared_memory` | A network without a heap |
 | `frames` | Writing the packets to a capture file |

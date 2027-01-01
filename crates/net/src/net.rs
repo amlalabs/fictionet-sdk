@@ -641,8 +641,8 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// # }
     /// ```
     ///
-    /// Don't close the connection before it is open: that drops the data. It is open when
-    /// [`TcpStatus::may_send`](crate::socket::tcp::TcpStatus::may_send) is true.
+    /// Don't close the connection before the other side has answered: that drops the data. It
+    /// is open when [`TcpStatus::may_send`](crate::socket::tcp::TcpStatus::may_send) is true.
     ///
     /// # Errors
     ///
@@ -960,8 +960,10 @@ impl<TM: TcpMemory, UM: UdpMemory, LM: LinkMemory, IM: IpMemory> Net<TM, UM, LM,
     /// - **A UDP socket** gives its port back at once. Datagrams that wait to be sent
     ///   still go. Those you have not read are lost.
     ///
-    /// All that is sent at the next polls, so keep polling. If the connection is not open
-    /// yet, this gives it up and drops the data that waits.
+    /// All that is sent at the next polls, so keep polling. While the other side has not
+    /// answered [`connect`](Self::connect), this gives the connection up and drops the data
+    /// that waits. RFC 9293 section 3.10.4 asks for that, and for an error too, which no call
+    /// gives you. So wait until [`may_send`](crate::socket::tcp::TcpStatus::may_send) is true.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));

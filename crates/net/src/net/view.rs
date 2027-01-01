@@ -322,7 +322,10 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// the end and gets [`RecvError::Finished`]. The handle stays yours:
     /// [`Net::close`](super::Net::close) takes it when you are done.
     ///
-    /// If the connection is not open yet, this gives it up and drops the data that waits.
+    /// While the other side has not answered [`connect`](super::Net::connect), this gives the
+    /// connection up and drops the data that waits. RFC 9293 section 3.10.4 asks for that, and
+    /// for an error too, which no call gives you. So wait until
+    /// [`may_send`](crate::socket::tcp::TcpStatus::may_send) is true.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
@@ -398,6 +401,10 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// Takes bytes to send, as many as there is room for, and says how many that was.
     ///
     /// It may be fewer than you gave. Keep the rest, and send it after a later poll.
+    ///
+    /// You can send before the connection is open. The bytes then wait, and are dropped if you
+    /// call [`shutdown`](Self::shutdown) or [`Net::close`](super::Net::close) before the other
+    /// side has answered.
     ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
