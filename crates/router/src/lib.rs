@@ -396,6 +396,7 @@ mod kinds;
 mod memory;
 mod message;
 mod options;
+mod order;
 mod places;
 mod queue;
 mod room;

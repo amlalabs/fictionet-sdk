@@ -1,7 +1,7 @@
 //! Where packets go: by the ports' addresses and the routes.
 
-use fictionet_core::{Address, micros_to_ms};
-use fictionet_layer_ip::Limit;
+use fictionet_core::{Address, Cidr, micros_to_ms};
+use fictionet_layer_ip::{Limit, mask4, mask6};
 use fictionet_net::Route;
 use fictionet_net::time::Instant;
 
@@ -15,6 +15,7 @@ use crate::kinds::{
 use crate::memory::Held;
 use crate::message::{self, Buffer, Neighbor, Report};
 use crate::options::{self, LONGEST};
+use crate::order::{self, RouteIndex};
 use crate::room::Room;
 use crate::{Error, Hop, Origin};
 
@@ -23,6 +24,8 @@ use crate::{Error, Hop, Origin};
 pub struct Table<Ports, Routes> {
     pub ports: Ports,
     pub routes: Routes,
+    /// Prefix-length index over the sorted `routes`.
+    pub index: RouteIndex,
     /// The latest time given.
     pub now: Instant,
     /// When the first of the routes in force expires, in microseconds;
@@ -195,6 +198,11 @@ where
             self.now = now;
         }
         self.expiry < self.now.total_micros()
+    }
+
+    /// Stably sorts the routes in place and rebuilds the lookup index.
+    pub fn prepare_routes(&mut self) {
+        self.index = order::prepare(self.routes.all_mut());
     }
 
     /// Finds the first time a route in force expires.
@@ -532,31 +540,186 @@ where
     /// equals (RFC 1812 section 5.2.4.3).
     fn route_for(&self, to: Address) -> Option<(usize, Route)> {
         let routes = self.routes.all();
-        let mut found = routes.len();
-        let mut longest = 0;
-        let mut at = 0;
-        while at < routes.len() {
+        match to {
+            Address::V4(bytes) => self.route_for_v4(routes, to, u32::from_be_bytes(bytes)),
+            Address::V6(bytes) => self.route_for_v6(routes, to, u128::from_be_bytes(bytes)),
+        }
+    }
+
+    /// Longest-prefix lookup over the sorted IPv4 prefix slice `routes[..v4_end]`.
+    fn route_for_v4(
+        &self,
+        routes: &[(usize, Route)],
+        to: Address,
+        addr: u32,
+    ) -> Option<(usize, Route)> {
+        let end = if self.index.v4_end <= routes.len() {
+            self.index.v4_end
+        } else {
+            routes.len()
+        };
+        let mut lens = self.index.v4_lens & 0x1_ffff_ffff;
+        while lens != 0 {
+            let zeros = lens.leading_zeros();
+            let len = (63 - zeros) as u8;
+            lens &= !(1u64 << len);
+            if let Some(found) = self.find_v4_at(routes, end, to, addr, len) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    /// First index in `routes[..end]` whose IPv4 `(length, masked)` is not less
+    /// than `(len, target)`.
+    const fn lower_bound_v4(
+        routes: &[(usize, Route)],
+        end: usize,
+        len: u8,
+        mask: u32,
+        target: u32,
+    ) -> usize {
+        let mut lo = 0usize;
+        let mut hi = end;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if v4_key_lt(routes[mid].1.cidr, len, mask, target) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        lo
+    }
+
+    /// First live IPv4 route on an active port matching `(len, addr & mask4(len))`.
+    fn find_v4_at(
+        &self,
+        routes: &[(usize, Route)],
+        end: usize,
+        to: Address,
+        addr: u32,
+        len: u8,
+    ) -> Option<(usize, Route)> {
+        let mask = mask4(len);
+        let target = addr & mask;
+        let mut at = Self::lower_bound_v4(routes, end, len, mask, target);
+        while at < end {
             let (port, route) = routes[at];
-            let length = route.cidr.length();
-            let is_longer = (found == routes.len()) | (length > longest);
-            if is_longer & self.leads(port, &route, to) {
-                found = at;
-                longest = length;
+            if route.cidr.length() != len {
+                return None;
+            }
+            if !v4_same_prefix(route.cidr, mask, target) {
+                return None;
+            }
+            if self.leads_match(port, &route, to) {
+                return Some((port, route));
             }
             at += 1;
         }
-        if found == routes.len() {
-            return None;
-        }
-        Some(routes[found])
+        None
     }
 
-    /// Whether `route`, by `port`, is in force and has `to`.
-    fn leads(&self, port: usize, route: &Route, to: Address) -> bool {
-        route.cidr.contains(to)
-            && same_family(route.via_router, to)
-            && is_live(route, self.now)
-            && self.port(port).is_some()
+    /// Longest-prefix lookup over the sorted IPv6 prefix slice `routes[v4_end..]`.
+    fn route_for_v6(
+        &self,
+        routes: &[(usize, Route)],
+        to: Address,
+        addr: u128,
+    ) -> Option<(usize, Route)> {
+        let start = if self.index.v4_end <= routes.len() {
+            self.index.v4_end
+        } else {
+            routes.len()
+        };
+        if self.index.v6_len_128
+            && let Some(found) = self.find_v6_at(routes, start, to, addr, 128)
+        {
+            return Some(found);
+        }
+        if let Some(found) =
+            self.route_for_v6_band(routes, start, to, addr, self.index.v6_lens_hi, 64)
+        {
+            return Some(found);
+        }
+        self.route_for_v6_band(routes, start, to, addr, self.index.v6_lens_lo, 0)
+    }
+
+    /// Checks all IPv6 prefix lengths `base + bit` set in `lens`, highest first.
+    fn route_for_v6_band(
+        &self,
+        routes: &[(usize, Route)],
+        start: usize,
+        to: Address,
+        addr: u128,
+        mut lens: u64,
+        base: u8,
+    ) -> Option<(usize, Route)> {
+        while lens != 0 {
+            let zeros = lens.leading_zeros();
+            let bit = (63 - zeros) as u8;
+            lens &= !(1u64 << bit);
+            if let Some(found) = self.find_v6_at(routes, start, to, addr, base + bit) {
+                return Some(found);
+            }
+        }
+        None
+    }
+
+    /// First index in `routes[start..]` whose IPv6 `(length, masked)` is not
+    /// less than `(len, target)`.
+    const fn lower_bound_v6(
+        routes: &[(usize, Route)],
+        start: usize,
+        len: u8,
+        mask: u128,
+        target: u128,
+    ) -> usize {
+        let mut lo = start;
+        let mut hi = routes.len();
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            if v6_key_lt(routes[mid].1.cidr, len, mask, target) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        lo
+    }
+
+    /// First live IPv6 route on an active port matching `(len, addr & mask6(len))`.
+    fn find_v6_at(
+        &self,
+        routes: &[(usize, Route)],
+        start: usize,
+        to: Address,
+        addr: u128,
+        len: u8,
+    ) -> Option<(usize, Route)> {
+        let mask = mask6(len);
+        let target = addr & mask;
+        let mut at = Self::lower_bound_v6(routes, start, len, mask, target);
+        while at < routes.len() {
+            let (port, route) = routes[at];
+            if route.cidr.length() != len {
+                return None;
+            }
+            if !v6_same_prefix(route.cidr, mask, target) {
+                return None;
+            }
+            if self.leads_match(port, &route, to) {
+                return Some((port, route));
+            }
+            at += 1;
+        }
+        None
+    }
+
+    /// Whether `route`, whose prefix already contains `to`, is in force on an
+    /// active `port` with a matching next-hop family.
+    fn leads_match(&self, port: usize, route: &Route, to: Address) -> bool {
+        same_family(route.via_router, to) && is_live(route, self.now) && self.port(port).is_some()
     }
 
     /// The port whose network has `to`, with the length of its prefix: the
@@ -782,4 +945,46 @@ fn next_stop<D>(ports: &[Port<D>], from: Origin, p: &[u8]) -> Address {
     copy[..header.len()].copy_from_slice(header);
     options::follow_route(&mut copy[..header.len()], ports, from, [0; 4]);
     Address::V4([copy[16], copy[17], copy[18], copy[19]])
+}
+
+/// Whether `cidr` orders strictly before IPv4 key `(len, target)` under `mask`.
+const fn v4_key_lt(cidr: Cidr, len: u8, mask: u32, target: u32) -> bool {
+    let rlen = cidr.length();
+    if rlen == len {
+        match cidr.address() {
+            Address::V4(b) => (u32::from_be_bytes(b) & mask) < target,
+            Address::V6(_) => false,
+        }
+    } else {
+        rlen < len
+    }
+}
+
+/// Whether `cidr` is an IPv4 prefix whose masked address equals `target`.
+const fn v4_same_prefix(cidr: Cidr, mask: u32, target: u32) -> bool {
+    match cidr.address() {
+        Address::V4(b) => (u32::from_be_bytes(b) & mask) == target,
+        Address::V6(_) => false,
+    }
+}
+
+/// Whether `cidr` orders strictly before IPv6 key `(len, target)` under `mask`.
+const fn v6_key_lt(cidr: Cidr, len: u8, mask: u128, target: u128) -> bool {
+    let rlen = cidr.length();
+    if rlen == len {
+        match cidr.address() {
+            Address::V6(b) => (u128::from_be_bytes(b) & mask) < target,
+            Address::V4(_) => true,
+        }
+    } else {
+        rlen < len
+    }
+}
+
+/// Whether `cidr` is an IPv6 prefix whose masked address equals `target`.
+const fn v6_same_prefix(cidr: Cidr, mask: u128, target: u128) -> bool {
+    match cidr.address() {
+        Address::V6(b) => (u128::from_be_bytes(b) & mask) == target,
+        Address::V4(_) => false,
+    }
 }

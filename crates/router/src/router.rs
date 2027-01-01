@@ -15,6 +15,7 @@ use crate::header;
 use crate::interface::Port;
 use crate::memory::{Held, Slot};
 use crate::message::{self, Neighbor, Report};
+use crate::order::RouteIndex;
 use crate::queue::{Place, Queue};
 use crate::room::Room;
 use crate::table::{self, End, Fate, Table};
@@ -163,9 +164,10 @@ where
         if slots.all().len() < 2 || !all_fit(ports.all(), MTU) {
             return Err(Error::Slots);
         }
-        let mut table = Table {
+        let mut built = Table {
             ports,
             routes,
+            index: RouteIndex::EMPTY,
             now: Instant::from_micros(0),
             expiry: i64::MAX,
             has_net: false,
@@ -173,9 +175,10 @@ where
             limit: Limit::new(),
             identification: 0,
         };
-        table.find_expiry();
+        built.prepare_routes();
+        built.find_expiry();
         Ok(Self {
-            table,
+            table: built,
             queue: Queue::new(slots),
             rule,
             is_lent: false,
@@ -325,8 +328,10 @@ where
     /// # }
     /// ```
     ///
-    /// Where several routes lead to an address, the most specific one is taken. The network of
-    /// a port wins over a route that is just as specific.
+    /// Where several routes lead to an address, the most specific one is taken, and the first in
+    /// the given order among equals. The network of a port wins over a route that is just as
+    /// specific. If `routes` is a borrowed `&mut [(usize, Route)]` slice, the router sorts that
+    /// slice in place, keeping the relative order of routes for the same prefix.
     ///
     /// # Errors
     ///
@@ -335,6 +340,7 @@ where
     pub fn set_routes(&mut self, routes: Routes) -> Result<(), Error> {
         table::are_sound(routes.all(), self.table.ports.all().len())?;
         self.table.routes = routes;
+        self.table.prepare_routes();
         self.table.find_expiry();
         self.drop_changed();
         Ok(())

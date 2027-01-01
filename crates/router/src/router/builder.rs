@@ -58,7 +58,9 @@ impl<Ports, Slots, R> Builder<Ports, [(usize, Route); 0], Slots, R> {
     /// there are none.
     ///
     /// The type of `routes` is part of the router's. For a router that gets its routes later,
-    /// from [`set_routes`](Router::set_routes), give an empty `Vec` here.
+    /// from [`set_routes`](Router::set_routes), give an empty `Vec` here. If you pass a borrowed
+    /// `&mut [(usize, Route)]` slice, the router sorts that slice in place when built, keeping the
+    /// relative order of routes for the same prefix.
     pub fn routes<Routes>(self, routes: Routes) -> Builder<Ports, Routes, Slots, R> {
         Builder {
             ports: self.ports,
