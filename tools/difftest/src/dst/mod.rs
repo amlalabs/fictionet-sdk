@@ -863,15 +863,14 @@ pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classifi
                 Who::Either => None,
             };
             if let Some((kind, stack)) = sender
-                && linux_initial_window(kind)
-                && f.first_window
-                    .is_some_and(|sent| within_linux_window(f.rule, sent))
+                && let Some(sent) = f.first_window
+                && let Some(rfc) = ten_to_start(kind, f.rule, sent)
             {
                 found.push(Classified {
                     stack,
                     verdict: Verdict::Allowed,
                     rule: format!("{}-iw10", f.rule),
-                    rfc: "RFC 6928 2 (IW up to 10 segments, kept after one SYN sent again; Linux's initcwnd)".into(),
+                    rfc: rfc.into(),
                     level: f.level,
                     pairing: p.name(),
                     detail: format!("{}: {}", f.item, f.detail),
@@ -1084,6 +1083,18 @@ fn set_by_setup(f: &Finding, setup: &LinuxSetup) -> bool {
         && f.first_window
             .zip(initcwnd)
             .is_some_and(|(sent, n)| sent.segments <= n || sent.octets <= n * 1460)
+}
+
+/// What allows `kind` the first window `sent` that broke `rule`, if anything
+/// does: Linux's window for a stack that has it, and Fictionet's own.
+fn ten_to_start(kind: PeerKind, rule: &str, sent: FirstWindow) -> Option<&'static str> {
+    if linux_initial_window(kind) && within_linux_window(rule, sent) {
+        return Some(
+            "RFC 6928 2 (IW up to 10 segments, kept after one SYN sent again; Linux's initcwnd)",
+        );
+    }
+    matches!(kind, PeerKind::Sim(k) if k.starts_with_ten(rule, sent))
+        .then_some("rfc/tcp/DEVIATIONS.md, \"The initial window is ten segments\"")
 }
 
 /// Turns what [`set_by_setup`] says of the findings into notes.
@@ -2033,8 +2044,8 @@ fn indent(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::judge::{Judged, Level, Who, finding};
-    use super::{Kind, Pairing, PeerKind, Verdict, classify, holds_a_port, plan};
+    use super::judge::{Finding, Judged, Level, Who, finding};
+    use super::{FirstWindow, Kind, Pairing, PeerKind, Verdict, classify, holds_a_port, plan};
 
     /// A peer's fault takes only the failed end that no end is named for: a
     /// rule that the stack under test broke in the same run stays with it.
@@ -2069,6 +2080,43 @@ mod tests {
                 ("ack-unsent", ours)
             ]
         );
+    }
+
+    /// `rfc/tcp/DEVIATIONS.md`, "The initial window is ten segments": ten are
+    /// allowed, eleven are not, and after a lost SYN only one.
+    #[test]
+    fn fictionets_first_window_is_ten_segments_and_no_more() {
+        let scenario = plan::generate(1, 1, &plan::DrawSettings::default());
+        let pairing = Pairing {
+            subject: Kind::Ours,
+            peer: PeerKind::Sim(Kind::Smol),
+        };
+        let verdict = |rule, segments, syn_resends| {
+            let f = finding(
+                rule,
+                "",
+                Level::Must,
+                Who::Subject,
+                "wire".into(),
+                String::new(),
+            );
+            let sent = FirstWindow {
+                segments,
+                octets: segments * 8960,
+                syn_resends,
+            };
+            let judged = Judged {
+                findings: vec![Finding {
+                    first_window: Some(sent),
+                    ..f
+                }],
+                ..Judged::default()
+            };
+            classify(&scenario, &[(pairing, judged)])[0].verdict
+        };
+        assert_eq!(verdict("initial-window", 10, 0), Verdict::Allowed);
+        assert_eq!(verdict("initial-window", 11, 0), Verdict::Wrong);
+        assert_eq!(verdict("initial-window-syn-lost", 2, 1), Verdict::Wrong);
     }
 
     #[test]

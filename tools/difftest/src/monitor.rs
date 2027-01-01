@@ -77,6 +77,7 @@ impl Violation {
                 | "mss-floor"
                 | "slow"
                 | "initial-window-unknown-smss"
+                | "initial-window-ten"
                 | "loss-window-inferred"
                 | "not-exercised"
                 | "measured"
@@ -1488,13 +1489,14 @@ impl Monitor {
     }
 
     /// RFC 5681 section 3.1 on each side's initial flight, the data sent
-    /// before any was acknowledged, with Linux's ten segments (`iw_segments`)
-    /// for its "MUST NOT be more than" 2, 3 or 4 segments by SMSS, and IW =
-    /// that many SMSS octets. The sender's SMSS
-    /// is known when its largest segment equals the peer's MSS (the most
-    /// it may be). Zero-window probes are not counted. Otherwise it lies between the two, and only what no
-    /// SMSS there allows is a MUST failure; what only the peer's MSS would
-    /// forbid is a note.
+    /// before any was acknowledged: it "MUST NOT be more than" 2, 3 or 4
+    /// segments by SMSS, and IW = that many SMSS octets. A stack with an
+    /// initial window of its own is told apart later, by what it sent
+    /// ([`FirstWindow`]). The sender's SMSS is known when its largest segment
+    /// equals the peer's MSS (the most it may be). Otherwise it lies between
+    /// the two, and only what no SMSS there allows is a MUST failure; what
+    /// only the peer's MSS would forbid is a note. Zero-window probes are not
+    /// counted.
     #[allow(
         clippy::too_many_lines,
         reason = "the initial-window rules of RFC 5681 3.1 together"

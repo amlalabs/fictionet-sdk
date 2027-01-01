@@ -1,11 +1,17 @@
 use fictionet_difftest::link::Direction;
-use fictionet_difftest::monitor::{Event, Monitor};
+use fictionet_difftest::monitor::{Event, FirstWindow, Monitor, Violation};
+use fictionet_difftest::suite::{Kind, applicable};
 use fictionet_difftest::wire::{Segment, build_tcp4, flag};
 
 /// The initial-window rules said of a sender whose first `segments` hold
 /// `len` octets each: three go at once, the rest after `dupacks` duplicate
 /// ACKs. Each end's MSS is 1460.
 fn rules(len: usize, segments: u32, dupacks: usize) -> Vec<&'static str> {
+    let found = violations(len, segments, dupacks);
+    found.iter().map(|v| v.rule).collect()
+}
+
+fn violations(len: usize, segments: u32, dupacks: usize) -> Vec<Violation> {
     let mut events = Vec::new();
     let mut send = |time_us, direction, seq, ack, flags: u8, len| {
         let (macs, src, dst, sport, dport) = match direction {
@@ -51,8 +57,10 @@ fn rules(len: usize, segments: u32, dupacks: usize) -> Vec<&'static str> {
     }
     let mut monitor = Monitor::default();
     monitor.check(&events);
-    let found = monitor.violations.iter().map(|v| v.rule);
-    found.filter(|r| r.starts_with("initial-window")).collect()
+    let found = monitor.violations.into_iter();
+    found
+        .filter(|v| v.rule.starts_with("initial-window"))
+        .collect()
 }
 
 /// RFC 3042: on each of the first two duplicate ACKs one new segment may go.
@@ -70,4 +78,33 @@ fn more_than_the_duplicate_acks_let_go_is_said() {
     assert_eq!(rules(1000, 5, 1), ["initial-window-unknown-smss"]);
     assert!(rules(1448, 5, 1).contains(&"initial-window-segments"));
     assert!(rules(1448, 6, 2).contains(&"initial-window-segments"));
+}
+
+/// Whether a stack breaks a MUST with `segments` full segments at the start.
+fn refused(kind: Kind, segments: u32) -> bool {
+    let found = violations(1448, segments, 0).into_iter();
+    found.map(|v| applicable(v, kind)).any(|v| v.must())
+}
+
+/// `rfc/tcp/DEVIATIONS.md`, "The initial window is ten segments": Fictionet's
+/// is ten and no more. Another stack is held to RFC 5681 3.1.
+#[test]
+fn fictionet_may_start_with_ten_segments_and_not_with_eleven() {
+    assert!(!refused(Kind::Ours, 10));
+    assert!(refused(Kind::Ours, 11));
+}
+
+/// RFC 5681 3.1: after a lost SYN or SYN,ACK the initial window "MUST be one
+/// segment", for Fictionet too.
+#[test]
+fn after_a_lost_syn_fictionet_may_not_start_with_two() {
+    let first = Violation {
+        first_window: Some(FirstWindow {
+            segments: 2,
+            octets: 2896,
+            syn_resends: 1,
+        }),
+        ..Violation::new("initial-window-syn-lost", Direction::Out, 0, String::new())
+    };
+    assert!(applicable(first, Kind::Ours).must());
 }

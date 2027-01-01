@@ -563,6 +563,8 @@ pub struct Remote<'w> {
     pub their_isn: u32,
     /// What the harness offered.
     pub open: Open,
+    /// The stack's own initial window in segments, where it isn't RFC 5681's.
+    pub own_initial_window: Option<u64>,
     /// What the application sends.
     pub send: Send,
     /// Negotiated: timestamps, SACK, window scaling (the harness's shift).
@@ -2361,7 +2363,8 @@ fn syn_window_zero(r: &mut Remote<'_>) -> Result<(), String> {
 /// after the pause, before an ACK can come back, is at most IW (RFC 5681
 /// 3.1: 2, 3 or 4 segments by SMSS). The stack's SMSS lies between its
 /// largest segment and the MSS the harness offered; the burst is judged
-/// against the most any SMSS there allows.
+/// against the most any SMSS there allows. Fictionet's IW is ten segments
+/// (`rfc/tcp/DEVIATIONS.md`, "The initial window is ten segments").
 fn idle_restart(r: &mut Remote<'_>) -> Result<(), String> {
     bulk(r, &RECEIVE, 30_000)?;
     let largest = r
@@ -2371,8 +2374,6 @@ fn idle_restart(r: &mut Remote<'_>) -> Result<(), String> {
         .max()
         .unwrap_or(0);
     let offered = u64::from(r.open.mss.unwrap_or(536)).max(largest);
-    let iw = crate::monitor::initial_window_max(largest, offered);
-    let segments = crate::monitor::iw_segments(largest);
     let data: Vec<(i64, u64, u64)> = r
         .log
         .iter()
@@ -2393,6 +2394,23 @@ fn idle_restart(r: &mut Remote<'_>) -> Result<(), String> {
         .filter(|(at, start, _)| *at >= resumed && *at <= answered && *start >= from)
         .map(|(_, _, len)| *len)
         .collect();
+    within_restart_window(&sent, (largest, offered), r.own_initial_window)
+}
+
+/// Holds what went at once after a pause, `sent`, to the restart window, for an
+/// SMSS between `largest` and `offered`.
+fn within_restart_window(
+    sent: &[u64],
+    (largest, offered): (u64, u64),
+    own_initial_window: Option<u64>,
+) -> Result<(), String> {
+    let (iw, segments) = match own_initial_window {
+        Some(segments) => (segments * offered, segments),
+        None => (
+            crate::monitor::initial_window_max(largest, offered),
+            crate::monitor::iw_segments(largest),
+        ),
+    };
     let burst: u64 = sent.iter().sum();
     if burst > iw || sent.len() as u64 > segments {
         return Err(format!(
@@ -3451,12 +3469,11 @@ fn cell(
     }
     let mut monitor = Monitor::default();
     monitor.check(events);
-    let subject_cc = pairing.subject().congestion_control();
     let mut violations: Vec<Violation> = monitor
         .violations
         .iter()
         .filter(|v| v.sender == Direction::Out)
-        .map(|v| crate::suite::applicable(v.clone(), subject_cc))
+        .map(|v| crate::suite::applicable(v.clone(), pairing.subject()))
         .collect();
     for (seq, times) in monitor.flat_backoff(IpAddr::from(GUEST_V4)) {
         violations.push(Violation::new("backoff", Direction::Out, times[0], format!(
@@ -3530,8 +3547,14 @@ fn wanted(options: &Options) -> Vec<(usize, Case)> {
 /// left of the connection).
 type Found = (Vec<String>, Vec<(&'static str, String)>, u32, u16);
 
-/// Runs `case` on `w`.
-fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16), seed: u64) -> Found {
+/// Runs `case` on `w`, whose stack is `kind`, or Linux.
+fn run_case(
+    w: &mut dyn Wire,
+    kind: Option<Kind>,
+    case: &Case,
+    ports: (u16, u16),
+    seed: u64,
+) -> Found {
     let mut r = Remote {
         w,
         ours: ports.1,
@@ -3539,6 +3562,7 @@ fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16), seed: u64) -> Foun
         snd_nxt: OUR_ISN,
         their_isn: 0,
         open: case.open,
+        own_initial_window: (kind == Some(Kind::Ours)).then_some(10),
         send: case.send,
         ts_on: false,
         sack_on: false,
@@ -3611,7 +3635,7 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
             let name = format!("{} {} seed {seed}", case.name, pairing.heading());
             let turns = options.turns.of(name);
             let mut w = SimWire::new(kind, seed, ports, &case, &turns);
-            let (problems, notes, ..) = run_case(&mut w, &case, ports, draw);
+            let (problems, notes, ..) = run_case(&mut w, Some(kind), &case, ports, draw);
             let events = w.take_events();
             let c = cell(
                 (&case, draw),
@@ -3709,7 +3733,7 @@ fn on_linux(case: &Case, ports: (u16, u16), seed: u64, options: &Options, vm: &m
         port: ports.1,
         early: Vec::new(),
     };
-    let (problems, notes, snd_nxt, theirs) = run_case(&mut w, case, ports, seed);
+    let (problems, notes, snd_nxt, theirs) = run_case(&mut w, None, case, ports, seed);
     let events = w.take_events();
     // What is left of the connection goes, so it does not send into
     // the next case.
@@ -3775,4 +3799,18 @@ pub fn run_all(options: &Options) -> Vec<Cell> {
         }
     }
     cells
+}
+
+#[cfg(test)]
+mod tests {
+    use super::within_restart_window;
+
+    /// After a pause as at the start: ten segments for a stack whose initial
+    /// window is ten, three by RFC 5681 3.1, and not one more.
+    #[test]
+    fn the_restart_window_is_the_initial_window() {
+        let is_within = |n, own| within_restart_window(&vec![1448; n], (1448, 1460), own).is_ok();
+        assert!(is_within(10, Some(10)) && !is_within(11, Some(10)));
+        assert!(is_within(3, None) && !is_within(4, None));
+    }
 }

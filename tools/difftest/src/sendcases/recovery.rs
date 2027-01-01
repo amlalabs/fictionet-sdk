@@ -982,7 +982,7 @@ mod tests {
         let case = case.expect("the case");
         let ports = (27_000, 47_000);
         let mut w = SimWire::new(Kind::Ours, 1, ports, case, &Turns::default());
-        let _ = run_case(&mut w, case, ports, 1);
+        let _ = run_case(&mut w, Some(Kind::Ours), case, ports, 1);
         let went = |flags: u8| {
             let of = |frame: &[u8]| {
                 wire::parse(frame).is_some_and(|f| {
@@ -1005,7 +1005,7 @@ mod tests {
         let case = case.expect("the case");
         let ports = (27_000, 47_000);
         let mut w = SimWire::new(Kind::Ours, 1, ports, case, &Turns::default());
-        let _ = run_case(&mut w, case, ports, 1);
+        let _ = run_case(&mut w, Some(Kind::Ours), case, ports, 1);
         let mut acks: Vec<i64> = (w.events().iter())
             .filter(|e| e.sent && matches!(e.direction, Direction::In))
             .map(|e| e.time_us)
@@ -1040,7 +1040,7 @@ mod tests {
         };
         let ports = (27_000, 47_000);
         let mut w = SimWire::new(Kind::Ours, 1, ports, &case, &Turns::default());
-        let _ = run_case(&mut w, &case, ports, 1);
+        let _ = run_case(&mut w, Some(Kind::Ours), &case, ports, 1);
         let segments = |from: Direction| {
             (w.events().iter().filter(move |e| e.direction == from))
                 .filter_map(|e| match wire::parse(&e.frame)?.packet {
@@ -1089,7 +1089,7 @@ mod tests {
         };
         let ports = (27_000, 47_000);
         let mut w = SimWire::new(Kind::Ours, 1, ports, &case, &Turns::default());
-        let _ = run_case(&mut w, &case, ports, 1);
+        let _ = run_case(&mut w, Some(Kind::Ours), &case, ports, 1);
     }
 
     #[test]

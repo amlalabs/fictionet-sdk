@@ -9,7 +9,7 @@ use std::thread;
 use std::time::Instant;
 
 use crate::link::Direction;
-use crate::monitor::Violation;
+use crate::monitor::{FirstWindow, Violation};
 use crate::run::{self, LinuxPeer, Outcome, SimPeer};
 use crate::scenarios::{self, Peers, Scenario, peer_host, subject_host};
 use crate::second_judge::Judge;
@@ -168,6 +168,20 @@ impl Kind {
         !matches!(self, Self::Smol)
     }
 
+    /// Whether `sent`, which broke `rule`, is the first window Fictionet has
+    /// in place of RFC 5681 3.1's: ten segments of any size
+    /// (`rfc/tcp/DEVIATIONS.md`, "The initial window is ten segments"). After
+    /// a lost SYN or SYN,ACK it is one segment, as the RFC says.
+    #[must_use]
+    pub const fn starts_with_ten(self, rule: &str, sent: FirstWindow) -> bool {
+        matches!(self, Self::Ours)
+            && matches!(
+                rule.as_bytes(),
+                b"initial-window" | b"initial-window-segments"
+            )
+            && sent.segments <= 10
+    }
+
     /// The one hop limit all TCP segments of this stack have, when it has no
     /// setting for it: rattle-network's connections send with 64.
     #[must_use]
@@ -212,12 +226,23 @@ pub fn congestion_rule(rule: &str) -> bool {
     CONGESTION_RULES.contains(&rule)
 }
 
-/// `v` as it applies to a stack: a rule of congestion control broken by a
-/// build with none ([`Kind::congestion_control`]) is not applicable, a
-/// note that names the rule.
+/// `v` as it applies to `kind`.
+///
+/// A rule of congestion control broken by a build with none
+/// ([`Kind::congestion_control`]) is not applicable, a note that names the
+/// rule. A first window of ten is a note too where it is the stack's own
+/// ([`Kind::starts_with_ten`]).
 #[must_use]
-pub fn applicable(v: Violation, congestion_control: bool) -> Violation {
-    if congestion_control || !congestion_rule(v.rule) {
+pub fn applicable(v: Violation, kind: Kind) -> Violation {
+    if v.first_window
+        .is_some_and(|sent| kind.starts_with_ten(v.rule, sent))
+    {
+        return Violation {
+            rule: "initial-window-ten",
+            ..v
+        };
+    }
+    if kind.congestion_control() || !congestion_rule(v.rule) {
         return v;
     }
     Violation {
@@ -811,12 +836,11 @@ fn unsettled(cell: &Cell, scenario: &Scenario, outcome: &Outcome) -> Vec<String>
 #[must_use]
 pub fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &Options) -> Cell {
     let (problems, hop_limit) = judged(scenario, pairing.subject(), outcome);
-    let subject_cc = pairing.subject().congestion_control();
     let mut violations: Vec<Violation> = outcome
         .violations
         .iter()
         .filter(|v| v.sender == Direction::Out)
-        .map(|v| applicable(v.clone(), subject_cc))
+        .map(|v| applicable(v.clone(), pairing.subject()))
         .collect();
     violations.extend(hop_limit);
     if outcome.timed_out && outcome.still_moving {
@@ -832,12 +856,11 @@ pub fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &
             ),
         ));
     }
-    let peer_cc = pairing.peer().congestion_control();
     let peer_violations: Vec<Violation> = outcome
         .violations
         .iter()
         .filter(|v| v.sender == Direction::In)
-        .map(|v| applicable(v.clone(), peer_cc))
+        .map(|v| applicable(v.clone(), pairing.peer()))
         .collect();
     let peer_failure = peer_failure(outcome, &peer_violations);
     let mut cell = Cell {
