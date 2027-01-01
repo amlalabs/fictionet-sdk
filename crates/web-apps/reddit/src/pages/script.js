@@ -186,16 +186,18 @@ function addComments(parent, page) {
 
 // Doing.
 
-/** Marks the vote at once, as `button` is pressed. */
-function showVote(form, button) {
-  const worth = (its) =>
-    its.classList.contains('up') ? 1 : its.classList.contains('down') ? -1 : 0;
-  const before = worth(form);
-  const now = Number(button.value);
+const voteOf = (form) =>
+  form.classList.contains('up') ? 1 : form.classList.contains('down') ? -1 : 0;
+
+/** Keep the buttons in place so a reply cannot detach the next click. */
+function showVote(form, now, confirmed) {
+  const before = voteOf(form);
   form.classList.toggle('up', now === 1);
   form.classList.toggle('down', now === -1);
   const score = form.querySelector('span');
-  if (/^-?\d+$/.test(score.textContent)) {
+  if (confirmed !== undefined) {
+    score.textContent = confirmed;
+  } else if (/^-?\d+$/.test(score.textContent)) {
     score.textContent = Number(score.textContent) + now - before;
   }
   const [up, down] = form.querySelectorAll('button');
@@ -275,11 +277,12 @@ async function send(form, button) {
     }
   }
   const id = data.get('id');
-  const before = form.cloneNode(true);
+  let before;
   const turn = (votes.get(id) ?? 0) + 1;
   if (action === 'vote') {
+    before = { vote: voteOf(form), score: form.querySelector('span').textContent };
     votes.set(id, turn);
-    showVote(form, button);
+    showVote(form, Number(button.value));
   } else if (button) {
     button.disabled = true;
   }
@@ -303,12 +306,12 @@ async function send(form, button) {
     } else if (votes.get(id) === turn) {
       const next = answer.page.getElementById(id)?.querySelector('.votes');
       if (next) {
-        renew(form, next);
+        showVote(form, voteOf(next), next.querySelector('span').textContent);
       }
     }
   } catch (error) {
     if (action === 'vote' && votes.get(id) === turn) {
-      form.replaceWith(before);
+      showVote(form, before.vote, before.score);
     }
     tell(error instanceof TypeError ? FAILED : error.message);
   } finally {

@@ -76,6 +76,7 @@ test('a vote counts at once, can be turned and taken back, and stays', async () 
   const id = await page.locator('.feed .post').first().getAttribute('id');
   const post = page.locator(`#${id}`);
   const was = await score(post);
+  const up = await post.getByLabel('Upvote').elementHandle();
   await post.getByLabel('Upvote').click();
   assert.equal(await score(post), was + 1);
   await post.getByLabel('Downvote').click();
@@ -91,6 +92,8 @@ test('a vote counts at once, can be turned and taken back, and stays', async () 
   await page.waitForLoadState('networkidle');
   assert.equal(await score(post), was + 1);
   assert.equal(page.loads, 0);
+  // A reply must leave the control under the pointer ready for the next click.
+  assert.equal(await up.evaluate((button) => button.isConnected), true);
   await page.reload();
   assert.equal(await score(post), was + 1);
   assert.equal(await post.getByLabel('Upvote').getAttribute('aria-pressed'), 'true');
