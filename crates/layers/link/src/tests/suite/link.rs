@@ -1215,6 +1215,92 @@ fn within_a_second_a_learned_link_address_is_not_replaced() {
     assert_eq!(l.lookup(YOU, 1_000), Some(other));
 }
 
+/// The ARP packets of one neighbour, each with its time, operation and link
+/// address, all to this host, and the link address held after them.
+#[track_caller]
+fn after_arp(packets: &[(u64, u16, [u8; 6])], held: [u8; 6]) {
+    let mut l = link();
+    for &(at, op, mac) in packets {
+        let packet = padded(OURS, mac, 0x0806, &arp(op, mac, YOU, OURS, ME));
+        let _ = l.arrive(at, Wire { bytes: &packet });
+        let _ = drain(&mut l, at);
+    }
+    let last = packets[packets.len() - 1].0;
+    assert_eq!(l.lookup(YOU, last), Some(held));
+}
+
+const MOVED: [u8; 6] = [2, 0, 0, 0, 0, 7];
+
+/// A packet that changes nothing does not start the second again, as in Linux
+/// (`__neigh_update`): a neighbour that is heard all the time can move.
+#[test]
+fn a_repeated_pair_does_not_start_the_second_again() {
+    after_arp(&[(0, 2, PEER), (900, 2, PEER), (1_000, 2, MOVED)], MOVED);
+    after_arp(&[(0, 2, PEER), (900, 1, PEER), (1_000, 2, MOVED)], MOVED);
+    after_arp(&[(0, 1, PEER), (900, 1, PEER), (1_000, 2, MOVED)], MOVED);
+}
+
+/// The first reply that confirms a pair learned from a request does.
+#[test]
+fn the_reply_that_confirms_a_pair_starts_the_second_again() {
+    after_arp(&[(0, 1, PEER), (900, 2, PEER), (1_899, 2, MOVED)], PEER);
+    after_arp(&[(0, 1, PEER), (900, 2, PEER), (1_900, 2, MOVED)], MOVED);
+    after_arp(
+        &[
+            (0, 2, PEER),
+            (1_500, 1, MOVED),
+            (2_300, 2, MOVED),
+            (3_299, 2, PEER),
+        ],
+        MOVED,
+    );
+}
+
+/// The pair of a request for this host's address is taken at once, as in Linux
+/// (`neigh_event_ns`); that of a request for another's waits out the second.
+#[test]
+fn a_request_for_this_host_is_not_locked_out() {
+    after_arp(&[(0, 2, PEER), (1, 1, MOVED)], MOVED);
+    let mut l = link();
+    let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
+    let _ = l.arrive(0, Wire { bytes: &reply });
+    let other = padded(
+        BROADCAST,
+        MOVED,
+        0x0806,
+        &arp(1, MOVED, YOU, [0; 6], YOU + 9),
+    );
+    let _ = l.arrive(999, Wire { bytes: &other });
+    assert_eq!(l.lookup(YOU, 999), Some(PEER));
+}
+
+/// A reply to the sender's own address is an announcement only when its two
+/// link addresses are equal too, as in Linux (`arp_is_garp`).
+#[test]
+fn a_reply_to_the_sender_at_another_link_address_is_no_announcement() {
+    let mut l = link();
+    let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
+    let _ = l.arrive(0, Wire { bytes: &reply });
+    let own = padded(OURS, MOVED, 0x0806, &arp(2, MOVED, YOU, OURS, YOU));
+    let _ = l.arrive(999, Wire { bytes: &own });
+    assert_eq!(l.lookup(YOU, 999), Some(PEER));
+    let _ = l.arrive(1_000, Wire { bytes: &own });
+    assert_eq!(l.lookup(YOU, 1_000), Some(MOVED));
+}
+
+/// A pair heard again is kept for the whole timeout from then on, also when
+/// the packet changes nothing (RFC 1122 section 2.3.2.1).
+#[test]
+fn a_repeated_pair_starts_the_timeout_again() {
+    let mut l = link();
+    let reply = padded(OURS, PEER, 0x0806, &arp(2, PEER, YOU, OURS, ME));
+    for at in [0, 30_000] {
+        let _ = l.arrive(at, Wire { bytes: &reply });
+    }
+    assert_eq!(l.lookup(YOU, 30_000 + KEEP_MS - 1), Some(PEER));
+    assert_eq!(l.lookup(YOU, 30_000 + KEEP_MS), None);
+}
+
 /// A gratuitous ARP announcement (sender protocol address equal to target
 /// protocol address, request or reply) replaces a held neighbour's link
 /// address at once, even within the lock time, as Linux does for failover
