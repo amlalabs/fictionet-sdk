@@ -12,6 +12,9 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
+open LinkLayerTop (limited)
+unseal limited
+
 /-- `Link.next_arp_loop` with the receive limit zero in its arguments. -/
 def nextArpLoopN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (y0 : Medium) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : nd.Nd M A N O N6 R6 D6 Ow OU) (y15 : Ow) (y16 : Usize) (y17 : Usize) (y18 : OU) (y19 : Usize) (y20 : Usize) (y21 : Usize) (y22 : U64) (y23 : U64) (y24 : U64) (y25 : When) (y26 : When) (y27 : When) (y28 : Usize) (y29 : U64) (y30 : Usize) : Result U64 :=
   Link.next_arp_loop mem y0 0#usize y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30
@@ -98,11 +101,11 @@ theorem freePlace_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A
 
 /-- `Link.fail_due_arp_loop` with the receive limit zero in what it returns. -/
 def failDueArpLoopN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (slot : Usize) : Result (Link M A N O N6 R6 D6 Ow OU) :=
-  Link.fail_due_arp_loop mem self now slot >>= fun r => ok (withLimit 0#usize r)
+  Link.fail_due_arp_loop mem self now slot >>= fun r => ok (limited 0#usize r)
 
 theorem failDueArpLoop_limit_meas {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (now : U64) :
     ∀ (k : Nat) (slot : Usize) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize), Usize.max - slot.val ≤ k →
-      Link.fail_due_arp_loop mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now slot = (failDueArpLoopN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now slot >>= fun r => ok (withLimit d r)) := by
+      Link.fail_due_arp_loop mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now slot = (failDueArpLoopN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now slot >>= fun r => ok (limited d r)) := by
   intro k
   induction k with
   | zero =>
@@ -117,7 +120,7 @@ theorem failDueArpLoop_limit_meas {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.
     conv_rhs => rw [failDueArpLoopN, Link.fail_due_arp_loop]
     by_cases hlt : slot.val < Usize.max
     · obtain ⟨next, step, after⟩ := Library.ok_of_spec (Usize.add_spec (x := slot) (y := 1#usize) (by scalar_tac))
-      have rest : ∀ (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize), Link.fail_due_arp_loop mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now next = (failDueArpLoopN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now next >>= fun r => ok (withLimit d r)) :=
+      have rest : ∀ (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize), Link.fail_due_arp_loop mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now next = (failDueArpLoopN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now next >>= fun r => ok (limited d r)) :=
         fun f0 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 d => ih next f0 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 d (by scalar_tac)
       limit_free [Link.neighbours_len, upCapacity_limit, queueUp_limit, step, rest]
     · have hno : ∀ i : Usize, ¬ (slot < i) := fun i hi => hlt (by scalar_tac)
@@ -125,7 +128,7 @@ theorem failDueArpLoop_limit_meas {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.
 
 /-- `Link.fail_due_arp_loop` does not read the receive limit and returns the one it got. -/
 theorem failDueArpLoop_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (now : U64) (slot : Usize) :
-    Link.fail_due_arp_loop mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now slot = (failDueArpLoopN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now slot >>= fun r => ok (withLimit d r)) := by
+    Link.fail_due_arp_loop mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now slot = (failDueArpLoopN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now slot >>= fun r => ok (limited d r)) := by
   exact failDueArpLoop_limit_meas mem now _ slot f0 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27 d (le_refl _)
 
 /-- `Link.request_header` with the receive limit zero in what it returns. -/

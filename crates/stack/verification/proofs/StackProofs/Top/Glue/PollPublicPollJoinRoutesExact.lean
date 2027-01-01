@@ -209,7 +209,7 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
     exact ⟨[], [], calls, ⟨rfl, rfl⟩,
       build m.linkTarget [] [] (by rw [same]; simpa using at_.lower) transfer, transfer⟩
   | true =>
-    have unbounded := (stack_configure_unbounded ran.native).1
+    have unbounded := (stack_configure_unlimited ran.native).1
     obtain ⟨_, _, ipKept, _, clock⟩ := stack_configure_factor unbounded
     have whole := callNow_eq_of_le_max_instant_ms at_.maxTime
     have call := whole.2
@@ -228,20 +228,18 @@ theorem PublicLowerReached.configured {p : PublicProfile} {before next after : p
     simp only [ConfigurationLogged, LinkReceiveLimit.limited_broadcasts_capacity] at logged
     rw [linkCallClock_any_limit] at stage arpTable arpRequests
     obtain ⟨keep4, keep6, ip, -⟩ := ipNativeUnifiedRel_configure_commit staged.ip unbounded
-    have commitEq : commitEvents (unlimitedStack before.stack) (unboundedStack next.stack) keep4 keep6 =
+    have commitEq : commitEvents (unlimitedStack before.stack) (unlimitedStack next.stack) keep4 keep6 =
         commitEvents before.stack next.stack keep4 keep6 := rfl
     rw [commitEq] at ip
     have lower : ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
         (unlimitedStack next.stack) (linkCallClock before.stack) (m.linkLog ++ link) m.linkEvents
         (m.ipLog ++ (commitEvents before.stack next.stack keep4 keep6).map .evolved) m.ipEvents := by
       refine .inl ⟨stage, ?_, ip, ?_⟩
-      · change (linkCallClock before.stack).val ≤ (Machines.callNow (unboundedStack next.stack).last_now).val
-        rw [clock]
+      · rw [clock]
         change (linkCallClock before.stack).val ≤ (Machines.callNow before.stack.last_now).val
         rw [call]
         exact linkCallClock_le at_.ready.linkClock
-      · change (unboundedStack next.stack).ip.host.now.val ≤ Machines.callTime (unboundedStack next.stack).last_now
-        have early := staged.clock
+      · have early := staged.clock
         rw [ipKept.now, clock, clocked_now]
         exact Nat.max_le.mpr ⟨early, le_of_eq (Machines.callNow_val _)⟩
     have transfer : ConfigureArpTransfer m before.stack after.stack link := by

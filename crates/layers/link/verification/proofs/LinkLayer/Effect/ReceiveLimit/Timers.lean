@@ -12,23 +12,26 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
+open LinkLayerTop (limited)
+unseal limited
+
 variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `call` runs the same with any receive limit and returns the one it got. -/
 def Kept {M A N O N6 R6 D6 Ow OU : Type}
     (call : Link M A N O N6 R6 D6 Ow OU → Result (Link M A N O N6 R6 D6 Ow OU)) : Prop :=
   ∀ {before after : Link M A N O N6 R6 D6 Ow OU}, call before = ok after →
-    (∀ limit : Usize, call (withLimit limit before) = ok (withLimit limit after)) ∧
+    (∀ limit : Usize, call (limited limit before) = ok (limited limit after)) ∧
       after.receive_limit = before.receive_limit
 
 /-- A call that gives its own receive limit back to a run that does not read it. -/
 theorem kept_of_free {M A N O N6 R6 D6 Ow OU : Type}
     {call callN : Link M A N O N6 R6 D6 Ow OU → Result (Link M A N O N6 R6 D6 Ow OU)}
     (free : ∀ (s : Link M A N O N6 R6 D6 Ow OU) (limit : Usize),
-      call (withLimit limit s) = (callN (withLimit 0#usize s) >>= fun r => ok (withLimit limit r))) :
+      call (limited limit s) = (callN (limited 0#usize s) >>= fun r => ok (limited limit r))) :
     Kept call := by
   intro before after run
   have own := free before before.receive_limit
-  rw [show withLimit before.receive_limit before = before from rfl, run] at own
+  rw [show limited before.receive_limit before = before from rfl, run] at own
   obtain ⟨plain, ran, same⟩ := Library.bind_ok_inv own.symm
   obtain rfl := Library.ok_inj same
   refine ⟨fun limit => ?_, rfl⟩
@@ -53,21 +56,21 @@ theorem prune_owed_kept {M A N O N6 R6 D6 Ow OU : Type}
   kept_of_free (call := fun s => discovery.Link.prune_owed mem s now)
     (callN := fun s => pruneOwedN mem s now) (by rintro ⟨⟩ limit; exact pruneOwed_limit ..)
 
-theorem unboundedReceive_timers {before after : lm.State} {now : U64}
+theorem unlimited_timers {before after : lm.State} {now : U64}
     (run : discovery.Link.timers lm.mem before now = ok after) :
-    discovery.Link.timers lm.mem (unboundedReceive before) now = ok (unboundedReceive after) ∧
+    discovery.Link.timers lm.mem (limited core.num.Usize.MAX before) now = ok (limited core.num.Usize.MAX after) ∧
       after.receive_limit = before.receive_limit :=
   (timers_kept lm.mem now run).imp_left (· core.num.Usize.MAX)
 
-theorem unboundedReceive_expire_anycast_owed {before after : lm.State} {now : U64}
+theorem unlimited_expire_anycast_owed {before after : lm.State} {now : U64}
     (run : discovery.Link.expire_anycast_owed lm.mem before now = ok after) :
-    discovery.Link.expire_anycast_owed lm.mem (unboundedReceive before) now = ok (unboundedReceive after) ∧
+    discovery.Link.expire_anycast_owed lm.mem (limited core.num.Usize.MAX before) now = ok (limited core.num.Usize.MAX after) ∧
       after.receive_limit = before.receive_limit :=
   (expire_anycast_owed_kept lm.mem now run).imp_left (· core.num.Usize.MAX)
 
-theorem unboundedReceive_prune_owed {before after : lm.State} {now : U64}
+theorem unlimited_prune_owed {before after : lm.State} {now : U64}
     (run : discovery.Link.prune_owed lm.mem before now = ok after) :
-    discovery.Link.prune_owed lm.mem (unboundedReceive before) now = ok (unboundedReceive after) ∧
+    discovery.Link.prune_owed lm.mem (limited core.num.Usize.MAX before) now = ok (limited core.num.Usize.MAX after) ∧
       after.receive_limit = before.receive_limit :=
   (prune_owed_kept lm.mem now run).imp_left (· core.num.Usize.MAX)
 

@@ -33,7 +33,7 @@ variable {lm : _root_.Link.Calls.LinkMemory} (s : lm.State) (limit : Usize) (now
 /-- `call` runs `free` on a link with no limit, then puts its own limit back with `put`. -/
 private theorem any_limit {β : Type} (put : Usize → β → β) (call free : lm.State → Result β)
     (over : ∀ d e answer, put d (put e answer) = put d answer)
-    (own : ∀ s d, call (withLimit d s) = (free (withLimit 0#usize s) >>= fun answer => ok (put d answer))) :
+    (own : ∀ s d, call (limited d s) = (free (limited 0#usize s) >>= fun answer => ok (put d answer))) :
     call (limited limit s) = (call s >>= fun answer => ok (put limit answer)) := by
   have here : call s = _ := own s s.receive_limit
   rw [here]
@@ -73,7 +73,7 @@ theorem wrap_resolved_any_limit (mac : Std.Array U8 6#usize) :
 
 theorem want_any_limit :
     want lm.mem (limited limit s) now request = (want lm.mem s now request >>= fun r => ok (limited limit r)) :=
-  any_limit s limit withLimit (fun s => want lm.mem s now request) (fun s => wantN lm.mem s now request) (fun _ _ _ => rfl)
+  any_limit s limit limited (fun s => want lm.mem s now request) (fun s => wantN lm.mem s now request) (fun _ _ _ => rfl)
     fun s _ => by cases s; exact want_limit ..
 
 theorem want_retry_any_limit :
@@ -89,7 +89,7 @@ theorem resolving_v6_any_limit :
 
 theorem refused_any_limit (why : fictionet_interface_packets.Taken) :
     refused lm.mem (limited limit s) now why = (refused lm.mem s now why >>= fun r => ok (limited limit r)) :=
-  any_limit s limit withLimit (fun s => refused lm.mem s now why) (fun s => refusedN lm.mem s now why) (fun _ _ _ => rfl)
+  any_limit s limit limited (fun s => refused lm.mem s now why) (fun s => refusedN lm.mem s now why) (fun _ _ _ => rfl)
     fun s _ => by cases s; exact refused_limit ..
 
 theorem advance_any_limit :

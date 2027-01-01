@@ -12,6 +12,8 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+unseal limited
+
 variable {lm : _root_.Link.Calls.LinkMemory}
 
 variable {link : lm.State}

@@ -12,34 +12,37 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
+open LinkLayerTop (limited)
+unseal limited
+
 variable {lm : _root_.Link.Calls.LinkMemory}
 
 variable (limit : Usize)
 
-private theorem unbounded_owe_up {link out : lm.State} {item : OwedUp} {queued : Bool}
+private theorem limited_owe_up {link out : lm.State} {item : OwedUp} {queued : Bool}
     (run : Link.owe_up lm.mem link item = ok (queued, out)) :
-    Link.owe_up lm.mem (withLimit limit link) item = ok (queued, withLimit limit out) ∧
+    Link.owe_up lm.mem (limited limit link) item = ok (queued, limited limit out) ∧
       out.receive_limit = link.receive_limit := by
   have atLimit (own : Usize) :
-      Link.owe_up lm.mem (withLimit own link) item =
-        (oweUpN lm.mem (withLimit 0#usize link) item >>=
+      Link.owe_up lm.mem (limited own link) item =
+        (oweUpN lm.mem (limited 0#usize link) item >>=
           fun r => ok (limitSnd own r)) := by
     cases link
     exact oweUp_limit ..
   have native := atLimit link.receive_limit
-  rw [show withLimit link.receive_limit link = link from rfl, run] at native
+  rw [show limited link.receive_limit link = link from rfl, run] at native
   obtain ⟨⟨_, _⟩, normalized, same⟩ := Library.bind_ok_inv native.symm
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj same
-  change Link.owe_up lm.mem (withLimit limit link) item = _ ∧ _
+  change Link.owe_up lm.mem (limited limit link) item = _ ∧ _
   rw [atLimit, normalized, bind_tc_eq, Std.bind_ok]
   exact ⟨rfl, rfl⟩
 
-theorem unbounded_receive_found_duplicate {link out : lm.State} {slot : Usize}
+theorem limited_found_duplicate {link out : lm.State} {slot : Usize}
     (run : discovery.Link.found_duplicate lm.mem link slot = ok out) :
-    discovery.Link.found_duplicate lm.mem (withLimit limit link) slot = ok (withLimit limit out) ∧
+    discovery.Link.found_duplicate lm.mem (limited limit link) slot = ok (limited limit out) ∧
       out.receive_limit = link.receive_limit := by
   unfold discovery.Link.found_duplicate at run ⊢
-  have same : (withLimit limit link).nd = link.nd := rfl
+  have same : (limited limit link).nd = link.nd := rfl
   rw [same]
   iterate 2
     obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
@@ -53,8 +56,8 @@ theorem unbounded_receive_found_duplicate {link out : lm.State} {slot : Usize}
   obtain ⟨⟨_, told⟩, queued, run⟩ := Library.bind_ok_inv run
   obtain ⟨_, next, run⟩ := Library.bind_ok_inv run
   obtain rfl := (Library.ok_inj run).symm
-  obtain ⟨written, kept⟩ := unbounded_owe_up limit queued
-  have sameDue : discovery.Link.next_due lm.mem (withLimit limit told) = discovery.Link.next_due lm.mem told := by
+  obtain ⟨written, kept⟩ := limited_owe_up limit queued
+  have sameDue : discovery.Link.next_due lm.mem (limited limit told) = discovery.Link.next_due lm.mem told := by
     cases told
     exact (nextDue_limit ..).trans (nextDue_limit ..).symm
   erw [written, Std.bind_ok]
@@ -67,10 +70,10 @@ def ReceivePolicyApplySix (lm : _root_.Link.Calls.LinkMemory) : Prop :=
   ∀ {link out : lm.State} {now : U64} {target : U128} {entry : Option nd.Entry}
     {actions : nd.Actions} {confirmed : discovery.Confirmed},
     discovery.Link.apply6 lm.mem link now target entry actions confirmed = ok out →
-      discovery.Link.apply6 lm.mem (withLimit limit link) now target entry actions confirmed =
-        ok (withLimit limit out) ∧ out.receive_limit = link.receive_limit
+      discovery.Link.apply6 lm.mem (limited limit link) now target entry actions confirmed =
+        ok (limited limit out) ∧ out.receive_limit = link.receive_limit
 
-theorem unbounded_receive_apply_six : ReceivePolicyApplySix limit lm := by
+theorem limited_apply_six : ReceivePolicyApplySix limit lm := by
   intro before after now target entry actions confirmed run
   have kept : Kept (fun link : lm.State =>
       discovery.Link.apply6 lm.mem link now target entry actions confirmed) :=
@@ -81,15 +84,15 @@ theorem unbounded_receive_apply_six : ReceivePolicyApplySix limit lm := by
   obtain ⟨projected, same⟩ := kept run
   exact ⟨projected limit, same⟩
 
-theorem unbounded_receive_redirected (apply : ReceivePolicyApplySix limit lm)
+theorem limited_redirected (apply : ReceivePolicyApplySix limit lm)
     {link out : lm.State} {now : U64} {target destination : U128}
     {address : Option (Std.Array U8 6#usize)}
     (run : discovery.Link.redirected lm.mem link now target destination address = ok out) :
-    discovery.Link.redirected lm.mem (withLimit limit link) now target destination address =
-      ok (withLimit limit out) ∧ out.receive_limit = link.receive_limit := by
+    discovery.Link.redirected lm.mem (limited limit link) now target destination address =
+      ok (limited limit out) ∧ out.receive_limit = link.receive_limit := by
   unfold discovery.Link.redirected at run ⊢
   rw [LinkLayerState.host_does] at run ⊢
-  have nd (before : lm.State) : (withLimit limit before).nd = before.nd := rfl
+  have nd (before : lm.State) : (limited limit before).nd = before.nd := rfl
   rw [nd]
   iterate 2
     obtain ⟨_, read, run⟩ := Library.bind_ok_inv run
@@ -102,13 +105,13 @@ theorem unbounded_receive_redirected (apply : ReceivePolicyApplySix limit lm)
   obtain rfl := (Library.ok_inj run).symm
   exact ⟨rfl, kept⟩
 
-theorem unbounded_receive_advertised (apply : ReceivePolicyApplySix limit lm)
+theorem limited_advertised (apply : ReceivePolicyApplySix limit lm)
     {link out : lm.State} {now : U64} {target : U128} {flags : Bool × Bool × Bool}
     {address : Option (Std.Array U8 6#usize)}
     (run : discovery.Link.advertised lm.mem link now target flags address = ok out) :
-    discovery.Link.advertised lm.mem (withLimit limit link) now target flags address =
-      ok (withLimit limit out) ∧ out.receive_limit = link.receive_limit := by
-  have sameNd : (withLimit limit link).nd = link.nd := rfl
+    discovery.Link.advertised lm.mem (limited limit link) now target flags address =
+      ok (limited limit out) ∧ out.receive_limit = link.receive_limit := by
+  have sameNd : (limited limit link).nd = link.nd := rfl
   obtain ⟨router, solicit, overrides⟩ := flags
   have update {answer : lm.State}
       (ran : (do
@@ -120,8 +123,8 @@ theorem unbounded_receive_advertised (apply : ReceivePolicyApplySix limit lm)
         let entry ← nd.Nd.entry lm.mem link.nd target
         let (entry, actions) ← nd.na_update router solicit overrides address entry
         let confirmed ← if solicit then ok discovery.Confirmed.Yes else ok discovery.Confirmed.No
-        discovery.Link.apply6 lm.mem (withLimit limit link) now target entry actions confirmed) =
-        ok (withLimit limit answer) ∧ answer.receive_limit = link.receive_limit := by
+        discovery.Link.apply6 lm.mem (limited limit link) now target entry actions confirmed) =
+        ok (limited limit answer) ∧ answer.receive_limit = link.receive_limit := by
     obtain ⟨_, read, ran⟩ := Library.bind_ok_inv ran
     rw [read, Std.bind_ok]
     obtain ⟨⟨_, _⟩, updated, ran⟩ := Library.bind_ok_inv ran
@@ -144,7 +147,7 @@ theorem unbounded_receive_advertised (apply : ReceivePolicyApplySix limit lm)
     rw [state, Std.bind_ok]
     simp only [Std.uncurry_apply_pair] at run ⊢
     split at run <;> rename_i duplicated <;> simp only [duplicated, ↓reduceIte]
-    · exact unbounded_receive_found_duplicate limit run
+    · exact limited_found_duplicate limit run
     · obtain ⟨_, ready, run⟩ := Library.bind_ok_inv run
       rw [ready, Std.bind_ok]
       split at run <;> rename_i assigned <;> simp only [assigned, ↓reduceIte]
@@ -155,17 +158,17 @@ theorem unbounded_receive_advertised (apply : ReceivePolicyApplySix limit lm)
 
 /-- The real discovery call preserves its decision and the retained finite
 receive policy across native maintenance and all ICMPv6 handlers. -/
-theorem unbounded_receive_discovery
+theorem limited_discovery
     {link out : lm.State} {now : U64} {source : Std.Array U8 6#usize} {bytes : Slice U8}
     {handled : Bool}
     (run : discovery.Link.discovery lm.mem link now source bytes = ok (handled, out)) :
-    discovery.Link.discovery lm.mem (withLimit limit link) now source bytes =
-      ok (handled, withLimit limit out) ∧ out.receive_limit = link.receive_limit := by
-  have disabled : Link.ipv6_disabled lm.mem (withLimit limit link) = Link.ipv6_disabled lm.mem link := rfl
-  have due : (withLimit limit link).due = link.due := rfl
-  have mtu (before : lm.State) : (withLimit limit before).device_mtu = before.device_mtu := rfl
-  have sameNd (before : lm.State) : (withLimit limit before).nd = before.nd := rfl
-  have owedLen (before : lm.State) : (withLimit limit before).owed_len = before.owed_len := rfl
+    discovery.Link.discovery lm.mem (limited limit link) now source bytes =
+      ok (handled, limited limit out) ∧ out.receive_limit = link.receive_limit := by
+  have disabled : Link.ipv6_disabled lm.mem (limited limit link) = Link.ipv6_disabled lm.mem link := rfl
+  have due : (limited limit link).due = link.due := rfl
+  have mtu (before : lm.State) : (limited limit before).device_mtu = before.device_mtu := rfl
+  have sameNd (before : lm.State) : (limited limit before).nd = before.nd := rfl
+  have owedLen (before : lm.State) : (limited limit before).owed_len = before.owed_len := rfl
   unfold discovery.Link.discovery at run ⊢
   rw [disabled, due]
   obtain ⟨_, enabled, run⟩ := Library.bind_ok_inv run
@@ -182,8 +185,8 @@ theorem unbounded_receive_discovery
     | some envelope =>
       obtain ⟨timed, tick, run⟩ := Library.bind_ok_inv run
       have timeFrame :
-          (if now ≥ link.due then discovery.Link.timers lm.mem (withLimit limit link) now
-            else ok (withLimit limit link)) = ok (withLimit limit timed) ∧
+          (if now ≥ link.due then discovery.Link.timers lm.mem (limited limit link) now
+            else ok (limited limit link)) = ok (limited limit timed) ∧
           timed.receive_limit = link.receive_limit := by
         split at tick <;> rename_i due <;> simp only [due, ↓reduceIte]
         · exact (timers_kept lm.mem now tick).imp_left (· limit)
@@ -222,8 +225,8 @@ theorem unbounded_receive_discovery
           obtain ⟨settled, expired, run⟩ := Library.bind_ok_inv run
           have expiry :
               (if timed.owed_len > 0#usize then
-                discovery.Link.expire_anycast_owed lm.mem (withLimit limit timed) now
-              else ok (withLimit limit timed)) = ok (withLimit limit settled) ∧
+                discovery.Link.expire_anycast_owed lm.mem (limited limit timed) now
+              else ok (limited limit timed)) = ok (limited limit settled) ∧
                 settled.receive_limit = timed.receive_limit := by
             split at expired <;> rename_i pending <;> simp only [pending, ↓reduceIte]
             · exact (expire_anycast_owed_kept lm.mem now expired).imp_left (· limit)
@@ -255,13 +258,13 @@ theorem unbounded_receive_discovery
           case NeighborAdvertisement =>
             obtain ⟨_, accepted, run⟩ := Library.bind_ok_inv run
             obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-            obtain ⟨projected, same⟩ := unbounded_receive_advertised limit (unbounded_receive_apply_six limit) accepted
+            obtain ⟨projected, same⟩ := limited_advertised limit (limited_apply_six limit) accepted
             rw [projected, Std.bind_ok]
             exact ⟨rfl, same.trans before⟩
           case Redirect =>
             obtain ⟨_, accepted, run⟩ := Library.bind_ok_inv run
             obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-            obtain ⟨projected, same⟩ := unbounded_receive_redirected limit (unbounded_receive_apply_six limit) accepted
+            obtain ⟨projected, same⟩ := limited_redirected limit (limited_apply_six limit) accepted
             rw [projected, Std.bind_ok]
             exact ⟨rfl, same.trans before⟩
 
@@ -273,13 +276,13 @@ theorem receive_fitting_of_run {link out : lm.State} {now : U64}
       fictionet_interface_frames.Device}
     (fits : frame.bytes.length ≤ link.receive_limit.val) (fitsNew : frame.bytes.length ≤ limit.val)
     (run : lm.takes.arrive link now frame = ok (answer, out)) :
-    lm.takes.arrive (withLimit limit link) now frame = ok (answer, withLimit limit out) ∧
+    lm.takes.arrive (limited limit link) now frame = ok (answer, limited limit out) ∧
       out.receive_limit = link.receive_limit :=
   receive_fitting limit
-    { arp := unbounded_receive_arp_frame limit
+    { arp := limited_arp_frame limit
         (fun ran => (timers_kept lm.mem _ ran).imp_left (· limit))
         (fun ran => (prune_owed_kept lm.mem _ ran).imp_left (· limit))
-      discover := unbounded_receive_discovery limit }
+      discover := limited_discovery limit }
     fits fitsNew run
 
 /-- The same against the comparison Link, which has no limit. -/
@@ -289,8 +292,8 @@ theorem public_receive_fitting_of_run {link out : lm.State} {now : U64}
       fictionet_interface_frames.Device}
     (fits : frame.bytes.length ≤ link.receive_limit.val)
     (run : lm.takes.arrive link now frame = ok (answer, out)) :
-    lm.takes.arrive (unboundedReceive link) now frame =
-      ok (answer, unboundedReceive out) ∧ out.receive_limit = link.receive_limit :=
+    lm.takes.arrive (limited core.num.Usize.MAX link) now frame =
+      ok (answer, limited core.num.Usize.MAX out) ∧ out.receive_limit = link.receive_limit :=
   receive_fitting_of_run core.num.Usize.MAX fits (Nat.not_lt.mp (LinkEffect.slice_len_not_gt_max frame.bytes)) run
 
 end LinkReceiveLimit

@@ -28,22 +28,19 @@ within the limit; a longer one never reaches its decoder. -/
 abbrev unlimitedStack (s : stackOn! lm im) : stackOn! lm im :=
   { s with link := LinkLayerTop.limited core.num.Usize.MAX s.link }
 
-def unboundedStack (stack : stackOn! lm im) : stackOn! lm im :=
-  { stack with link := LinkLayerTop.limited core.num.Usize.MAX stack.link }
-
 /-- The stack's copy of the IP addresses and sizes reads no receive limit. -/
-private theorem copied_unbounded (stack : stackOn! lm im) :
-    Stack.copied lm.mem im.mem (unboundedStack stack) = (Stack.copied lm.mem im.mem stack >>= fun out => ok (unboundedStack out)) := by
+private theorem copied_unlimited (stack : stackOn! lm im) :
+    Stack.copied lm.mem im.mem (unlimitedStack stack) = (Stack.copied lm.mem im.mem stack >>= fun out => ok (unlimitedStack out)) := by
   unfold Stack.copied
   simp only [Std.bind_assoc, bind_tc_eq]
   refine Library.bind_congr_of_ok fun _ _ => Library.bind_congr_of_ok fun ⟨v4, v6⟩ _ => ?_
   iterate 3 refine Library.bind_congr_of_ok fun _ _ => ?_
-  simp only [Std.bind_ok, unboundedStack, LinkLayerTop.ipv6_disabled_any_limit]
+  simp only [Std.bind_ok, unlimitedStack, LinkLayerTop.ipv6_disabled_any_limit]
 
-private theorem sync_link_due_unbounded (stack : stackOn! lm im) :
-    Stack.sync_link_due lm.mem im.mem (unboundedStack stack) = (Stack.sync_link_due lm.mem im.mem stack >>= fun out => ok (unboundedStack out)) := by
+private theorem sync_link_due_unlimited (stack : stackOn! lm im) :
+    Stack.sync_link_due lm.mem im.mem (unlimitedStack stack) = (Stack.sync_link_due lm.mem im.mem stack >>= fun out => ok (unlimitedStack out)) := by
   unfold Stack.sync_link_due
-  simp only [unboundedStack, LinkLayerTop.limited_due, LinkLayerTop.limited_arp_due]
+  simp only [unlimitedStack, LinkLayerTop.limited_due, LinkLayerTop.limited_arp_due]
   split <;> rw [bind_tc_eq, Std.bind_ok]
 
 /-- The IPv4 addresses that stay in front of Link, as many as Link holds or fewer. -/
@@ -128,7 +125,7 @@ theorem NativeStackConfigureStages.linkCourse {before after : stackOn! lm im} {v
 
 /-- An accepted configuration on the actual stack and on the comparison one: one list
 of calls, with the comparison of the actual Link at each return. -/
-theorem stack_configure_unbounded_course {before after : stackOn! lm im} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+theorem stack_configure_unlimited_course {before after : stackOn! lm im} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing}
     (run : Stack.configure lm.mem im.mem before v4 n4 v6 n6 routing = ok (true, after)) :
     ∃ steps, ConfigureLinkCourse before.last_now before.link steps after.link ∧
@@ -143,10 +140,10 @@ theorem stack_configure_unbounded_course {before after : stackOn! lm im} {v4 : A
   exact ⟨steps, course, same, each⟩
 
 /-- Accepted or refused. -/
-theorem stack_configure_unbounded {before after : stackOn! lm im} {v4 : Array Cidr4 8#usize} {n4 : Usize}
+theorem stack_configure_unlimited {before after : stackOn! lm im} {v4 : Array Cidr4 8#usize} {n4 : Usize}
     {v6 : Array Cidr6 8#usize} {n6 : Usize} {routing : fictionet_layer_ip.given.Routing} {accepted : Bool}
     (run : Stack.configure lm.mem im.mem before v4 n4 v6 n6 routing = ok (accepted, after)) :
-    Stack.configure lm.mem im.mem (unboundedStack before) v4 n4 v6 n6 routing = ok (accepted, unboundedStack after) ∧
+    Stack.configure lm.mem im.mem (unlimitedStack before) v4 n4 v6 n6 routing = ok (accepted, unlimitedStack after) ∧
       after.link.receive_limit = before.link.receive_limit := by
   have native := run
   unfold Stack.configure at run ⊢
@@ -182,10 +179,10 @@ theorem stack_configure_unbounded {before after : stackOn! lm im} {v4 : Array Ci
     obtain ⟨copied, copy, run⟩ := Library.bind_ok_inv run
     obtain ⟨due, deadline, run⟩ := Library.bind_ok_inv run
     obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
-    obtain ⟨cleared', clear', same0⟩ := configure_loop0_unbounded withdraw4
+    obtain ⟨cleared', clear', same0⟩ := configure_loop0_unlimited withdraw4
     have keeps' := StackEffect.kept_addrs4_same (link := unpackLoop0 cleared) (other := unpackLoop0 cleared')
       (by simp [same0]) (by simp [same0]) keeps4
-    have address4' := (congrArg (Stack.configure_loop1 _ _ _ _ _ · _ _ _ _) same0).trans (configure_loop1_unbounded address4)
+    have address4' := (congrArg (Stack.configure_loop1 _ _ _ _ _ · _ _ _ _) same0).trans (configure_loop1_unlimited address4)
     have set' : (if sameBroadcasts then ok (LinkLayerTop.limited core.num.Usize.MAX linkV4)
         else Link.set_ipv4_broadcasts lm.mem (LinkLayerTop.limited core.num.Usize.MAX linkV4) broadcastSlice) =
           ok (LinkLayerTop.limited core.num.Usize.MAX withBroadcasts) := by
@@ -198,9 +195,9 @@ theorem stack_configure_unbounded {before after : stackOn! lm im} {v4 : Array Ci
     obtain ⟨withdrawn', withdraw6', same2⟩ := withdrawals.unbounded.runs
     obtain ⟨_, installs⟩ := configure_loop3_calls install6
     have install6' := (congrArg (Stack.configure_loop3 _ _ _ _ · _) same2).trans installs.unbounded.runs
-    have copy' := copied_unbounded { before with link := linkInstalled, ip := configuredV6 }
+    have copy' := copied_unlimited { before with link := linkInstalled, ip := configuredV6 }
     rw [copy, bind_tc_eq, Std.bind_ok] at copy'
-    have due' := sync_link_due_unbounded copied
+    have due' := sync_link_due_unlimited copied
     rw [deadline, bind_tc_eq, Std.bind_ok] at due'
     constructor
     · refine ReceiveLimit.bind_ran moved ?_
@@ -221,11 +218,11 @@ theorem stack_configure_unbounded {before after : stackOn! lm im} {v4 : Array Ci
       refine ReceiveLimit.bind_ran copy' ?_
       refine ReceiveLimit.bind_ran due' ?_
       rfl
-    · obtain ⟨_, course, _⟩ := stack_configure_unbounded_course native
+    · obtain ⟨_, course, _⟩ := stack_configure_unlimited_course native
       exact course.unbounded.2.2
 
-#print axioms stack_configure_unbounded
+#print axioms stack_configure_unlimited
 #print axioms NativeStackConfigureStages.linkCourse
-#print axioms stack_configure_unbounded_course
+#print axioms stack_configure_unlimited_course
 
 end StackGlue.Poll

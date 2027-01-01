@@ -31,7 +31,7 @@ def LinkStagedClockLaws.unlimited {im : IpMemory} {E : Type} {Rel : lm.State →
   atTarget_rows stage := laws.atTarget_rows stage.1
   configure_batch stage early behind run :=
     let ⟨t₁, more, le, after⟩ := laws.configure_batch stage.1 early behind run
-    ⟨t₁, more, le, after, (stack_configure_unbounded run).2.trans stage.2⟩
+    ⟨t₁, more, le, after, (stack_configure_unlimited run).2.trans stage.2⟩
   arrive_bridge below stage := laws.arrive_bridge below stage.1
   pull_bridge stage := laws.pull_bridge stage.1
   prepare_bridge stage := laws.prepare_bridge stage.1

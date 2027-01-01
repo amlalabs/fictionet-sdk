@@ -21,6 +21,8 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+unseal limited
+
 variable {lm : _root_.Link.Calls.LinkMemory}
 
 variable {a b : lm.State} {now : U64} {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
@@ -70,15 +72,15 @@ private theorem lookedUp (inv : StateInv c a q) {address : U32} (ran : Link.reso
 theorem EthernetAt.want (eth : EthernetAt a) (same : now.val ≤ a.now.val)
     {request : fictionet_interface_packets.Frame U32} {hop : Std.Array U8 4#usize} (to_ : request.next_hop = .V4 hop)
     (ran : lm.layer.want a now request = ok b) : LookedUp a b := by
-  have clock : advancedNow (unboundedReceive a).now now = a.now :=
+  have clock : advancedNow (limited core.num.Usize.MAX a).now now = a.now :=
     UScalar.eq_of_val_eq (by rw [advancedNow_val]; change max _ a.now.val = _; omega)
-  have ran : lm.layer.want _ now request = _ := (unboundedReceive_want ran).1
+  have ran : lm.layer.want _ now request = _ := (unlimited_want ran).1
   rw [EthernetAt, limited] at eth
   rcases eth with ⟨_, _, inv, -⟩ | ⟨_, _, inv⟩
-  · rw [want_v4_eq (s := unboundedReceive a) inv.medium to_, clock] at ran
+  · rw [want_v4_eq (s := limited core.num.Usize.MAX a) inv.medium to_, clock] at ran
     obtain ⟨due, addresses, now, owed, next, wanted, ready⟩ := lookedUp inv ran
     exact ⟨due, addresses, now, owed, next, wanted, ready⟩
-  · rw [want_v4_eq (s := unboundedReceive a) inv.shadow.medium to_, clock] at ran
+  · rw [want_v4_eq (s := limited core.num.Usize.MAX a) inv.shadow.medium to_, clock] at ran
     obtain ⟨due, addresses, now, owed, next, wanted, ready⟩ := lookedUp inv.shadow (resolve4_withMtu 1500#u32 _ _ _ _ ran).1
     exact ⟨due, addresses, now, owed, next, wanted, ready⟩
 
@@ -86,7 +88,7 @@ private theorem prepared {o} (inv : StateInv c a q) (ran : lm.layer.prepare a no
   rowsDue (prepare_rank inv ran).2.1.choose_spec
 
 theorem EthernetAt.prepare {o} (eth : EthernetAt a) (ran : lm.layer.prepare a now = ok (o, b)) : RowsDue b := by
-  have ran := (unboundedReceive_prepare ran).1
+  have ran := (unlimited_prepare ran).1
   rw [EthernetAt, limited] at eth
   rcases eth with ⟨_, _, inv, -⟩ | ⟨_, _, inv⟩
   · have due := prepared inv ran
@@ -108,7 +110,7 @@ private theorem idle (inv : StateInv c a q) (solicit : SolicitAtInv a) (ran : lm
 /-- After a `prepare` that offers no frame. -/
 theorem EthernetAt.idle (eth : EthernetAt a) (ran : lm.layer.prepare a now = ok (none, b))
     (free : b.deferred ≠ .At b.now) (low : b.now.val < U64.max / 2) : Idle b := by
-  have ran := (unboundedReceive_prepare ran).1
+  have ran := (unlimited_prepare ran).1
   rw [EthernetAt, limited] at eth
   rcases eth with ⟨_, _, inv, solicit⟩ | ⟨_, _, inv⟩
   · obtain ⟨frames, timers⟩ := LinkLayerTop.idle inv solicit ran free low

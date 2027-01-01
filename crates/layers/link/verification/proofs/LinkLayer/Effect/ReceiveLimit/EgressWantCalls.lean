@@ -14,6 +14,9 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
+open LinkLayerTop (limited)
+unseal limited
+
 /-- `Link.freed_at_loop` with the receive limit zero in its arguments. -/
 def freedAtLoopN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (y0 : Medium) (y2 : U32) (y3 : Array U8 6#usize) (y4 : A) (y5 : Usize) (y6 : A) (y7 : Usize) (y8 : Usize) (y9 : N) (y10 : Usize) (y11 : NeighbourHint) (y12 : U64) (y13 : U64) (y14 : nd.Nd M A N O N6 R6 D6 Ow OU) (y15 : Ow) (y16 : Usize) (y17 : Usize) (y18 : OU) (y19 : Usize) (y20 : Usize) (y21 : Usize) (y22 : U64) (y23 : U64) (y24 : U64) (y25 : When) (y26 : When) (y27 : When) (y28 : Slice Neighbour) (y29 : U64) (y30 : Usize) : Result U64 :=
   Link.freed_at_loop mem y0 0#usize y2 y3 y4 y5 y6 y7 y8 y9 y10 y11 y12 y13 y14 y15 y16 y17 y18 y19 y20 y21 y22 y23 y24 y25 y26 y27 y28 y29 y30
@@ -78,11 +81,11 @@ theorem placeFor_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A 
 
 /-- `Link.resolve4` with the receive limit zero in what it returns. -/
 def resolve4N {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U32) : Result (Link M A N O N6 R6 D6 Ow OU) :=
-  Link.resolve4 mem self now address >>= fun r => ok (withLimit 0#usize r)
+  Link.resolve4 mem self now address >>= fun r => ok (limited 0#usize r)
 
 /-- `Link.resolve4` does not read the receive limit and returns the one it got. -/
 theorem resolve4_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (now : U64) (address : U32) :
-    Link.resolve4 mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now address = (resolve4N mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now address >>= fun r => ok (withLimit d r)) := by
+    Link.resolve4 mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now address = (resolve4N mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now address >>= fun r => ok (limited d r)) := by
   unfold resolve4N
   by_cases hdue : now ≥ f24 <;>
   limit_free_lite [Bool.false_eq_true, Link.resolve4, Link.arp_group4, Link.broadcast4, Link.fail_due_arp,
@@ -92,22 +95,22 @@ theorem resolve4_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A 
 
 /-- `discovery.Link.resolve6_now` with the receive limit zero in what it returns. -/
 def resolve6NowN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128) : Result (Link M A N O N6 R6 D6 Ow OU) :=
-  discovery.Link.resolve6_now mem self now address >>= fun r => ok (withLimit 0#usize r)
+  discovery.Link.resolve6_now mem self now address >>= fun r => ok (limited 0#usize r)
 
 /-- `discovery.Link.resolve6_now` does not read the receive limit and returns the one it got. -/
 theorem resolve6Now_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (now : U64) (address : U128) :
-    discovery.Link.resolve6_now mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now address = (resolve6NowN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now address >>= fun r => ok (withLimit d r)) := by
+    discovery.Link.resolve6_now mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now address = (resolve6NowN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now address >>= fun r => ok (limited d r)) := by
   unfold resolve6NowN
   limit_free_lite [Bool.false_eq_true, discovery.Link.resolve6_now, Link.owes_failure, hasResolutionCredit_limit, noteNsEvicted_limit,
     claimOf_limit, apply6_limit]
 
 /-- `discovery.Link.resolve6` with the receive limit zero in what it returns. -/
 def resolve6N {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (address : U128) : Result (Link M A N O N6 R6 D6 Ow OU) :=
-  discovery.Link.resolve6 mem self now address >>= fun r => ok (withLimit 0#usize r)
+  discovery.Link.resolve6 mem self now address >>= fun r => ok (limited 0#usize r)
 
 /-- `discovery.Link.resolve6` does not read the receive limit and returns the one it got. -/
 theorem resolve6_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (now : U64) (address : U128) :
-    discovery.Link.resolve6 mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now address = (resolve6N mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now address >>= fun r => ok (withLimit d r)) := by
+    discovery.Link.resolve6 mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now address = (resolve6N mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now address >>= fun r => ok (limited d r)) := by
   unfold resolve6N
   limit_free_lite [Bool.false_eq_true, discovery.Link.resolve6, Link.ipv6_disabled, timers_limit, resolve6Now_limit]
 

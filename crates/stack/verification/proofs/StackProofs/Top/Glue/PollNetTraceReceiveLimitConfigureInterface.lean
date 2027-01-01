@@ -17,17 +17,17 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 
-def unboundedInterface (interface : ifaceOn! lm im) : ifaceOn! lm im :=
-  { interface with stack := unboundedStack interface.stack }
+def unlimitedInterface (interface : ifaceOn! lm im) : ifaceOn! lm im :=
+  { interface with stack := unlimitedStack interface.stack }
 
 /-- The explicit call, accepted or refused. -/
-theorem interface_configure_unbounded {before after : ifaceOn! lm im} {requested : iface.Addressing}
+theorem interface_configure_unlimited {before after : ifaceOn! lm im} {requested : iface.Addressing}
     {accepted : Bool} (run : iface.InterfaceOf.configure lm.mem im.mem before requested = ok (accepted, after)) :
-    iface.InterfaceOf.configure lm.mem im.mem (unboundedInterface before) requested = ok (accepted, unboundedInterface after) ∧
+    iface.InterfaceOf.configure lm.mem im.mem (unlimitedInterface before) requested = ok (accepted, unlimitedInterface after) ∧
       after.stack.link.receive_limit = before.stack.link.receive_limit := by
   unfold iface.InterfaceOf.configure at run ⊢
   obtain ⟨⟨answer, stack⟩, configured, run⟩ := Library.bind_ok_inv run
-  obtain ⟨same, kept⟩ := stack_configure_unbounded configured
+  obtain ⟨same, kept⟩ := stack_configure_unlimited configured
   erw [same]
   rw [Std.bind_ok]
   cases answer with
@@ -39,13 +39,13 @@ theorem interface_configure_unbounded {before after : ifaceOn! lm im} {requested
     exact ⟨rfl, kept⟩
 
 /-- The deferred call, which a poll makes when addresses were set. -/
-theorem interface_routes_due_unbounded {before after : ifaceOn! lm im}
+theorem interface_routes_due_unlimited {before after : ifaceOn! lm im}
     (run : iface.InterfaceOf.routes_due lm.mem im.mem before = ok after) :
-    iface.InterfaceOf.routes_due lm.mem im.mem (unboundedInterface before) = ok (unboundedInterface after) ∧
+    iface.InterfaceOf.routes_due lm.mem im.mem (unlimitedInterface before) = ok (unlimitedInterface after) ∧
       after.stack.link.receive_limit = before.stack.link.receive_limit := by
   rw [StackEffect.routes_due_eq] at run ⊢
   obtain ⟨⟨answer, stack⟩, configured, run⟩ := Library.bind_ok_inv run
-  obtain ⟨same, kept⟩ := stack_configure_unbounded configured
+  obtain ⟨same, kept⟩ := stack_configure_unlimited configured
   obtain rfl := (Library.ok_inj run).symm
   erw [same]
   rw [Std.bind_ok]
@@ -56,16 +56,16 @@ kept or replaced. -/
 theorem NativeInterfaceConfigureRun.unbounded {before after : ifaceOn! lm im}
     {requested : iface.Addressing} {deferred accepted : Bool}
     (step : NativeInterfaceConfigureRun before after requested deferred accepted) :
-    NativeInterfaceConfigureRun (unboundedInterface before) (unboundedInterface after) requested deferred accepted ∧
+    NativeInterfaceConfigureRun (unlimitedInterface before) (unlimitedInterface after) requested deferred accepted ∧
       after.stack.link.receive_limit = before.stack.link.receive_limit := by
-  obtain ⟨same, kept⟩ := stack_configure_unbounded step.native
+  obtain ⟨same, kept⟩ := stack_configure_unlimited step.native
   refine ⟨⟨same, ?_⟩, kept⟩
-  have returned := congrArg unboundedInterface step.returned
+  have returned := congrArg unlimitedInterface step.returned
   refine returned.trans ?_
   cases accepted <;> cases deferred <;> rfl
 
-#print axioms interface_configure_unbounded
-#print axioms interface_routes_due_unbounded
+#print axioms interface_configure_unlimited
+#print axioms interface_routes_due_unlimited
 #print axioms NativeInterfaceConfigureRun.unbounded
 
 end StackGlue.Poll

@@ -93,9 +93,8 @@ theorem learn_any_receive_limit (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s 
     (heard : Heard) :
     Link.learn mem (limited limit s) address mac now insert heard =
       Link.learn mem s address mac now insert heard >>= fun r => ok (r.1, limited limit r.2) := by
-  simp only [limited]
   exact LinkEffect.learn_eq.trans
-    ((LinkReceiveLimit.merge_withLimit mem limit s address mac (Machines.callNow now) insert heard).trans (by rw [LinkEffect.learn_eq]; rfl))
+    ((LinkReceiveLimit.merge_limited mem limit s address mac (Machines.callNow now) insert heard).trans (by rw [LinkEffect.learn_eq]; rfl))
 
 #print axioms receive_limit_eq
 #print axioms set_receive_limit_eq

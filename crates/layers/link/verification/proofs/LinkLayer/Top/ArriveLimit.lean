@@ -22,8 +22,8 @@ theorem arrive_any_limit {s' other : lm.State} {limit : Usize} {answer}
     ∃ other', lm.takes.arrive other now { bytes := frame } = ok (answer, other') ∧
       Link.set_receive_limit lm.mem s' limit = ok other' := by
   cases Library.ok_inj ((receive_limit_eq lm.mem s).symm.trans reads)
-  cases Library.ok_inj ((LinkEffect.set_receive_limit_eq lm.mem s limit).symm.trans set)
-  exact ⟨_, (LinkReceiveLimit.receive_fitting_of_run limit fits within ran).1, LinkEffect.set_receive_limit_eq lm.mem s' limit⟩
+  cases Library.ok_inj ((set_receive_limit_eq lm.mem s limit).symm.trans set)
+  exact ⟨_, (LinkReceiveLimit.receive_fitting_of_run limit fits within ran).1, set_receive_limit_eq lm.mem s' limit⟩
 
 theorem arrive_over_limit_bare (bare : s.medium = .Ip) (reads : Link.impl.receive_limit lm.mem s = ok own)
     (over : own.val < frame.length) : lm.takes.arrive s now { bytes := frame } = ok (.Done, s) := by

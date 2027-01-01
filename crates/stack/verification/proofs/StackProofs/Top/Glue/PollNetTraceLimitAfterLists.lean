@@ -25,7 +25,7 @@ theorem PublicCall.setIpAddrs_limit {cidrs : Slice fictionet_core.addresses.Cidr
   · rw [same]
   rcases taken with ⟨-, rfl, rfl⟩ | ⟨-, configured⟩
   · rw [same]; rfl
-  · have kept := congrArg ok (interface_configure_unbounded configured).2
+  · have kept := congrArg ok (interface_configure_unlimited configured).2
     rw [same]
     cases answer <;> exact kept
 

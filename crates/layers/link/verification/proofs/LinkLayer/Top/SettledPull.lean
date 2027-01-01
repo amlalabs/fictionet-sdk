@@ -16,6 +16,8 @@ set_option autoImplicit false
 
 namespace LinkLayerTop
 
+unseal limited
+
 variable {lm : _root_.Link.Calls.LinkMemory}
 
 variable {a b c popped : lm.State} {now : U64} {item : OwedUp}

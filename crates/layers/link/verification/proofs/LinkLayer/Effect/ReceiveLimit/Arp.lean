@@ -14,18 +14,21 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
+open LinkLayerTop (limited)
+unseal limited
+
 variable {lm : _root_.Link.Calls.LinkMemory}
 
 variable (limit : Usize)
 
-private theorem unbounded_owe {link out : lm.State} {item : Owed} {placed : Bool}
+private theorem limited_owe {link out : lm.State} {item : Owed} {placed : Bool}
     (run : Link.owe lm.mem link item = ok (placed, out)) :
-    Link.owe lm.mem (withLimit limit link) item = ok (placed, withLimit limit out) ∧
+    Link.owe lm.mem (limited limit link) item = ok (placed, limited limit out) ∧
       out.receive_limit = link.receive_limit := by
   unfold Link.owe at run ⊢
-  have queue : (withLimit limit link).owed = link.owed := rfl
-  have start : (withLimit limit link).owed_start = link.owed_start := rfl
-  have len : (withLimit limit link).owed_len = link.owed_len := rfl
+  have queue : (limited limit link).owed = link.owed := rfl
+  have start : (limited limit link).owed_start = link.owed_start := rfl
+  have len : (limited limit link).owed_len = link.owed_len := rfl
   rw [queue, start, len]
   obtain ⟨⟨_, _⟩, read, run⟩ := Library.bind_ok_inv run
   rw [read, Std.bind_ok]
@@ -39,30 +42,30 @@ private theorem unbounded_owe {link out : lm.State} {item : Owed} {placed : Bool
   · obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj run
     exact ⟨rfl, rfl⟩
 
-private theorem unbounded_receive_merge
+private theorem limited_merge
     {link out : lm.State} {peer : U32} {mac : Std.Array U8 6#usize}
     {now : U64} {insert : Insert} {heard : Heard} {merged : Bool}
     (run : Link.merge lm.mem link peer mac now insert heard = ok (merged, out)) :
-    Link.merge lm.mem (withLimit limit link) peer mac now insert heard =
-      ok (merged, withLimit limit out) ∧ out.receive_limit = link.receive_limit := by
-  exact ⟨by rw [merge_withLimit, run, bind_tc_ok]; rfl,
+    Link.merge lm.mem (limited limit link) peer mac now insert heard =
+      ok (merged, limited limit out) ∧ out.receive_limit = link.receive_limit := by
+  exact ⟨by rw [merge_limited, run, bind_tc_ok]; rfl,
     congrArg (·.receive_limit) ((merge_effect lm.mem link peer mac now insert heard merged out).mp run).frame⟩
 
-theorem unbounded_receive_learn_neighbour
+theorem limited_learn_neighbour
     {link out : lm.State} {peer : U32} {mac : Std.Array U8 6#usize}
     {now : U64} {insert : Insert} {heard : Heard} {merged : Bool}
     (run : Link.learn lm.mem link peer mac now insert heard = ok (merged, out)) :
-    Link.learn lm.mem (withLimit limit link) peer mac now insert heard =
-      ok (merged, withLimit limit out) ∧ out.receive_limit = link.receive_limit := by
+    Link.learn lm.mem (limited limit link) peer mac now insert heard =
+      ok (merged, limited limit out) ∧ out.receive_limit = link.receive_limit := by
   rw [learn_eq] at run ⊢
-  exact unbounded_receive_merge limit run
+  exact limited_merge limit run
 
-theorem unbounded_receive_arp {link out : lm.State} {bytes : Slice U8} {now : U64}
+theorem limited_arp {link out : lm.State} {bytes : Slice U8} {now : U64}
     (run : Link.arp lm.mem link now bytes = ok out) :
-    Link.arp lm.mem (withLimit limit link) now bytes = ok (withLimit limit out) ∧
+    Link.arp lm.mem (limited limit link) now bytes = ok (limited limit out) ∧
       out.receive_limit = link.receive_limit := by
   have native := (arp_effect lm.mem link now bytes out).mp run
-  have project := (arp_effect lm.mem (withLimit limit link) now bytes (withLimit limit out)).mpr
+  have project := (arp_effect lm.mem (limited limit link) now bytes (limited limit out)).mpr
   cases native with
   | undecoded decode => exact ⟨project (.undecoded decode), rfl⟩
   | refused decode hardware protocol refused =>
@@ -75,22 +78,22 @@ theorem unbounded_receive_arp {link out : lm.State} {bytes : Slice U8} {now : U6
   | groupTarget header good source target unicast group =>
     exact ⟨project (.groupTarget { header with } good source target unicast group), rfl⟩
   | elsewhere header good source target sg tg learned reads =>
-    obtain ⟨step, same⟩ := unbounded_receive_merge limit learned
+    obtain ⟨step, same⟩ := limited_merge limit learned
     exact ⟨project (.elsewhere { header with } good source target sg tg step (reads.moved lm.mem rfl)), same⟩
   | @toUs decoded hardware protocol senderMac sender target merged first second final heard
       header good src dst sg tg learned reads add answer =>
-    obtain ⟨step, one⟩ := unbounded_receive_merge limit learned
-    have added : ArpAdd lm.mem (withLimit limit first) now sender senderMac
-        heard merged (withLimit limit second) ∧
+    obtain ⟨step, one⟩ := limited_merge limit learned
+    have added : ArpAdd lm.mem (limited limit first) now sender senderMac
+        heard merged (limited limit second) ∧
         second.receive_limit = first.receive_limit := by
       cases add with
       | merged => exact ⟨.merged, rfl⟩
       | added learn =>
-        obtain ⟨more, same⟩ := unbounded_receive_merge limit learn
+        obtain ⟨more, same⟩ := limited_merge limit learn
         exact ⟨.added more, same⟩
     cases answer with
     | request opcode owe =>
-      obtain ⟨owed, three⟩ := unbounded_owe limit owe
+      obtain ⟨owed, three⟩ := limited_owe limit owe
       exact ⟨project (.toUs { header with } good src dst sg tg step (reads.moved lm.mem rfl) added.1 (.request opcode owed)),
         three.trans (added.2.trans one)⟩
     | other opcode noRequest =>
@@ -101,35 +104,35 @@ theorem unbounded_receive_arp {link out : lm.State} {bytes : Slice U8} {now : U6
 receive limit in its return. -/
 def ReceivePolicyClockOp (op : lm.State → U64 → Result lm.State) : Prop :=
   ∀ {before after : lm.State} {now : U64}, op before now = ok after →
-    op (withLimit limit before) now = ok (withLimit limit after) ∧
+    op (limited limit before) now = ok (limited limit after) ∧
       after.receive_limit = before.receive_limit
 
 /-- ARP admission projects through the actual timers and pruning when the
 ring is full, and through the native ARP receive otherwise. -/
-theorem unbounded_receive_arp_frame
+theorem limited_arp_frame
     (timers : ReceivePolicyClockOp limit (discovery.Link.timers lm.mem))
     (prune : ReceivePolicyClockOp limit (discovery.Link.prune_owed lm.mem))
     {link out : lm.State} {bytes : Slice U8} (run : Link.arp_frame lm.mem link bytes = ok out) :
-    Link.arp_frame lm.mem (withLimit limit link) bytes = ok (withLimit limit out) ∧
+    Link.arp_frame lm.mem (limited limit link) bytes = ok (limited limit out) ∧
       out.receive_limit = link.receive_limit := by
   have asks (before : lm.State) :
-      Link.asked_by lm.mem (withLimit limit before) bytes = Link.asked_by lm.mem before bytes := rfl
+      Link.asked_by lm.mem (limited limit before) bytes = Link.asked_by lm.mem before bytes := rfl
   rw [arp_frame_eq] at run ⊢
   obtain ⟨settled, settle, finished⟩ := Library.bind_ok_inv run
-  have next : arpSettle (withLimit limit link) = ok (withLimit limit settled) ∧
+  have next : arpSettle (limited limit link) = ok (limited limit settled) ∧
       settled.receive_limit = link.receive_limit := by
     unfold arpSettle at settle ⊢
     change (if link.owed_len = 8#usize then do
         let timed ← if link.now ≥ link.due then
-          discovery.Link.timers lm.mem (withLimit limit link) link.now
-        else ok (withLimit limit link)
+          discovery.Link.timers lm.mem (limited limit link) link.now
+        else ok (limited limit link)
         discovery.Link.prune_owed lm.mem timed link.now
-      else ok (withLimit limit link)) = _ ∧ _
+      else ok (limited limit link)) = _ ∧ _
     split at settle <;> rename_i full <;> simp only [full, ↓reduceIte]
     · obtain ⟨timed, tick, pruned⟩ := Library.bind_ok_inv settle
       have ready :
-          (if link.now ≥ link.due then discovery.Link.timers lm.mem (withLimit limit link) link.now
-            else ok (withLimit limit link)) = ok (withLimit limit timed) ∧
+          (if link.now ≥ link.due then discovery.Link.timers lm.mem (limited limit link) link.now
+            else ok (limited limit link)) = ok (limited limit timed) ∧
           timed.receive_limit = link.receive_limit := by
         split at tick <;> rename_i due <;> simp only [due, ↓reduceIte]
         · exact timers tick
@@ -141,9 +144,9 @@ theorem unbounded_receive_arp_frame
     · obtain rfl := (Library.ok_inj settle).symm
       exact ⟨rfl, rfl⟩
   have reads (finished : Link.arp lm.mem settled link.now bytes = ok out) :
-      Link.arp lm.mem (withLimit limit settled) link.now bytes = ok (withLimit limit out) ∧
+      Link.arp lm.mem (limited limit settled) link.now bytes = ok (limited limit out) ∧
         out.receive_limit = link.receive_limit := by
-    obtain ⟨step, same⟩ := unbounded_receive_arp limit finished
+    obtain ⟨step, same⟩ := limited_arp limit finished
     exact ⟨step, same.trans next.2⟩
   rw [next.1, Std.bind_ok, asks]
   change (if settled.owed_len = 8#usize then _ else _) = _ ∧ _

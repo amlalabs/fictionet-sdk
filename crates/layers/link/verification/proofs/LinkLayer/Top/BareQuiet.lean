@@ -23,9 +23,12 @@ set_option autoImplicit false
 
 namespace LinkLayerForm
 
+open LinkLayerTop (limited)
+unseal limited
+
 variable {lm : _root_.Link.Calls.LinkMemory}
 
-def BareQuiet (s : lm.State) : Prop := ∃ c q, BareIpInv (ahead := True) c (unboundedReceive s) q
+def BareQuiet (s : lm.State) : Prop := ∃ c q, BareIpInv (ahead := True) c (limited core.num.Usize.MAX s) q
 
 variable {s s' : lm.State}
 
@@ -49,7 +52,7 @@ theorem BareQuiet.prepare {now : U64} {offer} (quiet : BareQuiet s)
     (ran : lm.layer.prepare s now = ok (offer, s')) :
     offer = none ∧ BareQuiet s' ∧ s'.device_mtu = s.device_mtu ∧ s'.owed_up_len = s.owed_up_len := by
   obtain ⟨_, _, inv⟩ := quiet
-  obtain ⟨rfl, moved⟩ := Library.ok_pair_inj ((bare_prepare_none inv now).symm.trans (unboundedReceive_prepare ran).1)
+  obtain ⟨rfl, moved⟩ := Library.ok_pair_inj ((bare_prepare_none inv now).symm.trans (unlimited_prepare ran).1)
   refine ⟨rfl, ⟨_, _, moved ▸ (bare_log_tick inv now).2.2.2⟩, (congrArg Link.device_mtu moved).symm,
     (congrArg Link.owed_up_len moved).symm⟩
 
@@ -78,14 +81,14 @@ theorem BareQuiet.wrap {now : U64} {request : fictionet_interface_packets.Frame 
 theorem BareQuiet.wake (quiet : BareQuiet s) :
     lm.layer.wake s = ok (if s.owed_up_len > 0#usize then 0#u64 else core.num.U64.MAX) := by
   obtain ⟨_, _, inv⟩ := quiet
-  exact (unboundedReceive_wake s).symm.trans (bare_wake_eq inv)
+  exact (unlimited_wake s).symm.trans (bare_wake_eq inv)
 
 /-- With no notice for IP a pull hands nothing up, and there is none after it. -/
 theorem BareQuiet.pull {now : U64} {answer} (quiet : BareQuiet s) (none_ : s.owed_up_len = 0#usize)
     (ran : lm.takes.pull s now = ok (answer, s')) :
     answer = .Nothing ∧ BareQuiet s' ∧ s'.owed_up_len = 0#usize := by
   obtain ⟨_, _, inv⟩ := quiet
-  have ran := (unboundedReceive_pull ran).1
+  have ran := (unlimited_pull ran).1
   have held := bare_pull_idle inv now ran
   cases answer with
   | Nothing =>
@@ -96,7 +99,7 @@ theorem BareQuiet.pull {now : U64} {answer} (quiet : BareQuiet s) (none_ : s.owe
       | nothing passes _ =>
         obtain ⟨idle, idleArp⟩ := LinkLayerTop.bare_passes_idle inv now
         cases Library.ok_inj (idle.symm.trans passes.timers)
-        have moved : BareIpInv (ahead := True) _ (advancedLink (unboundedReceive s) now) _ := (bare_log_tick inv now).2.2.2
+        have moved : BareIpInv (ahead := True) _ (advancedLink (limited core.num.Usize.MAX s) now) _ := (bare_log_tick inv now).2.2.2
         rw [Library.ok_inj (idleArp.symm.trans passes.arp)] at moved
         exact ⟨_, _, moved⟩
   | Up _ => exact (held none_).elim

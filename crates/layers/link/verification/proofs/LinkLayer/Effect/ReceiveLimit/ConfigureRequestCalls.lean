@@ -16,6 +16,9 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
+open LinkLayerTop (limited)
+unseal limited
+
 /-- `discovery.Link.drop_owed_na_loop` with the receive limit zero in what it returns. -/
 def dropOwedNaLoopN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (address : U128) (size : Usize) (k : Usize) : Result (Row M A N O N6 R6 D6 Ow OU) :=
   discovery.Link.drop_owed_na_loop mem self address size k >>= fun r => ok (limitRow 0#usize r)
@@ -53,31 +56,31 @@ theorem dropOwedNaLoop_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memor
 
 /-- `discovery.Link.drop_owed_na` with the receive limit zero in what it returns. -/
 def dropOwedNaN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (address : U128) : Result (Link M A N O N6 R6 D6 Ow OU) :=
-  discovery.Link.drop_owed_na mem self address >>= fun r => ok (withLimit 0#usize r)
+  discovery.Link.drop_owed_na mem self address >>= fun r => ok (limited 0#usize r)
 
 /-- `discovery.Link.drop_owed_na` does not read the receive limit and returns the one it got. -/
 theorem dropOwedNa_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (address : U128) :
-    discovery.Link.drop_owed_na mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address = (dropOwedNaN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address >>= fun r => ok (withLimit d r)) := by
+    discovery.Link.drop_owed_na mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address = (dropOwedNaN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address >>= fun r => ok (limited d r)) := by
   unfold dropOwedNaN
   limit_free [dropOwedNaLoop_limit, discovery.Link.drop_owed_na]
 
 /-- `discovery.Link.withdraw_own` with the receive limit zero in what it returns. -/
 def withdrawOwnN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (address : U128) : Result (Link M A N O N6 R6 D6 Ow OU) :=
-  discovery.Link.withdraw_own mem self address >>= fun r => ok (withLimit 0#usize r)
+  discovery.Link.withdraw_own mem self address >>= fun r => ok (limited 0#usize r)
 
 /-- `discovery.Link.withdraw_own` does not read the receive limit and returns the one it got. -/
 theorem withdrawOwn_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (address : U128) :
-    discovery.Link.withdraw_own mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address = (withdrawOwnN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address >>= fun r => ok (withLimit d r)) := by
+    discovery.Link.withdraw_own mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address = (withdrawOwnN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address >>= fun r => ok (limited d r)) := by
   unfold withdrawOwnN
   limit_free [discovery.Link.withdraw_own, nextDue_limit]
 
 /-- `discovery.Link.withdraw` with the receive limit zero in what it returns. -/
 def withdrawN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (address : U128) : Result (Link M A N O N6 R6 D6 Ow OU) :=
-  discovery.Link.withdraw mem self address >>= fun r => ok (withLimit 0#usize r)
+  discovery.Link.withdraw mem self address >>= fun r => ok (limited 0#usize r)
 
 /-- `discovery.Link.withdraw` does not read the receive limit and returns the one it got. -/
 theorem withdraw_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (address : U128) :
-    discovery.Link.withdraw mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address = (withdrawN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address >>= fun r => ok (withLimit d r)) := by
+    discovery.Link.withdraw mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address = (withdrawN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address >>= fun r => ok (limited d r)) := by
   unfold withdrawN
   limit_free [discovery.Link.withdraw, dropOwedNa_limit, withdrawOwn_limit]
 

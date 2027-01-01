@@ -11,6 +11,9 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
+open LinkLayerTop (limited)
+unseal limited
+
 variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `Link.emit` with the receive limit zero in what it returns. -/
 def emitN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (out : Slice U8) : Result (Link M A N O N6 R6 D6 Ow OU × Slice U8) :=
@@ -30,10 +33,10 @@ theorem emit_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N
 
 /-- `emit` on the comparison Link writes the same octets and leaves the same Link.
 The returned Link keeps the actual limit. -/
-theorem unboundedReceive_emit {before after : lm.State} {now : U64} {out : Slice U8} {written : Slice U8}
+theorem unlimited_emit {before after : lm.State} {now : U64} {out : Slice U8} {written : Slice U8}
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem before now out = ok (after, written)) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem (unboundedReceive before) now out =
-      ok (unboundedReceive after, written) ∧ after.receive_limit = before.receive_limit := by
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.emit lm.mem (limited core.num.Usize.MAX before) now out =
+      ok (limited core.num.Usize.MAX after, written) ∧ after.receive_limit = before.receive_limit := by
   obtain ⟨same, kept⟩ := emit_kept lm.mem now out run
   exact ⟨same core.num.Usize.MAX, (congrArg (fun p => p.1.receive_limit) kept).symm⟩
 

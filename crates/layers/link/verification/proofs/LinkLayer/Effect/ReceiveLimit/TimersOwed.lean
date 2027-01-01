@@ -12,6 +12,9 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
+open LinkLayerTop (limited)
+unseal limited
+
 /-- `discovery.Link.drop_owed_na_to_loop` with the receive limit zero in what it returns. -/
 def dropOwedNaToLoopN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (destination : U128) (size : Usize) (k : Usize) : Result (Row M A N O N6 R6 D6 Ow OU) :=
   discovery.Link.drop_owed_na_to_loop mem self destination size k >>= fun r => ok (limitRow 0#usize r)
@@ -49,11 +52,11 @@ theorem dropOwedNaToLoop_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Mem
 
 /-- `discovery.Link.drop_owed_na_to` with the receive limit zero in what it returns. -/
 def dropOwedNaToN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (destination : U128) : Result (Link M A N O N6 R6 D6 Ow OU) :=
-  discovery.Link.drop_owed_na_to mem self destination >>= fun r => ok (withLimit 0#usize r)
+  discovery.Link.drop_owed_na_to mem self destination >>= fun r => ok (limited 0#usize r)
 
 /-- `discovery.Link.drop_owed_na_to` does not read the receive limit and returns the one it got. -/
 theorem dropOwedNaTo_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (destination : U128) :
-    discovery.Link.drop_owed_na_to mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) destination = (dropOwedNaToN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) destination >>= fun r => ok (withLimit d r)) := by
+    discovery.Link.drop_owed_na_to mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) destination = (dropOwedNaToN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) destination >>= fun r => ok (limited d r)) := by
   unfold dropOwedNaToN
   limit_free [dropOwedNaToLoop_limit, discovery.Link.drop_owed_na_to]
 
@@ -94,11 +97,11 @@ theorem resolveOwedNaLoop_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Me
 
 /-- `discovery.Link.resolve_owed_na` with the receive limit zero in what it returns. -/
 def resolveOwedNaN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) (destination : U128) (en : nd.Entry) : Result (Link M A N O N6 R6 D6 Ow OU) :=
-  discovery.Link.resolve_owed_na mem self now destination en >>= fun r => ok (withLimit 0#usize r)
+  discovery.Link.resolve_owed_na mem self now destination en >>= fun r => ok (limited 0#usize r)
 
 /-- `discovery.Link.resolve_owed_na` does not read the receive limit and returns the one it got. -/
 theorem resolveOwedNa_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (now : U64) (destination : U128) (en : nd.Entry) :
-    discovery.Link.resolve_owed_na mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now destination en = (resolveOwedNaN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now destination en >>= fun r => ok (withLimit d r)) := by
+    discovery.Link.resolve_owed_na mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now destination en = (resolveOwedNaN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now destination en >>= fun r => ok (limited d r)) := by
   unfold resolveOwedNaN
   limit_free [resolveOwedNaLoop_limit, discovery.Link.resolve_owed_na]
 
@@ -139,11 +142,11 @@ theorem expireAnycastOwedLoop_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memor
 
 /-- `discovery.Link.expire_anycast_owed` with the receive limit zero in what it returns. -/
 def expireAnycastOwedN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (now : U64) : Result (Link M A N O N6 R6 D6 Ow OU) :=
-  discovery.Link.expire_anycast_owed mem self now >>= fun r => ok (withLimit 0#usize r)
+  discovery.Link.expire_anycast_owed mem self now >>= fun r => ok (limited 0#usize r)
 
 /-- `discovery.Link.expire_anycast_owed` does not read the receive limit and returns the one it got. -/
 theorem expireAnycastOwed_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (now : U64) :
-    discovery.Link.expire_anycast_owed mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now = (expireAnycastOwedN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now >>= fun r => ok (withLimit d r)) := by
+    discovery.Link.expire_anycast_owed mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now = (expireAnycastOwedN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) now >>= fun r => ok (limited d r)) := by
   unfold expireAnycastOwedN
   limit_free [expireAnycastOwedLoop_limit, discovery.Link.expire_anycast_owed]
 

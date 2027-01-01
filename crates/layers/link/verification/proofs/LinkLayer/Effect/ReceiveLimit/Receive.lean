@@ -13,6 +13,9 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
+open LinkLayerTop (limited)
+unseal limited
+
 variable {lm : _root_.Link.Calls.LinkMemory}
 
 local notation "arrive" =>
@@ -83,11 +86,6 @@ theorem public_receive_fitting_ethernet_fast4
   exact (arrive_effect lm.mem _ now frame _).mpr
     (.fast4 time medium same (slice_len_not_gt_max frame.bytes) fast read)
 
-/-- The RFC comparison state uses the physical Link fields and a maximum
-receive limit. The public state still holds the actual limit. -/
-def unboundedReceive (link : lm.State) : lm.State :=
-  { link with receive_limit := core.num.Usize.MAX }
-
 /-- The Ethernet client case is the remaining local call that can write Link
 state after the receive-limit check. -/
 def ReceivePolicyClient (lm : _root_.Link.Calls.LinkMemory) (limit : Usize) : Prop :=
@@ -96,29 +94,29 @@ def ReceivePolicyClient (lm : _root_.Link.Calls.LinkMemory) (limit : Usize) : Pr
     {answer : layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
       fictionet_interface_frames.Device},
     Link.client lm.mem link source kind cast bytes = ok (answer, out) →
-      Link.client lm.mem (withLimit limit link) source kind cast bytes =
-        ok (answer, withLimit limit out) ∧ out.receive_limit = link.receive_limit
+      Link.client lm.mem (limited limit link) source kind cast bytes =
+        ok (answer, limited limit out) ∧ out.receive_limit = link.receive_limit
 
 /-- These are the two native client operations that can change Link state. -/
 structure ReceivePolicyControl (lm : _root_.Link.Calls.LinkMemory) (limit : Usize) : Prop where
   arp : ∀ {link out : lm.State} {bytes : Slice U8},
     Link.arp_frame lm.mem link bytes = ok out →
-      Link.arp_frame lm.mem (withLimit limit link) bytes = ok (withLimit limit out) ∧
+      Link.arp_frame lm.mem (limited limit link) bytes = ok (limited limit out) ∧
         out.receive_limit = link.receive_limit
   discover : ∀ {link out : lm.State} {now : U64} {source : Std.Array U8 6#usize}
     {bytes : Slice U8} {handled : Bool},
     discovery.Link.discovery lm.mem link now source bytes = ok (handled, out) →
-      discovery.Link.discovery lm.mem (withLimit limit link) now source bytes =
-        ok (handled, withLimit limit out) ∧ out.receive_limit = link.receive_limit
+      discovery.Link.discovery lm.mem (limited limit link) now source bytes =
+        ok (handled, limited limit out) ∧ out.receive_limit = link.receive_limit
 
 theorem ReceivePolicyControl.client {limit : Usize} (control : ReceivePolicyControl lm limit) :
     ReceivePolicyClient lm limit := by
   intro before after source kind cast bytes answer run
-  have sent : Link.sent_here lm.mem (withLimit limit before) source kind cast =
+  have sent : Link.sent_here lm.mem (limited limit before) source kind cast =
       Link.sent_here lm.mem before source kind cast := rfl
-  have disabled : Link.ipv6_disabled lm.mem (withLimit limit before) =
+  have disabled : Link.ipv6_disabled lm.mem (limited limit before) =
       Link.ipv6_disabled lm.mem before := rfl
-  have clock : (withLimit limit before).now = before.now := rfl
+  have clock : (limited limit before).now = before.now := rfl
   unfold Link.client at run ⊢
   rw [sent]
   obtain ⟨_, localRun, run⟩ := Library.bind_ok_inv run
@@ -160,16 +158,16 @@ theorem ReceivePolicyControl.client {limit : Usize} (control : ReceivePolicyCont
 
 /-- A native setter changes the actual receive policy. Its comparison Link
 has the same fields before and after the write. -/
-theorem unboundedReceive_set {link out : lm.State} {limit : Usize}
+theorem unlimited_set {link out : lm.State} {limit : Usize}
     (run : Link.set_receive_limit lm.mem link limit = ok out) :
-    out.receive_limit = limit ∧ unboundedReceive out = unboundedReceive link := by
+    out.receive_limit = limit ∧ limited core.num.Usize.MAX out = limited core.num.Usize.MAX link := by
   unfold Link.set_receive_limit at run
   obtain rfl := (Library.ok_inj run).symm
   exact ⟨rfl, rfl⟩
 
 private theorem unbounded_advance {limit : Usize} {before after : lm.State} {now : U64}
     (run : Link.advance lm.mem before now = ok after) :
-    Link.advance lm.mem (withLimit limit before) now = ok (withLimit limit after) ∧
+    Link.advance lm.mem (limited limit before) now = ok (limited limit after) ∧
       after.receive_limit = before.receive_limit := by
   rw [advance_eq] at run ⊢
   obtain rfl := (Library.ok_inj run).symm
@@ -180,11 +178,11 @@ private theorem unbounded_short {limit : Usize} (client : ReceivePolicyClient lm
     {answer : layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
       fictionet_interface_frames.Device}
     (run : Link.arrive_short lm.mem before bytes = ok (answer, after)) :
-    Link.arrive_short lm.mem (withLimit limit before) bytes = ok (answer, withLimit limit after) ∧
+    Link.arrive_short lm.mem (limited limit before) bytes = ok (answer, limited limit after) ∧
       after.receive_limit = before.receive_limit := by
   obtain ⟨read, reads⟩ := arrive_short_reads lm.mem before.address bytes
   rw [reads before rfl] at run
-  rw [reads (withLimit limit before) rfl]
+  rw [reads (limited limit before) rfl]
   obtain ⟨taken, was, run⟩ := Library.bind_ok_inv run
   rw [was, Std.bind_ok]
   rcases taken with _ | ⟨source, kind, cast, data⟩
@@ -197,7 +195,7 @@ private theorem unbounded_ethernet {limit : Usize} (client : ReceivePolicyClient
     {answer : layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
       fictionet_interface_frames.Device}
     (run : ArriveEth lm.mem before frame (answer, after)) :
-    ArriveEth lm.mem (withLimit limit before) frame (answer, withLimit limit after) ∧
+    ArriveEth lm.mem (limited limit before) frame (answer, limited limit after) ∧
       after.receive_limit = before.receive_limit := by
   cases run with
   | decodeErr dec => exact ⟨.decodeErr dec, rfl⟩
@@ -218,11 +216,11 @@ theorem receive_fitting (limit : Usize) (control : ReceivePolicyControl lm limit
       fictionet_interface_frames.Device}
     (fits : frame.bytes.length ≤ link.receive_limit.val) (fitsNew : frame.bytes.length ≤ limit.val)
     (run : arrive link now frame = ok (answer, out)) :
-    arrive (withLimit limit link) now frame = ok (answer, withLimit limit out) ∧
+    arrive (limited limit link) now frame = ok (answer, limited limit out) ∧
       out.receive_limit = link.receive_limit := by
   have fitsNow : ¬ Slice.len frame.bytes > link.receive_limit := Nat.not_lt_of_ge fits
   have client : ReceivePolicyClient lm limit := control.client
-  have fitsMax : ¬ Slice.len frame.bytes > (withLimit limit link).receive_limit :=
+  have fitsMax : ¬ Slice.len frame.bytes > (limited limit link).receive_limit :=
     Nat.not_lt_of_ge fitsNew
   have native := (arrive_effect lm.mem link now frame _).mp run
   refine ⟨(arrive_effect lm.mem _ now frame _).mpr ?_, ?_⟩

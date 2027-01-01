@@ -26,7 +26,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 /-- The IPv4 withdrawals, on the comparison Link. -/
-theorem configure_loop0_unbounded {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
+theorem configure_loop0_unlimited {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     {link : lm.State} {t : _} (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t) :
     ∃ u, Stack.configure_loop0 lm.mem im.mem addrs4 len4 (LinkLayerTop.limited core.num.Usize.MAX link) at_ = ok u ∧
       unpackLoop0 u = LinkLayerTop.limited core.num.Usize.MAX (unpackLoop0 t) := by
@@ -110,7 +110,7 @@ theorem configure_loop0_course {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {l
     subst h
     exact ⟨[], [], .done link, rfl, by simp, fun _ => rfl⟩
 
-theorem configure_loop1_unbounded {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
+theorem configure_loop1_unlimited {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 kept : Usize}
     {host host' : StackHost im} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
     (run : Stack.configure_loop1 lm.mem im.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
@@ -271,9 +271,9 @@ theorem ConfigureInstalls.course {addrs6 : Array Cidr6 8#usize} {now : U64} {len
     obtain ⟨steps, course, names⟩ := ih
     exact ⟨_, .call (call := .request (.Install cidr.address false none none)) call course, by simp [names]⟩
 
-#print axioms configure_loop0_unbounded
+#print axioms configure_loop0_unlimited
 #print axioms configure_loop0_course
-#print axioms configure_loop1_unbounded
+#print axioms configure_loop1_unlimited
 #print axioms configure_loop1_course
 #print axioms ConfigureWithdrawals.unbounded
 #print axioms ConfigureWithdrawals.runs

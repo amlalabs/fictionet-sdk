@@ -10,6 +10,9 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
+open LinkLayerTop (limited)
+unseal limited
+
 variable {lm : _root_.Link.Calls.LinkMemory}
 /-- `Link.resolving_v6` with the receive limit zero in what it returns. -/
 def resolvingV6N {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (request : fictionet_interface_packets.Frame U32) : Result (Option U128 × Link M A N O N6 R6 D6 Ow OU) :=
@@ -28,10 +31,10 @@ theorem resolving_v6_kept {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M
 
 /-- `resolving_v6` on the comparison Link gives the same token, or none, and leaves
 the same Link. -/
-theorem unboundedReceive_resolving_v6 {before after : lm.State} {request : fictionet_interface_packets.Frame U32} {token : Option U128}
+theorem unlimited_resolving_v6 {before after : lm.State} {request : fictionet_interface_packets.Frame U32} {token : Option U128}
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem before request = ok (token, after)) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem (unboundedReceive before) request =
-      ok (token, unboundedReceive after) ∧ after.receive_limit = before.receive_limit := by
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6 lm.mem (limited core.num.Usize.MAX before) request =
+      ok (token, limited core.num.Usize.MAX after) ∧ after.receive_limit = before.receive_limit := by
   obtain ⟨same, kept⟩ := resolving_v6_kept lm.mem request run
   exact ⟨same core.num.Usize.MAX, (congrArg (fun p => p.2.receive_limit) kept).symm⟩
 

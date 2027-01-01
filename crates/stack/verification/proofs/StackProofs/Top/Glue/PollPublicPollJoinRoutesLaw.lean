@@ -65,7 +65,7 @@ theorem public_routes_law (p : PublicProfile) : PublicRoutesLaw p := by
   refine ⟨_, configurationSeen link ip, m.configured_follows _ _ link ip (owed := ⟨next.stack.ip⟩), ⟨device, rfl⟩, frames,
     (fun _ here => by simp [configurationSeen] at here), (fun _ here => by rw [read] at here; cases here),
     (fun _ here => by rw [over] at here; cases here),
-    (stack_configure_unbounded run.native).2, quiet.kept tcpStep tcpRead udpRead rfl rfl,
+    (stack_configure_unlimited run.native).2, quiet.kept tcpStep tcpRead udpRead rfl rfl,
       ⟨clock, rfl, stamps.1, stamps.2, .refl _ _⟩, after, ?_⟩
   exact ⟨⟨.more rfl adds.silent, .same rfl⟩, rfl, .settings adds.settingAt rfl⟩
 

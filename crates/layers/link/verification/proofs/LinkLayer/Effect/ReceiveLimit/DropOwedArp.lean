@@ -11,6 +11,9 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
+open LinkLayerTop (limited)
+unseal limited
+
 /-- `Link.drop_owed_arp_loop` with the receive limit zero in what it returns. -/
 def dropOwedArpLoopN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (address : U32) (size : Usize) (k : Usize) : Result (Row M A N O N6 R6 D6 Ow OU) :=
   Link.drop_owed_arp_loop mem self address size k >>= fun r => ok (limitRow 0#usize r)
@@ -48,11 +51,11 @@ theorem dropOwedArpLoop_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memo
 
 /-- `Link.drop_owed_arp` with the receive limit zero in what it returns. -/
 def dropOwedArpN {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (self : Link M A N O N6 R6 D6 Ow OU) (address : U32) : Result (Link M A N O N6 R6 D6 Ow OU) :=
-  Link.drop_owed_arp mem self address >>= fun r => ok (withLimit 0#usize r)
+  Link.drop_owed_arp mem self address >>= fun r => ok (limited 0#usize r)
 
 /-- `Link.drop_owed_arp` does not read the receive limit and returns the one it got. -/
 theorem dropOwedArp_limit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (f0 : Medium) (f2 : U32) (f3 : Array U8 6#usize) (f4 : A) (f5 : Usize) (f6 : A) (f7 : Usize) (f8 : Usize) (f9 : N) (f10 : Usize) (f11 : NeighbourHint) (f12 : U64) (f13 : U64) (f14 : nd.Nd M A N O N6 R6 D6 Ow OU) (f15 : Ow) (f16 : Usize) (f17 : Usize) (f18 : OU) (f19 : Usize) (f20 : Usize) (f21 : Usize) (f22 : U64) (f23 : U64) (f24 : U64) (f25 : When) (f26 : When) (f27 : When) (d : Usize) (address : U32) :
-    Link.drop_owed_arp mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address = (dropOwedArpN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address >>= fun r => ok (withLimit d r)) := by
+    Link.drop_owed_arp mem (Link.mk f0 d f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address = (dropOwedArpN mem (Link.mk f0 0#usize f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21 f22 f23 f24 f25 f26 f27) address >>= fun r => ok (limited d r)) := by
   unfold dropOwedArpN
   limit_free [dropOwedArpLoop_limit, Link.drop_owed_arp]
 

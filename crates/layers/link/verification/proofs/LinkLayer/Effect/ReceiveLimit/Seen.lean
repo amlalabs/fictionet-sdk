@@ -25,32 +25,35 @@ set_option autoImplicit false
 
 namespace LinkReceiveLimit
 
+open LinkLayerTop (limited)
+unseal limited
+
 variable {lm : _root_.Link.Calls.LinkMemory}
 
-theorem unbounded_withLimit {x : lm.State} (own : x.receive_limit = core.num.Usize.MAX) (limit : Usize) :
-    unboundedReceive (withLimit limit x) = x := by
+theorem unlimited_limited {x : lm.State} (own : x.receive_limit = core.num.Usize.MAX) (limit : Usize) :
+    limited core.num.Usize.MAX (limited limit x) = x := by
   cases x
   cases own
   rfl
 
 /-- A run on the link without the limit is one on the link itself. -/
-theorem lift_link {call : lm.State → Result lm.State} (kept : KeptBy withLimit call) {s x : lm.State}
-    (ran : call (unboundedReceive s) = ok x) :
-    ∃ s', call s = ok s' ∧ unboundedReceive s' = x ∧ s'.receive_limit = s.receive_limit := by
+theorem lift_link {call : lm.State → Result lm.State} (kept : KeptBy limited call) {s x : lm.State}
+    (ran : call (limited core.num.Usize.MAX s) = ok x) :
+    ∃ s', call s = ok s' ∧ limited core.num.Usize.MAX s' = x ∧ s'.receive_limit = s.receive_limit := by
   obtain ⟨other, own⟩ := kept ran
-  exact ⟨withLimit s.receive_limit x, other s.receive_limit, own, rfl⟩
+  exact ⟨limited s.receive_limit x, other s.receive_limit, own, rfl⟩
 
 theorem lift_snd {α : Type} {call : lm.State → Result (α × lm.State)} (kept : KeptBy limitSnd call)
-    {s x : lm.State} {answer : α} (ran : call (unboundedReceive s) = ok (answer, x)) :
-    ∃ s', call s = ok (answer, s') ∧ unboundedReceive s' = x ∧ s'.receive_limit = s.receive_limit := by
+    {s x : lm.State} {answer : α} (ran : call (limited core.num.Usize.MAX s) = ok (answer, x)) :
+    ∃ s', call s = ok (answer, s') ∧ limited core.num.Usize.MAX s' = x ∧ s'.receive_limit = s.receive_limit := by
   obtain ⟨other, own⟩ := kept ran
-  exact ⟨withLimit s.receive_limit x, other s.receive_limit, congrArg Prod.snd own, rfl⟩
+  exact ⟨limited s.receive_limit x, other s.receive_limit, congrArg Prod.snd own, rfl⟩
 
 theorem lift_fst {β : Type} {call : lm.State → Result (lm.State × β)} (kept : KeptBy limitFst call)
-    {s x : lm.State} {written : β} (ran : call (unboundedReceive s) = ok (x, written)) :
-    ∃ s', call s = ok (s', written) ∧ unboundedReceive s' = x ∧ s'.receive_limit = s.receive_limit := by
+    {s x : lm.State} {written : β} (ran : call (limited core.num.Usize.MAX s) = ok (x, written)) :
+    ∃ s', call s = ok (s', written) ∧ limited core.num.Usize.MAX s' = x ∧ s'.receive_limit = s.receive_limit := by
   obtain ⟨other, own⟩ := kept ran
-  exact ⟨withLimit s.receive_limit x, other s.receive_limit, congrArg Prod.fst own, rfl⟩
+  exact ⟨limited s.receive_limit x, other s.receive_limit, congrArg Prod.fst own, rfl⟩
 
 /-- An arrival of a frame that fits, run on the link without the limit, is one on the link itself. -/
 theorem lift_arrive {s x : lm.State} {now : U64}
@@ -58,19 +61,19 @@ theorem lift_arrive {s x : lm.State} {now : U64}
     {answer : fictionet_core.layer.Arrival (fictionet_interface_packets.ToIp (Slice U8))
       fictionet_interface_frames.Device}
     (fits : frame.bytes.length ≤ s.receive_limit.val)
-    (ran : lm.takes.arrive (unboundedReceive s) now frame = ok (answer, x)) :
-    ∃ s', lm.takes.arrive s now frame = ok (answer, s') ∧ unboundedReceive s' = x ∧
+    (ran : lm.takes.arrive (limited core.num.Usize.MAX s) now frame = ok (answer, x)) :
+    ∃ s', lm.takes.arrive s now frame = ok (answer, s') ∧ limited core.num.Usize.MAX s' = x ∧
       s'.receive_limit = s.receive_limit := by
   obtain ⟨other, own⟩ := receive_fitting_of_run s.receive_limit
     (Nat.not_lt.mp (LinkEffect.slice_len_not_gt_max frame.bytes)) fits ran
-  exact ⟨withLimit s.receive_limit x, other, unbounded_withLimit own _, rfl⟩
+  exact ⟨limited s.receive_limit x, other, unlimited_limited own _, rfl⟩
 
 theorem seen_without_limit (limit : Usize) :
-    Machines.Calls.Seen lm.takes unboundedReceive (fun s => s.receive_limit = limit)
+    Machines.Calls.Seen lm.takes (limited core.num.Usize.MAX) (fun s => s.receive_limit = limit)
       (fun frame => frame.bytes.length ≤ limit.val) where
   same := by
     rintro ⟨⟩ ⟨⟩ rfl one eq
-    simp only [unboundedReceive, Link.mk.injEq] at eq one ⊢
+    simp only [limited, Link.mk.injEq] at eq one ⊢
     simp_all
   arrive := by
     rintro s x now b a rfl fits ran
@@ -112,12 +115,12 @@ theorem seen_without_limit (limit : Usize) :
   unblocked := by
     rintro s x rfl ran
     exact lift_link (call := (lm.takes.LayerInst.unblocked)) (unblocked_kept lm.mem) ran
-  wake := fun s => unboundedReceive_wake s
-  pull_seen := fun ran => (unboundedReceive_pull ran).1
-  header_seen := fun ran => (unboundedReceive_header ran).1
-  want_seen := fun ran => (unboundedReceive_want ran).1
-  prepare_seen := fun ran => (unboundedReceive_prepare ran).1
-  emit_seen := fun ran => (unboundedReceive_emit ran).1
-  unsent_seen := fun {_ _ _ why} ran => (unboundedReceive_unsent (why := why) ran).1
+  wake := fun s => unlimited_wake s
+  pull_seen := fun ran => (unlimited_pull ran).1
+  header_seen := fun ran => (unlimited_header ran).1
+  want_seen := fun ran => (unlimited_want ran).1
+  prepare_seen := fun ran => (unlimited_prepare ran).1
+  emit_seen := fun ran => (unlimited_emit ran).1
+  unsent_seen := fun {_ _ _ why} ran => (unlimited_unsent (why := why) ran).1
 
 end LinkReceiveLimit
