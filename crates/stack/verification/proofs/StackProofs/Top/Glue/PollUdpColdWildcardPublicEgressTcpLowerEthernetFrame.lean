@@ -1,9 +1,7 @@
-import Library
-import LinkLayer.Top.Written
+import LinkLayer.Top.FrameWritten
 import StackProofs.Lemmas.SliceParts
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressTcpLowerLength
 import StackProofs.Top.Glue.PollUdpColdWildcardPublicEgressEthernetFrame
-import LinkLayer.Lemmas.StationSend
 
 /-! # The octets native `emit_tcp_eth` writes
 
@@ -25,6 +23,11 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 namespace StackGlue.Poll
 
 variable {im : IpMemory} {T B G C O : Type}
+
+/-- The EtherType of IPv4 as the Stack writes it. -/
+private theorem ipv4_kind : (core.num.U16.to_be_bytes IPV4).val = [0x08#u8, 0x00#u8] := by
+  simp [core.num.U16.to_be_bytes, BitVec.toBEBytes, BitVec.toLEBytes, IPV4]
+  decide
 
 /-- Native `emit_tcp_eth` on `buf`: TCP wrote into the IP payload range, IP
 wrapped that packet, Link's header was written, and the frame was padded with
@@ -146,41 +149,29 @@ theorem emit_tcp_eth_written {mem : fictionet_layer_tcp.memory.Memory T B G C O}
     unfold linkDueAfter
     cases hop : plan.link_request.next_hop with
     | V4 a =>
-      obtain ⟨frame, write, frameVal⟩ := Library.ok_of_spec
-        (LinkStationSend.write_header_spec framed plan.mac s.link.address IPV4 (by
-          change 14 ≤ framed.val.length; omega))
-      obtain ⟨whole, writeWhole, wholeVal⟩ := Library.ok_of_spec
-        (LinkStationSend.write_header_spec (put₂ ipWire) plan.mac s.link.address IPV4 (by
-          change 14 ≤ (put₂ ipWire).val.length
-          rw [wrapped, ← framedVal, List.length_append]; omega))
-      have frameLen : frame.val.length = plan.total.val := by
-        have addr : s.link.address.val.length = 6 := by simp
-        have mac : plan.mac.val.length = 6 := by simp
-        have kind : (core.num.U16.to_be_bytes IPV4).val.length = 2 := by simp
-        rw [frameVal]
-        simp only [List.length_append, List.length_drop, addr, mac, kind]; omega
-      have both : whole.val = frame.val ++ z := by
-        rw [wholeVal, frameVal, wrapped, ← framedVal, List.drop_append_of_le_length (by omega)]
-        simp only [List.append_assoc]
-      have bytes : core.num.U16.to_be_bytes IPV4 = Std.Array.make 2#usize [8#u8, 0#u8] := by
-        apply Std.Array.ext
-        simp [core.num.U16.to_be_bytes, Std.Array.from_val, Std.Array.make,
-          BitVec.toBEBytes, LinkStationSend.le16, IPV4]
-        decide
-      unfold write_header at writeWhole
-      simp only [bytes, lift, bind_ok] at writeWhole
-      obtain ⟨⟨_, _⟩, dstField, rest⟩ := Library.bind_ok_inv writeWhole
-      obtain ⟨_, dstWrite, rest⟩ := Library.bind_ok_inv rest
-      obtain ⟨⟨_, _⟩, srcField, rest⟩ := Library.bind_ok_inv rest
-      obtain ⟨_, srcWrite, rest⟩ := Library.bind_ok_inv rest
-      obtain ⟨⟨_, _⟩, typeField, rest⟩ := Library.bind_ok_inv rest
-      obtain ⟨_, typeWrite, rest⟩ := Library.bind_ok_inv rest
-      have written := Library.ok_inj rest
-      simp only [hop, dstField, dstWrite, srcField, srcWrite, typeField, typeWrite, written, lift,
-        bind_ok, uncurry_apply_pair] at afterIp
-      refine ⟨s.link, frame, LinkEffect.wrap_resolved_of_run lm.mem (.v4 medium hop (by rw [hop]; rfl) write),
-        frameLen, ?_⟩
-      exact finish { s with ip } frame whole frameLen both afterIp
+      have six (address : Std.Array U8 6#usize) : address.to_slice.length = 6 := by simp
+      have cut : p = p.take 6 ++ (p.drop 6).take 6 ++ p.drop 12 := by
+        rw [List.append_assoc, ← List.drop_drop (i := 6) (j := 6), List.take_append_drop, List.take_append_drop]
+      obtain ⟨_, back₄, open₄, copy₄, val₄⟩ := SliceParts.copy_range (out := put₂ ipWire) (v := plan.mac.to_slice)
+        (p := []) (m := p.take 6) (t := (p.drop 6).take 6 ++ p.drop 12 ++ ipWire.val ++ z)
+        (start := 0#usize) (stop := 6#usize)
+        (by rw [wrapped]; nth_rw 1 [cut]; simp only [List.nil_append, List.append_assoc]) rfl
+        (by rw [List.length_take, lenP]; rfl) (by rw [six, List.length_take, lenP]; rfl)
+      obtain ⟨_, back₅, open₅, copy₅, val₅⟩ := SliceParts.copy_range (out := back₄ plan.mac.to_slice)
+        (v := s.link.address.to_slice) (p := plan.mac.val) (m := (p.drop 6).take 6) (t := p.drop 12 ++ ipWire.val ++ z)
+        (start := 6#usize) (stop := 12#usize)
+        (by rw [val₄]; simp) plan.mac.property (by simp [lenP]) (by simp [lenP])
+      obtain ⟨_, back₆, open₆, copy₆, wholeVal⟩ := SliceParts.copy_range (out := back₅ s.link.address.to_slice)
+        (v := (Std.Array.make 2#usize [8#u8, 0#u8]).to_slice) (p := plan.mac.val ++ s.link.address.val)
+        (m := p.drop 12) (t := ipWire.val ++ z) (start := 12#usize) (stop := 14#usize)
+        (by rw [val₅]; simp) (by simp) (by simp [lenP]) (by simp [lenP])
+      simp only [hop, lift, bind_ok, open₄, copy₄, open₅, copy₅, open₆, copy₆, uncurry_apply_pair] at afterIp
+      have framedRoom : 14 ≤ framed.length := by change 14 ≤ framed.val.length; omega
+      obtain ⟨frame, write⟩ := LinkLayerTop.wrap_resolved_ipv4 (lm := lm) (now := s.last_now) (mac := plan.mac) medium hop framedRoom
+      have frameLen := (LinkLayerTop.Written.wrap_resolved write).length.trans framedLen
+      refine ⟨s.link, frame, write, frameLen, finish { s with ip } frame _ frameLen ?_ afterIp⟩
+      rw [wholeVal, LinkLayerTop.wrap_resolved_octets medium framedRoom write, hop, framedVal, List.drop_left' lenP]
+      simp [ipv4_kind]
     | V6 a =>
       simp only [hop, open₃, bind_ok, uncurry_apply_pair] at afterIp
       obtain ⟨⟨self, out₃⟩, middle, rest⟩ := Library.bind_ok_inv afterIp
@@ -245,23 +236,9 @@ theorem EthernetTcpWritten.octets {mem : fictionet_layer_tcp.memory.Memory T B G
     w.linkWire.val = plan.mac.val ++ s'.link.address.val ++
       (core.num.U16.to_be_bytes (ethernetKind plan.link_request.next_hop)).val ++ w.ipWire.val := by
   obtain ⟨framedLen, behind⟩ := written.behind total
-  have header {src : Std.Array U8 6#usize} {k : U16} {out' : Slice U8}
-      (wrote : write_header w.framed plan.mac src k = ok out') :
-      out'.val = plan.mac.val ++ src.val ++ (core.num.U16.to_be_bytes k).val ++ w.ipWire.val := by
-    obtain ⟨o, run, value⟩ := Library.ok_of_spec
-      (LinkStationSend.write_header_spec w.framed plan.mac src k (by omega))
-    cases Library.ok_inj (run.symm.trans wrote)
-    rw [value, behind]
-  generalize linkAfter : s'.link = after
-  generalize wireAfter : w.linkWire = wire
-  have run := written.link
-  rw [linkAfter, wireAfter] at run
-  cases LinkEffect.wrap_resolved_to_run lm.mem run with
-  | bare ip => rw [medium] at ip; cases ip
-  | v4 _ hop kind wrote | v6 _ hop _ kind wrote =>
-    rw [hop] at kind ⊢
-    cases Library.ok_inj kind
-    exact header wrote
+  rw [LinkLayerTop.wrap_resolved_octets medium (framedLen ▸ total) written.link, behind,
+    (LinkLayerTop.StationLater.wrap_resolved written.link).address]
+  rfl
 
 #print axioms emit_tcp_eth_written
 #print axioms EthernetTcpWritten.behind

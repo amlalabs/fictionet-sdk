@@ -1,11 +1,9 @@
-import Library
-import LinkLayer.Top.Written
+import LinkLayer.Top.FrameWritten
 import StackProofs.Lemmas.SliceParts
 import StackProofs.Top.Glue.PollDeviceGrantLengths
 import StackProofs.Top.Glue.PollUdpRetainedSourceHead
 import StackProofs.Top.Glue.PollUdpSentOperationLeaves
 import LayerJoin.ChainIngress
-import LinkLayer.Lemmas.StationSend.Lookup
 import UdpLayer.Top.Returns
 
 /-! # The octets native `emit_udp_eth` writes
@@ -207,27 +205,12 @@ theorem EthernetUdpWritten.octets {mem : fictionet_layer_udp.memory.Memory UM U 
     rw [List.length_append] at sizes
     rw [written.framed]
     exact List.drop_left' (by omega)
-  have header {src : Std.Array U8 6#usize} {k : U16} {out' : Slice U8}
-      (wrote : write_header w.framed plan.mac src k = ok out') :
-      out'.val = plan.mac.val ++ src.val ++ (core.num.U16.to_be_bytes k).val ++ w.ipWire.val := by
-    obtain ⟨o, run, value⟩ := Library.ok_of_spec
-      (LinkStationSend.write_header_spec w.framed plan.mac src k framedLen)
-    cases Library.ok_inj (run.symm.trans wrote)
-    rw [value, behind]
-  generalize linkAfter : s'.link = after
-  generalize wireAfter : w.linkWire = wire
-  have run := written.link
-  rw [linkAfter, wireAfter] at run
-  cases LinkEffect.wrap_resolved_to_run lm.mem run with
-  | bare ip => rw [medium] at ip; cases ip
-  | v4 _ hop kind wrote =>
-    rw [hop] at kind ⊢
-    cases Library.ok_inj kind
-    exact ⟨header wrote, fun _ _ => rfl⟩
-  | v6 _ hop _ kind wrote =>
-    rw [hop] at kind ⊢
-    cases Library.ok_inj kind
-    exact ⟨header wrote, fun _ h => by cases h⟩
+  refine ⟨?_, fun hop to_ => ?_⟩
+  · rw [LinkLayerTop.wrap_resolved_octets medium framedLen written.link, behind,
+      (LinkLayerTop.StationLater.wrap_resolved written.link).address]
+    rfl
+  · obtain ⟨_, same⟩ := LinkLayerTop.wrap_resolved_ipv4 medium to_ framedLen
+    exact (Library.ok_pair_inj (written.link.symm.trans same)).1
 
 #print axioms emit_udp_eth_written
 #print axioms EthernetUdpWritten.octets

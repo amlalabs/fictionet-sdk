@@ -1,4 +1,5 @@
 import LayerJoin.Contract
+import Library
 
 /-! # Splitting bytes and updating named parts of a slice -/
 
@@ -38,6 +39,18 @@ theorem open_range {out : Slice U8} {p m t : List U8} {start stop : Usize}
     congr 1
     · rw [List.append_assoc, List.take_left' head]
     · exact List.drop_left' (by rw [List.length_append]; omega)
+
+/-- Copying `v` over the middle `m` of `p ++ m ++ t`. -/
+theorem copy_range {out v : Slice U8} {p m t : List U8} {start stop : Usize}
+    (parts : out.val = p ++ m ++ t) (head : p.length = start.val) (len : p.length + m.length = stop.val)
+    (same : v.length = m.length) :
+    ∃ sub back, core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) out
+        { start, «end» := stop } = ok (sub, back) ∧
+      core.slice.Slice.copy_from_slice core.marker.CopyU8 sub v = ok v ∧ (back v).val = p ++ v.val ++ t := by
+  obtain ⟨sub, back, opened, read, write⟩ := open_range parts head len
+  obtain ⟨_, copied, whole⟩ := Library.ok_of_spec
+    (core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 sub v (by rw [same, Slice.length, read]))
+  exact ⟨sub, back, opened, whole ▸ copied, write v same⟩
 
 /-- Opening a prefix and writing back a replacement of the same length preserves the suffix. -/
 theorem open_prefix {out : Slice U8} {m t : List U8} {stop : Usize}
