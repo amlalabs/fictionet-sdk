@@ -21,19 +21,19 @@ import StackProofs.Top.Glue.RedirectLowGateway
 import IpLayer.Top.Routed.StaticHop4
 import IpLayer.Lemmas.Queue.Pop
 import IpLayer.Lemmas.Queue.Front
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
+import StackProofs.Top.Glue.PollEntryIpConfiguredReasmWire
+import StackProofs.Effect.Tx.LinkIpChain
 import IpLayer.Lemmas.V4.Deliver.Answer4OfErrorKind
 import IpLayer.Lemmas.V4.Deliver.V4DeliverAnswers
 import IpLayer.Lemmas.Reassemble.ReasmUnitMut
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4Hop
 import IpLayer.Lemmas.V4.Echo.V4Echo
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
 import IpLayer.Top.Rfc.IpRefusedV6
 import IpLayer.Top.Rfc.HeldThenV6Entries
 
 /-! Unified closing, `refused` (IPv4), and `HeldThen` (IPv4 and IPv6)
-lemmas directly on `IpEvolvedRel` against `ipEvolvedRfc` and
-`RfcFormIpReading.ipReading`, unconditional across arbitrary live static routes
+lemmas against `RfcFormIpReading.ipReading`, unconditional across arbitrary live static routes
 `r4`/`r6` and retained legacy IPv4 reassemblies / owed frames. -/
 
 open Aeneas Aeneas.Std Result

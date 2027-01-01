@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
+import StackProofs.Top.Glue.PollEntryIpConfiguredReasmWire
+import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollNativeOwedHop6

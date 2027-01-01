@@ -100,7 +100,7 @@ theorem ipNativeEmptyRoutes_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} 
     {s : ifaceOn! lm im}
     (ifaceNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
     IpNativeEmptyRoutes s.stack.ip := by
-  obtain ⟨_, _, _, _, _, _, _, _, ipStart, _⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, ipStart⟩ :=
     ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s ifaceNew
   obtain ⟨_, _, _, _, _, _, atStart⟩ := ipStart
   have hInit := ipNativeEvolvedRuns_nil_inv atStart.runsInit

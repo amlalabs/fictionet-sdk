@@ -25,27 +25,6 @@ namespace StackGlue.Poll
 
 section NativeConfig
 
-theorem _root_.IpLayerTop.RoutedConfigOk.toConfigOk {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {g4 : List U32} {g6 : List U128} (h : RoutedConfigOk c e4 e6 g4 g6)
-    (h576 : 576 ≤ c.mtu.val ∨ e6.held ≠ []) :
-    ConfigOk c e4 e6 g4 g6 where
-  mtu_ge := by
-    have h1 := h.mtu_ge
-    by_cases he : e6.held = []
-    · simp only [he, ↓reduceIte] at h1 ⊢
-      rcases h576 with hlo | hne
-      · exact hlo
-      · exact (hne he).elim
-    · simp only [he, ↓reduceIte] at h1 ⊢
-      exact h1
-  mtu_le := h.mtu_le
-  hop_limit_pos := h.hop_limit_pos
-  reassembly_timeout_pos := h.reassembly_timeout_pos
-  addrs4_ok := h.addrs4_ok
-  addrs6_ok := h.addrs6_ok
-  groups4_ok := h.groups4_ok
-  groups6_ok := h.groups6_ok
-
 theorem nativeConfigOk_mtu4_ge_68 {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} (h : RoutedConfigOk c e4 e6 g4 g6) :
     68 ≤ c.mtu.val ∧ c.mtu.val ≤ 65535 := by
@@ -74,20 +53,6 @@ structure IpNativeLiveBounds {im : IpMemory} (ip : StackDriven.IpState im) : Pro
   mtu6Le : IpLayerPmtu.hostMtu6 ip.host ≤ 65535
   icmpCountHalf : ip.host.icmp.count.val + ip.host.icmp.count.val ≤ Usize.max
 
-theorem IpLiveBounds.toNativeOfFloor {im : IpMemory} {floor : Nat} {ip : StackDriven.IpState im}
-    (h : IpLiveBounds ip floor) (floorBound : 68 ≤ floor) : IpNativeLiveBounds ip where
-  memLaws := h.memLaws; v4Len := h.v4Len; v6Len := h.v6Len
-  routes4Len := h.routes4Len; routes6Len := h.routes6Len; sixLen := h.sixLen
-  mtuGe := floorBound.trans h.mtuGe
-  mtuLe := h.mtuLe
-  mtu6Ge := floorBound.trans h.mtu6Ge
-  mtu6Le := h.mtu6Le
-  icmpCountHalf := h.icmpCountHalf
-
-theorem IpLiveBounds.toNative {im : IpMemory} {ip : StackDriven.IpState im}
-    (h : IpLiveBounds ip) : IpNativeLiveBounds ip :=
-  h.toNativeOfFloor (by decide)
-
 /-- The configuration-specific fields are identical at the native floor. -/
 theorem IpNativeLiveBounds.toLiveBounds {im : IpMemory} {ip : StackDriven.IpState im}
     (bound : IpNativeLiveBounds ip) : IpLiveBounds ip 68 :=
@@ -115,11 +80,8 @@ section NativeEvolvedInv
 
 variable {im : IpMemory}
 
-/-- Revised evolved IP state invariant matching `IpEvolvedInv` field-for-field
-while replacing `ConfigOk` with `RoutedConfigOk` (`68 ≤ c.mtu.val ≤ 65535`
-without IPv6 addresses, `1280 ≤ c.mtu.val ≤ 65535` with IPv6 addresses) and
-retaining RFC 1122 section 3.3.2 reassembly capacity (`dataRoom : max 576 c.mtu.val
-≤ s.reasm.data_max.val + 20`) verbatim. -/
+/-- The state of IP and that of the rules agree, for a link MTU from 68 (from 1,280 with IPv6 addresses) to 65,535. A reassembly
+has room for 576 octets, or for the link MTU when it is larger (RFC 1122 3.3.2, `dataRoom`). -/
 structure IpNativeEvolvedInv
     (c : Config) (e4 : List Cidr4) (e6 : Addresses6)
     (r4 : List routes.Route4) (r6 : List routes.Route6)
@@ -215,17 +177,6 @@ theorem IpNativeEvolvedInv.expiryEq {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) :
     s.host.config.path_mtu_expiry_ms = c.path_mtu_expiry_ms := by rw [h.cfgEq]
 
-theorem IpEvolvedInv.toNative {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q :=
-  { h with cfgOk := h.cfgOk.routed }
-
-theorem IpNativeEvolvedInv.toEvolved {c e4 e6 r4 r6 g4 g6 s q}
-    (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q)
-    (h576 : 576 ≤ c.mtu.val ∨ e6.held ≠ []) :
-    IpEvolvedInv c e4 e6 r4 r6 g4 g6 s q :=
-  { h with cfgOk := h.cfgOk.toConfigOk h576 }
-
 theorem IpNativeEvolvedInv.nativeBounds {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) :
     IpNativeLiveBounds s := by
@@ -273,10 +224,7 @@ end NativeEvolvedInv
 
 #print axioms nativeConfigOk_mtu4_ge_68
 #print axioms nativeConfigOk_mtu6_ge_1280
-#print axioms IpLiveBounds.toNative
 #print axioms IpPayloadFitsMtu.of_ge_68
-#print axioms IpEvolvedInv.toNative
-#print axioms IpNativeEvolvedInv.toEvolved
 #print axioms IpNativeEvolvedInv.nativeBounds
 #print axioms IpNativeEvolvedInv.data_room_576
 #print axioms IpEgressMtu.of_nativeInv

@@ -2,7 +2,9 @@ import IpLayer.Top.Rfc.PreparedRefusal
 import IpLayer.Top.HeaderReady
 import IpLayer.Lemmas.Queue.Front
 import StackProofs.Top.Glue.PollNativeRoutedLiftOps
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedSpec
+import StackProofs.Top.Glue.PollEntryIpSettingEvents
+import StackProofs.Top.Glue.PollEntryIpEvolvedState
+import StackProofs.Top.Glue.PollNativeIpAdmissionMeaning
 import IpLayer.Lemmas.SpecFields.StepSend
 import StackProofs.Top.Glue.PollAnyIpSend6Event
 import IpLayer.Top.NotOwnAnswer6

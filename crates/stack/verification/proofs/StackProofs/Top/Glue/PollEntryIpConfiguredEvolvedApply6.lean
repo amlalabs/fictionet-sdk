@@ -1,5 +1,7 @@
 import StackProofs.Top.Glue.PollEntryIpApply6
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
+import StackProofs.Top.Glue.PollEntryIpConfiguredReasmWire
+import StackProofs.Effect.Tx.LinkIpChain
 import IpLayer.Lemmas.Reconfig.Inv
 import IpLayer.Top.Rfc.NoticeReconfig
 import IpLayer.Top.Routed.Paths6

@@ -3,7 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpState
 import IpLayer.Top.Inv.AddrFrame
 
 /-! The two stages of IP's own setters in `Stack.configure`: before them the host is as the rules have it, and
-between them each call changes the native state only (`IpConfigMode`, `IpConfigRel`). -/
+between them each call changes the native state only (`IpConfigMode`). -/
 
 open Aeneas Aeneas.Std Result
 open _root_.Ip.Calls (IpMemory)
@@ -71,10 +71,6 @@ structure IpConfigRelBody (hosts : Whole.Hosts) (ctor : Whole.State → Prop)
     (q : Whole.State) (liveOwed : List StackBoundary.Frame) : Prop where
   mode : IpConfigMode hosts ctor ip (ipConfigHostLog g₂) h₂ q liveOwed
   kept : Kept (ipConfigRfc hosts ipChoices) ipControlReading g₂ h₂
-
-def IpConfigRel (hosts : Whole.Hosts) (ctor : Whole.State → Prop)
-    (ip : StackDriven.IpState im) (g₂ : List IpConfigEv) (h₂ : List IpControlEv) : Prop :=
-  ∃ q liveOwed, IpConfigRelBody hosts ctor ip g₂ h₂ q liveOwed
 
 namespace IpConfigRelBody
 

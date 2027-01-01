@@ -187,17 +187,4 @@ theorem IpNativeEvolvedRel.v6_transport_from_below
     ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h :=
   ipNativeEvolved_kept_v6_transport_from_below rel.kept handed v6
 
-/-- An IPv6 transport datagram in an evolved IP history has a corresponding
-IPv6 packet from the link. -/
-theorem IpEvolvedRel.v6_transport_from_below
-    {im : IpMemory} {c : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six : StartSix} {ctor : Whole.State → Prop}
-    {s : StackDriven.IpState im} {log : List IpEvolvedEv} {h : List IpEv}
-    (rel : IpEvolvedRel c e4 g4 g6 six ctor s log h)
-    {pr : U8} {dg : Datagram (Slice U8)}
-    (handed : (Ev.up (.record (.Upward (.Transport pr dg))) : IpEv) ∈ h)
-    {a b : U128} (v6 : dg.endpoints = .V6 a b) :
-    ∃ bytes mc, (Ev.below (ToIp.Packet (.Ipv6 bytes mc)) : IpEv) ∈ h :=
-  ipNativeEvolved_kept_v6_transport_from_below (ipNativeEvolved_kept_of_evolved rel.kept) handed v6
-
 end StackGlue.Poll

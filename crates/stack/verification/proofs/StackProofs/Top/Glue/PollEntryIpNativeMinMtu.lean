@@ -10,10 +10,9 @@ import IpLayer.Top.Form.EvolvedStep
 Completes the proof-side alignment between native `InterfaceOf::new` (`68 ≤ mtu ≤ 65535`)
 and the evolved IP RFC model:
 1. Defines `ipNativeEvolvedRfc` over IP's `IpEvolvedStep`
-   (`IpLayer.Top.Form.EvolvedStep`), and shows that it is `ipEvolvedRfc`;
+   (`IpLayer.Top.Form.EvolvedStep`);
 2. Establishes `ipNativeEvolvedRel_start_of_iface_new` directly from `InterfaceOf.new`
-   with zero caller MTU guard across all media, recovering `IpEvolvedRel` whenever
-   `576 ≤ s.cx.device_ip_mtu.val`. -/
+   with zero caller MTU guard across all media. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open _root_.Ip.Calls (IpMemory)
@@ -43,9 +42,7 @@ def NativeEvolvedOnTimeLog (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) 
     IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ pre st →
     ipEvolvedTime c₀ e = some t → ¬ st.q.Overdue t
 
-/-- Native-MTU evolved IP host RFC over `RfcFormIpReading.ipReading`, reusing
-the exact `IpEvolvedState`, `IpEvolvedEv`, initial state, and boundary readings
-of `ipEvolvedRfc`. -/
+/-- Native-MTU evolved IP host RFC over `RfcFormIpReading.ipReading`. -/
 def ipNativeEvolvedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 : List U128)
     (six₀ : StartSix) :
     Machines.Rfc IpEvolvedEv Whole.Below Whole.Up Whole.FromTransport Whole.Down :=
@@ -58,13 +55,6 @@ def ipNativeEvolvedRfc (c₀ : Config) (e4₀ : List Cidr4) (g4 : List U32) (g6 
     Finished := fun log => base.Finished log ∧ NativeEvolvedOnTimeLog c₀ e4₀ g4 g6 six₀ log
     controlOnly := fun log b => ∀ st, IpNativeEvolvedRuns c₀ e4₀ g4 g6 six₀ log st →
       Whole.controlOnly (st.hostConfig c₀) [] b }
-
-/-- RFC equality at every MTU: `ipNativeEvolvedRfc` and
-`ipEvolvedRfc` are identical `Machines.Rfc` objects (same `Allowed`, `Finished`,
-`controlOnly`, and boundary readings). -/
-theorem ipNativeEvolvedRfc_eq_evolved
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix} :
-    ipNativeEvolvedRfc c₀ e4₀ g4 g6 six₀ = ipEvolvedRfc c₀ e4₀ g4 g6 six₀ := rfl
 
 end NativeEvolvedRfc
 
@@ -105,36 +95,12 @@ def IpNativeEvolvedRel
     (s : StackDriven.IpState im) (l : List IpEvolvedEv) (h : List IpEv) : Prop :=
   ∃ c e4 e6 r4 r6 st, IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st
 
-/-- Above `576` bytes (or whenever IPv6 addresses are configured, hence `1280 ≤ mtu`),
-every `IpNativeEvolvedAt` immediately recovers full `IpEvolvedAt`. -/
-theorem IpNativeEvolvedAt.toEvolved
-    {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
-    {six₀ : StartSix} {ctor : Whole.State → Prop}
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {s : StackDriven.IpState im} {l : List IpEvolvedEv} {h : List IpEv}
-    {st : IpEvolvedState}
-    (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st)
-    (h576 : 576 ≤ c₀.mtu.val ∨ e6.held ≠ []) :
-    IpEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st := by
-  have hMtu : c.mtu = c₀.mtu := by rw [atSt.cfgBase]
-  have h576c : 576 ≤ c.mtu.val ∨ e6.held ≠ [] := by
-    rcases h576 with hlo | hne
-    · exact Or.inl (by rw [hMtu]; exact hlo)
-    · exact Or.inr hne
-  exact { atSt with
-    places := atSt.places.kept (by keeps_places)
-    inv := atSt.inv.toEvolved h576c
-    kept := by rw [← ipNativeEvolvedRfc_eq_evolved]; exact atSt.kept
-    now_eq := by rw [← ipNativeEvolvedRfc_eq_evolved]; exact atSt.now_eq }
-
 /-- **Unconditional `InterfaceOf::new` startup into `IpNativeEvolvedRel`** with
 zero caller MTU guard across all supported media (IPv6-capable Ethernet,
 IPv6-disabled Ethernet, and Bare IP):
 * derives `68 ≤ s.cx.device_ip_mtu.val ≤ 65535` and `max 576 mtu ≤ data_max + 20`;
 * establishes `IpNativeEvolvedAt`, `IpNativeEvolvedRel`, `IpPayloadFitsMtu`, and
-  `IpEgressMtu` at the empty log `[]` and empty history `[]`;
-* automatically recovers full `IpEvolvedRel` whenever `576 ≤ s.cx.device_ip_mtu.val`. -/
+  `IpEgressMtu` at the empty log `[]` and empty history `[]`. -/
 theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
@@ -152,11 +118,9 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
         s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
         (some s.stack.ip.reasm.data_max.val) six₀.table with
         loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
-      IpNativeEvolvedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] ∧
-      (576 ≤ s.cx.device_ip_mtu.val →
-        IpEvolvedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] []) := by
+      IpNativeEvolvedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] := by
   obtain ⟨mtu, loopback, hMtuVal, h68, hHi, hRoom, hNow, hIcmpPos, hSlotsPos, hPay, hEgress,
-      hInv, hV6, _⟩ :=
+      hInv, hV6⟩ :=
     ip_native_evolved_inv_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s hNew
   let cfg := initStackIpConfig mtu loopback ipv4Ids.seed
   let six₀ := publicInitialSix
@@ -183,14 +147,10 @@ theorem ipNativeEvolvedRel_start_of_iface_new {D : Type}
     now_eq := by rw [hNow]; rfl
     aged := by rw [hNow]; rfl }
   refine ⟨mtu, loopback, hMtuVal, h68, hHi, hRoom, hPay, hEgress,
-    ⟨cfg, [], ⟨[], [], []⟩, [], [], st₀, hAt⟩, fun h576 => ?_⟩
-  exact ⟨cfg, [], ⟨[], [], []⟩, [], [], st₀,
-    hAt.toEvolved (Or.inl (by show 576 ≤ mtu.val; rw [← hMtuVal]; exact h576))⟩
+    ⟨cfg, [], ⟨[], [], []⟩, [], [], st₀, hAt⟩⟩
 
 end NativeEvolvedRelation
 
-#print axioms ipNativeEvolvedRfc_eq_evolved
-#print axioms IpNativeEvolvedAt.toEvolved
 #print axioms ipNativeEvolvedRel_start_of_iface_new
 
 end StackGlue.Poll

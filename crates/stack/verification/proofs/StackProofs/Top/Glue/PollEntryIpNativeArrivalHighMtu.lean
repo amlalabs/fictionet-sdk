@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV6Wire
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
+import StackProofs.Top.Glue.PollEntryIpConfiguredReasmWire
+import StackProofs.Effect.Tx.LinkIpChain
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollNativeOwedHop6
 import IpLayer.Lemmas.V6.EndSlot
@@ -34,7 +36,6 @@ import IpLayer.Effect.PathMtuClock
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRefuse
 import IpLayer.Lemmas.Redirect
 import IpLayer.Lemmas.SpecFields.StepArrive
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
 import IpLayer.Top.Join.RoomMade
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
 import StackProofs.Top.Glue.PollNativeLowerQuietCache

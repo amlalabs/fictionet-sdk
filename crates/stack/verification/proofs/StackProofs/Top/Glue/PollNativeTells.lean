@@ -1,4 +1,6 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedHelpers
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
+import StackProofs.Top.Glue.PollEntryIpConfiguredReasmWire
+import StackProofs.Effect.Tx.LinkIpChain
 
 /-! # The steps of IP show what the calls say -/
 

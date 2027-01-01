@@ -460,34 +460,6 @@ theorem ipNativeCleanRel_lift_of_no_unit_delta
 
 /-! ### Builder initialization and projections -/
 
-/-- Actual `InterfaceOf.new` builder initialization into `IpNativeCleanRel` at
-the empty log `l = []` and empty history `h = []`. -/
-theorem ipNativeCleanRel_start_of_iface_new {D : Type}
-    (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
-    (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
-    (dev dev' : D) (now : fictionet_core.Time) (s : ifaceOn! lm im)
-    (hNew : iface.InterfaceOf.new lm.mem im.mem driver arenas ipArenas address linkSources ports ipv4Ids packetBytes dev now = ok (some s, dev')) :
-    ∃ (mtu : Usize) (loopback : Bool),
-      s.cx.device_ip_mtu.val = mtu.val ∧
-      68 ≤ mtu.val ∧ mtu.val ≤ 65535 ∧
-      max 576 mtu.val ≤ s.stack.ip.reasm.data_max.val + 20 ∧
-      IpPayloadFitsMtu s.stack.ip ∧
-      IpEgressMtu mtu s.stack.ip ∧
-      let cfg := initStackIpConfig mtu loopback ipv4Ids.seed
-      let six₀ := publicInitialSix
-      let q₀ := { IpLayerBuild.initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.most.val
-        s.stack.ip.host.path_mtu_entries.1.val s.stack.ip.host.path_mtu_entries.2.val
-        (some s.stack.ip.reasm.data_max.val) six₀.table with
-        loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
-      IpNativeCleanRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] ∧
-      (576 ≤ s.cx.device_ip_mtu.val →
-        IpEvolvedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] []) := by
-  obtain ⟨mtu, loopback, hMtuVal, h68, hHi, hRoom, hPay, hEgress, hStart, hEvolved⟩ :=
-    ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s hNew
-  obtain ⟨c, e4, e6, r4, r6, st, atSt⟩ := hStart
-  exact ⟨mtu, loopback, hMtuVal, h68, hHi, hRoom, hPay, hEgress,
-    ⟨c, e4, e6, r4, r6, st, ⟨atSt, trivial⟩⟩, hEvolved⟩
-
 theorem IpNativeCleanRel.kept
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
     {six₀ : StartSix} {ctor : Whole.State → Prop}
@@ -556,6 +528,5 @@ end RouteCacheCleanRel
 #print axioms ipNativeRoutes6CleanLog_append_of_kept_no_unit
 #print axioms IpNativeCleanAt.toCleanRuns
 #print axioms ipNativeCleanRel_lift_of_no_unit_delta
-#print axioms ipNativeCleanRel_start_of_iface_new
 
 end StackGlue.Poll

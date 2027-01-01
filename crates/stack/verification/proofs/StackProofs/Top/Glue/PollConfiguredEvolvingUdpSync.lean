@@ -14,7 +14,10 @@ import UdpLayer.Step.Deferred
 import LayerDeferred
 import UdpLayer.Step.Wake
 import UdpLayer.Lemmas.NoHangs.Measure
-import StackProofs.Top.Glue.PollConfiguredIpCommit
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
+import StackProofs.Top.Glue.PollEntryIpConfiguredReasmWire
+import StackProofs.Effect.Tx.LinkIpChain
+import StackProofs.Top.Glue.PollReceivePrep
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtu
 import StackProofs.Top.Glue.Maintenance
 import StackProofs.Top.Glue.PollUdpSyncSettings
@@ -36,7 +39,6 @@ set_option autoImplicit false
 variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
-
 
 /-- Copying current, valid IP addresses produces the native UDP source invariant
 independently of the device MTU and of `any_ip`. -/
@@ -108,17 +110,6 @@ theorem IpNativeEvolvedRel.stack_copied_udpSourcesValid
     StackUdpSourcesValid out := by
   obtain ⟨_, _, _, _, _, _, atIp⟩ := related
   exact atIp.inv.stack_copied_udpSourcesValid returned
-
-/-- The evolved relation has the same native address evidence. -/
-theorem IpEvolvedRel.stack_copied_udpSourcesValid
-    {im : IpMemory} {c : fictionet_layer_ip.Config} {e4 : List Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
-    {before out : stackOn! lm im} {log : List IpEvolvedEv} {h : List IpEv}
-    (related : IpEvolvedRel c e4 g4 g6 six ctor before.ip log h)
-    (returned : Stack.copied lm.mem im.mem before = ok out) :
-    StackUdpSourcesValid out := by
-  obtain ⟨_, _, _, _, _, _, atIp⟩ := related
-  exact atIp.inv.toNative.stack_copied_udpSourcesValid returned
 
 /-- Refreshing the Link scheduler leaves the cached UDP sources valid. -/
 theorem StackUdpSourcesValid.sync_link_due
@@ -194,24 +185,6 @@ theorem IpNativeEvolvedRel.configure_udpSourcesValid
   rw [← same] at relatedOut
   exact relatedOut.stack_copied_udpSourcesValid copied
 
-/-- The evolved IP commit replay supplies the post-configuration address
-evidence directly from the relation before the native call. -/
-theorem IpEvolvedRel.configure_udpSourcesValid
-    {im : IpMemory} {c : fictionet_layer_ip.Config} {e4 : List Cidr4}
-    {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
-    {before out : stackOn! lm im} {applied : Bool} {log : List IpEvolvedEv} {h : List IpEv}
-    {addrs4 : Std.Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Std.Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    (related : IpEvolvedRel c e4 g4 g6 six ctor before.ip log h)
-    (valid : StackUdpSourcesValid before)
-    (returned : Stack.configure lm.mem im.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (applied, out)) :
-    StackUdpSourcesValid out := by
-  apply valid.configure returned
-  intro source cached same copied
-  obtain ⟨_, _, _, _, _, _, relatedOut⟩ := related.configure_result returned
-  rw [← same] at relatedOut
-  exact relatedOut.stack_copied_udpSourcesValid copied
-
 theorem IpNativeEvolvedRel.sync6_udpSourcesValid
     {im : IpMemory} {c : fictionet_layer_ip.Config} {e4 : List Cidr4}
     {g4 : List U32} {g6 : List U128} {six : StartSix} {ctor : Whole.State → Prop}
@@ -225,12 +198,10 @@ theorem IpNativeEvolvedRel.sync6_udpSourcesValid
 #print axioms stack_copied_udpSourcesValid_of_addresses
 #print axioms IpNativeEvolvedInv.stack_copied_udpSourcesValid
 #print axioms IpNativeEvolvedRel.stack_copied_udpSourcesValid
-#print axioms IpEvolvedRel.stack_copied_udpSourcesValid
 #print axioms StackUdpSourcesValid.sync_link_due
 #print axioms StackUdpSourcesValid.configure
 #print axioms StackUdpSourcesValid.sync6
 #print axioms IpNativeEvolvedRel.configure_udpSourcesValid
-#print axioms IpEvolvedRel.configure_udpSourcesValid
 #print axioms IpNativeEvolvedRel.sync6_udpSourcesValid
 
 end StackGlue.Poll

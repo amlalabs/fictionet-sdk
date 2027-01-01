@@ -364,7 +364,7 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
         (some s.stack.ip.reasm.data_max.val) six₀.table with
         loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
       IpNativeUnifiedRel cfg [] [] [] six₀ (fun q => q = q₀) s.stack.ip [] [] := by
-  obtain ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, ⟨c, e4, e6, r4, r6, st, atSt⟩, _⟩ :=
+  obtain ⟨mtu, loopback, hmtu, hlo, hhi, hroom, hfit, hegr, ⟨c, e4, e6, r4, r6, st, atSt⟩⟩ :=
     ipNativeEvolvedRel_start_of_iface_new driver address linkSources ports ipv4Ids dev dev' now s hNew
   have hInit : ipEvolvedStart (initStackIpConfig mtu loopback ipv4Ids.seed) [] [] [] publicInitialSix
       (fun q => q = { initialWholeState s.stack.ip.reasm.count.val s.stack.ip.host.icmp.most.val

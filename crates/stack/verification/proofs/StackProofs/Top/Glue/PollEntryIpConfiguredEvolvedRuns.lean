@@ -1,7 +1,9 @@
-import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedSpec
+import StackProofs.Top.Glue.PollEntryIpSettingEvents
+import StackProofs.Top.Glue.PollEntryIpEvolvedState
+import StackProofs.Top.Glue.PollNativeIpAdmissionMeaning
 import IpLayer.Top.Runs.EvolvedStep
 
-/-! The runs of `ipEvolvedRfc` keep `SpecInv`, and what is overdue in them stays overdue. -/
+/-! What is overdue after a step of `IpEvolvedStep` was overdue before. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_stack fictionet_layer_ip
@@ -18,12 +20,6 @@ section EvolvedRunTheory
 open scoped Classical
 
 variable {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128} {six₀ : StartSix}
-
-theorem ipEvolvedRuns_specInv {l : List IpEvolvedEv} {st : IpEvolvedState}
-    (h : IpEvolvedRuns c₀ e4₀ g4 g6 six₀ l st) : IpLayerRuns.SpecInv st.q := by
-  induction h with
-  | nil hi => exact IpLayerRuns.specInv_init hi.2.2.2.2.2.2.1
-  | snoc _ hs ih => exact ipEvolvedStep_specInv ih hs
 
 theorem ipEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : Nat}
     (hs : IpEvolvedStep c₀ st e st')

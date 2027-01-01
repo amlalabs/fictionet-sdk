@@ -3,12 +3,11 @@ import StackProofs.Top.Glue.PollConfigureLinkClockRel
 import StackProofs.Top.Glue.PollEntryLinkConfiguredClockOps
 import StackProofs.Top.Glue.PollEntryAddressedConfig
 
-/-! # A whole `Stack.configure`, for IP and for Link
+/-! # A whole `Stack.configure`, for Link
 
-1. `IpConfigureCommitStep`: a committed `Stack.configure = ok (true, out)`, on IP.
-2. `LinkStagedClockLaws`: Link across `Stack.configure`, whose clock may lag until its next call. It holds of a Link
-   related directly (`linkStagedClockLaws_of_direct`) and of an Ethernet Link with IPv6
-   (`linkStagedClockLaws_of_ethernetClock`). -/
+`LinkStagedClockLaws`: Link across `Stack.configure`, whose clock may lag until its next call. It holds of a Link
+related directly (`linkStagedClockLaws_of_direct`) and of an Ethernet Link with IPv6
+(`linkStagedClockLaws_of_ethernetClock`). -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -37,16 +36,6 @@ variable {Rel₁ : lm.State → List E₁ → List PollLinkEv → Prop}
 variable {Rel₂ : StackDriven.IpState im → List E₂ → List PollIpEv → Prop}
 
 /-! ## Section 1: Minimal native batch and staged admission interfaces -/
-
-/-- Whole-batch IP commit law for a successful native `Stack.configure`,
-eliminating any per-call `IpRoutesStep` premise. -/
-def IpConfigureCommitStep (Rel₂ : StackDriven.IpState im → List E₂ → List PollIpEv → Prop) : Prop :=
-  ∀ {before out : stackOn! lm im} {addrs4 : Array Cidr4 8#usize} {addrs4Len : Usize}
-    {addrs6 : Array Cidr6 8#usize} {addrs6Len : Usize} {routing : fictionet_layer_ip.given.Routing}
-    {g₂ : List E₂} {h₂ : List PollIpEv},
-    Rel₂ before.ip g₂ h₂ →
-    Stack.configure lm.mem im.mem before addrs4 addrs4Len addrs6 addrs6Len routing = ok (true, out) →
-    ∃ es₂, Rel₂ out.ip (g₂ ++ es₂) h₂
 
 /-- Staged Link configuration and fused clock-recovery laws across native
 `Stack.configure`, `lm.takes.arrive`, `lm.takes.pull`, `lm.layer.prepare`,

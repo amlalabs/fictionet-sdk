@@ -15,7 +15,7 @@ section 3.3.2 reassembly capacity (`max 576 mtu ≤ data_max + 20`),
 `IpPayloadFitsMtu`, and `IpEgressMtu` from `Stack::new`'s `Ip::new` +
 `Ip::configured` and from `InterfaceOf::new` across all supported media
 (IPv6-capable Ethernet, IPv6-disabled Ethernet, and Bare IP) with zero caller
-MTU guard, automatically recovering `IpEvolvedInv` whenever `576 ≤ device_ip_mtu`. -/
+MTU guard. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
 open _root_.Ip.Calls (IpMemory)
@@ -397,9 +397,7 @@ Ethernet, and Bare IP):
 * derives exact native link MTU bounds `68 ≤ s.cx.device_ip_mtu.val ≤ 65535`;
 * derives exact RFC 1122 section 3.3.2 reassembly capacity `max 576 mtu ≤ data_max + 20`;
 * derives `IpNativeEvolvedInv`, `ReasmV6Inv`, `IpPayloadFitsMtu`, and `IpEgressMtu`;
-* derives `now = 0`, positive ICMP ring count, and positive reassembly slot count;
-* automatically recovers full `IpEvolvedInv` whenever `576 ≤ s.cx.device_ip_mtu.val`
-  (in particular unconditionally on IPv6-capable Ethernet and IPv6-capable Bare IP). -/
+* derives `now = 0`, positive ICMP ring count, and positive reassembly slot count. -/
 theorem ip_native_evolved_inv_of_iface_new {D : Type}
     (driver : device.Device D) (address : Option (Std.Array U8 6#usize))
     (linkSources : fictionet_layer_link.Sources) (ports : fictionet_core.entropy.PortSource) (ipv4Ids : fictionet_core.entropy.Ipv4IdKey)
@@ -420,8 +418,7 @@ theorem ip_native_evolved_inv_of_iface_new {D : Type}
         (some s.stack.ip.reasm.data_max.val) (RfcFormIpReading.ipSixOf 0#u128 []) with
         loopback := cfg.loopback, timeout4 := cfg.reassembly_timeout_ms.val }
       IpNativeEvolvedInv cfg [] ⟨[], [], []⟩ [] [] [] [] s.stack.ip q₀ ∧
-      ReasmV6Inv (hostOf cfg [] ⟨[], [], []⟩ [] []) [] ∧
-      (576 ≤ s.cx.device_ip_mtu.val → IpEvolvedInv cfg [] ⟨[], [], []⟩ [] [] [] [] s.stack.ip q₀) := by
+      ReasmV6Inv (hostOf cfg [] ⟨[], [], []⟩ [] []) [] := by
   have f := iface_new_initial_facts driver address linkSources ports ipv4Ids dev dev' now s hNew
   obtain ⟨caps, medium, linkAddr, mtu, link0, limits, ip0, ipCfg,
       _, _, hLinkNew, _, _, _, hMtuVal, _, hLimValid, hIpNew, hIpCfg, hIpEq, _, _⟩ :=
@@ -433,8 +430,7 @@ theorem ip_native_evolved_inv_of_iface_new {D : Type}
     ip_native_evolved_inv_of_stack_ip_new mtu caps.loopback limits ip0 ipCfg hMtu68 hLimValid hIpNew hIpCfg
   rw [← hIpEq] at hInv hEgress hRoom hNow hIcmpPos hSlotsPos
   refine ⟨mtu, caps.loopback, hMtuVal, hMtu68, hMtuHi, hRoom, hNow, hIcmpPos, hSlotsPos,
-    hEgress.payload, hEgress, hInv, hV6,
-    fun h576 => hInv.toEvolved (Or.inl (by show 576 ≤ mtu.val; rw [← hMtuVal]; exact h576))⟩
+    hEgress.payload, hEgress, hInv, hV6⟩
 
 end NativeConstructors
 

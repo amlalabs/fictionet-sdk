@@ -55,7 +55,7 @@ def routedWrap4PathView (st : HostPaths) (redir : Option (U32 × U32 × U8 × U3
 def routedWrap6PathView (st : HostPaths) : HostPaths :=
   { st with routes := st.routes.filter (fun entry => decide (entry.key.ipv6 = false)) }
 
-/-- Events of the evolved post-commit IP RFC (`ipEvolvedRfc`). -/
+/-- Events of the rules of IP with settings that change (`IpEvolvedStep`). -/
 inductive IpEvolvedEv where
   | normal (ev : Whole.Ev)
   | routed (ev : Whole.Ev) (lookupNow : Nat) (sg4 : Option U32) (sg6 : Option U128)
@@ -112,7 +112,7 @@ def ipEvolvedTime (c₀ : Config) : IpEvolvedEv → Option Nat
   | .configuredOut now _ | .groupOut now _ _ | .configuredExpire4 now _ _ => some now
   | .commit .. | .setting .. | .configuredOutUnsent .. | .groupOutUnsent .. | .configuredReconfig6 .. => none
 
-/-- Initial state predicate for `ipEvolvedRfc`: `g4` and `g6` are the groups joined at the
+/-- Initial state of the rules of IP with settings that change: `g4` and `g6` are the groups joined at the
 start; the RFC state starts as IP's host of `c₀` does (`Whole.Hosts.Start`: the IPv6 table of
 `six₀`, `c₀`'s loopback setting and reassembly timeout), with the places `six₀` names, for
 addresses and for datagrams in reassembly. Its clock stands at 0 until an event brings a time. -/
@@ -282,7 +282,7 @@ def TableByReport (move : IpEvolvedState → IpEvolvedEv → IpEvolvedState → 
       SixAfterReport st.places6 st.q.six ev six' ∧ move st (.configuredReconfig6 ev e6' gw6' now6 six') st'
   | ev, st' => move st ev st'
 
-/-- Transition relation of `ipEvolvedRfc`. -/
+/-- A step of the rules of IP with settings that change. -/
 def IpEvolvedStep (c₀ : Config) : IpEvolvedState → IpEvolvedEv → IpEvolvedState → Prop :=
   TableByReport (IpEvolvedMove c₀)
 

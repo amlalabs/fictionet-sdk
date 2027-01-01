@@ -108,24 +108,6 @@ theorem longest4_tried {ip : StackDriven.IpState im} {to_ : BitVec 32} {now : Na
     (best : LongestPrefixRoute4 ((liveRoutes4 ip).map toSpecRoute4) to_ now gateway) :
     LongestPrefixRoute4 ((triedRoutes4 ip).map toSpecRoute4) to_ now gateway :=
   longest4_same_rows (fun _ => mem_triedOrder.symm) best
-theorem longest6_tried {ip : StackDriven.IpState im} {to_ : BitVec 128} {now : Nat} {gateway : Option (BitVec 128)}
-    (best : LongestPrefixRoute6 ((liveRoutes6 ip).map toSpecRoute6) to_ now gateway) :
-    LongestPrefixRoute6 ((triedRoutes6 ip).map toSpecRoute6) to_ now gateway :=
-  longest6_same_rows (fun _ => mem_triedOrder.symm) best
-
-theorem ip_next_hop6_live_lookup {ip : StackDriven.IpState im} (hb : IpLiveBounds ip) (dst : U128) (now : U64) :
-    ∃ staticGateway : Option U128,
-      LongestPrefixRoute6 ((liveRoutes6 ip).map fun r => ⟨r.«prefix».bv, r.prefix_len.val, r.gateway.bv, r.expires_at.val⟩)
-        dst.bv now.val (staticGateway.map UScalar.bv) ∧
-      Host.next_hop6_at (StackEffect.Tx.ipMem im) ip.host dst now =
-        ok ((hop6Of (staticGateway.getD (liveGateway6 ip)) (liveAddresses6 ip) dst).map
-          (fun gateway => .V6 (core.num.U128.to_be_bytes gateway))) := by
-  obtain ⟨sg, hlpm, hspec⟩ := next_hop6_at_static_spec (StackEffect.Tx.ipMem im) ip.host
-    ip.host.v6.to_slice ip.host.routes6.to_slice rfl (by simpa [Array.to_slice, Slice.length] using hb.v6Len) rfl dst now
-  obtain ⟨res, hrun, heq⟩ := Library.ok_of_spec hspec
-  refine ⟨sg, by simpa only [Array.val_to_slice, liveRoutes6] using hlpm, ?_⟩
-  rw [hrun, heq]; simp only [Array.val_to_slice, liveAddresses6, liveAddrs6, liveGateway6]
-
 end LiveAccessors
 
 /-! ## Exact Native Frames for All 6 `applyIpRoutesCall` Operations -/
@@ -385,7 +367,6 @@ end NativeFrames
 /-! ## A replaced IPv4 address and its gateway -/
 
 #print axioms IpLiveBounds.of_ipInv
-#print axioms ip_next_hop6_live_lookup
 #print axioms apply_clearAddrs4_exact
 #print axioms apply_add4_exact
 #print axioms apply_setRouter4_exact

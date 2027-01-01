@@ -1,6 +1,10 @@
 import StackProofs.Top.Glue.IpWrapReading
 import StackProofs.Top.Glue.PollIpExpireStep
-import StackProofs.Top.Glue.PollEntryIpConfiguredCalls
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedRfc
+import StackProofs.Lemmas.IpLessons
+import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
+import StackProofs.Lemmas.HeadlineResolution
 import StackProofs.Top.Glue.PollEntryIpArriveClockLeaves
 import StackProofs.Top.Glue.PollEgressIpClockLeaves
 import StackProofs.Top.Glue.PollEntryIpConfigClockLeaves
@@ -87,7 +91,7 @@ theorem ip_api_call_clock_le {s s' : StackDriven.IpState im} {now bound : U64}
 
 end ClockCeilingHelpers
 
-/-! ## Section 1: Admitted-clock IP contract and `IpEvolvedRel` constructor -/
+/-! ## Section 1: Admitted-clock IP contract -/
 
 /-- Admitted-clock RFC specification for the native IP layer (`ipTakes im`).
 
