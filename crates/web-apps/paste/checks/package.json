@@ -1,0 +1,11 @@
+{
+  "name": "fictionet-web-app-paste-checks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "browser": "node --test browser.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "1.63.0"
+  }
+}
