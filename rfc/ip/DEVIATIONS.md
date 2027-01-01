@@ -792,7 +792,7 @@
 - **RFC 8200 section 4.5** "The Identification must be different than that of
   any other fragmented packet sent recently* with the same Source Address and
   Destination Address." RFC 6864 section 4.3 says the same of IPv4 for one
-  maximum datagram lifetime.
+  protocol between two addresses, within one maximum datagram lifetime.
 - **Kind** Departs, for fragments sent shortly before and after a restart.
 - **Why** The host has no storage that outlives it, and sends at once.
   The documentation of `Secrets` asks for new keys at every start.
