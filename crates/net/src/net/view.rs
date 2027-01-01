@@ -991,8 +991,8 @@ where
     ///
     /// - [`UdpSendError::WouldBlock`]: too many datagrams wait to be sent. Try again after a
     ///   later poll.
-    /// - [`UdpSendError::TooLarge`]: the datagram is longer than can be sent whole. See
-    ///   [the sizes](crate::guide::udp#sizes).
+    /// - [`UdpSendError::TooLarge`]: the datagram is longer than can be sent whole, or than
+    ///   the socket's whole send queue. See [the sizes](crate::guide::udp#sizes).
     /// - [`UdpSendError::Unaddressable`]: the port is 0, the address names no other
     ///   machine (`0.0.0.0`, `127.0.0.1`, `::1`), this network can't send from the address (it
     ///   has none of that kind, or not the one you named), no route leads there, or it is an

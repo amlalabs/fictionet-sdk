@@ -118,12 +118,18 @@ def sockets.udp_calls.UdpSockets.send_room
                 row.tx len1
             match o2 with
             | none =>
+              let use ←
+                sockets.udp_calls.no_room
+                  UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                  UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                  UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                  UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+                  row.tx len1
               let back :=
                 fun r2 =>
                   let t := row_mut_back o1
                   { self with udp := { self.udp with rows := t } }
-              ok (core.result.Result.Err sockets.udp.UdpSendError.WouldBlock,
-                back)
+              ok (core.result.Result.Err use, back)
             | some place =>
               let data ← place + i
               let (s1, as_mut_back) ←

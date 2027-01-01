@@ -43,14 +43,16 @@ private inductive UdpSendRoomRun (udp : sockets.UdpMemory UM UE U P Rows Addr) (
       UdpSendRoomRun udp before st handle len to_ back (.Err why)
   | full {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
       {ends : addresses.Address × SourceCheck} {rowBack : Option (Socket U P) → Rows}
+      {why : sockets.udp.UdpSendError}
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
       (found : udpSendEnds udp before st entry.df_mode row to_ (udpWhole entry len) = ok (.Ok ends))
       (mutRow : (rowsOf udp).row_mut before.udp.rows slot = ok (some row, rowBack))
       (none_ : udpSplitPlace udp row (udpWhole entry len) = ok none)
       (after : ∀ returned, back returned =
-        { before with udp := { before.udp with rows := rowBack (some row) } }) :
-      UdpSendRoomRun udp before st handle len to_ back (.Err .WouldBlock)
+        { before with udp := { before.udp with rows := rowBack (some row) } })
+      (room : udpNoRoom udp row.tx (udpWhole entry len) = ok why) :
+      UdpSendRoomRun udp before st handle len to_ back (.Err why)
   | room {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P} {loc : addresses.Address}
       {check : SourceCheck} {rowBack : Option (Socket U P) → Rows} {place start last : Usize}
       {old head front mid first : Slice U8} {octetsBack midBack : Slice U8 → P} {putHead put : Slice U8 → Slice U8}
@@ -163,8 +165,9 @@ private theorem send_room_run {im : IpMemory} {udp : sockets.UdpMemory UM UE U P
         obtain ⟨placed, place_, ran⟩ := Library.bind_ok_inv ran
         cases placed with
         | none =>
+          obtain ⟨_, room, ran⟩ := Library.bind_ok_inv ran
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj ran)
-          exact .full selected read found mutRow place_ fun _ => rfl
+          exact .full selected read found mutRow place_ (fun _ => rfl) room
         | some place =>
           dsimp only at ran
           obtain ⟨start, starts, ran⟩ := Library.bind_ok_inv ran
@@ -197,9 +200,9 @@ theorem udpSockets_send_room_call {im : IpMemory} {udp : sockets.UdpMemory UM UE
   cases send_room_run storage.rows entriesLaw ran with
   | invalidHandle refused after => rw [after]; exact .invalidHandle refused
   | refused selected now after => rw [after]; exact .refused selected now same_
-  | full selected read found mutRow none_ after =>
+  | full selected read found mutRow none_ after room =>
     rw [after]
-    exact .full selected read found none_ ⟨rfl, udpSplitRowsSame_of_back storage.rows mutRow⟩
+    exact .full selected read found none_ ⟨rfl, udpSplitRowsSame_of_back storage.rows mutRow⟩ room
   | @room slot entry row loc check rowBack place start last old head front mid first octetsBack midBack putHead put entries
       selected found goes mutRow placed starts ends mutOld cutHead options fills mutMid cut wrote after go =>
     rw [after]
@@ -277,13 +280,14 @@ theorem udpSockets_send_room_of_refused {im : IpMemory} {udp : sockets.UdpMemory
 theorem udpSockets_send_room_of_full {im : IpMemory} {udp : sockets.UdpMemory UM UE U P Rows Addr} (rows : RowsLawful (rowsOf udp))
     (entriesLaw : EntriesLaw udp) {before : UdpSocks} {handle : sockets.UdpHandle} {slot len : Usize}
     {row : Socket U P} {to_ : sockets.udp.UdpTo} {ends : addresses.Address × SourceCheck}
-    {i : ifaceOn! lm im} {entry : sockets.UdpEntry}
+    {i : ifaceOn! lm im} {entry : sockets.UdpEntry} {why : sockets.udp.UdpSendError}
     (selected : UdpSplitEntryAt udp before handle slot entry)
     (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
     (go : UdpOptionsGo entry.ip_options to_.remote.address)
     (now : UdpEndsNow udp before i.stack slot entry.df_mode to_ (udpWhole entry len) (.Ok ends))
-    (none_ : udpSplitPlace udp row (udpWhole entry len) = ok none) :
-    ∃ back, sockets.udp_calls.UdpSockets.send_room udp lm.mem im.mem before i handle len to_ = ok (.Err .WouldBlock, back) := by
+    (none_ : udpSplitPlace udp row (udpWhole entry len) = ok none)
+    (room : udpNoRoom udp row.tx (udpWhole entry len) = ok why) :
+    ∃ back, sockets.udp_calls.UdpSockets.send_room udp lm.mem im.mem before i handle len to_ = ok (.Err why, back) := by
   obtain ⟨es, _, readEs, _, _⟩ := entriesLaw before.entries
   obtain ⟨_, readEs', at_⟩ := selected.read
   obtain rfl := Library.ok_inj (readEs.symm.trans readEs')
@@ -292,7 +296,7 @@ theorem udpSockets_send_room_of_full {im : IpMemory} {udp : sockets.UdpMemory UM
   obtain rfl := Library.ok_inj (read.symm.trans readRow)
   unfold sockets.udp_calls.UdpSockets.send_room
   simp only [selected.selected, Std.bind_ok, readEs, core.slice.Slice.get, here, options_to_go go, fictionet_interface_datagrams.Leading.octets,
-    lift, ends_now_iff.2 now, mutRow, uncurry_apply_pair, none_]
+    lift, ends_now_iff.2 now, mutRow, uncurry_apply_pair, none_, room]
   exact ⟨_, rfl⟩
 
 /-- `send_room` gives a run whenever the addresses and the size are taken and the queue

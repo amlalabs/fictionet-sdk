@@ -66,7 +66,7 @@ typedef int32_t fnet_err_t;
 #define FNET_ERR_TIMED_OUT (-9)         /* it gave up, and every octet was read */
 #define FNET_ERR_INVALID_COUNT (-10)    /* a count past the room or data given */
 #define FNET_ERR_TRUNCATED (-11)        /* datagram longer than the buffer; kept */
-#define FNET_ERR_TOO_LARGE (-12)        /* datagram longer than the interface sends */
+#define FNET_ERR_TOO_LARGE (-12)        /* datagram longer than can go, now or later */
 #define FNET_ERR_INVALID_OPTION (-13)   /* a setting, a size or a backlog out of range */
 #define FNET_ERR_PORT_SHARED (-14)      /* bootstrap: another socket holds the port */
 #define FNET_ERR_IN_USE (-15)           /* bind: another socket holds the port */
@@ -525,7 +525,11 @@ fnet_err_t fnet_bind_udp(fnet_net_t *net, const fnet_endpoint_t *local,
 /* udp_sendto: one datagram, sent at the next poll. FNET_ERR_UNADDRESSABLE:
  * the port is 0, the address names no other machine (0.0.0.0, 127.0.0.1,
  * ::1), the network has no address of its family, no route leads there (ERR_RTE),
- * or it is an IPv6 address and the socket has ip_options. */
+ * or it is an IPv6 address and the socket has ip_options.
+ * FNET_ERR_TOO_LARGE: longer, with the ip_options, than one packet takes, or than
+ * the bytes of the socket's fnet_udp_buffers_t, whichever is less. For the second,
+ * bind it with more. FNET_ERR_WOULD_BLOCK: others wait to be sent; try again after
+ * a poll. */
 fnet_err_t fnet_udp_send_to(fnet_net_t *net, fnet_udp_t socket, const uint8_t *data, size_t len,
                             const fnet_endpoint_t *to);
 /* udp_recv: copies and takes the oldest datagram; from may be NULL.

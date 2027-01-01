@@ -75,8 +75,12 @@
 //! # Sizes
 //!
 //! A datagram is sent whole or not at all. Over a device for 1500 bytes, IPv4
-//! has room for 1472 bytes of data and IPv6 for 1452. `send_to` answers
-//! [`TooLarge`](crate::error::UdpSendError::TooLarge) for more.
+//! has room for 1472 bytes of data and IPv6 for 1452. The socket's send queue is
+//! the other limit: a datagram is never longer than its
+//! [`bytes`](crate::socket::udp::UdpBuffers::bytes). `send_to` answers
+//! [`TooLarge`](crate::error::UdpSendError::TooLarge) for more than the smaller of
+//! the two; the socket's IP options count in both. The default queue has room for any
+//! datagram. For a longer one than yours takes, give `bind_udp` more `bytes`.
 //!
 //! `recv_from` with a buffer that is too small answers
 //! [`Truncated`](crate::error::UdpRecvError::Truncated), and the datagram stays. The next call

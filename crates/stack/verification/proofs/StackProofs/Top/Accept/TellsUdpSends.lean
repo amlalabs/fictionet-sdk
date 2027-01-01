@@ -146,9 +146,7 @@ theorem tellsCall_udpSendSlice (addresses : AddressesHeld before.ifaceState.cx)
       | invalidHandle refused => exact .handle (unknown_of_refused stands refused)
       | refused selected now =>
         exact datagramRefused_of_refused stands addresses minted stands.records.ipLog selected now
-      | full selected read found full =>
-        exact (full_of_place stands minted selected read (udpSplitEnds_source (udpSendEnds_taken found)).1 full _ _).longer
-          (udpWhole_le stands.reached stands.program minted selected _)
+      | full selected read found full _ _ _ room => exact refused_of_place stands minted selected read found full room _ _
     · cases done with
       | invalidHandle refused => exact (not_named_of_refused refused named).elim
       | refused selected _ none_ entries | full selected _ _ _ none_ entries =>
@@ -181,10 +179,8 @@ theorem tellsCall_udpSendRoom (addresses : AddressesHeld before.ifaceState.cx)
   | refused selected judged kept =>
     exact ⟨g, ⟨rfl, rfl, .inl rfl, datagramRefused_of_refused stands addresses minted stands.records.ipLog selected judged⟩,
       draft_kept stands minted selected (by rw [show now = _ from kept.frame])⟩
-  | full selected read found none_ kept =>
-    exact ⟨g, ⟨rfl, rfl, .inl rfl, (full_of_place stands minted selected read
-      (udpSplitEnds_source (udpSendEnds_taken found)).1 none_ _ _).longer
-        (udpWhole_le stands.reached stands.program minted selected _)⟩,
+  | full selected read found none_ kept room =>
+    exact ⟨g, ⟨rfl, rfl, .inl rfl, refused_of_place stands minted selected read found none_ room _ _⟩,
       draft_kept stands minted selected (by rw [show now = _ from kept.frame])⟩
   | room selected found _ _ shown_ _ _ _ rows =>
     exact ⟨_, ⟨rfl, rfl, (length _ rfl).trans shown_.2, by

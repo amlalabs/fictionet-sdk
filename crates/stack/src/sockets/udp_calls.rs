@@ -6,7 +6,7 @@ use fictionet_core::{Address, Endpoint};
 use fictionet_interface_datagrams::{DfMode, Leading};
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRefusal, BindRequest};
 use fictionet_layer_ip::{Memory as IpMemory, SendOptions};
-use fictionet_layer_udp::{Bootstrap, Entry, Meta, SourceCheck, bootstrap_send};
+use fictionet_layer_udp::{Bootstrap, Entry, Meta, Queue, SourceCheck, bootstrap_send};
 
 use super::udp::{
     BindError, Pending, UdpError, UdpOptions, UdpOptionsError, UdpRecvError, UdpSendError,
@@ -270,7 +270,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
         {
             Ok(())
         } else {
-            Err(UdpSendError::WouldBlock)
+            Err(no_room(&row.tx, data.len()))
         }
     }
 
@@ -318,7 +318,7 @@ impl<UM: UdpMemory> UdpSockets<UM> {
             return Err(UdpSendError::InvalidHandle);
         };
         let Some(place) = row.tx.place(len) else {
-            return Err(UdpSendError::WouldBlock);
+            return Err(no_room(&row.tx, len));
         };
         let data = place + options.octets();
         row.tx.payload.as_mut()[place..data].copy_from_slice(options_of(
@@ -689,6 +689,19 @@ fn path_limits<LM: LinkMemory, IM: IpMemory>(
             let most = payload_max(ip, fictionet_layer_udp::LENGTH6_MAX);
             (limits.0, if most < limits.1 { most } else { limits.1 })
         }
+    }
+}
+
+/// Why `queue` has no room for a datagram of `len` octets: it never has, or it
+/// has once others have gone.
+fn no_room<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>>(
+    queue: &Queue<M, P>,
+    len: usize,
+) -> UdpSendError {
+    if queue.sizes().payload_bytes < len {
+        UdpSendError::TooLarge
+    } else {
+        UdpSendError::WouldBlock
     }
 }
 

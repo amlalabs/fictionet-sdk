@@ -328,8 +328,8 @@ impl<'a, UM: UdpMemory> UdpCalls<&'a mut UdpSockets<UM>> {
     /// `Unaddressable` for an unbound socket, an unspecified remote, or an
     /// IPv6 remote on a link whose MTU is under 1280 (RFC 8200 section 5),
     /// `TooLarge` for a datagram the interface does not send whole, or,
-    /// under `Do`, one the path to `to` is known not to take whole,
-    /// `WouldBlock` when the send queue has no room for it.
+    /// under `Do`, one the path to `to` is known not to take whole, or for one
+    /// longer than the send queue, `WouldBlock` when that has no room for it now.
     #[allow(
         clippy::inline_always,
         reason = "keeps the call fused in the caller's loop"

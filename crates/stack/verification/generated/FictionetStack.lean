@@ -406,6 +406,7 @@ public import FictionetStack.Groups.sockets_calls_UdpCallsMutAUdpSockets_close
 public import FictionetStack.Groups.sockets_udp_calls_UdpSockets_take_error
 public import FictionetStack.Groups.sockets_calls_UdpCallsMutAUdpSockets_take_error
 public import FictionetStack.Groups.sockets_udp_UdpSendError
+public import FictionetStack.Groups.sockets_udp_calls_ends_of
 public import FictionetStack.Groups.sockets_udp_payload_max
 public import FictionetStack.Groups.sockets_udp_calls_path_limits
 public import FictionetStack.Groups.sockets_udp_calls_known_limits

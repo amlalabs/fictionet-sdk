@@ -69,6 +69,21 @@ abbrev udpSplitPlace (udp : sockets.UdpMemory UM UE U P Rows Addr) (row : Socket
     (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst
     row.tx len
 
+/-- Why a send queue has no room for `len` octets. -/
+abbrev udpNoRoom (udp : sockets.UdpMemory UM UE U P Rows Addr) (tx : Queue U P) (len : Usize) :
+    Result sockets.udp.UdpSendError :=
+  sockets.udp_calls.no_room (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+    (memOf udp).coreconvertAsMutSelf_MetaSliceMetaInst (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst
+    (memOf udp).coreconvertAsMutSelf_PayloadSliceU8Inst tx len
+
+theorem udpNoRoom_of_view {udp : sockets.UdpMemory UM UE U P Rows Addr} {tx : Queue U P} {es : List Meta} {met : Slice Meta}
+    {octets : Slice U8} (view : UdpQueue.View (memOf udp).coreconvertAsRefSelf_MetaSliceMetaInst
+      (memOf udp).coreconvertAsRefSelf_PayloadSliceU8Inst tx es met octets) (len : Usize) :
+    udpNoRoom udp tx len = ok (if octets.len < len then .TooLarge else .WouldBlock) := by
+  unfold udpNoRoom sockets.udp_calls.no_room Queue.sizes
+  simp only [view.hmeta, view.hpay, Std.bind_ok]
+  split <;> rfl
+
 /-- The source and its check that native code finds for a datagram of `len` octets to `to_` from
 `row` of `table`, under the sizes of UDP's Length field. A send that names no source has
 the one the host chooses now (`UdpSourced`). -/
@@ -129,12 +144,13 @@ inductive UdpSendRoomCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before 
       UdpSendRoomCall udp before st handle len to_ written (.Err why) after
   /-- The send queue has no run for the octets, or no entry, free. -/
   | full {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {row : Socket U P}
-      {ends : addresses.Address × SourceCheck}
+      {ends : addresses.Address × SourceCheck} {why : sockets.udp.UdpSendError}
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
       (found : udpSendEnds udp before st entry.df_mode row to_ (udpWhole entry len) = ok (.Ok ends))
-      (none_ : udpSplitPlace udp row (udpWhole entry len) = ok none) (kept : UdpRoomRefused udp before after) :
-      UdpSendRoomCall udp before st handle len to_ written (.Err .WouldBlock) after
+      (none_ : udpSplitPlace udp row (udpWhole entry len) = ok none) (kept : UdpRoomRefused udp before after)
+      (room : udpNoRoom udp row.tx (udpWhole entry len) = ok why) :
+      UdpSendRoomCall udp before st handle len to_ written (.Err why) after
   /-- The run at `place` was found. The socket's options are in front, and the caller got the rest, with the octets
   that lay there, and `written` is there now. The entry keeps where the call says the datagram goes, and the run. An
   earlier reservation is replaced. The row's entries, count, tail, lookup and every other field are as they were. -/

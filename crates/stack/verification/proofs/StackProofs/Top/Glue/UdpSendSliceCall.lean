@@ -62,15 +62,16 @@ inductive UdpSendSliceCall (udp : sockets.UdpMemory UM UE U P Rows Addr) (before
       UdpSendSliceCall udp before st handle data to_ (.Err why) after
   /-- The send queue has no run for the octets, or no entry, free. No row changes. -/
   | full {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {pending : sockets.udp.Pending}
-      {row : Socket U P} {ends : addresses.Address × SourceCheck}
+      {row : Socket U P} {ends : addresses.Address × SourceCheck} {why : sockets.udp.UdpSendError}
       (selected : UdpSplitEntryAt udp before handle slot entry)
       (read : (rowsOf udp).row before.udp.rows slot = ok (some row))
       (found : udpSendEnds udp before st entry.df_mode row to_ (udpWhole entry (Slice.len data)) = ok (.Ok ends))
       (full : udpSplitPlace udp row (udpWhole entry (Slice.len data)) = ok none)
       (none_ : pending.len = core.num.Usize.MAX)
       (entries : UdpSplitEntryWritten udp before.entries after.entries slot entry (udpEntryReserved entry pending))
-      (kept : UdpRoomRefused udp { before with entries := after.entries } after) :
-      UdpSendSliceCall udp before st handle data to_ (.Err .WouldBlock) after
+      (kept : UdpRoomRefused udp { before with entries := after.entries } after)
+      (room : udpNoRoom udp row.tx (udpWhole entry (Slice.len data)) = ok why) :
+      UdpSendSliceCall udp before st handle data to_ (.Err why) after
   /-- The datagram is queued, last in its row, with the socket's options for this remote and behind them the octets
   of `data`. No other field of the row changes. -/
   | queued {after : UdpSocks} {slot : Usize} {entry : sockets.UdpEntry} {pending : sockets.udp.Pending}
@@ -133,17 +134,18 @@ theorem udpSockets_send_slice_of_refused {why : sockets.udp.UdpSendError}
     Std.bind_tc_ok]
   rfl
 
-/-- A datagram without options that may go is pushed, and the push decides the answer. -/
-theorem udpSockets_send_slice_of_push {row : Socket U P} {rowBack : Option (Socket U P) → Rows}
-    {loc : addresses.Address} {check : SourceCheck} {taken : Bool} {tx : Queue U P}
+variable {row : Socket U P} {rowBack : Option (Socket U P) → Rows} {loc : addresses.Address} {check : SourceCheck} {tx : Queue U P}
+
+/-- A datagram without options that may go is pushed. -/
+theorem udpSockets_send_slice_of_push
     (named : sockets.udp.UdpSockets.row_of udp before handle = ok (.Ok slot))
     (mutEs : udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst.as_mut before.entries = ok (es, entriesBack))
     (here : es[slot]? = some entry) (plain : entry.ip_options.count.len = 0#u8)
     (now : UdpEndsNow udp before i.stack slot entry.df_mode to_ (Slice.len data) (.Ok (loc, check)))
     (mutRow : (rowsOf udp).row_mut before.udp.rows slot = ok (some row, rowBack))
-    (push : udpSlicePush udp row entry to_ loc check data = ok (taken, tx)) :
+    (push : udpSlicePush udp row entry to_ loc check data = ok (true, tx)) :
     sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ =
-      ok (if taken then .Ok () else .Err .WouldBlock, { before with
+      ok (.Ok (), { before with
         udp := { before.udp with rows := rowBack (some { row with tx := tx }) },
         entries := entriesBack (es.set_opt slot (some (udpEntryGivenUp entry))) }) := by
   unfold sockets.udp_calls.UdpSockets.send_slice
@@ -151,7 +153,27 @@ theorem udpSockets_send_slice_of_push {row : Socket U P} {rowBack : Option (Sock
     fictionet_interface_datagrams.Leading.octets, count_zero, plain, decide_true, Bool.not_true, Bool.false_eq_true,
     ↓reduceIte, ends_now_entries, ends_now_iff.2 now, core.result.Result.Insts.CoreOpsTry.branch, mutRow,
     lift, push]
-  cases taken <;> rfl
+  rfl
+
+/-- When the queue takes none, it says why. -/
+theorem udpSockets_send_slice_of_full {why : sockets.udp.UdpSendError}
+    (named : sockets.udp.UdpSockets.row_of udp before handle = ok (.Ok slot))
+    (mutEs : udp.coreconvertAsMutSelf_EntriesSliceUdpEntryInst.as_mut before.entries = ok (es, entriesBack))
+    (here : es[slot]? = some entry) (plain : entry.ip_options.count.len = 0#u8)
+    (now : UdpEndsNow udp before i.stack slot entry.df_mode to_ (Slice.len data) (.Ok (loc, check)))
+    (mutRow : (rowsOf udp).row_mut before.udp.rows slot = ok (some row, rowBack))
+    (push : udpSlicePush udp row entry to_ loc check data = ok (false, row.tx))
+    (room : udpNoRoom udp row.tx (Slice.len data) = ok why) :
+    sockets.udp_calls.UdpSockets.send_slice udp lm.mem im.mem before i handle data to_ =
+      ok (.Err why, { before with
+        udp := { before.udp with rows := rowBack (some row) },
+        entries := entriesBack (es.set_opt slot (some (udpEntryGivenUp entry))) }) := by
+  unfold sockets.udp_calls.UdpSockets.send_slice
+  simp only [named, Std.bind_ok, mutEs, core.slice.Slice.get_mut, uncurry_apply_pair, here, fictionet_layer_ip.options4.SendOptions.impl.count,
+    fictionet_interface_datagrams.Leading.octets, count_zero, plain, decide_true, Bool.not_true, Bool.false_eq_true,
+    ↓reduceIte, ends_now_entries, ends_now_iff.2 now, core.result.Result.Insts.CoreOpsTry.branch, mutRow,
+    lift, push, room]
+  rfl
 
 /-- The datagram of a socket with options is the one of `send_room` and `send_written`. -/
 theorem udpSockets_send_slice_of_options
@@ -241,9 +263,9 @@ private theorem UdpSendSliceCall.after_give_up {answer : core.result.Result Unit
     cases now with
     | options stay => exact .options stay
     | ends go now => exact .ends go (ends_now_iff.mp (by rw [← ends_now_entries entries]; exact ends_now_iff.mpr now))
-  | full selected' read found full none_ wrote kept =>
+  | full selected' read found full none_ wrote kept room =>
     obtain ⟨rfl, rfl⟩ := selected'.unique named
-    exact .full selected read found full none_ (gone.again wrote) kept
+    exact .full selected read found full none_ (gone.again wrote) kept room
   | queued selected' found goes front pushed sizes rows none_ wrote frame go =>
     obtain ⟨rfl, rfl⟩ := selected'.unique named
     exact .queued selected found goes front pushed sizes rows none_ (gone.again wrote) frame go
@@ -275,10 +297,10 @@ private theorem send_through_room_call (storage : UdpStorageLaws (memOf udp)) (e
       obtain ⟨rfl, rfl⟩ := selected'.unique selected
       have same_ : after.entries = before.entries := by rw [kept.frame]
       exact .refused selected now none_ (same_ ▸ stays) (same_ ▸ kept)
-    | full selected' read found full kept =>
+    | full selected' read found full kept room =>
       obtain ⟨rfl, rfl⟩ := selected'.unique selected
       have same_ : after.entries = before.entries := by rw [kept.frame]
-      exact .full selected read found full none_ (same_ ▸ stays) (same_ ▸ kept)
+      exact .full selected read found full none_ (same_ ▸ stays) (same_ ▸ kept) room
   | Ok room =>
     obtain ⟨_, copied, ran⟩ := Library.bind_ok_inv ran
     obtain ⟨length, same_⟩ := copied_eq copied
@@ -370,16 +392,19 @@ theorem udpSockets_send_slice_call {im : IpMemory} {udp : sockets.UdpMemory UM U
         obtain ⟨o, rowBack, readRow, mutRow⟩ := storage.rows.1 before.udp.rows slot
         obtain rfl := Library.ok_inj (read.symm.trans readRow)
         simp only [core.result.Result.Insts.CoreOpsTry.branch, Std.bind_ok, mutRow, uncurry_apply_pair, lift] at ran
-        obtain ⟨⟨taken, tx⟩, push, _⟩ := Library.bind_ok_inv ran
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (ran'.symm.trans
-          (udpSockets_send_slice_of_push named mutEs here plain (.taken read found goes) mutRow push)))
+        obtain ⟨⟨taken, tx⟩, push, ran⟩ := Library.bind_ok_inv ran
         cases taken with
         | false =>
           obtain rfl := UdpLayerTop.push_refused _ _ _ _ push
+          obtain ⟨_, room, _⟩ := Library.bind_ok_inv ran
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (ran'.symm.trans
+            (udpSockets_send_slice_of_full named mutEs here plain (.taken read found goes) mutRow push room)))
           have full := UdpLayerTop.push_none (unit := data) rfl (udpSplitEnds_allowed (udpSendEnds_taken found)) push
           exact .full selected read (whole.symm ▸ found) (whole.symm ▸ full) rfl entries
-            ⟨rfl, udpSplitRowsSame_of_back storage.rows mutRow⟩
+            ⟨rfl, udpSplitRowsSame_of_back storage.rows mutRow⟩ (whole.symm ▸ room)
         | true =>
+          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj (ran'.symm.trans
+            (udpSockets_send_slice_of_push named mutEs here plain (.taken read found goes) mutRow push)))
           have none_ : udpFront entry.ip_options entry.ip_options.count = [] := by
             rw [count]; exact ite_eq_left DatagramsEffect.none_len
           refine .queued selected (whole.symm ▸ found) goes (by rw [none_, count, DatagramsEffect.none_len]; rfl)

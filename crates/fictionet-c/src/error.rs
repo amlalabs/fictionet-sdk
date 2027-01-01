@@ -45,7 +45,7 @@ pub enum Code {
     /// remains queued.
     Truncated = -11,
     /// `FNET_ERR_TOO_LARGE`: the datagram is longer than the interface
-    /// sends.
+    /// sends, or than the socket's send queue.
     TooLarge = -12,
     /// `FNET_ERR_INVALID_OPTION`: a setting, a size or a backlog out of range.
     InvalidOption = -13,
@@ -112,7 +112,7 @@ impl Code {
             Self::TimedOut => c"the connection timed out",
             Self::InvalidCount => c"a count past the room or data given",
             Self::Truncated => c"the datagram was longer than the buffer",
-            Self::TooLarge => c"the datagram is longer than the interface sends",
+            Self::TooLarge => c"the datagram is too long to be sent",
             Self::InvalidOption => c"a setting, a size or a backlog out of range",
             Self::PortShared => c"another socket holds the port",
             Self::InUse => c"the port is in use",

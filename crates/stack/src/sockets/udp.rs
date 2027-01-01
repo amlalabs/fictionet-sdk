@@ -168,7 +168,7 @@ pub enum UdpSendError {
     Unaddressable,
     /// Too many datagrams wait to be sent. Try again after a later poll.
     WouldBlock,
-    /// The datagram is longer than can be sent whole.
+    /// The datagram is longer than can be sent whole, or than the socket's send queue.
     TooLarge,
     /// No place for a datagram is reserved.
     InvalidCount,

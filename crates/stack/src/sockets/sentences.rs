@@ -111,7 +111,7 @@ sentences! {
         Self::InvalidHandle => HANDLE,
         Self::Unaddressable => PLACE,
         Self::WouldBlock => WAIT,
-        Self::TooLarge => "the datagram is longer than the interface sends",
+        Self::TooLarge => "the datagram is too long to be sent",
         Self::InvalidCount => COUNT,
     }
     UdpRecvError {

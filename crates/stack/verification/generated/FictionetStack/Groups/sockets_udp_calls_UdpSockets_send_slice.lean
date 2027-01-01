@@ -137,8 +137,16 @@ def sockets.udp_calls.UdpSockets.send_slice
               ok (core.result.Result.Ok (),
                 { self with udp := { self.udp with rows := t1 }, entries := t })
             else
+              let i2 := Slice.len data
+              let use ←
+                sockets.udp_calls.no_room
+                  UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
+                  UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
+                  UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
+                  UdpMemoryInst.fictionet_layer_udpmemoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
+                  q i2
               let t1 := row_mut_back (some { row with tx := q })
-              ok (core.result.Result.Err sockets.udp.UdpSendError.WouldBlock,
+              ok (core.result.Result.Err use,
                 { self with udp := { self.udp with rows := t1 }, entries := t })
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r2 ←
