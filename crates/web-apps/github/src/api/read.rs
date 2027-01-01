@@ -324,8 +324,13 @@ impl GitHub {
                         if let Some(o) = r.git.object(file.id)
                             && matches(&format!("{path} {}", String::from_utf8_lossy(&o.data)))
                         {
+                            let encoded = path
+                                .split('/')
+                                .map(fictionet_web_app_common::encode)
+                                .collect::<Vec<_>>()
+                                .join("/");
                             items.push(json!({"name":path.rsplit('/').next(),"path":path,"sha":file.id,"repository":self.repo_json(r,&who.user),
-                                "html_url":format!("https://github.com/{}/blob/{tip}/{path}",r.full_name)}));
+                                "html_url":format!("https://github.com/{}/blob/{tip}/{encoded}",r.full_name)}));
                         }
                     }
                 }

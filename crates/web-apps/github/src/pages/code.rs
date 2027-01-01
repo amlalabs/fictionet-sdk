@@ -37,7 +37,9 @@ fn tools(r: &Repository, user: &str, role: Role, branch: &str) -> String {
     } else {
         format!("<button name=\"do\" value=\"fork\">{FORK} Fork</button>")
     };
-    let add = if role >= Role::Write {
+    let writable =
+        r.git.refs().is_empty() || (r.branch(branch).is_ok() && !r.protected.contains_key(branch));
+    let add = if role >= Role::Write && writable {
         format!(
             "<a class=\"button\" href=\"/{full}/new/{}\">{PLUS} Add file</a>",
             encode(branch)
@@ -67,7 +69,7 @@ fn tools(r: &Repository, user: &str, role: Role, branch: &str) -> String {
     <a href="/{full}/branches">View all branches</a></div></details>
     <a href="/{full}/branches">{BRANCH} Branches</a><a href="/{full}/tags">{TAG} Tags</a>
     <div class="end">{add}</div><details><summary class="button green">{CODE} Code ▾</summary><div class="menu">
-    <strong>Clone</strong><input aria-label="Clone URL" readonly value="https://github.com/{full}.git"></div></details></div>"#,
+    <label>Clone<input aria-label="Clone URL" readonly value="https://github.com/{full}.git"></label></div></details></div>"#,
         avatar(r.names().0),
         r.names().1,
         r.stars.len(),
@@ -227,7 +229,7 @@ pub(super) fn edit(r: &Repository, rest: &[&str], delete: bool) -> Result<String
         (
             "Edit file",
             format!(
-                "<textarea name=\"content\" rows=\"18\">\n{}</textarea>",
+                "<label>File contents<textarea name=\"content\" rows=\"18\">\n{}</textarea></label>",
                 escape(text)
             ),
         )
@@ -269,8 +271,12 @@ pub(super) fn history(r: &Repository, path: &[&str], role: Role) -> Result<Strin
     let mut out = format!("<h1 class=\"capitalize\">{}</h1>", escape(path[0]));
     match path[0] {
         "commits" => {
-            let branch = path.get(1).copied().unwrap_or(&r.default_branch);
-            let tip = r.git.resolve(branch).ok_or(Error::Missing)?;
+            let branch = if path.len() > 1 {
+                path[1..].join("/")
+            } else {
+                r.default_branch.clone()
+            };
+            let tip = r.git.resolve(&branch).ok_or(Error::Missing)?;
             for id in r.git.history(tip)? {
                 let c = r.git.commit(id)?;
                 let _ = write!(
@@ -283,7 +289,7 @@ pub(super) fn history(r: &Repository, path: &[&str], role: Role) -> Result<Strin
         }
         "releases" => {
             if role >= Role::Write {
-                out.push_str(r#"<form class="editor panel" method="post"><input name="tag" placeholder="Tag" required><input name="name" placeholder="Release title"><textarea name="body" placeholder="Release notes"></textarea><button class="green">Publish release</button></form>"#);
+                out.push_str(r#"<form class="editor panel" method="post"><label>Tag<input name="tag" placeholder="Tag" required></label><label>Release title<input name="name" placeholder="Release title"></label><label>Release notes<textarea name="body" placeholder="Release notes"></textarea></label><button class="green">Publish release</button></form>"#);
             }
             for rel in r.releases.iter().rev() {
                 let _ = write!(
@@ -304,7 +310,7 @@ pub(super) fn history(r: &Repository, path: &[&str], role: Role) -> Result<Strin
             if path[0] == "branches" && role >= Role::Write {
                 let _ = write!(
                     out,
-                    r#"<form class="panel row" method="post"><input name="name" placeholder="New branch name" required><input name="from" value="{}" aria-label="Source branch"><button class="green">New branch</button></form>"#,
+                    r#"<form class="panel row" method="post"><label>Branch name<input name="name" placeholder="New branch name" required></label><label>Source branch<input name="from" value="{}"></label><button class="green">New branch</button></form>"#,
                     escape(&r.default_branch)
                 );
             }
@@ -354,10 +360,13 @@ fn rows(
         if rows.is_empty() {
             return Err(Error::Missing);
         }
+        let up = match path.rsplit_once('/') {
+            Some((parent, _)) => format!("/{full}/tree/{}/{}", encode(branch), encoded(parent)),
+            None => format!("/{full}/tree/{}", encode(branch)),
+        };
         let _ = write!(
             out,
-            "<div class=\"item\"><a href=\"/{full}/tree/{}\">..</a> / {}</div>",
-            encode(branch),
+            "<div class=\"item\"><a href=\"{up}\">..</a> / {}</div>",
             escape(path)
         );
     }

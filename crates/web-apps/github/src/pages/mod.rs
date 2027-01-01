@@ -44,7 +44,7 @@ impl GitHub {
             }
             .render()
             .map(Reply::page),
-            "POST" => self.submit(req, url, &who.user),
+            "POST" => self.submit(req, url, who),
             _ => Err(Error::Missing),
         };
         let reply = result.unwrap_or_else(|error| {
@@ -83,7 +83,9 @@ impl Page<'_> {
                 forms::profile(self.site.account(user).ok_or(Error::Missing)?)
             }
             ["settings", "tokens"] if !user.is_empty() => forms::tokens(),
-            ["notifications" | "new"] | ["settings", _] => return Err(Error::Unauthorized),
+            ["notifications" | "new"] | ["organizations", "new"] | ["settings", _] => {
+                return Err(Error::Unauthorized);
+            }
             [login] => self.home(Some(
                 self.site
                     .account(login)
@@ -113,12 +115,22 @@ impl Page<'_> {
             }
             ["branches" | "tags" | "releases" | "commits", ..] => code::history(r, path, role)?,
             ["commit", id] => code::commit(r, id)?,
-            ["new", branch] if role >= Role::Write => forms::new_file(branch),
+            ["new", rest @ ..] if role >= Role::Write && !rest.is_empty() => {
+                let branch = rest.join("/");
+                if r.protected.contains_key(&branch) {
+                    return Err(Error::Forbidden);
+                }
+                if !r.git.refs().is_empty() && r.branch(&branch).is_err() {
+                    return Err(Error::Missing);
+                }
+                forms::new_file(&branch)
+            }
             ["issues" | "pulls"] => discussion::list(
                 r,
                 path[0] == "pulls",
                 self.url.query.get("state") == "closed",
             ),
+            ["issues", "new"] | ["compare"] if user.is_empty() => return Err(Error::Unauthorized),
             ["issues", "new"] => forms::open(r, false),
             ["compare"] => forms::open(r, true),
             [kind @ ("issues" | "pull"), number, rest @ ..] => {
@@ -227,6 +239,9 @@ impl Page<'_> {
 
     fn results(&self) -> Result<String, Error> {
         let q = self.url.query.get("q");
+        if q.trim().is_empty() {
+            return Ok(empty("Search GitHub", "Enter a search query above."));
+        }
         let mut out = format!("<h1>Search results for {}</h1>", escape(q));
         for kind in ["repositories", "issues", "users", "code"] {
             if kind == "code" && self.who.user.is_empty() {
@@ -362,8 +377,8 @@ impl Page<'_> {
                     out,
                     r#"<details><summary>Edit file</summary>
                     <form class="editor" method="post"><input type="hidden" name="filename" value="{}">
-                    <textarea name="content">
-{}</textarea><button name="do" value="update">Update gist</button></form></details>"#,
+                    <label>Contents<textarea name="content">
+{}</textarea></label><button name="do" value="update">Update gist</button></form></details>"#,
                     escape(name),
                     escape(content)
                 );

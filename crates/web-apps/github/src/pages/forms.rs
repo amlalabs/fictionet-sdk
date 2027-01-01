@@ -1,9 +1,10 @@
 //! Every form submits to the same action path as a direct caller.
 
+use super::Page;
 use crate::web::Exchange;
 use crate::{
-    Account, Action, Branches, Change, Decision, EditIssue, Error, GitHub, Label, Line, Milestone,
-    NewIssue, NewRepository, Release, Repository, Role, Scope,
+    Account, Action, Branches, Change, Credential, Decision, EditIssue, Error, GitHub, Label, Line,
+    Milestone, NewIssue, NewRepository, Release, Repository, Role, Scope,
     git::{Merge, Oid, Update},
 };
 use alloc::{borrow::ToOwned, format, string::String};
@@ -11,8 +12,8 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use fictionet_web_app_common::reply::{Reply, Respond};
 use fictionet_web_app_common::{Form, Url, escape, session};
 
-pub const GIST: &str = r#"<form method="post" class="panel"><input name="description" placeholder="Gist description">
-<input name="filename" placeholder="Filename including extension" required><textarea name="content" aria-label="Contents" required></textarea>
+pub const GIST: &str = r#"<form method="post" class="panel editor"><label>Description<input name="description" placeholder="Gist description"></label>
+<label>Filename<input name="filename" placeholder="Filename including extension" required></label><label>Contents<textarea name="content" required></textarea></label>
 <label><input name="public" type="checkbox"> Public</label><button class="green">Create gist</button></form>"#;
 
 pub fn enter(signup: bool) -> String {
@@ -70,7 +71,7 @@ pub fn tokens() -> String {
 pub fn new_file(branch: &str) -> String {
     format!(
         r#"<h1>New file on {}</h1><form method="post" class="editor">
-    <input name="path" placeholder="Name your file…" required><textarea rows="15" name="content" placeholder="Enter file contents here"></textarea>
+    <label>File path<input name="path" placeholder="Name your file…" required></label><label>File contents<textarea rows="15" name="content" placeholder="Enter file contents here"></textarea></label>
     <label>Commit message<input name="message" required></label><button class="green">Commit changes</button></form>"#,
         escape(branch)
     )
@@ -102,9 +103,9 @@ pub fn open(repo: &Repository, pull: bool) -> String {
 pub fn settings(r: &Repository) -> String {
     format!(
         r#"<h1>Settings</h1><section class="narrow"><h2>Collaborators</h2><form method="post" class="panel row">
-    <input name="login" placeholder="Username" required><select name="permission"><option>Read</option><option>Write</option><option>Admin</option><option>Remove</option></select>
+    <label>Username<input name="login" placeholder="Username" required></label><label>Permission<select name="permission"><option>Read</option><option>Write</option><option>Admin</option><option>Remove</option></select></label>
     <button name="do" value="access">Update access</button></form><h2>Branch protection</h2>
-    <form method="post" class="panel row"><input name="branch" value="{}" required>
+    <form method="post" class="panel row"><label>Branch<input name="branch" value="{}" required></label>
     <label>Required approvals<input type="number" min="0" max="6" name="approvals" value="1"></label>
     <button name="do" value="protect">Require a pull request</button></form>
     <p><a href="/{}/settings/pages">Pages</a></p></section>"#,
@@ -118,8 +119,9 @@ impl GitHub {
         &mut self,
         req: &Exchange<'_>,
         url: &Url,
-        user: &str,
+        who: &Credential,
     ) -> Result<Reply, Error> {
+        let user = who.user.as_str();
         let form =
             Form::read(str::from_utf8(req.body).map_err(|_| Error::Invalid("Invalid form"))?);
         let f = &form;
@@ -161,7 +163,16 @@ impl GitHub {
                         expires: None,
                     },
                 )?;
-                return Ok(Reply::page(format!("<h1>Personal access token</h1><code>{secret}</code><p>Copy this token now. It will not be shown again.</p><a href=\"/\">Home</a>")).with("Cache-Control","no-store"));
+                let body = format!(
+                    r#"<section class="narrow"><h1>Personal access token</h1><article class="panel"><p><code>{secret}</code></p><p>Copy this token now. It will not be shown again.</p><a class="button" href="/">Home</a></article></section>"#
+                );
+                let page = Page {
+                    site: self,
+                    who,
+                    url,
+                }
+                .frame("Personal access tokens", "", &body);
+                return Ok(Reply::page(page).with("Cache-Control", "no-store"));
             }
             path => self.post(user, now, f, path)?,
         };
@@ -349,14 +360,20 @@ impl GitHub {
             }
             _ => manage(path, f)?,
         };
-        self.act(user, time, Action::Repository { repo, change })?;
-        Ok(next)
+        let duplicate_react = matches!(&change, Change::React { add, .. } if *add);
+        let missing_unreact = matches!(&change, Change::React { add, .. } if !*add);
+        match self.act(user, time, Action::Repository { repo, change }) {
+            Ok(_) => Ok(next),
+            Err(Error::Conflict) if duplicate_react => Ok(next),
+            Err(Error::Missing) if missing_unreact => Ok(next),
+            Err(error) => Err(error),
+        }
     }
 }
 
 fn file_change(r: &Repository, path: &[&str], f: &Form) -> Result<Change, Error> {
     let (branch, file, expected) = match path {
-        ["new", branch] => ((*branch).into(), f.get("path").into(), None),
+        ["new", rest @ ..] if !rest.is_empty() => (rest.join("/"), f.get("path").into(), None),
         ["edit" | "delete", rest @ ..] => {
             let (_, branch, file) = r.file_ref(rest)?;
             (branch, file, Some(f.get("sha").parse::<Oid>()?))

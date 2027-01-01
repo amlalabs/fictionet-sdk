@@ -149,8 +149,8 @@ pub(super) fn thread(
         let _ = write!(
             out,
             r#"<details class="panel"><summary>Edit issue details</summary>
-            <form method="post" class="editor"><input name="title" value="{}" required>
-            <textarea name="description">{}</textarea>
+            <form method="post" class="editor"><label>Title<input name="title" value="{}" required></label>
+            <label>Description<textarea name="description">{}</textarea></label>
             <button name="do" value="edit">Save changes</button></form></details>"#,
             escape(&i.title),
             escape(&i.body)
@@ -196,19 +196,19 @@ fn sidebar(out: &mut String, r: &Repository, i: &Issue, user: &str, role: Role) 
     );
     if role >= Role::Triage {
         out.push_str(r#"<details><summary>Manage issue</summary>
-            <form method="post" class="editor"><input name="assignee" placeholder="Username" required>
+            <form method="post" class="editor"><label>Assignee<input name="assignee" placeholder="Username" required></label>
             <button name="do" value="assign">Add or remove assignee</button></form>"#);
         if !r.labels.is_empty() {
-            out.push_str(r#"<form method="post" class="editor"><select name="label">"#);
+            out.push_str(r#"<form method="post" class="editor"><label>Label<select name="label">"#);
             for name in r.labels.keys() {
                 let _ = write!(out, "<option>{}</option>", escape(name));
             }
             out.push_str(
-                r#"</select><button name="do" value="label">Add or remove label</button></form>"#,
+                r#"</select></label><button name="do" value="label">Add or remove label</button></form>"#,
             );
         }
         if !r.milestones.is_empty() {
-            out.push_str(r#"<form method="post" class="editor"><select name="milestone"><option value="0">No milestone</option>"#);
+            out.push_str(r#"<form method="post" class="editor"><label>Milestone<select name="milestone"><option value="0">No milestone</option>"#);
             for (index, m) in r.milestones.iter().enumerate() {
                 let _ = write!(
                     out,
@@ -218,7 +218,7 @@ fn sidebar(out: &mut String, r: &Repository, i: &Issue, user: &str, role: Role) 
                 );
             }
             out.push_str(
-                r#"</select><button name="do" value="milestone">Set milestone</button></form>"#,
+                r#"</select></label><button name="do" value="milestone">Set milestone</button></form>"#,
             );
         }
         out.push_str("</details>");
@@ -230,7 +230,7 @@ fn sidebar(out: &mut String, r: &Repository, i: &Issue, user: &str, role: Role) 
             names(&pr.requested)
         );
         if i.closed.is_none() && (i.author.login == user || role >= Role::Write) {
-            out.push_str(r#"<form method="post" class="editor"><input name="login" placeholder="Username" required><button name="do" value="request">Request review</button></form>"#);
+            out.push_str(r#"<form method="post" class="editor"><label>Reviewer<input name="login" placeholder="Username" required></label><button name="do" value="request">Request review</button></form>"#);
         }
     }
 }
@@ -277,7 +277,7 @@ fn conversation(out: &mut String, i: &Issue, user: &str, role: Role) {
             let _ = write!(
                 out,
                 r#"<details><summary>Edit comment</summary><form method="post" class="editor">
-            <input type="hidden" name="id" value="{}"><textarea name="revision" required>{}</textarea>
+            <input type="hidden" name="id" value="{}"><label>Comment<textarea name="revision" required>{}</textarea></label>
             <button name="do" value="revise">Update comment</button></form></details>"#,
                 c.id,
                 escape(&c.body)
@@ -309,16 +309,16 @@ fn reviews(out: &mut String, i: &Issue, user: &str, role: Role) {
     }
     if !user.is_empty() && user != i.author.login {
         out.push_str(r#"<details class="panel"><summary>Review changes</summary>
-        <form method="post" class="editor"><textarea name="body" placeholder="Leave a review"></textarea>
-        <select name="event"><option>Comment</option><option value="approve">Approve</option><option value="request">Request changes</option></select>
+        <form method="post" class="editor"><label>Review comment<textarea name="body" placeholder="Leave a review"></textarea></label>
+        <label>Decision<select name="event"><option>Comment</option><option value="approve">Approve</option><option value="request">Request changes</option></select></label>
         <button name="do" value="review" class="green">Submit review</button></form></details>"#);
     }
     if role >= Role::Write {
         let _ = write!(
             out,
             r#"<form class="row panel" method="post">{MERGE}
-        <input type="hidden" name="sha" value="{}"><select name="method"><option value="merge">Create a merge commit</option>
-        <option value="squash">Squash and merge</option><option value="rebase">Rebase and merge</option></select>
+        <input type="hidden" name="sha" value="{}"><label>Merge method<select name="method"><option value="merge">Create a merge commit</option>
+        <option value="squash">Squash and merge</option><option value="rebase">Rebase and merge</option></select></label>
         <button class="green" name="do" value="merge">Merge pull request</button></form>"#,
             pr.head
         );
@@ -389,8 +389,9 @@ pub(super) fn patches(files: &[crate::git::Diff], user: &str) -> String {
             let _ = write!(
                 out,
                 r#"<form method="post" class="row"><input name="path" type="hidden" value="{path}">
-            <select name="side" aria-label="Side"><option value="RIGHT">New file</option><option value="LEFT">Old file</option></select>
-            <input type="number" min="1" name="line" placeholder="Line" required><input name="body" placeholder="Leave a comment" required>
+            <label>Side<select name="side"><option value="RIGHT">New file</option><option value="LEFT">Old file</option></select></label>
+            <label>Line<input type="number" min="1" name="line" placeholder="Line" required></label>
+            <label>Comment<input name="body" placeholder="Leave a comment" required></label>
             <button name="do" value="comment">Add single comment</button></form>"#
             );
         }
@@ -402,7 +403,7 @@ pub(super) fn organize(r: &Repository, role: Role, kind: &str) -> String {
     let mut out = format!("<h1 class=\"capitalize\">{kind}</h1>");
     if kind == "labels" {
         if role >= Role::Triage {
-            out.push_str(r#"<form class="row" method="post"><input name="name" placeholder="Label name" required><input name="description" placeholder="Description"><input name="color" type="color"><button>New label</button></form>"#);
+            out.push_str(r#"<form class="row" method="post"><label>Label name<input name="name" placeholder="Label name" required></label><label>Description<input name="description" placeholder="Description"></label><label>Color<input name="color" type="color"></label><button>New label</button></form>"#);
         }
         for label in r.labels.values() {
             let _ = write!(
@@ -414,7 +415,7 @@ pub(super) fn organize(r: &Repository, role: Role, kind: &str) -> String {
         }
     } else {
         if role >= Role::Triage {
-            out.push_str(r#"<form class="row" method="post"><input name="title" placeholder="Title" required><input name="description" placeholder="Description"><button>New milestone</button></form>"#);
+            out.push_str(r#"<form class="row" method="post"><label>Title<input name="title" placeholder="Title" required></label><label>Description<input name="description" placeholder="Description"></label><button>New milestone</button></form>"#);
         }
         for m in &r.milestones {
             let _ = write!(
@@ -447,7 +448,7 @@ fn heading(i: &Issue) -> String {
     };
     let number = i.number;
     format!(
-        r#"<h1>{} <span class="muted">#{number}</span></h1>
+        r#"<h1><bdi>{}</bdi> <span class="muted">#{number}</span></h1>
         <div class="row"><span class="state {state}">{icon} {state}</span><a href="/{author}"><strong>{author}</strong></a> opened this on {}</div>"#,
         escape(&i.title),
         &date(i.author.time)[..10]

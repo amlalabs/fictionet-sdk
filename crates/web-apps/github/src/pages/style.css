@@ -78,7 +78,7 @@ header { border-bottom: 1px solid var(--rule); background: var(--subtle); paddin
 .top, .row, nav, .crumb { display: flex; gap: 10px; align-items: center }
 .row { flex-wrap: wrap }
 .top { min-height: 64px; gap: 14px }
-.top a, nav a, .crumb a, .bar a, .item a, .tools>a { color: var(--ink) }
+.top a, nav a, .crumb a, .bar a, .item a, .tools>a:not(.green) { color: var(--ink) }
 .brand { font-size: 23px; letter-spacing: -1.2px; margin-right: 8px }
 .brand:hover { text-decoration: none }
 .search { margin-left: auto; position: relative; min-width: 70px }
@@ -147,7 +147,10 @@ details, .unread { position: relative }
 .auth form { text-align: left; background: var(--subtle) }
 .auth button { width: 100%; margin-top: 14px }
 label { display: block; font-weight: 500 }
-label input:not([type=checkbox]), label textarea, .editor>input, .editor>textarea { width: 100%; display: block; margin: 6px 0 14px }
+label input:not([type=checkbox]), label textarea, label select, .editor>input, .editor>textarea { width: 100%; display: block; margin: 6px 0 14px }
+form.row label { display: inline-flex; align-items: center; gap: 6px; margin: 0 }
+form.row label input:not([type=checkbox]):not([type=color]), form.row label select { width: auto; display: inline-flex; margin: 0 }
+form.row label input[type=color] { width: 44px; margin: 0; padding: 2px 4px }
 .editor button { margin: 12px 0 0 }
 .editor label { margin-bottom: 10px }
 .post { display: grid; grid-template-columns: 32px minmax(0,1fr); gap: 14px }
@@ -167,6 +170,8 @@ label input:not([type=checkbox]), label textarea, .editor>input, .editor>textare
   header { padding: 0 10px }
   .columns, .home, .cards { grid-template-columns: minmax(0,1fr) }
   .top { gap: 8px; flex-wrap: wrap; padding: 10px 0 }
+  .top>a[href="/new"], .top>a[href="/login"] { margin-left: auto }
+  .top .menu { max-width: calc(100vw - 20px) }
   .search { width: 100%; order: 3 }
   .search input { width: 100% }
   .top .button { padding: 4px 8px }
@@ -174,5 +179,7 @@ label input:not([type=checkbox]), label textarea, .editor>input, .editor>textare
   .post>.avatar { display: none }
   .reactions { margin-left: 0 }
   .readme .text { padding: 16px }
-  .tools .menu { max-width: 80vw }
+  .tools { position: relative }
+  .tools details { position: static }
+  .tools .menu { left: 0; right: 0; top: auto; margin-top: 6px; width: auto }
 }
