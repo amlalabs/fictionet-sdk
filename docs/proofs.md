@@ -373,6 +373,7 @@ cargo +nightly miri test -p fictionet-c --test main -- --skip c::
 
 All 18 Kani proofs passed on 2027-01-01, in one run with Kani 0.69.0 and CBMC
 6.11.0. The longest, `a_grown_room_keeps_its_values`, took 249 seconds.
+Both Miri runs passed on the same day, 17 tests and 73, with Miri 0.1.0 (2026-12-23).
 
 ## The DNS engine
 
