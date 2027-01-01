@@ -21,6 +21,7 @@ const PART: &[u8] = b"POST /save HTTP/1.1\r\nHost: local.test\r\nContent-Length:
 #[derive(Default)]
 struct Store {
     paused: bool,
+    overcount: bool,
     log: Vec<(String, usize, Vec<Field>)>,
 }
 
@@ -39,6 +40,9 @@ impl Site for Store {
         assert_ne!(data, b"denied", "content delivered after head rejection");
         if data.starts_with(b"!") {
             return Err(Reply::empty(413));
+        }
+        if self.overcount {
+            return Ok(data.len() + 1);
         }
         if self.paused {
             return Ok(0);
@@ -381,6 +385,38 @@ fn several_chunk_events_behind_a_paused_piece_cannot_suspend_the_deadline() {
     test.move_data();
     assert!(!test.net.tcp(&test.peer).status().unwrap().may_recv);
     assert_eq!(test.site.log.len(), 0);
+}
+
+#[test]
+fn excess_upload_credit_aborts_only_that_socket() {
+    let mut t = Test::new();
+    t.site.overcount = true;
+    assert_eq!(t.net.tcp_mut(&t.peer).send(PART), Ok(PART.len()));
+    let mut rejected = false;
+    for _ in 0..32 {
+        t.net.poll(Instant::from_micros(t.us), &mut t.device);
+        match t
+            .server
+            .drive(Time(t.us as u64), &mut t.net, &t.site, NonZeroUsize::MIN)
+        {
+            Err(fictionet_web::Error::Body) => {
+                rejected = true;
+                break;
+            }
+            Ok(Turn::More | Turn::Idle) => {}
+            Ok(Turn::Request(_)) => panic!("dispatched an invalid upload"),
+            Err(e) => panic!("unexpected failure {e}"),
+        }
+    }
+    assert!(rejected);
+    assert_eq!(t.server.connections(), 0);
+    assert_eq!(t.site.log.len(), 0);
+    t.site.overcount = false;
+    t.peer = open(&mut t.net);
+    t.move_data();
+    t.send(GET);
+    assert_eq!(t.site.log.len(), 1);
+    assert_eq!(t.site.log[0].0, "/hello");
 }
 
 #[test]
