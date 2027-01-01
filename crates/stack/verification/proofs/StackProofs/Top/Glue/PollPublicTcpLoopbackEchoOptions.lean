@@ -30,67 +30,107 @@ def loopbackEchoTcpOptions : sockets.tcp.TcpOptions where
   tos := 0#u8
   congestion_control := .Reno
 
+/-- A setting that takes no timestamp offset is written to its row, and TCP is due. -/
+theorem loopback_give (before : TcpSockets) {row after : LoopbackTcpRow} {slot : Usize}
+    {put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow} {setting : fictionet_interface_streams.tcp.TcpSetting}
+    (rowMut : tcpRows.row_mut before.host.rows slot = ok (some row, put))
+    (live : row.incarnation.state ≠ .Closed) (owned : row.orphaned = false)
+    (now : before.now = 0#u64) (clock : before.host.clock = 0#u64) (rowNow : row.now = 0#u64)
+    (applied : conn.Conn.apply_setting bRef bMut eRef eMut row setting = ok after)
+    (noStamp : ∀ on, setting ≠ .Timestamps on) :
+    sockets.tcp.TcpSockets.give vecTcpSocketsMemory before ⟨slot, row.generation⟩ setting =
+      ok { before with host := { before.host with rows := put (some after) }, due_at := 0#u64, input := true, touched := true } := by
+  have stamp : conn.Conn.takes_ts_offset bRef bMut eRef eMut after setting = ok false := by
+    unfold conn.Conn.takes_ts_offset
+    cases setting <;> first | exact (noStamp _ rfl).elim | (cases after.incarnation.state <;> simp)
+  have same : ({ row with orphaned := false, now := 0#u64 } : LoopbackTcpRow) = row := by rw [← rowNow, ← owned]
+  have run := (congrArg (conn.Conn.apply_setting bRef bMut eRef eMut · setting) same).trans applied
+  unfold sockets.tcp.TcpSockets.give sockets.tcp.TcpSockets.mark_input fictionet_layer_tcp.Tcp.host_call Tcp.host_set
+    conn.Conn.matches_name
+  cases state : row.incarnation.state <;> first | exact absurd state live | simp [now, show vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory from rfl,
+    loopback_step_clock_zero before.host clock, rowMut, state, owned, rowNow, run, stamp]
+
 private theorem give_echo_ack_delay (before : TcpSockets) (row : LoopbackTcpRow)
     (slot : Usize) (put : Option LoopbackTcpRow → alloc.vec.Vec LoopbackTcpRow)
     (rowMut : tcpRows.row_mut before.host.rows slot = ok (some row, put))
     (live : row.incarnation.state ≠ .Closed) (owned : row.orphaned = false)
     (now : before.now = 0#u64) (clock : before.host.clock = 0#u64) (rowNow : row.now = 0#u64) :
-    let row' := { row with settings.ack_delay_ms := 0#u64 }
     sockets.tcp.TcpSockets.give_changed vecTcpSocketsMemory before ⟨slot, row.generation⟩
       sockets.tcp.Settings.NEW sockets.tcp.Settings.OPENED =
       ok { before with
-        host := { before.host with rows := put (some row') }
+        host := { before.host with rows := put (some { row with settings.ack_delay_ms := 0#u64 }) }
         due_at := 0#u64, input := true, touched := true } := by
-  intro row'
-  let named : fictionet_interface_streams.tcp.TcpName := ⟨slot, row.generation⟩
-  have applied : conn.Conn.apply_setting bRef bMut eRef eMut
-      { row with now := TcpLayerHostSet.stepNow row 0#u64 } (.AckDelayMs 0#u64) = ok row' := by
-    have stepped : ({ row with now := TcpLayerHostSet.stepNow row 0#u64 } : LoopbackTcpRow) = row := by
-      unfold TcpLayerHostSet.stepNow
-      rw [ite_eq_right (by rw [rowNow]; decide)]
-    rw [stepped]
-    have effect := (conn.Conn.apply_setting_effect bRef bMut eRef eMut row
-      (.AckDelayMs 0#u64) _).mpr (.ackDelay 0#u64)
-    simpa only [show ¬ ((0#u64 : U64) > 200#u64) by decide, ↓reduceIte] using effect
-  have stamp : TcpLayerHostSet.setStamp before.host.key row' (.AckDelayMs 0#u64) = ok row' :=
-    TcpLayerHostSet.setStamp_of_not_takes before.host.key rfl
-  have native : Tcp.host_set vecTcpMemory before.host 0#u64 named (.AckDelayMs 0#u64) =
-      ok (.Taken, { before.host with rows := put (some row') }) :=
-    TcpLayerHostSet.host_set_taken vecTcpMemory before.host 0#u64 named (.AckDelayMs 0#u64) rowMut
-      live rfl owned applied stamp
-  have give : sockets.tcp.TcpSockets.give vecTcpSocketsMemory before named (.AckDelayMs 0#u64) =
-      ok { before with
-        host := { before.host with rows := put (some row') }
-        due_at := 0#u64, input := true, touched := true } := by
-    unfold sockets.tcp.TcpSockets.give sockets.tcp.TcpSockets.mark_input
-    have mem : vecTcpSocketsMemory.fictionet_layer_tcpmemoryMemoryInst = vecTcpMemory := rfl
-    simp only [Std.bind_ok, now, mem, TcpEffect.Tcp.host_call_eq,
-      loopback_step_clock_zero before.host clock, Std.uncurry_apply_pair, native]
-  have notSame : sockets.tcp.same_settings sockets.tcp.Settings.NEW sockets.tcp.Settings.OPENED =
-      ok false := by
-    unfold sockets.tcp.same_settings sockets.tcp.Settings.NEW sockets.tcp.Settings.OPENED
-    unfold sockets.tcp.same_hop_limit sockets.tcp.same_algorithm sockets.tcp.is_cubic
-    simp only [Std.bind_ok]
-    rfl
-  have sameHop : sockets.tcp.same_hop_limit sockets.tcp.Settings.OPENED.hop_limit
-      sockets.tcp.Settings.NEW.hop_limit = ok true := by
-    unfold sockets.tcp.same_hop_limit sockets.tcp.Settings.NEW sockets.tcp.Settings.OPENED
-    rfl
-  have sameAlg : sockets.tcp.same_algorithm sockets.tcp.Settings.OPENED.algorithm
-      sockets.tcp.Settings.NEW.algorithm = ok true := by
-    unfold sockets.tcp.same_algorithm sockets.tcp.Settings.NEW sockets.tcp.Settings.OPENED sockets.tcp.is_cubic
-    simp only [Std.bind_ok]
-    rfl
-  unfold sockets.tcp.TcpSockets.give_changed sockets.tcp.TcpSockets.give_each
-  rw [notSame, Std.bind_ok]
-  simp only [Bool.false_eq_true, ↓reduceIte, sameHop, sameAlg, Std.bind_ok]
-  have delay : sockets.tcp.Settings.OPENED.ack_delay_ms = 0#u64 := by unfold sockets.tcp.Settings.OPENED; rfl
-  have delayChanged :
-      (sockets.tcp.Settings.OPENED.ack_delay_ms != sockets.tcp.Settings.NEW.ack_delay_ms) = true := by
-    unfold sockets.tcp.Settings.OPENED sockets.tcp.Settings.NEW
-    decide
-  rw [delayChanged, ite_eq_left rfl, delay, give, Std.bind_ok]
-  simp [sockets.tcp.Settings.OPENED, sockets.tcp.Settings.NEW]
+  have applied : conn.Conn.apply_setting bRef bMut eRef eMut row (.AckDelayMs 0#u64) =
+      ok { row with settings.ack_delay_ms := 0#u64 } := by
+    unfold conn.Conn.apply_setting
+    exact ite_eq_right (by decide)
+  have give := loopback_give before rowMut live owned now clock rowNow applied nofun
+  unfold sockets.tcp.TcpSockets.give_changed sockets.tcp.TcpSockets.give_each sockets.tcp.same_settings
+    sockets.tcp.same_hop_limit sockets.tcp.same_algorithm sockets.tcp.is_cubic
+  simp [sockets.tcp.Settings.OPENED, sockets.tcp.Settings.NEW, give]
+
+/-- The settings that options ask for. -/
+def settingsAsked (options : sockets.tcp.TcpOptions) : Result sockets.tcp.Settings := do
+  let ack_delay_ms ← sockets.tcp.ack_delay_ms options.ack_delay
+  let user_timeout_us ← sockets.tcp.user_timeout_us options.timeout
+  let keep_alive_ms ← sockets.tcp.millis_or_far options.keep_alive
+  ok { ack_delay_ms, timestamps := options.timestamps, nagle := options.nagle_enabled, hop_limit := none
+       tos := options.tos, algorithm := options.congestion_control, user_timeout_us, keep_alive_ms }
+
+/-- `set_options` on a socket with new settings writes its entry and gives its connection what changed. -/
+theorem loopback_set_options (before : TcpSockets) {after : TcpSockets} {handle : sockets.TcpHandle} {slot : Usize}
+    {entry : sockets.TcpEntry} {generation : U64} {options : sockets.tcp.TcpOptions} {new : sockets.tcp.Settings}
+    (handleRow : sockets.tcp.TcpSockets.row_of vecTcpSocketsMemory before handle = ok (.Ok slot))
+    (entryRead : before.entries.slice.val[slot.val]? = some entry) (entryOpened : entry.opened = some generation)
+    (oldSettings : entry.settings = sockets.tcp.Settings.NEW)
+    (hop : options.hop_limit = none) (asked : settingsAsked options = ok new)
+    (changed : sockets.tcp.TcpSockets.give_changed vecTcpSocketsMemory
+      { before with entries := alloc.vec.Vec.mk (before.entries.slice.set_opt slot (some { entry with settings := new })) }
+      ⟨slot, generation⟩ sockets.tcp.Settings.NEW new = ok after) :
+    sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory before handle options = ok (.Ok (), after) := by
+  have entryRead' : (before.entries.slice.set_opt slot (some { entry with settings := new })).val[slot.val]? =
+      some { entry with settings := new } := by
+    have bound := (List.getElem?_eq_some_iff.mp entryRead).1
+    rw [Slice.set_opt_val_eq, list_set_opt_some]
+    simp [bound]
+  have read (entries : alloc.vec.Vec sockets.TcpEntry) :
+      vecTcpSocketsMemory.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref entries = ok entries.slice := rfl
+  have setting : sockets.tcp.TcpSockets.settings_at vecTcpSocketsMemory before slot = ok sockets.tcp.Settings.NEW := by
+    unfold sockets.tcp.TcpSockets.settings_at
+    rw [read, Std.bind_ok]
+    change (do
+      let ent ← ok before.entries.slice.val[slot.val]?
+      match ent with
+      | none => ok sockets.tcp.Settings.NEW
+      | some e => ok e.settings) = _
+    simp [entryRead, Bind.bind, Std.bind_ok, oldSettings]
+  have named : sockets.tcp.TcpSockets.name_at vecTcpSocketsMemory
+      { before with entries := alloc.vec.Vec.mk (before.entries.slice.set_opt slot (some { entry with settings := new })) } slot =
+        ok (some ⟨slot, generation⟩) := by
+    unfold sockets.tcp.TcpSockets.name_at
+    rw [read, Std.bind_ok]
+    change (do
+      let ent ← ok (before.entries.slice.set_opt slot (some { entry with settings := new })).val[slot.val]?
+      match ent with
+      | none => ok none
+      | some value => match value.opened with
+        | none => ok none
+        | some gen => ok (some (⟨slot, gen⟩ : fictionet_interface_streams.tcp.TcpName))) = _
+    rw [entryRead']
+    simp [Bind.bind, Std.bind_ok, entryOpened]
+  have entryMut : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry)
+      before.entries.slice slot = ok (some entry, fun x => before.entries.slice.set_opt slot x) := by
+    change ok (before.entries.slice.val[slot.val]?, _) = _
+    rw [entryRead]
+  have write : vecTcpSocketsMemory.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut before.entries =
+      ok (before.entries.slice, alloc.vec.Vec.mk) := rfl
+  obtain ⟨_, delay, asked⟩ := Library.bind_ok_inv asked
+  obtain ⟨_, timeout, asked⟩ := Library.bind_ok_inv asked
+  obtain ⟨_, alive, asked⟩ := Library.bind_ok_inv asked
+  obtain rfl := Library.ok_inj asked
+  unfold sockets.tcp.TcpSockets.set_options
+  simp only [handleRow, Std.bind_ok, hop, Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, setting, delay, timeout,
+    alive, write, entryMut, named, changed]
 
 /-- Exact native writeback when setting a live echo socket's ACK delay to zero. -/
 theorem loopback_echo_set_options_no_ack_delay
@@ -110,88 +150,11 @@ theorem loopback_echo_set_options_no_ack_delay
     sockets.tcp.TcpSockets.set_options vecTcpSocketsMemory before handle loopbackEchoTcpOptions =
       ok (.Ok (), { before with
         host := { before.host with rows := put (some row') }
-        entries := entries', due_at := 0#u64, input := true, touched := true }) := by
-  intro entry' row' entries'
-  let named : fictionet_interface_streams.tcp.TcpName := ⟨slot, row.generation⟩
-  let updated := { before with entries := entries' }
-  have entryRead' : entries'.slice.val[slot.val]? = some entry' := by
-    change (before.entries.slice.set_opt slot (some entry')).val[slot.val]? = some entry'
-    have bound : slot.val < before.entries.slice.val.length := List.getElem?_eq_some_iff.mp entryRead |>.1
-    rw [Slice.set_opt_val_eq, list_set_opt_some]
-    simp [bound]
-  let publicSettings : sockets.tcp.Settings := {
-    ack_delay_ms := 0#u64
-    timestamps := false
-    nagle := true
-    hop_limit := none
-    tos := 0#u8
-    algorithm := .Reno
-    user_timeout_us := sockets.tcp.FAR
-    keep_alive_ms := sockets.tcp.FAR }
-  have optionsNew : publicSettings = sockets.tcp.Settings.OPENED := by
-    unfold sockets.tcp.Settings.OPENED
-    rfl
-  have newName : sockets.tcp.TcpSockets.name_at vecTcpSocketsMemory updated slot = ok (some named) := by
-    unfold sockets.tcp.TcpSockets.name_at
-    have read : vecTcpSocketsMemory.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref updated.entries =
-        ok entries'.slice := rfl
-    rw [read, Std.bind_ok]
-    change (do
-      let ent ← ok entries'.slice.val[slot.val]?
-      match ent with
-      | none => ok none
-      | some value => match value.opened with
-        | none => ok none
-        | some gen => ok (some (⟨slot, gen⟩ : fictionet_interface_streams.tcp.TcpName))) = _
-    simp [entryRead', Bind.bind, Std.bind_ok, entry', entryOpened, named]
-  have setting : sockets.tcp.TcpSockets.settings_at vecTcpSocketsMemory before slot =
-      ok sockets.tcp.Settings.NEW := by
-    unfold sockets.tcp.TcpSockets.settings_at
-    have read : vecTcpSocketsMemory.coreconvertAsRefSelf_EntriesSliceTcpEntryInst.as_ref before.entries =
-        ok before.entries.slice := rfl
-    rw [read, Std.bind_ok]
-    change (do
-      let ent ← ok before.entries.slice.val[slot.val]?
-      match ent with
-      | none => ok sockets.tcp.Settings.NEW
-      | some e => ok e.settings) = _
-    simp [entryRead, Bind.bind, Std.bind_ok, oldSettings]
-  have entryMut : core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice sockets.TcpEntry)
-      before.entries.slice slot = ok (some entry, fun x => before.entries.slice.set_opt slot x) := by
-    change ok (before.entries.slice.val[slot.val]?, _) = _
-    rw [entryRead]
-  have write := show vecTcpSocketsMemory.coreconvertAsMutSelf_EntriesSliceTcpEntryInst.as_mut before.entries =
-      ok (before.entries.slice, alloc.vec.Vec.mk) from rfl
-  have changeSettings := give_echo_ack_delay updated row slot put rowMut live owned now clock rowNow
-  have noClamp : ¬ (0#u64 : U64) > sockets.tcp.MAX_ACK_DELAY_MS := by
-    unfold sockets.tcp.MAX_ACK_DELAY_MS
-    decide
-  unfold sockets.tcp.TcpSockets.set_options
-  simp only [handleRow, Std.bind_ok, loopbackEchoTcpOptions, Std.uncurry_apply_pair,
-    Bool.false_eq_true, ↓reduceIte, setting, sockets.tcp.ack_delay_ms, sockets.tcp.user_timeout_us,
-    sockets.tcp.millis_or_far, write, entryMut, noClamp]
-  have closedSettings : ({
-      ack_delay_ms := 0#u64
-      timestamps := false
-      nagle := true
-      hop_limit := none
-      tos := 0#u8
-      algorithm := .Reno
-      user_timeout_us := sockets.tcp.FAR
-      keep_alive_ms := sockets.tcp.FAR } : sockets.tcp.Settings) = sockets.tcp.Settings.OPENED :=
-    optionsNew
-  simp only [closedSettings]
-  change (do
-    let nextName ← sockets.tcp.TcpSockets.name_at vecTcpSocketsMemory updated slot
-    match nextName with
-    | none => ok ((.Ok () : core.result.Result Unit sockets.tcp.OptionsError), updated)
-    | some nextName =>
-      let modified ← sockets.tcp.TcpSockets.give_changed vecTcpSocketsMemory updated nextName
-        sockets.tcp.Settings.NEW sockets.tcp.Settings.OPENED
-      ok ((.Ok () : core.result.Result Unit sockets.tcp.OptionsError), modified)) = _
-  simp only [newName, bind_tc_ok]
-  rw [show sockets.tcp.TcpSockets.give_changed vecTcpSocketsMemory updated named
-      sockets.tcp.Settings.NEW sockets.tcp.Settings.OPENED = ok _ from changeSettings, bind_tc_ok]
+        entries := entries', due_at := 0#u64, input := true, touched := true }) :=
+  loopback_set_options before handleRow entryRead entryOpened oldSettings rfl
+    (by simp [settingsAsked, loopbackEchoTcpOptions, sockets.tcp.ack_delay_ms, sockets.tcp.user_timeout_us,
+      sockets.tcp.millis_or_far, sockets.tcp.Settings.OPENED, sockets.tcp.MAX_ACK_DELAY_MS])
+    (give_echo_ack_delay _ row slot put rowMut live owned now clock rowNow)
 
 #print axioms loopback_echo_set_options_no_ack_delay
 

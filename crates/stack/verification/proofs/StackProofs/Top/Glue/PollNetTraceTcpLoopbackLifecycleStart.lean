@@ -73,6 +73,7 @@ structure Began (rows : Usize) (sources : fictionet_layer_link.Sources) (ports :
     ok (.Ok (), listening)
   connect : sockets.tcp_calls.TcpSockets.connect Net.tcp Net.link.mem Net.ip.mem listening client iface1 (ended serverPort)
     ⟨some (.V4 home), clientPort⟩ = ok (.Ok (), connecting, iface1)
+  table : connecting = connected.tcp
   first : iface.InterfaceOf.poll Net.link.mem Net.ip.mem Net.driver Net.tcp Net.udp iface1 ⟨0#u64⟩ ⟨[], none⟩ connected =
     iface.InterfaceOf.poll Net.link.mem Net.ip.mem Net.driver Net.tcp Net.udp iface1 ⟨0#u64⟩ ⟨[], none⟩ { added₂ with tcp := connecting }
 
@@ -185,6 +186,7 @@ private theorem began_of_runs {rows : Usize} {sources : fictionet_layer_link.Sou
     addClient := added addClient { synced with udp_quiet := true }
     listen := tcp_listen_told listenRun _
     connect := ?_
+    table := rfl
     first := ?_ }⟩
   · rw [quiet.lastNow, stamp]
     refine (congrArg (iface.InterfaceOf.sync_sockets_slow Net.link.mem Net.ip.mem Net.tcp Net.udp iface1) (clockedSockets_self _ fields.tcpNow
