@@ -134,7 +134,7 @@ theorem tested_set_ip_addrs {s next : ifaceOn! lm im} {answer : Bool} {c₀ : _r
       (by rw [held_value]; decide), stages.ip_idle { idle with }, last, link.1, rfl⟩
 
 private theorem idle_keeper : IpPullKeeper (im := im) IpLayerTop.Idle where
-  notice up ran idle := idle.notice (fun _ is => by subst is; exact up) ran
+  notice up ran idle := idle.notice up ran
   take_failed_v6 ran idle := idle.take_failed_v6 (mem := StackEffect.Tx.ipMem im) ran
 
 /-- The word of new addresses at time 0 ends no test and gives IP nothing to wait for. -/

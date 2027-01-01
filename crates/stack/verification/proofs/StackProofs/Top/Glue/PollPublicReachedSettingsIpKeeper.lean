@@ -2,7 +2,6 @@ import StackProofs.Effect.Tx.InsideRun
 import IpLayer.Top.LocalCall
 import StackProofs.Top.Glue.PollNativeLowerIpFrame
 import StackProofs.Top.Driven.Seams
-import LinkLayer.Effect.Pull
 
 /-! # A property every IP call keeps
 
@@ -46,7 +45,7 @@ structure IpSendKeeper (P : StackEffect.StackIp im → Prop) : Prop extends IpAw
 /-- Every IP call a pull makes keeps `P`: what Link reports, and the failure IP then tells the transports. -/
 structure IpPullKeeper (P : StackEffect.StackIp im → Prop) : Prop where
   notice : ∀ {ip ip' : StackEffect.StackIp im} {now : U64}
-    {below : fictionet_interface_packets.ToIp (Slice U8)} {a} (_ : LinkEffect.UpNotice below)
+    {below : fictionet_interface_packets.ToIp (Slice U8)} {a} (_ : ∀ packet, below ≠ .Packet packet)
     (_ : (ipTakes im).arrive ip now below = ok (a, ip')),
     IpKept P ip ip'
   take_failed_v6 : ∀ {ip ip' : StackEffect.StackIp im} {failure : Option U128}

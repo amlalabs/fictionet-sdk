@@ -1,4 +1,5 @@
 import LinkLayer.Top.Deps.TopDeps
+import LinkLayer.Top.LookupsKept
 import StackProofs.Effect.Ingress.RouteTold
 import StackProofs.Top.Glue.PollPublicReachedSettingsIpKeeper
 import StackProofs.Top.Glue.PollEntryPrefixLowerReadiness
@@ -148,7 +149,7 @@ theorem drain_link_up_keeps_ip_property (keep : IpPullKeeper P) {U : Type} (uppe
     | stop _ => exact IpKept.refl _
     | taken hpull _ _ => exact (LinkLayerTop.pull_ne_taken _ _ _ hpull).elim
     | up hpull hdeliv hread _ _ _ ih =>
-      have hi1 := keep.notice (LinkEffect.pull_up_notice _ _ _ hpull) (deliver_link_up_notice_true_to_arrive hdeliv)
+      have hi1 := keep.notice (LinkLayerTop.pull_no_packet hpull) (deliver_link_up_notice_true_to_arrive hdeliv)
       exact hi1.trans ((keep.take_failed_v6 hread).trans ih)
   exact hLoop hRun
 

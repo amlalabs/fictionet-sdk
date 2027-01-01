@@ -1,18 +1,14 @@
 import StackProofs.Top.Glue.PollEgressFrameLower
 import StackProofs.Effect.Tx.LinkIpChain
-import LinkLayer.Effect.Discovery.SendingQuiet
 import StackProofs.Top.Driven.States
 import StackProofs.Effect.Tx.Memory
 import StackProofs.Top.Glue.PollTcpSentOperationLeaves
 
-/-! Native TCP `.Sent` Link quietness and fixed-point transfer leaves on
-both BareIp and Ethernet, plus the sharp clock-ceiling counterexample witness
-for Ethernet IPv6 `Stale → Delay` at `U64.max - 1`. -/
+/-! # What a step of TCP that sent did to Link, on a bare IP device and over Ethernet -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_link
-open LinkEffect (LinkQuietFields apply6_update_no_actions_quiet link_sending6_preserves_quiet_fields resolve_owed_na_eq_self_of_empty)
 
 set_option autoImplicit false
 
@@ -25,8 +21,6 @@ local macro "pop" h:ident : tactic =>
 
 local macro "pop2" h:ident : tactic =>
   `(tactic| (obtain ⟨⟨_, _⟩, _, $h⟩ := Library.bind_ok_inv $h; simp only [Std.uncurry_apply_pair] at $h:ident))
-
-/-! ## Section 3: Native TCP `.Sent` step Link leaves (both media) -/
 
 variable {im : IpMemory}
 variable {D TM UM TE UE B G C O U P Rows Addr : Type}
@@ -109,8 +103,6 @@ theorem tcp_step_sent_eth_link_decomp (driver : device.Device D)
         by rw [sameDue, sameLink]; exact due⟩⟩
   · cases (Library.ok_pair_inj emitted).1
     exact ⟨rfl, plan, link, sentTo, .inl ⟨rfl, rfl⟩⟩
-
-/-! ## Section 4: Sharp clock-ceiling obstruction witness -/
 
 #print axioms tcp_step_sent_bareIp_link_eq
 end StackGlue.Poll

@@ -1,4 +1,5 @@
 import LinkLayer.Top.Deps.TopDeps
+import LinkLayer.Top.LookupsKept
 import StackProofs.Top.Glue.PollNativeUnifiedIpAdmitted
 import StackProofs.Top.Glue.PollUdpColdWildcardManyStagedPull
 import StackProofs.Top.Glue.PollReturnsLinkPull
@@ -24,13 +25,13 @@ variable {im : IpMemory}
 
 /-- IP answers every notice with `Done`. -/
 theorem ip_notice_done {ip ip' : StackDriven.IpState im} {now : U64}
-    {x : fictionet_interface_packets.ToIp (Slice U8)} {a} (notice : LinkEffect.UpNotice x)
+    {x : fictionet_interface_packets.ToIp (Slice U8)} {a} (notice : ∀ packet, x ≠ .Packet packet)
     (run : (ipTakes im).arrive ip now x = ok (a, ip')) : a = .Done := by
   dsimp only [ipTakes] at run
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive at run
   obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   cases x with
-  | Packet _ => exact notice.elim
+  | Packet packet => exact (notice packet rfl).elim
   | Address _ =>
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
@@ -62,7 +63,7 @@ variable {six : IpLayerTop.StartSix} {ctor : FictionetSpec.Ip.Host.Whole.State �
 private theorem ip_takes_notice {ip : StackDriven.IpState im} {mtu : U32} {now : U64}
     {x : fictionet_interface_packets.ToIp (Slice U8)} {l h}
     (live : IpNativeUnifiedRel cfg e4 g4 g6 six ctor ip l h) (ipMtu : cfg.mtu.val = mtu.val)
-    (clock : ip.host.now.val ≤ callTime now) (notice : LinkEffect.UpNotice x) (fits : linkSixNoticeMtuOk mtu x) :
+    (clock : ip.host.now.val ≤ callTime now) (notice : ∀ packet, x ≠ .Packet packet) (fits : linkSixNoticeMtuOk mtu x) :
     ∃ taken failure read l' h', deliver_link_up_notice im.mem ip now x = ok (true, taken) ∧
       takeResolutionFailure taken = ok (failure, read) ∧ (∀ hop, failure = some hop → hop ≠ 0#u128) ∧
       IpNativeUnifiedRel cfg e4 g4 g6 six ctor read l' h' ∧
@@ -109,7 +110,7 @@ theorem notices_taken {U : Type} {upper : Upper U} {K : U → Prop} (above : Upp
   | Up x =>
     have fits := hands _ _ x ⟨ll ++ es, reached⟩ (by simp [Machines.Calls.pulled])
     obtain ⟨taken, failure, read, _, _, done, gave, named, ipNext, bound⟩ := ip_takes_notice ipLive ipMtu clock
-      (LinkEffect.pull_up_notice lm.mem link now pull) fits
+      (LinkLayerTop.pull_no_packet pull) fits
     obtain ⟨u₁, handed, keep₁⟩ : ∃ u₁, (match (generalizing := false) failure with
         | none => ok u
         | some resolution => upper.failed_v6 u now resolution) = ok u₁ ∧ K u₁ := by
