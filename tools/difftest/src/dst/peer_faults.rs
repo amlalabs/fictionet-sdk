@@ -184,17 +184,21 @@ pub fn acks_below_its_sequence(seen: &[Seen]) -> Option<String> {
 }
 
 /// The peer's last word we can read is a window of 0, and it opened the
-/// window again only on empty segments below its own SND.NXT, which the first
+/// window again only on segments wholly below its own SND.NXT, which the first
 /// check drops, their window unread ("If an incoming segment is not
 /// acceptable, an acknowledgment should be sent in reply ... After sending
 /// the acknowledgment, drop the unacceptable segment"). 300230002267,
 /// 300230235842, 300230334720 (ours>freertos): `FreeRTOS`, its FIN sent, sent
 /// its window on the FIN's own number and answered the probes the same way
-/// or not at all.
+/// or not at all. 300230243809, 300230242030: on a copy of the FIN itself.
 fn window_below_its_sequence(seen: &[Seen]) -> Option<String> {
-    let empty = |t: &Tcp| t.is_empty() && !t.has(flag::SYN) && !t.has(flag::FIN);
+    // All it holds is below `next`.
+    let below = |t: &Tcp, next: u32| {
+        lt(t.seq, next) && !lt(next, t.seq.wrapping_add(t.len())) && !t.has(flag::SYN)
+    };
     let mut snd_max: Option<u32> = None;
     let mut rcv_nxt: Option<u32> = None;
+    let mut ours_max: Option<u32> = None;
     let mut low = Vec::new();
     let mut shut = false;
     let mut opened: Option<(u32, u16, i64)> = None;
@@ -206,7 +210,7 @@ fn window_below_its_sequence(seen: &[Seen]) -> Option<String> {
         }
         match (x.way, x.sent) {
             (Direction::In, true) => {
-                if empty(t) && snd_max.is_some_and(|m| lt(t.seq, m)) {
+                if snd_max.is_some_and(|m| below(t, m)) {
                     low.push((t.seq, t.ack, t.window));
                 }
                 if snd_max.is_none_or(|m| lt(m, end)) {
@@ -217,9 +221,14 @@ fn window_below_its_sequence(seen: &[Seen]) -> Option<String> {
                 if rcv_nxt.is_none_or(|r| lt(r, t.ack)) {
                     rcv_nxt = Some(t.ack);
                 }
+                if ours_max.is_none_or(|m| lt(m, end)) {
+                    ours_max = Some(end);
+                }
             }
+            // One that acknowledges what was never sent is dropped too.
+            (Direction::In, false) if ours_max.is_some_and(|m| lt(m, t.ack)) => {}
             (Direction::In, false) => {
-                if empty(t) && rcv_nxt.is_some_and(|r| lt(t.seq, r)) {
+                if rcv_nxt.is_some_and(|r| below(t, r)) {
                     if shut && t.window > 0 && low.contains(&(t.seq, t.ack, t.window)) {
                         opened.get_or_insert((t.seq, t.window, x.at));
                     }
@@ -241,7 +250,7 @@ fn window_below_its_sequence(seen: &[Seen]) -> Option<String> {
     }
     let (seq, window, at) = opened?;
     Some(format!(
-        "after a window of 0 the peer opened it ({window}) only on empty segments below its SND.NXT (SEQ {seq}, first at {at} us), which are not acceptable: their window is not read"
+        "after a window of 0 the peer opened it ({window}) only on segments wholly below its SND.NXT (SEQ {seq}, first at {at} us), which are not acceptable: their window is not read"
     ))
 }
 
@@ -724,13 +733,17 @@ pub fn resent_unanswered(seen: &[Seen]) -> Option<String> {
 /// The peer reset our FIN, though it had sent its own, which we
 /// acknowledged: it had forgotten a connection whose other half was open.
 fn fin_wait_2_given_up(seen: &[Seen]) -> Option<String> {
-    let fin = seen
+    let at = seen
         .iter()
-        .find(|x| x.sent && x.way == Direction::In && x.tcp.has(flag::FIN))?;
+        .position(|x| x.sent && x.way == Direction::In && x.tcp.has(flag::FIN))?;
+    let fin = &seen[at];
     let end = fin.tcp.seq.wrapping_add(fin.tcp.len());
-    let heard = seen.iter().position(|x| {
-        x.way == Direction::Out && !x.sent && x.tcp.has(flag::ACK) && !lt(x.tcp.ack, end)
-    })?;
+    // One before the FIN was sent is a forged one (300230132398,
+    // ours>freertos: 100000 octets on).
+    let heard = at
+        + seen[at..].iter().position(|x| {
+            x.way == Direction::Out && !x.sent && x.tcp.has(flag::ACK) && !lt(x.tcp.ack, end)
+        })?;
     // It gave its FIN up first (2818, formal>ours: every ACK of it was lost
     // or never sent, for 230 s).
     if fin_past_r2(seen, fin, seen[heard].at) {
@@ -1790,6 +1803,15 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
             .injected
             .iter()
             .any(|e| matches!(e.net, Net::Icmp(k, ..) | Net::Forge(k, ..) if k == i));
+    // What was forged towards us alone did not reach it (300230252081).
+    // An ICMP error's direction names whose packet it is about.
+    let unmeddled = !peer.close_rst
+        && !matches!(peer.mode, Mode::Rst)
+        && peer.tcp.timeout_ms.is_none()
+        && peer.tcp.keep_alive_ms.is_none()
+        && !out.injected.iter().any(|e| {
+            matches!(e.net, Net::Icmp(k, Direction::In, ..) | Net::Forge(k, Direction::Out, ..) if k == i)
+        });
     let told = out.peer[i].as_ref().is_some_and(|r| r.err == "reset");
     // What its application has for us; an echo's is what its stack took.
     let all = match peer.mode {
@@ -1992,7 +2014,7 @@ pub(super) fn faults(s: &Scenario, out: &Outcome, i: usize, class: Class) -> Vec
             "fin-reset-early",
             "RFC 9293 3.8.3 (R2: at least 100 seconds)",
             (class == Class::Broken)
-                .then(|| fin_reset_early(told && quiet, &seen))
+                .then(|| fin_reset_early(told && unmeddled, &seen))
                 .flatten(),
         ),
         (
@@ -2171,6 +2193,16 @@ mod tests {
             vec![first, sent, open_sent, came, open_came, ours]
         };
         assert!(window_below_its_sequence(&run(83, 327)).is_some());
+        // 300230243809: the window on a second FIN.
+        let mut again = run(83, 327);
+        for k in [2, 4] {
+            again[k].tcp.flags |= flag::FIN;
+        }
+        assert!(window_below_its_sequence(&again).is_some());
+        // The first seed: a forged ACK of octets never sent, later.
+        let mut forged = run(83, 327);
+        forged.push(seen(9, In, false, (84, 100_989, flag::ACK, 0)));
+        assert!(window_below_its_sequence(&forged).is_some());
         assert!(
             window_below_its_sequence(&run(84, 327)).is_none(),
             "control: SND.NXT"
@@ -2989,6 +3021,10 @@ mod tests {
         let mut late = run(flag::RST);
         late.insert(3, seen(4, Out, false, (499, 100, flag::SYN | flag::ACK, 0)));
         assert!(fin_wait_2_given_up(&late).is_some());
+        // 300230132398: a forged ACK past the FIN, before the FIN.
+        let mut forged = run(flag::RST);
+        forged.insert(0, seen(0, Out, false, (500, 100_101, flag::ACK, 0)));
+        assert!(fin_wait_2_given_up(&forged).is_some());
         // 1400000151017 (smol>ours): our reset reached it first (a user
         // timeout's ABORT); then a SYN, which it resets.
         let mut ours_first = run(flag::RST);
