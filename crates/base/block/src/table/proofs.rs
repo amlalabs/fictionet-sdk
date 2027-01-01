@@ -6,14 +6,11 @@ use crate::{Filling, Table};
 /// The most places tried.
 const MOST: usize = 3;
 
-/// The clone of a table has its values and its places, in a block of its own:
-/// what then happens to the one is not seen in the other.
-#[kani::proof]
-#[kani::unwind(8)]
-fn a_cloned_table_is_its_own() {
+/// The clone of a table with `len` values and `places` places has the same
+/// values and places, in a block of its own: what then happens to the one is not
+/// seen in the other.
+fn clone_is_its_own(places: usize, len: usize) {
     let allocator = Moving::granting();
-    let places = kani::any_where(|&places| places <= MOST);
-    let len = kani::any_where(|&len| len <= places);
     let given: [u16; MOST] = kani::any();
     let mut filling = Filling::new(places, &allocator).expect("granted");
     for &value in &given[..len] {
@@ -32,6 +29,18 @@ fn a_cloned_table_is_its_own() {
     assert!(copy.as_ref()[..len] == given[..len]);
     drop(copy);
     assert!(allocator.none_out());
+}
+
+/// Each size is tried by itself: with a size that is any number, Kani needs more
+/// than 48 GB.
+#[kani::proof]
+#[kani::unwind(8)]
+fn a_cloned_table_is_its_own() {
+    for places in 0..=MOST {
+        for len in 0..=places {
+            clone_is_its_own(places, len);
+        }
+    }
 }
 
 /// The same for a block, which is full.
