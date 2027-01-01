@@ -1,7 +1,5 @@
 import StackProofs.Acceptance.OnMemory
-import LinkLayer.Effect.ReceiveLimit.ConfigureAddress4
-import LinkLayer.Effect.ReceiveLimit.ConfigureBroadcasts
-import LinkLayer.Effect.ReceiveLimit.ConfigureRequest
+import LinkLayer.Top.ConfigureAnyLimit
 import StackProofs.Top.Driven.States
 import StackProofs.Top.Glue.PollEntryNativeConfigureStages
 
@@ -13,7 +11,7 @@ each of these Links, and every one keeps the actual limit. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
-open LinkReceiveLimit (unboundedReceive unboundedReceive_address4 unboundedReceive_request unboundedReceive_set_ipv4_broadcasts)
+open LinkLayerTop
 
 set_option autoImplicit false
 
@@ -47,15 +45,26 @@ inductive ConfigureLinkCourse (now : U64) : lm.State →
       (run : call.run now link = ok next) (more : ConfigureLinkCourse now next rest out) :
       ConfigureLinkCourse now link ((call, next) :: rest) out
 
+/-- A call does not read the limit, and leaves the one there is. -/
+theorem ConfigureLinkCall.any_limit {now : U64} {call : ConfigureLinkCall} {before after : lm.State} (limit : Usize)
+    (run : call.run now before = ok after) :
+    call.run now { before with receive_limit := limit } = ok { after with receive_limit := limit } := by
+  have set := set_receive_limit_eq lm.mem before limit
+  obtain ⟨_, same, last⟩ : ∃ other, call.run now { before with receive_limit := limit } = ok other ∧
+      fictionet_layer_link.Link.set_receive_limit lm.mem after limit = ok other := by
+    cases call with
+    | address4 => exact address4_any_receive_limit set run
+    | broadcasts => exact set_ipv4_broadcasts_any_receive_limit set run
+    | request => exact request_any_receive_limit set run
+  cases Library.ok_inj ((set_receive_limit_eq lm.mem after limit).symm.trans last)
+  exact same
+
 /-- One call, on the comparison Link. -/
 theorem ConfigureLinkCall.unbounded {now : U64} {call : ConfigureLinkCall} {before after : lm.State}
     (run : call.run now before = ok after) :
-    call.run now (unboundedReceive before) = ok (unboundedReceive after) ∧
-      after.receive_limit = before.receive_limit := by
-  cases call with
-  | address4 => exact unboundedReceive_address4 run
-  | broadcasts => exact unboundedReceive_set_ipv4_broadcasts run
-  | request => exact unboundedReceive_request run
+    call.run now { before with receive_limit := core.num.Usize.MAX } = ok { after with receive_limit := core.num.Usize.MAX } ∧
+      after.receive_limit = before.receive_limit :=
+  ⟨any_limit _ run, congrArg (·.receive_limit) (Library.ok_inj (run.symm.trans (any_limit before.receive_limit run)))⟩
 
 /-- The whole course: the same calls in the same order on the comparison Link, with
 the comparison of the actual Link at each return. Each actual Link has the limit of
@@ -63,8 +72,9 @@ the first. -/
 theorem ConfigureLinkCourse.unbounded {now : U64} {before after : lm.State}
     {steps : List (ConfigureLinkCall × lm.State)}
     (course : ConfigureLinkCourse now before steps after) :
-    ConfigureLinkCourse now (unboundedReceive before) (steps.map fun step => (step.1, unboundedReceive step.2))
-        (unboundedReceive after) ∧
+    ConfigureLinkCourse now { before with receive_limit := core.num.Usize.MAX }
+        (steps.map fun step => (step.1, { step.2 with receive_limit := core.num.Usize.MAX }))
+        { after with receive_limit := core.num.Usize.MAX } ∧
       (∀ step ∈ steps, step.2.receive_limit = before.receive_limit) ∧
       after.receive_limit = before.receive_limit := by
   induction course with

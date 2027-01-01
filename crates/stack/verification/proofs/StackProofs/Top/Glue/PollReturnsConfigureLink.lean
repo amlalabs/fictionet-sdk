@@ -6,10 +6,9 @@ import StackProofs.Top.Glue.PollConfigureDisabledV6Link
 import StackProofs.Top.Glue.PollConfigureLinkClockRel
 import StackProofs.Top.Glue.PollConfigureLinkHeld
 import StackProofs.Top.Glue.PollEntryDisabledV6LinkClock
-import LinkLayer.Effect.ReceiveLimit.ConfigureAddress4
-import LinkLayer.Effect.ReceiveLimit.ConfigureBroadcasts
-import LinkLayer.Effect.ReceiveLimit.ConfigureRequest
-import LinkLayer.Top.Address4
+import StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureCourse
+import LinkLayer.Top.Form.Addresses6
+import LinkLayer.Top.Form.DeviceMtu
 import LinkLayer.Top.HasIpv4Broadcasts
 
 /-! # The Link half of `configure` returns, on each medium
@@ -21,7 +20,6 @@ next one. Ethernet with IPv6, Ethernet without it, and a bare IP link each have 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
 open fictionet_layer_ip (Cidr4 Cidr6)
-open LinkReceiveLimit (unboundedReceive)
 
 set_option autoImplicit false
 
@@ -40,8 +38,7 @@ structure LinkRequestsRun (now : U64) (Takes : lm.State → Prop) : Prop where
   request : ∀ {link} (request : fictionet_interface_packets.AddressRequest), Takes link →
     ∃ next, fictionet_layer_link.discovery.Link.request lm.mem link now request = ok next ∧ Takes next
   rows4 : ∀ {link}, Takes link → link.addresses_len.val ≤ 4
-  own : ∀ {link}, Takes link →
-    link.nd.own_len.val ≤ 4 ∧ ((LinkAddress6.held6 link).map fictionet_layer_link.nd.Own.address).Nodup
+  rows6 : ∀ {link}, Takes link → Addresses6Fit link
 
 variable {now : U64} {Takes : lm.State → Prop}
 
@@ -138,7 +135,7 @@ theorem LinkRequestsRun.withdraw6 (runs : LinkRequestsRun now Takes) (asked : Ar
     split
     · rename_i more
       have more : at_.val < link.nd.own_len.val := more
-      obtain ⟨small, distinct⟩ := runs.own takes
+      obtain ⟨small, distinct⟩ := runs.rows6 takes
       obtain ⟨own, read, value⟩ := Library.ok_of_spec (Array.index_usize_spec link.nd.own at_ (by scalar_tac))
       obtain ⟨wanted, asks⟩ := contains_addr6_returns asked limit own.address
       simp only [read, asks, Std.bind_ok]
@@ -160,7 +157,7 @@ theorem LinkRequestsRun.withdraw6 (runs : LinkRequestsRun now Takes) (asked : Ar
             intro l fits
             rw [LinkAddress6.held6, List.length_take, show l.nd.own.val.length = 4 from l.nd.own.property]
             omega
-          rw [size link small, size next (runs.own after).1] at fewer
+          rw [size link small, size next (runs.rows6 after).few] at fewer
           exact fewer
         obtain ⟨out, rest, last⟩ := ih at_ (by omega) after
         exact ⟨out, by simp only [withdraws, rest, Std.bind_ok], last⟩
@@ -183,10 +180,10 @@ theorem LinkRequestsRun.install6 (runs : LinkRequestsRun now Takes) (asked : Arr
     · rename_i more
       have more : at_.val < limit.val := more
       obtain ⟨cidr, read, _⟩ := Library.ok_of_spec (Array.index_usize_spec asked at_ (by scalar_tac))
-      obtain ⟨place, found⟩ := LinkLayerNdCore.own_place_spec link.nd cidr.address (runs.own takes).1
+      obtain ⟨place, found⟩ := (runs.rows6 takes).own_place_answers cidr.address
       obtain ⟨next, adds, sum⟩ := Library.ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
       have closer : limit.val - next.val ≤ left := by rw [sum]; change limit.val - (at_.val + 1) ≤ left; omega
-      simp only [read, found.run, adds, Std.bind_ok]
+      simp only [read, found, adds, Std.bind_ok]
       split
       · obtain ⟨installed, installs, after⟩ := runs.request (.Install cidr.address false none none) takes
         simp only [installs, Std.bind_ok]
@@ -198,28 +195,23 @@ theorem LinkRequestsRun.install6 (runs : LinkRequestsRun now Takes) (asked : Arr
 
 The configuration does not read it, so the laws of a Link without one are those of this Link. -/
 
+private theorem ConfigureLinkCall.at_any_limit (now : U64) (call : ConfigureLinkCall) {link : lm.State}
+    (ran : ∃ next, call.run now { link with receive_limit := core.num.Usize.MAX } = ok next ∧ Takes next) :
+    ∃ next, call.run now link = ok next ∧ Takes { next with receive_limit := core.num.Usize.MAX } := by
+  obtain ⟨next, run, after⟩ := ran
+  have kept : next.receive_limit = core.num.Usize.MAX := (unbounded run).2
+  have back := any_limit link.receive_limit run
+  exact ⟨_, back, by rw [← kept]; exact after⟩
+
 theorem LinkRequestsRun.any_receive_limit (runs : LinkRequestsRun now Takes) :
-    LinkRequestsRun (lm := lm) now fun link => Takes (unboundedReceive link) where
-  address4 := fun {link} request takes => by
-    obtain ⟨next, run, after⟩ := runs.address4 request takes
-    exact ⟨LinkReceiveLimit.withLimit link.receive_limit next,
-      (LinkReceiveLimit.address4_kept lm.mem request run).1 link.receive_limit, by
-        have same := (LinkReceiveLimit.address4_kept lm.mem request run).2
-        rw [← same] at after; exact after⟩
-  broadcasts := fun {link} addresses takes => by
-    obtain ⟨next, run, after⟩ := runs.broadcasts addresses takes
-    exact ⟨LinkReceiveLimit.withLimit link.receive_limit next,
-      (LinkReceiveLimit.set_ipv4_broadcasts_kept lm.mem addresses run).1 link.receive_limit, by
-        have same := (LinkReceiveLimit.set_ipv4_broadcasts_kept lm.mem addresses run).2
-        rw [← same] at after; exact after⟩
-  request := fun {link} request takes => by
-    obtain ⟨next, run, after⟩ := runs.request request takes
-    exact ⟨LinkReceiveLimit.withLimit link.receive_limit next,
-      (LinkReceiveLimit.request_kept lm.mem now request run).1 link.receive_limit, by
-        have same := (LinkReceiveLimit.request_kept lm.mem now request run).2
-        rw [← same] at after; exact after⟩
-  rows4 := fun {link} takes => runs.rows4 (link := unboundedReceive link) takes
-  own := fun {link} takes => runs.own (link := unboundedReceive link) takes
+    LinkRequestsRun (lm := lm) now fun link => Takes { link with receive_limit := core.num.Usize.MAX } where
+  address4 request takes := ConfigureLinkCall.at_any_limit now (.address4 request) (runs.address4 request takes)
+  broadcasts addresses takes := ConfigureLinkCall.at_any_limit now (.broadcasts addresses) (runs.broadcasts addresses takes)
+  request request takes := ConfigureLinkCall.at_any_limit now (.request request) (runs.request request takes)
+  rows4 {link} takes := runs.rows4 (link := { link with receive_limit := core.num.Usize.MAX }) takes
+  rows6 takes :=
+    have fit := runs.rows6 takes
+    ⟨fit.few, fit.once⟩
 
 /-! ## The three media -/
 
@@ -235,8 +227,9 @@ theorem linkRequestsRun_ethernet (c₀ : _root_.Link.Calls.Config) (now : U64) :
   request := fun request ⟨_, _, _, early, rel⟩ =>
     let ⟨next, _, _, _, _, run, _, _, _, after⟩ := rel.request6_step early request
     ⟨next, run, now, _, _, Nat.le_refl _, after⟩
-  rows4 := fun ⟨_, _, _, _, ⟨_, body⟩⟩ => body.at_target.inv.addrs4_len
-  own := fun ⟨_, _, _, _, rel⟩ => rel.rows_fit
+  rows4 := fun {link} ⟨target, _, _, _, ⟨_, body⟩⟩ =>
+    LinkConfigRel.addresses_few (s := { link with now := target }) ⟨_, body.at_target⟩
+  rows6 := fun ⟨_, _, _, _, rel⟩ => rel.addresses6_fit
 
 theorem linkRequestsRun_noIpv6 (c₀ : _root_.Link.Calls.Config) (now : U64) :
     LinkRequestsRun (lm := lm) now fun link => ∃ target l h,
@@ -248,8 +241,10 @@ theorem linkRequestsRun_noIpv6 (c₀ : _root_.Link.Calls.Config) (now : U64) :
     let ⟨next, run, after, _⟩ := rel.set_ipv4_broadcasts_step addresses
     ⟨next, run, target, _, _, after⟩
   request := fun request ⟨target, l, h, rel⟩ => ⟨_, rel.request6_run now request, target, l, h, rel⟩
-  rows4 := fun ⟨_, _, _, rel⟩ => let ⟨_, body⟩ := rel.at_target; body.inv.shadow.addrs4_len
-  own := fun ⟨_, _, _, rel⟩ => rel.at_target.rows_fit
+  rows4 := fun ⟨_, _, _, rel⟩ => rel.at_target.addresses_few
+  rows6 := fun ⟨_, _, _, rel⟩ =>
+    have fit := rel.at_target.addresses6_fit
+    ⟨fit.few, fit.once⟩
 
 theorem linkRequestsRun_bareIpLog {ahead : Prop} (c₀ : _root_.Link.Calls.Config) (now : U64) :
     LinkRequestsRun (lm := lm) now fun link => ∃ l h, BareIpLogRel ahead c₀ link l h where
@@ -262,8 +257,8 @@ theorem linkRequestsRun_bareIpLog {ahead : Prop} (c₀ : _root_.Link.Calls.Confi
   request := fun request ⟨_, _, rel⟩ =>
     let ⟨next, _, _, run, after, _⟩ := rel.request6_step now request
     ⟨next, run, _, _, after⟩
-  rows4 := fun ⟨_, _, _, body⟩ => body.inv.addrs4_len
-  own := fun ⟨_, _, _, body⟩ => ⟨body.inv.own_len_le, body.inv.own_nodup⟩
+  rows4 := fun ⟨_, _, rel⟩ => rel.addresses_few
+  rows6 := fun ⟨_, _, rel⟩ => rel.addresses6_fit
 
 theorem linkRequestsRun_bareIp (c₀ : _root_.Link.Calls.Config) (now : U64) :
     LinkRequestsRun (lm := lm) now fun link => ∃ l h, BareIpConfigRel c₀ link l h :=

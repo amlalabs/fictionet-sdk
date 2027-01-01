@@ -137,11 +137,4 @@ theorem NativeStackConfigureStages.LinkCalls.linkConfigRel {im : IpMemory}
   rw [stages.returned_layers.1]
   simpa [List.append_assoc] using rel
 
-/-- The IPv6 address rows of a Link under `LinkConfigRel`. -/
-theorem _root_.LinkLayerForm.LinkConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : lm.State}
-    {l : List LinkConfigEv} {h : LinkCrossed} (rel : LinkConfigRel c₀ s l h) :
-    s.nd.own_len.val ≤ 4 ∧ ((LinkAddress6.held6 s).map nd.Own.address).Nodup := by
-  obtain ⟨_, body⟩ := rel
-  exact ⟨body.inv.own_len_le, body.inv.own_nodup⟩
-
 end StackGlue.Poll

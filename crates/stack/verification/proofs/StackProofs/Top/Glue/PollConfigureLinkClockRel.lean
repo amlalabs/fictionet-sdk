@@ -195,11 +195,4 @@ theorem stack_configure_link_preserves_linkClockRel_from_lag {im : IpMemory}
     · rw [ite_eq_right skipped] at rel
       exact ⟨es₁, rel, clock, medium⟩
 
-/-- The IPv6 address rows of a Link under `LinkClockRel`. -/
-theorem _root_.LinkLayerForm.LinkClockRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : lm.State}
-    {targetClock : U64} {l : List LinkConfigEv} {h : LinkCrossed} (rel : LinkClockRel c₀ s targetClock l h) :
-    s.nd.own_len.val ≤ 4 ∧ ((LinkAddress6.held6 s).map nd.Own.address).Nodup := by
-  obtain ⟨_, body⟩ := rel
-  exact ⟨body.at_target.inv.own_len_le, body.at_target.inv.own_nodup⟩
-
 end StackGlue.Poll

@@ -15,7 +15,6 @@ of `ConfigureWithdrawals` and `ConfigureInstalls`. -/
 open Aeneas Aeneas.Std Result
 open _root_.Ip.Calls (IpMemory)
 open fictionet_core fictionet_stack fictionet_layer_ip fictionet_layer_link
-open LinkReceiveLimit (unboundedReceive unboundedReceive_address4 unboundedReceive_request)
 
 set_option autoImplicit false
 
@@ -26,89 +25,41 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 namespace StackGlue.Poll
 
-/-- `configure_loop0` as the tuple it returns. -/
-theorem loop0_row {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
-    {link : lm.State} {t : _}
-    (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t) :
-    Stack.configure_loop0 lm.mem im.mem addrs4 len4 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow (M := lm.M) core.num.Usize.MAX t) ∧
-      (unpackLoop0 t).receive_limit = link.receive_limit := by
+/-- The IPv4 withdrawals, on the comparison Link. -/
+theorem configure_loop0_unbounded {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
+    {link : lm.State} {t : _} (run : Stack.configure_loop0 lm.mem im.mem addrs4 len4 link at_ = ok t) :
+    ∃ u, Stack.configure_loop0 lm.mem im.mem addrs4 len4 { link with receive_limit := core.num.Usize.MAX } at_ = ok u ∧
+      unpackLoop0 u = { unpackLoop0 t with receive_limit := core.num.Usize.MAX } := by
   revert run
   refine Stack.configure_loop0.fixpoint_induct lm.mem im.mem addrs4 len4
-    (motive := fun f => ∀ (link : lm.State) at_ t, f link at_ = ok t →
-      Stack.configure_loop0 lm.mem im.mem addrs4 len4 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow (M := lm.M) core.num.Usize.MAX t) ∧
-        (unpackLoop0 t).receive_limit = link.receive_limit)
-    (Loop.answers_admissible2 fun (link : lm.State) at_ t =>
-      Stack.configure_loop0 lm.mem im.mem addrs4 len4 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow (M := lm.M) core.num.Usize.MAX t) ∧
-        (unpackLoop0 t).receive_limit = link.receive_limit)
+    (motive := fun f => ∀ (link : lm.State) at_ t, f link at_ = ok t → ∃ u, Stack.configure_loop0 lm.mem im.mem addrs4
+      len4 { link with receive_limit := core.num.Usize.MAX } at_ = ok u ∧
+        unpackLoop0 u = { unpackLoop0 t with receive_limit := core.num.Usize.MAX })
+    (Loop.answers_admissible2 fun (link : lm.State) at_ t => ∃ u, Stack.configure_loop0 lm.mem im.mem addrs4
+      len4 { link with receive_limit := core.num.Usize.MAX } at_ = ok u ∧
+        unpackLoop0 u = { unpackLoop0 t with receive_limit := core.num.Usize.MAX })
     ?_ link at_ t
   intro rec ih link at_ t h
   dsimp only at h
-  rw [Stack.configure_loop0, show (unboundedReceive link).addresses_len = link.addresses_len from rfl,
-    show (unboundedReceive link).addresses = link.addresses from rfl]
+  rw [StackEffect.configure_loop0_eq]
   by_cases more : at_ < link.addresses_len
   · simp only [more, ↓reduceIte, StackEffect.read_held] at h ⊢
     obtain ⟨_, read, h⟩ := Library.bind_ok_inv h
     obtain ⟨asked, scan, h⟩ := Library.bind_ok_inv h
-    rw [read, Std.bind_ok, scan, Std.bind_ok]
+    simp only [read, scan, Std.bind_ok]
     cases asked with
     | true =>
       simp only [↓reduceIte] at h ⊢
       obtain ⟨next, step, h⟩ := Library.bind_ok_inv h
-      rw [step, Std.bind_ok]
-      exact ih link next t h
+      simpa only [step, Std.bind_ok] using ih link next t h
     | false =>
       simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
       obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
-      obtain ⟨called, same⟩ := unboundedReceive_address4 call
-      obtain ⟨rest, kept⟩ := ih next at_ t h
-      refine ⟨?_, kept.trans same⟩
-      erw [called]
-      rw [Std.bind_ok]
-      exact rest
+      obtain ⟨u, rest, out⟩ := ih next at_ t h
+      exact ⟨u, ReceiveLimit.bind_ran (ConfigureLinkCall.unbounded (call := .address4 (.Withdraw _)) (now := 0#u64) call).1 rest, out⟩
   · simp only [more, ↓reduceIte, ok.injEq] at h ⊢
     subst h
-    exact ⟨rfl, rfl⟩
-
-/-- `configure_loop2` as the tuple it returns. -/
-theorem loop2_row {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize} {link : lm.State} {t : _}
-    (run : Stack.configure_loop2 lm.mem addrs6 now len6 link at_ = ok t) :
-    Stack.configure_loop2 lm.mem addrs6 now len6 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow49 (M := lm.M) core.num.Usize.MAX t) ∧
-      (unpackLoop3 t).receive_limit = link.receive_limit := by
-  revert run
-  refine Stack.configure_loop2.fixpoint_induct lm.mem addrs6 now len6
-    (motive := fun f => ∀ (link : lm.State) (at_ : Usize) t, f link at_ = ok t →
-      Stack.configure_loop2 lm.mem addrs6 now len6 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow49 (M := lm.M) core.num.Usize.MAX t) ∧
-        (unpackLoop3 t).receive_limit = link.receive_limit)
-    (Loop.answers_admissible2 fun (link : lm.State) (at_ : Usize) t =>
-      Stack.configure_loop2 lm.mem addrs6 now len6 (unboundedReceive link) at_ = ok (LinkReceiveLimit.limitRow49 (M := lm.M) core.num.Usize.MAX t) ∧
-        (unpackLoop3 t).receive_limit = link.receive_limit)
-    ?_ link at_ t
-  intro rec ih link at_ t h
-  dsimp only at h
-  rw [Stack.configure_loop2, show (unboundedReceive link).nd = link.nd from rfl]
-  by_cases more : at_ < link.nd.own_len
-  · simp only [more, ↓reduceIte, StackEffect.read_held] at h ⊢
-    obtain ⟨own, read, h⟩ := Library.bind_ok_inv h
-    obtain ⟨wanted, asked, h⟩ := Library.bind_ok_inv h
-    rw [read, Std.bind_ok, asked, Std.bind_ok]
-    cases wanted with
-    | true =>
-      simp only [↓reduceIte] at h ⊢
-      obtain ⟨next, step, h⟩ := Library.bind_ok_inv h
-      rw [step, Std.bind_ok]
-      exact ih link next t h
-    | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte] at h ⊢
-      obtain ⟨next, call, h⟩ := Library.bind_ok_inv h
-      obtain ⟨called, same⟩ := unboundedReceive_request call
-      obtain ⟨rest, kept⟩ := ih next at_ t h
-      refine ⟨?_, kept.trans same⟩
-      erw [called]
-      rw [Std.bind_ok]
-      exact rest
-  · simp only [more, ↓reduceIte, ok.injEq] at h ⊢
-    subst h
-    exact ⟨rfl, rfl⟩
+    exact ⟨_, rfl, rfl⟩
 
 theorem configure_loop0_course {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {len4 at_ : Usize}
     {link : lm.State} {t : _} (now : U64)
@@ -161,22 +112,20 @@ theorem configure_loop1_unbounded {im : IpMemory} {addrs4 : Array Cidr4 8#usize}
     {host host' : StackHost im} {link link' : lm.State}
     {bcasts bcasts' : Array U32 4#usize} {cnt cnt' i : Usize}
     (run : Stack.configure_loop1 lm.mem im.mem addrs4 len4 host link kept bcasts cnt i = ok (host', link', bcasts', cnt')) :
-    Stack.configure_loop1 lm.mem im.mem addrs4 len4 host (unboundedReceive link) kept bcasts cnt i =
-        ok (host', unboundedReceive link', bcasts', cnt') ∧
-      link'.receive_limit = link.receive_limit := by
+    Stack.configure_loop1 lm.mem im.mem addrs4 len4 host { link with receive_limit := core.num.Usize.MAX } kept bcasts
+      cnt i = ok (host', { link' with receive_limit := core.num.Usize.MAX }, bcasts', cnt') := by
   rw [StackEffect.configure_loop1_rounds] at run ⊢
   induction run with
-  | done last => exact ⟨.done last, rfl⟩
+  | done last => exact .done last
   | round cidr host1 more read add note scan found call step _ ih =>
     have place := (LinkAddress4.place4_reads rfl rfl cidr.address).trans found
     split at call
     · next asks =>
-      obtain ⟨called, same⟩ := unboundedReceive_address4 call
-      exact ⟨.round cidr host1 more read add note scan place ((ite_eq_left asks).trans called) step ih.1,
-        ih.2.trans same⟩
+      have called := (ConfigureLinkCall.unbounded (call := .address4 (.Install _)) (now := 0#u64) call).1
+      exact .round cidr host1 more read add note scan place ((ite_eq_left asks).trans called) step ih
     · next stays =>
       cases Library.ok_inj call
-      exact ⟨.round cidr host1 more read add note scan place (ite_eq_right stays) step ih.1, ih.2⟩
+      exact .round cidr host1 more read add note scan place (ite_eq_right stays) step ih
 
 /-- Installing an address that is not one of the first `n` leaves those where they are. -/
 private theorem install_behind {link next : lm.State} {address : U32} {n : Nat}
@@ -243,55 +192,30 @@ theorem configure_loop1_course {im : IpMemory} {addrs4 : Array Cidr4 8#usize} {l
         rw [installs4_new more read after fun held => Bool.false_ne_true (reads.mpr held),
           List.filter_cons_of_neg (by simpa using member)]
 
-theorem configure_loop3_unbounded {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
-    {link out : lm.State} (run : Stack.configure_loop3 lm.mem addrs6 now len6 link j = ok out) :
-    Stack.configure_loop3 lm.mem addrs6 now len6 (unboundedReceive link) j = ok (unboundedReceive out) ∧
-      out.receive_limit = link.receive_limit := by
-  revert run
-  refine Stack.configure_loop3.fixpoint_induct lm.mem addrs6 now len6
-    (motive := fun f => ∀ (link : lm.State) j (out : lm.State), f link j = ok out →
-      Stack.configure_loop3 lm.mem addrs6 now len6 (unboundedReceive link) j = ok (unboundedReceive out) ∧
-        out.receive_limit = link.receive_limit)
-    (Loop.answers_admissible2 fun (link : lm.State) j (out : lm.State) =>
-      Stack.configure_loop3 lm.mem addrs6 now len6 (unboundedReceive link) j = ok (unboundedReceive out) ∧
-        out.receive_limit = link.receive_limit)
-    ?_ link j out
-  intro rec ih link j out h
-  dsimp only at h
-  rw [Stack.configure_loop3, show (unboundedReceive link).nd = link.nd from rfl]
-  by_cases more : j < len6
-  · simp only [more, ↓reduceIte] at h ⊢
-    obtain ⟨cidr, read, h⟩ := Library.bind_ok_inv h
-    obtain ⟨slot, place, h⟩ := Library.bind_ok_inv h
-    obtain ⟨after, call, h⟩ := Library.bind_ok_inv h
-    obtain ⟨next, step, h⟩ := Library.bind_ok_inv h
-    obtain ⟨rest, kept⟩ := ih after next out h
-    rw [read, Std.bind_ok, place, Std.bind_ok]
-    by_cases missing : slot = link.nd.own_len
-    · simp only [missing, ↓reduceIte] at call ⊢
-      obtain ⟨called, same⟩ := unboundedReceive_request call
-      refine ⟨?_, kept.trans same⟩
-      erw [called]
-      rw [Std.bind_ok, step, Std.bind_ok]
-      exact rest
-    · simp only [missing, ↓reduceIte, ok.injEq] at call ⊢
-      subst call
-      refine ⟨?_, kept⟩
-      rw [Std.bind_ok, step, Std.bind_ok]
-      exact rest
-  · simp only [more, ↓reduceIte, ok.injEq] at h ⊢
-    subst h
-    exact ⟨rfl, rfl⟩
-
 /-- The withdrawals read the same rows and withdraw the same addresses. -/
 theorem ConfigureWithdrawals.unbounded {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
     {link out : lm.State} {gone : List U128}
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) :
-    ConfigureWithdrawals addrs6 now len6 (unboundedReceive link) at_ gone (unboundedReceive out) := by
+    ConfigureWithdrawals addrs6 now len6 { link with receive_limit := core.num.Usize.MAX } at_ gone
+      { out with receive_limit := core.num.Usize.MAX } := by
   induction calls with
   | done last => exact .done last
   | kept more read wanted step _ ih => exact .kept more read wanted step ih
-  | withdrawn more read unwanted call _ ih => exact .withdrawn more read unwanted (unboundedReceive_request call).1 ih
+  | withdrawn more read unwanted call _ ih =>
+    exact .withdrawn more read unwanted (ConfigureLinkCall.unbounded (now := now) (call := .request (.Withdraw _)) call).1 ih
+
+/-- The loop makes the withdrawals listed. -/
+theorem ConfigureWithdrawals.runs {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
+    {link out : lm.State} {gone : List U128} (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) :
+    ∃ t, Stack.configure_loop2 lm.mem addrs6 now len6 link at_ = ok t ∧ unpackLoop3 t = out := by
+  induction calls with
+  | done last => exact ⟨_, by rw [StackEffect.configure_loop2_eq, ite_eq_right last], rfl⟩
+  | kept more read wanted step _ ih =>
+    rw [StackEffect.configure_loop2_eq]
+    simpa only [more, read, wanted, step, Std.bind_ok, ↓reduceIte] using ih
+  | withdrawn more read unwanted call _ ih =>
+    rw [StackEffect.configure_loop2_eq]
+    simpa only [more, read, unwanted, call, Std.bind_ok, Bool.false_eq_true, ↓reduceIte] using ih
 
 theorem ConfigureWithdrawals.course {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 at_ : Usize}
     {link out : lm.State} {gone : List U128}
@@ -309,12 +233,26 @@ theorem ConfigureWithdrawals.course {addrs6 : Array Cidr6 8#usize} {now : U64} {
 theorem ConfigureInstalls.unbounded {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
     {link out : lm.State} {added : List U128}
     (calls : ConfigureInstalls addrs6 now len6 link j added out) :
-    ConfigureInstalls addrs6 now len6 (unboundedReceive link) j added (unboundedReceive out) := by
+    ConfigureInstalls addrs6 now len6 { link with receive_limit := core.num.Usize.MAX } j added
+      { out with receive_limit := core.num.Usize.MAX } := by
   induction calls with
   | done last => exact .done last
   | held more read place found step _ ih => exact .held more read place found step ih
   | installed more read missing call step _ ih =>
-    exact .installed more read missing (unboundedReceive_request call).1 step ih
+    exact .installed more read missing (ConfigureLinkCall.unbounded (call := .request (.Install _ _ _ _)) call).1 step ih
+
+/-- The loop makes the installs listed. -/
+theorem ConfigureInstalls.runs {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
+    {link out : lm.State} {added : List U128} (calls : ConfigureInstalls addrs6 now len6 link j added out) :
+    Stack.configure_loop3 lm.mem addrs6 now len6 link j = ok out := by
+  induction calls with
+  | done last => rw [Stack.configure_loop3.eq_def, ite_eq_right last]
+  | held more read place found step _ ih =>
+    rw [Stack.configure_loop3.eq_def]
+    simpa only [more, read, place, found, step, Std.bind_ok, ↓reduceIte] using ih
+  | installed more read missing call step _ ih =>
+    rw [Stack.configure_loop3.eq_def]
+    simpa only [more, read, missing, call, step, Std.bind_ok, ↓reduceIte] using ih
 
 theorem ConfigureInstalls.course {addrs6 : Array Cidr6 8#usize} {now : U64} {len6 j : Usize}
     {link out : lm.State} {added : List U128}
@@ -328,13 +266,15 @@ theorem ConfigureInstalls.course {addrs6 : Array Cidr6 8#usize} {now : U64} {len
     obtain ⟨steps, course, names⟩ := ih
     exact ⟨_, .call (call := .request (.Install cidr.address false none none)) call course, by simp [names]⟩
 
+#print axioms configure_loop0_unbounded
 #print axioms configure_loop0_course
 #print axioms configure_loop1_unbounded
 #print axioms configure_loop1_course
-#print axioms configure_loop3_unbounded
 #print axioms ConfigureWithdrawals.unbounded
+#print axioms ConfigureWithdrawals.runs
 #print axioms ConfigureWithdrawals.course
 #print axioms ConfigureInstalls.unbounded
+#print axioms ConfigureInstalls.runs
 #print axioms ConfigureInstalls.course
 
 end StackGlue.Poll

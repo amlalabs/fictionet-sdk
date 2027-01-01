@@ -1,7 +1,7 @@
 import StackProofs.Acceptance.OnMemory
 import StackProofs.Top.Glue.PollConfigureLinkReplay
 import StackProofs.Top.Glue.PollEntryRoutesFactor
-import LinkLayer.Top.Form.DisabledV6.Rel
+import LinkLayer.Top.Form.Addresses6
 
 /-! # `Stack.configure` on an Ethernet Link with IPv6 off
 
@@ -38,9 +38,8 @@ theorem ConfigureWithdrawals.disabledV6EthConfigRel {c₀ : _root_.Link.Calls.Co
     (calls : ConfigureWithdrawals addrs6 now len6 link at_ gone out) (hrel : DisabledV6EthConfigRel c₀ link g₁ h₁) :
     ∃ es₁, DisabledV6EthConfigRel c₀ out (g₁ ++ es₁) h₁ ∧ out = link ∧ gone = [] ∧
       linkRequests6 es₁ = withdrawals6 link.now.val gone := by
-  obtain ⟨_, body⟩ := id hrel
   have empty : ¬ at_ < link.nd.own_len := by
-    rw [body.inv.nd_empty.own_len_zero]
+    rw [hrel.no_address6]
     intro less
     exact Nat.not_lt_zero _ less
   cases calls with
@@ -74,7 +73,6 @@ theorem NativeStackConfigureStages.LinkCalls.disabledV6EthConfigRel {im : IpMemo
     ∃ es₁, DisabledV6EthConfigRel c₀ out.link (g₁ ++ es₁) h₁ ∧
       linkRequests6 es₁ = withdrawals6 self.link.now.val gone ++ installs6 self.link.now.val added ∧
       out.link.now = self.link.now ∧ gone = [] := by
-  obtain ⟨_, body⟩ := id hrel
   obtain ⟨one, ⟨rel, clock⟩, withdrawn⟩ := calls.replay_withdrawn (time := self.link.now.val)
     (Rel := fun s l => DisabledV6EthConfigRel c₀ s l h₁ ∧ s.now = self.link.now)
     disabledV6EthConfigRel_address4
@@ -88,21 +86,12 @@ theorem NativeStackConfigureStages.LinkCalls.disabledV6EthConfigRel {im : IpMemo
   obtain ⟨two, after, same, installed⟩ := calls.installs.disabledV6EthConfigRel rel
   rw [clock] at installed
   refine ⟨one ++ two, ?_, by rw [linkRequests6_append, withdrawn, installed], stages.linkStable.2.1,
-    calls.none_held body.inv.nd_empty.own_len_zero⟩
+    calls.none_held hrel.no_address6⟩
   rw [stages.returned_layers.1]
   simpa [List.append_assoc] using after
-
-/-- The IPv6 address rows of a Link under `DisabledV6EthConfigRel`. -/
-theorem _root_.LinkLayerForm.DisabledV6EthConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : lm.State}
-    {l : List LinkConfigEv} {h : LinkCrossed} (rel : DisabledV6EthConfigRel c₀ s l h) :
-    s.nd.own_len.val ≤ 4 ∧ ((LinkAddress6.held6 s).map nd.Own.address).Nodup := by
-  obtain ⟨_, body⟩ := rel
-  have empty := body.inv.nd_empty.own_len_zero
-  exact ⟨by rw [empty]; exact Nat.zero_le _, by rw [LinkAddress6.held6, empty]; exact List.nodup_nil⟩
 
 #print axioms ConfigureWithdrawals.disabledV6EthConfigRel
 #print axioms ConfigureInstalls.disabledV6EthConfigRel
 #print axioms NativeStackConfigureStages.LinkCalls.disabledV6EthConfigRel
-#print axioms DisabledV6EthConfigRel.rows_fit
 
 end StackGlue.Poll

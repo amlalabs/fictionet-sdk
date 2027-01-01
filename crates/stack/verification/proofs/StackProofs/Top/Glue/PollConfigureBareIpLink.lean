@@ -121,17 +121,9 @@ theorem stack_configure_link_preserves_bareIpConfigRel {im : IpMemory}
   have hDmtu : out.link.device_mtu = self.link.device_mtu := UScalar.eq_of_val_eq (hD1.trans hD0.symm)
   exact ⟨es₁, after, clock, hMed, hDmtu, by rw [hL1, hL0, hDmtu]⟩
 
-/-- The IPv6 address rows of a Link under `BareIpConfigRel`. -/
-theorem _root_.LinkLayerForm.BareIpConfigRel.rows_fit {c₀ : _root_.Link.Calls.Config} {s : lm.State}
-    {l : List LinkConfigEv} {h : LinkCrossed} (rel : BareIpConfigRel c₀ s l h) :
-    s.nd.own_len.val ≤ 4 ∧ ((LinkAddress6.held6 s).map nd.Own.address).Nodup := by
-  obtain ⟨_, body⟩ := rel
-  exact ⟨body.inv.own_len_le, body.inv.own_nodup⟩
-
 #print axioms ConfigureWithdrawals.bareIpConfigRel
 #print axioms ConfigureInstalls.bareIpConfigRel
 #print axioms NativeStackConfigureStages.LinkCalls.bareIpConfigRel
 #print axioms stack_configure_link_preserves_bareIpConfigRel
-#print axioms BareIpConfigRel.rows_fit
 
 end StackGlue.Poll
