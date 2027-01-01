@@ -800,6 +800,13 @@ fn paths() -> Vec<(&'static str, &'static str, Script)> {
     ]
 }
 
+/// `case` without SACK, where a sender learns of one hole in a round trip (RFC
+/// 6582), and a timeout finds the whole flight lost.
+const fn plain(mut case: Case) -> Case {
+    case.open.sack = false;
+    case
+}
+
 /// Every case: each path with Reno and with CUBIC.
 pub(super) fn cases(case: impl Fn(&'static str, Script) -> Case) -> Vec<Case> {
     let open = Open {
@@ -851,6 +858,25 @@ pub(super) fn cases(case: impl Fn(&'static str, Script) -> Case) -> Vec<Case> {
             linux: OnLinux::EachSeed,
             ..on(congestion, name, drawn)
         });
+    }
+    for (congestion, name) in [
+        (Congestion::Reno, "recovery-no-sack-drawn-reno"),
+        (Congestion::Cubic, "recovery-no-sack-drawn-cubic"),
+    ] {
+        all.push(Case {
+            seeds: true,
+            linux: OnLinux::EachSeed,
+            ..plain(on(congestion, name, drawn))
+        });
+    }
+    for (congestion, name) in [
+        (Congestion::Reno, "recovery-no-sack-flight-lost-reno"),
+        (Congestion::Cubic, "recovery-no-sack-flight-lost-cubic"),
+    ] {
+        all.push(plain(on(congestion, name, |r| {
+            let (nth, for_us) = (300, ROUND_US);
+            over(r, &[Fault::Gone { nth, for_us }], None)
+        })));
     }
     all
 }
