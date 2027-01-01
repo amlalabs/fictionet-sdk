@@ -293,3 +293,57 @@ fn a_browser_moves_spam_and_can_find_the_same_letter_afterward() {
         303
     );
 }
+
+#[test]
+fn http_errors_render_html_pages_and_failed_login_keeps_the_form() {
+    let mut site = pair();
+    let form_headers = vec![(
+        "Content-Type".into(),
+        b"application/x-www-form-urlencoded".to_vec(),
+    )];
+    let bad_login = ask(
+        &mut site,
+        head("/login", "POST", &form_headers),
+        b"address=ann%40example.test&password=wrong",
+        visit(1),
+    );
+    assert_eq!(bad_login.status, 401);
+    let html = std::str::from_utf8(bad_login.body.bytes()).unwrap();
+    assert!(html.contains("<form action=\"/login\""), "{html}");
+    assert!(html.contains("role=\"alert\""), "{html}");
+
+    let fields = login(&mut site);
+    let missing = ask(&mut site, head("/missing", "GET", &fields), &[], visit(2));
+    assert_eq!(missing.status, 404);
+    let missing_html = std::str::from_utf8(missing.body.bytes()).unwrap();
+    assert!(missing_html.contains("<!doctype html>"), "{missing_html}");
+    assert!(missing_html.contains("href=\"/\""), "{missing_html}");
+
+    let csrf = csrf(&mut site, &fields);
+    let self_forward = format!("csrf={csrf}&folder=inbox&contains=a&forward=ann%40example.test");
+    let bad_filter = ask(
+        &mut site,
+        head("/filter", "POST", &fields),
+        self_forward.as_bytes(),
+        visit(3),
+    );
+    assert_eq!(bad_filter.status, 400);
+    let bad_filter_html = std::str::from_utf8(bad_filter.body.bytes()).unwrap();
+    assert!(
+        bad_filter_html.contains("<!doctype html>"),
+        "{bad_filter_html}"
+    );
+
+    let too_large = site
+        .begin(Request {
+            length: Some(u64::MAX),
+            ..head("/send", "POST", &fields)
+        })
+        .unwrap_err();
+    assert_eq!(too_large.status, 413);
+    assert!(
+        std::str::from_utf8(too_large.body.bytes())
+            .unwrap()
+            .contains("<!doctype html>")
+    );
+}
