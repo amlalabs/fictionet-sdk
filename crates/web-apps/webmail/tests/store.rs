@@ -347,3 +347,18 @@ fn http_errors_render_html_pages_and_failed_login_keeps_the_form() {
             .contains("<!doctype html>")
     );
 }
+
+#[test]
+fn favicon_requests_succeed_without_authentication_or_errors() {
+    let mut site = pair();
+    let unauth = ask(&mut site, head("/favicon.ico", "GET", &[]), &[], visit(1));
+    assert_eq!(unauth.status, 204);
+    let fields = login(&mut site);
+    let auth = ask(
+        &mut site,
+        head("/favicon.ico", "GET", &fields),
+        &[],
+        visit(2),
+    );
+    assert_eq!(auth.status, 204);
+}
