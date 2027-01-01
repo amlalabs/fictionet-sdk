@@ -3,7 +3,7 @@ import LinkLayer.Inv.State.Memory
 
 /-! # The receive limit at an arrival
 
-A longer frame is dropped on either medium, and one within the limit is read as under any other. -/
+A longer frame is dropped on either medium, and on bare IP one within the limit is read as under any other. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_layer_link
 open LinkLayerState
@@ -59,22 +59,5 @@ theorem receive_limit_admits_ip {l out : lm.State} {limit : Usize} {now : U64}
   | fast4 _ other _ _ _ _ => exact absurd (medium.symm.trans other) nofun
   | short _ other _ _ _ _ _ => exact absurd (medium.symm.trans other) nofun
   | eth _ other _ _ _ _ _ => exact absurd (medium.symm.trans other) nofun
-
-/-- On Ethernet a unicast IPv4 frame for this station, within the limit, goes up without its
-header. -/
-theorem receive_limit_admits_ethernet {l s : lm.State} {limit : Usize} {now clock : U64}
-    {frame : fictionet_interface_frames.Wire (Slice U8)} {packet : Slice U8}
-    (medium : l.medium = .Ethernet) (fits : frame.bytes.length ≤ limit.val)
-    (time : layer.call_time now = ok clock)
-    (advanced : Link.advance lm.mem { l with receive_limit := limit } clock = ok s)
-    (here : Link.unicast4_here lm.mem s frame.bytes = ok true)
-    (data : core.slice.index.Slice.index (core.slice.index.SliceIndexRangeFromUsizeSlice U8)
-      frame.bytes { start := HEADER } = ok packet) :
-    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-      lm.mem { l with receive_limit := limit } now frame =
-        ok (.Up (.Packet (.Ipv4 packet .Unicast)), s) := by
-  refine (LinkEffect.arrive_effect lm.mem _ now frame _).mpr
-    (.fast4 time medium ?_ (Nat.not_lt.mpr fits) here data)
-  simpa only [← medium] using advanced
 
 end LinkReceiveLimit

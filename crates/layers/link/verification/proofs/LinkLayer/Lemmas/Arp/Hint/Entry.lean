@@ -30,12 +30,6 @@ theorem coherentKeeper : Keeper (lm := lm) LinkCoherent where
   arp _ coh h := arp_preserves_coherent coh h
   notice _ _ coh := coh.of_unchanged (.refl _)
 
-theorem wrap_resolved_preserves_coherent {s s' : lm.State} {now : U64}
-    {req : fictionet_interface_packets.Frame U32} {to_ : Std.Array U8 6#usize}
-    {out out' : Slice U8} (coh : LinkCoherent s)
-    (h : Link.wrap_resolved lm.mem s now req to_ out = ok (s', out')) : LinkCoherent s' :=
-  wrap_resolved_preserves coherentKeeper.sending coh h
-
 theorem wrap_preserves_coherent {s s' : lm.State} {now : U64}
     {req : fictionet_interface_packets.Frame U32} {out out' : Slice U8} (coh : LinkCoherent s)
     (h : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap lm.mem s now req out =
