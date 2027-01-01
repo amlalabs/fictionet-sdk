@@ -55,9 +55,9 @@ private theorem remember_same {i : Usize} (ran : Link.remember_neighbour lm.mem 
   rfl
 
 theorem learn {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert}
-    {announced : Announced} {merged : Bool} (h : EmptyCleared a.neighbours)
-    (ran : Link.merge lm.mem a address mac now insert announced = ok (merged, b)) : EmptyCleared b.neighbours := by
-  cases (merge_effect lm.mem a address mac now insert announced merged b).mp ran with
+    {heard : Heard} {merged : Bool} (h : EmptyCleared a.neighbours)
+    (ran : Link.merge lm.mem a address mac now insert heard = ok (merged, b)) : EmptyCleared b.neighbours := by
+  cases (merge_effect lm.mem a address mac now insert heard merged b).mp ran with
   | group _ | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact h
   | full _ _ _ _ _ forget _ _ => exact h.forgotten (.of_run forget)
   | @merged _ i _ _ _ _ n put _ _ _ _ held _ _ _ asMut write remember =>
@@ -119,7 +119,7 @@ theorem arp {now : U64} {p : Slice U8} (h : EmptyCleared a.neighbours) (ran : Li
   | undecoded _ | refused _ _ _ _ | unaddressed _ _ _ _ _ | badSender _ _ | groupSender _ _ _ _ _
   | groupTarget _ _ _ _ _ _ => exact h
   | elsewhere _ _ _ _ _ _ merge _ => exact h.learn merge
-  | @toUs _ _ _ _ _ _ _ s1 s2 _ _ _ _ _ _ _ merge _ add answer =>
+  | @toUs _ _ _ _ _ _ _ s1 s2 _ _ _ _ _ _ _ _ merge _ add answer =>
     have second : EmptyCleared s2.neighbours := by
       cases add with
       | merged => exact h.learn merge

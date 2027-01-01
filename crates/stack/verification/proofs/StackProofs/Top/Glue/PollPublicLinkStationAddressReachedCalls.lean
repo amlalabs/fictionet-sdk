@@ -51,8 +51,8 @@ inductive StationLinkCall (link : lm.State) : lm.State → List (Slice U8) → P
   | request {now request after} (ran : discovery.Link.request lm.mem link now request = ok after) : StationLinkCall link after []
   | broadcasts {addresses after} (ran : Link.set_ipv4_broadcasts lm.mem link addresses = ok after) : StationLinkCall link after []
   | receive_limit {limit after} (ran : Link.set_receive_limit lm.mem link limit = ok after) : StationLinkCall link after []
-  | learn {address neighbour now insert announced merged after}
-      (ran : Link.learn lm.mem link address neighbour now insert announced = ok (merged, after)) : StationLinkCall link after []
+  | learn {address neighbour now insert heard merged after}
+      (ran : Link.learn lm.mem link address neighbour now insert heard = ok (merged, after)) : StationLinkCall link after []
   | emit {now before octets after} (ran : native_emit link now before = ok (after, octets)) :
       StationLinkCall link after (if octets.val = before.val then [] else [octets])
   | wrap {now request before octets after} (ran : native_wrap link now request before = ok (after, octets)) :

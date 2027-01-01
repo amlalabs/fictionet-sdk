@@ -584,7 +584,9 @@ theorem arp_decode_spans (sl : Slice U8) (decoded : fictionet_proto_link.arp.Dec
     decoded.sender_protocol.start.val + decoded.header.protocol_len.val ≤ sl.val.length ∧
     decoded.sender_protocol.end.val - decoded.sender_protocol.start.val = decoded.header.protocol_len.val ∧
     decoded.target_protocol.start.val + decoded.header.protocol_len.val ≤ sl.val.length ∧
-    decoded.target_protocol.end.val - decoded.target_protocol.start.val = decoded.header.protocol_len.val := by
+    decoded.target_protocol.end.val - decoded.target_protocol.start.val = decoded.header.protocol_len.val ∧
+    decoded.target_hardware.start.val + decoded.header.hardware_len.val ≤ sl.val.length ∧
+    decoded.target_hardware.end.val - decoded.target_hardware.start.val = decoded.header.hardware_len.val := by
   intro pkt
   have hrf := LinkRfc.arp_decode_rfc sl
   obtain ⟨out, hout, heq⟩ := hrf
@@ -637,7 +639,7 @@ theorem arp_decode_spans (sl : Slice U8) (decoded : fictionet_proto_link.arp.Dec
       · have := (core.num.U16.from_be_bytes h.protocol).hBounds; simp [pkt, UScalarTy.numBits] at *; exact this
       · have := (core.num.U16.from_be_bytes h.operation).hBounds; simp [pkt, UScalarTy.numBits] at *; exact this
     refine ⟨hok, hwf, ?_, ?_, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega,
-      by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩
+      by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega⟩
     · simp [pkt]; omega
     · simp [pkt]; omega
 

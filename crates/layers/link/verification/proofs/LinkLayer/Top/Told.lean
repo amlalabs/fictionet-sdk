@@ -69,8 +69,8 @@ inductive OtherCall : lm.State → lm.State → Prop
 inductive LinkTold : List (Nat × List U8) → lm.State → Prop
   | new {config arenas medium address sources deviceMtu s}
       (ran : Link.new lm.mem config arenas medium address sources deviceMtu = ok (some s)) : LinkTold [] s
-  | learn {told s address mac now insert announced merged s_} (before : LinkTold told s)
-      (ran : Link.learn lm.mem s address mac now insert announced = ok (merged, s_)) :
+  | learn {told s address mac now insert heard merged s_} (before : LinkTold told s)
+      (ran : Link.learn lm.mem s address mac now insert heard = ok (merged, s_)) :
       LinkTold ((address.val, mac.val) :: told) s_
   | arrive {told s now frame answer s_} (before : LinkTold told s)
       (ran : lm.takes.arrive s now frame = ok (answer, s_)) :

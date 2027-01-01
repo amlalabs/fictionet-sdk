@@ -211,7 +211,7 @@ theorem DisabledV6EthConfigRel.address4_step_at {c₀ : _root_.Link.Calls.Config
   let q2 := unshadowState s.device_mtu.val q2_sh
   have hsh_q2 : shadowState q2 = q2_sh := shadowState_unshadowState hdis2 hmiss2 hmtu2
   have hnow2 : s2.now = s.now := rfl
-  have hfresh2 : ∀ ea ∈ q2.arp.table, q2.arp.clock < ea.2 + (effectiveConfig c₀ cs).station.timeout := by
+  have hfresh2 : ∀ ea ∈ q2.arp.table, q2.arp.clock < ea.2.merged + (effectiveConfig c₀ cs).station.timeout := by
     obtain ⟨-, table, clock⟩ := address4_step_keeps step
     change ∀ ea ∈ q2_sh.arp.table, q2_sh.arp.clock < _
     rw [table, clock]

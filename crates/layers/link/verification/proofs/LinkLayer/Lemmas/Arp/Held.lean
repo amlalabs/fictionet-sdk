@@ -286,7 +286,7 @@ theorem request_header_after_scan_spec
     exact .ready hidx (neighbours_len_eq s) h8
 
 theorem merge_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usize)
-    (insert : Insert) (announced : Announced) (adds : insert ≠ .No)
+    (insert : Insert) (heard : Heard) (adds : insert ≠ .No)
     (ordinary : fictionet_layer_link.Link.arp_group4 lm.mem s addr = ok false) (few : s.addresses_len.val ≤ 4)
     (hnot_held : ∀ n ∈ s.neighbours.val, n.address = addr → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val))
     (hnodup : ∀ i j, i < s.neighbours.val.length → j < s.neighbours.val.length → i ≠ j →
@@ -300,7 +300,7 @@ theorem merge_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
       ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧
         n.kept = .Resolved ∧ n.address = s.neighbour_hint.address ∧
         n.link = s.neighbour_hint.link ∧ n.until = s.neighbour_hint.until) :
-    ∃ s₁, FailureForgotten s addr s₁ ∧ ∃ s', fictionet_layer_link.Link.merge lm.mem s addr link s.now insert announced = ok (false, s') ∧
+    ∃ s₁, FailureForgotten s addr s₁ ∧ ∃ s', fictionet_layer_link.Link.merge lm.mem s addr link s.now insert heard = ok (false, s') ∧
       s' = { s₁ with
         neighbours := s'.neighbours
         neighbours_used := s'.neighbours_used
@@ -323,7 +323,7 @@ theorem merge_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
           (¬ (old.kept ≠ .Empty ∧ old.address = addr) → asked = .Never ∧ origin = .Peer ∧
             ∀ m ∈ s₁.neighbours.val, m.kept ≠ .Empty → m.address ≠ addr) ∧
           s'.neighbours.val = s₁.neighbours.val.set idx
-            (mergedRow old addr link (mergeUntil s₁.now s₁.keep_ms) s₁.now asked origin))) := by
+            (mergedRow old addr link (mergeUntil s₁.now s₁.keep_ms) s₁.now heard asked origin))) := by
   obtain ⟨idx, place_of_post⟩ := place_of_spec s addr hnodup hused hhint
   have hidx := place_of_post.run
   have hidx_le := place_of_post.idx_le
@@ -369,14 +369,14 @@ theorem merge_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
         Link.remember_neighbour lm.mem
           { s₁ with
             neighbours := s₁.neighbours.back
-              (put (mergedRow old addr link (mergeUntil s.now s.keep_ms) s.now asked origin))
+              (put (mergedRow old addr link (mergeUntil s.now s.keep_ms) s.now heard asked origin))
             neighbours_used := grownUsed s₁.neighbours_used used1 } at1 = ok s' ∧
         s' = { s₁ with
           neighbours := s'.neighbours
           neighbours_used := s'.neighbours_used
           neighbour_hint := s'.neighbour_hint } ∧
         s'.neighbours.val = s₁.neighbours.val.set at1.val
-          (mergedRow old addr link (mergeUntil s.now s.keep_ms) s.now asked origin) ∧
+          (mergedRow old addr link (mergeUntil s.now s.keep_ms) s.now heard asked origin) ∧
         (s'.neighbours_used.val ≤ s'.neighbours.val.length ∧
           ∀ j, s'.neighbours_used.val ≤ j → j < s₁.neighbours.val.length → ∀ n, s'.neighbours.val[j]? = some n →
             n.kept = .Empty ∧ n.failed.until = 0#u64) ∧
@@ -386,7 +386,7 @@ theorem merge_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
             n.kept = .Resolved ∧ n.address = s'.neighbour_hint.address ∧
             n.link = s'.neighbour_hint.link ∧ n.until = s'.neighbour_hint.until) := by
     intro at1 old asked origin hat1_lt oldAt
-    let row := mergedRow old addr link (mergeUntil s.now s.keep_ms) s.now asked origin
+    let row := mergedRow old addr link (mergeUntil s.now s.keep_ms) s.now heard asked origin
     obtain ⟨used1, hused1, hused1_val⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := at1) (y := 1#usize) (by scalar_tac))
     have h1v : (1#usize : Usize).val = 1 := rfl
@@ -461,7 +461,7 @@ theorem merge_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
       hwrite idx n0 n0.asked n0.origin hlt8 hold_get
     simp only [now₁, keep₁] at hframe
     refine ⟨s',
-      (merge_effect lm.mem s addr link s.now insert announced false s').mpr
+      (merge_effect lm.mem s addr link s.now insert heard false s').mpr
         (.added ordinary hlen hidx notHeld adds forget (.own hlt_u (mem_nb_ref s₁.neighbours) hn0) (.own hne_u)
           hne_u hused1 asMut write hrem), hframe, hused', hhint',
       Or.inr ⟨idx.val, hlt8, n0, n0.asked, n0.origin, hold_get, Or.inr (Or.inl hold_addr),
@@ -521,14 +521,14 @@ theorem merge_insert_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usi
             omega)
           exact .inl taken
     rcases picks with none_ | ⟨at1, old, low, taken, hold_get, goes⟩
-    · exact ⟨s₁, (merge_effect lm.mem s addr link s.now insert announced false _).mpr
+    · exact ⟨s₁, (merge_effect lm.mem s addr link s.now insert heard false _).mpr
           (.full ordinary hlen hidx notHeld adds forget (.none hnot_lt) none_),
         by rw [← now₁, ← keep₁], hused, hhint, Or.inl ⟨rfl, hall_ne⟩⟩
     · obtain ⟨used1, put, s', hused1, write, hrem, hframe, hnb_val, hused', hhint'⟩ :=
         hwrite at1 old .Never .Peer low hold_get
       simp only [now₁, keep₁] at hframe
       exact ⟨s',
-        (merge_effect lm.mem s addr link s.now insert announced false s').mpr
+        (merge_effect lm.mem s addr link s.now insert heard false s').mpr
           (.added ordinary hlen hidx notHeld adds forget (.none hnot_lt) taken
             (fun eq => by rw [eq, nb_slice_len] at low; omega) hused1 asMut write hrem),
         hframe, hused', hhint',
@@ -798,9 +798,9 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_
         rw [_root_.Link.Station.State.fresh, List.mem_map]
         refine ⟨(⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t0),
           List.mem_filter.mpr ⟨t0_held.mem, ?_⟩, ?_⟩
-        · have h1 : n.until.val ≤ t0 + s.keep_ms.val := t0_held.until_eq ▸ min_le_right _ _
+        · have h1 : n.until.val ≤ t0.merged + s.keep_ms.val := t0_held.until_eq ▸ min_le_right _ _
           rw [inv.clock_eq, inv.station_timeout]
-          exact decide_eq_true (by omega)
+          exact decide_eq_true (by dsimp only; omega)
         · rw [← hb, bytes4_from_be_bytes]; rfl
       obtain ⟨s', out', hwrap, hframe, -, -, hlen', hdrop', hsends⟩ :=
         LinkStationSend.wrap_sends_up_to lm.mem s s.neighbours.to_slice (by simp [link_places])

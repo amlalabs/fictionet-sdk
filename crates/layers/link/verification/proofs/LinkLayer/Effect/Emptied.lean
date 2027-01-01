@@ -16,7 +16,7 @@ namespace LinkEffect
 /-- A place with nothing in it but the failed resolution the place of `n` remembers. -/
 def emptiedRow (n : Neighbour) : Neighbour :=
   { kept := .Empty, address := 0#u32, link := Array.repeat 6#usize 0#u8, «until» := 0#u64
-    updated := 0#u64, sent := 0#u8, want := .No, asked := .Never, origin := .Peer, failed := n.failed }
+    updated := 0#u64, changed := 0#u64, confirmed := false, sent := 0#u8, want := .No, asked := .Never, origin := .Peer, failed := n.failed }
 
 /-- The place of `n` once its resolution failed, which it remembers until `hold`. -/
 def failedRow (n : Neighbour) (hold : U64) : Neighbour :=

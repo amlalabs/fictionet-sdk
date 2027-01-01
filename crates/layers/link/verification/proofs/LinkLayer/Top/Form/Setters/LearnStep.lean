@@ -27,7 +27,7 @@ theorem arp_keeps_now {s out : lm.State} {now : U64} {packet : Slice U8}
   clock_of_clockParts (arp_clockParts ran)
 
 theorem learn_neighbour4_frame {s next : lm.State} {address : U32} {mac : Std.Array U8 6#usize}
-    {now : U64} {merged : Bool} (ran : Link.learn lm.mem s address mac now .Yes .No = ok (merged, next)) :
+    {now : U64} {merged : Bool} (ran : Link.learn lm.mem s address mac now .Yes .Told = ok (merged, next)) :
     next = { s with
       neighbours := next.neighbours
       neighbours_used := next.neighbours_used
@@ -88,8 +88,8 @@ private theorem kept_learn {reading} {cs next : LinkConfigState} {address : U32}
 /-- The pair taught is live in the rule's table: it was updated now. -/
 private theorem taught_fresh {timeout : Nat} {q : _root_.Link.Calls.State} {address : U32}
     {mac : Std.Array U8 6#usize} (clock : q.arp.clock = t.val) (keep : s.keep_ms = KEEP_MS)
-    (same : timeout = s.keep_ms.val) (fresh : ∀ entry ∈ q.arp.table, q.arp.clock < entry.2 + timeout) :
-    ∀ entry ∈ (taughtState q address mac t).arp.table, q.arp.clock < entry.2 + timeout := by
+    (same : timeout = s.keep_ms.val) (fresh : ∀ entry ∈ q.arp.table, q.arp.clock < entry.2.merged + timeout) :
+    ∀ entry ∈ (taughtState q address mac t).arp.table, q.arp.clock < entry.2.merged + timeout := by
   intro entry found
   rcases List.mem_append.mp found with old | new
   · exact fresh entry (List.mem_filter.mp old).1
@@ -102,7 +102,7 @@ private theorem taught_fresh {timeout : Nat} {q : _root_.Link.Calls.State} {addr
 the rule takes the pair as `directLearn4` unless nothing changed. -/
 def LearnStep (Ahead : lm.State → U64 → List LinkConfigEv → LinkCrossed → Prop) (s : lm.State) (t : U64)
     (l : List LinkConfigEv) (h : LinkCrossed) (address : U32) (mac : Std.Array U8 6#usize) : Prop :=
-  ∃ held s', Link.learn lm.mem s address mac t .Yes .No = ok (held, s') ∧ s'.now = s.now ∧
+  ∃ held s', Link.learn lm.mem s address mac t .Yes .Told = ok (held, s') ∧ s'.now = s.now ∧
     LinkLearn.Learned s t address mac s' ∧
     (Ahead s' t (l ++ [.directLearn4 address mac t]) h ∨ s' = s)
 
@@ -188,7 +188,7 @@ displaced, and the pair itself where the table had no place for it. -/
 def LearnStepWithForget (Ahead : lm.State → U64 → List LinkConfigEv → LinkCrossed → Prop)
     (s : lm.State) (t : U64) (l : List LinkConfigEv) (h : LinkCrossed)
     (address : U32) (mac : Std.Array U8 6#usize) : Prop :=
-  ∃ held out events, Link.learn lm.mem s address mac t .Yes .No = ok (held, out) ∧ out.now = s.now ∧
+  ∃ held out events, Link.learn lm.mem s address mac t .Yes .Told = ok (held, out) ∧ out.now = s.now ∧
     LinkLearn.Learned s t address mac out ∧
     (out = s ∧ events = [] ∨
       out ≠ s ∧ ∃ forgot : List _root_.Link.Calls.Ev,
@@ -226,7 +226,7 @@ private theorem LinkConfigRelBody.forget_displaced {after : lm.State} {cs : Link
     body.inv.forget_entries (fun entry => ¬ ArpEntryHasRow after entry) (fun _ _ missing => missing)
   have clock : record.arp.clock = cs.state.arp.clock := by rw [frame]
   have sameNd : record.nd = cs.state.nd := by rw [frame]
-  have fresh : ∀ ea ∈ record.arp.table, record.arp.clock < ea.2 + c.station.timeout :=
+  have fresh : ∀ ea ∈ record.arp.table, record.arp.clock < ea.2.merged + c.station.timeout :=
     fun ea there => clock.symm ▸ body.cap_fresh.2 ea (sub.subset there)
   refine ⟨events, ⟨{ cs with state := record }, ?_⟩, ?_, ?_, ?_⟩
   · refine {

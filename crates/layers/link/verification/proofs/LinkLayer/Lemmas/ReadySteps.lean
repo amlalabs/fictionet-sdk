@@ -29,8 +29,8 @@ theorem remember_ready {a b : lm.State} {slot : Usize} (ready : LinkReady a)
   exact ready.unread
 
 theorem merge_ready {a b : lm.State} {address : U32} {neighbour : Std.Array U8 6#usize} {now : U64}
-    {insert : Insert} {announced : Announced} {merged : Bool} (ready : LinkReady a)
-    (run : Link.merge lm.mem a address neighbour now insert announced = ok (merged, b)) : LinkReady b :=
+    {insert : Insert} {heard : Heard} {merged : Bool} (ready : LinkReady a)
+    (run : Link.merge lm.mem a address neighbour now insert heard = ok (merged, b)) : LinkReady b :=
   ready.table (merge_places run) (by rw [((merge_effect lm.mem _ _ _ _ _ _ _ _).mp run).frame]; rfl)
 
 theorem destination_for_send_ready {a b : lm.State} {hop : fictionet_core.addresses.Address}

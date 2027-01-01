@@ -93,7 +93,7 @@ private theorem placesCreditBound_forget_failure {s s' : PLink} {addr : U32}
     rw [hback, hcntL]; simpa [Array.val_to_slice] using hcb
 
 private theorem placesCreditBound_learn {s s' : PLink} {addr : U32} {link : Std.Array U8 6#usize}
-    {now : U64} {ins : Insert} {ann : Announced} {b : Bool}
+    {now : U64} {ins : Insert} {ann : Heard} {b : Bool}
     (hcb : PlacesCreditBound s) (h : Link.merge Effect.Places.placesMem s addr link now ins ann = ok (b, s')) :
     PlacesCreditBound s' := by
   cases (LinkEffect.merge_effect Effect.Places.placesMem s addr link now ins ann b s').mp h with
@@ -102,7 +102,7 @@ private theorem placesCreditBound_learn {s s' : PLink} {addr : U32} {link : Std.
   | @merged _ at_ _ _ _ _ n put _ _ _ _ _ _ _ _ asMut write hrem =>
     change Array.Insts.CoreConvertAsMutSlice.as_mut s.neighbours = ok (_, _) at asMut
     rw [LinkLayerState.array_as_mut_eq] at asMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj asMut
-    let n' : Neighbour := { n with link := link, «until» := LinkEffect.mergeUntil now s.keep_ms, updated := now }
+    let n' : Neighbour := LinkEffect.heldRow n link (LinkEffect.mergeUntil now s.keep_ms) now ann
     obtain ⟨_, hget, hback⟩ := places_slice_index_mut_set s.neighbours write n'
     have hfr := ((LinkEffect.remember_neighbour_effect Effect.Places.placesMem _ _ _).mp hrem).frame
     have hcb1 : PlacesCreditBound { s with neighbours := LinkLayerState.arrayMutBack s.neighbours (put n') } := by
@@ -115,7 +115,7 @@ private theorem placesCreditBound_learn {s s' : PLink} {addr : U32} {link : Std.
     have hcb1 := placesCreditBound_forget_failure hcb hforg
     change Array.Insts.CoreConvertAsMutSlice.as_mut s1.neighbours = ok (_, _) at asMut
     rw [LinkLayerState.array_as_mut_eq] at asMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj asMut
-    let n' : Neighbour := LinkEffect.mergedRow n addr link (LinkEffect.mergeUntil now s.keep_ms) now before.1 before.2
+    let n' : Neighbour := LinkEffect.mergedRow n addr link (LinkEffect.mergeUntil now s.keep_ms) now ann before.1 before.2
     obtain ⟨_, hget, hback⟩ := places_slice_index_mut_set s1.neighbours write n'
     have hfr := ((LinkEffect.remember_neighbour_effect Effect.Places.placesMem _ _ _).mp hrem).frame
     let s2 : PLink := { s1 with neighbours := LinkLayerState.arrayMutBack s1.neighbours (put n'), neighbours_used := LinkEffect.grownUsed s1.neighbours_used used1 }

@@ -33,7 +33,7 @@ structure LinkConfigRelBody (c₀ : _root_.Link.Calls.Config)
   inv : StateInv (effectiveConfig c₀ cs) s cs.state
   solicit_at : SolicitAtInv s
   cap_fresh : ResolutionCapacity s ∧
-    ∀ ea ∈ cs.state.arp.table, cs.state.arp.clock < ea.2 + (effectiveConfig c₀ cs).station.timeout
+    ∀ ea ∈ cs.state.arp.table, cs.state.arp.clock < ea.2.merged + (effectiveConfig c₀ cs).station.timeout
   quiet : Quiet (effectiveConfig c₀ cs) s cs.state
   ns_late : NsLate s cs.state
   quiet_next : QuietNext (effectiveConfig c₀ cs) s cs.state
@@ -293,7 +293,7 @@ theorem LinkConfigRel.request6_step {c₀ : _root_.Link.Calls.Config}
     exact body.quiet_next hsome (LinkLayerProgress.runs_overdue_next_back hrun_es hnodef hputs
       (by rw [body.inv.timerSlack_eq]; decide) body.inv.clock_eq (by rw [hinv'.clock_eq, heq])
       hsome (linkConfigRuns_nsKind body.runs) (linkConfigRuns_ownNodup body.runs) hod)
-  have hfresh' : ∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout := by
+  have hfresh' : ∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2.merged + c.station.timeout := by
     have htbl : q'.arp.table = cs.state.arp.table := by
       rcases hstep with ⟨_, _, _, ⟨_, _, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩⟩ <;> rfl
     rw [htbl, hclk, ← body.inv.clock_eq]

@@ -396,7 +396,7 @@ theorem mk_disabled_inv {c : _root_.Link.Calls.Config} {s s' : lm.State}
     (hq_en : q'.nd.enabled = none) (hq_rs : q'.nd.rs = [])
     (hsh : StateInv (shadowCfg c) (shadowLink s') (shadowState q'))
     (hcap : ResolutionCapacity (shadowLink s'))
-    (hfresh : ∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout) :
+    (hfresh : ∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2.merged + c.station.timeout) :
     DisabledV6EthInv c s' q' :=
   { device_mtu_eq := by rw [hd]; exact inv.device_mtu_eq
     station_device_mtu_eq := by rw [hd]; exact inv.station_device_mtu_eq
@@ -862,7 +862,7 @@ theorem disabled_want {c : _root_.Link.Calls.Config} {s : lm.State} {l h} (now :
       change q2.arp.clock = s2.now.val at h1
       change q1.arp.clock = s1.now.val at h2
       rw [h1, h2, hnow2]
-    have hfresh2 : ∀ ea ∈ q2.arp.table, q2.arp.clock < ea.2 + c.station.timeout := fun ea hea => by
+    have hfresh2 : ∀ ea ∈ q2.arp.table, q2.arp.clock < ea.2.merged + c.station.timeout := fun ea hea => by
       rw [hclk2]
       exact inv1.fresh ea (post_r4.table_sublist.subset hea)
     have inv2 : DisabledV6EthInv c s2 q2 :=

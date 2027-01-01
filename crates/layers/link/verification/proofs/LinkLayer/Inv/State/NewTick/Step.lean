@@ -126,8 +126,8 @@ theorem StateInv.with_missedDeadline {c : _root_.Link.Calls.Config} {s : lm.Stat
 /-- Erasing one expired ARP table entry preserves `StateInv`. -/
 theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (e : _root_.Link.Arp.Entry) (a : Nat)
-    (hmem : (e, a) ∈ q.arp.table) (hexp : a + c.station.timeout ≤ q.arp.clock) :
+    (e : _root_.Link.Arp.Entry) (a : _root_.Link.Arp.Times)
+    (hmem : (e, a) ∈ q.arp.table) (hexp : a.merged + c.station.timeout ≤ q.arp.clock) :
     ∃ m,
       _root_.Link.Calls.Step c q (.station (.flush q.arp.clock e a))
         { q with arp := { q.arp with table := q.arp.table.erase (e, a) },
@@ -143,11 +143,11 @@ theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : lm.State}
       { station := ⟨le_refl _, hmem, hexp, rfl⟩, missed := hm, next := rfl,
         ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv.bareIp_false }⟩
   refine ⟨m, hstep, ?_⟩
-  have hne_ea : ∀ ea : _root_.Link.Arp.Entry × Nat,
-      q.arp.clock < ea.2 + c.station.timeout → ea ≠ (e, a) := by
-    intro ea hlt heq; subst heq; omega
-  have hmem_erase : ∀ ea : _root_.Link.Arp.Entry × Nat,
-      q.arp.clock < ea.2 + c.station.timeout →
+  have hne_ea : ∀ ea : _root_.Link.Arp.Entry × _root_.Link.Arp.Times,
+      q.arp.clock < ea.2.merged + c.station.timeout → ea ≠ (e, a) := by
+    intro ea hlt heq; subst heq; exact Nat.not_lt.mpr hexp hlt
+  have hmem_erase : ∀ ea : _root_.Link.Arp.Entry × _root_.Link.Arp.Times,
+      q.arp.clock < ea.2.merged + c.station.timeout →
       (ea ∈ q.arp.table.erase (e, a) ↔ ea ∈ q.arp.table) := by
     intro ea hlt
     exact List.mem_erase_of_ne (hne_ea ea hlt)
@@ -165,6 +165,7 @@ theorem StateInv.flush_one {c : _root_.Link.Calls.Config} {s : lm.State}
               refine ⟨a', { a'_held with mem := (hmem_erase _ ?_).mpr a'_held.mem }⟩
               have hkeq : c.station.timeout = s.keep_ms.val := inv.station_timeout
               have hclk : q.arp.clock = s.now.val := inv.clock_eq
+              dsimp only
               omega
         case tablePro =>
           exact fun ea hea => inv.table_pro ea (List.mem_of_mem_erase hea)
@@ -240,7 +241,7 @@ structure FlushExpiredWithNdPost (c : _root_.Link.Calls.Config) (s : lm.State) (
   asked_eq : q'.arp.asked = q.arp.asked
   inv : StateInv c s q'
   table_sublist : q'.arp.table.Sublist q.arp.table
-  fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
+  fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2.merged + c.station.timeout)
   nd_kept : (q.nd.missedDeadline = false → ¬ q.nd.Overdue c q.arp.clock → q'.nd = q.nd)
   flushes : ∀ e ∈ es, ∃ entry after, e = .station (.flush q.arp.clock entry after)
 
@@ -254,10 +255,10 @@ private theorem StateInv.flush_expired_nd_aux (n : Nat) {c : _root_.Link.Calls.C
     exact ⟨[], q, { runs := .nil rfl, silent := by simp, clock_eq := rfl, asked_eq := rfl, inv := inv,
                     fresh := by simp [hemp], table_sublist := .refl _, nd_kept := fun _ _ => rfl, flushes := by simp }⟩
   | succ k ih =>
-    by_cases hall : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout
+    by_cases hall : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2.merged + c.station.timeout
     · exact ⟨[], q, { runs := .nil rfl, silent := by simp, clock_eq := rfl, asked_eq := rfl, inv := inv,
                       fresh := hall, table_sublist := .refl _, nd_kept := fun _ _ => rfl, flushes := by simp }⟩
-    · have hex : ∃ ea ∈ q.arp.table, ea.2 + c.station.timeout ≤ q.arp.clock := by
+    · have hex : ∃ ea ∈ q.arp.table, ea.2.merged + c.station.timeout ≤ q.arp.clock := by
         by_contra hno
         apply hall
         intro ea hea
@@ -324,7 +325,7 @@ structure FlushExpiredPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _r
   clock_eq : q'.arp.clock = q.arp.clock
   inv : StateInv c s q'
   table_sublist : q'.arp.table.Sublist q.arp.table
-  fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
+  fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2.merged + c.station.timeout)
 
 theorem StateInv.flush_expired {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) :
@@ -349,12 +350,12 @@ structure ForgetUnkeptPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : _r
   addrs4_eq : q'.addrs4 = q.addrs4
   nd_eq : q'.nd = q.nd
   inv : StateInv c s q'
-  fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
+  fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2.merged + c.station.timeout)
   spa_ne : (∀ ea ∈ q'.arp.table, ea.1.spa ≠ bytes4 x)
 
 /-- Erasing a recorded pair for an address absent from the native cache keeps the native relation. -/
 theorem StateInv.forget_unkept_entry {c : _root_.Link.Calls.Config} {s : lm.State}
-    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {e : _root_.Link.Arp.Entry} {a : Nat}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) {e : _root_.Link.Arp.Entry} {a : _root_.Link.Arp.Times}
     (hmem : (e, a) ∈ q.arp.table)
     (hnot : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val → bytes4 n.address ≠ e.spa) :
     let q' := { q with arp := { q.arp with table := q.arp.table.erase (e, a) } }
@@ -413,20 +414,20 @@ theorem ArpRequestsRecorded.write {s next : lm.State} {q : _root_.Link.Calls.Sta
   · exact pair at_ asked
 
 /-- The recorded address has a live native row. -/
-def ArpEntryHasRow (s : lm.State) (entry : _root_.Link.Arp.Entry × Nat) : Prop :=
+def ArpEntryHasRow (s : lm.State) (entry : _root_.Link.Arp.Entry × _root_.Link.Arp.Times) : Prop :=
   ∃ row ∈ s.neighbours.val, row.kept = .Resolved ∧ s.now.val < row.until.val ∧ bytes4 row.address = entry.1.spa
 
-/-- The row behind a recorded address agrees on both addresses and the update time. -/
+/-- The row behind a recorded address agrees on both addresses and the times. -/
 theorem StateInv.arp_entry_exact {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) {entry : _root_.Link.Arp.Entry × Nat} (member : entry ∈ q.arp.table)
+    (inv : StateInv c s q) {entry : _root_.Link.Arp.Entry × _root_.Link.Arp.Times} (member : entry ∈ q.arp.table)
     (hasRow : ArpEntryHasRow s entry) :
     ∃ row ∈ s.neighbours.val, row.kept = .Resolved ∧ s.now.val < row.until.val ∧
-      entry = (⟨0x0800, bytes4 row.address, row.link.val.map _root_.Link.ofWire⟩, row.updated.val) := by
+      entry = (⟨0x0800, bytes4 row.address, row.link.val.map _root_.Link.ofWire⟩, _root_.Link.Calls.timesOf row) := by
   obtain ⟨row, inside, resolved, live, address⟩ := hasRow
   obtain ⟨when_, held⟩ := inv.nb_resolved_in_table row inside resolved live
   have same := List.inj_on_of_nodup_map inv.table_nodup member held.mem address.symm
   refine ⟨row, inside, resolved, live, ?_⟩
-  rw [held.updated_eq]
+  rw [held.times_eq]
   exact same
 
 /-- Ticks and expiry only remove pairs, and keep the request and failure records. -/
@@ -447,7 +448,7 @@ theorem OnlyTime.arp_record {c : _root_.Link.Calls.Config} {q q' : _root_.Link.C
     · obtain ⟨arp, _, shown⟩ := LinkStep.station_iff.mp step
       obtain ⟨_, _, _, same⟩ :
           prior.arp.clock ≤ clock ∧ (entry, time) ∈ prior.arp.table ∧
-            time + c.station.timeout ≤ clock ∧
+            time.merged + c.station.timeout ≤ clock ∧
             arp = { prior.arp with table := prior.arp.table.erase (entry, time), clock := clock } :=
         shown.station
       rw [shown.next, same]
@@ -462,15 +463,15 @@ theorem OnlyTime.arp_table_sublist {c : _root_.Link.Calls.Config} {q q' : _root_
 
 /-- A retained, fresh record still has its live row when read at the returned clock. -/
 theorem StateInv.arp_entry_held_at {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) {entry : _root_.Link.Arp.Entry × Nat} (member : entry ∈ q.arp.table)
+    (inv : StateInv c s q) {entry : _root_.Link.Arp.Entry × _root_.Link.Arp.Times} (member : entry ∈ q.arp.table)
     (recorded : ArpEntryHasRow s entry) {now : U64}
-    (fresh : now.val < entry.2 + s.keep_ms.val) (withinClock : now.val < U64.max) :
+    (fresh : now.val < entry.2.merged + s.keep_ms.val) (withinClock : now.val < U64.max) :
     ArpEntryHasRow { s with now } entry := by
   obtain ⟨row, inside, resolved, live, named⟩ := inv.arp_entry_exact member recorded
   obtain ⟨_, saved⟩ := inv.nb_resolved_in_table row inside resolved live
-  refine ⟨row, inside, resolved, ?_, (congrArg (fun pair : _root_.Link.Arp.Entry × Nat => pair.1.spa) named).symm⟩
+  refine ⟨row, inside, resolved, ?_, (congrArg (fun pair : _root_.Link.Arp.Entry × _root_.Link.Arp.Times => pair.1.spa) named).symm⟩
   change now.val < row.until.val
-  rw [saved.until_eq, ← saved.updated_eq]
+  rw [saved.until_eq, ← saved.times_eq]
   rw [named] at fresh
   exact Nat.lt_min.mpr ⟨withinClock, fresh⟩
 
@@ -481,7 +482,7 @@ theorem StateInv.arp_table_held_of_fresh_sublist {c c' : _root_.Link.Calls.Confi
     (returned : StateInv c' after q') (sameRows : after.neighbours = before.neighbours)
     (sameKeep : after.keep_ms = before.keep_ms)
     (retained : q'.arp.table.Sublist q.arp.table)
-    (fresh : ∀ entry ∈ q'.arp.table, q'.arp.clock < entry.2 + c'.station.timeout)
+    (fresh : ∀ entry ∈ q'.arp.table, q'.arp.clock < entry.2.merged + c'.station.timeout)
     (withinClock : after.now.val < U64.max) :
     ∀ entry ∈ q'.arp.table, ArpEntryHasRow after entry := by
   intro entry member
@@ -504,7 +505,7 @@ theorem FlushExpiredPost.arp_table_held {c : _root_.Link.Calls.Config} {before :
 
 /-- Drop exactly the selected ARP entries when they have no live row in the returned cache. -/
 theorem StateInv.forget_entries {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (drop : _root_.Link.Arp.Entry × Nat → Prop)
+    (inv : StateInv c s q) (drop : _root_.Link.Arp.Entry × _root_.Link.Arp.Times → Prop)
     (gone : ∀ entry ∈ q.arp.table, drop entry → ¬ ArpEntryHasRow s entry) :
     ∃ es q',
       Machines.Rfc.Runs (· = q) (_root_.Link.Calls.Step c) es q' ∧
@@ -564,7 +565,7 @@ relaxation), so RFC 826's table holds no pair for `x`. -/
 theorem StateInv.forget_unkept {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (x : U32)
     (hnot : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val → n.address ≠ x)
-    (hfresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout) :
+    (hfresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2.merged + c.station.timeout) :
     ∃ es q', ForgetUnkeptPost c s q x es q' := by
   by_cases hex : ∃ ea ∈ q.arp.table, ea.1.spa = bytes4 x
   swap
@@ -606,7 +607,7 @@ structure ForgetIfUnheldPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : 
   clock_eq : q'.arp.clock = q.arp.clock
   asked_eq : q'.arp.asked = q.arp.asked
   inv : StateInv c s q'
-  fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
+  fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2.merged + c.station.timeout)
   spa_ne : (∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val → n.address ≠ x) →
     ∀ ea ∈ q'.arp.table, ea.1.spa ≠ bytes4 x
 
@@ -614,7 +615,7 @@ structure ForgetIfUnheldPost (c : _root_.Link.Calls.Config) (s : lm.State) (q : 
 cache does not hold `x` (`forget_unkept`); otherwise nothing happens. -/
 theorem StateInv.forget_if_unheld {c : _root_.Link.Calls.Config} {s : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (x : U32)
-    (hfresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout) :
+    (hfresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2.merged + c.station.timeout) :
     ∃ es q', ForgetIfUnheldPost c s q x es q' := by
   by_cases hnot : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val → n.address ≠ x
   · obtain ⟨es, q', post⟩ := inv.forget_unkept x hnot hfresh

@@ -117,7 +117,7 @@ theorem notLearned_of_ethernet_readback {state : p.State} {m : PublicModel p} {s
       { (unlimitedStack state.ifaceState.stack).link with now := target } m.linkLog)
     (requests : LinkArpRequestsRecorded m.base.linkCfg (unlimitedStack state.ifaceState.stack).link m.linkLog)
     (ran : fictionet_layer_link.Link.learn p.link.mem (unlimitedStack state.ifaceState.stack).link
-      address mac state.ifaceState.stack.last_now .Yes .No =
+      address mac state.ifaceState.stack.last_now .Yes .Told =
         ok (result, (unlimitedStack state.ifaceState.stack).link)) :
     NotLearned s r (FictionetSpec.Ip.natBytes 4 address.val) := by
   have earlyEnough := (callNow_eq_of_le_max_instant_ms reached.lower.maxTime).1
@@ -175,7 +175,7 @@ theorem learned_or_refused_of_arp_record {state : p.State} {m : PublicModel p} {
       have sameWide : (unlimitedStack out).link = (unlimitedStack state.ifaceState.stack).link := by
         exact congrArg unboundedReceive same
       change fictionet_layer_link.Link.learn p.link.mem (unlimitedStack state.ifaceState.stack).link
-        address mac state.ifaceState.stack.last_now .Yes .No = ok (result, (unlimitedStack out).link) at readback
+        address mac state.ifaceState.stack.last_now .Yes .Told = ok (result, (unlimitedStack out).link) at readback
       rw [sameWide] at readback
       exact .inr (notLearned_of_ethernet_readback reached holds starts records places medium early stage
         record.1 (by exact record.2) readback)

@@ -26,7 +26,7 @@ def Named (l : List LinkConfigEv) (h : LinkCrossed) (pair : Nat × List U8) : Pr
     ∃ frame, .below frame ∈ h ∧ LinkLayerTop.claim frame.bytes.val = some pair
 
 /-- An event of the log brought the entry. -/
-private def Brought (l : List LinkConfigEv) (ea : _root_.Link.Arp.Entry × Nat) : Prop :=
+private def Brought (l : List LinkConfigEv) (ea : _root_.Link.Arp.Entry × _root_.Link.Arp.Times) : Prop :=
   (∃ address mac clock, .directLearn4 address mac clock ∈ l ∧
       ea.1 = ⟨0x0800, bytes4 address, mac.val.map _root_.Link.ofWire⟩) ∨
     ∃ e, .normal e ∈ l ∧ TakenFrom ea e
@@ -75,7 +75,7 @@ private theorem claim_of_taken {frame : List U8} {f : _root_.Link.Eth.Frame} {pa
 
 private theorem named (runs : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     (kept : Machines.Calls.Kept (linkConfigRfc c₀) linkReading l h) (plain : PlainLog l) {address : U32}
-    {mac : Std.Array U8 6#usize} {t : Nat}
+    {mac : Std.Array U8 6#usize} {t : _root_.Link.Arp.Times}
     (there : (⟨0x0800, bytes4 address, mac.val.map _root_.Link.ofWire⟩, t) ∈ cs.state.arp.table) :
     Named l h (address.val, mac.val) := by
   rcases brought runs _ there with ⟨other, mac_, clock, inside, same⟩ | ⟨e, inside, taken⟩

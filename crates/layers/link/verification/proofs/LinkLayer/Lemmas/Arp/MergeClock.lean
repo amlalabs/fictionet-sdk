@@ -16,11 +16,11 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 
 /-- `merge` does not read the Link's clock, and keeps it. -/
 theorem merge_at_clock {link out : lm.State} {address : U32} {mac : Std.Array U8 6#usize} {now : U64}
-    {insert : Insert} {announced : Announced} {merged : Bool} (clock : U64)
-    (ran : Link.merge lm.mem link address mac now insert announced = ok (merged, out)) :
-    Link.merge lm.mem { link with now := clock } address mac now insert announced =
+    {insert : Insert} {heard : Heard} {merged : Bool} (clock : U64)
+    (ran : Link.merge lm.mem link address mac now insert heard = ok (merged, out)) :
+    Link.merge lm.mem { link with now := clock } address mac now insert heard =
       ok (merged, { out with now := clock }) := by
-  have frame := ((merge_effect lm.mem link address mac now insert announced merged out).mp ran).frame
+  have frame := ((merge_effect lm.mem link address mac now insert heard merged out).mp ran).frame
   have moved := merge_same (s := link) (t := { link with now := clock }) rfl rfl rfl rfl rfl rfl rfl rfl ran
   exact moved.trans (congrArg (fun l : lm.State => ok (merged, { l with now := clock })) frame).symm
 

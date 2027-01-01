@@ -53,10 +53,10 @@ theorem _root_.LinkLayerState.StateInv.hold_ended {c : _root_.Link.Calls.Config}
 table takes the new pair whether or not the cache had a place, and the requests for its address and the hold on it end. -/
 theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) (sender : U32) (sender_link : Std.Array U8 6#usize) {insert : Insert}
-    (adds : insert ≠ .No) (announced : Announced) (ordinary : Link.arp_group4 lm.mem s sender = ok false)
+    (adds : insert ≠ .No) (heard : Heard) (ordinary : Link.arp_group4 lm.mem s sender = ok false)
     (notHeld : ∀ n ∈ s.neighbours.val, n.address = sender → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val))
     (unpaired : ∀ ea ∈ q.arp.table, ea.1.spa ≠ bytes4 sender) :
-    ∃ out, Link.merge lm.mem s sender sender_link s.now insert announced = ok (false, out) ∧
+    ∃ out, Link.merge lm.mem s sender sender_link s.now insert heard = ok (false, out) ∧
       out = { s with
         neighbours := out.neighbours
         neighbours_used := out.neighbours_used
@@ -64,12 +64,12 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q :
         arp_due := out.arp_due } ∧
       StateInv c out { q with
         arp := { q.arp with
-          table := q.arp.table ++ [(⟨0x0800, bytes4 sender, sender_link.val.map _root_.Link.ofWire⟩, s.now.val)]
+          table := q.arp.table ++ [(⟨0x0800, bytes4 sender, sender_link.val.map _root_.Link.ofWire⟩, ⟨s.now.val, s.now.val, LinkEffect.confirms heard⟩)]
           unanswered := q.arp.unanswered.filter (fun row => row.1 != bytes4 sender) }
         failed4 := q.failed4.filter (fun row => row.1 != bytes4 sender) } ∧
       (ArpRequestsRecorded s q → ArpRequestsRecorded out q) := by
   obtain ⟨s₁, forgotten, s3, learned, frame, used3, hint3, cases3⟩ :=
-    merge_insert_spec s sender sender_link insert announced adds ordinary inv.addrs4_len notHeld inv.nb_nodup inv.nb_used_bound
+    merge_insert_spec s sender sender_link insert heard adds ordinary inv.addrs4_len notHeld inv.nb_nodup inv.nb_used_bound
       inv.nb_hint_valid
   have rest := forgotten.rest
   have now₁ : s₁.now = s.now := by rw [rest]
@@ -82,7 +82,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q :
   have others {host : U32} (other : host ≠ sender) :
       ofHop asks (bytes4 host) = ofHop (withoutHold q sender s₁.now).arp.unanswered (bytes4 host) :=
     ofHop_filter _ fun e _ named => bne_iff_ne.mpr fun same => other (bytes4_inj (named.symm.trans same))
-  let pair : _root_.Link.Arp.Entry × Nat := (⟨0x0800, bytes4 sender, sender_link.val.map _root_.Link.ofWire⟩, s₁.now.val)
+  let pair : _root_.Link.Arp.Entry × _root_.Link.Arp.Times := (⟨0x0800, bytes4 sender, sender_link.val.map _root_.Link.ofWire⟩, ⟨s₁.now.val, s₁.now.val, LinkEffect.confirms heard⟩)
   have paired_nodup : ((q.arp.table ++ [pair]).map (fun ea => ea.1.spa)).Nodup := by
     rw [List.map_append, List.nodup_append]
     refine ⟨inv.table_nodup, List.nodup_singleton _, fun x hx y hy heq => ?_⟩
@@ -90,14 +90,14 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q :
     cases List.mem_singleton.mp hy
     exact unpaired ea hea heq
   have paired_pro : ∀ ea ∈ q.arp.table ++ [pair],
-      ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧ ea.2 ≤ s₁.now.val := by
+      ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧ ea.2.merged ≤ s₁.now.val := by
     intro ea member
     rcases List.mem_append.mp member with prior | new
     · exact inv₁.table_pro ea prior
     · cases List.mem_singleton.mp new
       exact ⟨rfl, bytes4_length sender, (List.length_map _).trans sender_link.property, le_refl _⟩
   have paired_waiting : ∀ row ∈ s₁.neighbours.val, isPending row.kept → row.address ≠ sender → 0 < row.sent.val →
-      ∀ entry ∈ q.arp.table ++ [pair], entry.1.spa = bytes4 row.address → entry.2 + s₁.keep_ms.val ≤ s₁.now.val := by
+      ∀ entry ∈ q.arp.table ++ [pair], entry.1.spa = bytes4 row.address → entry.2.merged + s₁.keep_ms.val ≤ s₁.now.val := by
     intro row member pending different counted entry found same
     rcases List.mem_append.mp found with prior | new
     · exact inv₁.nb_arp_waiting row member pending counted entry prior same
@@ -131,7 +131,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q :
   · -- Inserted at slot `idx` in `s3.neighbours`
     replace hidx8 : idx < s₁.neighbours.val.length := by rw [forgotten.size]; exact hidx8
     let n_ins : Neighbour :=
-      LinkEffect.mergedRow old sender sender_link (LinkEffect.mergeUntil s₁.now s₁.keep_ms) s₁.now asked origin
+      LinkEffect.mergedRow old sender sender_link (LinkEffect.mergeUntil s₁.now s₁.keep_ms) s₁.now heard asked origin
     have hs3_now : s3.now = s₁.now := by rw [frame]
     have hs3_keep : s3.keep_ms = s₁.keep_ms := by rw [frame]
     have hask_le : ∀ a : U64, asked = .At a → a.val ≤ s₁.now.val := by
@@ -200,7 +200,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q :
                 obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hm
                 by_cases hji : j = idx
                 · subst hji; rw [List.getElem_set_self] at hmr hmu ⊢
-                  refine ⟨s₁.now.val, { mem := List.mem_append_right _ (List.mem_singleton_self _), until_eq := ?_, updated_eq := rfl }⟩
+                  refine ⟨_, { mem := List.mem_append_right _ (List.mem_singleton_self _), until_eq := ?_, times_eq := rfl }⟩
                   simp only [LinkEffect.mergedRow, LinkEffect.mergeUntil]
                   rw [Library.u64_saturating_add_val, hs3_keep]
                 · rw [List.getElem_set_ne (Ne.symm hji)] at hmr hmu ⊢
@@ -312,7 +312,7 @@ theorem insert_keeps_stateInv {c : _root_.Link.Calls.Config} {s : lm.State} {q :
             rw [hs3_now] at live
             rw [hs3_nb_val]
             exact inv₁.arp_cooldown_set (replacement := mergedRow old sender sender_link
-              (mergeUntil s₁.now s₁.keep_ms) s₁.now asked origin) hold_get rfl address expiry live
+              (mergeUntil s₁.now s₁.keep_ms) s₁.now heard asked origin) hold_get rfl address expiry live
           case nbUsedBound =>
             exact ⟨used3.1, fun j low high => used3.2 j low (by rwa [hs3_nb_val, List.length_set, forgotten.size] at high)⟩
           case nbHintValid => exact hint3)

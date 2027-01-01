@@ -52,10 +52,10 @@ def readdressed (hw : _root_.Link.Bytes) (q : _root_.Link.Calls.State) : _root_.
 
 /-- The rule's ARP table once the caller has taught it `address` at `mac`: that pair, updated at
 `clock`, and no other pair of the address. -/
-def taughtTable (table : List (_root_.Link.Arp.Entry × Nat)) (address : U32) (mac : Std.Array U8 6#usize)
-    (clock : U64) : List (_root_.Link.Arp.Entry × Nat) :=
+def taughtTable (table : List (_root_.Link.Arp.Entry × _root_.Link.Arp.Times)) (address : U32) (mac : Std.Array U8 6#usize)
+    (clock : U64) : List (_root_.Link.Arp.Entry × _root_.Link.Arp.Times) :=
   table.filter (fun entry => decide (entry.1.spa ≠ LinkLayerState.bytes4 address)) ++
-    [(⟨0x0800, LinkLayerState.bytes4 address, mac.val.map _root_.Link.ofWire⟩, clock.val)]
+    [(⟨0x0800, LinkLayerState.bytes4 address, mac.val.map _root_.Link.ofWire⟩, ⟨clock.val, clock.val, true⟩)]
 
 /-- The rule's state with that table. The pair ends the count of the requests for `address` and the hold after a failed
 lookup of it, as the pair of a packet does. No frame is received, so nothing else moves. -/

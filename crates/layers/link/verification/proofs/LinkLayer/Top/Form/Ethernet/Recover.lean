@@ -138,7 +138,7 @@ structure FinishLinkConfigPost (c₀ : _root_.Link.Calls.Config)
   solicit_at : SolicitAtInv s'
   table_sublist : q_fin.arp.table.Sublist q'.arp.table
   asked_eq : q_fin.arp.asked = q'.arp.asked
-  table_fresh : ∀ ea ∈ q_fin.arp.table, q_fin.arp.clock < ea.2 + (effectiveConfig c₀ cs).station.timeout
+  table_fresh : ∀ ea ∈ q_fin.arp.table, q_fin.arp.clock < ea.2.merged + (effectiveConfig c₀ cs).station.timeout
   clean : LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s cs.state (max s.now.val (min now.val (U64.max - 1))) →
     LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s' q_fin (max s.now.val (min now.val (U64.max - 1)))
   clean_from : ∀ t, q'.arp.clock ≤ t → LinkLayerTop.SettledAt (effectiveConfig c₀ cs) s' q' t →
@@ -387,7 +387,7 @@ theorem linkConfigRel_quiescent_finished {c₀ : _root_.Link.Calls.Config}
     (hrun : Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs)
     {w : U64} (hw : lm.layer.wake s = ok w) (hw_max : w.val = U64.max)
     (htable_fresh : ∀ ea ∈ cs.state.arp.table,
-      cs.state.arp.clock < ea.2 + (effectiveConfig c₀ cs).station.timeout)
+      cs.state.arp.clock < ea.2.merged + (effectiveConfig c₀ cs).station.timeout)
     (hrec : (linkConfigRfc c₀).Recoverable l ((linkConfigRfc c₀).latest l)) :
     (linkConfigRfc c₀).Finished l := by
   have howed0 : s.owed_len.val = 0 := (LinkLayerProgress.quiescent_owed_empty hw hw_max).1

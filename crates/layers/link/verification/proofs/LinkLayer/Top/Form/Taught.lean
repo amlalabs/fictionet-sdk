@@ -20,7 +20,7 @@ attribute [local instance] LinkLayerArp.instDecidableEqWant_linkLayer
 
 /-- The invariant reads of the table only which pairs it has. -/
 private theorem retable {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) (table : List (_root_.Link.Arp.Entry × Nat))
+    (inv : StateInv c s q) (table : List (_root_.Link.Arp.Entry × _root_.Link.Arp.Times))
     (nodup : (table.map fun entry => entry.1.spa).Nodup) (known : ∀ entry ∈ table, entry ∈ q.arp.table)
     (live : ∀ row ∈ s.neighbours.val, row.kept = .Resolved → s.now.val < row.until.val →
       ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 row.address → entry ∈ table) :
@@ -38,7 +38,7 @@ private theorem retable {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root
     have old := inv.nb_arp_waiting row member unresolved
     exact fun counted entry found => old counted entry (known entry found)
 
-private theorem spa_sublist {table : List (_root_.Link.Arp.Entry × Nat)} (p : _root_.Link.Arp.Entry × Nat → Bool)
+private theorem spa_sublist {table : List (_root_.Link.Arp.Entry × _root_.Link.Arp.Times)} (p : _root_.Link.Arp.Entry × _root_.Link.Arp.Times → Bool)
     (nodup : (table.map fun entry => entry.1.spa).Nodup) :
     ((table.filter p).map fun entry => entry.1.spa).Nodup :=
   nodup.sublist (List.filter_sublist.map _)
@@ -47,9 +47,9 @@ private theorem spa_sublist {table : List (_root_.Link.Arp.Entry × Nat)} (p : _
 the rule's table has the pair taught and the invariant holds. -/
 theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : lm.State}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (fresh : ∀ entry ∈ q.arp.table, q.arp.clock < entry.2 + c.station.timeout)
+    (fresh : ∀ entry ∈ q.arp.table, q.arp.clock < entry.2.merged + c.station.timeout)
     {address : U32} {mac : Std.Array U8 6#usize} {merged : Bool}
-    (ran : Link.merge lm.mem s address mac s.now .Yes .No = ok (merged, out)) :
+    (ran : Link.merge lm.mem s address mac s.now .Yes .Told = ok (merged, out)) :
     LinkLearn.Learned s s.now address mac out ∧ (out = s ∨ StateInv c out (taughtState q address mac s.now)) := by
   obtain ⟨_, _, returned, learned⟩ :=
     LinkLearn.learned_of_table ⟨LinkCoherent.of_stateInv inv, inv.nb_nodup⟩ s.now address mac
@@ -59,7 +59,7 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : lm.Sta
     (LinkStationSend.arp_group4_spec lm.mem s s.ipv4_broadcasts.to_slice rfl address)
   cases isGroup with
   | true =>
-    have group := (merge_effect lm.mem s address mac s.now .Yes .No false s).mpr (.group read)
+    have group := (merge_effect lm.mem s address mac s.now .Yes .Told false s).mpr (.group read)
     exact .inl (Library.ok_pair_inj (ran.symm.trans group)).2
   | false =>
   by_cases held : ∀ n ∈ s.neighbours.val, n.address = address → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val)
@@ -69,48 +69,39 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : lm.Sta
       intro row member resolved lives entry found same
       refine List.mem_filter.mpr ⟨found, decide_eq_true fun named => ?_⟩
       exact held row member (bytes4_inj (same.symm.trans named)) ⟨resolved, lives⟩
-    obtain ⟨next, learned, _, kept, _⟩ := insert_keeps_stateInv dropped address mac (insert := .Yes) nofun .No read held
+    obtain ⟨next, learned, _, kept, _⟩ := insert_keeps_stateInv dropped address mac (insert := .Yes) nofun .Told read held
       fun entry member => of_decide_eq_true (List.mem_filter.mp member).2
     cases (Library.ok_pair_inj (learned.symm.trans ran)).2
-    exact .inr (by simpa [taughtState, taughtTable, bne, beq_eq_decide] using kept)
+    exact .inr (by simpa [taughtState, taughtTable, bne, beq_eq_decide, confirms] using kept)
   · obtain ⟨row, member, named, resolved, lives⟩ : ∃ n ∈ s.neighbours.val, n.address = address ∧
         n.kept = .Resolved ∧ s.now.val < n.until.val := by
       by_contra none_
       exact held fun n member named both => none_ ⟨n, member, named, both⟩
-    -- another address, so that the packet below is not an announcement
-    obtain ⟨target, other⟩ : ∃ target : U32, address ≠ target := by
-      by_cases zero : address = 0#u32
-      · exact ⟨1#u32, by rw [zero]; decide⟩
-      · exact ⟨0#u32, zero⟩
-    have quiet : arpAnnounced address target = .No := by unfold arpAnnounced; rw [ite_eq_right other]
-    obtain ⟨found, next, post⟩ := merge_no_spec s address mac .No read inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid
-    have yes : Link.merge lm.mem s address mac s.now .Yes .No = ok (found, next) ∧ found = true := by
+    obtain ⟨found, next, post⟩ := merge_no_spec s address mac .Told read inv.nb_nodup inv.nb_used_bound inv.nb_hint_valid
+    have yes : Link.merge lm.mem s address mac s.now .Yes .Told = ok (found, next) ∧ found = true := by
       cases found with
       | false => exact absurd ⟨resolved, lives⟩ ((post.merge_false rfl).2 row member named)
       | true =>
-        refine ⟨(merge_effect lm.mem s address mac s.now .Yes .No true next).mpr ?_, rfl⟩
-        cases (merge_effect lm.mem s address mac s.now .No .No true next).mp post.run with
+        refine ⟨(merge_effect lm.mem s address mac s.now .Yes .Told true next).mpr ?_, rfl⟩
+        cases (merge_effect lm.mem s address mac s.now .No .Told true next).mp post.run with
         | merged a b c d e f g h i j => exact .merged a b c d e f g h i j
         | locked a b c d e f g => exact .locked a b c d e f g
     obtain ⟨yes, rfl⟩ := yes
     cases (Library.ok_pair_inj (yes.symm.trans ran)).2
     obtain ⟨idx, n, held⟩ := post.merge_true rfl
-    cases lock : mergeLocks .No n mac s.now with
+    cases lock : mergeLocks .Told n mac s.now with
     | true => exact .inl (held.locked lock)
     | false =>
     right
-    let packet : _root_.Link.Arp.Packet := ⟨1, 0x0800, 2, mac.val.map _root_.Link.ofWire, bytes4 address, [], bytes4 target⟩
-    have merged := merge_keeps_inv (pkt := packet) inv fresh
-      (fun none_ => absurd named (none_ row member resolved lives)) inv.clock_eq rfl rfl rfl (by rw [quiet]; exact post)
+    have merged := merge_keeps_inv inv fresh (fun none_ => absurd named (none_ row member resolved lives))
+      (after := fun _ => (⟨0x0800, bytes4 address, mac.val.map _root_.Link.ofWire⟩, ⟨s.now.val, s.now.val, true⟩))
+      (fun m there same used _ => by
+        rw [inv.row_unique there (List.mem_of_getElem? held.read) (by rw [used]; nofun) (by rw [held.resolved]; nofun)
+          (same.trans held.address.symm), mergedInto, ite_eq_right (by simp [lock])]
+        simp [rowEntry, _root_.Link.Calls.timesOf, heldRow, startsLock, confirms, held.address]) post
     obtain ⟨t, paired⟩ := inv.nb_resolved_in_table n (List.mem_of_getElem? held.read) held.resolved held.live
     have pair := paired.mem
     rw [held.address] at pair
-    have overrides : _root_.Link.Arp.mergeOverrides _root_.Link.Station.lockMs s.now.val t
-        (n.link.val.map _root_.Link.ofWire) packet = true := by
-      refine mergeOverrides_of_unlocked (announced := .No) lock paired.updated_eq held.live ?_ rfl
-      have announced := arpAnnounced_iff (p := packet) (sender := address) (target := target) rfl rfl
-      rw [quiet] at announced
-      exact announced.mp
     have sole : ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 address →
         entry = (⟨0x0800, bytes4 address, n.link.val.map _root_.Link.ofWire⟩, t) := fun entry found same =>
       List.inj_on_of_nodup_map inv.table_nodup found pair same
@@ -146,12 +137,12 @@ theorem stateInv_learn_neighbour4 {c : _root_.Link.Calls.Config} {s out : lm.Sta
       · obtain ⟨there, other⟩ := List.mem_filter.mp old
         exact ⟨entry, there, by rw [moved entry there (of_decide_eq_true other)]; rfl⟩
       · cases List.mem_singleton.mp new
-        exact ⟨_, pair, by simp [overrides, packet]⟩
+        exact ⟨_, pair, by simp⟩
     · intro m _ _ _ entry found _
       obtain ⟨old, there, rfl⟩ := List.mem_map.mp found
       by_cases same : old.1.spa = bytes4 address
       · rw [sole old there same]
-        exact List.mem_append_right _ (by simp [overrides, packet])
+        exact List.mem_append_right _ (by simp)
       · rw [moved old there same]
         exact List.mem_append_left _ (List.mem_filter.mpr ⟨there, decide_eq_true same⟩)
 

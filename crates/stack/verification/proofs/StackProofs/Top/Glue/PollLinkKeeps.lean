@@ -60,8 +60,8 @@ structure LinkKeeps (P : U64 → lm.State → Prop) : Prop extends LinkSends P w
 
 /-- Every call the stack makes of the link leaves `P` true. -/
 structure LinkKeepsAll (P : lm.State → Prop) : Prop extends LinkKeeps fun _ => P where
-  learn {s address mac now insert announced merged s'} (before : P s)
-    (ran : Link.learn lm.mem s address mac now insert announced = ok (merged, s')) : P s'
+  learn {s address mac now insert heard merged s'} (before : P s)
+    (ran : Link.learn lm.mem s address mac now insert heard = ok (merged, s')) : P s'
   address4 {s request s'} (before : P s) (ran : Link.address4 lm.mem s request = ok s') : P s'
   request {s now request s'} (before : P s) (ran : discovery.Link.request lm.mem s now request = ok s') : P s'
   set_ipv4_broadcasts {s broadcasts s'} (before : P s) (ran : Link.set_ipv4_broadcasts lm.mem s broadcasts = ok s') : P s'

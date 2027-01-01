@@ -20,7 +20,7 @@ structure FlushArpTablePost (c : _root_.Link.Calls.Config) (cur_t : Nat) (q : _r
   addrs4_eq : q'.addrs4 = q.addrs4
   dups_eq : q'.dups = q.dups
   nd_eq : q'.nd = q.nd
-  fresh : (∀ ea ∈ q'.arp.table, cur_t < ea.2 + c.station.timeout)
+  fresh : (∀ ea ∈ q'.arp.table, cur_t < ea.2.merged + c.station.timeout)
 
 theorem flush_arp_table {c : _root_.Link.Calls.Config} (hbare : c.bareIp = false) (cur_t : Nat) :
     ∀ (n : Nat) (q : _root_.Link.Calls.State),
@@ -38,7 +38,7 @@ theorem flush_arp_table {c : _root_.Link.Calls.Config} (hbare : c.bareIp = false
       rfl, hclk, rfl, rfl, rfl, (fun ea hea => by rw [hnil] at hea; cases hea)⟩
   | succ n ih =>
     intro q hlen hclk hnm hnod
-    by_cases hexp : ∃ ea ∈ q.arp.table, ea.2 + c.station.timeout ≤ cur_t
+    by_cases hexp : ∃ ea ∈ q.arp.table, ea.2.merged + c.station.timeout ≤ cur_t
     · obtain ⟨⟨e, a⟩, hmem, hle⟩ := hexp
       let q1 : _root_.Link.Calls.State :=
         { q with arp := { q.arp with table := q.arp.table.erase (e, a), clock := cur_t },

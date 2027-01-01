@@ -244,7 +244,7 @@ private theorem places_forget_failure_upClean {s s' : PLink} {addr : U32} {ms : 
     exact ⟨rfl, rfl, rfl, rfl, rfl, fun hfn => by rw [hback]; exact hfnL (by simpa [Array.val_to_slice] using hfn)⟩
 
 private theorem places_learn_upClean {s s' : PLink} {addr : U32} {link : Std.Array U8 6#usize}
-    {now : U64} {ins : Insert} {ann : Announced} {b : Bool} {ms : Nat}
+    {now : U64} {ins : Insert} {ann : Heard} {b : Bool} {ms : Nat}
     (h : Link.merge placesMem s addr link now ins ann = ok (b, s')) :
     s'.owed_up = s.owed_up ∧ s'.owed_up_start = s.owed_up_start ∧ s'.owed_up_len = s.owed_up_len ∧
     s'.nd = s.nd ∧ s'.addresses_len = s.addresses_len ∧
@@ -258,7 +258,7 @@ private theorem places_learn_upClean {s s' : PLink} {addr : U32} {link : Std.Arr
   | @merged _ _ _ _ _ _ n put _ _ _ _ _ _ _ _ asMut write hrem =>
     change Array.Insts.CoreConvertAsMutSlice.as_mut s.neighbours = ok (_, _) at asMut
     rw [LinkLayerState.array_as_mut_eq] at asMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj asMut
-    let n' : Neighbour := { n with link := link, «until» := LinkEffect.mergeUntil now s.keep_ms, updated := now }
+    let n' : Neighbour := LinkEffect.heldRow n link (LinkEffect.mergeUntil now s.keep_ms) now ann
     obtain ⟨_, hget, hback⟩ := places_slice_index_mut_set s.neighbours write n'
     have hfr := ((LinkEffect.remember_neighbour_effect placesMem _ _ _).mp hrem).frame
     refine ⟨by rw [hfr], by rw [hfr], by rw [hfr], by rw [hfr], by rw [hfr], fun hfn nb hnb hp h3 => ?_⟩
@@ -271,7 +271,7 @@ private theorem places_learn_upClean {s s' : PLink} {addr : U32} {link : Std.Arr
     obtain ⟨hou, host, hol, hc, had, hfn1⟩ := places_forget_failure_upClean (ms := ms) hforg
     change Array.Insts.CoreConvertAsMutSlice.as_mut s1.neighbours = ok (_, _) at asMut
     rw [LinkLayerState.array_as_mut_eq] at asMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj asMut
-    let n' : Neighbour := LinkEffect.mergedRow n addr link (LinkEffect.mergeUntil now s.keep_ms) now before.1 before.2
+    let n' : Neighbour := LinkEffect.mergedRow n addr link (LinkEffect.mergeUntil now s.keep_ms) now ann before.1 before.2
     obtain ⟨_, _, hback⟩ := places_slice_index_mut_set s1.neighbours write n'
     have hfr := ((LinkEffect.remember_neighbour_effect placesMem _ _ _).mp hrem).frame
     refine ⟨by rw [hfr]; exact hou, by rw [hfr]; exact host, by rw [hfr]; exact hol,
@@ -286,7 +286,7 @@ theorem places_arp_upClean {s s' : PLink} {now : U64} {p : Slice U8} {ms : Nat}
     (h : Link.arp placesMem s now p = ok s') :
     s'.owed_up = s.owed_up ∧ s'.owed_up_start = s.owed_up_start ∧ s'.owed_up_len = s.owed_up_len ∧
     s'.nd = s.nd ∧ (NoDueFailV4 ms s → NoDueFailV4 ms s') := by
-  have h1 : ∀ {st0 st1 : PLink} {a : U32} {l : Std.Array U8 6#usize} {i : Insert} {an : Announced} {b : Bool},
+  have h1 : ∀ {st0 st1 : PLink} {a : U32} {l : Std.Array U8 6#usize} {i : Insert} {an : Heard} {b : Bool},
       st0.addresses_len ≠ 0#usize → Link.merge placesMem st0 a l now i an = ok (b, st1) →
       st1.addresses_len ≠ 0#usize ∧ st1.owed_up = st0.owed_up ∧ st1.owed_up_start = st0.owed_up_start ∧
       st1.owed_up_len = st0.owed_up_len ∧ st1.nd = st0.nd ∧ (NoDueFailV4 ms st0 → NoDueFailV4 ms st1) := by
@@ -301,7 +301,7 @@ theorem places_arp_upClean {s s' : PLink} {now : U64} {p : Slice U8} {ms : Nat}
   | groupSender _ _ _ _ _ | groupTarget _ _ _ _ _ _ => exact ⟨rfl, rfl, rfl, rfl, id⟩
   | elsewhere hdr _ _ _ _ _ hmerge _ =>
     obtain ⟨_, e1, e2, e3, e4, hv4⟩ := h1 hdr.addressed hmerge; exact ⟨e1, e2, e3, e4, hv4⟩
-  | @toUs _ _ _ _ _ _ _ _ s2 _ hdr _ _ _ _ _ hmerge _ hadd hans =>
+  | @toUs _ _ _ _ _ _ _ _ s2 _ _ hdr _ _ _ _ _ hmerge _ hadd hans =>
     obtain ⟨hne1, e1, e2, e3, e4, hv4_1⟩ := h1 hdr.addressed hmerge
     have h2 : s2.owed_up = s.owed_up ∧ s2.owed_up_start = s.owed_up_start ∧
         s2.owed_up_len = s.owed_up_len ∧ s2.nd = s.nd ∧ (NoDueFailV4 ms s → NoDueFailV4 ms s2) := by

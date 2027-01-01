@@ -30,9 +30,9 @@ private theorem _root_.LinkLayerArp.FailureForgotten.idle {s s₁ : lm.State} {a
   exact idle old there
 
 theorem idle_after_learn {s out : lm.State} {address : U32} {mac : Std.Array U8 6#usize} {now : U64}
-    {insert : Insert} {announced : Announced} {merged : Bool} (idle : RowsIdle s)
+    {insert : Insert} {heard : Heard} {merged : Bool} (idle : RowsIdle s)
     (used : s.neighbours_used.val ≤ s.neighbours.val.length)
-    (ran : Link.learn lm.mem s address mac now insert announced = ok (merged, out)) :
+    (ran : Link.learn lm.mem s address mac now insert heard = ok (merged, out)) :
     RowsIdle out ∧ out.neighbours_used.val ≤ out.neighbours.val.length := by
   cases (merge_effect lm.mem _ _ _ _ _ _ _ _).mp (merge_of_learn ran) with
   | group | refused | locked => exact ⟨idle, used⟩
@@ -82,8 +82,8 @@ theorem idle_after_learn {s out : lm.State} {address : U32} {mac : Std.Array U8 
 
 /-- With no lookup open no ARP work is due sooner: a pair taught moves no timer. -/
 private theorem arp_due_after_learn {s out : lm.State} {address : U32} {mac : Std.Array U8 6#usize} {now : U64}
-    {insert : Insert} {announced : Announced} {merged : Bool} (idle : RowsIdle s)
-    (ran : Link.learn lm.mem s address mac now insert announced = ok (merged, out)) : out.arp_due = s.arp_due := by
+    {insert : Insert} {heard : Heard} {merged : Bool} (idle : RowsIdle s)
+    (ran : Link.learn lm.mem s address mac now insert heard = ok (merged, out)) : out.arp_due = s.arp_due := by
   have forgets {s₁ : lm.State} (forget : Link.forget_failure lm.mem s address = ok s₁) : s₁.arp_due = s.arp_due := by
     have left := (FailureForgotten.of_run forget).idle idle
     cases (forget_failure_effect lm.mem s s₁ address).mp forget with
@@ -100,16 +100,16 @@ private theorem arp_due_after_learn {s out : lm.State} {address : U32} {mac : St
 
 /-- With no lookup open a pair taught changes the ARP table alone. -/
 theorem learn_same_but_neighbours {s out : lm.State} {address : U32} {mac : Std.Array U8 6#usize} {now : U64}
-    {insert : Insert} {announced : Announced} {merged : Bool} (idle : RowsIdle s)
-    (ran : Link.learn lm.mem s address mac now insert announced = ok (merged, out)) : SameButNeighbours s out := by
+    {insert : Insert} {heard : Heard} {merged : Bool} (idle : RowsIdle s)
+    (ran : Link.learn lm.mem s address mac now insert heard = ok (merged, out)) : SameButNeighbours s out := by
   have frame := ((merge_effect lm.mem _ _ _ _ _ _ _ _).mp (merge_of_learn ran)).frame
   rwa [arp_due_after_learn idle ran] at frame
 
 /-- The relation goes on with the same history. The two links differ in the ARP table alone. -/
 theorem BareIpLogRel.learn_step {c₀ : _root_.Link.Calls.Config} {s out : lm.State} {l : List LinkConfigEv}
     {h : LinkCrossed} {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert}
-    {announced : Announced} {merged : Bool} (rel : BareIpLogRel ahead c₀ s l h)
-    (ran : Link.learn lm.mem s address mac now insert announced = ok (merged, out)) :
+    {heard : Heard} {merged : Bool} (rel : BareIpLogRel ahead c₀ s l h)
+    (ran : Link.learn lm.mem s address mac now insert heard = ok (merged, out)) :
     SameButNeighbours s out ∧ RowsIdle s ∧ RowsIdle out ∧ BareIpLogRel ahead c₀ out l h := by
   obtain ⟨cs, body⟩ := rel
   obtain ⟨idle, room⟩ := idle_after_learn body.inv.nb_idle body.used_le ran
@@ -125,8 +125,8 @@ theorem BareIpLogRel.learn_step {c₀ : _root_.Link.Calls.Config} {s out : lm.St
 
 theorem BareIpConfigRel.learn_step {c₀ : _root_.Link.Calls.Config} {s out : lm.State} {l : List LinkConfigEv}
     {h : LinkCrossed} {address : U32} {mac : Std.Array U8 6#usize} {now : U64} {insert : Insert}
-    {announced : Announced} {merged : Bool} (rel : BareIpConfigRel c₀ s l h)
-    (ran : Link.learn lm.mem s address mac now insert announced = ok (merged, out)) :
+    {heard : Heard} {merged : Bool} (rel : BareIpConfigRel c₀ s l h)
+    (ran : Link.learn lm.mem s address mac now insert heard = ok (merged, out)) :
     SameButNeighbours s out ∧ RowsIdle s ∧ RowsIdle out ∧ BareIpConfigRel c₀ out l h :=
   BareIpLogRel.learn_step rel ran
 

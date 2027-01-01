@@ -295,8 +295,8 @@ theorem disabledV6EthConfigRel_pull_with_arp_record {c₀ : _root_.Link.Calls.Co
         rw [(linkConfigRuns_agree priorRun body.runs).2.arp_eq] at early
         rw [(linkConfigRuns_agree finalRun returned.runs).2.arp_eq] at member
         have fresh := returned.inv.fresh entry member
-        have bound : now1.val < entry.2 + s.keep_ms.val := by
-          change now1.val < entry.2 + (shadowLink s).keep_ms.val
+        have bound : now1.val < entry.2.merged + s.keep_ms.val := by
+          change now1.val < entry.2.merged + (shadowLink s).keep_ms.val
           rw [← clock]
           change (shadowLink native).now.val < _
           rw [← returned.inv.shadow.clock_eq, ← inv.shadow.station_timeout]
@@ -562,7 +562,7 @@ theorem disabledV6EthConfigRel_want_with_arp_record {c₀ : _root_.Link.Calls.Co
       change record.arp.clock = s2.now.val at h1
       change q1.arp.clock = s1.now.val at h2
       rw [h1, h2, hnow2]
-    have hfresh3 : ∀ ea ∈ record.arp.table, record.arp.clock < ea.2 + c.station.timeout := fun ea hea => by
+    have hfresh3 : ∀ ea ∈ record.arp.table, record.arp.clock < ea.2.merged + c.station.timeout := fun ea hea => by
       rw [hclk3]
       exact inv1.fresh ea (post_r4.table_sublist.subset (sub.subset hea))
     have inv3 : DisabledV6EthInv c s2 record :=
@@ -708,7 +708,7 @@ theorem disabledV6EthConfigRel_call {c₀ : _root_.Link.Calls.Config}
     let q2 := unshadowState s.device_mtu.val q2_sh
     have hsh_q2 : shadowState q2 = q2_sh := shadowState_unshadowState hdis2 hmiss2 hmtu2
     have hnow2 : s2.now = s1.now := by change s2_sh.now = s1.now; rw [post_a4.frame]; rfl
-    have hfresh2 : ∀ ea ∈ q2.arp.table, q2.arp.clock < ea.2 + c.station.timeout := by
+    have hfresh2 : ∀ ea ∈ q2.arp.table, q2.arp.clock < ea.2.merged + c.station.timeout := by
       obtain ⟨-, table, clock⟩ := address4_step_keeps post_a4.step
       change ∀ ea ∈ q2_sh.arp.table, q2_sh.arp.clock < _
       rw [table, clock]

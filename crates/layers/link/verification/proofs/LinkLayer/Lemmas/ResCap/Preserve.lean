@@ -221,7 +221,7 @@ private theorem forgotten_preserves_resCapInv {s s₁ : lm.State} {address : U32
   · exact tablePlaces_eq.mpr ⟨by rw [forgotten.rows, List.length_map], by rw [forgotten.rest], by rw [forgotten.rest]⟩
 
 private theorem merge_preserves_resCapInv {s s' : lm.State} {addr : U32}
-    {link : Std.Array U8 6#usize} {now : U64} {ins : Insert} {ann : Announced} {b : Bool}
+    {link : Std.Array U8 6#usize} {now : U64} {ins : Insert} {ann : Heard} {b : Bool}
     (hr : ResCapInv s) (h : Link.merge lm.mem s addr link now ins ann = ok (b, s')) :
     ResCapInv s' := by
   cases (LinkEffect.merge_effect lm.mem s addr link now ins ann b s').mp h with
@@ -259,7 +259,7 @@ theorem arp_preserves_resCapInv {s s' : lm.State} {now : U64} {p : Slice U8}
   | groupSender _ _ _ _ _ => exact hr
   | groupTarget _ _ _ _ _ _ => exact hr
   | elsewhere _ _ _ _ _ _ merge _ => exact merge_preserves_resCapInv hr merge
-  | @toUs _ _ _ _ _ _ _ _ s2 _ _ _ _ _ _ _ merge _ add answer =>
+  | @toUs _ _ _ _ _ _ _ _ s2 _ _ _ _ _ _ _ _ merge _ add answer =>
     have hr1 := merge_preserves_resCapInv hr merge
     have hr2 : ResCapInv s2 := by
       cases add with

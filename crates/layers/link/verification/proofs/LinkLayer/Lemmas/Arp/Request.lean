@@ -160,41 +160,40 @@ theorem request_header_preserves_resolution_capacity {c : _root_.Link.Calls.Conf
 /-- The held row `n` at `idx` that `merge` merged into: what it read, and
 what it wrote (the row updated, or, when the lock holds, nothing). -/
 structure MergeHeldRow (s : lm.State) (addr : U32) (link : Std.Array U8 6#usize)
-    (announced : Announced) (s' : lm.State) (idx : Nat) (n : Neighbour) : Prop where
+    (heard : Heard) (s' : lm.State) (idx : Nat) (n : Neighbour) : Prop where
   inside : idx < s.neighbours.val.length
   read : s.neighbours.val[idx]? = some n
   resolved : n.kept = .Resolved
   address : n.address = addr
   live : s.now.val < n.until.val
-  updated : mergeLocks announced n link s.now = false →
+  updated : mergeLocks heard n link s.now = false →
     s'.neighbours.val = s.neighbours.val.set idx
-      { n with link := link, «until» := core.num.U64.saturating_add s.now s.keep_ms,
-               updated := s.now }
-  hint_updated : mergeLocks announced n link s.now = false →
+      (heldRow n link (mergeUntil s.now s.keep_ms) s.now heard)
+  hint_updated : mergeLocks heard n link s.now = false →
     s'.neighbour_hint.at.val = idx ∧
     s'.neighbour_hint.address = addr ∧
     s'.neighbour_hint.link = link ∧
     s'.neighbour_hint.until = core.num.U64.saturating_add s.now s.keep_ms
-  locked : mergeLocks announced n link s.now = true → s' = s
+  locked : mergeLocks heard n link s.now = true → s' = s
 
 /-- What `merge_no_spec` gives about `merged`, `s'`. -/
 structure MergeNoSpecPost (s : lm.State) (addr : U32) (link : Std.Array U8 6#usize)
-    (announced : Announced) (merged : Bool) (s' : lm.State) : Prop where
-  run : fictionet_layer_link.Link.merge lm.mem s addr link s.now .No announced = ok (merged, s')
+    (heard : Heard) (merged : Bool) (s' : lm.State) : Prop where
+  run : fictionet_layer_link.Link.merge lm.mem s addr link s.now .No heard = ok (merged, s')
   frame : s' = { s with neighbours := s'.neighbours, neighbour_hint := s'.neighbour_hint }
   merge_false : (merged = false → s' = s ∧
       ∀ n ∈ s.neighbours.val, n.address = addr → ¬ (n.kept = .Resolved ∧ s.now.val < n.until.val))
-  merge_true : (merged = true → ∃ idx n, MergeHeldRow s addr link announced s' idx n)
+  merge_true : (merged = true → ∃ idx n, MergeHeldRow s addr link heard s' idx n)
 
 /-- A merge writes no failure. -/
 theorem MergeNoSpecPost.failures_kept {s s' : lm.State} {addr : U32} {link : Std.Array U8 6#usize}
-    {announced : Announced} {merged : Bool} (post : MergeNoSpecPost s addr link announced merged s') (n : Neighbour)
+    {heard : Heard} {merged : Bool} (post : MergeNoSpecPost s addr link heard merged s') (n : Neighbour)
     (member : n ∈ s'.neighbours.val) : ∃ old ∈ s.neighbours.val, old.failed = n.failed := by
   cases merged with
   | false => exact ⟨n, (post.merge_false rfl).1 ▸ member, rfl⟩
   | true =>
     obtain ⟨_, old, held⟩ := post.merge_true rfl
-    cases lock : mergeLocks announced old link s.now with
+    cases lock : mergeLocks heard old link s.now with
     | true => exact ⟨n, held.locked lock ▸ member, rfl⟩
     | false =>
       rw [held.updated lock] at member
@@ -203,7 +202,7 @@ theorem MergeNoSpecPost.failures_kept {s s' : lm.State} {addr : U32} {link : Std
       · exact ⟨old, List.mem_of_getElem? held.read, rfl⟩
 
 theorem merge_no_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usize)
-    (announced : Announced) (ordinary : fictionet_layer_link.Link.arp_group4 lm.mem s addr = ok false)
+    (heard : Heard) (ordinary : fictionet_layer_link.Link.arp_group4 lm.mem s addr = ok false)
     (hnodup : ∀ i j, i < s.neighbours.val.length → j < s.neighbours.val.length → i ≠ j →
       ∀ n1 n2, s.neighbours.val[i]? = some n1 → s.neighbours.val[j]? = some n2 →
         n1.kept ≠ .Empty → n2.kept ≠ .Empty → n1.address ≠ n2.address)
@@ -215,7 +214,7 @@ theorem merge_no_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usize)
       ∃ n, s.neighbours.val[s.neighbour_hint.at.val]? = some n ∧
         n.kept = .Resolved ∧ n.address = s.neighbour_hint.address ∧
         n.link = s.neighbour_hint.link ∧ n.until = s.neighbour_hint.until) :
-    ∃ merged s', MergeNoSpecPost s addr link announced merged s' := by
+    ∃ merged s', MergeNoSpecPost s addr link heard merged s' := by
   obtain ⟨idx, place_of_post⟩ := place_of_spec s addr hnodup hused hhint
   have hidx := place_of_post.run
   have hidx_le := place_of_post.idx_le
@@ -232,10 +231,10 @@ theorem merge_no_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usize)
       obtain ⟨row, look, _⟩ := LinkStationSend.ok_of_spec
         (Slice.index_usize_spec s.neighbours.to_slice idx (by rw [nb_slice_length]; exact hlt8))
       obtain rfl := Option.some.inj (hn_get.symm.trans (nb_index_bounds s.neighbours idx row look).2)
-      cases lock : mergeLocks announced n link s.now with
+      cases lock : mergeLocks heard n link s.now with
       | true =>
         exact ⟨true, s, {
-          run := (merge_effect lm.mem s addr link s.now .No announced true s).mpr
+          run := (merge_effect lm.mem s addr link s.now .No heard true s).mpr
             (.locked ordinary hlen hidx held (mem_nb_ref s.neighbours) look lock)
           frame := rfl
           merge_false := nofun
@@ -253,7 +252,7 @@ theorem merge_no_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usize)
           (Slice.index_mut_usize_spec s.neighbours.to_slice idx (by rw [nb_slice_length]; exact hlt8))
         obtain ⟨_, there, written⟩ := nb_index_mut_bounds s.neighbours idx m put write
         obtain rfl := Option.some.inj (hn_get.symm.trans there)
-        let new : Neighbour := { n with link := link, «until» := mergeUntil s.now s.keep_ms, updated := s.now }
+        let new : Neighbour := heldRow n link (mergeUntil s.now s.keep_ms) s.now heard
         let mid : lm.State := { s with neighbours := s.neighbours.back (put new) }
         have inside : idx.val < mid.neighbours.val.length := by rw [written new, List.length_set]; exact hlt8
         obtain ⟨found, again, _⟩ := LinkStationSend.ok_of_spec
@@ -263,7 +262,7 @@ theorem merge_no_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usize)
         obtain rfl := Option.some.inj at_
         have remember := (remember_neighbour_effect lm.mem mid _ idx).mpr (.ok (mem_nb_ref mid.neighbours) again)
         exact ⟨true, { mid with neighbour_hint := hintOf idx new }, {
-          run := (merge_effect lm.mem s addr link s.now .No announced true _).mpr
+          run := (merge_effect lm.mem s addr link s.now .No heard true _).mpr
             (.merged ordinary hlen hidx held (mem_nb_ref s.neighbours) look lock (mem_nb_mut s.neighbours) write remember)
           frame := rfl
           merge_false := nofun
@@ -279,7 +278,7 @@ theorem merge_no_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usize)
     · have held : fictionet_layer_link.Link.held lm.mem s idx s.now = ok false := by
         rw [held_eq_spec, hn_get]
         simp [hheld]
-      refine ⟨false, s, { run := ((merge_effect lm.mem s addr link s.now .No announced false s).mpr
+      refine ⟨false, s, { run := ((merge_effect lm.mem s addr link s.now .No heard false s).mpr
                             (.refused ordinary hlen hidx held rfl)),
                           frame := rfl, merge_false := fun _ => ⟨rfl, fun m hm hma hmh => ?_⟩,
                           merge_true := fun h => by cases h }⟩
@@ -296,7 +295,7 @@ theorem merge_no_spec (s : lm.State) (addr : U32) (link : Std.Array U8 6#usize)
     have hnone : s.neighbours.val[idx.val]? = none := List.getElem?_eq_none (by omega)
     have held : fictionet_layer_link.Link.held lm.mem s idx s.now = ok false := by
       rw [held_eq_spec, hnone]
-    refine ⟨false, s, { run := ((merge_effect lm.mem s addr link s.now .No announced false s).mpr
+    refine ⟨false, s, { run := ((merge_effect lm.mem s addr link s.now .No heard false s).mpr
                           (.refused ordinary hlen hidx held rfl)),
                         frame := rfl, merge_false := fun _ => ⟨rfl, fun m hm hma hmh => ?_⟩,
                         merge_true := fun h => by cases h }⟩

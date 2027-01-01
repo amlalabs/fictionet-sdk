@@ -92,7 +92,7 @@ theorem disabled_flush_arp {c : _root_.Link.Calls.Config} {s : lm.State}
       Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es qf ∧
       (∀ e ∈ es, LinkSilentStamped c q.arp.clock e) ∧
       qf.arp.clock = q.arp.clock ∧
-      (∀ ea ∈ qf.arp.table, qf.arp.clock < ea.2 + c.station.timeout) ∧
+      (∀ ea ∈ qf.arp.table, qf.arp.clock < ea.2.merged + c.station.timeout) ∧
       StateInv (shadowCfg c) (shadowLink s) (shadowState qf) ∧
       qf.nd = q.nd ∧ qf.dups = q.dups ∧
       OnlyTime q.arp.clock es := by

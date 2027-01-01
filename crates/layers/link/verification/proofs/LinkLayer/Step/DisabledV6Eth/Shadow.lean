@@ -142,7 +142,7 @@ structure DisabledV6EthInv (c : _root_.Link.Calls.Config) (s : lm.State)
   nd_empty : NdEmpty s q
   shadow : StateInv (shadowCfg c) (shadowLink s) (shadowState q)
   cap : ResolutionCapacity (shadowLink s)
-  fresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout
+  fresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2.merged + c.station.timeout
 
 /-- Refinement relation for an Ethernet link with IPv6 disabled (`device_mtu < 1280`). -/
 def DisabledV6EthRel (c : _root_.Link.Calls.Config) (s : lm.State)

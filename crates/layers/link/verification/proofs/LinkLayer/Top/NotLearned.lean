@@ -6,7 +6,7 @@ import LinkLayer.Lemmas.ReadingPlaces
 /-! # Why the link did not take a pair it was taught
 
 `Link::learn` can leave the link as it was. `NotTaken` gives the reason in the state of the rules: the
-address belongs to no one station, its pair was updated less than a second ago, or every row of the table
+address belongs to no one station, its pair changed less than a second ago, or every row of the table
 is occupied. `Occupied` says what each row is occupied by. A lookup whose request is not written yet gives
 way, except within a second of a request for its address. Nothing of such a lookup is in the rules' state, so
 the pairs and the questions on record can be fewer than the rows. -/
@@ -23,7 +23,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 /-- What holds the row `n` at `t` against a pair the caller teaches, in the rules' state `q`. -/
 inductive Occupied (q : _root_.Link.Calls.State) (t : U64) (n : Neighbour) : Prop
   /-- A pair in the table that this host looked up, or asked for within the last second. -/
-  | pair {link : _root_.Link.Bytes} {at_ : Nat} (live : LinkLearn.Live n t)
+  | pair {link : _root_.Link.Bytes} {at_ : _root_.Link.Arp.Times} (live : LinkLearn.Live n t)
       (held : (⟨0x0800, bytes4 n.address, link⟩, at_) ∈ q.arp.table)
       (needed : n.origin ≠ .Peer ∨ ¬ LinkLearn.Spaced n t)
   /-- A lookup that asked and has no answer. -/
@@ -41,9 +41,10 @@ inductive NotTaken (c : _root_.Link.Calls.Config) (q : _root_.Link.Calls.State) 
     (address : U32) (mac : Std.Array U8 6#usize) : Prop
   /-- Multicast, or a broadcast address of the interface. -/
   | group (group : c.station.ipv4ArpGroup (bytes4 address) = true)
-  /-- Its pair was updated less than a second ago, with another hardware address or at this very time. -/
-  | recent {link : _root_.Link.Bytes} {at_ : Nat} (held : (⟨0x0800, bytes4 address, link⟩, at_) ∈ q.arp.table)
-      (second : t.val < at_ + 1000) (other : link ≠ mac.val.map _root_.Link.ofWire ∨ at_ = t.val)
+  /-- Its pair changed less than a second ago, with another hardware address or at this very time. -/
+  | recent {link : _root_.Link.Bytes} {at_ : _root_.Link.Arp.Times}
+      (held : (⟨0x0800, bytes4 address, link⟩, at_) ∈ q.arp.table)
+      (second : t.val < at_.changed + 1000) (other : link ≠ mac.val.map _root_.Link.ofWire ∨ at_.changed = t.val)
   /-- It has no row, and each row is occupied. -/
   | full (new : ∀ n ∈ LinkLearn.rows s, n.kept ≠ .Empty → n.address ≠ address)
       (occupied : ∀ n ∈ LinkLearn.rows s, Occupied q t n)
@@ -152,13 +153,13 @@ private theorem notTaken_of_table (inv : StateInv c x q) (clock : x.now = t) (ea
     exact .group (Result.ok_injective native)
   | locked _ at_ named live other recent =>
     obtain ⟨time, held⟩ := inv.nb_resolved_in_table _ (inside at_) live.1 (by rw [clock]; exact live.2)
-    have updated := held.updated_eq
+    have updated := held.changed_eq
     refine .recent (named ▸ held.mem) (by omega) (.inl fun eq => other ?_)
     exact Std.Array.ext _ _ (List.map_injective_iff.mpr (fun _ _ h => LinkNdHostRfc.ofWire_inj h) eq)
   | merged _ at_ named live _ =>
     obtain ⟨time, held⟩ := inv.nb_resolved_in_table _ (inside at_) live.1 (by rw [clock]; exact live.2)
-    have now := congrArg Neighbour.updated (row at_ rfl unchanged)
-    have updated := held.updated_eq
+    have now := congrArg Neighbour.changed (row at_ rfl unchanged)
+    have updated := held.changed_eq
     rw [← now] at updated
     exact .recent (named ▸ held.mem) (by simp only at updated; omega) (.inr updated.symm)
   | renewed _ at_ _ _ stale =>
@@ -181,7 +182,7 @@ variable {c₀ : _root_.Link.Calls.Config} {l : List LinkConfigEv} {h : LinkCros
 
 /-- Ethernet with IPv6. Every call of the stack comes before the last millisecond of the clock. -/
 theorem LinkClockRel.not_taken (rel : LinkClockRel c₀ s t l h) (early : t.val < U64.max)
-    (ran : Link.learn lm.mem s address mac t .Yes .No = ok (held, s)) :
+    (ran : Link.learn lm.mem s address mac t .Yes .Told = ok (held, s)) :
     ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
       NotTaken (effectiveConfig c₀ cs) cs.state s t address mac := by
   obtain ⟨_, out, native, _, learned, _⟩ := rel.learn_step early address mac
@@ -192,7 +193,7 @@ theorem LinkClockRel.not_taken (rel : LinkClockRel c₀ s t l h) (early : t.val 
 
 /-- Ethernet without IPv6. -/
 theorem DisabledV6EthClockRel.not_taken (rel : DisabledV6EthClockRel c₀ s t l h)
-    (ran : Link.learn lm.mem s address mac t .Yes .No = ok (held, s)) :
+    (ran : Link.learn lm.mem s address mac t .Yes .Told = ok (held, s)) :
     ∃ cs, Machines.Rfc.Runs (fun x => x = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
       NotTaken (effectiveConfig c₀ cs) cs.state s t address mac := by
   obtain ⟨_, out, native, _, learned, _⟩ := rel.learn_step address mac
@@ -263,7 +264,7 @@ theorem occupied_before_teaching {c₀ : _root_.Link.Calls.Config}
 /-- The earlier record itself explains why the native teaching could not install a pair in a table of `places`. -/
 def PriorArpRefusal (places : Nat) (c₀ : _root_.Link.Calls.Config) (before : LinkConfigState) (address : U32) : Prop :=
     (effectiveConfig c₀ before).station.ipv4ArpGroup (bytes4 address) = true ∨
-      (∃ entry ∈ before.state.arp.table, entry.1.spa = bytes4 address ∧ before.state.arp.clock < entry.2 + 1000) ∨
+      (∃ entry ∈ before.state.arp.table, entry.1.spa = bytes4 address ∧ before.state.arp.clock < entry.2.changed + 1000) ∨
       ((∀ entry ∈ before.state.arp.table, entry.1.spa ≠ bytes4 address) ∧
         places ≤ before.state.arp.table.length + before.state.arp.unanswered.length +
           (before.state.arp.asked.filter fun x => decide (before.state.arp.clock < x.2 + 1000 ∧
@@ -304,7 +305,7 @@ theorem LinkClockRel.prior_arp_refusal {target : U64}
     (rel : LinkClockRel c₀ s target l h) (time : target.val ≤ t.val) (limit : t.val < U64.max)
     (pairs : LinkArpTableHeld c₀ { s with now := target } l)
     (requests : LinkArpRequestsRecorded c₀ s l) (sent : LinkLayerArp.UnresolvedRequestsSent s)
-    (ran : Link.learn lm.mem s address mac t .Yes .No = ok (held, s)) :
+    (ran : Link.learn lm.mem s address mac t .Yes .Told = ok (held, s)) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
       PriorArpRefusal (LinkLayerTop.reading s).places.neighbours c₀ cs address := by
   rw [LinkLayerTop.reading_neighbours]
@@ -320,7 +321,7 @@ theorem DisabledV6EthClockRel.prior_arp_refusal {target : U64}
     (rel : DisabledV6EthClockRel c₀ s target l h) (time : target.val ≤ t.val) (limit : t.val < U64.max)
     (pairs : LinkArpTableHeld c₀ { s with now := target } l)
     (requests : LinkArpRequestsRecorded c₀ s l) (sent : LinkLayerArp.UnresolvedRequestsSent s)
-    (ran : Link.learn lm.mem s address mac t .Yes .No = ok (held, s)) :
+    (ran : Link.learn lm.mem s address mac t .Yes .Told = ok (held, s)) :
     ∃ cs, Machines.Rfc.Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) l cs ∧
       PriorArpRefusal (LinkLayerTop.reading s).places.neighbours c₀ cs address := by
   rw [LinkLayerTop.reading_neighbours]

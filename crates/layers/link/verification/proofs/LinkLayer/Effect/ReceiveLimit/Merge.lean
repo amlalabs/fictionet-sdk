@@ -17,9 +17,9 @@ namespace LinkReceiveLimit
 /-- `Link.merge` does not read the receive limit and returns the one it got. -/
 theorem merge_withLimit {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (limit : Usize)
     (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (mac : Std.Array U8 6#usize) (now : U64) (insert : Insert)
-    (announced : Announced) :
-    Link.merge mem (withLimit limit s) address mac now insert announced =
-      Link.merge mem s address mac now insert announced >>= fun r => ok (limitSnd limit r) := by
+    (heard : Heard) :
+    Link.merge mem (withLimit limit s) address mac now insert heard =
+      Link.merge mem s address mac now insert heard >>= fun r => ok (limitSnd limit r) := by
   have forgets : Link.forget_failure mem (withLimit limit s) address =
       Link.forget_failure mem s address >>= fun r => ok (withLimit limit r) := by
     limit_free_lite [Link.forget_failure, nextArp_limit]

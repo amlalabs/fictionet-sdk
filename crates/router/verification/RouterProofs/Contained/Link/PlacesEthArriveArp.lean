@@ -190,7 +190,7 @@ private theorem places_forget_failure_eth_preserves {R : Type} {p : Nat} {set : 
 
 private theorem places_learn_eth_preserves {R : Type} {p : Nat} {set : PortSet} {v : View R}
     {s s' : PLink} {address : U32} {link : Std.Array U8 6#usize}
-    {ins : Insert} {ann : Announced} {merged : Bool}
+    {ins : Insert} {ann : Heard} {merged : Bool}
     (h : PlacesLinkStateRel p set v s) (heth : s.medium = .Ethernet)
     (hins : ins = .No ∨ ins = .Peer)
     (hreach : BroadcastFreeReaches p v (core.num.U32.to_be_bytes address).val link.val)
@@ -206,9 +206,10 @@ private theorem places_learn_eth_preserves {R : Type} {p : Nat} {set : PortSet} 
     change Array.Insts.CoreConvertAsMutSlice.as_mut s.neighbours = ok (rows, back) at hasMut
     rw [LinkLayerState.array_as_mut_eq] at hasMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hasMut
     obtain ⟨hat_lt, n0, hget0, hres0, _⟩ := places_held_true_spec hheld
-    let newRow : Neighbour := { n with link := link, «until» := LinkEffect.mergeUntil s.now s.keep_ms, updated := s.now }
+    let newRow : Neighbour := LinkEffect.heldRow n link (LinkEffect.mergeUntil s.now s.keep_ms) s.now ann
     obtain ⟨_, hget, hback⟩ := places_slice_index_mut_set s.neighbours himut newRow
     rw [hget0] at hget; obtain rfl := Option.some.inj hget
+    have resolved : newRow.kept = .Resolved := hres0
     obtain ⟨_, hpf, _⟩ := places_arrive_place_of_spec h.inv.neighbours_used_le hcoh.hint_coherent hl_inv.v4_used_tail hplace
     obtain ⟨n1, hget1, _, hn1a⟩ := hpf hat_lt
     rw [hget0] at hget1; obtain rfl := Option.some.inj hget1
@@ -241,7 +242,7 @@ private theorem places_learn_eth_preserves {R : Type} {p : Nat} {set : PortSet} 
           rw [show sMid.neighbours.val = s.neighbours.val.set at_.val newRow from hback] at hg
           by_cases hja : j = at_.val
           · subst hja; rw [List.getElem?_set_self (by rw [s.neighbours.property]; exact hat_lt)] at hg
-            obtain rfl := Option.some.inj hg; dsimp only [newRow] at hp; rw [hres0] at hp; simp [LinkEffect.isPending] at hp
+            obtain rfl := Option.some.inj hg; rw [resolved] at hp; simp [LinkEffect.isPending] at hp
           · rw [List.getElem?_set_ne (Ne.symm hja)] at hg; exact h.extra.arp_due_le_pending haddr j hj r hg hp hw }
     exact places_eth_rel_of_nb_upd h heth hinv' (Top.places_remember_neighbour_extra_inv hexMid hrem)
       (by rw [hrem_fr])
@@ -253,14 +254,14 @@ private theorem places_learn_eth_preserves {R : Type} {p : Nat} {set : PortSet} 
         rw [hnb'] at hr
         rcases List.mem_or_eq_of_mem_set hr with hm | rfl
         · exact hcoh.neighbours_reaches r hm hres (by rw [hrem_fr] at hlt; exact hlt)
-        · dsimp only [newRow]; rw [hn1a]; exact hreach)
+        · rw [show newRow.address = address from hn1a]; exact hreach)
       (fun a t hmem h4 => (ha.v4_backed a t hmem h4).elim Or.inl fun ⟨r, hr, hne, hra, ta, hsp, htle⟩ => by
         obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
         by_cases hja : j = at_.val
         · have hreq : s.neighbours.val[j]'hj = n0 := Option.some.inj (by rw [← List.getElem?_eq_getElem hj, hja, hget0])
           rw [hreq] at hra hsp
           exact Or.inr ⟨newRow, by rw [hnb']; exact List.mem_of_getElem? (List.getElem?_set_self (by rw [s.neighbours.property]; exact hat_lt)),
-            by dsimp only [newRow]; rw [hres0]; simp, hra, ta, hsp, htle⟩
+            by rw [resolved]; simp, hra, ta, hsp, htle⟩
         · exact Or.inr ⟨s.neighbours.val[j]'hj, by rw [hnb']; exact List.mem_of_getElem? (by rw [List.getElem?_set_ne (Ne.symm hja), List.getElem?_eq_getElem hj]),
             hne, hra, ta, hsp, htle⟩)
       (fun r hr t ht => by
@@ -288,7 +289,7 @@ private theorem places_learn_eth_preserves {R : Type} {p : Nat} {set : PortSet} 
         rw [hnb'] at hr
         rcases List.mem_or_eq_of_mem_set hr with hm | rfl
         · exact hl_inv.v4_empty_asked r hm hemp
-        · dsimp only [newRow] at hemp; rw [hres0] at hemp; cases hemp)
+        · rw [resolved] at hemp; cases hemp)
       (fun r hr => by
         rw [hnb'] at hr
         rcases List.mem_or_eq_of_mem_set hr with hm | rfl
@@ -298,7 +299,7 @@ private theorem places_learn_eth_preserves {R : Type} {p : Nat} {set : PortSet} 
         rw [hnb'] at hr
         rcases List.mem_or_eq_of_mem_set hr with hm | rfl
         · exact hl_inv.v4_lookups r hm hp
-        · dsimp only [newRow] at hp; rw [hres0] at hp; rcases hp with hc | hc <;> cases hc)
+        · rw [resolved] at hp; rcases hp with hc | hc <;> cases hc)
   | full _ _ _ _ _ hfg _ _ =>
     obtain ⟨hs1, hs1_eth, hs1_now, _⟩ := places_forget_failure_eth_preserves h heth hfg
     exact ⟨hs1, hs1_eth, hs1_now⟩
@@ -307,7 +308,7 @@ private theorem places_learn_eth_preserves {R : Type} {p : Nat} {set : PortSet} 
     obtain ⟨hs1, hs1_eth, hs1_now, hunf⟩ := places_forget_failure_eth_preserves h heth hfg
     change Array.Insts.CoreConvertAsMutSlice.as_mut s₁.neighbours = ok (rows, back) at hasMut
     rw [LinkLayerState.array_as_mut_eq] at hasMut; obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hasMut
-    let newRow := LinkEffect.mergedRow n address link (LinkEffect.mergeUntil s.now s.keep_ms) s.now before.1 before.2
+    let newRow := LinkEffect.mergedRow n address link (LinkEffect.mergeUntil s.now s.keep_ms) s.now ann before.1 before.2
     obtain ⟨hat1_lt', hget1, hback⟩ := places_slice_index_mut_set s₁.neighbours himut newRow
     have hat1_lt : at1.val < 8 := by rw [s₁.neighbours.property] at hat1_lt'; exact hat1_lt'
     have hused1v : used1.val = at1.val + 1 := by rw [Library.add_val hnextU]; rfl
@@ -628,7 +629,7 @@ theorem places_arp_eth_preserves {R : Type} {p : Nat} {set : PortSet} {v : View 
   | elsewhere hhdr _ hspa htpa _ _ hmerge _ =>
     obtain ⟨hs1, hs1_eth, hs1_now⟩ := places_learn_eth_preserves h heth (Or.inl rfl) (hclaims_of hhdr hspa htpa) hmerge
     exact ⟨placesLinkStateRel_owed_append f hs1, hs1_eth, hs1_now⟩
-  | @toUs d hw pro sha spa tpa merged s1 s2 s3 hhdr _ hspa htpa _ _ hmerge hours hadd hans =>
+  | @toUs d hw pro sha spa tpa merged s1 s2 s3 _ hhdr _ hspa htpa _ _ hmerge heardAs hadd hans =>
     have hreach := hclaims_of hhdr hspa htpa
     obtain ⟨hs1, hs1_eth, hs1_now⟩ := places_learn_eth_preserves h heth (Or.inl rfl) hreach hmerge
     have hs2_rel : PlacesLinkStateRel p set v s2 ∧ s2.medium = .Ethernet ∧ s2.now = s.now := by
@@ -641,8 +642,9 @@ theorem places_arp_eth_preserves {R : Type} {p : Nat} {set : PortSet} {v : View 
     cases hans with
     | other _ _ => exact ⟨placesLinkStateRel_owed_append f hs2_rel.1, hs2_rel.2.1, hs2_rel.2.2⟩
     | request hop howe =>
+      obtain ⟨_, ours, _⟩ := heardAs
       have hown_tpa : (core.num.U32.to_be_bytes tpa).val ∈ v.own p :=
-        (hs1.own_inv hs1_eth).v4_own tpa (places_ours_true_mem hours)
+        (h.own_inv heth).v4_own tpa (places_ours_true_mem ours)
       obtain ⟨tha, pad, htha_len, hdata⟩ := arp_decode_bytes_eq hhdr.decode hhdr.readHardware
         hhdr.readProtocol hhdr.accepted hhdr.link hspa htpa hop
       have hmatch : OwedItemMatches p v (LinkEffect.arpReply sha spa tpa) f :=

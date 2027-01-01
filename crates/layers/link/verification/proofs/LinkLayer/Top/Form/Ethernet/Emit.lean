@@ -441,7 +441,7 @@ private theorem LinkConfigRel.output_arp_record {c₀ : _root_.Link.Calls.Config
     rw [(linkConfigRuns_agree oldRun here.runs).2.arp_eq] at earlier
     rw [(linkConfigRuns_agree outRun there.runs).2.arp_eq] at member
     have fresh := there.cap_fresh.2 entry member
-    have bound : after.now.val < entry.2 + before.keep_ms.val := by
+    have bound : after.now.val < entry.2.merged + before.keep_ms.val := by
       rw [← here.inv.station_timeout, ← there.inv.clock_eq]
       exact fresh
     exact rows.pairs after.now entry (here.inv.arp_entry_held_at earlier held bound within)

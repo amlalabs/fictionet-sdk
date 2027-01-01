@@ -32,13 +32,13 @@ private theorem forget_failure_same {s t s₁ : lm.State} {address : U32} (rows 
 group's, the link's own addresses, and when its next ARP work is due: where these are the same it does the
 same. -/
 theorem merge_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#usize}
-    {now : U64} {insert : Insert} {announced : Announced} {merged : Bool}
+    {now : U64} {insert : Insert} {heard : Heard} {merged : Bool}
     (rows : t.neighbours = s.neighbours) (used : t.neighbours_used = s.neighbours_used)
     (hint : t.neighbour_hint = s.neighbour_hint) (keep : t.keep_ms = s.keep_ms)
     (table : t.addresses = s.addresses) (count : t.addresses_len = s.addresses_len) (due : t.arp_due = s.arp_due)
     (group : Link.arp_group4 lm.mem t address = Link.arp_group4 lm.mem s address)
-    (ran : Link.merge lm.mem s address link now insert announced = ok (merged, s')) :
-    Link.merge lm.mem t address link now insert announced = ok (merged, { t with
+    (ran : Link.merge lm.mem s address link now insert heard = ok (merged, s')) :
+    Link.merge lm.mem t address link now insert heard = ok (merged, { t with
       neighbours := s'.neighbours
       neighbours_used := s'.neighbours_used
       neighbour_hint := s'.neighbour_hint
@@ -69,8 +69,8 @@ theorem merge_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#us
     cases (remember_neighbour_effect lm.mem a x i).mp h with
     | ok asRef read =>
       exact ⟨rfl, rfl, rfl, (remember_neighbour_effect lm.mem b _ i).mpr (.ok (by rw [same]; exact asRef) read)⟩
-  refine (merge_effect lm.mem t address link now insert announced merged _).mpr ?_
-  cases (merge_effect lm.mem s address link now insert announced merged s').mp ran with
+  refine (merge_effect lm.mem t address link now insert heard merged _).mpr ?_
+  cases (merge_effect lm.mem s address link now insert heard merged s').mp ran with
   | group isGroup => rw [← rows, ← used, ← hint, ← due]; exact .group (group.trans isGroup)
   | refused ordinary count at_ none refuse =>
     rw [← rows, ← used, ← hint, ← due]
@@ -87,7 +87,7 @@ theorem merge_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#us
       (by rw [rows]; exact asRef) look lock
   | @merged _ _ _ _ back _ n put _ ordinary count at_ live asRef look unlocked asMut write remember =>
     obtain ⟨sameRows, sameUsed, sameDue, ran⟩ := remembers (b := { t with
-      neighbours := back (put { n with link := link, «until» := mergeUntil now t.keep_ms, updated := now }) })
+      neighbours := back (put (heldRow n link (mergeUntil now t.keep_ms) now heard)) })
       (by dsimp only; rw [keep]) remember
     rw [sameRows, sameUsed, sameDue]
     dsimp only
@@ -98,7 +98,7 @@ theorem merge_same {s t s' : lm.State} {address : U32} {link : Std.Array U8 6#us
       remember =>
     have frame := ((forget_failure_effect lm.mem s s₁ address).mp forget).frame
     obtain ⟨sameRows, sameUsed, sameDue, ran⟩ := remembers (b := { t with
-      neighbours := back (put (mergedRow n address link (mergeUntil now t.keep_ms) now pair.1 pair.2))
+      neighbours := back (put (mergedRow n address link (mergeUntil now t.keep_ms) now heard pair.1 pair.2))
       neighbours_used := grownUsed t.neighbours_used used1
       arp_due := s₁.arp_due }) (by dsimp only; rw [keep]) remember
     rw [sameRows, sameUsed, sameDue]

@@ -82,8 +82,8 @@ theorem wrap_resolved {request mac} (ran : Link.wrap_resolved lm.mem a now reque
     addressParts b = addressParts a :=
   of_keeper fun K held => wrap_resolved_preserves K.sending held ran
 
-theorem learn {address mac insert announced merged}
-    (ran : Link.learn lm.mem a address mac now insert announced = ok (merged, b)) : addressParts b = addressParts a :=
+theorem learn {address mac insert heard merged}
+    (ran : Link.learn lm.mem a address mac now insert heard = ok (merged, b)) : addressParts b = addressParts a :=
   addresses_of_clockParts (merge_clockParts (merge_of_learn ran))
 
 theorem request {request} (ran : discovery.Link.request lm.mem a now request = ok b) : addressParts b = addressParts a :=

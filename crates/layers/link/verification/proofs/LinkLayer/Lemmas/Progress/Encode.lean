@@ -422,7 +422,7 @@ theorem quiescent_finished_state {c : _root_.Link.Calls.Config} {s : lm.State}
     (hperm : q.nd.owedNa.Perm live)
     (hnodrop : List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live)
-    (htable_fresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout) :
+    (htable_fresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2.merged + c.station.timeout) :
     _root_.Link.Calls.Done c q := by
   have hup0 : s.owed_up_len.val = 0 := (quiescent_owed_empty hw hw_max).2
   have hw_eq := LinkEffect.wake_max_plain lm.mem hw hw_max

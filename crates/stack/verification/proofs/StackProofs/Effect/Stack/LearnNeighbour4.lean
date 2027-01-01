@@ -29,7 +29,7 @@ theorem learn_neighbour4_ran (ran : Stack.learn_neighbour4 lm.mem im.mem above s
     ∃ merged link ip,
       fictionet_layer_link.Link.learn
         lm.mem
-        s.link address mac s.last_now .Yes .No = ok (merged, link) ∧
+        s.link address mac s.last_now .Yes .Told = ok (merged, link) ∧
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
         (stackMem im) s.ip = ok ip ∧
       above.unblocked u = ok u' ∧
@@ -44,7 +44,7 @@ theorem learn_neighbour4_ran (ran : Stack.learn_neighbour4 lm.mem im.mem above s
 theorem learn_neighbour4_of {merged : Bool} {link} {ip : StackIp im}
     (learned : fictionet_layer_link.Link.learn
       lm.mem
-      s.link address mac s.last_now .Yes .No = ok (merged, link))
+      s.link address mac s.last_now .Yes .Told = ok (merged, link))
     (told : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
       (stackMem im) s.ip = ok ip)
     (heard : above.unblocked u = ok u') :

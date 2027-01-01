@@ -104,7 +104,7 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : lm.State) (q 
   | .nbResolvedInTable => ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val →
         ∃ t, HeldEntry s.keep_ms q.arp.table n t
   | .tablePro => ∀ ea ∈ q.arp.table, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧
-        ea.2 ≤ s.now.val
+        ea.2.merged ≤ s.now.val
   | .tableNodup => (q.arp.table.map (fun ea => ea.1.spa)).Nodup
   | .askedBound => ∀ p ∈ q.arp.asked,
         (∃ n ∈ s.neighbours.val, n.kept ≠ .Empty ∧ bytes4 n.address = p.1 ∧
@@ -126,7 +126,7 @@ def ArpFld.holds (f : ArpFld) (_c : _root_.Link.Calls.Config) (s : lm.State) (q 
   | .nbHoldEnds => ∀ row ∈ s.neighbours.val, HoldEnds s.now.val s.unreachable_ms.val row
   | .nbArpWaiting => ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
         0 < row.sent.val → ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 row.address →
-          entry.2 + s.keep_ms.val ≤ s.now.val
+          entry.2.merged + s.keep_ms.val ≤ s.now.val
   | .nbArpCooldown => ∀ (address : U32) (expiry : Nat), s.now.val < expiry →
         ((bytes4 address, expiry) ∈ q.failed4 ↔
           ∃ row ∈ s.neighbours.val, row.failed.address = address ∧ row.failed.until.val = expiry)

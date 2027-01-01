@@ -459,8 +459,8 @@ theorem DisabledV6EthConfigRel.prepare_arp_record {c₀ : _root_.Link.Calls.Conf
     rw [(linkConfigRuns_agree oldRun here.runs).2.arp_eq] at earlier
     rw [(linkConfigRuns_agree outRun there.runs).2.arp_eq] at member
     have fresh := there.inv.fresh entry member
-    have bound : after.now.val < entry.2 + before.keep_ms.val := by
-      change (shadowLink after).now.val < entry.2 + (shadowLink before).keep_ms.val
+    have bound : after.now.val < entry.2.merged + before.keep_ms.val := by
+      change (shadowLink after).now.val < entry.2.merged + (shadowLink before).keep_ms.val
       rw [← here.inv.shadow.station_timeout, ← there.inv.shadow.clock_eq]
       exact fresh
     exact (prepare_keeps_arp_rows (q := cs.state) ran).1 entry
@@ -488,8 +488,8 @@ private theorem DisabledV6EthConfigRel.output_arp_record {c₀ : _root_.Link.Cal
     rw [(linkConfigRuns_agree oldRun here.runs).2.arp_eq] at earlier
     rw [(linkConfigRuns_agree outRun there.runs).2.arp_eq] at member
     have fresh := there.inv.fresh entry member
-    have bound : after.now.val < entry.2 + before.keep_ms.val := by
-      change (shadowLink after).now.val < entry.2 + (shadowLink before).keep_ms.val
+    have bound : after.now.val < entry.2.merged + before.keep_ms.val := by
+      change (shadowLink after).now.val < entry.2.merged + (shadowLink before).keep_ms.val
       rw [← here.inv.shadow.station_timeout, ← there.inv.shadow.clock_eq]
       exact fresh
     exact rows.pairs after.now entry (here.inv.shadow.arp_entry_held_at earlier held bound within)

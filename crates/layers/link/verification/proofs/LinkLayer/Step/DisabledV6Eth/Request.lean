@@ -55,7 +55,7 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s : lm.State} {l h} (now :
     let q2 := unshadowState s.device_mtu.val q2_sh
     have hsh_q2 : shadowState q2 = q2_sh := shadowState_unshadowState hdis2 hmiss2 hmtu2
     have hnow2 : s2.now = s1.now := (LinkEffect.address4_keeps_parts lm.mem post_a4.run).now
-    have hfresh2 : ∀ ea ∈ q2.arp.table, q2.arp.clock < ea.2 + c.station.timeout := by
+    have hfresh2 : ∀ ea ∈ q2.arp.table, q2.arp.clock < ea.2.merged + c.station.timeout := by
       obtain ⟨-, table, clock⟩ := address4_step_keeps post_a4.step
       change ∀ ea ∈ q2_sh.arp.table, q2_sh.arp.clock < _
       rw [table, clock]

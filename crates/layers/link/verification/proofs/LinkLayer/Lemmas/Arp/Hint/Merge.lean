@@ -57,16 +57,16 @@ private theorem remember_neighbour_preserves_coherent {s s' : lm.State} {at_ : U
 /-- `Link::merge` preserves `LinkCoherent` across merge, lock, insert, and eviction. -/
 theorem merge_preserves_coherent {s s' : lm.State} {address : U32}
     {link : Std.Array U8 6#usize} {now : U64} {insert : Insert}
-    {announced : Announced} {merged : Bool}
+    {heard : Heard} {merged : Bool}
     (coh : LinkCoherent s)
-    (h : Link.merge lm.mem s address link now insert announced = ok (merged, s')) :
+    (h : Link.merge lm.mem s address link now insert heard = ok (merged, s')) :
     LinkCoherent s' := by
   have hused_le : s.neighbours_used.val ≤ s.neighbours.val.length := by have := coh.used_le; rwa [table_len] at this
   have htail : ∀ j, s.neighbours_used.val ≤ j → j < s.neighbours.val.length →
       ∀ n, s.neighbours.val[j]? = some n → n.kept = .Empty ∧ n.failed.until = 0#u64 :=
     fun j hge hlt n hn => coh.tail_empty j hge (by rw [table_len]; exact hlt) n
       (by rw [slice_getElem_eq_array]; exact hn)
-  cases (merge_effect lm.mem s address link now insert announced merged s').mp h with
+  cases (merge_effect lm.mem s address link now insert heard merged s').mp h with
   | group _ => exact coh
   | refused _ _ _ _ _ | locked _ _ _ _ _ _ _ => exact coh
   | full _ _ _ _ _ forget _ _ => exact (FailureForgotten.of_run forget).coherent coh
@@ -79,7 +79,7 @@ theorem merge_preserves_coherent {s s' : lm.State} {address : U32}
       by_contra hge
       have hempty := (htail at_.val (by omega) hlt8 n hn_get).1
       rw [held.1] at hempty; cases hempty
-    let n_upd : Neighbour := { n with link := link, «until» := mergeUntil now s.keep_ms, updated := now }
+    let n_upd : Neighbour := heldRow n link (mergeUntil now s.keep_ms) now heard
     refine remember_neighbour_preserves_coherent ?_ ?_ ?_ ?_ rem
     · dsimp only
       rw [hback n_upd, List.length_set]; exact hused_le
@@ -116,7 +116,7 @@ theorem merge_preserves_coherent {s s' : lm.State} {address : U32}
       unfold grownUsed; split
       · omega
       · rename_i hle; have : ¬ (s₁.neighbours_used.val < u1.val) := hle; omega
-    let row := mergedRow n address link (mergeUntil now s.keep_ms) now before.1 before.2
+    let row := mergedRow n address link (mergeUntil now s.keep_ms) now heard before.1 before.2
     have hnb_val : (s₁.neighbours.back (put row)).val = s₁.neighbours.val.set at1.val row :=
       hrows_val row
     refine remember_neighbour_preserves_coherent ?_ ?_ ?_ ?_ rem
@@ -152,7 +152,7 @@ theorem arp_preserves_coherent {s s' : lm.State} {now : U64} {p : Slice U8}
   | groupSender _ _ _ _ _ => exact coh
   | groupTarget _ _ _ _ _ _ => exact coh
   | elsewhere _ _ _ _ _ _ merge _ => exact merge_preserves_coherent coh merge
-  | @toUs _ _ _ _ _ _ _ s1 s2 _ _ _ _ _ _ _ merge _ add answer =>
+  | @toUs _ _ _ _ _ _ _ s1 s2 _ _ _ _ _ _ _ _ merge _ add answer =>
     have coh1 : LinkCoherent s1 := merge_preserves_coherent coh merge
     have coh2 : LinkCoherent s2 := by
       cases add with

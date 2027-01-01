@@ -611,7 +611,7 @@ theorem quiescent_finished {c : _root_.Link.Calls.Config} {s : lm.State}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
     {w : U64} (hw : lm.layer.wake s = ok w) (hw_max : w.val = U64.max)
-    (htable_fresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout)
+    (htable_fresh : ∀ ea ∈ q.arp.table, q.arp.clock < ea.2.merged + c.station.timeout)
     (hrec : (_root_.Link.Calls.rfc c).Recoverable l ((_root_.Link.Calls.rfc c).latest l)) :
     (_root_.Link.Calls.rfc c).Finished l := by
   have howed0 : s.owed_len.val = 0 := (quiescent_owed_empty hw hw_max).1

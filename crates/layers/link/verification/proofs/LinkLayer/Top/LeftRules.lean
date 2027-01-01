@@ -74,7 +74,7 @@ theorem LinkConfigRel.finished_of_empty (rel : LinkConfigRel c₀ s l h) (zero :
   · have rows := inv.owed_arp_rel
     rw [ring] at rows
     simpa [owedArps] using rows
-  · change _ < ea.2 + (effectiveConfig c₀ cs).station.timeout
+  · change _ < ea.2.merged + (effectiveConfig c₀ cs).station.timeout
     rw [clock, inv.station_timeout, inv.keep_ms_eq]
     exact Nat.lt_of_lt_of_le (by rw [LinkEffect.keep_ms_eq]; decide) (Nat.le_add_left _ _)
   · rw [inv.owed_up_eq, reports]; rfl

@@ -37,10 +37,10 @@ theorem new_receive_limit {mem : memory.Memory M A N O N6 R6 D6 Ow OU} {config :
 /-- What teaching the link a pair answers and leaves does not depend on the receive limit, which stays as it is. -/
 theorem learn_any_receive_limit (mem : memory.Memory M A N O N6 R6 D6 Ow OU) (s : Link M A N O N6 R6 D6 Ow OU)
     (limit : Usize) (address : U32) (mac : Std.Array U8 6#usize) (now : U64) (insert : Insert)
-    (announced : Announced) :
-    Link.learn mem { s with receive_limit := limit } address mac now insert announced =
-      Link.learn mem s address mac now insert announced >>= fun r => ok (r.1, { r.2 with receive_limit := limit }) :=
-  LinkEffect.learn_eq.trans ((LinkReceiveLimit.merge_withLimit mem limit s address mac (Machines.callNow now) insert announced).trans
+    (heard : Heard) :
+    Link.learn mem { s with receive_limit := limit } address mac now insert heard =
+      Link.learn mem s address mac now insert heard >>= fun r => ok (r.1, { r.2 with receive_limit := limit }) :=
+  LinkEffect.learn_eq.trans ((LinkReceiveLimit.merge_withLimit mem limit s address mac (Machines.callNow now) insert heard).trans
     (by rw [LinkEffect.learn_eq]; rfl))
 
 #print axioms receive_limit_eq

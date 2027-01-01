@@ -119,8 +119,8 @@ theorem set_receive_limit {limit} (ran : Link.set_receive_limit lm.mem a limit =
   cases Library.ok_inj ((set_receive_limit_eq lm.mem a limit).symm.trans ran)
   exact .refl a
 
-theorem learn {address mac insert announced merged}
-    (ran : Link.learn lm.mem a address mac now insert announced = ok (merged, b)) : StationLater a b := by
+theorem learn {address mac insert heard merged}
+    (ran : Link.learn lm.mem a address mac now insert heard = ok (merged, b)) : StationLater a b := by
   rw [((merge_effect lm.mem _ _ _ _ _ _ _ _).mp (merge_of_learn ran)).frame]; exact .refl a
 
 end StationLater

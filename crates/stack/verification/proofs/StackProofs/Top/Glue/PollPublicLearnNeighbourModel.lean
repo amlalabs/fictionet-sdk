@@ -29,7 +29,7 @@ variable {im : IpMemory} {before after : stackOn! lm im} {address : U32} {mac : 
 /-- The call is `Link::learn` at the stack's clock, for a pair the program gives. -/
 theorem stack_learn_neighbour4_call {before after : stackOn! lm im} {address : U32} {mac : Std.Array U8 6#usize}
     (ran : Stack.learn_neighbour4 lm.mem im.mem above before u address mac = ok (after, u')) :
-    ∃ merged, Link.learn lm.mem before.link address mac before.last_now .Yes .No = ok (merged, after.link) := by
+    ∃ merged, Link.learn lm.mem before.link address mac before.last_now .Yes .Told = ok (merged, after.link) := by
   obtain ⟨merged, _, _, learned, -, -, rfl⟩ := StackEffect.learn_neighbour4_ran ran
   exact ⟨merged, learned⟩
 

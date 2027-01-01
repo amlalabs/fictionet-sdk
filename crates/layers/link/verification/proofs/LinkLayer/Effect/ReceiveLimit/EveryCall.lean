@@ -91,8 +91,8 @@ theorem set_ipv4_broadcasts_keeps {broadcasts : Slice U32}
     (ran : Link.set_ipv4_broadcasts lm.mem s broadcasts = ok s') : s'.receive_limit = s.receive_limit :=
   (unboundedReceive_set_ipv4_broadcasts ran).2
 
-theorem learn_keeps {address : U32} {mac : Std.Array U8 6#usize} {insert announced merged}
-    (ran : Link.learn lm.mem s address mac now insert announced = ok (merged, s')) :
+theorem learn_keeps {address : U32} {mac : Std.Array U8 6#usize} {insert heard merged}
+    (ran : Link.learn lm.mem s address mac now insert heard = ok (merged, s')) :
     s'.receive_limit = s.receive_limit := (unbounded_receive_learn_neighbour core.num.Usize.MAX ran).2
 
 private theorem confirm6_keeps {confirm} (ran : discovery.Link.confirm6 lm.mem s now confirm = ok s') :

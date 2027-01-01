@@ -163,7 +163,7 @@ theorem link_driven_meets_rfc
         | snoc _ _ => simp at hl
       have hsol₀ : SolicitAtInv s₀ := fun h => absurd hsol_max h
       have hfresh₀ : ∀ ea ∈ q₀.arp.table,
-          q₀.arp.clock < ea.2 + (linkCfg address individual s₀.nd.reachable_ms.val
+          q₀.arp.clock < ea.2.merged + (linkCfg address individual s₀.nd.reachable_ms.val
             s₀.unreachable_ms.val s₀.upward_notices.val s₀.owed_up.val.length deviceMtu.val).station.timeout := by
         intro ea hea; rw [hq0_eq] at hea; simp [_root_.Link.Calls.State.initial] at hea
       rw [← hcfg_eq]

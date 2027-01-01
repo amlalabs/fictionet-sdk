@@ -157,7 +157,7 @@ private theorem places_place_to_add_ok (s : PLink) (addr : U32) (now : U64)
       exact places_place_for_ok s now .Peer
 
 theorem places_merge_ok_inv_now (s : PLink) (addr : U32) (link : Std.Array U8 6#usize)
-    (now : U64) (ins : Insert) (ann : Announced)
+    (now : U64) (ins : Insert) (ann : Heard)
     (hinv : PlacesLinkInv s) (hhint : s.neighbour_hint.at.val < 8) :
     ∃ b s', Link.merge Effect.Places.placesMem s addr link now ins ann = ok (b, s') ∧
       PlacesLinkInv s' ∧ s'.now = s.now ∧ s'.neighbour_hint.at.val < 8 := by
@@ -182,7 +182,7 @@ theorem places_merge_ok_inv_now (s : PLink) (addr : U32) (link : Std.Array U8 6#
         obtain ⟨s1, hrem, hfr⟩ := places_remember_neighbour_ok
           { s with
             neighbours := LinkLayerState.arrayMutBack s.neighbours
-              (put { n with link := link, «until» := LinkEffect.mergeUntil now s.keep_ms, updated := now }) } at_ hatlt
+              (put (LinkEffect.heldRow n link (LinkEffect.mergeUntil now s.keep_ms) now ann)) } at_ hatlt
         have h1hint : s1.neighbour_hint.at.val < 8 := by
           cases (LinkEffect.remember_neighbour_effect Effect.Places.placesMem _ _ _).mp hrem
           exact hatlt
@@ -192,8 +192,8 @@ theorem places_merge_ok_inv_now (s : PLink) (addr : U32) (link : Std.Array U8 6#
           by rw [hfr]; exact placesLinkInv_copy hinv, by rw [hfr], h1hint⟩
     | false =>
       unfold Link.merge
-      simp only [hgrp, hat, hbh, Effect.Interface.places_neighbours_len_eq, lift, Std.bind_ok, Bool.false_eq_true,
-        ↓reduceIte]
+      simp only [hgrp, hat, hbh, Effect.Interface.places_neighbours_len_eq, LinkEffect.confirms_eq, lift, Std.bind_ok,
+        Bool.false_eq_true, ↓reduceIte]
       have hnot_no : ∀ (at1 : Usize) (s1 : PLink) (asked : When) (orig : Origin),
           PlacesLinkInv s1 → s1.now = s.now → s1.neighbour_hint.at.val < 8 → at1.val ≤ 8 →
           ∃ b s',
@@ -208,7 +208,8 @@ theorem places_merge_ok_inv_now (s : PLink) (addr : U32) (link : Std.Array U8 6#
                     neighbours := back (put { n with
                       kept := Kept.Resolved, address := addr, link := link,
                       «until» := core.num.U64.saturating_add now s.keep_ms,
-                      updated := now, sent := 0#u8, want := Want.No, asked := asked, origin := orig }),
+                      updated := now, changed := now, confirmed := LinkEffect.confirms ann,
+                      sent := 0#u8, want := Want.No, asked := asked, origin := orig }),
                     neighbours_used := i1 } at1
                 ok (false, self3)) = ok (b, s') ∧
             PlacesLinkInv s' ∧ s'.now = s.now ∧ s'.neighbour_hint.at.val < 8 := by
@@ -228,7 +229,8 @@ theorem places_merge_ok_inv_now (s : PLink) (addr : U32) (link : Std.Array U8 6#
             { n with
               kept := Kept.Resolved, address := addr, link := link,
               «until» := core.num.U64.saturating_add now s.keep_ms,
-              updated := now, sent := 0#u8, want := Want.No, asked := asked, origin := orig }
+              updated := now, changed := now, confirmed := LinkEffect.confirms ann,
+              sent := 0#u8, want := Want.No, asked := asked, origin := orig }
           let base : PLink :=
             { s1 with
               neighbours := LinkLayerState.arrayMutBack s1.neighbours (put row),
@@ -394,12 +396,13 @@ theorem places_arp_ok_inv_now (s : PLink) (now : U64) (p : Slice U8)
             | true => exact ⟨s, rfl, hinv, rfl⟩
             | false =>
               simp only [Bool.false_eq_true, ↓reduceIte]
-              set ann : Announced := if snd = tgt then .Yes else .No
-              have hann : (if snd = tgt then ok Announced.Yes else ok Announced.No) = ok ann := by
-                dsimp only [ann]; split <;> rfl
+              obtain ⟨bo, hbo⟩ := places_ours_ok s tgt hinv.addresses_len_le
+              obtain ⟨tl, htl⟩ := hsix dec.target_hardware.start
+                (by have := hsp.2.2.2.2.2.2.2.2.2.2.1; rw [hhl] at this; exact this)
+              simp only [hbo, htl, LinkEffect.arp_heard_eq, Std.bind_ok]
+              generalize LinkEffect.arpHeard _ _ _ _ = ann
               obtain ⟨m, s1, hl1, h1inv, h1now, h1hint⟩ := places_merge_ok_inv_now s snd sl now .No ann hinv hhint
-              obtain ⟨bo, hbo⟩ := places_ours_ok s1 tgt h1inv.addresses_len_le
-              simp only [hann, hl1, hbo, Std.bind_ok, Std.uncurry_apply_pair]
+              simp only [hl1, Std.bind_ok, Std.uncurry_apply_pair]
               cases bo with
               | false => exact ⟨s1, rfl, h1inv, h1now⟩
               | true =>

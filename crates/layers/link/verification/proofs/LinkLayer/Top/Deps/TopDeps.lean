@@ -298,7 +298,7 @@ theorem pull_owed_spec {c : _root_.Link.Calls.Config} (deps : TopDeps (lm := lm)
     obtain ⟨_, asked, table⟩ := LinkNoHangs.runs_arp_record hrun2 silent
     rw [start.arp] at asked table
     exact ⟨table, asked⟩
-  have livePairs (entry : _root_.Link.Arp.Entry × Nat)
+  have livePairs (entry : _root_.Link.Arp.Entry × _root_.Link.Arp.Times)
       (held : ArpEntryHasRow { s with now := s2.now } entry) : ArpEntryHasRow s2 entry :=
     keptNative.1 entry (by simpa only [ArpEntryHasRow, timersRows, sweptClock, hs2_now] using held)
   have requests (prior : ArpRequestsRecorded s q) : ArpRequestsRecorded s2 q2 := by

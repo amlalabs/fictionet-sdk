@@ -98,7 +98,7 @@ theorem ToldRows.arp {told : List (Nat × List U8)} {a b : lm.State} {now : U64}
   | undecoded _ | refused _ _ _ _ | unaddressed _ _ _ _ _ | badSender _ _ | groupSender _ _ _ _ _
   | groupTarget _ _ _ _ _ _ => exact h
   | elsewhere header _ spa _ _ _ merge _ => exact h.learn ready (reads header spa ▸ named) merge
-  | @toUs _ _ _ _ _ _ _ s1 s2 _ header _ spa _ _ _ merge _ add answer =>
+  | @toUs _ _ _ _ _ _ _ s1 s2 _ _ header _ spa _ _ _ merge _ add answer =>
     have pair := reads header spa ▸ named
     have first := h.learn ready pair merge
     have second : ToldRows told s2 := by

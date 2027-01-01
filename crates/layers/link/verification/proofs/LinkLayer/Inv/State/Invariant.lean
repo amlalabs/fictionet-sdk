@@ -2,6 +2,7 @@ import LinkLayer.Inv.State.Invariant.ArpCounted
 import LinkLayer.Inv.State.Invariant.LookupsTold
 import LinkLayer.Inv.State.Late
 import LinkLayer.Inv.State.Unheld
+import RfcFormLinkCalls.Taught
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
@@ -61,14 +62,17 @@ structure OwnDadFacts (now : Nat) (retrans : U64) (started : Nat) (times : List 
     o.deadline.val = activeAt (o.last.val + retrans.val)
 
 /-- What `StateInv` says of a held ARP row `n`: its pair is in RFC 826's
-table `table`, merged or added at `t`; the row's timeout is `t` plus the keep
-time `keep` (saturated), and its update time, where the one-second lock
-starts (call 7), is `t`. -/
-structure HeldEntry (keep : U64) (table : List (_root_.Link.Arp.Entry × Nat)) (n : Neighbour)
-    (t : Nat) : Prop where
+table `table` with the row's own times `t`, and the row's timeout is the
+time of its last merge plus the keep time `keep` (saturated). -/
+structure HeldEntry (keep : U64) (table : List (_root_.Link.Arp.Entry × _root_.Link.Arp.Times)) (n : Neighbour)
+    (t : _root_.Link.Arp.Times) : Prop where
   mem : (⟨0x0800, bytes4 n.address, n.link.val.map _root_.Link.ofWire⟩, t) ∈ table
-  until_eq : n.until.val = min U64.max (t + keep.val)
-  updated_eq : n.updated.val = t
+  until_eq : n.until.val = min U64.max (t.merged + keep.val)
+  times_eq : _root_.Link.Calls.timesOf n = t
+
+theorem HeldEntry.changed_eq {keep : U64} {table : List (_root_.Link.Arp.Entry × _root_.Link.Arp.Times)} {n : Neighbour}
+    {t : _root_.Link.Arp.Times} (held : HeldEntry keep table n t) : n.changed.val = t.changed :=
+  congrArg (·.changed) held.times_eq
 
 /-- `Moved` reads only the deferrals: simp unfolds it, so a state written
 out field by field and the state it was built from read the same. -/
@@ -199,7 +203,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Lin
   nb_resolved_in_table : ∀ n ∈ s.neighbours.val, n.kept = .Resolved → s.now.val < n.until.val →
     ∃ t, HeldEntry s.keep_ms q.arp.table n t
   table_pro : ∀ ea ∈ q.arp.table, ea.1.pro = 0x0800 ∧ ea.1.spa.length = 4 ∧ ea.1.sha.length = 6 ∧
-    ea.2 ≤ s.now.val
+    ea.2.merged ≤ s.now.val
   table_nodup : (q.arp.table.map (fun ea => ea.1.spa)).Nodup
   asked_bound : ∀ p ∈ q.arp.asked,
     (∃ n ∈ s.neighbours.val, n.kept ≠ .Empty ∧ bytes4 n.address = p.1 ∧
@@ -223,7 +227,7 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : lm.State) (q : _root_.Lin
   nb_hold_ends : ∀ row ∈ s.neighbours.val, HoldEnds s.now.val s.unreachable_ms.val row
   nb_arp_waiting : ∀ row ∈ s.neighbours.val, LinkEffect.isPending row.kept →
     0 < row.sent.val → ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 row.address →
-      entry.2 + s.keep_ms.val ≤ s.now.val
+      entry.2.merged + s.keep_ms.val ≤ s.now.val
   nb_arp_cooldown : ∀ (address : U32) (expiry : Nat), s.now.val < expiry →
     ((bytes4 address, expiry) ∈ q.failed4 ↔
       ∃ row ∈ s.neighbours.val, row.failed.address = address ∧ row.failed.until.val = expiry)

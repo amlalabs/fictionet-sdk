@@ -71,7 +71,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
       rw [hof, hbad]
     exact ⟨s, [.station (.arpBad b f .truncated)], q, { run := (LinkEffect.arp_effect lm.mem s s.now p _).mpr (.undecoded hdec), runs := show Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([] ++ [_]) q from .snoc (.nil rfl) hstep, below_out := rfl, above_out := rfl, up_out := rfl, down_out := rfl, time_ok := fun ev hev => by simp at hev; subst hev; exact Or.inl rfl, inv := inv, requests_recorded := id }⟩
   | Ok decoded =>
-    obtain ⟨hok, hwf, hsha_len, hspa_len, hsh_b, hsh_l, hsp_b, hsp_l, htp_b, htp_l⟩ :=
+    obtain ⟨hok, hwf, hsha_len, hspa_len, hsh_b, hsh_l, hsp_b, hsp_l, htp_b, htp_l, hth_b, hth_l⟩ :=
       arp_decode_spans p decoded hdec
     let pkt : _root_.Link.Arp.Packet :=
       { hrd := (core.num.U16.from_be_bytes decoded.header.hardware).val
@@ -323,9 +323,22 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
           by_cases hc : (2048, bytes4 target) ∈ (q1.station c).st.addrs
           · by_cases hop : pkt.op = 1 <;> simp [hc, hop, List.any_eq_true]
           · simp [hc]
+        -- What the packet is to this host
+        obtain ⟨target_link, hthl, hthlv⟩ := LinkStationSend.ok_of_spec
+          (LinkStationSend.six_spec p decoded.target_hardware.start (by simp [Slice.length]; omega))
+        have htha_eq : pkt.tha = target_link.val.map _root_.Link.ofWire := by
+          have : decoded.target_hardware.end.val - decoded.target_hardware.start.val = 6 := by omega
+          simp only [pkt, this, hthlv]
+        have hown : (q1.station c).st.addrs.contains (pkt.pro, pkt.tpa) =
+            decide (target ∈ s.addresses.val.take s.addresses_len.val) := by
+          rw [hgood_pro, htpa_eq, Bool.eq_iff_iff, List.contains_iff_mem, decide_eq_true_iff]
+          simpa [_root_.Link.Calls.State.station] using ours_iff_mem_addrs4 inv1 target
+        obtain ⟨heard, reads, hears⟩ : ∃ heard, LinkEffect.ArpHeard lm.mem s p decoded sender_link sender target
+            (decide (target ∈ s.addresses.val.take s.addresses_len.val)) heard ∧ Hears (q1.station c).st pkt heard :=
+          ⟨_, .reads (hu16_get _) (ours_spec s target inv.addrs4_len) hthl, hears_arpHeard rfl hsha_eq htha_eq hspa_eq htpa_eq hown⟩
         -- Step 1: `merge(..., Insert.No)`
         obtain ⟨merged, s1, merge_no_spec_post⟩ :=
-          merge_no_spec s sender sender_link (LinkEffect.arpAnnounced sender target) ordinary
+          merge_no_spec s sender sender_link heard ordinary
             inv1.nb_nodup inv1.nb_used_bound inv1.nb_hint_valid
         have hlearn1 := merge_no_spec_post.run
         have hs1_f := merge_no_spec_post.frame
@@ -348,7 +361,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
             exact kept
           | true =>
             obtain ⟨_, row, held⟩ := hmerge_t rfl
-            cases locked : mergeLocks (LinkEffect.arpAnnounced sender target) row sender_link s.now with
+            cases locked : mergeLocks heard row sender_link s.now with
             | true =>
               rw [held.locked locked]
               exact kept
@@ -359,27 +372,23 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
         have hs2_keep : s2.keep_ms = s.keep_ms := hs1_keep
         have hs2_addrs : s2.addresses = s.addresses ∧ s2.addresses_len = s.addresses_len := hs1_addrs
         have hs2_owed : s2.owed = s.owed ∧ s2.owed_start = s.owed_start ∧ s2.owed_len = s.owed_len := hs1_owed
-        -- Check `s2.ours target`
-        have hours_eq : fictionet_layer_link.Link.ours lm.mem s1 target =
-            ok (decide (target ∈ s.addresses.val.take s.addresses_len.val)) := by
-          rw [ours_spec s1 target (by rw [hs1_addrs.2]; exact inv1.addrs4_len), hs1_addrs.1, hs1_addrs.2]
         -- The merge of `tbl1` over the timed table
         let mergeSpec := q1.arp.tbl.any fun e => e.pro == 0x0800 && e.spa == bytes4 sender
         let tbl1 := q1.arp.tbl.map fun e =>
           if e.pro == 0x0800 && e.spa == bytes4 sender then { e with sha := pkt.sha } else e
-        -- RFC 826's merge under the lock (call 7): the sender's entry takes
-        -- `pkt.sha` at `s.now` when `mergeOverrides`, else stays
+        -- RFC 826's merge under the lock (call 7)
         let table1 := q1.arp.table.map fun ea =>
           if ea.1.pro == 0x0800 && ea.1.spa == bytes4 sender then
-            if _root_.Link.Arp.mergeOverrides _root_.Link.Station.lockMs s.now.val ea.2 ea.1.sha pkt then
-              ({ ea.1 with sha := pkt.sha }, s.now.val)
+            if _root_.Link.Arp.mergeOverrides _root_.Link.Station.lockMs s.now.val ea.2.changed ea.1.sha (q1.station c).st pkt then
+              ({ ea.1 with sha := pkt.sha },
+                ea.2.merge s.now.val (ea.1.sha != pkt.sha) (_root_.Link.Arp.confirms (q1.station c).st pkt))
             else ea
           else ea
         have hlock_unfold :
             (_root_.Link.Arp.receiveWithLock _root_.Link.Station.lockMs s.now.val (q1.station c).st chk
               q1.arp.table pkt).1 =
               if (0x0800, bytes4 target) ∈ (q1.station c).st.addrs then
-                (if mergeSpec then table1 else table1 ++ [(⟨0x0800, bytes4 sender, pkt.sha⟩, s.now.val)])
+                (if mergeSpec then table1 else table1 ++ [(⟨0x0800, bytes4 sender, pkt.sha⟩, ⟨s.now.val, s.now.val, _root_.Link.Arp.confirms (q1.station c).st pkt⟩)])
               else table1 := by
           unfold _root_.Link.Arp.receiveWithLock
           have hw6 : (q1.station c).st.hw.length = 6 := by simp [_root_.Link.Calls.State.station, inv1.station_hw, s.address.property]
@@ -396,11 +405,11 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
         -- With the cache not holding the sender, `q1` holds no pair for it
         have unpaired (separate : merged = false) : ∀ ea ∈ q1.arp.table, ea.1.spa ≠ bytes4 sender :=
           hunheld fun n hn hr hl named => (hmerge_f separate).2 n hn named ⟨hr, hl⟩
-        have unpaired1 (separate : merged = false) : ∀ ea ∈ table1, ea.1.spa ≠ bytes4 sender := fun ea member named => by
-          obtain ⟨old, there, same⟩ := lockMerge_spa ea member
-          exact unpaired separate old there (same.symm.trans named)
+        have unpaired1 (separate : merged = false) : ∀ ea ∈ table1, ea.1.spa ≠ bytes4 sender := by
+          rw [show table1 = q1.arp.table from map_unpaired fun ea there named => absurd named (unpaired separate ea there)]
+          exact unpaired separate
         have hinv_s2 : StateInv c s2 q1_tbl1 :=
-          merge_keeps_inv inv1 hfresh1 hunheld hq1_clk hsha_eq hspa_eq htpa_eq merge_no_spec_post
+          merge_keeps_inv inv1 hfresh1 hunheld (fun _ _ _ _ live => merged_entry hears hsha_eq live) merge_no_spec_post
         let failedAfter (table : _root_.Link.Arp.TimedTable) :=
           if q1.arp.learns (bytes4 sender) s.now.val table then
             q1.failed4.filter (fun row => row.1 != bytes4 sender)
@@ -436,12 +445,12 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
         -- Now branch on whether `target` is one of our IPv4 addresses
         by_cases ht_ours : target ∈ s.addresses.val.take s.addresses_len.val
         · -- We ARE the target!
-          have oursYes : fictionet_layer_link.Link.ours lm.mem s1 target = ok true := hours_eq.trans (by simp [ht_ours])
+          rw [decide_eq_true ht_ours] at reads
           have hcont : (0x0800, bytes4 target) ∈ (q1.station c).st.addrs := by
             simpa [_root_.Link.Calls.State.station] using (ours_iff_mem_addrs4 inv1 target).mpr ht_ours
           let tbl2 := if mergeSpec then tbl1 else tbl1 ++ [⟨0x0800, bytes4 sender, pkt.sha⟩]
-          let table2 := if mergeSpec then table1 else table1 ++ [(⟨0x0800, bytes4 sender, pkt.sha⟩, s.now.val)]
-          have htable2_eq : table2 = if mergeSpec then table1 else table1 ++ [(⟨0x0800, bytes4 sender, pkt.sha⟩, s.now.val)] := rfl
+          let table2 := if mergeSpec then table1 else table1 ++ [(⟨0x0800, bytes4 sender, pkt.sha⟩, ⟨s.now.val, s.now.val, _root_.Link.Arp.confirms (q1.station c).st pkt⟩)]
+          have htable2_eq : table2 = if mergeSpec then table1 else table1 ++ [(⟨0x0800, bytes4 sender, pkt.sha⟩, ⟨s.now.val, s.now.val, _root_.Link.Arp.confirms (q1.station c).st pkt⟩)] := rfl
           have hlock_ours : (_root_.Link.Arp.receiveWithLock _root_.Link.Station.lockMs s.now.val
               (q1.station c).st chk q1.arp.table pkt).1 = table2 := by
             rw [hlock_unfold, ite_eq_left hcont]
@@ -452,7 +461,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
             failed4 := failedAfter table2 }
           -- Step 3: `if merged then ok s2 else merge(s2, sender, sender_link, now, Insert.Peer)`
           have hs3_step : ∃ s3,
-              LinkEffect.ArpAdd lm.mem s2 s.now sender sender_link (LinkEffect.arpAnnounced sender target) merged s3 ∧
+              LinkEffect.ArpAdd lm.mem s2 s.now sender sender_link heard merged s3 ∧
               s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len ∧
               StateInv c s3 q2_tbl ∧ (ArpRequestsRecorded s q → ArpRequestsRecorded s3 q1) := by
             cases hm_b : merged with
@@ -485,13 +494,13 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
                   (congrArg ok senderOrdinary)
               obtain ⟨s3, hlearn2, hs3_f, added, requests3⟩ :=
                 insert_keeps_stateInv hinv_s2 sender sender_link (insert := .Peer) nofun
-                  (LinkEffect.arpAnnounced sender target) ordinary2 hnot_held2 (unpaired1 hm_b)
-              have hadd : LinkEffect.ArpAdd lm.mem s2 s.now sender sender_link (LinkEffect.arpAnnounced sender target) false s3 :=
+                  heard ordinary2 hnot_held2 (unpaired1 hm_b)
+              have hadd : LinkEffect.ArpAdd lm.mem s2 s.now sender sender_link heard false s3 :=
                 .added (by rw [hs2_now']; exact hlearn2)
               obtain ⟨owed3, owedStart3, owedLen3⟩ : s3.owed = s.owed ∧ s3.owed_start = s.owed_start ∧ s3.owed_len = s.owed_len := by
                 rw [hs3_f]; exact hs2_owed
               refine ⟨s3, hadd, owed3, owedStart3, owedLen3, ?_, fun before => requests3 (requests2 before)⟩
-              let pair : _root_.Link.Arp.Entry × Nat := (⟨0x0800, bytes4 sender, pkt.sha⟩, s.now.val)
+              let pair : _root_.Link.Arp.Entry × _root_.Link.Arp.Times := (⟨0x0800, bytes4 sender, pkt.sha⟩, ⟨s.now.val, s.now.val, _root_.Link.Arp.confirms (q1.station c).st pkt⟩)
               have table2_eq : table2 = table1 ++ [pair] := by
                 have lone : mergeSpec = false := by
                   dsimp only [mergeSpec]
@@ -504,7 +513,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
                 refine List.any_eq_true.mpr ⟨pair, by rw [table2_eq]; exact List.mem_append_right _ (List.mem_singleton_self _), ?_⟩
                 have fresh : pair ∉ q1.arp.table := fun member => unpaired hm_b pair member rfl
                 simp [pair, _root_.Link.Eth.etherTypeIPv4, fresh]
-              rw [← hsha_eq, hs2_now] at added
+              rw [← hsha_eq, hs2_now, hears.confirms] at added
               dsimp only [q2_tbl]
               rw [show failedAfter table2 = q1.failed4.filter (fun row => row.1 != bytes4 sender) from ite_eq_left learns,
                 show q1.arp.unansweredAfter (bytes4 sender) s.now.val table2 =
@@ -582,7 +591,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
               (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
               hsil1
               hsil2 rfl rfl rfl rfl rfl
-            exact ⟨s4, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, qfin, { run := (LinkEffect.arp_effect lm.mem s s.now p _).mpr (.toUs header usable hsp htp ordinary targetOrdinary hlearn1 oursYes hs3_run (.request ((hu16_get _).trans (congrArg ok hop1)) howe)), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, keeps := sides.keeps, inv := hinv4, requests_recorded := fun before => (requests3 before).same (by rw [hs4_f]) }⟩
+            exact ⟨s4, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, qfin, { run := (LinkEffect.arp_effect lm.mem s s.now p _).mpr (.toUs header usable hsp htp ordinary targetOrdinary hlearn1 reads hs3_run (.request ((hu16_get _).trans (congrArg ok hop1)) howe)), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, keeps := sides.keeps, inv := hinv4, requests_recorded := fun before => (requests3 before).same (by rw [hs4_f]) }⟩
           · have hpkt_op_ne : pkt.op ≠ 1 := fun e => hop1 (UScalar.eq_of_val_eq e)
             have hrecv_eq : _root_.Link.Arp.receive (q1.station c).st chk q1.arp.tbl pkt = (tbl2, none) := by
               rw [hrecv_unfold]; simp [hcont, hpkt_op_ne, tbl2, mergeSpec, tbl1]
@@ -600,9 +609,9 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
               (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
               hsil1
               hsil2 rfl rfl rfl rfl rfl
-            exact ⟨s3, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := (LinkEffect.arp_effect lm.mem s s.now p _).mpr (.toUs header usable hsp htp ordinary targetOrdinary hlearn1 oursYes hs3_run (.other (hu16_get _) hop1)), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, keeps := sides.keeps, inv := hinv3.with_missedDeadline m (fun h => hm.mpr (Or.inl h)), requests_recorded := requests3 }⟩
+            exact ⟨s3, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := (LinkEffect.arp_effect lm.mem s s.now p _).mpr (.toUs header usable hsp htp ordinary targetOrdinary hlearn1 reads hs3_run (.other (hu16_get _) hop1)), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, keeps := sides.keeps, inv := hinv3.with_missedDeadline m (fun h => hm.mpr (Or.inl h)), requests_recorded := requests3 }⟩
         · -- We are NOT the target
-          have oursNo : fictionet_layer_link.Link.ours lm.mem s1 target = ok false := hours_eq.trans (by simp [ht_ours])
+          rw [decide_eq_false ht_ours] at reads
           have hnot_cont : (0x0800, bytes4 target) ∉ (q1.station c).st.addrs := by
             intro h
             exact ht_ours ((ours_iff_mem_addrs4 inv1 target).mp (by simpa [_root_.Link.Calls.State.station] using h))
@@ -625,6 +634,6 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
             (ev := .station (.arp b f s.now.val chk pkt)) (now := s.now.val) (b := b)
             hsil1
             hsil2 rfl rfl rfl rfl rfl
-          exact ⟨s2, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := (LinkEffect.arp_effect lm.mem s s.now p _).mpr (.elsewhere header usable hsp htp ordinary targetOrdinary hlearn1 oursNo), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, keeps := sides.keeps, inv := received, requests_recorded := requests2 }⟩
+          exact ⟨s2, es1 ++ [.station (.arp b f s.now.val chk pkt)] ++ es2, _, { run := (LinkEffect.arp_effect lm.mem s s.now p _).mpr (.elsewhere header usable hsp htp ordinary targetOrdinary hlearn1 reads), runs := runs_append (.snoc hruns1 hstep) hruns2, below_out := sides.below_eq, above_out := sides.above_nil, up_out := sides.up_nil, down_out := sides.down_nil, time_ok := sides.time_ok, keeps := sides.keeps, inv := received, requests_recorded := requests2 }⟩
 
 end LinkLayerArp

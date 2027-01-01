@@ -191,7 +191,7 @@ theorem stateInv_set_ipv4_broadcasts_at
       · have keep : s0.keep_ms = s.keep_ms := keeps .keepMs (by decide)
         obtain ⟨t, held⟩ := inv.nb_resolved_in_table old oldMember resolved live
         rw [← keep] at held
-        exact ⟨t, { mem := held.mem, until_eq := held.until_eq, updated_eq := held.updated_eq }⟩
+        exact ⟨t, { mem := held.mem, until_eq := held.until_eq, times_eq := held.times_eq }⟩
       · rw [resolved] at empty; cases empty
       · exact absurd early (Nat.not_le.mpr live)
     case askedBound =>
@@ -274,7 +274,7 @@ theorem stateInv_set_ipv4_broadcasts_at
       have table := inv.nb_arp_waiting row old unresolved
       have keep : s0.keep_ms = s.keep_ms := keeps .keepMs (by decide)
       change 0 < row.sent.val → ∀ entry ∈ q.arp.table, entry.1.spa = bytes4 row.address →
-        entry.2 + s0.keep_ms.val ≤ s.now.val
+        entry.2.merged + s0.keep_ms.val ≤ s.now.val
       rw [keep]
       exact table
     case nbUnfailed =>

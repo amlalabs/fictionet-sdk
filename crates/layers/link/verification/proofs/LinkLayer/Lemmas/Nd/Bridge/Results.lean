@@ -75,7 +75,7 @@ after expiry removes entries that are no longer fresh at the new clock. -/
 structure ArriveArpRecord (c : _root_.Link.Calls.Config)
     (s : lm.State) (q : _root_.Link.Calls.State) (s' : lm.State) (q' : _root_.Link.Calls.State) : Prop where
   table : (∀ entry ∈ q.arp.table, ArpEntryHasRow s entry) → s'.now.val < U64.max →
-    ∀ entry ∈ q'.arp.table, q'.arp.clock < entry.2 + c.station.timeout → ArpEntryHasRow s' entry
+    ∀ entry ∈ q'.arp.table, q'.arp.clock < entry.2.merged + c.station.timeout → ArpEntryHasRow s' entry
   requests : ArpRequestsRecorded s q → ArpRequestsRecorded s' q'
 
 theorem ArriveArpRecord.of_rows {c : _root_.Link.Calls.Config}

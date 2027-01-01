@@ -57,7 +57,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
   have inv : StateInv c s cs.state := body.inv
   have hsol : SolicitAtInv s := body.solicit_at
   have hcap : ResolutionCapacity s := body.cap_fresh.1
-  have hfresh : ∀ ea ∈ cs.state.arp.table, cs.state.arp.clock < ea.2 + c.station.timeout := body.cap_fresh.2
+  have hfresh : ∀ ea ∈ cs.state.arp.table, cs.state.arp.clock < ea.2.merged + c.station.timeout := body.cap_fresh.2
   have hquiet : Quiet c s cs.state := body.quiet
   have hlate : NsLate s cs.state := body.ns_late
   have hqn : QuietNext c s cs.state := body.quiet_next
@@ -160,7 +160,7 @@ private theorem linkConfig_header_answer_spec {c₀ : _root_.Link.Calls.Config}
           Machines.Rfc.Runs (fun x => x = cs.state) (_root_.Link.Calls.Step c) esF qF ∧
           (∀ e ∈ esF, LinkSilentUntimed c e) ∧
           qF.arp.clock = cs.state.arp.clock ∧ qF.nd = cs.state.nd ∧ StateInv c s qF ∧
-          (∀ ea ∈ qF.arp.table, qF.arp.clock < ea.2 + c.station.timeout) ∧
+          (∀ ea ∈ qF.arp.table, qF.arp.clock < ea.2.merged + c.station.timeout) ∧
           _root_.Link.Calls.Step c qF
             (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val (readSendRefusal f)) qF := by
         cases (LinkEffect.header_effect lm.mem s rq _).mp ho with

@@ -647,7 +647,7 @@ structure ArpFieldsAgree (c : _root_.Link.Calls.Config) (s' : lm.State)
     ∀ expiry, (bytes4 row.address, expiry) ∈ q'.failed4 → expiry ≤ s'.now.val
   waiting : ∀ row ∈ s'.neighbours.val, LinkEffect.isPending row.kept →
     0 < row.sent.val → ∀ entry ∈ q'.arp.table, entry.1.spa = bytes4 row.address →
-      entry.2 + s'.keep_ms.val ≤ s'.now.val
+      entry.2.merged + s'.keep_ms.val ≤ s'.now.val
   cooldown : ∀ (address : U32) (expiry : Nat), s'.now.val < expiry →
     ((bytes4 address, expiry) ∈ q'.failed4 ↔
       ∃ row ∈ s'.neighbours.val, row.failed.address = address ∧ row.failed.until.val = expiry)

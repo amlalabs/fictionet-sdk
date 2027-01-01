@@ -262,7 +262,7 @@ structure TopRelBody (c : _root_.Link.Calls.Config) (s : lm.State) (l : List _ro
   kept : Machines.Calls.Kept (_root_.Link.Calls.rfc c) linkReading l h
   inv : StateInv c s q
   solicit_at : SolicitAtInv s
-  cap_fresh : ResolutionCapacity s ∧ ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout
+  cap_fresh : ResolutionCapacity s ∧ ∀ ea ∈ q.arp.table, q.arp.clock < ea.2.merged + c.station.timeout
   /-- With a "later" at the link's time and no deadline missed, nothing is
   overdue then (`Quiet`). -/
   quiet : Quiet c s q
@@ -274,7 +274,7 @@ structure TopRelBody (c : _root_.Link.Calls.Config) (s : lm.State) (l : List _ro
   quiet_next : QuietNext c s q
 
 /-- The concrete `Rel` predicate used to prove `MeetsRfc` for `lm.State`.
-Includes `SolicitAtInv s` and `∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout`
+Includes `SolicitAtInv s` and `∀ ea ∈ q.arp.table, q.arp.clock < ea.2.merged + c.station.timeout`
 so that untimed `header` `.Never .LocalNetwork` holds at every `now : U64` without emitting
 timed flushes. -/
 def TopRel (c : _root_.Link.Calls.Config) (s : lm.State) (l : List _root_.Link.Calls.Ev)

@@ -19,7 +19,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 that a pair taught at `t` has time left. -/
 theorem LinkCalled.now_known {config : memory.Config} {defers : Prop} {s s' : lm.State} {t : U64} {address : U32}
     {mac : Std.Array U8 6#usize} {merged : Bool} (called : LinkCalled config defers s)
-    (ran : Link.learn lm.mem s address mac t .Yes .No = ok (merged, s'))
+    (ran : Link.learn lm.mem s address mac t .Yes .Told = ok (merged, s'))
     (one : ¬ LinkLearn.Group s address) (unknown : Link.lookup lm.mem s address t = ok none)
     (place : ∃ row ∈ LinkLearn.rows s, (row.kept ≠ .Empty ∧ row.address = address) ∨ row.kept = .Empty ∧ row.until.val = 0)
     (keeps : 0 < s.keep_ms.val) (late : t.val < U64.max) :

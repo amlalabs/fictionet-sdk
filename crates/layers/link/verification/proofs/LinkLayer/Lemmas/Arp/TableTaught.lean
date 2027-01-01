@@ -12,17 +12,18 @@ set_option autoImplicit false
 namespace LinkLayerArp
 
 /-- `ea` is the sender of an ARP packet that the event takes. -/
-def TakenFrom (ea : _root_.Link.Arp.Entry × Nat) : Ev → Prop
+def TakenFrom (ea : _root_.Link.Arp.Entry × _root_.Link.Arp.Times) : Ev → Prop
   | .station (.arp b f _ _ p) => ea.1 = ⟨p.pro, p.spa, p.sha⟩ ∧ _root_.Link.Eth.Receives b (.ok f) ∧
       _root_.Link.Arp.ofFrame f = some (.ok p)
   | _ => False
 
 private theorem received {lock now : Nat} {st : _root_.Link.Arp.Station} {chk : _root_.Link.Arp.OptionalChecks}
-    {table : _root_.Link.Arp.TimedTable} {p : _root_.Link.Arp.Packet} {ea : _root_.Link.Arp.Entry × Nat}
+    {table : _root_.Link.Arp.TimedTable} {p : _root_.Link.Arp.Packet} {ea : _root_.Link.Arp.Entry × _root_.Link.Arp.Times}
     (there : ea ∈ (_root_.Link.Arp.receiveWithLock lock now st chk table p).1) :
     ea ∈ table ∨ ea.1 = ⟨p.pro, p.spa, p.sha⟩ := by
   have merged : ∀ ea ∈ table.map (fun ea => if ea.1.pro == p.pro && ea.1.spa == p.spa then
-      if _root_.Link.Arp.mergeOverrides lock now ea.2 ea.1.sha p then ({ ea.1 with sha := p.sha }, now) else ea
+      if _root_.Link.Arp.mergeOverrides lock now ea.2.changed ea.1.sha st p then
+        ({ ea.1 with sha := p.sha }, ea.2.merge now (ea.1.sha != p.sha) (_root_.Link.Arp.confirms st p)) else ea
       else ea), ea ∈ table ∨ ea.1 = ⟨p.pro, p.spa, p.sha⟩ := by
     intro _ inside
     obtain ⟨old, held, rfl⟩ := List.mem_map.mp inside
@@ -42,7 +43,7 @@ private theorem received {lock now : Nat} {st : _root_.Link.Arp.Station} {chk : 
     | exact (List.mem_append.mp there).elim (merged _) fun new => .inr (by rw [List.mem_singleton.mp new])
 
 private theorem station {c : _root_.Link.Station.Config} {q q' : _root_.Link.Station.State}
-    {e : _root_.Link.Station.Ev} (step : _root_.Link.Station.Step c q e q') {ea : _root_.Link.Arp.Entry × Nat}
+    {e : _root_.Link.Station.Ev} (step : _root_.Link.Station.Step c q e q') {ea : _root_.Link.Arp.Entry × _root_.Link.Arp.Times}
     (there : ea ∈ q'.table) : ea ∈ q.table ∨ TakenFrom ea (.station e) := by
   cases e with
   | arp b f t chk p =>
@@ -100,7 +101,7 @@ private theorem kept {c : Config} {q q' : State} {e : Ev} (step : Step c q e q')
 
 /-- An entry of the table after an event was in it before, or is the sender of the ARP packet taken. -/
 theorem table_of_step {c : Config} {q q' : State} {e : Ev} (step : Step c q e q')
-    {ea : _root_.Link.Arp.Entry × Nat} (there : ea ∈ q'.arp.table) : ea ∈ q.arp.table ∨ TakenFrom ea e := by
+    {ea : _root_.Link.Arp.Entry × _root_.Link.Arp.Times} (there : ea ∈ q'.arp.table) : ea ∈ q.arp.table ∨ TakenFrom ea e := by
   cases e with
   | station _ => obtain ⟨_, _, step, _, rfl, _⟩ := step; exact station step there
   | deviceRefusedOwn _ dropped =>

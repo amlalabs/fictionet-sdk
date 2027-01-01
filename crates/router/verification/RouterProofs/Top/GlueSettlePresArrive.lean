@@ -2,6 +2,7 @@ import RouterProofs.Top.GlueSettlePresOps
 import LinkLayer.Effect.ForgetFailure
 import LinkLayer.Effect.Merge
 import LinkLayer.Effect.Owe
+import LinkLayer.Effect.Arp
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Discovery.AdmitSolicited
 
@@ -109,7 +110,7 @@ private theorem places_forget_failure_extra_inv {s s' : PLink} {address : U32}
             (Nat.le_max_right _ _)) }
 
 private theorem places_merge_extra_inv {s s' : PLink} {address : U32} {link : Std.Array U8 6#usize}
-    {now : U64} {ins : Insert} {ann : Announced} {b : Bool}
+    {now : U64} {ins : Insert} {ann : Heard} {b : Bool}
     (hextra : ExtraSettleInv s)
     (h : Link.merge Effect.Places.placesMem s address link now ins ann = ok (b, s')) :
     ExtraSettleInv s' := by
@@ -162,7 +163,7 @@ private theorem places_merge_extra_inv {s s' : PLink} {address : U32} {link : St
             exact hextra.arp_due_le_pending haddr at_.val hj n hn_get hp hw
           · rw [List.getElem?_set_ne (Ne.symm hja)] at hget; exact hextra.arp_due_le_pending haddr j hj r hget hp hw }
     exact places_remember_neighbour_extra_inv
-      (hupd { n with link := link, «until» := LinkEffect.mergeUntil now s.keep_ms, updated := now }
+      (hupd (LinkEffect.heldRow n link (LinkEffect.mergeUntil now s.keep_ms) now ann)
         rfl rfl rfl rfl rfl) hrem
   | full _ _ _ _ _ hff => exact places_forget_failure_extra_inv hextra hff
   | @added _ _ at1 used1 before _ _ n put s1 _ _ _ _ _ _ hff _ _ _ _ hmut himut hrem =>
@@ -179,7 +180,7 @@ private theorem places_merge_extra_inv {s s' : PLink} {address : U32} {link : St
       have hputval : (put x).val = s1.neighbours.val.set at1.val x := by
         rw [hput'v]; simp [Slice.set, Slice.setAtNat, Array.val_to_slice]
       rw [LinkLayerState.arrayMutBack_val _ _ (by rw [hputval, List.length_set]; exact s1.neighbours.property), hputval]
-    let newRow := LinkEffect.mergedRow n address link (LinkEffect.mergeUntil now s.keep_ms) now before.1 before.2
+    let newRow := LinkEffect.mergedRow n address link (LinkEffect.mergeUntil now s.keep_ms) now ann before.1 before.2
     have hxMid : ExtraSettleInv
         { s1 with
           neighbours := LinkLayerState.arrayMutBack s1.neighbours (put newRow)
@@ -490,54 +491,22 @@ theorem places_arrive_extra_inv {s s' : PLink} {now : U64}
   have harp_ex : ∀ {t u : PLink} {tm : U64} {p : Slice U8}, ExtraSettleInv t →
       Link.arp Effect.Places.placesMem t tm p = ok u → ExtraSettleInv u := by
     intro t u tm p hxt harp
-    unfold Link.arp at harp
-    obtain ⟨r, _, harp⟩ := Library.bind_ok_inv harp
-    cases r with
-    | Err _ => obtain rfl := Library.ok_inj harp; exact hxt
-    | Ok _ =>
-      obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
-      obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
-      split at harp
-      · obtain rfl := Library.ok_inj harp; exact hxt
-      · split at harp
-        · obtain rfl := Library.ok_inj harp; exact hxt
-        · obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
-          obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
-          simp only [lift, Std.bind_ok] at harp
-          obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
-          obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
-          split at harp
-          · obtain rfl := Library.ok_inj harp; exact hxt
-          · obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
-            obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
-            obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
-            split at harp
-            · obtain rfl := Library.ok_inj harp; exact hxt
-            · obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
-              split at harp
-              · obtain rfl := Library.ok_inj harp; exact hxt
-              · obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
-                obtain ⟨⟨_, t1⟩, hl1, harp⟩ := Library.bind_ok_inv harp; simp only [Std.uncurry_apply_pair] at harp
-                have hxt1 := places_merge_extra_inv hxt hl1
-                obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
-                split at harp
-                · obtain ⟨t2, ht2, harp⟩ := Library.bind_ok_inv harp
-                  have hxt2 : ExtraSettleInv t2 := by
-                    split at ht2
-                    · obtain rfl := Library.ok_inj ht2; exact hxt1
-                    · obtain ⟨⟨_, t3⟩, hl2, ht2⟩ := Library.bind_ok_inv ht2; simp only [Std.uncurry_apply_pair] at ht2
-                      obtain rfl := Library.ok_inj ht2; exact places_merge_extra_inv hxt1 hl2
-                  obtain ⟨_, _, harp⟩ := Library.bind_ok_inv harp
-                  split at harp
-                  · obtain ⟨⟨_, t3⟩, howe, harp⟩ := Library.bind_ok_inv harp; simp only [Std.uncurry_apply_pair] at harp
-                    obtain rfl := Library.ok_inj harp
-                    have hk := LinkEffect.owe_keeps_parts Effect.Places.placesMem howe
-                    exact extraSettleInv_copy hxt2 hk.nd_enabled hk.nd_solicit_at hk.nd_dad_transmits
-                      hk.neighbours hk.neighbour_hint hk.nd_cache hk.nd_own hk.nd_own_len
-                      hk.nd_retrans_ms hk.nd_reachable_ms hk.medium (by rw [hk.now]) (by rw [hk.due])
-                      (hk.now ▸ hxt2.now_lt_max) hk.addresses_len (by rw [hk.arp_due])
-                  · obtain rfl := Library.ok_inj harp; exact hxt2
-                · obtain rfl := Library.ok_inj harp; exact hxt1
+    cases (LinkEffect.arp_effect Effect.Places.placesMem t tm p u).mp harp with
+    | undecoded | refused | unaddressed | badSender | groupSender | groupTarget => exact hxt
+    | elsewhere _ _ _ _ _ _ learn => exact places_merge_extra_inv hxt learn
+    | @toUs _ _ _ _ _ _ _ _ t2 _ _ _ _ _ _ _ _ learn _ add answer =>
+      have hxt2 : ExtraSettleInv t2 := by
+        cases add with
+        | merged => exact places_merge_extra_inv hxt learn
+        | added again => exact places_merge_extra_inv (places_merge_extra_inv hxt learn) again
+      cases answer with
+      | other => exact hxt2
+      | request _ howe =>
+        have hk := LinkEffect.owe_keeps_parts Effect.Places.placesMem howe
+        exact extraSettleInv_copy hxt2 hk.nd_enabled hk.nd_solicit_at hk.nd_dad_transmits
+          hk.neighbours hk.neighbour_hint hk.nd_cache hk.nd_own hk.nd_own_len
+          hk.nd_retrans_ms hk.nd_reachable_ms hk.medium (by rw [hk.now]) (by rw [hk.due])
+          (hk.now ▸ hxt2.now_lt_max) hk.addresses_len (by rw [hk.arp_due])
   have hclient : ∀ {t u : PLink} {src kind cast data arr}, PlacesLinkInv t → ExtraSettleInv t →
       t.medium ≠ .Ip →
       Link.client Effect.Places.placesMem t src kind cast data = ok (arr, u) → ExtraSettleInv u := by

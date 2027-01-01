@@ -147,7 +147,7 @@ theorem arrive_preserves_solicitAtInv {s s' : lm.State} {now : U64}
     (hmed : s.medium = .Ethernet) (hsol : SolicitAtInv s) :
     SolicitAtInv s' := by
   have hlearn_rs : ∀ (st st' : lm.State) (addr : U32) (lk : Std.Array U8 6#usize) (t : U64)
-      (ins : Insert) (ann : Announced) (b : Bool),
+      (ins : Insert) (ann : Heard) (b : Bool),
       Link.merge lm.mem st addr lk t ins ann = ok (b, st') → rsFields st'.nd = rsFields st.nd := by
     intro st st' addr lk t ins ann b hl
     rw [((LinkEffect.merge_effect lm.mem st addr lk t ins ann b st').mp hl).frame]
@@ -162,7 +162,7 @@ theorem arrive_preserves_solicitAtInv {s s' : lm.State} {now : U64}
     | groupSender _ _ _ _ _ => rfl
     | groupTarget _ _ _ _ _ _ => rfl
     | elsewhere _ _ _ _ _ _ merge _ => exact hlearn_rs _ _ _ _ _ _ _ _ merge
-    | @toUs _ _ _ _ _ _ _ s1 s2 _ _ _ _ _ _ _ merge _ add answer =>
+    | @toUs _ _ _ _ _ _ _ s1 s2 _ _ _ _ _ _ _ _ merge _ add answer =>
       have h1 := hlearn_rs _ _ _ _ _ _ _ _ merge
       have h3 : rsFields s2.nd = rsFields s1.nd := by
         cases add with

@@ -509,7 +509,7 @@ theorem LinkArpTableHeld.after_time
     (runs : Runs (· = linkConfigInit c₀) (LinkConfigStep c₀) (start ++ ticks.map .normal) cs)
     (returned : LinkLayerState.StateInv (effectiveConfig c₀ cs) after cs.state)
     (sameRows : after.neighbours = before.neighbours) (sameKeep : after.keep_ms = before.keep_ms)
-    (fresh : ∀ entry ∈ cs.state.arp.table, cs.state.arp.clock < entry.2 + (effectiveConfig c₀ cs).station.timeout)
+    (fresh : ∀ entry ∈ cs.state.arp.table, cs.state.arp.clock < entry.2.merged + (effectiveConfig c₀ cs).station.timeout)
     (withinClock : after.now.val < Aeneas.Std.U64.max) :
     LinkArpTableHeld c₀ after (start ++ ticks.map .normal) := by
   obtain ⟨other, observed, subset⟩ := linkConfigRuns_onlyTime_table just runs

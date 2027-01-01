@@ -447,16 +447,19 @@ private theorem places_place_to_add_work (self : PLink) (addr : U32) (now : U64)
     · exact (places_place_for_work self now Origin.Peer).mono (by omega)
 
 private theorem places_merge_work (self : PLink) (addr : U32) (mac : Array U8 6#usize)
-    (now : U64) (ins : Insert) (ann : Announced) (hinv : PlacesLinkInv self)
+    (now : U64) (ins : Insert) (ann : Heard) (hinv : PlacesLinkInv self)
     (hins : ins ≠ Insert.Yes) :
     Bounded (fictionet_layer_link.Counted.Link.merge Effect.Places.placesMem self addr mac now ins ann) 300 := by
   have hmisc : fictionet_layer_link.Counted.Link.neighbours_len.cost +
-      fictionet_layer_link.Counted.Link.held.cost ≤ 12 := by cost_norm; omega
+      fictionet_layer_link.Counted.Link.held.cost + fictionet_layer_link.Counted.Heard.confirms.cost +
+      fictionet_layer_link.Counted.Heard.claims.cost + fictionet_layer_link.Counted.Heard.restarts.cost ≤ 15 := by
+    cost_norm; omega
   unfold fictionet_layer_link.Counted.Link.merge
   refine Bounded.bind_tick_sub ?_ (by omega)
   refine Bounded.bind_sub (places_arp_group4_work self addr hinv.broadcasts_len_le) (fun _ _ _ => ?_) (by omega)
   bound_ite; · exact Bounded.pure_le _ _
   apply Bounded.bind_lift; intro _ _
+  refine Bounded.bind_sub (fictionet_layer_link.Counted.Heard.confirms.bounded ann) (fun _ _ _ => ?_) (by omega)
   refine Bounded.bind_sub (fictionet_layer_link.Counted.Link.neighbours_len.bounded Effect.Places.placesMem self)
     (fun _ _ _ => ?_) (by omega)
   refine Bounded.bind_sub (Work.Interface.places_place_of_work self addr hinv.neighbours_used_le)
@@ -466,7 +469,7 @@ private theorem places_merge_work (self : PLink) (addr : U32) (mac : Array U8 6#
   bound_ite
   · refine Bounded.bind_storage_sub (fun _ _ => ?_) (by omega)
     apply Bounded.bind_lift; intro _ _
-    refine Bounded.bind_sub (by cases ann <;> exact Bounded.pure_le _ 0) (fun _ _ _ => ?_) (by omega)
+    refine Bounded.bind_sub (fictionet_layer_link.Counted.Heard.claims.bounded ann) (fun _ _ _ => ?_) (by omega)
     apply Bounded.bind_lift; intro _ _
     apply Bounded.bind_lift; intro _ _
     bound_ite
@@ -474,6 +477,11 @@ private theorem places_merge_work (self : PLink) (addr : U32) (mac : Array U8 6#
     · refine Bounded.bind_storage_sub (fun p _ => ?_) (by omega)
       rcases p with ⟨_, _⟩; dsimp only
       apply Bounded.bind_lift; rintro ⟨_, _⟩ _; dsimp only
+      refine Bounded.bind_sub (fictionet_layer_link.Counted.Heard.restarts.bounded ann) (fun _ _ _ => ?_) (by omega)
+      apply Bounded.bind_lift; intro _ _
+      refine Bounded.bind_sub (K₁ := 0) (Bounded.ite_same (fun _ => Bounded.pure_le _ 0)
+        (fun _ => Bounded.pure_le _ 0)) (fun p _ _ => ?_) (by omega)
+      rcases p with ⟨_, _⟩; dsimp only
       exact (Bounded.bind (Work.Interface.places_remember_neighbour_work _ _) fun _ => Bounded.pure _).mono (by omega)
   · refine Bounded.bind_sub (by cases ins <;> exact Bounded.pure_le _ 0) (fun _ _ _ => ?_) (by omega)
     bound_ite; · exact Bounded.pure_le _ _
@@ -520,9 +528,9 @@ private theorem places_arp_work (self : PLink) (now : U64) (p : Slice U8) (hinv 
     Bounded (fictionet_layer_link.Counted.Link.arp Effect.Places.placesMem self now p) 700 := by
   have hdec : fictionet_proto_link.Counted.arp.decode.cost +
       3 * fictionet_pz.Counted.byteorder.U16.get.cost +
-      fictionet_layer_link.Counted.six.cost +
-      2 * fictionet_layer_link.Counted.be32.cost +
-      fictionet_layer_link.Counted.Link.owe.cost ≤ 60 := by cost_norm; omega
+      2 * fictionet_layer_link.Counted.six.cost +
+      2 * fictionet_layer_link.Counted.be32.cost + fictionet_layer_link.Counted.arp_heard.cost +
+      fictionet_layer_link.Counted.Link.owe.cost ≤ 70 := by cost_norm; omega
   unfold fictionet_layer_link.Counted.Link.arp
   refine Bounded.bind_tick_sub ?_ (by omega)
   refine Bounded.bind_sub (fictionet_proto_link.Counted.arp.decode.bounded p) (fun r _ _ => ?_) (by omega)
@@ -545,8 +553,12 @@ private theorem places_arp_work (self : PLink) (now : U64) (p : Slice U8) (hinv 
     bound_ite; · exact Bounded.pure_le _ _
     refine Bounded.bind_sub (places_arp_group4_work self target hinv.broadcasts_len_le) (fun _ _ _ => ?_) (by omega)
     bound_ite; · exact Bounded.pure_le _ _
-    refine Bounded.bind_sub (K₁ := 0) (Bounded.ite_same (fun _ => Bounded.pure_le _ 0)
-      (fun _ => Bounded.pure_le _ 0)) (fun ann _ _ => ?_) (by omega)
+    refine Bounded.bind_sub (fictionet_pz.Counted.byteorder.U16.get.bounded dec.header.operation)
+      (fun _ _ _ => ?_) (by omega)
+    refine Bounded.bind_sub (places_ours_work self target hinv.addresses_len_le) (fun _ _ _ => ?_) (by omega)
+    refine Bounded.bind_sub (fictionet_layer_link.Counted.six.bounded p dec.target_hardware.start) (fun _ _ _ => ?_) (by omega)
+    apply Bounded.bind_lift; intro _ _
+    refine Bounded.bind_sub (fictionet_layer_link.Counted.arp_heard.bounded _ _ _ _) (fun ann _ _ => ?_) (by omega)
     refine Bounded.bind_sub (places_merge_work self sender sl now Insert.No ann hinv (by intro h; cases h)) (fun p1 c1 h1 => ?_) (by omega)
     rcases p1 with ⟨merged, s1⟩; dsimp only
     have hs1inv : PlacesLinkInv s1 := by
@@ -558,14 +570,11 @@ private theorem places_arp_work (self : PLink) (now : U64) (p : Slice U8) (hinv 
       | merged _ _ _ _ _ _ _ _ _ remember =>
         cases (LinkEffect.remember_neighbour_effect Effect.Places.placesMem _ _ _).mp remember
         exact placesLinkInv_copy hinv
-    refine Bounded.bind_sub (places_ours_work s1 target hs1inv.addresses_len_le) (fun _ _ _ => ?_) (by omega)
     bound_ite
     · refine Bounded.bind_sub (K₁ := 300) (Bounded.ite_same
         (fun _ => Bounded.pure_le _ _)
         (fun _ => Bounded.bind (K₂ := 0) (places_merge_work s1 sender sl now Insert.Peer ann hs1inv (by intro h; cases h))
           fun p2 => by rcases p2 with ⟨_, _⟩; exact Bounded.pure _))
-        (fun _ _ _ => ?_) (by omega)
-      refine Bounded.bind_sub (fictionet_pz.Counted.byteorder.U16.get.bounded dec.header.operation)
         (fun _ _ _ => ?_) (by omega)
       bound_ite
       · exact (Bounded.bind (fictionet_layer_link.Counted.Link.owe.bounded Effect.Places.placesMem _ _)

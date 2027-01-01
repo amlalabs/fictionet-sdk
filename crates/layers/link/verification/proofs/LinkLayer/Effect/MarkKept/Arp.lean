@@ -78,8 +78,8 @@ theorem forget_failure_mark {address} {r}
     (run : Link.forget_failure mem s address = ok r) : r.deferred = s.deferred := by
   rw [((LinkEffect.forget_failure_effect mem ..).mp run).frame]
 
-theorem merge_mark {address} {link} {now} {insert} {announced} {r}
-    (run : Link.merge mem s address link now insert announced = ok r) : r.2.deferred = s.deferred := by
+theorem merge_mark {address} {link} {now} {insert} {heard} {r}
+    (run : Link.merge mem s address link now insert heard = ok r) : r.2.deferred = s.deferred := by
   obtain ⟨_, _⟩ := r
   cases (LinkEffect.merge_effect mem ..).mp run
   all_goals first | rfl | grind [→ remember_neighbour_mark, → forget_failure_mark]

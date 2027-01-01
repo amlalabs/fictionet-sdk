@@ -18,6 +18,59 @@ set_option autoImplicit false
 
 namespace RouterProofs.Top
 
+/-- The row that `Link::wanted` picks is due for a request. -/
+private theorem wanted_row {s : PLink} {at_ : Usize} (ha8 : at_ ≠ 8#usize)
+    (hat_ : Link.wanted Effect.Places.placesMem s s.now = ok at_) :
+    s.addresses_len ≠ 0#usize ∧ ∃ row, s.neighbours.val[at_.val]? = some row ∧
+      (row.kept = .Wanted ∨ row.kept = .Unresolved) ∧ row.want = .Yes ∧ row.sent < ARP_ATTEMPTS ∧
+      (match row.asked with | .Never => true | .At a => a.val ≤ s.now.val ∧ RETRY_MS.val ≤ s.now.val - a.val) := by
+  unfold Link.wanted at hat_
+  obtain ⟨cnt, hcnt, hat_⟩ := Library.bind_ok_inv hat_
+  rw [Effect.Interface.places_neighbours_len_eq] at hcnt; obtain rfl := Library.ok_inj hcnt
+  by_cases hal0 : s.addresses_len = 0#usize
+  · rw [ite_eq_left hal0] at hat_; exact absurd (Library.ok_inj hat_).symm ha8
+  · rw [ite_eq_right hal0] at hat_
+    have hloop : ∀ (k : Nat) (p : Usize), 8 - p.val = k → p.val ≤ 8 →
+        Link.wanted_loop Effect.Places.placesMem s.neighbours s.now 8#usize p = ok at_ →
+        ∃ row, s.neighbours.val[at_.val]? = some row ∧ (row.kept = .Wanted ∨ row.kept = .Unresolved) ∧
+          row.want = .Yes ∧ row.sent < ARP_ATTEMPTS ∧
+          (match row.asked with | .Never => true | .At a => a.val ≤ s.now.val ∧ RETRY_MS.val ≤ s.now.val - a.val) := by
+      intro k; induction k with
+      | zero =>
+        intro p hk hle hr; rw [Link.wanted_loop.eq_1, ite_eq_right (by scalar_tac)] at hr
+        exact absurd (Library.ok_inj hr).symm ha8
+      | succ k ih =>
+        intro p hk hle hr; rw [Link.wanted_loop.eq_1, ite_eq_left (by scalar_tac)] at hr
+        obtain ⟨rs, hrs, hr⟩ := Library.bind_ok_inv hr
+        obtain ⟨row, hrow, hr⟩ := Library.bind_ok_inv hr
+        obtain ⟨bp, hbp, hr⟩ := Library.bind_ok_inv hr
+        obtain ⟨bw, hbw, hr⟩ := Library.bind_ok_inv hr
+        obtain ⟨bs, hbs, hr⟩ := Library.bind_ok_inv hr
+        split at hr
+        · rename_i hcond
+          obtain rfl := Library.ok_inj hr
+          have ⟨_, hrg⟩ := places_array_read_inv hrs hrow
+          have hpk : row.kept = .Wanted ∨ row.kept = .Unresolved := by
+            unfold pending at hbp; cases hk' : row.kept <;> rw [hk'] at hbp <;>
+              (obtain rfl := Library.ok_inj hbp; first | exact Or.inl rfl | exact Or.inr rfl | simp at hcond)
+          have hwy : row.want = .Yes := by
+            cases hwt : row.want with
+            | Yes => rfl
+            | No => rw [hwt] at hbw; obtain rfl := Library.ok_inj hbw; simp at hcond
+          have hsnt : row.sent < ARP_ATTEMPTS := by simp at hcond; exact hcond.2.2.1
+          have hsp : match row.asked with | .Never => true | .At a => a.val ≤ s.now.val ∧ RETRY_MS.val ≤ s.now.val - a.val := by
+            have hbst : bs = true := by simp at hcond; exact hcond.2.2.2
+            rw [hbst] at hbs; unfold spaced when_elapsed at hbs
+            cases ha : row.asked with
+            | Never => rfl
+            | At a =>
+              rw [ha] at hbs
+              exact of_decide_eq_true ((elapsed_iff s.now a RETRY_MS true).mp hbs).symm
+          exact ⟨row, hrg, hpk, hwy, hsnt, hsp⟩
+        · obtain ⟨p1, hp1, hr⟩ := Library.bind_ok_inv hr
+          have := Library.add_val hp1; exact ih p1 (by scalar_tac) (by scalar_tac) hr
+    exact ⟨hal0, hloop 8 0#usize (by decide) (by decide) hat_⟩
+
 open Classical in
 /-- State-transition and rank-decrease lemma for `Link::emit` at fixed clock `t = s.now`. -/
 theorem places_emit_step {s l' : PLink} {ms : U64} {out out' : Slice U8} {c : Nat}
@@ -500,56 +553,8 @@ theorem places_emit_step {s l' : PLink} {ms : U64} {out out' : Slice U8} {c : Na
             refine ⟨{ hinv with device_mtu_min := hinv.device_mtu_min },
               ⟨hex.reachable_pos, hex.cache_nodup⟩, rfl, htpEq,
               Or.inr (Or.inr ⟨hz, hbd, hdeq ▸ hdad, hnseq ▸ hns, hbrs, fun _ => ?_⟩)⟩
-            have hwR : s.addresses_len ≠ 0#usize ∧ (n1.kept = .Wanted ∨ n1.kept = .Unresolved) ∧
-                n1.want = .Yes ∧ n1.sent < ARP_ATTEMPTS ∧
-                (match n1.asked with | .Never => true | .At a => a.val ≤ s.now.val ∧ RETRY_MS.val ≤ s.now.val - a.val) := by
-              unfold Link.wanted at hat_
-              obtain ⟨cnt, hcnt, hat_⟩ := Library.bind_ok_inv hat_
-              rw [Effect.Interface.places_neighbours_len_eq] at hcnt; obtain rfl := Library.ok_inj hcnt
-              by_cases hal0 : s.addresses_len = 0#usize
-              · rw [ite_eq_left hal0] at hat_; exact absurd (Library.ok_inj hat_).symm ha8
-              · rw [ite_eq_right hal0] at hat_
-                have hloop : ∀ (k : Nat) (p : Usize), 8 - p.val = k → p.val ≤ 8 →
-                    Link.wanted_loop Effect.Places.placesMem s.neighbours s.now 8#usize p = ok at_ →
-                    ∃ row, s.neighbours.val[at_.val]? = some row ∧ (row.kept = .Wanted ∨ row.kept = .Unresolved) ∧
-                      row.want = .Yes ∧ row.sent < ARP_ATTEMPTS ∧
-                      (match row.asked with | .Never => true | .At a => a.val ≤ s.now.val ∧ RETRY_MS.val ≤ s.now.val - a.val) := by
-                  intro k; induction k with
-                  | zero =>
-                    intro p hk hle hr; rw [Link.wanted_loop.eq_1, ite_eq_right (by scalar_tac)] at hr
-                    exact absurd (Library.ok_inj hr).symm ha8
-                  | succ k ih =>
-                    intro p hk hle hr; rw [Link.wanted_loop.eq_1, ite_eq_left (by scalar_tac)] at hr
-                    obtain ⟨rs, hrs, hr⟩ := Library.bind_ok_inv hr
-                    obtain ⟨row, hrow, hr⟩ := Library.bind_ok_inv hr
-                    obtain ⟨bp, hbp, hr⟩ := Library.bind_ok_inv hr
-                    obtain ⟨bw, hbw, hr⟩ := Library.bind_ok_inv hr
-                    obtain ⟨bs, hbs, hr⟩ := Library.bind_ok_inv hr
-                    split at hr
-                    · rename_i hcond
-                      obtain rfl := Library.ok_inj hr
-                      have ⟨_, hrg⟩ := places_array_read_inv hrs hrow
-                      have hpk : row.kept = .Wanted ∨ row.kept = .Unresolved := by
-                        unfold pending at hbp; cases hk' : row.kept <;> rw [hk'] at hbp <;>
-                          (obtain rfl := Library.ok_inj hbp; first | exact Or.inl rfl | exact Or.inr rfl | simp at hcond)
-                      have hwy : row.want = .Yes := by
-                        cases hwt : row.want with
-                        | Yes => rfl
-                        | No => rw [hwt] at hbw; obtain rfl := Library.ok_inj hbw; simp at hcond
-                      have hsnt : row.sent < ARP_ATTEMPTS := by simp at hcond; exact hcond.2.2.1
-                      have hsp : match row.asked with | .Never => true | .At a => a.val ≤ s.now.val ∧ RETRY_MS.val ≤ s.now.val - a.val := by
-                        have hbst : bs = true := by simp at hcond; exact hcond.2.2.2
-                        rw [hbst] at hbs; unfold spaced when_elapsed at hbs
-                        cases ha : row.asked with
-                        | Never => rfl
-                        | At a =>
-                          rw [ha] at hbs
-                          exact of_decide_eq_true ((elapsed_iff s.now a RETRY_MS true).mp hbs).symm
-                      exact ⟨row, hrg, hpk, hwy, hsnt, hsp⟩
-                    · obtain ⟨p1, hp1, hr⟩ := Library.bind_ok_inv hr
-                      have := Library.add_val hp1; exact ih p1 (by scalar_tac) (by scalar_tac) hr
-                obtain ⟨row, hrg, h1, h2, h3, h4⟩ := hloop 8 0#usize (by decide) (by decide) hat_
-                rw [hget] at hrg; obtain rfl := Option.some.inj hrg; exact ⟨hal0, h1, h2, h3, h4⟩
+            obtain ⟨addressed, row, read, due⟩ := wanted_row ha8 hat_
+            obtain rfl := Option.some.inj (hget.symm.trans read)
             have hng : ∀ j < 8, (ab (ib newNb)).val[j]? =
                 if j = at_.val then some newNb else s.neighbours.val[j]? := by
               intro j hj; rw [hset]
@@ -558,7 +563,7 @@ theorem places_emit_step {s l' : PLink} {ms : U64} {out out' : Slice U8} {c : Na
               · rw [List.getElem?_set_ne (Ne.symm hjeq)]; simp [hjeq]
             have harpDrop : arpWantedCount { s with neighbours := ab (ib newNb), arp_due := adue } s.now + 1 =
                 arpWantedCount s s.now := by
-              unfold arpWantedCount; dsimp only; rw [ite_eq_right hwR.1, ite_eq_right hwR.1]
+              unfold arpWantedCount; dsimp only; rw [ite_eq_right addressed, ite_eq_right addressed]
               let slotArp (n : Neighbour) : Nat :=
                 if (n.kept = .Wanted ∨ n.kept = .Unresolved) ∧ n.want = .Yes ∧ n.sent < ARP_ATTEMPTS ∧
                     (match n.asked with
@@ -573,7 +578,7 @@ theorem places_emit_step {s l' : PLink} {ms : U64} {out out' : Slice U8} {c : Na
               dsimp only [Option.elim] at h
               have hbef : slotArp n1 = 1 := by
                 dsimp only [slotArp]
-                exact ite_eq_left ⟨hwR.2.1, hwR.2.2.1, hwR.2.2.2.1, hwR.2.2.2.2⟩
+                exact ite_eq_left due
               have haft : slotArp newNb = 0 := by
                 dsimp only [slotArp, newNb]
                 have h1000 : 0 < RETRY_MS.val := by rw [LinkEffect.retry_ms_eq]; decide

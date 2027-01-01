@@ -288,7 +288,7 @@ theorem forget_neighbour_hint_withMtu (mtu : U32) (s : lm.State) (slot : Usize) 
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem merge_withMtu (mtu : U32) (s : lm.State) (addr : U32) (link : Std.Array U8 6#usize)
-    (now : U64) (ins : Insert) (ann : Announced) :
+    (now : U64) (ins : Insert) (ann : Heard) :
     ∀ b s', Link.merge lm.mem s addr link now ins ann = ok (b, s') →
       Link.merge lm.mem (withMtu mtu s) addr link now ins ann = ok (b, withMtu mtu s') ∧
       s'.device_mtu = s.device_mtu ∧ s'.nd = s.nd ∧ s'.due = s.due ∧ s'.now = s.now ∧
@@ -359,13 +359,13 @@ theorem arp_withMtu (mtu : U32) (s : lm.State) (now : U64) (p : Slice U8) :
       merge_withMtu mtu s _ _ now .No _ _ _ hlearn
     exact ⟨(LinkEffect.arp_effect lm.mem (withMtu mtu s) now p _).mpr
         (.elsewhere { hdr with } hok hspa htpa
-          (by rw [arp_group4_withMtu]; exact hgs) (by rw [arp_group4_withMtu]; exact hgt) hl' hours),
+          (by rw [arp_group4_withMtu]; exact hgs) (by rw [arp_group4_withMtu]; exact hgt) hl' (hours.moved lm.mem rfl)),
       hd1, hnd1, hdue1, hnow1, hou1, hous1, houl1, fun hno _ _ => by rw [ho1, hos1, hol1]; exact hno⟩
-  | @toUs d hardware protocol senderLink sender target merged s1 s2 s3_out hdr hok hspa htpa hgs hgt hlearn hours hadd hans =>
+  | @toUs d hardware protocol senderLink sender target merged s1 s2 s3_out heard hdr hok hspa htpa hgs hgt hlearn hours hadd hans =>
     obtain ⟨hl', hd1, hnd1, hdue1, hnow1, ho1, hos1, hol1, hou1, hous1, houl1⟩ :=
-      merge_withMtu mtu s sender senderLink now .No (LinkEffect.arpAnnounced sender target) merged s1 hlearn
+      merge_withMtu mtu s sender senderLink now .No heard merged s1 hlearn
     have hadd' : LinkEffect.ArpAdd lm.mem (withMtu mtu s1) now sender senderLink
-          (LinkEffect.arpAnnounced sender target) merged (withMtu mtu s2) ∧
+          heard merged (withMtu mtu s2) ∧
         s2.device_mtu = s1.device_mtu ∧ s2.nd = s1.nd ∧ s2.due = s1.due ∧ s2.now = s1.now ∧
         s2.owed = s1.owed ∧ s2.owed_start = s1.owed_start ∧ s2.owed_len = s1.owed_len ∧
         s2.owed_up = s1.owed_up ∧ s2.owed_up_start = s1.owed_up_start ∧ s2.owed_up_len = s1.owed_up_len := by
@@ -373,7 +373,7 @@ theorem arp_withMtu (mtu : U32) (s : lm.State) (now : U64) (p : Slice U8) :
       | merged => exact ⟨.merged, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       | added hlearn2 =>
         obtain ⟨hl2', hd2, hnd2, hdue2, hnow2, ho2, hos2, hol2, hou2, hous2, houl2⟩ :=
-          merge_withMtu mtu s1 sender senderLink now .Peer (LinkEffect.arpAnnounced sender target) _ s2 hlearn2
+          merge_withMtu mtu s1 sender senderLink now .Peer heard _ s2 hlearn2
         exact ⟨.added hl2', hd2, hnd2, hdue2, hnow2, ho2, hos2, hol2, hou2, hous2, houl2⟩
     obtain ⟨hadd_r, hd2, hnd2, hdue2, hnow2, ho2, hos2, hol2, hou2, hous2, houl2⟩ := hadd'
     cases hans with
@@ -382,7 +382,7 @@ theorem arp_withMtu (mtu : U32) (s : lm.State) (now : U64) (p : Slice U8) :
       refine ⟨(LinkEffect.arp_effect lm.mem (withMtu mtu s) now p (withMtu mtu _)).mpr
           (.toUs { hdr with } hok hspa htpa
             (by rw [arp_group4_withMtu]; exact hgs) (by rw [arp_group4_withMtu]; exact hgt)
-            hl' hours hadd_r (.request hop howe')),
+            hl' (hours.moved lm.mem rfl) hadd_r (.request hop howe')),
         hd3.trans (hd2.trans hd1), hnd3.trans (hnd2.trans hnd1),
         hdue3.trans (hdue2.trans hdue1), hnow3.trans (hnow2.trans hnow1),
         hou3.trans (hou2.trans hou1), hous3.trans (hous2.trans hous1), houl3.trans (houl2.trans houl1), ?_⟩
@@ -414,7 +414,7 @@ theorem arp_withMtu (mtu : U32) (s : lm.State) (now : U64) (p : Slice U8) :
       exact ⟨(LinkEffect.arp_effect lm.mem (withMtu mtu s) now p (withMtu mtu _)).mpr
           (.toUs { hdr with } hok hspa htpa
             (by rw [arp_group4_withMtu]; exact hgs) (by rw [arp_group4_withMtu]; exact hgt)
-            hl' hours hadd_r (.other hop hne)),
+            hl' (hours.moved lm.mem rfl) hadd_r (.other hop hne)),
         hd2.trans hd1, hnd2.trans hnd1, hdue2.trans hdue1, hnow2.trans hnow1,
         hou2.trans hou1, hous2.trans hous1, houl2.trans houl1,
         fun hno _ _ => by rw [ho2, hos2, hol2, ho1, hos1, hol1]; exact hno⟩

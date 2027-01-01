@@ -292,7 +292,7 @@ structure FlushExpiredCleanPost (c : _root_.Link.Calls.Config) (s : lm.State) (q
   asked_eq : q'.arp.asked = q.arp.asked
   table_sublist : q'.arp.table.Sublist q.arp.table
   inv : StateInv c s q'
-  fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2 + c.station.timeout)
+  fresh : (∀ ea ∈ q'.arp.table, q'.arp.clock < ea.2.merged + c.station.timeout)
   clean : (∀ t, q.arp.clock ≤ t → SettledAt c s q t → SettledAt c s q' t)
   quiet : Quiet c s q'
   flushes : ∀ e ∈ es, ∃ entry after, e = .station (.flush q.arp.clock entry after)
@@ -726,7 +726,7 @@ structure FinishTopRelPost (c : _root_.Link.Calls.Config) (s : lm.State) (s' : l
   late : NsLate s' q_fin
   qnext : QuietNext c s' q_fin
   solicit_at : SolicitAtInv s'
-  table_fresh : (∀ ea ∈ q_fin.arp.table, q_fin.arp.clock < ea.2 + c.station.timeout)
+  table_fresh : (∀ ea ∈ q_fin.arp.table, q_fin.arp.clock < ea.2.merged + c.station.timeout)
   clean : (SettledAt c s q (max s.now.val (min now.val (U64.max - 1))) → SettledAt c s' q_fin (max s.now.val (min now.val (U64.max - 1))))
   clean_from : ∀ t, q'.arp.clock ≤ t → SettledAt c s' q' t → SettledAt c s' q_fin t
 

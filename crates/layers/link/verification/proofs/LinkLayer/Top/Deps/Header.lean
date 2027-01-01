@@ -382,7 +382,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
           (∀ e ∈ esF,
             LinkSilentUntimed c e) ∧
           qF.arp.clock = q.arp.clock ∧ qF.nd = q.nd ∧ StateInv c s qF ∧
-          (∀ ea ∈ qF.arp.table, qF.arp.clock < ea.2 + c.station.timeout) ∧
+          (∀ ea ∈ qF.arp.table, qF.arp.clock < ea.2.merged + c.station.timeout) ∧
           _root_.Link.Calls.Step c qF
             (.sendRefused (a.val.map _root_.Link.ofWire) rq.bytes.val (readSendRefusal f)) qF := by
         cases (LinkEffect.header_effect lm.mem s rq _).mp ho with

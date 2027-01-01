@@ -55,8 +55,8 @@ inductive LinkCalled (config : memory.Config) (defers : Prop) : lm.State → Pro
       (ran : Link.send_to lm.mem s request = ok (answer, s')) : LinkCalled config defers s'
   | wrap_resolved {s now request mac out s' out'} (before : LinkCalled config defers s)
       (ran : Link.wrap_resolved lm.mem s now request mac out = ok (s', out')) : LinkCalled config defers s'
-  | learn {s address mac now insert announced merged s'} (before : LinkCalled config defers s)
-      (ran : Link.learn lm.mem s address mac now insert announced = ok (merged, s')) : LinkCalled config defers s'
+  | learn {s address mac now insert heard merged s'} (before : LinkCalled config defers s)
+      (ran : Link.learn lm.mem s address mac now insert heard = ok (merged, s')) : LinkCalled config defers s'
   | call {s now request answer s'} (before : LinkCalled config defers s)
       (ran : Link.call lm.mem s now request = ok (answer, s')) : LinkCalled config defers s'
   | address4 {s request s'} (before : LinkCalled config defers s)

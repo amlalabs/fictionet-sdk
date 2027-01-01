@@ -18,7 +18,7 @@ variable {lm : _root_.Link.Calls.LinkMemory}
 theorem LinkCalled.learned {config : memory.Config} {defers : Prop} {s : lm.State}
     (called : LinkCalled config defers s) (t : U64) (address : U32)
     (mac : Std.Array U8 6#usize) :
-    ∃ merged s', Link.learn lm.mem s address mac t .Yes .No = ok (merged, s') ∧
+    ∃ merged s', Link.learn lm.mem s address mac t .Yes .Told = ok (merged, s') ∧
       LinkLearn.Learned s (Machines.callNow t) address mac s' := by
   rw [LinkEffect.learn_eq]
   exact LinkLearn.learned_of_table called.ready.2.1 _ address mac

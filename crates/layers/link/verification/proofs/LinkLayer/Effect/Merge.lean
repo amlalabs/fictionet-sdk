@@ -8,10 +8,10 @@ import LinkLayer.Effect.RememberNeighbour
 
 `merge` is RFC 826's merge of a sender into the ARP cache at `now`. An IPv4
 group address is never learned. When the address is held, its link address
-becomes `link`, its timeout restarts (RFC 1122 section 2.3.2.1) and its
-update time becomes `now`, unless the lock holds (`mergeLocks`: not an
-announcement, another link address, less than `LOCK_MS` since its update;
-call 7, rfc/link DEVIATIONS.md), when nothing changes; the answer (the merge
+becomes `link` and its timeout restarts (RFC 1122 section 2.3.2.1), the lock
+time too when the packet changes something (`heldRow`), unless the lock holds
+(`mergeLocks`: not a claim, another link address, less than `LOCK_MS` since
+its last change; call 7, rfc/link DEVIATIONS.md), when nothing changes; the answer (the merge
 flag) is `true` either way. Otherwise, when `insert`, the triplet
 takes the address's own place, keeping its spacing and who made it, or a new
 one: for a pair the host is taught (`Insert::Yes`) the one of
@@ -36,25 +36,52 @@ variable {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 O
 /-- Until when a link address learned at `now` is kept. -/
 def mergeUntil (now keep : U64) : U64 := core.num.U64.saturating_add now keep
 
+/-- Whether what was heard confirms the pair: the program's word, or a reply to this host. -/
+def confirms (heard : Heard) : Bool :=
+  match heard with
+  | .Told | .Answer => true
+  | _ => false
+
+/-- Whether what was heard claims the address: it waits out no lock. -/
+def claimsAddress (heard : Heard) : Bool :=
+  match heard with
+  | .Claim => true
+  | _ => false
+
+/-- Whether the merge starts the lock time of the held row `n`: the program gives the pair, `link` is another link
+address, or a reply confirms the pair for the first time. -/
+def startsLock (n : Neighbour) (link : Std.Array U8 6#usize) (heard : Heard) : Bool :=
+  match heard with
+  | .Told => true
+  | .Answer => n.link.val != link.val || !n.confirmed
+  | _ => n.link.val != link.val
+
+/-- The row `merge` writes over the held row `n`. -/
+def heldRow (n : Neighbour) (link : Std.Array U8 6#usize) (expiry now : U64) (heard : Heard) : Neighbour :=
+  { n with
+    link := link, «until» := expiry, updated := now
+    changed := if startsLock n link heard then now else n.changed
+    confirmed := if startsLock n link heard then confirms heard else n.confirmed }
+
 /-- The row `merge` writes for a new triplet at `now` over `n`: resolved, no
 request owed, the spacing of the requests for the place's address and who made
 it kept. The place goes on remembering a failure. -/
-def mergedRow (n : Neighbour) (address : U32) (link : Std.Array U8 6#usize) (expiry now : U64) (asked : When)
-    (origin : Origin) : Neighbour :=
-  { kept := Kept.Resolved, address, link, «until» := expiry, updated := now, sent := 0#u8,
-    want := Want.No, asked, origin, failed := n.failed }
+def mergedRow (n : Neighbour) (address : U32) (link : Std.Array U8 6#usize) (expiry now : U64) (heard : Heard)
+    (asked : When) (origin : Origin) : Neighbour :=
+  { kept := Kept.Resolved, address, link, «until» := expiry, updated := now, changed := now
+    confirmed := confirms heard, sent := 0#u8, want := Want.No, asked, origin, failed := n.failed }
 
 /-- Updated `neighbours_used` after writing slot `at_` with `at_ + 1 = used1`. -/
 def grownUsed (cur used1 : Usize) : Usize :=
   if used1 > cur then used1 else cur
 
 /-- Whether the lock keeps the held row `n` from taking `link` at `now`: the
-packet is not an announcement, `link` is another link address, and the row
-was updated less than `LOCK_MS` ago (call 7). The test `merge` computes. -/
-def mergeLocks (announced : Announced) (n : Neighbour) (link : Std.Array U8 6#usize) (now : U64) :
+packet is not a claim, `link` is another link address, and the row changed
+less than `LOCK_MS` ago (call 7). The test `merge` computes. -/
+def mergeLocks (heard : Heard) (n : Neighbour) (link : Std.Array U8 6#usize) (now : U64) :
     Bool :=
-  ((match announced with | .No => true | .Yes => false) && (n.link.val != link.val)) &&
-    decide (now < core.num.U64.saturating_add n.updated LOCK_MS)
+  (!claimsAddress heard && (n.link.val != link.val)) &&
+    decide (now < core.num.U64.saturating_add n.changed LOCK_MS)
 
 /-- What a new triplet keeps of the address's own place: its spacing and who
 made it; for an address with no place, none and a peer. -/
@@ -78,12 +105,12 @@ inductive MergePlace (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (now : U6
 
 /-- The effect relation of `Link::merge`, one constructor per outcome. -/
 inductive MergeRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std.Array U8 6#usize)
-    (now : U64) (insert : Insert) (announced : Announced) : Bool → Link M A N O N6 R6 D6 Ow OU → Prop
+    (now : U64) (insert : Insert) (heard : Heard) : Bool → Link M A N O N6 R6 D6 Ow OU → Prop
   /-- An IPv4 group address: not learned. -/
   | group (group : Link.arp_group4 mem s address = ok true) :
-      MergeRun s address link now insert announced false s
-  /-- The address is held and the lock does not hold: its link address,
-  timeout, update time, and hint updated. -/
+      MergeRun s address link now insert heard false s
+  /-- The address is held and the lock does not hold: its row (`heldRow`)
+  and the hint updated. -/
   | merged {count at_ : Usize} {read rows : Slice Neighbour} {back : Slice Neighbour → N}
       {row n : Neighbour} {put : Neighbour → Slice Neighbour} {s' : Link M A N O N6 R6 D6 Ow OU}
       (group : Link.arp_group4 mem s address = ok false)
@@ -92,15 +119,15 @@ inductive MergeRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       (held : Link.held mem s at_ now = ok true)
       (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok read)
       (look : Slice.index_usize read at_ = ok row)
-      (unlocked : mergeLocks announced row link now = false)
+      (unlocked : mergeLocks heard row link now = false)
       (asMut : mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours =
         ok (rows, back))
       (write : Slice.index_mut_usize rows at_ = ok (n, put))
       (remember : Link.remember_neighbour mem
         { s with
-          neighbours := back (put { n with link := link, «until» := mergeUntil now s.keep_ms, updated := now }) }
+          neighbours := back (put (heldRow n link (mergeUntil now s.keep_ms) now heard)) }
         at_ = ok s') :
-      MergeRun s address link now insert announced true s'
+      MergeRun s address link now insert heard true s'
   /-- The address is held and the lock holds: nothing. -/
   | locked {count at_ : Usize} {read : Slice Neighbour} {row : Neighbour}
       (group : Link.arp_group4 mem s address = ok false)
@@ -109,8 +136,8 @@ inductive MergeRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       (held : Link.held mem s at_ now = ok true)
       (asRef : mem.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref s.neighbours = ok read)
       (look : Slice.index_usize read at_ = ok row)
-      (lock : mergeLocks announced row link now = true) :
-      MergeRun s address link now insert announced true s
+      (lock : mergeLocks heard row link now = true) :
+      MergeRun s address link now insert heard true s
   /-- Not held, and not to be added: nothing. -/
   | refused {count at_ : Usize}
       (group : Link.arp_group4 mem s address = ok false)
@@ -118,7 +145,7 @@ inductive MergeRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       (place : Link.place_of mem s address = ok at_)
       (held : Link.held mem s at_ now = ok false)
       (refuse : insert = .No) :
-      MergeRun s address link now insert announced false s
+      MergeRun s address link now insert heard false s
   /-- Not held, to be added, and no place: not kept. The hold after a failed lookup of the address ends. -/
   | full {count at_ : Usize} {before : When × Origin} {s₁ : Link M A N O N6 R6 D6 Ow OU}
       (group : Link.arp_group4 mem s address = ok false)
@@ -129,7 +156,7 @@ inductive MergeRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       (forget : Link.forget_failure mem s address = ok s₁)
       (kept : MergeBefore mem s₁ at_ count before)
       (none : MergePlace mem s₁ address now insert at_ count count) :
-      MergeRun s address link now insert announced false s₁
+      MergeRun s address link now insert heard false s₁
   /-- Not held, to be added, and a place: the hold after a failed lookup of the address ended, the triplet
   written there, `neighbours_used` raised if needed, and the hint updated. -/
   | added {count at_ at1 used1 : Usize} {before : When × Origin} {rows : Slice Neighbour}
@@ -150,10 +177,10 @@ inductive MergeRun (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std
       (write : Slice.index_mut_usize rows at1 = ok (n, put))
       (remember : Link.remember_neighbour mem
         { s₁ with
-          neighbours := back (put (mergedRow n address link (mergeUntil now s.keep_ms) now before.1 before.2))
+          neighbours := back (put (mergedRow n address link (mergeUntil now s.keep_ms) now heard before.1 before.2))
           neighbours_used := grownUsed s₁.neighbours_used used1 }
         at1 = ok s') :
-      MergeRun s address link now insert announced false s'
+      MergeRun s address link now insert heard false s'
 
 private theorem before_of {s : Link M A N O N6 R6 D6 Ow OU} {at_ count : Usize}
     {found : Link M A N O N6 R6 D6 Ow OU × When × Origin}
@@ -221,11 +248,37 @@ private theorem grown_eq (cur used1 : Usize) :
   unfold grownUsed
   split <;> rfl
 
+/-- Whether what was heard starts the lock time each time. -/
+private def restarts (heard : Heard) : Bool :=
+  match heard with
+  | .Told => true
+  | _ => false
+
+theorem confirms_eq (heard : Heard) : heard.confirms = ok (confirms heard) := by
+  cases heard <;> rfl
+
+private theorem claims_eq (heard : Heard) : heard.claims = ok (claimsAddress heard) := by
+  cases heard <;> rfl
+
+private theorem restarts_eq (heard : Heard) : heard.restarts = ok (restarts heard) := by
+  cases heard <;> rfl
+
+private theorem starts_eq (n : Neighbour) (link : Std.Array U8 6#usize) (now : U64) (heard : Heard) :
+    (if (restarts heard || (n.link.val != link.val)) || (confirms heard && ¬ n.confirmed) then ok (now, confirms heard)
+      else ok (n.changed, n.confirmed) : Result (U64 × Bool)) =
+      ok (if startsLock n link heard then now else n.changed,
+        if startsLock n link heard then confirms heard else n.confirmed) := by
+  have starts : ((restarts heard || (n.link.val != link.val)) || (confirms heard && ¬ n.confirmed)) =
+      startsLock n link heard := by
+    cases heard <;> simp [restarts, confirms, startsLock]
+  rw [starts]
+  split <;> rfl
+
 private theorem merge_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
-    (link : Std.Array U8 6#usize) (now : U64) (insert : Insert) (announced : Announced)
+    (link : Std.Array U8 6#usize) (now : U64) (insert : Insert) (heard : Heard)
     (merged : Bool) (s' : Link M A N O N6 R6 D6 Ow OU)
-    (h : Link.merge mem s address link now insert announced = ok (merged, s')) :
-    MergeRun mem s address link now insert announced merged s' := by
+    (h : Link.merge mem s address link now insert heard = ok (merged, s')) :
+    MergeRun mem s address link now insert heard merged s' := by
   unfold Link.merge at h
   obtain ⟨isGroup, group, h⟩ := Library.bind_ok_inv h
   cases isGroup with
@@ -235,7 +288,7 @@ private theorem merge_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     exact .group group
   | false =>
   rw [ite_eq_right Bool.false_ne_true] at h
-  simp only [lift, Std.bind_ok] at h
+  simp only [lift, confirms_eq, Std.bind_ok] at h
   obtain ⟨count, len, h⟩ := Library.bind_ok_inv h
   obtain ⟨at_, place, h⟩ := Library.bind_ok_inv h
   obtain ⟨isHeld, held, h⟩ := Library.bind_ok_inv h
@@ -244,16 +297,17 @@ private theorem merge_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     rw [ite_eq_left rfl] at h
     obtain ⟨read, asRef, h⟩ := Library.bind_ok_inv h
     obtain ⟨row, look, h⟩ := Library.bind_ok_inv h
-    have tail : (if mergeLocks announced row link now = true then ok (true, s) else do
+    have tail : (if mergeLocks heard row link now = true then ok (true, s) else do
           let (rows, back) ← mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
           let (n, put) ← Slice.index_mut_usize rows at_
           let self1 ← Link.remember_neighbour mem
             { s with
-              neighbours := back (put { n with link := link, «until» := mergeUntil now s.keep_ms, updated := now }) }
+              neighbours := back (put (heldRow n link (mergeUntil now s.keep_ms) now heard)) }
             at_
           ok (true, self1)) = ok (merged, s') := by
-      cases announced <;> simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value] at h <;> exact h
-    cases lock : mergeLocks announced row link now with
+      simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value, claims_eq, restarts_eq, starts_eq] at h
+      exact h
+    cases lock : mergeLocks heard row link now with
     | true =>
       rw [lock, ite_eq_left rfl] at tail
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective tail)
@@ -295,54 +349,56 @@ private theorem merge_to_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
       asMut write rem
 
 private theorem merge_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
-    (link : Std.Array U8 6#usize) (now : U64) (insert : Insert) (announced : Announced)
+    (link : Std.Array U8 6#usize) (now : U64) (insert : Insert) (heard : Heard)
     (merged : Bool) (s' : Link M A N O N6 R6 D6 Ow OU)
-    (run : MergeRun mem s address link now insert announced merged s') :
-    Link.merge mem s address link now insert announced = ok (merged, s') := by
+    (run : MergeRun mem s address link now insert heard merged s') :
+    Link.merge mem s address link now insert heard = ok (merged, s') := by
   unfold Link.merge
   cases run with
   | group group => rw [group, Std.bind_ok, ite_eq_left rfl]
   | @merged _ at_ _ _ _ row _ _ _ group len place held asRef look unlocked asMut write rem =>
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
-    simp only [lift, Std.bind_ok]
+    simp only [lift, confirms_eq, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_left rfl]
     refine Library.bind_eq_ok.mpr ⟨_, asRef, Library.bind_eq_ok.mpr ⟨_, look, ?_⟩⟩
-    have tail : (if mergeLocks announced row link now = true then ok (true, s) else do
+    have tail : (if mergeLocks heard row link now = true then ok (true, s) else do
           let (rows, back) ← mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
           let (n, put) ← Slice.index_mut_usize rows at_
           let self1 ← Link.remember_neighbour mem
             { s with
-              neighbours := back (put { n with link := link, «until» := mergeUntil now s.keep_ms, updated := now }) }
+              neighbours := back (put (heldRow n link (mergeUntil now s.keep_ms) now heard)) }
             at_
           ok (true, self1)) = ok (true, s') := by
       rw [unlocked, ite_eq_right Bool.false_ne_true]
       exact Library.bind_eq_ok.mpr ⟨_, asMut, Library.bind_eq_ok.mpr ⟨_, write, Library.bind_eq_ok.mpr ⟨_, rem, rfl⟩⟩⟩
-    cases announced <;> simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value] <;> exact tail
+    simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value, claims_eq, restarts_eq, starts_eq]
+    exact tail
   | @locked _ at_ _ row group len place held asRef look lock =>
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
-    simp only [lift, Std.bind_ok]
+    simp only [lift, confirms_eq, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_left rfl]
     refine Library.bind_eq_ok.mpr ⟨_, asRef, Library.bind_eq_ok.mpr ⟨_, look, ?_⟩⟩
-    have tail : (if mergeLocks announced row link now = true then ok (true, s) else do
+    have tail : (if mergeLocks heard row link now = true then ok (true, s) else do
           let (rows, back) ← mem.coreconvertAsMutSelf_NeighboursSliceNeighbourInst.as_mut s.neighbours
           let (n, put) ← Slice.index_mut_usize rows at_
           let self1 ← Link.remember_neighbour mem
             { s with
-              neighbours := back (put { n with link := link, «until» := mergeUntil now s.keep_ms, updated := now }) }
+              neighbours := back (put (heldRow n link (mergeUntil now s.keep_ms) now heard)) }
             at_
           ok (true, self1)) = ok (true, s) := by
       rw [lock, ite_eq_left rfl]
-    cases announced <;> simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value] <;> exact tail
+    simp only [Std.bind_ok, CodecMeaning.byte_array_ne_value, claims_eq, restarts_eq, starts_eq]
+    exact tail
   | refused group len place held refuse =>
     subst refuse
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
-    simp only [lift, Std.bind_ok]
+    simp only [lift, confirms_eq, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     simp only [↓reduceIte]
   | @full count at_ before s₁ group len place held add forget kept none =>
     obtain ⟨asked, origin⟩ := before
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
-    simp only [lift, Std.bind_ok]
+    simp only [lift, confirms_eq, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     refine Library.bind_eq_ok.mpr ⟨false, by cases insert <;> first | exact absurd rfl add | rfl, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
@@ -353,7 +409,7 @@ private theorem merge_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
   | @added count at_ at1 used1 before rows back n put s₁ s' group len place held add forget kept taken room nextUsed asMut write rem =>
     obtain ⟨asked, origin⟩ := before
     rw [group, Std.bind_ok, ite_eq_right Bool.false_ne_true]
-    simp only [lift, Std.bind_ok]
+    simp only [lift, confirms_eq, Std.bind_ok]
     rw [len, Std.bind_ok, place, Std.bind_ok, held, Std.bind_ok, ite_eq_right Bool.false_ne_true]
     refine Library.bind_eq_ok.mpr ⟨false, by cases insert <;> first | exact absurd rfl add | rfl, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
@@ -366,17 +422,17 @@ private theorem merge_of_run (s : Link M A N O N6 R6 D6 Ow OU) (address : U32)
     exact Library.bind_eq_ok.mpr ⟨_, rem, rfl⟩
 
 theorem merge_effect (s : Link M A N O N6 R6 D6 Ow OU) (address : U32) (link : Std.Array U8 6#usize)
-    (now : U64) (insert : Insert) (announced : Announced) (merged : Bool)
+    (now : U64) (insert : Insert) (heard : Heard) (merged : Bool)
     (s' : Link M A N O N6 R6 D6 Ow OU) :
-    Link.merge mem s address link now insert announced = ok (merged, s') ↔
-      MergeRun mem s address link now insert announced merged s' :=
-  ⟨merge_to_run mem s address link now insert announced merged s',
-   merge_of_run mem s address link now insert announced merged s'⟩
+    Link.merge mem s address link now insert heard = ok (merged, s') ↔
+      MergeRun mem s address link now insert heard merged s' :=
+  ⟨merge_to_run mem s address link now insert heard merged s',
+   merge_of_run mem s address link now insert heard merged s'⟩
 
 /-- `merge` changes only the ARP cache, its usage and hint metadata, and when its next work is due. -/
 theorem MergeRun.frame {s s' : Link M A N O N6 R6 D6 Ow OU} {address : U32} {link : Std.Array U8 6#usize}
-    {now : U64} {insert : Insert} {announced : Announced} {merged : Bool}
-    (run : MergeRun mem s address link now insert announced merged s') :
+    {now : U64} {insert : Insert} {heard : Heard} {merged : Bool}
+    (run : MergeRun mem s address link now insert heard merged s') :
     s' = { s with
       neighbours := s'.neighbours
       neighbours_used := s'.neighbours_used

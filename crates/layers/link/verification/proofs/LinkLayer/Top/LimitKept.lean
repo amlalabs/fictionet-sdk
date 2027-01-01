@@ -76,8 +76,8 @@ theorem set_ipv4_broadcasts_keeps_receive_limit {broadcasts : Slice U32}
 theorem request_keeps_receive_limit {asked} (ran : discovery.Link.request lm.mem s now asked = ok s') :
     s'.receive_limit = s.receive_limit := LinkReceiveLimit.request_keeps ran
 
-theorem learn_keeps_receive_limit {address : U32} {mac : Std.Array U8 6#usize} {insert announced merged}
-    (ran : Link.learn lm.mem s address mac now insert announced = ok (merged, s')) :
+theorem learn_keeps_receive_limit {address : U32} {mac : Std.Array U8 6#usize} {insert heard merged}
+    (ran : Link.learn lm.mem s address mac now insert heard = ok (merged, s')) :
     s'.receive_limit = s.receive_limit := LinkReceiveLimit.learn_keeps ran
 
 #print axioms arrive_keeps_receive_limit
