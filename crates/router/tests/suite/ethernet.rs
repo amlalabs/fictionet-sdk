@@ -6,7 +6,7 @@ use super::*;
 pub const HOST: [u8; 6] = [2, 0, 0, 0, 2, 1];
 const EVERYONE: [u8; 6] = [255; 6];
 
-fn frame(to: [u8; 6], from: [u8; 6], kind: u16, data: &[u8]) -> Vec<u8> {
+pub fn frame(to: [u8; 6], from: [u8; 6], kind: u16, data: &[u8]) -> Vec<u8> {
     let mut f = [&to[..], &from[..], &kind.to_be_bytes(), data].concat();
     if f.len() < 60 {
         f.resize(60, 0);
@@ -26,7 +26,7 @@ fn passed_on(at: u8, p: &[u8]) -> Vec<u8> {
     frame(HOST, station(at), kind, &one_hop_on(p))
 }
 
-fn arp(operation: u8, from: ([u8; 6], [u8; 4]), to: ([u8; 6], [u8; 4])) -> Vec<u8> {
+pub fn arp(operation: u8, from: ([u8; 6], [u8; 4]), to: ([u8; 6], [u8; 4])) -> Vec<u8> {
     [
         &[0, 1, 8, 0, 6, 4, 0, operation][..],
         &from.0,
