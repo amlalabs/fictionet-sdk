@@ -54,7 +54,7 @@ theorem arrive4_on_new_interface (sources : fictionet_layer_link.Sources)
 /-- A step the rules take that does not go into such a record. -/
 theorem arrive4_refuses_a_stranger : ∃ c₀ st e st', IpNativeRoutedStep c₀ st e st' ∧
     ¬ ControlRun c₀ (· = st) [e] st' := by
-  obtain ⟨out, st', step, wrong⟩ := echo4_by_a_stranger
+  obtain ⟨out, st', step, wrong⟩ := Echo4.echo4_by_a_stranger
   refine ⟨_, _, _, st', step, fun run => wrong ?_⟩
   generalize one : [_] = log at run
   cases run with

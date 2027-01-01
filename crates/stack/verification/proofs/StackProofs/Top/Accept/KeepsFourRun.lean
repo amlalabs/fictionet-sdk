@@ -1,12 +1,13 @@
+import StackProofs.Acceptance.WrongPeer
+import StackProofs.Top.Accept.FourOwed
 import StackProofs.Top.Accept.KeepsFourWrong
 import StackProofs.Top.Accept.MadeAsAsked
-import StackProofs.Top.Glue.PollBareIpLoopbackDevice
-import StackProofs.Top.Glue.PollNetTraceTcpLoopbackLifecycleRuns
 
 /-! # A network with the twenty places of `keepsFour_refuted`
 
-Its program asked for sixteen ICMP messages, so IP has twenty places. Nothing happened yet, so IP owes none of them.
-A record in which four messages are owed is not shown here: that is the case the theorem is about. -/
+It is on a bare IP link, not a loopback. Its program asked for sixteen ICMP messages, so IP has twenty places. The program gives
+it an address, and a neighbour sends four Echo Requests before anything leaves. Then IP owes four messages, and never more: the
+case the theorem is about. The record is written by hand from the rules. It is no run of the code. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack
 open _root_.Ip.Calls (IpMemory)
@@ -35,28 +36,40 @@ private theorem twenty_room : StackDifftest.ArenasSuit twenty 1500 := by
   · scalar_tac
   · rw [data, octets]
 
-/-- **The premises of `keepsFour_refuted` hold together**: the network is made, and its record is empty. -/
-theorem keepsFour_met (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) (ipv4Ids : entropy.Ipv4IdKey) :
-    ∃ (state : Net.State) (start : PublicNetStart Net state) (s : Settings), MadeAsAsked codeOffsets start s ∧
-      (placesOf Net.ip.messagesRef start.ipArenas.messages).length = 20 ∧
-      ∀ st, ControlRun s.ip (ipStart s) [] st → st.q.messages ≤ 4 := by
-  obtain ⟨_, ss, old, -⟩ := tcp_loopback_rearmed_runs sources ports ipv4Ids 1#u32 (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16
-    (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
-  obtain ⟨fresh, made, -⟩ := bare_ip_loopback_interface StackEffect.sampleOwned_room twenty_room old.linkSources old.ports
-    old.ipv4Ids old.now
-  let start : PublicNetStart Net ⟨withReceiveLimit fresh 1514#usize, ⟨[], none⟩, ss⟩ :=
+/-- **The premises of `keepsFour_refuted` hold together**: the network is made, and its record can be one in which four messages
+are owed. -/
+theorem keepsFour_met (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+    ∃ (state : (PeerNet bareIp fun _ => []).State) (start : PublicNetStart _ state) (s : Settings) (log : List IpNativeRoutedEv),
+      MadeAsAsked codeOffsets start s ∧ (placesOf IpMemory.owned.messagesRef start.ipArenas.messages).length = 20 ∧
+      (∃ st, ControlRun s.ip (ipStart s) log st ∧ st.q.messages = 4) ∧
+      ∀ st, ControlRun s.ip (ipStart s) log st → st.q.messages ≤ 4 := by
+  let key : entropy.Ipv4IdKey := ⟨Std.Array.repeat 32#usize 0#u8⟩
+  obtain ⟨_, ss, old, -⟩ := tcp_loopback_rearmed_runs sources ports key 1#u32
+    (Std.Array.repeat 32#usize 0#u8) 80#u16 1024#u16 (by decide) (by decide) (by decide) hello hello (by decide) (by decide)
+  obtain ⟨fresh, made, -⟩ := standard_bare_ip_interface_constructor StackEffect.sampleOwned_room twenty_room
+    (peer bareIp fun _ => []) ⟨[], false, none⟩ false old.linkSources old.ports key old.now rfl
+  let start : PublicNetStart (PeerNet bareIp fun _ => []) (atNet (withReceiveLimit fresh 1514#usize) ⟨[], false, none⟩ ss) :=
     { old with
       address := none, linkArenas := LinkLayerAcceptance.ownedArenas, ipArenas := twenty, packetBytes := 1500#usize
-      device := ⟨[], none⟩, fresh, receiveLimit := 1514#usize, ifaceNew := made
+      ipv4Ids := key
+      device := ⟨[], false, none⟩, fresh, receiveLimit := 1514#usize, ifaceNew := made
       waiting := (show 8 ≤ 20 by decide).trans_eq twenty_messages.symm
       limited := interface_set_receive_limit _ _ }
   obtain ⟨s, asked⟩ := made_as_asked start
-  refine ⟨_, start, s, asked, twenty_messages, fun st run => ?_⟩
-  generalize is : [] = log at run
-  cases run with
-  | nil made =>
-    obtain ⟨-, -, -, -, -, -, ⟨-, owed, -⟩, -⟩ := made
-    simp [FictionetSpec.Ip.Host.Whole.State.messages, owed]
-  | next => simp at is
+  have messages : s.messages = 16 := by have := twenty_messages.symm.trans asked.messages; omega
+  have ip : s.ip = Echo4.built := by
+    obtain ⟨_, caps, medium, mtu, is⟩ := asked.device
+    cases Library.ok_inj caps
+    have mtu : s.ip.mtu = 1500#usize := UScalar.eq_of_val_eq (by rw [asked.ipMtu, mtu, medium]; rfl)
+    rw [is, asked.expiry, mtu, Echo4.built, initStackIpConfig, IpEffect.PATH_MTU_EXPIRY_MS_eq]
+  obtain ⟨out, run⟩ := FourOwed.asked_run ip messages
+  exact ⟨_, start, s, _, asked, twenty_messages, ⟨_, run 4, by decide +kernel⟩, fun _ => FourOwed.asked_owes⟩
+
+/-- So the theorem refuses something: this network owes four messages, and may leave no packet alone. -/
+theorem keepsFour_refuses (sources : fictionet_layer_link.Sources) (ports : entropy.PortSource) :
+    ∃ (state : (PeerNet bareIp fun _ => []).State) (_ : PublicNetStart _ state) (s : Settings) (log : List IpNativeRoutedEv),
+      (∃ st, ControlRun s.ip (ipStart s) log st ∧ st.q.messages = 4) ∧ ∀ packet, ¬ IpBusy s.ip (ipStart s) log packet :=
+  let ⟨_, start, s, log, made, given, owed, most⟩ := keepsFour_met sources ports
+  ⟨_, start, s, log, owed, keepsFour_refuted made given most⟩
 
 end StackAccept

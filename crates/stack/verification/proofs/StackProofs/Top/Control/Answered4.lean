@@ -77,6 +77,15 @@ private theorem step_answer {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e
       (added.trans (congrArg (· ++ _) same.symm))
   | _ => cases is_
 
+/-- An ICMPv4 message makes no more owed than its answer. -/
+theorem icmp4_owes {now : Nat} {p : List UInt8} {link : StackBoundary.LinkCast} {out : Upward} {act : Icmp4Action}
+    {owe : List StackBoundary.Frame} (step : IpNativeRoutedStep c₀ st (.evolved (.normal (.icmp4 now p link out act owe))) st') :
+    st'.q.owed.length = st.q.owed.length + owe.length := by
+  obtain ⟨⟨⟨_, _, host, rfl⟩, -⟩, -⟩ := step
+  have step : Whole.Step _ _ _ _ _ := (Whole.hostStep_iff (by simp [Whole.Ev.Reconfig])).1 (host.silentHost rfl)
+  obtain ⟨_, _, _, _, _, _, rerouted, rfl⟩ := step
+  exact List.length_append.trans (congrArg (· + _) (rerouted_length rerouted))
+
 /-- An event of these kinds is accounted for once its answer goes by its own path. -/
 theorem arrival4_explained (log : List IpNativeRoutedEv) {ev : Whole.Ev} (step : IpNativeRoutedStep c₀ st e st')
     (is_ : wholeEvent e = some ev) (answers : answer4 ev ≠ []) (rule : AnswerRule4 c₀ st e st') :
