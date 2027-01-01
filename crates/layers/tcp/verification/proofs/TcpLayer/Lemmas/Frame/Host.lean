@@ -23,7 +23,10 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.RelOnTime
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
+import TcpLayer.Lemmas.Close.Reopen.EvEndsOfMemOwn
 import TcpLayer.Lemmas.Frame.SendsCovered
+import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Handshake.TimersKept
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -39,8 +42,8 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 A host step that changes one slot: slot `at_` holds `row` before the step and
 `row'` after it, every other slot and the slot count are as they were, the last
-log `inc` of the slot's record becomes `inc2` (same start, pair, carried
-arrival and agreement), and the call log grows by events `evs` whose host
+log `inc` of the slot's record becomes `inc2` (same start, pair and carried
+arrival), and the call log grows by events `evs` whose host
 events are non-OPEN events of that record (`QuietOf`). `SlotStep` gathers these
 facts. From them:
 
@@ -111,7 +114,6 @@ structure SlotStep (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw 
   start_eq : inc2.start = inc.start
   pair_eq : inc2.pair = inc.pair
   carried_eq : inc2.carried = inc.carried
-  agreed_eq : inc2.agreed = inc.agreed
   match0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc
   quiet : ∀ h0 ∈ toHostLog evs, QuietOf (slotRecordId at_ row) tq h0
   clk_le : s.clock.val ≤ s'.clock.val
@@ -223,6 +225,16 @@ theorem mem_init (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row r
     {inc0 : Inc Msg} (hp : inc0 ∈ init) : inc0 ∈ cs (slotRecordId at_ row) := by
   rw [H.cs_nm]; exact List.mem_append_left _ hp
 
+/-- What holds of every log of the host before the step and of the changed one holds of every log after it. -/
+theorem every_record (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2) (P : Inc Msg → Prop)
+    (before : ∀ n ∈ names (toHostLog l), ∀ c ∈ cs n, P c) (after : P inc2) :
+    ∀ n ∈ names (toHostLog (l ++ evs)), ∀ c ∈ cs' n, P c := fun n named c member => by
+  have named := (names_after H n).mp named
+  rcases mem_cs' H member with ⟨rfl, there⟩ | ⟨-, rfl⟩ | ⟨-, there⟩
+  · exact before _ named c (mem_init H there)
+  · exact after
+  · exact before n named c there
+
 theorem inc_mem (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2) :
     inc ∈ cs (slotRecordId at_ row) := by
   rw [H.cs_nm]; simp
@@ -312,6 +324,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv TcpLayerTopDataGeneralProcEvs TcpLayerTopDataRelOnTime
 open TcpLayerTopFrameHost
+open TcpLayerTopHandshakeHostLog (totalOwn current_append_left current_append_right)
 
 set_option autoImplicit false
 
@@ -379,7 +392,83 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc inc2 : Inc Msg}
 
-theorem rowsInv_after_handoff
+/-- The changed record's own events after the step: those before it and those the step logs. -/
+theorem own_grown (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey)) :
+    inc2.own = inc.own ++ (subLog (slotRecordId at_ row) (toHostLog evs)).map Tagged.ev := by
+  have appended := (hR'.1 _ ((names_after H _).mpr H.match0.in_names)).ownEvents
+  rw [toHostLog_append, TcpLayerTopRecoverable.subLog_append, List.map_append,
+    (hR.1 _ H.match0.in_names).ownEvents, H.cs_nm, H.cs'_nm] at appended
+  simp only [List.map_append, List.map_cons, List.map_nil, List.flatten_append,
+    List.flatten_cons, List.flatten_nil, List.append_nil, List.append_assoc] at appended
+  exact List.append_cancel_left appended.symm
+
+theorem proto_grown (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey)) :
+    inc2.proto = inc.proto ++ proj (entries ((subLog (slotRecordId at_ row) (toHostLog evs)).map Tagged.ev)) := by
+  change proj (entries (inc2.carried ++ inc2.own)) = _
+  rw [H.carried_eq, own_grown H hR hR', ← List.append_assoc, Uniq.entries_append, Uniq.proj_append]
+  rfl
+
+/-- A record as an event from before the step reads it: as before, or its last log, `inc2` in place of `inc`. -/
+theorem current_before (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey)) (i n : Nat) :
+    current (cs' n) (subLog n ((toHostLog l).take i)).length =
+        current (cs n) (subLog n ((toHostLog l).take i)).length ∨
+      n = slotRecordId at_ row ∧
+      totalOwn init ≤ (subLog n ((toHostLog l).take i)).length ∧
+      ∃ evs₀, current (cs' n) (subLog n ((toHostLog l).take i)).length = some (inc2, evs₀) ∧
+        current (cs n) (subLog n ((toHostLog l).take i)).length = some (inc, evs₀) := by
+  by_cases selected : n = slotRecordId at_ row
+  · subst n
+    have limit := TcpLayerTopRecoverable.subLog_take_length_le (slotRecordId at_ row) (toHostLog l) i
+    rw [TcpLayerTopRecoverable.subLog_length_last hR H.match0.in_names H.cs_nm] at limit
+    change _ ≤ totalOwn init + _ at limit
+    rw [H.cs'_nm, H.cs_nm]
+    generalize (subLog (slotRecordId at_ row) ((toHostLog l).take i)).length = k at limit ⊢
+    by_cases earlier : k < totalOwn init
+    · exact .inl (by rw [current_append_left init [inc2] earlier, current_append_left init [inc] earlier])
+    · have taken : inc2.own.take (k - totalOwn init) = inc.own.take (k - totalOwn init) := by
+        rw [own_grown H hR hR', List.take_append_of_le_length (Nat.sub_le_iff_le_add'.mpr limit)]
+      refine .inr ⟨rfl, Nat.le_of_not_lt earlier, inc.carried ++ inc.own.take (k - totalOwn init), ?_, ?_⟩
+      · rw [current_append_right init [inc2] (by simp) (Nat.le_of_not_lt earlier)]
+        simp only [current, taken, H.carried_eq]
+      · rw [current_append_right init [inc] (by simp) (Nat.le_of_not_lt earlier)]
+        rfl
+  · exact .inl (by rw [H.cs'_other n selected])
+
+/-- What the events from before the step read of a record that hands its pair off is as it was. -/
+theorem donor_before (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey)) {i n : Nat} {x : Tagged Msg} {t : Nat}
+    (close : (toHostLog l)[i]? = some (.conn n x)) (closed : x.ev = .entry (.wire (.closed t .handOff))) :
+    current (cs' n) (subLog n ((toHostLog l).take i)).length =
+      current (cs n) (subLog n ((toHostLog l).take i)).length := by
+  rcases current_before H hR hR' i n with same | ⟨rfl, late, -⟩
+  · exact same
+  · have read := congrArg (Option.map Tagged.ev) (TcpLayerTopRecoverable.subLog_getElem_of_conn close)
+    rw [← List.getElem?_map, (hR.1 _ H.match0.in_names).ownEvents, H.cs_nm, List.map_append, List.flatten_append,
+      List.getElem?_append_right late] at read
+    have inside : Entry.wire (.closed t .handOff) ∈ entries inc.log :=
+      TcpLayerTopCloseReopen.mem_entries_of_entry
+        (List.mem_append_right _ (closed ▸ List.mem_of_getElem? (by simpa using read)))
+    have logged : Event.closed t .handOff ∈ inc.proto := List.mem_filterMap.mpr ⟨_, inside, rfl⟩
+    obtain ⟨before, after, events⟩ := List.append_of_mem logged
+    have over : ended inc.proto = true := by
+      rw [events, List.append_cons]
+      exact TcpLayerTopTimersTickReads.ended_append_of_ended _
+        (TcpLayerTopHandshakeReclaim.ended_snoc_closed before t .handOff) after
+    exact (Bool.false_ne_true (H.match0.not_ended.symm.trans over)).elim
+
+/-- `RowsInv` across the step of one slot. The agreed values may change until the peer's first SYN is processed. -/
+theorem rowsInv_after_agreed
     (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -389,12 +478,15 @@ theorem rowsInv_after_handoff
     (C : ChangedRows mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) at_ row' inc2)
     (P : ChangedPairs mem s' at_ row')
     (live : row.state ≠ .Closed)
-    (retainedReopen : row'.state ≠ .Closed → row'.reopen.from_tw = true → row'.reopen.from_tw = row.reopen.from_tw)
-    (missingIssReopen : row'.state ≠ .Closed → (sndState inc2.agreed inc2.proto).iss = none →
-      row'.reopen = row.reopen)
+    (agreed : (peerSyn inc.proto).isSome = true → TcpLayerTopAgreedSameBase.Same inc.agreed inc2.agreed inc.proto)
+    (paws : inc2.agreed.pawsEnabled = true)
+    (covers : SendsCover inc.agreed inc.proto → SendsCover inc2.agreed inc2.proto)
+    (first : TakesFirst inc.agreed inc.proto → TakesFirst inc2.agreed inc2.proto)
+    (retained : row'.state ≠ .Closed → row'.reopen.from_tw = true →
+      row.reopen.from_tw = true ∧ inc2.agreed = inc.agreed)
+    (unsent : row'.state ≠ .Closed → (sndState inc2.agreed inc2.proto).iss = none →
+      (sndState inc.agreed inc.proto).iss = none → row.reopen.from_tw = true → row'.reopen = row.reopen)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
-    (way : HostOneWay inc.proto (toHostLog evs) := by
-      first | exact Or.inl rfl | assumption)
     (grows : TimerRunsWhileKept cs' l → TimerRunsWhileKept cs' (l ++ evs) := by first | exact (·.append) | assumption) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) := by
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ evs)), ∀ inc0 ∈ cs' nm0,
@@ -416,139 +508,94 @@ theorem rowsInv_after_handoff
     · exact C.listen_start_clean next
     · exact hRows.listen_start_clean _ hnm_l inc0 hold next
   let nm := slotRecordId at_ row
-  let suffix := toHostLog evs
-  let tail := (subLog nm suffix).map Tagged.ev
-  have hread := hR.1 nm H.match0.in_names
-  have hgrown := hR'.1 nm ((names_after H nm).mpr H.match0.in_names)
-  have ownAppend : inc2.own = inc.own ++ tail := by
-    have appended := hgrown.ownEvents
-    rw [toHostLog_append, TcpLayerTopRecoverable.subLog_append, List.map_append,
-      hread.ownEvents, H.cs_nm, H.cs'_nm] at appended
-    simp only [List.map_append, List.map_cons, List.map_nil, List.flatten_append,
-      List.flatten_cons, List.flatten_nil, List.append_nil, List.append_assoc] at appended
-    exact List.append_cancel_left appended.symm
-  have extendEq : inc2 = TcpLayerTopTimersTickReads.extendMany inc tail := by
-    have pair := H.pair_eq
-    have start := H.start_eq
-    have agreed := H.agreed_eq
-    have carried := H.carried_eq
-    cases inc with
-    | mk old oldPair =>
-      cases inc2 with
-      | mk next nextPair =>
-        have toConn : next = { old with own := old.own ++ tail } := by
-          cases next
-          cases old
-          cases start
-          cases agreed
-          cases carried
-          cases ownAppend
-          rfl
-        change Inc.mk next nextPair = Inc.mk { old with own := old.own ++ tail } oldPair
-        exact congrArg₂ Inc.mk toConn pair
-  have protoAppend : inc2.proto = inc.proto ++ proj (entries tail) := by
-    rw [extendEq]
-    change proj (entries (TcpLayerTopTimersTickReads.extendMany inc tail).log) = _
-    rw [TcpLayerTopTimersTickReads.extendMany_log, Uniq.entries_append, Uniq.proj_append]
-    rfl
-  have length : (subLog nm (toHostLog l)).length = TcpLayerTopRecoverable.total init + inc.own.length := by
-    have flattened := congrArg List.length hread.ownEvents
-    rw [H.cs_nm] at flattened
-    simpa [TcpLayerTopRecoverable.total] using flattened
-  have currentFrame (i n : Nat) :
-      (current (cs' n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key =
-      (current (cs n) (subLog n ((toHostLog l).take i)).length).map TcpLayerTopRecoverable.key := by
-    by_cases selected : n = nm
-    · subst n
-      rw [H.cs'_nm, H.cs_nm, extendEq]
-      apply TcpLayerTopTimersTickReads.current_key_extendMany
-      rw [← length]
-      exact TcpLayerTopRecoverable.subLog_take_length_le nm (toHostLog l) i
-    · rw [H.cs'_other n selected]
+  have ownAppend := own_grown H hR hR'
+  have startOnly (a a' : Agreed) (p : List Event) (start : phase a p = .start) : phase a' p = .start :=
+    have ⟨peer, ours⟩ := TcpLayerTopCloseReopen.peerSyn_none_of_phase_start start
+    TcpLayerTopCloseReopen.phase_start_of_peerSyn_none_ourSyns_nil _ _ peer ours
   have recordFrame (i n : Nat) :
-      recordAt cs' ((toHostLog l).take i) n = recordAt cs ((toHostLog l).take i) n :=
-    TcpLayerTopRecoverable.stateOf_congr (awaitsAt n ((toHostLog l).take i)) (currentFrame i n)
+      recordAt cs' ((toHostLog l).take i) n = recordAt cs ((toHostLog l).take i) n := by
+    unfold recordAt
+    rcases current_before H hR hR' i n with same | ⟨-, -, _, after, before⟩
+    · exact TcpLayerTopRecoverable.stateOf_congr _ (congrArg _ same)
+    · exact TcpLayerTopRecoverable.stateOf_of_same_current _ after before H.pair_eq
+        (Bool.eq_iff_iff.mpr (by simpa only [beq_iff_eq] using ⟨startOnly _ _ _, startOnly _ _ _⟩))
   have complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog (l ++ evs)) := by
     rw [toHostLog_append]
     exact TcpLayerTopFrameToListen.handOffsComplete_append_safe hRows.handOffs_complete ordinary
   have priorEnded : ∀ c ∈ init, ended c.proto = true :=
-    Uniq.ended_of_mem_init_linked init inc (by rw [← H.cs_nm]; exact hread.2.1)
+    Uniq.ended_of_mem_init_linked init inc (by rw [← H.cs_nm]; exact (hR.1 nm H.match0.in_names).2.1)
   have oldLast : inc ∉ init := fun member =>
     Bool.false_ne_true (H.match0.not_ended.symm.trans (priorEnded inc member))
   have recipient : ∀ j r c, ActiveRowInc deviceMtu mem laws s' cs' (l ++ evs) j r c →
       r.reopen.from_tw = true → hostHandedOff (toHostLog (l ++ evs)) cs' (slotRecordId j r) c = true := by
     intro j r c active reopen
     rw [toHostLog_append]
-    rcases active_after H hRows j r c active with ⟨sameIndex, sameRow, sameInc⟩ | ⟨different, old⟩
-    · subst j
-      subst r
-      subst c
-      rw [recordId_eq H]
+    rcases active_after H hRows j r c active with ⟨rfl, rfl, rfl⟩ | ⟨different, old⟩
+    · rw [recordId_eq H]
       obtain ⟨_, rowLive, _, matchNew⟩ := active
-      have newLast : inc2 ∉ init := fun member =>
-        Bool.false_ne_true (matchNew.not_ended.symm.trans (priorEnded inc2 member))
-      apply TcpLayerTopRecoverable.hostHandedOff_append_extend_last
-        H.cs_nm H.cs'_nm oldLast newLast H.carried_eq H.agreed_eq H.pair_eq ownAppend currentFrame recordFrame
-      exact hRows.handoff_recipient at_ row inc (active_before H live) ((retainedReopen rowLive reopen) ▸ reopen)
+      obtain ⟨fromTw, same⟩ := retained rowLive reopen
+      have newLast : c ∉ init := fun member =>
+        Bool.false_ne_true (matchNew.not_ended.symm.trans (priorEnded c member))
+      refine TcpLayerTopRecoverable.hostHandedOff_append_extend_last
+        H.cs_nm H.cs'_nm oldLast newLast H.carried_eq same H.pair_eq ownAppend (fun i n => ?_) recordFrame
+        (hRows.handoff_recipient j row inc (active_before H live) fromTw)
+      rcases current_before H hR hR' i n with kept | ⟨-, -, _, after, before⟩
+      · rw [kept]
+      · rw [after, before]
+        simp only [Option.map_some, TcpLayerTopRecoverable.key, same, H.pair_eq]
     · have same := H.cs'_other (slotRecordId j r) (other_id_ne j r different)
       rw [hostHandedOff_append_same same
         (fun i donor close t _ got closes _ =>
           TcpLayerTopFrameToListen.handOffRecipient_in_prefix hRows.handOffs_complete ordinary i donor close t got closes)
-        (fun i n _ _ _ _ _ => TcpLayerTopRecoverable.handoffRead_eq_of_current_key (currentFrame i n))
+        (fun i n _ _ _ close closed => by rw [donor_before H hR hR' close closed])
         (fun i _ n _ => congrArg (·.listening) (recordFrame i n))
         c (same.symm ▸ List.mem_of_getLast? old.2.2.1)]
       exact hRows.handoff_recipient j r c old reopen
   have floor : HandoffIsnFloor deviceMtu mem laws s' cs' (l ++ evs) := by
     refine TcpLayerTopRecoverable.handoffIsnFloor_append_cases hRows.handoff_isn_floor
-      hRows.handOffs_complete (toHostLog_append l evs) (fun i n _ _ _ _ => currentFrame i n) ?_ ?_
+      hRows.handOffs_complete (toHostLog_append l evs)
+      (fun i n _ _ close closed => by rw [donor_before H hR hR' close closed]) ?_ ?_
     · intro j r c active i donor x time y close closed paired chosen missing
-      let k := (subLog (slotRecordId j r) ((toHostLog l).take (i + 1))).length
-      have bound : k < (subLog (slotRecordId j r) (toHostLog l)).length :=
-        TcpLayerTopRecoverable.subLog_take_length_lt_of_conn paired
-      change incAt (cs' (slotRecordId j r)) k = some c at chosen
-      rcases active_after H hRows j r c active with ⟨sameIndex, sameRow, sameInc⟩ | ⟨different, old⟩
-      · subst j
-        subst r
-        subst c
-        obtain ⟨_, rowLive, _, matchNew⟩ := active
-        have newLast : inc2 ∉ init := fun member =>
-          Bool.false_ne_true (matchNew.not_ended.symm.trans (priorEnded inc2 member))
-        rw [recordId_eq H, length] at bound
-        rw [recordId_eq H, H.cs'_nm,
-          TcpLayerTopRecoverable.incAt_snoc_of_lt init inc2 k (by rw [ownAppend, List.length_append]; omega)] at chosen
-        have beyond : ¬ k < TcpLayerTopRecoverable.total init := by
+      have bound := TcpLayerTopRecoverable.subLog_take_length_lt_of_conn paired
+      rcases active_after H hRows j r c active with ⟨rfl, rfl, rfl⟩ | ⟨different, old⟩
+      · obtain ⟨_, rowLive, _, matchNew⟩ := active
+        rw [recordId_eq H] at bound paired chosen
+        rw [TcpLayerTopRecoverable.subLog_length_last hR H.match0.in_names H.cs_nm] at bound
+        rw [H.cs'_nm, TcpLayerTopRecoverable.incAt_snoc_of_lt init c _
+          (by rw [ownAppend, List.length_append]; omega)] at chosen
+        have beyond : ¬ (subLog (slotRecordId j row) ((toHostLog l).take (i + 1))).length <
+            TcpLayerTopRecoverable.total init := by
           intro early
           rw [ite_eq_left early] at chosen
-          exact newLast (incAt_mem init k inc2 chosen)
-        have oldRead : incAt (cs nm) k = some inc := by
-          rw [H.cs_nm, TcpLayerTopRecoverable.incAt_snoc_of_lt init inc k bound, ite_eq_right beyond]
-        refine ⟨at_, row, inc, active_before H live, recordId_eq H, missingIssReopen rowLive missing, ?_, oldRead⟩
-        intro missing
-        rw [H.agreed_eq, protoAppend] at missing
-        revert missing
-        induction proj (entries tail) using List.reverseRecOn with
-        | nil =>
-          intro missing
-          simpa only [List.append_nil] using missing
-        | append_singleton rest event ih =>
-          intro missing
-          rw [← List.append_assoc] at missing
-          exact ih (TcpProtoSpec.SendStream.iss_none_before missing)
+          exact Bool.false_ne_true (matchNew.not_ended.symm.trans (priorEnded c (incAt_mem init _ c chosen)))
+        have oldRead : incAt (cs (slotRecordId j row))
+            (subLog (slotRecordId j row) ((toHostLog l).take (i + 1))).length = some inc := by
+          rw [H.cs_nm, TcpLayerTopRecoverable.incAt_snoc_of_lt init inc _ bound, ite_eq_right beyond]
+        have missed : (sndState inc.agreed inc.proto).iss = none := by
+          obtain ⟨_, _, events⟩ := TcpLayerTopFrameSends.events_of_reads hR'
+            ((names_after H _).mpr H.match0.in_names) (inc := c) (by rw [H.cs'_nm]; simp)
+          have syns := (SendStream.noIss_inv c.proto events missing).syns
+          simp only [proto_grown H hR hR', ourSyns, txs, List.filterMap_append, List.map_append, List.filter_append] at syns
+          exact SendStream.iss_none_of_ourSyns_nil inc.proto (List.append_eq_nil_iff.mp syns).1
+        have was := active_before H live
+        obtain ⟨_, _, _, fromTw, _⟩ := hRows.handoff_isn_floor i donor x time j row inc y was close closed
+          (hRows.handOffs_complete i donor x time close closed) paired oldRead missed
+        exact ⟨j, row, inc, was, recordId_eq H, unsent rowLive missing missed fromTw, fun _ => missed,
+          by rw [recordId_eq H]; exact oldRead⟩
       · rw [H.cs'_other (slotRecordId j r) (other_id_ne j r different)] at chosen
         exact ⟨j, r, c, old, rfl, rfl, id, chosen⟩
     · intro i after donor x t _ _ _ _ _ close closed
       rw [toHostLog_append, List.getElem?_append_right after] at close
       exact (ordinary donor x t (List.mem_of_getElem? close) closed).elim
   refine hRows.keep (gen := H.host_generation) (complete := complete) (recipient := recipient) (floor := floor)
-    (paws := hRows.paws_used.last (fun n => (names_after H n).mp) H.cs_nm H.cs'_nm
-      (fun n ne _ => H.cs'_other n ne) H.agreed_eq)
-    (sends := TcpLayerTopFrameSends.sendsCovered_step hRows.sends_covered hR' H.match0 live
-      (fun n => (names_after H n).mp) H.cs_nm H.cs'_nm (fun n ne _ => H.cs'_other n ne) H.agreed_eq
-      protoAppend (way.record nm))
-    (kept := grows (hRows.timers_kept.records_key currentFrame))
+    (paws := hRows.paws_used.last_used (fun n => (names_after H n).mp) H.cs_nm H.cs'_nm
+      (fun n ne _ => H.cs'_other n ne) paws)
+    (sends := hRows.sends_covered.last (fun n => (names_after H n).mp) H.cs_nm H.cs'_nm
+      (fun n ne _ => H.cs'_other n ne) covers)
+    (kept := grows (hRows.timers_kept.of_arrival hR H.match0.in_names H.cs_nm H.cs'_nm agreed H.carried_eq ownAppend
+      fun n ne _ => H.cs'_other n ne))
     (firsts := hRows.first_values.last (fun n => (names_after H n).mp) H.cs_nm H.cs'_nm
-      (fun n ne _ => H.cs'_other n ne) fun old => by
-        rw [H.agreed_eq, protoAppend]; exact (way.record nm).takesFirst old)
+      (fun n ne _ => H.cs'_other n ne) first)
     (fun _ hnm => (names_after H _).mp hnm)
     { count_ok := ?_, rows := ?_, reopen_no_syn_data := hreop_clean',
       listen_start_clean := listenClean, all_syns_ws := ?_, slot_wf := ?_,
@@ -633,6 +680,37 @@ theorem rowsInv_after_handoff
     · exact C.reopen_saved_sync hact_i hftw
     · exact hRows.reopen_saved_sync i r0 inc0 hact0 hftw
 
+theorem rowsInv_after_handoff
+    (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
+    (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hR' : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey))
+    (hclk' : ClockInv mem laws config key cookieKey deviceMtu s' (l ++ evs))
+    (C : ChangedRows mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) at_ row' inc2)
+    (P : ChangedPairs mem s' at_ row')
+    (live : row.state ≠ .Closed)
+    (retainedReopen : row'.state ≠ .Closed → row'.reopen.from_tw = true → row'.reopen.from_tw = row.reopen.from_tw)
+    (missingIssReopen : row'.state ≠ .Closed → (sndState inc2.agreed inc2.proto).iss = none →
+      row'.reopen = row.reopen)
+    (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (way : HostOneWay inc.proto (toHostLog evs) := by
+      first | exact Or.inl rfl | assumption)
+    (agreed : inc2.agreed = inc.agreed := by first | rfl | assumption)
+    (grows : TimerRunsWhileKept cs' l → TimerRunsWhileKept cs' (l ++ evs) := by first | exact (·.append) | assumption) :
+    RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) :=
+  rowsInv_after_agreed H hR hRows hR' hclk' C P live
+    (fun _ => by rw [agreed]; exact TcpLayerTopAgreedSameBase.same_refl _ _)
+    (by rw [agreed]; exact hRows.paws_used.of_last H.match0.in_names H.cs_nm)
+    (fun old => by
+      obtain ⟨_, _, events⟩ := TcpLayerTopFrameSends.events_of_reads hR'
+        ((names_after H _).mpr H.match0.in_names) (inc := inc2) (by rw [H.cs'_nm]; simp)
+      rw [proto_grown H hR hR', agreed] at events ⊢
+      exact TcpLayerTopFrameSends.covers_of_match H.match0 live events (way.record _).kind old)
+    (fun old => by rw [agreed, proto_grown H hR hR']; exact (way.record _).takesFirst old)
+    (fun rowLive reopen => ⟨(retainedReopen rowLive reopen).symm.trans reopen, agreed⟩)
+    (fun rowLive missing _ _ => missingIssReopen rowLive missing) ordinary grows
+
 theorem rowsInv_after
     (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hR : HostReads (tcpNamedConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -647,11 +725,12 @@ theorem rowsInv_after
     (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
     (way : HostOneWay inc.proto (toHostLog evs) := by
       first | exact Or.inl rfl | assumption)
+    (agreed : inc2.agreed = inc.agreed := by first | rfl | assumption)
     (grows : TimerRunsWhileKept cs' l → TimerRunsWhileKept cs' (l ++ evs) := by first | exact (·.append) | assumption) :
     RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) :=
   rowsInv_after_handoff H hR hRows hR' hclk' C P live
     (fun rowLive _ => congrArg conn.ReopenState.from_tw (stillReopen rowLive))
-    (fun rowLive _ => stillReopen rowLive) ordinary way grows
+    (fun rowLive _ => stillReopen rowLive) ordinary way agreed grows
 
 /-- `ChangedRows` for a row that changes only its clock `now` (forward) and `owes`:
 every slot clause reads neither or holds for a later clock, the record's earlier

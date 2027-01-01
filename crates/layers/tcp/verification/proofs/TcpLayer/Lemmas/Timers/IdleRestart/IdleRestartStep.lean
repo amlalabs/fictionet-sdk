@@ -542,7 +542,7 @@ theorem idleRestart_step
         dsimp only [eIdle] at same
         cases same))
       (hdtw := fun _ h _ _ _ => by rw [hframe.eq]; exact h.frame rfl rfl rfl) hRel hslot hup id id
-      hframe.generation hframe.ends hframe.bound (Or.inl hframe.reset) hlive (Or.inl hframe.state)
+      hframe.generation hframe.ends (Or.inl hframe.reset) hlive (Or.inl hframe.state)
       (fun _ hd => ⟨hlive, by simpa only [hframe.cold_mask] using hd⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair [eIdle])
       (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged (fun e he => by

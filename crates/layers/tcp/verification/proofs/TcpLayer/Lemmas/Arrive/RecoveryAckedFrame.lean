@@ -439,13 +439,6 @@ theorem after_ack_go_storage (x d : conn.Conn B E)
     split <;> rfl
   | closing _ _ enter => exact enter_time_wait_ack_storage iR iM eR eM full _ _ _ enter
 
-theorem after_ack_ack_storage (x d : conn.Conn B E) (st : arrive.Step)
-    (hst : x.incarnation.state = .Established ∨ x.incarnation.state = .FinWait1 ∨ x.incarnation.state = .FinWait2)
-    (h : arrive.Conn.after_ack iR iM eR eM x = ok (st, d)) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
-  obtain ⟨rfl, _, _⟩ := after_ack_go iR iM eR eM x d st hst h
-  exact after_ack_go_storage iR iM eR eM full x d h
-
 end ackcheck
 
 section text

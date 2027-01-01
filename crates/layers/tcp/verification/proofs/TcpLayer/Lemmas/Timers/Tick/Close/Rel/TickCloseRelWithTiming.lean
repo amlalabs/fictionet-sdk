@@ -152,7 +152,6 @@ theorem tick_close_rel_of_entries {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     (hft : HasFourTuple row.state)
     (hgen : row1.generation = row.generation)
     (hends : row1.ends = row.ends)
-    (hbound : row1.bound = row.bound)
     (hreset : row1.reset = row.reset)
     (hst : row1.state = .Closed)
     (hE : ∀ e ∈ events, CloseEntry now.val e)
@@ -255,7 +254,7 @@ theorem tick_close_rel_of_entries {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         (events.map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) now.val now.val) ∧
       RowEnd (bufLaw laws) row1 (cs' (slotRecordId at_ row1)))
-    hRel hslot hup reportsKept adviceKept hgen hends hbound
+    hRel hslot hup reportsKept adviceKept hgen hends
     (Or.inl hreset) hlive (Or.inr hst) (fun h0 => absurd hst h0) hhost
     (closeEvs_only_logged_of_close hE) hxopen
     (by rw [hnow]; exact hxtime) (TcpLayerTopTimersTickFrameLog.SlotLogObservation.silent hRel.kept hsilent) (by rw [hnow]; exact htime) (fun _ => howed) hprs hpend' hR hRows oldNotBefore oldDue ?_
@@ -329,7 +328,6 @@ theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     (hft : HasFourTuple row.state)
     (hgen : row1.generation = row.generation)
     (hends : row1.ends = row.ends)
-    (hbound : row1.bound = row.bound)
     (hreset : row1.reset = row.reset)
     (hst : row1.state = .Closed)
     (hcr : CloseReportOf crRow r)
@@ -406,7 +404,7 @@ theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
   have hpend' : row1.reports.pending = true ↔ rowPendingReports row1 ≠ [] :=
     ⟨fun _ => List.ne_nil_of_mem ((hrpr r).2 (Or.inl rfl)), fun _ => hpend⟩
   exact tick_close_rel_of_entries hRel hR hRows oldNotBefore oldDue hnow hslot
-    (slotUpdate_raise (laws := laws) hmut) raiseFlags_ro raiseFlags_ao hft hgen hends hbound hreset hst (closeEntries_close now.val adv fresh expired cause r)
+    (slotUpdate_raise (laws := laws) hmut) raiseFlags_ro raiseFlags_ao hft hgen hends hreset hst (closeEntries_close now.val adv fresh expired cause r)
     (proj_closeEntries now.val adv fresh expired cause r)
     (TcpLayerTopTimersTickCloseRecords.closeEntries_last now.val adv fresh expired cause r)
     hprs hpend' hcause notHard notHandOff kept hslot1 hrfc

@@ -750,7 +750,8 @@ theorem onTime_backoff_of_step
     (logged : next.proto = cwOpt reduced s.clock.val inc.proto)
     (atNow : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s.clock.val es)
     (own : ∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e)
-    (noUnmatched : ∀ e ∈ es, ∀ t feedback, e ≠ .unmatchedIcmp t feedback) :
+    (noUnmatched : ∀ e ∈ es, ∀ t feedback, e ≠ .unmatchedIcmp t feedback)
+    (agreed : next.agreed = inc.agreed := by rfl) :
     (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s.clock.val es ∧
       (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es s.clock.val s.clock.val := by
@@ -780,7 +781,7 @@ theorem onTime_backoff_of_step
   apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step relation.clock_inv reads rows
     post.clock_inv post.host_queue postReads postRows (le_refl _) (by rw [clock])
     (TcpLayerTopFrameHost.active_before step live) step.cs_nm step.cs'_nm step.cs'_other
-    (fun n named => (TcpLayerTopFrameHost.names_after step n).mp named) step.agreed_eq ?_
+    (fun n named => (TcpLayerTopFrameHost.names_after step n).mp named) agreed ?_
     (Or.inl ⟨⟨ext, protocol, noRx, timed⟩, owned⟩) noUnmatched
     (sized_of_quiet fun e member => CallsEv.sizeQuiet_of_below_nil (own e member).1)
     (quiet := fun e member => CallsEv.callQuiet_of_above_nil (own e member).2)

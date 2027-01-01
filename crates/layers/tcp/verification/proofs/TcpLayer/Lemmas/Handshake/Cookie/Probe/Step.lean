@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Close.Spec.SlotEnds
 import TcpLayer.Lemmas.Handshake.Cookie.Probe.Take
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.ReplyPaced
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Env.Classify

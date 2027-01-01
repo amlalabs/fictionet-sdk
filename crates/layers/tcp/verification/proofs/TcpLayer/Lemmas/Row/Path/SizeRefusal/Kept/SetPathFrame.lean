@@ -72,7 +72,6 @@ theorem sendFields_frame_with_queue {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat 
       start_eq := rfl
       pair_eq := rfl
       carried_eq := rfl
-      agreed_eq := rfl
       match0 := match0
       quiet := fun _ member => by simp [toHostLog] at member
       clk_le := le_refl _
@@ -199,7 +198,6 @@ theorem sendFields_frame {s : Tcp M Bf Rn Rw Ow} {t2 : Rw} {cs : Nat → List (I
       start_eq := rfl
       pair_eq := rfl
       carried_eq := rfl
-      agreed_eq := rfl
       match0 := match0
       quiet := fun _ member => by simp [toHostLog] at member
       clk_le := le_refl _

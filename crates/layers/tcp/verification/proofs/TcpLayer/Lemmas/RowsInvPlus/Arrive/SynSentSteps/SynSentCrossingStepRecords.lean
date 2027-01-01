@@ -303,7 +303,7 @@ theorem connRst_step_records_rstTx
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,
       generation_eq := rfl, cs_nm := hcs_nm, cs'_nm := ite_eq_left rfl,
       cs'_other := fun n hn => ite_eq_right hn,
-      start_eq := rfl, pair_eq := rfl, carried_eq := rfl, agreed_eq := rfl,
+      start_eq := rfl, pair_eq := rfl, carried_eq := rfl,
       match0 := hmatch0, quiet := TcpLayerTopHandshakeConnRstHost.quietOf_connRst hxt.symm,
       clk_le := by rw [hs'_clk]; exact Nat.le_max_right _ _,
       reports_owed := fun h0 => by rw [hs'_rep]; exact h0 }

@@ -124,7 +124,7 @@ theorem plain_unsent_step
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]
   obtain ⟨hKept'', hnw'', hof'', hAt, hOnTime⟩ :=
     plain_out_calls now hd f (tcpRefusalOf f) rfl H' rfl hR hRows P.step P.reads P.rows P.clock P.queue
-      P.live P.proto P.owns htx (le_refl _) downOk
+      P.live rfl P.proto P.owns htx (le_refl _) downOk
       (fun cs₀ hr₀ => sized cs₀ tx more hr₀) hclk_form
   -- the path MSS written before `Conn::sent` ran
   set row' := TcpLayerTopTimersBurst.unsentAfterSent

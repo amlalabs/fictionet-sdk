@@ -21,7 +21,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Calls.TakeSegSpec
-import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.SackStep
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
@@ -225,91 +225,37 @@ theorem same_ack_retrans_walk {B E : Type}
       c2.retrans.una_since = c.retrans.una_since ∧
       c2.retrans.r1_advised = c.retrans.r1_advised ∧
       (c2.send.window = 0#u64 → c2.retrans.probe_since = seq.FAR)) := by
-  have hopen' : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
-      c.incarnation.state = .FinWait2 ∨ c.incarnation.state = .CloseWait ∨
-      c.incarnation.state = .Closing ∨ c.incarnation.state = .LastAck := hopen
-  -- SEG.ACK does not pass SND.UNA
-  have hna : ¬ (c.incarnation.send.una < a) := fun h =>
-    absurd (show c.send.una.val < a.val from h) (Nat.not_lt.mpr hle)
-  -- one run of the proof per state; each reduces the state matches the same way
-  rcases hopen' with h | h | h | h | h | h
-  all_goals
-    have hgo := (TcpEffect.accept_of_go_not_due iR iM eR eM hgo hlift (fun due => hna due.2)).1
-    unfold arrive.Conn.accept_ack at hgo
-    obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
-    obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
-    -- the TIME-WAIT match: not TIME-WAIT
-    rw [h] at hgo
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hgo
-    rw [← h] at hgo
-    obtain ⟨⟨s1, b1⟩, hs1, hgo⟩ := bind_ok_inv hgo
-    have hs1e : s1 = c.agreed.sack := by
-      cases hk : c.agreed.sack <;> rw [hk] at hs1 <;> exact (Prod.mk.inj (ok_inj hs1)).1.symm
-    subst hs1e
-    obtain ⟨⟨self1, newSack⟩, h1, hgo⟩ := bind_ok_inv hgo
-    simp only [uncurry_apply_pair] at hgo
-    have rk1 : RetKeep c self1 := by
-      split at h1
-      · obtain ⟨⟨r0, b0⟩, hr0, h1⟩ := bind_ok_inv h1
-        have hr0e : r0 = c.congestion.recovery := by
-          cases hk : c.congestion.recovery <;> rw [hk] at hr0 <;> exact (Prod.mk.inj (ok_inj hr0)).1.symm
-        subst hr0e
-        simp only [uncurry_apply_pair] at h1
-        obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
-        obtain ⟨l1, sk, segs, mask, _, hrun, -⟩ :=
-          TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
-            ({ c with
-                incarnation.state := c.incarnation.state,
-                incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-                incarnation.send := { c.send with max_window := mw },
-                incarnation.congestion := { c.congestion with recovery := c.congestion.recovery },
-                recovery_exit := none } : conn.Conn B E)
-            sack sack_len _ a hsacked hlim
-        rw [hrun] at hing
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-        exact RetKeep.refl _
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-        exact RetKeep.refl _
-    obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
-    have hee1 : e = self1.agreed.ecn := by
-      cases hk : self1.agreed.ecn <;> rw [hk] at he <;> exact (Prod.mk.inj (ok_inj he)).1.symm
-    subst hee1
-    have hs1eta : ({ self1 with incarnation.agreed := { self1.agreed with ecn := self1.agreed.ecn } } :
-        conn.Conn B E) = self1 := rfl
-    obtain ⟨b3, hb3, hgo⟩ := bind_ok_inv hgo
-    rw [TcpLayerHas.has_eq] at hb3
-    have hb3e := (ok_inj hb3).symm
-    subst hb3e
-    obtain ⟨self2, h2, hgo⟩ := bind_ok_inv hgo
-    rw [hs1eta] at h2
-    have rk2 : RetKeep c self2 := by
-      split at h2
-      · exact rk1.trans (handle_ece_rk h2)
-      · rw [← ok_inj h2]; exact rk1
-    obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
-    have hnoadv : ((self2.send.una < a) && (a <= self2.send.max)) = false := by
-      have hna2 : ¬ (c.send.una < a) := hna
-      rw [rk2.2.2.2.1]
-      simp only [hna2, decide_false, Bool.false_and]
-    rw [hnoadv] at h3
-    simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq,
-      bind_ok] at h3
-    have rk3 : RetKeep c self3 := by
-      split at h3
-      · exact rk2.trans (duplicate_rk h3)
-      · rw [← ok_inj h3]; exact rk2
-    obtain ⟨self4, h4, hgo⟩ := bind_ok_inv hgo
-    have rk4 : RetKeep c self4 := by
-      split at h4
-      · split at h4
-        · split at h4
-          · exact rk3.trans (enter_sack_recovery_rk h4)
-          · rw [← ok_inj h4]; exact rk3
-        · rw [← ok_inj h4]; exact rk3
-      · rw [← ok_inj h4]; exact rk3
-    have tail := ack_tail_retrans hgo
-    rw [rk4.1, rk4.2.1, rk4.2.2.2.1, rk4.2.2.2.2.1, rk4.2.2.2.2.2.1, rk4.2.2.2.2.2.2.2] at tail
+  cases (TcpEffect.accept_ack_effect iR iM eR eM _ _ _ _ _ _).mp
+    (TcpEffect.accept_of_go_not_due iR iM eR eM hgo hlift (fun due => Nat.not_lt.mpr hle due.2)).1 with
+  | time_wait _ waits =>
+    change c.state = _ at waits
+    rw [waits] at hopen
+    simp at hopen
+  | @active _ _ _ sacked echoed acked entered _ _ _ _ _ _ sackStep eceStep ackStep entryStep window probe
+      idle after =>
+    have sackKept : RetKeep c sacked := by
+      obtain ⟨_, _, _, _, rfl, -⟩ :=
+        TcpLayerTopCloseArriveAckSpec.sack_step_row lwE sackStep hsacked hlim
+      exact RetKeep.refl _
+    have eceKept : RetKeep c echoed := by
+      cases eceStep with
+      | ece _ _ run => exact sackKept.trans (handle_ece_rk run)
+      | plain => exact sackKept
+    have ackKept : RetKeep c acked := by
+      cases ackStep with
+      | advance above =>
+        change echoed.send.una.val < a.val at above
+        rw [eceKept.2.2.2.1] at above
+        exact absurd above (Nat.not_lt.mpr hle)
+      | duplicate _ _ _ _ run => exact eceKept.trans (duplicate_rk run)
+      | keep => exact eceKept
+    have entryKept : RetKeep c entered := by
+      cases entryStep with
+      | enter _ _ _ _ run => exact ackKept.trans (enter_sack_recovery_rk run)
+      | keep => exact ackKept
+    have tail := ack_tail_retrans window probe idle after
+    rw [entryKept.1, entryKept.2.1, entryKept.2.2.2.1, entryKept.2.2.2.2.1, entryKept.2.2.2.2.2.1,
+      entryKept.2.2.2.2.2.2.2] at tail
     exact tail
 
 /-- Unconditional `CrossingAckCompatible` on any `IsOpenDataState` row (`Established`,

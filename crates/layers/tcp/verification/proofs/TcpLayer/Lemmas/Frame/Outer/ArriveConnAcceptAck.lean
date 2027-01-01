@@ -1,14 +1,10 @@
-import TcpLayer.Effect.Arrive.EceHoldStart
-import TcpLayer.Effect.Arrive.ResendIntoClosed
+import TcpLayer.Effect.Arrive.AcceptAckKeeps
 import TcpLayer.Lemmas.Frame.Outer.Run
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnIngestSackBlocks
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnHandleEce
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnAdvanceUnaInner
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnDuplicate
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnEnterSackRecovery
-import TcpLayer.Lemmas.Frame.Outer.ArriveConnTakeWindow
-import TcpLayer.Lemmas.Frame.Outer.AliveConnZwpAcked
-import TcpLayer.Lemmas.Frame.Outer.AliveConnArmIdle
 import TcpLayer.Lemmas.Frame.Outer.ArriveConnAfterAck
 
 /-! # `arrive.Conn.accept_ack` keeps the row's bound address and listener port
@@ -37,12 +33,15 @@ theorem arrive_Conn_accept_ack_out
     (ack : Std.U64)
     {b : conn.Bound} {l : Option Std.U16} {m : Option Bool} {n : Std.U64} (h : Has b l m n self) :
     Out b l m n (arrive.Conn.accept_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg sack sack_len ack) Prod.snd := by
-  unfold arrive.Conn.accept_ack
-  simp only [TcpEffect.start_ece_hold_eq, TcpEffect.resend_into_closed_eq]
-  outer_run [arrive_Conn_ingest_sack_blocks_out, arrive_Conn_handle_ece_out, arrive_Conn_advance_una_inner_out, arrive_Conn_duplicate_out, arrive_Conn_enter_sack_recovery_out, arrive_Conn_take_window_out, alive_Conn_zwp_acked_out, alive_Conn_arm_idle_out, arrive_Conn_after_ack_out]
-  -- the start of the ECN-Echo hold writes only the timers, the resend into a closed window only `resend`
-  all_goals
-    rename_i _ kept
-    exact kept
+  refine ⟨fun (_, _) run => ?_⟩
+  rcases TcpEffect.accept_ack_keeps (K := fun before after => Has b l m n before → Has b l m n after) run
+    (fun first second => second ∘ first) (fun _ => id) (fun _ run has => (arrive_Conn_ingest_sack_blocks_out _ _ _ _ _ _ _ _ _ has).run _ run)
+    (fun run has => (arrive_Conn_handle_ece_out _ _ _ _ _ has).run _ run)
+    (fun _ run has => (arrive_Conn_advance_una_inner_out _ _ _ _ _ _ _ _ has).run _ run) (fun _ _ _ => id)
+    (fun run has => (arrive_Conn_duplicate_out _ _ _ _ _ _ _ _ has).run _ run)
+    (fun _ run has => (arrive_Conn_enter_sack_recovery_out _ _ _ _ _ _ _ _ has).run _ run)
+    (fun step has => step.1 ▸ has) with ⟨-, -, kept⟩ | ⟨_, kept, after⟩
+  · exact kept h
+  · exact (arrive_Conn_after_ack_out _ _ _ _ _ (kept h)).run _ after
 
 end TcpLayerOuter

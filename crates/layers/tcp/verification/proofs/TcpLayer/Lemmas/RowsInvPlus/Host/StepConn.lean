@@ -285,7 +285,6 @@ theorem step_status_or_setting_conn_plus
       start_eq := rfl
       pair_eq := rfl
       carried_eq := rfl
-      agreed_eq := rfl
       match0 := hrm
       quiet := fun h0 member => by
         change h0 ∈ [he] at member

@@ -677,7 +677,7 @@ theorem arrive_reset_step_with
       generation_eq := hgen, host_generation := hs'_gen, cs_nm := hcs_nm,
       cs'_nm := by rw [hcs2_eq, ite_eq_left rfl],
       cs'_other := fun n different => by rw [hcs2_eq, ite_eq_right different],
-      start_eq := rfl, pair_eq := rfl, carried_eq := rfl, agreed_eq := rfl, match0 := hmatch0,
+      start_eq := rfl, pair_eq := rfl, carried_eq := rfl, match0 := hmatch0,
       quiet := by
         intro event member
         simp only [ev1, ev2, toHostLog, List.mem_cons, List.not_mem_nil, or_false] at member

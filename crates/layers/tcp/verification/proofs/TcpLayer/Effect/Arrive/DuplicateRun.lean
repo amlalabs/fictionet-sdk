@@ -317,28 +317,6 @@ inductive DuplicateStage (row x d : conn.Conn B E) (seg : arrive.Seg) (ack : U64
 
 variable {iR iM eR eM}
 
-/-- The step of `accept_ack` for an ACK that does not advance. -/
-theorem DuplicateStage.of_run {row x d : conn.Conn B E} {seg : arrive.Seg} {ack : U64}
-    {eceBlock newSack blocks : Bool}
-    (una : x.incarnation.send.una = row.incarnation.send.una)
-    (max : x.incarnation.send.max = row.incarnation.send.max)
-    (iss : x.incarnation.send.iss = row.incarnation.send.iss)
-    (run : (if (((ack = x.incarnation.send.una) && (blocks || ((seg.text = 0#usize) &&
-          (¬ ((seg.flags &&& arrive.FIN) != 0#u8))))) &&
-          (x.incarnation.send.max > x.incarnation.send.una)) &&
-          (x.incarnation.send.una > x.incarnation.send.iss) then
-        arrive.Conn.duplicate iR iM eR eM x seg eceBlock newSack else ok x) = ok d) :
-    DuplicateStage iR iM eR eM row x d seg ack eceBlock newSack := by
-  simp only [una, max, iss] at run
-  split at run
-  · rename_i test
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at test
-    exact .ran ⟨test.1.1.1, test.1.2, test.2⟩ run
-  · rename_i test
-    refine .kept (Library.ok_inj run).symm fun at_una plain => test ?_
-    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq]
-    exact ⟨⟨⟨at_una.1, .inr ⟨plain.1, by simp [plain.2]⟩⟩, at_una.2.1⟩, at_una.2.2⟩
-
 theorem DuplicateStage.run_of_plain {row x d : conn.Conn B E} {seg : arrive.Seg} {ack : U64}
     {eceBlock newSack : Bool} (stage : DuplicateStage iR iM eR eM row x d seg ack eceBlock newSack)
     (at_una : AckOfFlight row ack) (text : seg.text = 0#usize)

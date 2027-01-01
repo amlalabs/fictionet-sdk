@@ -266,7 +266,6 @@ theorem size_refusal_send_lowered_step
       start_eq := rfl
       pair_eq := rfl
       carried_eq := rfl
-      agreed_eq := rfl
       match0 := hrm0
       quiet := by
         intro h0 member
@@ -368,7 +367,7 @@ theorem size_refusal_send_lowered_step
     TcpLayerTopFrameHostDue.notBefore_after step hRows hNB (by
       by_cases timeWaitRow : row.state = .TimeWait
       · exact size_not_before_checks_tw step hNB oldActive timeWaitRow
-          (sizeNext_proto inc t limit.val current) rowShape (fun old => owesAfter (Or.inl old))
+          (sizeNext_proto inc t limit.val current) rfl rowShape (fun old => owesAfter (Or.inl old))
       · exact TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_not_before_checks step hNB oldActive
           timeWaitRow rowShape (fun old => owesAfter (Or.inl old)))
   have hDue'' : DueInv deviceMtu mem laws s'' cs' ((l ++ es) ++ es') :=

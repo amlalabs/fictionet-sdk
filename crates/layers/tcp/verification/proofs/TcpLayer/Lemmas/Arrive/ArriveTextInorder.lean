@@ -1,4 +1,4 @@
-import TcpLayer.Effect.Arrive.AcceptAckTail
+import TcpLayer.Lemmas.Arrive.AckStorage
 import TcpLayer.Effect.Arrive.EceHoldStart
 import TcpLayer.Effect.Arrive.TakeText
 import TcpSegment
@@ -112,148 +112,18 @@ private theorem arrive_ack_go_receive (x : conn.Conn B E) (sg : arrive.Seg) (st 
       · exact Or.inl e
       · exact Or.inr (Or.inl e)
       · exact Or.inr (Or.inr e)
-  unfold arrive.Conn.accept_ack at h
-  simp only [TcpEffect.start_ece_hold_eq] at h
-  obtain ⟨off, -, h⟩ := bind_ok_inv h
-  obtain ⟨i1, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s1, b2⟩, hb2, h⟩ := bind_ok_inv h
-  have hs1b : s1 = y1.incarnation.state ∧ b2 = false := by
-    rcases f1.2 with e | e | e <;> rw [e] at hb2 ⊢ <;>
-      exact ⟨(Prod.mk.inj (ok_inj hb2)).1.symm, (Prod.mk.inj (ok_inj hb2)).2.symm⟩
-  obtain ⟨rfl, rfl⟩ := hs1b
-  have h0gt : ¬ (0#u8 > 0#u8) := by decide
-  simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
-  obtain ⟨⟨s2, b3⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair, decide_eq_false h0gt, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
-  obtain ⟨⟨e0, b4⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨b5, -, h⟩ := bind_ok_inv h
-  obtain ⟨y0, hy0, h⟩ := bind_ok_inv h
-  have hy0f : y0.incarnation.recv = x.incarnation.recv ∧ (y0.incarnation.state = .Established ∨ y0.incarnation.state = .FinWait1 ∨ y0.incarnation.state = .FinWait2) := by
-    split at hy0
-    · obtain ⟨a, b, -⟩ := handle_ece_frame iR iM eR eM _ _ hy0
-      exact ⟨a.trans f1.1, by rw [b]; exact f1.2⟩
-    · rw [← ok_inj hy0]; exact f1
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  obtain ⟨stepped, hy, held⟩ := TcpEffect.start_ece_hold_choice_inv hy
-  simp only [TcpLayerHas.has_eq, bind_ok] at hy
-  obtain ⟨a, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) false stepped hy
-  have kept : stepped.incarnation.recv = x.incarnation.recv ∧
-      (stepped.incarnation.state = .Established ∨ stepped.incarnation.state = .FinWait1 ∨
-        stepped.incarnation.state = .FinWait2) := ⟨a.trans hy0f.1, by rw [b]; exact hy0f.2⟩
-  have opened : y.incarnation.recv = x.incarnation.recv ∧ (y.incarnation.state = .Established ∨
-      y.incarnation.state = .FinWait1 ∨ y.incarnation.state = .FinWait2) := by
-    rcases held with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact kept
-  obtain ⟨last, tail, h⟩ := TcpEffect.accept_ack_tail h
-  obtain ⟨go, recv, state⟩ := after_ack_go iR iM eR eM _ _ _
-    (by rw [show last.incarnation.state = _ from congrArg (·.incarnation.state) tail.1]; exact opened.2) h
-  exact ⟨go, recv.trans ((congrArg (·.incarnation.recv) tail.1).trans opened.1), state⟩
-
-private theorem arrive_ack_go_ack_storage (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step) (x1 : conn.Conn B E)
-    (hU2 : x.incarnation.send.una.val < 2 ^ 62)
-    (hst : x.incarnation.state = .SynReceived ∨ x.incarnation.state = .Established ∨ x.incarnation.state = .FinWait1 ∨
-      x.incarnation.state = .FinWait2)
-    (hsr : x.incarnation.state = .SynReceived → x.incarnation.send.una.val < lifted x.incarnation.send.una.val sg.ack.val ∧
-      lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
-    (hsy : x.incarnation.state ≠ .SynReceived →
-      TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
-      lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
-    (h : arrive.Conn.arrive_ack_with iR iM eR eM x sg sack 0#u8 = ok (st, x1)) :
-    AckKeptButProbe true x x1 := by
-  obtain ⟨p, hp, hpv⟩ := ok_of_spec (lift_seq_spec x.incarnation.send.una sg.ack hU2)
-  have hin : TcpEffect.ackLow x ≤ p.val ∧ p.val ≤ x.incarnation.send.max.val := by
-    rw [hpv]
-    by_cases hs : x.incarnation.state = .SynReceived
-    · obtain ⟨a1, a2⟩ := hsr hs
-      exact ⟨by simp only [TcpEffect.ackLow, (TcpEffect.isSynReceived_iff x).mpr hs, ↓reduceIte]; omega, a2⟩
-    · exact hsy hs
-  have fresh : ¬ (x.incarnation.state = .SynReceived ∧ p.val ≤ x.incarnation.send.una.val) := by
-    rintro ⟨hs, hle⟩
-    obtain ⟨a1, -⟩ := hsr hs
-    rw [← hpv] at a1; omega
-  obtain ⟨y1, hy1, h⟩ : ∃ y1, TcpEffect.ArriveAckWithOpened iR iM eR eM x sg p y1 ∧
-      arrive.Conn.accept_ack iR iM eR eM y1 sg sack 0#u8 p = ok (st, x1) := by
-    by_cases due : TcpEffect.AckOfSynDue x p
-    · rw [TcpEffect.arrive_ack_with_accept_due iR iM eR eM x sg _ _ p hp ⟨hin.1, hin.2⟩ fresh
-        due] at h
-      obtain ⟨_, offered_ok, h⟩ := bind_ok_inv h
-      obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
-      exact ⟨y1, .ackOfSyn due
-        ((TcpEffect.offered_by_eq iR iM eR eM x sg).symm.trans offered_ok) hy1, h⟩
-    · rw [TcpEffect.arrive_ack_with_accept_kept iR iM eR eM x sg _ _ p hp ⟨hin.1, hin.2⟩ fresh
-        due] at h
-      exact ⟨x, .kept due, h⟩
-  have f1 : y1.incarnation.recv = x.incarnation.recv ∧
-      (y1.incarnation.state = .Established ∨ y1.incarnation.state = .FinWait1 ∨ y1.incarnation.state = .FinWait2) := by
-    cases hy1 with
-    | ackOfSyn _ _ hy1 =>
-      obtain ⟨a, b, c⟩ := ack_of_syn_frame iR iM eR eM _ _ _ _ _ hy1
-      refine ⟨a, ?_⟩
-      by_cases hs : x.incarnation.state = .SynReceived
-      · rcases b hs with e | e
-        · exact Or.inl e
-        · exact Or.inr (Or.inl e)
-      · rw [c hs]
-        rcases hst with e | e | e | e
-        · exact absurd e hs
-        · exact Or.inl e
-        · exact Or.inr (Or.inl e)
-        · exact Or.inr (Or.inr e)
-    | kept hnot =>
-      refine ⟨rfl, ?_⟩
-      rcases hst with e | e | e | e
-      · exfalso
-        apply hnot
-        obtain ⟨a1, -⟩ := hsr e
-        rw [← hpv] at a1
-        exact ⟨Or.inl e, a1⟩
-      · exact Or.inl e
-      · exact Or.inr (Or.inl e)
-      · exact Or.inr (Or.inr e)
-  have f1e : ackReceiveStorage true y1 = ackReceiveStorage true x := by
-    cases hy1 with
-    | ackOfSyn _ _ hy1 => exact ack_of_syn_ack_storage iR iM eR eM true _ _ _ _ _ hy1
-    | kept _ => rfl
-  unfold arrive.Conn.accept_ack at h
-  simp only [TcpEffect.start_ece_hold_eq] at h
-  obtain ⟨off, -, h⟩ := bind_ok_inv h
-  obtain ⟨i1, -, h⟩ := bind_ok_inv h
-  obtain ⟨⟨s1, b2⟩, hb2, h⟩ := bind_ok_inv h
-  have hs1b : s1 = y1.incarnation.state ∧ b2 = false := by
-    rcases f1.2 with e | e | e <;> rw [e] at hb2 ⊢ <;>
-      exact ⟨(Prod.mk.inj (ok_inj hb2)).1.symm, (Prod.mk.inj (ok_inj hb2)).2.symm⟩
-  obtain ⟨rfl, rfl⟩ := hs1b
-  have h0gt : ¬ (0#u8 > 0#u8) := by decide
-  simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
-  obtain ⟨⟨s2, b3⟩, -, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair, decide_eq_false h0gt, Bool.false_and, Bool.false_eq_true, ↓reduceIte, bind_ok] at h
-  obtain ⟨⟨e0, b4⟩, -, h⟩ := bind_ok_inv h
-  obtain ⟨b5, -, h⟩ := bind_ok_inv h
-  obtain ⟨y0, hy0, h⟩ := bind_ok_inv h
-  have hy0f : y0.incarnation.recv = x.incarnation.recv ∧ (y0.incarnation.state = .Established ∨ y0.incarnation.state = .FinWait1 ∨ y0.incarnation.state = .FinWait2) := by
-    split at hy0
-    · obtain ⟨a, b, -⟩ := handle_ece_frame iR iM eR eM _ _ hy0
-      exact ⟨a.trans f1.1, by rw [b]; exact f1.2⟩
-    · rw [← ok_inj hy0]; exact f1
-  have hy0e : ackReceiveStorage true y0 = ackReceiveStorage true x := by
-    split at hy0
-    · exact (handle_ece_ack_storage iR iM eR eM true _ _ hy0).trans f1e
-    · rw [← ok_inj hy0]; exact f1e
-  obtain ⟨y, hy, h⟩ := bind_ok_inv h
-  obtain ⟨stepped, hy, held⟩ := TcpEffect.start_ece_hold_choice_inv hy
-  simp only [TcpLayerHas.has_eq, bind_ok] at hy
-  obtain ⟨-, b⟩ := una_step_frame iR iM eR eM y0 sg p _ _ (b4 && b5) false stepped hy
-  have kept : ackReceiveStorage true stepped = ackReceiveStorage true x ∧
-      (stepped.incarnation.state = .Established ∨ stepped.incarnation.state = .FinWait1 ∨
-        stepped.incarnation.state = .FinWait2) :=
-    ⟨(una_step_ack_storage iR iM eR eM true y0 sg p _ _ (b4 && b5) false stepped hy
-      (fun h => Bool.noConfusion h)).trans hy0e, by rw [b]; exact hy0f.2⟩
-  have opened : ackReceiveStorage true y = ackReceiveStorage true x ∧ (y.incarnation.state = .Established ∨
-      y.incarnation.state = .FinWait1 ∨ y.incarnation.state = .FinWait2) := by
-    rcases held with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact kept
-  obtain ⟨last, tail, h⟩ := TcpEffect.accept_ack_tail h
-  have written : AckKeptButProbe true y last := congrArg (ackReceiveStorage true) tail.1
-  exact ((ackKeptButProbe_of_eq opened.1).trans written).trans_eq (after_ack_ack_storage iR iM eR eM true _ _ _
-    (by rw [show last.incarnation.state = _ from congrArg (·.incarnation.state) tail.1]; exact opened.2) h)
+  have ends := TcpEffect.accept_ack_keeps (K := fun a b => b.incarnation.recv = a.incarnation.recv ∧
+      b.incarnation.state = a.incarnation.state) h (fun first second => ⟨second.1.trans first.1, second.2.trans first.2⟩)
+    (fun _ => ⟨rfl, rfl⟩) nofun
+    (fun run => (handle_ece_frame iR iM eR eM _ _ run).imp_right (·.1))
+    (fun _ run => (advance_una_inner_frame iR iM eR eM _ _ _ _ _ run).imp_right (·.1)) (fun _ _ _ => ⟨rfl, rfl⟩)
+    (fun run => (duplicate_frame iR iM eR eM _ _ _ _ _ run).imp_right (·.1))
+    nofun
+    (fun step => ⟨congrArg (·.incarnation.recv) step.1, congrArg (·.incarnation.state) step.1⟩)
+  rcases ends with ⟨waits, -⟩ | ⟨last, kept, after⟩
+  · simp [waits] at f1
+  · obtain ⟨go, recv, state⟩ := after_ack_go iR iM eR eM _ _ _ (by rw [kept.2]; exact f1.2) after
+    exact ⟨go, recv.trans (kept.1.trans f1.1), state⟩
 
 theorem arrive_ack_go (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step) (x1 : conn.Conn B E)
     (hU2 : x.incarnation.send.una.val < 2 ^ 62)
@@ -269,9 +139,10 @@ theorem arrive_ack_go (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step) (
       (x1.incarnation.state = .Established ∨ x1.incarnation.state = .FinWait1 ∨ x1.incarnation.state = .FinWait2) ∧
       x1.recv_buffer = x.recv_buffer ∧ x1.early = x.early := by
   obtain ⟨go, recv, state⟩ := arrive_ack_go_receive iR iM eR eM x sg st x1 hU2 hst hsr hsy h
-  have stores := arrive_ack_go_ack_storage iR iM eR eM x sg st x1 hU2 hst hsr hsy h
+  subst go
+  have stores := arrive_ack_with_go_storage iR iM eR eM true x x1 sg sack 0#u8 h nofun
   have buffers := (Prod.mk.inj stores).2
-  exact ⟨go, recv, state, (Prod.mk.inj buffers).1, (Prod.mk.inj (Prod.mk.inj buffers).2).1⟩
+  exact ⟨rfl, recv, state, (Prod.mk.inj buffers).1, (Prod.mk.inj (Prod.mk.inj buffers).2).1⟩
 
 theorem arrive_ack_go_ef (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step) (x1 : conn.Conn B E)
     (hU2 : x.incarnation.send.una.val < 2 ^ 62)
@@ -283,8 +154,9 @@ theorem arrive_ack_go_ef (x : conn.Conn B E) (sg : arrive.Seg) (st : arrive.Step
       TcpEffect.ackLow x ≤ lifted x.incarnation.send.una.val sg.ack.val ∧
       lifted x.incarnation.send.una.val sg.ack.val ≤ x.incarnation.send.max.val)
     (h : arrive.Conn.arrive_ack_with iR iM eR eM x sg sack 0#u8 = ok (st, x1)) :
-    x1.incarnation.recv_cold.early_fin = x.incarnation.recv_cold.early_fin :=
-  (Prod.mk.inj (arrive_ack_go_ack_storage iR iM eR eM x sg st x1 hU2 hst hsr hsy h)).1
+    x1.incarnation.recv_cold.early_fin = x.incarnation.recv_cold.early_fin := by
+  obtain ⟨rfl, -⟩ := arrive_ack_go_receive iR iM eR eM x sg st x1 hU2 hst hsr hsy h
+  exact (Prod.mk.inj (arrive_ack_with_go_storage iR iM eR eM true x x1 sg sack 0#u8 h nofun)).1
 
 end ackcheck
 

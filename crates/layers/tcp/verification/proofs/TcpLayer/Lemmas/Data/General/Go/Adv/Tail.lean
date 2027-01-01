@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.Proc.Text.ArriveTextNofinOpenBytesSpec
 import TcpLayer.Lemmas.Data.Proc.Text.TakeTextNofinEarlyNonemptySpec
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
+import TcpLayer.Lemmas.Frame.Outer.AckWithKeepsBinding
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.Heard

@@ -408,7 +408,6 @@ theorem timer_row_written_told
       start_eq := rfl
       pair_eq := rfl
       carried_eq := rfl
-      agreed_eq := rfl
       match0 := hrm0
       quiet := hquiet
       clk_le := by rw [hs''_clk]
@@ -696,7 +695,7 @@ theorem timer_row_written_told
     apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step hci hR hRows hClk'' hQ'' hR' hRows''
       (le_refl t) (by rw [hs''_clk]) (TcpLayerTopFrameHost.active_before hStep hlive0)
       hStep.cs_nm hStep.cs'_nm hStep.cs'_other
-      (fun n named => (TcpLayerTopFrameHost.names_after hStep n).mp named) hStep.agreed_eq ?_
+      (fun n named => (TcpLayerTopFrameHost.names_after hStep n).mp named) rfl ?_
       (Or.inl ⟨⟨ext, hproto_ext, hext_props.1, hext_props.2⟩, howned⟩) hno_unm
       (quiet := fun e member => by rw [List.mem_singleton.mp member]; rfl)
     intro j r0 cur hact

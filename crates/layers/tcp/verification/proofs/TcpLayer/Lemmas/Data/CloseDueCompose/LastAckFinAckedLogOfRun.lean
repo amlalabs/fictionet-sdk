@@ -34,7 +34,7 @@ import TcpLayer.Lemmas.Close.Arrive.Fin.AckRfc
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Burst
 import TcpLayer.Lemmas.Close.Arrive.LastAck.FinLog.FinAckedLogOfRecvOk
 import TcpLayer.Lemmas.Close.Arrive.LastAck.FinLog.RepOfDecodeReceived
-import TcpLayer.Lemmas.Close.Arrive.LastAck.Finish.LastAckCloseTakeGeneralFromSource
+import TcpLayer.Lemmas.Close.Arrive.LastAck.Finish.ClosedAction
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Row
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep

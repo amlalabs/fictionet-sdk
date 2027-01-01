@@ -50,6 +50,7 @@ theorem size_not_before_checks_tw
     (timeWaitRow : row.state = .TimeWait)
     {reducedAt limit : Nat}
     (proto : next.proto = incPath.proto ++ [.pathMtuReduced reducedAt limit])
+    (agreed : next.agreed = incPath.agreed)
     (rowShape : row1 = { row with
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := sendMss },
@@ -83,7 +84,7 @@ theorem size_not_before_checks_tw
       have read := (oldActive.2.2.2.state_sync four).1
       rw [timeWaitRow] at read
       exact read
-    rw [rowShape, step.agreed_eq, proto,
+    rw [rowShape, agreed, proto,
       twAnchor_snoc_reduced_in_tw _ _ _ _ inTimeWait]
     exact old
   · rw [rowShape]; exact pathNotBefore.time_wait_only at_ row selectedPath

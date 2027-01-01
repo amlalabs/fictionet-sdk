@@ -779,7 +779,6 @@ theorem slot_step_backoff {config : RowPlaces} {s s' : Tcp M Bf Rn Rw Ow}
     start_eq := rfl
     pair_eq := rfl
     carried_eq := rfl
-    agreed_eq := rfl
     match0 := matched
     quiet := ?_
     clk_le := le_rfl

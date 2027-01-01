@@ -718,7 +718,6 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       start_eq := rfl
       pair_eq := rfl
       carried_eq := rfl
-      agreed_eq := rfl
       match0 := hrm
       quiet := by
         intro event member

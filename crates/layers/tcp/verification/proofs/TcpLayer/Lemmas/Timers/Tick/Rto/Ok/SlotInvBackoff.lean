@@ -406,7 +406,7 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
       (backoff_kept slot branch run).2] using slot.time_wait_only
   · intro c idx rx activeAfter
     obtain rfl := current c activeAfter
-    exact ack_deadline_backoff slot active _ logged step.agreed_eq state ready keepAck handled idx rx
+    exact ack_deadline_backoff slot active _ logged rfl state ready keepAck handled idx rx
 
 end
 

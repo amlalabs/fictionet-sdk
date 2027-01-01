@@ -631,7 +631,6 @@ theorem finish_tw_reset
       start_eq := rfl
       pair_eq := rfl
       carried_eq := rfl
-      agreed_eq := rfl
       match0 := hrmi
       quiet := fun h0 hh0 => by
         rw [hes] at hh0

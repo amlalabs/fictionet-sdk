@@ -469,7 +469,7 @@ theorem synRecv_due_tick_plus_branch
             (hdtw := fun _ _ _ _ le => backoffRun.effects.timersPast hRel.clock_inv.clock_lt_far le hbranch.outstanding (by rw [hstSr]; intro h0; cases h0))
             hRel hslot update
             TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
-            fields.generation_eq (keptParts .ends (by decide)) (keptParts .bound (by decide))
+            fields.generation_eq (keptParts .ends (by decide))
             (Or.inl fields.reset_eq) hlive (Or.inl hstate)
             (fun _ bit => ⟨hlive, fields.deferred_of bit⟩)
             (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
@@ -486,7 +486,7 @@ theorem synRecv_due_tick_plus_branch
             goodSlot, (fun impossible _ => (hlive (hstate.symm.trans impossible)).elim),
             (fun _ => matchAfter), rfl⟩
           · exact ⟨_, _, step.cs_nm, step.cs'_nm, step.start_eq, step.pair_eq,
-                step.carried_eq, step.agreed_eq⟩
+                step.carried_eq, rfl⟩
           · exact hRows.reopen_no_syn_data nm hnamed inc hmember
           · intro listening
             have ended := TcpLayerTopTimersTickEcnShape.ended_of_nextStart_listen

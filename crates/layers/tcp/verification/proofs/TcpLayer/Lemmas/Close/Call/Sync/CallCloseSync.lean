@@ -659,7 +659,6 @@ theorem close_sync_transition
       start_eq := rfl
       pair_eq := rfl
       carried_eq := rfl
-      agreed_eq := rfl
       match0 := hm
       quiet := fun h0 hh0 => by
         have hes : toHostLog es = [HostEv.conn nmId x1] := rfl

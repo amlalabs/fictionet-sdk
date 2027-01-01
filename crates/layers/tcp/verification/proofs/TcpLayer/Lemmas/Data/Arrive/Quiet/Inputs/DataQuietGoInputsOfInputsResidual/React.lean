@@ -118,6 +118,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Lemmas.Data.General.Go.SameAck.React.BindingQuiet
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Close.Spec.SlotEnds
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

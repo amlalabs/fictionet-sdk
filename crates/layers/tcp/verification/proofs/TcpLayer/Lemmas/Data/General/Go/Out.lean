@@ -178,6 +178,7 @@ structure ProcOut (mem : memory.Memory M Bf Rn Rw Ow)
     (toHostLog (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest))
     (Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (tcpCookieTags cookieKey)
   carried : inc'.carried = inc.carried
+  start : inc'.start = inc.start := by rfl
   /-- Once the peer's SYN is processed (SYN-RECEIVED or synchronized) the arrival
   negotiates nothing: the record keeps its `Agreed` (a SYN-SENT row's `<SYN,ACK>`
   fixes it). -/
@@ -528,7 +529,7 @@ theorem arrive_process_step_rel_of_out
     (agreedKept := fun seen => by
       rw [hout.agreed seen]; exact TcpLayerTopAgreedSameBase.same_refl _ _)
     (takesFirst := hout.takesFirst) (refused := fun other => absurd hout.taken other)
-    (hs'_ck := hs'_ck) (hs'_dev := hs'_dev) (cs' :=
+    (hs'_ck := hs'_ck) (hs'_dev := hs'_dev) (start := hout.start) (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hout.time hb hout.rest_internal ?_ hout.rest_urgent
     (by simp) (fun n hn => by simp [Function.update, hn]) hout.reads hout.carried hout.syns

@@ -176,7 +176,6 @@ theorem held_future_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have k1 : r2.state = row.state := by rw [hr2eq]; exact keptIdleFields.state
   have k2 : r2.generation = row.generation := by rw [hr2eq]; exact keptIdleFields.generation
   have k3 : r2.ends = row.ends := by rw [hr2eq]; exact keptIdleFields.ends
-  have k4 : r2.bound = row.bound := by rw [hr2eq]; exact keptIdleFields.bound
   have k5 : r2.reset = row.reset := by rw [hr2eq]; exact keptIdleFields.reset
   have k6 : r2.reports = row.reports := by rw [hr2eq]; exact keptIdleFields.reports
   have k9 : r2.owes = true := by rw [hr2eq]; exact keptIdleFields.owes
@@ -187,7 +186,6 @@ theorem held_future_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   have g1 : row1.state = row.state := by rw [hrow1]; exact k1
   have g2 : row1.generation = row.generation := by rw [hrow1]; exact k2
   have g3 : row1.ends = row.ends := by rw [hrow1]; exact k3
-  have g4 : row1.bound = row.bound := by rw [hrow1]; exact k4
   have g5 : row1.reset = row.reset := by rw [hrow1]; exact k5
   have g6 : row1.reports = row.reports := by rw [hrow1]; exact k6
   have gbit : (row1.cold_mask.val &&& conn.COLD_DEFERRED.val) =
@@ -247,7 +245,7 @@ theorem held_future_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         change _ < deadline.val
         rw [hdeadline]
         omega, .of_ne (by rw [g1]; exact notTimeWait), probePast _ dtw.probe⟩)
-      hRel hslot hup raiseFlags_ro raiseFlags_ao g2 g3 g4 (Or.inl g5)
+      hRel hslot hup raiseFlags_ro raiseFlags_ao g2 g3 (Or.inl g5)
       (ne_closed_of_ft hft) (Or.inl g1)
       (fun _ hb => ⟨ne_closed_of_ft hft, by rw [← gbit]; exact hb⟩)
       rfl stepLogged
@@ -410,7 +408,6 @@ theorem held_future_main_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
                 start_eq := rfl
                 pair_eq := rfl
                 carried_eq := rfl
-                agreed_eq := rfl
                 match0 := hrm0
                 quiet := ?_
                 clk_le := by rw [hup.clock]

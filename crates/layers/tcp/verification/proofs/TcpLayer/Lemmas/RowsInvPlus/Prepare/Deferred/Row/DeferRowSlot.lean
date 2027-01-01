@@ -106,14 +106,14 @@ theorem changedNotBefore_deferRow
     (step : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row (deferRow armed) init inc inc2)
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (timers : NotBeforeInv deviceMtu mem laws s cs l)
     (live : row.state ≠ .Closed) (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed)
-    (prepared : now.val ≤ row.now.val) (proto : inc2.proto = inc.proto) :
+    (prepared : now.val ≤ row.now.val) (proto : inc2.proto = inc.proto) (agreed : inc2.agreed = inc.agreed) :
     TcpLayerTopFrameHostDue.ChangedNotBefore deviceMtu mem laws s' cs' (l ++ evs) at_ (deferRow armed) inc2 := by
   have was := active_before step live
   have kept := deferRow_timers arm prepared (.of_inv timers step.slot) (.of_slot rows step.slot)
   have waits := timers.time_wait_exact at_ row inc was
   have unique := timers.time_wait_only at_ row step.slot
   have least := timers.rtt_min_floor at_ row step.slot
-  rw [← step.agreed_eq, ← proto] at waits
+  rw [← agreed, ← proto] at waits
   exact
     { rto_floor := fun _ => deferRow_rtoFloor rows step.slot arm prepared (timers.rto_floor at_ row inc was)
       persist_floor := fun _ => deferRow_floor rows step.slot live arm (timers.persist_floor at_ row inc was)

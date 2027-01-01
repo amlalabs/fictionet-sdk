@@ -93,38 +93,11 @@ theorem LastAckCloseRel.waited {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
     TcpEffect.waitedRow c' = c' :=
   TcpEffect.waitedRow_idle close.send_empty (TcpEffect.finUnsent_none c' close.send_fin)
 
-theorem nonDecreasing_append_at {l es : List (CallsEv Msg)} {t : Nat}
-    (hnd : NonDecreasing l) (hl : ∀ x ∈ l, ∀ tx, x.time = some tx → tx ≤ t)
-    (hes : ∀ e ∈ es, e.time = some t) :
-    NonDecreasing (l ++ es) := by
-  unfold NonDecreasing at *
-  rw [List.pairwise_append]
-  refine ⟨hnd, ?_, ?_⟩
-  · have : ∀ (xs : List (CallsEv Msg)), (∀ e ∈ xs, e.time = some t) →
-        List.Pairwise (fun a b => ∀ ta tb, a.time = some ta → b.time = some tb → ta ≤ tb) xs := by
-      intro xs hxs
-      induction xs with
-      | nil => exact List.Pairwise.nil
-      | cons y rest ih =>
-        refine List.Pairwise.cons (fun b hb ta tb hta htb => ?_) (ih (fun e he => hxs e (List.mem_cons_of_mem _ he)))
-        rw [hxs y List.mem_cons_self] at hta; rw [hxs b (List.mem_cons_of_mem _ hb)] at htb
-        cases hta; cases htb; exact le_refl _
-    exact this es hes
-  · intro a ha b hb ta tb hta htb
-    rw [hes b hb] at htb; cases htb
-    exact hl a ha ta hta
-
 theorem toHostLog_map_host (nm : Nat) (xs : List (Tagged Msg)) :
     toHostLog (xs.map fun x => CallsEv.host (HostEv.conn nm x)) = xs.map (HostEv.conn nm) := by
   induction xs with
   | nil => rfl
   | cons x rest ih => simp [toHostLog, ih]
-
-theorem owedFrom_map_host (nm : Nat) (st : OwedState) (xs : List (Tagged Msg)) :
-    owedFrom st (xs.map fun x => CallsEv.host (HostEv.conn nm x)) = some st := by
-  induction xs with
-  | nil => rfl
-  | cons x rest ih => simp [owedFrom, HostCalls.owedStep, noDeferredReply, ih]
 
 theorem reportsFrom_map_host (nm : Nat) (prs : List (Nat × Report)) (xs : List (Tagged Msg)) :
     pendingReportsFrom prs (xs.map fun x => CallsEv.host (HostEv.conn nm x)) = some prs := by
@@ -165,28 +138,5 @@ theorem quiet_flatMap (rb : Nat → Usize) (key : Std.Array U8 32#usize) (nm : N
       by rw [show reactTag e = ⟨none, none, .entry e⟩ from rfl, h0.2.1, hr.2.1]; rfl,
       by rw [show reactTag e = ⟨none, none, .entry e⟩ from rfl, h0.2.2.1, hr.2.2.1]; rfl,
       by rw [show reactTag e = ⟨none, none, .entry e⟩ from rfl, h0.2.2.2, hr.2.2.2]; rfl⟩
-
-theorem mem_names_map_conn {nm n : Nat} {xs : List (Tagged Msg)}
-    (h : n ∈ names (xs.map (HostEv.conn nm))) : n = nm := by
-  induction xs with
-  | nil => cases h
-  | cons y rest ih =>
-    simp only [List.map_cons, names, List.mem_cons] at h
-    rcases h with h | h
-    · exact h
-    · exact ih h
-
-theorem latest_all_at (rb : Nat → Usize) (key : Std.Array U8 32#usize) {t : Nat} :
-    ∀ (es : List (CallsEv Msg)), es ≠ [] → (∀ e ∈ es, e.time = some t) →
-      (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest es = t
-  | [], hne, _ => absurd rfl hne
-  | [e], _, hes => by
-    rw [TcpLayerTopCloseLog.latest_single, hes e (by simp)]; rfl
-  | e :: e' :: rest, _, hes => by
-    have ih := latest_all_at rb key (e' :: rest) (List.cons_ne_nil _ _)
-      (fun y hy => hes y (List.mem_cons_of_mem _ hy))
-    simp only [Machines.Rfc.latest] at ih ⊢
-    rw [ih, TcpLayerTopCloseLog.form_time, hes e List.mem_cons_self]
-    simp
 
 end TcpLayerTopCloseArriveLastAckBurst

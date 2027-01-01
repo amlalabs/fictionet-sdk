@@ -133,7 +133,7 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       obtain ⟨-, rfl⟩ := HostEv.conn.inj present
       cases impossible)
     (hdtw := fun _ dtw _ _ _ => dtw.frame rfl rfl rfl)
-    hRel hslot hup (fun hr => by rw [hro]; exact hr) (fun _ => hao) rfl rfl rfl (Or.inl rfl) live
+    hRel hslot hup (fun hr => by rw [hro]; exact hr) (fun _ => hao) rfl rfl (Or.inl rfl) live
     (Or.inl rfl) (fun ns bit => ⟨live, bit⟩)
     hhost
     (by rw [hhost]; apply OnlyLogged.taggedList
@@ -181,7 +181,7 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     slot := hslot, at_row := hup.at_row, count := hup.count, other := hup.other,
     generation_eq := rfl, host_generation := hup.generation,
     cs_nm := hcs, cs'_nm := hcs'_nm, cs'_other := hcs'_other,
-    start_eq := rfl, pair_eq := rfl, carried_eq := rfl, agreed_eq := rfl,
+    start_eq := rfl, pair_eq := rfl, carried_eq := rfl,
     match0 := matched,
     quiet := by
       intro e0 he0

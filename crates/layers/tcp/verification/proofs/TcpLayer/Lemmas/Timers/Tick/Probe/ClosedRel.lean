@@ -80,7 +80,7 @@ theorem rel_probe_closed {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
   have queued := rowPendingReports_closed (row := row) (row1 := probeClosed row)
     (fresh := freshR1 row) aborted_ none_ close urgent remaining icmp abandoned r1Report
   refine tick_close_rel_of_entries (cause := .timeout) rel reads rows notBefore due clock present
-    update (fun _ => reportsRaised) (fun _ => adviceRaised) four rfl rfl rfl rfl rfl
+    update (fun _ => reportsRaised) (fun _ => adviceRaised) four rfl rfl rfl rfl
     (probeCloseEntries_close now.val (freshR1 row)) (proj_probeCloseEntries now.val (freshR1 row))
     ⟨r1Entries now.val (freshR1 row) ++ [.probeExpired now.val], .wire (.closed now.val .timeout),
       [.report now.val .aborted], (List.append_assoc _ [_] [_, _]).symm, rfl, rfl⟩

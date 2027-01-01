@@ -316,7 +316,7 @@ theorem tick_row_r2_rel_with_timing_cs
       | false, conn.ReportSwitch.On => true
       | _, _ => false)
     (expired := true) (cause := .timeout) (r := .aborted) (crRow := .Aborted)
-    hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq])
+    hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq])
     (by rw [hrowF, hIeq]) (by rw [hrowF]) (Or.inr (Or.inl ⟨rfl, rfl⟩)) (by rw [hrowF])
     (by rw [hrowF])
     (by

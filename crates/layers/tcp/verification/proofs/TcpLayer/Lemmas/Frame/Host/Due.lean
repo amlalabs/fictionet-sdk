@@ -419,6 +419,22 @@ theorem changedDue_of_ready {l' : List (CallsEv Msg)} (ready : RowReadyOrDeferre
   unsent_progress := fun _ _ _ _ _ => .inl ready
   pending_reset_tracked := reset
 
+/-- A closed row with no reset owed has nothing due. -/
+theorem changedDue_of_closed {l' : List (CallsEv Msg)} (closed : row.state = .Closed) (reset : row.reset = .None) :
+    ChangedDue deviceMtu mem laws s' cs' l' at_ row inc where
+  owed_conn_replies := fun active => (active.2.1 closed).elim
+  active_open_syn_due := fun active => (active.2.1 closed).elim
+  ack_deadline_armed := fun _ _ active => (active.2.1 closed).elim
+  unacked_rto_armed := fun _ active => (active.2.1 closed).elim
+  unacked_retransmit_armed := fun active => (active.2.1 closed).elim
+  window_waits := fun active => (active.2.1 closed).elim
+  fin_queued_progress := fun active => (active.2.1 closed).elim
+  fin_queued_ready := fun active => (active.2.1 closed).elim
+  text_kept := fun active => (active.2.1 closed).elim
+  resend_kept := fun active => (active.2.1 closed).elim
+  unsent_progress := fun active => (active.2.1 closed).elim
+  pending_reset_tracked := (absurd reset ·)
+
 /-- The clauses of `DueInv` at a slot whose record another log of the same host keeps. -/
 theorem changedDue_of_due {l' : List (CallsEv Msg)} (due : DueInv deviceMtu mem laws s' cs l')
     (slot : SlotSome mem s' at_ row)

@@ -1,4 +1,4 @@
-import TcpLayer.Effect.Arrive.AcceptAckTail
+import TcpLayer.Effect.Arrive.AcceptAckKeeps
 import TcpLayer.Effect.Arrive.EceHoldStart
 import TcpLayer.Effect.Arrive.TakeText
 import FictionetLayerTcp
@@ -165,74 +165,20 @@ theorem duplicate_kc (x d : conn.Conn B E) (seg : arrive.Seg) (ece_block new_sac
     · rw [← ok_inj h]
       exact thirdFrame
 
-theorem una_step_kc (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 c2 : Bool)
-    (bece new_sack : Bool) (y : conn.Conn B E)
-    (h : (if c1 = true then
-        arrive.Conn.advance_una_inner iR iM eR eM x0 p sg.stamps bece
-      else if c2 = true then arrive.Conn.duplicate iR iM eR eM x0 sg bece new_sack else ok x0) = ok y) :
-    Kc y = Kc x0 := by
-  split at h
-  · exact advance_una_inner_kc iR iM eR eM _ _ _ _ _ h
-  · split at h
-    · exact duplicate_kc iR iM eR eM _ _ _ _ _ h
-    · rw [← ok_inj h]
-
 /-- `accept_ack` keeps the marker, and a state outside SYN-RECEIVED stays outside it. -/
 theorem accept_ack_keeps (x d : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8) (ack : U64)
     (st : arrive.Step)
     (h : arrive.Conn.accept_ack iR iM eR eM x seg sack len ack = ok (st, d)) : Keeps x d := by
-  unfold arrive.Conn.accept_ack at h
-  simp only [TcpEffect.start_ece_hold_eq] at h
-  iterate 2 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  obtain ⟨⟨s, _⟩, hs, h⟩ := bind_ok_inv h
-  have hseq : s = x.incarnation.state := by
-    cases hx : x.incarnation.state <;> simp only [hx] at hs <;> exact (Prod.mk.inj (ok_inj hs)).1.symm
-  subst hseq
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ⟨rfl, fun hne => hne⟩
-  · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨recorded, learned⟩, recordedRun, h⟩ := bind_ok_inv h
-    have recordedStorage : Kc recorded = Kc x := by
-      split at recordedRun
-      · obtain ⟨⟨_, _⟩, _, recordedRun⟩ := bind_ok_inv recordedRun
-        simp only [uncurry_apply_pair] at recordedRun
-        obtain ⟨⟨_, _⟩, ingestRun, recordedRun⟩ := bind_ok_inv recordedRun
-        simp only [uncurry_apply_pair] at recordedRun
-        obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj recordedRun)
-        exact (ingest_sack_kc iR iM eR eM _ _ _ _ _ _ _ ingestRun :)
-      · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj recordedRun)
-        rfl
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨eceRow, eceRun, h⟩ := bind_ok_inv h
-    have eceStorage : Kc eceRow = Kc x := by
-      split at eceRun
-      · exact (handle_ece_kc iR iM eR eM _ _ eceRun).trans recordedStorage
-      · rw [← ok_inj eceRun]; exact recordedStorage
-    obtain ⟨advanced, advanceRun, h⟩ := bind_ok_inv h
-    obtain ⟨stepped, advanceRun, held⟩ := TcpEffect.start_ece_hold_choice_inv advanceRun
-    simp only [TcpLayerHas.has_eq, bind_ok] at advanceRun
-    have steppedStorage : Kc stepped = Kc x :=
-      (una_step_kc iR iM eR eM eceRow seg ack _ _ _ learned stepped advanceRun).trans eceStorage
-    have advanceStorage : Kc advanced = Kc x := by
-      rcases held with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact steppedStorage
-    obtain ⟨entered, enterRun, h⟩ := bind_ok_inv h
-    have enterStorage : Kc entered = Kc x := by
-      split at enterRun
-      · split at enterRun
-        · split at enterRun
-          · exact (enter_sack_kc iR iM eR eM _ _ _ enterRun).trans advanceStorage
-          · rw [← ok_inj enterRun]; exact advanceStorage
-        · rw [← ok_inj enterRun]; exact advanceStorage
-      · rw [← ok_inj enterRun]; exact advanceStorage
-    obtain ⟨last, tail, h⟩ := TcpEffect.accept_ack_tail h
-    exact (Keeps.of_kc ((congrArg Kc tail.1).trans enterStorage)).trans (after_ack_keeps iR iM eR eM _ _ _ h)
+  have ends := TcpEffect.accept_ack_keeps (K := Keeps) h .trans (fun _ => .of_kc rfl)
+    (fun _ run => .of_kc (ingest_sack_kc iR iM eR eM _ _ _ _ _ _ _ run))
+    (fun run => .of_kc (handle_ece_kc iR iM eR eM _ _ run))
+    (fun _ run => .of_kc (advance_una_inner_kc iR iM eR eM _ _ _ _ _ run)) (fun _ _ _ => .of_kc rfl)
+    (fun run => .of_kc (duplicate_kc iR iM eR eM _ _ _ _ _ run))
+    (fun _ run => .of_kc (enter_sack_kc iR iM eR eM _ _ _ run)) (fun step => .of_kc ((congrArg Kc step.1).trans rfl))
+  rcases ends with ⟨-, -, kept⟩ | ⟨_, kept, after⟩
+  · exact kept
+  · exact kept.trans (after_ack_keeps iR iM eR eM _ _ _ after)
 
 /-- **The ACK check keeps the marker**, and a `Go` leaves the row outside SYN-RECEIVED:
 there SEG.ACK at or below SND.UNA is answered with a reset, and one above it takes

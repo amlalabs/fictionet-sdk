@@ -21,7 +21,6 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceHoldSource
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
-import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveFinSpec
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
@@ -183,30 +182,6 @@ theorem after_ack_opened_cc {x d : conn.Conn Bf Rn} {st : arrive.Step}
 
 #print axioms after_ack_opened_cc
 
-/-- `ingest_sack_blocks` changes the scoreboard, the episode's segment count
-and the cold mask only, leaves the cold mask sound and keeps the scoreboard
-within [SND.UNA, SND.MAX]. -/
-theorem ingest_sack_blocks_cc (lwE : PoolProofs.Lawful eR eM) {r r' : conn.Conn Bf Rn}
-    {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    {insp learned : Bool} {newUna : U64}
-    (h : arrive.Conn.ingest_sack_blocks bR bM eR eM r sack sack_len insp newUna = ok (learned, r'))
-    (hinv : TcpLayerSackInv.SackBoardInv lwE r)
-    (hlim : r.incarnation.send.una.val < seq.LIMIT.val) :
-    r'.congestion = r.congestion ∧
-      r'.send_cold = { r.send_cold with ep_seg_sent := r'.send_cold.ep_seg_sent } ∧
-      r'.send = { r.send with next := r'.send.next } ∧ r'.settings = r.settings ∧ r'.state = r.state ∧ r'.agreed = r.agreed ∧
-      r'.cc = r.cc ∧ ColdMaskSound r' ∧ r'.send_buffer = r.send_buffer ∧
-      r'.rtt_config = r.rtt_config ∧ r'.rtt = r.rtt ∧ TcpLayerSackInv.SackBoardInv lwE r' ∧
-      r'.ecn = r.ecn := by
-  obtain ⟨learned', sk, segments, mask, _, hrun, board, -, -, sound, -⟩ :=
-    TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec bR bM eR eM lwE r sack sack_len
-      insp newUna hinv hlim
-  rw [hrun] at h
-  obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj h)
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, sound, rfl, rfl, rfl, board, rfl⟩
-
-#print axioms ingest_sack_blocks_cc
-
 /-- `handle_ece` keeps the send buffer and the RTT state, and a sound cold
 mask stays sound. -/
 theorem handle_ece_keeps {c d : conn.Conn Bf Rn}
@@ -219,13 +194,6 @@ theorem handle_ece_keeps {c d : conn.Conn Bf Rn}
   rw [hrun] at h
   obtain rfl := TcpLayerArrive.ok_inj h
   exact ⟨hsound hcms, rfl, rfl, rfl⟩
-
-/-- Writing the ECN agreement the row already has keeps the cold mask sound. -/
-theorem coldMaskSound_ecn_same {c : conn.Conn Bf Rn} {e : conn.Ecn}
-    (h : ColdMaskSound c) (he : c.incarnation.agreed.ecn = e) :
-    ColdMaskSound { c with incarnation := { c.incarnation with
-      agreed := { c.incarnation.agreed with ecn := e } } } := by
-  subst he; exact h
 
 /-! ### The ACK that does not acknowledge our SYN on that row
 

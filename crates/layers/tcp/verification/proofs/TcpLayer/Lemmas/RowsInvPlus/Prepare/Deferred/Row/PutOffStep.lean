@@ -60,7 +60,6 @@ theorem step (put : RowPutOff mem s s' at_ row armed now) (slot : SlotSome mem s
     start_eq := start
     pair_eq := pair
     carried_eq := carried
-    agreed_eq := agreed
     match0 := matched
     quiet := fun e member => by
       rw [said.events] at member

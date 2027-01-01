@@ -30,6 +30,7 @@ theorem changedDue_deferRow {deviceMtu : U32} {M Bf Rn Rw Ow : Type} {mem : memo
     (due : DueInv deviceMtu mem laws s cs l) (live : row.state ≠ .Closed) (reset : row.reset = .None)
     (arm : output.Conn.arm_deferred_first iR iM eR eM row plan now = ok armed)
     (put : CallsEv.deferred s'.clock.val (slotRecordId at_ row) ∈ evs) (proto : inc2.proto = inc.proto)
+    (agreed : inc2.agreed = inc.agreed)
     (waits : WindowWaits (deferRow armed) inc2.agreed (entries inc2.log))
     (answered : RetransmittedOnExpiry inc.agreed (entries inc.log) → RetransmittedOnExpiry inc2.agreed (entries inc2.log)) :
     ChangedDue deviceMtu mem laws s' cs' (l ++ evs) at_ (deferRow armed) inc2 := by
@@ -48,7 +49,7 @@ theorem changedDue_deferRow {deviceMtu : U32} {M Bf Rn Rw Ow : Type} {mem : memo
     (fun _ => TcpLayerTopTimersChosen.deferRow_resendKept arm (due.resend_kept at_ row inc was) step.clk_le answered)
     (absurd (reset'.trans reset))
   · rw [proto] at arrived
-    rw [step.agreed_eq, proto] at needs unanswered
+    rw [agreed, proto] at needs unanswered
     obtain ⟨open_, noListen, noSyn, armed⟩ := due.ack_deadline_armed at_ row inc idx rx was arrived needs unanswered
     rw [state, owed, ack, recordId_eq step]
     refine ⟨open_, noListen, noSyn, ?_⟩
@@ -68,7 +69,7 @@ theorem changedDue_deferRow {deviceMtu : U32} {M Bf Rn Rw Ow : Type} {mem : memo
     · exact .inr (.inl ⟨owes, mark,
         below.imp (fun ⟨t, old, late⟩ => ⟨t, List.mem_append_left _ old, late⟩) (·.trans step.clk_le)⟩)
     · exact .inr (.inr timer)
-  · rw [step.agreed_eq, proto] at outstanding
+  · rw [agreed, proto] at outstanding
     rw [send]
     exact (due.unacked_rto_armed at_ row inc t0 was outstanding).1
   · rw [send] at outstanding

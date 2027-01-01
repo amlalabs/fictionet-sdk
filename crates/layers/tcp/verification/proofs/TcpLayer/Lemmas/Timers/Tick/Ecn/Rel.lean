@@ -186,7 +186,6 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   have k1 : r2.state = row.state := by rw [hr2eq]; exact keptIdleFields.state
   have k2 : r2.generation = row.generation := by rw [hr2eq]; exact keptIdleFields.generation
   have k3 : r2.ends = row.ends := by rw [hr2eq]; exact keptIdleFields.ends
-  have k4 : r2.bound = row.bound := by rw [hr2eq]; exact keptIdleFields.bound
   have k5 : r2.reset = row.reset := by rw [hr2eq]; exact keptIdleFields.reset
   have k6 : r2.reports = row.reports := by rw [hr2eq]; exact keptIdleFields.reports
   have k9 : r2.owes = true := by rw [hr2eq]; exact keptIdleFields.owes
@@ -197,7 +196,6 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   have g1 : main.state = row.state := by rw [hrow1]; exact k1
   have g2 : main.generation = row.generation := by rw [hrow1]; exact k2
   have g3 : main.ends = row.ends := by rw [hrow1]; exact k3
-  have g4 : main.bound = row.bound := by rw [hrow1]; exact k4
   have g5 : main.reset = row.reset := by rw [hrow1]; exact k5
   have g6 : main.reports = row.reports := by rw [hrow1]; exact k6
   have gbit : (main.cold_mask.val &&& conn.COLD_DEFERRED.val) =
@@ -288,7 +286,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (hdtw := fun _ dtw _ _ le => ⟨fun _ => by
         rw [hrow1, hr2eq]; exact le.trans_lt hRel.clock_inv.clock_lt_far, .of_ne (by rw [g1]; exact htw), probePast _ dtw.probe⟩)
       hRel hslot hup
-      raiseFlags_ro raiseFlags_ao g2 g3 g4 (Or.inl g5) (ne_closed_of_ft hft) (Or.inl g1)
+      raiseFlags_ro raiseFlags_ao g2 g3 (Or.inl g5) (ne_closed_of_ft hft) (Or.inl g1)
       (fun _ hb => ⟨ne_closed_of_ft hft, by rw [← gbit]; exact hb⟩)
       rfl stepLogged
       (by intro x hx; rw [List.mem_singleton] at hx; subst hx; rfl)
@@ -436,7 +434,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           refine
             { slot := hslot, at_row := hup.at_row, count := hup.count, other := hup.other,
               generation_eq := g2, cs_nm := hcs, cs'_nm := ?_, cs'_other := ?_,
-              start_eq := rfl, pair_eq := rfl, carried_eq := rfl, agreed_eq := rfl, match0 := hm,
+              start_eq := rfl, pair_eq := rfl, carried_eq := rfl, match0 := hm,
               quiet := ?_, clk_le := by rw [hup.clock], reports_owed := raiseFlags_ro }
           · change postCs nm = pre ++ [inc']
             unfold postCs csSnoc

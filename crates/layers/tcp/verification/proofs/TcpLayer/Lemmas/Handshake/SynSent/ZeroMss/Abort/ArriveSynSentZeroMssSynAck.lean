@@ -570,7 +570,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
     { slot := slot, at_row := midAt, count := midCnt, other := midOther,
       generation_eq := rfl, cs_nm := list, cs'_nm := ite_eq_left rfl,
       cs'_other := fun n hn => ite_eq_right hn,
-      start_eq := rfl, pair_eq := rfl, carried_eq := rfl, agreed_eq := rfl,
+      start_eq := rfl, pair_eq := rfl, carried_eq := rfl,
       match0 := matched, quiet := TcpLayerTopHandshakeConnRstHost.quietOf_connRst rfl,
       clk_le := by show base.clock.val ≤ nativeClock.val; rw [clockAtMax]; exact Nat.le_max_right _ _,
       reports_owed := fun h0 => h0 }
@@ -605,7 +605,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
   obtain ⟨relB, atB, -, -, -, -, -, -, -, onTimeB⟩ := TcpLayerTopTimersTickCloseRel.tick_close_rel_of_cs (notHandOff := by decide)
     (adv := false) (fresh := false) (expired := false) (cause := .abort) (r := .aborted)
     (crRow := .Aborted) (row1 := resetRow replyRow cm)
-    relA readsA rowsA notBeforeA dueA midClock midSlot mutMid replyTuple rfl rfl rfl rfl rfl
+    relA readsA rowsA notBeforeA dueA midClock midSlot mutMid replyTuple rfl rfl rfl rfl
     (Or.inr (Or.inl ⟨rfl, rfl⟩)) rfl rfl rfl rfl rfl rfl (Bool.or_false _).symm
     (by intro same; cases same) (fun _ same => by cases same)
     ⟨rfl, rfl, rfl, Or.inr (Or.inr ⟨rfl, rfl⟩)⟩

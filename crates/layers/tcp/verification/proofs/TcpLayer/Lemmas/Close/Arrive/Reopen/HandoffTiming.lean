@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Close.Arrive.Reopen.TakeGeneralAcceptedHandoff
-import TcpLayer.Lemmas.Frame.Host.Due
+import TcpLayer.Lemmas.Timers.Tick.Slot.Changed
 import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
@@ -22,35 +22,6 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
   {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
   {ce : Bool} {clock : U64} {previous next closed prepared accepted : conn.Conn B E}
   {cs after : Nat → List (Inc Msg)} {l lf : List (CallsEv Msg)}
-
-private theorem changedTiming_closed_slot
-    {config : RowPlaces} {key : Array U8 32#usize} {inc : Inc Msg}
-    (slot : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu after lf
-      final.clock final.reports_owed final.advice_owed donor closed) :
-    ChangedNotBefore deviceMtu mem laws final after lf donor closed inc ∧
-      ChangedDue deviceMtu mem laws final after lf donor closed inc :=
-  ⟨{ rto_floor := fun active => slot.rto_floor inc active.2
-     persist_floor := fun active => slot.persist_floor inc active.2
-     persist_at_una := fun active => slot.persist_at_una inc active.2
-     time_wait_exact := fun active => slot.time_wait_exact inc active.2
-     time_wait_only := slot.time_wait_only
-     user_timeout_valid := slot.user_timeout_valid
-     idle_positive_and_eligible := slot.idle_positive_and_eligible
-     idle_deadlines_exact := slot.idle_deadlines_exact
-     rtt_min_floor := slot.rtt_min_floor
-     timers_wake_eq := slot.timers_wake_eq },
-   { owed_conn_replies := fun active => slot.owed_conn_replies inc active.2
-     active_open_syn_due := fun active => slot.active_open_syn_due inc active.2
-     ack_deadline_armed := fun i rx active => slot.ack_deadline_armed inc i rx active.2
-     unacked_rto_armed := fun t active => slot.unacked_rto_armed inc t active.2
-     unacked_retransmit_armed := fun active => slot.unacked_retransmit_armed inc active.2
-     window_waits := fun active => slot.window_waits inc active.2
-     fin_queued_progress := fun active => slot.fin_queued_progress inc active.2
-     fin_queued_ready := fun active => slot.fin_queued_ready inc active.2
-     text_kept := fun active => slot.text_kept inc active.2
-     resend_kept := fun active => slot.resend_kept inc active.2
-     unsent_progress := fun active => slot.unsent_progress inc active.2
-     pending_reset_tracked := slot.pending_reset_tracked }⟩
 
 /-- The active incarnation after a handoff is the accepted listener or an
 unchanged active incarnation from a different slot. -/
@@ -97,7 +68,8 @@ theorem AcceptedHandoff.timing_after
       ChangedDue deviceMtu mem laws final after lf listener accepted inc) :
     NotBeforeInv deviceMtu mem laws final after lf ∧ DueInv deviceMtu mem laws final after lf := by
   obtain ⟨recipientNB, recipientDue⟩ := recipient
-  obtain ⟨donorNB, donorDue⟩ := changedTiming_closed_slot (inc := inc) closedSlot
+  have donorNB := closedSlot.changedNotBefore inc
+  have donorDue := closedSlot.changedDue inc
   have clockLe : host.clock.val ≤ final.clock.val := by
     rw [run.host_frame]
   have logSubset : ∀ e, e ∈ l → e ∈ lf := by

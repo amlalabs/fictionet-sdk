@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Data.General.Go.SameAck.React.TakeGeneralGoSliceReact.SameAckProcRowOk
+import TcpLayer.Lemmas.Close.Spec.SlotEnds
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

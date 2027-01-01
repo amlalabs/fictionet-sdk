@@ -417,7 +417,7 @@ theorem advance_una_inner_ack_storage (x d : conn.Conn B E) (ack : U64)
   obtain ⟨_, _, storage, _⟩ := advance_una_inner_reads iR iM eR eM x d ack stamps ece_block full h hfull
   exact storage
 
-private theorem duplicate_ack_storage (x d : conn.Conn B E) (seg : arrive.Seg) (ece_block new_sack : Bool)
+theorem duplicate_ack_storage (x d : conn.Conn B E) (seg : arrive.Seg) (ece_block new_sack : Bool)
     (h : arrive.Conn.duplicate iR iM eR eM x seg ece_block new_sack = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x :=
   (duplicate_receive_frame iR iM eR eM full x d seg ece_block new_sack h).2.2.2.1
@@ -428,20 +428,8 @@ section ackcheck
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 variable (full : Bool)
 
-/-- The first step after a passed ACK check: SND.UNA moves, or `duplicate`
-runs, or nothing. -/
-theorem una_step_frame (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 c2 : Bool) (bece new_sack : Bool)
-    (y : conn.Conn B E)
-    (h : (if c1 = true then
-        arrive.Conn.advance_una_inner iR iM eR eM x0 p sg.stamps bece
-      else if c2 = true then arrive.Conn.duplicate iR iM eR eM x0 sg bece new_sack else ok x0) = ok y) :
-    y.incarnation.recv = x0.incarnation.recv ∧ y.incarnation.state = x0.incarnation.state := by
-  split at h
-  · obtain ⟨a, b, -⟩ := advance_una_inner_frame iR iM eR eM _ _ _ _ _ h; exact ⟨a, b⟩
-  · split at h
-    · obtain ⟨a, b, -⟩ := duplicate_frame iR iM eR eM _ _ _ _ _ h; exact ⟨a, b⟩
-    · rw [← ok_inj h]; exact ⟨rfl, rfl⟩
-
+/-- The first step after a passed ACK check, where SND.UNA moves, `duplicate` runs or nothing does,
+keeps what `ackReceiveStorage` reads. -/
 theorem una_step_ack_storage (x0 : conn.Conn B E) (sg : arrive.Seg) (p : U64) (c1 c2 : Bool) (bece new_sack : Bool)
     (y : conn.Conn B E)
     (h : (if c1 = true then

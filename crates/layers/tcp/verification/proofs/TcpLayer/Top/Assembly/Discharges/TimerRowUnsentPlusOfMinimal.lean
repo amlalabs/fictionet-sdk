@@ -394,7 +394,7 @@ private theorem lost_told {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
       rw [← TcpLayerTopTimersReset.effNow_eq_clock now rel'.clock_inv, heff_eq]
     obtain ⟨kept, logged, first, atTime, onTime⟩ :=
       plain_out_calls now hd .AddressUnreachable6 reason reasonRead H' rfl hR hRows step
-        plain.reads rows' clock' queue' plain.live plain.proto owns txTime (le_refl _) down
+        plain.reads rows' clock' queue' plain.live rfl plain.proto owns txTime (le_refl _) down
         (fun _ _ => sizeRefusalOk_of_quiet (by
           cases enabled : row.settings.reports <;> simp [reason, enabled, CallsEv.sizeQuiet]))
         callClock

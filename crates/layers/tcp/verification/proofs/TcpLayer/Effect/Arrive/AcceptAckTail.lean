@@ -9,7 +9,7 @@ import TcpLayer.Effect.Conn.RefreshColdMask
 
 After the entry into recovery `accept_ack` takes the window, marks the first octet to go again when
 the window closed after an expiry, answers a zero-window probe, arms the idle timer and runs
-`after_ack`. `accept_ack_tail` reads all of it up to `after_ack` at once: the row `after_ack` gets is
+`after_ack`. `TailStep` reads all of it up to `after_ack` at once: the row `after_ack` gets is
 the row before with the fields of `TailWrites` written over, and the retransmission timer kept. Every
 other field is the old one by definition, so a proof about another field ends with `rfl`. -/
 
@@ -184,14 +184,5 @@ theorem TailStep.of_steps {before entered windowed probed last : conn.Conn B E} 
     cases Library.ok_inj arm
     exact second.trans ⟨rfl, rfl⟩
   | off => exact second
-
-/-- The rest of `accept_ack` after the entry into recovery, read back: `after_ack` ran on a row that
-differs from `entered` in `TailWrites` alone. -/
-theorem accept_ack_tail {before entered : conn.Conn B E} {seg : arrive.Seg} {ack offered : U64}
-    {out : arrive.Step × conn.Conn B E}
-    (run : AcceptAckRest iR iM eR eM before entered seg ack offered = ok out) :
-    ∃ last, TailStep entered last ∧ arrive.Conn.after_ack iR iM eR eM last = ok out := by
-  obtain ⟨_, _, last, window, probe, idle, after⟩ := accept_ack_rest_inv iR iM eR eM run
-  exact ⟨last, .of_steps window probe idle, after⟩
 
 end TcpEffect

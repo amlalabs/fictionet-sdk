@@ -559,7 +559,7 @@ private theorem early_release_frame
         rw [equal] at impossible <;> cases impossible)
     rel0 slot0 update
     (by intro owed; rw [afterEq]; simp [owed]) (by rw [afterEq]; exact id)
-    rfl rfl rfl (Or.inl rfl) notClosed (Or.inr rfl) (fun nonclosed => (nonclosed rfl).elim)
+    rfl rfl (Or.inl rfl) notClosed (Or.inr rfl) (fun nonclosed => (nonclosed rfl).elim)
     hostLog
     (by
       rw [hostLog]; apply OnlyLogged.taggedList

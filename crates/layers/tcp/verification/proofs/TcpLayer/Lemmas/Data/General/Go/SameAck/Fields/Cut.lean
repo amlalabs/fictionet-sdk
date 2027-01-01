@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Effect.Arrive.AcceptAck
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
 import TcpLayer.Lemmas.Data.General.Go.Text.Recv.RxPayloadProcInc
 import TcpLayer.Lemmas.Scoreboard
@@ -50,6 +51,16 @@ variable {B E : Type}
 /-- ECN is on and the segment carries ECN-Echo: the ACK check calls `handle_ece`. -/
 def eceBlock (c : conn.Conn B E) (sg : arrive.Seg) : Bool :=
   ecnOn c && ((sg.flags &&& arrive.ECE) != 0#u8)
+
+/-- The ECN step of `accept_ack` calls `handle_ece` on this test. -/
+theorem eceBlock_of_step {c d : conn.Conn B E} {sg : arrive.Seg} {ece : Bool}
+    (step : TcpEffect.AcceptAckEce iR iM eR eM c sg d ece) : ece = eceBlock c sg := by
+  cases step with
+  | ece on flag _ => simp [eceBlock, ecnOn, show c.agreed.ecn = .On from on, flag]
+  | plain none =>
+    rcases none with off | clear
+    · simp [eceBlock, ecnOn, show c.agreed.ecn = .Off from off]
+    · simp [eceBlock, clear]
 
 /-- `handle_ece`'s guard: our SYN is unacknowledged (SND.UNA = ISS: nothing we sent was
 ECN-Capable, RFC 3168 section 6.1.1), or the window of the last reduction is not yet

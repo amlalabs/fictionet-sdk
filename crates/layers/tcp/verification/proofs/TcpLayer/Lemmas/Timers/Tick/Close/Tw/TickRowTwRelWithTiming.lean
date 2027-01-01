@@ -164,7 +164,7 @@ theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (adv := false) (fresh := false) (expired := false)
     (cause := .timeWaitDone) (r := .closedNormally) (crRow := .Normal)
     hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft
-    (by rw [actual]) (by rw [actual]) (by rw [actual]) (by rw [actual]) (by rw [actual])
+    (by rw [actual]) (by rw [actual]) (by rw [actual]) (by rw [actual])
     (Or.inl ⟨rfl, rfl⟩) (by rw [actual]) (by rw [actual]) (by rw [actual])
     (by rw [actual]) (by rw [actual]) (by rw [actual]) (by
       rw [actual]

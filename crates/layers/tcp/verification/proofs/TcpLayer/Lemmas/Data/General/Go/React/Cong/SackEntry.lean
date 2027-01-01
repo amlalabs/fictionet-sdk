@@ -447,6 +447,49 @@ theorem enter_sack_recovery_cong {row next : conn.Conn B E} {ece ended newSack :
 
 #print axioms enter_sack_recovery_cong
 
+/-- With no duplicate SACK counted before it, the check for SACK recovery keeps the row but its count and
+cold mask, or enters recovery on the lost edge of the row's own scoreboard. -/
+theorem enter_sack_recovery_fresh {row next : conn.Conn B E} {ece ended newSack : Bool}
+    (hmss : row.congestion.mss.val ≤ 65535) (zero : row.send_cold.sack_dups = 0#u8)
+    (run : arrive.Conn.enter_sack_recovery iR iM eR eM row ece ended newSack = ok next) :
+    next.state = row.state ∧ next.send = row.send ∧ next.sacked = row.sacked ∧
+      ((∃ dups mask, next = { row with
+          incarnation := { row.incarnation with
+            cold_mask := mask,
+            send_cold := { row.send_cold with sack_dups := dups } } }) ∨
+        (SackEntryCong (eR := eR) (eM := eM) row row.sacked next.congestion ∧
+          (next.cc.cubic.epoch_active = false ∨
+            (row.settings.algorithm = .Reno ∧ next.cc.cubic = row.cc.cubic)))) := by
+  obtain ⟨row1, dupStep, sacked, send, _, state, outcome⟩ := enter_sack_recovery_cong_with_epoch hmss run
+  refine ⟨state, send, sacked, ?_⟩
+  obtain ⟨dups1, mask1, hrow1⟩ := dupStep.exists_shape
+  have few : row1.send_cold.sack_dups.val ≤ 1 := by
+    cases dupStep with
+    | keep _ => rw [zero]; decide
+    | @bump_inc nextDups _ _ _ _ _ _ hadd hrefresh =>
+      obtain ⟨m0, hm0⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM (TcpEffect.enterSackDupRow row nextDups)
+      have shape := Library.ok_inj (hrefresh.symm.trans hm0)
+      have sum := UScalar.add_equiv row.send_cold.sack_dups 1#u8
+      rw [hadd] at sum
+      simp only [Result.match.ok] at sum
+      have value : nextDups.val = row.send_cold.sack_dups.val + (1#u8 : U8).val := sum.2.1
+      rw [zero] at value
+      rw [shape]
+      exact Nat.le_of_eq value
+    | @bump_cap _ _ _ _ _ _ hrefresh =>
+      obtain ⟨m0, hm0⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
+        (TcpEffect.enterSackDupRow row row.incarnation.send_cold.sack_dups)
+      rw [Library.ok_inj (hrefresh.symm.trans hm0)]
+      change row.send_cold.sack_dups.val ≤ 1
+      rw [zero]
+      decide
+  rcases outcome with same | ⟨⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, s10⟩, epoch⟩
+  · rw [same, hrow1]
+    exact Or.inl ⟨dups1, mask1, rfl⟩
+  · have edge := s4.resolve_left (by omega)
+    rw [hrow1] at s1 s2 s3 edge s6 s7 s8 s10
+    exact Or.inr ⟨⟨s1, s2, s3, Or.inr edge, s5, s6, s7, s8, s9, s10⟩, epoch⟩
+
 end SackEntry
 
 end TcpLayerTopDataGeneralGoReactCong

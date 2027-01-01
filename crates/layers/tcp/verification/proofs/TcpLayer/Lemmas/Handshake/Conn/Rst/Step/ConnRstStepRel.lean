@@ -246,7 +246,7 @@ theorem connRst_step_rel_rstTx_of_tcb
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,
       generation_eq := rfl, host_generation := hs'_gen, cs_nm := hcs_nm, cs'_nm := ite_eq_left rfl,
       cs'_other := fun n hn => ite_eq_right hn,
-      start_eq := rfl, pair_eq := rfl, carried_eq := rfl, agreed_eq := rfl,
+      start_eq := rfl, pair_eq := rfl, carried_eq := rfl,
       match0 := hmatch0, quiet := quietOf_connRst (show tx.t = x.t from hxt'.symm),
       clk_le := by rw [hs'_clk]; omega,
       reports_owed := fun h0 => by rw [hs'_rep]; exact h0 }

@@ -651,7 +651,6 @@ theorem plain_unsent_core
       start_eq := rfl
       pair_eq := rfl
       carried_eq := rfl
-      agreed_eq := rfl
       match0 := hrm0
       quiet := fun h0 hh0 => by
         obtain rfl := List.mem_singleton.mp hh0

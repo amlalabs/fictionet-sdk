@@ -225,7 +225,6 @@ theorem tick_row_ka_abort_rel_with_timing
   obtain ⟨hclose_rep, w, tv, hwv, htvv, hreset_eq⟩ := hka_detail
   have hst : row1.state = .Closed := by rw [hrow]
   have hpend : row1.reports.pending = true := by rw [hrow]
-  have hbound : row1.bound = row.bound := by rw [hrow]
   have hclk : row1.now.val ≤ s.clock.val := by
     rw [hrow]; exact bumped_le hnow (hRel.clock_inv.row_now_le at_ row hslot)
   have hbumped_now : bumpedRow.now.val = now.val := by
@@ -812,7 +811,7 @@ theorem tick_row_ka_abort_rel_with_timing
       (way := by rw [hes_host]; exact Or.inl rfl)
       (hdtw := fun _ _ live _ => absurd hst live)
       (recordsFit := fun found => found = cs') hRel hslot hup raiseFlags_ro raiseFlags_ao
-      hgen1 hends1 hbound (Or.inr postOwed) hlive (Or.inr hst)
+      hgen1 hends1 (Or.inr postOwed) hlive (Or.inr hst)
       (fun live => (live hst).elim) hes_host hlogged hxopen hxtime
       (SlotLogObservation.silent hRel.kept hsilent) htime
       (fun same => by rw [hreset_eq, hlive_nr] at same; cases same)

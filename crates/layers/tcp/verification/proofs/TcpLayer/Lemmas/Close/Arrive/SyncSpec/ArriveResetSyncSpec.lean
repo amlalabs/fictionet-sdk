@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Arrive.AcceptAck
 import TcpLayer.Effect.Ring.Clear
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -684,12 +685,8 @@ theorem accept_ack_tw_spec (x : conn.Conn B E) (seg : arrive.Seg)
         incarnation.last_rx_ack_window := seg.window,
         incarnation.send := { x.incarnation.send with
           max_window := if offered > x.incarnation.send.max_window then offered else x.incarnation.send.max_window }, recovery_exit := none }) := by
-  have hoff0 := (TcpEffect.offered_by_congr iR iM eR eM (self := x)
-    (other := { x with recovery_exit := none }) seg rfl).trans hoff
-  unfold arrive.Conn.accept_ack
-  simp only [lift, bind_ok, hoff0]
-  by_cases hgt : offered > x.incarnation.send.max_window <;>
-    simp only [hgt, ↓reduceIte, bind_ok, hst, uncurry_apply_pair]
+  exact (TcpEffect.accept_ack_effect iR iM eR eM x seg sack sack_len ack _).mpr
+    (.time_wait ((TcpEffect.offered_by_eq iR iM eR eM x seg).symm.trans hoff) hst)
 
 /-- Clearing an ECN echo obligation preserves the cold mask's over-approximation. -/
 theorem cold_mask_clear_ece {c : conn.Conn B E} (sound : ColdMaskSound c) :

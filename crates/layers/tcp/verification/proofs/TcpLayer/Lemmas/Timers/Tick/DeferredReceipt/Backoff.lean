@@ -793,7 +793,7 @@ theorem deferred_backoff_branch
           simp only [cs', TcpLayerTopTimersTickReads.csAppend,
             TcpLayerTopTimersTickReads.extendMany, nm, ↓reduceIte, inc', Inc.appendOwn]
         cs'_other := fun n hn => by simp only [cs', TcpLayerTopTimersTickReads.csAppend, nm]; exact ite_eq_right hn
-        start_eq := rfl, pair_eq := rfl, carried_eq := rfl, agreed_eq := rfl,
+        start_eq := rfl, pair_eq := rfl, carried_eq := rfl,
         match0 := hm,
         quiet := fun tagged found => by
           rw [hhost, List.mem_map] at found
@@ -899,7 +899,7 @@ theorem deferred_backoff_branch
         RowsInv mem laws config key cookieKey deviceMtu installed records (l ++ es) →
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val) ∧ records = cs')
       hRel hslot hup raiseFlags_ro raiseFlags_ao
-      hwf.generation hwf.ends hwf.bound (Or.inl hwf.reset) hlive (Or.inl hwf.state)
+      hwf.generation hwf.ends (Or.inl hwf.reset) hlive (Or.inl hwf.state)
       (fun _ hb => ⟨hlive, by
         rw [hwf.cold_mask, ← UScalar.val_and] at hb
         rw [← hcmMarked.2, ← UScalar.val_and]

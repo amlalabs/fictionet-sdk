@@ -192,7 +192,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         exact nofun
   have waits := said.windowWaits put H.clock_inv reads rows due slot prepared active
   have changedDue := TcpLayerTopTimersReset.changedDue_deferRow step reads H.clock_inv.host_time_le due live
-    (rows.live_no_reset at_ row slot live) put.arm (by rw [put.clock]; exact List.mem_cons_self) proto waits
+    (rows.live_no_reset at_ row slot live) put.arm (by rw [put.clock]; exact List.mem_cons_self) proto agreed waits
     (TcpLayerLetGo.answered_kept said.log (fun t member => nomatch entry _ member) fun y out => by
       rwa [agreed, proto] at out)
   have onTime : OnTime r l steps (effNow s now).val (effNow s now).val :=
@@ -216,7 +216,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           (by rw [TcpLayerTopFrameHost.recordId_eq step, last, said.last]; exact said.records)
           (by rw [TcpLayerTopFrameHost.recordId_eq step, last, said.last]; exact said.ends)⟩,
         TcpLayerTopFrameHostDue.notBefore_after step rows timers
-          (changedNotBefore_deferRow step rows timers live put.arm prepared proto),
+          (changedNotBefore_deferRow step rows timers live put.arm prepared proto agreed),
         TcpLayerTopFrameHostDue.due_after step rows due changedDue⟩,
       said.logged, said.opened⟩,
     fun _ member _ at_ => by rcases steps_cases member with rfl | rfl <;> exact (Option.some.inj at_).symm, onTime⟩

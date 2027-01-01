@@ -1,4 +1,4 @@
-import TcpLayer.Effect.Arrive.AcceptAckTail
+import TcpLayer.Lemmas.Arrive.AckStorage
 import TcpLayer.Effect.Arrive.EceHoldStart
 import TcpSegment
 import FictionetLayerTcp
@@ -42,85 +42,6 @@ local notation "net⟦" n "⟧" => (match n with
 section ackcheck
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 variable (full : Bool)
-
-private theorem accept_ack_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
-    (ack : U64)
-    (h : arrive.Conn.accept_ack iR iM eR eM x seg sack len ack = ok (.Go, d))
-    (hfull : full = false → ack.val < x.incarnation.send.max.val) : AckKeptButProbe full x d := by
-  unfold arrive.Conn.accept_ack at h
-  simp only [TcpEffect.start_ece_hold_eq] at h
-  iterate 2 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  simp only [uncurry_apply_pair] at h
-  split at h
-  · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
-    exact ackKeptButProbe_of_eq rfl
-  · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨recorded, learned⟩, recordedRun, h⟩ := bind_ok_inv h
-    have recordedStorage : ackReceiveStorage full recorded = ackReceiveStorage full x := by
-      split at recordedRun
-      · obtain ⟨⟨_, _⟩, _, recordedRun⟩ := bind_ok_inv recordedRun
-        simp only [uncurry_apply_pair] at recordedRun
-        obtain ⟨⟨_, _⟩, ingestRun, recordedRun⟩ := bind_ok_inv recordedRun
-        simp only [uncurry_apply_pair] at recordedRun
-        obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj recordedRun)
-        have storage := ingest_sack_ack_storage iR iM eR eM full _ _ _ _ _ _ _ ingestRun
-        exact storage
-      · obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj recordedRun)
-        rfl
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-    simp only [uncurry_apply_pair] at h
-    obtain ⟨_, _, h⟩ := bind_ok_inv h
-    obtain ⟨eceRow, eceRun, h⟩ := bind_ok_inv h
-    have eceStorage : ackReceiveStorage full eceRow = ackReceiveStorage full x := by
-      split at eceRun
-      · exact (handle_ece_ack_storage iR iM eR eM full _ _ eceRun).trans recordedStorage
-      · rw [← ok_inj eceRun]; exact recordedStorage
-    obtain ⟨advanced, advanceRun, h⟩ := bind_ok_inv h
-    obtain ⟨stepped, advanceRun, held⟩ := TcpEffect.start_ece_hold_choice_inv advanceRun
-    simp only [TcpLayerHas.has_eq, bind_ok] at advanceRun
-    have steppedStorage : ackReceiveStorage full stepped = ackReceiveStorage full x :=
-      (una_step_ack_storage iR iM eR eM full eceRow seg ack _ _ _ learned stepped advanceRun
-        (fun hf _ => by
-          have hm : eceRow.incarnation.send.max = x.incarnation.send.max :=
-            congrArg (fun t => t.2.2.2.2.2.2.1) eceStorage
-          rw [hm]
-          exact hfull hf)).trans eceStorage
-    have advanceStorage : ackReceiveStorage full advanced = ackReceiveStorage full x := by
-      rcases held with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> exact steppedStorage
-    obtain ⟨entered, enterRun, h⟩ := bind_ok_inv h
-    have enterStorage : ackReceiveStorage full entered = ackReceiveStorage full x := by
-      split at enterRun
-      · split at enterRun
-        · split at enterRun
-          · exact (enter_sack_ack_storage iR iM eR eM full _ _ _ _ _ enterRun).trans advanceStorage
-          · rw [← ok_inj enterRun]; exact advanceStorage
-        · rw [← ok_inj enterRun]; exact advanceStorage
-      · rw [← ok_inj enterRun]; exact advanceStorage
-    obtain ⟨last, tail, h⟩ := TcpEffect.accept_ack_tail h
-    have written : AckKeptButProbe full entered last := congrArg (ackReceiveStorage full) tail.1
-    exact ((ackKeptButProbe_of_eq enterStorage).trans written).trans_eq (after_ack_go_storage iR iM eR eM full _ _ h)
-
-private theorem arrive_ack_with_go_storage (x d : conn.Conn B E) (seg : arrive.Seg)
-    (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (len : U8)
-    (h : arrive.Conn.arrive_ack_with iR iM eR eM x seg sack len = ok (.Go, d))
-    (hfull : full = false → ∀ ack, seq.lift_seq x.incarnation.send.una seg.ack = ok ack →
-      ack.val < x.incarnation.send.max.val) : AckKeptButProbe full x d := by
-  cases (TcpEffect.arrive_ack_with_effect iR iM eR eM x seg sack len _).mp h with
-  | @accept ack opened _ lift _ _ opening accept =>
-    have openedStorage : ackReceiveStorage full opened = ackReceiveStorage full x := by
-      cases opening with
-      | ackOfSyn _ _ run => exact ack_of_syn_ack_storage iR iM eR eM full _ _ _ _ _ run
-      | kept _ => rfl
-    exact (ackKeptButProbe_of_eq openedStorage).trans
-      (accept_ack_go_storage iR iM eR eM full _ _ seg sack len ack accept (fun hf => by
-      have hm : opened.incarnation.send.max = x.incarnation.send.max :=
-        congrArg (fun t => t.2.2.2.2.2.2.1) openedStorage
-      rw [hm]
-      exact hfull hf ack lift))
 
 /-- The accepted ACK path preserves the backing receive ring and early runs,
 including when the ACK completes the local close and enters TIME-WAIT. -/

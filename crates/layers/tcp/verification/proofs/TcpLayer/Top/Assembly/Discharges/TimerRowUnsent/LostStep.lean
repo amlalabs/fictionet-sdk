@@ -233,7 +233,6 @@ theorem lost_unsent_step
       start_eq := P.step.start_eq.trans out1.step.start_eq
       pair_eq := P.step.pair_eq.trans out1.step.pair_eq
       carried_eq := P.step.carried_eq.trans out1.step.carried_eq
-      agreed_eq := P.step.agreed_eq.trans out1.step.agreed_eq
       match0 := out1.step.match0
       quiet := by
         intro h0 member
@@ -405,7 +404,7 @@ theorem lost_unsent_step
     rw [hclk_form]
     apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step_path hci hR hRows clockB queueB hR_B
       rowsB (le_refl t) (le_refl t) (active_before stepB live) stepB.cs_nm stepB.cs'_nm
-      stepB.cs'_other (fun n named => (names_after stepB n).mp named) stepB.agreed_eq ?_
+      stepB.cs'_other (fun n named => (names_after stepB n).mp named) rfl ?_
       (Or.inl ⟨⟨[.pathMtuReduced t limit.val, .sent tx], nextProto,
         (fun e he rx => by
           simp only [List.mem_cons, List.not_mem_nil, or_false] at he

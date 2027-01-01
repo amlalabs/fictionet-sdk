@@ -720,7 +720,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
           (congrArg UScalar.val (matched.tw_retransmit_clear htw))))
       rel present update
       TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao
-      fields.generation_eq (kept .ends (by decide)) (kept .bound (by decide)) (Or.inl fields.reset_eq)
+      fields.generation_eq (kept .ends (by decide)) (Or.inl fields.reset_eq)
       live (Or.inl state) (fun _ bit => ⟨live, fields.deferred_of bit⟩)
       (TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs nm inc.pair es)
       (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged (by
@@ -735,7 +735,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       refine ⟨records, after, hostRead, step.cs'_other, ?_, ?_, ?_, ?_, goodSlot,
         (fun impossible _ => (live (state.symm.trans impossible)).elim), (fun _ => matchAfter), rfl⟩
       · exact ⟨_, _, step.cs_nm, step.cs'_nm, step.start_eq, step.pair_eq,
-          step.carried_eq, step.agreed_eq⟩
+          step.carried_eq, rfl⟩
       · exact rows.reopen_no_syn_data nm named inc member
       · intro listening
         have ended := TcpLayerTopTimersTickEcnShape.ended_of_nextStart_listen after.toConn listening

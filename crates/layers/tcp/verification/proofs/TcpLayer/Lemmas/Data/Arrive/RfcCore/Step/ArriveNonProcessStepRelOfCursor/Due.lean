@@ -77,7 +77,8 @@ theorem arrive_nonProcess_step_due
     (log : entries inc'.log = entries inc.log ++ [.received x m])
     (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) (slotRecordId at_ row) row' inc')
     {matched : Prop} (wf' : ConnectedRowWfWith laws matched row') (started : Started row')
-    (hnow' : row'.now.val = s'.clock.val) (time : s'.clock.val = x.t) :
+    (hnow' : row'.now.val = s'.clock.val) (time : s'.clock.val = x.t)
+    (agreed : inc'.agreed = inc.agreed := by first | rfl | assumption) :
     DueInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
   have hs_next : row'.send.next = nx := by rw [hsend]
   have hs_una : row'.send.una = row.send.una := by rw [hsend]
@@ -96,13 +97,13 @@ theorem arrive_nonProcess_step_due
   have queued : QueuedOutputTimer row s.clock → QueuedOutputTimer row' s'.clock :=
     (·.of_frame (·.of_frame persisted.armed (hecn_hold.trans ·) (by rw [hretrans]) hret) H.clk_le)
   have sent : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto := by
-    rw [H.agreed_eq, hproto_inc', sndState_snoc_nonProcess _ _ _ hne]
+    rw [agreed, hproto_inc', sndState_snoc_nonProcess _ _ _ hne]
   exact due_after H hRows hDue
     { owed_conn_replies := fun _ how_ne => by
         rcases hact with hr | hd
         · exact .inl (hreply_owes hr)
         have owedKept : owedReplies inc'.agreed inc'.proto = owedReplies inc.agreed inc.proto := by
-          rw [H.agreed_eq, hproto_inc', owedReplies_snoc_dropSilent _ _ _ hd]
+          rw [agreed, hproto_inc', owedReplies_snoc_dropSilent _ _ _ hd]
         rcases hDue.owed_conn_replies at_ row inc was (owedKept ▸ how_ne) with now | held
         · exact .inl (ready now)
         rcases cursor with kept | rewound
@@ -122,7 +123,7 @@ theorem arrive_nonProcess_step_due
             (.imp_right (.imp_right (·.trans (Nat.add_le_add_right H.clk_le _))))
         · exact .inl (.inl rewound.2.2.1)
       ack_deadline_armed := fun idx rx _ hidx hneeds hno_ack => by
-        rw [H.agreed_eq, hproto_inc'] at hneeds hno_ack
+        rw [agreed, hproto_inc'] at hneeds hno_ack
         rw [hproto_inc'] at hidx
         have hlt : idx < inc.proto.length := by
           have := (List.getElem?_eq_some_iff.mp hidx).1
@@ -159,7 +160,7 @@ theorem arrive_nonProcess_step_due
         exact (hDue.window_waits at_ row inc was).of_untaken untaken H.match0 hmatch' hft hnot_tw wf wf' started
           ((wakes (hNB.persist_at_una at_ row inc was)).clock_mono (H.clk_le.trans hnow'.ge)) hdef'
           (hRows.syn_una_iss_sync at_ row H.slot hft).1 went (fun e old => (past e old).trans (H.clk_le.trans hnow'.ge)) ((hDue.resend_kept at_ row inc was).stamps.come hft) hnow_ge
-          H.agreed_eq log (hnow'.trans time).le
+          agreed log (hnow'.trans time).le
       fin_queued_progress := fun _ fin => by
         rw [hs_fin] at fin
         rw [hs_una, hs_max]
@@ -175,7 +176,7 @@ theorem arrive_nonProcess_step_due
       resend_kept := fun _ => by
         have kept := hDue.resend_kept at_ row inc was
         have answered := TcpLayerLetGo.answered_kept log (by simp) fun y out => by
-          rwa [H.agreed_eq, hproto_inc', sndState_snoc_nonProcess _ _ _ hne] at out
+          rwa [agreed, hproto_inc', sndState_snoc_nonProcess _ _ _ hne] at out
         have probe : TcpLayerTopInv.ProbeOwed row → TcpLayerTopInv.ProbeOwed row' := by
           unfold TcpLayerTopInv.ProbeOwed
           rw [hsend, hretrans, hresend, hsendBuf]

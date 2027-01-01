@@ -834,48 +834,6 @@ theorem accept_ack_of_run {self : conn.Conn B E} {seg : arrive.Seg}
     rw [← hece_flag]
     simp only [hece, bind_ok, hack, hrec, hwin, hzwp, hidle, after_ok]
 
-/-- What `accept_ack` runs after the entry into recovery, as the translated code has it: the window
-update, the first octet marked to go again, the answer to a zero-window probe, the idle timer and
-`after_ack`. -/
-abbrev AcceptAckRest (self2 self4 : conn.Conn B E) (seg : arrive.Seg) (ack offered : U64) :
-    Result (arrive.Step × conn.Conn B E) := do
-  let self5 ←
-    if (self2.incarnation.send.una <= ack) && (ack <= self4.incarnation.send.max) then do
-      let position ← seq.lift_seq self4.incarnation.recv.next seg.seq
-      arrive.Conn.take_window iR iM eR eM (acceptAckRxWindow self4 seg.window)
-        position self2.incarnation.send.una ack offered
-    else ok (acceptAckRxWindow self4 seg.window)
-  let self6 ←
-    if self5.incarnation.send.window = 0#u64 then
-      arrive.Conn.resend_into_closed iR iM eR eM self5
-    else ok self5
-  let self7 ←
-    if (self4.incarnation.send.window = 0#u64) || (self6.incarnation.send.window = 0#u64) then
-      alive.Conn.zwp_acked iR iM eR eM self6
-    else ok self6
-  let on ← alive.Conn.idle_on iR iM eR eM self7
-  let self8 ← if on then alive.Conn.arm_idle iR iM eR eM self7 else ok self7
-  arrive.Conn.after_ack iR iM eR eM self8
-
-/-- A run of these steps, read back as the steps of `AcceptAckRun`. -/
-theorem accept_ack_rest_inv {self2 self4 : conn.Conn B E} {seg : arrive.Seg} {ack offered : U64}
-    {out : arrive.Step × conn.Conn B E}
-    (h : AcceptAckRest iR iM eR eM self2 self4 seg ack offered = ok out) :
-    ∃ self5 self6 self7, AcceptAckWindow iR iM eR eM self2 self4 seg ack offered self5 ∧
-      AcceptAckZwp iR iM eR eM self4 (resendIntoClosed self5) self6 ∧
-      AcceptAckIdle iR iM eR eM self6 self7 ∧ arrive.Conn.after_ack iR iM eR eM self7 = ok out := by
-  obtain ⟨self5, window, h⟩ := bind_ok_inv h
-  rw [resend_into_closed_eq, bind_ok] at h
-  obtain ⟨self6, zwp, h⟩ := bind_ok_inv h
-  obtain ⟨on, idle_ok, h⟩ := bind_ok_inv h
-  obtain ⟨self7, arm, after⟩ := bind_ok_inv h
-  refine ⟨self5, self6, self7, (windowBody_iff iR iM eR eM self2 self4 seg ack offered self5).mp window,
-    (zwpBody_iff iR iM eR eM self4 (resendIntoClosed self5) self6).mp zwp,
-    (idleBody_iff iR iM eR eM self6 self7).mp ?_, after⟩
-  unfold idleBody
-  rw [idle_ok, bind_ok]
-  exact arm
-
 /-- The effect lemma of `Conn::accept_ack`. -/
 theorem accept_ack_effect (self : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)

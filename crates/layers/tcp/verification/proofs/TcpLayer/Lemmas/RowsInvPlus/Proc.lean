@@ -149,7 +149,8 @@ theorem arrive_process_step_records
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
+    (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption)
+    (start : inc'.start = inc.start := by rfl) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
@@ -159,7 +160,7 @@ theorem arrive_process_step_records
     RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) := by
   intro r t es
   obtain ⟨rel, at_t, on, rows, notBefore, due⟩ :=
-    TcpLayerTopDataGeneralProcHost.arrive_process_step_rel_with (hs'_ck := hs'_ck) (hs'_dev := hs'_dev)
+    TcpLayerTopDataGeneralProcHost.arrive_process_step_rel_with (hs'_ck := hs'_ck) (hs'_dev := hs'_dev) (start := start)
       hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb hrest hno_rep hurgent_events hcs'_nm
       hcs'_other hR' hcarried' hsyns' hack' hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
       hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hgen hends hst'_cl hst'_lis hnow'
@@ -239,7 +240,7 @@ theorem arrive_process_step_records_of_out
     TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r l es t t ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) := by
-  refine TcpLayerTopRowsInvPlusProc.arrive_process_step_records (hs'_ck := hs'_ck) (hs'_dev := hs'_dev) (cs' :=
+  refine TcpLayerTopRowsInvPlusProc.arrive_process_step_records (hs'_ck := hs'_ck) (hs'_dev := hs'_dev) (start := hout.start) (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
     (handoffIssued := handoffIssued)
     (pawsKept := TcpLayerTopDataGeneralGo.procOut_paws hRows hft hcs_nm hmatch0 hout hss)

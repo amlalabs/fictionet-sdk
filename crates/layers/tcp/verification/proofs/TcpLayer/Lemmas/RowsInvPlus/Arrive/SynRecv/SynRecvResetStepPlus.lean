@@ -282,7 +282,7 @@ theorem synRecv_connRst_step_plus
     { slot := hslot, at_row := hs'_at, count := hs'_cnt, other := hs'_other,
       generation_eq := rfl, cs_nm := hcs_nm, cs'_nm := ite_eq_left rfl,
       cs'_other := fun n hn0 => ite_eq_right hn0,
-      start_eq := rfl, pair_eq := rfl, carried_eq := rfl, agreed_eq := rfl,
+      start_eq := rfl, pair_eq := rfl, carried_eq := rfl,
       match0 := hmatch0,
       quiet := TcpLayerTopHandshakeConnRstHost.quietOf_connRst hxt.symm,
       clk_le := by rw [hs'_clk]; exact Nat.le_max_right _ _,

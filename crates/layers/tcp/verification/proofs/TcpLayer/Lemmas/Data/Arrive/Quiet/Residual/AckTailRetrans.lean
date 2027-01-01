@@ -70,8 +70,11 @@ private theorem take_window_clocks {x d : conn.Conn B E} {p u a w : U64}
     exact early unacked
 
 /-- What `accept_ack` does to the stall clocks from its window update on, when the row stays. -/
-theorem ack_tail_retrans {before entered c2 : conn.Conn B E} {seg : arrive.Seg} {ack offered : U64}
-    (run : TcpEffect.AcceptAckRest iR iM eR eM before entered seg ack offered = ok (.Go, c2)) :
+theorem ack_tail_retrans {before entered taken probed last c2 : conn.Conn B E} {seg : arrive.Seg} {ack offered : U64}
+    (window : TcpEffect.AcceptAckWindow iR iM eR eM before entered seg ack offered taken)
+    (probe : TcpEffect.AcceptAckZwp iR iM eR eM entered (TcpEffect.resendIntoClosed taken) probed)
+    (idle : TcpEffect.AcceptAckIdle iR iM eR eM probed last)
+    (after : arrive.Conn.after_ack iR iM eR eM last = ok (.Go, c2)) :
     (entered.send.una.val < entered.send.max.val → entered.send.iss.val < entered.send.una.val →
       (entered.send.window = 0#u64 ∨ c2.send.window = 0#u64) →
       c2.retrans.una_since = entered.now ∧ c2.retrans.probe_since = seq.FAR ∧
@@ -81,7 +84,6 @@ theorem ack_tail_retrans {before entered c2 : conn.Conn B E} {seg : arrive.Seg} 
       c2.retrans.una_since = entered.retrans.una_since ∧
       c2.retrans.r1_advised = entered.retrans.r1_advised ∧
       (c2.send.window = 0#u64 → c2.retrans.probe_since = seq.FAR)) := by
-  obtain ⟨taken, probed, last, window, probe, idle, after⟩ := TcpEffect.accept_ack_rest_inv iR iM eR eM run
   obtain ⟨retrans, send⟩ := after_ack_go_rk after
   have idled : last.retrans = probed.retrans ∧ last.send = probed.send := by
     cases idle with

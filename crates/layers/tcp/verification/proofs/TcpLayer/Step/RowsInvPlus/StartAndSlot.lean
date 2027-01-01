@@ -126,10 +126,11 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
       RowEnd (bufLaw laws) row' (init ++ [inc2]) := by row_end_kept)
     (way : HostOneWay inc.proto (toHostLog evs) := by
       first | exact Or.inl rfl | assumption)
+    (agreed : inc2.agreed = inc.agreed := by first | rfl | assumption)
     (grows : TimerRunsWhileKept cs' l → TimerRunsWhileKept cs' (l ++ evs) := by exact (·.append))
     (expiry : TcpLayerSynExpiry.Row row inc → TcpLayerSynExpiry.Row row' inc2 := by expiry_kept) :
     RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ evs) :=
-  ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary way grows,
+  ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary way agreed grows,
     recordsInv_after H hRows.2 hnew arming retry ends expiry⟩
 
 end

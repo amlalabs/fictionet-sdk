@@ -53,6 +53,7 @@ theorem plain_out_calls
       (L ++ [.unsentSeg nm inc.pair tx more reason true]))
     (queueAfter : HostQueueInv mem laws s'' (L ++ [.unsentSeg nm inc.pair tx more reason true]))
     (live : row.state ≠ .Closed)
+    (agreed : inc2.agreed = inc.agreed)
     (proto : inc2.proto = inc.proto ++ [.sent tx])
     (owns : ActiveRowOwns deviceMtu mem laws s'' (L ++ [.unsentSeg nm inc.pair tx more reason true]) nm inc2)
     (htx : tx.t = sX.clock.val)
@@ -120,7 +121,7 @@ theorem plain_out_calls
     apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step_path hci hR hRows clockInvAfter queueAfter
       readsAfter rowsAfter (le_refl t) clockAfter (active_before hStep live) hStep.cs_nm
       hStep.cs'_nm hStep.cs'_other (fun n named => (names_after hStep n).mp named)
-      hStep.agreed_eq ?_
+      agreed ?_
       (Or.inl ⟨⟨[.sent tx], proto,
         (fun e he rx => by obtain rfl := List.mem_singleton.mp he; intro hc; cases hc),
         (fun e he => by obtain rfl := List.mem_singleton.mp he; exact htx)⟩, owns⟩)

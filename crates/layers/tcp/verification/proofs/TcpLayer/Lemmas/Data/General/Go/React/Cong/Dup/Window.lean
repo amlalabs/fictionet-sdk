@@ -255,15 +255,13 @@ theorem duplicate_fast_round {c d : conn.Conn B E} {seg : arrive.Seg} {ece newSa
     exact ⟨(congrArg congestion.Congestion.recovery fr.2.1).trans hf, fr.2.2.2.2.2⟩
 
 /-- The duplicate stage of the ACK check (`duplicate` or nothing) in fast recovery. -/
-theorem dup_stage_fast {x d : conn.Conn B E} {cond : Bool} {seg : arrive.Seg} {ece newSack : Bool}
+theorem dup_stage_fast {c x d : conn.Conn B E} {ack : U64} {seg : arrive.Seg} {ece newSack : Bool}
     (hmss : x.congestion.mss.val ≤ 65535) (hf : x.congestion.recovery = .Fast)
-    (h : (if cond = true then arrive.Conn.duplicate iR iM eR eM x seg ece newSack
-      else ok x) = ok d) :
+    (stage : TcpEffect.DuplicateStage iR iM eR eM c x d seg ack ece newSack) :
     d.congestion.recovery = .Fast ∧ RoundRepair x d := by
-  split at h
-  · exact duplicate_fast_round hmss hf h
-  · obtain rfl := ok_inj h
-    exact ⟨hf, Or.inl rfl⟩
+  rcases stage with ⟨_, run⟩ | ⟨rfl, _⟩
+  · exact duplicate_fast_round hmss hf run
+  · exact ⟨hf, Or.inl rfl⟩
 
 end DuplicateQuiet
 

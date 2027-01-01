@@ -150,7 +150,7 @@ theorem timed_out_rel_with_timing
     (r := if TcpEffect.undelivered row = true then Report.userTimeout else Report.aborted)
     (crRow := if TcpEffect.undelivered row = true then conn.CloseReport.UserTimeout
       else conn.CloseReport.Aborted)
-    hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft rfl rfl rfl rfl
+    hRel hR hRows oldNotBefore oldDue hnow hslot hmut hft rfl rfl rfl
     rfl hcr rfl rfl rfl
     rfl rfl rfl (Bool.or_false _).symm hcause (fun _ impossible => by cases impossible)
     ⟨rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩⟩

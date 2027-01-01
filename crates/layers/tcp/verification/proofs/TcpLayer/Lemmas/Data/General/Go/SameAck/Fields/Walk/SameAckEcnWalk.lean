@@ -1,4 +1,5 @@
-import TcpLayer.Effect.Arrive.AcceptAckTail
+import TcpLayer.Lemmas.Arrive.AcceptedAck
+import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.SackStep
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -20,11 +21,11 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Arrive.UnaStepReceiveStorage
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceHoldSource
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
-import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Go.React.Cong.AckCong
+import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Cut
 import TcpLayer.Lemmas.Data.General.Go.SameAck.Fields.Walk.HandleEceHoldClock
 import TcpLayer.Lemmas.Data.General.Go.Text.Recv.RxPayloadProcInc
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
@@ -95,193 +96,112 @@ theorem same_ack_ecn_walk (lwE : PoolProofs.Lawful eR eM)
       (c2.congestion = self3.congestion ∨ ∃ (e ended ns : Bool) (d : conn.Conn B E),
         arrive.Conn.enter_sack_recovery iR iM eR eM self3 e ended ns = ok d ∧ e = ece ∧
         c2.congestion = d.congestion) := by
-  have hopen' : c.incarnation.state = .Established ∨ c.incarnation.state = .FinWait1 ∨
-      c.incarnation.state = .FinWait2 ∨ c.incarnation.state = .CloseWait ∨
-      c.incarnation.state = .Closing ∨ c.incarnation.state = .LastAck := hopen
-  -- SEG.ACK does not pass SND.UNA
-  have hna : ¬ (c.incarnation.send.una < a) := fun h =>
-    absurd (show c.send.una.val < a.val from h) (Nat.not_lt.mpr hle)
-  have hna2 : ¬ (c.send.una < a) := hna
-  -- one run of the proof per state; each reduces the state matches the same way
-  rcases hopen' with h | h | h | h | h | h
-  all_goals
-    have hgo := (TcpEffect.accept_of_go_not_due iR iM eR eM hgo hlift (fun due => hna due.2)).1
-    unfold arrive.Conn.accept_ack at hgo
-    obtain ⟨offered, -, hgo⟩ := bind_ok_inv hgo
-    obtain ⟨mw, -, hgo⟩ := bind_ok_inv hgo
-    -- the TIME-WAIT match: not TIME-WAIT
-    rw [h] at hgo
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hgo
-    rw [← h] at hgo
-    obtain ⟨⟨s1, b1⟩, hs1, hgo⟩ := bind_ok_inv hgo
-    have hs1e : s1 = c.agreed.sack := by
-      cases hk : c.agreed.sack <;> rw [hk] at hs1 <;> exact (Prod.mk.inj (ok_inj hs1)).1.symm
-    subst hs1e
-    obtain ⟨⟨self1, newSack⟩, h1, hgo⟩ := bind_ok_inv hgo
-    simp only [uncurry_apply_pair] at hgo
-    have hself1 : self1.ecn = c.ecn ∧ self1.timers = c.timers ∧ self1.congestion = c.congestion ∧
-        self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧
-        self1.send.fin = c.send.fin ∧ self1.now = c.now ∧
-        self1.rtt = c.rtt ∧ self1.agreed.ecn = c.agreed.ecn ∧ self1.cc = c.cc ∧
-        self1.state = c.state ∧ self1.has_rx_ack_window = c.has_rx_ack_window ∧
-        self1.last_rx_ack_window = c.last_rx_ack_window ∧ self1.send.iss = c.send.iss ∧
-        self1.settings = c.settings := by
-      split at h1
-      · obtain ⟨⟨r0, b0⟩, hr0, h1⟩ := bind_ok_inv h1
-        have hr0e : r0 = c.congestion.recovery := by
-          cases hk : c.congestion.recovery <;> rw [hk] at hr0 <;> exact (Prod.mk.inj (ok_inj hr0)).1.symm
-        subst hr0e
-        simp only [uncurry_apply_pair] at h1
-        obtain ⟨⟨learned, row1⟩, hing, h1⟩ := bind_ok_inv h1
-        obtain ⟨l1, sk, segs, mask, _, hrun, -⟩ :=
-          TcpLayerTopCloseArriveAckSpec.ingest_sack_blocks_total_spec iR iM eR eM lwE
-            ({ c with
-                incarnation.state := c.incarnation.state,
-                incarnation.agreed := { c.agreed with sack := c.agreed.sack },
-                incarnation.send := { c.send with max_window := mw },
-                incarnation.congestion := { c.congestion with recovery := c.congestion.recovery },
-                recovery_exit := none } : conn.Conn B E)
-            sack sack_len _ a hsacked hlim
-        rw [hrun] at hing
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hing)
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-      · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h1)
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-    obtain ⟨ecnKept, timersKept, congestionKept, unaKept, maxKept, finKept, clockKept,
-      rttKept, agreementKept, controllerKept, stateKept, hasWindowKept, lastWindowKept, issKept,
-      settingsKept⟩ := hself1
-    obtain ⟨⟨e, b2⟩, he, hgo⟩ := bind_ok_inv hgo
-    have hee : e = self1.agreed.ecn ∧ (b2 = true ↔ self1.agreed.ecn = .On) := by
-      cases hk : self1.agreed.ecn <;> rw [hk] at he <;>
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj he) <;> simp
-    obtain ⟨hee1, hee2⟩ := hee
-    subst hee1
-    have hs1eta : ({ self1 with incarnation.agreed := { self1.agreed with ecn := self1.agreed.ecn } } :
-        conn.Conn B E) = self1 := rfl
-    obtain ⟨b3, hb3, hgo⟩ := bind_ok_inv hgo
-    rw [TcpLayerHas.has_eq] at hb3
-    have hb3e := (ok_inj hb3).symm
-    subst hb3e
-    have hece : (ecnOn c && ((seg.flags &&& arrive.ECE) != 0#u8)) = (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) := by
-      congr 1
-      cases hk : b2
-      · cases hc' : c.agreed.ecn
-        · simp [ecnOn, hc']
-        · exfalso
-          have := hee2.mpr (by rw [agreementKept, hc'])
-          rw [hk] at this; cases this
-      · have := hee2.mp hk
-        rw [agreementKept] at this
-        simp [ecnOn, this]
-    obtain ⟨self2, h2, hgo⟩ := bind_ok_inv hgo
-    rw [hs1eta] at h2
-    have hwf1 : TcpLayerTopInv.CongestionWf self1.congestion self1.cc.cubic := by
-      rw [congestionKept, controllerKept]; exact hwf
-    have hself2 : TcpLayerTopCloseArriveAckSpec.EceAckFrame c.congestion self2.congestion ∧
-        self2.send.una = c.send.una ∧ self2.send.max = c.send.max ∧ self2.state = c.state ∧
-        self2.has_rx_ack_window = c.has_rx_ack_window ∧
-        self2.last_rx_ack_window = c.last_rx_ack_window ∧ self2.agreed.ecn = c.agreed.ecn ∧
-        self2.send.iss = c.send.iss ∧
-        (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ self2.timers.retransmit.val) := by
-      split at h2
-      · obtain ⟨cm, tm, cg, ecn', cb, hrun, -, -, -, -, -, -, -, -, -, -, -, mono, hframe⟩ :=
-          TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec iR iM eR eM self1 hwf1
-        rw [hrun] at h2
-        have hs2 := ok_inj h2
-        subst hs2
-        have h1c : self1.incarnation.congestion = c.congestion := congestionKept
-        rw [h1c] at hframe
-        refine ⟨hframe, unaKept, maxKept, stateKept,
-          hasWindowKept, lastWindowKept, agreementKept, issKept, ?_⟩
-        intro held
-        have held1 : self1.incarnation.ecn.timer_hold = true := by
-          change self1.ecn.timer_hold = true
-          rw [ecnKept]; exact held
-        have bound := mono (Or.inr held1)
-        change self1.timers.retransmit.val ≤ tm.retransmit.val at bound
-        rw [timersKept] at bound
-        exact bound
-      · rw [← ok_inj h2]
-        refine ⟨(show self1.incarnation.congestion = c.congestion from congestionKept) ▸
-            TcpLayerTopCloseArriveAckSpec.EceAckFrame.refl _,
-          unaKept, maxKept, stateKept,
-          hasWindowKept, lastWindowKept, agreementKept, issKept, ?_⟩
-        intro _
-        rw [timersKept]
-    obtain ⟨hframe, huna, hmax, hst2, hhas, hlast, hagr2, hiss, heldMono⟩ := hself2
-    have hcall : (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) = true →
-        arrive.Conn.handle_ece iR iM eR eM self1 = ok self2 := by
-      intro ht
-      simpa only [ht, ↓reduceIte] using h2
-    have hskip : (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) = false → self2 = self1 := by
-      intro hf
-      simp only [hf, Bool.false_eq_true, ↓reduceIte] at h2
-      exact (ok_inj h2).symm
-    obtain ⟨self3, h3, hgo⟩ := bind_ok_inv hgo
-    have hnoadv : ((self2.send.una < a) && (a <= self2.send.max)) = false := by
-      rw [huna]
-      simp only [hna2, decide_false, Bool.false_and]
-    rw [hnoadv] at h3
-    simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerHas.has_eq, bind_ok] at h3
-    have hst3 : self3.state = c.state := by
-      split at h3
-      · exact (TcpLayerArrive.duplicate_frame iR iM eR eM _ _ _ _ _ h3).2.1.trans hst2
-      · rw [← ok_inj h3]; exact hst2
-    -- the rest of the ACK check keeps the ECN state, the retransmission timer and the agreement,
-    -- apart from the SACK entry's marker; without the entry the congestion state is as the row left it
-    have hrest : (((EcnKeep self3 c2 ∧ c2.congestion = self3.congestion) ∨
-        EcnEntry self3 c2) ∨ (c.state = .Closing ∧ c2.state = .TimeWait)) ∧
-        (c2.state ≠ .TimeWait → c2.congestion.recovery ≠ self3.congestion.recovery →
-          EcnEntry self3 c2) ∧
-        (c2.congestion = self3.congestion ∨ ∃ (e ended ns : Bool) (d : conn.Conn B E),
-          arrive.Conn.enter_sack_recovery iR iM eR eM self3 e ended ns = ok d ∧
-          e = (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) ∧ c2.congestion = d.congestion) := by
-      obtain ⟨self9, h9, hgo⟩ := bind_ok_inv hgo
-      have e9c : self9 = self3 ∨ ∃ (e ended ns : Bool),
-          arrive.Conn.enter_sack_recovery iR iM eR eM self3 e ended ns = ok self9 ∧
-          e = (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) := by
-        split at h9
-        · split at h9
-          · split at h9
-            · exact Or.inr ⟨_, _, _, h9, rfl⟩
-            · exact Or.inl (ok_inj h9).symm
-          · exact Or.inl (ok_inj h9).symm
-        · exact Or.inl (ok_inj h9).symm
-      have e9 : ((EcnKeep self3 self9 ∧ self9.congestion = self3.congestion) ∨ EcnEntry self3 self9) ∧ self9.state = self3.state := by
-        split at h9
-        · split at h9
-          · split at h9
-            · exact enter_sack_recovery_ecn h9
-            · rw [← ok_inj h9]; exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
-          · rw [← ok_inj h9]; exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
-        · rw [← ok_inj h9]; exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
-      have hst9 : self9.state = c.state := e9.2.trans hst3
-      obtain ⟨last, tail, hgo⟩ := TcpEffect.accept_ack_tail hgo
-      have lastState : last.state = c.state := (congrArg (·.state) tail.1).trans hst9
-      have rcc : c2.congestion = self9.congestion :=
-        (TcpLayerTopDataGeneralGoReactCong.after_ack_cong hgo).1.trans (congrArg (·.congestion) tail.1)
-      have rc : c2.congestion.recovery = self9.congestion.recovery :=
-        congrArg congestion.Congestion.recovery rcc
-      have hcc : c2.congestion = self3.congestion ∨ ∃ (e ended ns : Bool) (d : conn.Conn B E),
-          arrive.Conn.enter_sack_recovery iR iM eR eM self3 e ended ns = ok d ∧
-          e = (b2 && ((seg.flags &&& arrive.ECE) != 0#u8)) ∧ c2.congestion = d.congestion := by
-        rcases e9c with k | ⟨e, ended, ns, he, hee⟩
-        · exact Or.inl (rcc.trans (congrArg (·.congestion) k))
-        · exact Or.inr ⟨e, ended, ns, self9, he, hee, rcc⟩
-      rcases after_ack_go_ecn hgo with hk | ⟨hcl, htw⟩
-      · have k96 : EcnKeep self9 c2 :=
-          EcnKeep.trans (y := last) ⟨congrArg (·.ecn) tail.1, tail.2, congrArg (·.agreed) tail.1⟩ hk
-        rcases e9.1 with ⟨k, hc9⟩ | k
-        · exact ⟨Or.inl (Or.inl ⟨k.trans k96, rcc.trans hc9⟩),
-            fun _ hne => absurd (rc.trans (congrArg (·.recovery) hc9)) hne, hcc⟩
-        · exact ⟨Or.inl (Or.inr (k.keep k96 rc)), fun _ _ => k.keep k96 rc, hcc⟩
-      · exact ⟨Or.inr ⟨lastState.symm.trans hcl, htw⟩, fun hntw => absurd htw hntw, hcc⟩
-    rw [hece]
-    exact ⟨self1, self2, self3, _, newSack, ecnKept, timersKept, congestionKept, unaKept,
-      maxKept, finKept, clockKept, rttKept, ⟨agreementKept, issKept⟩, rfl, hcall, hskip, hframe,
-      huna, hmax, hhas, hlast, hagr2, .of_run huna hmax hiss h3, hrest.1, heldMono, hrest.2.1,
-      controllerKept, settingsKept, hrest.2.2⟩
+  have notTimeWait : c.state ≠ .TimeWait := by
+    rcases hopen with h | h | h | h | h | h <;> rw [h] <;> nofun
+  obtain ⟨_, newSack, ece, self1, self2, self3, self9, last, sackStep, eceStep, stage, entryStep, tail,
+      after⟩ := TcpLayerArrive.accept_ack_unadvanced
+    (TcpEffect.accept_of_go_not_due iR iM eR eM hgo hlift (fun due => Nat.not_lt.mpr hle due.2)).1
+    notTimeWait hle
+  have hself1 : self1.ecn = c.ecn ∧ self1.timers = c.timers ∧ self1.congestion = c.congestion ∧
+      self1.send.una = c.send.una ∧ self1.send.max = c.send.max ∧
+      self1.send.fin = c.send.fin ∧ self1.now = c.now ∧
+      self1.rtt = c.rtt ∧ self1.agreed.ecn = c.agreed.ecn ∧ self1.cc = c.cc ∧
+      self1.state = c.state ∧ self1.has_rx_ack_window = c.has_rx_ack_window ∧
+      self1.last_rx_ack_window = c.last_rx_ack_window ∧ self1.send.iss = c.send.iss ∧
+      self1.settings = c.settings := by
+    obtain ⟨_, _, _, _, rfl, -⟩ :=
+      TcpLayerTopCloseArriveAckSpec.sack_step_row lwE sackStep hsacked hlim
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨ecnKept, timersKept, congestionKept, unaKept, maxKept, finKept, clockKept,
+    rttKept, agreementKept, controllerKept, stateKept, hasWindowKept, lastWindowKept, issKept,
+    settingsKept⟩ := hself1
+  have hece : (ecnOn c && ((seg.flags &&& arrive.ECE) != 0#u8)) = ece := by
+    rw [eceBlock_of_step eceStep]
+    unfold eceBlock ecnOn
+    rw [agreementKept]
+  have hwf1 : TcpLayerTopInv.CongestionWf self1.congestion self1.cc.cubic := by
+    rw [congestionKept, controllerKept]; exact hwf
+  have hself2 : TcpLayerTopCloseArriveAckSpec.EceAckFrame c.congestion self2.congestion ∧
+      self2.send.una = c.send.una ∧ self2.send.max = c.send.max ∧ self2.state = c.state ∧
+      self2.has_rx_ack_window = c.has_rx_ack_window ∧
+      self2.last_rx_ack_window = c.last_rx_ack_window ∧ self2.agreed.ecn = c.agreed.ecn ∧
+      self2.send.iss = c.send.iss ∧
+      (c.ecn.timer_hold = true → c.timers.retransmit.val ≤ self2.timers.retransmit.val) := by
+    cases eceStep with
+    | ece _ _ h2 =>
+      obtain ⟨cm, tm, cg, ecn', cb, hrun, -, -, -, -, -, -, -, -, -, -, -, mono, hframe⟩ :=
+        TcpLayerTopCloseArriveAckSpec.handle_ece_total_frame_spec iR iM eR eM self1 hwf1
+      rw [hrun] at h2
+      have hs2 := ok_inj h2
+      subst hs2
+      have h1c : self1.incarnation.congestion = c.congestion := congestionKept
+      rw [h1c] at hframe
+      refine ⟨hframe, unaKept, maxKept, stateKept,
+        hasWindowKept, lastWindowKept, agreementKept, issKept, ?_⟩
+      intro held
+      have held1 : self1.incarnation.ecn.timer_hold = true := by
+        change self1.ecn.timer_hold = true
+        rw [ecnKept]; exact held
+      have bound := mono (Or.inr held1)
+      change self1.timers.retransmit.val ≤ tm.retransmit.val at bound
+      rw [timersKept] at bound
+      exact bound
+    | plain =>
+      refine ⟨(show self1.incarnation.congestion = c.congestion from congestionKept) ▸
+          TcpLayerTopCloseArriveAckSpec.EceAckFrame.refl _,
+        unaKept, maxKept, stateKept,
+        hasWindowKept, lastWindowKept, agreementKept, issKept, ?_⟩
+      intro _
+      rw [timersKept]
+  obtain ⟨hframe, huna, hmax, hst2, hhas, hlast, hagr2, hiss, heldMono⟩ := hself2
+  have hst3 : self3.state = c.state := by
+    rcases stage with ⟨_, h3⟩ | ⟨rfl, _⟩
+    · exact (TcpLayerArrive.duplicate_frame iR iM eR eM _ _ _ _ _ h3).2.1.trans hst2
+    · exact hst2
+  -- the rest of the ACK check keeps the ECN state, the retransmission timer and the agreement,
+  -- apart from the SACK entry's marker; without the entry the congestion state is as the row left it
+  have hrest : (((EcnKeep self3 c2 ∧ c2.congestion = self3.congestion) ∨
+      EcnEntry self3 c2) ∨ (c.state = .Closing ∧ c2.state = .TimeWait)) ∧
+      (c2.state ≠ .TimeWait → c2.congestion.recovery ≠ self3.congestion.recovery →
+        EcnEntry self3 c2) ∧
+      (c2.congestion = self3.congestion ∨ ∃ (e ended ns : Bool) (d : conn.Conn B E),
+        arrive.Conn.enter_sack_recovery iR iM eR eM self3 e ended ns = ok d ∧
+        e = ece ∧ c2.congestion = d.congestion) := by
+    have e9 : ((EcnKeep self3 self9 ∧ self9.congestion = self3.congestion) ∨ EcnEntry self3 self9) ∧
+        self9.state = self3.state := by
+      rcases entryStep with rfl | ⟨-, -, h9⟩
+      · exact ⟨Or.inl ⟨EcnKeep.refl _, rfl⟩, rfl⟩
+      · exact enter_sack_recovery_ecn h9
+    have hst9 : self9.state = c.state := e9.2.trans hst3
+    have lastState : last.state = c.state := (congrArg (·.state) tail.1).trans hst9
+    have rcc : c2.congestion = self9.congestion :=
+      (TcpLayerTopDataGeneralGoReactCong.after_ack_cong after).1.trans (congrArg (·.congestion) tail.1)
+    have rc : c2.congestion.recovery = self9.congestion.recovery :=
+      congrArg congestion.Congestion.recovery rcc
+    have hcc : c2.congestion = self3.congestion ∨ ∃ (e ended ns : Bool) (d : conn.Conn B E),
+        arrive.Conn.enter_sack_recovery iR iM eR eM self3 e ended ns = ok d ∧
+        e = ece ∧ c2.congestion = d.congestion := by
+      rcases entryStep with rfl | ⟨-, -, h9⟩
+      · exact Or.inl rcc
+      · exact Or.inr ⟨ece, false, newSack, self9, h9, rfl, rcc⟩
+    rcases after_ack_go_ecn after with hk | ⟨hcl, htw⟩
+    · have k96 : EcnKeep self9 c2 :=
+        EcnKeep.trans (y := last) ⟨congrArg (·.ecn) tail.1, tail.2, congrArg (·.agreed) tail.1⟩ hk
+      rcases e9.1 with ⟨k, hc9⟩ | k
+      · exact ⟨Or.inl (Or.inl ⟨k.trans k96, rcc.trans hc9⟩),
+          fun _ hne => absurd (rc.trans (congrArg (·.recovery) hc9)) hne, hcc⟩
+      · exact ⟨Or.inl (Or.inr (k.keep k96 rc)), fun _ _ => k.keep k96 rc, hcc⟩
+    · exact ⟨Or.inr ⟨lastState.symm.trans hcl, htw⟩, fun hntw => absurd htw hntw, hcc⟩
+  have echoed : (ece = true → arrive.Conn.handle_ece iR iM eR eM self1 = ok self2) ∧
+      (ece = false → self2 = self1) := by
+    cases eceStep with
+    | ece _ _ run => exact ⟨fun _ => run, nofun⟩
+    | plain => exact ⟨nofun, fun _ => rfl⟩
+  exact ⟨self1, self2, self3, ece, newSack, ecnKept, timersKept, congestionKept, unaKept,
+    maxKept, finKept, clockKept, rttKept, ⟨agreementKept, issKept⟩, hece,
+    echoed.1, echoed.2, hframe,
+    huna, hmax, hhas, hlast, hagr2, stage, hrest.1, heldMono, hrest.2.1,
+    controllerKept, settingsKept, hrest.2.2⟩
 
 #print axioms same_ack_ecn_walk
 

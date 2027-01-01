@@ -148,6 +148,22 @@ theorem row_pending_urgent_membership {Bf Rn : Type} {row row' : conn.Conn Bf Rn
       simp [close, icmp, r1, urgent, List.mem_append, hne]
 
 open TcpLayerTopDataGeneralUrgentReport in
+/-- A record's urgent report takes the place of its earlier one in the queue. -/
+theorem reports_after_urgent {row row' : conn.Conn Bf Rn} {nm n : Nat} {prs : List (Nat × Report)} (once : prs.Nodup)
+    (held : ∀ r, (nm, r) ∈ prs ↔ r ∈ rowPendingReports row)
+    (after : ∀ r, r ∈ rowPendingReports row' ↔
+      r = .urgent n ∨ (r ∈ rowPendingReports row ∧ ∀ k, r ≠ .urgent k)) :
+    (upsertReport prs nm (.urgent n)).Nodup ∧
+      ∀ a r, (a, r) ∈ upsertReport prs nm (.urgent n) ↔
+        ((a, r) ∈ prs ∧ a ≠ nm) ∨ (a = nm ∧ r ∈ rowPendingReports row') := by
+  obtain ⟨once', mem⟩ := upsertReport_urgent_spec nm n prs once fun k k' first second =>
+    Report.urgent.inj (TcpLayerTopCloseReports.rowPendingReports_sameSlot_eq row ((held _).mp first) ((held _).mp second) rfl)
+  refine ⟨once', fun a r => ?_⟩
+  rw [mem, after, ← held]
+  by_cases same : a = nm
+  · subst same; simp [IsUrgentOf]
+  · simp [IsUrgentOf, same]
+
 theorem matched_reports_after_urgent
     {mem : memory.Memory M Bf Rn Rw Ow} {s s' : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {nm n : Nat} {prs : List (Nat × Report)}
@@ -164,35 +180,22 @@ theorem matched_reports_after_urgent
     (upsertReport prs nm (.urgent n)).Nodup ∧
     ∀ a r, (a, r) ∈ upsertReport prs nm (.urgent n) ↔
       ∃ i b, SlotSome mem s' i b ∧ slotRecordId i b = a ∧ r ∈ rowPendingReports b := by
-  have hurg k (hk : (nm, .urgent k) ∈ prs) : .urgent k ∈ rowPendingReports row := by
-    obtain ⟨i, b, hi, hid, hr⟩ := (hold nm (.urgent k)).mp hk
-    rcases hforward i b hi with ⟨rfl, rfl⟩ | ⟨hne, _⟩
-    · exact hr
-    · exact (hother i b hne hid).elim
-  have huniq k k' (hk : (nm, .urgent k) ∈ prs) (hk' : (nm, .urgent k') ∈ prs) : k = k' :=
-    Report.urgent.inj (TcpLayerTopCloseReports.rowPendingReports_sameSlot_eq row
-      (hurg k hk) (hurg k' hk') rfl)
-  obtain ⟨hnd', hmem⟩ := upsertReport_urgent_spec nm n prs hnd huniq
-  refine ⟨hnd', fun a r => ?_⟩
-  rw [hmem]
-  constructor
-  · rintro (hnew | ⟨hprev, hnone⟩)
-    · obtain ⟨rfl, rfl⟩ := Prod.mk.inj hnew
-      exact ⟨at_, row', hslot', hnm', (hrow _).mpr (Or.inl rfl)⟩
-    · obtain ⟨i, b, hi, hid, hr⟩ := (hold a r).mp hprev
-      rcases hforward i b hi with ⟨hidx, hrow_eq⟩ | ⟨_, hs⟩
-      · subst i; subst b
-        exact ⟨at_, row', hslot', hnm'.trans (hnm.symm.trans hid),
-          (hrow r).mpr (Or.inr ⟨hr, fun k he => hnone ⟨k, Prod.ext (hid.symm.trans hnm) he⟩⟩)⟩
-      · exact ⟨i, b, hs, hid, hr⟩
-  · rintro ⟨i, b, hi, hid, hr⟩
-    rcases hback i b hi with ⟨hidx, hrow_eq⟩ | ⟨hne, hs⟩
-    · subst i; subst b
-      rcases (hrow r).mp hr with hrnew | ⟨hprev, hnone⟩
-      · exact Or.inl (Prod.ext (hid.symm.trans hnm') hrnew)
-      · exact Or.inr ⟨(hold a r).mpr ⟨at_, row, hslot, hnm.trans (hnm'.symm.trans hid), hprev⟩,
-          fun ⟨k, he⟩ => hnone k (congrArg Prod.snd he)⟩
-    · exact Or.inr ⟨(hold a r).mpr ⟨i, b, hs, hid, hr⟩,
-        fun ⟨_, he⟩ => hother i b hne (hid.trans (congrArg Prod.fst he))⟩
+  obtain ⟨once, mem⟩ := reports_after_urgent hnd (fun r => (hold nm r).trans
+    ⟨fun ⟨i, b, found, id_, there⟩ => by
+      rcases hforward i b found with ⟨rfl, rfl⟩ | ⟨other, -⟩
+      · exact there
+      · exact (hother i b other id_).elim,
+    fun there => ⟨at_, row, hslot, hnm, there⟩⟩) hrow
+  refine ⟨once, fun a r => (mem a r).trans ⟨?_, ?_⟩⟩
+  · rintro (⟨old, other⟩ | ⟨rfl, there⟩)
+    · obtain ⟨i, b, found, id_, there⟩ := (hold a r).mp old
+      rcases hforward i b found with ⟨rfl, rfl⟩ | ⟨-, found⟩
+      · exact (other (id_.symm.trans hnm)).elim
+      · exact ⟨i, b, found, id_, there⟩
+    · exact ⟨at_, row', hslot', hnm', there⟩
+  · rintro ⟨i, b, found, id_, there⟩
+    rcases hback i b found with ⟨rfl, rfl⟩ | ⟨other, found⟩
+    · exact .inr ⟨id_.symm.trans hnm', there⟩
+    · exact .inl ⟨(hold a r).mpr ⟨i, b, found, id_, there⟩, fun same => hother i b other (id_.trans same)⟩
 
 end TcpLayerTopDataGeneralProcHost

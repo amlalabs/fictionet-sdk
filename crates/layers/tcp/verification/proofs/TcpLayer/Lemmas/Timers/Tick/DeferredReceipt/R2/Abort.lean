@@ -432,7 +432,7 @@ theorem deferred_r2_abort_branch
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val) ∧
       RowEnd (bufLaw laws) row1 (cs1 (slotRecordId at_ row1)))
     hRel hslot hup raiseFlags_ro raiseFlags_ao (by rw [hrowF]; exact rr.generation)
-    (by rw [hrowF]; exact rr.ends) (by rw [hrowF]; exact rr.bound)
+    (by rw [hrowF]; exact rr.ends)
     (Or.inl (by rw [hrowF]; exact rr.reset)) hlive (Or.inr hstClosed)
     (fun h0 => absurd hstClosed h0) hhost
     (TcpLayerTopTimersTickCloseLog.closeEvs_only_logged_of_close hE) hxopen

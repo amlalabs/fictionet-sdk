@@ -303,7 +303,7 @@ theorem rel_probed {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
       (hdtw := fun _ past _ _ le => ⟨past.retransmit, .of_ne notTw, fun _ _ _ => .inl (Nat.lt_of_not_le fun over =>
         TcpEffect.probeAgainAt_later row now (Nat.lt_of_lt_of_le (by decide) wf.rto_min)
           ⟨over.trans (clock ▸ le), (over.trans le).trans_lt rel.clock_inv.clock_lt_far⟩)⟩)
-      rel present update reportsKept adviceKept rfl rfl rfl (Or.inl rfl) live (Or.inl rfl)
+      rel present update reportsKept adviceKept rfl rfl (Or.inl rfl) live (Or.inl rfl)
       (fun _ bit => ⟨live, by
         change ((TcpEffect.timedOut row).cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 at bit
         rwa [TcpEffect.timedOut_bit row _ (by rewrite [conn.COLD_RX_eq, conn.COLD_DEFERRED_eq]; decide)] at bit⟩)
@@ -340,7 +340,7 @@ theorem rel_probed {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
     { slot := present, at_row := update.at_row, count := update.count, other := update.other,
       generation_eq := rfl, host_generation := update.generation, cs_nm := last,
       cs'_nm := newRecord, cs'_other := oldRecords, start_eq := rfl, pair_eq := rfl,
-      carried_eq := rfl, agreed_eq := rfl, match0 := matched,
+      carried_eq := rfl, match0 := matched,
       quiet := fun x found => by
         rw [evsDef, toHostLog_closeEvs] at found
         obtain ⟨tag, tagged, rfl⟩ := List.mem_map.mp found
