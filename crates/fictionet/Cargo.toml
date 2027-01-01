@@ -32,6 +32,7 @@ alloc = [
     "dep:fictionet-engine-http3",
     "dep:fictionet-engine-ssh",
     "dep:fictionet-web-app-reddit",
+    "dep:fictionet-web",
 ]
 socket-tcp-cubic = ["fictionet-net/socket-tcp-cubic"]
 small = ["fictionet-net/small"]
@@ -103,4 +104,5 @@ fictionet-net = { path = "../net", default-features = false }
 fictionet-wire = { path = "../wire" }
 fictionet-router = { path = "../router", default-features = false }
 fictionet-tls-rustls = { path = "../tls-rustls", optional = true }
+fictionet-web = { path = "../web", optional = true }
 fictionet-web-app-reddit = { path = "../web-apps/reddit", optional = true }

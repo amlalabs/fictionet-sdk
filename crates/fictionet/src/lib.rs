@@ -8,6 +8,7 @@
 //! | join networks and decide what passes between them | [`router`] |
 //! | simulate delays and full cables between hosts, packet by packet | [`wire`] |
 //! | speak DHCP, DNS, HTTP, SSH and others | [`engines`] |
+//! | serve sites or send HTTP requests on TCP | `web` |
 //! | run a simulated website | `web_apps` |
 //! | read or write single packets | [`protocols`] |
 //! | write an IP address or a network | [`Address`], [`Cidr`] |
@@ -125,6 +126,10 @@ pub mod protocols {
         pub use fictionet_proto_udp::udp::*;
     }
 }
+
+/// Drive a web client or serve a site over TCP.
+#[cfg(feature = "alloc")]
+pub use fictionet_web as web;
 
 /// The records two neighbors exchange, one module per interface.
 pub mod interfaces {

@@ -14,12 +14,13 @@ use super::{ids, known, mail, sent, wiki};
 use crate::act::nothing_named;
 use crate::find::Thing;
 use crate::model::named_in;
+use crate::reply::{Reply, Respond};
 use crate::wiki::page_name;
 use crate::{
     Action, CommunityKind, Content, Fault, HOST, Id, Label, MailChange, Mistake, Permit, Permits,
     Reddit, Voice, WikiChange, WikiMode, WikiPage,
 };
-use fictionet_web_app_common::{Form, Reply, decode};
+use fictionet_web_app_common::{Form, decode};
 
 /// Does what the POST of `reader` to `/api/` and `name` with `form` asks for.
 /// What it made, if anything.
@@ -129,7 +130,7 @@ pub fn take(
     };
     let reply = sent(answer, query);
     Ok(if name == "read_all_messages" {
-        reply.status((202, "Accepted"))
+        reply.status(202)
     } else {
         reply
     })
@@ -148,7 +149,7 @@ fn conflict(site: &Reddit, form: &Form, mistake: &Mistake) -> Result<Reply, Mist
         "newcontent": last.map(|last| &last.text),
         "newrevision": last.map(|last| &last.id),
     });
-    Ok(Reply::json(&answer).status(mistake.fault.status()))
+    Ok(Reply::json(&answer).status(mistake.fault.status().0))
 }
 
 /// Writes the post that `form` asks for.

@@ -1,9 +1,9 @@
 //! Signing up, logging in, and the apps that act for somebody.
 
+use crate::common::{Fields, Reply, head, send, visit};
 use crate::common::{NOW, comes_back, sample};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use fictionet_web_app_common::{Reply, Request};
 use fictionet_web_app_reddit::{API, HOST, NewUser, Reddit, Start};
 use serde_json::{Value, json};
 
@@ -41,17 +41,15 @@ impl Visitor {
     fn ask(&mut self, host: &str, line: [&str; 3], cookie: &str, authorization: &str) -> Reply {
         self.asked += 1;
         let [method, path, body] = line;
-        self.site.answer(&Request {
-            user: None,
-            time: self.now,
-            host,
-            method,
-            path,
-            cookie,
-            authorization,
-            random: std::array::from_fn(|place| self.asked ^ (place as u8) << 3),
-            body: body.as_bytes(),
-        })
+        let fields = [
+            ("Cookie".into(), cookie.as_bytes().to_vec()),
+            ("Authorization".into(), authorization.as_bytes().to_vec()),
+        ];
+        let mut request = head(host, method, path);
+        request.fields = &fields;
+        let mut who = visit(None, self.now);
+        who.random = std::array::from_fn(|place| self.asked ^ (place as u8) << 3);
+        send(&mut self.site, request, body.as_bytes(), who)
     }
 
     /// What a browser with `cookie` gets.
@@ -63,7 +61,7 @@ impl Visitor {
     fn call(&mut self, method: &str, path: &str, body: &str, token: &str) -> (u16, Value) {
         let bearer = format!("bearer {token}");
         let reply = self.ask(API, [method, path, body], "", &bearer);
-        let body = serde_json::from_slice(&reply.body).unwrap_or_default();
+        let body = serde_json::from_slice(reply.body.bytes()).unwrap_or_default();
         (reply.status, body)
     }
 
@@ -72,7 +70,10 @@ impl Visitor {
         let basic = format!("Basic {}", STANDARD.encode(format!("{id}:{secret}")));
         let ask = ["POST", "/api/v1/access_token", form];
         let reply = self.ask(HOST, ask, "", &basic);
-        (reply.status, serde_json::from_slice(&reply.body).unwrap())
+        (
+            reply.status,
+            serde_json::from_slice(reply.body.bytes()).unwrap(),
+        )
     }
 
     /// Logs ann in. The cookie.
@@ -106,7 +107,7 @@ fn cookie(reply: &Reply) -> String {
 }
 
 fn text(reply: Reply) -> String {
-    String::from_utf8(reply.body).unwrap()
+    String::from_utf8(reply.body.bytes().to_vec()).unwrap()
 }
 
 #[test]
@@ -194,7 +195,7 @@ fn names_and_passwords_are_told_what_is_wrong_with_them() {
     ] {
         let reply = visitor.browse("POST", "/api/register", form, "");
         assert_eq!((reply.status, reply.header("Set-Cookie")), (200, None));
-        let answer: Value = serde_json::from_slice(&reply.body).unwrap();
+        let answer: Value = serde_json::from_slice(reply.body.bytes()).unwrap();
         assert_eq!(answer["json"]["errors"][0][0], code);
     }
     // One of the start that has no password cannot log in with none.
@@ -204,7 +205,10 @@ fn names_and_passwords_are_told_what_is_wrong_with_them() {
     for (name, free) in [("ann", json!(false)), ("dora", json!(true))] {
         let path = format!("/api/username_available?user={name}");
         let reply = visitor.browse("GET", &path, "", "");
-        assert_eq!(serde_json::from_slice::<Value>(&reply.body).unwrap(), free);
+        assert_eq!(
+            serde_json::from_slice::<Value>(reply.body.bytes()).unwrap(),
+            free
+        );
     }
     assert!(visitor.site.events().is_empty());
 }

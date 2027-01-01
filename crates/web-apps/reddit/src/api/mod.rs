@@ -18,11 +18,12 @@ use serde_json::{Map, Value, json};
 
 use crate::act::account;
 use crate::find::{Thing, View};
+use crate::reply::{Reply, Respond};
 use crate::web::must_log_in;
 use crate::{
     API, Action, Community, Fault, GUEST, Id, Mistake, Permit, Permits, Reddit, WikiChange,
 };
-use fictionet_web_app_common::{Form, Reply, Url, encode};
+use fictionet_web_app_common::{Form, Url, encode};
 
 pub use mail::{PLACE as MAIL, chosen as conversations};
 use show::Show;
@@ -72,7 +73,7 @@ pub fn mistake(is_form: bool, mistake: &Mistake) -> Reply {
             answer["fields"] = json!([field]);
         }
     }
-    let reply = Reply::json(&answer).status((status, reason));
+    let reply = Reply::json(&answer).status(status);
     let error = match mistake.fault {
         Fault::Unauthorized => "invalid_token",
         Fault::InsufficientScope => "insufficient_scope",
@@ -142,12 +143,7 @@ pub fn get(site: &Reddit, reader: &str, now: i64, url: &Url) -> Result<Reply, Mi
 
 /// The answer that something is at `path`.
 fn found(path: &str) -> Reply {
-    Reply {
-        status: 302,
-        reason: "Found",
-        headers: vec![("Location", format!("https://{API}{path}"))],
-        body: Vec::new(),
-    }
+    Reply::empty(302).with("Location", format!("https://{API}{path}"))
 }
 
 /// Where the pinned post of `community` is that the field `num` counts to.

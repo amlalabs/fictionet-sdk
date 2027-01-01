@@ -8,7 +8,7 @@
 //! sudo ip tuntap add dev reddit0 mode tun user $USER
 //! sudo ip addr add 10.7.0.1/24 dev reddit0
 //! sudo ip link set reddit0 up
-//! echo '10.7.0.2 reddit.test api.reddit.test ann.reddit.test bob.reddit.test' | sudo tee -a /etc/hosts
+//! echo '10.7.0.2 reddit.test api.reddit.test ann.reddit.test bob.reddit.test ann.api.reddit.test bob.api.reddit.test' | sudo tee -a /etc/hosts
 //! ```
 //!
 //! Then serve it, as yourself. `sudo ip link del reddit0` takes the device away.
@@ -21,7 +21,8 @@
 //! <http://ann.reddit.test/> you are `ann` without. The site for programs is at
 //! <http://api.reddit.test/>, for an app that you make at
 //! <http://reddit.test/prefs/apps>, or as `ann` at `ann.api.reddit.test`. PRAW
-//! works with it:
+//! works with it. Keep the demo local. Its HTTP listener sends cookies over
+//! plain HTTP and the aliases for ann and bob grant access without passwords.
 //!
 //! ```python
 //! praw.Reddit(

@@ -4,7 +4,7 @@ use alloc::collections::BTreeMap;
 use alloc::format;
 use alloc::string::{String, ToString};
 
-use fictionet_web_app_common::Reply;
+use crate::reply::{Reply, Respond};
 
 /// The seconds after which the count starts again.
 const WINDOW: i64 = 600;

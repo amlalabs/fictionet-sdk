@@ -15,8 +15,15 @@ type Tried<'a> = Option<(&'a str, &'a Mistake)>;
 
 impl Page<'_> {
     /// The page to log in, and to go to `dest` after.
-    pub(super) fn login(&self, dest: &str, tried: Tried<'_>) -> String {
-        let main = credentials("login", "Log In", dest, tried, "current-password", "");
+    pub(super) fn login(&self, dest: &str, tried: Tried<'_>, remembered: &str) -> String {
+        let main = credentials(
+            "login",
+            "Log In",
+            dest,
+            tried,
+            "current-password",
+            remembered,
+        );
         let main = format!(
             "{main}<p class=\"weak\">New to Reddit? <a href=\"/register?dest={}\">Sign Up</a></p>",
             encode(dest)
@@ -26,8 +33,7 @@ impl Page<'_> {
 
     /// The page to make an account, and to go to `dest` after.
     pub(super) fn register(&self, dest: &str, tried: Tried<'_>) -> String {
-        let hint = "<small>At least 8 characters.</small>";
-        let main = credentials("register", "Sign Up", dest, tried, "new-password", hint);
+        let main = credentials("register", "Sign Up", dest, tried, "new-password", "");
         let main = format!(
             "{main}<p class=\"weak\">Already a redditor? <a href=\"/login?dest={}\">Log In</a></p>",
             encode(dest)
@@ -152,9 +158,26 @@ fn credentials(
     dest: &str,
     tried: Tried<'_>,
     password: &str,
-    hint: &str,
+    remembered: &str,
 ) -> String {
-    let (name, wrong) = tried.map_or(("", String::new()), |(name, mistake)| {
+    let hint = if action == "login" {
+        ""
+    } else {
+        "<small>At least 8 characters.</small>"
+    };
+    let remember = if action == "login" {
+        let checked = if remembered.is_empty() {
+            ""
+        } else {
+            " checked"
+        };
+        format!(
+            r#"<label class="choice"><input type="checkbox" name="remember"{checked}>Remember my username</label>"#
+        )
+    } else {
+        String::new()
+    };
+    let (name, wrong) = tried.map_or((remembered, String::new()), |(name, mistake)| {
         let words = escape(&sentence(&mistake.message));
         let wrong = format!("<p class=\"wrong\" role=\"alert\">{words}</p>");
         (name, wrong)
@@ -163,7 +186,7 @@ fn credentials(
         "{wrong}<label>Username<input name=\"user\" value=\"{}\" maxlength=\"20\" \
          autocomplete=\"username\" autocapitalize=\"none\" required></label>\
          <label>Password<input type=\"password\" name=\"passwd\" autocomplete=\"{password}\" \
-         required>{hint}</label>",
+         required>{hint}</label>{remember}",
         escape(name)
     );
     let form = sheet(action, &[("dest", dest)], &fields, title);

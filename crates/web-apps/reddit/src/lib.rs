@@ -88,7 +88,8 @@
 //!
 //! - [`Reddit::act`] does an [`Action`] as any account, for a script that plays
 //!   people.
-//! - [`Reddit::answer`] takes an HTTP request and gives the reply. As on Reddit,
+//! - [`Site`](fictionet_interface_http::Site) accepts the head, then the body
+//!   in pieces, then commits the request and gives the reply. As on Reddit,
 //!   programs and browsers have sites of their own: [`API`] answers with JSON, and
 //!   [`HOST`] with pages. The paths, the fields and the errors of the API are
 //!   those of Reddit, so that a client like PRAW works with it.
@@ -110,14 +111,21 @@
 //! # let mut site = Reddit::new(start)?;
 //! # let now = 1_798_000_000;
 //! let call = call("read_posts", &serde_json::json!({"community": "BirdTable"}))?;
-//! let reply = site.answer(&call.request("ann", now));
+//! use fictionet_core::{Address, Endpoint};
+//! use fictionet_interface_http::{Site, Visit};
+//! let request = call.request(Endpoint::new(Address::V4([192, 0, 2, 1]), 50000));
+//! let mut upload = site.begin(request).unwrap();
+//! let body = call.body.as_bytes();
+//! assert_eq!(site.receive(&mut upload, body).unwrap(), body.len());
+//! let visit = Visit { user: Some("ann"), unix_seconds: now, random: [7; 32] };
+//! let reply = site.finish(request, upload, &[], visit);
 //! assert_eq!(reply.status, 200);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
 //! # Accounts
 //!
-//! [`Request::user`](fictionet_web_app_common::Request::user) says who makes a
+//! [`Visit::user`](fictionet_interface_http::Visit::user) says who makes a
 //! request, for a world where each machine is of one person. Without it, the site knows people as Reddit does. In a browser
 //! they sign up at `/register`, or log in at `/login`, and have a cookie from
 //! then on; until then they can only read. A program needs an [`App`], which its
@@ -128,7 +136,8 @@
 //! An account of the start can log in when its [`NewUser`] has a password:
 //!
 //! ```
-//! use fictionet_web_app_common::Request;
+//! use fictionet_core::{Address, Endpoint};
+//! use fictionet_interface_http::{Origin, Request, Scheme, Site, Visit};
 //! use fictionet_web_app_reddit::{HOST, NewUser, Reddit, Start};
 //!
 //! let mut start = Start::default();
@@ -138,18 +147,34 @@
 //!     ..NewUser::default()
 //! });
 //! let mut site = Reddit::new(start)?;
-//! let reply = site.answer(&Request {
-//!     time: 1_798_000_000,
-//!     host: HOST,
+//! let request = Request {
+//!     origin: Origin { scheme: Scheme::Https, host: HOST, port: 443 },
+//!     peer: Endpoint::new(Address::V4([192, 0, 2, 1]), 50000),
 //!     method: "POST",
-//!     path: "/post/login",
-//!     random: [7; 32], // Yours to draw: the cookie is made from it.
-//!     body: b"user=ann&passwd=a+kite+in+May",
-//!     ..Request::default()
-//! });
-//! assert!(reply.header("Set-Cookie").is_some());
+//!     path_and_query: "/post/login",
+//!     fields: &[],
+//!     length: None,
+//! };
+//! let mut upload = site.begin(request).unwrap();
+//! for part in b"user=ann&passwd=a+kite+in+May&remember=on".chunks(7) {
+//!     assert_eq!(site.receive(&mut upload, part).unwrap(), part.len());
+//! }
+//! let visit = Visit { user: None, unix_seconds: 1_798_000_000, random: [7; 32] };
+//! let reply = site.finish(request, upload, &[], visit);
+//! assert_eq!(reply.status, 303);
+//! let cookies = reply.fields.iter().filter(|(key, _)| key == "Set-Cookie");
+//! assert_eq!(cookies.count(), 2);
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
+//!
+//! The browser gets a session token. With “Remember my username” it also gets
+//! the name for the next login form. Only the token grants access. On an HTTPS
+//! origin both cookies require HTTPS. Choose a plain HTTP origin only for
+//! local demonstrations. Draw fresh bytes for each [`Visit`](fictionet_interface_http::Visit).
+//!
+//! Requests may include up to 20 MiB of content, including form fields and
+//! multipart boundaries. The picture limit remains 20,000,000 bytes. A rejected
+//! or abandoned upload makes no change to the site.
 //!
 //! # Communities
 //!
@@ -271,13 +296,14 @@ mod moderate;
 mod oauth;
 mod pages;
 mod pictures;
+mod reply;
 mod start;
 mod tools;
 mod web;
 mod wiki;
 
 use alloc::collections::BTreeMap;
-use alloc::sync::Arc;
+use fictionet_interface_http::Shared;
 
 use accounts::Token;
 pub use accounts::{App, AppKind, Scope, Scopes};
@@ -340,7 +366,7 @@ pub struct Reddit {
     /// Everything that happened since the start.
     events: Vec<Event>,
     /// The files of the pictures, by name.
-    pictures: BTreeMap<String, Arc<[u8]>>,
+    pictures: BTreeMap<String, Shared>,
     /// How many requests programs can make, if that is limited.
     limit: Option<Limit>,
 }

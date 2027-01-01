@@ -1,0 +1,23 @@
+[package]
+name = "fictionet-web"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "HTTP clients and servers on Fictionet TCP"
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-core = { path = "../base/core" }
+fictionet-codec = { path = "../base/codec" }
+fictionet-engine-http1 = { path = "../engines/http1" }
+fictionet-proto-http1 = { path = "../protocols/http1" }
+fictionet-interface-byte-stream = { path = "../interfaces/byte-stream" }
+fictionet-interface-http = { path = "../interfaces/http" }
+fictionet-net = { path = "../net", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+fictionet-web-app-reddit = { path = "../web-apps/reddit" }

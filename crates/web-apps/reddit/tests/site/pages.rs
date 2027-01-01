@@ -4,7 +4,7 @@ use crate::common::ask;
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
-use fictionet_web_app_common::Reply;
+use crate::common::{Fields, Reply};
 use fictionet_web_app_reddit::{
     API, Content, HOST, NewComment, NewCommunity, NewPost, NewUser, Reddit, Start,
 };
@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 fn get(site: &mut Reddit, agent: &str, path: &str) -> String {
     let reply = ask(site, agent, [HOST, "GET", path, ""]);
     assert_eq!(reply.status, 200, "{path}");
-    String::from_utf8(reply.body).unwrap()
+    String::from_utf8(reply.body.bytes().to_vec()).unwrap()
 }
 
 fn post(site: &mut Reddit, agent: &str, path: &str, body: &str) -> Reply {
@@ -25,7 +25,7 @@ fn call(site: &mut Reddit, agent: &str, action: &str, body: Value) -> (String, S
     let path = format!("/api/{action}");
     let reply = ask(site, agent, [API, "POST", &path, &body.to_string()]);
     assert_eq!(reply.status, 200, "{action} {body}");
-    let answer: Value = serde_json::from_slice(&reply.body).unwrap();
+    let answer: Value = serde_json::from_slice(reply.body.bytes()).unwrap();
     let data = &answer["json"]["data"];
     let thing = &data["things"][0]["data"];
     let text = |value: &Value| value.as_str().map(str::to_owned);
@@ -578,7 +578,7 @@ fn a_search_finds_what_has_every_word() {
         // Programs find the same.
         let path = format!("/search?{query}");
         let reply = ask(&mut site, "ann", [API, "GET", &path, ""]);
-        let found: Value = serde_json::from_slice(&reply.body).unwrap();
+        let found: Value = serde_json::from_slice(reply.body.bytes()).unwrap();
         let found = found["data"]["children"].as_array().unwrap();
         assert_eq!(!found.is_empty(), there, "{query}");
     }
@@ -613,7 +613,7 @@ fn a_beginning_has_pictures_flair_pinned_posts_and_deleted_accounts() {
         (file.status, file.header("Content-Type")),
         (200, Some("image/jpeg"))
     );
-    assert_eq!(file.body, [1]);
+    assert_eq!(file.body.bytes(), [1]);
     let none = ask(&mut site, "bob", [HOST, "GET", "/media/blue.jpg", ""]);
     assert_eq!(none.status, 404);
 

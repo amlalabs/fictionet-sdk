@@ -11,4 +11,5 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+fictionet-interface-http = { path = "../../interfaces/http" }
 serde_json = { version = "1", default-features = false, features = ["alloc"] }

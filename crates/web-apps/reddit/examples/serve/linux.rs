@@ -3,18 +3,19 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 use std::fs;
-use std::io::{self, Read, Write};
-use std::mem;
+use std::io::{self, Read};
+use std::num::NonZeroUsize;
 use std::path::Path;
 use std::time::{self, SystemTime, UNIX_EPOCH};
 
-use fictionet_core::{Address, Cidr};
+use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::HardwareAddress;
-use fictionet_net::error::{RecvError, SendError};
 use fictionet_net::socket::tcp::{TcpBuffers, TcpOptions};
-use fictionet_net::time::Instant;
-use fictionet_net::{Net, OwnedNet, Secrets, TcpStream};
-use fictionet_web_app_common::Request;
+use fictionet_net::time::{Duration, Instant};
+use fictionet_net::{Net, Secrets};
+use fictionet_web::{
+    Bytes, Field, Limits, Origin, Reply, Request, Scheme, Server, Site, Turn, Visit,
+};
 use fictionet_web_app_reddit::{API, HOST, Reddit, Start};
 
 use tun::Tun;
@@ -59,117 +60,63 @@ fn random() -> io::Result<[u8; 32]> {
     Ok(random)
 }
 
-/// A browser or a program that is connected.
-struct Client {
-    stream: TcpStream,
-    /// What came and is not answered yet.
-    received: Vec<u8>,
-    /// What is still to be sent.
-    reply: Vec<u8>,
-    /// Whether nothing is answered after `reply`.
-    last: bool,
+/// Only these local aliases can select an account without a login.
+struct Demo {
+    site: Reddit,
+    port: u16,
 }
 
-impl Client {
-    const fn new(stream: TcpStream) -> Self {
-        Self {
-            stream,
-            received: Vec::new(),
-            reply: Vec::new(),
-            last: false,
+impl Demo {
+    fn alias(&self, origin: Origin<'_>) -> Option<(&'static str, Option<&'static str>)> {
+        if origin.scheme != Scheme::Http || origin.port != self.port {
+            return None;
         }
-    }
-
-    /// Answers what came, as far as there is room. Whether the client stays.
-    fn serve(&mut self, net: &mut OwnedNet, site: &mut Reddit) -> io::Result<bool> {
-        let mut tcp = net.tcp_mut(&self.stream);
-        loop {
-            while !self.reply.is_empty() {
-                match tcp.send(&self.reply) {
-                    Ok(sent) => drop(self.reply.drain(..sent)),
-                    Err(SendError::WouldBlock) => return Ok(true),
-                    Err(_) => return Ok(false),
-                }
-            }
-            if self.last {
-                return Ok(false);
-            }
-            if let Some(length) = whole(&self.received) {
-                let request: Vec<_> = self.received.drain(..length).collect();
-                (self.reply, self.last) = answer(site, &request)?;
-                continue;
-            }
-            match tcp.recv_with(|data| (data.len(), self.received.extend(data))) {
-                Ok(()) => {}
-                Err(RecvError::WouldBlock) => return Ok(true),
-                Err(_) => return Ok(false),
-            }
+        match origin.host.to_ascii_lowercase().as_str() {
+            NAME => Some((HOST, None)),
+            "api.reddit.test" => Some((API, None)),
+            "ann.reddit.test" => Some((HOST, Some("ann"))),
+            "bob.reddit.test" => Some((HOST, Some("bob"))),
+            "ann.api.reddit.test" => Some((API, Some("ann"))),
+            "bob.api.reddit.test" => Some((API, Some("bob"))),
+            _ => None,
         }
     }
 }
 
-/// The lines of the head of `request`, and where its body begins.
-fn head(request: &[u8]) -> Option<(String, usize)> {
-    let end = request.windows(4).position(|four| four == b"\r\n\r\n")?;
-    Some((String::from_utf8_lossy(&request[..end]).into(), end + 4))
-}
+impl Site for Demo {
+    type Upload = <Reddit as Site>::Upload;
+    type Body = Bytes;
 
-/// The value of the field `name` in `head`, or nothing.
-fn field<'a>(head: &'a str, name: &str) -> &'a str {
-    let mut fields = head.lines().filter_map(|line| line.split_once(':'));
-    let field = fields.find(|(field, _)| field.eq_ignore_ascii_case(name));
-    field.map_or("", |(_, value)| value.trim())
-}
-
-/// How long the first request in `received` is, once all of it is there.
-fn whole(received: &[u8]) -> Option<usize> {
-    let (head, body) = head(received)?;
-    let length = field(&head, "content-length").parse().unwrap_or(0);
-    let end = body.saturating_add(length);
-    (end <= received.len()).then_some(end)
-}
-
-/// The reply to a whole `request`, and whether it is the last.
-fn answer(site: &mut Reddit, request: &[u8]) -> io::Result<(Vec<u8>, bool)> {
-    let (head, body) = head(request).unwrap_or_default();
-    let mut words = head.lines().next().unwrap_or_default().split(' ');
-    let (method, path) = (words.next(), words.next());
-    let name = field(&head, "host");
-    let name = name.split_once(':').map_or(name, |(name, _)| name);
-    let before = name.strip_suffix(NAME).unwrap_or_default();
-    let before = before.trim_end_matches('.');
-    let (user, host) = match before.strip_suffix("api") {
-        Some(user) if user.is_empty() || user.ends_with('.') => (user, API),
-        _ => (before, HOST),
-    };
-    let user = user.trim_end_matches('.');
-    let now = SystemTime::now().duration_since(UNIX_EPOCH);
-    let reply = site.answer(&Request {
-        user: Some(user).filter(|user| !user.is_empty()),
-        time: now.map_or(0, |time| time.as_secs().cast_signed()),
-        host,
-        method: method.unwrap_or_default(),
-        path: path.unwrap_or_default(),
-        cookie: field(&head, "cookie"),
-        authorization: field(&head, "authorization"),
-        random: random()?,
-        body: &request[body..],
-    });
-    let mut whole = Vec::new();
-    write!(whole, "HTTP/1.1 {} {}\r\n", reply.status, reply.reason)?;
-    for (name, value) in &reply.headers {
-        // This is no HTTPS, without which a browser drops a secure cookie.
-        let value = value.replace("; Secure", "");
-        write!(whole, "{name}: {value}\r\n")?;
+    fn begin(&self, mut request: Request<'_>) -> Result<Self::Upload, Reply<Bytes>> {
+        let (host, _) = self
+            .alias(request.origin)
+            .ok_or_else(|| Reply::empty(421))?;
+        request.origin.host = host;
+        self.site.begin(request)
     }
-    write!(whole, "Content-Length: {}\r\n\r\n", reply.body.len())?;
-    whole.extend(reply.body);
-    let last = field(&head, "connection").eq_ignore_ascii_case("close");
-    Ok((whole, last))
+
+    fn receive(&self, upload: &mut Self::Upload, bytes: &[u8]) -> Result<usize, Reply<Bytes>> {
+        self.site.receive(upload, bytes)
+    }
+
+    fn finish(
+        &mut self,
+        mut request: Request<'_>,
+        upload: Self::Upload,
+        trailers: &[Field],
+        mut visit: Visit<'_>,
+    ) -> Reply<Bytes> {
+        let Some((host, user)) = self.alias(request.origin) else {
+            return Reply::empty(421);
+        };
+        request.origin.host = host;
+        visit.user = user;
+        self.site.finish(request, upload, trailers, visit)
+    }
 }
 
 /// Serves `site` at `port`, for ever.
-fn serve(mut site: Reddit, port: u16) -> Result<(), Box<dyn Error>> {
+fn serve(site: Reddit, port: u16) -> Result<(), Box<dyn Error>> {
     let mut device = Tun::open(DEVICE).map_err(|error| {
         format!("{DEVICE}: {error}. The start of examples/serve.rs says how to make it.")
     })?;
@@ -183,24 +130,42 @@ fn serve(mut site: Reddit, port: u16) -> Result<(), Box<dyn Error>> {
     };
     let mut net = Net::builder(HardwareAddress::Ip, secrets).build(&mut device, Instant::ZERO)?;
     net.set_ip_addrs(&[Cidr::new(ADDRESS, 24)?])?;
-    let mut listener = net.listen(port, BACKLOG, BUFFERS, TcpOptions::new())?;
-    let mut clients: Vec<Client> = Vec::new();
+    let listener = net.listen(port, BACKLOG, BUFFERS, TcpOptions::new())?;
+    let epoch = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs())?;
+    let limits = Limits {
+        unix_epoch: Some(epoch),
+        ..Limits::default()
+    };
+    let mut server = Server::http1(listener, limits);
+    let mut demo = Demo { site, port };
+    let budget = NonZeroUsize::new(128).unwrap();
     println!("http://{NAME}:{port}/");
     let start = time::Instant::now();
     loop {
-        let now = Instant::from_micros(i64::try_from(start.elapsed().as_micros())?);
-        net.poll(now, &mut device);
-        while let Some(stream) = net.accept(&mut listener)? {
-            clients.push(Client::new(stream));
-        }
-        for mut client in mem::take(&mut clients) {
-            if client.serve(&mut net, &mut site)? {
-                clients.push(client);
-            } else {
-                net.close(client.stream)?;
+        let elapsed = start.elapsed();
+        let at = Instant::from_micros(i64::try_from(elapsed.as_micros())?);
+        let now = Time(u64::try_from(elapsed.as_micros())?);
+        net.poll(at, &mut device);
+        match server.drive(now, &mut net, &demo, budget) {
+            Ok(Turn::Request(call)) => {
+                let visit = Visit {
+                    unix_seconds: epoch.saturating_add(i64::try_from(elapsed.as_secs())?),
+                    random: random()?,
+                    user: None,
+                };
+                call.answer(&mut demo, visit);
             }
+            Ok(Turn::More) => {}
+            Ok(Turn::Idle) => {
+                net.poll_egress(at, &mut device);
+                let delay = server
+                    .wake()
+                    .map(|time| Duration::from_micros(time.0.saturating_sub(now.0)));
+                device.wait(delay.into_iter().chain(net.poll_delay(at)).min())?;
+            }
+            Err(error @ fictionet_web::Error::Transport) => return Err(error.into()),
+            Err(error) => eprintln!("connection closed after {error}"),
         }
-        device.wait(net.poll_delay(now))?;
     }
 }
 

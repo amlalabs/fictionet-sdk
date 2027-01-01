@@ -884,6 +884,7 @@ dependencies = [
  "fictionet-router",
  "fictionet-simd",
  "fictionet-tls-rustls",
+ "fictionet-web",
  "fictionet-web-app-reddit",
  "fictionet-wire",
 ]
@@ -1157,6 +1158,13 @@ dependencies = [
 [[package]]
 name = "fictionet-interface-frames"
 version = "0.1.0"
+
+[[package]]
+name = "fictionet-interface-http"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+]
 
 [[package]]
 name = "fictionet-interface-packets"
@@ -1690,9 +1698,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-web"
+version = "0.1.0"
+dependencies = [
+ "fictionet-codec",
+ "fictionet-core",
+ "fictionet-engine-http1",
+ "fictionet-interface-byte-stream",
+ "fictionet-interface-http",
+ "fictionet-net",
+ "fictionet-proto-http1",
+ "fictionet-web-app-reddit",
+]
+
+[[package]]
 name = "fictionet-web-app-common"
 version = "0.1.0"
 dependencies = [
+ "fictionet-interface-http",
  "serde_json",
 ]
 
@@ -1712,7 +1735,9 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "fictionet-core",
+ "fictionet-interface-http",
  "fictionet-net",
+ "fictionet-web",
  "fictionet-web-app-common",
  "libm",
  "nix",

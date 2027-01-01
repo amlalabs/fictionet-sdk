@@ -1,21 +1,25 @@
 //! The site as something that answers HTTP requests.
 
-use crate::accounts::{self, Role, SESSION};
+mod http;
+use crate::accounts::{self, Role};
 use crate::limit::Count;
 use crate::mail::conversation_id;
 use crate::pictures::media_type;
+use crate::reply::{Reply, Respond};
 use crate::{
     API, Action, AppKind, Fault, GUEST, MailChange, Mistake, Reddit, api, oauth, pages, serves,
 };
 use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::string::String;
-use fictionet_web_app_common::{
-    Form, Reply, Request, Url, cookie, credentials, encode, is_site, multipart, next, session,
-};
+use fictionet_interface_http::Bytes;
+use fictionet_web_app_common::{Form, Url, credentials, encode, is_site, multipart, next};
+pub use http::Exchange;
 
 const STYLE: &str = include_str!("pages/style.css");
 const SCRIPT: &str = include_str!("pages/script.js");
+const STYLE_TAG: u64 = http::tag(STYLE);
+const SCRIPT_TAG: u64 = http::tag(SCRIPT);
 
 /// The path at which somebody logs in to see `path`.
 fn login(path: &str) -> String {
@@ -24,12 +28,12 @@ fn login(path: &str) -> String {
 
 impl Reddit {
     /// The reply to `request`.
-    pub fn answer(&mut self, request: &Request<'_>) -> Reply {
-        let mut url = Url::read(request.path);
+    fn serve(&mut self, request: &Exchange<'_>) -> Reply {
+        let mut url = Url::read(request.head.path_and_query);
         let json = take_json(&mut url);
         // One page of a browser is among what is for programs.
         let program = json
-            || is_site(request.host, API)
+            || is_site(request.head.origin.host, API)
             || url.parts().first() == Some(&"api") && !oauth::is_page(&url);
         let count = match self.count(request) {
             Some(Err(count)) => {
@@ -39,19 +43,23 @@ impl Reddit {
             Some(Ok(count)) => Some(count),
             None => None,
         };
-        let mut reply = match self.file(request, &url, program) {
-            Some(file) => {
-                file.unwrap_or_else(|mistake| self.told(GUEST, request, program, &mistake))
-            }
-            None => match self.reader(request, program) {
+        let mut reply = if let Some(file) = self.file(request, &url, program) {
+            file.unwrap_or_else(|mistake| self.told(GUEST, request, program, &mistake))
+        } else {
+            let program =
+                program || matches!(request.head.method, "GET" | "HEAD") && request.prefers_json();
+            let reply = match self.reader(request, program) {
                 Ok(reader) => oauth::may(self, request, &url)
                     .and_then(|()| self.reply(&reader, request, &url, program))
                     .unwrap_or_else(|mistake| self.told(&reader, request, program, &mistake)),
                 Err(mistake) => self.told(GUEST, request, program, &mistake),
-            },
+            };
+            reply
+                .with("Vary", "Accept")
+                .with("Cache-Control", "no-store")
         };
-        if request.method == "HEAD" {
-            reply.body.clear();
+        if request.head.method == "HEAD" {
+            reply.body = Bytes::new(fictionet_interface_http::Shared::default());
         }
         match count {
             Some(count) => count.on(reply),
@@ -60,68 +68,88 @@ impl Reddit {
     }
 
     /// Counts `request` when it is of a program, and those are limited.
-    fn count(&mut self, request: &Request<'_>) -> Option<Result<Count, Count>> {
-        if !is_site(request.host, API) {
+    fn count(&mut self, request: &Exchange<'_>) -> Option<Result<Count, Count>> {
+        if !is_site(request.head.origin.host, API) {
             return None;
         }
         let token = credentials(request.authorization, "bearer");
-        let holder = token.and_then(|token| self.holder(token, request.time));
+        let holder = token.and_then(|token| self.holder(token, request.visit.unix_seconds));
         let who = match holder {
             Some(holder) => {
                 let app = holder.role.app().unwrap_or_default();
                 format!("{} {app}", holder.user.as_deref().unwrap_or_default())
             }
-            None => request.user?.to_owned(),
+            None => request.visit.user?.to_owned(),
         };
-        Some(self.limit.as_mut()?.count(who, request.time))
+        Some(self.limit.as_mut()?.count(who, request.visit.unix_seconds))
     }
 
     /// The answer to a `request` of `reader` that was not done.
-    fn told(&self, reader: &str, request: &Request<'_>, program: bool, mistake: &Mistake) -> Reply {
+    fn told(
+        &self,
+        reader: &str,
+        request: &Exchange<'_>,
+        program: bool,
+        mistake: &Mistake,
+    ) -> Reply {
         if program {
-            return api::mistake(request.method == "POST", mistake);
+            return api::mistake(request.head.method == "POST", mistake);
         }
         if mistake.fault == Fault::UserRequired {
-            let reads = matches!(request.method, "GET" | "HEAD");
-            return Reply::see_other(login(if reads { request.path } else { "/" }));
+            let reads = matches!(request.head.method, "GET" | "HEAD");
+            return Reply::see_other(login(if reads {
+                request.head.path_and_query
+            } else {
+                "/"
+            }));
         }
-        Reply::page(pages::mistake(self, reader, mistake)).status(mistake.fault.status())
+        Reply::page(pages::mistake(self, reader, mistake)).status(mistake.fault.status().0)
     }
 
     /// What is the same for everybody, so that nobody arrives for it: a file of
     /// the pages, and what is not here at all.
     fn file(
         &self,
-        request: &Request<'_>,
+        request: &Exchange<'_>,
         url: &Url,
         program: bool,
     ) -> Option<Result<Reply, Mistake>> {
-        if !serves(request.host) {
-            let message = format!("there is no site {} here", request.host);
+        if !serves(request.head.origin.host) {
+            let message = format!("there is no site {} here", request.head.origin.host);
             return Some(Err(Mistake::missing(message)));
         }
-        if program || !matches!(request.method, "GET" | "HEAD") {
+        if program || !matches!(request.head.method, "GET" | "HEAD") {
             return None;
         }
         match url.parts()[..] {
             ["media", name] => {
                 let picture = self.picture(name);
-                Some(picture.map(|picture| Reply::ok(media_type(name), &**picture)))
+                Some(picture.map(|picture| Reply {
+                    status: 200,
+                    fields: alloc::vec![("Content-Type".into(), media_type(name).into())],
+                    body: Bytes::new(picture.clone()),
+                }))
             }
-            ["static", "style.css"] => Some(Ok(Reply::ok("text/css; charset=utf-8", STYLE))),
-            ["static", "script.js"] => {
-                Some(Ok(Reply::ok("text/javascript; charset=utf-8", SCRIPT)))
-            }
+            ["static", "style.css"] => Some(Ok(request.asset(
+                "text/css; charset=utf-8",
+                STYLE,
+                STYLE_TAG,
+            ))),
+            ["static", "script.js"] => Some(Ok(request.asset(
+                "text/javascript; charset=utf-8",
+                SCRIPT,
+                SCRIPT_TAG,
+            ))),
             _ => None,
         }
     }
 
     /// The name of the account that makes `request`, or [`GUEST`].
-    fn reader(&mut self, request: &Request<'_>, program: bool) -> Result<String, Mistake> {
+    fn reader(&mut self, request: &Exchange<'_>, program: bool) -> Result<String, Mistake> {
         let guest = || GUEST.to_owned();
-        if is_site(request.host, API) {
+        if is_site(request.head.origin.host, API) {
             if let Some(token) = credentials(request.authorization, "bearer") {
-                let holder = self.holder(token, request.time);
+                let holder = self.holder(token, request.visit.unix_seconds);
                 let holder = holder.filter(|holder| matches!(holder.role, Role::Access { .. }));
                 let holder = holder.ok_or_else(|| {
                     Mistake::new(
@@ -132,8 +160,8 @@ impl Reddit {
                 return Ok(holder.user.clone().unwrap_or_else(guest));
             }
         } else {
-            let token = cookie(request.cookie, SESSION);
-            let holder = token.and_then(|token| self.holder(token, request.time));
+            let token = request.session;
+            let holder = token.and_then(|token| self.holder(token, request.visit.unix_seconds));
             let holder = holder.filter(|holder| holder.role == Role::Browser);
             if let Some(user) = holder.and_then(|holder| holder.user.clone()) {
                 return Ok(user);
@@ -141,14 +169,14 @@ impl Reddit {
         }
         // To ask for a token or an account is not to use the one there is.
         let asks = matches!(
-            Url::read(request.path).parts()[..],
+            Url::read(request.head.path_and_query).parts()[..],
             ["api", "v1", "access_token" | "revoke_token"]
                 | ["api", "login" | "register" | "username_available"]
                 | ["post", "login" | "register"]
         );
-        match request.user {
-            Some(user) if !asks => self.arrive(user, request.time),
-            None if program && is_site(request.host, API) => Err(Mistake::new(
+        match request.visit.user {
+            Some(user) if !asks => self.arrive(user, request.visit.unix_seconds),
+            None if program && is_site(request.head.origin.host, API) => Err(Mistake::new(
                 Fault::Unauthorized,
                 "a request needs the token of an app, as Authorization: bearer",
             )),
@@ -159,17 +187,20 @@ impl Reddit {
     fn reply(
         &mut self,
         reader: &str,
-        request: &Request<'_>,
+        request: &Exchange<'_>,
         url: &Url,
         program: bool,
     ) -> Result<Reply, Mistake> {
-        match request.method {
+        match request.head.method {
             "GET" | "HEAD" => {
-                let (site, now) = (self.begun(request.time), request.time);
+                let (site, now) = (
+                    self.begun(request.visit.unix_seconds),
+                    request.visit.unix_seconds,
+                );
                 let reply = if program {
                     api::get(&site, reader, now, url)?
                 } else {
-                    Reply::page(pages::get(&site, reader, now, url)?)
+                    Reply::page(pages::get(&site, reader, now, url, request.remembered)?)
                 };
                 let seen = self.seen_at(reader, url, program);
                 if let Some(seen) = seen {
@@ -181,7 +212,14 @@ impl Reddit {
                 ["api", "mod", "conversations", id, "highlight"] if reader != GUEST => {
                     let action = format!("mod/conversations/{id}/unhighlight");
                     let form = Form::default();
-                    api::take(self, reader, request.time, &action, &form, &url.query)
+                    api::take(
+                        self,
+                        reader,
+                        request.visit.unix_seconds,
+                        &action,
+                        &form,
+                        &url.query,
+                    )
                 }
                 _ => Err(not_taken()),
             },
@@ -189,7 +227,14 @@ impl Reddit {
             "PATCH" if url.parts() == ["api", "v1", "subreddit", "update_settings"] => {
                 let form = api::form(request.body)?;
                 let action = "update_settings";
-                api::take(self, reader, request.time, action, &form, &url.query)
+                api::take(
+                    self,
+                    reader,
+                    request.visit.unix_seconds,
+                    action,
+                    &form,
+                    &url.query,
+                )
             }
             _ => Err(not_taken()),
         }
@@ -217,7 +262,7 @@ impl Reddit {
     fn take(
         &mut self,
         reader: &str,
-        request: &Request<'_>,
+        request: &Exchange<'_>,
         url: &Url,
         program: bool,
     ) -> Result<Reply, Mistake> {
@@ -225,7 +270,7 @@ impl Reddit {
             None => (api::form(request.body)?, None),
             Some((form, file)) => (form, Some(file).filter(|file| !file.is_empty())),
         };
-        let now = request.time;
+        let now = request.visit.unix_seconds;
         let parts = url.parts();
         match (program, &parts[..]) {
             (true, ["api", "v1", "access_token"]) => return oauth::token(self, request, &form),
@@ -234,29 +279,32 @@ impl Reddit {
                 let logged = self.enter(action, request, &form, program);
                 return Ok(match logged {
                     Ok((_, token)) if program => {
-                        api::entered(&token).with("Set-Cookie", session(SESSION, Some(&token)))
+                        request.browser(api::entered(&token), Some(&token))
                     }
-                    Ok((_, token)) => {
-                        Reply::see_other(next(&form, "dest").unwrap_or("/").to_owned())
-                            .with("Set-Cookie", session(SESSION, Some(&token)))
+                    Ok((user, token)) => {
+                        let next = Reply::see_other(next(&form, "dest").unwrap_or("/").to_owned());
+                        let reply = request.browser(next, Some(&token));
+                        if *action == "login" {
+                            request.remember(reply, form.yes("remember").then_some(&user))
+                        } else {
+                            reply
+                        }
                     }
                     Err(mistake) if program => return Err(mistake),
                     Err(mistake) => {
                         let page = pages::enter(self, action, &form, &mistake);
-                        Reply::page(page).status(mistake.fault.status())
+                        Reply::page(page).status(mistake.fault.status().0)
                     }
                 });
             }
             (false, ["post", "logout"]) => {
-                if let Some(token) = cookie(request.cookie, SESSION)
+                if let Some(token) = request.session
                     && self.holder(token, now).is_some()
                 {
                     let token = token.to_owned();
                     self.act(reader, now, Action::LogOut { token })?;
                 }
-                return Ok(
-                    Reply::see_other("/".to_owned()).with("Set-Cookie", session(SESSION, None))
-                );
+                return Ok(request.browser(Reply::see_other("/".to_owned()), None));
             }
             _ => {}
         }
@@ -267,7 +315,7 @@ impl Reddit {
             return oauth::allowed(self, reader, request, &form);
         }
         if let (false, ["post", "app"]) = (program, &parts[..]) {
-            self.act(reader, now, new_app(&form, request.random)?)?;
+            self.act(reader, now, new_app(&form, request.visit.random)?)?;
             return Ok(Reply::see_other("/prefs/apps".to_owned()));
         }
         let place = match (program, &parts[..]) {
@@ -309,7 +357,7 @@ impl Reddit {
     fn enter(
         &mut self,
         action: &str,
-        request: &Request<'_>,
+        request: &Exchange<'_>,
         form: &Form,
         program: bool,
     ) -> Result<(String, String), Mistake> {
@@ -324,14 +372,18 @@ impl Reddit {
                 return Err(Mistake::new(Fault::BadPasswordMatch, message).of("passwd2"));
             }
             let password = password.to_owned();
-            self.act(user, request.time, Action::SignUp { password })?;
+            self.act(
+                user,
+                request.visit.unix_seconds,
+                Action::SignUp { password },
+            )?;
         }
         let name = self.known(user, password)?;
-        let token = accounts::token(&request.random);
+        let token = accounts::token(&request.visit.random);
         let holds = Action::LogIn {
             token: token.clone(),
         };
-        self.act(&name, request.time, holds)?;
+        self.act(&name, request.visit.unix_seconds, holds)?;
         Ok((name, token))
     }
 }

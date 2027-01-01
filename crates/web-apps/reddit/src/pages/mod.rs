@@ -60,7 +60,13 @@ const DRAWINGS: &str = include_str!("drawings.svg");
 const FACES: usize = 6;
 
 /// The page at `url` as `reader`, an account of `site`, sees it at `now`.
-pub fn get(site: &Reddit, reader: &str, now: i64, url: &Url) -> Result<String, Mistake> {
+pub fn get(
+    site: &Reddit,
+    reader: &str,
+    now: i64,
+    url: &Url,
+    remembered: &str,
+) -> Result<String, Mistake> {
     let page = Page {
         site,
         reader,
@@ -68,7 +74,7 @@ pub fn get(site: &Reddit, reader: &str, now: i64, url: &Url) -> Result<String, M
         url,
     };
     match url.parts()[..] {
-        ["login"] => Ok(page.login(url.query.get("dest"), None)),
+        ["login"] => Ok(page.login(url.query.get("dest"), None, remembered)),
         ["register"] => Ok(page.register(url.query.get("dest"), None)),
         ["submit" | "report"]
         | ["r", _, "submit"]
@@ -172,7 +178,7 @@ pub fn enter(site: &Reddit, action: &str, form: &Form, mistake: &Mistake) -> Str
     if action == "register" {
         page.register(form.get("dest"), tried)
     } else {
-        page.login(form.get("dest"), tried)
+        page.login(form.get("dest"), tried, "")
     }
 }
 

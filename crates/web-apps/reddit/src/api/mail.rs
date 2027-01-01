@@ -16,11 +16,12 @@ use super::show::Show;
 use super::take::{community, does};
 use crate::find::page_size;
 use crate::mail::{Folder, Recent, conversation_id, must_read};
+use crate::reply::{Reply, Respond};
 use crate::{
     Action, Community, Conversation, Entry, Fault, Id, Mail, MailChange, Message, Mistake, Post,
     Reddit, Step, Voice,
 };
-use fictionet_web_app_common::{Form, Reply};
+use fictionet_web_app_common::Form;
 
 /// Where all of it is, below `/api/`.
 pub const PLACE: &str = "mod/conversations";
@@ -166,19 +167,14 @@ pub fn take(
     }
     let made = does(site, reader, now, &format!("{PLACE}/{name}"), &form)?;
     let show = Show { site, reader };
-    let created = (201, "Created");
+    let created = 201;
     let shown = |id| Ok::<_, Mistake>(whole(&show, site.mail(reader, id)?));
     Ok(match path[..] {
         [] => {
             let made = made.ok_or_else(|| Mistake::missing("nothing was made"))?;
             sent(shown(made)?, query).status(created)
         }
-        ["read"] | [_, "archive"] => Reply {
-            status: 204,
-            reason: "No Content",
-            headers: Vec::new(),
-            body: Vec::new(),
-        },
+        ["read"] | [_, "archive"] => Reply::empty(204),
         ["unread"] => sent(json!({}), query),
         ["bulk", "read"] => {
             let ids = form.get("conversationIds").split(',');

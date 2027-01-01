@@ -1,7 +1,7 @@
 //! The site from outside: what accounts do, and what that leaves.
 
+use crate::common::{PEER, head, send, visit};
 use crate::common::{comes_back, sample};
-use fictionet_web_app_common::Request;
 use fictionet_web_app_reddit::{
     Action, CommunityKind, Content, Event, HOST, Place, Reddit, Sort, call,
 };
@@ -95,17 +95,23 @@ fn requests_and_tools_are_events_too() {
     let mut site = Reddit::new(sample()).unwrap();
     let words = json!({"community": "BreadFails", "title": "Flat", "text": "Again."});
     let tool = call("submit_post", &words).unwrap();
-    assert_eq!(site.answer(&tool.request("ann", 5)).status, 200);
+    assert_eq!(
+        send(
+            &mut site,
+            tool.request(PEER),
+            tool.body.as_bytes(),
+            visit(Some("ann"), 5)
+        )
+        .status,
+        200
+    );
     let form = "sr=BreadFails&title=Flat&kind=self&text=Again.";
-    let reply = site.answer(&Request {
-        user: Some("bob"),
-        time: 6,
-        host: HOST,
-        method: "POST",
-        path: "/post/submit",
-        body: form.as_bytes(),
-        ..Request::default()
-    });
+    let reply = send(
+        &mut site,
+        head(HOST, "POST", "/post/submit"),
+        form.as_bytes(),
+        visit(Some("bob"), 6),
+    );
     assert_eq!(reply.status, 303);
     let submit = Action::Submit {
         community: "BreadFails".into(),
@@ -145,15 +151,13 @@ fn an_account_has_one_name() {
 fn a_guest_sees_how_old_things_are_before_anybody_arrives() {
     let mut site = Reddit::new(sample()).unwrap();
     let mut read = |user, time| {
-        let reply = site.answer(&Request {
-            user,
-            time,
-            host: HOST,
-            method: "GET",
-            path: "/r/all/new",
-            ..Request::default()
-        });
-        String::from_utf8(reply.body).unwrap()
+        let reply = send(
+            &mut site,
+            head(HOST, "GET", "/r/all/new"),
+            b"",
+            visit(user, time),
+        );
+        String::from_utf8(reply.body.bytes().to_vec()).unwrap()
     };
     let (day, week) = (86_400, 7 * 86_400);
     let guest = read(None, 1_766_900_000);
@@ -176,19 +180,14 @@ fn a_guest_sees_how_old_things_are_before_anybody_arrives() {
 #[test]
 fn time_starts_with_the_first_account_and_goes_on() {
     let mut site = Reddit::new(sample()).unwrap();
-    let get = |time, path| Request {
-        user: Some("ann"),
-        time,
-        host: HOST,
-        method: "GET",
-        path,
-        ..Request::default()
+    let get = |site: &mut Reddit, time, path| {
+        send(site, head(HOST, "GET", path), b"", visit(Some("ann"), time))
     };
-    assert_eq!(site.answer(&get(0, "/static/style.css")).status, 200);
-    assert_eq!(site.answer(&get(0, "/static/script.js")).status, 200);
+    assert_eq!(get(&mut site, 0, "/static/style.css").status, 200);
+    assert_eq!(get(&mut site, 0, "/static/script.js").status, 200);
     assert!(site.events().is_empty() && site.user("ann").is_err());
     for time in [1000, 400, i64::MAX, i64::MIN] {
-        assert_eq!(site.answer(&get(time, "/r/BreadFails/")).status, 200);
+        assert_eq!(get(&mut site, time, "/r/BreadFails/").status, 200);
         site.act("bob", time, Action::Arrive).unwrap();
         site.act(
             "bob",
@@ -201,7 +200,7 @@ fn time_starts_with_the_first_account_and_goes_on() {
     }
     assert!(site.events().is_sorted_by_key(|event| event.time));
     let mut early = Reddit::new(sample()).unwrap();
-    assert_eq!(early.answer(&get(i64::MIN, "/")).status, 200);
+    assert_eq!(get(&mut early, i64::MIN, "/").status, 200);
 }
 
 /// What Rust reads is what the pages show.
@@ -232,7 +231,13 @@ fn a_text_keeps_the_spaces_before_it() {
         kind: CommunityKind::Public,
     };
     site.act("ann", 5, create).unwrap();
-    let reply = site.answer(&call("submit_post", &words).unwrap().request("ann", 5));
+    let tool = call("submit_post", &words).unwrap();
+    let reply = send(
+        &mut site,
+        tool.request(PEER),
+        tool.body.as_bytes(),
+        visit(Some("ann"), 5),
+    );
     assert_eq!(reply.status, 200);
     assert_eq!(site.posts()[0].content, Content::Text(text.into()));
 }

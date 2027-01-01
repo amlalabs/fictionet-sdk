@@ -10,4 +10,5 @@ mod common;
 mod communities;
 mod mail;
 mod pages;
+mod stream;
 mod wiki;

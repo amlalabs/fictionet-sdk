@@ -1,0 +1,64 @@
+# HTTP/1.1 on Fictionet TCP
+
+The program owns Net, the device, its sites and the inputs to each visit.
+A server owns one TCP listener and the work on its accepted connections.
+A client owns one stream to one origin. Neither polls the network. See the
+[Reddit client and server](tests/reddit.rs) and [device loop](../web-apps/reddit/examples/serve/linux.rs).
+
+Use the same microsecond clock for network polls, clients and servers.
+Supply Unix seconds at tick zero in the limits to add Date. Only the
+program reads a clock or supplies random bytes. To branch a simulation,
+copy the network, devices, HTTP values, site and future inputs together.
+A handle used on its original network still names the original socket.
+
+## Serving a site
+
+1. Give a listener and limits to `Server::http1`. Connection capacity
+   is separate from the backlog. A full server leaves new accepts in Net.
+2. Call `drive(now, &mut net, &site, budget)`. One unit buys an admission
+   probe or a connection transition. The server offers the head to
+   `Site::begin`. Refuse there with a final reply or start a private upload.
+   An automatic Continue may already be on its way.
+3. `Site::receive` reports the number of bytes taken from the front of
+   the piece. Zero retains that piece and stops TCP reads on that row.
+   Drive again on application progress. Keep effects private to the
+   upload until finish. Dropping an incomplete upload must discard them.
+   A small site can use the [bounded form](../web-apps/common/src/upload.rs).
+4. On `Turn::Request(ready)`, inspect the origin and TCP peer if needed,
+   then call `ready.answer(&mut site, visit)`. This commits once via
+   `Site::finish`. Dropping the borrow leaves the request pending. The
+   server owns the reply through partial writes. A failure after commit
+   does not undo a site action.
+5. On More, drive again. Idle reports a quiet rotation. Run on network
+   or site progress and at the earliest wake. Allow Net to send before
+   sleeping. Use `server.abort(&mut net)` to release the listener and
+   remaining sockets. A dropped value cannot close handles in Net.
+
+Fields preserve order, repeated lines and byte values. Use `one` when
+duplicates are a problem and `values` to iterate all lines. The driver
+owns routing, framing and Date. Check the target origin at each visit.
+Only the transport supplies the peer address and port. Trailers stay
+separate. The driver accepts cleartext HTTP, with no tunnel or upgrade.
+
+## Sending a request
+
+Give a TCP stream and an HTTP origin to `Client::http1`. Call `take_above`
+with an owned request. A refusal returns the entire request. The client
+admits one exchange at a time and never replays it. Alternate `drive`
+with network polls. Pull `give_above` after each turn for interim and
+final heads, content, and an end or failure. Drive through `close` until
+the handle is released, or use `abort` to end the exchange immediately.
+
+Both directions accept a `Body` that owns its cursor and returns at most
+one granted piece at a time. A known length is exact. An unknown one
+uses chunked framing. See the [transfer tests](tests/transfer.rs).
+The driver limits pieces to 8 KiB. The configured content limit defaults
+to 1 GiB. This is a length check. Only the application decides what to
+store. Size TCP queues and retained application data separately.
+
+## Running the checks
+
+Follow the [isolation instructions](../web-apps/common/README.md).
+The Linux curl check needs unprivileged user and network namespaces,
+ip and curl. It runs curl and its local byte relay in a fresh namespace
+with only loopback. The simulated peer uses Fictionet TCP.

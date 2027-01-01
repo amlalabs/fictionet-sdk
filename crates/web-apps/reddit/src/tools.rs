@@ -11,7 +11,9 @@ use alloc::vec::Vec;
 use serde_json::{Map, Value, json};
 
 use crate::{API, bare};
-use fictionet_web_app_common::{Request, encode};
+use fictionet_core::Endpoint;
+use fictionet_interface_http::{Origin, Request, Scheme};
+use fictionet_web_app_common::encode;
 
 /// A request to [`API`] that a call of a tool makes.
 #[derive(Debug, PartialEq, Eq)]
@@ -25,17 +27,20 @@ pub struct Call {
 }
 
 impl Call {
-    /// The request of `user` at `time`, for [`Reddit::answer`](crate::Reddit::answer).
+    /// The head for this tool call. Send [`Self::body`] as its content.
     #[must_use]
-    pub fn request<'a>(&'a self, user: &'a str, time: i64) -> Request<'a> {
+    pub fn request(&self, peer: Endpoint) -> Request<'_> {
         Request {
-            user: Some(user),
-            time,
-            host: API,
+            origin: Origin {
+                scheme: Scheme::Https,
+                host: API,
+                port: 443,
+            },
+            peer,
             method: self.method,
-            path: &self.path,
-            body: self.body.as_bytes(),
-            ..Request::default()
+            path_and_query: &self.path,
+            length: Some(self.body.len() as u64),
+            fields: &[],
         }
     }
 }

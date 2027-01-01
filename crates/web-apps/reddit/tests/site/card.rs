@@ -2,7 +2,7 @@
 //! rules.
 
 use crate::common::{NOW, ask, text, user};
-use fictionet_web_app_common::Request;
+use crate::common::{head, send, visit};
 use fictionet_web_app_reddit::{
     API, HOST, NewComment, NewCommunity, NewPost, NewUser, Reddit, Start,
 };
@@ -95,13 +95,12 @@ fn the_card_counts_who_wrote_here_this_week_once() {
     let reply = ask(&mut site, "cy", [API, "POST", "/api/comment", &body]);
     assert_eq!(reply.status, 200);
     shows(&get(&mut site, "ann", HOST, "/r/garden/"), 343, 5);
-    let later = site.answer(&Request {
-        time: NOW + 8 * 24 * 3600,
-        host: HOST,
-        method: "GET",
-        path: "/r/garden/",
-        ..Request::default()
-    });
+    let later = send(
+        &mut site,
+        head(HOST, "GET", "/r/garden/"),
+        b"",
+        visit(None, NOW + 8 * 24 * 3600),
+    );
     shows(&text(later), 340, 0);
 }
 

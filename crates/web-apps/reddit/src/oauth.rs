@@ -23,8 +23,10 @@ use alloc::vec::Vec;
 use serde_json::{Value, json};
 
 use crate::accounts::{self, LASTS, Role};
+use crate::reply::{Reply, Respond};
+use crate::web::Exchange;
 use crate::{API, Action, App, AppKind, Fault, Mistake, Reddit, Scope, Scopes, api, is_site};
-use fictionet_web_app_common::{Form, Reply, Request, Url, credentials, encode};
+use fictionet_web_app_common::{Form, Url, credentials, encode};
 
 /// The grant for an app on the machine of somebody who is not logged in.
 const INSTALLED: &str = "https://oauth.reddit.com/grants/installed_client";
@@ -90,11 +92,11 @@ fn named(scopes: &Scopes) -> String {
 }
 
 /// Whether the app that makes `request` was allowed what that does.
-pub fn may(site: &Reddit, request: &Request<'_>, url: &Url) -> Result<(), Mistake> {
+pub fn may(site: &Reddit, request: &Exchange<'_>, url: &Url) -> Result<(), Mistake> {
     let token = credentials(request.authorization, "bearer");
-    let holder = token.and_then(|token| site.holder(token, request.time));
+    let holder = token.and_then(|token| site.holder(token, request.visit.unix_seconds));
     let scopes = holder.and_then(|holder| match &holder.role {
-        Role::Access { scopes, .. } if is_site(request.host, API) => scopes.as_ref(),
+        Role::Access { scopes, .. } if is_site(request.head.origin.host, API) => scopes.as_ref(),
         _ => None,
     });
     let (Some(scopes), Some(needed)) = (scopes, needed(request, url)) else {
@@ -108,9 +110,9 @@ pub fn may(site: &Reddit, request: &Request<'_>, url: &Url) -> Result<(), Mistak
 }
 
 /// What an app must be allowed to make `request`.
-fn needed(request: &Request<'_>, url: &Url) -> Option<Scope> {
+fn needed(request: &Exchange<'_>, url: &Url) -> Option<Scope> {
     let parts = url.parts();
-    if matches!(request.method, "GET" | "HEAD") {
+    if matches!(request.head.method, "GET" | "HEAD") {
         return Some(match parts[..] {
             ["api", "username_available"] => return None,
             ["api", "v1", "me", "karma"] | ["subreddits", "mine", ..] => Scope::MySubreddits,
@@ -247,18 +249,18 @@ impl Asked {
 pub fn allowed(
     site: &mut Reddit,
     user: &str,
-    request: &Request<'_>,
+    request: &Exchange<'_>,
     form: &Form,
 ) -> Result<Reply, Mistake> {
     let asked = asked(site, form)?;
     let redirect = asked.app(site)?.redirect.clone();
     let state = encode(&asked.state);
     let answer = if form.get("authorize") == "Allow" {
-        let (first, second) = request.random.split_at(16);
+        let (first, second) = request.visit.random.split_at(16);
         let code = if asked.implicit {
             accounts::token(second)
         } else {
-            accounts::token(&request.random)
+            accounts::token(&request.visit.random)
         };
         let scope = encode(&named(&asked.scopes));
         let action = Action::Allow {
@@ -267,7 +269,7 @@ pub fn allowed(
             scopes: asked.scopes,
             permanent: asked.permanent,
         };
-        site.act(user, request.time, action)?;
+        site.act(user, request.visit.unix_seconds, action)?;
         if asked.implicit {
             let token = accounts::token(first);
             let action = Action::Exchange {
@@ -275,7 +277,7 @@ pub fn allowed(
                 token: token.clone(),
                 refresh: None,
             };
-            site.act(user, request.time, action)?;
+            site.act(user, request.visit.unix_seconds, action)?;
             format!(
                 "access_token={token}&token_type=bearer&state={state}&expires_in={LASTS}&scope={scope}"
             )
@@ -296,7 +298,7 @@ pub fn allowed(
 }
 
 /// The answer to a request for a token.
-pub fn token(site: &mut Reddit, request: &Request<'_>, form: &Form) -> Result<Reply, Mistake> {
+pub fn token(site: &mut Reddit, request: &Exchange<'_>, form: &Form) -> Result<Reply, Mistake> {
     let Some(app) = client(site, request) else {
         return Ok(stranger());
     };
@@ -343,7 +345,7 @@ pub fn token(site: &mut Reddit, request: &Request<'_>, form: &Form) -> Result<Re
     let Some(scopes) = scopes(form.get("scope")) else {
         return wrong("invalid_scope");
     };
-    let token = accounts::token(&request.random);
+    let token = accounts::token(&request.visit.random);
     let mut answer = given(&token, &scopes);
     if !device.is_empty() {
         answer["device_id"] = Value::from(device);
@@ -354,7 +356,7 @@ pub fn token(site: &mut Reddit, request: &Request<'_>, form: &Form) -> Result<Re
         reads,
         scopes,
     };
-    site.act(&developer, request.time, action)?;
+    site.act(&developer, request.visit.unix_seconds, action)?;
     Ok(Reply::json(&answer))
 }
 
@@ -372,15 +374,15 @@ fn given(token: &str, scopes: &Scopes) -> Value {
 /// `None` when that is not good for it.
 fn exchange(
     site: &mut Reddit,
-    request: &Request<'_>,
+    request: &Exchange<'_>,
     id: &str,
     old: &str,
 ) -> Result<Option<Reply>, Mistake> {
-    let holder = site.holder(old, request.time);
+    let holder = site.holder(old, request.visit.unix_seconds);
     let Some(holder) = holder.filter(|holder| holder.role.app() == Some(id)) else {
         return Ok(None);
     };
-    let (first, second) = request.random.split_at(16);
+    let (first, second) = request.visit.random.split_at(16);
     let (scopes, refresh) = match &holder.role {
         Role::Code {
             scopes, permanent, ..
@@ -400,35 +402,34 @@ fn exchange(
         token,
         refresh,
     };
-    site.act(&user, request.time, action)?;
+    site.act(&user, request.visit.unix_seconds, action)?;
     Ok(Some(Reply::json(&answer)))
 }
 
 /// The answer to a request that a token be good no more.
-pub fn revoke(site: &mut Reddit, request: &Request<'_>, form: &Form) -> Result<Reply, Mistake> {
+pub fn revoke(site: &mut Reddit, request: &Exchange<'_>, form: &Form) -> Result<Reply, Mistake> {
     let Some(app) = client(site, request) else {
         return Ok(stranger());
     };
     let (id, developer) = (app.id.clone(), app.developer.clone());
     let token = form.get("token");
     // One that is not good any more needs nothing.
-    if let Some(holder) = site.holder(token, request.time) {
+    if let Some(holder) = site.holder(token, request.visit.unix_seconds) {
         if holder.role.app() != Some(&*id) {
             return Err(Mistake::bad("this token is not of this app"));
         }
         let token = token.to_owned();
-        site.act(&developer, request.time, Action::LogOut { token })?;
+        site.act(
+            &developer,
+            request.visit.unix_seconds,
+            Action::LogOut { token },
+        )?;
     }
-    Ok(Reply {
-        status: 204,
-        reason: "No Content",
-        headers: Vec::new(),
-        body: Vec::new(),
-    })
+    Ok(Reply::empty(204))
 }
 
 /// The app that `request` is of, when it knows the secret of the app.
-fn client<'a>(site: &'a Reddit, request: &Request<'_>) -> Option<&'a App> {
+fn client<'a>(site: &'a Reddit, request: &Exchange<'_>) -> Option<&'a App> {
     let (id, secret) = accounts::basic(request.authorization)?;
     site.app(&id).filter(|app| app.secret == secret)
 }
@@ -436,6 +437,6 @@ fn client<'a>(site: &'a Reddit, request: &Request<'_>) -> Option<&'a App> {
 /// The answer to a program that is no app.
 fn stranger() -> Reply {
     Reply::json(&json!({ "message": "Unauthorized", "error": 401 }))
-        .status((401, "Unauthorized"))
+        .status(401)
         .with("WWW-Authenticate", "Basic realm=\"reddit\"")
 }

@@ -15,4 +15,3 @@ fictionet-web-app-common = { path = "../common" }
 serde = { version = "1", default-features = false, features = ["alloc", "derive", "rc"] }
 serde_json = { version = "1", default-features = false, features = ["alloc"] }
 time = { version = "0.3", default-features = false }
-

@@ -1,7 +1,7 @@
 //! The site as programs use it, and where its forms lead a browser.
 
+use crate::common::{Fields, Reply, head, send, visit};
 use crate::common::{NOW, ask, sample};
-use fictionet_web_app_common::{Reply, Request};
 use fictionet_web_app_reddit::{API, HOST, Reddit, Start, call, tools};
 use serde_json::{Value, json};
 
@@ -31,7 +31,7 @@ fn browse(site: &mut Reddit, agent: &str, method: &str, path: &str, body: &str) 
 }
 
 fn read(response: &Reply) -> Value {
-    serde_json::from_slice(&response.body).unwrap()
+    serde_json::from_slice(response.body.bytes()).unwrap()
 }
 
 fn get(site: &mut Reddit, agent: &str, path: &str) -> Value {
@@ -227,17 +227,14 @@ fn a_hot_post_cools() {
     let mut site = Reddit::new(sample()).unwrap();
     let hour = 3600;
     let mut ask = |agent: &str, time: i64, method: &str, path: &str, body: Value| {
-        let reply = site.answer(&Request {
-            user: Some(agent),
-            time,
-            host: API,
-            method,
-            path,
-            body: body.to_string().as_bytes(),
-            ..Request::default()
-        });
+        let reply = send(
+            &mut site,
+            head(API, method, path),
+            body.to_string().as_bytes(),
+            visit(Some(agent), time),
+        );
         assert_eq!(reply.status, 200);
-        serde_json::from_slice::<Value>(&reply.body).unwrap()
+        serde_json::from_slice::<Value>(reply.body.bytes()).unwrap()
     };
     let new = json!({"name": "allotment", "title": "Allotments"});
     ask("ann", 0, "POST", "/api/site_admin", new);
@@ -284,7 +281,7 @@ fn only_the_sender_and_the_receiver_see_a_private_message() {
         for look in [fetch, browse] {
             let page = look(&mut site, CY, "GET", path, "");
             assert_eq!(page.status, 200);
-            let page = String::from_utf8(page.body).unwrap();
+            let page = String::from_utf8(page.body.bytes().to_vec()).unwrap();
             assert!(!page.contains(secret), "{path}");
         }
     }
@@ -345,7 +342,7 @@ fn the_site_for_browsers_and_the_one_for_programs_are_one_site() {
     let beans = submit(&mut site, ANN, "beans");
     for name in [HOST, "reddit.com"] {
         let page = ask(&mut site, BOB, [name, "GET", "/r/allotment/", ""]).body;
-        let page = String::from_utf8(page).unwrap();
+        let page = String::from_utf8(page.bytes().to_vec()).unwrap();
         assert!(
             page.starts_with("<!doctype html>") && page.contains(&beans),
             "{name}"
@@ -454,7 +451,14 @@ fn a_mistake_is_told_what_is_wrong_and_changes_nothing() {
         assert_eq!(response.status, status, "{method} {path} {body}");
         let answer = read(&response);
         assert_eq!(answer["error"], status);
-        assert_eq!(answer["message"], response.reason);
+        let reason = match status {
+            400 => "Bad Request",
+            403 => "Forbidden",
+            404 => "Not Found",
+            405 => "Method Not Allowed",
+            _ => unreachable!(),
+        };
+        assert_eq!(answer["message"], reason);
         let words = answer["explanation"].as_str().unwrap();
         assert!(words.contains(word), "{path} {body}: {words}");
     }
@@ -747,7 +751,9 @@ fn every_tool_makes_a_request_that_works() {
         let response = fetch(&mut site, BOB, made.method, &made.path, &made.body);
         assert_eq!(response.status, 200, "{name}");
         assert!(
-            !String::from_utf8(response.body).unwrap().contains("[["),
+            !String::from_utf8(response.body.bytes().to_vec())
+                .unwrap()
+                .contains("[["),
             "{name}"
         );
 
@@ -799,12 +805,16 @@ fn a_form_of_a_browser_is_answered_with_a_redirect() {
 
     // What a user wrote is text on the page, not HTML.
     let page = browse(&mut site, CY, "GET", &post, "").body;
-    let page = String::from_utf8(page).unwrap();
+    let page = String::from_utf8(page.bytes().to_vec()).unwrap();
     assert!(page.contains("A &lt;b&gt; title") && page.contains("&lt;i&gt;"));
     assert!(!page.contains("<b>") && !page.contains("<i>"));
     let wrong = browse(&mut site, CY, "POST", "/post/submit", "sr=%3Cb%3E&title=a");
     assert_eq!(wrong.status, 404);
-    assert!(!String::from_utf8(wrong.body).unwrap().contains("<b>"));
+    assert!(
+        !String::from_utf8(wrong.body.bytes().to_vec())
+            .unwrap()
+            .contains("<b>")
+    );
 }
 
 /// It comes to the inbox of whoever is named, once.
@@ -847,14 +857,12 @@ fn a_program_is_told_how_many_requests_are_left() {
         "x-ratelimit-reset",
     ];
     let at = |site: &mut Reddit, user, time, host| {
-        let reply = site.answer(&Request {
-            user: Some(user),
-            time,
-            host,
-            method: "GET",
-            path: "/r/all/new",
-            ..Request::default()
-        });
+        let reply = send(
+            site,
+            head(host, "GET", "/r/all/new"),
+            b"",
+            visit(Some(user), time),
+        );
         let told = fields.map(|field| reply.header(field).unwrap_or_default().to_owned());
         (reply.status, told)
     };

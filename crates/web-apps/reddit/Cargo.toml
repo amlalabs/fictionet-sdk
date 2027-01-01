@@ -11,6 +11,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+fictionet-core = { path = "../../base/core" }
+fictionet-interface-http = { path = "../../interfaces/http" }
 fictionet-web-app-common = { path = "../common" }
 base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 libm = "0.2"
@@ -19,7 +21,7 @@ serde_json = { version = "1", default-features = false, features = ["alloc"] }
 time = { version = "0.3", default-features = false }
 
 [dev-dependencies]
-fictionet-core = { path = "../../base/core" }
+fictionet-web = { path = "../../web" }
 fictionet-net = { path = "../../net" }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]

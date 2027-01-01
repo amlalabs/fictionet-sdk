@@ -3,7 +3,7 @@
 use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::string::String;
-use alloc::sync::Arc;
+use fictionet_interface_http::Shared;
 
 use crate::{Fault, Mistake, Reddit};
 
@@ -20,7 +20,7 @@ const KINDS: [(&[u8], &str, &str); 3] = [
 
 impl Reddit {
     /// The file of the picture `name`.
-    pub(crate) fn picture(&self, name: &str) -> Result<&Arc<[u8]>, Mistake> {
+    pub(crate) fn picture(&self, name: &str) -> Result<&Shared, Mistake> {
         let picture = self.pictures.get(name);
         picture.ok_or_else(|| Mistake::missing(format!("there is no picture {name}")).of("url"))
     }
@@ -50,7 +50,7 @@ impl Reddit {
             let message = format!("there already is a picture {name}");
             return Err(Mistake::new(Fault::Conflict, message));
         }
-        self.pictures.insert(name.to_owned(), file.into());
+        self.pictures.insert(name.to_owned(), file.to_vec().into());
         Ok(())
     }
 }

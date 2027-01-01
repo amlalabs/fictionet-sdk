@@ -1,6 +1,6 @@
 //! What users write to moderators, and what those answer.
 
-use crate::common::{NOW, ask, comes_back, text, user};
+use crate::common::{Fields, NOW, ask, comes_back, text, user};
 use fictionet_web_app_reddit::{
     API, Action, Entry, HOST, MailChange, Message, NewCommunity, NewMessage, NewPost, Permit,
     Reddit, Start, Step, Voice,

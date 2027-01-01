@@ -20,6 +20,7 @@ members = [
     "crates/net",
     "crates/fictionet-c",
     "crates/tls-rustls",
+    "crates/web",
     "crates/web-apps/*",
     "crates/wire",
     "crates/router",

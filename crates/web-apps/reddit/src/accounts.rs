@@ -3,7 +3,7 @@
 //! Whoever logs in gets a token. A browser has it in the cookie [`SESSION`]
 //! until it logs out, and a program sends it as `Authorization: bearer`, for
 //! [`LASTS`] seconds. Tokens and the secrets of apps are made from the octets of
-//! [`Request::random`](fictionet_web_app_common::Request::random).
+//! [`Visit::random`](fictionet_interface_http::Visit::random).
 //!
 //! Passwords are kept as they were written. This is a simulation: have nobody
 //! use one here that is used anywhere else.

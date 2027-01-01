@@ -11,7 +11,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 mod form;
+mod upload;
 pub use form::{Form, Url, decode, encode, multipart, next};
+pub use upload::FormBody;
 
 /// An HTTP request with the caller's account, time and fresh bytes.
 #[derive(Clone, Copy, Debug, Default)]
@@ -151,4 +153,25 @@ pub fn escape(text: &str) -> String {
 pub fn credentials<'a>(authorization: &'a str, scheme: &str) -> Option<&'a str> {
     let (its, rest) = authorization.trim().split_once(' ')?;
     its.eq_ignore_ascii_case(scheme).then(|| rest.trim())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FormBody;
+
+    #[test]
+    fn a_form_must_fit_even_if_its_length_is_not_known_in_advance() {
+        assert_eq!(FormBody::new(Some(u64::MAX), 4).unwrap_err().status, 413);
+        for length in [None, Some(4)] {
+            let mut form = FormBody::new(length, 4).unwrap();
+            assert_eq!(form.receive(b"a=").unwrap(), 2);
+            let mut copy = form.clone();
+            assert_eq!(copy.receive(b"abc").unwrap_err().status, 413);
+            assert_eq!(copy.as_ref(), b"a=");
+            assert_eq!(form.receive(b"xy").unwrap(), 2);
+            assert_eq!(form.as_ref(), b"a=xy");
+            assert_eq!(form.receive(b"z").unwrap_err().status, 413);
+            assert_eq!(form.as_ref(), b"a=xy");
+        }
+    }
 }

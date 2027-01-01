@@ -1,7 +1,7 @@
 //! What authors and moderators do to what is written, and who sees it then.
 
-use crate::common::{NOW, ask, comes_back, user};
-use fictionet_web_app_common::Request;
+use crate::common::{Fields, NOW, ask, comes_back, user};
+use crate::common::{head, send, visit};
 use fictionet_web_app_reddit::{
     API, Action, Content, HOST, Id, NewCommunity, NewPost, Reddit, Start,
 };
@@ -63,7 +63,7 @@ impl Site {
     fn get(&mut self, user: &str, host: &str, path: &str) -> String {
         let reply = ask(&mut self.0, user, [host, "GET", path, ""]);
         assert_eq!(reply.status, 200, "{path}");
-        String::from_utf8(reply.body).unwrap()
+        String::from_utf8(reply.body.bytes().to_vec()).unwrap()
     }
 
     /// The paths, of all where `text` could be, on which `reader` finds it.
@@ -415,7 +415,7 @@ fn programs_do_it_as_on_reddit() {
             user,
             [API, "POST", &format!("/api/{action}"), &body],
         );
-        let said = String::from_utf8(reply.body).unwrap();
+        let said = String::from_utf8(reply.body.bytes().to_vec()).unwrap();
         assert_eq!(reply.status, 200, "{action}: {said}");
         assert!(!said.contains("[["), "{action}: {said}");
     }
@@ -555,15 +555,12 @@ fn a_picture_is_uploaded_with_a_post() {
         body
     };
     let send = |site: &mut Site, host, path, body: &[u8]| {
-        site.0.answer(&Request {
-            user: Some("bob"),
-            time: NOW,
-            host,
-            method: "POST",
-            path,
+        send(
+            &mut site.0,
+            head(host, "POST", path),
             body,
-            ..Request::default()
-        })
+            visit(Some("bob"), NOW),
+        )
     };
     let reply = send(&mut site, HOST, "/post/submit", &form(png));
     assert_eq!(reply.status, 303);
@@ -584,7 +581,7 @@ fn a_picture_is_uploaded_with_a_post() {
             (reply.status, reply.header("Content-Type")),
             (200, Some("image/png"))
         );
-        assert_eq!(reply.body, png);
+        assert_eq!(reply.body.bytes(), png);
     }
     // One that is there can be posted again, by its address.
     let again = "sr=kites&title=x&kind=image&url=https://www.reddit.com/media/upload0.png";
@@ -638,15 +635,13 @@ fn posts_and_comments_are_sorted_as_the_page_says() {
     };
     site.0.act("bob", NOW + 2 * hour, later).unwrap();
     for (t, both) in [("hour", false), ("day", true), ("all", true), ("", true)] {
-        let reply = site.0.answer(&Request {
-            user: Some("ann"),
-            time: NOW + 2 * hour,
-            host: API,
-            method: "GET",
-            path: &format!("/r/kites/top?t={t}"),
-            ..Request::default()
-        });
-        let list = String::from_utf8(reply.body).unwrap();
+        let reply = send(
+            &mut site.0,
+            head(API, "GET", &format!("/r/kites/top?t={t}")),
+            b"",
+            visit(Some("ann"), NOW + 2 * hour),
+        );
+        let list = String::from_utf8(reply.body.bytes().to_vec()).unwrap();
         assert!(list.contains("newpost"));
         assert_eq!(list.contains("oldpost"), both, "{t}");
     }
