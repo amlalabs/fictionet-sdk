@@ -40,8 +40,8 @@ enum Fault {
     Lost { nth: u32, times: u32 },
     /// `count` segments in a row from `nth`, lost the first time.
     Burst { nth: u32, count: u32 },
-    /// The last `count` segments of the stream, lost the first time.
-    End { count: u32 },
+    /// The last `count` segments of the stream, lost the first `times` times.
+    End { count: u32, times: u32 },
     /// Segment `nth` held back the first time.
     Late { nth: u32, by_us: i64 },
     /// Every segment from `nth` on that goes within `for_us` of it, held
@@ -252,8 +252,8 @@ impl<'a> Path<'a> {
             let (lost, by) = match *fault {
                 Fault::Lost { nth: n, times: k } => (n == nth && times <= k, 0),
                 Fault::Burst { nth: n, count } => (first && (n..n + count).contains(&nth), 0),
-                Fault::End { count } => (
-                    first && start + u64::from(count) * self.full >= self.total,
+                Fault::End { count, times: k } => (
+                    times <= k && start + u64::from(count) * self.full >= self.total,
                     0,
                 ),
                 Fault::Late { nth: n, by_us } => (false, if first && n == nth { by_us } else { 0 }),
@@ -593,6 +593,7 @@ fn drawn(r: &mut Remote<'_>) -> Result<(), String> {
                 },
                 6 => Fault::End {
                     count: draw.log(1, 12) as u32,
+                    times: 1,
                 },
                 7 => Fault::AcksLost { nth, count },
                 8 => Fault::AcksTwice { nth, count },
@@ -683,11 +684,31 @@ fn paths() -> Vec<(&'static str, &'static str, Script)> {
             },
         ),
         ("recovery-end-1-reno", "recovery-end-1-cubic", |r| {
-            over(r, &[Fault::End { count: 1 }], None)
+            over(r, &[Fault::End { count: 1, times: 1 }], None)
         }),
         ("recovery-end-3-reno", "recovery-end-3-cubic", |r| {
-            over(r, &[Fault::End { count: 3 }], None)
+            over(r, &[Fault::End { count: 3, times: 1 }], None)
         }),
+        // The probe is lost as well (RFC 8985 7.3), and the timer is left.
+        (
+            "recovery-end-1-twice-reno",
+            "recovery-end-1-twice-cubic",
+            |r| over(r, &[Fault::End { count: 1, times: 2 }], None),
+        ),
+        // A probe for no loss: the end is late by four round trips.
+        ("recovery-end-late-reno", "recovery-end-late-cubic", |r| {
+            let (nth, for_us) = (1480, 4 * ROUND_US);
+            over(r, &[Fault::Still { nth, for_us }], None)
+        }),
+        // All of a flight is lost, and more text waits for cwnd.
+        (
+            "recovery-flight-lost-reno",
+            "recovery-flight-lost-cubic",
+            |r| {
+                let (nth, for_us) = (20, ROUND_US);
+                over(r, &[Fault::Gone { nth, for_us }], None)
+            },
+        ),
         (
             "recovery-one-in-100-reno",
             "recovery-one-in-100-cubic",
