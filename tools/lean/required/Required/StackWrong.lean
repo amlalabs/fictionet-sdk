@@ -199,6 +199,7 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
   StackAccept.onlyPutsOff_refuted
   StackAccept.crossedUnanswered_refuted
   StackAccept.neverNamesATime_refuted
+  StackAccept.text_waits
   StackAccept.untold_refuted
   StackAccept.by_broadcast_refuted
   StackAccept.silent_refuted
