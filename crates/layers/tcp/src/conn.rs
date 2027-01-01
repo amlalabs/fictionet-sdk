@@ -856,7 +856,8 @@ pub struct ChallengeLimit {
 }
 
 impl ChallengeLimit {
-    /// Default challenge-ACK rate limit (100 per 1000 ms).
+    /// No challenge ACK sent yet. How many may go, and in which time, are
+    /// settings of the connection.
     pub(crate) const DEFAULT: Self = Self {
         window_ms: 0,
         count: 0,
@@ -988,16 +989,17 @@ pub struct Incarnation {
     pub(crate) ack_owed: bool,
     /// Whether keep-alives or the user timeout are on.
     pub(crate) idle: Idle,
-    /// The first unacknowledged segment is owed again now: fast
-    /// retransmit (RFC 5681 section 3.2, step 3).
+    /// What is owed again now: nothing, the first unacknowledged segment, or
+    /// the segments that the SACK scoreboard shows lost.
     pub(crate) resend: Resend,
     /// A keep-alive is owed now.
     pub(crate) keep_alive_owed: KeepAlive,
     /// TS.Recent (RFC 7323 section 4.3).
     pub(crate) ts_recent: u32,
-    /// Hot-line summary mask (`COLD_TX` | `COLD_RX`): zero on steady-state
-    /// Reno, Timestamped, non-ECN, non-URG, in-order segments so the bulk
-    /// fast path skips all cold tail cache lines.
+    /// The `COLD_*` bits: one test on the hot line for all the work that few
+    /// segments have. It is zero with Reno, without Timestamps and ECN, while
+    /// segments arrive in order and none is lost. With Timestamps `COLD_TX`
+    /// stays set, with CUBIC or ECN `COLD_RX`.
     pub(crate) cold_mask: u8,
     /// Whether an incoming segment with ACK set has arrived in this incarnation
     /// (RFC 5681 section 2 duplicate-ACK check). Sits in cache-line-0 padding.
@@ -1135,7 +1137,7 @@ pub struct Conn<B, E> {
     /// The reset an ABORT owes.
     pub(crate) reset: Reset,
     /// How many OPENs the row has carried out: with the row's place, the
-    /// local connection name an OPEN returns (`Name`; RFC 9293 section
+    /// local connection name an OPEN returns (`TcpName`; RFC 9293 section
     /// 3.9.1.1). Every OPEN makes a new connection record (MUST-41), so a
     /// name from before it names no connection.
     pub(crate) generation: u64,
@@ -1181,23 +1183,28 @@ impl<B: Clone, E: Clone> Clone for Conn<B, E> {
     }
 }
 
-/// Bit in `Conn::cold_mask`: cold TX features active (TOS, TTL, ECN, URG,
-/// Timestamps, or SACK blocks).
+/// Bit in `Incarnation::cold_mask`: sending has more to look at than text and
+/// window. A TOS, a hop limit, ECN or Timestamps are in use, urgent data waits,
+/// the peer's window is zero, SACK blocks are to be sent or have arrived, or a
+/// loss is being repaired (`refresh_cold_mask`).
 pub const COLD_TX: u8 = 0x01;
-/// Bit in `Conn::cold_mask`: cold RX/ACK features active (URG, `SACKed`
-/// scoreboard, TIME-WAIT reopen, R1 advised, ECN, or non-Reno congestion
-/// control).
+/// Bit in `Incarnation::cold_mask`: an arriving segment has more to do than to
+/// move the window. ECN or a congestion control other than Reno is in use,
+/// urgent data is under way, SACK blocks have arrived, a loss is being
+/// repaired, the SYN came from a TIME-WAIT record, or R1 was reported
+/// (`refresh_cold_mask`).
 pub const COLD_RX: u8 = 0x02;
-/// Bit in `Conn::cold_mask`: the layer below put off this row's last prepared
+/// Bit in `Incarnation::cold_mask`: the layer below put off this row's last prepared
 /// segment at `Tcp::deferred_at` (`Layer::deferred`).
 pub const COLD_DEFERRED: u8 = 0x04;
-/// Bit in `Conn::cold_mask`: the initial window (RFC 5681 section 3.1),
+/// Bit in `Incarnation::cold_mask`: the initial window (RFC 5681 section 3.1),
 /// SND.UNA = ISS + 1, so the cold planner and `sent_cold` count its
 /// segments. Set and cleared only where SND.UNA leaves ISS or ISS + 1
 /// (`syn_acked`, `left_handshake_edge`); `refresh_cold_mask` keeps it.
 pub const COLD_IW: u8 = 0x08;
 
-/// Limited Transmit has credit or octets to exclude from the loss flight.
+/// Bit in `Incarnation::cold_mask`: Limited Transmit has credit, or octets to
+/// exclude from the loss flight.
 pub const COLD_LIMITED: u8 = 0x10;
 
 /// Per-connection congestion control state.

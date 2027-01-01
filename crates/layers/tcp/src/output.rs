@@ -100,8 +100,10 @@ impl Built {
 pub enum Planned {
     /// This segment.
     Segment(Plan),
-    /// Nothing now, with text or the FIN held back (a zero window, or the
-    /// sender's SWS avoidance): the persist timer runs.
+    /// Nothing now, with text or the FIN held back: by the peer's window, the
+    /// congestion window, the sender's SWS avoidance, the wait for the timer
+    /// after an ECN-Echo, text that goes again first, or the octets that one
+    /// millisecond may carry with Timestamps.
     Held,
     /// Nothing.
     Nothing,
@@ -207,7 +209,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
     }
 
-    /// Cold path of [`data_mss`](Self::data_mss) when `COLD_TX` is set.
+    /// Cold path of [`data_mss`](Self::data_mss) when `COLD_TX` is set. SACK
+    /// blocks take eight octets each, and four before them for the option's
+    /// kind, its length and two octets of padding. With Timestamps those four
+    /// cost nothing more: `send_mss` already leaves twelve octets for an option
+    /// of ten, and the two left over hold the kind and the length.
     #[cold]
     #[inline(never)]
     const fn data_mss_cold(&self) -> u64 {
@@ -768,8 +774,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             & (s.next > max64(s.una.saturating_add(1), resent))
     }
 
-    /// Cold path of [`plan_no_resend`](Self::plan_no_resend) when `COLD_TX` or `COLD_IW`
-    /// is set (initial window segment count, ECN timer hold, SACK blocks reducing effective segment MSS, URG, etc.).
+    /// The rest of [`plan_no_resend`](Self::plan_no_resend) when `COLD_TX`,
+    /// `COLD_IW` or `COLD_LIMITED` is set: what was sent before the timeout
+    /// goes first, then a segment of Limited Transmit, and new text within the
+    /// initial window's count or as ECN, SACK blocks and urgent data allow.
     #[cold]
     #[inline(never)]
     fn plan_new_cold(&self, unsent: u64) -> Planned {
@@ -1551,8 +1559,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.congestion.cwnd < prev_cwnd
     }
 
-    /// Cold post-send housekeeping (ECN CWR clear, recovery episode segment
-    /// accounting, prev-loss window tracking), outlined off the bulk fast path.
+    /// What few segments leave to record once they went, out of line: the
+    /// credit of Limited Transmit, the segments of the initial window, a probe
+    /// of a closed window, the CWR that was owed, what goes again after a
+    /// timeout or in fast recovery, the range of the last loss, and the octets
+    /// sent in this millisecond with Timestamps.
     #[cold]
     #[inline(never)]
     const fn sent_cold(&mut self, plan: &Plan, prev_max: u64, end: u64, now: u64) {
@@ -1705,10 +1716,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// a retransmission timeout the rest of the flight goes again from
     /// SND.UNA at the next expiry (RFC 6298 section 5.4 retransmits "the
     /// earliest segment that has not been acknowledged"), not past the
-    /// refused range: the timer's retransmissions stay one run
-    /// (`timer_resent`), as RFC 5681 section 3.1 reads them for the octet at
-    /// SND.UNA at the next expiry. A refused segment
-    /// that occupied no sequence space (an acknowledgment alone) sent
+    /// refused range. So the timer's retransmissions stay one run
+    /// (`timer_resent`), which RFC 5681 section 3.1 is read by. A refused
+    /// segment that occupied no sequence space (an acknowledgment alone) sent
     /// nothing of the flight, so SND.NXT stays where it was.
     #[cold]
     #[inline(never)]

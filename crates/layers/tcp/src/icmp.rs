@@ -136,7 +136,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// connection's segment whose sequence number was `quoted_seq`.
     ///
     /// The error counts only when the quoted sequence number is one this
-    /// end sent and has not seen acknowledged, SND.UNA up to SND.NXT (RFC
+    /// end sent and has not seen acknowledged, SND.UNA up to SND.MAX (RFC
     /// 5927 section 4.1). Then: a Source Quench is discarded (RFC 6633
     /// section 3); fragmentation needed or Packet Too Big lowers
     /// Eff.snd.MSS to the reported MTU (RFC 1191 section 6.1, RFC 8201

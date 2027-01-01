@@ -684,10 +684,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// CLOSE (section 3.10.4). Answers `Ok` when the call was taken. The
     /// FIN goes after every octet queued before it, and after the SYN. In
     /// ESTABLISHED the connection enters FIN-WAIT-1 at once ("In any case,
-    /// enter FIN-WAIT-1 state"); in SYN-RECEIVED too when nothing was
-    /// queued ("If no SENDs have been issued and there is no pending data
-    /// to send, then form a FIN segment and send it, and enter FIN-WAIT-1
-    /// state"), else the CLOSE waits for ESTABLISHED; in CLOSE-WAIT the
+    /// enter FIN-WAIT-1 state"). In SYN-RECEIVED it does when the FIN goes
+    /// ("If no SENDs have been issued and there is no pending data to send,
+    /// then form a FIN segment and send it, and enter FIN-WAIT-1 state"), or
+    /// when the peer's ACK completes the handshake first; in CLOSE-WAIT the
     /// state stays until the FIN goes (LAST-ACK).
     ///
     /// # Errors

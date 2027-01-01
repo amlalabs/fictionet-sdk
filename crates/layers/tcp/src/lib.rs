@@ -283,8 +283,8 @@ pub(crate) enum Lookup {
 /// What became of a segment from IP.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Arrived {
-    /// Not taken: the host holds as many resets as it can, and sends one
-    /// at the next pull. The segment is lost, as one lost on the wire.
+    /// Not taken: it would owe a reply, and the queue of replies is full. The
+    /// segment is lost, as one lost on the wire.
     Untaken,
     /// Not a segment `rfc/tcp` decodes: dropped.
     Dropped,
@@ -319,9 +319,6 @@ pub(crate) const DEFERRED_OWED: u8 = 0x02;
 /// The host, its rows, and its queued control replies in the arenas `M` names.
 pub struct Tcp<M: Memory> {
     /// The rows.
-    ///
-    /// Public because the stack's fused egress (`crates/stack/src/tx.rs`, translated
-    /// and proved) reads it.
     pub(crate) rows: M::Rows,
     /// The control replies owed, `owed_len` from `owed_start` round, in the owed
     /// arena.
@@ -349,9 +346,6 @@ pub struct Tcp<M: Memory> {
     /// The row a pull looks at first.
     pub(crate) turn: usize,
     /// What `prepare` chose.
-    ///
-    /// Public because the stack's fused egress (`crates/stack/src/tx.rs`, translated
-    /// and proved) reads it.
     pub(crate) prepared: Prepared,
     /// The row's segment `prepare` chose, built, kept in place for `emit`
     /// to write.
@@ -361,9 +355,6 @@ pub struct Tcp<M: Memory> {
     pub(crate) reports_owed: bool,
     /// Fast-path flag: true only when at least one row has pending negative
     /// delivery advice for IP (`ADVISE_DELIVPROB`, RFC 9293 §3.8.3 (b)).
-    ///
-    /// Public because the stack's fused egress (`crates/stack/src/tx.rs`, translated
-    /// and proved) reads it.
     pub(crate) advice_owed: bool,
     /// What the last ICMP error [`Tcp::report`] took reports of a path,
     /// when it was a Fragmentation Needed or Packet Too Big quoting a
@@ -410,8 +401,9 @@ pub struct Tcp<M: Memory> {
     ///   4,096. The scan is what every segment cost without the table.
     /// - A peer that picks its source ports can fill a bucket with its own
     ///   connections; the others in that bucket then pay the scan.
-    /// - Only predicted segments (header prediction in `take_predicted`)
-    ///   read it. The scan in `take_general_looked` finds SYN, FIN, RST, URG, ECE
+    /// - Predicted segments (header prediction in `take_predicted`) read it,
+    ///   and `resets_before_answer` for a segment that may open a connection.
+    ///   The scan in `take_general_looked` finds SYN, FIN, RST, URG, ECE
     ///   and CWR segments, headers other than 20 or 32 octets (SACK blocks),
     ///   and every segment `take_predicted` declines. A connection's first
     ///   predicted segment pays the scan once, and is filed then.
@@ -1184,9 +1176,9 @@ impl<M: Memory> Tcp<M> {
     /// `syns` says. A reset that belongs to no connection leaves with the
     /// datagram's `traffic_class`, its ECN bits zero, as in Linux. `mtu` is the
     /// IP MTU of the device, for the local MSS of what a segment opens; zero
-    /// selects the standalone defaults. While the host holds as many resets as
-    /// it can it takes no segment: one taken might owe another reset, which
-    /// would be lost.
+    /// selects the standalone defaults. While the queue of replies is full, a
+    /// segment that would owe one more is not taken: the reply would be lost.
+    /// Every other segment is taken.
     ///
     /// Established, in-order ACK/data segments with standard 20-byte or
     /// 32-byte Timestamps headers, on a row with keep-alives off and none
@@ -1936,6 +1928,11 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
+    /// Where a SYN goes that found the row at `at`. First, whether the
+    /// connection it opens would offer Timestamps, as RFC 6191 asks: from the
+    /// setting of the listener on the port, or without one of the row itself.
+    /// Second, the listener that takes the SYN from a row in TIME-WAIT, or
+    /// `None` when the row keeps it. `(false, None)` for any other segment.
     #[allow(clippy::too_many_arguments)]
     fn time_wait_handoff(
         &self,
@@ -3153,13 +3150,12 @@ impl<M: Memory> Tcp<M> {
         wake
     }
 
-    /// Whether the row at `at` is CLOSED and owes nothing more, for a place
-    /// whose row stays in it: no report the application has not pulled,
-    /// and no reset (a reset it still owes goes to the host's ring first).
-    /// A row that settles is cleared to a new CLOSED row on its buffers
-    /// and run tables, ready for its place's next OPEN. `false`, with
-    /// nothing changed, when the place holds no row, the row is not CLOSED,
-    /// it has a report not pulled, or it owes a reset and the ring is full.
+    /// Clears the row at `at`, when it is CLOSED and owes nothing more, to a
+    /// new CLOSED row on its buffers and run tables, ready for its place's next
+    /// OPEN. A reset it still owes goes to the host's ring first. Answers
+    /// whether it did: `false`, with nothing changed, when the place holds no
+    /// row, the row is not CLOSED, it has a report the application has not
+    /// pulled, or it owes a reset and the ring is full.
     #[cold]
     #[inline(never)]
     pub fn settle(&mut self, at: usize) -> bool {

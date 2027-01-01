@@ -211,6 +211,8 @@ impl<TM: TcpMemory, T: Deref<Target = TcpSockets<TM>>> Tcp<T> {
     /// Shows you the data that has arrived, at most `max` bytes, without a copy, and leaves
     /// it there. [`consume`](Self::consume) then takes as much of it as you have used.
     ///
+    /// With a `max` of zero it shows an empty slice while data waits.
+    ///
     /// It may show less than has arrived, and shows the same again until you consume it. So
     /// a message may never be seen whole here, however long you wait: see
     /// [`Tcp`](Self#without-a-copy). [`peek_slice`](Self::peek_slice) shows it whole.
@@ -365,6 +367,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// The connection goes on trying in spite of it. When it gives up,
     /// [`recv`](Self::recv) tells you.
     ///
+    /// TCP keeps the type and the code of the message. Its `rest` is always zero here.
+    ///
     /// ```
     /// # include!(concat!(env!("CARGO_MANIFEST_DIR"), "/docs/setup.rs"));
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -444,7 +448,8 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
         self.table.by_ref().send_slice(self.h, data)
     }
 
-    /// Copies bytes that have arrived into `out` and says how many.
+    /// Copies bytes that have arrived into `out` and says how many. With an empty `out` it
+    /// is `Ok(0)` while data waits.
     ///
     /// The end is an error, and not `Ok(0)` as in [`Read::read`](https://doc.rust-lang.org/std/io/trait.Read.html#tymethod.read):
     ///
@@ -614,7 +619,7 @@ impl<TM: TcpMemory, T: DerefMut<Target = TcpSockets<TM>>> Tcp<TcpCalls<T>> {
     /// Copies bytes that have arrived into `out`, as [`recv`](Self::recv) does, and leaves
     /// them there. [`consume`](Self::consume) then takes as many of them as you have used.
     /// With room in `out` it shows all that has arrived, so this is the call for a message
-    /// that you can only use whole.
+    /// that you can only use whole. With an empty `out` it is `Ok(0)` while data waits.
     ///
     /// [The echo server](crate::guide::tcp#a-server-for-many-clients) uses it to take only
     /// what it could send back.

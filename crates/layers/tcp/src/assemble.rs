@@ -6,10 +6,10 @@
 //! place past the held text, and the positions they cover are kept as runs,
 //! in order and apart, each a lifted start and end, in a table on storage
 //! the caller gives once. The table holds as many runs as the storage has
-//! places (`Config::early_runs`, a small number, so a segment's cost is
-//! bounded by it, as smoltcp's assembler's is by
-//! `ASSEMBLER_MAX_SEGMENT_COUNT`); a segment that would make one more is
-//! not held, as one lost on the way, and nothing held is dropped for it.
+//! places (a small number, so a segment's cost is bounded by it, as
+//! smoltcp's assembler's is by `ASSEMBLER_MAX_SEGMENT_COUNT`); a segment
+//! that would make one more is not held, as one lost on the way, and nothing
+//! held is dropped for it.
 //! When RCV.NXT reaches the first run, its octets are already in place and
 //! join the held text.
 //!
@@ -330,7 +330,7 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
     }
 
     /// RCV.NXT moved to `next`: the end of the held text it now reaches,
-    /// the first run removed when it starts at or before `next`.
+    /// every run that became part of it removed.
     pub(crate) fn reached(&mut self, next: u64) -> u64 {
         let (end, len) = reached(self.rows.as_mut(), self.len, next);
         self.len = len;
@@ -351,8 +351,8 @@ impl<E: AsRef<[Run]> + AsMut<[Run]>> Runs<E> {
 
     /// The first unsacked interval `[hole_start, hole_end)` starting at or
     /// after `from` and before `max` (RFC 6675 selective retransmission).
-    /// Returns `(from, from)` when everything in `from..max` is `SACKed` or
-    /// `from >= max`.
+    /// Returns `(from, from)` when `from >= max`, and `(max, max)` when
+    /// everything in `from..max` is `SACKed`.
     #[must_use]
     pub(crate) fn first_hole(&self, from: u64, max: u64) -> (u64, u64) {
         first_hole(self.rows.as_ref(), self.len, from, max)

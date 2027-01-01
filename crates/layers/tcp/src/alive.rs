@@ -463,8 +463,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.retrans.probe_owed = crate::conn::Probe::No;
     }
 
-    /// Whether the idle timer expired by `now` and deleted the connection
-    /// for the user timeout.
+    /// Whether the idle timer expired by `now` and deleted the connection: for
+    /// the user timeout, or after the last keep-alive without an answer.
     pub(crate) const fn idle_due(&mut self, now: u64) -> bool {
         let synchronized = self.incarnation.send.una > self.incarnation.send.iss;
         let zwp_answered =
