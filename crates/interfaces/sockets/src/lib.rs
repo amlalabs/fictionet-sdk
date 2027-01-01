@@ -6,10 +6,9 @@
 //! made on what they made ([`Command`]). An opening carries buffers and
 //! what it names; it is a type of its own, so the calls made many times on
 //! each connection stay small. Up: what the socket layer tells the user
-//! ([`Event`]). The Lean is `Sockets.Opening`, `Sockets.Command` and
-//! `Sockets.Event` in `rfc/sockets/Sockets/Spec/Core.lean`, constructor for
-//! constructor, written from RFC 9293 3.9.1 and 3.10, RFC 1122 4.1.4 and
-//! 4.2.4, and RFC 768's User Interface. Like it, this crate holds types and no rules.
+//! ([`Event`]). They are written from RFC 9293 3.9.1 and 3.10, RFC 1122 4.1.4
+//! and 4.2.4, and RFC 768's User Interface. This crate holds types and no
+//! rules.
 //!
 //! A binding is a passive OPEN with a backlog. Each of its connection
 //! records has two buffers, the first given with [`Opening::Bind`], each
@@ -33,6 +32,9 @@
 //! UDP's calls and what UDP gives are UDP's own records,
 //! `fictionet-interface-datagrams-with-ports`'s `ToUdp` and `FromUdp`, and a
 //! UDP port's name is UDP's handle for it.
+
+// The Lean is `Sockets.Opening`, `Sockets.Command` and `Sockets.Event` in
+// `rfc/sockets/Sockets/Spec/Core.lean`, constructor for constructor.
 
 use fictionet_interface_datagrams_with_ports as udp;
 use fictionet_interface_streams as streams;

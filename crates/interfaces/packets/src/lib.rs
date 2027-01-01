@@ -6,11 +6,8 @@
 
 //! Packets with link facts: what crosses between the link and IP.
 //!
-//! Each type is one of the shared records in
-//! `rfc/addresses/StackBoundary.lean`, field for field, the
-//! records `rfc/link` and `rfc/ip` state their rules over. Octets are a
-//! buffer `B`. An address is core's [`Address`], which carries its family,
-//! so the records' `ipv6` flag is the family of their addresses.
+//! Octets are a buffer `B`. An address is core's [`Address`], which carries
+//! its family.
 //!
 //! Up, from the link: a received IP packet with how its frame was addressed,
 //! or a report that a transmission failed ([`IpInput`]), what became of an
@@ -27,6 +24,10 @@
 //! (RFC 4861 6.3.7, 7.2.6), the IPv6 Prefix List, Default Router List and
 //! next-hop choice, and reports of a missing translation (RFC 1122 2.4), a
 //! datagram over the link MTU, no route or an invalid source.
+
+// Each type is one of the shared records in `rfc/addresses/StackBoundary.lean`,
+// field for field, the records `rfc/link` and `rfc/ip` state their rules over;
+// the records' `ipv6` flag is the family of their addresses.
 
 use fictionet_core::Address;
 

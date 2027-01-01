@@ -11,14 +11,15 @@
 //! `GET_MAXSIZES`, `ADVISE_DELIVPROB`, and the ICMP messages passed up. RFC 9293
 //! 3.9.2 says what TCP takes, and RFC 768 and RFC 1122 4.1 what UDP takes.
 //!
-//! Each type is one of the shared records in
-//! `rfc/addresses/StackBoundary.lean`, field for field, the
-//! records `rfc/ip`, `rfc/udp` and `rfc/tcp` state their rules over. Octets
-//! are a buffer `B`. A carrier supplies the logical address family,
+//! Octets are a buffer `B`. A carrier supplies the logical address family,
 //! delivery and source classes, and the bounds of the transport bytes.
 //!
 //! A fact a record carries is true because the machine that fills it in is
 //! proved against its RFC spec; the type alone holds no rule.
+
+// Each type is one of the shared records in `rfc/addresses/StackBoundary.lean`,
+// field for field, the records `rfc/ip`, `rfc/udp` and `rfc/tcp` state their
+// rules over.
 
 use fictionet_core::Address;
 use fictionet_core::layer::Routed;

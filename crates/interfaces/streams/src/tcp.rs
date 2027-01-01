@@ -1,5 +1,4 @@
-//! TCP host boundary types shared between `crates/layers/tcp` and the framework
-//! (`crates/layers/*/verification/rfc-form`).
+//! The types that cross between TCP and the layer above it.
 //!
 //! Pure data definitions with no protocol rules: local connection names,
 //! RFC 9293 section 3.10 call errors, asynchronous upward reports, RFC 9293

@@ -6,10 +6,9 @@
 //!
 //! Down: write a span, finish writing, close, abort ([`Command`]). Up: data,
 //! ended (normal or truncated), read failed, write failed, failed, write
-//! finished, closed ([`Event`]). The Lean is `ByteStream.Service`
-//! (`rfc/byte-stream/ByteStream/Service.lean`), the only
-//! interface with laws of its own. It cites RFC 9293 2.2 and 3.6, RFC 8446
-//! 6.1, and RFC 9000 3.1, 3.2 and 4.5.
+//! finished, closed ([`Event`]). It is the only interface with laws of its
+//! own, from RFC 9293 2.2 and 3.6, RFC 8446 6.1, and RFC 9000 3.1, 3.2 and
+//! 4.5.
 //!
 //! A producer keeps a write until the consumer has room; a pull transfers
 //! its buffer owner without copying. Both sides agree on the largest segment
@@ -18,8 +17,11 @@
 //! every layer moves.
 //!
 //! [`pipe`] is a provider of this interface on both ends: a bounded duplex
-//! pipe, proved in `verification` against `ByteStream`. [`socket`] adapts one
-//! TCP socket facade to the same interface.
+//! pipe, proved to keep those laws. [`socket`] adapts one TCP socket facade to
+//! the same interface.
+
+// The laws are `ByteStream.Service` in `rfc/byte-stream/ByteStream/Service.lean`;
+// the proofs of `pipe` are in this crate's `verification`.
 
 #[cfg(test)]
 extern crate alloc;

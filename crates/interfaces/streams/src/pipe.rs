@@ -10,9 +10,10 @@
 //! ABORT ends the stream for both ends; every later call is answered as on
 //! a slot that names no stream.
 //!
-//! It is the test provider the proofs run engines over
-//! (`crates/interfaces/streams/verification/StreamsPipe.lean`): it keeps the
-//! stream promises, in order, with nothing lost and nothing twice.
+//! It is the test provider the proofs run engines over: it keeps the stream
+//! promises, in order, with nothing lost and nothing twice.
+
+// The proofs are `crates/interfaces/streams/verification/StreamsPipe.lean`.
 
 use crate::over::Ending as Ends;
 use crate::{Call, Called, Calls, InPlace};

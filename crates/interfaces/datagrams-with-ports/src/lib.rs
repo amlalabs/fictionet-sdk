@@ -6,9 +6,7 @@
 
 //! Datagrams with ports: what crosses between UDP and its users.
 //!
-//! Each type is one of `rfc/udp`'s own records (`rfc/udp/UdpHostSpec.lean`
-//! and `rfc/udp/UdpProtoSpec.lean`), field for field, constructor for
-//! constructor: the requests a user makes (`BindRequest`, `SendRequest`, a
+//! The types are the requests a user makes (`BindRequest`, `SendRequest`, a
 //! query, close, receive), what UDP answers (`BindOutcome`, `SendOutcome`, a
 //! reply, what it holds for a port), and the step's whole event and result
 //! (`Event`, `StepResult`). RFC 768 "User Interface": "A user interface should
@@ -23,10 +21,13 @@
 //! receive port named by the handle UDP gives when it makes it.
 //!
 //! An address is core's [`Address`]; octets are a buffer `B`; a port is a
-//! `u16`. `M` is the ICMP message type, `T` the zero-checksum tunnel ports
-//! (`Udp.TunnelPorts`), `L` a list of addresses, `R` a list of IPv6
-//! Routing header addresses, and `V` the IP calls of a host view
-//! (`Udp.IpCalls`). Types only; the rules are `rfc/udp`'s.
+//! `u16`. `M` is the ICMP message type, `T` the zero-checksum tunnel ports,
+//! `L` a list of addresses, `R` a list of IPv6 Routing header addresses, and
+//! `V` the IP calls of a host view. Types only; this crate holds no rules.
+
+// Each type is one of `rfc/udp`'s own records (`rfc/udp/UdpHostSpec.lean` and
+// `rfc/udp/UdpProtoSpec.lean`), field for field, constructor for constructor.
+// `T` is its `Udp.TunnelPorts`, `V` its `Udp.IpCalls`.
 
 use fictionet_core::Address;
 use fictionet_interface_datagrams::{
@@ -399,10 +400,9 @@ pub enum StepResult<B, M> {
 /// A request to UDP from the layer above (`Udp.Host.Call`).
 ///
 /// A receive port is named by the handle UDP gave when it made it (`H`: an
-/// index into UDP's pool of receive ports and that slot's generation).
-/// `rfc/udp` names a receive port
-/// by its record (`Udp.ReceivePort`); a handle names the same port in one
-/// step, so finding it never walks the ports.
+/// index into UDP's pool of receive ports and that slot's generation), so
+/// finding it never walks the ports.
+// `rfc/udp` names a receive port by its record, `Udp.ReceivePort`.
 #[derive(Copy, Debug)]
 pub enum ToUdp<H, B> {
     /// `Udp.Event.bind`: create a receive port. Port 0 asks for an
@@ -449,9 +449,9 @@ pub enum BootstrapOutcome {
 
 /// What UDP gives the layer above.
 ///
-/// `rfc/udp`'s outcomes (`Udp.Result`), each that concerns a receive port with
-/// the handle of that port, and IP's result of each SEND
-/// (`StackBoundary.SendResult`).
+/// UDP's outcomes, each that concerns a receive port with the handle of that
+/// port, and IP's result of each SEND.
+// `Udp.Result` in `rfc/udp`, and `StackBoundary.SendResult`.
 #[derive(Copy, Debug)]
 pub enum FromUdp<H, B, M> {
     /// `Udp.Result.bind`, and the handle of the port made.

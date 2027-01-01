@@ -7,14 +7,15 @@
 //! Frames: one Ethernet frame, as it crosses between the link and whatever is
 //! under it, a wire to another host's link or the user's device code.
 //!
-//! The record is `rfc/link`'s decoded frame, `Link.Eth.Frame`
-//! (`rfc/link/LinkProtoSpec.lean`), field for field: destination, source,
-//! the 802.1Q tag when there is one, and what follows them, with no FCS. A
-//! field's value is the octets of its frame field read big-endian.
+//! A [`Frame`] has the destination, the source, the 802.1Q tag when there is
+//! one, and what follows them, with no FCS. A field's value is the octets of
+//! its frame field read big-endian.
 //!
 //! IEEE 802.3 clause 3.1.1 fixes the fields; RFC 894 and RFC 2464 section 3
-//! fix the frames that carry IP, and RFC 826 the frames that carry ARP. The
-//! RFC text for each field is beside it in `rfc/link`.
+//! fix the frames that carry IP, and RFC 826 the frames that carry ARP.
+
+// The record is `Link.Eth.Frame` in `rfc/link/LinkProtoSpec.lean`, field for
+// field; the RFC text for each field is beside it there.
 
 /// A frame as the device hands it to the link: its octets on the medium.
 ///

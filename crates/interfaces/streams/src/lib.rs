@@ -20,9 +20,8 @@
 //! writer's, and the writer gives no second SEND on the stream. The
 //! byte-stream interface (`fictionet-interface-byte-stream`) is a separate
 //! one; an adapter converts a stream of this one into it. There is no accept
-//! and no backlog here; those are the socket layer's. The Lean is `ByteStream.Many`
-//! (`rfc/byte-stream/ByteStream/Many.lean`), constructor
-//! for constructor. Like it, this crate holds types and no rules.
+//! and no backlog here; those are the socket layer's. This crate holds types
+//! and no rules.
 //!
 //! Two traits let the layer above reach a stream on its slot with no queue
 //! between: [`InPlace`], what it shows with no call, and [`Calls`], the
@@ -45,6 +44,9 @@
 //! TCP, its socket pair), `F` a buffer, `X` SEND's other parameters, `T` a
 //! stream's settings, `I` the answer to STATUS, `R` the provider's reports
 //! and `C` its errors.
+
+// The Lean is `ByteStream.Many` in `rfc/byte-stream/ByteStream/Many.lean`,
+// constructor for constructor.
 
 pub mod over;
 pub mod pipe;
@@ -99,8 +101,7 @@ pub enum Notice<R, C> {
         ready: u64,
     },
     /// `report`: one of the provider's signals, in its own terms (for TCP,
-    /// `rfc/tcp`'s `Report`: closed normally, aborted, connection closing,
-    /// `ERROR_REPORT`s, urgent).
+    /// closed normally, aborted, connection closing, `ERROR_REPORT`s, urgent).
     Report(R),
     /// `refused`: a call on the stream answered with an error and not
     /// serviced (RFC 9293 3.10), in the provider's terms.
