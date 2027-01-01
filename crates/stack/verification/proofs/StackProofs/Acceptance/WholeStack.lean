@@ -106,6 +106,8 @@ instance of the same text. `StepOf` is the native one.
 * That a shorter frame goes when a longer one before it is refused.
 * That a packet which IP left alone because its ring of owed messages was full (`IpBusy`) is offered
   to it again: such a packet may be lost.
+* That a frame which Link left alone because its places for answers were all taken (`LinkBusy`) is offered to it again: such a
+  question may be lost.
 * That a segment which TCP left alone because its queue of owed resets was full is offered to it again: such a
   segment may be lost, and then no reset goes for it. TCP's rules let it leave a segment that may owe a reset for
   as long as they are not finished, so not only while that queue is full. A SYN that owes none it may leave only
@@ -188,12 +190,17 @@ def TcpBusy (o : Offsets) (s : Settings) (log : List TcpLayerTopJoin.TcpSettleEv
     (MayOweReset (tcpHost o (s.after log)) s.tcpKey 0 tcpEndpointConfig (s.cookieKey.map o.cookie) log' b ∨
       ∃ st first, SynBehindResets log' b st first ∧ s.tcp.resets.val < st.replies.length + first.length)
 
+/-- When Link may leave a frame alone: its rules are not finished, the places it has for the answers it owes are all taken, and
+the frame asks for one more. -/
+def LinkBusy (s : Settings) (log : List LinkEvent) (b : _root_.Link.Calls.Below) : Prop :=
+  ¬ (linkRules s).Finished log ∧ ∃ q, Machines.Rfc.Runs (· = LinkHost.first s.link) (LinkStep s.link) log q ∧
+    q.state.NoPlaceFor s.linkAnswers b
+
 /-- The records meet the rules of the four layers. -/
 structure RecordsHold (o : Offsets) (s : Settings) (r : Records) : Prop where
   crossed : Crossed o s r
   control : IpNow s r fun _ => True
-  linkLeft : LeftOnly (linkRules s) _root_.Link.Calls.linkReading
-    (fun log _ => ¬ (linkRules s).Finished log) r.linkLog r.linkEvents
+  linkLeft : LeftOnly (linkRules s) _root_.Link.Calls.linkReading (LinkBusy s) r.linkLog r.linkEvents
   ipLeft : LeftOnly (ipRules s) RfcFormIpReading.ipReading (IpBusy s.ip (ipStart s)) r.ipLog r.ipEvents
   tcpLeft : LeftOnly (tcpRules o s) TcpLayerTopJoin.tcpReadingWithSettle (TcpBusy o s) r.tcpLog r.tcpEvents
   /-- Every connection on record can be read with the option values that the host takes (`Took`): of one that cannot,
@@ -694,6 +701,8 @@ structure MadeAsAsked {p : PublicProfile} {state : p.State} (o : Offsets) (start
   /-- Link has as many places for neighbours as the program gave. -/
   neighbours : s.neighbours = (_root_.Link.Calls.placesOf p.link.neighboursRef start.linkArenas.neighbours).length
   neighbours6 : s.neighbours6 = (_root_.Link.Calls.placesOf p.link.neighbours6Ref start.linkArenas.neighbours6).length
+  /-- Link has as many places for its own frames as it was given. -/
+  linkAnswers : s.linkAnswers = start.linkArenas.owed.val.length
   /-- The rows are the ones given, each with its own buffers and run tables. -/
   tcp : s.tcp = tcpHostConfig p.tcp.fictionet_layer_tcpmemoryMemoryInst start.tcpCfg start.tcpArenas.rows
   tcpAtOpen : p.tcp.AT_OPEN = ok s.tcpAtOpen

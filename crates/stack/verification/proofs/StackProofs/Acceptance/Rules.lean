@@ -48,6 +48,8 @@ structure Settings where
   neighbours : Nat
   /-- The places Link has for IPv6 neighbours. -/
   neighbours6 : Nat
+  /-- The places Link has for its own frames that wait: replies and advertisements. -/
+  linkAnswers : Nat
   ip : fictionet_layer_ip.Config
   /-- The ICMP replies and errors that IP keeps at once, as many as the program asked for. -/
   messages : Nat

@@ -413,6 +413,21 @@ def CarriesNd (b : Bytes) (f : Frame) (ip : IpFields) (icmp : Bytes) : Prop :=
     Ipv6PacketMatches {} false ip icmp (data.take (40 + be16At data 4)) ∧
     (kindOf (byteAt icmp 0)).isSome = true
 
+/-- The frame asks this host for an answer of the link's own: an ARP request for one of its IPv4 addresses (RFC 826), or a
+Neighbor Solicitation for one of its IPv6 ones (RFC 4861 7.2.4). One for an address still under test asks for none: it may
+say that another host has the address (RFC 4862 5.4.3). -/
+def State.Asks (q : State) : Below → Prop
+  | .frame raw =>
+    (∃ f p, Eth.Receives raw (.ok f) ∧ Arp.ofFrame f = some (.ok p) ∧ p.op = Arp.opRequest ∧
+      p.tpa ∈ q.addrs4.map Prod.snd) ∨
+    ∃ f ip icmp, CarriesNd raw f ip icmp ∧ kindOf (byteAt icmp 0) = some .neighborSolicitation ∧
+      q.nd.assigned (ip6At icmp 8) = true
+  | _ => False
+
+/-- The frame asks for an answer while the answers owed already take all `places`. -/
+def State.NoPlaceFor (q : State) (places : Nat) (b : Below) : Prop :=
+  places ≤ q.arp.owed.length + q.nd.owedNa.length ∧ q.Asks b
+
 /-! ## Changes to the Neighbor Discovery state -/
 
 /-- The time from which an owed solicitation's three-`RetransTimer` limit without
