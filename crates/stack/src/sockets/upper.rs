@@ -71,18 +71,6 @@ impl<TM: TcpMemory, UM: UdpMemory> SocketSet<TM, UM> {
         }
     }
 
-    /// A failed IPv6 neighbour resolution, for the transports that wait on
-    /// it: a UDP datagram refused for it marks its socket's error.
-    #[cold]
-    pub(crate) fn report_failed_v6(&mut self, now: u64, hop: u128) {
-        self.tcp.host.failed_v6(now, hop);
-        self.udp.udp.failed_v6(now, hop);
-        while self.udp.udp.send_error.is_some() {
-            let _ = self.udp.pull_once(now);
-            self.arrived_changed = true;
-        }
-    }
-
     /// The end of a poll that sent: a timer that ran in its egress may have
     /// ended a connection, so when TCP's egress ran, its reports are taken
     /// up once more before the poll answers. The poll that ends a connection
@@ -253,7 +241,8 @@ impl<TM: TcpMemory, UM: UdpMemory> Upper for SocketSet<TM, UM> {
     }
 
     fn failed_v6(&mut self, now: u64, hop: u128) {
-        self.report_failed_v6(now, hop);
+        self.tcp.host.failed_v6(now, hop);
+        self.udp.udp.failed_v6(now, hop);
     }
 
     #[allow(clippy::inline_always, reason = "two compares when nothing is owed")]
