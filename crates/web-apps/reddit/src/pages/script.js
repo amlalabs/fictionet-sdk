@@ -8,7 +8,7 @@ const FAILED = 'Something went wrong. Please try again.';
 
 /** The forms that are sent from where they stand. */
 const HERE =
-  '.votes, .reply, .options:not(.own) form, .judgement form, .join, .toast form, .enter form';
+  '.votes, .reply, .options:not(.own) form, .judgement form:has([name="id"]), .join, .toast form, .enter form';
 
 /** What is said once an action is done. */
 const DONE = {
@@ -246,6 +246,20 @@ function show(action, form, data, { url, page }) {
     form.reset();
   } else if (action === 'hide' && old?.matches('.feed > *')) {
     showHidden(old, form);
+  } else if (action === 'set_subreddit_sticky' && old?.matches('.feed > .post')) {
+    const next = page.querySelector('.highlights');
+    const shown = document.querySelector('.highlights');
+    if (next) {
+      if (shown) {
+        shown.replaceWith(next);
+      } else {
+        document.querySelector('.feed').before(next);
+      }
+      old.remove();
+    } else {
+      shown?.remove();
+      renewThing(id, page);
+    }
   } else {
     if (!renewThing(id, page) && TAKES_OUT.includes(action) && !old?.hidden) {
       old?.remove();

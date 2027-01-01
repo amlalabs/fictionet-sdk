@@ -337,7 +337,7 @@ details.options nav { right: 0; width: max-content; }
 .feed .post h2 a:visited { color: var(--weak); }
 .feed .post h2 a:hover { text-decoration: none; }
 .feed .post h2 a::after { content: ""; position: absolute; inset: 0; border-radius: 16px; }
-.feed .post :is(.credit a, .credit form, .credit details, .actions, .outside, .preview a) { position: relative; z-index: 1; }
+.feed .post :is(.credit a, .credit form, .credit details, .judgement, .actions, .outside, .preview a, .preview .spoiler-text) { position: relative; z-index: 1; }
 .feed .post > .credit > .join { margin-left: auto; }
 .feed .post > .credit .button { min-height: 24px; padding: 0 12px; font-size: 12px; }
 .highlights { padding: 0 16px 8px; }
@@ -630,7 +630,7 @@ dialog .end { margin-top: 24px; }
 @media (width < 600px) {
   .top { grid-template-columns: auto auto 1fr auto; gap: 4px; height: 48px; padding: 0 8px 0 12px; }
   .left { top: 48px; height: calc(100dvh - 48px); }
-  .logo .icon:last-child, .round.wide span, .scope span { display: none; }
+  .logo .icon:last-child, .round.wide span, .scope span:not(.badge) { display: none; }
   .round.wide { width: 40px; padding: 0; }
   .logo .icon { display: block; }
   .search { height: 36px; margin: 0 4px; padding-left: 12px; }
@@ -662,6 +662,7 @@ dialog .end { margin-top: 24px; }
   .below .below .below .below .below > .comment:not(:target, :has(:target)) { display: none; }
   .below:not(:has(> .comment:is(:target, :has(:target)))) > .narrow { display: flex; }
   .comment .share span { display: none; }
+  :is(.comment, .wrote) details.options nav { right: 0; left: auto; }
   .share { position: static; }
   .share label { max-width: 100%; }
 }
