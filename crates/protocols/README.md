@@ -1,11 +1,12 @@
 # Protocols
 
-Reading and writing the packets of 26 protocols, one crate each. All are
-`no_std` and do no I/O. The package in `<name>` is `fictionet-proto-<name>`, and
-a program reaches it as `fictionet::protocols::<name>`.
+Reading and writing protocols, one crate each. All are
+`no_std` and do no I/O. The package in `<name>` is `fictionet-proto-<name>`.
+Use the mail crates directly. The other protocols are available through
+`fictionet::protocols::<name>`.
 
-Each has a `verification/` folder with its translation to Lean and proofs
-against the rules in [`rfc/`](../../rfc/).
+The rules live in [`rfc/`](../../rfc/). Crates with a Lean translation and
+proofs keep them in `verification/`.
 
 | Folder | What it reads and writes |
 |---|---|
@@ -25,11 +26,14 @@ against the rules in [`rfc/`](../../rfc/).
 | `json` | Bounded I-JSON and unpadded base64url codecs |
 | `keys` | Public and private key wire encodings |
 | `link` | Ethernet, ARP, and NDP wire messages |
+| `message` | Internet messages, address lists, dates and MIME parts |
 | `modbus` | Modbus wire messages |
 | `mptcp` | Multipath TCP wire options |
 | `prefix-int` | RFC 7541 prefix integers |
 | `qpack` | QPACK header compression |
 | `quic` | QUIC wire messages, RTT estimation, and probe timers |
+| `sasl` | PLAIN, LOGIN and SCRAM-SHA-256 exchanges |
+| `smtp` | SMTP envelopes, replies, delivery status, MX ordering and retries |
 | `ssh` | SSH wire messages |
 | `tcp` | TCP wire segments and options |
 | `tls` | TLS wire records and handshake messages |

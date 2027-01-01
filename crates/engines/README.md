@@ -12,6 +12,7 @@ and the time, and it gives you what to send.
 | `http3` | HTTP/3 connection control and stream management over a supplied QUIC provider | no |
 | `modbus` | Modbus TCP connection | no |
 | `mptcp` | Data mapping of Multipath TCP | no |
+| [`smtp`](smtp/) | SMTP, submission and LMTP client and server | no |
 | `ssh` | SSH server: transport, login and channels | in part |
 
 Neither HTTP/2 nor HTTP/3 can serve a page yet. HTTP/2 lacks the frame

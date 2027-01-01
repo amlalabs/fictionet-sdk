@@ -1,0 +1,19 @@
+[package]
+name = "fictionet-engine-smtp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "One SMTP, submission or LMTP connection, client or server."
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64ct = { version = "1.8", default-features = false, features = ["alloc"] }
+fictionet-core = { path = "../../base/core" }
+fictionet-interface-byte-stream = { path = "../../interfaces/byte-stream" }
+fictionet-proto-message = { path = "../../protocols/message" }
+fictionet-proto-sasl = { path = "../../protocols/sasl" }
+fictionet-proto-smtp = { path = "../../protocols/smtp" }
