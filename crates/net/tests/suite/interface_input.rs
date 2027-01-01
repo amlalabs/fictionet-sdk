@@ -2,11 +2,10 @@
 //! with nothing changed, never a panic.
 
 use fictionet_core::{Address, Cidr, Time};
-use fictionet_net::Net;
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv4Address, Ipv6Address};
 use fictionet_net::error::{AddressRefused, BuildError, HardwareAddrRefused, RouteTableFull};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
-use fictionet_net::{IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route};
+use fictionet_net::{Error, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Net, Route};
 
 use super::memory::{links, net_at};
 use super::support::fixed_pipe::FixedPipe;
@@ -167,6 +166,19 @@ fn a_route_by_a_router_that_is_an_ipv4_group_is_refused_and_the_old_ones_kept() 
     let below = Route::new_ipv4_gateway(Ipv4Address::new(223, 255, 255, 255));
     assert_eq!(net.set_routes(&[below]), Ok(()));
     assert_eq!(&net.routes()[..], &[below]);
+}
+
+/// A program with one mistyped router need not look for too many routes.
+#[test]
+fn a_bad_router_is_told_apart_from_too_many_routes() {
+    let (mut link, _) = links();
+    let mut net = net_at(&mut link, 1, 1);
+    let good = Route::new_ipv4_gateway(Ipv4Address::new(10, 0, 0, 9));
+    let bad = Route::new_ipv4_gateway(Ipv4Address::LOCALHOST);
+    let many = net.set_routes(&[good; IFACE_MAX_ROUTE_COUNT + 1]);
+    let router = net.set_routes(&[bad]);
+    let text = |answer: Result<(), _>| Error::from(answer.unwrap_err()).to_string();
+    assert_ne!(text(many), text(router));
 }
 
 #[test]
