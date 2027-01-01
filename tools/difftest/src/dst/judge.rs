@@ -1005,9 +1005,14 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
     for i in 0..s.conns.len() {
         let side = &out.subject[i];
         let item = format!("conn {i}");
-        let spoil = spoilers(s, out, i);
         let sender_wrong = |d: Direction| stream.iter().any(|(k, v)| (*k, v.sender) == (i, d));
         let class = classify(s, out, i);
+        let mut spoil = spoilers(s, out, i);
+        // A connection still open on both ends at the limit was given up by
+        // neither.
+        if class == Class::Stuck && side.state() != Some(TcpState::Closed) && !out.peer_ended[i] {
+            spoil.retain(|(rule, _)| *rule != "give-up");
+        }
         let peer = out.peer[i].as_ref();
         // Every octet read is the stream's, in order, once.
         // A forged SYN that set the listener's IRS (RFC 9293 3.10.7.2)
@@ -7690,6 +7695,30 @@ mod tests {
         assert!(!gives_up(&out), "control");
         out.mtu_changes = vec![(6_923, 68), (789_501, s.mtu)];
         assert!(gives_up(&out));
+    }
+
+    #[test]
+    fn a_connection_that_neither_end_gave_up_is_not_excused_by_a_give_up() {
+        // Planted faults (ours>gvisor, 300510000006 and 300510000010): the
+        // peer's FIN never acknowledged, or its open window not read, on a
+        // link with losses and with keep-alives.
+        let mut s = plain();
+        s.chaos.loss_ppm = 1_000;
+        s.conns[0].tcp.keep_alive_ms = Some(1_000);
+        let hangs = |last: TcpState| {
+            let mut out = outcome(&s, Vec::new(), EdgeLog::default());
+            out.peer[0] = None;
+            out.peer_ended = vec![false; out.peer_ended.len()];
+            out.subject[0].states = vec![
+                (0, TcpState::SynSent),
+                (900, TcpState::Established),
+                (1_000_000, last),
+            ];
+            out.subject[0].done_at = Some(1_000_000);
+            rules(&s, &out).contains(&"hang")
+        };
+        assert!(hangs(TcpState::FinWait1));
+        assert!(!hangs(TcpState::Closed), "control: ours gave up");
     }
 
     #[test]
