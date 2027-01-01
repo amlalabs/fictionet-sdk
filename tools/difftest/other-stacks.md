@@ -1,9 +1,9 @@
 # What the difftest found in other stacks
 
-Each fault below was run again on 2026-12-29, on the version named above its
-table. "Not reported" means that we found no report of it in the project's public
-tracker on that day. For lwIP we read its GitHub copy, but only part of its
-tracker on Savannah.
+Each fault below was run again on the version named above its table, on 2026-12-29
+or, where its row or section says so, on 2027-01-01. "Not reported" means that we
+found no report of it in the project's public tracker on that day. For lwIP we read
+its GitHub copy, but only part of its tracker on Savannah.
 
 To see one, build the stack as the [README](README.md#other-stacks) says and give
 the case of its row:
@@ -41,6 +41,20 @@ instead of a `SYN,ACK`, blocking fast reuse of that 4-tuple for the remainder of
 exact `RCV.NXT`, so it is a low-severity reconnection stall and timestamp echo
 oracle rather than a memory-safety issue.
 
+## Linux
+
+Kernel 6.12.122, run on 2027-01-01. No other kernel was tried. `DIR` is the folder
+its package is unpacked in, with `boot/vmlinuz*` and `lib/modules`:
+
+```sh
+cargo xtask difftest --part dst --seed SEED --seeds 1 --linux-every 1 \
+    --kernel DIR --verbose
+```
+
+| What it does | What the RFC says | Run | Upstream |
+|---|---|---|---|
+| Loses the first octet of the stream when two SYNs cross, the socket was made for MPTCP and the other end does not speak it. The program reads from the second octet on, and the kernel prints a warning in `inet_sock_destruct` when the socket is freed. | RFC 9293 3.10.7.4: each octet is given to the program once, in order | seed `300020327839` | Not reported |
+
 ## smoltcp
 
 Main branch, commit `7de37764f7`; feature `smoltcp-main`. The issues we filed are
@@ -52,6 +66,8 @@ in the [README](README.md#smoltcp-issues).
 | After a report that a packet is too big for the path, ping replies stay as long as before, in IPv4 (with Don't Fragment set) and in IPv6. | RFC 1191 3: the host "MUST reduce its estimate of the PMTU"; RFC 8201 4 | `net`, `icmp-echo-over-path` | Not reported |
 | An ICMP error does not quote the header of the packet it is about, but one made anew: the Identification is 0 and Don't Fragment is set. | RFC 1122 3.2.2: "this header and data MUST be unchanged from the received datagram" | `net`, `icmp-quote-whole` | Not reported |
 | A listening socket answers a SYN from an IPv4-mapped address (`::ffff:10.0.0.9`). No host has that address to answer from, and until the socket gives up it takes no other connection. | RFC 6890 table 20: ::ffff:0:0/96 is not a source address of any packet. Linux drops the SYN. | seed `301200000424`, `DST_PEER=ours` | Not reported |
+| Drops a segment whose acknowledgment number is far too old, with its data, and answers nothing. The sender is not told where the connection stands. Run on 2027-01-01. | RFC 5961 5.2: such a segment "MUST be discarded and an ACK sent back" | `probes`, `ack-too-old` | [#12](https://github.com/smoltcp-rs/smoltcp/issues/12), open, asks for this rule, filed by others |
+| Cuts the data of a segment at the end of its window, but still takes the FIN behind it. The program is told that the stream ended, and the last octets are missing. Run on 2027-01-01. | RFC 9293 3.10.7.4: "trimming off any portions that lie outside the window (including SYN and FIN)" | `probes`, `fin-two-past-window` | [#1228](https://github.com/smoltcp-rs/smoltcp/issues/1228), open, filed by others |
 
 ## lwIP
 
