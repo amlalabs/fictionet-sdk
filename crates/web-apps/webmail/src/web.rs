@@ -94,7 +94,36 @@ fn login_cookie(scheme: Scheme, value: &str) -> Response {
     reply
 }
 
-fn form<'a>(request: Request<'_>, raw: &'a [u8]) -> Result<(Form, &'a [u8]), u16> {
+fn cut<'a>(octets: &'a [u8], mark: &[u8]) -> Option<(&'a [u8], &'a [u8])> {
+    let place = octets.windows(mark.len()).position(|part| part == mark)?;
+    Some((&octets[..place], &octets[place + mark.len()..]))
+}
+
+fn uploaded_name(body: &[u8]) -> Option<String> {
+    let (boundary, _) = cut(body, b"\r\n").filter(|_| body.starts_with(b"--"))?;
+    let end = [b"\r\n", boundary].concat();
+    let mut rest = &body[boundary.len()..];
+    let mut found = None;
+    while let Some(part) = rest.strip_prefix(b"\r\n") {
+        let (part, after) = cut(part, &end)?;
+        let (head, _) = cut(part, b"\r\n\r\n")?;
+        let head = String::from_utf8_lossy(head);
+        if let Some((_, tail)) = head.split_once(" filename=\"")
+            && let Some((raw, _)) = tail.split_once('"')
+        {
+            let base = raw.rsplit(['/', '\\']).next().unwrap_or("");
+            let clean: String = base.chars().filter(|c| !c.is_control()).collect();
+            let clean = clean.trim();
+            if !clean.is_empty() && clean != "." && clean != ".." {
+                found = Some(String::from(clean));
+            }
+        }
+        rest = after;
+    }
+    found
+}
+
+fn form<'a>(request: Request<'_>, raw: &'a [u8]) -> Result<(Form, &'a [u8], Option<String>), u16> {
     let ty = request
         .one("content-type")
         .map_err(|_| 400u16)?
@@ -105,11 +134,13 @@ fn form<'a>(request: Request<'_>, raw: &'a [u8]) -> Result<(Form, &'a [u8]), u16
         .unwrap_or_default()
         .trim_ascii();
     if main.eq_ignore_ascii_case(b"multipart/form-data") {
-        multipart(raw).ok_or(400)
+        let (fields, file) = multipart(raw).ok_or(400u16)?;
+        Ok((fields, file, uploaded_name(raw)))
     } else if main.eq_ignore_ascii_case(b"application/x-www-form-urlencoded") {
         Ok((
             Form::read(core::str::from_utf8(raw).map_err(|_| 400u16)?),
             &[],
+            None,
         ))
     } else {
         Err(415)
@@ -143,7 +174,7 @@ impl Webmail {
             if !post {
                 return Ok(pages::login(None));
             }
-            let (form, _) = form(r, raw)?;
+            let (form, _, _) = form(r, raw)?;
             let user = form.get("address").to_ascii_lowercase();
             if !self.authenticate(&user, form.raw("password")) {
                 return Ok(pages::login(Some("Wrong email or password.")));
@@ -167,7 +198,7 @@ impl Webmail {
         if !post {
             return self.page(&session, &url, r.method == "GET");
         }
-        let (form, file) = form(r, raw)?;
+        let (form, file, uploaded) = form(r, raw)?;
         if form.raw("csrf") != session.csrf {
             return Err(403);
         }
@@ -178,7 +209,7 @@ impl Webmail {
                 Ok(login_cookie(r.origin.scheme, ""))
             }
             "/send" => {
-                let compose = compose(&form, file)?;
+                let compose = compose(&form, file, uploaded)?;
                 self.send(user, compose, v).map_err(fault)?;
                 Ok(redirect("/sent"))
             }
@@ -213,14 +244,18 @@ fn folder(name: &str) -> Option<Folder> {
     }
 }
 
-fn compose(form: &Form, file: &[u8]) -> Result<Compose, u16> {
+fn compose(form: &Form, file: &[u8], uploaded: Option<String>) -> Result<Compose, u16> {
     let reply_to = form
         .given("reply_to")
         .map(|s| s.parse())
         .transpose()
         .map_err(|_| 400u16)?;
     let attachment = (!file.is_empty()).then(|| Attachment {
-        name: form.given("filename").unwrap_or("attachment.bin").into(),
+        name: form
+            .given("filename")
+            .map(String::from)
+            .or(uploaded)
+            .unwrap_or_else(|| "attachment.bin".into()),
         bytes: file.to_vec(),
     });
     Ok(Compose {
