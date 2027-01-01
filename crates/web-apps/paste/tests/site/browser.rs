@@ -243,3 +243,27 @@ fn a_second_browser_login_displaces_a_free_session_but_pro_can_keep_both() {
         assert_eq!(page.contains(&format!("<code>{account}</code>")), pro);
     }
 }
+
+#[test]
+fn crlf_comments_and_quotes_do_not_split_inside_highlight_spans() {
+    let mut site = site();
+    let cases = [
+        ("rust", "// first\r\nfn f() {}\r\n// second\r\n"),
+        ("python", "# first\r\nx = 1\r\n"),
+        ("html5", "\"><img src=x onerror=\"a\">\r\nnext\r\n"),
+    ];
+    for (format, text) in cases {
+        let data = format!(
+            "PostForm[format]={format}&PostForm[text]={}",
+            fictionet_web_app_common::encode(text)
+        );
+        let reply = post(&mut site, "/", &data);
+        assert_eq!(reply.status, 303);
+        let path = reply.header("Location").unwrap();
+        let html = body(get(&mut site, None, path));
+        assert!(
+            !html.contains("\r</span>"),
+            "carriage return inside highlight span for {format}: {html}"
+        );
+    }
+}
