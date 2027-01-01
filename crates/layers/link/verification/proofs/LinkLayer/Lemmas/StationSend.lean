@@ -1,6 +1,7 @@
 import LinkLayer.Effect.Destination
 import LinkLayer.Lemmas.StationSend.DestinationSlot
 import LinkLayer.Effect.Constants
+import RfcFormLinkReading
 
 /-! # IPv4 broadcast, destination lookup, and Ethernet send wrapping -/
 
@@ -67,12 +68,14 @@ theorem ofWire_and127 (y : U8) : Link.ofWire (y &&& 127#u8) = Link.ofWire y % 12
   rw [this, Nat.and_two_pow_sub_one_eq_mod]
   rfl
 
-/-- Six octets of the translation as `rfc/link`'s MAC address. -/
-def macOf (x : Std.Array U8 6#usize) : Link.Eth.Mac :=
-  ⟨(x.val.map Link.ofWire).toArray, by simp [x.property]⟩
-
-theorem macOf_toList (x : Std.Array U8 6#usize) : (macOf x).toList = x.val.map Link.ofWire := by
-  simp [macOf]
+/-- The octets of a hardware address. -/
+theorem linkMacOf_toList (x : Std.Array U8 6#usize) : (Link.Calls.linkMacOf x).toList = x.val.map Link.ofWire := by
+  have six : x.val.length = 6 := x.property
+  apply List.ext_getElem
+  · simp [Link.Calls.linkMacOf, six]
+  · intro i h1 h2
+    simp only [Link.Calls.linkMacOf, Vector.getElem_toList, Vector.getElem_ofFn, List.getElem_map]
+    rw [getD_eq _ _ _ (by simpa using h2)]
 
 /-- The header the link writes, as `rfc/link` reads it. -/
 theorem header_bytes (dst src : Link.Eth.Mac) (d : Link.Bytes) :
@@ -411,7 +414,7 @@ theorem wrap_sends (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
       simp only at hmed' haddr'
       subst hmed' haddr'
       simp [hop, ether_type, Std.bind_ok, ew]
-  · refine ⟨hrd, macOf x, macOf s.address, by rw [macOf_toList, hw], ?_, ?_⟩
+  · refine ⟨hrd, Link.Calls.linkMacOf x, Link.Calls.linkMacOf s.address, by rw [linkMacOf_toList, hw], ?_, ?_⟩
     · obtain ⟨x0, x1, x2, x3, hx⟩ : ∃ x0 x1 x2 x3, a.val = [x0, x1, x2, x3] := by
         have ha := a.property
         match h : a.val, ha with
@@ -420,33 +423,33 @@ theorem wrap_sends (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
       · right; left
         refine ⟨hb, ?_⟩
         apply Vector.toList_inj.mp
-        rw [macOf_toList]
+        rw [linkMacOf_toList]
         simp [LinkEffect.broadcast_eq, Array.repeat, Link.Eth.broadcast]
         rfl
       · right; right
         refine ⟨Link.ofWire x0, Link.ofWire x1, Link.ofWire x2, Link.ofWire x3, by simp [hx], ?_, ?_⟩
         · rw [ofWire_toNat]; simpa [hx] using hm
         · apply Vector.toList_inj.mp
-          rw [macOf_toList, hxv]
+          rw [linkMacOf_toList, hxv]
           simp [hx, ofWire_and127]
           and_intros <;> rfl
       · left
-        exact ⟨_, cache n hn h0 hnt a hna.symm, rfl, rfl, by rw [macOf_toList]⟩
+        exact ⟨_, cache n hn h0 hnt a hna.symm, rfl, rfl, by rw [linkMacOf_toList]⟩
     · have hd : ((out.val.drop 14).map Link.ofWire).length = out.length - 14 := by
         simp [Slice.length]
       have hframe : out'.val.map Link.ofWire ++ List.replicate (60 - out.length) 0 =
-          Link.Eth.header ⟨macOf x, macOf s.address, none,
+          Link.Eth.header ⟨Link.Calls.linkMacOf x, Link.Calls.linkMacOf s.address, none,
             .typed Link.Eth.etherTypeIPv4 ((out.val.drop 14).map Link.ofWire)⟩ ++
             (out.val.drop 14).map Link.ofWire ++ List.replicate (60 - out.length) 0 := by
-        rw [header_bytes, macOf_toList, macOf_toList, hw']
+        rw [header_bytes, linkMacOf_toList, linkMacOf_toList, hw']
         simp
       refine ⟨by rw [hd]; simp only [Link.Eth.maxClientData]; omega, ⟨?_, ?_, ?_, ?_, ?_, ?_, ⟨List.replicate (60 - out.length) 0, ?_, hframe⟩⟩,
         ⟨List.replicate (60 - out.length) 0, by simp, hframe⟩⟩
-      · have e0 : (macOf s.address)[0] = Link.ofWire (s.address.val.getD 0 0#u8) := by
-          simp [macOf]
+      · have e0 : (Link.Calls.linkMacOf s.address)[0] = Link.ofWire (s.address.val.getD 0 0#u8) := by
+          simp [Link.Calls.linkMacOf]
         simp only [Link.Eth.isGroup, beq_eq_false_iff_ne, e0, ofWire_toNat]
         omega
-      · rw [header_bytes, macOf_toList, macOf_toList]
+      · rw [header_bytes, linkMacOf_toList, linkMacOf_toList]
         simp only [List.length_append, List.length_map, hx6, ha6, hb2, hd,
           Link.Eth.FrameLimit.withoutFcs, Link.Eth.Client.data]
         omega
@@ -553,7 +556,7 @@ theorem wrap_sends_up_to (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
       simp only at hmed' haddr'
       subst hmed' haddr'
       simp [hop, ether_type, Std.bind_ok, ew]
-  · refine ⟨hrd, macOf x, macOf s.address, by rw [macOf_toList, hw], ?_, ?_⟩
+  · refine ⟨hrd, Link.Calls.linkMacOf x, Link.Calls.linkMacOf s.address, by rw [linkMacOf_toList, hw], ?_, ?_⟩
     · obtain ⟨x0, x1, x2, x3, hx⟩ : ∃ x0 x1 x2 x3, a.val = [x0, x1, x2, x3] := by
         have ha := a.property
         match h : a.val, ha with
@@ -562,30 +565,30 @@ theorem wrap_sends_up_to (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
       · right; left
         refine ⟨hb, ?_⟩
         apply Vector.toList_inj.mp
-        rw [macOf_toList]
+        rw [linkMacOf_toList]
         simp [LinkEffect.broadcast_eq, Array.repeat, Link.Eth.broadcast]
         rfl
       · right; right
         refine ⟨Link.ofWire x0, Link.ofWire x1, Link.ofWire x2, Link.ofWire x3, by simp [hx], ?_, ?_⟩
         · rw [ofWire_toNat]; simpa [hx] using hm
         · apply Vector.toList_inj.mp
-          rw [macOf_toList, hxv]
+          rw [linkMacOf_toList, hxv]
           simp [hx, ofWire_and127]
           and_intros <;> rfl
       · left
-        exact ⟨_, cache n hn h0 hnt a hna.symm, rfl, rfl, by rw [macOf_toList]⟩
+        exact ⟨_, cache n hn h0 hnt a hna.symm, rfl, rfl, by rw [linkMacOf_toList]⟩
     · have hd : ((out.val.drop 14).map Link.ofWire).length = out.length - 14 := by
         simp [Slice.length]
       have hframe : out'.val.map Link.ofWire ++ List.replicate (60 - out.length) 0 =
-          Link.Eth.header ⟨macOf x, macOf s.address, none,
+          Link.Eth.header ⟨Link.Calls.linkMacOf x, Link.Calls.linkMacOf s.address, none,
             .typed Link.Eth.etherTypeIPv4 ((out.val.drop 14).map Link.ofWire)⟩ ++
             (out.val.drop 14).map Link.ofWire ++ List.replicate (60 - out.length) 0 := by
-        rw [header_bytes, macOf_toList, macOf_toList, hw']
+        rw [header_bytes, linkMacOf_toList, linkMacOf_toList, hw']
         simp
       refine ⟨by rw [hd]; omega, ⟨?_, ?_, ?_, ?_, ?_, ⟨List.replicate (60 - out.length) 0, ?_, hframe⟩⟩,
         ⟨List.replicate (60 - out.length) 0, by simp, hframe⟩⟩
-      · have e0 : (macOf s.address)[0] = Link.ofWire (s.address.val.getD 0 0#u8) := by
-          simp [macOf]
+      · have e0 : (Link.Calls.linkMacOf s.address)[0] = Link.ofWire (s.address.val.getD 0 0#u8) := by
+          simp [Link.Calls.linkMacOf]
         simp only [Link.Eth.isGroup, beq_eq_false_iff_ne, e0, ofWire_toNat]
         omega
       · intro d h; cases h

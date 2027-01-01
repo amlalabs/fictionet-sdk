@@ -29,13 +29,7 @@ def ip6Of (x : U128) : _root_.Link.Nd.Ip6 :=
   _root_.Link.Nd.ip6At (bytes16 x) 0
 
 theorem macOf_toList (a : Std.Array U8 6#usize) :
-    (macOf a).toList = a.val.map _root_.Link.ofWire := by
-  have ha : a.val.length = 6 := a.property
-  apply List.ext_getElem
-  · simp [macOf, ha]
-  · intro i h1 h2
-    simp only [macOf, Vector.getElem_toList, Vector.getElem_ofFn, List.getElem_map]
-    rw [LinkStationSend.getD_eq _ _ _ (by simp [ha] at h2 ⊢; exact h2)]
+    (macOf a).toList = a.val.map _root_.Link.ofWire := LinkStationSend.linkMacOf_toList a
 
 theorem bytes4_length (a : U32) : (bytes4 a).length = 4 := by
   simp [bytes4, Wire.beBytes]
