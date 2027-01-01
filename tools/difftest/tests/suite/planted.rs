@@ -2,7 +2,9 @@
 
 use std::net::{IpAddr, SocketAddr};
 
-use fictionet_difftest::stack::{Answer, Lease, Received, Stack, TcpOptions, TcpSetting, TcpState};
+use fictionet_difftest::stack::{
+    Answer, Lease, Received, Stack, TcpOptions, TcpSetting, TcpState, Way,
+};
 use fictionet_difftest::wire::{Packet, Tcp, Transport, parse};
 
 /// The TCP segment in `frame`.
@@ -122,6 +124,9 @@ impl<F: Fault> Stack for Planted<F> {
     }
     fn udp_recv(&mut self, socket: usize) -> Option<(Vec<u8>, SocketAddr)> {
         self.stack.udp_recv(socket)
+    }
+    fn set_routes(&mut self, routes: &[Way]) -> bool {
+        self.stack.set_routes(routes)
     }
     fn dhcp_socket(&mut self) -> usize {
         self.stack.dhcp_socket()

@@ -8,6 +8,7 @@ mod next_hops;
 #[cfg(feature = "packetdrill")]
 mod packetdrill;
 mod planted;
+mod route_choice;
 mod router_allowed;
 #[cfg(feature = "smollet")]
 mod second_judge;

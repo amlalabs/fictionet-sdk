@@ -17,7 +17,9 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use crate::stack::{Answer, HostConfig, Lease, Received, Stack, TcpOptions, TcpSetting, TcpState};
+use crate::stack::{
+    Answer, HostConfig, Lease, Received, Stack, TcpOptions, TcpSetting, TcpState, Way,
+};
 use crate::suite::Ran;
 use crate::wire::{self, Packet, Tcp, Transport, flag};
 
@@ -647,6 +649,9 @@ impl Stack for Watched {
         self.stack.udp_recv(socket)
     }
 
+    fn set_routes(&mut self, routes: &[Way]) -> bool {
+        self.stack.set_routes(routes)
+    }
     fn dhcp_socket(&mut self) -> usize {
         self.stack.dhcp_socket()
     }

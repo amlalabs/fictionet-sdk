@@ -8,7 +8,7 @@ use std::any::Any;
 use std::net::{IpAddr, SocketAddr};
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 
-use crate::stack::{Answer, Lease, Received, Stack, TcpOptions, TcpSetting, TcpState};
+use crate::stack::{Answer, Lease, Received, Stack, TcpOptions, TcpSetting, TcpState, Way};
 
 /// A panic in a stack's call: the stack's name and the panic's message.
 pub struct StackPanic {
@@ -131,6 +131,9 @@ impl Stack for Named {
     }
     fn udp_recv(&mut self, socket: usize) -> Option<(Vec<u8>, SocketAddr)> {
         self.call(|s| s.udp_recv(socket))
+    }
+    fn set_routes(&mut self, routes: &[Way]) -> bool {
+        self.call(|s| s.set_routes(routes))
     }
     fn dhcp_socket(&mut self) -> usize {
         self.call(|s| s.dhcp_socket())

@@ -27,16 +27,16 @@ use crate::vm::{Vm, VmConfig};
 use crate::wire::{self, Packet, Transport};
 
 /// The routers.
-const A: u8 = 11;
-const B: u8 = 12;
-const C: u8 = 13;
+pub(crate) const A: u8 = 11;
+pub(crate) const B: u8 = 12;
+pub(crate) const C: u8 = 13;
 
 const fn mac(station: u8) -> [u8; 6] {
     [2, 0, 0, 0, 0xc, station]
 }
 
 /// The station's address on the link (IPv6: its link-local one).
-fn near(v6: bool, station: u8) -> IpAddr {
+pub(crate) fn near(v6: bool, station: u8) -> IpAddr {
     if v6 {
         Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, station.into()).into()
     } else {
@@ -296,16 +296,31 @@ const fn port(v6: bool) -> u16 {
 /// The answer to `frame` when it asks for a station's Ethernet address, or
 /// for that of a far address taken to be on the link.
 fn resolved(frame: &[u8]) -> Option<Vec<u8>> {
-    let ours = |last: u8| [A, B, C].contains(&last);
+    answer(frame, |target| {
+        let last = octets(target).pop()?;
+        let is_router = [A, B, C].contains(&last);
+        (is_router || target == far(true, last)).then_some(is_router)
+    })
+}
+
+/// The answer to `frame` when it asks for the Ethernet address of an IP
+/// address that `is_router` knows: [`mac`] of its last octet, and for an IPv6
+/// address whether it is a router.
+pub(crate) fn answer(frame: &[u8], is_router: impl Fn(IpAddr) -> Option<bool>) -> Option<Vec<u8>> {
     match wire::parse(frame)?.packet {
         Packet::Arp {
             op: 1,
             target: IpAddr::V4(target),
             ..
         } => {
-            let station = target.octets()[3];
-            ours(station)
-                .then(|| wire::build_arp_reply(mac(station), target.octets(), GUEST_MAC, GUEST_V4))
+            is_router(target.into())?;
+            let station = mac(target.octets()[3]);
+            Some(wire::build_arp_reply(
+                station,
+                target.octets(),
+                GUEST_MAC,
+                GUEST_V4,
+            ))
         }
         Packet::Ip(ip) => {
             let Transport::Icmp {
@@ -315,20 +330,16 @@ fn resolved(frame: &[u8]) -> Option<Vec<u8>> {
                 return None;
             };
             let target = <[u8; 16]>::try_from(body.get(4..20)?).ok()?;
-            let (station, target) = (target[15], IpAddr::from(target));
-            if !ours(station) && target != far(true, station) {
-                return None;
-            }
-            let mut answer = no_router(station);
-            answer.src = target;
+            let mut answer = no_router(target[15]);
+            answer.src = target.into();
             answer.dst = ip.src;
             // Solicited and Override, and Router for a router.
-            answer.rest = if ours(station) {
+            answer.rest = if is_router(target.into())? {
                 0xe000_0000
             } else {
                 0x6000_0000
             };
-            answer.data[..16].copy_from_slice(&octets(target));
+            answer.data[..16].copy_from_slice(&target);
             Some(answer.frame())
         }
         _ => None,

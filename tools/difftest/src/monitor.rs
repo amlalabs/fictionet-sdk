@@ -81,6 +81,7 @@ impl Violation {
                 | "not-exercised"
                 | "measured"
                 | "next-hop-should"
+                | "route-choice"
                 | "probe-octet"
                 | "not-applicable"
                 | "told"

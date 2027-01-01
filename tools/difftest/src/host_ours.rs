@@ -19,6 +19,7 @@
 use fictionet_net::error::{BindError, RecvError};
 use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_core::{Address, Cidr, Endpoint};
+use crate::stack::Way;
 use net::Route;
 use net::address::{EthernetAddress, HardwareAddress};
 use net::socket::udp::UdpStatus;
@@ -590,6 +591,18 @@ impl Stack for Host {
             .recv_from_with(|data, meta: UdpMetadata| (data.to_vec(), meta.endpoint()))
             .ok()?;
         Some((data, SocketAddr::new(from_net(from.address), from.port)))
+    }
+
+    fn set_routes(&mut self, routes: &[Way]) -> bool {
+        let routes: Vec<Route> = (routes.iter())
+            .map(|way| Route {
+                cidr: Cidr::new(Address::from(way.to), way.prefix).expect("the prefix"),
+                via_router: Address::from(way.via),
+                expires_at: None,
+            })
+            .collect();
+        self.net.set_routes(&routes).expect("room for the routes");
+        true
     }
 
     fn dhcp_socket(&mut self) -> usize {

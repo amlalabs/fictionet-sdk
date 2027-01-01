@@ -53,6 +53,7 @@ pub mod probe;
 #[cfg(feature = "rattle")]
 pub mod rattle;
 pub mod reassemble;
+pub mod route_choice;
 pub mod router;
 pub mod run;
 pub mod scenarios;

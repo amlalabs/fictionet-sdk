@@ -2,8 +2,9 @@
 //!
 //! - `udp echo port= count= [v6] [unroutable]`: returns `count` datagrams to
 //!   their senders; with `unroutable`, goes on after one that has no route.
-//! - `udp send addr= port= size= count= seed= [sport=] [reply]`: sends
-//!   `count` datagrams, the k-th the stream `seed + k` (`size` octets);
+//! - `udp send addr= port= size= count= seed= [sport=] [scope=] [reply]`:
+//!   sends `count` datagrams, the k-th the stream `seed + k` (`size` octets);
+//!   `scope` is the link of a link-local address;
 //!   with `reply`, then reads `count` answers and checks each against the
 //!   one sent.
 //! - `udp recv port= count= size= seed= [v6]`: reads `count` datagrams and
@@ -51,7 +52,11 @@ fn bind(options: &Options, v6: bool, port: u16) -> io::Result<UdpSocket> {
 
 fn target(options: &Options) -> Option<SocketAddr> {
     let ip = options.text("addr")?.parse::<IpAddr>().ok()?;
-    Some(SocketAddr::new(ip, options.number("port", 7000) as u16))
+    let mut to = SocketAddr::new(ip, options.number("port", 7000) as u16);
+    if let SocketAddr::V6(to) = &mut to {
+        to.set_scope_id(options.number("scope", 0) as u32);
+    }
+    Some(to)
 }
 
 fn echo(options: &Options, reply: &Reply) -> io::Result<String> {

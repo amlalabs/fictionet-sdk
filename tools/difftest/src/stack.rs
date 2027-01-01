@@ -256,6 +256,12 @@ pub trait Stack {
     fn udp_send(&mut self, socket: usize, data: &[u8], to: SocketAddr) -> Result<(), String>;
     /// A received datagram and its sender.
     fn udp_recv(&mut self, socket: usize) -> Option<(Vec<u8>, SocketAddr)>;
+    /// Makes `routes` the only ways out of the subnet. `false` of a stack that
+    /// cannot.
+    fn set_routes(&mut self, routes: &[Way]) -> bool {
+        let _ = routes;
+        false
+    }
     /// A `DHCPv4` client.
     fn dhcp_socket(&mut self) -> usize;
     /// The lease, once configured; the host takes its address and router.
@@ -270,6 +276,18 @@ pub trait Stack {
     fn dns_query(&mut self, socket: usize, name: &str, v6: bool) -> Result<usize, String>;
     /// The query's answer so far.
     fn dns_answer(&mut self, socket: usize, query: usize) -> Answer;
+}
+
+/// A route: the addresses that start with the first `prefix` bits of `to`, by
+/// the router `via`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Way {
+    /// An address of the net it leads to.
+    pub to: IpAddr,
+    /// How many of its bits count.
+    pub prefix: u8,
+    /// The router.
+    pub via: IpAddr,
 }
 
 /// Writes `tsval` into the TCP timestamps option of `frame`, when it has

@@ -7,7 +7,7 @@
 //! Fictionet, smoltcp and Linux, so each answer is judged by the RFC and
 //! set beside Linux's.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::time::{Duration, Instant};
 
 use fictionet_difftest_guest::{GUEST_MAC, GUEST_V4};
@@ -973,6 +973,10 @@ pub(crate) trait Target {
     /// The frames it sends in `window_ms`; what it asks for the harness's
     /// Ethernet address is answered.
     fn frames(&mut self, window_ms: u64) -> Vec<Vec<u8>>;
+    /// Its application sends a datagram to `to`, if it can.
+    fn say(&mut self, to: SocketAddr) {
+        let _ = to;
+    }
     /// The TCP segments it sends to the harness in `window_ms`.
     fn collect(&mut self, port: u16, window_ms: u64) -> Vec<Tcp> {
         let frames = self.frames(window_ms);
@@ -1074,7 +1078,7 @@ impl SimTarget {
             }
             Role::Connect => {
                 let s = t.stack.tcp_socket(&options);
-                let remote = std::net::SocketAddr::new(IpAddr::from(HARNESS_IP), harness_port);
+                let remote = SocketAddr::new(IpAddr::from(HARNESS_IP), harness_port);
                 let _ = t.stack.tcp_connect(s, remote, port);
                 t.socket = Some(s);
             }
@@ -1164,6 +1168,13 @@ impl Target for SimTarget {
         got
     }
 
+    fn say(&mut self, to: SocketAddr) {
+        if let Some(socket) = self.socket {
+            // One that is refused does not go, and the case misses it.
+            let _ = self.stack.udp_send(socket, b"to", to);
+        }
+    }
+
     fn take_events(&mut self) -> Vec<Event> {
         std::mem::take(&mut self.events)
     }
@@ -1228,6 +1239,12 @@ impl Target for LinuxTarget<'_> {
             got.push(frame);
         }
         got
+    }
+
+    fn say(&mut self, to: SocketAddr) {
+        let (ip, port) = (to.ip(), to.port());
+        // `eth0` comes after `lo`.
+        (self.vm).command(&format!("udp send addr={ip} scope=2 port={port} size=2"));
     }
 
     fn take_events(&mut self) -> Vec<Event> {
