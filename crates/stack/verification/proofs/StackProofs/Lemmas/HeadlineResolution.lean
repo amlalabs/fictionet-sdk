@@ -3,6 +3,7 @@ import LayerJoin.ChainResolution
 import IpLayer.Top.Rfc.IpRelDeferred
 import IpLayer.Top.Pads
 import LinkLayer.Top.Join.ResolutionFailure
+import LinkLayer.Top.Resolving
 import UdpLayer.Top.Join.Resolution
 
 /-! # Resolution at the Link and IP join -/
@@ -179,10 +180,10 @@ theorem link_ip_resolution_token
     cases (Prod.mk.inj (Library.ok_inj reported)).1
   | Now hd =>
     dsimp only at reported
-    obtain ⟨answer, resolve, exactToken⟩ := LinkEffect.resolving_v6_read s.lower hd.requested
+    obtain ⟨answer, resolve, exactToken⟩ := LinkLayerTop.resolving_v6_answers s.lower hd.requested
     change lo.LayerInst.resolving_v6 s.lower hd.requested = ok (answer, s.lower) at resolve
     simp only [resolve, Std.bind_ok, Std.uncurry_apply_pair] at reported
-    obtain ⟨_, _, _, hop, _, _, _, _, _, _, _, nonzero⟩ :=
+    obtain ⟨nonzero, _, hop, _⟩ :=
       exactToken token (Prod.mk.inj (Library.ok_inj reported)).1
     refine ⟨nonzero, ?_⟩
     cases family : request.destination with
