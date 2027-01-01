@@ -11,6 +11,8 @@ program reads a clock or supplies random bytes. To branch a simulation,
 copy the network, devices, HTTP values, site and future inputs together.
 A handle used on its original network still names the original socket.
 
+The web driver has no proof yet. The [TCP/IP stack and HTTP/1.1 engine](../../docs/proofs.md) have separate proofs.
+
 ## Serving a site
 
 1. Give a listener and limits to `Server::http1`. Connection capacity
