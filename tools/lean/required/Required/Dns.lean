@@ -40,7 +40,9 @@ import DnsName.Top.ReadsText
 import DnsName.Top.WrongReaders
 import DnsName.Top.WrongRefusals
 import DnsWork.Top.EngineInTime
+import DnsWork.Top.EngineOthersInTime
 import DnsWork.Top.WrongInTime
+import DnsWork.Top.WrongOthersInTime
 import RestsOnFoundations
 
 /-! The release theorems about a DNS server that a program has loaded, with a program that the server passes, and the wrong servers that
@@ -71,10 +73,12 @@ a server that always fails. -/
   DnsLoaded.engine_reports_what_is_missing
   DnsLoaded.engine_returns
   DnsLoaded.engine_says_what_is_wrong
+  DnsLoaded.engine_serves_in_time
   DnsLoaded.engine_serves_what_it_answers
   DnsLoaded.engine_tells_zones_apart
   DnsLoaded.engine_loads
   DnsLoaded.engine_truncates
+  DnsLoaded.engine_truncates_in_time
   DnsLoaded.engine_truncates_within
   DnsLoaded.build_in_returns
   DnsLoaded.nothing_owed
@@ -99,6 +103,11 @@ a server that always fails. -/
   DnsLoaded.WrongInTime.one_step_in_time
   DnsLoaded.WrongInTime.pairs_refuted
   DnsLoaded.WrongInTime.cuts_refuted
+  DnsLoaded.WrongInTime.truncated_in_time
+  DnsLoaded.WrongInTime.truncated_refuted
+  DnsLoaded.WrongInTime.served_in_time
+  DnsLoaded.WrongInTime.each_octet_refuted
+  DnsLoaded.WrongInTime.each_message_refuted
   DnsLoaded.WrongGiven.lost_refuted
   DnsLoaded.WrongGiven.mixed_refuted
   DnsLoaded.WrongGiven.half_refused_refuted
