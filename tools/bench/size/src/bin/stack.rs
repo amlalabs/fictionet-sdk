@@ -131,7 +131,7 @@ struct World<'a> {
     up: &'a mut Cable,
     down: &'a mut Cable,
     peaks: Peaks,
-    ms: i64,
+    ms: u32,
 }
 
 impl<'a> World<'a> {
@@ -173,9 +173,9 @@ impl<'a> World<'a> {
     }
 
     /// Runs both ends once, and lets `ms` milliseconds pass.
-    fn turn(&mut self, ms: i64) {
+    fn turn(&mut self, ms: u32) {
         let (up, down) = (&mut *self.up, &mut *self.down);
-        let now = Time::from_millis(self.ms);
+        let now = Time::from_millis(u64::from(self.ms));
         self.other.poll(now, &mut Card { rx: up, tx: down });
         let run = Measured { below: 16 * 1024 };
         let mut card = Card { rx: down, tx: up };

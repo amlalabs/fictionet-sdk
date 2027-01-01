@@ -47,7 +47,7 @@ impl<'a> Echo<'a> {
         run: &impl Run,
         peaks: &mut Peaks,
         random: impl Fn() -> [u8; 32],
-        ms: i64,
+        ms: u32,
         card: &mut Card<'_, R, T>,
     ) -> Option<Self> {
         let secrets = Secrets {
@@ -63,7 +63,7 @@ impl<'a> Echo<'a> {
             Some(
                 memory.net.write(
                     Net::builder_in(hardware, secrets, MAX)
-                        .build_in(&mut memory.bytes, card, Time::from_millis(ms))
+                        .build_in(&mut memory.bytes, card, Time::from_millis(u64::from(ms)))
                         .ok()?,
                 ),
             )
@@ -89,12 +89,12 @@ impl<'a> Echo<'a> {
         &mut self,
         run: &impl Run,
         peaks: &mut Peaks,
-        ms: i64,
+        ms: u32,
         card: &mut Card<'_, R, T>,
     ) {
         let net = &mut *self.net;
         run.run(&mut peaks.poll, || {
-            net.poll(Time::from_millis(ms), card);
+            net.poll(Time::from_millis(u64::from(ms)), card);
         });
         let mut chunk = [0; 256];
         if self.stream.is_none()

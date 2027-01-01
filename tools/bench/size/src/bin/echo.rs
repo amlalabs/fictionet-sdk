@@ -75,11 +75,10 @@ extern "C" fn app() {
         }
         octets
     };
-    let now = || i64::from(read(0));
-    let Some(mut echo) = Echo::new(&mut memory, &AsIs, &mut peaks, random, now(), &mut card) else {
+    let Some(mut echo) = Echo::new(&mut memory, &AsIs, &mut peaks, random, read(0), &mut card) else {
         return;
     };
     loop {
-        echo.turn(&AsIs, &mut peaks, now(), &mut card);
+        echo.turn(&AsIs, &mut peaks, read(0), &mut card);
     }
 }

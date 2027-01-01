@@ -87,7 +87,7 @@ impl<'a> Echo<'a> {
         run: &impl Run,
         peaks: &mut Peaks,
         random: impl Fn() -> [u8; 32],
-        ms: i64,
+        ms: u32,
         card: &mut Card<'_, R, T>,
     ) -> Option<Self> {
         let iface = run.run(&mut peaks.new, || {
@@ -128,7 +128,7 @@ impl<'a> Echo<'a> {
         &mut self,
         run: &impl Run,
         peaks: &mut Peaks,
-        ms: i64,
+        ms: u32,
         card: &mut Card<'_, R, T>,
     ) {
         let (iface, sockets) = (&mut *self.iface, &mut self.sockets);

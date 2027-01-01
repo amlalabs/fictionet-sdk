@@ -43,7 +43,7 @@ impl<'a> Echo<'a> {
         run: &impl Run,
         peaks: &mut Peaks,
         random: impl Fn() -> [u8; 32],
-        ms: i64,
+        ms: u32,
         card: &mut Card<'_, R, T>,
     ) -> Option<Self> {
         let seed = u32::from_le_bytes(*random().first_chunk().unwrap_or(&[0; 4]));
@@ -51,7 +51,7 @@ impl<'a> Echo<'a> {
         // SAFETY: `new` runs once, MAC has the six octets read, and lwIP calls
         // `send` with `tx` only during the call.
         run.run(&mut peaks.new, || unsafe {
-            lwip_echo_new(MAC.as_ptr(), seed, ms as u32, tx, send::<T>);
+            lwip_echo_new(MAC.as_ptr(), seed, ms, tx, send::<T>);
         });
         Some(Self(PhantomData))
     }
@@ -60,11 +60,11 @@ impl<'a> Echo<'a> {
         &mut self,
         run: &impl Run,
         peaks: &mut Peaks,
-        ms: i64,
+        ms: u32,
         card: &mut Card<'_, R, T>,
     ) {
         run.run(&mut peaks.poll, || {
-            let (ms, tx) = (ms as u32, core::ptr::from_mut(card.tx).cast());
+            let tx = core::ptr::from_mut(card.tx).cast();
             while let Some(frame) = card.rx.first() {
                 // SAFETY: lwIP copies the frame and calls `send` with `tx` only
                 // during the call.
