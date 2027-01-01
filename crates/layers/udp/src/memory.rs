@@ -108,7 +108,8 @@ impl<A: AddressList> AddressList for &A {
 /// The limits the user sets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
-    /// How many sockets the layer holds at once.
+    /// The fewest sockets the layer must hold at once (`Udp::new` refuses fewer
+    /// rows than this, and uses all rows in the arena).
     pub sockets: usize,
 }
 
@@ -156,8 +157,8 @@ pub struct RowMemory<M, P> {
     pub tx: Queue<M, P>,
 }
 
-/// Host-level parameters of the UDP layer: the interface's local addresses,
-/// first-hop `MMS_S` limits, and the key of its RFC 6056 ephemeral ports.
+/// Host-level parameters of the UDP layer: the interface's local addresses
+/// and the key of its RFC 6056 ephemeral ports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HostConfig {
     /// The interface's IPv4 source address (`0` when unconfigured, e.g. before

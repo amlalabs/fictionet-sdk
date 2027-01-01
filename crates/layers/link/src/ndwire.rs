@@ -406,7 +406,7 @@ pub struct NdOut {
     pub destination: u128,
     /// The frame's destination.
     pub to: [u8; 6],
-    /// The link-layer address option.
+    /// The option carried by the message, if any.
     pub option: LinkOption,
     /// When an anycast solicitation this NA answers arrived (`Never` for non-anycast).
     pub anycast_at: crate::When,
