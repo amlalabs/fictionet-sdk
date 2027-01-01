@@ -77,16 +77,39 @@ fn frame(session: &Session, csrf: &str) -> String {
     )
 }
 
-fn editor(out: &mut String, csrf: &str, parent: Option<&Letter>) {
+fn first_mailbox(header: &str) -> Option<String> {
+    let list = addresses(header).ok()?;
+    let Address::Mailbox(a) = list.first()? else {
+        return None;
+    };
+    Some(format!("{}@{}", a.local, a.domain))
+}
+
+fn editor(out: &mut String, csrf: &str, user: &str, parent: Option<&Letter>) {
     let mut to = String::new();
     let mut subject = String::new();
     let reply = if let Some(m) = parent {
-        if let Ok(list) = addresses(&m.from)
-            && let Some(Address::Mailbox(a)) = list.first()
-        {
-            to = format!("{}@{}", a.local, a.domain);
+        if let Some(sender) = first_mailbox(&m.from) {
+            if sender.eq_ignore_ascii_case(user)
+                && let Ok(raw) = parsed(m)
+                && let Some(field) = raw.field("To")
+                && let Some(recipient) = first_mailbox(&field.unfolded())
+            {
+                to = recipient;
+            } else {
+                to = sender;
+            }
         }
-        subject = format!("Re: {}", m.subject);
+        let trimmed = m.subject.trim_start();
+        if trimmed
+            .as_bytes()
+            .get(..3)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"re:"))
+        {
+            subject = String::from(trimmed);
+        } else {
+            subject = format!("Re: {}", m.subject);
+        }
         format!(r#"<input type="hidden" name="reply_to" value="{}">"#, m.uid)
     } else {
         String::new()
@@ -215,7 +238,7 @@ impl Webmail {
         let parts = url.parts();
         let title = match parts.as_slice() {
             ["compose"] => {
-                editor(&mut out, &csrf, None);
+                editor(&mut out, &csrf, user, None);
                 "Compose"
             }
             ["filters"] => {
@@ -232,7 +255,7 @@ impl Webmail {
                 for message in self.thread(user, id) {
                     show(&mut out, message, &csrf)?;
                 }
-                editor(&mut out, &csrf, Some(letter));
+                editor(&mut out, &csrf, user, Some(letter));
                 if mark
                     && let Some(m) = self
                         .accounts
