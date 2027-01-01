@@ -8,7 +8,7 @@
 //! - the same clippy and tests with every feature of every crate on, but the
 //!   few that build from outside sources (`EXTERNAL_FEATURES`), and
 //!   clippy of each crate with default features without them (`--lib`);
-//! - `cargo test -p fictionet-layer-tcp --no-default-features --lib` for Reno alone;
+//! - `cargo test -p fictionet-layer-tcp --no-default-features` for Reno alone;
 //! - `cargo doc --workspace --no-deps`;
 //! - `cargo xtask aeneas --check`: every checked-in translation is what
 //!   Charon and Aeneas give now;
@@ -59,7 +59,7 @@ pub const USAGE: &str = "cargo xtask verify\n\
         fictionet-net-bench/bench-lwip and fictionet-difftest/lwip, lwip-noassert, freertos, rattle, formal-tcpip and smollet, which\n\
         build peers, or a judge, from sources outside the repository); cargo clippy --no-default-features\n\
         --lib of each crate with default features; cargo test -p fictionet-layer-tcp\n\
-        --no-default-features --lib; cargo build -p fictionet\n\
+        --no-default-features; cargo build -p fictionet\n\
         --no-default-features --target thumbv7em-none-eabihf; cargo doc --workspace --no-deps; cargo xtask aeneas --check;\n\
         cargo xtask counted --check; cargo xtask rfc-quotes;\n\
         speed: the against, workloads and goodput benches of fictionet-net-bench, on this commit\n\
@@ -390,13 +390,7 @@ fn cargo_arguments(root: &Path) -> io::Result<[Vec<String>; 5]> {
 }
 
 /// Run TCP by itself so another package cannot enable CUBIC.
-const RENO: [&str; 5] = [
-    "test",
-    "-p",
-    "fictionet-layer-tcp",
-    "--no-default-features",
-    "--lib",
-];
+const RENO: [&str; 4] = ["test", "-p", "fictionet-layer-tcp", "--no-default-features"];
 
 /// The build of `fictionet` for a target without a standard library.
 const BARE: [&str; 6] = [
