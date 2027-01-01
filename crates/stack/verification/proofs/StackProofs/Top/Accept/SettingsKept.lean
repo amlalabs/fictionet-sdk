@@ -28,6 +28,7 @@ structure HoldsSettings (s : Settings) (m : PublicModel p) : Prop where
   mtu : s.mtu = m.base.mtu
   medium : s.medium = m.base.medium
   link : s.link = m.base.linkCfg
+  linkAnswers : s.linkAnswers = 8
   ip : s.ip = m.base.ipCfg
   messages : ∀ q, m.base.ipStart q → q.ring = s.messages
   tcp : s.tcp = m.base.tcpCfg
@@ -67,8 +68,8 @@ def SettingsKept (s : Settings) : {before after : p.State} → PublicTrace p bef
 
 theorem HoldsSettings.of_base {s : Settings} {m next : PublicModel p} (holds : HoldsSettings s m) (same : next.base = m.base) :
     HoldsSettings s next := by
-  obtain ⟨mtu, medium, link, ip, messages, tcp, tcpKey, cookieKey, udpStart, udpFacts, udpPlaces⟩ := holds
-  constructor <;> rwa [same]
+  obtain ⟨mtu, medium, link, answers, ip, messages, tcp, tcpKey, cookieKey, udpStart, udpFacts, udpPlaces⟩ := holds
+  constructor <;> first | exact answers | rwa [same]
 
 theorem HoldsSettings.follows {s : Settings} {m next : PublicModel p} {seen : List (PublicObservation p)}
     (holds : HoldsSettings s m) (step : m.Follows seen next) : HoldsSettings s next :=
@@ -89,7 +90,8 @@ theorem HoldsSettings.of_start {initial : p.State} {start : PublicNetStart p ini
   obtain ⟨_, counted, places, -⟩ := run.asked.udpPlaces
   obtain ⟨_, _, _, here⟩ := startSettings_made start made
   have one := run.one here
-  exact ⟨congrArg Settings.mtu one, congrArg Settings.medium one, congrArg Settings.link one, congrArg Settings.ip one,
+  exact ⟨congrArg Settings.mtu one, congrArg Settings.medium one, congrArg Settings.link one,
+    run.asked.linkAnswers.trans start.linkArenas.owed.property, congrArg Settings.ip one,
     fun q is => by have := made.ring q is; have := run.asked.messages; omega, congrArg Settings.tcp one, congrArg Settings.tcpKey one, congrArg Settings.cookieKey one,
     congrArg Settings.udpStart one, congrArg Settings.udpFacts one, by
       rw [(start_udpFacts made).sockets, UdpLayerTop.socketsMade_length counted, places]⟩

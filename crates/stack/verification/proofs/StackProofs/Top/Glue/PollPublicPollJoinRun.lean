@@ -149,7 +149,7 @@ structure PublicLinkLeft (m : PublicModel p) (T : U64) (after : p.Iface) (es : L
     ColdWildcardLowerAt m.base.link m.base.linkClock m.base.ipCfg [] [] [] publicInitialSix m.base.ipStart
       (unlimitedStack after.stack) m.linkTarget (m.linkLog ++ es) (m.linkEvents ++ h) l events
   normal : ∀ e ∈ es, LinkEvNormal e
-  left : LinkLeftOnly m.base.medium m.base.link.r₁ (m.linkLog ++ es) (m.linkEvents ++ h)
+  left : LinkLeftOnly m.base.medium m.base.linkCfg m.base.link.r₁ (m.linkLog ++ es) (m.linkEvents ++ h)
   arp : PublicArpRecorded p after { m with linkLog := m.linkLog ++ es }
   stamped : Stamped m.linkRules m.linkLog T (m.linkLog ++ es)
 

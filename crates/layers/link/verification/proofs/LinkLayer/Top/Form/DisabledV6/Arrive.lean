@@ -1,4 +1,4 @@
-import LinkLayer.Top.Form.Agree
+import LinkLayer.Top.Form.Leaves
 import LinkLayer.Lemmas.NoHangs.SilentArp
 import LinkLayer.Step.DisabledV6Eth.Arrive
 import LinkLayer.Top.Form.EventSetting
@@ -40,9 +40,9 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
         (∀ e ∈ es, ¬ e.IsSetting) ∧
         (LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es))) ∨
        (a = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
-        0 < s'.owed_len.val ∧
         (linkConfigRfc c₀).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
-        ∃ es, DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
+        ∃ es, LinkLeaves c₀ (l ++ es) (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
+        DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) l es
           ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
@@ -103,9 +103,9 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
           (∀ e ∈ es, ¬ e.IsSetting) ∧
           (LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es))) ∨
          (a' = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
-        0 < s'.owed_len.val ∧
           (linkConfigRfc c₀).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
-          ∃ es, DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
+          ∃ es, LinkLeaves c₀ (l ++ es) (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
+          DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) l es
             ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
@@ -204,9 +204,9 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
             (∀ e ∈ es, ¬ e.IsSetting) ∧
             (LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es))) ∨
            (a' = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
-        0 < s'.owed_len.val ∧
             (linkConfigRfc c₀).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
-            ∃ es, DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
+            ∃ es, LinkLeaves c₀ (l ++ es) (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
+            DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
             (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
             Machines.Calls.OnTime (linkConfigRfc c₀) l es
               ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
@@ -419,7 +419,11 @@ theorem disabledV6EthConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.
                       (by rw [List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.1]; rfl)
                       (by rw [List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.2.1]; exact .nil)
                       (by rw [List.flatMap_eq_nil_iff.mpr fun e he => (hsil_t e he).2.2.2.1]; exact .nil) inv1
-                    exact ⟨.Done, s1, harr, trivial, Or.inr ⟨rfl, howes, by omega, hctrl, es_t.map LinkConfigEv.normal,
+                    have noPlace := LinkLayerAsks.noPlaceFor inv1.shadow
+                      (LinkLayerAsks.asks_of_asked_by inv1.shadow hf_rec hftag0 hf_pay_arp unread.2)
+                    exact ⟨.Done, s1, harr, trivial, Or.inr ⟨rfl, howes, hctrl, es_t.map LinkConfigEv.normal,
+                      .of_runs body1.runs (fun _ => inv1.nd_empty.q_owedNa_nil)
+                        (hfull ▸ noPlace),
                       ⟨{ cs with state := q1 }, body1⟩,
                       (disabledV6EthConfig_at_map_normal fun e he t' ht' => by
                         rw [hclk_eq, ← hnow1_val]
@@ -634,9 +638,9 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
           ∀ e ∈ es', ¬ e.IsSetting) ∧
         ∀ e ∈ es, ¬ e.IsSetting) ∨
        (a = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
-        0 < s'.owed_len.val ∧
         (linkConfigRfc c₀).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
-        ∃ es, DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
+        ∃ es, LinkLeaves c₀ (l ++ es) (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
+        DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
         (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
         Machines.Calls.OnTime (linkConfigRfc c₀) l es
           ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
@@ -647,9 +651,9 @@ theorem disabledV6EthConfigRel_arrive {c₀ : _root_.Link.Calls.Config}
     exact ⟨answer, returned, run, hands, .inl ⟨events, rel, at_, time, held, fun x up why any => by
       obtain ⟨next, tail, ran, there, timed, on, normal, _⟩ := refuses x up why any
       exact ⟨next, tail, ran, there, timed, on, normal⟩, ordinary⟩⟩
-  · obtain ⟨answerEq, waiting, positive, permitted, events, rel, at_, time, ordinary, _⟩ := left
-    exact ⟨answer, returned, run, hands, .inr ⟨answerEq, waiting, positive, permitted,
-      events, rel, at_, time, ordinary⟩⟩
+  · obtain ⟨answerEq, waiting, permitted, events, leaves, rel, at_, time, ordinary, _⟩ := left
+    exact ⟨answer, returned, run, hands, .inr ⟨answerEq, waiting, permitted,
+      events, leaves, rel, at_, time, ordinary⟩⟩
 
 /-- The log takes a deferral at the link's time. `s'` is the link with it, told of it or not. -/
 theorem DisabledV6EthConfigRelBody.deferral {c₀ : _root_.Link.Calls.Config} {s s' : lm.State} {l : List LinkConfigEv}

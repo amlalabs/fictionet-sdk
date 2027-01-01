@@ -110,7 +110,7 @@ structure ArriveDispatchTopSpecPost (c : _root_.Link.Calls.Config) (s : lm.State
   below_eq : ((es.flatMap (_root_.Link.Calls.rfc c).below = [.frame (below.bytes.val.map _root_.Link.ofWire)] ∧
        es.flatMap (_root_.Link.Calls.rfc c).up = (match (generalizing := false) a with | .Up x => [readToIp x] | _ => [])) ∨
       (a = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
-       0 < s'.owed_len.val ∧
+       s'.owed_len.val = 8 ∧ q'.Asks (.frame (below.bytes.val.map _root_.Link.ofWire)) ∧
        (_root_.Link.Calls.rfc c).controlOnly [] (.frame (below.bytes.val.map _root_.Link.ofWire)) ∧
        es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
        es.flatMap (_root_.Link.Calls.rfc c).up = []))
@@ -126,7 +126,7 @@ theorem ArriveDispatchTopSpecPost.plainFrame {c : _root_.Link.Calls.Config} {s s
     ∀ e ∈ es, LinkLayerArp.PlainFrame e := by
   rcases post.typed with ⟨_, _, _, receives, typed⟩ | typed
   · refine LinkLayerArp.plainFrame_of_frame receives typed post.runs (fun x took => ?_) post.down_nil
-    rcases post.below_eq with ⟨one, _⟩ | ⟨_, _, _, _, none_, _⟩
+    rcases post.below_eq with ⟨one, _⟩ | ⟨_, _, _, _, _, none_, _⟩
     · rw [one] at took; exact List.mem_singleton.mp took
     · rw [none_] at took; exact absurd took List.not_mem_nil
   · exact typed

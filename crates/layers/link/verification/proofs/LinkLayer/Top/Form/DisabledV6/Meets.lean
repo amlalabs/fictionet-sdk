@@ -173,9 +173,9 @@ theorem disabledV6EthConfigRel_logsOwn (c₀ : _root_.Link.Calls.Config) :
     LogsOwn (lm := lm) c₀ _root_.Link.Calls.linkReading (DisabledV6EthConfigRel c₀) where
   kept := fun ⟨_, body⟩ => body.kept
   arrive := fun now b rel fits => by
-    obtain ⟨a, s', ran, hands, ⟨es, after, at_, on, -, rest⟩ | ⟨done, owes, -, left⟩⟩ := disabledV6EthConfigRel_arrive now b rel fits
+    obtain ⟨a, s', ran, hands, ⟨es, after, at_, on, -, rest⟩ | ⟨done, owes, control, es, -, left⟩⟩ := disabledV6EthConfigRel_arrive now b rel fits
     · exact ⟨a, s', ran, hands, .inl ⟨es, after, at_, on, rest⟩⟩
-    · exact ⟨a, s', ran, hands, .inr ⟨done, owes, left⟩⟩
+    · exact ⟨a, s', ran, hands, .inr ⟨done, owes, control, es, left⟩⟩
   call := disabledV6EthConfigRel_call
   pull := disabledV6EthConfigRel_pull
   header := disabledV6EthConfigRel_header

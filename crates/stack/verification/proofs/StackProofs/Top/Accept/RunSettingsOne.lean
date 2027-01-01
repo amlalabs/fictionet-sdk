@@ -31,7 +31,7 @@ private theorem settings_one {s t : Settings} (mtu : s.mtu = t.mtu) (medium : s.
     (udpQueues : s.udpQueues = t.udpQueues) (udpStart : s.udpStart = t.udpStart)
     (udpFacts : s.udpFacts = t.udpFacts) (receiveLimit : s.receiveLimit = t.receiveLimit)
     (started : s.started = t.started) (neighbours : s.neighbours = t.neighbours)
-    (neighbours6 : s.neighbours6 = t.neighbours6) : s = t := by
+    (neighbours6 : s.neighbours6 = t.neighbours6) (linkAnswers : s.linkAnswers = t.linkAnswers) : s = t := by
   cases s; cases t; simp_all
 
 /-- Two UDP configurations with the same fields are one. -/
@@ -94,6 +94,7 @@ theorem MadeAsRun.one {o : Offsets} {start : PublicNetStart p state} {s t : Sett
     (ok_one (a.asked.udpAtOpen.symm.trans b.asked.udpAtOpen)) rfl udpStart udpFacts
     (a.asked.receiveLimit.trans b.asked.receiveLimit.symm) (a.asked.started.trans b.asked.started.symm)
     (a.asked.neighbours.trans b.asked.neighbours.symm) (a.asked.neighbours6.trans b.asked.neighbours6.symm)
+    (a.asked.linkAnswers.trans b.asked.linkAnswers.symm)
 
 #print axioms MadeAsRun.one
 

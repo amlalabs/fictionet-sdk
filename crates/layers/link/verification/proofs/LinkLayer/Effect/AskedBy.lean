@@ -11,16 +11,29 @@ namespace LinkEffect
 
 variable {lm : _root_.Link.Calls.LinkMemory}
 
-/-- An ARP request for an address of this host's is asked of it. -/
-theorem asked_by_request {s : lm.State} {p : Slice U8} {d : fictionet_proto_link.arp.Decoded}
-    {target : U32} (decode : fictionet_proto_link.arp.decode p = ok (.Ok d))
-    (request : core.num.U16.from_be_bytes d.header.operation = 1#u16)
-    (length : d.header.protocol_len = 4#u8)
-    (read : be32 p d.target_protocol.start = ok target)
-    (ours : Link.ours lm.mem s target = ok true) : Link.asked_by lm.mem s p = ok true := by
-  have operation : fictionet_pz.byteorder.U16.get d.header.operation = ok 1#u16 := congrArg ok request
+/-- What is asked of this host is an ARP request for an address of its own. -/
+theorem asked_by_iff {s : lm.State} {p : Slice U8} : Link.asked_by lm.mem s p = ok true ↔
+    ∃ d target, fictionet_proto_link.arp.decode p = ok (.Ok d) ∧ core.num.U16.from_be_bytes d.header.operation = 1#u16 ∧
+      d.header.protocol_len = 4#u8 ∧ be32 p d.target_protocol.start = ok target ∧ Link.ours lm.mem s target = ok true := by
+  have operation (d : fictionet_proto_link.arp.Decoded) : fictionet_pz.byteorder.U16.get d.header.operation =
+      ok (core.num.U16.from_be_bytes d.header.operation) := rfl
   unfold Link.asked_by
-  simp [decode, operation, length, read, ours]
+  constructor
+  · intro asked
+    obtain ⟨read, decode, asked⟩ := Library.bind_ok_inv asked
+    cases read with
+    | Err _ => cases Library.ok_inj asked
+    | Ok d =>
+      dsimp only at asked
+      rw [operation, bind_ok] at asked
+      split at asked
+      · split at asked
+        · obtain ⟨target, read, ours⟩ := Library.bind_ok_inv asked
+          exact ⟨d, target, decode, ‹_›, ‹_›, read, ours⟩
+        · cases Library.ok_inj asked
+      · cases Library.ok_inj asked
+  · rintro ⟨d, target, decode, request, length, read, ours⟩
+    simp [decode, operation, request, length, read, ours]
 
 /-- `asked_by` returns when its parts do. -/
 theorem asked_by_returns {s : lm.State} {p : Slice U8}

@@ -433,7 +433,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   obtain ⟨hnm1, hnod1⟩ := runs_silent_preserves_not_overdue hrun_t (silent_of_quiet hsil_t) unmissed onTime
                     (owedNsMatched_of_stateInv inv1)
                   exact hst_now ▸ hcl_d hnm1 (hst_now.symm ▸ hnod1)
-                rcases hbel_or with hbel_d | ⟨hbel_nil, hpr_st, hs'_full⟩
+                rcases hbel_or with hbel_d | ⟨hbel_nil, hpr_st, hs'_full, asks⟩
                 · have done : ok (.Done, s_out) = E :=
                     (hE.symm.trans <| (show ∀ {α β : Type} {r : Result α} {a : α} {f : α → Result β}, r = ok a → (r >>= f) = f a from
                       fun h => by rw [h, bind_tc_ok]) hdisp').symm
@@ -463,7 +463,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                   exact ⟨.Done, s_out, _, q_out, arrived start hnow1_val (hE0.trans done.symm) (.inl rfl) hrun_all
                     (by simp [flatMap_silent_above (silent_of_quiet hsil_t), hab_d]) (by simp [flatMap_silent_down (silent_of_quiet hsil_t), hdn_d]) htm_all inv_out
                     (ndRecord inv_out hrun_all done (by simp [flatMap_silent_below (silent_of_quiet hsil_t), hbel_nil])) timely
-                    (.inr ⟨rfl, howes_ns, by omega, hctrl_nd, by simp [flatMap_silent_below (silent_of_quiet hsil_t), hbel_nil],
+                    (.inr ⟨rfl, howes_ns, hs'_full, asks, hctrl_nd, by simp [flatMap_silent_below (silent_of_quiet hsil_t), hbel_nil],
                     by simp [flatMap_silent_up (silent_of_quiet hsil_t), hup_d]⟩) (.inl ⟨f, _, _, hrec_f, hf_typed⟩)
                     (disp_post.places.after hrun_t (keeps_of_quiet hsil_t))⟩
           · rw [ho_none hk4 hk6] at hE
@@ -570,7 +570,8 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
                     Or.inl ⟨f, hrec_f, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hftag, hf_arp]⟩
                   exact ⟨.Done, s_p, _, q_p, arrived start hnow1_val (hE0.trans hE.symm) (.inl rfl) hrun_pre hab_pre
                     hdn_pre htm_pre inv_p priorArp timely
-                    (.inr ⟨rfl, howes_arp, by rw [hsp_full]; decide, hctrl_arp, hbel_pre, hup_pre⟩)
+                    (.inr ⟨rfl, howes_arp, congrArg UScalar.val hsp_full,
+                      LinkLayerAsks.asks_of_asked_by inv_p hrec_f hftag hf_arp unread.2, hctrl_arp, hbel_pre, hup_pre⟩)
                     (.inl ⟨f, _, _, hrec_f, hf_typed⟩) (.inl (keeps_of_quiet hsil_pre))⟩
                 · rw [LinkEffect.arp_frame_read settle (LinkLayerArp.asked_by_total inv_p sub) unread] at hE
                   obtain ⟨s', received, _, forgot, q', _, arp_post, _, table, _, _⟩ :=

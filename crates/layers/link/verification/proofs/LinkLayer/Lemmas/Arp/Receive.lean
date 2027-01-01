@@ -528,7 +528,7 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : lm.State} {q : _root_.Link.
                 rw [ours_spec s target inv.addrs4_len]
                 exact congrArg ok (decide_eq_true ht_ours)
               have room : s.owed_len ≠ 8#usize := fun full =>
-                read ⟨full, asked_by_request hdec hop1 hgood_pln htp own⟩
+                read ⟨full, asked_by_iff.mpr ⟨_, _, hdec, hop1, hgood_pln, htp, own⟩⟩
               exact lt_of_le_of_ne inv.owed_len_le fun full => room (UScalar.eq_of_val_eq (full.trans (by simp)))
             obtain ⟨s4, owe_spec_post⟩ :=
               owe_spec s3 (.Arp arpOut) (by rw [hs3_st]; exact inv1.owed_start_lt) (by rw [hs3_len]; exact howed_lt)

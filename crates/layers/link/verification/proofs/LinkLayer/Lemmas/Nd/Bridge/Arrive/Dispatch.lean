@@ -29,6 +29,7 @@ import LinkLayer.Lemmas.Receive.Read
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Inv.State.DeferredNowFresh
+import LinkLayer.Lemmas.Asks
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps` -/
 
@@ -221,7 +222,7 @@ structure DiscoveryFullDispatchSpecPost (c : _root_.Link.Calls.Config) (s : lm.S
   below_eq : (es.flatMap (_root_.Link.Calls.rfc c).below = [.frame b] ∨
       (es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧
        discovery.Link.prune_owed lm.mem s s.now = ok s' ∧
-       s'.owed_len.val = 8))
+       s'.owed_len.val = 8 ∧ q'.Asks (.frame b)))
 
 /-- Read-and-dispatch tail of `discovery.Link.discovery` when `s.owed_len = 8`:
 every non-NS message, every non-assigned NS, and every assigned NS where `prune_owed` frees a slot
@@ -637,7 +638,10 @@ theorem discovery_full_dispatch_spec {c : _root_.Link.Calls.Config}
                   inv := prune_post.inv
                   places := .inl (List.forall_mem_append.mpr ⟨keeps_of_quiet quiet_e, keeps_of_quiet prune_post.silent⟩)
                   below_eq := Or.inr ⟨by rw [List.flatMap_append, flatMap_silent_below hsil_e, flatMap_silent_below silent_p]; rfl,
-                      hpr_s, hsp_full⟩ }⟩
+                      hpr_s, hsp_full, LinkLayerAsks.asks_of_solicitation hcarries hrec_p (ho_addr ▸
+                        LinkLayerAsks.assigned_of_row prune_post.inv (by
+                          rw [prune_post.own_eq, prune_post.own_len_eq]
+                          exact List.mem_of_getElem? ((List.getElem?_take_of_lt hlt_val).trans ho)) host)⟩ }⟩
               rw [deps.listens_spec inv env.destination, Std.bind_ok, is_multicast_ok, Std.bind_ok]
               simp only [hdrop0, Bool.false_eq_true, ↓reduceIte]
               rw [hown_ok, Std.bind_ok]

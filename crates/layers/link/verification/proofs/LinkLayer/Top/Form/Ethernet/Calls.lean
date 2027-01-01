@@ -1,5 +1,5 @@
 import LinkLayer.Lemmas.ResCap.Prepare
-import LinkLayer.Top.Form.Agree
+import LinkLayer.Top.Form.Leaves
 import LinkLayer.Effect.Discovery.ArpKeptNd
 import LinkLayer.Lemmas.NoHangs.SilentArp
 import LinkLayer.Top.Form.EventSetting
@@ -350,9 +350,9 @@ theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
         (s'.now.val < U64.max → LinkArpRecord c₀ s l → LinkArpRecord c₀ s' (l ++ es)) ∧
         LinkPlacesForHeard c₀ l es) ∨
        (a = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
-        0 < s'.owed_len.val ∧
         (linkConfigRfc c₀).controlOnly l (linkReading.below (Machines.Calls.downs h) (.record below)) ∧
-        ∃ es, LinkConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
+        ∃ es, LinkLeaves c₀ (l ++ es) (linkReading.below (Machines.Calls.downs h) (.record below)) ∧
+          LinkConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) l es
             ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
@@ -382,7 +382,7 @@ theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
       rw [finished.asked_eq]
       exact requests row member at_ stamp⟩⟩
   refine ⟨a, s', post.run, hhands, ?_⟩
-  rcases post.below_eq with ⟨hb, hu⟩ | ⟨rfl, howes, waits, hctrl, hb, hu⟩
+  rcases post.below_eq with ⟨hb, hu⟩ | ⟨rfl, howes, full, asks, hctrl, hb, hu⟩
   · left
     obtain ⟨es_all, _, fpost⟩ :=
       finish_linkConfigRel body post.runs (xs := .below below :: Machines.Calls.answer a)
@@ -411,7 +411,9 @@ theorem linkConfigRel_arrive_with_arp_record {c₀ : _root_.Link.Calls.Config}
         (by rw [hu]; exact .nil)
         (by rw [post.down_nil]; exact .nil)
         post.time_ok post.inv hsol' hcap' hclk_q' post.clean post.puts
-    exact ⟨rfl, howes, waits, hctrl, es_all.map LinkConfigEv.normal, fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp), carries fpost,
+    exact ⟨rfl, howes, hctrl, es_all.map LinkConfigEv.normal,
+      .of_runs fpost.body.runs (fun off => absurd off (by simp [fpost.inv.ipv6_enabled]))
+        (full ▸ LinkLayerAsks.noPlaceFor fpost.inv (LinkLayerAsks.asks_same asks post.inv fpost.inv)), fpost.rel, fpost.at_time, fpost.on_time, linkConfigKept_logs_no_setting (linkKept_core body.kept) (linkKept_core fpost.body.kept) (by simp) (by simp), carries fpost,
       fpost.places body post.places⟩
 
 /-- `MeetsRfc.arrive` (frame intake, held-back control drop, and `refused`) for `LinkConfigRel c₀`. -/
@@ -437,9 +439,9 @@ theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
           ∀ e ∈ es', ¬ e.IsSetting) ∧
         ∀ e ∈ es, ¬ e.IsSetting) ∨
        (a = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
-        0 < s'.owed_len.val ∧
         (linkConfigRfc c₀).controlOnly l (linkReading.below (Machines.Calls.downs h) (.record below)) ∧
-        ∃ es, LinkConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
+        ∃ es, LinkLeaves c₀ (l ++ es) (linkReading.below (Machines.Calls.downs h) (.record below)) ∧
+          LinkConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
           (linkConfigRfc c₀).At ((linkConfigRfc c₀).clock l now) es ∧
           Machines.Calls.OnTime (linkConfigRfc c₀) l es
             ((linkConfigRfc c₀).clock l now) ((linkConfigRfc c₀).clock l now) ∧
@@ -449,9 +451,9 @@ theorem linkConfigRel_arrive_spec {c₀ : _root_.Link.Calls.Config}
     exact ⟨answer, returned, run, hands, .inl ⟨events, rel, at_, time, held, fun x up why any => by
       obtain ⟨next, tail, ran, there, timed, on, normal, _⟩ := refuses x up why any
       exact ⟨next, tail, ran, there, timed, on, normal⟩, ordinary⟩⟩
-  · obtain ⟨answerEq, waiting, positive, permitted, events, rel, at_, time, ordinary, _, _⟩ := left
-    exact ⟨answer, returned, run, hands, .inr ⟨answerEq, waiting, positive, permitted,
-      events, rel, at_, time, ordinary⟩⟩
+  · obtain ⟨answerEq, waiting, permitted, events, leaves, rel, at_, time, ordinary, _, _⟩ := left
+    exact ⟨answer, returned, run, hands, .inr ⟨answerEq, waiting, permitted,
+      events, leaves, rel, at_, time, ordinary⟩⟩
 
 /-- `MeetsRfc.call` (all 5 `LinkCall` constructors) for `LinkConfigRel c₀`. -/
 theorem linkConfigRel_call_spec {c₀ : _root_.Link.Calls.Config}

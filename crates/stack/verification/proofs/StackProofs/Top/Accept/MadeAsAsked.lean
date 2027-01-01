@@ -61,6 +61,7 @@ noncomputable def startSettings (start : PublicNetStart p state) (m : PublicMode
   receiveLimit := state.ifaceState.stack.link.receive_limit
   neighbours := start.linkArenas.neighbours.val.length
   neighbours6 := start.linkArenas.neighbours6.val.length
+  linkAnswers := start.linkArenas.owed.val.length
   started := state.ifaceState.now.micros.val
 
 /-- Seven fields of `MadeAsAsked` for the settings of a fresh network: the IP MTU is the device's, TCP's
@@ -265,6 +266,7 @@ theorem startSettings_made (start : PublicNetStart p state) {m : PublicModel p} 
           link := ⟨_, _, link, low, high, ether⟩
           neighbours := rfl
           neighbours6 := rfl
+          linkAnswers := rfl
           tcp, tcpKey, cookieKey, udp
           tcpAtOpen := p.storage.tcpMemory.atOpen.choose_spec
           tcpPlaces := ⟨tcpRows, tcpCounted, rfl, tcpEnough⟩

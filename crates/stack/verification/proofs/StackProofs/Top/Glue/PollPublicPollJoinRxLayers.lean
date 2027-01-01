@@ -65,7 +65,7 @@ theorem publicLink_resolving {s : p.link.State} {h : List PollLinkEv}
       PublicLinkSince m T takes s (h ++ token.toList.map fun t => Ev.resolving t.val) := by
   obtain ⟨es, ⟨rel, arp, placed⟩, st⟩ := at_
   obtain ⟨token, run, next⟩ := (m.base.leftNormalLinkPack m.linkLog).resolving rq rel
-  have next : LinkLeftNormalFrom m.base.medium m.base.link.r₁ m.base.link.Rel₁ m.linkLog s _ _ := next
+  have next : LinkLeftNormalFrom m.base.medium m.base.linkCfg m.base.link.r₁ m.base.link.Rel₁ m.linkLog s _ _ := next
   exact ⟨token, run, es, ⟨by simpa only [List.append_assoc] using next, arp, placed⟩, st⟩
 
 /-! Link with IP -/

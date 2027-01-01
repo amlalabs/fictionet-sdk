@@ -30,7 +30,7 @@ theorem arrived (start : CallStart c s q now1 q1 es1)
     (took : (es.flatMap (_root_.Link.Calls.rfc c).below = [.frame (below.bytes.val.map _root_.Link.ofWire)] ∧
          es.flatMap (_root_.Link.Calls.rfc c).up = (match (generalizing := false) a with | .Up x => [readToIp x] | _ => [])) ∨
         (a = .Done ∧ (Machines.Calls.OwesPrepare lm.takes s now ∨ Machines.Calls.HeldBack lm.takes s now) ∧
-         0 < s'.owed_len.val ∧
+         s'.owed_len.val = 8 ∧ q'.Asks (.frame (below.bytes.val.map _root_.Link.ofWire)) ∧
          (_root_.Link.Calls.rfc c).controlOnly [] (.frame (below.bytes.val.map _root_.Link.ofWire)) ∧
          es.flatMap (_root_.Link.Calls.rfc c).below = [] ∧ es.flatMap (_root_.Link.Calls.rfc c).up = []))
     (typed : (∃ f kind data, _root_.Link.Eth.Receives (below.bytes.val.map _root_.Link.ofWire) (.ok f) ∧

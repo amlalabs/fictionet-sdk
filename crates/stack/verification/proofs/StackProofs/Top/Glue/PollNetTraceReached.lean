@@ -156,7 +156,7 @@ structure PublicReached (p : PublicProfile) (state : p.State) (m : PublicModel p
   interface. Then the next poll syncs them first. -/
   synced : PublicSynced p state m ∨ state.sockets.config_gen &&& ~~~9223372036854775808#u64 = 0#u64
   /-- Every frame Link was given and left alone is a control frame left while Link's rules were not finished. -/
-  linkLeft : LinkLeftOnly m.base.medium m.base.link.r₁ m.linkLog m.linkEvents
+  linkLeft : LinkLeftOnly m.base.medium m.base.linkCfg m.base.link.r₁ m.linkLog m.linkEvents
 
 /-- The model says nothing of the packets that stayed inside the host in this egress. -/
 theorem PublicReached.withTurns {s : p.State} {m : PublicModel p} (reached : PublicReached p s m) (local_turns : U8) :

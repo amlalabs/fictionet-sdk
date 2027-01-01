@@ -232,9 +232,9 @@ theorem linkConfigRel_logsOwn (c₀ : _root_.Link.Calls.Config) :
   exact
     { kept := fun ⟨_, body⟩ => body.kept
       arrive := fun now b rel fits => by
-        obtain ⟨a, s', ran, hands, ⟨es, after, at_, on, -, rest⟩ | ⟨done, owes, -, left⟩⟩ := linkConfigRel_arrive_spec now b rel fits
+        obtain ⟨a, s', ran, hands, ⟨es, after, at_, on, -, rest⟩ | ⟨done, owes, control, es, -, left⟩⟩ := linkConfigRel_arrive_spec now b rel fits
         · exact ⟨a, s', ran, hands, .inl ⟨es, fun _ => after, at_, on, rest⟩⟩
-        · exact ⟨a, s', ran, hands, .inr ⟨done, owes, left⟩⟩
+        · exact ⟨a, s', ran, hands, .inr ⟨done, owes, control, es, left⟩⟩
       call := fun now q rel => linkConfigRel_call_spec now q trivial rel
       pull := linkConfigRel_pull_spec
       header := linkConfigRel_header_spec LinkLayerNdBridge.topDeps

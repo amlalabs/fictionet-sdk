@@ -164,7 +164,7 @@ theorem link_arrive_spec {c : _root_.Link.Calls.Config} (deps : TopDeps (lm := l
   have hclk_q' : q'.arp.clock = max s.now.val (min now.val (U64.max - 1)) := by
     rw [inv'.clock_eq, hnow_eq]
   refine ⟨a, s', harr, hhands, ?_⟩
-  rcases hbranch with ⟨hb, hu⟩ | ⟨rfl, howes, -, hctrl, hb, hu⟩
+  rcases hbranch with ⟨hb, hu⟩ | ⟨rfl, howes, -, -, hctrl, hb, hu⟩
   · left
     obtain ⟨es_all, qf, finish_topRel_post⟩ :=
       finish_topRel (quiet := hquiet) (late := hlate) (qnext := hqn) hrun hkept inv hrun_es

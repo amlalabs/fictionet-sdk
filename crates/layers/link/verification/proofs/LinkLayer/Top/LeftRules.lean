@@ -2,7 +2,6 @@ import LinkLayer.Top.Form.BareIp.Meets
 import LinkLayer.Top.Form.DisabledV6.Arrive
 import LinkLayer.Top.Form.Ethernet.Calls
 import LinkLayer.Top.Form.Tested
-import LinkLayer.Top.LeftAlone
 
 /-! # When the link leaves a control frame alone, and what a finished history does not say
 
@@ -33,10 +32,10 @@ theorem LinkConfigRel.arrive_left (rel : LinkConfigRel c₀ s l h) (now : U64)
       (LinkConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a) ∨
         (a = .Done ∧ LinkConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
           ¬ (linkConfigRfc c₀).Finished (l ++ es))) := by
-  obtain ⟨a, s', ran, _, ⟨es, after, _⟩ | ⟨done, _, waits, _, es, after, _⟩⟩ :=
+  obtain ⟨a, s', ran, _, ⟨es, after, _⟩ | ⟨done, _, _, es, leaves, after, _⟩⟩ :=
     linkConfigRel_arrive_spec now below rel fits
   · exact ⟨a, s', es, ran, .inl after⟩
-  · exact ⟨a, s', es, ran, .inr ⟨done, after, after.not_finished waits⟩⟩
+  · exact ⟨a, s', es, ran, .inr ⟨done, after, leaves.1⟩⟩
 
 /-- Ethernet without IPv6. -/
 theorem DisabledV6EthConfigRel.arrive_left (rel : DisabledV6EthConfigRel c₀ s l h) (now : U64)
@@ -45,10 +44,17 @@ theorem DisabledV6EthConfigRel.arrive_left (rel : DisabledV6EthConfigRel c₀ s 
       ((a ≠ .Held → DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ .below below :: Machines.Calls.answer a)) ∨
         (a = .Done ∧ DisabledV6EthConfigRel c₀ s' (l ++ es) (h ++ [.offered below]) ∧
           ¬ (linkConfigRfc c₀).Finished (l ++ es))) := by
-  obtain ⟨a, s', ran, _, ⟨es, after, _⟩ | ⟨done, _, waits, _, es, after, _⟩⟩ :=
+  obtain ⟨a, s', ran, _, ⟨es, after, _⟩ | ⟨done, _, _, es, leaves, after, _⟩⟩ :=
     disabledV6EthConfigRel_arrive now below rel fits
   · exact ⟨a, s', es, ran, .inl after⟩
-  · exact ⟨a, s', es, ran, .inr ⟨done, after, after.not_finished waits⟩⟩
+  · exact ⟨a, s', es, ran, .inr ⟨done, after, leaves.1⟩⟩
+
+/-- Bare IP: no frame is ever the link's own. -/
+theorem BareIpLogRel.nothing_to_prepare {ahead : Prop} (rel : BareIpLogRel ahead c₀ s l h) (now : U64) :
+    ¬ Machines.Calls.OwesPrepare lm.takes s now := by
+  rintro ⟨hd, s', ran⟩
+  obtain ⟨cs, body⟩ := rel
+  exact absurd (Library.ok_pair_inj ((LinkLayerBareIp.bare_prepare_none body.inv now).symm.trans ran)).1 nofun
 
 /-- Bare IP: the device's "later" holds back no frame of the link's own. -/
 theorem BareIpLogRel.nothing_held_back {ahead : Prop} (rel : BareIpLogRel ahead c₀ s l h) (now : U64) :

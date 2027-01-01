@@ -20,7 +20,7 @@ namespace StackGlue.Poll
 variable {p : PublicProfile} {m : PublicModel p} {T : U64} {takes : Prop}
 
 private abbrev PlainPublicLinkSince (m : PublicModel p) (T : U64) : p.link.State → List PollLinkEv → Prop :=
-  LayerTimed (LinkLeftNormalFrom m.base.medium m.base.link.r₁ m.base.link.Rel₁ m.linkLog) m.linkRules T m.linkLog m.linkEvents
+  LayerTimed (LinkLeftNormalFrom m.base.medium m.base.linkCfg m.base.link.r₁ m.base.link.Rel₁ m.linkLog) m.linkRules T m.linkLog m.linkEvents
 
 private theorem plainLink_lawful : Lawful p.link.takes linkApi (_root_.Link.Calls.linkMaxFrameFor m.base.mtu) (fun _ _ => True)
     RfcFormIpReading.ipBack (PlainPublicLinkSince m T) _root_.Link.Calls.linkSized
@@ -34,7 +34,7 @@ private theorem plainLink_answers : Answers p.link.takes RfcFormIpReading.ipBack
 /-- Link where a step began at `m`, with its ARP record. `takes` says that the step only receives. -/
 abbrev PublicLinkSince (m : PublicModel p) (T : U64) (takes : Prop) :
     p.link.State → List PollLinkEv → Prop :=
-  LayerTimed (fun s l h => LinkLeftNormalFrom m.base.medium m.base.link.r₁ m.base.link.Rel₁ m.linkLog s l h ∧
+  LayerTimed (fun s l h => LinkLeftNormalFrom m.base.medium m.base.linkCfg m.base.link.r₁ m.base.link.Rel₁ m.linkLog s l h ∧
     LinkArpAt m.base s l ∧ (takes → LinkPlaced m l)) m.linkRules T m.linkLog m.linkEvents
 
 private theorem PublicLinkSince.plain {s : p.link.State} {h : List PollLinkEv}
@@ -66,7 +66,7 @@ private theorem PublicLinkSince.append {l es : List LinkConfigEv}
     (earlier : EventTailFrom LinkEvNormal m.linkLog (m.linkLog ++ l))
     (rel : m.base.link.Rel₁ s (m.linkLog ++ l ++ es) (m.linkEvents ++ h ++ tail))
     (normal : ∀ e ∈ es, LinkEvNormal e)
-    (left : LinkLeftOnly m.base.medium m.base.link.r₁ (m.linkLog ++ l ++ es) (m.linkEvents ++ h ++ tail))
+    (left : LinkLeftOnly m.base.medium m.base.linkCfg m.base.link.r₁ (m.linkLog ++ l ++ es) (m.linkEvents ++ h ++ tail))
     (time : Stamped m.linkRules (m.linkLog ++ l) T (m.linkLog ++ l ++ es))
     (arp : LinkArpAt m.base s (m.linkLog ++ l ++ es))
     (placed : takes → LinkPlaced m (m.linkLog ++ l ++ es)) :
@@ -162,7 +162,7 @@ private theorem PublicLinkSince.grow {l es : List LinkConfigEv}
     {s : p.link.State} {h tail : List PollLinkEv}
     (clock : Stamped m.linkRules m.linkLog T (m.linkLog ++ l))
     (earlier : EventTailFrom LinkEvNormal m.linkLog (m.linkLog ++ l))
-    (rel : LinkLeftNormalFrom m.base.medium m.base.link.r₁ m.base.link.Rel₁ (m.linkLog ++ l)
+    (rel : LinkLeftNormalFrom m.base.medium m.base.linkCfg m.base.link.r₁ m.base.link.Rel₁ (m.linkLog ++ l)
       s (m.linkLog ++ l ++ es) (m.linkEvents ++ h ++ tail))
     (time : Stamped m.linkRules (m.linkLog ++ l) T (m.linkLog ++ l ++ es))
     (arp : LinkArpAt m.base s (m.linkLog ++ l ++ es)) :
@@ -173,7 +173,7 @@ private theorem PublicLinkSince.grow_two {l es tail : List LinkConfigEv}
     {s : p.link.State} {h suffix : List PollLinkEv}
     (clock : Stamped m.linkRules m.linkLog T (m.linkLog ++ l))
     (earlier : EventTailFrom LinkEvNormal m.linkLog (m.linkLog ++ l))
-    (rel : LinkLeftNormalFrom m.base.medium m.base.link.r₁ m.base.link.Rel₁ (m.linkLog ++ l)
+    (rel : LinkLeftNormalFrom m.base.medium m.base.linkCfg m.base.link.r₁ m.base.link.Rel₁ (m.linkLog ++ l)
       s (m.linkLog ++ l ++ es ++ tail) (m.linkEvents ++ h ++ suffix))
     (time : Stamped m.linkRules (m.linkLog ++ l) T (m.linkLog ++ l ++ es ++ tail))
     (arp : LinkArpAt m.base s (m.linkLog ++ l ++ es ++ tail)) :
@@ -301,7 +301,7 @@ theorem publicLink_lawful : Lawful p.link.takes linkApi (_root_.Link.Calls.linkM
         m.base.prepare_arp_record eth before rel.1.1 rel.1.2.extract run
           (m.base.arp_clock_lt_of_stamped eth before rel.1.1 (arp eth).1 localTime) (arp eth).2)
     have atReady : PublicLinkSince m T False ready h := by
-      have read : LinkLeftNormalFrom m.base.medium m.base.link.r₁ m.base.link.Rel₁ (m.linkLog ++ l)
+      have read : LinkLeftNormalFrom m.base.medium m.base.linkCfg m.base.link.r₁ m.base.link.Rel₁ (m.linkLog ++ l)
          ready (m.linkLog ++ l ++ es) (m.linkEvents ++ h ++ []) := by
         rw [List.append_nil]
         exact rel
