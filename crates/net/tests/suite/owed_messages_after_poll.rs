@@ -12,16 +12,21 @@ use fictionet_core::{Address, Cidr, Time};
 use fictionet_net::address::{EthernetAddress, HardwareAddress, Ipv6Address};
 use fictionet_net::error::LayoutError;
 use fictionet_net::memory::{IpMemory, LinkMemory, TcpMemory, UdpMemory};
+use fictionet_net::socket::udp::{UdpBuffers, UdpOptions};
 use fictionet_net::{Limits, Net, OwnedNet};
 
 use super::allocator::Ledger;
 use super::no_neighbour_place_free::{frames, put};
+use super::own_address::{udp_packet_v4, udp_packet_v6};
 use super::support::fixed_pipe::FixedPipe;
 
 const OURS: u8 = 1;
 const KNOWN: u8 = 2;
 /// The host that answers no lookup.
 const SILENT: u8 = 3;
+
+/// How many messages a network keeps when the program does not say.
+const DEFAULT_MESSAGES: u8 = if cfg!(feature = "small") { 4 } else { 16 };
 
 const fn mac(host: u8) -> [u8; 6] {
     [2, 0, 0, 0, 0, host]
@@ -466,15 +471,54 @@ fn requests_before_the_neighbor_advertisement_are_answered() {
 }
 
 /// A network keeps as many messages as the program asked for, and the requests
-/// after those get no reply. It asks for 16 when it does not say.
+/// after those get no reply. It asks for 16 when it does not say, and with the
+/// feature `small` for 4.
 #[test]
 fn a_network_keeps_as_many_messages_as_asked_for() {
     let octets = Limits::new().memory_bytes();
-    assert_eq!(octets, Limits::new().icmp_messages(16).memory_bytes());
+    let asked = Limits::new().icmp_messages(DEFAULT_MESSAGES.into());
+    assert_eq!(octets, asked.memory_bytes());
     for v6 in [false, true] {
         for count in [4, 7, 16, 17, 25] {
             assert_eq!(replies_after_the_lookup(count, v6, 28), count, "v6 {v6}");
         }
+    }
+}
+
+/// While the answers to host 3 take all the places of a network on the heap, one more
+/// is dropped, and the datagrams that host 2 sends and gets go on.
+#[test]
+fn datagrams_go_on_while_every_message_waits() {
+    for v6 in [false, true] {
+        let (mut port, mut wire) = FixedPipe::pair();
+        let mut net = network(v6, &mut port, &mut wire);
+        let socket = net
+            .bind_udp(7, UdpBuffers::new(), UdpOptions::new())
+            .unwrap();
+        put(&mut wire, &lookup_from(v6, KNOWN));
+        let hosts = [SILENT; DEFAULT_MESSAGES as usize + 1];
+        poll_reading(v6, &mut net, (&mut port, &mut wire), 5000, &hosts);
+
+        let packet = if v6 {
+            let of = |host| address(v6, host).try_into().unwrap();
+            [&[0x86, 0xdd][..], &udp_packet_v6(of(KNOWN), of(OURS), 9, 7)].concat()
+        } else {
+            let of = |host| address(v6, host).try_into().unwrap();
+            [&[0x08, 0x00][..], &udp_packet_v4(of(KNOWN), of(OURS), 9, 7)].concat()
+        };
+        put(&mut wire, &[&mac(OURS)[..], &mac(KNOWN), &packet].concat());
+        poll_reading(v6, &mut net, (&mut port, &mut wire), 5010, &[]);
+        let mut read = [0; 64];
+        let (len, from) = net.udp_mut(&socket).recv_from(&mut read).unwrap();
+        net.udp_mut(&socket).send_to(&read[..len], from).unwrap();
+        let sent = poll_reading(v6, &mut net, (&mut port, &mut wire), 5020, &[]);
+        let to_known = sent.iter().filter(|f| f[..6] == mac(KNOWN)).count();
+        assert_eq!(to_known, 1, "v6 {v6}: the datagram to host 2");
+
+        put(&mut wire, &lookup_from(v6, SILENT));
+        let sent = poll_reading(v6, &mut net, (&mut port, &mut wire), 5030, &[]);
+        let answered = sent.iter().filter(|f| replies_to(v6, f, SILENT)).count();
+        assert_eq!(answered, usize::from(DEFAULT_MESSAGES), "v6 {v6}");
     }
 }
 
@@ -502,7 +546,8 @@ fn a_network_on_a_heap_takes_no_octets_for_messages_that_do_not_wait() {
 /// not of the longest reply.
 #[test]
 fn a_time_exceeded_takes_no_more_memory_than_the_longest() {
-    let bytes = |packet| Limits::new().packet_bytes(packet).memory_bytes();
+    let limits = Limits::new().icmp_messages(16);
+    let bytes = |packet| limits.packet_bytes(packet).memory_bytes();
     let whole = bytes(9_000 + 8) - bytes(9_000);
     // Four datagrams in reassembly and a packet inside the host, each octet of eight
     // with one that says which came; and 16 replies.
