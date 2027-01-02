@@ -6,9 +6,10 @@
  * program's: either one block handed in once (fnet_new), with which nothing
  * is ever allocated, or blocks from the program's allocator (fnet_create),
  * asked for when the network is made, when a socket opens and, for a TCP
- * connection with many small packets on their way, in fnet_poll. The
- * program owns the clock and the loop: fnet_poll takes the frames the device received and sends
- * the frames owed, and the program reads its sockets after each poll.
+ * connection with many small packets on their way and for ICMP messages that
+ * wait, in fnet_poll. The program owns the clock and the loop: fnet_poll takes
+ * the frames the device received and sends the frames owed, and the program
+ * reads its sockets after each poll.
  * No callback is stored for a socket: lwIP's tcp_accept, tcp_recv,
  * tcp_sent and tcp_err callbacks become fnet_accept, fnet_tcp_recv and
  * fnet_tcp_status, called after a poll.
@@ -154,10 +155,13 @@ typedef struct {
  * are needed. A place is not a buffer: the call that opens a socket still asks
  * the allocator for its buffers, and can give FNET_ERR_FULL.
  *
- * The rest does not grow; 0 is the default. tcp_resets is how many clients can
+ * The other numbers stay; 0 is the default. tcp_resets is how many clients can
  * be refused between two polls, 4 by default. Those beyond it get no answer and
  * ask again a little later. neighbors, packet_bytes and icmp_messages are
- * explained at fnet_limits_t. */
+ * explained at fnet_limits_t. The memory for the ICMP messages is about 7,500
+ * octets at first. When they do not fit, the network asks the allocator for
+ * more, up to what fnet_limits_t needs, and keeps it. A message for which the
+ * allocator has no more is not sent. */
 typedef struct {
     size_t tcp_sockets;
     size_t udp_sockets;
@@ -202,11 +206,12 @@ typedef struct {
  * takes as much, without the link header. The default is 1500, the least 68.
  * Set it for a device with jumbo frames, or for a smaller network.
  * icmp_messages is how many ICMP messages, such as answers to pings, the
- * network keeps until they can be sent. The default is 16, the least 4. The
- * network keeps four more places than that, to tell the senders of the packets
- * it could not put back together: that can be four at once. Each place takes
- * 1,568 octets with packets of up to 1500, so a small device sets a lower number
- * to save memory. While all places are taken, a ping gets no answer.
+ * network keeps until they can be sent. The default is 16, the least 4. Each
+ * takes 1,576 octets with packets of up to 1500, so a small device sets a lower
+ * number to save memory. While all places are taken, a ping gets no answer. The
+ * network keeps four more places than that, of 1,336 octets at most, to tell the
+ * senders of the packets it could not put back together: that can be four at
+ * once.
  *
  * The arrays are read in the call only. */
 typedef struct {
@@ -285,8 +290,9 @@ fnet_err_t fnet_new(void *memory, size_t size, const fnet_config_t *config,
 /* A network on memory from *allocator, writing it in *net. It has places for
  * the sockets of *capacity (NULL: none yet) and makes more when they are
  * needed; a socket takes its buffers when it opens. fnet_poll asks for more
- * only for a TCP connection with many small packets on their way, and goes on
- * without when it is refused. After an open that is
+ * only for a TCP connection with many small packets on their way and for ICMP
+ * messages that wait when their room is full, and goes on without when it is
+ * refused. After an open that is
  * refused every socket is as it was, and a table that grew for it stays grown.
  *
  * FNET_ERR_ALLOCATION when a block of this call is refused, and then the

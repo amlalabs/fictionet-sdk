@@ -693,8 +693,10 @@ fn icmp<'a, M: Memory>(
     }
     let kind = message[0];
     if kind == 8 {
-        if matches!(arrived.cast, Cast4::Ours) {
-            if !host.room_for_answer(now) {
+        // One longer than any datagram this host puts together is not
+        // answered (RFC 1122 section 3.3.2).
+        if matches!(arrived.cast, Cast4::Ours) && HEADER + message.len() <= host.icmp.longest() {
+            if !host.room_for_answer(now, HEADER + message.len()) {
                 return Arrival::Done;
             }
             let now = host.tick(now);
@@ -868,13 +870,9 @@ fn reply_to<M: Memory>(
     let ttl = host.config.hop_limit;
     let lifetime = host.identification_lifetime();
     let waiting = host.icmp.len > 0;
-    let Some(place) = host.icmp.slot() else {
+    let Some(out) = host.icmp.slot(length) else {
         return;
     };
-    if length > place.len() {
-        return;
-    }
-    let out = &mut place[..length];
     out[HEADER + 8..].copy_from_slice(data);
     let header = icmp::Header {
         checksum: 0,
@@ -1071,7 +1069,7 @@ fn reassembled<'a, M: Memory>(ip: &mut Ip<M>, now: u64, at: usize) -> Arrival<Ab
                         identifier: u16::from_be_bytes([message[4], message[5]]),
                         sequence: u16::from_be_bytes([message[6], message[7]]),
                     };
-                    if ip.host.room_for_answer(now) {
+                    if ip.host.room_for_answer(now, HEADER + message.len()) {
                         echo(&mut ip.host, &h, request, unit);
                     }
                 } else if kind == 5 {
@@ -1166,15 +1164,22 @@ pub fn timed_out<M: Memory>(host: &mut Host<M>, gathered: &Reasm<M>, at: usize) 
     let from = source_for_error4(host, dst, src);
     let error = icmp::Message::V4TimeExceeded { code: 1 };
     let quote = cut_to_fit(host, src, first);
+    // It may take the octets that answers leave free.
+    if !host.icmp.make_room(0, HEADER + 8 + quote.len()) {
+        return;
+    }
     send(host, (from, src), error, quote);
 }
 
-/// What an ICMP error to `to` quotes of the datagram `quote`: as much as 576
-/// octets and the path's MTU hold, as Linux's `__icmp_send` does. RFC 1122
+/// The octets of the longest ICMP error, as Linux's `__icmp_send` has it.
+pub const ERROR_MAX: usize = 576;
+
+/// What an ICMP error to `to` quotes of the datagram `quote`: as much as
+/// [`ERROR_MAX`] octets and the path's MTU hold. RFC 1122
 /// section 3.2.2 asks for "at least the first 8 data octets".
 fn cut_to_fit<'a, M: Memory>(host: &Host<M>, to: u32, quote: &'a [u8]) -> &'a [u8] {
     let path = host.payload_max4(to) as usize + HEADER;
-    let most = if path < 576 { path } else { 576 };
+    let most = if path < ERROR_MAX { path } else { ERROR_MAX };
     let room = most.saturating_sub(HEADER + 8);
     if quote.len() > room {
         &quote[..room]
@@ -1251,7 +1256,8 @@ fn report<M: Memory>(
     let Some(hop) = hop else {
         return;
     };
-    if !host.room_for_answer(now) {
+    let quote = cut_to_fit(host, h.source, d);
+    if !host.room_for_answer(now, HEADER + 8 + quote.len()) {
         return;
     }
     // Linux limits no error inside the host ("No rate limit on loopback",
@@ -1260,7 +1266,6 @@ fn report<M: Memory>(
     if !allowed {
         return;
     }
-    let quote = cut_to_fit(host, h.source, d);
     reply_to(host, (h.destination, h.source), hop, error, quote);
 }
 

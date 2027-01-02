@@ -2,13 +2,14 @@
 //!
 //! The caller computes what its limits need with [`layout`], makes each
 //! arena once, and hands them to [`Ip::new`](crate::Ip::new) as
-//! [`Arenas`]. The layer allocates nothing after: the interface's addresses
-//! (the prefixes its routes read), the reassembly slots and their octets,
-//! and the ICMP messages it owes live in the caller's memory for the
-//! layer's whole life. A datagram that arrives whole is read where it lies;
-//! a fragment's octets are copied once, into its slot, because IP keeps
-//! them until the datagram is whole; an ICMP message IP owes is written
-//! once, into its place, because IP keeps it until it is sent.
+//! [`Arenas`]. The interface's addresses (the prefixes its routes read), the
+//! reassembly slots and their octets, and the ICMP messages it owes live in
+//! the caller's memory for the layer's whole life. The layer asks for more
+//! only for the octets of those messages, and only from memory that may grow
+//! ([`Memory::more_message_bytes`]). A datagram that arrives whole is read
+//! where it lies; a fragment's octets are copied once, into its slot,
+//! because IP keeps them until the datagram is whole; an ICMP message IP owes
+//! is written once, into its place, because IP keeps it until it is sent.
 
 use core::alloc::Allocator;
 use core::marker::PhantomData;
@@ -19,6 +20,8 @@ use fictionet_core::sat_mul_usize;
 use crate::icmp::Message;
 use crate::reasm::{DATA_MAX, HEAD, SLOTS, Slot, slot_bytes};
 use crate::routes::{ROUTES, Route4, Route6};
+use crate::v4::ERROR_MAX;
+use crate::v6::MTU_MIN;
 use crate::{
     ADDRESSES, Cidr4, Cidr6, NO_CIDR4, NO_CIDR6, PMTU4_SLOTS, PMTU6_SLOTS, PathMtu4, Pmtu6,
 };
@@ -43,13 +46,28 @@ pub trait Memory: Sized {
     /// The ICMP messages owed, as a ring: a table arena of each one's
     /// length and next hop.
     type Messages: AsRef<[Message]> + AsMut<[Message]>;
-    /// The octets of the ICMP messages owed, one run per place of
-    /// `Messages`: a byte arena.
+    /// The octets of the ICMP messages owed, one behind the other: a byte
+    /// arena.
     type MessageBytes: AsRef<[u8]> + AsMut<[u8]>;
     /// Storage for learned IPv4 path MTU estimates.
     type PathMtu4: AsRef<[PathMtu4]> + AsMut<[PathMtu4]>;
     /// Storage for learned IPv6 path MTU estimates.
     type PathMtu6: AsRef<[Pmtu6]> + AsMut<[Pmtu6]>;
+
+    /// Whether the octets of the ICMP messages may be few at first and become
+    /// more ([`more_message_bytes`](Self::more_message_bytes)). If not, all of
+    /// them are there from the start.
+    const MESSAGE_BYTES_GROW: bool = false;
+
+    /// Makes `bytes` at least `len` octets long, or leaves them as they are when
+    /// there is no memory for it. The octets that were there stay. By default
+    /// there is none.
+    ///
+    /// What is proved of IP rests on this. If you write it for memory of your
+    /// own, it is yours to keep when `len` is more than there are: the call
+    /// returns and does not panic, and after it there are `len` octets or more,
+    /// those that were there first and unchanged, or `bytes` reads as before.
+    fn more_message_bytes(_bytes: &mut Self::MessageBytes, _len: usize) {}
 }
 
 /// The limits the user sets.
@@ -75,7 +93,8 @@ pub struct Limits {
     /// about packets, take all but `slots` of them. One more is not sent, as
     /// an ICMP message lost on the way (RFC 1122 section 3.2.2 lets a host
     /// limit the errors it sends; an echo reply lost is a lost reply). The
-    /// others are for the Time Exceeded of each slot, which is not lost.
+    /// others are for the Time Exceeded of each slot. So one always has a place,
+    /// and is lost only when the allocator refuses its octets.
     pub messages: usize,
 }
 
@@ -145,10 +164,15 @@ pub struct Layout {
     pub reassembly_bytes: usize,
     /// Places for ICMP messages owed.
     pub messages: usize,
-    /// Octets of each ICMP message's place: [`reply_bytes`] of `data_max`.
-    pub message_bytes: usize,
-    /// Octets of the ICMP messages' arena: `message_bytes` for each place.
+    /// Octets of the ICMP messages' arena that only Time Exceeded take: one of
+    /// the longest for each slot.
+    pub kept_bytes: usize,
+    /// Octets of the ICMP messages' arena: `kept_bytes`, and the longest reply
+    /// for each other place.
     pub messages_bytes: usize,
+    /// Octets that arena has at first in a memory where it grows
+    /// ([`Memory::MESSAGE_BYTES_GROW`]).
+    pub first_messages_bytes: usize,
     /// Places for learned IPv4 and IPv6 path MTUs, in that order.
     pub path_mtu_entries: (usize, usize),
 }
@@ -165,8 +189,9 @@ impl PartialEq for Layout {
             data_max,
             reassembly_bytes,
             messages,
-            message_bytes,
+            kept_bytes,
             messages_bytes,
+            first_messages_bytes,
             path_mtu_entries,
         } = *other;
         self.addresses4 == addresses4
@@ -177,8 +202,9 @@ impl PartialEq for Layout {
             && self.data_max == data_max
             && self.reassembly_bytes == reassembly_bytes
             && self.messages == messages
-            && self.message_bytes == message_bytes
+            && self.kept_bytes == kept_bytes
             && self.messages_bytes == messages_bytes
+            && self.first_messages_bytes == first_messages_bytes
             && self.path_mtu_entries.0 == path_mtu_entries.0
             && self.path_mtu_entries.1 == path_mtu_entries.1
     }
@@ -206,10 +232,40 @@ pub const fn layout(limits: &Limits) -> Layout {
         data_max,
         reassembly_bytes: sat_mul_usize(limits.slots.saturating_add(1), slot_bytes(data_max)),
         messages: limits.messages,
-        message_bytes: reply_bytes(data_max),
-        messages_bytes: sat_mul_usize(limits.messages, reply_bytes(data_max)),
+        kept_bytes: sat_mul_usize(limits.slots, error_bytes(data_max)),
+        messages_bytes: messages_bytes(data_max, limits.slots, limits.messages),
+        first_messages_bytes: first_messages_bytes(data_max, limits.slots),
         path_mtu_entries: limits.path_mtu_entries,
     }
+}
+
+/// The octets of the longest Time Exceeded about a datagram in a slot of
+/// `data_max` data octets: the least IPv6 MTU, which no error passes (RFC 4443
+/// section 2.4 (c)), and no more than the longest reply.
+const fn error_bytes(data_max: usize) -> usize {
+    let reply = reply_bytes(data_max);
+    if reply < MTU_MIN { reply } else { MTU_MIN }
+}
+
+/// The octets that hold `messages` ICMP messages next to `slots` slots of
+/// `data_max` data octets; `usize::MAX` when they do not fit a `usize`.
+///
+/// That is the longest Time Exceeded of each slot, and the longest reply
+/// ([`reply_bytes`]) in each other place.
+#[must_use]
+pub const fn messages_bytes(data_max: usize, slots: usize, messages: usize) -> usize {
+    let replies = sat_mul_usize(messages.saturating_sub(slots), reply_bytes(data_max));
+    replies.saturating_add(sat_mul_usize(slots, error_bytes(data_max)))
+}
+
+/// The octets that ICMP messages have at first where they grow.
+///
+/// That is the longest Time Exceeded of each of the `slots`, and four of the
+/// longest IPv4 errors. So the fewest messages that a network keeps, four, are there without more
+/// memory for every IPv4 packet that no program takes.
+#[must_use]
+pub const fn first_messages_bytes(data_max: usize, slots: usize) -> usize {
+    sat_mul_usize(slots, error_bytes(data_max)).saturating_add(4 * ERROR_MAX)
 }
 
 /// The longest datagram a slot of `data_max` data octets reassembles.
@@ -245,7 +301,7 @@ pub const REASSEMBLED6: usize = 1500;
 /// octets after the fixed header, on a link of `mtu`: none when IPv6 does
 /// not run on it (an MTU below 1280, RFC 8200 section 5).
 const fn data6(mtu: usize) -> usize {
-    if mtu < crate::v6::MTU_MIN {
+    if mtu < MTU_MIN {
         0
     } else {
         REASSEMBLED6 - crate::v6::HEADER
@@ -372,8 +428,13 @@ impl<M: Memory> Arenas<M> {
         if self.messages.as_ref().len() < layout.messages {
             return false;
         }
+        let message_bytes = if M::MESSAGE_BYTES_GROW {
+            layout.first_messages_bytes
+        } else {
+            layout.messages_bytes
+        };
         if (layout.messages_bytes == usize::MAX)
-            | (self.message_bytes.as_ref().len() < layout.messages_bytes)
+            | (self.message_bytes.as_ref().len() < message_bytes)
         {
             return false;
         }
@@ -384,7 +445,7 @@ impl<M: Memory> Arenas<M> {
     }
 }
 
-impl<A: Allocator> Arenas<OwnedIp<A>> {
+impl<A: Allocator, B: MessageOctets> Arenas<OwnedIp<A, B>> {
     /// The memory of an interface: `reassembly` for the datagrams put back
     /// together, with their `slots`; `messages` with their `message_bytes` for
     /// the ICMP messages owed; and the tables of routes and of path MTUs.
@@ -396,7 +457,7 @@ impl<A: Allocator> Arenas<OwnedIp<A>> {
     pub const fn on(
         reassembly: Block<u8, A>,
         messages: Block<Message, A>,
-        message_bytes: Block<u8, A>,
+        message_bytes: B,
         slots: Boxed<[Slot; SLOTS], A>,
         routes4: Boxed<[Route4; ROUTES], A>,
         routes6: Boxed<[Route6; ROUTES], A>,
@@ -418,18 +479,36 @@ impl<A: Allocator> Arenas<OwnedIp<A>> {
     }
 }
 
-/// The memory of an interface's IP that owns its room for datagrams and for the
-/// ICMP messages owed, blocks from the allocator `A`, and each of its larger tables
-/// in memory from there.
-pub struct OwnedIp<A>(PhantomData<A>);
+/// Room for the octets of ICMP messages, which may become more.
+pub trait MessageOctets: AsRef<[u8]> + AsMut<[u8]> {
+    /// [`Memory::MESSAGE_BYTES_GROW`] of an [`OwnedIp`] with this room.
+    const GROW: bool;
 
-impl<A> Clone for OwnedIp<A> {
+    /// [`Memory::more_message_bytes`] of an [`OwnedIp`] with this room.
+    fn more(&mut self, len: usize);
+}
+
+/// All of the octets are there from the start.
+impl<A: Allocator> MessageOctets for Block<u8, A> {
+    const GROW: bool = false;
+
+    fn more(&mut self, _len: usize) {}
+}
+
+/// The memory of an interface's IP that owns its room.
+///
+/// The room for datagrams and for the ICMP messages owed is blocks from the
+/// allocator `A`, and so is each of its larger tables; `B` is that of the octets
+/// of the messages.
+pub struct OwnedIp<A, B = Block<u8, A>>(PhantomData<(A, B)>);
+
+impl<A, B> Clone for OwnedIp<A, B> {
     fn clone(&self) -> Self {
         Self(PhantomData)
     }
 }
 
-impl<A: Allocator> Memory for OwnedIp<A> {
+impl<A: Allocator, B: MessageOctets> Memory for OwnedIp<A, B> {
     type Addresses4 = [Cidr4; ADDRESSES];
     type Addresses6 = [Cidr6; ADDRESSES];
     type Routes4 = Boxed<[Route4; ROUTES], A>;
@@ -437,7 +516,13 @@ impl<A: Allocator> Memory for OwnedIp<A> {
     type Slots = Boxed<[Slot; SLOTS], A>;
     type Reassembly = Block<u8, A>;
     type Messages = Block<Message, A>;
-    type MessageBytes = Block<u8, A>;
+    type MessageBytes = B;
     type PathMtu4 = Boxed<[PathMtu4; PMTU4_SLOTS], A>;
     type PathMtu6 = Boxed<[Pmtu6; PMTU6_SLOTS], A>;
+
+    const MESSAGE_BYTES_GROW: bool = B::GROW;
+
+    fn more_message_bytes(bytes: &mut B, len: usize) {
+        bytes.more(len);
+    }
 }

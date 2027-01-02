@@ -108,8 +108,8 @@
 //! - **You choose the buffers.** Each call that opens a socket is told how large
 //!   its buffers are, and takes their memory then. A [`poll`](Net::poll) takes
 //!   memory only for a TCP connection with many small packets on their way, up to
-//!   twice as many octets as its send buffer has, and goes on without if it is
-//!   refused. The memory comes from the global allocator, from
+//!   twice as many octets as its send buffer has, and for ICMP messages that wait
+//!   when their room is full. It goes on without if it is refused. The memory comes from the global allocator, from
 //!   [one of yours](Builder::allocator), or from [an array](guide::no_heap), and
 //!   running out is an error, not a panic.
 //!

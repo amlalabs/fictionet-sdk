@@ -22,7 +22,7 @@ use fictionet_stack::sockets::{SocketSet, TcpMemory, UdpMemory};
 
 pub use borrowed::octets;
 pub use build::{SetKeys, SetMemory, set_of};
-pub use heap::{Heap, HeapOf, NoHeap};
+pub use heap::{Heap, HeapOf, NoHeap, OnHeap};
 pub use owned::{OwnedTcp, OwnedUdp, owned_on};
 pub use types::{
     Config, IFACE_MAX_ADDR_COUNT, IFACE_MAX_ROUTE_COUNT, Route, RouteList, RouteTableFull,

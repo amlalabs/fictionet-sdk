@@ -7,6 +7,7 @@
 //! ([`TcpMemory`], [`UdpMemory`], [`LinkMemory`], [`IpMemory`]), and [`Capacity`], a
 //! part of the type of a [`Builder`](crate::Builder).
 
+use crate::iface::{HeapOf, OnHeap};
 pub use crate::iface::{NoHeap, OwnedTcp, OwnedUdp};
 pub use crate::net::Capacity;
 /// In place of an allocator, in the type of a network on memory you lend.
@@ -17,8 +18,10 @@ pub use fictionet_layer_ip::Memory as IpMemory;
 /// `A`.
 pub type OwnedLink<A = DefaultAllocator> = fictionet_layer_link::OwnedLink<A>;
 /// IP's memory whose room for datagrams and ICMP messages IP owns, from the
-/// allocator `A`.
-pub type OwnedIp<A = DefaultAllocator> = fictionet_layer_ip::OwnedIp<A>;
+/// allocator `A`. The octets of the messages keep the heap `G`, from which more
+/// of them come.
+pub type OwnedIp<A = DefaultAllocator, G = HeapOf<A>> =
+    fictionet_layer_ip::OwnedIp<A, OnHeap<u8, A, G>>;
 /// The allocator of a network that was given none
 /// ([`Builder::allocator`](crate::Builder::allocator)): the global one.
 /// Without the feature `alloc` there is none, and

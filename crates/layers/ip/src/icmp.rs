@@ -11,17 +11,18 @@ use fictionet_interface_packets::Frame;
 use fictionet_proto_ip::{ipv4, ipv6};
 
 use crate::memory::{Layout, Memory};
-use crate::{Pmtu6, path_payload6, v4, v6};
+use crate::{LENGTH_MAX, Pmtu6, path_payload6, v4, v6};
 
 /// How many ICMP messages are owed at once by default. A message keeps its
 /// place while the link looks for the address of its next hop, so there are
 /// places for the requests that come in that time.
 pub const QUEUE: usize = 16;
 
-/// One message owed: its length and the next hop. Its octets are in the
-/// place of the same number in the messages' byte arena.
+/// One message owed: where its octets lie, its length and the next hop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Message {
+    /// Where its octets start in the messages' byte arena.
+    pub offset: usize,
     /// The datagram's octets.
     pub len: usize,
     /// Where it goes.
@@ -65,6 +66,7 @@ impl Message {
 
 /// A place holding no message.
 pub const NO_MESSAGE: Message = Message {
+    offset: 0,
     len: 0,
     hop: Address::V4([0; 4]),
     piece: 0,
@@ -77,24 +79,30 @@ pub const NO_MESSAGE: Message = Message {
 pub struct Icmp<M: Memory> {
     /// The messages, `len` from `start` round, first `count`.
     pub queue: M::Messages,
-    /// Their octets, `size` for each place.
+    /// Their octets, those of each message right behind those of the one
+    /// before it.
     pub bytes: M::MessageBytes,
     /// How many places.
     pub count: usize,
     /// How many places replies, and errors about packets, may take. Those past
     /// them are for the Time Exceeded of reassemblies, one for each slot.
     pub most: usize,
-    /// The octets of each place.
-    pub size: usize,
+    /// The octets that replies, and errors about packets, leave free: the
+    /// longest Time Exceeded for each place past `most`.
+    pub kept: usize,
+    /// The octets that hold every message there can be: `bytes` has as many,
+    /// or grows up to them.
+    pub limit: usize,
     /// Where the first lies.
     pub start: usize,
     /// How many.
     pub len: usize,
+    /// Where the octets of the last end; zero with none owed.
+    pub tail: usize,
 }
 
 impl<M: Memory> Icmp<M> {
-    /// None owed: `layout.messages` places of `layout.message_bytes`
-    /// octets in `queue` and `bytes`.
+    /// None owed, `layout.messages` places in `queue`.
     #[must_use]
     pub fn new(queue: M::Messages, bytes: M::MessageBytes, layout: &Layout) -> Self {
         let mut icmp = Self {
@@ -102,9 +110,11 @@ impl<M: Memory> Icmp<M> {
             bytes,
             count: layout.messages,
             most: layout.messages - layout.slots,
-            size: layout.message_bytes,
+            kept: layout.kept_bytes,
+            limit: layout.messages_bytes,
             start: 0,
             len: 0,
+            tail: 0,
         };
         icmp.queue.as_mut().fill(NO_MESSAGE);
         icmp
@@ -117,11 +127,79 @@ impl<M: Memory> Icmp<M> {
         self.len >= self.most
     }
 
+    /// The octets of the longest reply owed: each place it may take has as
+    /// many, and a longer one would take those of the others. Nor is one longer
+    /// than its Payload Length can say (RFC 8200 section 3).
+    #[must_use]
+    #[inline]
+    pub const fn longest(&self) -> usize {
+        let place = (self.limit - self.kept) / self.most;
+        if place > v6::HEADER + LENGTH_MAX {
+            v6::HEADER + LENGTH_MAX
+        } else {
+            place
+        }
+    }
+
+    /// Whether `len` octets are free beside `kept` more.
+    #[must_use]
+    #[inline]
+    pub fn has_room(&self, kept: usize, len: usize) -> bool {
+        let free = self.bytes.as_ref().len() - self.octets();
+        kept <= free && len <= free - kept
+    }
+
+    /// [`has_room`](Self::has_room), after asking the memory for more octets
+    /// when it has none.
+    pub fn make_room(&mut self, kept: usize, len: usize) -> bool {
+        if !self.has_room(kept, len) {
+            self.grow(kept, len);
+        }
+        self.has_room(kept, len)
+    }
+
+    /// Asks the memory once for `len` octets beside `kept`. A memory that
+    /// refuses leaves the queue as it was.
+    ///
+    /// The octets double, or become as many as are needed if that is more, so
+    /// that a burst of messages does not ask for each of them.
+    #[cold]
+    #[inline(never)]
+    fn grow(&mut self, kept: usize, len: usize) {
+        let size = self.bytes.as_ref().len();
+        if size >= self.limit {
+            return;
+        }
+        let needed = self.octets().saturating_add(kept).saturating_add(len);
+        let double = size.saturating_add(size);
+        let more = if double < needed { needed } else { double };
+        let more = if more < self.limit { more } else { self.limit };
+        M::more_message_bytes(&mut self.bytes, more);
+    }
+
     /// How many messages wait past the places of the replies: each is the
     /// Time Exceeded of a reassembly that ended when they were all taken.
     #[must_use]
     pub const fn waiting(&self) -> usize {
         self.len.saturating_sub(self.most)
+    }
+
+    /// The octets of the messages owed.
+    #[inline]
+    fn octets(&self) -> usize {
+        self.tail - self.head()
+    }
+
+    /// Where the octets of the first message start; zero with none owed.
+    #[inline]
+    pub(crate) fn head(&self) -> usize {
+        if self.len == 0 { 0 } else { self.offset(0) }
+    }
+
+    /// Where the octets of the `i`-th message owed start.
+    #[inline]
+    fn offset(&self, i: usize) -> usize {
+        self.queue.as_ref()[self.place(i)].offset
     }
 
     /// The place after the last message owed, or `count` when full.
@@ -137,16 +215,35 @@ impl<M: Memory> Icmp<M> {
         }
     }
 
-    /// The octets of the place for one more message, or `None` when every
-    /// place is taken.
-    /// The caller writes it and then counts it (`push`).
-    pub fn slot(&mut self) -> Option<&mut [u8]> {
-        let at = self.next();
-        if at == self.count {
+    /// The octets for one more message of `len`, behind the last one, or
+    /// `None` without a place or without as many free ([`Self::make_room`]).
+    /// The caller writes them and then counts the message (`push`).
+    pub fn slot(&mut self, len: usize) -> Option<&mut [u8]> {
+        if self.len >= self.count {
             return None;
         }
-        let from = at * self.size;
-        Some(&mut self.bytes.as_mut()[from..from + self.size])
+        if len > self.bytes.as_ref().len() - self.tail {
+            self.move_to_front();
+        }
+        if len > self.bytes.as_ref().len() - self.tail {
+            return None;
+        }
+        Some(&mut self.bytes.as_mut()[self.tail..self.tail + len])
+    }
+
+    /// Moves the octets of every message owed to the front, so that all the
+    /// free ones lie behind the last.
+    #[cold]
+    #[inline(never)]
+    fn move_to_front(&mut self) {
+        let mut end = 0;
+        let mut i = 0;
+        while i < self.len {
+            let at = self.place(i);
+            end = self.move_message(at, at, end);
+            i += 1;
+        }
+        self.tail = end;
     }
 
     /// Counts the message of `len` octets to `hop` written into `slot`, to
@@ -163,6 +260,7 @@ impl<M: Memory> Icmp<M> {
             return;
         }
         self.queue.as_mut()[at] = Message {
+            offset: self.tail,
             len,
             hop,
             piece,
@@ -170,6 +268,7 @@ impl<M: Memory> Icmp<M> {
             identification,
         };
         self.len += 1;
+        self.tail += len;
     }
 
     /// The length and next hop of the packet that goes next: the first
@@ -219,9 +318,8 @@ impl<M: Memory> Icmp<M> {
     }
 
     pub(crate) fn message_bytes(&self, at: usize) -> &[u8] {
-        let len = self.queue.as_ref()[at].len;
-        let from = at * self.size;
-        &self.bytes.as_ref()[from..from + len]
+        let m = self.queue.as_ref()[at];
+        &self.bytes.as_ref()[m.offset..m.offset + m.len]
     }
 
     /// Drops the first messages while what goes next of them does not fit its path, on a
@@ -294,14 +392,15 @@ impl<M: Memory> Icmp<M> {
         if out.len() == message.len() {
             out.copy_from_slice(message);
         }
+        let mut end = self.offset(i);
         let mut next = i + 1;
         while next < self.len {
             let from = self.place(next);
             let to = self.place(next - 1);
-            self.move_message(from, to);
+            end = self.move_message(from, to, end);
             next += 1;
         }
-        self.len -= 1;
+        self.keep(self.len - 1, end);
     }
 
     /// The place of the `i`-th message owed.
@@ -319,35 +418,42 @@ impl<M: Memory> Icmp<M> {
     /// never leave. They are this host's own replies and errors, which no
     /// message reports (RFC 1122 section 3.2.2).
     pub fn drop_to(&mut self, hop: Address) {
+        let mut end = self.head();
         let mut kept = 0;
         let mut i = 0;
         while i < self.len {
             let from = self.place(i);
             let m = self.queue.as_ref()[from];
             if !same_hop(m.hop, hop) {
-                if kept != i {
-                    let to = self.place(kept);
-                    self.move_message(from, to);
-                }
+                let to = self.place(kept);
+                end = self.move_message(from, to, end);
                 kept += 1;
             }
             i += 1;
         }
-        self.len = kept;
+        self.keep(kept, end);
     }
 
-    /// Moves the message in place `from` to place `to`, its octets with it.
-    pub(crate) fn move_message(&mut self, from: usize, to: usize) {
+    /// Moves the message in place `from` to place `to` and its octets back to
+    /// `at`, and answers where they end.
+    pub(crate) fn move_message(&mut self, from: usize, to: usize, at: usize) -> usize {
         let m = self.queue.as_ref()[from];
-        self.queue.as_mut()[to] = m;
-        let source = from * self.size;
-        let target = to * self.size;
-        let mut j = 0;
-        while j < m.len {
-            let b = self.bytes.as_ref()[source + j];
-            self.bytes.as_mut()[target + j] = b;
-            j += 1;
+        self.queue.as_mut()[to] = Message { offset: at, ..m };
+        if at != m.offset {
+            let mut j = 0;
+            while j < m.len {
+                let b = self.bytes.as_ref()[m.offset + j];
+                self.bytes.as_mut()[at + j] = b;
+                j += 1;
+            }
         }
+        at + m.len
+    }
+
+    /// Keeps the first `kept` messages, whose octets end at `end`.
+    pub(crate) const fn keep(&mut self, kept: usize, end: usize) {
+        self.len = kept;
+        self.tail = if kept == 0 { 0 } else { end };
     }
 
     /// Sends every owed IPv4 message from `source` to `destination` with
@@ -372,10 +478,8 @@ impl<M: Memory> Icmp<M> {
     /// Whether the message in place `at` is an IPv4 datagram from `source`
     /// to `destination` with TOS `tos`.
     fn on_path4(&self, at: usize, source: u32, destination: u32, tos: u8) -> bool {
-        let len = self.queue.as_ref()[at].len;
-        let base = at * self.size;
-        let octets = &self.bytes.as_ref()[base..base + len];
-        if (len < 20) || (octets[0] >> 4 != 4) {
+        let octets = self.message_bytes(at);
+        if (octets.len() < 20) || (octets[0] >> 4 != 4) {
             return false;
         }
         let from = u32::from_be_bytes([octets[12], octets[13], octets[14], octets[15]]);
@@ -397,7 +501,7 @@ impl<M: Memory> Icmp<M> {
         } else {
             0
         };
-        self.len -= 1;
+        self.keep(self.len - 1, self.tail);
     }
 }
 

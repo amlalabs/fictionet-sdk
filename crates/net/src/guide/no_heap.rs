@@ -90,7 +90,7 @@
 //! | One UDP socket with the defaults | about 136,000 |
 //! | One UDP socket with 2 datagrams and 1500 bytes | about 3,900 |
 //! | 64 [`neighbors`](crate::Limits::neighbors), the default when there are few sockets | about 16,600 |
-//! | 16 [`icmp_messages`](crate::Limits::icmp_messages), the default, and the four places beside them | about 31,400 |
+//! | 16 [`icmp_messages`](crate::Limits::icmp_messages), the default, and the four places beside them | about 30,600 |
 //! | Packets of up to 1500 [`packet_bytes`](crate::Limits::packet_bytes), the default, to put back together | about 7,200 |
 //! | Tables of a fixed size, such as the routes and the path MTUs | about 4,700 |
 //!

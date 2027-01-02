@@ -227,7 +227,7 @@ pub fn arrive<'a, M: Memory>(
         return Arrival::Done;
     }
     if let Some(problem) = problem_of(&decoded) {
-        if !ip.host.room_for_answer(now) {
+        if !ip.host.place_for_answer(now) {
             return Arrival::Done;
         }
         let now = ip.host.tick(now);
@@ -289,7 +289,12 @@ fn deliver<'a, M: Memory>(
         return Arrival::Done;
     }
     if protocol == ICMP6 {
-        if host.icmp.is_full() && asks_echo(h, at, d) && !host.room_for_answer(now) {
+        let reply = HEADER + h.end.saturating_sub(at);
+        if (host.icmp.is_full() || !host.icmp.has_room(host.icmp.kept, reply))
+            && asks_echo(h, at, d)
+            && reply <= host.icmp.longest()
+            && !host.room_for_answer(now, reply)
+        {
             return Arrival::Done;
         }
         let now = host.tick(now);
@@ -555,13 +560,9 @@ fn send<M: Memory>(
         return;
     };
     let hops = host.config.hop_limit;
-    let Some(place) = host.icmp.slot() else {
+    let Some(out) = host.icmp.slot(length) else {
         return;
     };
-    if length > place.len() {
-        return;
-    }
-    let out = &mut place[..length];
     let at = HEADER + 8;
     out[at..at + data[0].len()].copy_from_slice(data[0]);
     let at = at + data[0].len();
@@ -620,6 +621,11 @@ fn echo<M: Memory>(host: &mut Host<M>, h: &V6, at: usize, request: Echo, p: &[u8
         h.destination
     };
     let data = &p[at + 8..h.end];
+    // One longer than any datagram this host puts together is not answered
+    // (RFC 8200 section 5).
+    if HEADER + 8 + data.len() > host.icmp.longest() {
+        return;
+    }
     let reply = icmp::Message::V6EchoReply(request);
     send(host, (h.source, from), reply, [data, &[], &[]]);
 }
@@ -859,8 +865,12 @@ fn reassembled<'a, M: Memory>(
 /// Reply at completion, when the entire message can be checked.
 fn echo_whole<M: Memory>(host: &mut Host<M>, now: u64, h: &V6, at: usize, d: &[u8]) {
     match message_of(h, at, d) {
-        Some(icmp::Message::V6EchoRequest { echo: request, .. }) if host.room_for_answer(now) => {
-            echo(host, h, at, request, d);
+        Some(icmp::Message::V6EchoRequest { echo: request, .. }) => {
+            // One too long to answer asks for no room.
+            let reply = HEADER + h.end.saturating_sub(at);
+            if reply > host.icmp.longest() || host.room_for_answer(now, reply) {
+                echo(host, h, at, request, d);
+            }
         }
         Some(icmp::Message::V6PacketTooBig { mtu }) if mtu as usize >= MTU_MIN => {
             echo_path(host, now, h, at, d, mtu);
@@ -1090,16 +1100,23 @@ fn report<M: Memory>(
     if host.next_hop6(source).is_none() {
         return;
     }
-    if !report.timeout && !host.room_for_answer(now) {
+    let room = MTU_MIN - HEADER - 8;
+    let first = cut(invoking[0], room);
+    let second = cut(invoking[1], room - first.len());
+    let third = cut(invoking[2], room - first.len() - second.len());
+    let length = HEADER + 8 + first.len() + second.len() + third.len();
+    // A Time Exceeded may take the octets that answers leave free.
+    let room = if report.timeout {
+        host.icmp.make_room(0, length)
+    } else {
+        host.room_for_answer(now, length)
+    };
+    if !room {
         return;
     }
     if !host.limit.take(now) {
         return;
     }
-    let room = MTU_MIN - HEADER - 8;
-    let first = cut(invoking[0], room);
-    let second = cut(invoking[1], room - first.len());
-    let third = cut(invoking[2], room - first.len() - second.len());
     send(host, (source, from), report.error, [first, second, third]);
 }
 

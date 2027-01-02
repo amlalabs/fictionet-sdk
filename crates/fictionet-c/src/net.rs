@@ -138,8 +138,9 @@ pub unsafe extern "C" fn fnet_new(
 ///
 /// More places are made when they are needed, and a socket takes its buffers
 /// when it opens. A poll asks only for a TCP connection with many small packets
-/// on their way, and goes on without when it is refused. `FNET_ERR_ALLOCATION` when the allocator refuses a block of
-/// this call: the others have gone back to it then.
+/// on their way and for ICMP messages that wait when their room is full, and goes
+/// on without when it is refused. `FNET_ERR_ALLOCATION` when the allocator refuses
+/// a block of this call: the others have gone back to it then.
 ///
 /// # Safety
 ///

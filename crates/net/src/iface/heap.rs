@@ -3,6 +3,7 @@
 use core::alloc::Allocator;
 
 use fictionet_block::{Block, Boxed, Filling, Table};
+use fictionet_layer_ip::MessageOctets;
 
 /// Gives blocks of memory, or refuses, and takes them back.
 ///
@@ -90,6 +91,18 @@ impl<T, A: Allocator, H> AsRef<[T]> for OnHeap<T, A, H> {
 impl<T, A: Allocator, H> AsMut<[T]> for OnHeap<T, A, H> {
     fn as_mut(&mut self) -> &mut [T] {
         self.table.as_mut()
+    }
+}
+
+/// The octets of the ICMP messages owed. Those that come are zero, and none come
+/// when the heap refuses them.
+impl<A: Allocator, H: Heap<A>> MessageOctets for OnHeap<u8, A, H> {
+    const GROW: bool = H::LATER;
+
+    fn more(&mut self, len: usize) {
+        if self.heap.grow(&mut self.table, len) {
+            while self.table.len() < len && self.table.push(0).is_ok() {}
+        }
     }
 }
 

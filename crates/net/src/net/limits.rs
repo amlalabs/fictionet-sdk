@@ -9,7 +9,7 @@ use fictionet_stack::sockets::layout::{add, mul};
 use fictionet_stack::sockets::{
     LayoutError, SocketConfig, SocketLayout, TcpBuffers, UdpBuffers, queue_sizes, socket_layout,
 };
-use fictionet_stack::{message_arena, reassembly_arena};
+use fictionet_stack::{first_message_arena, message_arena, reassembly_arena};
 
 use crate::iface::octets;
 
@@ -89,6 +89,8 @@ pub struct Layout {
     pub messages: usize,
     /// Octets of those messages.
     pub message_bytes: usize,
+    /// Octets they have at first where they grow.
+    pub first_message_bytes: usize,
 }
 
 impl<'a> Limits<'a> {
@@ -164,7 +166,7 @@ impl<'a> Limits<'a> {
     /// Set it for a device with jumbo frames:
     /// [the guide](crate::guide::devices#large-packets) has a program. The memory for it
     /// is about four times this number to put packets back together in, and once for each of
-    /// the [`icmp_messages`](Self::icmp_messages) and for each of the four places beside them.
+    /// the [`icmp_messages`](Self::icmp_messages).
     pub const fn packet_bytes(mut self, bytes: usize) -> Self {
         self.packet_bytes = bytes;
         self
@@ -173,10 +175,10 @@ impl<'a> Limits<'a> {
     /// How many ICMP messages, such as answers to pings, the network keeps until
     /// they can be sent. The default is 16, and it must be at least 4.
     ///
-    /// The network keeps four more places than that, to tell the senders of the packets it
-    /// could not put back together: that can be four at once. Each place takes 1568 bytes
-    /// of memory with packets of up to 1500 bytes. On a small device, set a lower number to
-    /// save memory.
+    /// Each takes 1576 bytes of memory with packets of up to 1500 bytes. On a small device,
+    /// set a lower number to save memory. The network keeps four more places than that, of
+    /// 1336 bytes at most, to tell the senders of the packets it could not put back together:
+    /// that can be four at once.
     ///
     /// Answers wait when the hardware address of the other machine is not known yet, or
     /// when the device is full. While all places are taken, a `ping` gets no answer.
@@ -289,6 +291,7 @@ impl<'a> Limits<'a> {
             reassembly,
             messages,
             message_bytes,
+            first_message_bytes: first_message_arena(self.packet_bytes),
         })
     }
 

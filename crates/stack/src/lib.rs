@@ -26,14 +26,14 @@ pub mod sockets;
 mod tx;
 
 use core::time::Duration;
+use fictionet_core::Time;
 use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Takes, Turn};
-use fictionet_core::{Time, sat_mul_usize};
 use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{Address4Request, AddressRequest};
 use fictionet_layer_ip::{
     Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, GroupReport, HEADER4,
     Ip, Limits as IpLimits, Memory as IpMemory, NO_CIDR4, NO_CIDR6, Refusal as IpRefusal, SLOTS,
-    data_in, mask4, reassembly_bytes, reassembly_data, reply_bytes,
+    data_in, first_messages_bytes, mask4, messages_bytes, reassembly_bytes, reassembly_data,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Config as LinkConfig, Link, Medium as LinkMedium, Memory as LinkMemory,
@@ -61,12 +61,19 @@ pub const fn reassembly_arena(mtu: usize) -> usize {
 
 /// The octets that `messages` ICMP messages take in a stack on a link of `mtu`.
 ///
-/// Each place has room for the Echo Reply to the longest datagram that
-/// [`reassembly_arena`] reassembles ([`reply_bytes`]). `usize::MAX` when they
-/// do not fit a `usize`.
+/// [`SLOTS`] of them have room for a Time Exceeded, and each other one for the
+/// Echo Reply to the longest datagram that [`reassembly_arena`] reassembles
+/// ([`messages_bytes`]). `usize::MAX` when they do not fit a `usize`.
 #[must_use]
 pub const fn message_arena(mtu: usize, messages: usize) -> usize {
-    sat_mul_usize(messages, reply_bytes(reassembly_data(mtu)))
+    messages_bytes(reassembly_data(mtu), SLOTS, messages)
+}
+
+/// The octets that ICMP messages have at first in a stack on a link of `mtu`,
+/// where they grow ([`first_messages_bytes`]).
+#[must_use]
+pub const fn first_message_arena(mtu: usize) -> usize {
+    first_messages_bytes(reassembly_data(mtu), SLOTS)
 }
 
 /// The limits of the IP layer on `reassembly` octets for its slots and
@@ -1419,11 +1426,11 @@ mod tests {
     fn a_device_mtu_past_what_the_arenas_take_is_refused() {
         assert_eq!(
             (reassembly_arena(1500), message_arena(1500, 16)),
-            (8965, 24_320)
+            (8965, 23_360)
         );
         assert_eq!(
             (reassembly_arena(9000), message_arena(9000, 16)),
-            (51175, 144_384)
+            (51175, 113_408)
         );
         for medium in [LinkMedium::Ethernet, LinkMedium::Ip] {
             for mtu in [68, 576, 1500] {
@@ -1474,16 +1481,17 @@ mod tests {
         }
     }
 
-    /// The longest ICMP message kept answers the longest datagram
+    /// Every answer kept may be as long as the one to the longest datagram
     /// reassembled. IP is not made with less room than that.
     #[test]
-    fn a_message_is_as_long_as_the_longest_datagram_reassembled() {
+    fn an_answer_is_as_long_as_the_longest_datagram_reassembled() {
         for (most, data, message) in [(1500, 1480, 1520), (9000, 8984, 9024)] {
             let stack = configured(most, LinkMedium::Ethernet, 1500).unwrap();
             assert_eq!(stack.ip.reasm.data_max, data);
-            assert_eq!(stack.ip.host.icmp.size, message);
+            assert_eq!(stack.ip.host.icmp.limit, 4 * message + 4 * 1280);
             let mut less = ip_arenas(most, 8);
-            less.message_bytes = ip_arenas(most, 7).message_bytes;
+            let octets = message_arena(most, 8) - 1;
+            less.message_bytes = fictionet_block::Block::repeat(0, octets, Global).unwrap();
             assert!(ip_layer(less, 1500, [3; 32]).is_none());
         }
     }
@@ -1641,7 +1649,7 @@ mod tests {
             h.limit,
             h.limit4,
             h.icmp.count,
-            h.icmp.size,
+            h.icmp.tail,
             h.icmp.start,
             h.icmp.len,
             h.payload_max,

@@ -26,7 +26,7 @@ use crate::{
 
 /// The network [`Builder::build`] makes. Its tables grow from the heap `G`.
 type Owned<const ACQUIRE: bool, A, G = HeapOf<A>> =
-    Net<OwnedTcp<A, G>, OwnedUdp<ACQUIRE, A, G>, OwnedLink<A>, OwnedIp<A>>;
+    Net<OwnedTcp<A, G>, OwnedUdp<ACQUIRE, A, G>, OwnedLink<A>, OwnedIp<A, G>>;
 
 /// A network to make, from [`Net::builder`] or [`Net::builder_in`].
 ///
@@ -228,7 +228,7 @@ impl<const ACQUIRE: bool, M> Builder<ACQUIRE, M> {
     fn on<B: Allocator, G: Heap<B>, D: Device + ?Sized>(
         self,
         (limits, need): (&Limits<'_>, &Layout),
-        (link, ip): (LinkArenas<OwnedLink<B>>, IpArenas<OwnedIp<B>>),
+        (link, ip): (LinkArenas<OwnedLink<B>>, IpArenas<OwnedIp<B, G>>),
         sockets: SetMemory<OwnedTcp<B, G>, OwnedUdp<ACQUIRE, B, G>>,
         device: &mut D,
         now: Time,
@@ -245,13 +245,13 @@ impl<const ACQUIRE: bool, M> Builder<ACQUIRE, M> {
 
     /// The network for `limits`, with its memory from `heap`, which has `octets` to give, or
     /// tells at each request whether it has them. What a table takes to grow comes
-    /// from `later`, one heap for TCP and one for UDP.
+    /// from `later`, one heap for IP's messages, one for TCP and one for UDP.
     pub(crate) fn build_on<D: Device + ?Sized, B: Allocator, H: Heap<B>, G: Heap<B>>(
         self,
         limits: &Limits<'_>,
         octets: Option<usize>,
         heap: &mut H,
-        later: (G, G),
+        later: (G, (G, G)),
         device: &mut D,
         now: Time,
     ) -> Result<Owned<ACQUIRE, B, G>, BuildError> {
@@ -323,7 +323,8 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, Capacity<A>> {
     /// The largest IP packet that the network sends, in bytes, where its device takes as
     /// much. The default is 1500, and it must be at least 68.
     ///
-    /// [`Limits::packet_bytes`] tells what memory it takes.
+    /// [`Limits::packet_bytes`] tells what memory it takes, that of the
+    /// [`icmp_messages`](Self::icmp_messages) only when they need it.
     pub const fn packet_bytes(mut self, bytes: usize) -> Self {
         self.memory.packet_bytes = bytes;
         self
@@ -332,7 +333,10 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, Capacity<A>> {
     /// How many ICMP messages, such as answers to pings, the network keeps until they can
     /// be sent. The default is 16, and it must be at least 4. The number does not grow.
     ///
-    /// [`Limits::icmp_messages`] tells what memory they take.
+    /// The network takes about 8,500 bytes for them at first, and more from the allocator
+    /// when they do not fit, up to what [`Limits::icmp_messages`] tells. It keeps that
+    /// memory after they are sent. A message for which the allocator has no more is not
+    /// sent.
     pub const fn icmp_messages(mut self, count: usize) -> Self {
         self.memory.icmp_messages = count;
         self
@@ -388,7 +392,8 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, Capacity<A>> {
     /// and [`bind_udp`](Net::bind_udp) — for the buffers of the socket and for more
     /// places when all are taken, and during [`poll`](Net::poll) only for a TCP
     /// connection with many small packets on their way (up to twice as many octets as
-    /// its send buffer has; it goes on without if the allocator refuses). The buffers
+    /// its send buffer has) and for [`icmp_messages`](Self::icmp_messages) that wait and
+    /// do not fit; it goes on without if the allocator refuses. The buffers
     /// of a TCP socket go back once its connection is over and you have closed it,
     /// those of a UDP socket once you have closed it and its last datagrams have gone:
     /// in that call, or in a later [`poll`](Net::poll).
@@ -425,7 +430,10 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, Capacity<A>> {
         let mut heap = HeapOf(self.memory.allocator.clone());
         let later = (
             HeapOf(self.memory.allocator.clone()),
-            HeapOf(self.memory.allocator.clone()),
+            (
+                HeapOf(self.memory.allocator.clone()),
+                HeapOf(self.memory.allocator.clone()),
+            ),
         );
         self.build_from(&mut heap, later, device, now)
     }
@@ -435,7 +443,7 @@ impl<const ACQUIRE: bool, A> Builder<ACQUIRE, Capacity<A>> {
     fn build_from<D: Device + ?Sized, B: Allocator, H: Heap<B>, G: Heap<B>>(
         self,
         heap: &mut H,
-        later: (G, G),
+        later: (G, (G, G)),
         device: &mut D,
         now: Time,
     ) -> Result<Owned<ACQUIRE, B, G>, BuildError> {
@@ -481,7 +489,7 @@ impl<const ACQUIRE: bool> Builder<ACQUIRE, Limits<'_>> {
             &limits,
             Some(memory.len()),
             &mut Region::new(memory),
-            (NoHeap, NoHeap),
+            (NoHeap, (NoHeap, NoHeap)),
             device,
             now,
         )

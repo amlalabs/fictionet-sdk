@@ -42,8 +42,8 @@ pub use given::{
 pub use icmp::{BURST, Icmp, Limit, Message, NO_MESSAGE, QUEUE};
 pub use id4::BUCKETS as ID4_BUCKETS;
 pub use memory::{
-    Arenas, Limits, Memory, OwnedIp, data_in, emtu_r, layout, limits_valid, reassembles,
-    reassembly_data, reply_bytes,
+    Arenas, Limits, Memory, MessageOctets, OwnedIp, data_in, emtu_r, first_messages_bytes, layout,
+    limits_valid, messages_bytes, reassembles, reassembly_data, reply_bytes,
 };
 pub use multicast::{
     GROUPS, NO_GROUP4, NO_GROUP6, has_group4, has_group6, is_link_local6, join_group4, join_group6,
@@ -1084,13 +1084,20 @@ impl<M: Memory> Host<M> {
         }
     }
 
-    /// Whether a reply, or an error about a packet, can take a place after
-    /// dropping any unsendable head.
-    fn room_for_answer(&mut self, now: u64) -> bool {
+    /// Whether a reply, or an error about a packet, has a place after dropping
+    /// any unsendable head.
+    fn place_for_answer(&mut self, now: u64) -> bool {
         if self.icmp.is_full() {
             self.settle_owed(now);
         }
         !self.icmp.is_full()
+    }
+
+    /// Whether a reply of `len` octets, or an error about a packet, has a place
+    /// ([`Self::place_for_answer`]) and octets, after asking the memory for more
+    /// when it has none.
+    fn room_for_answer(&mut self, now: u64, len: usize) -> bool {
+        self.place_for_answer(now) && self.icmp.make_room(self.icmp.kept, len)
     }
 
     /// Rechecks the owed messages of `family` after its addresses or routes
@@ -1103,6 +1110,7 @@ impl<M: Memory> Host<M> {
     #[inline(never)]
     pub fn revalidate_owed(&mut self, now: u64, family: Version) {
         let now = now.max(self.now);
+        let mut end = self.icmp.head();
         let mut kept = 0;
         let mut index = 0;
         while index < self.icmp.len {
@@ -1111,15 +1119,13 @@ impl<M: Memory> Host<M> {
             let hop = self.revalidated_owed_hop(family, from, message, now);
             if let Some(hop) = hop {
                 let to = self.icmp.place(kept);
-                if kept != index {
-                    self.icmp.move_message(from, to);
-                }
+                end = self.icmp.move_message(from, to, end);
                 self.icmp.queue.as_mut()[to].hop = hop;
                 kept += 1;
             }
             index += 1;
         }
-        self.icmp.len = kept;
+        self.icmp.keep(kept, end);
     }
 
     /// The next hop at `now` of the `message` owed in place `at`: the

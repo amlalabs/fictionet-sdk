@@ -87,7 +87,7 @@ pub type BorrowedNet<'a> = Net<
     OwnedTcp<Borrowed<'a>, NoHeap>,
     OwnedUdp<false, Borrowed<'a>, NoHeap>,
     OwnedLink<Borrowed<'a>>,
-    OwnedIp<Borrowed<'a>>,
+    OwnedIp<Borrowed<'a>, NoHeap>,
 >;
 /// An [`OwnedNet`] that can ask for its own IPv4 address, with
 /// [`Net::start_bootstrap`]: [`Builder::acquiring`], then [`Builder::build`].
@@ -99,7 +99,7 @@ pub type AcquiringBorrowedNet<'a> = Net<
     OwnedTcp<Borrowed<'a>, NoHeap>,
     OwnedUdp<true, Borrowed<'a>, NoHeap>,
     OwnedLink<Borrowed<'a>>,
-    OwnedIp<Borrowed<'a>>,
+    OwnedIp<Borrowed<'a>, NoHeap>,
 >;
 
 impl BorrowedNet<'_> {

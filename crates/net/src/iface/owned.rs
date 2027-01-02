@@ -101,7 +101,7 @@ impl<const ACQUIRE: bool, A: Allocator, G: Heap<A>> UdpMemory for OwnedUdp<ACQUI
 
 /// The memory of a network that owns it: the link's and the sockets'.
 type OwnedMemory<const ACQUIRE: bool, A, G> = (
-    (LinkArenas<OwnedLink<A>>, IpArenas<OwnedIp<A>>),
+    (LinkArenas<OwnedLink<A>>, IpArenas<OwnedIp<A, G>>),
     SetMemory<OwnedTcp<A, G>, OwnedUdp<ACQUIRE, A, G>>,
 );
 
@@ -449,11 +449,13 @@ fn link_memory<A: Allocator, H: Heap<A>>(
     ))
 }
 
-/// IP's memory for `need`, or `None` when it is refused.
-fn ip_memory<A: Allocator, H: Heap<A>>(
+/// IP's memory for `need`, or `None` when it is refused. The octets of the ICMP
+/// messages owed grow from `later`; when they cannot, all are there at once.
+fn ip_memory<A: Allocator, H: Heap<A>, G: Heap<A>>(
     heap: &mut H,
+    later: G,
     need: &Layout,
-) -> Option<IpArenas<OwnedIp<A>>> {
+) -> Option<IpArenas<OwnedIp<A, G>>> {
     let Some(reassembly) = heap.places(need.reassembly, 0) else {
         return None;
     };
@@ -461,7 +463,12 @@ fn ip_memory<A: Allocator, H: Heap<A>>(
     let Some(ip) = with(heap, reassembly, messages) else {
         return None;
     };
-    let message_bytes = heap.places(need.message_bytes, 0);
+    let octets = if G::LATER {
+        need.first_message_bytes
+    } else {
+        need.message_bytes
+    };
+    let message_bytes = heap.places(octets, 0);
     let Some(ip) = with(heap, ip, message_bytes) else {
         return None;
     };
@@ -488,6 +495,10 @@ fn ip_memory<A: Allocator, H: Heap<A>>(
         return None;
     };
     let ((reassembly, messages), message_bytes) = packets;
+    let message_bytes = OnHeap {
+        table: Table::from(message_bytes),
+        heap: later,
+    };
     Some(IpArenas::on(
         reassembly,
         messages,
@@ -506,14 +517,14 @@ fn ip_memory<A: Allocator, H: Heap<A>>(
 /// when `ACQUIRE`.
 pub fn owned_on<const ACQUIRE: bool, A: Allocator, H: Heap<A>, G: Heap<A>>(
     heap: &mut H,
-    later: (G, G),
+    (later_ip, later): (G, (G, G)),
     cfg: &SocketConfig<'_>,
     need: &Layout,
 ) -> Option<OwnedMemory<ACQUIRE, A, G>> {
     let Some(link) = link_memory(heap, need) else {
         return None;
     };
-    let ip = ip_memory(heap, need);
+    let ip = ip_memory(heap, later_ip, need);
     let Some(below) = with(heap, link, ip) else {
         return None;
     };

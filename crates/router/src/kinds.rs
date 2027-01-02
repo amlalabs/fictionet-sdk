@@ -83,9 +83,12 @@ pub const fn is_group(address: Address) -> bool {
 
 /// Whether a machine may hold these addresses, by the rule of the IP layer.
 pub const fn may_hold(addrs4: &[Cidr4], addrs6: &[Cidr6]) -> bool {
-    Ip::<fictionet_net::memory::OwnedIp<fictionet_net::memory::Borrowed<'static>>>::addrs_valid(
-        addrs4, addrs6,
-    )
+    Ip::<
+        fictionet_net::memory::OwnedIp<
+            fictionet_net::memory::Borrowed<'static>,
+            fictionet_net::memory::NoHeap,
+        >,
+    >::addrs_valid(addrs4, addrs6)
 }
 
 /// Whether `address` is that of one machine (RFC 1812 section 5.3.7, RFC
