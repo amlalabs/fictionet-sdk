@@ -622,9 +622,10 @@
 ## A host with as many ICMP messages owed as it keeps owes no more
 
 - **Does** The host keeps at most as many ICMP messages that have not left yet
-  as the program chose, 16 by default and 4 at least. Echo Replies and errors of
-  both families count together. A message keeps its place while the link looks
-  for the address of its next hop, up to 3 seconds when that hop does not answer.
+  as the program chose, 16 by default, 4 with the feature `small`, and 4 at
+  least. Echo Replies and errors of both families count together. A message
+  keeps its place while the link looks for the address of its next hop, up to 3
+  seconds when that hop does not answer.
   An Echo Request that comes while every place is taken gets no reply, also when
   the requests before it came in the same poll, and an error about a packet is
   not sent. That holds for a packet of the host's own as well: the socket that
