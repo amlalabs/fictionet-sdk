@@ -76,8 +76,7 @@ def ipDirected (addr : U32) (pfx : U8) : BitVec 32 :=
   (addr.bv &&& ipMask4 pfx.val) ||| ~~~(ipMask4 pfx.val)
 
 /-- The local representation of an IPv6 path `crates/layers/ip` keeps its PMTU under
-(RFC 8201 5.2): the Path MTU entry its destination picks, `destination % 61`
-(`fictionet_layer_ip.pmtu6_slot`). -/
+(RFC 8201 5.2): the Path MTU entry its destination picks, `destination % 61`. -/
 def ipPmtuPath6 (k : PathKey) : PathKey :=
   ⟨true, [], [UInt8.ofNat (beNat k.destination 0 16 % 61)], 0⟩
 
