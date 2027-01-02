@@ -655,12 +655,12 @@ fn accept_wire_a_new_host_asks_for_short_frames() {
 
 /// The condition of `NothingLeft` (`Step.noRoom`): what may go has gone, or the device took frames in the
 /// poll till it had no room, and refused one in that poll. The program joins or leaves a group before
-/// every poll, so IP owes a report at every poll. With one frame a poll the datagram never goes,
-/// and each poll's frame is a report; with two it goes at once.
+/// every poll, so IP owes a report at every poll. With one frame a poll the datagram goes after one
+/// report; with two it goes at once.
 #[test]
 fn accept_wire_datagram_goes_when_the_device_has_room() {
     const POLLS: u64 = 5_000;
-    for (room, expected) in [(1, None), (2, Some(1)), (usize::MAX, Some(1))] {
+    for (room, expected) in [(1, Some(2)), (2, Some(1)), (usize::MAX, Some(1))] {
         let mut host = Host::new();
         let udp = host.net.bind_udp(53, UDP, UdpOptions::new()).unwrap();
         let to = Endpoint::new(Address::V4([10, 0, 0, 9]), 53);
@@ -872,5 +872,33 @@ fn accept_wire_whole_frames_go_on_a_device_of_1514_octets() {
                 wire.asked
             );
         }
+    }
+}
+
+/// The peer's window is closed and text waits. The device takes one frame a
+/// poll, and before each poll comes a segment that asks for an ACK. The probe
+/// of the window goes all the same (RFC 9293 section 3.8.6.1), also when the
+/// polls are further apart than the probe's timer runs.
+#[test]
+fn a_probe_goes_out_among_acks_on_a_slow_device() {
+    for (apart, polls) in [(1, 8000), (1500, 20)] {
+        let mut host = Host::new();
+        let (stream, port, nxt) = host.open(0, 0);
+        host.net.tcp_mut(&stream).send(&[7; 100]).unwrap();
+        let mut probes = Vec::new();
+        for now in (1..=polls).map(|poll| poll * apart) {
+            // An octet the host has already taken.
+            host.wire.rx.push(peer(port, ISS, nxt, ACK, 0, b"x"));
+            host.wire.room = 1;
+            for (_, s) in host.poll(now) {
+                assert_eq!((s.flags, s.ack, s.text.len()), (ACK, ISS + 1, 0));
+                if s.seq != nxt {
+                    assert_eq!(s.seq, nxt.wrapping_sub(1));
+                    probes.push(now);
+                }
+            }
+        }
+        assert!(probes.len() >= 3, "{apart} ms apart: probes at {probes:?}");
+        assert!(probes[0] <= 1000 + 3 * apart, "probes at {probes:?}");
     }
 }

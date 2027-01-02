@@ -122,6 +122,22 @@ fn the_reset_leaves_first_past_another_hosts() {
     assert_eq!(sent, [Some(F_RST | F_ACK), Some(F_SYN)]);
 }
 
+/// A reply that is put off when the host's clock can go no further is dropped,
+/// and had its turn: the segment of a connection goes next.
+#[test]
+fn a_reply_dropped_at_the_last_time_had_its_turn() {
+    let mut w = World::new(5);
+    w.now = u64::MAX;
+    stray(&mut w);
+    stray(&mut w);
+    named(dial(&mut w, 0, 0));
+    assert!(prepare(&mut w.hosts[0], w.now).is_some());
+    Layer::deferred(&mut w.hosts[0], w.now);
+    assert_eq!(w.hosts[0].owed_len, 1);
+    let sent = [(); 2].map(|()| w.send_one(0).map(|s| flags_of(&s)));
+    assert_eq!(sent, [Some(F_SYN), Some(F_RST)]);
+}
+
 /// The aborted connection keeps its place, and the new one has another.
 #[test]
 fn a_dial_in_another_place_leaves_after_the_reset() {
