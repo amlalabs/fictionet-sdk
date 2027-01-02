@@ -60,7 +60,7 @@ include ended
 theorem _root_.IpLayerTop.Ended.native
     (inv : IpNativeRoutedInv h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6 s st.q) :
     IpNativeRoutedInv h.config h.addresses4 h.addresses6 h.routes4 h.routes6 h.groups4 h.groups6 s1 st1.q :=
-  .of_routed ended.at_.inv (by rw [ended.rest, ended.host]; exact inv.six.held_assigned)
+  .of_routed ended.at_.inv (by rw [ended.rest, ended.host]; exact inv.held_assigned)
 
 /-- The text asks of each end what IP gives. -/
 theorem _root_.IpLayerTop.Ended.accounted : AccountedRun c₀ st es st1 := ended.readied.accounted

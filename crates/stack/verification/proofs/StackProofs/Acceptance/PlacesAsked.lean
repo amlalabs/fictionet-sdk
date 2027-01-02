@@ -1,4 +1,5 @@
-import IpLayer.Effect.IcmpNew
+import IpLayer.Top.ArenaParts
+import IpLayer.Top.OfNew
 import StackAcceptance.IpRuns
 import StackProofs.Lemmas.IpLayerNew
 import StackProofs.Lemmas.IpLimits
@@ -22,15 +23,10 @@ variable {im : IpMemory} {arenas : im.Arenas} {mtu data : Usize} {ipv4Key : Std.
 theorem ip_layer_places {ip : StackEffect.StackIp im} (run : ip_layer im.mem arenas mtu ipv4Key = ok (some ip)) :
     ip.host.icmp.most.val = placesIn arenas - fictionet_layer_ip.reasm.SLOTS.val := by
   obtain ⟨limits, _, asked, _, created⟩ := StackEffect.ip_layer_some_limits run
-  cases IpEffect.ip_new_to_run _ _ _ _ _ created with
-  | created _ laid _ ring newHost _ hostEq =>
-    obtain ⟨_, hostRun⟩ := IpEffect.host_new_to_run _ _ _ _ _ _ _ _ _ newHost
-    obtain ⟨_, ringRun⟩ := IpEffect.icmp_new_to_run _ _ _ _ _ ring
-    have sizes := IpLayerTop.layout_of laid
-    have most := (Library.sub_ok_val ringRun.mostEq).2
-    rw [sizes.messages, sizes.slots, asked.messages, asked.slots] at most
-    rw [hostEq, hostRun.outEq, IpEffect.reasm_SLOTS_eq]
-    exact most
+  have places := IpLayerTop.places_of_new created
+  rw [asked.messages, asked.slots] at places
+  rw [IpLayerTop.reasm_slots_eq]
+  exact Nat.eq_sub_of_add_eq places.symm
 
 /-- What a slot holds is what the stack asks IP for. -/
 private theorem holds_iff : Holds arenas data ↔ data.val = arenaData arenas := by
@@ -49,7 +45,7 @@ private theorem suits_of_enough (held : data.val = arenaData arenas) (enough : E
     ArenasSuit arenas mtu.val := by
   obtain ⟨longest, reassembled, reassembled6⟩ := enough
   obtain ⟨more, few, octets⟩ := answers
-  rw [IpEffect.reasm_SLOTS_eq] at more octets
+  rw [IpLayerTop.reasm_slots_eq] at more octets
   change 4 < arenaMessages arenas at more
   change arenaMessages arenas ≤ _ at few
   have all : arenaMessages arenas * (data.val + 40) = (arenaMessages arenas - 4) * (data.val + 40) + 4 * (data.val + 40) := by

@@ -3,8 +3,7 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredFields
 import IpLayer.Top.Form.Commit
 
 /-! The state of the IP host's RFC model after a configuration, and the clauses its
-invariants keep there: the learned path MTUs stay, a Redirect stays while it stands, and
-IP holds the IPv6 addresses reported unique, as many as it has places for. -/
+invariants keep there: the learned path MTUs stay, and a Redirect stays while it stands. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend
@@ -34,18 +33,5 @@ theorem _root_.IpLayerTop.RoutedPaths.configured {c c' : Config} {before after :
       subst he
       exact .inl ⟨r.1, r.2.1, r.2.2.1, r.2.2.2, rfl, rfl, rfl, rfl⟩
   inForce := fun rs rd rt rg hr => by subst hr; simp [redirectRoutes, HostPaths.route]
-
-/-- The RFC state's IPv6 addresses are those of the native table, and IP holds the ones
-reported unique, as many as it has places for. -/
-structure ConfiguredSix (six : Configured6) (e6 : Addresses6) (gateway6 : U128) (room : Nat)
-    (v : Whole.Six) : Prop where
-  configured : v.configured = configuredOf six
-  networks : e6.configured = configuredCidrs six
-  duplicates : e6.duplicates = duplicateCidrs six
-  held : v.held = e6.held.map cidr6Of
-  held_assigned : v.held = v.assigned.take room
-  gateway : v.gateway = routerOf six.gateway
-  router : v.router = routerOf six.router
-  default : gateway6 = if six.gateway = 0#u128 then six.router else six.gateway
 
 end StackGlue.Poll

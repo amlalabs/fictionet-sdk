@@ -3,12 +3,10 @@ import IpLayer.Top.Settings.Waits
 import StackProofs.Top.Glue.PollIpCallsLog
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeUnifiedIpWakeReassembly
-import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import StackProofs.Top.Glue.PollNativeReasmSweep
-import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 import StackProofs.Top.Glue.PollNetTraceStepQuietIpCore
 
 /-! Native acquisition and polling control on the unified routed relation. -/

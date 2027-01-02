@@ -20,28 +20,6 @@ namespace StackGlue.Poll
 
 variable {im : IpMemory}
 
-/-- The native invariant after a call that changes the groups and the reports due, and nothing else of IP: the new groups are
-reportable. -/
-theorem IpNativeEvolvedInv.with_groups {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 g4' : List U32} {g6 g6' : List U128}
-    {s out : StackDriven.IpState im} {q : Whole.State} (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (kept : out = { s with host := { s.host with
-      groups4 := out.host.groups4, groups4_len := out.host.groups4_len
-      groups6 := out.host.groups6, groups6_len := out.host.groups6_len, reports := out.host.reports } })
-    (len4 : out.host.groups4_len.val ≤ 8) (len6 : out.host.groups6_len.val ≤ 8)
-    (take4 : out.host.groups4.val.take out.host.groups4_len.val = g4')
-    (take6 : out.host.groups6.val.take out.host.groups6_len.val = g6')
-    (ok4 : ∀ g ∈ g4', g.val / 2 ^ 28 = 14 ∧ g ≠ 0xe0000001#u32)
-    (ok6 : ∀ g ∈ g6', g.val / 2 ^ 120 = 255 ∧ 2 ≤ (g.val / 2 ^ 112) % 16 ∧
-      g ≠ mld.ALL_NODES ∧ 1280 ≤ c.mtu.val) :
-    IpNativeEvolvedInv c e4 e6 r4 r6 g4' g6' out q := by
-  rw [kept]
-  exact { inv with
-    cfgOk := { inv.cfgOk with groups4_ok := ok4, groups6_ok := ok6 }
-    pmax := ⟨inv.pmax.payload4, inv.pmax.payload6, inv.pmax.mtu6_eq, inv.pmax.mtu6_floor, inv.pmax.mtu6_le⟩
-    groups4Len := len4, groups4Take := take4, groups6Len := len6, groups6Take := take6
-    routeCache := ⟨inv.routeCache.last4_empty, inv.routeCache.last6_valid⟩ }
-
 /-- The addresses the relation names are the live ones. -/
 theorem IpNativeEvolvedInv.live {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
@@ -83,7 +61,6 @@ theorem ipNativeUnifiedRel_group {c₀ e4₀ g4 g6 six₀ ctor l h} {before out 
   rw [List.append_nil] at gone
   exact ⟨change, asked, rfl, _, _, _, _, _, _, gone⟩
 
-#print axioms IpNativeEvolvedInv.with_groups
 #print axioms ipNativeUnifiedRel_group
 
 end StackGlue.Poll

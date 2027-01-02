@@ -71,7 +71,7 @@ theorem echo_call (base : RoutedV4Base c₀ c e4 r4 r6 st)
   swap
   · exact absurd asks.1 (spare.asks (by omega))
   obtain ⟨later, host', _, _, qa, delivered, atTime, -, same, redirect, -, shape, inv1, answered⟩ :=
-    native_v4_deliver_echo_routed (.of_routed roomy ready1.inv.six.held_assigned) ready1.noStale ready1.inv (callNow now) .Unicast p
+    native_v4_deliver_echo_routed (.of_routed roomy ready1.inv.held_assigned) ready1.noStale ready1.inv (callNow now) .Unicast p
       header taken one accepted.2.1 (by rw [cfg]; exact addressed) (by rw [cfg]; exact own) checks long type octets found
   dsimp only at atTime shape answered
   rw [callNow_callNow] at atTime shape answered

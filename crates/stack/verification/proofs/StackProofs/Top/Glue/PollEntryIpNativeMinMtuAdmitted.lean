@@ -7,7 +7,6 @@ import StackProofs.Top.Glue.PollIpExpireStep
 import IpLayer.Lemmas.Queue.Pop
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuCompat
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
-import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import StackProofs.Top.Glue.PollEntryIpAdmittedClockSpec
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedInv
 import StackProofs.Top.Glue.PollDeviceGrantLengths
@@ -36,14 +35,12 @@ theorem IpNativeEvolvedInv.with_retry {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q)
     (d : U64) (retry : Option (addresses.Address × layer.Retry)) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with deferred_at := d, retry := retry } q :=
-  { h with pmax := h.pmax.frame rfl rfl rfl
-           routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
+  { h with pmax := h.pmax.frame rfl rfl rfl }
 
 theorem IpNativeEvolvedInv.with_failed_v6 {c e4 e6 r4 r6 g4 g6 s q}
     (h : IpNativeEvolvedInv (im := im) c e4 e6 r4 r6 g4 g6 s q) (tok : U128) :
     IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with failed_v6 := tok } q :=
-  { h with pmax := h.pmax.frame rfl rfl rfl
-           routeCache := ⟨h.routeCache.last4_empty, h.routeCache.last6_valid⟩ }
+  { h with pmax := h.pmax.frame rfl rfl rfl }
 
 theorem IpNativeEvolvedAt.hostConfig_eq
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}

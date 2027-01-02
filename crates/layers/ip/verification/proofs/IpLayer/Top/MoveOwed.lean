@@ -21,8 +21,10 @@ theorem moveOwed_eq_recheckAll :
 
 theorem moveOwed_id : moveOwed id owed = owed := by simp [moveOwed]
 
-theorem moveOwed_bytes (bytes : ∀ f, (move f).bytes = f.bytes) : (moveOwed move owed).map (·.bytes) = owed.map (·.bytes) := by
-  rw [moveOwed, List.map_append, List.map_map, show StackBoundary.Frame.bytes ∘ move = (·.bytes) from funext bytes,
+/-- What a move leaves of each frame, it leaves of all that are owed. -/
+theorem moveOwed_map {α : Type} {read : StackBoundary.Frame → α} (same : ∀ f, read (move f) = read f) :
+    (moveOwed move owed).map read = owed.map read := by
+  rw [moveOwed, List.map_append, List.map_map, show read ∘ move = read from funext same,
     ← List.map_append, List.takeWhile_append_dropWhile]
 
 /-- One move after the other, when the first keeps the octets. -/
@@ -42,11 +44,5 @@ theorem moveOwed_then (bytes : ∀ f, (move f).bytes = f.bytes) : moveOwed other
   rw [List.takeWhile_append_of_pos front, List.dropWhile_append_of_pos front, List.takeWhile_map, List.dropWhile_map,
     show laterFragment ∘ move = laterFragment from funext same, rest, begun]
   simp
-
-/-- What holds of each frame and of the one it becomes holds of all that is owed then. -/
-theorem moveOwed_forall {P : StackBoundary.Frame → Prop} (stays : ∀ f ∈ owed, P f) (moves : ∀ f ∈ owed, P (move f)) :
-    ∀ f ∈ moveOwed move owed, P f :=
-  List.forall_mem_append.mpr ⟨fun f there => stays f ((List.takeWhile_sublist _).subset there),
-    List.forall_mem_map.mpr fun f there => moves f ((List.dropWhile_sublist _).subset there)⟩
 
 end IpLayerReroute

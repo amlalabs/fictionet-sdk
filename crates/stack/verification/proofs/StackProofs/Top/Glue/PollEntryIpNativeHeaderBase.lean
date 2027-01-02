@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.Send.Ipv4BuiltOfWrite
 import StackProofs.Top.Glue.PollAnyIpSource4
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuAdmitted
 import IpLayer.Lemmas.PrepareMoves
@@ -28,7 +29,7 @@ theorem IpNativeEvolvedInv.routes4_empty_iff
     {s : StackDriven.IpState im} {q : Whole.State}
     (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
     s.host.routes4_len = 0#usize ↔ r4 = [] :=
-  h.routes4Take ▸ triedRoutes4_empty
+  h.routes4_tried ▸ triedRoutes4_empty
 
 /-- `Host.payload_max6` readback on `IpNativeEvolvedInv` across the full native
 `68..65535` link MTU range. -/
@@ -42,7 +43,7 @@ theorem IpNativeEvolvedInv.payload_max6_at
     ∃ r : U32, Host.payload_max6 (ipMem im) { s.host with now := T } d = ok r ∧
       r.val + 40 = min 65575 (min (q.cfg6 (hostOf c e4 e6 g4 g6)).mtu6
         (q.paths.sendLimit (q.cfg6 (hostOf c e4 e6 g4 g6)) ⟨true, src, natBytes 16 d.val, tos⟩)) :=
-  ip_payload_max6_of_readback (nativeConfigOk_mtu4_ge_68 h.cfgOk).1 h.pmax h.pmtu T aged d src tos
+  payload_max6_read _ c e4 e6 g4 g6 s q h.pmtu h.pmax (nativeConfigOk_mtu4_ge_68 h.cfgOk).1 T aged d src tos
 
 end NativeHeaderBase
 

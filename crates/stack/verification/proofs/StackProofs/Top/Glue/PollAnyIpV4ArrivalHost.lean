@@ -67,7 +67,7 @@ theorem IpNativeEvolvedInv.reading (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6
   obtain ⟨addrs6, read6, fits6, _⟩ := inv.addr6
   obtain rfl : addrs6 = s.host.v6.to_slice := (Library.ok_inj read6).symm
   exact ⟨ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6), inv.cfgEq,
-    by simpa [ipAdmissionView] using taken, inv.routes4Take⟩
+    by simpa [ipAdmissionView] using taken, inv.routes4_tried⟩
 
 /-- The stack's reading, its routes in the order tried, is IP's own. -/
 theorem IpNativeEvolvedInv.view_eq (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :

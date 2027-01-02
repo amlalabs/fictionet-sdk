@@ -184,7 +184,7 @@ theorem marked_of_own6 (reached : PublicReached p before m) {st : IpEvolvedState
   obtain ⟨_, _, _, _, _, _, at_⟩ := reached_ip reached
   obtain ⟨-, -, -, -, -, -, six⟩ := ipNativeRoutedRuns_det runs at_.runsInit
   obtain ⟨cidr, here, same⟩ := List.any_eq_true.mp own
-  rw [six, at_.inv.six.held_assigned, ← six] at here
+  rw [six, at_.inv.held_assigned, ← six] at here
   exact marked_of_assigned ⟨cidr, List.mem_of_mem_take here, (beq_iff_eq.mp same).symm⟩
 
 /-- **An IPv6 address that the host of the rules holds is assigned at Link.** -/

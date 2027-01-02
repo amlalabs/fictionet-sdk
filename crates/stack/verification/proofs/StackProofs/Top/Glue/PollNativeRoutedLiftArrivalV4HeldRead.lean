@@ -85,7 +85,7 @@ theorem routed_v4_held_read
   let qRel : Whole.State := { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ held.k)), held := none }
   have v6Rel : ReasmV6Inv (hostOf c e4 e6 st.groups4 st.groups6) qRel.reasm := reasmV6Inv_filter v6 _
   obtain ⟨sRel, release0, invRel, host0⟩ := v4_held_routed_release held now (.inl rfl)
-  have six : ConfiguredSix sRel.host.six e6 c.gateway6 _ q.six := invRel.six
+  have six : RoutedSix sRel.host.six e6 c.gateway6 q.six := invRel.six
   have clockRel : sRel.host.now.val = t := by rw [host0]; exact atClock
   let w := wire held.unit.val
   have hostQ {x : Whole.State} (same : x.six = q.six) (lb : x.loopback = q.loopback)

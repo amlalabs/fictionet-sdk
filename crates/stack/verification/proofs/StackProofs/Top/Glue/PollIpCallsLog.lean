@@ -40,7 +40,7 @@ theorem IpNativeUnifiedAt.calls (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six�
       rows4 := ⟨_, rfl, by simp, by simpa [liveTables, liveRoutes4] using (congrArg Prod.fst atSt.tables).symm⟩
       rows6 := ⟨_, rfl, by simp, by simpa [liveTables, liveRoutes6] using (congrArg Prod.snd atSt.tables).symm⟩
       places6 := (ipNativeRoutedRuns_places6 atSt.runs.runs).trans atSt.places.2
-      held := by rw [atSt.inv.six.held_assigned, addresses]; rfl
+      held := by rw [atSt.inv.held_assigned, addresses]; rfl
       ids := rfl, redirect := rfl, offered := nofun, wait := rfl
       errors4 := by rw [atSt.aged, atSt.now_eq]; exact atSt.errors }, rfl⟩
 

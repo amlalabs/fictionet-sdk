@@ -6,7 +6,7 @@ import StackProofs.Top.Accept.ReadsStored
 import StackProofs.Top.Accept.SettingsKept
 import StackProofs.Top.Control.PublicRecord
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
-import StackProofs.Top.Glue.PollNativeRoutedLiftOps
+import StackProofs.Top.Glue.PollEntryIpNativeHeaderBase
 
 /-! # The path MTU that the stack answers
 

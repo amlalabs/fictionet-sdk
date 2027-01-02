@@ -545,13 +545,13 @@ theorem routed_v4_enter
       (r4 = [] ∨ (callNow now).val ≤ hE.now.val) := by
   by_cases empty : s.host.routes4_len = 0#usize
   · exact ⟨s.host, st.q, [], by simp [empty], ready, rfl, .nil, .nil, rfl, id,
-      .inl (ready.inv.routes4Take ▸ triedRoutes4_empty.mp empty)⟩
+      .inl (ready.inv.routes4_tried ▸ triedRoutes4_empty.mp empty)⟩
   · have tick : (callNow now).val = callTime now := callNow_val now
     have limit : (callNow now).val < U64.max := by
       rw [callNow_val]
       have positive : 0 < U64.max := by rw [U64.max_eq]; decide
       exact Nat.lt_of_le_of_lt (Nat.min_le_right _ _) (by omega)
-    obtain ⟨h0, set, clock0, _, _, redirect0, inv0⟩ := ready.inv.with_set_now_later (callNow now)
+    obtain ⟨h0, set, clock0, redirect0, inv0⟩ := ready.inv.with_set_now_later (callNow now)
     have twice : (callNow (callNow now)).val = (callNow now).val := by rw [callNow_val, callNow_val]; omega
     have clock : h0.now.val = max (callTime now) s.host.now.val := by rw [clock0, twice, tick, Nat.max_comm]
     obtain ⟨k4, k6, q1, step, inv1, shape⟩ :=

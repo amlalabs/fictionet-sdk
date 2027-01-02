@@ -62,7 +62,6 @@ import IpLayer.Top.Join.RoomMade
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuRefuse
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
-import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import IpLayer.Lemmas.SpecFields.Read4
 import IpLayer.Effect.V4.DeliverIcmp
 import IpLayer.Top.Report4

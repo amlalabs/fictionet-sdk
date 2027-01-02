@@ -38,7 +38,7 @@ theorem ipNativeRouted_hop4_selected
     lookup4_ordered_spec s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst s.host.now
   cases Library.ok_inj (tableRun.symm.trans table)
   rw [show triedOrder (·.prefix_len) s.host.default4.val (s.host.routes4.to_slice.val.take s.host.routes4_len.val) = r4 by
-    simpa only [Array.val_to_slice, triedRoutes4, liveRoutes4] using inv.routes4Take] at ordered
+    simpa only [Array.val_to_slice, triedRoutes4, liveRoutes4] using inv.routes4_tried] at ordered
   refine ⟨_, ordered, ?_⟩
   cases found with
   | lookup _ route => exact Library.ok_inj (lookup.symm.trans route)

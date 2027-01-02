@@ -65,7 +65,7 @@ theorem _root_.StackGlue.Poll.PublicReached.hop6_right (reached : PublicReached 
   have valid := reached.lower.held.context.valid6
   rw [IpAdmissionView.nextHop6, config, addresses, tried, ← at_.routes6Eq, IpEvolvedState.tried6, at_.inv.six.default, rows,
     gateway] at goes
-  have near := straight6_iff at_.inv.six (configured ▸ fun c there => Nat.le_of_not_lt fun long => valid c there (.inl long))
+  have near := straight6_iff at_.inv.six at_.inv.held_assigned (configured ▸ fun c there => Nat.le_of_not_lt fun long => valid c there (.inl long))
     (core.num.U128.from_be_bytes da)
   rw [configured] at near
   refine nextHop6_right rfl rfl ((List.length_take_le' _ _).trans (by simp)) (is ▸ soon) near (fun some_ => ?_)

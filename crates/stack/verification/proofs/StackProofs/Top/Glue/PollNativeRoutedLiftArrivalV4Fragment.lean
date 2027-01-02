@@ -163,7 +163,7 @@ theorem routed_v4_fragment_arrival
         _, _, paths1⟩
     · exact finish (by rw [hostIds_at sameIds clock]; exact suffix1) obs1 inv' v6 (by rw [redirect', paths1]; exact noStale1)
         (by rw [paths1]; exact clean1) (Or.inr clock)
-    · have six1 : ConfiguredSix s1.host.six e6 c.gateway6 (min 4 s1.host.address_limits.2.val) q1.six := by
+    · have six1 : RoutedSix s1.host.six e6 c.gateway6 q1.six := by
         rw [Whole.step_six step]; exact inv1.six
       have same := aged.same (hostOf c e4 e6 st.groups4 st.groups6)
       have routes : qa.paths.routes = q0.paths.routes := by rw [same, paths1]
@@ -206,7 +206,7 @@ theorem routed_v4_fragment_arrival
       · rw [same, aged0, ready.aged]; exact le
       · rw [there]
     obtain ⟨keep4, keep6, qa, ageStep, ⟨heldA⟩, shape⟩ := held.age le1
-    have six1 : ConfiguredSix s1.host.six e6 c.gateway6 (min 4 s1.host.address_limits.2.val) q1.six := by
+    have six1 : RoutedSix s1.host.six e6 c.gateway6 q1.six := by
       rw [Whole.step_six step]; exact inv1.six
     have ageNative : IpNativeRoutedStep c₀ { st with q := q1 }
         (.evolved (.normal (.age s'.host.now.val keep4 keep6))) { st with q := qa } :=

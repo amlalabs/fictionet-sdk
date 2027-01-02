@@ -74,7 +74,7 @@ theorem IpNativeUnifiedAt.native (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six�
     (left : RoutedAt (ipMem im) c₀ ⟨c, e4, e6, r4, r6, st.groups4, st.groups6⟩ s' { st with q := q' })
     (table : q'.six = st.q.six) (settled : SameSettled s s') :
     IpNativeRoutedInv c e4 e6 r4 r6 st.groups4 st.groups6 s' q' :=
-  .of_routed left.inv (by rw [table, address_limits_eq settled.limits]; exact atSt.inv.six.held_assigned)
+  .of_routed left.inv (by rw [table, address_limits_eq settled.limits]; exact atSt.inv.held_assigned)
 
 /-- **The steps `es` go on the record**, when the clock of IP is that of the last of them. `hops`: the owed IPv4 messages have
 hops chosen at an event. -/

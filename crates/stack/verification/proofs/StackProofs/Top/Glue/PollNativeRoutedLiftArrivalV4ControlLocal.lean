@@ -45,7 +45,7 @@ private theorem settle_suffix (base : RoutedV4Base c₀ c e4 r4 r6 st)
       · exact (congrArg UScalar.val (still none_)).ge
       · exact (le_max_right _ _).trans_eq (moved none_).symm)) (congrArg UScalar.val <| still ·) moved
   obtain ⟨_, q, closed, quiet, done, -, dated⟩ := RoutedV4Suffix.close (s' := { s with host }) base suffix
-    (.of_routed settled.inv (by rw [settled.rest]; exact ready.inv.six.held_assigned)) ready.v6_entries
+    (.of_routed settled.inv (by rw [settled.rest]; exact ready.inv.held_assigned)) ready.v6_entries
     (by rw [settled.rest]; exact ready.noStale) ready.clean6 (by
       by_cases none_ : drops = []
       · exact .inl (ready.aged.trans (congrArg UScalar.val (still none_)).symm)
@@ -216,14 +216,14 @@ theorem routed_v4_echo_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
           { s with host := host' } := by
     obtain @⟨_, ring, octets, found, inv⟩ | @⟨no, ring, run, asked, inv⟩ := asked
     · exact answers (host := { host with icmp := ring }) suffix obs
-        ⟨.of_routed inv ready'.inv.six.held_assigned, ready'.v6_entries, ready'.noStale, ready'.clean6, ready'.aged⟩ octets found
+        ⟨.of_routed inv ready'.inv.held_assigned, ready'.v6_entries, ready'.noStale, ready'.clean6, ready'.aged⟩ octets found
     let ev : Whole.Ev := .refused (.answer (.input (.ipv4 (wire p.val) (castOf link)))) no
     have reads := arrivalEv4_reads (c₀ := c₀) ev host.now (takenFor4 host (wire p.val)) none
     refine ⟨_, run, .done (suffix.append (.untimed (st := { st with q })
       (base.arrival ready' (ev := ev) id info.well_formed.1 nofun ⟨⟨whole, icmp, length, valid, kind, ?_⟩, asked.1, asked.2, rfl⟩)
       (arrivalEv4_ids _ _ _ (.silent rfl (.refl _))) rfl (arrivalEv4_preservesSix id _ _ _) (reads.2.2.2.2.trans rfl)))
       (obs.after (.one (reads.1.trans rfl) (reads.2.1.trans rfl) (reads.2.2.1.trans rfl) (reads.2.2.2.1.trans rfl)))
-      ⟨.of_routed inv ready'.inv.six.held_assigned, ready'.v6_entries,
+      ⟨.of_routed inv ready'.inv.held_assigned, ready'.v6_entries,
         ready'.noStale, ready'.clean6, ready'.aged⟩⟩
     unfold hostTaking4 at own ⊢
     rwa [takenFor4_still ready.inv ready'.inv info rest (entered.imp_right fun late => by
@@ -352,7 +352,7 @@ theorem routed_v4_icmp_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       exact ⟨cast, {}, a, host', out, action, classRun, accepted.mpr atHost, delivered, fun _ => rfl,
         ⟨fun _ no => (by cases no), fun _ no => (by cases no), fun no => (by cases no)⟩,
         by rw [hostConfigTaking_none, ← time]; exact step, clock.trans (by rw [time]), same,
-        .of_routed inv (by rw [limits]; exact ready.inv.six.held_assigned), outcome⟩
+        .of_routed inv (by rw [limits]; exact ready.inv.held_assigned), outcome⟩
     | some d =>
       obtain ⟨classRun, unicast⟩ := class4_taken ready.inv info named addressed
       have to_ : header.destination = d := by
@@ -383,7 +383,7 @@ theorem routed_v4_icmp_arrival (base : RoutedV4Base c₀ c e4 r4 r6 st)
       exact ⟨.Ours, { v4 := some header.destination }, a, host', out, action, classRun, by nofun, delivered, fun no => (by cases no),
         ⟨fun a is => taking.v4 a (named.trans is), fun _ no => (by cases no),
           fun _ => taking.source (by rw [named]; rfl)⟩, by rw [← time]; exact step, clock.trans (by rw [time]), same,
-        .of_routed inv (by rw [limits]; exact ready.inv.six.held_assigned), outcome⟩
+        .of_routed inv (by rw [limits]; exact ready.inv.held_assigned), outcome⟩
   refine ⟨a, _, routed_v4_whole_call taken info whole classRun acceptedCast delivered, ?_⟩
   let ev : Whole.Ev := .icmp4 (max (callTime now) s.host.now.val) (wire p.val) (castOf link) out action []
   have ordinary : ¬ ev.Reconfig := by simp [ev, Whole.Ev.Reconfig]

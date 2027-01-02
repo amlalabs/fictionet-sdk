@@ -1,6 +1,5 @@
 import IpLayer.Top.Form.Stays
 import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
-import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import IpLayer.Top.Join.RoomMade
 import StackProofs.Top.Glue.PollNativeArrivalKinds4
 import IpLayer.Top.Form.RunsBeside
@@ -68,8 +67,8 @@ theorem RoutedV4Base.idKey
 theorem RoutedV4Base.config
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {six6 : Configured6} {room : Nat} {st : IpEvolvedState} {q : Whole.State}
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : ConfiguredSix six6 e6 c.gateway6 room q.six)
+    {six6 : Configured6} {st : IpEvolvedState} {q : Whole.State}
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : RoutedSix six6 e6 c.gateway6 q.six)
     (gateway4 : q.gateway4 = RfcFormIpReading.ipGateway4 c.gateway4)
     (loopback : q.loopback = c.loopback) (timeout : q.timeout4 = c.reassembly_timeout_ms.val) :
     ({ st with q := q } : IpEvolvedState).hostConfig c₀ = hostOf c e4 e6 st.groups4 st.groups6 := by
@@ -82,8 +81,8 @@ theorem RoutedV4Base.config
 theorem RoutedV4Base.normal
     {c₀ c : Config} {e4 : List Cidr4} {e6 : Addresses6}
     {r4 : List routes.Route4} {r6 : List routes.Route6}
-    {six6 : Configured6} {room : Nat} {st : IpEvolvedState} {q q' : Whole.State} {ev : Whole.Ev}
-    (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : ConfiguredSix six6 e6 c.gateway6 room q.six)
+    {six6 : Configured6} {st : IpEvolvedState} {q q' : Whole.State} {ev : Whole.Ev}
+    (base : RoutedV4Base c₀ c e4 r4 r6 st) (six : RoutedSix six6 e6 c.gateway6 q.six)
     (gateway4 : q.gateway4 = RfcFormIpReading.ipGateway4 c.gateway4)
     (loopback : q.loopback = c.loopback) (timeout : q.timeout4 = c.reassembly_timeout_ms.val)
     (ordinary : ¬ ev.Reconfig) (step : Whole.Step (hostOf c e4 e6 st.groups4 st.groups6) ipChoices q ev q')

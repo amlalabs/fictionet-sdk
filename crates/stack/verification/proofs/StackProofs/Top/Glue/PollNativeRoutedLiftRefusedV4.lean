@@ -75,14 +75,14 @@ theorem native_v4_refused_routed
       redirect := by rw [refused.kept]; rfl
       run := refused.run
       said := .owes ⟨refused.back, rfl⟩ refused.ids (refused.message hops)
-      inv := .of_routed refused.inv (by rw [refused.kept]; exact hinv.six.held_assigned)
+      inv := .of_routed refused.inv (by rw [refused.kept]; exact hinv.held_assigned)
       limit_last := by rw [refused.kept], now_kept := by rw [refused.kept] }⟩
   · exact ⟨host, _, { q with owed := left }, drops, _, {
       retained := rfl, room := refused.room, has_room := fun room => refused.has_room (.inl room)
       redirect := by rw [refused.kept]; rfl
       run := refused.run
       said := .lost refused.asks (by rw [refused.kept]; rfl) (by rw [refused.kept]) (refused.due hops)
-      inv := .of_routed refused.inv (by rw [refused.kept]; exact hinv.six.held_assigned)
+      inv := .of_routed refused.inv (by rw [refused.kept]; exact hinv.held_assigned)
       limit_last := by rw [refused.kept], now_kept := by rw [refused.kept] }⟩
 
 end StackGlue.Poll

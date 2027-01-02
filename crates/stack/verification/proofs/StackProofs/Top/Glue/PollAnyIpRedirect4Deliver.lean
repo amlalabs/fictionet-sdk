@@ -124,7 +124,7 @@ theorem native_v4_deliver_redirect_taking
   obtain ⟨host1, ticks, atTime, limits, _, same, redirect, ticked⟩ := hinv.routed.ticks4 now
   replace atTime : host1.now.val = t := by rw [atTime, normalized]
   have beforeRedirect : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } q :=
-    .of_routed ticked (by rw [limits]; exact hinv.six.held_assigned)
+    .of_routed ticked (by rw [limits]; exact hinv.held_assigned)
   have noStale' : r4 = [] ∨ NoStaleRoute4 (redirOf host1) q.paths := by rw [redirect]; exact hns
   obtain ⟨d, meaning, payload⟩ := hmean_ex
   obtain ⟨no6, plain, _⟩ := takenFor4_named (host := s.host) (p := wire p.val)

@@ -62,7 +62,7 @@ theorem native_v4_deliver_echo_routed
   obtain ⟨host1, host', keep4, keep6, qa, run, clock, ages, shape, limits, same, kept, redirect, after, outcome⟩ :=
     hinv.routed.deliver_echo4 hns now taken icmp whole checks long kind reply goes addressed own
   have after : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := host1 } qa :=
-    .of_routed after (by rw [limits, show qa.six = q.six by rw [shape]]; exact hinv.six.held_assigned)
+    .of_routed after (by rw [limits, show qa.six = q.six by rw [shape]]; exact hinv.held_assigned)
   refine ⟨host1, host', keep4, keep6, qa, run, clock,
       same, by rw [kept], by rw [kept]; exact redirect, ages, shape, after, ?_⟩
   have sends := Library.ok_inj
@@ -71,6 +71,6 @@ theorem native_v4_deliver_echo_routed
   refine outcome.imp_right fun ⟨action, owe, step, ids, left, first⟩ => ⟨action, owe, step, ids, .of_routed left ?_,
       first⟩
   rw [kept]
-  exact after.six.held_assigned
+  exact after.held_assigned
 
 end StackGlue.Poll

@@ -119,7 +119,7 @@ private theorem ipHas_shown (reached : PublicReached p state m) {a : Std.Array U
   rw [is_] at is
   obtain ⟨e, here, same⟩ := List.any_eq_true.mp is.symm
   have named : IpLayerSend.cidr6Of e ∈ st.q.six.held := by rw [at_.inv.six.held]; exact List.mem_map_of_mem here
-  rw [at_.inv.six.held_assigned] at named
+  rw [at_.inv.held_assigned] at named
   obtain ⟨entry, inside, -, cidr⟩ := six_assigned_mem.mp (List.mem_of_mem_take named)
   have inside := List.mem_map_of_mem (f := (·.cidr)) inside
   rw [((reached_ip reached).in_force at_.runsInit).addresses6] at inside

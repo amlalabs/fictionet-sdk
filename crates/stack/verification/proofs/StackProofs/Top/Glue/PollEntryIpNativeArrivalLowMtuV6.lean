@@ -7,7 +7,7 @@ import IpLayer.Top.Routes.Select4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuRefuse
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
-import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
+import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuV6Core
 import IpLayer.Top.LaterClock
 

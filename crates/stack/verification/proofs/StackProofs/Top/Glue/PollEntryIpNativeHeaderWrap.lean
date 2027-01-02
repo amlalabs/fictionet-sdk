@@ -7,7 +7,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeRouted
 
 /-! Exact native IPv4 and IPv6 `Ip.wrap` writebacks on `IpNativeEvolvedInv`
 across the entire `68..65535` device MTU range with arbitrary live static routes
-`r4`/`r6`, preserving `IpConfiguredRouteCache` and refreshing `last6`/`last6_until`
+`r4`/`r6`, preserving `RoutedCache` and refreshing `last6`/`last6_until`
 with `Last6Fresh r6` via `Host.set_now` at `callNow now`. -/
 
 open Aeneas Aeneas.Std Result fictionet_core fictionet_stack fictionet_layer_ip
@@ -72,7 +72,7 @@ theorem ipNativeEvolvedInv_wrap4_exact
         s.host.redirect4_set = false ∧
         ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
           hop4For c e4 none src d tos = some nh) ∧
-      IpConfiguredRouteCache c e6 r4 r6 { s with host } ∧
+      RoutedCache c e6 r4 r6 host ∧
       (s.host.redirect4_set = true → last = (0#u32, none)) := by
   obtain rfl := hinv.cfgEq
   obtain ⟨last, until_, run, hops, identification⟩ := wrap4_writes hinv.memLaws hinv.addr4 cache hfloor hsrc_eq hdst_eq

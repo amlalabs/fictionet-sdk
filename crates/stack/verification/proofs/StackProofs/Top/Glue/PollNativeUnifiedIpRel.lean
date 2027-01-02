@@ -3,7 +3,6 @@ import IpLayer.Top.Form.Stays
 import IpLayer.Top.PutOff
 import IpLayer.Top.Runs.DefaultRoutes4
 import StackProofs.Top.Control.LeftOnly
-import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollIpIdle
 import StackProofs.Top.Glue.PollNativeUnifiedIpOrigin
 import StackProofs.Top.Glue.PollNativeRoutedLiftRuns
@@ -389,8 +388,8 @@ theorem ipNativeUnifiedRel_start_of_iface_new {D : Type}
     { atSt with
       places := atSt.places.kept (by keeps_places)
       runs := hRuns
-      tables := Prod.ext ((triedRoutes4_eq_nil.mp (atSt.inv.routes4Take.trans hr4)).trans none4.symm)
-        ((triedRoutes6_eq_nil.mp (atSt.inv.routes6Take.trans hr6)).trans none6.symm)
+      tables := Prod.ext ((triedRoutes4_eq_nil.mp (atSt.inv.routes4_tried.trans hr4)).trans none4.symm)
+        ((triedRoutes6_eq_nil.mp (atSt.inv.routes6_tried.trans hr6)).trans none6.symm)
       noStale4 := Or.inl hr4
       clean6 := by subst hr6; exact .of_empty _
       kept := ⟨⟨_, hAllowed⟩, rfl, rfl, .nil, .nil⟩

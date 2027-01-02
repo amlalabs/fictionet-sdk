@@ -266,7 +266,7 @@ theorem BareStand.has (stand : BareStand state m) (reached : PublicReached p sta
     exact (List.length_take_le ..).trans reached.lower.held.fits.six
   have places : state.ifaceState.stack.ip.host.address_limits.2 = 4#usize := congrArg (·.1.2) reached.lower.table_limits
   have held : entry.cidr ∈ st.q.six.held := by
-    rw [at_.inv.six.held_assigned, places, List.take_of_length_le (i := min 4 _) (few.trans (by decide))]
+    rw [at_.inv.held_assigned, places, List.take_of_length_le (i := min 4 _) (few.trans (by decide))]
     exact six_assigned_mem.mpr ⟨entry, inside, marked entry inside named, rfl⟩
   refine (ipHas_six reached ip (ip ▸ runs) address).mpr (List.any_eq_true.mpr ⟨_, held, beq_iff_eq.mpr ?_⟩)
   rw [named]

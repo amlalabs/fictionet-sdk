@@ -1,3 +1,4 @@
+import IpLayer.Top.Settings.AnyIp
 import StackProofs.Top.Glue.PollEntryIpNativeMinMtuInv
 import StackProofs.Top.Glue.PollEntryIpCommitNative
 import StackProofs.Top.Glue.PollNativeIpAdmissionMeaning
@@ -82,7 +83,7 @@ theorem IpNativeEvolvedInv.commit
     have addrs : liveAddrs4 before.ip = e4 := by
       rw [← taken]; simp only [Array.val_to_slice, liveAddrs4]
     show (⟨before.ip.host.config.gateway4, liveAddrs4 before.ip, triedRoutes4 before.ip⟩ : IpRouting4) = _
-    rw [inv.cfgEq, addrs, inv.routes4Take]
+    rw [inv.cfgEq, addrs, inv.routes4_tried]
   have held : before.ip.host.redirect4_set = true → RoutedRedirect before.ip.host.config (liveAddrs4 before.ip)
       (triedRoutes4 before.ip) before.ip.host.redirect4_src before.ip.host.redirect4_dst before.ip.host.redirect4_gw
       before.ip.host.redirect4_router := by
@@ -119,11 +120,13 @@ theorem IpNativeEvolvedInv.commit
     split
     · split at old <;> omega
     · rename_i some'
-      have held := fits.held_before (by rw [room]; exact inv.six.held_assigned) some'
+      have held := fits.held_before (by rw [room]; exact inv.held_assigned) some'
       rw [inv.six.held] at held
       have some6 : e6.held ≠ [] := by simpa using held
       simpa only [some6, ↓reduceIte] using old
-  refine ⟨post, fits, redirect, { inv with
+  have rechecked := inv.routed.with_fewer_owed aux.icmpSame owed
+    (by exact recheckAll_owedWire (check := IpAdmissionView.recheckBoth _ _) (fun _ _ _ => recheckBoth_owedWire) q.owed)
+  refine ⟨post, fits, redirect, { rechecked with
     cfgEq := cfg
     gateway4 := rfl
     cfgOk := { inv.cfgOk with
@@ -149,15 +152,9 @@ theorem IpNativeEvolvedInv.commit
     last4 := fun _ _ h => by rw [post.last4Cleared] at h; cases h
     last4Redir := fun _ => post.last4Cleared
     redirGateway := by rw [← cfg]; exact post.redirectGateway
-    routeCache := .of_cleared post.last4Cleared post.last6Cleared.1
+    routeCache := ⟨fun _ => by rw [post.last4Cleared], fun _ _ _ last => by rw [post.last6Cleared.1] at last; cases last⟩
     reasm := by rw [aux.stable.reasm]; exact inv.reasm
-    owed := owed
-    icmpRoom := by rw [aux.stable.reasm]; exact inv.icmpRoom.same aux.icmpSame
-    owedWire := fun f inside => by
-      obtain ⟨_, old, was, -, kept⟩ := recheckAll_mem inside
-      obtain ⟨bytes, tos⟩ := IpAdmissionView.recheckBoth_keeps kept
-      rw [bytes, tos]
-      exact inv.owedWire old was
+    icmpRoom := by rw [aux.stable.reasm]; exact rechecked.icmpRoom
     limit := by rw [aux.limitEq]; exact inv.limit
     limit4 := by rw [aux.limit4Eq]; exact inv.limit4
     limitLeNow := by rw [aux.limitEq, now]; exact inv.limitLeNow
@@ -165,16 +162,10 @@ theorem IpNativeEvolvedInv.commit
     paths := by rw [redirect, post.redirectRouter]; exact inv.paths.configured rfl
     ident4Key := by rw [aux.ident4Eq]; exact inv.ident4Key
     counts6 := by rw [aux.ident6Eq]; exact inv.counts6
-    routes4Len := post.bounds.routes4Len
-    routes4Take := rfl
-    routes6Len := post.bounds.routes6Len
-    routes6Take := rfl
+    routes4Take := ⟨_, rfl, by simpa using post.bounds.routes4Len, by simp [triedRoutes4, liveRoutes4]⟩
+    routes6Take := ⟨_, rfl, by simpa using post.bounds.routes6Len, by simp [triedRoutes6, liveRoutes6]⟩
     agedLe := by rw [now]; exact inv.agedLe
     slotsFrozen := by rw [aux.stable.reasm]; exact inv.slotsFrozen
-    ringFrozen := by rw [aux.icmpSame.most_eq]; exact inv.ringFrozen
-    placesFrozen := by rw [aux.icmpSame.count_eq]; exact inv.placesFrozen
-    waits := (IpLayerQueue.taken_kept
-      (by exact IpLayerTop.recheckAll_bytes fun _ _ _ kept => (IpAdmissionView.recheckBoth_keeps kept).1)).trans inv.waits
     dataRoom := by rw [aux.stable.reasm]; exact inv.dataRoom
     reassemblyData4 := by rw [aux.stable.reasm]; exact inv.reassemblyData4
     pmtu := by
@@ -194,14 +185,14 @@ theorem IpNativeEvolvedInv.commit
       networks := rfl
       duplicates := rfl
       held := fits.held
-      held_assigned := fits.held_assigned
       gateway := rfl
       router := rfl
       default := by
         show liveGateway6 out.ip = _
         rw [post.gateway6Eq, IpLayerReconfig.gatewayOf_eq] }
     sixValid := post.sixValid
-    holdNone := by rw [aux.stable.reasm]; exact inv.holdNone }⟩
+    holdNone := by rw [aux.stable.reasm]; exact inv.holdNone
+    held_assigned := fits.held_assigned }⟩
 
 #print axioms IpCommit.Fits.assigned_before
 #print axioms commitOf_assignedFrom_nil

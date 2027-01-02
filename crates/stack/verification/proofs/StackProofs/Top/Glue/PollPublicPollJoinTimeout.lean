@@ -1,4 +1,3 @@
-import StackProofs.Top.Glue.PollEntryIpSettingTimeout
 import StackProofs.Top.Glue.PollPublicPollJoinGroups
 import StackProofs.Top.Glue.PollPublicPollJoinStackQuiet
 import StackProofs.Top.Glue.PollNativeUnifiedIpTimeoutSet
@@ -19,6 +18,10 @@ set_option autoImplicit false
 namespace StackGlue.Poll
 
 variable {p : PublicProfile}
+
+/-- The host's IP state with the reassembly timeout `ms` stored. -/
+def withTimeout {im : _root_.Ip.Calls.IpMemory} (s : StackDriven.IpState im) (ms : U64) : StackDriven.IpState im :=
+  { s with host := { s.host with config := { s.host.config with reassembly_timeout_ms := ms } } }
 
 theorem PublicLowerReached.timeout_set {before : p.Iface} {m : PublicModel p} (at_ : PublicLowerReached p before m)
     {out : stackOn! p.link p.ip} {timeout : core.time.Duration} {answer : Bool}

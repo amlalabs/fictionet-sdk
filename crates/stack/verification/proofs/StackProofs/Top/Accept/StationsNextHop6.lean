@@ -20,7 +20,8 @@ abbrev netsOf6 (configured : List Cidr6) : List (Nat × Nat) := configured.map f
 
 /-- The networks on the link are those of the addresses configured. -/
 theorem straight6_iff {six : Configured6} {e6 : Addresses6} {gateway : U128} {room : Nat} {v : Whole.Six}
-    (rel : StackGlue.Poll.ConfiguredSix six e6 gateway room v) (sizes : ∀ c ∈ configuredCidrs six, c.«prefix».val ≤ 128)
+    (rel : RoutedSix six e6 gateway v) (first : v.held = v.assigned.take room)
+    (sizes : ∀ c ∈ configuredCidrs six, c.«prefix».val ≤ 128)
     (dst : U128) :
     Straight6 (netsOf6 (configuredCidrs six)) dst.val ↔ dst.val / 2 ^ 118 = 1018 ∨
       e6.networks.any (fun c => (c.address.bv &&& mask6Of c.«prefix».val) == (dst.bv &&& mask6Of c.«prefix».val)) = true := by
@@ -30,7 +31,7 @@ theorem straight6_iff {six : Configured6} {e6 : Addresses6} {gateway : U128} {ro
     rw [beq_iff_eq]
     exact (bitvec_and_cidrMask_iff_div _ _ _ size).trans eq_comm
   have inside {c : Cidr6} (held : c ∈ e6.held) : c ∈ configuredCidrs six := by
-    have among := List.mem_of_mem_take (rel.held_assigned ▸ rel.held.symm ▸ List.mem_map_of_mem (f := cidr6Of) held)
+    have among := List.mem_of_mem_take (first ▸ rel.held.symm ▸ List.mem_map_of_mem (f := cidr6Of) held)
     simp only [Whole.Six.assigned, List.mem_map, List.mem_append, List.mem_filter] at among
     have among : cidr6Of c ∈ (configuredCidrs six).map cidr6Of := by
       rw [configuredCidrs, ← configuredOf_cidrs, ← rel.configured]

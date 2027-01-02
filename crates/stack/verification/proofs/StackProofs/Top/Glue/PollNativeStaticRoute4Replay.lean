@@ -41,7 +41,7 @@ theorem ipNative_next_hop4_at_exact_static_lookup
   obtain rfl := Library.ok_inj (actualTable.symm.trans table)
   rw [Array.val_to_slice] at longest
   replace longest := longest4_tried (ip := s) longest
-  rw [inv.routes4Take] at longest
+  rw [inv.routes4_tried] at longest
   obtain ⟨result, ran, hopEq⟩ := ok_of_spec spec
   obtain rfl := Library.ok_inj (ran.symm.trans lookup)
   rw [inv.cfgEq, entries] at hopEq

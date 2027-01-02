@@ -161,7 +161,7 @@ theorem HeldIn.source {state : p.State} {m : PublicModel p} (reached : PublicRea
     obtain ⟨e, here, same⟩ := from_
     refine ⟨_, of_cidr6 (rules.sixes (cidr6Of e) ?_), congrArg (·.val) same⟩
     have named : cidr6Of e ∈ st.q.six.held := by rw [inv.inv.six.held]; exact List.mem_map_of_mem here
-    rw [inv.inv.six.held_assigned] at named
+    rw [inv.inv.held_assigned] at named
     replace named := List.mem_of_mem_take named
     simp only [FictionetSpec.Ip.Host.Whole.Six.assigned, List.map_append, List.mem_append, List.mem_map,
       List.mem_filter] at named ⊢

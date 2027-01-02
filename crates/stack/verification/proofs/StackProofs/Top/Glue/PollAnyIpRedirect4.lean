@@ -1,3 +1,4 @@
+import IpLayer.Top.Settings.AnyIp
 import StackProofs.Top.Glue.PollAnyIpRedirect4Model
 import StackProofs.Top.Glue.PollAnyIpNextHopWithin4
 import StackProofs.Top.Glue.PollAnyIpV4Arrival
@@ -604,8 +605,9 @@ theorem native_v4_redirect_taking
     redirect4_router := router }
   let st' : HostPaths := routedRedirectPaths q.paths kq gw router
   let owed' : List StackBoundary.Frame := moveOwed (rerouteFrame kq (natBytes 4 gw.val) ∘ first) q.owed
-  have octets : owed'.map (·.bytes) = q.owed.map (·.bytes) :=
-    moveOwed_bytes fun f => by simp only [Function.comp_apply, rerouteFrame_bytes, bytes1]
+  have octets : owed'.map owedWire = q.owed.map owedWire :=
+    moveOwed_map fun f => by simp only [owedWire, Function.comp_apply, rerouteFrame_bytes, rerouteFrame_tos, bytes1, tos1]
+  have moved := hinv.routed.with_fewer_owed (same21.trans hr2.toSameQueue) owes2 (octets ▸ .refl _)
   have hp' : RoutedPaths c (redirOf h') h'.redirect4_router st' := by
     refine ⟨hinv.paths.failed, hinv.paths.learned, ?_, ?_, ?_⟩
     · intro e he v6; simp only [st', routedRedirectPaths, List.mem_cons, List.mem_filter] at he
@@ -626,16 +628,10 @@ theorem native_v4_redirect_taking
     · exact ⟨qsrc, qdst, qtos, gw, by simp [redirOf, h'], rfl, rfl⟩
     · rw [hv6] at hv4; cases hv4
   have hinv' : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } { q with paths := st', owed := owed' } :=
-    { hinv with
+    { moved with
       pmax := hinv.pmax.frame rfl rfl rfl, last4 := fun _ _ hl => by simp [h'] at hl
       last4Redir := fun _ => rfl, redirGateway := fun _ => held
-      routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩, owed := owes2, paths := hp'
-      icmpRoom := (hinv.icmpRoom.same same21).same hr2.toSameQueue
-      owedWire := moveOwed_forall hinv.owedWire fun f there => by
-        simpa only [Function.comp_apply, rerouteFrame_bytes, rerouteFrame_tos, bytes1, tos1] using hinv.owedWire f there
-      ringFrozen := by show q.ring = i22.most.val; rw [hr2.most_eq, same21.most_eq]; exact hinv.ringFrozen
-      placesFrozen := by show i22.count.val = _; rw [hr2.count_eq, same21.count_eq]; exact hinv.placesFrozen
-      waits := (IpLayerQueue.taken_kept (octets ▸ .refl _)).trans hinv.waits }
+      routeCache := ⟨fun _ => rfl, hinv.routeCache.last6_valid⟩, paths := hp', held_assigned := hinv.held_assigned }
   have hred_ok : Host.Redirected wide q.paths (source4 w) kq (natBytes 4 gw.val) st' :=
     RedirectedFields.spec {
       marked

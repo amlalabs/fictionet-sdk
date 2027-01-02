@@ -31,7 +31,7 @@ theorem IpNativeEvolvedAt.after_clock
     (atSt : IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
     ∃ keep4 keep6 q, IpNativeEvolvedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 (clocked before).ip
       (l ++ [.normal (.age (clocked before).ip.host.now.val keep4 keep6)]) h { st with q := q } := by
-  obtain ⟨host, ran, -, -, -, moved⟩ := atSt.inv.with_set_now_later before.last_now
+  obtain ⟨host, ran, -, -, moved⟩ := atSt.inv.with_set_now_later before.last_now
   obtain rfl := Library.ok_inj ((IpLayerHost.set_now_route_cache_eq _ _ _).symm.trans ran)
   have onward : before.ip.host.now.val ≤ (clocked before).ip.host.now.val := clocked_now before ▸ Nat.le_max_left _ _
   obtain ⟨keep4, keep6, q, step, inv, shape⟩ := moved.age_step _ (atSt.aged ▸ onward) le_rfl

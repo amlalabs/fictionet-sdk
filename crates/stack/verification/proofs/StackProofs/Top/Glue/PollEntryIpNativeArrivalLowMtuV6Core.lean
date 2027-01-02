@@ -8,7 +8,6 @@ import IpLayer.Top.Routes.Select4
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalLowMtuRefuse
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
 import StackProofs.Top.Glue.PollEntryIpNativeArrivalApply6
-import StackProofs.Top.Glue.PollEntryIpNativePreparedEmit
 import StackProofs.Top.Glue.PollEntryIpNativeRouted
 import IpLayer.Top.LaterClock
 
@@ -71,7 +70,7 @@ theorem IpNativeEvolvedInv.with_reasm_eq
       case reasm => exact ⟨rCfg, hrinv⟩
       case sound => exact hsound
       case v4Live => exact hv4
-      case base.waits => exact waits)) hinv.six.held_assigned
+      case base.waits => exact waits)) hinv.held_assigned
 
 /-- Preserve `LeftOwed` backward across a monotone `Host.set_now`. -/
 theorem native_leftOwed_of_set_now

@@ -56,7 +56,7 @@ theorem IpNativeEvolvedInv.sender_reads (inv : IpNativeEvolvedInv c e4 e6 r4 r6 
   obtain ⟨addrs6, read6, fits6, _⟩ := inv.addr6
   obtain rfl : addrs6 = s.host.v6.to_slice := (Library.ok_inj read6).symm
   exact ⟨ipAdmissionView_reads s.host (by simpa using fits) (by simpa using fits6), inv.cfgEq,
-    by simpa [ipAdmissionView] using taken, inv.routes4Take⟩
+    by simpa [ipAdmissionView] using taken, inv.routes4_tried⟩
 
 /-- What the host only takes in and sends from, read off its own answers. -/
 theorem IpNativeEvolvedInv.takenSender4_run (inv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (src : U32) :
@@ -91,7 +91,7 @@ theorem IpNativeEvolvedInv.sender_lookup4 (inv : IpNativeEvolvedInv c e4 e6 r4 r
   obtain ⟨selected, tableRun, _, hopSpec⟩ := next_hop4_for_at_static_taken_spec
     (ipMem im) s.host addrs s.host.routes4.to_slice read bound rfl src dst tos s.host.now takesRun
   have rows : triedOrder (·.prefix_len) s.host.default4.val (s.host.routes4.to_slice.val.take s.host.routes4_len.val) = r4 := by
-    simpa only [Array.val_to_slice, triedRoutes4, liveRoutes4] using inv.routes4Take
+    simpa only [Array.val_to_slice, triedRoutes4, liveRoutes4] using inv.routes4_tried
   have chosen : selected = selectRoute4 r4 dst s.host.now := by
     have scan := lookup4_eq_selectRoute4 s.host.routes4.to_slice s.host.routes4_len s.host.default4 dst s.host.now
     rw [rows] at scan

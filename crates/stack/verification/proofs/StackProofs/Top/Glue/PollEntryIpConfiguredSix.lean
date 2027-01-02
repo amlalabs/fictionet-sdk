@@ -2,10 +2,10 @@ import StackProofs.Top.Glue.PollEntryIpConfiguredState
 import IpLayer.Top.Form.AdmissionView
 import IpLayer.Top.Routes.Select4
 import IpLayer.Top.Form.Commit
+import IpLayer.Top.Routed.Inv
 import IpLayer.Lemmas.Reconfig.Inv
 
-/-! The IPv6 addresses of a configured host: how the clause follows from `SixRel`, the
-router it gives, and that a configuration installs an address only on a host that had one. -/
+/-! The IPv6 addresses of a configured host: the router they give, and that a configuration installs an address only on a host that had one. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerSend
@@ -16,21 +16,8 @@ set_option autoImplicit false
 
 namespace StackGlue.Poll
 
-theorem ConfiguredSix.of_sixRel_held {six : Configured6} {e6 : Addresses6} {gateway6 : U128}
-    {room : Nat} {v : Whole.Six} (h : SixRel six e6 gateway6 v) (fits : e6.held.length ≤ room) :
-    ConfiguredSix six e6 gateway6 room v where
-  configured := h.configured
-  networks := h.networks
-  duplicates := h.duplicates
-  held := h.held
-  held_assigned := by
-    rw [← h.held_assigned, h.held, List.take_of_length_le (by simpa using fits)]
-  gateway := h.gateway
-  router := h.router
-  default := h.default
-
-theorem ConfiguredSix.defaultRouter {six : Configured6} {e6 : Addresses6} {gateway6 : U128}
-    {room : Nat} {v : Whole.Six} (h : ConfiguredSix six e6 gateway6 room v) :
+theorem _root_.IpLayerTop.RoutedSix.defaultRouter {six : Configured6} {e6 : Addresses6} {gateway6 : U128}
+    {v : Whole.Six} (h : RoutedSix six e6 gateway6 v) :
     v.defaultRouter = routerOf gateway6 := by
   rw [h.default]
   unfold Whole.Six.defaultRouter
@@ -78,8 +65,7 @@ theorem _root_.IpLayerTop.IpCommit.Fits.held_before {change : IpCommit} {gateway
     rw [empty] at member
     cases member
 
-#print axioms ConfiguredSix.of_sixRel_held
-#print axioms ConfiguredSix.defaultRouter
+#print axioms RoutedSix.defaultRouter
 #print axioms IpCommit.Fits.held_before
 
 end StackGlue.Poll

@@ -4,16 +4,7 @@ import StackProofs.Top.Glue.PollEntryIpNativeArrivalHighMtu
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedApply6
 import IpLayer.Top.LaterClock
 
-/-! Native `68..65535` IPv6 reconfiguration and link-parameter helpers on
-`IpNativeEvolvedInv`:
-- `IpNativeEvolvedInv.lower_progress` and `kept_native_evolved_append`;
-- `ipNativeEvolvedInv_reconfig_static` preserving `IpNativeEvolvedInv` across
-  `Ip.apply6` with arbitrary live static routes `r6` down to the 68-byte IPv4
-  link MTU floor;
-- `ipNativeEvolvedInv_link_parameters` preserving `IpNativeEvolvedInv` across
-  `Host.link_parameters` across `68..65535`;
-- `sixFitBounds_of_six_len_zero` discharging `SixFitBounds` when no IPv6
-  addresses are configured. -/
+/-! The log of a configuration joins what was kept, and a host without IPv6 addresses has room for them. -/
 
 open Aeneas Aeneas.Std Result
 open _root_.Ip.Calls (IpMemory)
@@ -31,19 +22,6 @@ namespace StackGlue.Poll
 section NativeApply6
 
 variable {im : IpMemory}
-
-theorem IpNativeEvolvedInv.lower_progress
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState im} {q : Whole.State}
-    (h : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) :
-    ∃ s', Ip.Insts.Fictionet_coreLayerLayerIpSendU32LeadingFrameU32SendRefusal.lower_progress
-      (ipMem im) s = ok s' ∧ s'.host = s.host ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s' q := by
-  obtain ⟨next, ran⟩ := lower_progress_returns (ipMem im) s
-  refine ⟨next, ran, ?_⟩
-  rw [lower_progress_shape (ipMem im) ran]
-  exact ⟨rfl, h.with_retry _ _⟩
 
 theorem kept_native_evolved_append
     {c₀ : Config} {e4₀ : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -73,98 +51,6 @@ theorem kept_native_evolved_append
   · change List.Forall₂ _ (downs (h ++ xs)) ((l ++ es).flatMap (ipEvolvedDown c₀))
     rw [List.flatMap_append, downs_append]; exact forall2_append hKept.down hD
 
-/-- `IpNativeEvolvedInv` after `Ip.apply6` with arbitrary live IPv6 static
-routes `r6`, across the entire native `68..65535` device MTU range. -/
-theorem ipNativeEvolvedInv_reconfig_static
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState im} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q)
-    (six1 : Configured6) (haddr : six1.addresses = s.host.six.addresses) (hlen : six1.len = s.host.six.len)
-    (hfit : SixFitBounds { s with host := { s.host with six := six1 } })
-    (v : Whole.Six) (hconf : v.configured = configuredOf six1)
-    (hvgw : v.gateway = routerOf six1.gateway) (hvrt : v.router = routerOf six1.router)
-    (now : U64) {s' : StackDriven.IpState im}
-    (post : Apply6StaticPost { s with host := { s.host with six := six1 } } now r6 q.owed s') :
-    IpNativeEvolvedInv { c with gateway6 := gatewayOf six1 } e4 ⟨assignedFrom six1 0, configuredCidrs six1, duplicateCidrs six1⟩
-        r4 r6 g4 g6 s'
-      { q with
-        six := { v with held := v.assigned }
-        paths := strip6 q.paths
-        owed := recheckAll ((ipAdmissionView s'.host).recheck .V6
-          (core.cmp.impls.OrdU64.max now s.host.now)) q.owed } := by
-  generalize hCheck : (ipAdmissionView s'.host).recheck .V6 (core.cmp.impls.OrdU64.max now s.host.now) = check
-  have hKeeps : ∀ {begun} a f, check begun a = some f → f.bytes = a.bytes ∧ f.tos = a.tos := fun a f kept =>
-    Prod.mk.inj (recheck_six_owedWire (hCheck ▸ kept))
-  have howes : Owes (StackEffect.Tx.ipMem im) s'.host.icmp (recheckAll check q.owed) := hCheck ▸ post.owes
-  clear hCheck
-  obtain ⟨⟨-, shape, ⟨held6, read6, fits6, -, take6⟩, same, -, -⟩, whole6⟩ := post
-  have addrs : ∃ s6', (StackEffect.Tx.ipMem im).coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
-      s'.host.v6 = ok s6' ∧ s'.host.v6_len.val ≤ s6'.length ∧
-      s6'.val.take s'.host.v6_len.val = assignedFrom six1 0 := ⟨held6, read6, fits6, take6.trans whole6⟩
-  clear read6 fits6 take6
-  generalize hV : s'.host.v6 = V at shape addrs
-  generalize hN : s'.host.v6_len = N at shape addrs
-  generalize hI : s'.host.icmp = I at shape same howes
-  generalize hC : s'.host.six.changes = C at shape
-  subst shape
-  dsimp only at addrs same howes ⊢
-  have hMtuGe : (if assignedFrom six1 0 = [] then 68 else 1280) ≤ c.mtu.val := by
-    split
-    · exact (nativeConfigOk_mtu4_ge_68 hinv.cfgOk).1
-    · rename_i hne
-      have hl : six1.len.val ≠ 0 := fun h0 => hne (assignedFrom_nil h0)
-      have := hfit.mtu hl; rw [hinv.mtuEq] at this; exact this
-  have hCfgOk' : RoutedConfigOk { c with gateway6 := gatewayOf six1 } e4 ⟨assignedFrom six1 0, configuredCidrs six1, duplicateCidrs six1⟩
-      g4 g6 :=
-    { mtu_ge := hMtuGe, mtu_le := hinv.cfgOk.mtu_le, hop_limit_pos := hinv.cfgOk.hop_limit_pos,
-      reassembly_timeout_pos := hinv.cfgOk.reassembly_timeout_pos,
-      addrs4_ok := hinv.cfgOk.addrs4_ok,
-      addrs6_ok := fun e he => by have := mem_assignedFrom he; rw [haddr, hlen] at this; exact hinv.sixValid e this,
-      groups4_ok := hinv.cfgOk.groups4_ok, groups6_ok := hinv.cfgOk.groups6_ok }
-  have hOwedWire' : ∀ f ∈ recheckAll check q.owed, f.bytes.length ≤ c.mtu.val ∧ f.tos = 0 ∧
-    IpLayerSend.OwedHeader f.bytes := by
-    intro f hf
-    obtain ⟨_, a, ha, -, hSurv⟩ := recheckAll_mem hf
-    have hbt := hKeeps a f hSurv
-    rw [hbt.1, hbt.2]; exact hinv.owedWire a ha
-  have hSix' : SixRel { six1 with changes := C } ⟨assignedFrom six1 0, configuredCidrs six1, duplicateCidrs six1⟩
-      (gatewayOf six1) { v with held := v.assigned } :=
-    { configured := hconf, networks := rfl, duplicates := rfl, held := assigned_configuredOf six1 v hconf, held_assigned := rfl,
-      gateway := hvgw, router := hvrt, default := gatewayOf_eq six1 }
-  exact { hinv with
-    cfgEq := by show { s.host.config with gateway6 := gatewayOf six1 } = _; rw [hinv.cfgEq]
-    cfgOk := hCfgOk'
-    pmax :=
-      { payload4 := hinv.pmax.payload4
-        payload6 := hinv.pmax.payload6
-        mtu6_eq := hinv.pmax.mtu6_eq
-        mtu6_floor := hinv.pmax.mtu6_floor
-        mtu6_le := hinv.pmax.mtu6_le }
-    addr6 := addrs
-    redirGateway := fun set => { hinv.redirGateway set with }
-    routeCache := ⟨hinv.routeCache.last4_empty, fun _ _ _ h => by cases h⟩
-    owed := howes
-    icmpRoom := hinv.icmpRoom.same same
-    owedWire := hOwedWire'
-    paths := .strip6 (c := c) (c' := { c with gateway6 := gatewayOf six1 }) rfl rfl hinv.paths
-    ringFrozen := by show q.ring = I.most.val; rw [same.most_eq]; exact hinv.ringFrozen
-    placesFrozen := by show I.count.val = q.ring + q.slots; rw [same.count_eq]; exact hinv.placesFrozen
-    waits := (IpLayerQueue.taken_kept (IpLayerTop.recheckAll_bytes (check := check) fun _ a f kept => (hKeeps a f kept).1)).trans hinv.waits
-    pmtu := by
-      obtain ⟨e6s, v6, hcnt, hpth, hok⟩ := hinv.pmtu
-      exact ⟨e6s, v6, hcnt, by simpa [strip6] using hpth, hok⟩
-    sixLen := by rw [hlen]; exact hinv.sixLen
-    six := .of_sixRel_held hSix' (by
-      have held := assignedFrom_length_le six1 (by rw [hlen]; exact hinv.sixLen)
-      have room : six1.len.val ≤ s.host.address_limits.2.val := hfit.limit
-      have arena : six1.len.val ≤ 4 := hfit.arena
-      rw [assignedFrom, List.length_append]
-      refine Nat.le_min.mpr ⟨by omega, ?_⟩
-      change _ ≤ s.host.address_limits.2.val
-      omega)
-    sixValid := by show ∀ e ∈ six1.addresses.val.take six1.len.val, _; rw [haddr, hlen]; exact hinv.sixValid }
-
 /-- When no IPv6 addresses are configured (`s.host.six.len = 0#usize`),
 `SixFitBounds s` holds automatically at any native MTU `68..65535`. -/
 theorem sixFitBounds_of_six_len_zero {s : StackDriven.IpState im}
@@ -174,83 +60,8 @@ theorem sixFitBounds_of_six_len_zero {s : StackDriven.IpState im}
   arena := by rw [hZero]; decide
   mtu := fun hne => absurd (by rw [hZero]; rfl) hne
 
-/-- Native `Host.set_now` keeps `IpNativeEvolvedInv` across the full `68..65535` device MTU range
-at any call time: the clock becomes the later of itself and the call's time. `last6` stays fresh
-when the clock was not ahead of the call or was fresh before. -/
-theorem IpNativeEvolvedInv.with_set_now_later
-    {c : Config} {e4 : List Cidr4} {e6 : Addresses6}
-    {r4 : List routes.Route4} {r6 : List routes.Route6} {g4 : List U32} {g6 : List U128}
-    {s : StackDriven.IpState im} {q : Whole.State}
-    (hinv : IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 s q) (now : U64) :
-    ∃ h',
-      Host.set_now (ipMem im) s.host now = ok h' ∧
-      h'.now.val = max (callNow now).val s.host.now.val ∧ h'.limit = s.host.limit ∧
-      (s.host.now.val ≤ (callNow now).val ∨ Last6Fresh r6 s → Last6Fresh r6 { s with host := h' }) ∧
-      IpNativeEvolvedInv c e4 e6 r4 r6 g4 g6 { s with host := h' } q := by
-  have hct : fictionet_core.layer.call_time now = ok (callNow now) := call_time_eq now
-  obtain ⟨moved, pick⟩ : ∃ moved : U64,
-      (if callNow now > s.host.now then (ok (callNow now) : Result U64) else ok s.host.now) = ok moved := by
-    split_ifs <;> exact ⟨_, rfl⟩
-  have hmv : moved.val = max s.host.now.val (callNow now).val := IpLayerHost.later_clock_val pick
-  have hle : s.host.now.val ≤ moved.val := by rw [hmv]; exact Nat.le_max_left _ _
-  have hlt : moved.val < U64.max := by
-    rw [hmv, callNow_val]; have := hinv.nowBelowMax; omega
-  let p4 := if now >= s.host.last4_until then (0#u32, none) else s.host.last4
-  let u4 := if now >= s.host.last4_until then core.num.U64.MAX else s.host.last4_until
-  let p6 := if now >= s.host.last6_until then (0#u128, 0#u128, none) else s.host.last6
-  let u6 := if now >= s.host.last6_until then core.num.U64.MAX else s.host.last6_until
-  let h' : Host im.M (Array Cidr4 4#usize) (Array Cidr6 4#usize)
-      (Array routes.Route4 8#usize) (Array routes.Route6 8#usize)
-      (Array reasm.Slot 4#usize) im.Reassembly im.Messages im.MessageBytes
-      (Array PathMtu4 61#usize) (Array Pmtu6 61#usize) :=
-    { s.host with last4 := p4, last6 := p6, now := moved, last4_until := u4, last6_until := u6 }
-  have hrun : Host.set_now (ipMem im) s.host now = ok h' := by
-    unfold Host.set_now; rw [hct, bind_ok, pick, bind_ok]
-    by_cases h4 : now >= s.host.last4_until <;> by_cases h6 : now >= s.host.last6_until <;>
-      simp [h4, h6, h', p4, u4, p6, u6]
-  have hinvNow := hinv.with_now hle hlt
-  have hrc' : IpConfiguredRouteCache c e6 r4 r6 { s with host := h' } := by
-    refine ⟨fun hr => ?_, fun src dst nh h6 => ?_⟩
-    · dsimp only [h', p4]; split_ifs
-      · rfl
-      · exact hinv.routeCache.last4_empty hr
-    · dsimp only [h', p6, u6] at h6 ⊢
-      split_ifs at h6 with hexp
-      · cases h6
-      · obtain ⟨hsrc, t₀, ht₀, hhop, hlim⟩ := hinv.routeCache.last6_valid src dst nh h6
-        exact ⟨hsrc, t₀, le_trans ht₀ hle, hhop, by simp only [hexp, ↓reduceIte]; exact hlim⟩
-  have hfresh : s.host.now.val ≤ (callNow now).val ∨ Last6Fresh r6 s →
-      Last6Fresh r6 { s with host := h' } := by
-    intro hcase hr6 hne
-    dsimp only [h', p6, u6] at hne ⊢
-    by_cases hexp : now >= s.host.last6_until
-    · simp only [hexp, ↓reduceIte] at hne; exact absurd rfl hne
-    · simp only [hexp, ↓reduceIte] at hne ⊢
-      have hlt_n : now.val < s.host.last6_until.val := by scalar_tac
-      have hcn_le : (callNow now).val ≤ now.val := by rw [callNow_val]; omega
-      rcases hcase with hcl | hold
-      · rw [hmv]; omega
-      · have := hold hr6 hne
-        rw [hmv]; omega
-  refine ⟨h', hrun, by rw [show h'.now = moved from rfl, hmv, Nat.max_comm], rfl, hfresh, { hinvNow with
-    pmax := hinv.pmax.frame rfl rfl rfl
-    last4 := fun d nh h => by
-      dsimp only [h', p4] at h
-      split_ifs at h with h4
-      · cases h
-      · exact hinv.last4 d nh h
-    last4Redir := fun hr => by
-      dsimp only [h', p4]
-      split_ifs
-      · rfl
-      · exact hinv.last4Redir hr
-    routeCache := hrc' }⟩
-
 end NativeApply6
 
-#print axioms IpNativeEvolvedInv.lower_progress
 #print axioms kept_native_evolved_append
-#print axioms ipNativeEvolvedInv_reconfig_static
 #print axioms sixFitBounds_of_six_len_zero
-#print axioms IpNativeEvolvedInv.with_set_now_later
 end StackGlue.Poll

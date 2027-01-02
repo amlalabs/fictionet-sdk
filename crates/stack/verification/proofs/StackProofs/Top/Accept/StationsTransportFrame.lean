@@ -111,7 +111,7 @@ theorem TransportFrame.station (made : TransportFrame turn request head room pac
   obtain ⟨_, _, sent, -⟩ := inv.header4_source to_ made.header
   obtain ⟨-, -, -, -, -, selected, chosen⟩ := ipNativeRouted_header4_now inv sent to_ made.header
   obtain rfl : liveAddrs4 turn.iface.stack.ip = e4 := inv.live.1
-  obtain rfl : triedRoutes4 turn.iface.stack.ip = r4 := inv.routes4Take
+  obtain rfl : triedRoutes4 turn.iface.stack.ip = r4 := inv.routes4_tried
   obtain rfl : turn.iface.stack.ip.host.config = c := inv.cfgEq
   obtain ⟨routed, rows, gateway⟩ := settings.routes
   rw [plain] at chosen

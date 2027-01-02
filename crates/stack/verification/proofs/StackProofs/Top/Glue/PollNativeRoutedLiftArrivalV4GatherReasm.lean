@@ -42,7 +42,6 @@ import StackProofs.Top.Glue.PollNativeArrivalKinds4
 import StackProofs.Top.Glue.PollAnyIpRedirect4Deliver
 import StackProofs.Top.Glue.PollNativeRoutedV4Redirect
 import StackProofs.Top.Glue.PollNativeRoutedLiftBase
-import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import IpLayer.Top.Fragment.FullTable
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragHelpers
 import StackProofs.Top.Glue.PollEntryIpConfiguredEvolvedV4FragNonFirst
@@ -748,7 +747,7 @@ theorem v4_reassembled_routed
               let qa : Whole.State := { q with
                 pmtu4 := p4, paths := { q.paths with paths := pp }, aged := s.host.now.val }
               obtain rfl : aged = qa := shape
-              have hinvA : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s qa := .of_routed agedInv hinv.six.held_assigned
+              have hinvA : IpNativeRoutedInv c e4 e6 r4 r6 g4 g6 s qa := .of_routed agedInv hinv.held_assigned
               have agedTo : AgedTo t q qa := .inr ⟨keep4, keep6, atTime ▸ ages⟩
               have request : EchoAsked (hostConfigTaking (hostOf c e4 e6 g4 g6) (takenFor4 s.host (wire unit1.val))) e4
                   (wire unit1.val) (castOf sl.cast) h1 { identifier := idU, sequence := sqU } := by
@@ -798,7 +797,7 @@ theorem v4_reassembled_routed
                     step := by rw [hostConfigTaking_none]; exact takenStep_of_step (IpLayerRuns.step_dropReasm4_held hinv.heldNone hstep_b)
                     below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inl ⟨rfl, rfl, rfl⟩
                     ids := by rw [ids]; exact .still rfl
-                    inv := .of_routed inv (by rw [same]; exact hinv.six.held_assigned), no_stale := fun h => by rw [redirect]; exact h
+                    inv := .of_routed inv (by rw [same]; exact hinv.held_assigned), no_stale := fun h => by rw [redirect]; exact h
                     sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s { s with host, reasm := r1 }
                   { qa with owed := left } t k
                   (.dropReasm4 k) {} none { qa with reasm := qrRest, owed := left }) (room.frame fun _ => full)) }⟩
@@ -819,7 +818,7 @@ theorem v4_reassembled_routed
                     step := by rw [hostConfigTaking_none]; exact lost
                     below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inl ⟨rfl, rfl, rfl⟩
                     ids := by rw [ids]; exact .still rfl
-                    inv := .of_routed inv (by rw [same]; exact hinv.six.held_assigned), no_stale := fun h => by rw [redirect]; exact h
+                    inv := .of_routed inv (by rw [same]; exact hinv.held_assigned), no_stale := fun h => by rw [redirect]; exact h
                     sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s { s with host, reasm := r1 }
                     { qa with owed := left } t k (.refused (.completed k) _) {} none _) (room.frame False.elim)) }⟩
               | @answered act owe hans ids inv hops =>
@@ -862,7 +861,7 @@ theorem v4_reassembled_routed
                       step := by exact IpLayerRuns.step_completeReasmIcmp4_held hinv.heldNone hstep_ic
                       below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_ok := Or.inr rfl
                       ids
-                      inv := .of_routed inv (by rw [same]; exact hinv.six.held_assigned), no_stale := fun h => by rw [redirect]; exact h
+                      inv := .of_routed inv (by rw [same]; exact hinv.held_assigned), no_stale := fun h => by rw [redirect]; exact h
                       sent4_eq := rfl, errors6_eq := rfl, reasm_eq := rfl, paths_eq := rfl } : V4ReassembledWholeRouted c e4 e6 r4 r6 g4 g6 s { s with host := host, reasm := r1 }
                   { qa with owed := left } t k
                   (.completeReasmIcmp4 t k (wire unit1.val) (castOf sl.cast) .none act owe) (takenFor4 s.host (wire unit1.val)) sg4 { qa with owed := left ++ owe, reasm := qrRest })

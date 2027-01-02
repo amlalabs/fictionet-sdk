@@ -1,12 +1,10 @@
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrival
 import StackProofs.Top.Glue.PollNativeUnifiedIpRel
 import StackProofs.Top.Glue.PollNativeUnifiedIpArrivalHistory
-import StackProofs.Top.Glue.PollNativeRoutedLiftOps
 import StackProofs.Top.Glue.PollEntryIpConfigNative
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import StackProofs.Top.Glue.PollNativeReasmSweep
-import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 import StackProofs.Top.Glue.PollEntryIpNativeCommitReplay
 import StackProofs.Top.Glue.PollEntryIpRedirectRoutes
 
@@ -37,7 +35,7 @@ theorem IpNativeUnifiedAt.after_clock {c₀ c e4₀ e4 e6 r4 r6 g4 g6 six₀ cto
     (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 before.ip l h st) :
     ∃ keep4 keep6 q, IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 (clocked before).ip
       (l ++ [.evolved (.normal (.age (clocked before).ip.host.now.val keep4 keep6))]) h { st with q := q } := by
-  obtain ⟨host, ran, -, -, -, -, moved⟩ := atSt.inv.with_set_now_later before.last_now
+  obtain ⟨host, ran, -, -, moved⟩ := atSt.inv.with_set_now_later before.last_now
   obtain rfl := Library.ok_inj ((IpLayerHost.set_now_route_cache_eq _ _ _).symm.trans ran)
   have onward : before.ip.host.now.val ≤ (clocked before).ip.host.now.val := clocked_now before ▸ Nat.le_max_left _ _
   obtain ⟨keep4, keep6, q, step, inv, shape⟩ := moved.age_step _ (atSt.aged ▸ onward) le_rfl

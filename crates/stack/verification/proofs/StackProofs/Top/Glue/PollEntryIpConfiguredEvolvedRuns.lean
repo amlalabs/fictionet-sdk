@@ -35,7 +35,8 @@ theorem ipEvolved_overdue_mono {st st' : IpEvolvedState} {e : IpEvolvedEv} {t : 
     · obtain ⟨q₁, hst, rfl⟩ := any
       obtain hst | ⟨_, _, _, loses⟩ := hst.step_or_loses hr
       · exact IpLayerRuns.overdue_mono (q := { st.q with sent4 := [] }) (q' := q₁) hst ht hov
-      · exact IpLayerRuns.overdue_subset (q := { st.q with sent4 := [] }) (q' := q₁) (IpLayerRuns.loses_reasm loses) hov
+      · obtain ⟨k, r, inside, over⟩ := hov
+        exact ⟨k, r, IpLayerRuns.loses_reasm loses inside, over⟩
   | routed ev _ sg4 sg6 =>
     obtain ⟨_, _, _, _, _, _, ⟨q', hst, rfl⟩, rfl⟩ := hs
     exact IpLayerRuns.overdue_mono (q := { st.q with sent4 := [] }) (q' := q') hst ht hov

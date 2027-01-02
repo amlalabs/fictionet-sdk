@@ -3,7 +3,6 @@ import StackProofs.Top.Glue.PollEntryIpConfigNative
 import StackProofs.Top.Glue.PollEntryIpNativePrepareV4Send
 import StackProofs.Top.Glue.PollNativeIpAdmissionStack
 import StackProofs.Top.Glue.PollNativeReasmSweep
-import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 import StackProofs.Top.Glue.PollAnyIpSender4Native
 import StackProofs.Top.Glue.PollNativeRoutedRedirectInv
 import StackProofs.Top.Glue.PollAnyIpSender4Selected

@@ -88,7 +88,7 @@ theorem redirect_held_inv
         case owed => exact hredirPost.owes
         case icmpRoom => exact hinv.icmpRoom.same hredirPost.sameQueue
         case waits =>
-          exact (taken_kept (by rw [moveOwed_bytes (redirFrame_bytes _ _ _)])).trans hinv.waits
+          exact (taken_kept (by rw [moveOwed_map (read := (·.bytes)) (redirFrame_bytes _ _ _)])).trans hinv.waits
         case owedOk => exact hinv.owedOk.moved hp' hredirPost.owed_ok
         case paths => exact hp'
         case pmtu => exact hinv.pmtu)

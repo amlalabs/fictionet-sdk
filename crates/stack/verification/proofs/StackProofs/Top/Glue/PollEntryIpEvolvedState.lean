@@ -16,8 +16,8 @@ namespace StackGlue.Poll
 
 theorem hostsOfConfig_now {c₀ c : Config} {gw4 : U32} {e4 : List Cidr4} {e6 : Addresses6}
     {g4 : List U32} {g6 : List U128} {six₀ : Whole.Six} {six : Configured6} {q : Whole.State}
-    {room slots : Nat} (hc : c = { c₀ with gateway4 := gw4, gateway6 := c.gateway6 })
-    (hSix : ConfiguredSix six e6 c.gateway6 room q.six)
+    {slots : Nat} (hc : c = { c₀ with gateway4 := gw4, gateway6 := c.gateway6 })
+    (hSix : RoutedSix six e6 c.gateway6 q.six)
     (hg : q.gateway4 = RfcFormIpReading.ipGateway4 gw4)
     (hl : q.loopback = c.loopback) (ht : q.timeout4 = c.reassembly_timeout_ms.val) :
     (hostsOfConfig c₀ gw4 e4 g4 g6 six₀ slots).now q = hostOf c e4 e6 g4 g6 :=

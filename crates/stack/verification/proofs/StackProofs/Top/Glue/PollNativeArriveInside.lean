@@ -156,7 +156,7 @@ theorem IpNativeUnifiedAt.arrives_inside {f : StackBoundary.Frame}
 /-- IP holds a route when the rules have one. -/
 private theorem IpNativeUnifiedAt.has_routes (atSt : IpNativeUnifiedAt c₀ e4₀ g4 g6 six₀ ctor c e4 e6 r4 r6 s l h st was but) :
     st.tried4 ≠ [] ∨ st.tried6 ≠ [] → HasRoutes s := by
-  rw [atSt.routes4Eq, atSt.routes6Eq, ← atSt.inv.routes4Take, ← atSt.inv.routes6Take]
+  rw [atSt.routes4Eq, atSt.routes6Eq, ← atSt.inv.routes4_tried, ← atSt.inv.routes6_tried]
   exact Or.rec .of_routes4 .of_routes6
 
 /-- What is for the host itself is so at any time while the host holds no route. -/

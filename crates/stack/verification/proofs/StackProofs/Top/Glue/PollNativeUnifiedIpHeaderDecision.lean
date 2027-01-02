@@ -1,7 +1,6 @@
 import IpLayer.Top.HeaderReady
 import IpLayer.Top.Settings.Wants
 import StackProofs.Top.Glue.PollIpCallsLog
-import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 
 /-! The actual clock-free header decision on the unified native relation. -/
 

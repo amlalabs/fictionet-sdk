@@ -90,7 +90,7 @@ theorem liveRoutes4_eq_nil_iff_len_zero
     unfold liveRoutes4
     rw [List.length_take]
     have h8 : s.host.routes4.val.length = 8 := by simp
-    have hle := hinv.routes4Len
+    have hle := hinv.routes4_len
     omega
   constructor
   · intro hnil

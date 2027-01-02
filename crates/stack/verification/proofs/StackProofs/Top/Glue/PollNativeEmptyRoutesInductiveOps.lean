@@ -105,9 +105,9 @@ theorem ipNativeEmptyRoutes_of_iface_new {im : IpMemory} {ipArenas : im.Arenas} 
   obtain ⟨_, _, _, _, _, _, atStart⟩ := ipStart
   have hInit := ipNativeEvolvedRuns_nil_inv atStart.runsInit
   have hR4 : liveRoutes4 s.stack.ip = [] := triedRoutes4_eq_nil.mp <| by
-    rw [atStart.inv.routes4Take, ← atStart.routes4Eq, IpLayerTop.triedOrder_eq_nil, hInit.2.2.1]
+    rw [atStart.inv.routes4_tried, ← atStart.routes4Eq, IpLayerTop.triedOrder_eq_nil, hInit.2.2.1]
   have hR6 : liveRoutes6 s.stack.ip = [] := triedRoutes6_eq_nil.mp <| by
-    rw [atStart.inv.routes6Take, ← atStart.routes6Eq, IpLayerTop.triedOrder_eq_nil, hInit.2.2.2.2.1]
+    rw [atStart.inv.routes6_tried, ← atStart.routes6Eq, IpLayerTop.triedOrder_eq_nil, hInit.2.2.2.2.1]
   exact ⟨hR4, hR6⟩
 
 /-- A completed `Stack.configure = ok (true, out)` with empty static routes produces

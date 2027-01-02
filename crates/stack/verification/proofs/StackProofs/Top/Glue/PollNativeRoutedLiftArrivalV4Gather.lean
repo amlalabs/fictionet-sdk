@@ -4,7 +4,6 @@ import IpLayer.Top.Fragment.Empty4
 import IpLayer.Top.Fragment.FullTable
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4GatherExpire
 import StackProofs.Top.Glue.PollNativeRoutedLiftArrivalV4GatherHelpers
-import StackProofs.Top.Glue.PollNativeRoutedLiftHeaderInv
 import StackProofs.Top.Glue.PollNativeRoutedRedirectInv
 import IpLayer.Lemmas.V4.SlotFor4
 import IpLayer.Lemmas.V4.Arrive.V4Fragment
@@ -239,7 +238,7 @@ theorem v4_fragment_routed
     have hrinv_s : ReasmInv mem mCfg s.reasm q.reasm := reasmInv_weaken_cfg (destined4_mergeReasmCfg_left rCfg _) hR
     have hfit_dm : startU.val + data.length ≤ s.reasm.data_max.val := by rw [hexp.data_max]; exact hfit_dm_o
     have hdm_pos : 0 < s.reasm.data_max.val := by
-      have := hinv.toEvolvedV6Only.data_max_ge_556; dsimp only at this; omega
+      have := hinv.data_max_ge_556; omega
     -- A fragment with no data ends the reassembly of its key, and without one changes nothing.
     by_cases hno_data : data.length = 0
     · have hbytes : (piece4 (wire p.val)).bytes = [] :=
