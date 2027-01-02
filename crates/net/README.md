@@ -101,13 +101,13 @@ Cortex-M4 at `opt-level = "z"`, unless the row says otherwise.
 
 | | Fictionet | with `small` | smoltcp | lwIP |
 |---|---|---|---|---|
-| Flash | 249,477 | 211,317 | 51,625 | 38,230 |
-| Flash, `opt-level = 3` | 422,845 | 352,661 | 81,636 | 60,178 |
-| Flash, Cortex-M33 | 249,415 | 211,243 | 51,647 | 38,352 |
-| Code and constants, x86-64, `opt-level = 3` | 522,634 | 379,194 | 90,078 | 76,848 |
+| Flash | 249,237 | 211,069 | 51,625 | 38,230 |
+| Flash, `opt-level = 3` | 423,241 | 353,133 | 81,636 | 60,178 |
+| Flash, Cortex-M33 | 249,175 | 210,999 | 51,647 | 38,352 |
+| Code and constants, x86-64, `opt-level = 3` | 522,746 | 379,322 | 90,078 | 76,848 |
 | RAM the stack keeps | 66,848 | 48,128 | 18,312 | 13,764 |
 | Call stack of a poll | 3,876 | 3,092 | 4,724 | 532 |
-| Call stack of a poll, `opt-level = 3` | 3,720 | 2,720 | 2,452 | 588 |
+| Call stack of a poll, `opt-level = 3` | 3,712 | 2,720 | 2,452 | 588 |
 | Call stack of a poll, x86-64, `opt-level = 3` | 4,580 | 2,876 | 2,840 | 764 |
 | Call stack to make the network, once | 29,896 | 29,896 | 13,012 | 284 |
 
@@ -115,7 +115,7 @@ Fictionet takes about four to seven times the flash of the other two, four to fi
 times the RAM, and far more call stack to make the network. The RAM is less with
 `small` because 4 ICMP messages can wait then, not 16. The call stack is the
 deepest seen in one test run, not a bound. Only Fictionet has CUBIC in this program
-(`small` without it takes 204,101 bytes of flash) and SYN cookies. smoltcp and lwIP
+(`small` without it takes 203,853 bytes of flash) and SYN cookies. smoltcp and lwIP
 send selective acknowledgments, but their senders do not use the ones they get.
 smoltcp does no path MTU discovery, lwIP only for IPv6. How much of the difference
 each of these takes was not measured.
