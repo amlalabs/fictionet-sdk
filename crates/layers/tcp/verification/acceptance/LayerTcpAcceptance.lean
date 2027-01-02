@@ -87,7 +87,7 @@ namespace TcpLayerAcceptance
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 4858596984409002723)
+  (pin := 17549256858140064647)
 
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
@@ -99,7 +99,7 @@ namespace TcpLayerAcceptance
       0 none groupEnds (no_refusals _ _) (by simp [closedRow]) (by simp [groupEnds])
       (by simp [groupEnds]) rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 400098782846541943)
+  (pin := 10906269090983839608)
 
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc

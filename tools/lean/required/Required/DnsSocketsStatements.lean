@@ -132,7 +132,7 @@ StackProofs.Acceptance.PublicCall 15686940841427369626
 StackProofs.Acceptance.PublicNetStart 11440769555129166186
 StackProofs.Acceptance.PublicProfile 3429458765677396029
 StackProofs.Acceptance.Reads 76345972642239593
-StackProofs.Acceptance.Refused 10974988750241639776
+StackProofs.Acceptance.Refused 7090182894322483116
 StackProofs.Acceptance.ResetsFirst 16513642631994392519
 StackProofs.Acceptance.RoutesRight 5660381320562877606
 StackProofs.Acceptance.Rules 16414984194704698550
@@ -153,10 +153,12 @@ TcpLayer.Top.StorageLaws 10339630117415879780
 TcpProtoSpec.Cookie 18371238722578029430
 TcpProtoSpec.Core.Config 11561913245154433267
 TcpProtoSpec.Core.Log 1481350682289626318
+TcpProtoSpec.Core.OfferedWindow 12751060295369303607
 TcpProtoSpec.Core.Options 2172711887229213498
 TcpProtoSpec.Core.RecvAction 9194514270381239509
+TcpProtoSpec.Core.RecvOctets 17462844431795573470
 TcpProtoSpec.Core.RecvOk 8507413506847839811
-TcpProtoSpec.Core.RecvReply 11645754680666464282
+TcpProtoSpec.Core.RecvReply 18342019010664678999
 TcpProtoSpec.Core.RecvState 2240225863976072144
 TcpProtoSpec.Core.Segment 12872760223232398512
 TcpProtoSpec.Core.SendRules 12231710723967790041
@@ -166,7 +168,7 @@ TcpProtoSpec.Core.Trace 16291988324618962564
 TcpProtoSpec.Core.TsEcnState 16184761180476144799
 TcpProtoSpec.Decide 9031770764338222289
 TcpProtoSpec.Endpoint.AbortAndOpen 9251008886877543972
-TcpProtoSpec.Endpoint.ApplicationCalls 8814799684092547792
+TcpProtoSpec.Endpoint.ApplicationCalls 838215003495539877
 TcpProtoSpec.Endpoint.ApplicationReports 11973514151504055160
 TcpProtoSpec.Endpoint.Configuration 3353739921983143185
 TcpProtoSpec.Endpoint.Congestion 5831872902601984656
@@ -182,7 +184,7 @@ TcpProtoSpec.Endpoint.LossDetection 15992222372077064089
 TcpProtoSpec.Endpoint.Mandatory 12818765391365533420
 TcpProtoSpec.Endpoint.Prefixes 10485306013597229441
 TcpProtoSpec.Endpoint.ReceiveAfterEnd 11762400111125899647
-TcpProtoSpec.Endpoint.ReceiveData 12881753802049652051
+TcpProtoSpec.Endpoint.ReceiveData 2889229431824109240
 TcpProtoSpec.Endpoint.RecommendedTimers 1269880998378914473
 TcpProtoSpec.Endpoint.RecoveryBounds 7978013383446927589
 TcpProtoSpec.Endpoint.RetransmitTiming 1062876648574673601
@@ -374,7 +376,7 @@ StackProofs.Acceptance.PublicCall 15686940841427369626
 StackProofs.Acceptance.PublicNetStart 11440769555129166186
 StackProofs.Acceptance.PublicProfile 3429458765677396029
 StackProofs.Acceptance.Reads 76345972642239593
-StackProofs.Acceptance.Refused 10974988750241639776
+StackProofs.Acceptance.Refused 7090182894322483116
 StackProofs.Acceptance.ResetsFirst 16513642631994392519
 StackProofs.Acceptance.RoutesRight 5660381320562877606
 StackProofs.Acceptance.Rules 16414984194704698550
@@ -403,10 +405,12 @@ TcpLayer.Top.StorageLaws 10339630117415879780
 TcpProtoSpec.Cookie 18371238722578029430
 TcpProtoSpec.Core.Config 11561913245154433267
 TcpProtoSpec.Core.Log 1481350682289626318
+TcpProtoSpec.Core.OfferedWindow 12751060295369303607
 TcpProtoSpec.Core.Options 2172711887229213498
 TcpProtoSpec.Core.RecvAction 9194514270381239509
+TcpProtoSpec.Core.RecvOctets 17462844431795573470
 TcpProtoSpec.Core.RecvOk 8507413506847839811
-TcpProtoSpec.Core.RecvReply 11645754680666464282
+TcpProtoSpec.Core.RecvReply 18342019010664678999
 TcpProtoSpec.Core.RecvState 2240225863976072144
 TcpProtoSpec.Core.Segment 12872760223232398512
 TcpProtoSpec.Core.SendRules 12231710723967790041
@@ -416,7 +420,7 @@ TcpProtoSpec.Core.Trace 16291988324618962564
 TcpProtoSpec.Core.TsEcnState 16184761180476144799
 TcpProtoSpec.Decide 9031770764338222289
 TcpProtoSpec.Endpoint.AbortAndOpen 9251008886877543972
-TcpProtoSpec.Endpoint.ApplicationCalls 8814799684092547792
+TcpProtoSpec.Endpoint.ApplicationCalls 838215003495539877
 TcpProtoSpec.Endpoint.ApplicationReports 11973514151504055160
 TcpProtoSpec.Endpoint.Configuration 3353739921983143185
 TcpProtoSpec.Endpoint.Congestion 5831872902601984656
@@ -432,7 +436,7 @@ TcpProtoSpec.Endpoint.LossDetection 15992222372077064089
 TcpProtoSpec.Endpoint.Mandatory 12818765391365533420
 TcpProtoSpec.Endpoint.Prefixes 10485306013597229441
 TcpProtoSpec.Endpoint.ReceiveAfterEnd 11762400111125899647
-TcpProtoSpec.Endpoint.ReceiveData 12881753802049652051
+TcpProtoSpec.Endpoint.ReceiveData 2889229431824109240
 TcpProtoSpec.Endpoint.RecommendedTimers 1269880998378914473
 TcpProtoSpec.Endpoint.RecoveryBounds 7978013383446927589
 TcpProtoSpec.Endpoint.RetransmitTiming 1062876648574673601
@@ -614,7 +618,7 @@ StackProofs.Acceptance.PublicCall 15686940841427369626
 StackProofs.Acceptance.PublicNetStart 11440769555129166186
 StackProofs.Acceptance.PublicProfile 3429458765677396029
 StackProofs.Acceptance.Reads 76345972642239593
-StackProofs.Acceptance.Refused 10974988750241639776
+StackProofs.Acceptance.Refused 7090182894322483116
 StackProofs.Acceptance.ResetsFirst 16513642631994392519
 StackProofs.Acceptance.RoutesRight 5660381320562877606
 StackProofs.Acceptance.Rules 16414984194704698550
@@ -635,10 +639,12 @@ TcpLayer.Top.StorageLaws 10339630117415879780
 TcpProtoSpec.Cookie 18371238722578029430
 TcpProtoSpec.Core.Config 11561913245154433267
 TcpProtoSpec.Core.Log 1481350682289626318
+TcpProtoSpec.Core.OfferedWindow 12751060295369303607
 TcpProtoSpec.Core.Options 2172711887229213498
 TcpProtoSpec.Core.RecvAction 9194514270381239509
+TcpProtoSpec.Core.RecvOctets 17462844431795573470
 TcpProtoSpec.Core.RecvOk 8507413506847839811
-TcpProtoSpec.Core.RecvReply 11645754680666464282
+TcpProtoSpec.Core.RecvReply 18342019010664678999
 TcpProtoSpec.Core.RecvState 2240225863976072144
 TcpProtoSpec.Core.Segment 12872760223232398512
 TcpProtoSpec.Core.SendRules 12231710723967790041
@@ -648,7 +654,7 @@ TcpProtoSpec.Core.Trace 16291988324618962564
 TcpProtoSpec.Core.TsEcnState 16184761180476144799
 TcpProtoSpec.Decide 9031770764338222289
 TcpProtoSpec.Endpoint.AbortAndOpen 9251008886877543972
-TcpProtoSpec.Endpoint.ApplicationCalls 8814799684092547792
+TcpProtoSpec.Endpoint.ApplicationCalls 838215003495539877
 TcpProtoSpec.Endpoint.ApplicationReports 11973514151504055160
 TcpProtoSpec.Endpoint.Configuration 3353739921983143185
 TcpProtoSpec.Endpoint.Congestion 5831872902601984656
@@ -664,7 +670,7 @@ TcpProtoSpec.Endpoint.LossDetection 15992222372077064089
 TcpProtoSpec.Endpoint.Mandatory 12818765391365533420
 TcpProtoSpec.Endpoint.Prefixes 10485306013597229441
 TcpProtoSpec.Endpoint.ReceiveAfterEnd 11762400111125899647
-TcpProtoSpec.Endpoint.ReceiveData 12881753802049652051
+TcpProtoSpec.Endpoint.ReceiveData 2889229431824109240
 TcpProtoSpec.Endpoint.RecommendedTimers 1269880998378914473
 TcpProtoSpec.Endpoint.RecoveryBounds 7978013383446927589
 TcpProtoSpec.Endpoint.RetransmitTiming 1062876648574673601
@@ -858,7 +864,7 @@ StackProofs.Acceptance.PublicCall 15686940841427369626
 StackProofs.Acceptance.PublicNetStart 11440769555129166186
 StackProofs.Acceptance.PublicProfile 3429458765677396029
 StackProofs.Acceptance.Reads 76345972642239593
-StackProofs.Acceptance.Refused 10974988750241639776
+StackProofs.Acceptance.Refused 7090182894322483116
 StackProofs.Acceptance.ResetsFirst 16513642631994392519
 StackProofs.Acceptance.RoutesRight 5660381320562877606
 StackProofs.Acceptance.Rules 16414984194704698550
@@ -887,10 +893,12 @@ TcpLayer.Top.StorageLaws 10339630117415879780
 TcpProtoSpec.Cookie 18371238722578029430
 TcpProtoSpec.Core.Config 11561913245154433267
 TcpProtoSpec.Core.Log 1481350682289626318
+TcpProtoSpec.Core.OfferedWindow 12751060295369303607
 TcpProtoSpec.Core.Options 2172711887229213498
 TcpProtoSpec.Core.RecvAction 9194514270381239509
+TcpProtoSpec.Core.RecvOctets 17462844431795573470
 TcpProtoSpec.Core.RecvOk 8507413506847839811
-TcpProtoSpec.Core.RecvReply 11645754680666464282
+TcpProtoSpec.Core.RecvReply 18342019010664678999
 TcpProtoSpec.Core.RecvState 2240225863976072144
 TcpProtoSpec.Core.Segment 12872760223232398512
 TcpProtoSpec.Core.SendRules 12231710723967790041
@@ -900,7 +908,7 @@ TcpProtoSpec.Core.Trace 16291988324618962564
 TcpProtoSpec.Core.TsEcnState 16184761180476144799
 TcpProtoSpec.Decide 9031770764338222289
 TcpProtoSpec.Endpoint.AbortAndOpen 9251008886877543972
-TcpProtoSpec.Endpoint.ApplicationCalls 8814799684092547792
+TcpProtoSpec.Endpoint.ApplicationCalls 838215003495539877
 TcpProtoSpec.Endpoint.ApplicationReports 11973514151504055160
 TcpProtoSpec.Endpoint.Configuration 3353739921983143185
 TcpProtoSpec.Endpoint.Congestion 5831872902601984656
@@ -916,7 +924,7 @@ TcpProtoSpec.Endpoint.LossDetection 15992222372077064089
 TcpProtoSpec.Endpoint.Mandatory 12818765391365533420
 TcpProtoSpec.Endpoint.Prefixes 10485306013597229441
 TcpProtoSpec.Endpoint.ReceiveAfterEnd 11762400111125899647
-TcpProtoSpec.Endpoint.ReceiveData 12881753802049652051
+TcpProtoSpec.Endpoint.ReceiveData 2889229431824109240
 TcpProtoSpec.Endpoint.RecommendedTimers 1269880998378914473
 TcpProtoSpec.Endpoint.RecoveryBounds 7978013383446927589
 TcpProtoSpec.Endpoint.RetransmitTiming 1062876648574673601

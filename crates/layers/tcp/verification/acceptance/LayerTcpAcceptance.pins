@@ -2309,7 +2309,7 @@ spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict 7717026648921752753
 spec TcpProtoSpec.Core.SendState TcpProtoSpec.Phase 15835985171342012489
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.ReceiveState 18266371927009463349
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore 17956395024595321610
-spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.RefusedOk 10607493059001007011
+spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.RefusedOk 13412070144085771638
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report 8156818565382096348
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx 13822770809715962144
 spec TcpProtoSpec.Core.Log TcpProtoSpec.RxAction 9107357923082598201
@@ -2750,7 +2750,7 @@ spec TcpProtoSpec.Core.Options TcpProtoSpec.PawsVerdict 7717026648921752753
 spec TcpProtoSpec.Core.SendState TcpProtoSpec.Phase 15835985171342012489
 spec TcpProtoSpec.Core.RecvState TcpProtoSpec.ReceiveState 18266371927009463349
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.RecvMore 17956395024595321610
-spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.RefusedOk 10607493059001007011
+spec TcpProtoSpec.Endpoint.ApplicationCalls TcpProtoSpec.RefusedOk 13412070144085771638
 spec TcpProtoSpec.Endpoint.Log TcpProtoSpec.Report 8156818565382096348
 spec TcpProtoSpec.Core.Log TcpProtoSpec.Rx 13822770809715962144
 spec TcpProtoSpec.Core.Log TcpProtoSpec.RxAction 9107357923082598201
