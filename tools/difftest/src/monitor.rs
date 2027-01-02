@@ -2211,7 +2211,7 @@ impl Monitor {
         }
         if !t.is_empty() && !keep_alive {
             let again = side.snd_max.is_some_and(|m| seq_lt(t.seq, m));
-            side.rtt.sent(end, now, again);
+            side.rtt.sent(t.seq, end, now, again);
             if again || !waits {
                 side.timer_from = Some(now);
             }
@@ -2787,56 +2787,69 @@ fn tail_loss_probe(flight: &[Sent], rtt: Option<i64>, smss: u64) -> Option<usize
 #[derive(Clone, Debug, Default)]
 pub(crate) struct RoundTrip {
     pub(crate) least: Option<i64>,
-    /// Where each segment it times ends, when it went, and a SYN's `TSval`.
-    timed: Vec<(u32, i64, Option<u32>)>,
+    timed: Vec<Timed>,
+}
+
+/// A segment from `seq` to `end` that went `at`, and a SYN's `TSval`.
+#[derive(Clone, Debug)]
+struct Timed {
+    seq: u32,
+    end: u32,
+    at: i64,
+    tsval: Option<u32>,
 }
 
 impl RoundTrip {
-    /// What goes `again` times nothing (Karn's rule, RFC 6298 3), nor does what is
-    /// in flight then.
-    pub(crate) fn sent(&mut self, end: u32, now: i64, again: bool) {
+    /// `seq` to `end` went. What goes `again` is timed no more (Karn's rule, RFC
+    /// 6298 3); the other segments in flight are.
+    pub(crate) fn sent(&mut self, seq: u32, end: u32, at: i64, again: bool) {
         if again {
-            self.timed.clear();
+            let is_other = |t: &Timed| seq_le(t.end, seq) || seq_le(end, t.seq);
+            self.timed.retain(is_other);
         } else {
-            self.timed.push((end, now, None));
+            self.timed.push(Timed {
+                seq,
+                end,
+                at,
+                tsval: None,
+            });
         }
     }
 
     /// The SYN `t` went. One sent again is timed too if it has a timestamp to
     /// echo (RFC 7323 4.1).
     pub(crate) fn sent_syn(&mut self, t: &Tcp, now: i64) {
-        let end = t.seq.wrapping_add(1);
-        let tsval = t.options.timestamps.map(|(val, _)| val);
-        if tsval.is_none() && !self.timed.is_empty() {
-            self.timed.clear();
-            // Neither copy is timed, nor a later one.
-            self.timed.extend([(end, now, None); 2]);
-        } else {
-            self.timed.push((end, now, tsval));
-        }
+        self.timed.push(Timed {
+            seq: t.seq,
+            end: t.seq.wrapping_add(1),
+            at: now,
+            tsval: t.options.timestamps.map(|(val, _)| val),
+        });
     }
 
     /// What `t` acknowledges or `SACKs` is timed (Linux `tcp_ack_update_rtt`).
     pub(crate) fn acked(&mut self, t: &Tcp, now: i64) {
-        let acked = self.timed.extract_if(.., |(end, ..)| {
+        let acked = self.timed.extract_if(.., |sent| {
             let mut blocks = t.options.sack.iter();
-            seq_le(*end, t.ack) || blocks.any(|(l, r)| seq_lt(*l, *end) && seq_le(*end, *r))
+            seq_le(sent.end, t.ack)
+                || blocks.any(|(l, r)| seq_lt(*l, sent.end) && seq_le(sent.end, *r))
         });
         let acked: Vec<_> = acked.collect();
         // Of what went more than once, the first copy with the timestamp that the
         // ACK echoes: the sender counts from that timestamp (RFC 7323 4.1).
         let echo = t.options.timestamps.map(|(_, echo)| echo);
-        let is_known = |&&(end, at, tsval): &&(u32, i64, Option<u32>)| {
-            let mut copies = acked.iter().filter(|copy| copy.0 == end);
+        let is_known = |sent: &&Timed| {
+            let mut copies = acked.iter().filter(|copy| copy.end == sent.end);
             copies.clone().count() == 1
-                || tsval.is_some()
-                    && tsval == echo
-                    && copies.find(|c| c.2 == tsval).is_some_and(|c| c.1 == at)
+                || sent.tsval.is_some()
+                    && sent.tsval == echo
+                    && (copies.find(|copy| copy.tsval == echo))
+                        .is_some_and(|first| first.at == sent.at)
         };
         let sample = acked
             .iter()
             .filter(is_known)
-            .map(|(_, at, _)| now - at)
+            .map(|sent| now - sent.at)
             .min();
         self.least = [self.least, sample].into_iter().flatten().min();
     }
@@ -6655,8 +6668,8 @@ mod tests {
         );
     }
 
-    /// 500013969 (ours>smol): a segment is resent, and only the one after it,
-    /// which the peer `SACKed`, gives a round trip.
+    /// 500013969 and 300091002347 (ours>smol): a segment is resent, and only the
+    /// one after it, which the peer `SACKed` after or before that, gives a round trip.
     #[test]
     fn a_sack_gives_a_round_trip() {
         let (mut t, ip) = syn_packet();
@@ -6667,7 +6680,7 @@ mod tests {
             dst: ip.src,
             ..ip.clone()
         };
-        let least = |sack: Vec<(u32, u32)>| {
+        let least_if = |times: [i64; 2], acked: u32, sack: Vec<(u32, u32)>| {
             let mut monitor = Monitor::default();
             let side = monitor.sides.entry(key_of(&ip, &t)).or_default();
             (side.heard_una, side.snd_max) = (Some(t.seq), Some(t.seq));
@@ -6680,15 +6693,24 @@ mod tests {
                 sport: t.dport,
                 dport: t.sport,
                 seq: 500,
-                ack: t.seq,
+                ack: t.seq + acked,
                 payload: vec![],
                 ..t.clone()
             };
             ack.options.sack = sack;
-            monitor.delivered(15_000, &back, &ack);
-            monitor.sent_tcp(15_000, Direction::Out, &ip, &t);
+            for at in times {
+                if at == 15_000 {
+                    monitor.delivered(at, &back, &ack);
+                } else {
+                    monitor.sent_tcp(at, Direction::Out, &ip, &t);
+                }
+            }
             monitor.sides[&key_of(&ip, &t)].rtt.least
         };
+        let least = |sack| least_if([15_000, 16_000], 0, sack);
+        let second = vec![(t.seq + 1000, t.seq + 2000)];
+        assert_eq!(least_if([10_000, 15_000], 0, second), Some(15_000));
+        assert_eq!(least_if([10_000, 15_000], 1000, vec![]), None, "resent");
         assert_eq!(least(vec![(t.seq + 1000, t.seq + 2000)]), Some(15_000));
         assert_eq!(
             least(vec![(t.seq + 1000, t.seq + 1500)]),

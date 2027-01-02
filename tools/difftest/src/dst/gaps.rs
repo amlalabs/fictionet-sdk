@@ -586,7 +586,7 @@ fn sender_rules(
             sml = Some(end.wrapping_add(u32::from(t.has(flag::FIN))));
         }
         if len > 0 {
-            rtt.sent(end, g.at, !new);
+            rtt.sent(t.seq, end, g.at, !new);
             probe_from = g.at;
             if !new || loss_probe || una == nxt {
                 timer_from = g.at;
@@ -905,7 +905,7 @@ fn cwnd_rules_if(
             timer_from = g.at;
         }
         let since_timer = g.at - timer_from;
-        rtt.sent(end, g.at, lt(t.seq, n));
+        rtt.sent(t.seq, end, g.at, lt(t.seq, n));
         let payload = t.payload.len() as u64;
         smss = smss.max(payload);
         let iw = crate::monitor::initial_window_max(1, smss).max(first_flight);
