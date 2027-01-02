@@ -5,7 +5,7 @@
 //! stuck or broken, so the failure goes to the end that caused it.
 
 use super::ack_numbers::WINDOW_MAX;
-use super::judge::{Class, Finding, Level, Who};
+use super::judge::{AckRead, Class, Finding, Level, Who, ack_read};
 use super::plan::{Open, Scenario};
 use super::world::{Outcome, other};
 use crate::app::Mode;
@@ -449,13 +449,45 @@ fn fin_given_up(seen: &[Seen]) -> Option<String> {
     })
 }
 
-/// The segment with the highest ACK that came to the peer, the last of them:
-/// a lower one that the link delivered late says nothing new (102874,
-/// ours>smol).
-fn highest_ack_heard(seen: &[Seen]) -> Option<&Seen> {
-    seen.iter()
-        .filter(|x| x.way == Direction::Out && !x.sent && x.tcp.has(flag::ACK))
-        .reduce(|high, x| if lt(x.tcp.ack, high.tcp.ack) { high } else { x })
+/// The segment with the highest ACK that the peer read, the last of them: a
+/// lower one that the link delivered late says nothing new (102874,
+/// ours>smol). `open` says whether it read those that a right stack may read
+/// or drop ([`AckRead::Open`]).
+fn highest_ack_read(seen: &[Seen], open: bool) -> Option<&Seen> {
+    let scale = |way: Direction, sent: bool| {
+        seen.iter()
+            .find(|x| x.way == way && x.sent == sent && x.tcp.has(flag::SYN))
+            .and_then(|x| x.tcp.options.wscale)
+    };
+    let shift = match (scale(Direction::In, true), scale(Direction::Out, false)) {
+        (Some(w), Some(_)) => u32::from(w.min(14)),
+        _ => 0,
+    };
+    // The peer's RCV.NXT and right edge, by its last ACK.
+    let mut offered: Option<(u32, u32)> = None;
+    let mut high: Option<&Seen> = None;
+    for x in seen.iter().filter(|x| x.tcp.has(flag::ACK)) {
+        let t = &x.tcp;
+        if x.way == Direction::In && x.sent && !t.has(flag::RST) {
+            let shift = if t.has(flag::SYN) { 0 } else { shift };
+            offered = Some((t.ack, t.ack.wrapping_add(u32::from(t.window) << shift)));
+        } else if x.way == Direction::Out && !x.sent {
+            let read = offered.map_or(AckRead::Yes, |(nxt, edge)| ack_read(t, nxt, edge));
+            if (read == AckRead::Yes || open && read == AckRead::Open)
+                && high.is_none_or(|h| !lt(t.ack, h.tcp.ack))
+            {
+                high = Some(x);
+            }
+        }
+    }
+    high
+}
+
+/// A fault of the peer by the highest ACK it read, if it is one whether it
+/// read the ACKs that a right stack may read or drop, or not.
+fn either_way(seen: &[Seen], fault: impl Fn(&Seen) -> Option<String>) -> Option<String> {
+    let said = fault(highest_ack_read(seen, true)?)?;
+    fault(highest_ack_read(seen, false)?).and(Some(said))
 }
 
 /// The octet (or FIN) the peer is owed an ACK for went once and never again, though
@@ -465,10 +497,14 @@ fn highest_ack_heard(seen: &[Seen]) -> Option<&Seen> {
 /// backoff, up to 60 s (RFC 6298 5.5, and 5.7: no new sample ends it), or
 /// Linux's [`RTO_MAX_US`]: its silence is longer than that.
 fn never_sent_again(seen: &[Seen], end: i64, wait: i64) -> Option<String> {
+    either_way(seen, |heard| never_sent_after(heard, seen, end, wait))
+}
+
+/// [`never_sent_again`], by the highest ACK the peer read.
+fn never_sent_after(ours: &Seen, seen: &[Seen], end: i64, wait: i64) -> Option<String> {
     // With later ACKs lost, it goes on with the text it knows no ACK of (RFC
     // 6298 5.4: the earliest first; 200003038924, smol>ours, and 469807,
     // ours>smol).
-    let ours = highest_ack_heard(seen)?;
     let una = ours.tcp.ack;
     if ours.tcp.window == 0 || ours.tcp.has(flag::RST) {
         return None;
@@ -621,23 +657,24 @@ pub fn window_never_probed(asked: &[i64], seen: &[Seen], end: i64) -> Option<Str
     if of(Direction::In, true).any(|x| x.tcp.flags & (flag::FIN | flag::RST) != 0) {
         return None;
     }
-    let heard = highest_ack_heard(seen)?;
-    let ack = heard.tcp.ack;
-    let unacknowledged =
-        of(Direction::In, true).any(|x| lt(ack, x.tcp.seq.wrapping_add(x.tcp.len())));
-    let spoke = of(Direction::In, true).any(|x| x.at > heard.at);
-    (heard.tcp.window == 0
-        && !heard.tcp.has(flag::RST)
-        && !unacknowledged
-        && !spoke
-        && end - heard.at > SILENCE_US
-        && asked.iter().all(|at| *at <= heard.at))
-    .then(|| {
-        format!(
-            "the peer heard a window of 0 at {ack} at {} us and sent no probe in the {} ms to the end of the run",
-            heard.at,
-            (end - heard.at) / 1000
-        )
+    either_way(seen, |heard| {
+        let ack = heard.tcp.ack;
+        let unacknowledged =
+            of(Direction::In, true).any(|x| lt(ack, x.tcp.seq.wrapping_add(x.tcp.len())));
+        let spoke = of(Direction::In, true).any(|x| x.at > heard.at);
+        (heard.tcp.window == 0
+            && !heard.tcp.has(flag::RST)
+            && !unacknowledged
+            && !spoke
+            && end - heard.at > SILENCE_US
+            && asked.iter().all(|at| *at <= heard.at))
+        .then(|| {
+            format!(
+                "the peer heard a window of 0 at {ack} at {} us and sent no probe in the {} ms to the end of the run",
+                heard.at,
+                (end - heard.at) / 1000
+            )
+        })
     })
 }
 
@@ -655,21 +692,22 @@ pub fn never_closed(wait: i64, asked: &[i64], seen: &[Seen], end: i64) -> Option
     }
     let fin = fin_end(Direction::Out, seen)?;
     let last = of(Direction::In, true).next_back()?;
-    let heard = highest_ack_heard(seen)?;
-    let unacknowledged =
-        of(Direction::In, true).any(|x| lt(heard.tcp.ack, x.tcp.seq.wrapping_add(x.tcp.len())));
-    let since = last.at.max(heard.at);
-    (last.tcp.ack == fin
-        && !unacknowledged
-        && heard.tcp.window > 0
-        && end - since > wait.saturating_add(SILENCE_US)
-        && asked.iter().all(|at| *at <= since))
-    .then(|| {
-        format!(
-            "the peer acknowledged our FIN at {} us and sent neither its own nor anything else in the {} ms to the end of the run",
-            last.at,
-            (end - since) / 1000
-        )
+    either_way(seen, |heard| {
+        let unacknowledged =
+            of(Direction::In, true).any(|x| lt(heard.tcp.ack, x.tcp.seq.wrapping_add(x.tcp.len())));
+        let since = last.at.max(heard.at);
+        (last.tcp.ack == fin
+            && !unacknowledged
+            && heard.tcp.window > 0
+            && end - since > wait.saturating_add(SILENCE_US)
+            && asked.iter().all(|at| *at <= since))
+        .then(|| {
+            format!(
+                "the peer acknowledged our FIN at {} us and sent neither its own nor anything else in the {} ms to the end of the run",
+                last.at,
+                (end - since) / 1000
+            )
+        })
     })
 }
 
@@ -3506,6 +3544,37 @@ mod tests {
         // 102874 (ours>smol): a higher ACK came before it.
         told.insert(4, seen(2, Out, false, (500, 301, flag::ACK, 0)));
         assert!(never_sent_again(&told, end, 10_000_000).is_none());
+    }
+
+    #[test]
+    fn an_ack_a_right_peer_may_not_read_is_held_against_none() {
+        // The peer's RCV.NXT is 500 and its window 100. Two segments of it
+        // are out, and the ACK of the first comes on an empty segment at
+        // `seq`. Then it sends the first again and again, or nothing.
+        let held = |seq: u32, again: bool| {
+            let first = (101, 500, flag::ACK, 100);
+            let mut run = vec![
+                seen(0, Out, false, (500, 101, flag::ACK, 0)),
+                seen(1, In, true, first),
+                seen(1, In, true, (201, 500, flag::ACK, 100)),
+                seen(2, Out, false, (seq, 201, flag::ACK, 0)),
+            ];
+            if again {
+                run.extend([1_001, 3_001, 7_001, 15_001].map(|at| seen(at, In, true, first)));
+            }
+            never_sent_again(&run, 150_000_000, 10_000_000).is_some()
+        };
+        // Inside the window it is read, and the second segment is due.
+        assert!(held(599, true));
+        // Below it, at its edge, and past it (300022128561, smol>ours: smoltcp
+        // had taken a forged ACK of octets it never sent): the first is due.
+        for seq in [499, 600, 601] {
+            assert!(!held(seq, true), "{seq}");
+        }
+        // Silence is a fault whether the ACK was read or not.
+        for seq in [499, 599, 600, 601] {
+            assert!(held(seq, false), "{seq}");
+        }
     }
 
     #[test]
