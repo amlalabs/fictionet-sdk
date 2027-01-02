@@ -23,7 +23,8 @@ ACK of 1004 answers the owed ACK of 1001 too.
    unacknowledged (`receiveArrival`: FIN-WAIT-1 entered from SYN-RECEIVED).
 5. A segment outside the window arrives: `.ack 1001` is owed again.
 6. Three octets arrive in order: RCV.NXT is 1004.
-7. A segment outside the window arrives: `.ack 1004` is owed too.
+7. A segment outside the window arrives: `.ack 1004` is owed too. No ACK has
+   gone since the octets came, so 65532 octets of the window are left.
 8. A bare ACK of 1004 goes out while the <SYN,ACK> is held (`retryAckForm`).
    `owedStep` removes `.ack 1004` and `.ack 1001`; the <SYN,ACK> stays.
 9. One more segment outside the window and one more such ACK: the credit is
@@ -38,11 +39,11 @@ open TcpProtoSpec TcpProtoSpec.Decide TcpProtoSpec.Satisfiable TcpProtoSpec.Hand
 def dupSyn : Rx :=
   { synTaken with t := 8, d := { synTaken.d with inWindow := false, verdict := .outsideWindow, action := .replyAck } }
 
-/-- An <ACK> at sequence 500, outside the window, answered with an ACK. -/
-def outside (t : Nat) (rcvNxt : UInt32) : Rx :=
+/-- An <ACK> at sequence 500, outside the window `rcvWnd`, answered with an ACK. -/
+def outside (t : Nat) (rcvNxt : UInt32) (rcvWnd : Nat := 65535) : Rx :=
   let bs := wire lp rp 500 5001 16 65535 [] []
   { t := t, bytes := bs, arrival := { segment := segOf bs [] },
-    d := { rcvNxt := rcvNxt, rcvWnd := 65535, inWindow := false, tsVal := none,
+    d := { rcvNxt := rcvNxt, rcvWnd := rcvWnd, inWindow := false, tsVal := none,
            invalidate := false, verdict := .outsideWindow, action := .replyAck, ceHonored := false } }
 
 /-- Our <FIN,ACK> after CLOSE in SYN-RECEIVED. -/
@@ -69,7 +70,7 @@ def l5 : List Event := l4 ++ [.closeRequested 9]
 def l6 : List Event := l5 ++ [.sent finAck]
 def l7 : List Event := l6 ++ [.received (outside 11 1001)]
 def l8 : List Event := l7 ++ [.received text]
-def l9 : List Event := l8 ++ [.received (outside 13 1004)]
+def l9 : List Event := l8 ++ [.received (outside 13 1004 65532)]
 def l10 : List Event := l9 ++ [.sent (bare 14)]
 def l11 : List Event := l10 ++ [.received (outside 15 1004)]
 
@@ -99,7 +100,7 @@ theorem e6 : EventOk peerNet peerConfig peerAgreed (l6, .received (outside 11 10
   event_rules []
 theorem e7 : EventOk peerNet peerConfig peerAgreed (l7, .received text) := by
   event_rules []
-theorem e8 : EventOk peerNet peerConfig peerAgreed (l8, .received (outside 13 1004)) := by
+theorem e8 : EventOk peerNet peerConfig peerAgreed (l8, .received (outside 13 1004 65532)) := by
   event_rules []
 theorem e9 : EventOk peerNet peerConfig peerAgreed (l9, .sent (bare 14)) := by
   have h1 : (bare 14).loc.held = fun _ => false := rfl
