@@ -175,8 +175,8 @@ LinkLayer.Top.Form.PlainLog 13745451217243463258
 LinkLayer.Top.Form.Requests 16997828014148756153
 LinkLayer.Top.Form.Rule 2372132719863765822
 LinkLayer.Top.Form.Station 1166787438792890555
+LinkLayer.Top.Limited 1139804105133812600
 LinkLayer.Top.Places 7742076474252117416
-LinkLayer.Top.ReceiveLimit 7004349506802135268
 NetProofs.Acceptance.OpenCalls 11536444337890956715
 NetProofs.Acceptance.Options 17794283469858854461
 NetProofs.Acceptance.SocketCalls 8169342091406257207
@@ -295,6 +295,7 @@ StackProofs.Top.Glue.PollNetTraceCrossing 15966498694342781754
 StackProofs.Top.Glue.PollNetTraceLeftOnly 16494205057847423281
 StackProofs.Top.Glue.PollNetTraceModel 4863041896291991661
 StackProofs.Top.Glue.PollNetTraceReached 6313395587689492306
+StackProofs.Top.Glue.PollNetTraceReceiveLimitConfigureStack 17431762391173547057
 StackProofs.Top.Glue.PollNetTraceReplay 11698320223207581877
 StackProofs.Top.Glue.PollNetTraceTcpLeftOnly 17999374954276121044
 StackProofs.Top.Glue.PollNetTraceUdpEnds 15875128882384152306
