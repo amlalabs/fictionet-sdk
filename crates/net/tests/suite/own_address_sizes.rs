@@ -20,7 +20,7 @@ const UDP: UdpBuffers = UdpBuffers::new().datagrams(4).bytes(20_000);
 
 /// A host with the addresses of `own` on a device for packets of 1,500 octets,
 /// which puts packets of `packet_bytes` octets together.
-fn host(packet_bytes: usize) -> (OwnedNet, Link) {
+pub(super) fn host(packet_bytes: usize) -> (OwnedNet, Link) {
     let mut link = Link {
         medium: Medium::Ethernet,
         rx: VecDeque::new(),
