@@ -574,6 +574,8 @@ pub struct Remote<'w> {
     /// The shift of the harness's own window field, when scaling is on.
     pub our_shift: Option<u8>,
     ts_recent: u32,
+    /// How many of the two octets of padding come before the timestamps.
+    pub pads_before: usize,
     /// In-order octets taken.
     pub got: u64,
     ooo: BTreeMap<u64, u64>,
@@ -645,9 +647,11 @@ impl Remote<'_> {
         let mut o = Vec::new();
         if self.ts_on {
             let val = (self.w.now() / 1000) as u32 + 1;
-            o.extend_from_slice(&[1, 1, 8, 10]);
+            o.resize(self.pads_before, 1);
+            o.extend_from_slice(&[8, 10]);
             o.extend_from_slice(&val.to_be_bytes());
             o.extend_from_slice(&self.ts_recent.to_be_bytes());
+            o.resize(12, 1);
         }
         if self.sack_on && !sack.is_empty() {
             let n = sack.len().min(if self.ts_on { 3 } else { 4 });
@@ -3568,6 +3572,7 @@ fn run_case(
         sack_on: false,
         our_shift: None,
         ts_recent: 0,
+        pads_before: 2,
         got: 0,
         ooo: BTreeMap::new(),
         fin_at: None,
