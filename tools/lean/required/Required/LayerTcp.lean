@@ -230,7 +230,7 @@ TcpLayer.Effect.Conn.Constants 502683767931630023
 TcpLayer.Effect.Conn.DeviceMss 16966620101912114117
 TcpLayer.Effect.Conn.DialStays 1821018755848643388
 TcpLayer.Effect.Conn.RtoMs 15074914543549840826
-TcpLayer.Effect.Conn.SendShut 4605639815830874982
+TcpLayer.Effect.Conn.SendShut 15933131348637452817
 TcpLayer.Effect.Conn.SendingDataEnd 15158162124769914209
 TcpLayer.Effect.Conn.SynTimestampOffer 2710624803993196347
 TcpLayer.Effect.Conn.V6Device 1291756466392147414
@@ -239,6 +239,7 @@ TcpLayer.Effect.Output.FinUnsent 9923171572554593645
 TcpLayer.Effect.Output.ProbeAt 16316771912932873851
 TcpLayer.Effect.Output.Probing 9753526848734500797
 TcpLayer.Effect.Output.Waits 143577904716001722
+TcpLayer.Effect.RowKept.Kept 6602503639430292950
 TcpLayer.Effect.Seq.FullLimit 3435972611516792955
 TcpLayer.Effect.Seq.Min64 15540079804948158201
 TcpLayer.Inv.PathRetry.Def 10941908364259578537
@@ -250,11 +251,12 @@ TcpLayer.Inv.TopInv.EachAt 10134837511778794553
 TcpLayer.Inv.TopInv.FirstValues 15240348835889136173
 TcpLayer.Inv.TopInv.ListenerDiffserv 12396648537629658218
 TcpLayer.Inv.TopInv.LogOwes 5863975369789569967
-TcpLayer.Inv.TopInv.OfFrame 16746922988590551817
+TcpLayer.Inv.TopInv.OfFrame 15926376556335164406
 TcpLayer.Inv.TopInv.OnlyLogged 12696967228244326779
 TcpLayer.Inv.TopInv.OpenedLog 5616014256723955284
 TcpLayer.Inv.TopInv.OurSynsWs 11802879388866926004
 TcpLayer.Inv.TopInv.OwedItemMatches 1492205432641643229
+TcpLayer.Inv.TopInv.OwedRing 1078178209501449396
 TcpLayer.Inv.TopInv.PawsUsed 15653543990533438544
 TcpLayer.Inv.TopInv.ResendKept 15922555729902451272
 TcpLayer.Inv.TopInv.RowCongestionHistory 15977463814332810529
@@ -271,7 +273,7 @@ TcpLayer.Inv.TopInv.RowDefs.KeepAliveRests 18096626068393064635
 TcpLayer.Inv.TopInv.RowDefs.PlacesOf 11045253208316894081
 TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf 11669298215062243019
 TcpLayer.Inv.TopInv.RowDefs.ProbePast 12153072674962866955
-TcpLayer.Inv.TopInv.RowDefs.R2Blocked 2506651484897592220
+TcpLayer.Inv.TopInv.RowDefs.R2Blocked 8628676068811583420
 TcpLayer.Inv.TopInv.RowDefs.RowEnd 9545071141758006824
 TcpLayer.Inv.TopInv.RowDefs.RowMatchesIncDef 224606556369719705
 TcpLayer.Inv.TopInv.RowDefs.SendEnds 9538987977429491885
@@ -280,8 +282,8 @@ TcpLayer.Inv.TopInv.RowDefs.TextKept 14009911712392893847
 TcpLayer.Inv.TopInv.RowDefs.TimerStart 7831213287257808884
 TcpLayer.Inv.TopInv.RowDefs.TsOffset 14112966452690354644
 TcpLayer.Inv.TopInv.RowDefs.UnconnectedEmpty 4088671012735798973
-TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync 9248137691139111539
-TcpLayer.Inv.TopInv.RowDefs.WindowWaits 12874557519665681319
+TcpLayer.Inv.TopInv.RowDefs.WindowProbeSync 17750667730439727586
+TcpLayer.Inv.TopInv.RowDefs.WindowWaits 6905523180370375438
 TcpLayer.Inv.TopInv.RowsInv 2919563923384891974
 TcpLayer.Inv.TopInv.RtoFloor 14048736681698035776
 TcpLayer.Inv.TopInv.SendsCovered 7216624240794099057
@@ -297,7 +299,10 @@ TcpLayer.Lemmas.Flight.Packet 14506352079475443868
 TcpLayer.Lemmas.Flight.Table 15537926517827018477
 TcpLayer.Lemmas.Frame.ToListen 7370708898024574633
 TcpLayer.Lemmas.Handshake.Icmp.Specs.Quoted 17431357239269239122
+TcpLayer.Lemmas.HandshakeStays.HardIcmp 16153540477593684989
+TcpLayer.Lemmas.Queue.GoFirst 14198487978876211553
 TcpLayer.Lemmas.Queue.OwedOptions 3490237329531694839
+TcpLayer.Lemmas.Queue.SynPasses 7713023203995123658
 TcpLayer.Lemmas.Round.Spec.Log 10460038574018241512
 TcpLayer.Lemmas.Row.IdleProbeFar 16539206709921104239
 TcpLayer.Lemmas.Row.Iw.Count 14441159352701050082
@@ -333,13 +338,16 @@ TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec 1961977219628025360
 TcpLayer.Lemmas.Timers.RowUnsent.LossesDue 2355367330618915693
 TcpLayer.Lemmas.Timers.Run.Row 16773195250345308248
 TcpLayer.Lemmas.Timers.Waits 16557522396196226803
+TcpLayer.Top.Calls.HandshakesKnown 8067689863098543368
+TcpLayer.Top.Calls.HeedsIcmp 5467270594406657393
+TcpLayer.Top.Calls.HeedsKept 14213640217031938161
 TcpLayer.Top.CookieTags 9023784272045637156
-TcpLayer.Top.Form.OwedAtOpening 7621454702585225115
+TcpLayer.Top.Form.OwedAtOpening 2979617989231481700
 TcpLayer.Top.Join.NamesCounted 7867282878923163863
 TcpLayer.Top.Join.NamesGiven 643352054104229795
 TcpLayer.Top.Join.NamesKept 17464857063519814085
 TcpLayer.Top.Join.NamesOpened 5497957271344794526
-TcpLayer.Top.Join.ResetsLead 17153105662381464316
+TcpLayer.Top.Join.ResetsLead 4936362627587226961
 TcpLayer.Top.Join.ResolutionActiveFailure 7655878633200994480
 TcpLayer.Top.Join.RowNamed 4445164322342480633
 TcpLayer.Top.Join.RowsKept 18082906606680038643
@@ -698,7 +706,7 @@ TcpLayer.Top.StorageLaws 8599030971326637934
 /--
 info: CoreProofs.Lemmas.RowsAgree 12440214161589046405
 StorageLaws 3095842273577075836
-TcpLayer.Lemmas.Flight.GrowRefused 15775872159297551933
+TcpLayer.Lemmas.Flight.GrowRefused 4131858254768645540
 TcpLayer.Top.StorageLaws 10339630117415879780
 -/
 #guard_msgs in

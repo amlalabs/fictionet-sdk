@@ -408,7 +408,7 @@ namespace TcpLayerAcceptance
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
-  (pin := 8379340058038025016)
+  (pin := 3675042274606068000)
 
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
@@ -428,7 +428,7 @@ namespace TcpLayerAcceptance
     revert hdec
     simp [owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
       TcpProtoSpec.byteAt, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
-  (pin := 11432912430606329762)
+  (pin := 7212928489724974412)
 
 /-! The mutant sends no reply again once one has gone. -/
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_after_row_rfc
@@ -452,7 +452,7 @@ namespace TcpLayerAcceptance
         (by decide) ack_reset_for ⟨rfl, rfl⟩ emptyRows_lawful rfl
     · cases (Prod.mk.inj (TcpLayerArrive.ok_inj sends)).1
     · cases sends)
-  (pin := 11988499515021714509)
+  (pin := 3753523589517103697)
 
 
 end TcpLayerAcceptance
