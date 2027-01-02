@@ -56,8 +56,8 @@ NetProofs.Acceptance.Builder 9377236923560700662
 NetProofs.Acceptance.Heap 18155695740370301568
 NetProofs.Acceptance.HeapProfile 6361159360914448793
 NetProofs.Acceptance.LentMemory 4894599701985973981
-NetProofs.Acceptance.NewMemory 17711657683840700420
-NetProofs.Acceptance.NewNetwork 10335750860682286686
+NetProofs.Acceptance.NewMemory 2729724570564887800
+NetProofs.Acceptance.NewNetwork 1008524331659174046
 NetProofs.Lemmas.Calls.GrowMessages 1267747182155795454
 NetProofs.Lemmas.Calls.OwnedMemory 15725694312749815355
 NetProofs.Lemmas.Calls.TableSlices 10296956358541057923
