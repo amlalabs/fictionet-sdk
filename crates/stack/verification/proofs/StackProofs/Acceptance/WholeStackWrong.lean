@@ -176,15 +176,15 @@ theorem refusesEvery_refuted (sources : fictionet_layer_link.Sources) (ports : e
     rw [began.cookieKey] at installed
     exact installed
   have some_ : 0 < n.val := Nat.lt_of_lt_of_le (by decide) enough
-  obtain ⟨i, row, read, receive, send⟩ := SameVec.rows_buffers start.tcpNew counted some_
+  obtain ⟨i, row, read, receive, send, early⟩ := SameVec.rows_buffers start.tcpNew counted some_
   have room := began.room i row (made_ ▸ read)
   rcases made.no_place rfl (r := .and {} more) (quiet.none_fitted (made.keeps_memory rfl)) no with all | long
-  · rcases all 0#u32 (some_.trans_eq places.symm) with (⟨_, has, _⟩ | ⟨_, has, _⟩ | many) | less | less
+  · rcases all 0#u32 (some_.trans_eq places.symm) with (⟨_, has, _⟩ | ⟨_, has, _⟩ | many) | small
     · cases has
     · cases has
     · simp at many; scalar_tac
-    · exact absurd less (receive.trans room.receive).ge.not_gt
-    · exact absurd less (send.trans room.send).ge.not_gt
+    · exact small ⟨(receive.trans room.receive).ge, (send.trans room.send).ge,
+        fun _ asked => Option.some.inj asked ▸ (early.trans room.early).ge⟩
   · simp only [TcpMisfit, loopbackTcpBuffers] at long
     scalar_tac
 
