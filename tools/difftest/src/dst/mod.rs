@@ -877,6 +877,20 @@ pub fn classify(scenario: &Scenario, runs: &[(Pairing, Judged)]) -> Vec<Classifi
                 });
                 continue;
             }
+            // Past `cwnd-growth-octets`, the bound of this slow start, it is
+            // a finding of its own.
+            if f.rule == "cwnd-growth" && f.who == Who::Subject && p.subject == Kind::Ours {
+                found.push(Classified {
+                    stack: stack_name(p.subject),
+                    verdict: Verdict::Allowed,
+                    rule: format!("{}-by-octets", f.rule),
+                    rfc: "rfc/tcp/DEVIATIONS.md, \"Slow start grows by all that an ACK acknowledges\"".into(),
+                    level: f.level,
+                    pairing: p.name(),
+                    detail: format!("{}: {}", f.item, f.detail),
+                });
+                continue;
+            }
             // RFC 9293 3.10.7.4's update rule left the window shut where
             // Linux's takes it (`peer_faults::held_back`): allowed, counted
             // and shown apart, so that no other hold hides behind it.

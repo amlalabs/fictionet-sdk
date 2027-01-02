@@ -654,6 +654,12 @@ fn mss_rules(s: &Scenario, i: usize, segs: &[Seg], found: &mut Vec<Finding>) {
 /// size to the new segment size" (RFC 5681 3.1), and what was too large goes
 /// again without a loss (500100002864).
 ///
+/// Past that bound it is `cwnd-growth`. `cwnd-growth-octets` is the bound of a
+/// sender that starts with ten segments and grows cwnd by all that an ACK
+/// acknowledges, as Linux and Fictionet do (`rfc/tcp/DEVIATIONS.md`, "The initial
+/// window is ten segments" and "Slow start grows by all that an ACK
+/// acknowledges"). No sender may go past it.
+///
 /// The wire does not show cwnd, so this is its upper bound: a sender with
 /// less (an initial window it did not fill, congestion avoidance, an echo of
 /// congestion, a later Packet Too Big it reduces cwnd for as well, or one
@@ -725,6 +731,9 @@ fn cwnd_rules_if(
     let mut told: Option<u64> = None;
     // From then: the bound that was left, and up to where text went again.
     let mut cut: Option<(u64, u32)> = None;
+    // What the wider bound had more at that cut.
+    let mut more_left = 0u64;
+    let mut is_told = false;
     let mut acknowledged = false;
     // How far this side has acknowledged the peer's text.
     let mut acked_in: Option<u32> = None;
@@ -823,16 +832,21 @@ fn cwnd_rules_if(
         let base = cut.map_or(iw, |(base, _)| base);
         let cwnd = base + grown.min(smss * acks);
         let bound = cwnd + smss * dups;
+        let more_at_first = cut.map_or_else(|| (10 * smss).saturating_sub(iw), |_| more_left);
+        let more = more_at_first + grown - grown.min(smss * acks);
         if lt(t.seq, n) {
             if let Some(new) = told.filter(|new| payload <= *new && *new < smss)
                 && una == Some(t.seq)
             {
-                let left = if acknowledged {
-                    bound
-                } else {
-                    (bound * new).div_ceil(smss)
+                let left = |octets: u64| {
+                    if acknowledged {
+                        octets
+                    } else {
+                        (octets * new).div_ceil(smss)
+                    }
                 };
-                cut = Some((left, t.seq));
+                cut = Some((left(bound), t.seq));
+                more_left = left(more);
                 (told, smss, acks, grown, dups) = (None, new, 0, 0, 0);
             }
             match &mut cut {
@@ -861,23 +875,40 @@ fn cwnd_rules_if(
             continue;
         }
         let full = smss.saturating_sub(t.options_len as u64).max(payload);
-        let let_go = limited > 0 && flight <= cwnd + 2 * smss;
+        let can_send = limited > 0;
+        // A FIN on its own takes no room from cwnd (500100004803).
+        let is_past = |more: u64| {
+            let let_go = can_send && flight <= cwnd + more + 2 * smss;
+            let bound = bound + more;
+            payload > 0 && flight > bound && pipe + full > bound && !let_go
+        };
         if flight > cwnd {
             limited = limited.saturating_sub(1);
         }
-        // A FIN on its own takes no room from cwnd (500100004803).
-        if payload > 0 && flight > bound && pipe + full > bound && !let_go {
+        let is_past_any = is_past(more);
+        if is_told && !is_past_any || !is_past(0) {
+            continue;
+        }
+        let mut tell = |rule, more: u64| {
             push(
                 found,
-                "cwnd-growth",
+                rule,
                 "RFC 5681 3.1 (slow start: cwnd grows by at most SMSS per ACK of new data; equation 2); RFC 9438 4.4, 4.5; RFC 6675 5 (3.3)",
                 Level::Should,
                 i,
                 format!(
-                    "at {} us: {flight} octets outstanding, pipe {pipe} before this segment (a full one {full}), with no loss repaired, after {acks} ACKs of new data acknowledging {grown} octets and {dups} duplicate ACKs: over the initial window (or what a Packet Too Big left) {base}, plus those octets or SMSS {smss} an ACK if less, plus SMSS each duplicate = {bound}",
-                    g.at
+                    "at {} us: {flight} octets outstanding, pipe {pipe} before this segment (a full one {full}), with no loss repaired, after {acks} ACKs of new data acknowledging {grown} octets and {dups} duplicate ACKs: over the initial window (or what a Packet Too Big left) {base}, plus those octets or SMSS {smss} an ACK if less, plus SMSS each duplicate, plus {more} more = {}",
+                    g.at,
+                    bound + more
                 ),
             );
+        };
+        if !is_told {
+            tell("cwnd-growth", 0);
+            is_told = true;
+        }
+        if is_past_any {
+            tell("cwnd-growth-octets", more);
             return;
         }
     }
@@ -2334,6 +2365,28 @@ mod tests {
         send(&mut allowed, 6000, 1 + 5 * 1460, 2);
         assert!(!forged(allowed));
         assert!(forged(ev), "control: a flight past the allowance");
+    }
+
+    /// `rfc/tcp/DEVIATIONS.md`, "Slow start grows by all that an ACK
+    /// acknowledges": ten segments, all acknowledged by one ACK, let twenty go,
+    /// where RFC 5681 3.1 lets eleven go.
+    #[test]
+    fn one_ack_of_ten_segments_lets_twenty_go_and_not_one_more() {
+        let s = plain();
+        let broken = |segments: u32| {
+            let data = |at, k: u32| seg(&s, at, true, 1 + k * 1460, 1001, A, 64_000, 1460, None);
+            let mut ev = handshake(&s, Some(1460));
+            ev.extend((0..10).map(|k| data(200, k)));
+            ev.push(seg(&s, 5000, false, 1001, 14_601, A, 60_000, 0, None));
+            ev.extend((10..10 + segments).map(|k| data(5000, k)));
+            let mut rules = found(&s, ev);
+            rules.retain(|r| r.starts_with("cwnd-growth"));
+            rules
+        };
+        assert_eq!(broken(11), Vec::<&str>::new());
+        assert_eq!(broken(12), ["cwnd-growth"]);
+        assert_eq!(broken(20), ["cwnd-growth"]);
+        assert_eq!(broken(21), ["cwnd-growth", "cwnd-growth-octets"]);
     }
 
     /// 500100000003 (ours>ours): an ACK moves SND.UNA by a segment and
