@@ -389,6 +389,8 @@ struct Side {
     /// Where the text ended when the last tail loss probe went
     /// (`TLP.end_seq`, RFC 8985 7.3).
     probe_end: Option<u32>,
+    /// From when the retransmission timer runs (RFC 6298 5.1, 5.3, 5.5).
+    timer_from: Option<i64>,
     /// When this side last sent data (new or again).
     last_data_at: Option<i64>,
     /// Round 12: the data sent after an idle time with nothing
@@ -2179,15 +2181,17 @@ impl Monitor {
         let probe_answered =
             (side.probe_end).is_none_or(|end| side.heard_una.is_some_and(|una| seq_le(end, una)));
         let waits = side.heard_una.is_some() && side.heard_una != side.snd_max;
+        let since_timer = side.timer_from.map_or(since_seq, |from| now - from);
         if has_sack
             && is_last
             && waits
             && (!t.payload.is_empty() || t.has(flag::FIN))
             && probe_answered
-            && probe_due(since_seq, side.rtt.least)
+            && probe_due(since_seq, since_timer, side.rtt.least)
         {
             side.generation += 1;
             side.probe_end = Some(end);
+            side.timer_from = Some(now);
         }
         // Nor is loss recovery's resend of the hole, which RACK's timer may
         // send a while after the SACK (RFC 8985 6.2): the retransmission
@@ -2213,6 +2217,9 @@ impl Monitor {
         if !t.is_empty() && !keep_alive {
             let again = side.snd_max.is_some_and(|m| seq_lt(t.seq, m));
             side.rtt.sent(end, now, again);
+            if again || !waits {
+                side.timer_from = Some(now);
+            }
             if side.snd_max.is_none_or(|m| seq_lt(m, end)) {
                 side.snd_max = Some(end);
             }
@@ -2489,6 +2496,7 @@ impl Monitor {
             }
             if advanced {
                 side.heard_una = Some(t.ack);
+                side.timer_from = Some(now);
                 side.rtt.acked(t.ack, now);
                 side.loss_window = None;
                 side.dupacks = 0;
@@ -2778,7 +2786,10 @@ fn tail_loss_probe(flight: &[Sent], rtt: Option<i64>, smss: u64) -> Option<usize
         } = flight[k];
         let before = flight[k - 1].at;
         let is_alone = at > before && flight.get(k + 1).is_none_or(|next| next.at > at);
-        !from_first && !resend && new <= smss && is_alone && probe_due(at - before, rtt)
+        // A resend starts the retransmission timer again (RFC 6298 5.5).
+        let again = flight[..k].iter().rfind(|f| f.from_first || f.resend);
+        let is_due = probe_due(at - before, at - again.unwrap_or(&flight[0]).at, rtt);
+        !from_first && !resend && new <= smss && is_alone && is_due
     })
 }
 
@@ -2809,13 +2820,13 @@ impl RoundTrip {
 }
 
 /// Whether a tail loss probe may go `waited` after the send before it, `rtt` the
-/// smallest round trip it may go by: at two of them, or "if the time at which an
-/// RTO would fire ... is sooner", then (RFC 8985 7.2), no less than 200 ms past
-/// one as Linux has it. So with a round trip over 198 ms a timer that does not
+/// smallest round trip it may go by: at two of them, or when the RTO would fire
+/// if that is sooner (RFC 8985 7.2). Its timer runs since `since_timer`, for no
+/// less than 200 ms past a round trip as Linux has it. So with a round trip over 198 ms a timer that does not
 /// back off passes for one gap: a probe makes the same gaps (R, R, 2R). The sender's clock may count whole milliseconds, for the
 /// wait and for the round trip: one of 200 us is none to it.
-pub(crate) fn probe_due(waited: i64, rtt: Option<i64>) -> bool {
-    has_waited(waited, rtt, |rtt| (2 * rtt + 2_000).min(rtt + 200_000))
+pub(crate) fn probe_due(waited: i64, since_timer: i64, rtt: Option<i64>) -> bool {
+    has_waited(waited, rtt, |rtt| 2 * rtt + 2_000) || lone_probe_due(since_timer, rtt)
 }
 
 /// The same with one segment in flight, whose ACK may be a late one: Linux adds
@@ -6585,6 +6596,62 @@ mod tests {
             None,
             "control: no round trip measured, a PTO of 1 s"
         );
+    }
+
+    /// 500001312 (smol>ours): a probe goes when the timer would, if that is
+    /// sooner than two round trips after the last send (RFC 8985 7.2).
+    #[test]
+    fn a_tail_loss_probe_goes_no_later_than_the_timer() {
+        let is_probe = |at: i64, again: bool| {
+            let mut flight: Vec<Sent> = [0, 80_000, 160_000, 240_000, at]
+                .map(|at| Sent::fresh(at, 0, 61))
+                .into();
+            flight[1].resend = again;
+            tail_loss_probe(&flight, Some(100_000), 1440) == Some(4)
+        };
+        assert!(is_probe(305_000, false));
+        assert!(!is_probe(290_000, false), "control: before the timer");
+        assert!(
+            !is_probe(305_000, true),
+            "control: a timer that began again"
+        );
+    }
+
+    /// 500006806 (ours>smol): the same in the backoff of the timer, which the
+    /// probe starts again.
+    #[test]
+    fn a_probe_at_the_time_of_the_timer_begins_a_series() {
+        let (mut t, ip) = syn_packet();
+        t.flags = flag::ACK;
+        t.ack = 500;
+        t.payload = vec![7; 1000];
+        let key = key_of(&ip, &t);
+        let is_flat = |probe: i64| {
+            let mut monitor = Monitor::default();
+            for key in [key, reverse(&key)] {
+                let side = monitor.sides.entry(key).or_default();
+                side.syn = Some(wire::TcpOptions {
+                    sack_permitted: true,
+                    ..wire::TcpOptions::default()
+                });
+                side.rtt.least = Some(300_000);
+                (side.heard_una, side.snd_max) = (Some(t.seq), Some(t.seq));
+            }
+            let sends = [
+                (0, 0),
+                (300_000, 1),
+                (probe, 2),
+                (1_040_000, 0),
+                (2_080_000, 0),
+            ];
+            for (at, k) in sends {
+                let seq = t.seq + 1000 * k;
+                monitor.sent_tcp(at, Direction::Out, &ip, &Tcp { seq, ..t.clone() });
+            }
+            !monitor.flat_backoff(ip.src).is_empty()
+        };
+        assert!(!is_flat(520_000));
+        assert!(is_flat(450_000), "control: before the timer");
     }
 
     #[test]

@@ -439,6 +439,8 @@ fn sender_rules(
     let mut flight: Vec<u32> = Vec::new();
     let mut probe_from = 0i64;
     let mut probe_end: Option<u32> = None;
+    // From when the retransmission timer runs (RFC 6298 5.1, 5.3).
+    let mut timer_from = 0i64;
     // What an ACK must reach before a probe may go again (7.2).
     let mut mended: Option<u32> = None;
     let mut rtt = crate::monitor::RoundTrip::default();
@@ -470,7 +472,7 @@ fn sender_rules(
             if t.has(flag::ACK) && !t.has(flag::RST) && sent && acceptable(t, true_window) {
                 if una.is_none_or(|u| lt(u, t.ack)) {
                     una = Some(t.ack);
-                    probe_from = g.at;
+                    (probe_from, timer_from) = (g.at, g.at);
                     flight.retain(|end| lt(t.ack, *end));
                     probe_end = probe_end.filter(|end| lt(t.ack, *end));
                     mended = mended.filter(|end| lt(t.ack, *end));
@@ -511,7 +513,8 @@ fn sender_rules(
         let len = t.payload.len() as u32;
         if t.has(flag::SYN) {
             let end = t.seq.wrapping_add(1);
-            rtt.sent(end, g.at, nxt.is_some());
+            // An echoed timestamp times a resent one too (RFC 7323 4.1).
+            rtt.sent(end, g.at, nxt.is_some() && t.options.timestamps.is_none());
             nxt = Some(end);
             continue;
         }
@@ -520,10 +523,11 @@ fn sender_rules(
         // With one segment in flight it waits for a late ACK too, as Linux
         // has it (7.2: "MAY inflate the PTO by TLP.max_ack_delay").
         let waited = g.at - probe_from;
+        let since_timer = g.at - timer_from;
         let is_due = match flight.len() {
             0 => false,
-            1 => crate::monitor::lone_probe_due(waited, rtt.least),
-            _ => crate::monitor::probe_due(waited, rtt.least),
+            1 => crate::monitor::lone_probe_due(since_timer, rtt.least),
+            _ => crate::monitor::probe_due(waited, since_timer, rtt.least),
         };
         let loss_probe = new && a.sack && probe_end.is_none() && mended.is_none() && is_due;
         if loss_probe {
@@ -586,6 +590,9 @@ fn sender_rules(
         if len > 0 {
             rtt.sent(end, g.at, !new);
             probe_from = g.at;
+            if !new || loss_probe || una == nxt {
+                timer_from = g.at;
+            }
             if !new && !probe && una.is_some_and(|u| !lt(t.seq, u)) {
                 mended = nxt;
             }
@@ -792,7 +799,8 @@ fn cwnd_rules_if(
     // round trip after a SYN that went again with Timestamps is from the last SYN,
     // whichever the echo names: too short if an earlier one was answered, so a
     // probe may pass too soon, and none is refused wrongly.
-    let (mut probe_from, mut probe_end) = (since, None);
+    // From when the retransmission timer runs (RFC 6298 5.1, 5.3).
+    let (mut probe_from, mut probe_end, mut timer_from) = (since, None, since);
     let mut rtt = crate::monitor::RoundTrip::default();
     let mut acknowledged = false;
     // How far this side has acknowledged the peer's text.
@@ -850,7 +858,7 @@ fn cwnd_rules_if(
                     una = Some(t.ack);
                     acknowledged = true;
                     (in_a_row, limited) = (0, 0);
-                    probe_from = g.at;
+                    (probe_from, timer_from) = (g.at, g.at);
                     probe_end = probe_end.filter(|end| lt(t.ack, *end));
                     acks += 1;
                     grown += u64::from(t.ack.wrapping_sub(u));
@@ -899,6 +907,10 @@ fn cwnd_rules_if(
         let data_end = t.seq.wrapping_add(t.payload.len() as u32);
         let Some(n) = nxt else { continue };
         let waited = g.at - std::mem::replace(&mut probe_from, g.at);
+        if una == nxt || lt(t.seq, n) {
+            timer_from = g.at;
+        }
+        let since_timer = g.at - timer_from;
         rtt.sent(end, g.at, lt(t.seq, n));
         let payload = t.payload.len() as u64;
         smss = smss.max(payload);
@@ -959,9 +971,9 @@ fn cwnd_rules_if(
         if flight > cwnd {
             limited = limited.saturating_sub(1);
         }
-        let is_due = crate::monitor::probe_due(waited, rtt.least);
+        let is_due = crate::monitor::probe_due(waited, since_timer, rtt.least);
         if a.sack && probe_end.is_none() && is_past(0) && is_due {
-            probe_end = Some(end);
+            (probe_end, timer_from) = (Some(end), g.at);
             continue;
         }
         let is_past_any = is_past(more);
@@ -2129,6 +2141,36 @@ mod tests {
         let one = [51];
         assert!(!run(&one, 205_500, None), "a late ACK waited for");
         assert!(run(&one, 100_500, None), "before that");
+    }
+
+    /// 500001578 (ours>ours): with Timestamps a SYN sent again gives a round
+    /// trip too (RFC 7323 4.1), and a probe goes by it.
+    #[test]
+    fn a_tail_loss_probe_goes_by_the_round_trip_of_a_syn_sent_again() {
+        let mut s = plain();
+        s.conns[0].peer.mode = Mode::Sink;
+        s.conns[0].actions = vec![Action {
+            when: When::At(1_215_000),
+            act: Act::Send(100),
+        }];
+        let run = |timestamps: bool| {
+            let mut syn = vec![2, 4, 5, 180, 4, 2];
+            if timestamps {
+                syn.extend([8, 10, 0, 0, 0, 1, 0, 0, 0, 1]);
+            }
+            let data = |at, from: u32, len| seg(&s, at, true, from, 1001, A, 64_000, len, None);
+            let ev = vec![
+                seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &syn),
+                seg_opts(&s, 1_000_000, true, 0, 0, S, 64_000, 0, &syn),
+                seg_opts(&s, 1_001_000, false, 1000, 1, S | A, 60_000, 0, &syn),
+                data(1_002_000, 1, 1460),
+                data(1_002_000, 1461, 51),
+                data(1_215_500, 1512, 100),
+            ];
+            found(&s, ev).contains(&"sender-sws")
+        };
+        assert!(!run(true));
+        assert!(run(false), "control: no round trip, so a second to wait");
     }
 
     /// RFC 8985 7.2: no tail loss probe is scheduled in loss recovery, a
