@@ -2744,23 +2744,25 @@ impl Monitor {
 /// "Force out a loss probe pkt" (`cwnd_quota = 1`), its timeout
 /// (`tcp_schedule_loss_probe`) `srtt_us >> 2`, twice SRTT, plus
 /// `TCP_TIMEOUT_MIN_US` (2 ms) with more than one packet out. It is the
-/// flight's last segment of new data, at most `smss` octets, alone at its
+/// flight's first segment of new data, at most `smss` octets, alone at its
 /// instant, at least that long after the send before it, the handshake's
 /// round trip (`rtt`) the first SRTT.
 /// DST round 513, 300002910943 (smol>linux, Linux 7.3.9): ten segments of
-/// 1440 by 6.47 ms, both ACKs dropped, an eleventh at 13.74 ms.
+/// 1440 by 6.47 ms, both ACKs dropped, an eleventh at 13.74 ms. More may follow
+/// it: 971595 (ours>linux), a twelfth on a duplicate ACK after the probe.
 fn tail_loss_probe(flight: &[Sent], rtt: Option<i64>, smss: u64) -> Option<usize> {
-    let k = flight.len().checked_sub(1).filter(|&k| k > 0)?;
-    let Sent {
-        at,
-        new,
-        from_first,
-        resend,
-        ..
-    } = flight[k];
-    let before = flight[k - 1].at;
-    (!from_first && !resend && new <= smss && at > before && probe_due(at - before, rtt))
-        .then_some(k)
+    (1..flight.len()).find(|&k| {
+        let Sent {
+            at,
+            new,
+            from_first,
+            resend,
+            ..
+        } = flight[k];
+        let before = flight[k - 1].at;
+        let is_alone = at > before && flight.get(k + 1).is_none_or(|next| next.at > at);
+        !from_first && !resend && new <= smss && is_alone && probe_due(at - before, rtt)
+    })
 }
 
 /// The smallest round trip a sender has measured, which its SRTT is no less than.
@@ -6478,6 +6480,19 @@ mod tests {
             tail_loss_probe(&flight(6_472, 1440), Some(943), 1440),
             None,
             "control: with the others"
+        );
+        let mut more = flight(13_738, 1440);
+        more.push(Sent::fresh(30_000, 0, 1440));
+        assert_eq!(
+            tail_loss_probe(&more, Some(943), 1440),
+            Some(10),
+            "the first alone, and the twelfth counts"
+        );
+        more[11].at = 13_738;
+        assert_eq!(
+            tail_loss_probe(&more, Some(943), 1440),
+            None,
+            "control: two at once"
         );
         assert_eq!(
             tail_loss_probe(&flight(13_738, 2880), Some(943), 1440),
