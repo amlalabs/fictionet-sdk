@@ -44,6 +44,26 @@ def topHost : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) :=
   { testHost with rows := (), owed_len := 0#usize, built := output.Built.NONE }
 
 
+/-- `topHost` with one reset owed. -/
+def owingHost : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) :=
+  { topHost with owed_len := 1#usize }
+
+theorem owing_start : owingHost.owed_start.val < (lawfulOwed.view owingHost.owed).length := by
+  simp [owingHost, topHost, testHost, lawfulOwed, sl1]
+
+theorem owing_len : owingHost.owed_len.val ≤ (lawfulOwed.view owingHost.owed).length := by
+  simp [owingHost, topHost, testHost, lawfulOwed, sl1]
+
+theorem owing_some : 0 < owingHost.owed_len.val := by decide
+
+theorem owing_oldest : (lawfulOwed.view owingHost.owed).val[
+    (owingHost.owed_start.val + 0) % (lawfulOwed.view owingHost.owed).length]? = some owedRst := by
+  simp [owingHost, topHost, testHost, lawfulOwed, sl1]
+
+theorem sl20_length : (sl (List.replicate 20 0#u8)).length = if owedRst.syn_mss = 0#u16 then 20 else 24 := by
+  simp [sl, Slice.length, owedRst]
+
+
 theorem emptyRows_lawful : Machines.Storage.RowsLawful emptyRows :=
   ⟨fun _ _ => ⟨none, fun _ => (), rfl, rfl⟩,
    fun _ _ _ _ h => by simp [emptyRows] at h,

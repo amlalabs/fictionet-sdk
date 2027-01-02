@@ -6,6 +6,7 @@ import TcpLayer.Effect.User.SendRefusal
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Arrive.ArriveRfc
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
+import TcpLayer.Lemmas.Calls.ResetInTurn
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Step.Congestion.CongestionStepRfc
 import TcpLayer.Lemmas.Congestion.LoweredBeforeDataSpec
@@ -411,33 +412,47 @@ namespace TcpLayerAcceptance
 
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
-  (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
-    lawfulOwed, testHost, 0#u64, sl (List.replicate 20 0#u8), ackSegR, emptyAck, .Reset 0#u32,
-    by simp [testHost, lawfulOwed, sl1], by simp [testHost, lawfulOwed, sl1],
-    by simp [testHost], rfl, by simp [sl, Slice.length, testHost, lawfulOwed, sl1, owedRst],
-    by simp [testHost, lawfulOwed, sl1, owedRst], rfl, rfl, by decide,
-    by simp [ackSegR, emptyAck], by simp [ackSegR], by decide, ack_reset_for,
-    ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
-     by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩, trivial⟩)
+  (witness := ⟨Unit, Slice U8, Slice assemble.Run, Unit, Slice Owed, topMem, lawfulOwed, owingHost, 0#u64,
+    sl (List.replicate 20 0#u8), ackSegR, emptyAck, .Reset 0#u32, owedRst, owing_start, owing_len, owing_some, rfl,
+    owing_oldest, sl20_length, rfl, rfl, rfl, by decide, rfl, by decide, by decide, ack_reset_for, ⟨rfl, rfl⟩, rfl,
+    trivial⟩)
   (mutant Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.emit :=
     fun _ s _ out => ok (s, out))
   (refutes := fun claim => by
     obtain ⟨-, hdr, s1, -, -, -, -, s2, out', r, hemit, -, henc, -⟩ :=
-      claim (mem := testMem) lawfulOwed testHost 0#u64 (sl (List.replicate 20 0#u8)) ackSegR
-        emptyAck (.Reset 0#u32) (by simp [testHost, lawfulOwed, sl1])
-        (by simp [testHost, lawfulOwed, sl1]) (by simp [testHost]) rfl
-        (by simp [sl, Slice.length, testHost, lawfulOwed, sl1, owedRst])
-        (by simp [testHost, lawfulOwed, sl1, owedRst])
-        rfl rfl (by decide) (by simp [ackSegR, emptyAck]) (by simp [ackSegR]) (by decide)
-        ack_reset_for
-        ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
-         by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩
+      claim (mem := topMem) lawfulOwed (s := owingHost) 0#u64 (sl (List.replicate 20 0#u8)) ackSegR emptyAck (.Reset 0#u32)
+        owing_start owing_len owing_some rfl owing_oldest sl20_length rfl rfl rfl (by decide) rfl (by decide)
+        (by decide) ack_reset_for ⟨rfl, rfl⟩ rfl
     obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hemit)
     have hdec := henc.1
     revert hdec
-    simp [testHost, lawfulOwed, sl1, owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
+    simp [owedRst, v4, sl, TcpProtoSpec.decode, TcpProtoSpec.parseHeader,
       TcpProtoSpec.byteAt, TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.maxSegmentLen])
   (pin := 11432912430606329762)
+
+/-! The mutant sends no reply again once one has gone. -/
+#rfc_acceptance TcpLayerCalls.prepare_emit_reset_after_row_rfc
+  (witness := by
+    obtain ⟨-, _, s1, prepared, -⟩ := TcpLayerCalls.prepare_emit_reset_rfc (mem := topMem) lawfulOwed
+      (s := owingHost) 0#u64 (sl (List.replicate 20 0#u8)) ackSegR emptyAck (.Reset 0#u32)
+      owing_start owing_len owing_some rfl owing_oldest sl20_length rfl rfl rfl (by decide) rfl (by decide)
+      (by decide) ack_reset_for ⟨rfl, rfl⟩ rfl
+    exact ⟨Unit, Slice U8, Slice assemble.Run, Unit, Slice Owed, topMem, lawfulOwed, owingHost, 0#u64,
+      sl (List.replicate 20 0#u8), ackSegR, emptyAck, .Reset 0#u32, owedRst, owing_start, owing_len, owing_some,
+      rfl, owing_oldest, sl20_length, rfl, rfl, rfl, by decide, rfl, by decide, by decide, ack_reset_for, ⟨rfl, rfl⟩,
+      emptyRows_lawful, _, s1, prepared, trivial⟩)
+  (mutant Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare :=
+    fun mem s now => if s.reply_last then ok (none, s) else
+      Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32LeadingSendRefusal.prepare mem s now)
+  (refutes := fun claim => by
+    obtain ⟨_, _, sends, -⟩ | ⟨_, _, sends, -⟩ :=
+      claim (mem := topMem) lawfulOwed (s := { owingHost with reply_last := true }) 0#u64
+        (sl (List.replicate 20 0#u8)) ackSegR emptyAck (.Reset 0#u32)
+        owing_start owing_len owing_some rfl owing_oldest sl20_length rfl rfl rfl (by decide) rfl (by decide)
+        (by decide) ack_reset_for ⟨rfl, rfl⟩ emptyRows_lawful rfl
+    · cases (Prod.mk.inj (TcpLayerArrive.ok_inj sends)).1
+    · cases sends)
+  (pin := 11988499515021714509)
 
 
 end TcpLayerAcceptance
