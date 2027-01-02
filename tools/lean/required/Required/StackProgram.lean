@@ -100,14 +100,15 @@ RfcRefines 4014133685650641846
 SerialArithmetic 8923958445104064056
 StackBoundary 17751240310078971071
 StackProofs.Acceptance.Answered 16079436517569354988
+StackProofs.Acceptance.ArpLate 17802086511840368748
 StackProofs.Acceptance.ControlArrivals 8333002441927335530
-StackProofs.Acceptance.ControlOwed 4483074496074320994
+StackProofs.Acceptance.ControlOwed 13018775580269603390
 StackProofs.Acceptance.DatagramSizes 17512315814490813400
 StackProofs.Acceptance.Datagrams 14103542715782565394
 StackProofs.Acceptance.Device 6541677575654029331
 StackProofs.Acceptance.Inside 15021795724849762831
 StackProofs.Acceptance.IpOptions 7722130828538299356
-StackProofs.Acceptance.Late 10121039567523199565
+StackProofs.Acceptance.Late 12792625048047776914
 StackProofs.Acceptance.LeftOnly 13028534710664566964
 StackProofs.Acceptance.LinkRules 6568973030259459218
 StackProofs.Acceptance.Listeners 4129100909332926982
@@ -126,7 +127,7 @@ StackProofs.Acceptance.Refused 3142928458643237094
 StackProofs.Acceptance.ResetsFirst 16513642631994392519
 StackProofs.Acceptance.RoutesRight 5660381320562877606
 StackProofs.Acceptance.Rules 4956380362067698153
-StackProofs.Acceptance.Sent 18404556236319273296
+StackProofs.Acceptance.Sent 947763855236352122
 StackProofs.Acceptance.SocketState 10787603833282656976
 StackProofs.Acceptance.Takes 4971674821315698779
 StackProofs.Acceptance.TcpMisfit 15227128149673792498

@@ -301,3 +301,6 @@ rests on Lean's foundations alone (`RestsOnFoundations`). -/
 #rests_on_foundations
   StackAccept.Forgetful.forgetful_refuted
   StackAccept.Forgetful.pushed_out
+  StackAccept.Forgetful.once_late
+  StackAccept.Forgetful.forever_late
+  StackAccept.Forgetful.failed_excuses_nothing
