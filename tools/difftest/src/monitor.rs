@@ -2321,11 +2321,15 @@ impl Monitor {
         {
             side.handshake_ended = true;
             side.handshake_echo = t.options.timestamps.map(|(_, e)| e);
-            // From the last SYN, whichever the echo names: too short if an
-            // earlier one was answered, so a probe may pass too soon.
+            // From the last SYN, if the echo names it and not the first.
+            let sent = side.syn.as_ref().and_then(|syn| syn.timestamps);
+            let last = sent
+                .map(|(val, _)| val)
+                .filter(|val| side.syn_tsval != Some(*val));
+            let is_last = last.is_some() && last == side.handshake_echo;
             side.handshake_rtt = side
                 .syn_sent_at
-                .filter(|_| side.syn_sends == 1 || t.options.timestamps.is_some())
+                .filter(|_| side.syn_sends == 1 || is_last)
                 .map(|at| now - at);
             side.rtt.least = side.handshake_rtt;
         }
@@ -2797,8 +2801,8 @@ fn tail_loss_probe(flight: &[Sent], rtt: Option<i64>, smss: u64) -> Option<usize
 #[derive(Clone, Debug, Default)]
 pub(crate) struct RoundTrip {
     pub(crate) least: Option<i64>,
-    /// Where each segment it times ends, and when it went.
-    timed: Vec<(u32, i64)>,
+    /// Where each segment it times ends, when it went, and a SYN's `TSval`.
+    timed: Vec<(u32, i64, Option<u32>)>,
 }
 
 impl RoundTrip {
@@ -2808,17 +2812,43 @@ impl RoundTrip {
         if again {
             self.timed.clear();
         } else {
-            self.timed.push((end, now));
+            self.timed.push((end, now, None));
+        }
+    }
+
+    /// The SYN `t` went. One sent again is timed too if it has a timestamp to
+    /// echo (RFC 7323 4.1).
+    pub(crate) fn sent_syn(&mut self, t: &Tcp, now: i64) {
+        let end = t.seq.wrapping_add(1);
+        let tsval = t.options.timestamps.map(|(val, _)| val);
+        if tsval.is_none() && !self.timed.is_empty() {
+            self.timed.clear();
+            // Neither copy is timed, nor a later one.
+            self.timed.extend([(end, now, None); 2]);
+        } else {
+            self.timed.push((end, now, tsval));
         }
     }
 
     /// What `t` acknowledges or `SACKs` is timed (Linux `tcp_ack_update_rtt`).
     pub(crate) fn acked(&mut self, t: &Tcp, now: i64) {
-        let acked = self.timed.extract_if(.., |(end, _)| {
+        let acked = self.timed.extract_if(.., |(end, ..)| {
             let mut blocks = t.options.sack.iter();
             seq_le(*end, t.ack) || blocks.any(|(l, r)| seq_lt(*l, *end) && seq_le(*end, *r))
         });
-        let sample = acked.map(|(_, at)| now - at).min();
+        let acked: Vec<_> = acked.collect();
+        // Of what went more than once, the copy that the ACK echoes alone.
+        let echo = t.options.timestamps.map(|(_, echo)| echo);
+        let is_known = |&&(end, _, tsval): &&(u32, i64, Option<u32>)| {
+            let copies = acked.iter().filter(|copy| copy.0 == end);
+            copies.clone().count() == 1
+                || tsval.is_some() && tsval == echo && copies.filter(|c| c.2 == tsval).count() == 1
+        };
+        let sample = acked
+            .iter()
+            .filter(is_known)
+            .map(|(_, at, _)| now - at)
+            .min();
         self.least = [self.least, sample].into_iter().flatten().min();
     }
 }
@@ -3890,7 +3920,7 @@ mod tests {
     }
 
     /// RFC 8985 7.3: a new segment goes as a tail loss probe whatever cwnd is,
-    /// so after a lost SYN too. With Timestamps the sender has a round trip then.
+    /// so after a lost SYN too.
     #[test]
     fn a_tail_loss_probe_after_a_lost_syn_is_no_second_segment() {
         let lost = |sack_permitted: bool, segments: &[(u32, usize)]| {
@@ -3915,12 +3945,18 @@ mod tests {
     /// tail loss probe is due two of them after the first segment.
     #[test]
     fn a_keep_alive_below_rcv_nxt_gives_a_handshake_no_round_trip() {
-        let run = |keep_alive: u32| {
+        // The keep-alive's number, and the SYN,ACK that the last ACK echoes.
+        let run = |keep_alive: u32, echo: u32| {
             let (mut syn, back) = syn_packet();
             syn.options = wire::TcpOptions {
                 sack_permitted: true,
                 timestamps: Some((1, 1)),
                 ..wire::TcpOptions::default()
+            };
+            let stamped = |t: Tcp, val: u32, echo: u32| {
+                let mut t = t;
+                t.options.timestamps = Some((val, echo));
+                t
             };
             let ours = |seq: u32, flags: u8, len: usize| Tcp {
                 sport: syn.dport,
@@ -3949,20 +3985,25 @@ mod tests {
                 monitor.delivered(at, &back, t);
             };
             heard(&mut monitor, 100, &syn);
-            let syn_ack = ours(500, flag::SYN | flag::ACK, 0);
-            monitor.sent_tcp(150, Direction::Out, &ip, &syn_ack);
-            monitor.sent_tcp(1_000_000, Direction::Out, &ip, &syn_ack);
-            heard(&mut monitor, 2_500_000, &theirs(keep_alive, 1));
-            monitor.sent_tcp(3_000_000, Direction::Out, &ip, &syn_ack);
-            heard(&mut monitor, 3_000_100, &theirs(301, 0));
+            let syn_ack = |val| stamped(ours(500, flag::SYN | flag::ACK, 0), val, 1);
+            monitor.sent_tcp(150, Direction::Out, &ip, &syn_ack(11));
+            monitor.sent_tcp(1_000_000, Direction::Out, &ip, &syn_ack(12));
+            heard(
+                &mut monitor,
+                2_500_000,
+                &stamped(theirs(keep_alive, 1), 2, 12),
+            );
+            monitor.sent_tcp(3_000_000, Direction::Out, &ip, &syn_ack(13));
+            heard(&mut monitor, 3_000_100, &stamped(theirs(301, 0), 3, echo));
             monitor.sent_tcp(3_000_150, Direction::Out, &ip, &ours(501, flag::ACK, 100));
             monitor.sent_tcp(3_200_150, Direction::Out, &ip, &ours(601, flag::ACK, 100));
             monitor.initial_window_rules();
             let mut rules = monitor.violations.iter().map(|v| v.rule);
             rules.any(|rule| rule == "initial-window-syn-lost")
         };
-        assert!(!run(300));
-        assert!(run(301), "control: new text in the window opens it");
+        assert!(!run(300, 13));
+        assert!(run(301, 13), "control: new text in the window opens it");
+        assert!(run(300, 11), "control: the first SYN,ACK is answered");
     }
 
     #[test]

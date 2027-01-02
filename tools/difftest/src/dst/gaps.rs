@@ -513,8 +513,7 @@ fn sender_rules(
         let len = t.payload.len() as u32;
         if t.has(flag::SYN) {
             let end = t.seq.wrapping_add(1);
-            // An echoed timestamp times a resent one too (RFC 7323 4.1).
-            rtt.sent(end, g.at, nxt.is_some() && t.options.timestamps.is_none());
+            rtt.sent_syn(t, g.at);
             nxt = Some(end);
             continue;
         }
@@ -794,10 +793,7 @@ fn cwnd_rules_if(
     let mut more_left = 0u64;
     let mut is_told = false;
     // From when a tail loss probe waits (RFC 8985 7.2: new data sent, or an ACK or
-    // SACK of some), its round trip, and where one not yet acknowledged ends. The
-    // round trip after a SYN that went again with Timestamps is from the last SYN,
-    // whichever the echo names: too short if an earlier one was answered, so a
-    // probe may pass too soon, and none is refused wrongly.
+    // SACK of some), its round trip, and where one not yet acknowledged ends.
     // From when the retransmission timer runs (RFC 6298 5.1, 5.3).
     let (mut probe_from, mut probe_end, mut timer_from) = (since, None, since);
     let mut rtt = crate::monitor::RoundTrip::default();
@@ -890,8 +886,7 @@ fn cwnd_rules_if(
         // forged SYNs too, each by its own number (300007246403).
         if t.has(flag::SYN) {
             let end = t.seq.wrapping_add(1);
-            // An echoed timestamp times a resent one too (RFC 7323 4.1).
-            rtt.sent(end, g.at, nxt.is_some() && t.options.timestamps.is_none());
+            rtt.sent_syn(t, g.at);
             (nxt, probe_from) = (Some(end), g.at);
             continue;
         }
@@ -2154,24 +2149,36 @@ mod tests {
             when: When::At(1_215_000),
             act: Act::Send(100),
         }];
-        let run = |timestamps: bool| {
-            let mut syn = vec![2, 4, 5, 180, 4, 2];
-            if timestamps {
-                syn.extend([8, 10, 0, 0, 0, 1, 0, 0, 0, 1]);
-            }
+        // The timestamps of both SYNs, and the one that the peer echoes.
+        let run = |stamps: Option<[u8; 3]>| {
+            let syn = |k: usize| {
+                let mut options = vec![2, 4, 5, 180, 4, 2];
+                if let Some(stamps) = stamps {
+                    let (val, echo) = if k == 2 {
+                        (9, stamps[2])
+                    } else {
+                        (stamps[k], 0)
+                    };
+                    options.extend([8, 10, 0, 0, 0, val, 0, 0, 0, echo]);
+                }
+                options
+            };
             let data = |at, from: u32, len| seg(&s, at, true, from, 1001, A, 64_000, len, None);
             let ev = vec![
-                seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &syn),
-                seg_opts(&s, 1_000_000, true, 0, 0, S, 64_000, 0, &syn),
-                seg_opts(&s, 1_001_000, false, 1000, 1, S | A, 60_000, 0, &syn),
+                seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &syn(0)),
+                seg_opts(&s, 1_000_000, true, 0, 0, S, 64_000, 0, &syn(1)),
+                seg_opts(&s, 1_001_000, false, 1000, 1, S | A, 60_000, 0, &syn(2)),
                 data(1_002_000, 1, 1460),
                 data(1_002_000, 1461, 51),
                 data(1_215_500, 1512, 100),
             ];
             found(&s, ev).contains(&"sender-sws")
         };
-        assert!(!run(true));
-        assert!(run(false), "control: no round trip, so a second to wait");
+        assert!(!run(Some([1, 2, 2])));
+        // Controls: no round trip, so a second to wait.
+        assert!(run(None), "no timestamps");
+        assert!(run(Some([1, 1, 1])), "either one may be answered");
+        assert!(run(Some([1, 2, 1])), "the first is, 1.001 s before");
     }
 
     /// RFC 8985 7.2: no tail loss probe is scheduled in loss recovery, a
