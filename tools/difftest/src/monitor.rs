@@ -2798,11 +2798,19 @@ impl RoundTrip {
 /// back off passes for one gap: a probe makes the same gaps (R, R, 2R). The sender's clock may count whole milliseconds, for the
 /// wait and for the round trip: one of 200 us is none to it.
 pub(crate) fn probe_due(waited: i64, rtt: Option<i64>) -> bool {
+    has_waited(waited, rtt, |rtt| (2 * rtt + 2_000).min(rtt + 200_000))
+}
+
+/// The same with one segment in flight, whose ACK may be a late one: Linux adds
+/// 200 ms (`tcp_schedule_loss_probe`), and the RTO is no sooner.
+pub(crate) fn lone_probe_due(waited: i64, rtt: Option<i64>) -> bool {
+    has_waited(waited, rtt, |rtt| rtt + 200_000)
+}
+
+/// Whether `waited` is `least` of the round trip, by a clock of whole milliseconds.
+fn has_waited(waited: i64, rtt: Option<i64>, least: impl Fn(i64) -> i64) -> bool {
     const CLOCK_US: i64 = 1_000;
-    let least = rtt.map_or(1_000_000, |r| {
-        let rtt = r - r % CLOCK_US;
-        (2 * rtt + 2_000).min(rtt + 200_000)
-    });
+    let least = rtt.map_or(1_000_000, |rtt| least(rtt - rtt % CLOCK_US));
     waited.saturating_add(CLOCK_US) > least
 }
 

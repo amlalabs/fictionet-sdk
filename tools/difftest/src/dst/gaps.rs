@@ -366,7 +366,9 @@ fn half_window_cut(mss: u64, max_window: u64, options: usize, timestamps: bool) 
 /// 9293 holds it while any data is outstanding), at the instant of an arrival or of an application write
 /// (so no override timer sent it), that is not a zero-window probe and
 /// not followed at that instant by more new data (so the queue held no
-/// more).
+/// more). A tail loss probe is no such segment: it is there to go while data
+/// is outstanding, and takes what text there is (RFC 8985 7.3; Linux
+/// `tcp_send_loss_probe` has `TCP_NAGLE_OFF`).
 #[allow(
     clippy::too_many_lines,
     reason = "the sender's view, segment by segment"
@@ -429,6 +431,12 @@ fn sender_rules(
     // takes no segment at RCV.NXT+RCV.WND (`acceptable_by_rfc`).
     let mut rfc_edge: Option<u32> = None;
     let mut rfc_wl: Option<(u32, u32)> = None;
+    // Where each segment in flight ends, from when a tail loss probe waits
+    // (RFC 8985 7.2), and the end of one not yet acknowledged.
+    let mut flight: Vec<u32> = Vec::new();
+    let mut probe_from = 0i64;
+    let mut probe_end: Option<u32> = None;
+    let mut rtt = crate::monitor::RoundTrip::default();
     for (k, g) in segs.iter().enumerate() {
         let t = &g.t;
         if !g.out {
@@ -457,7 +465,11 @@ fn sender_rules(
             if t.has(flag::ACK) && !t.has(flag::RST) && sent && acceptable(t, true_window) {
                 if una.is_none_or(|u| lt(u, t.ack)) {
                     una = Some(t.ack);
+                    probe_from = g.at;
+                    flight.retain(|end| lt(t.ack, *end));
+                    probe_end = probe_end.filter(|end| lt(t.ack, *end));
                 }
+                rtt.acked(t.ack, g.at);
                 let shift = if t.has(flag::SYN) { None } else { a.peer_shift };
                 if acceptable_by_rfc(t, told) && window_update(t, &mut rfc_wl) {
                     rfc_edge = Some(t.ack.wrapping_add(scaled(t.window, shift)));
@@ -485,11 +497,25 @@ fn sender_rules(
         }
         let len = t.payload.len() as u32;
         if t.has(flag::SYN) {
-            nxt = Some(t.seq.wrapping_add(1));
+            let end = t.seq.wrapping_add(1);
+            rtt.sent(end, g.at, nxt.is_some());
+            nxt = Some(end);
             continue;
         }
         let end = t.seq.wrapping_add(len);
         let new = len > 0 && nxt == Some(t.seq);
+        // With one segment in flight it waits for a late ACK too, as Linux
+        // has it (7.2: "MAY inflate the PTO by TLP.max_ack_delay").
+        let waited = g.at - probe_from;
+        let is_due = match flight.len() {
+            0 => false,
+            1 => crate::monitor::lone_probe_due(waited, rtt.least),
+            _ => crate::monitor::probe_due(waited, rtt.least),
+        };
+        let loss_probe = new && a.sack && probe_end.is_none() && is_due;
+        if loss_probe {
+            probe_end = Some(end);
+        }
         let outstanding = matches!((una, nxt), (Some(u), Some(n)) if lt(u, n))
             && matches!((una, sml), (Some(u), Some(e)) if lt(u, e));
         // Past the edge either way it is a probe: an empty segment at
@@ -518,6 +544,7 @@ fn sender_rules(
         if new
             && outstanding
             && !probe
+            && !loss_probe
             && u64::from(len) < mss
             && !t.has(flag::FIN)
             && !t.has(flag::URG)
@@ -543,8 +570,13 @@ fn sender_rules(
         if new && !probe && u64::from(len) < mss {
             sml = Some(end.wrapping_add(u32::from(t.has(flag::FIN))));
         }
-        if len > 0 && nxt.is_none_or(|n| lt(n, end)) {
-            nxt = Some(end);
+        if len > 0 {
+            rtt.sent(end, g.at, !new);
+            probe_from = g.at;
+            if nxt.is_none_or(|n| lt(n, end)) {
+                nxt = Some(end);
+                flight.push(end);
+            }
         }
     }
 }
@@ -1848,7 +1880,7 @@ mod tests {
     use super::*;
     use crate::app::Mode;
     use crate::dst::frames;
-    use crate::dst::plan::{Extra, Open, generate};
+    use crate::dst::plan::{Action, Extra, Open, When, generate};
     use crate::dst::world::SubjectSide;
     use crate::scenarios::{peer_ip, subject_ip};
 
@@ -2036,6 +2068,50 @@ mod tests {
         };
         assert!(!run(851).contains(&"sender-sws"), "half the window");
         assert!(run(425).contains(&"sender-sws"), "a quarter");
+    }
+
+    /// 300043001105 (ours>ours): 51 octets were outstanding when a tail loss
+    /// probe of new text came due, just after a write that Nagle held back.
+    #[test]
+    fn a_tail_loss_probe_is_no_short_segment_that_should_wait() {
+        let mut s = plain();
+        s.conns[0].peer.mode = Mode::Sink;
+        s.conns[0].actions = [5_000, 100_000, 205_000]
+            .map(|at| Action {
+                when: When::At(at),
+                act: Act::Send(100),
+            })
+            .to_vec();
+        // The first flight, when the next goes, and when one more goes.
+        let run = |flight: &[usize], at: i64, again: Option<i64>| {
+            let syn = [2, 4, 5, 180, 4, 2];
+            let mut ev = vec![
+                seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &syn),
+                seg_opts(&s, 100, false, 1000, 1, S | A, 60_000, 0, &syn),
+                // The longest it sends caps the full size.
+                seg(&s, 200, true, 1, 1001, A, 64_000, 1460, None),
+                seg(&s, 300, false, 1001, 1461, A, 60_000, 0, None),
+            ];
+            let mut next = 1461;
+            let mut send = |at: i64, len: usize| {
+                ev.push(seg(&s, at, true, next, 1001, A, 64_000, len, None));
+                next += len as u32;
+            };
+            for len in flight {
+                send(5_000, *len);
+            }
+            for at in [Some(at), again].into_iter().flatten() {
+                send(at, 100);
+            }
+            found(&s, ev).contains(&"sender-sws")
+        };
+        let two = [1460, 51];
+        assert!(!run(&two, 100_500, None), "two round trips later");
+        assert!(run(&two, 5_500, None), "at once");
+        assert!(run(&two, 100_500, Some(205_500)), "a second one");
+        let one = [51];
+        assert!(!run(&one, 205_500, None), "a late ACK waited for");
+        assert!(run(&one, 100_500, None), "before that");
     }
 
     /// DST seed 1419500000006 (ours>gvisor): before its SYN,ACK the peer
