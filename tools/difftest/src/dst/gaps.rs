@@ -368,7 +368,10 @@ fn half_window_cut(mss: u64, max_window: u64, options: usize, timestamps: bool) 
 /// not followed at that instant by more new data (so the queue held no
 /// more). A tail loss probe is no such segment: it is there to go while data
 /// is outstanding, and takes what text there is (RFC 8985 7.3; Linux
-/// `tcp_send_loss_probe` has `TCP_NAGLE_OFF`).
+/// `tcp_send_loss_probe` has `TCP_NAGLE_OFF`). None goes in loss recovery, a
+/// timeout's included, or while a segment has been `SACKed` (RFC 8985 7.2;
+/// Linux `tcp_schedule_loss_probe`): from a resend until an ACK of all sent
+/// before it, and up to the last octet `SACKed`.
 #[allow(
     clippy::too_many_lines,
     reason = "the sender's view, segment by segment"
@@ -436,6 +439,8 @@ fn sender_rules(
     let mut flight: Vec<u32> = Vec::new();
     let mut probe_from = 0i64;
     let mut probe_end: Option<u32> = None;
+    // What an ACK must reach before a probe may go again (7.2).
+    let mut mended: Option<u32> = None;
     let mut rtt = crate::monitor::RoundTrip::default();
     for (k, g) in segs.iter().enumerate() {
         let t = &g.t;
@@ -468,6 +473,14 @@ fn sender_rules(
                     probe_from = g.at;
                     flight.retain(|end| lt(t.ack, *end));
                     probe_end = probe_end.filter(|end| lt(t.ack, *end));
+                    mended = mended.filter(|end| lt(t.ack, *end));
+                }
+                for &(_, end) in &t.options.sack {
+                    let is_in_flight =
+                        una.is_some_and(|u| lt(u, end)) && nxt.is_some_and(|n| !lt(n, end));
+                    if is_in_flight && mended.is_none_or(|m| lt(m, end)) {
+                        mended = Some(end);
+                    }
                 }
                 rtt.acked(t.ack, g.at);
                 let shift = if t.has(flag::SYN) { None } else { a.peer_shift };
@@ -512,7 +525,7 @@ fn sender_rules(
             1 => crate::monitor::lone_probe_due(waited, rtt.least),
             _ => crate::monitor::probe_due(waited, rtt.least),
         };
-        let loss_probe = new && a.sack && probe_end.is_none() && is_due;
+        let loss_probe = new && a.sack && probe_end.is_none() && mended.is_none() && is_due;
         if loss_probe {
             probe_end = Some(end);
         }
@@ -573,6 +586,9 @@ fn sender_rules(
         if len > 0 {
             rtt.sent(end, g.at, !new);
             probe_from = g.at;
+            if !new && !probe && una.is_some_and(|u| !lt(t.seq, u)) {
+                mended = nxt;
+            }
             if nxt.is_none_or(|n| lt(n, end)) {
                 nxt = Some(end);
                 flight.push(end);
@@ -2112,6 +2128,52 @@ mod tests {
         let one = [51];
         assert!(!run(&one, 205_500, None), "a late ACK waited for");
         assert!(run(&one, 100_500, None), "before that");
+    }
+
+    /// RFC 8985 7.2: no tail loss probe is scheduled in loss recovery, a
+    /// timeout's included, or while segments are `SACKed`.
+    #[test]
+    fn no_tail_loss_probe_goes_while_a_loss_is_mended() {
+        let mut s = plain();
+        s.conns[0].peer.mode = Mode::Sink;
+        s.conns[0].actions = [5_000, 215_000]
+            .map(|at| Action {
+                when: When::At(at),
+                act: Act::Send(100),
+            })
+            .to_vec();
+        let syn = [2, 4, 5, 180, 4, 2];
+        let data = |at, from: u32, len| seg(&s, at, true, from, 1001, A, 64_000, len, None);
+        let ack = |at, of: u32| seg(&s, at, false, 1001, of, A, 60_000, 0, None);
+        // What happens between a flight that ends in 51 octets and 100 more.
+        let run = |between: Vec<crate::monitor::Event>| {
+            let mut ev = vec![
+                seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &syn),
+                seg_opts(&s, 100, false, 1000, 1, S | A, 60_000, 0, &syn),
+                data(200, 1, 1460),
+                ack(300, 1461),
+                data(5_000, 1461, 1460),
+                data(5_000, 2921, 1460),
+                data(5_000, 4381, 51),
+            ];
+            ev.extend(between);
+            ev.push(data(215_500, 4432, 100));
+            found(&s, ev).contains(&"sender-sws")
+        };
+        let sacks = |from: u32, to: u32| {
+            let block = [&[1, 1, 5, 10][..], &from.to_be_bytes(), &to.to_be_bytes()].concat();
+            seg_opts(&s, 6_000, false, 1001, 1461, A, 60_000, 0, &block)
+        };
+        assert!(!run(vec![]), "nothing lost");
+        assert!(run(vec![sacks(2921, 4381)]), "a segment SACKed");
+        assert!(!run(vec![sacks(1, 1461)]), "a second copy told of");
+        assert!(
+            !run(vec![sacks(2921, 4381), ack(7_000, 4381)]),
+            "all of it mended"
+        );
+        assert!(run(vec![data(10_000, 1461, 1460)]), "after a resend");
+        let partial = vec![data(10_000, 1461, 1460), ack(11_000, 2921)];
+        assert!(run(partial), "part of the flight acknowledged");
     }
 
     /// DST seed 1419500000006 (ours>gvisor): before its SYN,ACK the peer
