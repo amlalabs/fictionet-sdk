@@ -317,9 +317,9 @@ StackProofs.Top.Glue.PollPublicUdpLifecycleOccupancy 626361175319332241
 StackProofs.Top.Glue.PollPublicUdpLifecycleStorage 3128209166867441679
 StackProofs.Top.Glue.PollReturnsTcpTable 504628484698236494
 StackProofs.Top.Glue.PollStackSizesCopied 1097306989552768483
+StackProofs.Top.Glue.PollTcpAtMtu 17687660983722705485
 StackProofs.Top.Glue.PollTcpFreeUnnamed 3374671038518407174
 StackProofs.Top.Glue.PollTcpHeldFor 8974412348679593765
-StackProofs.Top.Glue.PollTcpHostRan 14412470260824046265
 StackProofs.Top.Glue.PollTcpNamedNumbered 17466551575864043408
 StackProofs.Top.Glue.PollTcpSeated 7884669623810783369
 StackProofs.Top.Glue.PollUdpColdWildcardManyPublicReceive 14212997266843089573
