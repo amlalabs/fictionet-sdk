@@ -171,16 +171,25 @@ def ipSixOf (gateway6 : U128) (e6 : List (U128 × U8)) : Whole.Six where
 
 /-- The host of the IP layer's configuration: `ipHostAt` for each list of
 IPv6 addresses and default router, starting from `ipSixOf`, with places for
-`slots` datagrams in reassembly (`Limits::slots`). -/
+`slots` datagrams in reassembly (`Limits::slots`). `grows` says that the memory of its messages may grow. -/
 def ipHostsOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (reasmMs : U64)
     (loopback : Bool) (e4 : List (U32 × U8)) (e6 : List (U128 × U8))
-    (g4 : List U32) (g6 : List U128) (slots : Nat) : Whole.Hosts where
+    (g4 : List U32) (g6 : List U128) (slots : Nat) (grows : Prop := False) : Whole.Hosts where
   hostAt := ipHostAt hopLimit mtu e4 g4 g6
   six₀ := ipSixOf gateway6 e6
   gateway4₀ := ipGateway4 gateway4
   loopback₀ := loopback
   timeout4₀ := reasmMs.val
   slots₀ := slots
+  grows₀ := grows
+
+/-- Where the memory never grows, they are the hosts that lose no message: every rule is what it is without `grows`. -/
+theorem ipHostsOf_never_grows {grows : Result Bool} (never : Machines.Storage.NeverGrows grows) (gateway4 : U32) (gateway6 : U128)
+    (hopLimit : U8) (mtu : Usize) (reasmMs : U64) (loopback : Bool) (e4 : List (U32 × U8)) (e6 : List (U128 × U8))
+    (g4 : List U32) (g6 : List U128) (slots : Nat) :
+    ipHostsOf gateway4 gateway6 hopLimit mtu reasmMs loopback e4 e6 g4 g6 slots (grows = .ok true) =
+      ipHostsOf gateway4 gateway6 hopLimit mtu reasmMs loopback e4 e6 g4 g6 slots :=
+  congrArg _ (eq_false fun may => Bool.false_ne_true (Library.ok_inj (never.symm.trans may)))
 
 /-- The `rfc/ip` `HostConfig` read from the IP layer's configuration,
 initial CIDR addresses, and multicast groups. The formal state records

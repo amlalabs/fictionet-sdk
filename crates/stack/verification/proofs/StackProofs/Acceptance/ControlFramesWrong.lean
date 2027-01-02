@@ -34,16 +34,20 @@ def Answer (c₀ : Config) (st : IpEvolvedState) (r : Refusal) (owe : List Stack
     OrderedFirstHopWithStatic (hostConfigTaking (st.hostConfig c₀) taken) st.tried4 st.routes6 st.q.paths now
       (key4 f.bytes) f.nextHop
 
+private theorem rules_above (H : Whole.Hosts) (ev : Whole.Ev) : ((rules H).above ev).length ≤ 1 := by
+  cases ev with
+  | refused lost => cases lost <;> first | exact Nat.zero_le _ | exact Nat.le_refl 1
+  | _ => first | exact Nat.zero_le _ | exact Nat.le_refl 1
+
 theorem above_one {c₀ : Config} (e : IpNativeRoutedEv) : (ipNativeRoutedAbove c₀ e).length ≤ 1 := by
   cases e with
   | orderedExpire4 | routedRedirect4 => exact Nat.zero_le _
-  | inHost _ ev => cases ev <;> first | exact Nat.zero_le _ | exact Nat.le_refl 1
+  | inHost _ ev => exact rules_above _ ev
   | evolved ev =>
     cases ev with
     | commit | configuredOut | configuredOutUnsent | groupOut | groupOutUnsent | configuredExpire4 | configuredReconfig6 => exact Nat.zero_le _
     | setting ev => cases ev <;> first | exact Nat.zero_le _ | exact Nat.le_refl 1
-    | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev =>
-      cases ev <;> first | exact Nat.zero_le _ | exact Nat.le_refl 1
+    | normal ev | routed ev | taken ev | routedWrap4 ev | routedWrap6 ev => exact rules_above _ ev
 
 /-- A host that takes no address but its own answers as itself. -/
 theorem asItself {c₀ : Config} {st : IpEvolvedState} {at_ : U64} {taken : TakenAddress} {datagram : Option (List UInt8)}
@@ -58,10 +62,10 @@ theorem asItself {c₀ : Config} {st : IpEvolvedState} {at_ : U64} {taken : Take
 theorem handedAnswer {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {past : List Nat} {r : Refusal}
     (step : IpNativeRoutedStep c₀ st e st') (crosses : insideOnly e = false) (above : ipNativeRoutedAbove c₀ e = [r.handed])
     (explained : Explained c₀ past st e) (routed : RoutedOwn c₀ st st' e) (settings : KeepsSettings e)
-    (own : st.anyIp = false) (v4 : version r.packet = 4) :
+    (kept : refusalOf e = none) (own : st.anyIp = false) (v4 : version r.packet = 4) :
     ∃ owe, Answer c₀ st r owe ∧ ipNativeRoutedDown c₀ e = [] ∧
       st' = { st with q := { st.q with owed := st.q.owed ++ owe } } := by
-  obtain ⟨now, owe, _, known, _, down, rfl⟩ := handedBack step crosses above explained settings v4
+  obtain ⟨now, owe, _, known, _, down, rfl⟩ := handedBack step crosses above explained settings kept v4
   have none_ : (takenIn e).v4 = none ∧ ∃ cfg, cfg.local4 = (st.hostConfig c₀).local4 ∧
       HandBack4 cfg st.q.paths r.packet r.link r.why owe := by
     cases e with
@@ -108,7 +112,7 @@ theorem inOrder {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpNative
         (none : st₀.q.reasm = [])
     (settled : st₀.due = []) (own : st₀.anyIp = false) (v4 : ∀ r ∈ all, version r.packet = 4)
     (below : ∀ e ∈ log, ipNativeRoutedBelow c₀ e = []) (settings : ∀ e ∈ log, KeepsSettings e)
-    (above : log.flatMap (ipNativeRoutedAbove c₀) = all.map (·.handed)) :
+    (kept : ∀ e ∈ log, refusalOf e = .none) (above : log.flatMap (ipNativeRoutedAbove c₀) = all.map (·.handed)) :
     SameHost st₀ st ∧ ∃ answers sent,
       List.Forall₂ (fun r owe => ∃ st₁, SameHost st₀ st₁ ∧ Answer c₀ st₁ r owe) all answers ∧
       log.flatMap (ipNativeRoutedDown c₀) = sent.map .frame ∧ sent ++ st.q.owed = answers.flatten ∧
@@ -121,12 +125,13 @@ theorem inOrder {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpNative
   | @next log st st' e run step explained routed _ ih =>
     have below' := fun e h => below e (List.mem_append_left _ h)
     have settings' := fun e h => settings e (List.mem_append_left _ h)
+    have kept' := fun e h => kept e (List.mem_append_left _ h)
     have here_ := List.mem_append_right log (List.mem_singleton_self e)
     obtain ⟨_, first, turn⟩ := runs_last turns
     simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil] at above ⊢
     obtain ⟨before, here, rfl, early, now⟩ := List.append_eq_map_iff.mp above
     obtain ⟨still, answers, sent, each, down, split, rfl⟩ := ih first (fun r h => foreign r (List.mem_append_left _ h))
-      (fun r h => v4 r (List.mem_append_left _ h)) below' settings' early.symm
+      (fun r h => v4 r (List.mem_append_left _ h)) below' settings' kept' early.symm
     have owes {f} (mem : f ∈ answers.flatten) : ∃ r ∈ before, version f.bytes ≠ 6 ∧ (frameKey f).destination = sender r.packet := by
       obtain ⟨owe, isAnswer, mem⟩ := List.mem_flatten.mp mem
       obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp isAnswer
@@ -147,7 +152,7 @@ theorem inOrder {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpNative
     | [r], _ =>
       have mine : st.anyIp = false := by rw [still.rest]; exact own
       obtain ⟨crosses, over⟩ := on_link step turn away (.inr ⟨_, _, _, now.symm⟩)
-      obtain ⟨owe, answer, out, rfl⟩ := handedAnswer step crosses now.symm explained routed (settings e here_) mine
+      obtain ⟨owe, answer, out, rfl⟩ := handedAnswer step crosses now.symm explained routed (settings e here_) (kept e here_) mine
         (v4 r (List.mem_append_right _ (List.mem_singleton_self r)))
       exact ⟨still.owing _, answers ++ [owe], sent, List.rel_append each (.cons ⟨st, still, answer⟩ .nil),
         by simp [down, out], by simp [← split], over⟩
@@ -284,10 +289,10 @@ theorem answers_of {c₀ : Config} {all : List Refusal} {sent : List StackBounda
     (recorded : Recorded c₀ host (all.map (·.handed)) sent) (v4 : ∀ r ∈ all, version r.packet = 4)
     (from_ : ∀ r ∈ all, ∃ last ≠ 2, sender r.packet = [10, 0, 0, last]) :
     ∃ answers, List.Forall₂ (fun r owe => ∃ st, SameHost host st ∧ Answer c₀ st r owe) all answers ∧ sent = answers.flatten := by
-  obtain ⟨log, st, run, ⟨_, turns, -⟩, below, settings, above, down, empty⟩ := recorded
+  obtain ⟨log, st, run, ⟨_, turns, -⟩, below, settings, kept, above, down, empty⟩ := recorded
   obtain ⟨-, answers, out, each, down', split, -⟩ := inOrder run turns (fun r mem _ still now => by
     obtain ⟨last, other, is⟩ := from_ r mem
-    rw [is]; exact not_its_own still other now) rfl rfl rfl rfl v4 below settings above
+    rw [is]; exact not_its_own still other now) rfl rfl rfl rfl v4 below settings kept above
   rw [down] at down'
   have : sent = out := List.map_injective_iff.mpr (fun a b h => by injection h) down'
   exact ⟨answers, each, by rw [this, ← split, empty, List.append_nil]⟩

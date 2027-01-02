@@ -104,23 +104,26 @@ theorem iface_reach_joined_open_api_borrowed
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
       JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpProtoSpec.HostCalls.tcpReading
-        r₄ Udp.Host.udpResolutionReading ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
-  iface_reach_joined_open_api linkCfg linkArenas medium linkAddr linkSources deviceMtu
-    borrowIpMemory
-    borrowIpStorageLaws.addrs4 borrowIpStorageLaws.addrs6
-    borrowIpStorageLaws.routes4 borrowIpStorageLaws.routes6
-    borrowIpStorageLaws.slots borrowIpStorageLaws.reasm
-    borrowIpStorageLaws.msgs borrowIpStorageLaws.msgBytes
-    borrowIpStorageLaws.pmtu4 borrowIpStorageLaws.pmtu6
-    ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
-    borrowTcpMemory
-    borrowTcpStorageLaws
-    tcpCfg tcpArenas tcpKey cookieKey
-    (borrowUdpMemory boot)
-    (borrowUdpStorageLaws boot).metas (borrowUdpStorageLaws boot).payload
-    (borrowUdpStorageLaws boot).rows
-    udpCfg udpHost udpArenas
-    startLink startIp startTcp installed onDevice startUdp run
+        r₄ Udp.Host.udpResolutionReading ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
+  have ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp, _⟩ :=
+    iface_reach_joined_open_api linkCfg linkArenas medium linkAddr linkSources deviceMtu
+      borrowIpMemory
+      borrowIpStorageLaws.addrs4 borrowIpStorageLaws.addrs6
+      borrowIpStorageLaws.routes4 borrowIpStorageLaws.routes6
+      borrowIpStorageLaws.slots borrowIpStorageLaws.reasm
+      borrowIpStorageLaws.msgs borrowIpStorageLaws.msgBytes ⟨false, rfl, nofun⟩
+      borrowIpStorageLaws.pmtu4 borrowIpStorageLaws.pmtu6
+      ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
+      borrowTcpMemory
+      borrowTcpStorageLaws
+      tcpCfg tcpArenas tcpKey cookieKey
+      (borrowUdpMemory boot)
+      (borrowUdpStorageLaws boot).metas (borrowUdpStorageLaws boot).payload
+      (borrowUdpStorageLaws boot).rows
+      udpCfg udpHost udpArenas
+      startLink startIp startTcp installed onDevice startUdp run
+  rw [RfcFormIpReading.ipHostsOf_never_grows (grows := borrowIpMemory.MESSAGE_BYTES_GROW) rfl] at j jp
+  exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
 /-- Borrowed `&mut [T]` headline theorem (stack shape, open TCP API) with
 every IP, TCP, and UDP storage-law hypothesis discharged. -/
@@ -203,23 +206,26 @@ theorem stack_reach_joined_open_api_borrowed
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
       JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpProtoSpec.HostCalls.tcpReading
-        r₄ Udp.Host.udpResolutionReading ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
-  stack_reach_joined_open_api linkCfg linkArenas medium linkAddr linkSources deviceMtu
-    borrowIpMemory
-    borrowIpStorageLaws.addrs4 borrowIpStorageLaws.addrs6
-    borrowIpStorageLaws.routes4 borrowIpStorageLaws.routes6
-    borrowIpStorageLaws.slots borrowIpStorageLaws.reasm
-    borrowIpStorageLaws.msgs borrowIpStorageLaws.msgBytes
-    borrowIpStorageLaws.pmtu4 borrowIpStorageLaws.pmtu6
-    ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
-    borrowTcpMemory
-    borrowTcpStorageLaws
-    tcpCfg tcpArenas tcpKey cookieKey
-    (borrowUdpMemory boot)
-    (borrowUdpStorageLaws boot).metas (borrowUdpStorageLaws boot).payload
-    (borrowUdpStorageLaws boot).rows
-    udpCfg udpHost udpArenas
-    startLink startIp startTcp installed onDevice startUdp run
+        r₄ Udp.Host.udpResolutionReading ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
+  have ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp, _⟩ :=
+    stack_reach_joined_open_api linkCfg linkArenas medium linkAddr linkSources deviceMtu
+      borrowIpMemory
+      borrowIpStorageLaws.addrs4 borrowIpStorageLaws.addrs6
+      borrowIpStorageLaws.routes4 borrowIpStorageLaws.routes6
+      borrowIpStorageLaws.slots borrowIpStorageLaws.reasm
+      borrowIpStorageLaws.msgs borrowIpStorageLaws.msgBytes ⟨false, rfl, nofun⟩
+      borrowIpStorageLaws.pmtu4 borrowIpStorageLaws.pmtu6
+      ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
+      borrowTcpMemory
+      borrowTcpStorageLaws
+      tcpCfg tcpArenas tcpKey cookieKey
+      (borrowUdpMemory boot)
+      (borrowUdpStorageLaws boot).metas (borrowUdpStorageLaws boot).payload
+      (borrowUdpStorageLaws boot).rows
+      udpCfg udpHost udpArenas
+      startLink startIp startTcp installed onDevice startUdp run
+  rw [RfcFormIpReading.ipHostsOf_never_grows (grows := borrowIpMemory.MESSAGE_BYTES_GROW) rfl] at j jp
+  exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
 /-- Owned `Vec<T>` headline theorem (interface shape, open TCP API) with
 every IP, TCP, and UDP storage-law hypothesis discharged. -/
@@ -302,23 +308,26 @@ theorem iface_reach_joined_open_api_vec
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
       JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpProtoSpec.HostCalls.tcpReading
-        r₄ Udp.Host.udpResolutionReading ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
-  iface_reach_joined_open_api linkCfg linkArenas medium linkAddr linkSources deviceMtu
-    vecIpMemory
-    vecIpStorageLaws.addrs4 vecIpStorageLaws.addrs6
-    vecIpStorageLaws.routes4 vecIpStorageLaws.routes6
-    vecIpStorageLaws.slots vecIpStorageLaws.reasm
-    vecIpStorageLaws.msgs vecIpStorageLaws.msgBytes
-    vecIpStorageLaws.pmtu4 vecIpStorageLaws.pmtu6
-    ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
-    vecTcpMemory
-    vecTcpStorageLaws
-    tcpCfg tcpArenas tcpKey cookieKey
-    (vecUdpMemory boot)
-    (vecUdpStorageLaws boot).metas (vecUdpStorageLaws boot).payload
-    (vecUdpStorageLaws boot).rows
-    udpCfg udpHost udpArenas
-    startLink startIp startTcp installed onDevice startUdp run
+        r₄ Udp.Host.udpResolutionReading ipUpRouted s.upper.first_number s.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
+  have ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp, _⟩ :=
+    iface_reach_joined_open_api linkCfg linkArenas medium linkAddr linkSources deviceMtu
+      vecIpMemory
+      vecIpStorageLaws.addrs4 vecIpStorageLaws.addrs6
+      vecIpStorageLaws.routes4 vecIpStorageLaws.routes6
+      vecIpStorageLaws.slots vecIpStorageLaws.reasm
+      vecIpStorageLaws.msgs vecIpStorageLaws.msgBytes ⟨false, rfl, nofun⟩
+      vecIpStorageLaws.pmtu4 vecIpStorageLaws.pmtu6
+      ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
+      vecTcpMemory
+      vecTcpStorageLaws
+      tcpCfg tcpArenas tcpKey cookieKey
+      (vecUdpMemory boot)
+      (vecUdpStorageLaws boot).metas (vecUdpStorageLaws boot).payload
+      (vecUdpStorageLaws boot).rows
+      udpCfg udpHost udpArenas
+      startLink startIp startTcp installed onDevice startUdp run
+  rw [RfcFormIpReading.ipHostsOf_never_grows (grows := vecIpMemory.MESSAGE_BYTES_GROW) rfl] at j jp
+  exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
 /-- Owned `Vec<T>` headline theorem (stack shape, open TCP API) with
 every IP, TCP, and UDP storage-law hypothesis discharged. -/
@@ -401,23 +410,26 @@ theorem stack_reach_joined_open_api_vec
     ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ H,
       Joined r₁ _root_.Link.Calls.linkReading r₂ RfcFormIpReading.ipReading g₁ h₁ g₂ h₂ ∧
       JoinedPairRecorded ipLessonCall ipLessonAnswer r₂ RfcFormIpReading.ipReading r₃ TcpProtoSpec.HostCalls.tcpReading
-        r₄ Udp.Host.udpResolutionReading ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H :=
-  stack_reach_joined_open_api linkCfg linkArenas medium linkAddr linkSources deviceMtu
-    vecIpMemory
-    vecIpStorageLaws.addrs4 vecIpStorageLaws.addrs6
-    vecIpStorageLaws.routes4 vecIpStorageLaws.routes6
-    vecIpStorageLaws.slots vecIpStorageLaws.reasm
-    vecIpStorageLaws.msgs vecIpStorageLaws.msgBytes
-    vecIpStorageLaws.pmtu4 vecIpStorageLaws.pmtu6
-    ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
-    vecTcpMemory
-    vecTcpStorageLaws
-    tcpCfg tcpArenas tcpKey cookieKey
-    (vecUdpMemory boot)
-    (vecUdpStorageLaws boot).metas (vecUdpStorageLaws boot).payload
-    (vecUdpStorageLaws boot).rows
-    udpCfg udpHost udpArenas
-    startLink startIp startTcp installed onDevice startUdp run
+        r₄ Udp.Host.udpResolutionReading ipUpRouted s.upper.upper.first_number s.upper.upper.second_number g₂ h₂ g₃ h₃ g₄ h₄ H := by
+  have ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp, _⟩ :=
+    stack_reach_joined_open_api linkCfg linkArenas medium linkAddr linkSources deviceMtu
+      vecIpMemory
+      vecIpStorageLaws.addrs4 vecIpStorageLaws.addrs6
+      vecIpStorageLaws.routes4 vecIpStorageLaws.routes6
+      vecIpStorageLaws.slots vecIpStorageLaws.reasm
+      vecIpStorageLaws.msgs vecIpStorageLaws.msgBytes ⟨false, rfl, nofun⟩
+      vecIpStorageLaws.pmtu4 vecIpStorageLaws.pmtu6
+      ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
+      vecTcpMemory
+      vecTcpStorageLaws
+      tcpCfg tcpArenas tcpKey cookieKey
+      (vecUdpMemory boot)
+      (vecUdpStorageLaws boot).metas (vecUdpStorageLaws boot).payload
+      (vecUdpStorageLaws boot).rows
+      udpCfg udpHost udpArenas
+      startLink startIp startTcp installed onDevice startUdp run
+  rw [RfcFormIpReading.ipHostsOf_never_grows (grows := vecIpMemory.MESSAGE_BYTES_GROW) rfl] at j jp
+  exact ⟨g₁, h₁, g₂, h₂, g₃, h₃, g₄, h₄, H, j, jp⟩
 
 #print axioms iface_reach_joined_open_api_borrowed
 #print axioms stack_reach_joined_open_api_borrowed

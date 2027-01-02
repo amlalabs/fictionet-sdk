@@ -2,6 +2,7 @@ import RfcAcceptance
 import IpLayer.Lemmas.Reassemble.AnyMarkedLoop
 import IpLayer.Top.Rfc.AcquisitionCompletionMeets
 import LayerIpAcceptance.HostFixture
+import LayerIpAcceptance.MessagesLost
 import LayerIpAcceptance.Runs.Answers
 import LayerIpAcceptance.Runs.GroupMessages
 import LayerIpAcceptance.Runs.OnLink6
@@ -66,8 +67,8 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
      Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8, Slice PathMtu4, Slice Pmtu6,
      testMem, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
      testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
-     testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
-     hostCfg, hostLimits, hostArenas, hostAddrs4, hostAddrs6, emptyG4, emptyG6,
+     testMem_slice_lawful, testMem_slice_lawful, ⟨false, rfl, nofun⟩, testMem_slice_lawful,
+     testMem_slice_lawful, hostCfg, hostLimits, hostArenas, hostAddrs4, hostAddrs6, emptyG4, emptyG6,
      s₀, hs₀, trivial⟩)
   (mutant Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused :=
     fun {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} mem =>
@@ -77,11 +78,11 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
             wrap := fun s _ _ out => ok (s, out) } })
   (refutes := fun claim => by
     obtain ⟨s₀, hs₀⟩ := ip_starts_net_default
-    obtain ⟨Rel, hrel0, hmeets⟩ :=
+    obtain ⟨Rel, hrel0, -, hmeets⟩ :=
       claim testMem testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
-        testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
-        hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ hs₀
+        testMem_slice_lawful testMem_slice_lawful ⟨false, rfl, nofun⟩ testMem_slice_lawful
+        testMem_slice_lawful hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ hs₀
     obtain ⟨o, prepared, ho, _, _, hnow, _, _⟩ := hmeets.header testRq hrel0
     dsimp only at ho
     rw [testRq_header s₀ hs₀, ok.injEq, Prod.mk.injEq] at ho
@@ -106,7 +107,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
           hostCfg.reassembly_timeout_ms hostCfg.loopback
           (hostAddrs4.val.map fun e => (e.address, e.«prefix»))
           (hostAddrs6.val.map fun e => (e.address, e.«prefix»))
-          emptyG4.val emptyG6.val hostLimits.slots.val)
+          emptyG4.val emptyG6.val hostLimits.slots.val (testMem.MESSAGE_BYTES_GROW = ok true))
         RfcFormIpReading.ipHostChoices).down :=
       by
         have first : d0 ∈ d0 :: ds := List.mem_cons_self
@@ -172,7 +173,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 9498648158645004428)
+  (pin := 17545141273144654456)
 
 
 #rfc_coverage (spec := Ip.Spec.ProtoSpec, Ip.Spec.Routing)
@@ -321,6 +322,7 @@ end IpLayerAcceptance
 info: #stack_shape IpLayerTop.ip_meets_rfc_with_acquisition: accepted
 constructor: start, fictionet_layer_ip.Ip.build on [mem, config, limits, arenas, addrs4, addrs6, groups4, groups6] builds s₀
 form: Machines.Calls.MeetsRfc
+clause: Ip.Calls.LossesRefused
 storage: hA4, Machines.Storage.SliceLawful
 storage: hA6, Machines.Storage.SliceLawful
 storage: hR4, Machines.Storage.SliceLawful
@@ -329,6 +331,7 @@ storage: hSl, Machines.Storage.SliceLawful
 storage: hRe, Machines.Storage.SliceLawful
 storage: hMs, Machines.Storage.SliceLawful
 storage: hMb, Machines.Storage.SliceLawful
+storage: hGrow, Machines.Storage.GrowsLawful
 storage: hP4, Machines.Storage.SliceLawful
 storage: hP6, Machines.Storage.SliceLawful
 starts: IpLayerAcceptance.ip_starts_net_default

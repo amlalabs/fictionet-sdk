@@ -7,8 +7,8 @@ import NetProofs.Acceptance.CloneOwned
 /-! # `clone` of a network and of its handles
 
 `net.clone()` on a network that owns its memory (`OwnedNet`) returns, and
-gives the network on the clones of its heap, one with the TCP sockets and one
-with the UDP sockets: the same connections and
+gives the network on the clones of its heap, one with the octets of its ICMP
+messages, one with the TCP sockets and one with the UDP sockets: the same connections and
 datagrams, the same places, the same timers, the same random streams. When
 the clone of the heap is that heap, the two are equal: from there on the
 same calls give the same results on each, taken alone. When it is another
@@ -34,26 +34,26 @@ namespace NetClone
 
 variable {lm : _root_.Link.Calls.LinkMemory} {im : IpMemory}
 
-/-- A clone of the interface is the interface, when a clone of the one in it is what it was made from. -/
-theorem interface_copies {inner : core.clone.Clone (ifaceOn! lm im)} (copies : Copies inner) :
-    Copies (fictionet_net.iface.InterfaceOf.Insts.CoreCloneClone lm.mem im.mem inner) := by
-  intro x
-  have h := copies x.core
+/-- A clone of the interface is the interface on the clone of the one in it. -/
+theorem interface_clone {inner : core.clone.Clone (ifaceOn! lm im)} {core copy : ifaceOn! lm im}
+    (h : inner.clone core = ok copy) :
+    (fictionet_net.iface.InterfaceOf.Insts.CoreCloneClone lm.mem im.mem inner).clone ⟨core⟩ = ok ⟨copy⟩ := by
   simp [fictionet_net.iface.InterfaceOf.Insts.CoreCloneClone.clone, h]
 
-/-- A clone of a network is the network on the clone of its sockets. -/
+/-- A clone of a network is the network on the clones of its interface and of its sockets. -/
 theorem net_clone {TM UM Entries Buffer RunRows Rows Owes UdpEntries Metas Payload UdpRows
       Addresses : Type}
     (tcpMemory : fictionet_stack.sockets.TcpMemory TM Entries Buffer RunRows Rows Owes)
     (udpMemory : fictionet_stack.sockets.UdpMemory UM UdpEntries Metas Payload UdpRows Addresses)
     {set : core.clone.Clone (fictionet_stack.sockets.SocketSet TM UM Entries Buffer RunRows Rows
       Owes UdpEntries Metas Payload UdpRows Addresses)}
-    {inner : core.clone.Clone (ifaceOn! lm im)} (copies : Copies inner) {x} {copy} (hs : set.clone x.sockets = ok copy) :
+    {inner : core.clone.Clone (ifaceOn! lm im)} {x} {copy core} (inside : inner.clone x.iface.core = ok core)
+    (hs : set.clone x.sockets = ok copy) :
     (fictionet_net.net.Net.Insts.CoreCloneClone tcpMemory udpMemory lm.mem im.mem set
       (fictionet_net.iface.InterfaceOf.Insts.CoreCloneClone lm.mem im.mem inner)).clone x =
-      ok { x with sockets := copy } := by
-  have hi : fictionet_net.iface.InterfaceOf.Insts.CoreCloneClone.clone lm.mem im.mem inner x.iface = ok x.iface :=
-    interface_copies copies x.iface
+      ok { x with iface.core := core, sockets := copy } := by
+  have hi : fictionet_net.iface.InterfaceOf.Insts.CoreCloneClone.clone lm.mem im.mem inner x.iface = ok ⟨core⟩ :=
+    interface_clone inside
   simp [fictionet_net.net.Net.Insts.CoreCloneClone.clone, hi, hs]
 
 theorem table_copies {T A : Type} {value : core.clone.Clone T} (copies : Copies value) :
@@ -68,12 +68,13 @@ theorem on_heap_clone {T A G : Type} {value : core.clone.Clone T} (copies : Copi
   simp [onHeapClone, table_copies copies rows.table, run]
 
 /-- **A clone of an `OwnedNet` is the network it was made from, each of its tables on the clone of its heap.** -/
-theorem owned_net_clone {A G : Type} (acquire : Bool) (later : Heap G A) {heap : core.clone.Clone G}
-    {net} {g g' : G} (tcp : heap.clone net.sockets.tcp.host.rows.heap = ok g)
+theorem owned_net_clone {A G : Type} (acquire : Bool) {later : Heap G A} (grows : NetAccept.Grows later) {heap : core.clone.Clone G}
+    {net} {g₀ g g' : G} (messages : heap.clone net.iface.core.stack.ip.host.icmp.bytes.heap = ok g₀) (tcp : heap.clone net.sockets.tcp.host.rows.heap = ok g)
     (udp : heap.clone net.sockets.udp.udp.rows.heap = ok g') :
-    (ownedNetClone acquire later heap).clone net =
-      ok { net with sockets.tcp.host.rows.heap := g, sockets.udp.udp.rows.heap := g' } :=
-  net_clone _ _ (StackClone.interface_copies (StackClone.stack_copies (LinkClone.owned_copies A) (IpClone.owned_copies A)))
+    (ownedNetClone acquire grows heap).clone net =
+      ok { net with iface.core.stack.ip.host.icmp.bytes.heap := g₀, sockets.tcp.host.rows.heap := g, sockets.udp.udp.rows.heap := g' } :=
+  net_clone _ _ (StackClone.interface_clone (StackClone.stack_clone (LinkClone.owned_copies A)
+    (IpClone.owned_clone A (NetCalls.messagesOn grows) (on_heap_clone (fun _ => rfl) messages))))
     (StackClone.set_clone _ _
     (StackClone.tcp_sockets_clone _ (table_copies StackClone.tcp_entry_copies)
       (TcpClone.tcp_clone _ (copies_vec TcpClone.owed_copies)
@@ -83,9 +84,9 @@ theorem owned_net_clone {A G : Type} (acquire : Bool) (later : Heap G A) {heap :
         (on_heap_clone (UdpClone.socket_copies (copies_vec UdpClone.meta_copies) (copies_vec fun _ => rfl)) udp))))
 
 /-- It is that network when the clone of the heap is that heap. -/
-theorem owned_net_copies {A G : Type} (acquire : Bool) (later : Heap G A) {heap : core.clone.Clone G}
-    (same_heap : Copies heap) : Copies (ownedNetClone acquire later heap) :=
-  fun _ => owned_net_clone acquire later (same_heap _) (same_heap _)
+theorem owned_net_copies {A G : Type} (acquire : Bool) {later : Heap G A} (grows : NetAccept.Grows later) {heap : core.clone.Clone G}
+    (same_heap : Copies heap) : Copies (ownedNetClone acquire grows heap) :=
+  fun _ => owned_net_clone acquire grows (same_heap _) (same_heap _) (same_heap _)
 
 theorem tcp_listener_copies :
     Copies fictionet_net.net.handles.TcpListener.Insts.CoreCloneClone := by

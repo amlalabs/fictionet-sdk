@@ -2,6 +2,7 @@ import RestsOnFoundations
 import NetProofs.Top.WakeTime
 import NetProofs.Acceptance.CloneHeaps
 import NetProofs.Acceptance.HeapOfAllocator
+import NetProofs.Acceptance.MessagesLost
 import NetProofs.Lemmas.Calls.GrowAlike
 import NetProofs.Acceptance.WakeTimeWithoutIp
 import NetProofs.Acceptance.WakeTimeWithoutLink
@@ -77,6 +78,15 @@ foundations alone (`RestsOnFoundations`). -/
   NetAccept.counted_counts
   NetAccept.on_allocator_grows
   NetAccept.on_allocator_counts
+  NetAccept.on_allocator_records
+  NetAccept.recorded_records
+  NetAccept.recorded_grows
+  NetAccept.recorded_places
+  NetAccept.recorded_grow
+  NetAccept.recorded_give_back
+  NetAccept.losses_are_refusals
+  NetAccept.lost_without_refusal
+  NetAccept.lost_on_another_request
   NetAccept.shut_grows
   NetAccept.fitsAtStart_refuted
   NetAccept.keepsFirst_refuted

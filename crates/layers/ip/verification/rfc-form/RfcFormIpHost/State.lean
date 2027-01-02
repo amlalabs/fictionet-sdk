@@ -1,3 +1,4 @@
+import CoreProofs.Lemmas.StorageGrows
 import Ip.Spec.Identification6
 import RfcFormIpHost.Pmtu4
 import Ip.Spec.Routing
@@ -223,6 +224,8 @@ structure State where
   /-- The IPv4 default gateway, as last set (`Ev.setGateway4`): the one entry of
   RFC 1122 3.3.1.2's list of default gateways, or none. -/
   gateway4 : Option (List UInt8) := none
+  /-- For each message that the host lost to its memory, the request that was refused (`Loses`). -/
+  refused : List Machines.Storage.Refusal := []
 
 /-- IPv6 uses the effective link MTU and the configured cache buckets. -/
 def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig :=
@@ -860,8 +863,21 @@ def HeldReleasedCache4 (cfg : HostConfig) (timestamps : Bool) (q : State) (now :
       (eligible → cache = q.pmtu4.observeIcmp cfg now full link) ∧ (¬ eligible → cache = q.pmtu4)
   | .v6 .., some _ => False
 
+/-- A message that the host does not send because its memory refused the octets it asked for, by what the message is about. -/
+inductive Lost where
+  /-- The answer to the packet `b`. -/
+  | answer (b : Below)
+  /-- The error at `now` for the datagram `p` that a transport handed back. -/
+  | handedBack (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast) (why : HandBack)
+  /-- The answer to the datagram that the reassembly `k` made. -/
+  | completed (k : Key)
+  /-- The Time Exceeded of the reassembly `k`, which ended at `now`. -/
+  | ended (now : Nat) (k : Key)
+
 /-- What happens at IP's sides. -/
 inductive Ev where
+  /-- The memory refused `no`, the octets for one message. This message is lost, and nothing else (`Loses`). -/
+  | refused (lost : Lost) (no : Machines.Storage.Refusal)
   | recv4 (p : List UInt8) (link : StackBoundary.LinkCast) (out : Upward)
   | recv6 (p : List UInt8) (group : Bool) (out : Upward)
   | reject6 (now : Nat) (p : List UInt8) (group : Bool) (e : Ipv6Error)
@@ -970,5 +986,10 @@ inductive Ev where
   5.3): the IPv4 buckets `keep4` rejects and the IPv6 records `keep6` rejects
   are forgotten, so their paths are back at the first-hop MTU (`Aged`). -/
   | age (now : Nat) (keep4 : Nat → Bool) (keep6 : PathEntry → Bool)
+
+/-- The request that the memory refused, where the event is the loss of a message. -/
+def Ev.refusal : Ev → Option Machines.Storage.Refusal
+  | .refused _ no => some no
+  | _ => none
 
 end FictionetSpec.Ip.Host.Whole

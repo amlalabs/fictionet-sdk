@@ -348,6 +348,7 @@ theorem v4_free_place_must_keep {e : Ev} {q' : State}
     refine ⟨now, rfl, ?_⟩
     rw [eq]
     simp [after, State.keep, qTwo, key4_frag4c_ne_icmp.symm, key4_frag4c_ne_frag4a.symm]
+  | refused => exact step.1.elim
   | _ => simp [whole, Machines.Rfc.ofSteps] at arr
 
 /-- While a place is still free, no step of `whole` can drop an arriving IPv4 fragment or
@@ -416,6 +417,7 @@ theorem v6_free_place_must_keep {e : Ev} {q' : State}
       injection walk' with hpos hfield
       subst hpos; subst hfield
       simp [qOne6, frag6a_key_ne.symm] at there
+  | refused => exact step.1.elim
   | _ => simp [whole, Machines.Rfc.ofSteps] at arr
 
 /-- While a place is still free, no step of `whole` can drop an arriving IPv6 fragment or
@@ -441,7 +443,12 @@ private theorem ecn_piece6a : ReassemblyEcn [piece6 frag6a (limit6 frag6a) 40] 0
 
 private theorem below_len_le_one {n : Nat} {e : Ev} {b0 : Below} {bs : List Below}
     (h : (whole (hosts n) testCh).below e = b0 :: bs) : bs = [] := by
-  cases e <;> simp only [whole, Machines.Rfc.ofSteps] at h <;> cases h <;> rfl
+  cases e with
+  | refused lost => cases lost <;> cases h; rfl
+  | _ =>
+    simp only [whole, Machines.Rfc.ofSteps] at h
+    cases h
+    all_goals rfl
 
 private theorem flatMap_prefix_one {α : Type} {xs ys : List α} {a : α}
     (h : xs ++ ys = [] ∨ xs ++ ys = [a]) : xs = [] ∨ xs = [a] := by
@@ -507,6 +514,7 @@ private theorem silent_preserves_open4 {n : Nat} {q q' : State} {e : Ev}
     rcases hPh with ⟨he, _⟩ | ⟨_, he, _⟩
     · rw [he] at hmem; cases hmem
     · rw [he] at hmem; cases List.mem_singleton.mp hmem; unfold Host.key4 at hk; cases hk
+  | refused => exact hStep.1.elim
   | _ => simp [whole, Machines.Rfc.ofSteps] at hB hA hU hD
 
 private theorem silent_preserves_open6 {n : Nat} {q q' : State} {e : Ev}
@@ -560,6 +568,7 @@ private theorem silent_preserves_open6 {n : Nat} {q q' : State} {e : Ev}
     rcases hPh with ⟨he, _⟩ | ⟨_, he, _⟩
     · rw [he] at hmem; cases hmem
     · rw [he] at hmem; cases List.mem_singleton.mp hmem; unfold key6a at hk; cases hk
+  | refused => exact hStep.1.elim
   | _ => simp [whole, Machines.Rfc.ofSteps] at hB hA hU hD
 
 /-- A planted IPv4 host that drops an arriving fragment while a place is free (finishing silently
@@ -655,6 +664,7 @@ theorem v4_planted_drop_run_refused {n : Nat} (_places : 1 ≤ n)
           rw [hosts_now hSix] at hstep
           rw [opens_only frag4a_first (by simp [hRe]) hstep, hp0]
           exact ⟨hOwed, hSlots, hSix, hCap, .inr ⟨rfl, now, by simp [after, State.keep, hRe], hHe⟩⟩
+        | refused => exact hstep.1.elim
         | _ => simp [whole, Machines.Rfc.ofSteps] at heB
   obtain ⟨_, _, _, _, hPh⟩ := hInv run hA hU hD hT (.inr hB)
   rcases hPh with ⟨h0, _⟩ | ⟨_, _, hre, _⟩
@@ -757,6 +767,7 @@ theorem v6_planted_drop_run_refused {n : Nat} (_places : 1 ≤ n) :
               exact ⟨hOwed, hSlots, hSix, .inr ⟨rfl, now, by simp [State.keep, hRe, key6a], hHe⟩⟩
             · exact absurd fin (not_finished_of_last_none _ rfl)
           · simp [hRe] at there
+        | refused => exact hstep.1.elim
         | _ => simp [whole, Machines.Rfc.ofSteps] at heB
   obtain ⟨_, _, _, hPh⟩ := hInv run hA hU hD hT (.inr hB)
   rcases hPh with ⟨h0, _⟩ | ⟨_, _, hre, _⟩

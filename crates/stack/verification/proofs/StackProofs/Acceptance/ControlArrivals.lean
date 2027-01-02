@@ -30,6 +30,10 @@ def wholeEvent : IpNativeRoutedEv → Option Whole.Ev
   | .evolved (.routedWrap6 ev ..) | .evolved (.configuredReconfig6 ev ..) | .inHost _ ev _ => some ev
   | _ => none
 
+/-- The request that the memory refused, where the event is the loss of a message (`Whole.Lost`). -/
+def refusalOf (e : IpNativeRoutedEv) : Option Machines.Storage.Refusal :=
+  (wholeEvent e).bind Whole.Ev.refusal
+
 /-- The address an event counts as the host's though the host only takes it in. -/
 def takenIn : IpNativeRoutedEv → TakenAddress
   | .evolved (.taken _ _ address ..) | .inHost _ _ address => address

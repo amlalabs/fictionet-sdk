@@ -34,4 +34,14 @@ theorem on_allocator_counts {refusals : G → Nat} (counts : CountsRefusals asks
   grow := counts.grow
   give_back := counts.give_back
 
+/-- And it keeps the record that the allocator keeps. -/
+theorem on_allocator_records {record : G → List Machines.Storage.Refusal} (records : RecordsRefusals asks record) :
+    RecordsRefusals (onAllocator asks) record where
+  places {_ _ _ _ n _ _} run := by
+    by_cases none_ : n = 0#usize
+    · cases Library.ok_inj ((ite_eq_left none_).symm.trans run); exact (List.append_nil _).symm
+    · exact records.places ((ite_eq_right none_).symm.trans run)
+  grow := records.grow
+  give_back := records.give_back
+
 end NetAccept

@@ -21,8 +21,8 @@ namespace NetAccept
 /-- An octet is asked of the heap for later, and forgotten. -/
 def asksLater : Makers.{1} :=
   { calls with build := fun driver heap later b h g device now => do
-      let (_, spent) ← later.room (T := U8) g.2 1#usize
-      native.build driver heap later b h (g.1, spent) device now }
+      let (_, spent) ← later.room (T := U8) g.2.2 1#usize
+      native.build driver heap later b h (g.1, g.2.1, spent) device now }
 
 /-- The state of the heap that the rows grow from is in the network. -/
 private theorem heap_shown {A G D : Type} {acquire : Bool} {driver : device.Device D}
@@ -36,14 +36,14 @@ private theorem heap_shown {A G D : Type} {acquire : Bool} {driver : device.Devi
 theorem asksLater_refuted (right : NewNetworkMeets native.{1}) : ¬ NewNetworkMeets asksLater := by
   intro meets
   obtain ⟨_, _, _, run, logged, told, starts⟩ := meets.build (quiet (bareCaps 1500#usize)) generous _
-    generous_keeps counted counted_grows (plain false) nothing ((0, 0), (1, 0)) false _ rfl ⟨0#u64⟩
+    generous_keeps counted counted_grows (plain false) nothing ((0, 0), (0, 0), (1, 0)) false _ rfl ⟨0#u64⟩
   obtain ⟨net, rfl⟩ := nothing_wrong told serves_bare few_good (none_refused logged)
   obtain ⟨_, _, _, -, -, one, -, a, asked⟩ := starts net rfl
   -- It is a run of `native` on a heap that has nothing left.
   obtain ⟨⟨_, _⟩, spent, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj spent
   obtain ⟨_, _, _, ran, -, -, starts'⟩ := right.build (quiet (bareCaps 1500#usize)) generous _
-    generous_keeps counted counted_grows (plain false) nothing ((0, 0), (0, 0)) false _ rfl ⟨0#u64⟩
+    generous_keeps counted counted_grows (plain false) nothing ((0, 0), (0, 0), (0, 0)) false _ rfl ⟨0#u64⟩
   obtain ⟨_, _, _, -, -, none_, -, b, asked'⟩ := starts' net (Prod.mk.inj (Library.ok_inj (ran.symm.trans run))).1
   have alike := (heap_shown a).symm.trans (heap_shown b)
   rw [asked.udpRows, asked'.udpRows] at alike
@@ -56,11 +56,11 @@ def fitsAtStart : Makers.{1} :=
 theorem fitsAtStart_refuted (right : NewNetworkMeets native.{1}) : ¬ NewNetworkMeets fitsAtStart := by
   intro meets
   obtain ⟨_, _, _, run, logged, told, starts⟩ := meets.build (quiet (bareCaps 1500#usize)) generous _
-    generous_keeps counted counted_grows (plain false) nothing ((0, 0), (0, 0)) false _ rfl ⟨0#u64⟩
+    generous_keeps counted counted_grows (plain false) nothing ((0, 0), (0, 0), (0, 0)) false _ rfl ⟨0#u64⟩
   obtain ⟨net, rfl⟩ := nothing_wrong told serves_bare few_good (none_refused logged)
   obtain ⟨_, _, _, -, -, new, -, a, asked⟩ := starts net rfl
   obtain ⟨_, _, _, ran, -, -, starts'⟩ := right.build (quiet (bareCaps 1500#usize)) generous _
-    generous_keeps (shut counted) (shut_grows counted_grows) (plain false) nothing ((0, 0), (0, 0)) false _ rfl ⟨0#u64⟩
+    generous_keeps (shut counted) (shut_grows counted_grows) (plain false) nothing ((0, 0), (0, 0), (0, 0)) false _ rfl ⟨0#u64⟩
   obtain ⟨_, _, _, -, -, new', -, b, asked'⟩ := starts' net (Prod.mk.inj (Library.ok_inj (ran.symm.trans run))).1
   obtain ⟨count, rows⟩ := rows_shown a new (congrArg (·.rows) asked.tcpRows) (by rw [asked.cookieKey]; rfl)
   obtain ⟨-, rows'⟩ := rows_shown b new' (congrArg (·.rows) asked'.tcpRows) (by rw [asked'.cookieKey]; rfl)

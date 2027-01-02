@@ -218,7 +218,7 @@ private theorem on_all {make : Makers.{1}} (meets : NewNetworkMeets make) (limit
     ∃ sized, make.tryMemoryBytes limits = ok sized ∧ match sized with
       | .Err why => onAll make limits = ok (.Err (.Layout why), ([], Usize.max), false)
       | .Ok _ => Builds (quiet (bareCaps 1500#usize)) (noHeap_grows _) (·.1) (on limits) limits (bareCaps 1500#usize)
-          ([], Usize.max) ((), ()) false ⟨0#u64⟩ (onAll make limits) ∧
+          ([], Usize.max) ((), (), ()) false ⟨0#u64⟩ (onAll make limits) ∧
           ∀ h dev, onAll make limits ≠ ok (.Err .Allocation, h, dev) := by
   have most : (core.num.Usize.MAX : Usize).val = Usize.max := by scalar_tac
   obtain ⟨sized, ran, run⟩ := meets.buildIn (quiet (bareCaps 1500#usize)) lent _ _ lent_keeps lent_lends

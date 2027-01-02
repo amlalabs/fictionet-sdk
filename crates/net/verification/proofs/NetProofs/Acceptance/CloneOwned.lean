@@ -58,32 +58,34 @@ end
 
 section
 open fictionet_layer_ip
-open _root_.Ip.Calls (IpMemory)
+open _root_.Ip.Calls (MessageMemory)
 
 /-- `clone` of an IP layer that owns its memory. -/
-abbrev ownedIp (A : Type) : core.clone.Clone IpMemory.owned.State :=
-  Ip.Insts.CoreCloneClone IpMemory.owned.mem
-    (Host.Insts.CoreCloneClone IpMemory.owned.mem
-      (icmp.Icmp.Insts.CoreCloneClone (memory.OwnedIp.Insts.CoreCloneClone A) IpMemory.owned.mem
-        (core.clone.CloneallocvecVec icmp.Message.Insts.CoreCloneClone)
-        (core.clone.CloneallocvecVec core.clone.CloneU8))
+abbrev ownedIp (A : Type) (octets : MessageMemory) (bytes : core.clone.Clone octets.MessageBytes) :
+    core.clone.Clone octets.owned.State :=
+  Ip.Insts.CoreCloneClone octets.owned.mem
+    (Host.Insts.CoreCloneClone octets.owned.mem
+      (icmp.Icmp.Insts.CoreCloneClone (memory.OwnedIp.Insts.CoreCloneClone A octets.MessageBytes) octets.owned.mem
+        (core.clone.CloneallocvecVec icmp.Message.Insts.CoreCloneClone) bytes)
       (core.clone.CloneArray 4#usize Cidr4.Insts.CoreCloneClone)
       (core.clone.CloneArray 4#usize Cidr6.Insts.CoreCloneClone)
       (core.clone.CloneArray 8#usize routes.Route4.Insts.CoreCloneClone)
       (core.clone.CloneArray 8#usize routes.Route6.Insts.CoreCloneClone)
       (core.clone.CloneArray 61#usize PathMtu4.Insts.CoreCloneClone)
       (core.clone.CloneArray 61#usize Pmtu6.Insts.CoreCloneClone))
-    (reasm.Reassembly.Insts.CoreCloneClone (memory.OwnedIp.Insts.CoreCloneClone A) IpMemory.owned.mem
+    (reasm.Reassembly.Insts.CoreCloneClone (memory.OwnedIp.Insts.CoreCloneClone A octets.MessageBytes) octets.owned.mem
       (core.clone.CloneallocvecVec core.clone.CloneU8)
       (core.clone.CloneArray 4#usize reasm.Slot.Insts.CoreCloneClone))
 
 end
 
-/-- `clone` of an `OwnedNet`: its link and its IP layer are on vectors, its sockets of both kinds are in tables that grow. -/
-abbrev ownedNetClone {A G : Type} (acquire : Bool) (later : Heap G A) (heap : core.clone.Clone G) :=
+/-- `clone` of an `OwnedNet`: its link is on vectors, and its IP layer but for the octets of its ICMP messages; these and its sockets
+of both kinds are in tables that grow. -/
+noncomputable abbrev ownedNetClone {A G : Type} (acquire : Bool) {later : Heap G A} (grows : NetAccept.Grows later) (heap : core.clone.Clone G) :=
   let tcpMemory := NetCalls.ownedTcp later
   let udpMemory := NetCalls.ownedUdp acquire later
-  fictionet_net.net.Net.Insts.CoreCloneClone tcpMemory udpMemory _root_.Link.Calls.LinkMemory.owned.mem _root_.Ip.Calls.IpMemory.owned.mem
+  let ip := (NetCalls.messagesOn grows).owned
+  fictionet_net.net.Net.Insts.CoreCloneClone tcpMemory udpMemory _root_.Link.Calls.LinkMemory.owned.mem ip.mem
     (sockets.SocketSet.Insts.CoreCloneClone tcpMemory udpMemory
       (sockets.tcp.TcpSockets.Insts.CoreCloneClone tcpMemory
         (fictionet_layer_tcp.Tcp.Insts.CoreCloneClone tcpMemory.fictionet_layer_tcpmemoryMemoryInst
@@ -101,10 +103,10 @@ abbrev ownedNetClone {A G : Type} (acquire : Bool) (later : Heap G A) (heap : co
             (core.clone.CloneArray 4#usize core.clone.CloneU32)
             (core.clone.CloneArray 4#usize core.clone.CloneU128)))
         (tableClone (A := A) sockets.UdpEntry.Insts.CoreCloneClone)))
-    (fictionet_net.iface.InterfaceOf.Insts.CoreCloneClone _root_.Link.Calls.LinkMemory.owned.mem _root_.Ip.Calls.IpMemory.owned.mem
-      (iface.InterfaceOf.Insts.CoreCloneClone _root_.Link.Calls.LinkMemory.owned.mem _root_.Ip.Calls.IpMemory.owned.mem
-        (Stack.Insts.CoreCloneClone _root_.Link.Calls.LinkMemory.owned.mem _root_.Ip.Calls.IpMemory.owned.mem
-          (ownedLink A) (ownedIp A))))
+    (fictionet_net.iface.InterfaceOf.Insts.CoreCloneClone _root_.Link.Calls.LinkMemory.owned.mem ip.mem
+      (iface.InterfaceOf.Insts.CoreCloneClone _root_.Link.Calls.LinkMemory.owned.mem ip.mem
+        (Stack.Insts.CoreCloneClone _root_.Link.Calls.LinkMemory.owned.mem ip.mem
+          (ownedLink A) (ownedIp A (NetCalls.messagesOn grows) (onHeapClone core.clone.CloneU8 heap)))))
 
 /-- `same` tells heaps that answer alike: what the one answers, the other answers too, and they stay the same. The
 other takes back what the one gave. -/

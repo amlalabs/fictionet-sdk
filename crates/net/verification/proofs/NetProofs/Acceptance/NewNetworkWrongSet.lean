@@ -46,7 +46,7 @@ def blamesLayout := changed fun _ answer =>
 private theorem changed_ran {change : ∀ {A G : Type}, Bool → Answer A G → Answer A G} {acquire : Bool}
     {caps : device.DeviceCapabilities} {b : Builder (NetCapacity Unit) acquire} {now : fictionet_core.Time} {h dev}
     {answer : Answer Unit _}
-    (ran : (changed change).build (quiet caps) generous (noHeap Unit) b nothing ((), ()) false now = ok (answer, h, dev)) :
+    (ran : (changed change).build (quiet caps) generous (noHeap Unit) b nothing ((), (), ()) false now = ok (answer, h, dev)) :
     ∃ was, answer = change acquire was := by
   obtain ⟨⟨was, _, _⟩, -, ran⟩ := Library.bind_ok_inv ran
   exact ⟨was, (Prod.mk.inj (Library.ok_inj ran)).1.symm⟩
@@ -54,8 +54,8 @@ private theorem changed_ran {change : ∀ {A G : Type}, Bool → Answer A G → 
 /-- With nothing wrong, the builder gave a network, which is a start. -/
 private theorem made {make : Makers.{1}} (meets : NewNetworkMeets make) (acquire : Bool) :
     ∃ (net : Network (sample acquire (bareCaps 1500#usize))) (h : Grants),
-      make.build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) (plain acquire) nothing ((), ()) false ⟨0#u64⟩ = ok (.Ok net, h, false) ∧
-      ∃ (link : HeapLink) (ip : HeapIp) (memory : MemoryOf (sample acquire (bareCaps 1500#usize)))
+      make.build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) (plain acquire) nothing ((), (), ()) false ⟨0#u64⟩ = ok (.Ok net, h, false) ∧
+      ∃ (link : HeapLink) (ip : HeapIp Unit fictionet_net.iface.heap.NoHeap) (memory : MemoryOf (sample acquire (bareCaps 1500#usize)))
         (start : PublicNetStart (sample acquire (bareCaps 1500#usize)) (stateOf (p := sample acquire (bareCaps 1500#usize)) net false)),
         OnSettings (plain acquire) few link ip memory false ⟨0#u64⟩ start := by
   obtain ⟨net, h, run⟩ := network meets (caps := bareCaps 1500#usize) (b := plain acquire) serves_bare few_good ⟨0#u64⟩

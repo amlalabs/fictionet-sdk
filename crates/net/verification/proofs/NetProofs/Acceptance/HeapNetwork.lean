@@ -40,7 +40,7 @@ theorem unused (right : NewNetworkMeets native.{1}) (grows : Grows later) (g : G
     (good : Good (limitsOf places)) :
     ∃ n : NetOf (heapOf false (quiet (bareCaps 1500#usize)) grows), Unused places n := by
   obtain ⟨_, _, _, -, logged, told, starts⟩ := right.build (quiet (bareCaps 1500#usize)) generous _ generous_keeps
-    later grows (limited places) nothing (g, g) false _ rfl ⟨0#u64⟩
+    later grows (limited places) nothing (g, g, g) false _ rfl ⟨0#u64⟩
   obtain ⟨net, rfl⟩ := nothing_wrong told serves_bare good (none_refused logged)
   obtain ⟨_, _, memory, -, -, new, -, start, asked⟩ := starts net rfl
   have reached : Reached net := ⟨_, _, ⟨start⟩, ⟨.nil _⟩⟩

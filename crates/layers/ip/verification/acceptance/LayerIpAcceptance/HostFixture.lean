@@ -6,6 +6,7 @@ import IpLayer.Effect.ArenasFit
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Lemmas.ConfigValid
 import IpLayer.Lemmas.Reassembles
+import IpLayer.Top.Layout
 
 /-! # Shared host fixture for IP layer acceptance
 
@@ -50,7 +51,9 @@ def testMem :
     coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst := idAsRef _
     coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst := idAsMut _
     coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst := idAsRef _
-    coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst := idAsMut _ }
+    coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst := idAsMut _
+    MESSAGE_BYTES_GROW := ok false
+    more_message_bytes := fun octets _ => ok octets }
 
 theorem testMem_slice_lawful {α : Type} :
     Machines.Storage.SliceLawful (idAsRef α) (idAsMut α) :=
@@ -227,7 +230,7 @@ theorem hostCfg_payload_limits : ∃ pm, payload_limits hostCfg.mtu = ok pm := b
 
 theorem testMem_laws : IpLayerWire.MemLaws testMem :=
   ⟨testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
-   testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
+   testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, ⟨false, rfl, nofun⟩,
    testMem_slice_lawful, testMem_slice_lawful⟩
 
 /-- `config_valid` takes `hostCfg`: every setting is one a host may have. -/
@@ -275,50 +278,23 @@ theorem ip_starts_net_default :
   let need : memory.Layout :=
     { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 4#usize, routes6 := 4#usize,
       slots := 1#usize, data_max := 1464#usize, reassembly_bytes := 3550#usize,
-      messages := 2#usize, message_bytes := 1504#usize, messages_bytes := 3008#usize,
+      messages := 2#usize, kept_bytes := 1280#usize, messages_bytes := 2784#usize, first_messages_bytes := 3584#usize,
       path_mtu_entries := (61#usize, 61#usize) }
   have hlay : memory.layout hostLimits = ok need := by
-    have hcap : ¬ (1464#usize > reasm.DATA_MAX) := by rw [IpEffect.reasm_DATA_MAX_eq]; decide
-    have hdiv8 : (1464#usize : Usize) / 8#usize = ok 183#usize := by
-      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.div_spec (x := 1464#usize) (y := 8#usize) (by decide))
-      rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
-    have hmul8 : (183#usize : Usize) * 8#usize = ok 1464#usize := by
-      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 183#usize) (y := 8#usize) (by scalar_tac))
-      rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
-    obtain ⟨sb, hsb, hsbv⟩ := IpLayerReassemble.slot_bytes_spec 1464#usize (by decide)
-    have hsb1775 : sb = 1775#usize := UScalar.eq_of_val_eq (by
-      rw [hsbv]; simp [IpLayerReassemble.slotBytesNat, IpLayerReassemble.ceilDiv8])
-    have hmul0 : (2#usize : Usize) * 1775#usize = ok 3550#usize := by
-      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1775#usize) (by scalar_tac))
-      rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
-    have hplaces : core.num.Usize.saturating_add hostLimits.slots 1#usize = 2#usize :=
-      UScalar.eq_of_val_eq (by rw [IpEffect.places_val]; show min (1 + 1) Usize.max = 2; scalar_tac)
-    have hmulm : (2#usize : Usize) * 1504#usize = ok 3008#usize := by
-      obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1504#usize) (by scalar_tac))
-      rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
-    have hcapped : IpEffect.cappedDataMax hostLimits = 1464#usize := by
-      unfold IpEffect.cappedDataMax
-      dsimp only [hostLimits]
-      simp only [hcap, ↓reduceIte]
-    rw [IpEffect.layout_effect]
-    exact ⟨{ eighths := 183#usize, slotBytes := 1775#usize },
-      { eighthsCall := by rw [hcapped]; exact hdiv8
-        dataMaxCall := hmul8
-        slotBytesCall := by
-          show reasm.slot_bytes 1464#usize = ok 1775#usize
-          rw [hsb, hsb1775]
-        reassemblyBytesEq := by rw [hplaces]; exact CoreEffect.satMul_of_ok hmul0
-        messagesBytesEq := CoreEffect.satMul_of_ok hmulm
-        addresses4Eq := rfl
-        addresses6Eq := rfl
-        routes4Eq := rfl
-        routes6Eq := rfl
-        slotsEq := rfl
-        messagesEq := rfl
-        messageBytesCall := by
-          obtain ⟨place, run, value⟩ := IpEffect.reply_bytes_val 1464#usize (by scalar_tac)
-          exact run.trans (congrArg ok (UScalar.eq_of_val_eq value))
-        pathMtuEntriesEq := rfl }⟩
+    obtain ⟨layout, laid, of⟩ := IpLayerTop.layout_answers hostLimits
+    obtain ⟨w, run⟩ := IpEffect.layout_to_run hostLimits layout laid
+    have data : layout.data_max = 1464#usize := UScalar.eq_of_val_eq of.data_max
+    have whole : ∀ {n}, n ≤ 4294967295 → min n Usize.max = n := fun small => Nat.min_eq_left (by scalar_tac)
+    have reassembly := of.reassembly_bytes.trans (whole (by rw [data]; decide))
+    have kept := of.kept_bytes.trans (whole (by rw [data]; decide))
+    have all := of.messages_bytes.trans (whole (by rw [data]; decide))
+    have first := of.first_messages_bytes.trans (whole (by rw [data]; decide))
+    rw [data] at reassembly kept all first
+    rw [laid]
+    cases layout
+    simp only [ok.injEq, memory.Layout.mk.injEq, need]
+    exact ⟨run.addresses4Eq, run.addresses6Eq, run.routes4Eq, run.routes6Eq, run.slotsEq, data, UScalar.eq_of_val_eq reassembly,
+      run.messagesEq, UScalar.eq_of_val_eq kept, UScalar.eq_of_val_eq all, UScalar.eq_of_val_eq first, run.pathMtuEntriesEq⟩
   have hhdr20 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
   have hadd1484 : (1464#usize : Usize) + 20#usize = ok 1484#usize := by
     obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.add_spec (x := 1464#usize) (y := 20#usize) (by scalar_tac))
@@ -352,7 +328,7 @@ theorem ip_starts_net_default :
         (r4 := hostArenas.routes4) (r6 := hostArenas.routes6) (sl := hostArenas.slots)
         (re := hostArenas.reassembly) (ms := hostArenas.messages) (mb := hostArenas.message_bytes)
         (p4 := hostArenas.path_mtu4) (p6 := hostArenas.path_mtu6)
-        rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_
+        rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl rfl ?_ rfl ?_ rfl ?_
       all_goals simp only [hostArenas, need, slOf, Slice.len, Slice.from_val, List.length_replicate]
       all_goals first
         | decide

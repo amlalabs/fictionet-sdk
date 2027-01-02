@@ -88,7 +88,11 @@ private theorem ip_meets_rfc_with_acquisition_exceptIds4
 /-- Every successful native IP build supplies an initial state of the ordinary
 form whose total API includes the actual unit return of the setter calls. The
 layer built has no static route and its calls add none, so the theorem covers
-hosts without static routes; there `any_ip` takes in no address. -/
+hosts without static routes; there `any_ip` takes in no address.
+
+The octets of the ICMP messages may be of a memory that grows and refuses. Then the host may lose a message. If the memory keeps a
+record of what it refused, `Ip.Calls.LossesRefused` ties each lost message to its own refusal. With one that never grows the rules are those of a host that loses none
+(`RfcFormIpReading.ipHostsOf_never_grows`, `Ip.Calls.LossesRefused.none`). -/
 theorem ip_meets_rfc_with_acquisition
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (hA4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
@@ -107,6 +111,8 @@ theorem ip_meets_rfc_with_acquisition
       mem.coreconvertAsMutSelf_MessagesSliceMessageInst)
     (hMb : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
       mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst)
+    (hGrow : Machines.Storage.GrowsLawful mem.MESSAGE_BYTES_GROW mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
+      mem.more_message_bytes)
     (hP4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst
       mem.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst)
     (hP6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst
@@ -118,7 +124,7 @@ theorem ip_meets_rfc_with_acquisition
     (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀)) :
     ∃ Rel,
-      Rel s₀ [] [] ∧
+      Rel s₀ [] [] ∧ Ip.Calls.LossesRefused mem s₀ Rel ∧
       Machines.Calls.MeetsRfc
         (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32LeadingFrameU32SendRefusalOptionRefused
           mem)
@@ -152,7 +158,7 @@ theorem ip_meets_rfc_with_acquisition
             config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
             (addrs6.val.map fun e => (e.address, e.«prefix»))
-            groups4.val groups6.val limits.slots.val) RfcFormIpReading.ipHostChoices))
+            groups4.val groups6.val limits.slots.val (mem.MESSAGE_BYTES_GROW = ok true)) RfcFormIpReading.ipHostChoices))
         RfcFormIpReading.ipReadingWithCompletion
         RfcFormIpReading.ipMaxPacketLen
         RfcFormIpReading.ipBack
@@ -162,19 +168,19 @@ theorem ip_meets_rfc_with_acquisition
         (fun rd n => n = rd.bytes.val) true (fills := some fun rq => rq.options.len.val) := by
   have hlaws : MemLaws mem :=
     { law4 := hA4, law6 := hA6, lawR4 := hR4, lawR6 := hR6, lawSl := hSl, lawRe := hRe, lawM := hMs,
-      lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
+      lawB := hMb, growsB := hGrow, lawP4 := hP4, lawP6 := hP6 }
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
     config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
-    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val limits.slots.val
+    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val limits.slots.val (mem.MESSAGE_BYTES_GROW = ok true)
   have hH : HostsOf H config addrs4.val g4' g6' := fun held router gateway4 _ _ =>
     (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router gateway4).symm
-  have initial : IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True) s₀ [] [] :=
+  have initial : IpRelHosts mem H config addrs4.val g4' g6' (StartRefused mem s₀) s₀ [] [] :=
     ⟨config, ⟨addrs6.val, addrs6.val, []⟩, by unfold GatewayOf; rfl,
-      ip_built_rel hb (fun _ _ _ => trivial) hH rfl rfl rfl rfl (congrArg UScalar.val hb.slots_eq.symm)⟩
-  exact ⟨IpRelWithCompletion mem H config addrs4.val g4' g6' (fun _ => True),
-    ⟨initial, ⟨(ipRelHosts_kept initial).allowed, rfl, rfl, .nil, .nil⟩⟩,
+      ip_built_rel hb (fun _ _ _ => id) hH id rfl rfl rfl rfl (congrArg UScalar.val hb.slots_eq.symm)⟩
+  exact ⟨IpRelWithCompletion mem H config addrs4.val g4' g6' (StartRefused mem s₀),
+    ⟨initial, ⟨(ipRelHosts_kept initial).allowed, rfl, rfl, .nil, .nil⟩⟩, fun recorded s l _ rel => IpRelHosts.losses (fun _ => id) recorded s l _ rel.1,
     ip_meets_rfc_with_acquisition_exceptIds4 hH⟩
 
 end IpLayerTop

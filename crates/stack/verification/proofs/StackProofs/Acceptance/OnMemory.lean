@@ -8,7 +8,7 @@ Each is written out as the translated type, so a statement that uses it names no
 
 open Aeneas Aeneas.Std
 open _root_.Link.Calls (LinkMemory)
-open _root_.Ip.Calls (IpMemory)
+open _root_.Ip.Calls (IpMemory MessageMemory)
 
 set_option autoImplicit false
 
@@ -20,7 +20,7 @@ macro "stackOn!" m:term:max im:term:max : term =>
     (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
     (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (IpMemory.Reassembly $im) (IpMemory.Messages $im)
-    (IpMemory.MessageBytes $im) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
+    (MessageMemory.MessageBytes (IpMemory.toMessageMemory $im)) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
 
 /-- The interface whose link is on the memory `m`, and IP on `im`. -/
 macro "ifaceOn!" m:term:max im:term:max : term =>
@@ -30,4 +30,4 @@ macro "ifaceOn!" m:term:max im:term:max : term =>
     (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
     (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (IpMemory.Reassembly $im) (IpMemory.Messages $im)
-    (IpMemory.MessageBytes $im) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
+    (MessageMemory.MessageBytes (IpMemory.toMessageMemory $im)) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))

@@ -738,6 +738,7 @@ theorem kept_step {q' q : State} {e : Ev} (hk : SlotKept q')
     obtain ⟨facts⟩ := step_drop_reasm6_facts hs
     obtain ⟨s, d, i, hk6⟩ := facts.key_v6
     exact kept_filter hk (key4_ne_v6 hk6) (by rw [facts.state_eq])
+  | refused => exact hs.1.elim
   | _ =>
     exfalso
     simp [whole, Machines.Rfc.ofSteps, Machines.Rfc.Own] at hown hu

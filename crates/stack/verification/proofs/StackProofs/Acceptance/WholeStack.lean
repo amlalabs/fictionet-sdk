@@ -597,6 +597,14 @@ structure CallShows (o : Offsets) (s : Settings) (g told : Program) (r more : Re
   octets with its headers. -/
   cause : ∀ len ∈ step.refused, 310 < len →
     g.got.map Prod.snd ++ step.read ≠ [] ∨ g.udpRows ≠ [] ∨ g.leaving ≠ [] ∨ ∃ h, g.gave h ≠ []
+  /-- The messages of IP that were lost for want of octets have the requests which the memory of its messages refused in this very
+  call, each its own and in order. This reads one record of the memory, any it has (`StepOf.messagesRefused`,
+  `Machines.Storage.Reaches.same_gain`). A memory without a record ties no loss to a refusal: there a loss is held only to the rules,
+  by which the message had no room and the request was no larger than it may be (`Whole.State.Asks`, `Whole.State.MayAsk`). In a
+  memory that never grows none is lost.
+  Which these may be, `Whole.Lost` lists: the answer to a packet, the error for a datagram handed back, the answer to a datagram
+  put together, and the Time Exceeded of a reassembly; and `LossDue` that it was due. -/
+  lost : ∀ no ∈ step.messagesRefused, more.ipLog.filterMap refusalOf = no
   /-- An ARP reply is for an address of the interface: "putting the local hardware and protocol
   addresses in the sender fields" (RFC 826). -/
   arp : s.medium = .Ethernet → ∀ frame ∈ step.wrote, ∀ a, saysOurs frame = some a → a ∈ (heldBy step.addressing false).map Prod.fst

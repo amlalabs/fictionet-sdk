@@ -863,6 +863,28 @@ theorem swap_age (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (keep4 : 
   subst hs
   simp [HostStep, Step, Aged]
 
+theorem keeps_refused (H : Hosts) (ch : Choices) (q q' : State) (lost : Lost) (no : Machines.Storage.Refusal)
+    (h : HostStep H ch q (.refused lost no) q') :
+    q'.sent4 = q.sent4 := by
+  cases q
+  cases q'
+  cases lost <;> simp_all [HostStep, Loses, Step, State.full]
+  grind
+
+theorem loses_swap (cfg : HostConfig) (ch : Choices) (q q' : State) (no : Machines.Storage.Refusal) (lost : Lost)
+    (hs : q'.sent4 = q.sent4) : Loses cfg ch q no lost q' ↔ Loses cfg ch { q with sent4 := [] } no lost { q' with sent4 := [] } := by
+  cases q
+  cases q'
+  simp only at hs
+  subst hs
+  cases lost <;> simp [Loses, Step, State.Asks, State.MayAsk, State.kept, State.longest, State.full, State.messages]
+  all_goals (intros; exact Iff.rfl)
+
+theorem swap_refused (H : Hosts) (ch : Choices) (q q' : State) (lost : Lost) (no : Machines.Storage.Refusal)
+    (hs : q'.sent4 = q.sent4) :
+    HostStep H ch q (.refused lost no) q' ↔ HostStep H ch { q with sent4 := [] } (.refused lost no) { q' with sent4 := [] } :=
+  and_congr_right fun _ => loses_swap (H.now q) ch q q' no lost hs
+
 /-- A step of `HostStep` is exactly a step without the IPv4 Identification rule
 (`HostStepAnyIds4`) where, for an event that reads the list of IPv4 datagrams
 sent (`Ev.readsIds4`), `Ipv4IdentificationUniqueEach` holds of the list after it. -/
@@ -873,6 +895,7 @@ theorem hostStep_iff_anyIds4 (H : Hosts) (ch : Choices) (q : State) (e : Ev) (q'
   rw [hostStepAnyIds4_iff]
   show AnyIds4Reads H ch q e q'
   cases e with
+  | refused lost no => exact anyIds4_of_keeps (keeps_refused H ch · · lost no) (swap_refused H ch · · lost no) rfl
   | recv4 p link out => exact anyIds4_of_keeps (keeps_recv4 H ch · · p link out) (swap_recv4 H ch · · p link out) rfl
   | recv6 p group out => exact anyIds4_of_keeps (keeps_recv6 H ch · · p group out) (swap_recv6 H ch · · p group out) rfl
   | reject6 now p group e owe => exact anyIds4_of_keeps (keeps_reject6 H ch · · now p group e owe) (swap_reject6 H ch · · now p group e owe) rfl

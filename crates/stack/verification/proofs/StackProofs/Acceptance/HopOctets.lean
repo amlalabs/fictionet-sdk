@@ -221,6 +221,7 @@ theorem taken_step {wide cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.St
   | handBack6 => obtain ⟨-, rfl⟩ := step; exact ⟨named, rfl⟩
   | completeReasmReject6 =>
     obtain ⟨_, _, _, _, _, -, -, -, -, -, -, -, -, -, -, rfl⟩ := step; exact ⟨named, rfl⟩
+  | refused => rw [Whole.Loses.frame step]; exact ⟨named, rfl⟩
   | _ => simp only [TakenStep] at step; exact ⟨step_names routers named step, Whole.step_gateway4 step⟩
 
 theorem host_step {H : Whole.Hosts} {ch : Whole.Choices} {q q' : Whole.State} {e : Whole.Ev} (quiet : ¬ e.SetsHost)
@@ -238,8 +239,9 @@ theorem host_step {H : Whole.Hosts} {ch : Whole.Choices} {q q' : Whole.State} {e
       · exact ⟨named.filter _, rfl⟩
     | setGateway4 => exact (quiet trivial).elim
     | _ => exact settles.elim
-  · have step := (Whole.hostStep_iff settles).mp step
-    exact ⟨step_names routers named step, Whole.step_gateway4 step⟩
+  · obtain step | ⟨_, _, _, loses⟩ := step.step_or_loses settles
+    · exact ⟨step_names routers named step, Whole.step_gateway4 step⟩
+    · rw [loses.frame]; exact ⟨named, rfl⟩
 
 theorem Four.next {st st' : IpEvolvedState} (four : Four st) (is : Names4 st'.q.paths.routes ∧ st'.q.gateway4 = st.q.gateway4) :
     Four st' := ⟨is.1, is.2 ▸ four.router⟩

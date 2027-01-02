@@ -5,7 +5,8 @@ import StackProofs.Lemmas.SameVec
 
 `Keeps` asks nothing that no heap can do: here is a heap for every choice of the requests to refuse.
 The choice may look at all that was asked before, so equal requests may be answered differently. Nor does `Grows`:
-`counted` lets a table grow for a time, and then no more. -/
+`counted` lets a table grow for a time, and then no more. And every heap has a twin that keeps a record of what it refuses
+(`recorded`), so there is a record to read for each answer a heap can give. -/
 
 open Aeneas Aeneas.Std Result
 open SameVec
@@ -72,6 +73,78 @@ theorem counted_counts : CountsRefusals counted (·.2) where
     · rcases g with ⟨_ | _, _⟩ <;> cases run <;> rfl
   grow {_ g} _ _ _ _ _ run := by rcases g with ⟨_ | _, _⟩ <;> cases Library.ok_inj run <;> rfl
   give_back run := by cases Library.ok_inj run; rfl
+
+/-- `heap` with a record of its refusals beside its state. -/
+def recorded {G A : Type} (heap : fictionet_net.iface.heap.Heap G A) :
+    fictionet_net.iface.heap.Heap (G × List Machines.Storage.Refusal) A where
+  LATER := heap.LATER
+  places clone g n value := do
+    let (answer, g') ← heap.places clone g.1 n value
+    ok (answer, g', g.2 ++ if answer.isNone then [⟨0, n.val⟩] else [])
+  room g n := do
+    let (answer, g') ← heap.room g.1 n
+    ok (answer, g', g.2 ++ if answer.isNone then [⟨0, n.val⟩] else [])
+  grow g table places := do
+    let (grown, g', table') ← heap.grow g.1 table places
+    ok (grown, (g', g.2 ++ if grown then [] else [⟨table.written.len.val, places.val⟩]), table')
+  give_back g held := do
+    let g' ← heap.give_back g.1 held
+    ok (g', g.2)
+
+section recorded
+
+variable {G A T : Type} {heap : fictionet_net.iface.heap.Heap G A} {g : G × List Machines.Storage.Refusal}
+
+private theorem bind_gives {α β : Type} (x : Result α) {f : α → Result β} {g : β → Result α}
+    (gives : ∀ a, (f a >>= g) = ok a) : ((x >>= f) >>= g) = x := by
+  rw [bind_assoc, funext gives]
+  exact bind_pure x
+
+/-! It gives each request the answer that `heap` gives, and leaves the state of `heap` that `heap` leaves. -/
+
+theorem recorded_places (clone : core.clone.Clone T) (n : Usize) (value : T) :
+    (do let (answer, g') ← (recorded heap).places clone g n value; ok (answer, g'.1)) = heap.places clone g.1 n value :=
+  bind_gives _ fun _ => bind_tc_ok _ _
+
+theorem recorded_grow (table : fictionet_block.table.Table T A) (places : Usize) :
+    (do let (grown, g', table') ← (recorded heap).grow g table places; ok (grown, g'.1, table')) = heap.grow g.1 table places :=
+  bind_gives _ fun _ => bind_tc_ok _ _
+
+theorem recorded_give_back (held : T) :
+    (do let g' ← (recorded heap).give_back g held; ok g'.1) = heap.give_back g.1 held :=
+  bind_gives _ fun _ => bind_tc_ok _ _
+
+theorem recorded_records (heap : fictionet_net.iface.heap.Heap G A) : RecordsRefusals (recorded heap) (·.2) where
+  places run := by
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    rfl
+  grow run := by
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    rfl
+  give_back run := by
+    obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
+    cases Library.ok_inj run
+    rfl
+
+/-- A network grows from it if it does from `heap`. -/
+theorem recorded_grows (grows : Grows heap) : Grows (recorded heap) where
+  later := grows.later
+  nothing gives _ clone copies g value :=
+    have ⟨block, run⟩ := grows.nothing gives clone copies g.1 value
+    ⟨block, thenOk run (by simp)⟩
+  places clone copies g n value :=
+    have ⟨answer, _, run, is⟩ := grows.places clone copies g.1 n value
+    ⟨answer, _, thenOk run rfl, is⟩
+  grow g table places :=
+    have ⟨grown, _, table', run, is⟩ := grows.grow g.1 table places
+    ⟨grown, _, table', thenOk run rfl, is⟩
+  give_back g held :=
+    have ⟨_, run⟩ := grows.give_back g.1 held
+    ⟨_, thenOk run rfl⟩
+
+end recorded
 
 /-- The heap that says it has nothing to give later. -/
 def shut {G A : Type} (heap : fictionet_net.iface.heap.Heap G A) : fictionet_net.iface.heap.Heap G A :=

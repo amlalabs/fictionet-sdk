@@ -16,6 +16,9 @@ begun to leave: a fragment that can't go takes the rest of its datagram with it 
 def laterFragment (f : StackBoundary.Frame) : Bool :=
   if (frameKey f).ipv6 then v6NextHeader f.bytes == 44 && fragOffset f.bytes 40 != 0 else v4FragmentOffset f.bytes != 0
 
+/-- The frame `f` is a whole message, and no fragment of one. -/
+def wholeMessage (f : StackBoundary.Frame) : Bool := endsMessage f && !laterFragment f
+
 /-- The fragments of one datagram stand one behind the other among the messages `owed`, for one path and by one next hop. -/
 def SameWay (owed : List StackBoundary.Frame) : Prop :=
   owed.IsChain fun f g => laterFragment g = true → frameKey g = frameKey f ∧ g.nextHop = f.nextHop
@@ -616,6 +619,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
       ∃ paths cache, PathReported cfg ch q now r paths cache ∧
         q' = { q with paths := paths, pmtu4 := cache }
   | .age now keep4 keep6, q' => Aged q now keep4 keep6 q'
+  | .refused .., _ => False
 
 /-- The configuration of a host whose IPv6 addresses and default router follow
 the link (`Six`) and whose IPv4 default gateway, loopback setting and IPv4
@@ -635,6 +639,8 @@ structure Hosts where
   loopback₀ : Bool
   timeout4₀ : Nat
   slots₀ : Nat
+  /-- The memory of its messages may grow, and then may refuse to. -/
+  grows₀ : Prop := False
 
 /-- The IPv6 address `a` is on the network of `cidr`. -/
 def onPrefix6 (a : List UInt8) (cidr : List UInt8 × Nat) : Bool :=
@@ -774,27 +780,6 @@ def GatewaySet4 (H : Hosts) (q : State) (gateway : Option (List UInt8))
     EachOwed (Revalidated4 cfg { q.paths with routes := routes }) q.owed owed' ∧
     q' = { q with gateway4 := gateway, paths := { q.paths with routes := routes }, owed := owed' }
 
-/-- The host rules of `Step` under the configuration the host has now
-(`Hosts.now`), with the link's notices changing its IPv6 addresses and
-default router:
-* `linkMtu l`: the IPv6 link MTU as `Step`'s rule says; and when the default
-  router the link names is not the one it last named, the host is
-  reconfigured for it (`Reconfigured`);
-* `linkAddress r`: when the report changes what the link last reported of a
-  configured address (`Six.report`), the host is reconfigured; otherwise
-  nothing changes.
-And `setGateway4 g learned` sets its IPv4 default gateway (`GatewaySet4`). -/
-def HostStep (H : Hosts) (ch : Choices) (q : State) : Ev → State → Prop
-  | .linkMtu l, q' =>
-      let q₁ := { q with linkMtu6 := linkMtuAfter (H.now q).mtu6 q.linkMtu6 l }
-      (l.router = q.six.router ∧ q' = q₁) ∨
-        (l.router ≠ q.six.router ∧ Reconfigured H q₁ { q.six with router := l.router } q')
-  | .linkAddress r, q' =>
-      ((q.six.report r).configured = q.six.configured ∧ q' = q) ∨
-        ((q.six.report r).configured ≠ q.six.configured ∧ Reconfigured H q (q.six.report r) q')
-  | .setGateway4 g learned, q' => GatewaySet4 H q g learned q'
-  | e, q' => Step (H.now q) ch q e q'
-
 /-- What IP may leave untaken while its queue of ICMP replies is full. Of IPv4 only an Echo
 Request the host would answer: a whole datagram to one of its addresses, whose message of at
 least 8 octets has a good checksum. An Echo Request left this way is not offered again: it
@@ -809,6 +794,82 @@ def controlOnly (cfg : HostConfig) (_ : List Ev) : Below → Prop
       (∃ pos, Accepted6 cfg p 58 pos) ∨
       (∃ e, FictionetSpec.Ip.Ipv6HasError (protocolConfig6 cfg) p e)
   | _ => False
+
+/-- The host as if every place of its ring were taken. -/
+def State.full (q : State) : State := { q with ring := min q.ring q.messages }
+
+/-- The memory may be asked for a message of at most `octets` octets: with the messages owed, all of them whole, it is longer than
+four IPv4 errors of 576 octets. So much room is there from the start beside what is kept for each Time Exceeded. -/
+def State.Asks (q : State) (octets : Nat) : Prop :=
+  (∃ f ∈ q.owed, wholeMessage f = false) ∨ 4 * 576 < (q.owed.map (·.bytes.length)).sum + octets
+
+/-- The octets of the longest reply: the data of a reassembly slot behind the longest header. -/
+def State.longest (q : State) : Nat := q.reassembly_data4.getD 65535 + 40
+
+/-- The octets kept free for the Time Exceeded of each of the `slots`. -/
+def State.kept (q : State) : Nat := q.slots * min q.longest 1280
+
+/-- How much a host may ask its memory for at once, where it has `no.had` octets and needs `octets` more beside those in use: enough
+for them, or twice as many as it has, and never more than hold the longest messages in all places. -/
+def State.MayAsk (q : State) (octets : Nat) (no : Machines.Storage.Refusal) : Prop :=
+  no.asked ≤ min (q.ring * q.longest + q.kept) (max (no.had + octets) (2 * no.had))
+
+/-- The octets of an arrival. -/
+def Below.octets : Below → Nat
+  | .input (.ipv4 p _) | .input (.ipv6 p _) => p.length
+  | _ => 0
+
+/-- The octets of the longest error about the packet `p`, which quotes it behind at most 48 octets of headers: the "ICMP datagram SHOULD
+contain as much of the original datagram as possible without the length of the ICMP datagram exceeding 576 bytes" (RFC 1812
+4.3.2.3), and an ICMPv6 error is no longer than the least IPv6 MTU (RFC 4443 2.4 (c)). -/
+def longestError (p : List UInt8) : Nat := min (p.length + 48) (if byteAt p 0 / 16 = 4 then 576 else 1280)
+
+/-- What a message changes whose octets the memory refused with `no`. Only that message is lost, the request was one the host may
+make for it (`State.MayAsk`), and it is on record (`State.refused`).
+* The answer to a packet, or the error for a datagram handed back: nothing changes, as with a full ring.
+* The answer to a reassembled datagram: the datagram is let go, as with a full ring (`dropReasm4`, `dropReasm6`).
+* The Time Exceeded of a reassembly past its deadline: the reassembly ends. A message about a packet leaves the octets of `slots`
+  Time Exceeded messages free, so one can be lost only behind as many messages. RFC 1122 3.3.2 asks for it, so
+  `rfc/ip/DEVIATIONS.md` names this loss. -/
+def Loses (cfg : HostConfig) (ch : Choices) (q : State) (no : Machines.Storage.Refusal) : Lost → State → Prop
+  | .answer b, q' => controlOnly cfg [] b ∧ q.Asks (b.octets + 48) ∧ q.MayAsk (q.kept + (b.octets + 48)) no ∧
+      q' = { q with refused := q.refused ++ [no] }
+  | .handedBack _ p .., q' => q.Asks (longestError p) ∧ q.MayAsk (q.kept + longestError p) no ∧
+      q' = { q with refused := q.refused ++ [no] }
+  | .completed k, q' =>
+      let after := { q' with ring := q.full.ring, refused := q.refused }
+      (Step cfg ch q.full (.dropReasm4 k) after ∨ Step cfg ch q.full (.dropReasm6 k) after) ∧ q'.ring = q.ring ∧
+        (∃ r n z, (k, r) ∈ q.reasm ∧ Finished r n z ∧ q.Asks (z.header.length + n + 48) ∧
+          q.MayAsk (q.kept + (z.header.length + n + 48)) no) ∧ q'.refused = q.refused ++ [no]
+  | .ended now k, q' =>
+      q.slots ≤ q.messages ∧
+        (∃ r z, (k, r) ∈ q.reasm ∧ r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧ r.zero = some z ∧ r.abandoned = false ∧
+          q.MayAsk (z.invoking.length + 48) no) ∧
+        q' = { q with reasm := q.reasm.filter (fun p => decide (p.1 ≠ k)), held := if q.held = some k then none else q.held,
+                      refused := q.refused ++ [no] }
+
+/-- The host rules of `Step` under the configuration the host has now
+(`Hosts.now`), with the link's notices changing its IPv6 addresses and
+default router:
+* `linkMtu l`: the IPv6 link MTU as `Step`'s rule says; and when the default
+  router the link names is not the one it last named, the host is
+  reconfigured for it (`Reconfigured`);
+* `linkAddress r`: when the report changes what the link last reported of a
+  configured address (`Six.report`), the host is reconfigured; otherwise
+  nothing changes.
+And `setGateway4 g learned` sets its IPv4 default gateway (`GatewaySet4`). Only a host whose memory grows loses a message to
+it (`refused`). -/
+def HostStep (H : Hosts) (ch : Choices) (q : State) : Ev → State → Prop
+  | .linkMtu l, q' =>
+      let q₁ := { q with linkMtu6 := linkMtuAfter (H.now q).mtu6 q.linkMtu6 l }
+      (l.router = q.six.router ∧ q' = q₁) ∨
+        (l.router ≠ q.six.router ∧ Reconfigured H q₁ { q.six with router := l.router } q')
+  | .linkAddress r, q' =>
+      ((q.six.report r).configured = q.six.configured ∧ q' = q) ∨
+        ((q.six.report r).configured ≠ q.six.configured ∧ Reconfigured H q (q.six.report r) q')
+  | .setGateway4 g learned, q' => GatewaySet4 H q g learned q'
+  | .refused lost no, q' => H.grows₀ ∧ Loses (H.now q) ch q no lost q'
+  | e, q' => Step (H.now q) ch q e q'
 
 /- RFC text (verbatim):
 RFC 1122 3.3.2:
@@ -858,6 +919,7 @@ def whole (H : Hosts) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
       (fun
         | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link | .discardOverlap4 _ p link => [.input (.ipv4 p link)]
         | .recv6 p group _ | .reject6 _ p group .. | .icmp6 _ p group .. | .frag6 _ p group .. => [.input (.ipv6 p group)]
+        | .refused (.answer b) _ => [b]
         | .linkFailure f => [.input (.failure f)]
         | .linkUnreachable nh silent => [.unreachable nh silent]
         | .linkMtu l => [.linkParameters l]
@@ -869,7 +931,7 @@ def whole (H : Hosts) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
         | .send4Unsent _ _ req .. | .send4Refused _ _ req _ | .send6Unsent _ req .. | .send6Refused req _ =>
             [.request req]
         | .advice sense k => [.advice sense k]
-        | .handBack4 _ p link why _ | .handBack6 _ p link why _ => [.handBack p link why]
+        | .handBack4 _ p link why _ | .handBack6 _ p link why _ | .refused (.handedBack _ p link why) _ => [.handBack p link why]
         | .errorBack protocol e => [.errorBack protocol e]
         | .maxSizes k _ _ => [.maxSizes k]
         | .setAcquiring4 acquiring => [.setAcquiring4 acquiring]
@@ -907,7 +969,7 @@ def whole (H : Hosts) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
         | .completeReasmIcmp4 now .. | .expireReasm4 now ..
         | .frag6 now .. | .completeReasmIcmp6 now .. | .completeReasmFrag6 now .. | .completeReasmReject6 now ..
         | .expireReasm6 now .. | .releaseHeld now .. | .raise now .. | .forget now ..
-        | .pathTooBig now .. | .age now .. => some now
+        | .pathTooBig now .. | .age now .. | .refused (.handedBack now ..) _ | .refused (.ended now _) _ => some now
         | _ => none)
   { base with
     Finished := fun log => base.Finished log ∧ OnTimeLog H ch base.time log

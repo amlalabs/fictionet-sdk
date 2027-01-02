@@ -65,7 +65,7 @@ inductive Event where
 /-- What `Whole.Ev` shows at each side: the same for every host. -/
 def seen : Rfc Whole.Ev Whole.Below Whole.Up Whole.FromTransport Whole.Down :=
   Whole.whole ⟨fun _ _ _ _ _ => RfcFormIpReading.ipHostAt 0#u8 0#usize [] [] [] [] none none false 0,
-    ⟨[], [], none, none⟩, none, false, 0, 0⟩ ipChoices
+    ⟨[], [], none, none⟩, none, false, 0, 0, False⟩ ipChoices
 
 def Event.below : Event → List Whole.Below
   | .host ev | .reported ev => seen.below ev
@@ -143,9 +143,59 @@ def PathStep (asked : Clauses) (c₀ : Config) (pick : RoutePick) (st : IpHost) 
     (st.OnTime ev ∧ ∃ k q', ev.path = some k ∧ Mended6 (st.hostFor c₀ pick st.clock ev k) st.q ev q' ∧
       st' = { st with q := { q' with paths := { q'.paths with routes := st.q.paths.routes } } }))
 
+/-- The packet may be left untaken while the ring of owed messages is full: it asks for one more
+message. It is a whole Echo Request for the host, or an IPv6 packet with an error that is answered
+(RFC 1122 3.2.2.6, RFC 4443 4.2; a full ring is the host's limit). Never a Packet Too Big, a
+Destination Unreachable, a Redirect or a Neighbor Discovery message. -/
+def MayWait (c₀ : Config) (pick : RoutePick) (st : IpHost) : Whole.Below → Prop
+  | .input (.ipv4 p link) =>
+      Accepted4 (st.hostOn c₀ pick st.clock (answerPath4 p)) p link ipChoices.timestampOption ∧
+        ∃ d c id sq data, ipv4Meaning p false ipChoices.timestampOption = some d ∧
+          FictionetSpec.Ip.v4Protocol p = 1 ∧ icmp4Meaning d.payload = some (.echo c id sq data)
+  | .input (.ipv6 p _) =>
+      let cfg := st.hostOn c₀ pick st.clock (answerPath6 p)
+      EchoRequest6 cfg p ∨ ∃ e, Stops6 cfg p e
+  | _ => False
+
+/-- An error about the datagram `p` that a transport handed back is due: one may be sent, and its path has a first hop. Not said:
+that it fits the link and that the limit on the rate of errors lets it go, for the host looks for room before both. -/
+def ErrorDue (c₀ : Config) (pick : RoutePick) (st : IpHost) (p : List UInt8) (link : StackBoundary.LinkCast) (why : HandBack) : Prop :=
+  let hopTo := fun k => ∃ hop, st.FirstHopAt c₀ pick st.clock k hop
+  (¬ NoErrorAbout4 (st.hostFor c₀ pick st.clock (.handBack4 st.clock p link why []) (answerPath4 p)) p link ∧
+      hopTo ⟨false, destination4 p, source4 p, 0⟩) ∨
+    (¬ NoErrorAbout6 (st.hostFor c₀ pick st.clock (.handBack6 st.clock p link why none) (answerPath6 p)) (st.hostConfig c₀) p link ∧
+      hopTo ⟨true, destination6 p, source6 p, 0⟩)
+
+/-- What the host loses when its memory refuses the octets for one message: that message, and nothing else (`Whole.Loses`). Each
+event has the request `no` that was refused, one the host may make for that message, and the memory's own record has the same requests
+(`StackAcceptance.IpRuns.Beside.refused`).
+* The answer to a packet of those that may be left untaken with a full ring, or an error that is due: nothing changes.
+* The answer to a reassembled datagram: it is let go as with a full ring.
+* The Time Exceeded of a reassembly past its deadline whose first fragment came: only behind as many messages as there are
+  `slots`, for whose octets every message about a packet leaves room. -/
+def Loses (asked : Clauses) (c₀ : Config) (pick : RoutePick) (st : IpHost) (no : Machines.Storage.Refusal) :
+    Whole.Lost → IpHost → Prop
+  | .answer b, st' => MayWait c₀ pick st b ∧ st.q.Asks (b.octets + 48) ∧ st.q.MayAsk (st.q.kept + (b.octets + 48)) no ∧
+      st' = { st with q := { st.q with refused := st.q.refused ++ [no] } }
+  | .handedBack now p link why, st' =>
+      now = st.clock ∧ ErrorDue c₀ pick st p link why ∧ st.q.Asks (longestError p) ∧
+        st.q.MayAsk (st.q.kept + longestError p) no ∧ st' = { st with q := { st.q with refused := st.q.refused ++ [no] } }
+  | .completed k, st' =>
+      let after := { st' with q := { st'.q with ring := st.q.full.ring, refused := st.q.refused } }
+      (∃ ev, (ev = .dropReasm4 k ∨ ev = .dropReasm6 k) ∧ PathStep asked c₀ pick { st with q := st.q.full } ev after) ∧
+        (∃ r n z, (k, r) ∈ st.q.reasm ∧ Finished r n z ∧ st.q.Asks (z.header.length + n + 48) ∧
+          st.q.MayAsk (st.q.kept + (z.header.length + n + 48)) no) ∧
+        st'.q.ring = st.q.ring ∧ st'.q.refused = st.q.refused ++ [no]
+  | .ended now k, st' =>
+      now = st.clock ∧ st.q.slots ≤ st.q.messages ∧
+        (∃ r z, (k, r) ∈ st.q.reasm ∧ r.deadline ≤ now ∧ (¬ ∃ n z, Finished r n z) ∧ r.zero = some z ∧ r.abandoned = false ∧
+          st.q.MayAsk (z.invoking.length + 48) no) ∧
+        st' = { st with q := { released st.q k with refused := st.q.refused ++ [no] } }
+
 /-- The rule of each event. -/
 def Step (asked : Clauses) (c₀ : Config) (pick : RoutePick) (st : IpHost) : Event → IpHost → Prop
   | .clock now, st' => ClockMoved c₀ pick st now st'
+  | .host (.refused lost no), st' => Loses asked c₀ pick st no lost st'
   | .host ev, st' => PathStep asked c₀ pick st ev st' ∨ OtherStep c₀ st ev st'
   | .redirect k p link path gateway, st' =>
       RedirectNames p path gateway ∧ SourceRouteAllowed4 ipChoices p ∧ (∀ key, k = some key → Completed4 c₀ st key p link) ∧
@@ -182,20 +232,6 @@ noncomputable def IpHost.draws4 (c₀ : Config) (pick : RoutePick) (st : IpHost)
 once its counter went around (`countedIds4`; see the section on counter wrap in `rfc/ip/DEVIATIONS.md`). -/
 def StepDraws4 (asked : Clauses) (c₀ : Config) (pick : RoutePick) : IpHost × Draws4 → Event → IpHost × Draws4 → Prop
   | (st, a), ev, (st', a') => Step asked c₀ pick st ev st' ∧ a' = st.draws4 c₀ pick ev st' a ∧ countedIds4 c₀ a'.drawn a'.sent
-
-/-- The packet may be left untaken while the ring of owed messages is full: it asks for one more
-message. It is a whole Echo Request for the host, or an IPv6 packet with an error that is answered
-(RFC 1122 3.2.2.6, RFC 4443 4.2; a full ring is the host's limit). Never a Packet Too Big, a
-Destination Unreachable, a Redirect or a Neighbor Discovery message. -/
-def MayWait (c₀ : Config) (pick : RoutePick) (st : IpHost) : Whole.Below → Prop
-  | .input (.ipv4 p link) =>
-      Accepted4 (st.hostOn c₀ pick st.clock (answerPath4 p)) p link ipChoices.timestampOption ∧
-        ∃ d c id sq data, ipv4Meaning p false ipChoices.timestampOption = some d ∧
-          FictionetSpec.Ip.v4Protocol p = 1 ∧ icmp4Meaning d.payload = some (.echo c id sq data)
-  | .input (.ipv6 p _) =>
-      let cfg := st.hostOn c₀ pick st.clock (answerPath6 p)
-      EchoRequest6 cfg p ∨ ∃ e, Stops6 cfg p e
-  | _ => False
 
 /-- The memory a host is given: how many datagrams it reassembles at once, how many messages it keeps
 owed, and the octets of data one reassembly holds. -/

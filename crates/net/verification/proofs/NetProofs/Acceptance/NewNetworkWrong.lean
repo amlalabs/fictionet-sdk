@@ -61,7 +61,7 @@ theorem dropsHardware_refuted : ¬ NewNetworkMeets dropsHardware := by
   have told := no_device right serves_no_ether_bare
   -- With a station's address it may not be, and it is the same run.
   obtain ⟨answer', h', _, run', -, right', -⟩ := on_generous meets (etherCaps 1000#usize) (addressed station) ⟨0#u64⟩
-  have same : dropsHardware.build (quiet (etherCaps 1000#usize)) generous (noHeap Unit) (plain false) nothing ((), ()) false
+  have same : dropsHardware.build (quiet (etherCaps 1000#usize)) generous (noHeap Unit) (plain false) nothing ((), (), ()) false
       ⟨0#u64⟩ = ok (answer', h', false) := run'
   cases (Prod.mk.inj (Library.ok_inj (run.symm.trans same))).1
   subst told
@@ -74,7 +74,7 @@ theorem anyStation_refuted : ¬ NewNetworkMeets anyStation := by
   have told := no_device right serves_no_group
   -- A station's may not be, and it is the same run.
   obtain ⟨answer', h', _, run', -, right', -⟩ := on_generous meets (etherCaps 1000#usize) (addressed station) ⟨0#u64⟩
-  have same : anyStation.build (quiet (etherCaps 1000#usize)) generous (noHeap Unit) (addressed group) nothing ((), ()) false
+  have same : anyStation.build (quiet (etherCaps 1000#usize)) generous (noHeap Unit) (addressed group) nothing ((), (), ()) false
       ⟨0#u64⟩ = ok (answer', h', false) := run'
   cases (Prod.mk.inj (Library.ok_inj (run.symm.trans same))).1
   subst told
@@ -104,7 +104,7 @@ theorem swapsSecrets_refuted (right : NewNetworkMeets native.{1}) : ¬ NewNetwor
   let swapped : Builder (NetCapacity Unit) false := { plain false with secrets := { zeroSecrets with tcp_sequence_numbers := key 1#u8 } }
   obtain ⟨net, _, built⟩ := network meets (caps := bareCaps 1500#usize) (b := given) serves_bare few_good ⟨0#u64⟩
   obtain ⟨_, _, _, -, -, -, a, one⟩ := started meets built
-  have ran : native.build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) swapped nothing ((), ()) false ⟨0#u64⟩ = ok (.Ok net, _, false) := built
+  have ran : native.build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) swapped nothing ((), (), ()) false ⟨0#u64⟩ = ok (.Ok net, _, false) := built
   obtain ⟨_, _, _, -, -, -, b, two⟩ := started right ran
   exact keys_differ ((one.isnKey.symm.trans (isn_shown a).symm).trans ((isn_shown b).trans two.isnKey))
 
@@ -134,9 +134,9 @@ theorem anyMtu_refuted : ¬ NewNetworkMeets anyMtu := by
   have same := congrArg
     (fun (driver : device.Device Bool) =>
       show Result (Answer Unit _ × Grants × Bool) from
-        native.build driver generous (noHeap Unit) (plain false) nothing ((), ()) false ⟨0#u64⟩)
+        native.build driver generous (noHeap Unit) (plain false) nothing ((), (), ()) false ⟨0#u64⟩)
     ((boasts_quiet 60#usize).trans (boasts_quiet 1500#usize).symm)
-  have ran : anyMtu.build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) (plain false) nothing ((), ()) false ⟨0#u64⟩ =
+  have ran : anyMtu.build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) (plain false) nothing ((), (), ()) false ⟨0#u64⟩ =
       ok (answer, h, false) :=
     same.symm.trans run
   cases (Prod.mk.inj (Library.ok_inj (ran.symm.trans run'))).1
@@ -173,7 +173,7 @@ def refusesDevice := after refuses
 /-- Such a builder's answer is what `next` made of one. -/
 private theorem after_ran (next : Next) {acquire : Bool} {caps : device.DeviceCapabilities}
     {b : Builder (NetCapacity Unit) acquire} {now : fictionet_core.Time} {told h dev}
-    (ran : (after next).build (quiet caps) generous (noHeap Unit) b nothing ((), ()) false now = ok (told, h, dev)) :
+    (ran : (after next).build (quiet caps) generous (noHeap Unit) b nothing ((), (), ()) false now = ok (told, h, dev)) :
     ∃ answer was, next Bool _ (quiet caps) answer was = ok (told, dev) := by
   obtain ⟨⟨answer, _, was⟩, -, ran⟩ := Library.bind_ok_inv ran
   obtain ⟨⟨_, _⟩, went, ran⟩ := Library.bind_ok_inv ran
@@ -229,7 +229,7 @@ theorem asksFirst_refuted (right : NewNetworkMeets native.{1}) : ¬ NewNetworkMe
   obtain ⟨⟨_, first⟩, asked, run⟩ := Library.bind_ok_inv run
   cases Library.ok_inj asked
   obtain ⟨_, h', _, ran, logged', -⟩ := right.build (quiet (bareCaps 60#usize)) generous _ generous_keeps _
-    (noHeap_grows Unit) (plain false) _ ((), ()) false _ rfl ⟨0#u64⟩
+    (noHeap_grows Unit) (plain false) _ ((), (), ()) false _ rfl ⟨0#u64⟩
   obtain rfl := (Prod.mk.inj (Prod.mk.inj (Library.ok_inj (ran.symm.trans run))).2).1
   rw [logged, told.2] at logged'
   simp [nothing] at logged'

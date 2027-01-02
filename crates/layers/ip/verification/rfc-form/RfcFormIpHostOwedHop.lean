@@ -310,6 +310,7 @@ theorem front_followed (run : Rfc.Runs (fun q => State.Initial q ∧ H.Start q) 
     | setAnyIp => exact front_same (owed_setAnyIp (h := step)) ih
     | pathTooBig => exact front_same (owed_pathTooBig (h := step)) ih
     | age => exact front_same (owed_age (h := step)) ih
+    | refused => exact front_same (owed_refused (h := step)) ih
 
 /-- **What leaves goes to a first hop of its path**, one of now or, if it is the rest of a datagram that has begun to leave, one of
 before. -/

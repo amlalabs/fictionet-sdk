@@ -101,6 +101,17 @@ structure CountsRefusals {A G : Type} (heap : fictionet_net.iface.heap.Heap G A)
     heap.grow g table places = ok (grown, g', table') → refusals g' = refusals g + if grown then 0 else 1
   give_back : ∀ {T : Type} {g g' : G} {held : T}, heap.give_back g held = ok g' → refusals g' = refusals g
 
+/-- `record` has every request that `heap` refused a table which grows, in order: how long the table was, and what was asked. One for
+a new table asks where there is nothing. -/
+structure RecordsRefusals {A G : Type} (heap : fictionet_net.iface.heap.Heap G A)
+    (record : G → List Machines.Storage.Refusal) : Prop where
+  places : ∀ {T : Type} {clone : core.clone.Clone T} {g g' : G} {n : Usize} {value : T} {answer},
+    heap.places clone g n value = ok (answer, g') → record g' = record g ++ if answer.isNone then [⟨0, n.val⟩] else []
+  grow : ∀ {T : Type} {g g' : G} {table table' : fictionet_block.table.Table T A} {places : Usize} {grown},
+    heap.grow g table places = ok (grown, g', table') →
+      record g' = record g ++ if grown then [] else [⟨table.written.len.val, places.val⟩]
+  give_back : ∀ {T : Type} {g g' : G} {held : T}, heap.give_back g held = ok g' → record g' = record g
+
 /-- `NoHeap`, as a heap of blocks of any allocator. -/
 abbrev noHeap (A : Type) : fictionet_net.iface.heap.Heap fictionet_net.iface.heap.NoHeap A :=
   fictionet_net.iface.heap.NoHeap.Insts.Fictionet_netIfaceHeapHeap A
@@ -162,8 +173,12 @@ def IsFull {T A : Type} (table : fictionet_block.table.Table T A) : Prop := tabl
 /-- The memory of a link on the heap. -/
 abbrev HeapLink := LinkMemory.owned.Arenas
 
-/-- The memory of IP on the heap. -/
-abbrev HeapIp := IpMemory.owned.Arenas
+/-- The memory of IP on the heap. The octets of its messages are a table that grows from a heap `G`. -/
+abbrev HeapIp (A G : Type) := fictionet_layer_ip.memory.Arenas Unit (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+  (Std.Array fictionet_layer_ip.Cidr6 4#usize) (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
+  (Std.Array fictionet_layer_ip.routes.Route6 8#usize) (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
+  IpMemory.owned.Reassembly IpMemory.owned.Messages (fictionet_net.iface.heap.OnHeap U8 A G)
+  (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 /-- The types whose values own no block. -/
 inductive Plain : Type → Prop
@@ -224,8 +239,8 @@ inductive Owns : {T : Type} → T → Multiset (Type × Usize) → Prop
       Owns link (a + b + c + {(Std.Array fictionet_layer_link.nd.Own 4#usize, 1#usize)} +
         {(Std.Array fictionet_layer_link.nd.Dest6 8#usize, 1#usize)} + {(Std.Array fictionet_layer_link.Owed 8#usize, 1#usize)})
   /-- And so it is with IP: its addresses are in it. -/
-  | ip {ip : HeapIp} {a b c : Multiset (Type × Usize)} :
-      Owns ip.reassembly a → Owns ip.messages b → Owns ip.message_bytes c →
+  | ip {A G : Type} {ip : HeapIp A G} {a b c : Multiset (Type × Usize)} :
+      Owns ip.reassembly a → Owns ip.messages b → Owns ip.message_bytes.table.written c → IsFull ip.message_bytes.table →
       Owns ip (a + b + c + {(Std.Array fictionet_layer_ip.reasm.Slot 4#usize, 1#usize)} +
         {(Std.Array fictionet_layer_ip.routes.Route4 8#usize, 1#usize)} +
         {(Std.Array fictionet_layer_ip.routes.Route6 8#usize, 1#usize)} +

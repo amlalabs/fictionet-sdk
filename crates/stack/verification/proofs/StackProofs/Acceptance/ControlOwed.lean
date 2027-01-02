@@ -10,7 +10,7 @@ IP's rules (`ipNativeRoutedRfc`) say which ICMP, IGMP or MLD message an event ma
 host owe, and that a message leaves once, in order. They let four events go by with no
 message and no reason: a datagram that TCP and UDP refused, over IPv4 and over IPv6, an
 IPv6 reassembly whose time is over, and an IPv6 packet with a Next Header the host does not recognize.
-`Explained` asks for the reason, from a closed list.
+`Explained` asks for the reason, from a closed list, and that a message lost to the memory was due.
 `Arrived` says what the host may do with a packet that arrives.
 
 No function of the stack is named here: only the rules of `rfc/ip` and `rfc/link`, and what
@@ -87,6 +87,32 @@ inductive QuietEnd6 (c₀ : fictionet_layer_ip.Config) (st : IpEvolvedState) (no
 /-- The version a packet's first octet names. -/
 def version (p : List UInt8) : Nat := byteAt p 0 / 16
 
+/-- The packet asks IP for a message. An IPv4 packet asks for one when it is an Echo Request. An IPv6 packet asks for one when it
+is an Echo Request, or has an error that ends its processing. -/
+def AsksForMessage (cfg : HostConfig) : Whole.Below → Prop
+  | .input (.ipv4 p _) => byteAt (payload4 p) 0 = 8
+  | .input (.ipv6 p _) => EchoRequest6 cfg p ∨ ∃ e, Stops6 cfg p e
+  | _ => False
+
+/-- A message that the host lost because its memory refused the octets was due. `cfg4` and `cfg6` are the hosts that took a
+datagram of either version. For an error the host looks for room first, so what is not said is that it fits the MTU, and that the
+limit on the rate would have let it go: with no error before it and the longest MTU it is due. Nor is it said that an IPv4 Time
+Exceeded has a first hop. -/
+def LossDue (c₀ : fictionet_layer_ip.Config) (cfg4 : List UInt8 → U64 → HostConfig) (cfg6 : HostConfig) (st : IpEvolvedState) :
+    Whole.Lost → Prop
+  | .answer b => AsksForMessage cfg6 b
+  | .handedBack now p link _ =>
+      if version p = 6 then ¬ QuietError6 cfg6 { st with q := { st.q with errors6 := [] } } now p (link != .unicast)
+      else ∀ at_ : U64, at_.val = now → ¬ QuietRefusal4 { c₀ with mtu := 65535#usize } (cfg4 p at_) st [] at_ p link
+  | .completed k => ∃ r n z body code, (k, r) ∈ st.q.reasm ∧ Finished r n z ∧ Reassembles r.fragments n body ∧
+      ReassemblyEcn r.fragments code ∧
+      if k matches .v6 .. then AsksForMessage cfg6 (.input (.ipv6 (rebuildEcn6 z body code) z.linkGroup))
+      else v4Protocol (reassembledEcn4 z.header n code ++ body) = 1 ∧ byteAt body 0 = 8
+  | .ended now k => ∀ r z, (k, r) ∈ st.q.reasm → r.zero = some z →
+      if k matches .v6 .. then ¬ NoError6 cfg6 { st with q := { st.q with errors6 := [] } } now z.invoking z.linkGroup
+      else ¬ zeroNoErrorAbout4 z ∧
+        ¬ ((st.hostConfig c₀).rejectOwnSource4 = true ∧ (st.hostConfig c₀).local4 (source4 z.invoking) = true)
+
 /-- A refused datagram is judged by the rules of its own version, and an event with no message has
 its reason. IP's rules give the message of every other event, and the reason when it has none
 (`Answer4`, `Answer6`, `Reject6`, `QuietEnd4`, `dropReasm4`, `dropReasm6`, and `Tables` and
@@ -102,6 +128,8 @@ def Explained (c₀ : fictionet_layer_ip.Config) (past : List Nat) (st : IpEvolv
   | some (.expireReasm6 now k none) => ∃ r, (k, r) ∈ st.q.reasm ∧ QuietEnd6 c₀ st now r
   | some (.reject6 now p group why none) | some (.completeReasmReject6 now _ p group why none) =>
       Unrecognized6 why → QuietError6 (seenBy e (st.hostConfig c₀)) st now p group
+  | some (.refused lost _) => LossDue c₀ (fun p at_ => seenBy e (hostConfigTaking (st.hostConfig c₀)
+      (if insideOnly e then takenIn e else st.takenFor4 at_ p))) (seenBy e (st.hostConfig c₀)) st lost
   | _ => True
 
 /-- A message an event makes owed goes to a first hop of its own path: on the link, by a Redirect,
@@ -127,14 +155,10 @@ inductive ControlRun (c₀ : fictionet_layer_ip.Config) (start : IpEvolvedState 
       ControlRun c₀ start (log ++ [e]) st'
 
 /-- When IP may leave a packet alone: it asks for a message and the ring of owed messages is
-full. An IPv4 packet asks for one when it is an Echo Request. An IPv6 packet asks for one when it
-is an Echo Request, or has an error that ends its processing. -/
+full. -/
 def IpBusy (c₀ : fictionet_layer_ip.Config) (start : IpEvolvedState → Prop) (log : List IpNativeRoutedEv)
     (b : Whole.Below) : Prop :=
-  ∃ st, ControlRun c₀ start log st ∧ st.q.ring ≤ st.q.messages ∧ match b with
-    | .input (.ipv4 p _) => byteAt (payload4 p) 0 = 8
-    | .input (.ipv6 p _) => EchoRequest6 (st.hostConfig c₀) p ∨ ∃ e, Stops6 (st.hostConfig c₀) p e
-    | _ => False
+  ∃ st, ControlRun c₀ start log st ∧ st.q.ring ≤ st.q.messages ∧ AsksForMessage (st.hostConfig c₀) b
 
 /-- Link has asked who has the next hop `hop`, and has no answer yet. -/
 def Resolving (q : _root_.Link.Calls.State) (hop : List UInt8) : Prop :=

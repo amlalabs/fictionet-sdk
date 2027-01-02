@@ -479,7 +479,7 @@ input_file layerIpAcceptanceReassemblyPins where
 -- fixtures they share are in `LayerIpAcceptance/`.
 @[default_target] lean_lib layerIpAcceptance where
   srcDir := "crates/layers/ip/verification/acceptance"
-  roots := #[`LayerIpAcceptance, `LayerIpAcceptanceRoutes, `LayerIpAcceptanceReassembly]
+  roots := #[`LayerIpAcceptance, `LayerIpAcceptanceRoutes, `LayerIpAcceptanceReassembly, `LayerIpAcceptanceClause]
   needs := #[libraries, layerIpAcceptancePins, layerIpAcceptanceRoutesPins,
     layerIpAcceptanceReassemblyPins]
   plugins := #[`@fictionet/lintPlugin]

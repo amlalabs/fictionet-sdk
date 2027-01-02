@@ -125,9 +125,11 @@ def baseIp : IpMemory.owned.State :=
             bytes := sampleIp.message_bytes
             count := 16#usize
             most := 12#usize
-            size := 1520#usize
+            kept := 5120#usize
+            limit := 23360#usize
             start := 0#usize
-            len := 0#usize }
+            len := 0#usize
+            tail := 0#usize }
         payload_max := (1480#u32, 1460#u32)
         routes4_len := 0#usize
         routes6_len := 0#usize
@@ -355,7 +357,7 @@ theorem ready_owed_prepares :
     obtain ⟨hs, -⟩ := hok
     subst hs
     simp [stackWithOwedUp] at hup0)
-  (pin := 1320131297099459832)
+  (pin := 7206275635633092977)
 
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
@@ -370,7 +372,7 @@ theorem ready_owed_prepares :
     simp only [stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
     simp [h2] at h)
-  (pin := 1061032126661578283)
+  (pin := 9773534401099531959)
 
 /-! ### 2a. `needs_link_drain_complete_rfc_deferred` -/
 
@@ -384,7 +386,7 @@ theorem ready_owed_prepares :
     simp only [stackWithArpDueDeferred, stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
     simp [h2] at h)
-  (pin := 1423077438688748883)
+  (pin := 3402928302296499582)
 
 /-- The base stack two seconds on, with a link that takes no frame: any
 frame it is offered is over its receive limit, and the offer still moves
@@ -435,7 +437,7 @@ private theorem dropping_entrance_refuted (frame : Slice U8) (nonempty : 0 < fra
   (refutes := fun claim => by
     obtain ⟨same, -⟩ := claim (im := .owned) (m := .owned) quietUpper stackOverLimit () arp42 (by decide) (by decide) (by decide)
     exact dropping_entrance_refuted arp42 (by decide) same)
-  (pin := 8678408881221119874)
+  (pin := 17210916557083850566)
 
 /-! ### 4B. `short_eth_pad_sound_and_runt_rejected_rfc` — Mutant B (a 41B ARP runt never offered to the link) -/
 
@@ -445,7 +447,7 @@ private theorem dropping_entrance_refuted (frame : Slice U8) (nonempty : 0 < fra
   (refutes := fun claim => by
     obtain ⟨same, -⟩ := claim (im := .owned) (m := .owned) quietUpper stackOverLimit () arp41
     exact dropping_entrance_refuted arp41 (by decide) (same (by decide)))
-  (pin := 11921271779450234729)
+  (pin := 14637817664084114805)
 
 /-- Stack with an expired `want_wake` timer (`1000 ms`) while `icmp.len = 0` and `reasm.earliest = U64.MAX`. -/
 def stackWithWantWake : StdStack :=
@@ -494,7 +496,7 @@ example : tx.Stack.needs_ip_drain LinkMem IpMem stackWithWantWake = ok true :=
       show ¬ (0#usize > 0#usize) by decide,
       show ¬ (core.num.U64.MAX ≤ 1000#u64) by decide, decide_false, Bool.or_self] at h
     exact Bool.noConfusion h)
-  (pin := 17155607232127088029)
+  (pin := 3889495640927681649)
 
 /-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = mtu - 40`) -/
 
@@ -515,6 +517,6 @@ example : tx.Stack.needs_ip_drain LinkMem IpMem stackWithWantWake = ok true :=
     rw [fictionet_layer_tcp.conn.MSS_V6_val] at hfit6
     unfold TcpProtoSpec.fixedHeaderLen at hfit6
     simp at hfit6)
-  (pin := 11338595727416006064)
+  (pin := 11309147774470498089)
 
 end StackDifftestAcceptance

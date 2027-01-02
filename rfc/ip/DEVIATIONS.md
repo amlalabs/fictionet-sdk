@@ -24,6 +24,33 @@
   fragmented traffic until a timeout if the new datagram were dropped.
 - **Goes away** No.
 
+## An ICMP message can be lost when the allocator refuses its octets
+
+- **Does** On memory of a fixed size every message that has a place has its
+  octets. A network on a heap has at first the octets of one Time Exceeded for
+  each reassembly slot, which no other message takes, and of four IPv4 errors of
+  576 octets. A message that finds none free asks the allocator once to make the
+  queue long enough for it, or twice as long as it is if that is more, and never
+  longer than the longest messages take in all places. So the allocator may refuse a
+  request though it still had the octets of this one message.
+  When the allocator refuses, this one message is lost, and nothing else: what is
+  owed stays, and no fragment is dropped for it. It can be
+  1. the answer to a packet: an Echo Reply, or a Parameter Problem over IPv6;
+  2. the error for a datagram that a transport handed back;
+  3. the answer to a datagram that was put together from fragments;
+  4. the Time Exceeded of a reassembly.
+- **RFC 1122 section 3.2.2.6** "Every host MUST implement an ICMP Echo server
+  function that receives Echo Requests and sends corresponding Echo Replies." RFC
+  4443 section 4.2 says the same of IPv6.
+- **RFC 1122 section 3.3.2** "If this timeout expires, the partially-reassembled
+  datagram MUST be discarded and an ICMP Time Exceeded message sent to the source
+  host (if fragment zero has been received)." RFC 8200 section 4.5 says the same
+  of IPv6.
+- **Kind** Departs, only when the allocator refuses.
+- **Why** There is no memory to write the message in. To keep its octets ready the
+  host could only refuse the fragments of a new datagram, which may arrive whole.
+- **Goes away** No.
+
 ## Some IPv6 fragments are discarded in silence
 
 - **Does** The host discards an IPv6 fragment that carries no data, one whose
@@ -603,9 +630,11 @@
   not sent. That holds for a packet of the host's own as well: the socket that
   sent a datagram to a port of this host that no socket has open is not told. Two
   kinds of message are not lost then: the Time Exceeded of a reassembly waits
-  behind the others, in a place of its own, and the report of a group takes no
-  place. While every place is taken and the device takes no frame, the error of a
-  datagram that could not be sent waits for a poll in which the device takes one.
+  behind the others, in a place of its own, and is lost only when the allocator
+  refuses its octets ("An ICMP message can be lost when the allocator refuses its
+  octets"); the report of a group takes no place. While every place is taken and
+  the device takes no frame, the error of a datagram that could not be sent waits
+  for a poll in which the device takes one.
 - **RFC 1122 section 3.2.2.6** "Every host MUST implement an ICMP Echo server
   function that receives Echo Requests and sends corresponding Echo Replies."
   **RFC 4443 section 4.2** "Every node MUST implement an ICMPv6 Echo responder

@@ -259,6 +259,8 @@ structure Step where
   refused : List Nat
   /-- What the storage refused the call, by its own answer. -/
   denied : Denied → Prop := fun _ => False
+  /-- The requests that the memory of IP's messages refused in the call, in order, if it keeps a record of them. -/
+  messagesRefused : Option (List Machines.Storage.Refusal) := some []
   /-- The interface's addresses and routes after the call. -/
   addressing : iface.Addressing
 
@@ -325,6 +327,11 @@ structure StepOf {p : PublicProfile} {before after : p.State} (call : PublicCall
   device : ∃ clock, iface.InterfaceOf.impl.now p.link.mem p.ip.mem after.ifaceState = ok clock ∧ step.now = clock.micros.val ∧
     OnTheDevice call clock step.read step.refused step.wrote
   denied : step.denied = deniedBy call
+  /-- What the record of the memory gained in the call. One record is read, any there is. No other tells more: over any requests and
+  writes every two gain the same (`Machines.Storage.Reaches.same_gain`). -/
+  messagesRefused : match step.messagesRefused with
+    | some no => p.ip.Recorded ∧ p.ip.refused after.ifaceState.stack.ip = p.ip.refused before.ifaceState.stack.ip ++ no
+    | none => ¬ p.ip.Recorded
   addressing : iface.InterfaceOf.addressing p.link.mem p.ip.mem after.ifaceState = ok step.addressing
 
 /-- One call of TCP's user, as TCP's record has it with its answer. -/

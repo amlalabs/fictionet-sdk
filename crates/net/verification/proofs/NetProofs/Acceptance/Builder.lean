@@ -48,7 +48,7 @@ abbrev Network (p : PublicProfile) : Type :=
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) p.ip.Reassembly p.ip.Messages p.ip.MessageBytes
     (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
-/-- A network on the heap of an allocator `A`, whose tables of sockets grow, each from a heap `G`. -/
+/-- A network on the heap of an allocator `A`, whose tables of sockets and whose octets for ICMP messages grow, each from a heap `G`. -/
 abbrev HeapNet (A G : Type) : Type :=
   fictionet_net.net.Net Unit Unit LinkMemory.owned.M IpMemory.owned.M (fictionet_block.table.Table sockets.TcpEntry A) (alloc.vec.Vec U8)
     (alloc.vec.Vec fictionet_layer_tcp.assemble.Run) (fictionet_net.iface.heap.OnHeap HeapTcpRow A G)
@@ -62,7 +62,7 @@ abbrev HeapNet (A G : Type) : Type :=
     (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
     (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) IpMemory.owned.Reassembly IpMemory.owned.Messages
-    IpMemory.owned.MessageBytes (Std.Array fictionet_layer_ip.PathMtu4 61#usize)
+    (fictionet_net.iface.heap.OnHeap U8 A G) (Std.Array fictionet_layer_ip.PathMtu4 61#usize)
     (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 /-- What a builder answers. -/
@@ -113,9 +113,9 @@ structure Makers where
     Builder (NetCapacity A) acquire → Usize → Result (Builder (NetCapacity A) acquire)
   allocator : ∀ {A B : Type} {acquire}, core.clone.Clone B → Builder (NetCapacity A) acquire → B →
     Result (Builder (NetCapacity B) acquire)
-  /-- `Builder::build`: the builder, the heap, the two heaps for later, the device and the time, and nothing else. -/
+  /-- `Builder::build`: the builder, the heap, the three heaps for later, the device and the time, and nothing else. -/
   build : ∀ {A G D : Type} {H : Type u} {acquire : Bool}, device.Device D →
-    fictionet_net.iface.heap.Heap H A → fictionet_net.iface.heap.Heap G A → Builder (NetCapacity A) acquire → H → G × G → D →
+    fictionet_net.iface.heap.Heap H A → fictionet_net.iface.heap.Heap G A → Builder (NetCapacity A) acquire → H → G × G × G → D →
       fictionet_core.Time → Result (Answer A G × H × D)
   /-- `Builder::build_in`: the same, on lent octets, and how many they are. -/
   buildIn : ∀ {D : Type} {H : Type u} {acquire : Bool}, device.Device D →
@@ -140,8 +140,8 @@ def native : Makers.{u} where
   icmpMessages := fictionet_net.net.limits.Limits.impl.icmp_messages
   tryMemoryBytes := fictionet_net.net.limits.Limits.try_memory_bytes
   memoryBytes := fictionet_net.net.limits.Limits.memory_bytes
-  builder := fictionet_net.net.NetOwnedTcpBorrowedNoHeapOwnedUdpBorrowedNoHeapFalseOwnedLinkBorrowedOwnedIpBorrowedTableTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedOnHeapConnBlockU8BorrowedBlockRunBorrowedBorrowedNoHeapBlockOwedBorrowedTableUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedOnHeapSocketBlockMetaBorrowedBlockU8BorrowedBorrowedNoHeapAddressesArrayU324ArrayU1284ArrayU324BlockNeighbourBorrowedBoxedArrayOwn4BorrowedBlockNeighbour6BorrowedArrayRouter62BoxedArrayDest68BorrowedBoxedArrayOwed8BorrowedBlockOwedUpBorrowedArrayCidr44ArrayCidr64BoxedArrayRoute48BorrowedBoxedArrayRoute68BorrowedBoxedArraySlot4BorrowedBlockU8BorrowedBlockMessageBorrowedBlockU8BorrowedBoxedArrayPathMtu461BorrowedBoxedArrayPmtu661Borrowed.builder
-  builderIn := fictionet_net.net.NetOwnedTcpBorrowedNoHeapOwnedUdpBorrowedNoHeapFalseOwnedLinkBorrowedOwnedIpBorrowedTableTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedOnHeapConnBlockU8BorrowedBlockRunBorrowedBorrowedNoHeapBlockOwedBorrowedTableUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedOnHeapSocketBlockMetaBorrowedBlockU8BorrowedBorrowedNoHeapAddressesArrayU324ArrayU1284ArrayU324BlockNeighbourBorrowedBoxedArrayOwn4BorrowedBlockNeighbour6BorrowedArrayRouter62BoxedArrayDest68BorrowedBoxedArrayOwed8BorrowedBlockOwedUpBorrowedArrayCidr44ArrayCidr64BoxedArrayRoute48BorrowedBoxedArrayRoute68BorrowedBoxedArraySlot4BorrowedBlockU8BorrowedBlockMessageBorrowedBlockU8BorrowedBoxedArrayPathMtu461BorrowedBoxedArrayPmtu661Borrowed.builder_in
+  builder := fictionet_net.net.NetOwnedTcpBorrowedNoHeapOwnedUdpBorrowedNoHeapFalseOwnedLinkBorrowedOwnedIpBorrowedOnHeapU8BorrowedNoHeapTableTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedOnHeapConnBlockU8BorrowedBlockRunBorrowedBorrowedNoHeapBlockOwedBorrowedTableUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedOnHeapSocketBlockMetaBorrowedBlockU8BorrowedBorrowedNoHeapAddressesArrayU324ArrayU1284ArrayU324BlockNeighbourBorrowedBoxedArrayOwn4BorrowedBlockNeighbour6BorrowedArrayRouter62BoxedArrayDest68BorrowedBoxedArrayOwed8BorrowedBlockOwedUpBorrowedArrayCidr44ArrayCidr64BoxedArrayRoute48BorrowedBoxedArrayRoute68BorrowedBoxedArraySlot4BorrowedBlockU8BorrowedBlockMessageBorrowedOnHeapU8BorrowedNoHeapBoxedArrayPathMtu461BorrowedBoxedArrayPmtu661Borrowed.builder
+  builderIn := fictionet_net.net.NetOwnedTcpBorrowedNoHeapOwnedUdpBorrowedNoHeapFalseOwnedLinkBorrowedOwnedIpBorrowedOnHeapU8BorrowedNoHeapTableTcpEntryBorrowedBlockU8BorrowedBlockRunBorrowedOnHeapConnBlockU8BorrowedBlockRunBorrowedBorrowedNoHeapBlockOwedBorrowedTableUdpEntryBorrowedBlockMetaBorrowedBlockU8BorrowedOnHeapSocketBlockMetaBorrowedBlockU8BorrowedBorrowedNoHeapAddressesArrayU324ArrayU1284ArrayU324BlockNeighbourBorrowedBoxedArrayOwn4BorrowedBlockNeighbour6BorrowedArrayRouter62BoxedArrayDest68BorrowedBoxedArrayOwed8BorrowedBlockOwedUpBorrowedArrayCidr44ArrayCidr64BoxedArrayRoute48BorrowedBoxedArrayRoute68BorrowedBoxedArraySlot4BorrowedBlockU8BorrowedBlockMessageBorrowedOnHeapU8BorrowedNoHeapBoxedArrayPathMtu461BorrowedBoxedArrayPmtu661Borrowed.builder_in
   synCookies := fictionet_net.net.builder.Builder.syn_cookies
   receiveLimit := fictionet_net.net.builder.Builder.impl.receive_limit
   acquiring := fictionet_net.net.builder.Builder.acquiring
@@ -155,6 +155,6 @@ def native : Makers.{u} where
   build := fun driver heap later b h g device now =>
     fictionet_net.net.builder.BuilderCapacityACQUIRE.build_from driver heap later b h g device now
   buildIn := fun driver heap b octets h device now =>
-    fictionet_net.net.builder.Builder.build_on driver heap (noHeap _) b b.memory (some octets) h ((), ()) device now
+    fictionet_net.net.builder.Builder.build_on driver heap (noHeap _) b b.memory (some octets) h ((), (), ()) device now
 
 end NetAccept

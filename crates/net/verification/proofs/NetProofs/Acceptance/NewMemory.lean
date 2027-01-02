@@ -140,26 +140,37 @@ def reassemblyFor (limits : NetLimits) : Nat := 5 * (128 + dataFor limits + data
 in reassembly. -/
 def messagesFor (limits : NetLimits) : Nat := limits.icmp_messages.val + 4
 
-/-- The octets of the ICMP messages: each of them can be the Echo Reply to the longest datagram, with the IPv6 header. -/
-def messageBytesFor (limits : NetLimits) : Nat := messagesFor limits * (dataFor limits + 40)
+/-- The octets of the four Time Exceeded, the longest there can be: the Echo Reply to the longest datagram, with the IPv6
+header, or the 1280 octets that no ICMPv6 error exceeds (RFC 4443 section 2.4 (c)). -/
+def endBytesFor (limits : NetLimits) : Nat := 4 * min (dataFor limits + 40) 1280
 
-/-- New arenas of IP: there are the places for ICMP messages (`messagesFor`), none is taken, no table has an entry, and what
-has no block is as `Arenas::on` gives it. -/
-structure NewIpMemory (limits : NetLimits) (arenas : HeapIp) : Prop where
+/-- The octets of the ICMP messages: those of the four Time Exceeded, and each other one can be such a reply. -/
+def messageBytesFor (limits : NetLimits) : Nat := limits.icmp_messages.val * (dataFor limits + 40) + endBytesFor limits
+
+/-- The octets that a new network has for them: all, or, when the heap has memory to give later, those of the four Time Exceeded
+and of four IPv4 errors of 576 octets (RFC 1812 section 4.3.2.3). -/
+def startBytesFor {A G : Type} (heap : fictionet_net.iface.heap.Heap G A) (limits : NetLimits) (octets : Nat) : Prop :=
+  heap.LATER = ok true ∧ octets = endBytesFor limits + 4 * 576 ∨ heap.LATER = ok false ∧ octets = messageBytesFor limits
+
+/-- New arenas of IP: there are the places for ICMP messages (`messagesFor`), none is taken, their octets grow from `later`, no table has
+an entry, and what has no block is as `Arenas::on` gives it. -/
+structure NewIpMemory {A G : Type} (heap : fictionet_net.iface.heap.Heap G A) (limits : NetLimits) (later : G)
+    (arenas : HeapIp A G) : Prop where
   reassembly : arenas.reassembly.slice.val = List.replicate (reassemblyFor limits) 0#u8
   /-- They hold datagrams that long, or of 65,536 octets of data, more than any datagram has. -/
   holds : ∃ data, fictionet_layer_ip.memory.data_in arenas.reassembly.len fictionet_layer_ip.reasm.SLOTS = ok data ∧
     data.val = min (dataFor limits) 65536
   messages : arenas.messages.slice.val = List.replicate (messagesFor limits) fictionet_layer_ip.icmp.NO_MESSAGE
-  messageBytes : arenas.message_bytes.slice.val = List.replicate (messageBytesFor limits) 0#u8
+  messageBytes : ∃ octets : Usize, startBytesFor heap limits octets.val ∧ TimesFull octets 0#u8 arenas.message_bytes.table
+  later : arenas.message_bytes.heap = later
   slots : arenas.slots = Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
   routes4 : arenas.routes4 = Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4
   routes6 : arenas.routes6 = Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
   pathMtu4 : arenas.path_mtu4 = Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
   pathMtu6 : arenas.path_mtu6 = Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6
-  rest : fictionet_layer_ip.memory.ArenasOwnedIpArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABlockU8ABoxedArrayPathMtu461ABoxedArrayPmtu661A.on
-    (A := Unit) arenas.reassembly arenas.messages arenas.message_bytes arenas.slots arenas.routes4 arenas.routes6
-    arenas.path_mtu4 arenas.path_mtu6 = ok arenas
+  rest : fictionet_layer_ip.memory.ArenasOwnedIpArrayCidr44ArrayCidr64BoxedArrayRoute48ABoxedArrayRoute68ABoxedArraySlot4ABlockU8ABlockMessageABBoxedArrayPathMtu461ABoxedArrayPmtu661A.on
+    (A := Unit) (fictionet_net.iface.heap.OnHeapU8AH.Insts.Fictionet_layer_ipMemoryMessageOctets heap) arenas.reassembly
+    arenas.messages arenas.message_bytes arenas.slots arenas.routes4 arenas.routes6 arenas.path_mtu4 arenas.path_mtu6 = ok arenas
 
 /-! ## The limits -/
 

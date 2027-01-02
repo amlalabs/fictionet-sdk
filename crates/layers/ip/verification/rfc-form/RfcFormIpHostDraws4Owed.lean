@@ -353,4 +353,10 @@ theorem owed_age (H : Hosts) (ch : Choices) (q q' : State) (now : Nat) (keep4 : 
   simp [HostStep, Step, Aged] at h
   grind
 
+theorem owed_refused (H : Hosts) (ch : Choices) (q q' : State) (lost : Lost) (no : Machines.Storage.Refusal)
+    (h : HostStep H ch q (.refused lost no) q') : q'.owed = q.owed := by
+  cases q
+  cases q'
+  cases lost <;> simp [HostStep, Loses, Step, State.full] at h <;> grind
+
 end FictionetSpec.Ip.Host.Whole

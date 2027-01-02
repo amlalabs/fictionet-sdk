@@ -60,11 +60,11 @@ def forgetsRuns := withRows (each unscored)
 /-- Every connection has a table of sent packets' boundaries of another length than the send buffer asks for. -/
 def shortFlights := withRows (each unflown)
 
-private abbrev H := sample false (bareCaps 1500#usize)
+private noncomputable abbrev H := sample false (bareCaps 1500#usize)
 
 /-- The network such a builder gives has the changed rows of one. -/
 private theorem with_ran {rows : alloc.vec.Vec HeapTcpRow → alloc.vec.Vec HeapTcpRow} {net : Network H} {h : Grants}
-    (run : (withRows rows).build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) (plain false) nothing ((), ()) false ⟨0#u64⟩ =
+    (run : (withRows rows).build (quiet (bareCaps 1500#usize)) generous (noHeap Unit) (plain false) nothing ((), (), ()) false ⟨0#u64⟩ =
       ok (.Ok net, h, false)) :
     ∃ was, net.sockets.tcp.host.rows.table.written = rows was := by
   obtain ⟨⟨was, _, _⟩, -, ran⟩ := Library.bind_ok_inv run

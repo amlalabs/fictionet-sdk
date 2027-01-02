@@ -215,7 +215,7 @@ def _root_.FictionetSpec.Ip.Host.Whole.Ev.named : Whole.Ev → Option Nat
   | .send4Refused now .. | .send6 now .. | .send6Unsent now .. | .out now _ | .outTooBig now _ | .frag4 now .. | .discardOverlap4 now ..
   | .completeReasmIcmp4 now .. | .expireReasm4 now .. | .frag6 now .. | .completeReasmIcmp6 now ..
   | .completeReasmFrag6 now .. | .completeReasmReject6 now .. | .releaseHeld now .. | .expireReasm6 now .. | .raise now .. | .forget now _
-  | .pathTooBig now _ | .age now .. => some now
+  | .pathTooBig now _ | .age now .. | .refused (.handedBack now ..) _ | .refused (.ended now _) _ => some now
   | _ => none
 
 /-- The time the event names, if any, is the host's clock: `ClockMoved` came first. -/

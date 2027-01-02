@@ -322,7 +322,7 @@ private theorem reasmV4_witness :
       testMem,
       testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
       testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
-      testMem_slice_lawful, testMem_slice_lawful,
+      ⟨false, rfl, nofun⟩, testMem_slice_lawful, testMem_slice_lawful,
       hostCfg, hostLimits, hostArenas, hostAddrs4, hostAddrs6, emptyG4, emptyG6, s₀, hstart,
       { s₀ with reasm := reasmV4Obj }, rfl, 0#u64, 0#usize, reasmV4Slots, reasmV4Mem,
       [reasmV4Frag1Dg, reasmV4Frag2Dg], reasmV4Frag1Dg, reasmV4Frag2Dg,
@@ -341,7 +341,7 @@ private theorem reasmV4_witness :
       claim testMem
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
-        testMem_slice_lawful testMem_slice_lawful
+        ⟨false, rfl, nofun⟩ testMem_slice_lawful testMem_slice_lawful
         hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ hstart
         s rfl 0#u64 0#usize reasmV4Slots reasmV4Mem
         [reasmV4Frag1Dg, reasmV4Frag2Dg] reasmV4Frag1Dg reasmV4Frag2Dg (RfcFormIpReading.ipWire reasmV4Frag1HdrU8)
@@ -349,7 +349,7 @@ private theorem reasmV4_witness :
         hv4 htot htle h20 h60 hfit hhdr hihl hecn hnmix hval hsame
         hf1 hf0 hfm hl1 hlmf hlend hcov hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 17732911856414304407)
+  (pin := 11641844181164321823)
 
 private def reasmV6PerFragU8 : List U8 :=
   [0x60#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x10#u8, 0x2c#u8, 0x40#u8,
@@ -561,7 +561,7 @@ private theorem reasmV6_witness :
       testMem,
       testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
       testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful, testMem_slice_lawful,
-      testMem_slice_lawful, testMem_slice_lawful,
+      ⟨false, rfl, nofun⟩, testMem_slice_lawful, testMem_slice_lawful,
       hostCfg, hostLimits, hostArenas, hostAddrs4, hostAddrs6, emptyG4, emptyG6, s₀, hstart,
       { s₀ with reasm := reasmV6Obj }, 0#u64, 0#usize, reasmV6Slots, reasmV6Mem,
       [reasmV6Frag1, reasmV6Frag2], reasmV6Frag1, reasmV6Frag2,
@@ -579,14 +579,14 @@ private theorem reasmV6_witness :
       claim testMem
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
-        testMem_slice_lawful testMem_slice_lawful
+        ⟨false, rfl, nofun⟩ testMem_slice_lawful testMem_slice_lawful
         hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ hstart
         s 0#u64 0#usize reasmV6Slots reasmV6Mem
         [reasmV6Frag1, reasmV6Frag2] reasmV6Frag1 reasmV6Frag2
         hdm hmod hhold hat hss hbs hcnt hblen hvl hv6 htot hhd htle h40 hhead hhdr hfld hfpos hnxt hpl hecn hnmix
         hf1 hf0 hl1 hlm hls hsame hnoov hle hleq hcov hwin hbm hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 6471132731243465409)
+  (pin := 15667793829714277533)
 
 
 end IpLayerAcceptance

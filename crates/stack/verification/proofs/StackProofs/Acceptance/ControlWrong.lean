@@ -75,11 +75,22 @@ theorem step_quiet {cfg : HostConfig} {H : Whole.Hosts} {q q' : Whole.State} {ev
     obtain ⟨rest, owed, v6, -, step⟩ := step
     subst step
     exact ⟨⟨rfl, rfl, rfl, rfl, rfl, none⟩, by rw [owed]; exact .tooBig f rest (of_decide_eq_true v6).2⟩
+  case refused => exact step.elim
   all_goals first
     | exact absurd below (List.cons_ne_nil _ _)
     | exact absurd above (List.cons_ne_nil _ _)
     | (simp only [Whole.Step, none, List.not_mem_nil, false_and, exists_false] at step; done)
     | (obtain ⟨paths, -, step⟩ := step; subst step; exact ⟨⟨rfl, rfl, rfl, rfl, rfl, none⟩, .none _⟩)
+
+/-- With nothing to put together, a message is lost only about a packet or a datagram that came. -/
+private theorem loses_none {cfg : HostConfig} {H : Whole.Hosts} {q q' : Whole.State} {lost : Lost} {no : Machines.Storage.Refusal}
+    (loses : Loses cfg ipHostChoices q no lost q') (below : (rules H).below (.refused lost no) = [])
+    (above : (rules H).above (.refused lost no) = []) (none : q.reasm = []) : False := by
+  cases lost with
+  | answer => exact absurd below (List.cons_ne_nil _ _)
+  | handedBack => exact absurd above (List.cons_ne_nil _ _)
+  | completed => obtain ⟨-, -, ⟨_, _, _, inside, -⟩, -⟩ := loses; simp [none] at inside
+  | ended => obtain ⟨-, ⟨_, _, inside, -⟩, -⟩ := loses; simp [none] at inside
 
 theorem hostStep_quiet {H : Whole.Hosts} {q q' : Whole.State} {ev : Whole.Ev}
     (step : Whole.HostStep H ipHostChoices q ev q') (below : (rules H).below ev = []) (above : (rules H).above ev = [])
@@ -87,6 +98,7 @@ theorem hostStep_quiet {H : Whole.Hosts} {q q' : Whole.State} {ev : Whole.Ev}
   cases ev
   case linkMtu | linkAddress => exact absurd below (List.cons_ne_nil _ _)
   case setGateway4 => exact absurd above (List.cons_ne_nil _ _)
+  case refused => exact (loses_none step.2 below above none).elim
   all_goals exact step_quiet (cfg := H.now q) (H := H) step below above none
 
 theorem takenStep_quiet {wide cfg : HostConfig} {H : Whole.Hosts} {q q' : Whole.State} {ev : Whole.Ev}
@@ -97,6 +109,7 @@ theorem takenStep_quiet {wide cfg : HostConfig} {H : Whole.Hosts} {q q' : Whole.
   case handBack6 => exact absurd above (List.cons_ne_nil _ _)
   case completeReasmReject6 =>
     simp only [TakenStep, none, List.not_mem_nil, false_and, exists_false] at step
+  case refused => exact (loses_none step below above none).elim
   all_goals exact step_quiet (cfg := wide) (H := H) step below above none
 
 /-- The host is as it was but for its book. -/
@@ -198,12 +211,12 @@ theorem quiet {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} (
       rcases step with ⟨_, report, -⟩ | ⟨_, report, -⟩ <;>
         rw [report] at below <;> exact absurd below (List.cons_ne_nil _ _)
 
-/-- An event that hands an IPv4 datagram back is IP's own rule for it. -/
+/-- An event that hands an IPv4 datagram back is IP's own rule for it, unless the memory refused the error its octets. -/
 theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRoutedEv} {past : List Nat} {p : List UInt8}
     {link : StackBoundary.LinkCast} {why : HandBack} (step : IpNativeRoutedStep c₀ st e st')
     (crosses : insideOnly e = false) (above : ipNativeRoutedAbove c₀ e = [.handBack p link why])
         (explained : Explained c₀ past st e)
-    (settings : KeepsSettings e) (v4 : version p = 4) :
+    (settings : KeepsSettings e) (kept : refusalOf e = none) (v4 : version p = 4) :
     ∃ now owe cfg, wholeEvent e = some (.handBack4 now p link why owe) ∧
       HandBack4 cfg st.q.paths p link why owe ∧ ipNativeRoutedDown c₀ e = [] ∧
       st' = { st with q := { st.q with owed := st.q.owed ++ owe } } := by
@@ -229,6 +242,7 @@ theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
     | normal ev =>
       obtain ⟨⟨-, _, ⟨q', step, rfl⟩, rfl⟩, -⟩ := step
       cases ev <;> simp [ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Rfc.ofSteps] at above
+      case refused => cases kept
       case handBack4 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         obtain ⟨owes, rfl⟩ := step
@@ -239,6 +253,7 @@ theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
     | routed ev =>
       obtain ⟨-, -, -, -, -, _, ⟨q', step, rfl⟩, rfl⟩ := step
       cases ev <;> simp [ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Rfc.ofSteps] at above
+      case refused => cases kept
       case handBack4 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         obtain ⟨owes, rfl⟩ := step
@@ -249,6 +264,7 @@ theorem handedBack {c₀ : Config} {st st' : IpEvolvedState} {e : IpNativeRouted
     | taken ev =>
       obtain ⟨-, -, -, -, -, -, _, ⟨q', step, rfl⟩, rfl⟩ := step
       cases ev <;> simp [ipNativeRoutedAbove, ipEvolvedAbove, Whole.whole, Rfc.ofSteps] at above
+      case refused => cases kept
       case handBack4 =>
         obtain ⟨rfl, rfl, rfl⟩ := above
         obtain ⟨owes, rfl⟩ := step
@@ -407,6 +423,7 @@ theorem answered_run {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpN
     (foreign : ∀ {st}, SameHost st₀ st → ∀ now, ¬ st.ToSelf c₀ now (sender p))
     (owed : st₀.q.owed = []) (none : st₀.q.reasm = []) (settled : st₀.due = []) (v4 : version p = 4)
     (below : ∀ e ∈ log, ipNativeRoutedBelow c₀ e = []) (settings : ∀ e ∈ log, KeepsSettings e)
+    (kept : ∀ e ∈ log, refusalOf e = .none)
     (above : log.flatMap (ipNativeRoutedAbove c₀) = [.handBack p link why]) :
     ∃ st₁ owe sent cfg, SameHost st₀ st₁ ∧ st₁.q.owed = [] ∧ HandBack4 cfg st₁.q.paths p link why owe ∧
       (owe = [] → ∃ at_ : U64, QuietRefusal4 c₀ (hostConfigTaking (st₁.hostConfig c₀) (st₁.takenFor4 at_ p)) st₁ [] at_ p link) ∧
@@ -416,6 +433,7 @@ theorem answered_run {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpN
   | @next log st st' e run step explained _ _ ih =>
     have below' := fun e h => below e (List.mem_append_left _ h)
     have settings' := fun e h => settings e (List.mem_append_left _ h)
+    have kept' := fun e h => kept e (List.mem_append_left _ h)
     have here := List.mem_append_right log (List.mem_singleton_self e)
     obtain ⟨_, early, turn⟩ := runs_last turns
     simp only [List.flatMap_append, List.flatMap_cons, List.flatMap_nil, List.append_nil] at above ⊢
@@ -424,14 +442,14 @@ theorem answered_run {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpN
         ⟨below' e h, List.flatMap_eq_nil_iff.mp before e h, settings' e h⟩
       obtain ⟨crosses, over⟩ := on_link step turn (by simp [empty]) (.inr ⟨_, _, _, now⟩)
       rw [errors] at explained
-      obtain ⟨at_, owe, cfg, known, owes, quietly, rfl⟩ := handedBack step crosses now explained (settings e here) v4
+      obtain ⟨at_, owe, cfg, known, owes, quietly, rfl⟩ := handedBack step crosses now explained (settings e here) (kept e here) v4
       refine ⟨st, owe, [], cfg, still, empty, owes, ?_, still.owing _, by simp [empty], by simp [down, quietly], over⟩
       intro nothing
       rw [Explained, known] at explained
       simp only [seenBy, crosses, Bool.false_eq_true, ↓reduceIte] at explained
       obtain ⟨clock, -, reason⟩ := explained.2 nothing
       exact ⟨clock, reason⟩
-    · obtain ⟨st₁, owe, sent, cfg, still, empty, owes, reason, same, split, down, rfl⟩ := ih early below' settings' before
+    · obtain ⟨st₁, owe, sent, cfg, still, empty, owes, reason, same, split, down, rfl⟩ := ih early below' settings' kept' before
       obtain ⟨crosses, over⟩ := on_link step turn
         (fun f mem at_ => by rw [answer_to owes f (split ▸ List.mem_append_right _ mem)]; exact foreign same at_) (.inl now)
       obtain ⟨more, moves⟩ := quiet step crosses ⟨below e here, now, settings e here⟩ same.book.reasm (same.due.trans settled)
@@ -441,12 +459,13 @@ theorem answered_run {c₀ : Config} {st₀ st : IpEvolvedState} {log : List IpN
 /-! ## The wrong hosts -/
 
 /-- A record explains that the host, at rest in `st₀`, was handed `above` by the transports and
-nothing else, sent `sent`, and is at rest again. `ProgramMeetsRfc` asks for such a record of every
+nothing else, sent `sent`, and is at rest again, and that its memory refused no message its octets (`without_asking` says when).
+`ProgramMeetsRfc` asks for such a record of every
 stretch between two polls that send all (`ControlRun`, `TurnedBack`, `CallShows`, `PollDoes`). -/
 def Recorded (c₀ : Config) (st₀ : IpEvolvedState) (above : List Whole.FromTransport)
     (sent : List StackBoundary.Frame) : Prop :=
   ∃ log st, ControlRun c₀ (· = st₀) log st ∧ TurnedBack c₀ log ∧ (∀ e ∈ log, ipNativeRoutedBelow c₀ e = []) ∧
-    (∀ e ∈ log, KeepsSettings e) ∧ log.flatMap (ipNativeRoutedAbove c₀) = above ∧
+    (∀ e ∈ log, KeepsSettings e) ∧ (∀ e ∈ log, refusalOf e = none) ∧ log.flatMap (ipNativeRoutedAbove c₀) = above ∧
     log.flatMap (ipNativeRoutedDown c₀) = sent.map .frame ∧ st.q.owed = []
 
 /-- The host 10.0.0.2/24, at rest. -/
@@ -552,9 +571,9 @@ theorem no_reason {c₀ : Config} (mtu : c₀.mtu.val = 1500) {st : IpEvolvedSta
 
 /-- A host that sends nothing. -/
 theorem dropped_refuted {c₀ : Config} (mtu : c₀.mtu.val = 1500) : ¬ Recorded c₀ host [refused] [] := by
-  rintro ⟨log, st, run, ⟨_, turns, -⟩, below, settings, above, down, empty⟩
+  rintro ⟨log, st, run, ⟨_, turns, -⟩, below, settings, kept, above, down, empty⟩
   obtain ⟨st₁, owe, sent, cfg, still, owed, -, reason, -, split, out, -⟩ :=
-    answered_run run turns (fun same => not_its_own (last := 9) same (by decide)) rfl rfl rfl (by decide) below settings above
+    answered_run run turns (fun same => not_its_own (last := 9) same (by decide)) rfl rfl rfl (by decide) below settings kept above
   rw [down] at out
   have : sent = [] := by simpa using out.symm
   obtain ⟨at_, reason⟩ := reason (by rw [split, this, empty]; rfl)
@@ -572,9 +591,9 @@ theorem errorsInside_refuted {c₀ : Config} (mtu : c₀.mtu.val = 1500) {log : 
 
 /-- A host that sends its answer twice, whatever the answer is. -/
 theorem sendsErrorTwice_refuted {c₀ : Config} (f : StackBoundary.Frame) : ¬ Recorded c₀ host [refused] [f, f] := by
-  rintro ⟨log, st, run, ⟨_, turns, -⟩, below, settings, above, down, empty⟩
+  rintro ⟨log, st, run, ⟨_, turns, -⟩, below, settings, kept, above, down, empty⟩
   obtain ⟨st₁, owe, sent, cfg, still, owed, owes, -, -, split, out, -⟩ :=
-    answered_run run turns (fun same => not_its_own (last := 9) same (by decide)) rfl rfl rfl (by decide) below settings above
+    answered_run run turns (fun same => not_its_own (last := 9) same (by decide)) rfl rfl rfl (by decide) below settings kept above
   rw [down] at out
   have : sent = [f, f] := by
     refine (List.map_injective_iff.mpr (fun a b h => ?_) out).symm
@@ -599,7 +618,7 @@ theorem sendsErrorTwice_refuted {c₀ : Config} (f : StackBoundary.Frame) : ¬ R
 
 /-- A host that sends a message for no event. -/
 theorem invented_refuted {c₀ : Config} (f : StackBoundary.Frame) : ¬ Recorded c₀ host [] [f] := by
-  rintro ⟨log, st, run, ⟨_, turns, -⟩, below, settings, above, down, -⟩
+  rintro ⟨log, st, run, ⟨_, turns, -⟩, below, settings, -, above, down, -⟩
   obtain ⟨-, -, out, -⟩ := idle_run run turns rfl rfl rfl fun e h => ⟨below e h, List.flatMap_eq_nil_iff.mp above e h, settings e h⟩
   rw [down] at out
   cases out

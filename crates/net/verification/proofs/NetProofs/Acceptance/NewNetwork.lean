@@ -202,19 +202,19 @@ structure OnSettings {p : PublicProfile} {M : Type} {acquire : Bool} (b : Builde
 def stateOf {p : PublicProfile} (n : Network p) (dev : p.D) : p.State :=
   { ifaceState := n.iface.core, dev := dev, sockets := n.sockets }
 
-/-- A run of `Builder::build` on `limits` from the state `h` of the heap, and `g` of the two heaps for later: it answers, with the
+/-- A run of `Builder::build` on `limits` from the state `h` of the heap, and `g` of the three heaps for later: it answers, with the
 device as it was, as `Answers` says, and a network it gives stands on new memory, its link's, its IP's
 and its sockets', which owns all that the heap gave, and is a start of the whole-stack statement on the settings asked for. The heaps for
 later are in the network as they were given. -/
 def Builds {M B G D : Type} {H : Type u} {acquire : Bool} (driver : device.Device D)
     {later : fictionet_net.iface.heap.Heap G B} (grows : Grows later) (log : H → List Event) (b : Builder M acquire)
-    (limits : NetLimits) (caps : device.DeviceCapabilities) (h : H) (g : G × G) (dev : D) (now : fictionet_core.Time)
+    (limits : NetLimits) (caps : device.DeviceCapabilities) (h : H) (g : G × G × G) (dev : D) (now : fictionet_core.Time)
     (run : Result (Answer B G × H × D)) : Prop :=
   ∃ answer h' events, run = ok (answer, h', dev) ∧ log h' = log h ++ events ∧ Answers caps b limits events answer ∧
     ∀ net, answer = .Ok net →
-      ∃ (link : HeapLink) (ip : HeapIp) (memory : HeapMemory B G), NewLinkMemory limits link ∧
-        NewIpMemory limits ip ∧
-        NewMemory later limits g memory ∧ Owns ((link, ip), memory) (blocks events) ∧
+      ∃ (link : HeapLink) (ip : HeapIp B G) (memory : HeapMemory B G), NewLinkMemory limits link ∧
+        NewIpMemory later limits g.1 ip ∧
+        NewMemory later limits g.2 memory ∧ Owns ((link, ip), memory) (blocks events) ∧
         ∃ start : PublicNetStart (heapOf acquire driver grows) (stateOf (p := heapOf acquire driver grows) net dev),
           OnSettings b limits link ip memory dev now start
 
@@ -233,7 +233,7 @@ def BuildsIn {D : Type} {H : Type u} {acquire : Bool} (driver : device.Device D)
     | .Err why => refused (.Layout why)
     | .Ok needed =>
       if octets < needed then refused (.TooSmall needed)
-      else Builds driver (noHeap_grows _) log b b.memory caps h ((), ()) dev now run ∧ ∀ h' dev', run ≠ ok (.Err .Allocation, h', dev'))
+      else Builds driver (noHeap_grows _) log b b.memory caps h ((), (), ()) dev now run ∧ ∀ h' dev', run ≠ ok (.Err .Allocation, h', dev'))
 
 /-- The statement, for the makers `make`. -/
 structure NewNetworkMeets (make : Makers.{u}) : Prop where
@@ -242,7 +242,7 @@ structure NewNetworkMeets (make : Makers.{u}) : Prop where
   grow from that keeps its own, at any time. -/
   build : ∀ {A G D : Type} {H : Type u} {acquire : Bool} (driver : device.Device D)
     (heap : fictionet_net.iface.heap.Heap H A) (log : H → List Event), Keeps heap log →
-    ∀ (later : fictionet_net.iface.heap.Heap G A) (grows : Grows later) (b : Builder (NetCapacity A) acquire) (h : H) (g : G × G)
+    ∀ (later : fictionet_net.iface.heap.Heap G A) (grows : Grows later) (b : Builder (NetCapacity A) acquire) (h : H) (g : G × G × G)
       (dev : D) (caps : device.DeviceCapabilities),
       driver.capabilities dev = ok caps → ∀ (now : fictionet_core.Time),
         Builds driver grows log b (limitsOf b.memory) caps h g dev now (make.build driver heap later b h g dev now)

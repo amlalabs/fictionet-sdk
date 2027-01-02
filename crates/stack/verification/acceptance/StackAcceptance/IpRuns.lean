@@ -11,6 +11,9 @@ rules of `LayerIpAcceptance/Runs` through the calls the stack makes: the layer's
 routes and gateways, `any_ip`, groups, the reassembly timeout, loopback) and a transport asks. The
 theorem to prove is `Meets {} shipped`. A hole of its own adds its clause to `asked`.
 
+**Nothing in the tree proves `Meets` or `MeetsRules`.** They are a goal. What is proved of the stack is
+`StackAccept.ProgramMeetsRfc`, over the rules of IP it names itself.
+
 Beside the shared form:
 * `Reads`: what the stack reads of IP is what the rules' host has.
 * `waits`: which SEND may be told to wait.
@@ -141,8 +144,14 @@ datagram waits. -/
 def MayBeToldLater (st : IpHost) (send : fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading) : Prop :=
   ∃ d, send.destination = .V6 d ∧ RfcFormIpReading.ipAddrOf send.source ∉ st.q.six.held.map Prod.fst
 
-/-- What IP does beside the shared form, in every state `Rel` has. -/
+/-- The request that the memory refused, where the event is the loss of a message (`Whole.Lost`). -/
+def refusalOf : Event → Option Machines.Storage.Refusal
+  | .host ev => ev.refusal
+  | _ => none
+
+/-- What IP does beside the shared form, in every state `Rel` has. Its memory had refused the requests `before` when it was made. -/
 structure Beside {im : IpMemory} (calls : Calls im) (asked : Clauses) (c₀ : Config) (room : Room) (pick : RoutePick)
+    (before : List Machines.Storage.Refusal)
     (Rel : IpState im → List Event → List (Ev (fictionet_interface_packets.ToIp (Slice U8)) Upward
       (fictionet_interface_datagrams.IpSend U32 fictionet_interface_datagrams.Leading)
       (layer.PairRefusal Upward (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8))))
@@ -150,6 +159,9 @@ structure Beside {im : IpMemory} (calls : Calls im) (asked : Clauses) (c₀ : Co
       fictionet_interface_datagrams.SendRefusal) → Prop) : Prop where
   reads : ∀ {ip log crossed}, Rel ip log crossed → ∃ st, Reaches asked c₀ room pick log st ∧ Reads calls c₀ ip st ∧
     ∀ send after, calls.takes.LayerInst.header ip send = ok (.Later, after) → MayBeToldLater st send
+  /-- The requests of the messages lost are the ones that the memory of this ring refused, in order, if it keeps a record of them (one
+  is read, any there is: `Machines.Storage.Reaches.same_gain`), and there is none in a memory that never grows. -/
+  refused : im.Recorded → ∀ {ip log crossed}, Rel ip log crossed → im.refused ip = before ++ log.filterMap refusalOf
   header : ∀ {ip log crossed} send, Rel ip log crossed → ∀ answer after,
     calls.takes.LayerInst.header ip send = ok (answer, after) → calls.headerFor ip send = ok answer
   /-- The clock a poll gives IP when it has nothing to do. -/
@@ -181,11 +193,14 @@ where IPv6 runs for one of 1500 (RFC 8200 5), whose header has 40. -/
 def Enough (data mtu : Usize) : Prop :=
   mtu.val ≤ 65535 ∧ max mtu.val 576 ≤ data.val + 20 ∧ (1280 ≤ mtu.val → 1460 ≤ data.val)
 
-/-- There is a place for an ICMP message at least, no more places than half of what a `usize` counts, and for each as many
-octets as the Echo Reply to the longest datagram in a slot has with the IPv6 header. -/
+/-- There are more places for ICMP messages than slots, no more of them than half of what a `usize` counts, and for each as many
+octets as the Echo Reply to the longest datagram in a slot has with the IPv6 header. Octets that may grow are enough at first when
+a Time Exceeded for each slot (at most 1280, RFC 4443 2.4 (c)) and four IPv4 errors of 576 fit; a `usize` counts all there may be. -/
 def Answerable {im : IpMemory} (arenas : im.Arenas) (data : Usize) : Prop :=
-  1 ≤ placesIn arenas ∧ placesIn arenas ≤ Usize.max / 2 ∧
-    placesIn arenas * (data.val + 40) ≤ (placesOf im.messageBytesRef arenas.message_bytes).length
+  let first := (placesOf im.messageBytesRef arenas.message_bytes).length
+  reasm.SLOTS.val < placesIn arenas ∧ placesIn arenas ≤ Usize.max / 2 ∧
+    if im.grows then reasm.SLOTS.val * min (data.val + 40) 1280 + 4 * 576 ≤ first ∧ placesIn arenas * (data.val + 40) < Usize.max
+    else placesIn arenas * (data.val + 40) ≤ first
 
 /-- The MTU is one IP cannot take: shorter than any link's (RFC 791 3.2, 68 octets), or one for which the memory it was
 given is not enough. -/
@@ -193,15 +208,16 @@ def NoSuchMtu {im : IpMemory} (arenas : im.Arenas) (mtu : Usize) : Prop :=
   mtu.val < 68 ∨ ∃ data, Holds arenas data ∧ ¬ (Enough data mtu ∧ Answerable arenas data)
 
 /-- Every IP the calls make, on all memory, for every MTU and every key of the IPv4 Identifications, meets the rules with
-the clauses `asked`. It keeps as many ICMP messages as the memory has places for. -/
+the clauses `asked`. It keeps as many ICMP messages as the memory has places for, but for those that wait for the Time Exceeded
+of the datagrams in reassembly. -/
 def MeetsRules (asked : Clauses) {im : IpMemory} (calls : Calls im) : Prop :=
   ∃ pick : RoutePick, ∀ (arenas : im.Arenas) (mtu : Usize) (ipv4Ids : Array U8 32#usize),
     ∃ made, calls.new arenas mtu ipv4Ids = ok made ∧
     (made = none → NoSuchMtu arenas mtu) ∧
     ∀ (c₀ : Config) (data : Usize) ip, made = some ip → Config.new mtu = ok c₀ → Holds arenas data →
       -- A slot may hold more than the longest IPv4 datagram has: the longest IPv6 payload is 20 octets longer.
-      let room : Room := ⟨reasm.SLOTS.val, placesIn arenas, data.val⟩
-      Enough data mtu ∧ ∃ Rel, Rel ip [] [] ∧ Beside calls asked c₀ room pick Rel ∧
+      let room : Room := ⟨reasm.SLOTS.val, placesIn arenas - reasm.SLOTS.val, data.val⟩
+      Enough data mtu ∧ ∃ Rel, Rel ip [] [] ∧ Beside calls asked c₀ room pick (im.refused ip) Rel ∧
         MeetsRfc calls.takes calls.api (rules asked c₀ room pick) reading RfcFormIpReading.ipMaxPacketLen
           RfcFormIpReading.ipBack RfcFormIpReading.ipBackUp Rel (fun send n => n = send.payload.val)
           _root_.Link.Calls.linkSized true (some (SixOnly mtu)) (some fun rq => rq.options.len.val)

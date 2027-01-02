@@ -327,6 +327,7 @@ theorem places4_step {keeps : State → Draws4 → Prop} {H : Hosts} {ch : Choic
   | setLoopback loopback => exact places4_keep (owed_setLoopback H ch { q with sent4 := [] } q₁ loopback step) inv
   | setReassemblyTimeout ms ok => exact places4_keep (owed_setReassemblyTimeout H ch { q with sent4 := [] } q₁ ms ok step) inv
   | setAnyIp on => exact places4_keep (owed_setAnyIp H ch { q with sent4 := [] } q₁ on step) inv
+  | refused lost no => exact places4_keep (owed_refused H ch { q with sent4 := [] } q₁ lost no step) inv
   | pathTooBig now r => exact places4_keep (owed_pathTooBig H ch { q with sent4 := [] } q₁ now r step) inv
   | age now keep4 keep6 => exact places4_keep (owed_age H ch { q with sent4 := [] } q₁ now keep4 keep6 step) inv
 
